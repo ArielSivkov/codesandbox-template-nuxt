@@ -1,0 +1,39 @@
+{
+ "v": 1,
+ "file": "twin/data/haerez_500m_bare_earth_dtm_25m.json",
+ "declared_sigma_m": 0.51,
+ "declared_sigma_other_field_m": 0.64,
+ "sigma_fields_agree": false,
+ "benchmarks": {
+  "n": 11,
+  "with_coordinates": 0,
+  "with_cited_source": 0,
+  "note": "בלי קואורדינטה ומקור לנקודה – השארית שלה לא ניתנת לבדיקה חוזרת"
+ },
+ "shape": {
+  "grid": [
+   45,
+   45
+  ],
+  "step_m": 25,
+  "plane_fit_rms_m": 0.896,
+  "plane_slope_east_m_per_km": 19.4,
+  "plane_slope_north_m_per_km": -1.32,
+  "east_steps_equal_to_median_pct": 23.9,
+  "east_step_median_m": 0.49,
+  "suspect_threshold_rms_m": 1.0,
+  "note": "שארית מישור < 1 מ' על 1.1 ק\"מ של דיונות = רשת שנבנתה מנוסחה, לא מדידה (סף מסברא)"
+ },
+ "vs_world_srtm": {
+  "buildings_in_boundary": 335,
+  "outside_dtm_grid": 0,
+  "compared": 335,
+  "median_m": -15.04,
+  "rms_m": 15.41,
+  "max_abs_m": 25.73,
+  "note": "SRTM הוא DSM (σ 3.77 מ') – הפרש גדול לא מוכיח מי טועה, רק שהשניים לא מתיישבים"
+ },
+ "verdict": "לא מאומת",
+ "verdict_rule": "מאומת רק אם לכל נקודת ייחוס יש קואורדינטה ומקור, והרשת לא מישור-נוסחה",
+ "consequence": "הקרקע בכרטיס הציון נשארת SRTM σ 3.77 מ'; הרשת לא נכנסת לאריחים"
+}
