@@ -186,3 +186,14 @@ test('engine: every mode builds and updates without NaN', async () => {
   assert.throws(() => audio.attachToVehicle('submarine', {}));
   assert.equal(audio.attachToVehicle('heli', {}).mode, 'helicopter');
 });
+
+// משוב אריאל 30.11.2026: "צליל הרבה יותר רגוע של הליכה". לפני: מרכז ספקטרלי באספלט 3,159 Hz, 61% מהאנרגיה מעל 2 kHz (רחש חד).
+test('footsteps are calm: hard surfaces dark (centroid < 1.6 kHz, < 30% energy above 2 kHz), soft attack ≥ 8 ms ramp', () => {
+  const sr = 16000, N = 4096;
+  for (const s of ['asphalt', 'concrete', 'tile']) for (let v = 0; v < 3; v++) {
+    const x = A.synthFootstep(s, v, sr, 1); let num = 0, den = 0, eh = 0;
+    for (let k = 1; k < N / 2; k += 2) { let re = 0, im = 0; for (let i = 0; i < N; i++) { const a = 2 * Math.PI * k * i / N; re += x[i] * Math.cos(a); im -= x[i] * Math.sin(a); } const p = re * re + im * im, f = k * sr / N; num += f * p; den += p; if (f > 2000) eh += p; }
+    assert.ok(num / den < 1600, `${s}:${v} centroid ${Math.round(num / den)} Hz`); assert.ok(eh / den < 0.3, `${s}:${v} HF ${(eh / den * 100).toFixed(0)}%`);
+    let m = 0, im2 = 0; for (let i = 0; i < x.length; i++) if (Math.abs(x[i]) > m) { m = Math.abs(x[i]); im2 = i; } assert.ok(im2 / sr >= 0.004, `${s}:${v} peak at ${(im2 / sr * 1000).toFixed(1)} ms (click)`);
+  }
+});

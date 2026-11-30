@@ -154,11 +154,11 @@ export function areaMix({ mainRoad = Infinity, park = Infinity, port = Infinity 
 
 // ---------- צעדים ----------
 export const SURFACES = {
-  asphalt:  { lp: 3500, hp: 300, decay: 0.045, thump: 90,  thumpAmt: 0.5, grit: 0.25, ring: 0,    gain: 0.8 },
-  concrete: { lp: 5000, hp: 400, decay: 0.035, thump: 110, thumpAmt: 0.4, grit: 0.15, ring: 0,    gain: 0.8 },
-  tile:     { lp: 7000, hp: 800, decay: 0.03,  thump: 140, thumpAmt: 0.3, grit: 0.05, ring: 0.15, gain: 0.7 },
+  asphalt:  { lp: 2400, hp: 200, decay: 0.04,  thump: 85,  thumpAmt: 0.6, grit: 0.06, ring: 0,    gain: 0.8 },
+  concrete: { lp: 2800, hp: 220, decay: 0.035, thump: 100, thumpAmt: 0.55, grit: 0.05, ring: 0,    gain: 0.8 },
+  tile:     { lp: 3600, hp: 300, decay: 0.03,  thump: 130, thumpAmt: 0.6, grit: 0.03, ring: 0.06, gain: 0.7 },
   wood:     { lp: 2500, hp: 120, decay: 0.07,  thump: 170, thumpAmt: 0.9, grit: 0.05, ring: 0,    gain: 0.85 },
-  grass:    { lp: 6000, hp: 1200, decay: 0.12, thump: 70,  thumpAmt: 0.15, grit: 0.9, ring: 0,    gain: 0.55 },
+  grass:    { lp: 3200, hp: 600, decay: 0.12, thump: 70,  thumpAmt: 0.15, grit: 0.9, ring: 0,    gain: 0.55 },
   sand:     { lp: 2800, hp: 500, decay: 0.16,  thump: 60,  thumpAmt: 0.2, grit: 1.0,  ring: 0,    gain: 0.6 },
   metal:    { lp: 9000, hp: 500, decay: 0.05,  thump: 120, thumpAmt: 0.4, grit: 0.05, ring: 0.6,  gain: 0.75 },
   water:    { lp: 2200, hp: 200, decay: 0.2,   thump: 50,  thumpAmt: 0.2, grit: 0.4,  ring: 0,    gain: 0.6, bubbles: 1 },

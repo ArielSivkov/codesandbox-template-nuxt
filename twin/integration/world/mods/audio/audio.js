@@ -64,12 +64,12 @@ export function synthFootstep(surface, variant, sr, seed) {
   const burst = (t0, amp) => {
     const i0 = Math.floor(t0 * sr), dec = S.decay * (0.85 + 0.3 * r()), L = Math.min(n - i0, Math.floor(dec * sr * 5));
     const nz = new Float32Array(L);
-    for (let k = 0; k < L; k++) nz[k] = (r() * 2 - 1) * Math.exp(-k / (dec * sr)) * (k < sr * 0.002 ? k / (sr * 0.002) : 1);
+    for (let k = 0; k < L; k++) nz[k] = (r() * 2 - 1) * Math.exp(-k / (dec * sr)) * (k < sr * 0.008 ? k / (sr * 0.008) : 1);
     if (S.grit > 0) for (let k = 0; k < L; k++) if (r() < S.grit * 0.02) { const a = (r() * 2 - 1) * 1.5 * Math.exp(-k / (dec * sr * 1.4)); for (let j = 0; j < 30 && k + j < L; j++) nz[k + j] += a * Math.exp(-j / 4); }
-    onePoleLP(nz, S.lp * (0.9 + 0.2 * r()), sr); onePoleHP(nz, S.hp, sr);
+    { const lp = S.lp * (0.9 + 0.2 * r()); onePoleLP(nz, lp, sr); onePoleLP(nz, lp, sr); } onePoleHP(nz, S.hp, sr);   // שני קטבים: סוליה רכה, בלי רחש חד (משוב אריאל 30.11: 'צליל רגוע')
     const tf = S.thump * (0.9 + 0.2 * r());
     for (let k = 0; k < L; k++) {
-      const t = k / sr; let v = nz[k] * 2.2 + S.thumpAmt * Math.sin(2 * Math.PI * tf * t) * Math.exp(-t / 0.018);
+      const t = k / sr; let v = nz[k] * 1.4 + S.thumpAmt * Math.sin(2 * Math.PI * tf * t) * Math.exp(-t / 0.025);
       if (S.ring) v += S.ring * Math.exp(-t / 0.12) * (Math.sin(2 * Math.PI * 1270 * t) * 0.5 + Math.sin(2 * Math.PI * 2930 * t) * 0.3 + Math.sin(2 * Math.PI * 4190 * t) * 0.2);
       if (S.bubbles) for (let b = 0; b < 3; b++) { const tb = t - 0.02 * b - 0.01; if (tb > 0 && tb < 0.04) v += 0.3 * Math.sin(2 * Math.PI * (350 + 600 * b + 18000 * tb) * tb) * Math.exp(-tb / 0.012); }
       x[i0 + k] += v * amp;
@@ -544,7 +544,7 @@ export function createAudio(opts = {}) {
       const surf = C.surfaceOf(st.surface || eng.env.surface || 'asphalt'), vv = Math.floor(eng.rand() * 3);
       const gain = (e.opts.gain ?? 1) * C.clamp(0.55 + hs / 8, 0.5, 1.1) * C.occlusionGain(e.occ);
       const rate = 0.94 + 0.12 * eng.rand();
-      if (e.opts.player) eng._oneShot(`step:${surf}:${vv}`, 'ambience', { gain: gain * 0.4, pan: e.foot ? 0.12 : -0.12, priority: 6, rate });
+      if (e.opts.player) eng._oneShot(`step:${surf}:${vv}`, 'ambience', { gain: (e.opts.gain ?? 1) * C.clamp(0.7 + hs / 20, 0.7, 1) * C.occlusionGain(e.occ) * 0.25, pan: e.foot ? 0.08 : -0.08, priority: 6, rate: 0.97 + 0.06 * (rate - 0.94) / 0.12 });
       else eng._oneShot(`step:${surf}:${vv}`, 'ambience', { gain, pos: st, ref: 1.5, max: 60, priority: 1, rate });
     }
   }
