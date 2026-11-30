@@ -3,11 +3,11 @@
 
   var DEFAULT_VERSION_INFO = {
     product: 'עולם 27',
-    semver: '0.5.0',
-    build_number: 32,
+    semver: '0.6.0',
+    build_number: 35,
     commit: 'c0dec4f',
     branch: 'twin-world',
-    released_at: '2026-11-25 15:00',
+    released_at: '2026-11-30',
     environment: 'production',
     budgets: {
       scene_max_triangles: 250000,
