@@ -174,9 +174,10 @@ function decodeBuildings(t, v) {
     // עקיפה עם σ משלה (גבהי שון: {h, f, s, src, c}) – ה-σ, טווח הקומות, המקור והביטחון שייכים לגובה המוצג, לא לגובה האריח
     // שהוחלף (אחרת כרטיס הבניין הראה גובה מדוד עם ±6 מ' ו"משוער, לא נמדד"). טווח הקומות לפי heights.py m_to_floors (מגורים).
     const _os = _ov && _ov.h && _ov.s > 0 ? _ov.s : 0, _fo = _ov && _ov.f ? _ov.f : b.f;
+    // עקיפה בלי σ (מועדון השחמט: קומה 1) – הטווח לפחות מכיל את הקומות המוצגות
     const _m2f = x => Math.max(1, Math.round((x - 1.0) / ((x - 1.0) / 3.0 >= 15 ? 3.45 : 3.0)));
     out.push({ id: b.i, name: b.n || '', type: b.t || '', area: b.a, base, h, top: base + h, sigma: _os || b.s / 10, floors: _fo, ty: _ov ? _ov.ty : undefined, ovr: _ov ? _ov.note : undefined,
-      fl: _os ? Math.min(_fo, _m2f(Math.max(2.5, h - _os))) : b.fl, fh: _os ? Math.max(_fo, _m2f(h + _os)) : b.fh, src: _os && _ov.src ? _ov.src : b.src, conf: _os && _ov.c != null ? _ov.c : b.c,
+      fl: _os ? Math.min(_fo, _m2f(Math.max(2.5, h - _os))) : _ov && _ov.f ? Math.min(_fo, b.fl) : b.fl, fh: _os ? Math.max(_fo, _m2f(h + _os)) : _ov && _ov.f ? Math.max(_fo, b.fh) : b.fh, src: _os && _ov.src ? _ov.src : b.src, conf: _os && _ov.c != null ? _ov.c : b.c,
       p, n, minx, maxx, minz, maxz, cx: cx / n, cz: cz / n, per, ind, tile: t.key });
   }
   return out;

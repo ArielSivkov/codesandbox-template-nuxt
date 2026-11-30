@@ -42,6 +42,10 @@ for (const key of ['164_633', '164_634', '165_633', '165_634']) {
     }
   }
 }
+// עקיפה בלי σ (62-beautyday: מועדון השחמט h 4.6, קומה 1) – הקומות המוצגות תמיד בתוך הטווח (לפני: 1 מול טווח 2–6)
+{ const window = { YZ_BOVR: { c: { h: 4.6, f: 1 } } }; const ctx = { window, W: { OX: 0, OY: 0 }, Math, Float32Array, Float64Array }; vm.runInNewContext(code, ctx);
+  const b = ctx.decodeBuildings({ key: 't' }, { o: [0, 0], b: [{ i: 'c', r: [[0, 0, 100, 0, 0, 100, -100, 0]], z: 0, h: 130, s: 60, f: 4, fl: 2, fh: 6, src: 'R', c: 3, a: 100 }] })[0];
+  assert.ok(b.fl <= b.floors && b.floors <= b.fh, 'מועדון: ' + b.floors + ' בטווח ' + b.fl + '–' + b.fh); assert.strictEqual(b.sigma, 6); }
 // ההמרה מטר→קומות בטווח זהה ל-heights.py: עקיפה סינתטית עם σ זעיר על בניין אחד
 { const window = { YZ_BOVR: {} }; const ctx = { window, W: { OX: 0, OY: 0 }, Math, Float32Array, Float64Array }; vm.runInNewContext(code, ctx);
   for (const [h, f] of M2F) { window.YZ_BOVR.x = { h, f: 1, s: 1e-6 };   // fh = max(f=1, m_to_floors(h+σ))
