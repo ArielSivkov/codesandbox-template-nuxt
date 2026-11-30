@@ -76,7 +76,8 @@ const ENV = { date: null, sun: null, live: /[?&]live=1/.test(location.search) };
   ENV.date = new Date(Date.UTC(il.getUTCFullYear(), il.getUTCMonth(), il.getUTCDate(), 14, 0) - off * 60000); }
 const _skyDay = new T.Color(0x3d7fc4), _horDay = new T.Color(0xcfe0ec), _skyN = new T.Color(0x0a1426), _horN = new T.Color(0x1b2638), _horSet = new T.Color(0xf0b27a), _grey = new T.Color(0x9aa4ae), _tc = new T.Color();
 function applyEnv() {
-  const sp = SIM.sunPosition(ENV.date, LAT, LON); ENV.sun = sp; const v = SIM.sunVector(sp, GAMMA);
+  const wA = SIM.weather, airS = isFinite(wA.temperature) && isFinite(wA.pressureMSL) ? SIM.airDensity(wA.elev || 0) : null;   // שבירה לפי מזג אוויר אמיתי בלבד; בלי נתונים – NOAA התקני (1010 hPa, 10°C)
+  const sp = SIM.sunPosition(ENV.date, LAT, LON, airS ? { pressure: airS.p, temperature: wA.temperature } : undefined); ENV.sun = sp; const v = SIM.sunVector(sp, GAMMA);
   sunDir.set(v.x, v.y, v.z).normalize();
   const el = sp.elevation, day = clamp((el + 4) / 14, 0, 1), set = clamp(1 - Math.abs(el - 2) / 10, 0, 1) * (el > -4 ? 1 : 0);
   const cf = SIM.cloudFactor(SIM.weather.cloud), cl = SIM.weather.cloud;
@@ -787,6 +788,8 @@ const DIRS = ['צפון', 'צפון־מזרח', 'מזרח', 'דרום־מזרח'
 const dirName = d => DIRS[Math.round(((d % 360) + 360) % 360 / 45) % 8];
 function ilParts(d) { const off = SIM.israelOffsetMin(d), l = new Date(d.getTime() + off * 60000); return { y: l.getUTCFullYear(), mo: l.getUTCMonth(), d: l.getUTCDate(), min: l.getUTCHours() * 60 + l.getUTCMinutes(), off }; }
 function setIL(y, mo, d, min) { const guess = new Date(Date.UTC(y, mo, d, 0, min)); const off = SIM.israelOffsetMin(guess); ENV.date = new Date(guess.getTime() - off * 60000); applyEnv(); }
+function airLine(w) { const a = SIM.airDensity(Math.max(0, curPos().y), w);   // צפיפות האוויר בגובה השחקן/הרחפן – משפיעה על גרר ודחף הרחפן
+  return `אוויר: ${a.isa ? 'אטמוספרה תקנית ISA (בלי נתוני אמת)' : `${fmt(w.temperature, 1)}°C · ${Math.round(w.pressureMSL)} hPa בפני הים${isFinite(w.humidity) ? ` · לחות ${Math.round(w.humidity)}%` : ''}`} → צפיפות ${a.rho.toFixed(3)} ק"ג/מ"ק בגובה ${Math.round(Math.max(0, curPos().y))} מ' (גרר ודחף מרבי של הרחפן ∝ צפיפות; ירידת טמפרטורה עם הגובה – <b>מקורב</b>, תקנית)`; }
 function renderEnv() {
   const el = $('env'), w = SIM.weather, ip = ilParts(ENV.date), sp = ENV.sun;
   const ds = `${ip.y}-${String(ip.mo + 1).padStart(2, '0')}-${String(ip.d).padStart(2, '0')}`, hh = `${String(ip.min / 60 | 0).padStart(2, '0')}:${String(ip.min % 60).padStart(2, '0')}`;
@@ -799,6 +802,7 @@ function renderEnv() {
   <label>נושבת מ${dirName(w.windFrom)} (${Math.round(w.windFrom)}°) <input type="range" id="eWd" min="0" max="359" step="5" value="${w.windFrom}"></label>
   <label>משבים ×${w.gust.toFixed(1)} <input type="range" id="eWg" min="1" max="2.5" step="0.1" value="${w.gust}"></label>
   <div class="mut">רוח: פרופיל לוגריתמי ממוצע + השפעת בניינים <b>מקורבת</b> (לא CFD). מעל הים: חספוס צ'רנוק (רוח חזקה יותר מביבשה). משבים: מערבולות דריידן (תקן MIL-F-8785C) לפי גובה, עוצמה ממחוון המשבים – <b>מקורב</b> (תקן לשטח פתוח, בלי מערבולות של בניינים).</div>
+  <div class="mut">${airLine(w)}</div>
   <label>עננות ${Math.round(w.cloud * 100)}% <input type="range" id="eCl" min="0" max="1" step="0.05" value="${w.cloud}"></label>
   <label>גשם ${w.rain.toFixed(1)} מ"מ/שעה <input type="range" id="eRn" min="0" max="20" step="0.5" value="${w.rain}"></label>
   <div class="row"><button class="btn" id="eLive">📡 נתוני אמת (Open-Meteo)</button><button class="btn" id="eX">סגירה</button></div>

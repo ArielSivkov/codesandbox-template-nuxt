@@ -247,11 +247,17 @@ function setTime(o) {   // {date?:Date, min?:minutes IL, ymd?:'YYYY-MM-DD', pres
   if (o.min != null) { const p = ilParts(c.date); c.date = fromIL(p.y, p.mo, p.d, o.min); }
   applyEnvAll();
 }
+// צפיפות האוויר של הרחפן (SIM.airDensity): טמפרטורה ולחץ רק כשיש לחץ אמיתי (חי/ערכה) – כמו שבירת האור ב-atmo(); אחרת ISA תקני.
+function airToSim() { const w = world.weather, sw = world.G27.SIM.weather, live = Number.isFinite(w.pressureHpa) && Number.isFinite(w.tempC);
+  sw.temperature = live ? +w.tempC : undefined; sw.pressureMSL = live ? +w.pressureHpa : undefined; sw.elev = live ? +(w.elevM || 0) : 0; }
+function airHtml() { const S = world.G27 && world.G27.SIM; if (!S || !S.airDensity) return ''; const a = S.airDensity(0);
+  return `<div class="mut">אוויר: ${a.isa ? 'אטמוספרה תקנית ISA (15°C, 1013 hPa)' : `${(a.T - 273.15).toFixed(1)}°C · ${a.p.toFixed(0)} hPa`} → צפיפות ${a.rho.toFixed(3)} ק״ג/מ״ק בפני הים (גרר ודחף מרבי של הרחפן ∝ צפיפות, לפי גובה הטיסה; ירידת טמפרטורה עם הגובה תקנית – <b>מקורב</b>, בלי לחות)</div>`; }
 function setWeather(o) {
   const w = world.weather, sw = world.G27.SIM.weather;
   if (o.mode) w.mode = o.mode;
   for (const k of ['windSpeed', 'windFrom', 'gust', 'cloud', 'rain']) if (o[k] != null) sw[k] = +o[k];
-  for (const k of ['tempC', 'pressureHpa', 'visibility', 'aqi', 'source', 'status']) if (o[k] != null) w[k] = o[k];
+  for (const k of ['tempC', 'pressureHpa', 'elevM', 'visibility', 'aqi', 'source', 'status']) if (o[k] != null) w[k] = o[k];
+  airToSim();
   if (o.source) sw.source = o.source; else if (w.mode === 'manual') { sw.source = 'ידני'; w.source = 'ידני'; }
   applyEnvAll();
 }
@@ -404,6 +410,7 @@ function renderSheet() {
       <label>עננות <span id="yzClL">${Math.round(w.cloud * 100)}</span>%<input type="range" data-w="cloud" min="0" max="1" step="0.05" value="${w.cloud}"></label>
       <label>גשם <span id="yzRnL">${w.rain.toFixed(1)}</span> מ״מ/שעה<input type="range" data-w="rain" min="0" max="20" step="0.5" value="${w.rain}"></label>
       <label>זיהום אוויר / אובך (AQI) <span id="yzAqL">${Math.round(w.aqi)}</span><input type="range" data-w="aqi" min="0" max="300" step="5" value="${w.aqi}"></label>
+      ${airHtml()}
       ${w.mode === 'live' ? '<div class="mut"><a style="color:#9cc0ff" href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a></div>' : ''}`;
     const f = d => d ? d.toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
     h += `<h3>🕯 מצב שבת ${s.active ? '<span class="yzSt on">פעיל</span>' : ''}</h3>${seg('shabbat', [['auto', 'לפי הזמן'], ['on', 'פעיל'], ['off', 'כבוי']], s.setting)}

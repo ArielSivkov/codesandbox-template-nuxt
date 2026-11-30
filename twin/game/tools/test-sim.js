@@ -22,7 +22,7 @@ for (let i = 0; i < 600; i++) SIM.stepDrone(q, { x: 0, y: 0, up: i < 240, down: 
 ok(Math.abs(q.thrust / (SIM.DRONE.mass * 9.81) - 1) < 0.02 && Math.abs(q.vy) < 0.05, `ריחוף: דחף ${(q.thrust / (SIM.DRONE.mass * 9.81)).toFixed(3)}g, גובה ${q.y.toFixed(1)} מ'`);
 // מהירות מרבית ב-ATTI (זווית 30°, גרר ריבועי): v = sqrt(2·m·g·tanθ / (ρ·CdA))
 q.gps = false; for (let i = 0; i < 1800; i++) SIM.stepDrone(q, { x: 0, y: 1 }, 1 / 60, 10 + i / 60, flat);
-const P = SIM.DRONE, Th = P.mass * 9.81 / Math.cos(P.maxTilt), kr = P.cRotor * Th / (P.mass * 9.81), A2 = 0.5 * P.rho * P.cdaH, F = P.mass * 9.81 * Math.tan(P.maxTilt);
+const P = SIM.DRONE, Th = P.mass * 9.81 / Math.cos(P.maxTilt), kr = P.cRotor * Th / (P.mass * 9.81), A2 = 0.5 * SIM.airDensity(q.y).rho * P.cdaH, F = P.mass * 9.81 * Math.tan(P.maxTilt);
 const vth = (-kr + Math.sqrt(kr * kr + 4 * A2 * F)) / (2 * A2), vh = Math.hypot(q.vx, q.vz);   // ½ρCdA·v² + k·v = m·g·tanθ
 ok(Math.abs(vh - vth) / vth < 0.05, `מהירות סופית ATTI ${vh.toFixed(2)} מ'/ש' (תאורטי ${vth.toFixed(2)})`);
 // סחיפה ב-ATTI עם רוח 8 מ'/ש' ממערב, מקל במרכז → הרחפן נע מזרחה במהירות ≈ הרוח המקומית
@@ -184,5 +184,31 @@ const a = SIM.windAt(0, 2, 0, 0, flat).speed, b = SIM.windAt(0, 60, 0, 0, flat).
     ok(nd > 400 && dd < 0.003, `תגובת השבירה ללחץ/טמפרטורה מול NREL SPA: סטייה מרבית ${dd.toFixed(4)}° ב-${nd} דגימות (גובה −0.5°…15°, 980–1030 hPa, 0–40°C; סף 0.003°)`);
     ok(na > 200 && eAft < 0.02 && eAft < eBef, `גובה שמש נראה ≥2° מול SPA עם מזג אוויר: סטייה מרבית ${eBef.toFixed(4)}° → ${eAft.toFixed(4)}° ב-${na} דגימות (סף 0.02°)`);
     const h0 = T => SIM.refraction(0, 1010, T); ok(h0(36) < h0(10) && h0(0) > h0(10), `שבירה באופק: שרב 36°C ‏${h0(36).toFixed(3)}° · תקני 10°C ‏${h0(10).toFixed(3)}° · קור 0°C ‏${h0(0).toFixed(3)}°`); }
+  // צפיפות האוויר (רחפן): ISA מול המודול הקנוני aviation/src/atmo.js (ISO 2533), ואוויר אמיתי מ-Open-Meteo
+  { const { isa } = await import('../../aviation/src/atmo.js'); const W0 = { windSpeed: 0, windFrom: 270, gust: 1 }; let mx = 0;
+    for (let h = 0; h <= 3000; h += 50) mx = Math.max(mx, Math.abs(SIM.airDensity(h, W0).rho / isa(h).rho - 1));
+    ok(mx < 5e-4 && Math.abs(SIM.airDensity(0, W0).rho - 1.225) < 1e-4, `צפיפות אוויר בלי נתונים = ISA: ‏0 מ' ${SIM.airDensity(0, W0).rho.toFixed(4)}, חרמון 2,814 מ' ${SIM.airDensity(2814, W0).rho.toFixed(4)} ק"ג/מ"ק; סטייה מרבית מ-atmo.js ‏${(mx * 100).toFixed(3)}% (0–3,000 מ')`);
+    // טבלת ISO 2533: 1,000 מ' 1.1117, 2,000 מ' 1.0066 (גובה גאומטרי; ההפרש מגאופוטנציאלי < 0.03%)
+    ok(Math.abs(SIM.airDensity(1000, W0).rho - 1.1117) < 0.001 && Math.abs(SIM.airDensity(2000, W0).rho - 1.0066) < 0.001, `טבלת ISA: 1,000 מ' ${SIM.airDensity(1000, W0).rho.toFixed(4)} (1.1117), 2,000 מ' ${SIM.airDensity(2000, W0).rho.toFixed(4)} (1.0066)`);
+    // אוויר יבש 30°C, 1013.25 hPa: ρ = p/(R·T) = 1.1644; לח 100%: e = 42.43 hPa (Tetens), ρ נמוך פי (1 − 0.378·e/p) בערך
+    const dry = SIM.airDensity(0, { temperature: 30, pressureMSL: 1013.25 }).rho, wet = SIM.airDensity(0, { temperature: 30, pressureMSL: 1013.25, humidity: 100 }).rho;
+    const e30 = 6.1078 * Math.pow(10, 7.5 * 30 / 267.3), rel = 1 - wet / dry, relTh = (1 - 287.05287 / 461.5) * e30 / 1013.25;
+    ok(Math.abs(dry - 1.1644) < 5e-4 && Math.abs(rel - relTh) < 1e-9, `אוויר חם: יבש 30°C ‏${dry.toFixed(4)} (1.1644), רווי ${wet.toFixed(4)} – קל ב-${(rel * 100).toFixed(2)}% (תאורטי ${(relTh * 100).toFixed(2)}%, e=${e30.toFixed(2)} hPa)`);
+    // Open-Meteo: השדות החדשים נקראים, וגובה נקודת הרשת מוריד את T2m לפני הים (−6.5°C/ק"מ)
+    const om = SIM.fromOpenMeteo({ elevation: 20, current: { time: 'x', wind_speed_10m: 5, wind_direction_10m: 250, wind_gusts_10m: 8, cloud_cover: 40, precipitation: 0, temperature_2m: 31, relative_humidity_2m: 60, pressure_msl: 1008 } });
+    const aG = SIM.airDensity(20, om);
+    ok(om.temperature === 31 && om.humidity === 60 && om.pressureMSL === 1008 && om.elev === 20 && Math.abs(aG.T - 304.15) < 1e-9 && !aG.isa && /temperature_2m/.test(SIM.openMeteoURL(31.8, 34.6)), `Open-Meteo: 31°C, 60%, 1008 hPa בגובה 20 מ' → T בתחנה ${(aG.T - 273.15).toFixed(2)}°C, ρ ${aG.rho.toFixed(4)} ק"ג/מ"ק (−${((1 - aG.rho / 1.225) * 100).toFixed(1)}% מ-ISA)`);
+    const omOld = SIM.fromOpenMeteo({ current: { wind_speed_10m: 5, wind_direction_10m: 250, wind_gusts_10m: 8, cloud_cover: 40, precipitation: 0 } });
+    ok(SIM.airDensity(0, omOld).isa && Math.abs(SIM.airDensity(0, omOld).rho - 1.225) < 1e-4, 'תשובה ישנה בלי טמפרטורה/לחץ → נשאר ISA');
+    // רחפן באוויר דליל: דחף הריחוף = m·g (בקר), דחף מרבי ∝ ρ; מהירות סופית ATTI לפי ρ המקומי
+    const sv = Object.assign({}, SIM.weather); Object.assign(SIM.weather, { windSpeed: 0, gust: 1 }); delete SIM.weather.temperature; delete SIM.weather.pressureMSL;
+    const climb = (y0) => { const d = SIM.newDrone(0, y0, 0, 0); d.landed = false; let mT = 0; for (let i = 0; i < 120; i++) { SIM.stepDrone(d, { x: 0, y: 0, up: true }, 1 / 60, i / 60, { ...flat, floor: () => y0 - 50 }); mT = Math.max(mT, d.thrust); } return { mT, d }; };
+    const lo = climb(30), hi = climb(2814), sgH = SIM.airDensity(2814).rho / 1.225;
+    ok(Math.abs(lo.mT / (P.mass * 9.81) - P.tw * SIM.airDensity(lo.d.y).rho / 1.225) < 0.01 && Math.abs(hi.mT / (P.mass * 9.81) - P.tw * sgH) < 0.02 && hi.d.vy > 0, `דחף מרבי: אשדוד ${(lo.mT / (P.mass * 9.81)).toFixed(2)}g, חרמון ${(hi.mT / (P.mass * 9.81)).toFixed(2)}g (צפוי ${(P.tw * sgH).toFixed(2)}g = 2.2·ρ/ρ0; היה 2.20 בכל גובה)`);
+    const term = (y0) => { const d = SIM.newDrone(0, y0, 0, 0); d.landed = false; d.gps = false; for (let i = 0; i < 1800; i++) SIM.stepDrone(d, { x: 0, y: 1 }, 1 / 60, i / 60, { ...flat, floor: () => y0 - 50 });
+      const r = SIM.airDensity(d.y).rho, A = 0.5 * r * P.cdaH; return { v: Math.hypot(d.vx, d.vz), th: (-kr + Math.sqrt(kr * kr + 4 * A * F)) / (2 * A), alt: d.y }; };
+    const tH = term(2814), tL = term(30);
+    ok(Math.abs(tH.v - tH.th) / tH.th < 0.05 && tH.v > tL.v && Math.abs(tH.alt - 2814) < 1, `מהירות סופית ATTI: חרמון ${tH.v.toFixed(2)} מ'/ש' (תאורטי ${tH.th.toFixed(2)}) > אשדוד ${tL.v.toFixed(2)} – גרר קטן באוויר דליל`);
+    Object.assign(SIM.weather, sv); }
   console.log(fail ? `${fail} נכשלו` : 'הכול עבר'); process.exit(fail ? 1 : 0);
 })();

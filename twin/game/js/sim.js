@@ -170,11 +170,27 @@ SIM.facadePoints = function (b) {
 
 // ---------------- 2. מזג אוויר + רוח
 SIM.weather = { windSpeed: 6, windFrom: 270, gust: 1.5, cloud: 0.2, rain: 0, source: 'ידני' };
+// טמפרטורה/לחץ/לחות לא מוגדרים כברירת מחדל → אטמוספרה תקנית (ISA). Open-Meteo ממלא: temperature (°C ב-2 מ'), pressureMSL (hPa), humidity (%), elev (גובה נקודת הרשת, מ').
+/** צפיפות האוויר בגובה h (מ' מעל פני הים) → {rho ק"ג/מ"ק, T קלווין, p hPa, isa: האם בלי נתוני אמת}.
+ *  בלי נתוני מזג אוויר: ISA (ISO 2533:1975) – 15°C ו-1013.25 hPa בפני הים, ירידה 6.5°C לק"מ; ρ(0) = 1.225 בדיוק (נבדק מול mods/aviation/src/atmo.js).
+ *  עם נתונים: T0 = T2m + 0.0065·elev (טמפרטורה מורדת לפני הים), p(h) = pMSL·(1 − 0.0065·h/T0)^(g0/(R·0.0065)) (הנוסחה הברומטרית של ICAO),
+ *  T(h) = T0 − 0.0065·h; אוויר לח: ρ = (p−e)/(Rd·T) + e/(Rv·T), e = RH·6.1078·10^(7.5t/(t+237.3)) hPa (Tetens 1930).
+ *  מקורב: שיעור ירידת טמפרטורה תקני (לא סונדה אמיתית), לחץ האדים קבוע עם הגובה, בלי היפוך טמפרטורה. */
+SIM.airDensity = function (h, w) {
+  w = w || SIM.weather; const G0A = 9.80665, RD = 287.05287, RV = 461.5, LR = 0.0065;
+  const hh = Math.max(-500, Math.min(11000, h || 0)), live = isFinite(w.temperature) && isFinite(w.pressureMSL);
+  const T0 = live ? w.temperature + 273.15 + LR * Math.max(0, w.elev || 0) : 288.15, P0 = live ? w.pressureMSL : 1013.25;
+  const T = T0 - LR * hh, p = P0 * Math.pow(T / T0, G0A / (RD * LR));
+  const tc = live ? w.temperature : 15, e = live && isFinite(w.humidity) ? Math.min(p * 0.2, Math.max(0, w.humidity) / 100 * 6.1078 * Math.pow(10, 7.5 * tc / (tc + 237.3))) : 0;
+  return { rho: ((p - e) / (RD * T) + e / (RV * T)) * 100, T, p, isa: !live };
+};
 /** מתאם ל-Open-Meteo (חינמי, בלי מפתח). כבוי בגרסה הלא-מקוונת: נקרא רק כשמפעילים במפורש (?live=1). */
-SIM.openMeteoURL = (lat, lon) => `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,precipitation&wind_speed_unit=ms&timezone=Asia%2FJerusalem`;
+SIM.openMeteoURL = (lat, lon) => `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,precipitation,temperature_2m,relative_humidity_2m,pressure_msl&wind_speed_unit=ms&timezone=Asia%2FJerusalem`;
 SIM.fromOpenMeteo = function (j) {
   const c = j && j.current; if (!c) throw new Error('תשובה בלי current');
-  return { windSpeed: +c.wind_speed_10m, windFrom: +c.wind_direction_10m, gust: c.wind_speed_10m > 0.3 ? Math.min(3, c.wind_gusts_10m / c.wind_speed_10m) : 1.3, cloud: (+c.cloud_cover) / 100, rain: +c.precipitation, source: 'Open-Meteo ' + (c.time || '') };
+  return { windSpeed: +c.wind_speed_10m, windFrom: +c.wind_direction_10m, gust: c.wind_speed_10m > 0.3 ? Math.min(3, c.wind_gusts_10m / c.wind_speed_10m) : 1.3, cloud: (+c.cloud_cover) / 100, rain: +c.precipitation,
+    temperature: c.temperature_2m == null ? undefined : +c.temperature_2m, humidity: c.relative_humidity_2m == null ? undefined : +c.relative_humidity_2m, pressureMSL: c.pressure_msl == null ? undefined : +c.pressure_msl, elev: isFinite(+j.elevation) ? +j.elevation : 0,
+    source: 'Open-Meteo ' + (c.time || '') };
 };
 SIM.fetchWeather = async function (lat, lon) { const r = await fetch(SIM.openMeteoURL(lat, lon)); if (!r.ok) throw new Error('HTTP ' + r.status); return SIM.fromOpenMeteo(await r.json()); };
 
@@ -292,6 +308,8 @@ SIM.windAt = function (x, y, z, t, world, out) {
 };
 
 // ---------------- 3. רחפן
+// rho = צפיפות הייחוס (ISA בפני הים) של tw ו-cdaH; בטיסה הצפיפות המקומית מ-SIM.airDensity(גובה, מזג אוויר): גרר ∝ ρ, דחף מרבי ∝ ρ
+// (מדחף בסיבובים מרביים: T = C_T·ρ·n²·D⁴ – תורת המדחף; מקורב: C_T קבוע, בלי תלות של המנוע בטמפרטורה). מסה, דחף לריחוף – ללא שינוי.
 SIM.DRONE = { mass: 0.9, tw: 2.2, cdaH: 0.018, cdaV: 0.035, rho: 1.225, maxTilt: 35 * D2R, tau: 0.12, yawRate: 120 * D2R, vUp: 5, vDn: 3.5, vMaxGPS: 14, kv: 0.09, kz: 4, r: 0.35, cRotor: 0.12, ki: 0.12 };   // cRotor: גרר רוטור ליניארי (blade flapping) נ'·ש'/מ' בריחוף
 /** כיוון הדחף (ציר "מעלה" של הגוף) אחרי pitch ואז roll – וקטור יחידה מדויק (כמו rotateX(−pitch)·rotateZ(roll) בציור).
  *  f = רכיב קדימה, r = ימינה, y = מעלה. f² + r² + y² = 1 לכל זווית. */
@@ -312,6 +330,7 @@ SIM.newDrone = (x, y, z, yaw) => ({ x, y, z, vx: 0, vy: 0, vz: 0, yaw: yaw || 0,
 /** צעד רחפן. inp: {x,y (−1..1 מקל), up, down, yawIn}. world כמו ב-windAt + collide(x,z,r,y0,y1), floor(x,z,y) */
 SIM.stepDrone = function (s, inp, dt, t, world) {
   const P = SIM.DRONE, g = 9.81, h = 1 / 120;
+  const rho = SIM.airDensity(s.y).rho, sg = rho / P.rho; s.rho = rho;   // פעם אחת לקריאה (הגובה משתנה בס"מ בין צעדים)
   s.acc += Math.min(dt, 0.1);
   while (s.acc >= h) { s.acc -= h; t += h;
     SIM.windAt(s.x, s.y, s.z, t, world, s.wind);
@@ -333,7 +352,7 @@ SIM.stepDrone = function (s, inp, dt, t, world) {
     // דחף: בקר מהירות אנכית, מוגבל ל-T/W
     const vzT = inp.up ? P.vUp : inp.down ? -P.vDn : 0;
     const cosT = Math.cos(s.pitch) * Math.cos(s.roll);
-    let T = P.mass * (g + P.kz * (vzT - s.vy)) / Math.max(0.5, cosT); T = Math.max(0, Math.min(P.mass * g * P.tw, T));
+    let T = P.mass * (g + P.kz * (vzT - s.vy)) / Math.max(0.5, cosT); T = Math.max(0, Math.min(P.mass * g * P.tw * sg, T));
     if (s.landed && !inp.up) T = 0;
     s.thrust = T;
     // וקטור הדחף: ציר "מעלה" של הגוף אחרי yaw→pitch→roll. pitch<0 = אף למטה → תאוצה קדימה
@@ -342,7 +361,7 @@ SIM.stepDrone = function (s, inp, dt, t, world) {
     // גרר ריבועי על המהירות היחסית לאוויר
     const rx = s.vx - s.wind.x, ry = s.vy - s.wind.y, rz = s.vz - s.wind.z, rh = Math.hypot(rx, rz);
     const kr = P.cRotor * T / (P.mass * g);   // גרר רוטור יחסי לדחף
-    const fdx = -0.5 * P.rho * P.cdaH * rh * rx - kr * rx, fdz = -0.5 * P.rho * P.cdaH * rh * rz - kr * rz, fdy = -0.5 * P.rho * P.cdaV * Math.abs(ry) * ry;
+    const fdx = -0.5 * rho * P.cdaH * rh * rx - kr * rx, fdz = -0.5 * rho * P.cdaH * rh * rz - kr * rz, fdy = -0.5 * rho * P.cdaV * Math.abs(ry) * ry;   // kr: גרר רוטור ∝ דחף (מקורב, בלי תלות ב-ρ)
     s.air = Math.hypot(rx, ry, rz);
     if (!s.landed || T > P.mass * g) {
       s.vx += (T * ux + fdx) / P.mass * h; s.vz += (T * uz + fdz) / P.mass * h; s.vy += ((T * uy + fdy) / P.mass - g) * h;
