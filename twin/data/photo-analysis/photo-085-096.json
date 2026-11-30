@@ -1,0 +1,77 @@
+{
+ "reviewed": "2026-11-30 פס הייצור (ב)",
+ "model": "llama-4-scout (Workers AI)",
+ "tasks": [
+  "photo-083",
+  "photo-084",
+  "photo-085",
+  "photo-086",
+  "photo-087",
+  "photo-088",
+  "photo-089",
+  "photo-091",
+  "photo-092",
+  "photo-093",
+  "photo-094",
+  "photo-096"
+ ],
+ "trust": "צבעים וחפצים בלבד, משוער; אין מיקום GPS בתוצאה; גבהים לא נכנסים",
+ "floors_valid": 0,
+ "tod": {
+  "dusk": 4,
+  "evening": 7
+ },
+ "ground": {
+  "grass": 6,
+  "asphalt": 2
+ },
+ "scenes": [
+  "coastal promenade at sunset",
+  "cityscape at dusk",
+  "coastal industrial area at dusk"
+ ],
+ "objects": [
+  {
+   "name": "fence",
+   "frames": 6,
+   "material": "metal",
+   "color": "#808080"
+  },
+  {
+   "name": "tree",
+   "frames": 6,
+   "material": "foliage",
+   "color": "#228B22"
+  },
+  {
+   "name": "graffiti wall",
+   "frames": 3,
+   "material": "concrete",
+   "color": "#964B00"
+  },
+  {
+   "name": "pathway",
+   "frames": 3,
+   "material": "asphalt",
+   "color": "#786C3B"
+  },
+  {
+   "name": "building",
+   "frames": 3,
+   "material": "concrete",
+   "color": "#FFFFFF"
+  },
+  {
+   "name": "wooden staircase",
+   "frames": 1,
+   "material": "wood",
+   "color": "#964B00"
+  },
+  {
+   "name": "arched pergola",
+   "frames": 1,
+   "material": "wood",
+   "color": "#964B00"
+  }
+ ]
+}

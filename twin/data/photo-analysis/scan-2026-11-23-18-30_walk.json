@@ -1,0 +1,80 @@
+{
+ "reviewed": "2026-11-30 פס הייצור (ב)",
+ "model": "llama-4-scout (Workers AI)",
+ "trust": "צבעים וחפצים בלבד; גבהים מהמודל לא נכנסים. צילומי לילה – צבעים תחת תאורה מלאכותית, משוער",
+ "floors_valid": 0,
+ "frames": 16,
+ "tod": "night",
+ "ITM_bbox": {
+  "E": [
+   162788,
+   162794
+  ],
+  "N": [
+   631362,
+   631393
+  ]
+ },
+ "ground": {
+  "asphalt": 8,
+  "brick": 7,
+  "sand": 1
+ },
+ "vehicles_total": 24,
+ "people_frames": 0,
+ "objects": [
+  {
+   "name": "car",
+   "frames": 11,
+   "material": "metal",
+   "color": "#FFFFFF"
+  },
+  {
+   "name": "streetlight",
+   "frames": 11,
+   "material": "metal",
+   "color": "#FFFFFF"
+  },
+  {
+   "name": "fence",
+   "frames": 6,
+   "material": "metal",
+   "color": "#F5F5F5"
+  },
+  {
+   "name": "pole",
+   "frames": 5,
+   "material": "metal",
+   "color": "#808080"
+  },
+  {
+   "name": "bollard",
+   "frames": 3,
+   "material": "metal",
+   "color": "#666666"
+  },
+  {
+   "name": "utility pole",
+   "frames": 1,
+   "material": "wood",
+   "color": "#964B00"
+  },
+  {
+   "name": "railing",
+   "frames": 1,
+   "material": "metal",
+   "color": "#C0C0C0"
+  },
+  {
+   "name": "stop sign",
+   "frames": 1,
+   "material": "metal",
+   "color": "#FF0000"
+  }
+ ],
+ "reference_objects": [
+  "streetlight",
+  "stop sign",
+  "bollard"
+ ]
+}

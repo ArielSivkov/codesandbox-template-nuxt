@@ -1,0 +1,87 @@
+{
+ "reviewed": "2026-11-30 פס הייצור (ב)",
+ "model": "llama-4-scout (Workers AI)",
+ "trust": "צבעים וחפצים בלבד; גבהים מהמודל לא נכנסים. צילומי לילה – צבעים תחת תאורה מלאכותית, משוער",
+ "floors_valid": 0,
+ "frames": 55,
+ "tod": "night",
+ "ITM_bbox": {
+  "E": [
+   162747,
+   162789
+  ],
+  "N": [
+   631341,
+   631382
+  ]
+ },
+ "ground": {
+  "asphalt": 14,
+  "paved": 10,
+  "stone": 6
+ },
+ "vehicles_total": 2,
+ "people_frames": 0,
+ "objects": [
+  {
+   "name": "stone wall",
+   "frames": 27,
+   "material": "stone",
+   "color": "#964B00"
+  },
+  {
+   "name": "streetlight",
+   "frames": 20,
+   "material": "metal",
+   "color": "#FFFFFF"
+  },
+  {
+   "name": "fence",
+   "frames": 10,
+   "material": "metal",
+   "color": "#FFFFFF"
+  },
+  {
+   "name": "metal railing",
+   "frames": 9,
+   "material": "metal",
+   "color": "#808080"
+  },
+  {
+   "name": "bench",
+   "frames": 7,
+   "material": "metal",
+   "color": "#808080"
+  },
+  {
+   "name": "gate",
+   "frames": 5,
+   "material": "metal",
+   "color": "#FFFFFF"
+  },
+  {
+   "name": "pathway light",
+   "frames": 5,
+   "material": "metal",
+   "color": "#FFFFFF"
+  },
+  {
+   "name": "arched window",
+   "frames": 4,
+   "material": "stone",
+   "color": "#964B00"
+  },
+  {
+   "name": "grass",
+   "frames": 4,
+   "material": "natural",
+   "color": "#008000"
+  }
+ ],
+ "reference_objects": [
+  "streetlight",
+  "bench",
+  "gate"
+ ],
+ "note": "אזור עם קירות אבן, שבילים מרוצפים, ספסלי מתכת ופנסי שביל – מתאים למראה טיילת/גבעת יונה (E≈162.75k) – משוער"
+}
