@@ -24,6 +24,9 @@ function manifest() {
   // והתוסף sky/plugin/15-sky.js הוא המקור לשלושת עותקי adapters (עד 24.11.2026 העותק במחלקה היה ישן – צופה במסגרת האריחים, 1.69 ק"מ מהשחקן)
   for (const w of WORLDS) pairs.push(['sky/dist/esh27-sky.js', w + '/mods/sky/esh27-sky.js']);
   for (const a of ['integration/world/adapters', 'preview/world/adapters', 'integration/adapters']) pairs.push(['sky/plugin/15-sky.js', a + '/15-sky.js']);
+  // גדוד הצמחייה (24.11.2026): מודול המחלקה (מקור = twin/vegetation) → שני העולמות; flora.js והמתאם → preview
+  for (const w of WORLDS) for (const f of ['vegetation.js', 'species.data.js']) pairs.push(['vegetation/' + f, w + '/mods/vegetation/' + f]);
+  for (const f of ['js/flora.js', 'adapters/48-vegetation.js']) pairs.push(['integration/world/' + f, 'preview/world/' + f]);
   return pairs;
 }
 
