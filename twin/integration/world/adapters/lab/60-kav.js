@@ -1,0 +1,34 @@
+// קַו בעולם (30.11.2026, באישור אריאל: "כן, תגשים"). קורא את המצב מ-esh27-kav-agent, ורק קורא.
+// קַו: עמוד זהב גבוה. ה"ילדים": עמודים כחולים. הבית מסומן בטבעת. כיבוי: ?kav=0
+(function () {
+  'use strict';
+  if (new URLSearchParams(location.search).get('kav') === '0') return;
+  const URL_STATE = 'https://esh27-kav-agent.ariel-sivkov.workers.dev/state';
+  const O = [162358, 629696];          // מוצא city_v0 (מטרים מקומיים), כמו 59-agents
+  const S = { st: null, g: null, marks: [], last: 0 };
+  function mk(T, color, h) { const m = new T.Mesh(new T.CylinderGeometry(0.6, 0.6, h, 10).translate(0, h / 2, 0), new T.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35 })); m.castShadow = true; return m; }
+  async function pull() { try { const r = await fetch(URL_STATE, { cache: 'no-store' }); const j = await r.json(); if (j.ok) S.st = j; } catch (e) { /* בלי רשת: נשאר המצב הקודם */ } }
+  YZW.register({
+    id: 'lab-kav', name: 'קַו בעולם', dept: 'world-lab', order: 60, timeoutMs: 20000,
+    async init(world, api) {
+      S.g = (api && api.group ? api.group('kav') : world.scene); await pull();
+      const T = THREE; S.kav = mk(T, 0xe8b931, 4); S.home = new T.Mesh(new T.TorusGeometry(6, 0.4, 8, 32).rotateX(Math.PI / 2), new T.MeshStandardMaterial({ color: 0xe8b931 }));
+      S.g.add(S.kav, S.home); window.YZW_KAV = S;
+    },
+    update(dt, world) {
+      const W = window.W27; if (!W || !W.toScene || !S.st) return;
+      S.last += dt; if (S.last > 300) { S.last = 0; pull(); }
+      const cam = world.camera, k = cam ? Math.min(12, Math.max(1, (cam.position.y - 20) / 25)) : 1;
+      const put = (o, x, y) => { const s = W.toScene(O[0] + x, O[1] + y); o.position.set(s.x, W.H ? Math.max(W.H(s.x, s.z) || 0, 0) : 0, s.z); o.scale.setScalar(k); };
+      put(S.kav, S.st.kav.x, S.st.kav.y); put(S.home, S.st.home.x, S.st.home.y);
+      while (S.marks.length < S.st.children.length) { const m = mk(THREE, 0x3a8fd8, 2.6); S.g.add(m); S.marks.push(m); }
+      S.st.children.forEach((c, i) => put(S.marks[i], c.x, c.y));
+    },
+    hudPanels: [{ id: 'kav', render(el) {
+      const s = S.st; if (!s) { el.textContent = '📏 קַו: מתחבר…'; return; }
+      const last = s.log && s.log.length ? s.log[s.log.length - 1].msg : '';
+      el.textContent = `📏 קַו · ${s.open_jobs.length} עבודות מדידה · ${s.children.length} ילדים · ${last.slice(0, 70)}`;
+    } }],
+    dispose() { if (S.g && S.g.parent) S.g.parent.remove(S.g); },
+  });
+})();
