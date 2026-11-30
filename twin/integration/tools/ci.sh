@@ -59,7 +59,7 @@ browser() {
 
 canary() {
   # עובד על עותק זמני של הקבצים – לא משנה את הענף
-  local T; T=$(mktemp -d); cp -r game integration preview physics aviation weather sky "$T"/ 2>/dev/null; cd "$T"
+  local T; T=$(mktemp -d); cp -r game integration preview physics aviation weather sky vegetation "$T"/ 2>/dev/null; cd "$T"
   local caught=0
   # בקרה: בעותק הזמני, לפני השבירה, הכול חייב לעבור (אחרת "נתפס" היה שקר – למשל קובץ חסר)
   if ! node game/tools/test-sim.js >/dev/null 2>&1 || ! node integration/tools/sync-copies.js --check >/dev/null 2>&1 || ! node sky/tools/build.mjs --check >/dev/null 2>&1; then

@@ -2,7 +2,8 @@
 // קַו: עמוד זהב גבוה. ה"ילדים": עמודים כחולים. הבית מסומן בטבעת. כיבוי: ?kav=0
 (function () {
   'use strict';
-  if (new URLSearchParams(location.search).get('kav') === '0') return;
+  const QS = new URLSearchParams(location.search);
+  if (QS.get('kav') === '0' || QS.has('auto')) return;   // ?auto = ריצת בדיקה: בלי רשת חיצונית
   const URL_STATE = 'https://esh27-kav-agent.ariel-sivkov.workers.dev/state';
   const O = [162358, 629696];          // מוצא city_v0 (מטרים מקומיים), כמו 59-agents
   const S = { st: null, g: null, marks: [], last: 0 };
