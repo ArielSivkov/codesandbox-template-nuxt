@@ -171,7 +171,12 @@ function decodeBuildings(t, v) {
     const _ov = window.YZ_BOVR && window.YZ_BOVR[b.i], base = b.z / 10, h = _ov && _ov.h ? _ov.h : Math.max(3, b.h / 10);
     const ind = /industrial|warehouse|manufacture|cowshed/.test(b.t) || (b.a > 2500 && b.f <= 3);
     if (_ov && _ov.hide) { (window.YZ_BOVR_HIDDEN = window.YZ_BOVR_HIDDEN || {})[b.i] = { x: cx / n, z: cz / n, note: _ov.note }; continue; }   // רחוב חי: בניין כללי שבתמונות הוא צמחייה
-    out.push({ id: b.i, name: b.n || '', type: b.t || '', area: b.a, base, h, top: base + h, sigma: b.s / 10, floors: _ov && _ov.f ? _ov.f : b.f, ty: _ov ? _ov.ty : undefined, ovr: _ov ? _ov.note : undefined, fl: b.fl, fh: b.fh, src: b.src, conf: b.c,
+    // עקיפה עם σ משלה (גבהי שון: {h, f, s, src, c}) – ה-σ, טווח הקומות, המקור והביטחון שייכים לגובה המוצג, לא לגובה האריח
+    // שהוחלף (אחרת כרטיס הבניין הראה גובה מדוד עם ±6 מ' ו"משוער, לא נמדד"). טווח הקומות לפי heights.py m_to_floors (מגורים).
+    const _os = _ov && _ov.h && _ov.s > 0 ? _ov.s : 0, _fo = _ov && _ov.f ? _ov.f : b.f;
+    const _m2f = x => Math.max(1, Math.round((x - 1.0) / ((x - 1.0) / 3.0 >= 15 ? 3.45 : 3.0)));
+    out.push({ id: b.i, name: b.n || '', type: b.t || '', area: b.a, base, h, top: base + h, sigma: _os || b.s / 10, floors: _fo, ty: _ov ? _ov.ty : undefined, ovr: _ov ? _ov.note : undefined,
+      fl: _os ? Math.min(_fo, _m2f(Math.max(2.5, h - _os))) : b.fl, fh: _os ? Math.max(_fo, _m2f(h + _os)) : b.fh, src: _os && _ov.src ? _ov.src : b.src, conf: _os && _ov.c != null ? _ov.c : b.c,
       p, n, minx, maxx, minz, maxz, cx: cx / n, cz: cz / n, per, ind, tile: t.key });
   }
   return out;

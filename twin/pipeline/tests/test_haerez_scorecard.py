@@ -56,3 +56,15 @@ def test_saved_scorecard_is_current():
     # כל שינוי באריחי השכונה חייב לעדכן את haerez_scorecard.json במודע (ולתעד ב-LOG.md)
     saved = json.load(open(H.OUT, encoding="utf-8"))
     assert saved == json.loads(json.dumps(R, ensure_ascii=False))
+
+
+def test_displayed_heights_counted_with_their_own_sigma():
+    # מה שהעולם מציג: גבהי שון מחליפים את האריח עם σ 0.55; רשומה שקומותיה סותרות את גובהה ('לא הוכרע') נשארת באריח
+    d = R["displayed"]
+    assert sum(d["height_from"].values()) == R["buildings"]
+    assert d["height_from"].get("sean", 0) > 200 and d["sean_sigma_m"] == 0.55
+    assert d["floors"]["pass"] > R["floors"]["pass"]
+    ids = {c["osm"] for c in d["sean_floor_height_clash"]}
+    assert "w238846044" in ids          # Sea View: 36.7 מ' מול 24 קומות במקור; בתמונות 020/021 ‏20–22 קומות
+    assert d["height_from"].get("tile_undecided") == len(ids)
+    assert all(abs(c["floors_src"] - c["floors_from_h"]) >= 2 for c in d["sean_floor_height_clash"])

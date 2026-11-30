@@ -124,6 +124,61 @@
    "floor_err": 4
   }
  ],
+ "displayed": {
+  "height_from": {
+   "club": 1,
+   "sean": 265,
+   "tile": 64,
+   "tile_undecided": 5
+  },
+  "height_sigma_m_median": 0.55,
+  "floors": {
+   "pass": 286,
+   "pass_pct": 85.4,
+   "half_width_median": 0.5
+  },
+  "sean_sigma_m": 0.55,
+  "sean_sigma_src": "Build #33 gum_uncertainty_model: √(0.35²+0.42²) – רכיבים שלא אומתו כאן מול מדידה עצמאית; מקור אחד (n=1)",
+  "sean_floor_height_clash": [
+   {
+    "osm": "w245622319",
+    "h": 10.6,
+    "floors_src": 8,
+    "floors_from_h": 3
+   },
+   {
+    "osm": "w245622323",
+    "h": 11.42,
+    "floors_src": 8,
+    "floors_from_h": 3
+   },
+   {
+    "osm": "w238846044",
+    "h": 36.69,
+    "floors_src": 24,
+    "floors_from_h": 12
+   },
+   {
+    "osm": "w238852433",
+    "h": 13.81,
+    "floors_src": 7,
+    "floors_from_h": 4
+   },
+   {
+    "osm": "w543577932",
+    "h": 60.42,
+    "floors_src": 19,
+    "floors_from_h": 17
+   }
+  ],
+  "livestreet_overrides_in_boundary": [
+   "w543568893",
+   "w543568895",
+   "w543568900",
+   "w543568902"
+  ],
+  "note": "'עובר' = σ מוצהר (שון 0.55 מ' ממקור אחד, לא מאומת); עקיפות 'הרחוב החי' (63) לא נספרות כאן – שון נטען לפניהן ומקבל קדימות בגובה"
+ },
  "phase1_met": {
   "position": false,
   "floors": false,

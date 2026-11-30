@@ -100,6 +100,26 @@ def median(xs):
     return xs[n // 2] if n % 2 else 0.5 * (xs[n // 2 - 1] + xs[n // 2])
 
 
+# גבהים שהעולם *מציג* (לא רק מה שבאריח): גבהי שון (adapters/lab/19-sean-heights.js) מחליפים את גובה האריח,
+# וה-σ/טווח הקומות שלהם עוברים לכרטיס הבניין (world.js decodeBuildings, תיקון 30.11.2026).
+SEAN_JS = os.path.join(TWIN, "integration", "world", "adapters", "lab", "19-sean-heights.js")
+LIVE_JS = os.path.join(TWIN, "integration", "world", "adapters", "63-livestreet.data.js")
+BEAUTY_JS = os.path.join(TWIN, "integration", "world", "adapters", "62-beautyday.js")
+
+
+def read_sean():
+    src = open(SEAN_JS, encoding="utf-8").read()
+    D = json.loads(re.search(r"var D = (\{.*?\});", src, re.S).group(1))
+    sig = float(re.search(r"\bs: ([\d.]+), src: '(\w)'", src).group(1))
+    return D, sig
+
+
+def m2f_res(h):
+    """pipeline/yazam/heights.py m_to_floors(h, 'res') – אותה נוסחה ש-world.js משתמש בה לטווח של עקיפה."""
+    from_tower = (h - 1.0) / 3.0 >= 15
+    return max(1, int(round((h - 1.0) / (3.45 if from_tower else 3.0))))
+
+
 def score():
     E0, N0, R = read_home()
     man = json.load(open(os.path.join(DATA, "cities", "ashdod", "manifest.json"), encoding="utf-8"))
@@ -180,6 +200,37 @@ def score():
         "known_discrepancies_in_boundary": disc_in,
         "groundtruth_buildings_in_boundary": ref_in,
     }
+    # ---- מה שהעולם מציג אחרי עקיפות
+    D, ssig = read_sean()
+    live_ids = set(re.findall(r"\b(w\d+): \{", open(LIVE_JS, encoding="utf-8").read()))
+    club = re.search(r"CLUB_ID = '(w\d+)'", open(BEAUTY_JS, encoding="utf-8").read()).group(1)
+    shown, clash = [], []
+    for b in blds:
+        if b["i"] == club:          # 62-beautyday דורס אחרי שון: h 4.6, בלי σ משלו → σ האריח
+            shown.append((b["s"], (b["fh"] - b["fl"]) / 2, "club")); continue
+        if b["i"] in D and abs(m2f_res(D[b["i"]][0]) - D[b["i"]][1]) >= 2:   # 19-sean-heights: 'לא הוכרע' → האריח
+            h, f = D[b["i"]]
+            clash.append({"osm": b["i"], "h": h, "floors_src": f, "floors_from_h": m2f_res(h)})
+            shown.append((b["s"], (b["fh"] - b["fl"]) / 2, "tile_undecided")); continue
+        if b["i"] in D:
+            h, f = D[b["i"]]
+            fl = min(f, m2f_res(max(2.5, h - ssig))); fh = max(f, m2f_res(h + ssig))
+            shown.append((ssig, (fh - fl) / 2, "sean"))
+        else:
+            shown.append((b["s"], (b["fh"] - b["fl"]) / 2, "tile"))
+    d_ok = sum(1 for x in shown if x[1] <= TARGET["floors"])
+    kinds = {}
+    for x in shown: kinds[x[2]] = kinds.get(x[2], 0) + 1
+    res["displayed"] = {
+        "height_from": dict(sorted(kinds.items())),
+        "height_sigma_m_median": median([x[0] for x in shown]),
+        "floors": {"pass": d_ok, "pass_pct": pct(d_ok, n), "half_width_median": median([x[1] for x in shown])},
+        "sean_sigma_m": ssig,
+        "sean_sigma_src": "Build #33 gum_uncertainty_model: √(0.35²+0.42²) – רכיבים שלא אומתו כאן מול מדידה עצמאית; מקור אחד (n=1)",
+        "sean_floor_height_clash": clash,
+        "livestreet_overrides_in_boundary": sorted(i for i in live_ids if i in {b["i"] for b in blds}),
+        "note": "'עובר' = σ מוצהר (שון 0.55 מ' ממקור אחד, לא מאומת); עקיפות 'הרחוב החי' (63) לא נספרות כאן – שון נטען לפניהן ומקבל קדימות בגובה",
+    }
     res["phase1_met"] = {"position": False, "floors": floors_ok == n and n > 0, "terrain": res["terrain"]["pass"]}
     return res
 
@@ -194,6 +245,7 @@ def he_summary(r):
         f"מיקום ±2 מ': {p['status']} (היסט מסגרת σ {p['frame_offset_radial_sigma_m']} מ'; טביעות OSM לא נמדדו)",
         f"תצפיות שטח בגבול: {len(r['known_discrepancies_in_boundary'])} · בנייני אמת שטח בגבול: "
         + (", ".join(f"{g['ref_id']} {g['ref_floors']} קומות מול מודל {g['model_floors']} ({g['reliability']})" for g in r['groundtruth_buildings_in_boundary']) or "0"),
+        f"מוצג בעולם (אחרי עקיפות): גובה מ-{r['displayed']['height_from']} · σ חציוני {r['displayed']['height_sigma_m_median']} מ' · קומות ±1: {r['displayed']['floors']['pass']}/{r['buildings']} ({r['displayed']['floors']['pass_pct']}%) · סתירות קומות/גובה במקור: {len(r['displayed']['sean_floor_height_clash'])}",
         f"בדיקת פענוח: סטיית שטח מרבית {r['decoder_check']['max_rel_area_err']}",
     ])
 
