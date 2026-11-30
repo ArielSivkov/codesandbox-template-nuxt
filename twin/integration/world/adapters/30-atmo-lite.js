@@ -42,13 +42,21 @@
         acc = (acc + L) % 28; } }
     cand.sort((a, b) => a[0] - b[0]); const out = []; for (let i = 0; i < Math.min(max, cand.length); i++) out.push(cand[i][1], cand[i][2]); return out;
   }
+  // דעיכה רכה בטבעת החיצונית של הפנסים המצוירים (75%–100% מקצה הבחירה): משקל 1 בפנים → 0 בקצה (smoothstep).
+  // לא אור פיזיקלי – הכתמים והזוהר הם קירוב (מסומנים כך); הדעיכה רק מסירה את הקפיצה המלאכותית 1→0 בגבול הבחירה.
+  function lampFade(d, edge) { const a = 0.75 * edge, t = clamp((d - a) / Math.max(1e-6, edge - a), 0, 1); return 1 - t * t * (3 - 2 * t); }
+  A.lampFade = lampFade;
   function rebuildLamps(world) {
     const max = { low: 220, medium: 420, high: 700 }[world.quality.tier] || 300;
     const pos = lampPositions(world, max), n = pos.length / 2, H = world.data.H;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), s = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
-    A.pools.count = n; const lp = A.lamps.geometry.attributes.position;
-    for (let i = 0; i < n; i++) { const x = pos[i * 2], z = pos[i * 2 + 1], g = Math.max(0, H(x, z)); v.set(x, g + 0.4, z); m.compose(v, q, s); A.pools.setMatrixAt(i, m); lp.setXYZ(i, x, g + NIGHT.lampY, z); }
-    A.pools.instanceMatrix.needsUpdate = true; lp.needsUpdate = true; A.lamps.geometry.setDrawRange(0, n); A.lamps.geometry.computeBoundingSphere(); A.pools.computeBoundingSphere(); A.cnt = n;
+    A.pools.count = n; const lp = A.lamps.geometry.attributes.position, lc = A.lamps.geometry.attributes.color, P = world.player.pos, c = new THREE.Color();
+    // קצה הבחירה = המרחק של הפנס הרחוק שנבחר (התקרה כאן, התקרה של הספק – procgen ‏400 בבינונית – או סוף האריחים שנטענו).
+    // בלי דעיכה – גבול חד בין "האזור המואר" לשאר העיר (תצפית אריאל מהטלפון, 30.11)
+    const edge = n ? Math.min(520, Math.hypot(pos[(n - 1) * 2] - P.x, pos[(n - 1) * 2 + 1] - P.z)) : 520; let wSum = 0;
+    for (let i = 0; i < n; i++) { const x = pos[i * 2], z = pos[i * 2 + 1], g = Math.max(0, H(x, z)), w = lampFade(Math.hypot(x - P.x, z - P.z), edge); wSum += w;
+      v.set(x, g + 0.4, z); m.compose(v, q, s); A.pools.setMatrixAt(i, m); A.pools.setColorAt(i, c.setScalar(w)); lp.setXYZ(i, x, g + NIGHT.lampY, z); lc.setXYZ(i, w, w, w); }
+    A.pools.instanceMatrix.needsUpdate = true; if (A.pools.instanceColor) A.pools.instanceColor.needsUpdate = true; lp.needsUpdate = true; lc.needsUpdate = true; A.edge = edge; A.wSum = wSum; A.lamps.geometry.setDrawRange(0, n); A.lamps.geometry.computeBoundingSphere(); A.pools.computeBoundingSphere(); A.cnt = n;
   }
   function grade(world) {
     const el = world.sun.elevation, G = world.G27, r = world.renderer;
@@ -72,6 +80,7 @@
     A.pools.material.opacity = NIGHT.poolOp * A.night; A.lamps.material.opacity = A.night; A.stars.material.opacity = (1 - world.weather.cloud) * A.night * (1 - hz);
     if (vis && !A.cnt) rebuildLamps(world);
   }
+  A.rebuild = rebuildLamps;   // לבדיקה (integration/tools/test-night-fade.js)
   window.YZAtmoLite = A;
   YZW.register({
     id: 'atmo-lite', name: 'אווירה: יום/לילה, אורות עיר, אובך (גישור)', dept: 'integration → atmosphere', order: 30,
@@ -79,9 +88,10 @@
       const g = api.group(); const MAX = 700;
       const pg = new THREE.PlaneGeometry(NIGHT.pool, NIGHT.pool);
       A.pools = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.4, 1.0), map: glowTex('rgba(255,214,150,1)', 'rgba(255,186,110,0.5)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true }), MAX);
+      { const w = new THREE.Color(1, 1, 1); for (let i = 0; i < MAX; i++) A.pools.setColorAt(i, w); }   // משקל דעיכה לכל כתם (instanceColor × צבע החומר)
       A.pools.count = 0; A.pools.frustumCulled = false; A.pools.renderOrder = 1; g.add(A.pools);
-      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX * 3), 3)); lg.setDrawRange(0, 0);
-      A.lamps = new THREE.Points(lg, new THREE.PointsMaterial({ size: NIGHT.lamp, map: glowTex('rgba(255,245,220,1)', 'rgba(255,190,110,0.6)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, fog: true }));
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX * 3), 3)); lg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAX * 3).fill(1), 3)); lg.setDrawRange(0, 0);
+      A.lamps = new THREE.Points(lg, new THREE.PointsMaterial({ size: NIGHT.lamp, vertexColors: true, map: glowTex('rgba(255,245,220,1)', 'rgba(255,190,110,0.6)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, fog: true }));
       A.lamps.frustumCulled = false; g.add(A.lamps);
       const sp = new Float32Array(900 * 3); for (let i = 0; i < 900; i++) { const u = Math.random(), v = Math.random() * 0.9 + 0.1, th = u * Math.PI * 2, y = v, r = Math.sqrt(1 - y * y); sp[i * 3] = Math.cos(th) * r * 1800; sp[i * 3 + 1] = y * 1800; sp[i * 3 + 2] = Math.sin(th) * r * 1800; }
       const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));

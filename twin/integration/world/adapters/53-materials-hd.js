@@ -89,8 +89,10 @@ mat3 eshTBN(vec3 eye_pos, vec3 surf_norm, vec2 uv) {   // כמו getTangentFrame
   // פנסים: K הקרובים, Lambert + GGX עמום (F0=0.04, חספוס מהמפה) – אותו קוד לכביש, מדרכה וקרקע
   const F_LAMPS = `
 #if ESH_KMAX > 0
+float eFade = 1.0;
 #ifdef ESH_NEAR_ONLY
-if (length(vEshW - cameraPosition) < 90.0)
+float eCamD = length(vEshW - cameraPosition); eFade = 1.0 - smoothstep(70.0, 90.0, eCamD);   // קרקע: חיתוך ביצועים ב-90 מ' – בדעיכה רכה 70→90 (היה גבול חד)
+if (eCamD < 90.0)
 #endif
 {
   vec3 eNw = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
@@ -102,7 +104,7 @@ if (length(vEshW - cameraPosition) < 90.0)
     vec3 Lv = uEshLampP[i] - vEshW; float d2 = dot(Lv, Lv);
     if (d2 > eR2) continue;
     float win = 1.0 - d2 / eR2; win *= win;
-    float E = uEshLampI * win / (d2 + 1.0);
+    float E = uEshLampI * win * eFade / (d2 + 1.0);
     vec3 L = Lv * inversesqrt(d2); float nl = max(dot(eNw, L), 0.0);
     E *= smoothstep(uEshCone.x, uEshCone.y, L.y);   // פנס רחוב מכוון מטה (חיתוך ~70° מהאנך) – כתמי אור כמו בתמונה 097
     reflectedLight.directDiffuse += uEshLampC * (E * nl) * BRDF_Lambert(material.diffuseColor);
