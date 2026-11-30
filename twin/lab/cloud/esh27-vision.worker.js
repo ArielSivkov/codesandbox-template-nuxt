@@ -1,7 +1,11 @@
+import { radar, radarSummary } from './radar.js';
 // esh27-vision – תור משימות למודלי הענן של אש 27 (Workers AI)
 // סוגי משימות: photo (ניתוח תמונה), code (טיוטת קוד), texture (טקסטורה), text (טקסט כללי)
 // כל תוצאה נבדקת על ידי קלוד/בדיקות לפני שהיא נכנסת למשחק. דוגמאות שאושרו/נדחו נשמרות ב-ex:<type> ומשמשות כדוגמאות בפרומפט (למידה מדוגמאות).
+// ⚠ זה העתק של הקוד החי (נפרס 30.11.2026 09:57 UTC). פריסה: worker.js=הקובץ הזה, radar.js, frustum.js, itm.js (מ-preview/world). לא לפרוס גרסה ישנה – היא שרפה את מכסת קריאות ה-KV.
 import { Buffer } from 'node:buffer';
+import './itm.js';
+import { visible, wgs84ToItm, OFFSET, hfovDeg } from './frustum.js';
 const REPO = 'ArielSivkov/codesandbox-template-nuxt', BR = 'twin-world', PHOTO_DIR = 'twin/data/photos';
 const M = {
   vision: '@cf/meta/llama-4-scout-17b-16e-instruct',
@@ -23,6 +27,10 @@ world.scene is a THREE.Scene. Coordinates: x east, z south, y up, meters. Output
 const json = (o, s = 200) => new Response(JSON.stringify(o, null, 1), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' } });
 const now = () => new Date().toISOString();
 async function getJ(kv, k, d) { const v = await kv.get(k); return v ? JSON.parse(v) : d; }
+// סטטוס המשימה נשמר ב-metadata של המפתח: list מחזיר אותו בחינם, בלי get לכל משימה (חיסכון במכסת הקריאות)
+const tmeta = t => ({ s: t.status, p: t.prio || 5, r: t.reviewed === true ? 1 : 0, ty: t.type });
+const putT = (env, t, key) => env.KV.put(key || 't:' + t.id, JSON.stringify(t), { metadata: tmeta(t) });
+async function listT(env) { const keys = []; let cursor; do { const l = await env.KV.list({ prefix: 't:', cursor }); keys.push(...l.keys); cursor = l.list_complete ? null : l.cursor; } while (cursor); return keys; }
 
 async function examples(env, type) {
   const ex = await getJ(env.KV, 'ex:' + type, []);
@@ -36,11 +44,13 @@ async function runPhoto(env, t) {
   if (buf.byteLength > 9e6) throw new Error('too big');
   const uri = 'data:image/jpeg;base64,' + Buffer.from(buf).toString('base64');
   const ex = await examples(env, 'photo');
-  const s = await env.AI.run(M.vision, { messages: [{ role: 'user', content: [{ type: 'text', text: PHOTO_PROMPT + (ex ? '\nLessons from review:\n' + ex : '') }, { type: 'image_url', image_url: { url: uri } }] }], max_tokens: 1200 });
+  let view = null; try { view = await inView(env, t.input.sensors); } catch (e) { view = { error: String(e).slice(0, 200) }; }
+  const s = await env.AI.run(M.vision, { messages: [{ role: 'user', content: [{ type: 'text', text: PHOTO_PROMPT + (view && view.buildings ? viewPrompt(view) : '') + (ex ? '\nLessons from review:\n' + ex : '') }, { type: 'image_url', image_url: { url: uri } }] }], max_tokens: 1600 });
   let parsed = null, txt = '';
   if (s.response && typeof s.response === 'object') parsed = s.response;   // לפעמים המודל מחזיר אובייקט מוכן
   else { txt = String(s.response || '').replace(/^```(json)?|```$/gm, '').trim(); try { parsed = JSON.parse(txt); } catch (e) { } }
-  return { model: M.vision, parsed, raw: parsed ? undefined : txt };
+  const fused = view && view.buildings ? await fuse(env, t.id, view, parsed) : 0;
+  return { model: M.vision, parsed, raw: parsed ? undefined : txt, view, fused };
 }
 async function runCode(env, t) {
   let ctx = '';
@@ -59,23 +69,54 @@ async function runTexture(env, t) {
   await env.KV.put('img:' + t.id, out.image);   // base64 jpeg
   return { model: M.texture, image_key: 'img:' + t.id };
 }
+const IL_BASE = 'https://raw.githubusercontent.com/ArielSivkov/codesandbox-template-nuxt/cedaa5b8cbec3a1c1488e30f5241f9b770e3015a/il/tiles/v/';
+const ASH_BASE = 'https://raw.githubusercontent.com/ArielSivkov/codesandbox-template-nuxt/twin-world/twin/integration/world/data/tiles/v/';
+async function gzJSON(url) { const r = await fetch(url, { cf: { cacheTtl: 86400 } }); if (!r.ok) return null; const ds = r.body.pipeThrough(new DecompressionStream('gzip')); return JSON.parse(await new Response(ds).text()); }
+async function ashKeys(env) { let k = await env.KV.get('ashkeys'); if (k) return new Set(JSON.parse(k)); const r = await fetch('https://raw.githubusercontent.com/ArielSivkov/codesandbox-template-nuxt/twin-world/twin/integration/world/data/cities/ashdod/manifest.json'); if (!r.ok) return new Set(); const m = await r.json(); await env.KV.put('ashkeys', JSON.stringify(m.tiles), { expirationTtl: 86400 }); return new Set(m.tiles); }
+async function inView(env, sensors) {
+  const pos = sensors && (sensors.pos || sensors.gps), head = sensors && sensors.heading;
+  if (!pos || pos.lat == null || head == null) return null;
+  const it = wgs84ToItm(pos.lat, pos.lon), cam = { E: it.E - OFFSET[0], N: it.N - OFFSET[1], heading: head, hfov: hfovDeg((sensors.video && sensors.video.width) || 2160, (sensors.video && sensors.video.height) || 3840) };
+  const tx = Math.floor(cam.E / 1000), ty = Math.floor(cam.N / 1000), ak = await ashKeys(env), tiles = new Map();
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const k = (tx + dx) + '_' + (ty + dy); const t = await gzJSON((ak.has(k) ? ASH_BASE : IL_BASE) + k + '.json.gz'); if (t) tiles.set(k, t); }
+  return { cam: { E: +cam.E.toFixed(1), N: +cam.N.toFixed(1), heading: head, hfov: +cam.hfov.toFixed(1), acc: pos.acc }, buildings: visible(tiles, cam).slice(0, 8) };
+}
+function viewPrompt(v) {
+  if (!v || !v.buildings.length) return '';
+  return '\n\nThe map says these buildings should be in the photo, listed left to right with their horizontal position as % of image width:\n' + v.buildings.map(b => `- ${b.id}: from ${b.from_pct}% to ${b.to_pct}%, about ${Math.round(b.dist_m)} m away`).join('\n') + '\nAdd to the JSON a field "buildings": [{"id":"<id from the list>","floors_counted":<integer or null if you cannot see it>,"roof_visible":true|false,"ground_visible":true|false,"confidence":0..1}]. Count only floors you can actually see; do not guess from the map.';
+}
+async function fuse(env, photoId, v, parsed) {
+  if (!v || !parsed || !Array.isArray(parsed.buildings)) return 0; let n = 0;
+  for (const o of parsed.buildings) {
+    const ref = v.buildings.find(b => b.id === o.id); const f = parseInt(o.floors_counted, 10);
+    if (!ref || !(f >= 1 && f <= 80)) continue;
+    const rec = JSON.parse(await env.KV.get('bld:' + o.id) || '{"obs":[]}');
+    rec.obs = rec.obs.filter(x => x.photo !== photoId).concat([{ photo: photoId, floors: f, roof: !!o.roof_visible, ground: !!o.ground_visible, conf: Math.max(0, Math.min(1, +o.confidence || 0.5)), dist: ref.dist_m, map_floors: ref.map_floors, t: new Date().toISOString() }]).slice(-30);
+    let sw = 0, sx = 0, sxx = 0; for (const x of rec.obs) { const sg = x.roof && x.ground ? 0.8 : 2, w = x.conf / (sg * sg) / (1 + x.dist / 300); sw += w; sx += w * x.floors; sxx += w * x.floors * x.floors; }
+    const mean = sx / sw, sd = Math.sqrt(Math.max(0, sxx / sw - mean * mean)), se = Math.sqrt(1 / sw), sig = Math.max(sd / Math.sqrt(rec.obs.length), Math.min(se, 2));
+    rec.est = { floors: +mean.toFixed(1), sigma_floors: +sig.toFixed(2), n: rec.obs.length, height_m: +(mean * 3.0 + 1.0).toFixed(1), height_sigma_m: +(sig * 3.0 + 0.5).toFixed(1), map_floors: ref.map_floors, note: 'height = floors*3m + 1m (estimate)' };
+    await env.KV.put('bld:' + o.id, JSON.stringify(rec)); n++;
+  }
+  return n;
+}
+
 const RUN = { photo: runPhoto, code: runCode, text: runText, texture: runTexture };
 
-async function syncPhotos(env) {   // כל תמונה חדשה בתיקיית הריפו נכנסת לתור אוטומטית
+async function syncPhotos(env, have) {   // כל תמונה חדשה בתיקיית הריפו נכנסת לתור אוטומטית
   const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${PHOTO_DIR}?ref=${BR}`, { headers: { 'user-agent': 'esh27-vision', accept: 'application/vnd.github+json' } });
   if (!r.ok) return 'gh ' + r.status;
   let n = 0;
   for (const f of await r.json()) {
     if (!/\.(jpe?g)$/i.test(f.name)) continue;
     const id = 'photo-' + f.name.replace(/\.[^.]+$/, '') + '-' + f.sha.slice(0, 7);
-    if (await env.KV.get('t:' + id)) continue;
-    await env.KV.put('t:' + id, JSON.stringify({ id, type: 'photo', status: 'pending', prio: 5, created: now(), input: { name: f.name, url: f.download_url } }));
+    if (have.has('t:' + id)) continue;
+    await putT(env, ({ id, type: 'photo', status: 'pending', prio: 5, created: now(), input: { name: f.name, url: f.download_url } }));
     n++;
   }
   return n;
 }
 
-async function syncScan(env) {   // תמונות מהסורק באתר scan.esh27.com נכנסות לתור לבד
+async function syncScan(env, have) {   // תמונות מהסורק באתר scan.esh27.com נכנסות לתור לבד
   if (!env.SCAN) return 'no scan';
   let n = 0, cursor;
   do {
@@ -83,9 +124,9 @@ async function syncScan(env) {   // תמונות מהסורק באתר scan.esh2
     for (const k of l.keys) {
       if (!/\.jpe?g$/i.test(k.name)) continue;
       const id = 'scan-' + k.name.slice(4).replace(/[^\w.-]/g, '_');
-      if (await env.KV.get('t:' + id)) continue;
+      if (have.has('t:' + id)) continue;
       const meta = await env.SCAN.get('meta/' + k.name.slice(4) + '.json');
-      await env.KV.put('t:' + id, JSON.stringify({ id, type: 'photo', status: 'pending', prio: 2, created: now(), input: { name: k.name, kv: k.name, sensors: meta ? JSON.parse(meta) : null } }));
+      await putT(env, ({ id, type: 'photo', status: 'pending', prio: 2, created: now(), input: { name: k.name, kv: k.name, sensors: meta ? JSON.parse(meta) : null } }));
       n++;
     }
   } while (cursor && n < 50);
@@ -95,34 +136,43 @@ async function syncScan(env) {   // תמונות מהסורק באתר scan.esh2
 async function tick(env) {
   const st = await getJ(env.KV, 'status', { runs: 0 });
   st.runs++; st.t = now();
-  if (st.runs % 10 === 1) st.sync = await syncPhotos(env);
-  if (st.runs % 2 === 0) st.scan = await syncScan(env);
-  const list = await env.KV.list({ prefix: 't:' });
+  // מכסה יומית חינמית (10,000 נוירונים) נגמרה → מחכים לחצות UTC בלי לשרוף ניסיונות
+  if (st.pause_until && Date.now() < Date.parse(st.pause_until)) { await env.KV.put('status', JSON.stringify(st)); return; }
+  const keys = await listT(env), have = new Set(keys.map(k => k.name));
+  // מפתחות בלי metadata (ישנים, או שנכתבו מבחוץ דרך ה-API): קוראים פעם אחת ומשלימים, עד 25 בריצה
+  let mig = 0;
+  for (const k of keys) { if (k.metadata && k.metadata.s) continue; if (mig >= 25) break; const t = await getJ(env.KV, k.name, null); mig++; if (t) { await putT(env, t, k.name); k.metadata = tmeta(t); } }
+  st.migrated = mig;
+  if (st.runs % 2 === 1) st.sync = await syncPhotos(env, have);   // כל 10 דקות
+  if (st.runs % 2 === 0) st.scan = await syncScan(env, have);
+  const cand = keys.filter(k => k.metadata && k.metadata.s === 'pending').sort((a, b) => a.metadata.p - b.metadata.p).slice(0, 2);
   const tasks = [];
-  for (const k of list.keys) { const t = await getJ(env.KV, k.name, null); if (t && t.status === 'pending') tasks.push(t); if (tasks.length >= 12) break; }
-  tasks.sort((a, b) => (a.prio || 5) - (b.prio || 5));
+  for (const k of cand) { const t = await getJ(env.KV, k.name, null); if (t && t.status === 'pending') tasks.push(t); }
   let done = 0;
   for (const t of tasks.slice(0, 2)) {
     const t0 = Date.now();
     try { t.result = await RUN[t.type](env, t); t.status = 'done'; }
-    catch (e) { t.tries = (t.tries || 0) + 1; t.error = String(e).slice(0, 300); t.status = t.tries >= 3 ? 'failed' : 'pending'; }
+    catch (e) { const msg = String(e);
+      if (/4006|daily free allocation/.test(msg)) { st.pause_until = new Date(Date.now() + 30 * 60e3).toISOString(); st.pause_hits = (st.pause_hits || 0) + 1; st.pause_reason = 'מכסה יומית חינמית נגמרה'; t.status = 'pending'; t.error = 'ממתין למכסה'; await putT(env, t); break; }
+      t.tries = (t.tries || 0) + 1; t.error = msg.slice(0, 300); t.status = t.tries >= 3 ? 'failed' : 'pending'; }
     t.ms = Date.now() - t0; t.finished = now();
-    await env.KV.put('t:' + t.id, JSON.stringify(t)); done++;
+    await putT(env, t); done++;
   }
   st.last_done = done;
   await env.KV.put('status', JSON.stringify(st));
 }
 
 export default {
-  async scheduled(ev, env, ctx) { await tick(env); },
+  async scheduled(ev, env, ctx) { try { await radar(env, M.text); await radarSummary(env, M.text); } catch (e) {} await tick(env); },
   async fetch(req, env) {   // לקריאה בלבד: מצב התור ותוצאות
     const u = new URL(req.url);
     if (u.pathname === '/status') {
       const list = await env.KV.list({ prefix: 't:' }); const c = {};
-      for (const k of list.keys) { const t = await getJ(env.KV, k.name, {}); c[t.status] = (c[t.status] || 0) + 1; }
+      for (const k of list.keys) { const x = (k.metadata && k.metadata.s) || 'לא מסומן'; c[x] = (c[x] || 0) + 1; }
       return json({ status: await getJ(env.KV, 'status', {}), counts: c });
     }
     if (u.pathname === '/task' && !/^scan-/.test(u.searchParams.get('id') || '')) return json(await getJ(env.KV, 't:' + u.searchParams.get('id'), { error: 'not found' }));
+    if (u.pathname === '/radar') return new Response((await env.KV.get('radar:' + (u.searchParams.get('d') || 'latest'))) || '{"error":"not yet"}', { headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' } });
     if (u.pathname === '/img') { const b = await env.KV.get('img:' + u.searchParams.get('id')); return b ? new Response(Buffer.from(b, 'base64'), { headers: { 'content-type': 'image/jpeg' } }) : json({ error: 'not found' }, 404); }
     return json({ name: 'esh27-vision', endpoints: ['/status', '/task?id=', '/img?id='] });
   }
