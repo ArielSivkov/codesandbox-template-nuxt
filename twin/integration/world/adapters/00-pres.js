@@ -1,0 +1,71 @@
+/* כניסת הצגה (?pres=1) – לקישור שנשלח לגורם מקצועי (עירייה, יזם) ולא לשחקן.
+ * רץ ראשון (לפני host.js והמתאמים), ולכן יכול לכבות דרך הכתובת מתאמי מעבדה שקוראים את location.search בזמן הטעינה.
+ * מה משתנה: מסך פתיחה מקצועי (מבט על העיר קודם, רחוב שני, קרדיט לכל מקור נתונים), בלי תגי מעבדה (SpaceX/A27, גרסה וקומיט),
+ * בלי סוכני המעבדה וקַו, ופתיחה בשעה האמיתית בישראל. העולם עצמו, הנתונים והבדיקות – זהים. בלי ?pres – אין שום שינוי.
+ */
+(function () {
+  'use strict';
+  var qs = new URLSearchParams(location.search);
+  if (!qs.has('pres') || qs.get('pres') === '0') return;
+  // מתאמי מעבדה שלא שייכים להצגה: סוכני המעבדה (59), קַו (60, פונה לשרת חיצוני), מתזמר SpaceX/A27 (80)
+  var off = { agents: '0', kav: '0', 'spacex-a27-world-orchestrator': '0', nointro: '' };
+  var changed = false;
+  for (var k in off) if (!qs.has(k)) { qs.set(k, off[k]); changed = true; }
+  if (!qs.has('view')) { qs.set('view', 'eye'); changed = true; }
+  if (changed) history.replaceState(null, '', location.pathname + '?' + qs.toString().replace(/=(?=&|$)/g, '') + location.hash);
+  window.YZ_PRES = true;
+
+  var css = document.createElement('style');
+  css.textContent = [
+    '#yzw-spacex-a27-pill,#yzw-spacex-a27-drawer,#yzw-version-badge,#yzw-version-panel,#fps{display:none!important}',
+    '#load h1{font-size:30px;margin-bottom:4px}',
+    '#load .yzPresSub{font-size:15px;color:var(--fg);max-width:520px;margin:0 auto 10px;line-height:1.55}',
+    '#load ul.yzPresPts{list-style:none;padding:0;margin:0 auto 14px;max-width:460px;text-align:right;font-size:13.5px;color:var(--mut);line-height:1.6}',
+    '#load ul.yzPresPts li{padding-right:18px;position:relative}',
+    '#load ul.yzPresPts li:before{content:"";position:absolute;right:2px;top:.62em;width:7px;height:7px;border-radius:50%;background:var(--acc)}',
+    '#load .yzPresCred{font-size:11px;color:var(--mut);max-width:520px;margin:10px auto 0;line-height:1.5}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  function splash() {
+    var L = document.getElementById('load'); if (!L) return;
+    var h = L.querySelector('h1'), p = L.querySelector('p');
+    if (h) h.innerHTML = 'אשדוד · <em>עולם 27</em>';
+    if (p) {
+      p.className = 'yzPresSub';
+      p.textContent = 'תאום דיגיטלי תלת־ממדי של אשדוד. אב־טיפוס עובד, נבנה מנתונים פתוחים, ורץ בדפדפן ובטלפון בלי התקנה.';
+      var ul = document.createElement('ul'); ul.className = 'yzPresPts';
+      ul.innerHTML = '<li>כ־7,400 בניינים עם גובה, טווח שגיאה (±) ומקור בכרטיס של כל בניין</li>' +
+        '<li>שמש וצל לפי תאריך ושעה, ושעות שמש בכל חזית</li>' +
+        '<li>אומדן כמויות למעטפת בניין, ושרטוט מגרש על המפה</li>' +
+        '<li>מה שמשוער – מסומן "משוער" על המסך</li>';
+      p.after(ul);
+    }
+    var foot = L.querySelector('p[style]');
+    if (foot) { foot.className = 'yzPresCred'; foot.removeAttribute('style');
+      foot.textContent = 'מקורות: בניינים ורחובות © תורמי OpenStreetMap (ODbL) · גבהים מדודים: GIS עיריית אשדוד, שכבה 13 (מקור אחד, לא אומת בשטח) · קרקע: SRTM · מנוע: three.js · דמות: Quaternius (CC0) · ESH27'; }
+  }
+  // כפתורי הכניסה נוצרים ב-host.js; כשהם מופיעים – מבט על העיר ראשון וראשי
+  function buttons() {
+    var dev = document.getElementById('yzGoDev'), game = document.getElementById('yzGoGame');
+    if (!dev || !game) return false;
+    dev.textContent = '🏙 מבט על העיר'; dev.className = 'btn pri'; dev.style.cssText = 'font-size:16px;padding:10px 18px';
+    game.textContent = '🚶 ברמת הרחוב'; game.className = 'btn'; game.style.cssText = 'font-size:16px;padding:10px 18px;border-color:var(--acc)';
+    dev.parentNode.insertBefore(dev, game);
+    return true;
+  }
+  // כניסה "ברמת הרחוב": נקודת ההתחלה הרגילה עומדת מול גזע עץ על המדרכה. בהצגה – 15% מתחילת מקטע הארז
+  // (164765.1,634196.2)→(164737.0,634132.0) מסגרת האריחים, אותו כיוון: מבט פתוח לאורך הרחוב (נבדק בצילום, 30.11.2026).
+  function street() {
+    if (!window.YZW || !YZW.bus) return false;
+    YZW.bus.on('started', function (e) {
+      if (!e || e.mode !== 'walk' || qs.has('at')) return;
+      var A = [164765.1, 634196.2], B = [164737.0, 634132.0], t = 0.15;
+      try { YZW.placeAt(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, YZW.world.home.yaw, true); } catch (err) { /* נשארים בנקודה הרגילה */ }
+    });
+    return true;
+  }
+  function boot() { splash(); var n = 0, t = setInterval(function () { if (buttons() || ++n > 400) clearInterval(t); }, 50);
+    var m = 0, u = setInterval(function () { if (street() || ++m > 400) clearInterval(u); }, 20); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
