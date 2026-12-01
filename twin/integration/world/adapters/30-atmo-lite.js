@@ -2,7 +2,7 @@
  * עונה למשוב של אריאל "אין צבע, אין יום/לילה, אין אורות, אין זיהום אוויר":
  *  · דירוג צבע לפי השמש: שעת זהב חמה, צהריים נייטרלי, לילה כחול-כהה (חשיפה, צבע שמש/שמיים/קרקע)
  *  · לילה: חלונות דולקים (מסכת חלונות מתוך טקסטורת החזית של המשחק), פנסי רחוב עם כתמי אור חמים על האספלט
- *    (לפי תמונת השטח של אריאל מהארז: אור נתרן חם, שמיים כחולים-כהים עם עננים מוארים), כוכבים
+ *    (זוהר ראש הפנס לפי צילומי הלילה של אריאל 30.11 – לד לבן־חם, לא נתרן; כתמי הקרקע כתומים – פער ידוע), כוכבים
  *  · זיהום אוויר: AQI → אובך חום-אפרפר וקיצור טווח ראייה
  * הכול נגזר ממקור האמת האחד (world.sun / world.weather). 3 קריאות ציור בלילה, 0 ביום.
  */
@@ -10,6 +10,14 @@
   'use strict';
   // פרמטרי לילה – מכוילים מול תמונות השטח של אריאל (סבבי שימור-שיפור, rounds/*.json)
   const NIGHT = window.YZNight = Object.assign({ amb: 0.95, sky: 0x8c8678, gnd: 0x6e5c48, ev: 0.25, pool: 26, poolOp: 0.85, win: 0.9, lamp: 4.5, lampY: 8, ground: 0x3a3022 }, window.YZNight || {});
+  // זוהר ראש הפנס (01.12, משימה 8 ②): נמדד בצילומי הלילה של אריאל (data/photo-analysis/night-2026-11-30.json → lamp_core,
+  // tools/night_halo.py): טבעת 40–80 פיקס' ממוצע 1/0.949/0.838, טבעת 80–120 ‏1/0.905/0.756 (ליניארי, כולל איזון לבן של המצלמה –
+  // משוער, 2 צילומים). היה 255,245,220 → 255,190,110 (כתום, ΔE 51 בטבעת החיצונית). הטבעת החיצונית מוקטנת לבהירות הקודמת (Y 0.575).
+  // כתמי הקרקע: נוסה לצבוע אותם ב-lampC (גוון אור הפנס בשיידר) באותה בהירות – בוטל: הכתם הלבן־חם נרווה לבן אחרי מיפוי הטונים
+  // (פיקסלים לבנים במבט 60 מ' ‏522→1,294 – בדיוק הגליץ' שאריאל דיווח), וגוון הקרקע המוארת ברינדור התרחק מהאספלט ב-097.
+  // לכן הכתמים נשארים כתומים (1.8/1.4/1.0 × טקסטורה) – פער ידוע: גוון הכתם הרחוק ≠ גוון אור השיידר הקרוב; תיקון דורש כיול עוצמה מול צילום.
+  const HALO = { inner: [255, 249, 236], outer: [207, 199, 184] };   // sRGB 0–255
+  const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
   const A = { night: 0, golden: 0, lamps: null, pools: null, stars: null, lampT: 0, mask: null, wallE: null, cnt: 0 };
   const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
   const C = (h) => new THREE.Color(h);
@@ -82,6 +90,7 @@
     if (vis && !A.cnt) rebuildLamps(world);
   }
   A.rebuild = rebuildLamps;   // לבדיקה (integration/tools/test-night-fade.js)
+  A.HALO = HALO;              // לבדיקה (integration/tools/test-night-color.js)
   window.YZAtmoLite = A;
   YZW.register({
     id: 'atmo-lite', name: 'אווירה: יום/לילה, אורות עיר, אובך (גישור)', dept: 'integration → atmosphere', order: 30,
@@ -92,7 +101,7 @@
       { const w = new THREE.Color(1, 1, 1); for (let i = 0; i < MAX; i++) A.pools.setColorAt(i, w); }   // משקל דעיכה לכל כתם (instanceColor × צבע החומר)
       A.pools.count = 0; A.pools.frustumCulled = false; A.pools.renderOrder = 1; g.add(A.pools);
       const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX * 3), 3)); lg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAX * 3).fill(1), 3)); lg.setDrawRange(0, 0);
-      A.lamps = new THREE.Points(lg, new THREE.PointsMaterial({ size: NIGHT.lamp, vertexColors: true, map: glowTex('rgba(255,245,220,1)', 'rgba(255,190,110,0.6)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, fog: true }));
+      A.lamps = new THREE.Points(lg, new THREE.PointsMaterial({ size: NIGHT.lamp, vertexColors: true, map: glowTex(rgba(HALO.inner, 1), rgba(HALO.outer, 0.6)), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, fog: true }));
       A.lamps.frustumCulled = false; g.add(A.lamps);
       const sp = new Float32Array(900 * 3); for (let i = 0; i < 900; i++) { const u = Math.random(), v = Math.random() * 0.9 + 0.1, th = u * Math.PI * 2, y = v, r = Math.sqrt(1 - y * y); sp[i * 3] = Math.cos(th) * r * 1800; sp[i * 3 + 1] = y * 1800; sp[i * 3 + 2] = Math.sin(th) * r * 1800; }
       const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
