@@ -1,0 +1,8 @@
+{
+ "kernel": "arielsivkov/esh27-recon-pilot-v1",
+ "status": "RUNNING",
+ "wall_s": 6005.4,
+ "version": 2,
+ "never_started": false,
+ "log_tail": []
+}
