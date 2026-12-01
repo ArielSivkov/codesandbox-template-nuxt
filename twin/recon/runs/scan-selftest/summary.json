@@ -1,0 +1,31 @@
+{
+ "stage": "sfm_ok",
+ "images_found": 128,
+ "input_dirs": [
+  "/kaggle/input/datasets/thanhdatdo/colmap-data/colmap-data/south-building/images"
+ ],
+ "images_sampled_down_to": 40,
+ "first_image": {
+  "w": 3072,
+  "h": 2304,
+  "make": "Panasonic",
+  "model": "DMC-TZ3"
+ },
+ "images_used": 40,
+ "sizes": {
+  "1600x1200": 40
+ },
+ "max_side_px": 1600,
+ "wall_s": 324.8,
+ "pycolmap": "4.2.1",
+ "t_features_s": 86.5,
+ "matching": "exhaustive",
+ "t_match_s": 177.1,
+ "t_mapping_s": 39.6,
+ "sfm_models": 1,
+ "sfm_registered": 40,
+ "sfm_points3d": 18186,
+ "sfm_reproj_err_px": 0.268,
+ "sfm_mean_track_len": 3.97,
+ "cameras_exported": 40
+}
