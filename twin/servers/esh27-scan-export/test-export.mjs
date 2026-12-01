@@ -5,7 +5,7 @@ const KEY = 'k'.repeat(40), rows = [{ id: 's1:f1.jpg', session: 's1', name: 'f1.
   { id: 's2:f1.jpg', session: 's2', name: 'f1.jpg', created_at: '2026-12-01T11:00:00Z', content_type: 'image/jpeg', byte_size: 2, image_blob: new Uint8Array([9, 9]).buffer }];
 const DB = { prepare(sql) { let a = []; const st = { bind(...x) { a = x; return st; },
   async all() { if (/FROM hq_photos/.test(sql) && /GROUP BY/.test(sql)) return { results: [{ session: 'hq_a_1', n: 1 }] }; if (/FROM hq_photos/.test(sql)) return { results: a[0] === 'hq_a_1' ? [{ name: 'p1.jpg', byte_size: 5, w: 3200, h: 2400, nchunks: 2 }] : [] }; if (/GROUP BY session/.test(sql)) return { results: [...new Set(rows.map(r => r.session))].map(s => ({ session: s, n: rows.filter(r => r.session === s).length })) }; return { results: rows.filter(r => r.session === a[0]).map(({ image_blob, id, session, ...r }) => r) }; },
-  async first() { if (/FROM hq_photos/.test(sql)) return a[0] === 'hq_a_1' && a[1] === 'p1.jpg' ? { nchunks: 2, bytes: 5 } : null; if (/FROM hq_chunks/.test(sql)) return { data: a[2] === 0 ? new Uint8Array([7, 8, 9]).buffer : new Uint8Array([1, 2]).buffer }; return rows.find(r => r.id === a[0]) || null; } }; if (!/^SELECT/i.test(sql)) throw new Error('write attempted: ' + sql); return st; } };
+  async first() { if (/FROM scan_frame_chunks/.test(sql)) return a[0] === 's3:big.jpg' && a[1] < 2 ? { data: (a[1] === 0 ? new Uint8Array([5, 6]) : new Uint8Array([7])).buffer } : null; if (/FROM hq_photos/.test(sql)) return a[0] === 'hq_a_1' && a[1] === 'p1.jpg' ? { nchunks: 2, bytes: 5 } : null; if (/FROM hq_chunks/.test(sql)) return { data: a[2] === 0 ? new Uint8Array([7, 8, 9]).buffer : new Uint8Array([1, 2]).buffer }; return rows.find(r => r.id === a[0]) || null; } }; if (!/^SELECT/i.test(sql)) throw new Error('write attempted: ' + sql); return st; } };
 const env = { EXPORT_KEY: KEY, DB }, get = (path, h = {}, method = 'GET') => w.fetch(new Request('https://x' + path, { method, headers: h }), env);
 const now = Math.floor(Date.now() / 1000);
 ok((await get('/health')).status === 200, 'health פתוח ולא חושף נתונים');
@@ -28,4 +28,7 @@ ok((await w.fetch(new Request('https://x/sessions', { headers: { 'X-Key': 'short
   const ih = await get('/frame?session=hq_a_1&name=p1.jpg', TH); ok(ih.status === 200 && new Uint8Array(await ih.arrayBuffer()).join() === '7,8,9,1,2', 'סורק מהיר: התמונה מורכבת מהחתיכות לפי הסדר');
   ok((await get('/frame?session=hq_a_1&name=nope.jpg', TH)).status === 404 && (await get('/frames?session=hq_a_1', T)).status === 403, 'סורק מהיר: תמונה שלא קיימת 404; אסימון של סשן אחר 403');
   const sl = await (await get('/sessions', { 'X-Key': KEY })).json(); ok(sl.hq && sl.hq.length === 1, 'רשימת הסשנים כוללת את סשני הסורק המהיר'); }
+rows.push({ id: 's3:big.jpg', session: 's3', name: 'big.jpg', content_type: 'image/jpeg', byte_size: 3, image_blob: null });
+{ const m3 = await (await get('/mint?session=s3', { 'X-Key': KEY })).json(); const r3 = await get('/frame?session=s3&name=big.jpg', { 'X-Token': m3.token });
+  ok(r3.status === 200 && new Uint8Array(await r3.arrayBuffer()).join() === '5,6,7', 'סורק 3.2: צילום בחתיכות (image_blob ריק) מורכב לפי הסדר'); }
 console.log(fail ? `${fail} נכשלו` : 'הכול עבר'); process.exit(fail ? 1 : 0);

@@ -2,7 +2,7 @@
 // אין כאן כתיבה, מחיקה או רשימה בלי מפתח. שתי רמות גישה:
 //   מפתח ראשי (כותרת X-Key, סוד EXPORT_KEY) – רשימת סשנים, הנפקת אסימון.
 //   אסימון לסשן אחד (כותרת X-Token או ?t=) – תוקף קצר (ברירת מחדל שעתיים, עד 6), קורא רק את הסשן שלו. זה מה שמקבלת מחברת השחזור.
-const V = '1.1.0';   // 1.1.0: גם סשנים של הסורק המהיר (esh27-scan-hq): שם שמתחיל ב-hq_ נקרא מהטבלאות hq_photos/hq_chunks
+const V = '1.2.0';   // 1.1.0: גם סשנים של הסורק המהיר (esh27-scan-hq): שם שמתחיל ב-hq_ נקרא מהטבלאות hq_photos/hq_chunks
 const H = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: H });
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -62,9 +62,19 @@ export default {
       }
       if (p === '/frame') {
         const name = u.searchParams.get('name') || ''; if (!SESSION_RE.test(name)) return json({ ok: false, error: 'name' }, 400);
-        const row = await env.DB.prepare('SELECT content_type, image_blob FROM scan_frames WHERE id = ?1').bind(`${session}:${name}`).first();
-        if (!row || !row.image_blob) return json({ ok: false, error: 'not found' }, 404);
-        const b = row.image_blob instanceof ArrayBuffer ? new Uint8Array(row.image_blob) : new Uint8Array(row.image_blob);
+        const id = `${session}:${name}`, row = await env.DB.prepare('SELECT content_type, byte_size, image_blob FROM scan_frames WHERE id = ?1').bind(id).first();
+        if (!row) return json({ ok: false, error: 'not found' }, 404);
+        let b;
+        if (row.image_blob) b = new Uint8Array(row.image_blob);
+        else {   // סורק 3.2: צילום מעל 1.8MB נשמר בחתיכות ב-scan_frame_chunks (image_blob ריק); חתיכה אחת בכל שאילתה
+          b = new Uint8Array(row.byte_size || 0); let off = 0;
+          for (let i = 0; ; i++) {
+            const c = await env.DB.prepare('SELECT data FROM scan_frame_chunks WHERE frame_id = ?1 AND idx = ?2').bind(id, i).first();
+            if (!c || !c.data) break; const d = new Uint8Array(c.data);
+            if (off + d.length > b.length) return json({ ok: false, error: 'size mismatch' }, 500); b.set(d, off); off += d.length;
+          }
+          if (!off || off !== b.length) return json({ ok: false, error: 'incomplete frame', got: off, want: b.length }, 500);
+        }
         return new Response(b, { status: 200, headers: { 'Content-Type': /^image\/[a-z0-9.+-]+$/.test(row.content_type || '') ? row.content_type : 'image/jpeg', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
       }
       return json({ ok: false, error: 'not found' }, 404);
