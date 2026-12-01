@@ -1,5 +1,8 @@
 /* 65-multiplayer.js – מרובה משתתפים: שחקנים אחרים באותו חדר מופיעים כ"רוחות" (דמות / רכב / כלי טיס פשוטים, עם שם).
- * כבוי כברירת מחדל. פועל רק בקישור עם ?mp=<חדר> (למשל ?mp=שון). ?mpsrv=<wss://…> מחליף שרת, ?mpn=<כינוי> מחליף שם.
+ * כבוי כברירת מחדל. פועל רק בקישור עם ?mp=<חדר> (למשל ?mp=שון). ?mpsrv=<wss://…> מחליף שרת (רק שרתים שלנו או המחשב הזה), ?mpn=<כינוי> מחליף שם.
+ * התג הקטן על המסך מראה מצב (מחובר / לבד / מתחבר מחדש / כבוי); נגיעה בו פותחת חלונית: כינוי (נשמר במכשיר), קישור לשיתוף החדר, התנתקות.
+ * פרטיות: נשלחים רק מיקום במשחק, גובה, כיוון, כלי, מהירות, כוכבי "מבוקש" וכינוי. שם החשבון לא נשלח לבד.
+ * אם הופעלה "התחלה במיקום שלי (GPS)" – לא משדרים מיקום בכלל עד טעינה מחדש (אחרת המיקום האמיתי של הטלפון היה מגיע לכל החדר).
  * הרעיון מ-earth1926/server/main.go: מזהה מהשרת, מצב {מיקום, כיוון, מצב/רכב}, הפצה לכולם. כאן: שליחה ~5 פעמים בשנייה,
  * ובצד המקבל החלקה (interpolation) באיחור קבוע של 0.3 ש' בין שתי דגימות + המשך קצר (עד 0.4 ש') אם חבילה מאחרת.
  * מיקום נשלח ב-ITM אמיתי (לא בקואורדינטות הסצנה) – כך גרסאות שונות של העולם עדיין מסכימות איפה כל אחד עומד.
@@ -11,7 +14,24 @@
   const TAU = Math.PI * 2;
   // ---------------------------------------------------------------- לוגיקה טהורה (נבדקת ב-node: tools/test-mp.js)
   const core = {
-    RATE_HZ: 5, DELAY: 0.3, EXTRAP: 0.4, STALE: 12, MAXBUF: 24, HIDE_DIST: 2500,
+    RATE_HZ: 5, DELAY: 0.3, EXTRAP: 0.4, STALE: 12, MAXBUF: 24, HIDE_DIST: 2500, PING_S: 10, DEAD_S: 25, NICK_KEY: 'yzMpNick',
+    DEFAULT_SRV: 'wss://esh27-mp.ariel-sivkov.workers.dev',
+    // אותו ביטוי כמו ROOM_RE בשרת (worker.js) – שם חדר שהשרת ידחה לא שווה ניסיונות חיבור אינסופיים
+    ROOM_RE: /^[\p{L}\p{N}_-]{1,32}$/u,
+    roomOk(s) { return typeof s === 'string' && core.ROOM_RE.test(s); },
+    // שרת מותר: שלנו (workers.dev של החשבון, esh27.com) ב-wss בלבד, או המחשב הזה (בדיקות). קישור עם ?mpsrv= לשרת זר היה שולח לו מיקום וכינוי.
+    srvOk(u) { return typeof u === 'string' && (/^wss:\/\/([a-z0-9-]+\.)?(ariel-sivkov\.workers\.dev|esh27\.com)(\/[\w\-./]*)?$/.test(u) || /^wss?:\/\/(127\.0\.0\.1|localhost)(:\d{1,5})?(\/[\w\-./]*)?$/.test(u)); },
+    // כינוי: אותו ניקוי כמו cleanName בשרת (תווי בקרה, HTML, תווי כיוון ורוחב-אפס; עד 24 תווים שלמים)
+    cleanNick(s) { return Array.from(String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb<>"'&]/g, '').replace(/\s+/g, ' ').trim()).slice(0, 24).join('').trim(); },
+    // הטקסט הקצר בתג: מצב החיבור + כמה בחדר
+    label(st, peers, muted) {
+      const t = st === 'open' ? (peers > 0 ? (peers + 1) + ' בחדר' : 'לבד בחדר') : ({ off: 'כבוי', none: 'אין תמיכה בדפדפן', connecting: 'מתחבר…', down: 'מתחבר מחדש…', full: 'החדר מלא', bad: 'קישור לא תקין' }[st] || st);
+      return t + (muted && st === 'open' ? ' · לא משדר (GPS)' : '');
+    },
+    // קישור לשיתוף: רק החדר (ושרת, אם הוחלף). בלי מיקום, בלי כינוי, בלי שאר הפרמטרים של הדף.
+    shareUrl(href, room, srv) { const u = new URL(href); u.search = ''; u.hash = ''; u.searchParams.set('mp', room); if (srv && srv !== core.DEFAULT_SRV) u.searchParams.set('mpsrv', srv); return u.toString(); },
+    // חיבור "מת": נשלח ping ולא חזר שום דבר DEAD_S שניות (טלפון שעבר רשת – onclose לא תמיד מגיע)
+    linkDead(quiet) { return quiet >= core.DEAD_S; },
     MODES: ['walk', 'car', 'heli', 'jetpack', 'drone', 'jet', 'spaceship', 'boat', 'dev', 'present'],
     wrap(a) { return ((a + Math.PI) % TAU + TAU) % TAU - Math.PI; },
     lerpAngle(a, b, k) { return a + core.wrap(b - a) * k; },
@@ -21,7 +41,7 @@
       const f = (v, a, b) => typeof v === 'number' && Number.isFinite(v) && v >= a && v <= b;
       if (!o || !f(o.E, 50000, 350000) || !f(o.N, 300000, 870000) || !f(o.y, -50, 20000)) return null;
       return { E: o.E, N: o.N, y: o.y, h: f(o.h, -1000, 1000) ? core.wrap(o.h) : 0, m: core.MODES.includes(o.m) ? o.m : 'walk', v: f(o.v, -400, 400) ? o.v : 0,
-        w: Number.isInteger(o.w) && o.w >= 0 && o.w <= 5 ? o.w : 0, nm: String(o.nm == null ? '' : o.nm).slice(0, 24) };
+        w: Number.isInteger(o.w) && o.w >= 0 && o.w <= 5 ? o.w : 0, nm: core.cleanNick(o.nm) };
     },
     push(buf, t, s) {   // s = מצב נקי; t = זמן הגעה (ש')
       const last = buf[buf.length - 1]; if (last && t <= last.t) t = last.t + 1e-3;
@@ -55,45 +75,52 @@
 
   const qs = new URLSearchParams(location.search), ROOM = (qs.get('mp') || '').trim().slice(0, 32);
   if (!ROOM) return;   // כבוי כברירת מחדל
-  const SRV = (qs.get('mpsrv') || 'wss://esh27-mp.ariel-sivkov.workers.dev').replace(/\/+$/, '');
+  const SRV = (qs.get('mpsrv') || core.DEFAULT_SRV).replace(/\/+$/, ''), LINK_OK = core.roomOk(ROOM) && core.srvOk(SRV);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const MP = { core, room: ROOM, srv: SRV, ws: null, id: null, status: 'off', tries: 0, timer: 0, peers: new Map(), sent: 0, recv: 0, lastSent: null, sinceSend: 9, dead: false, full: false, W: null, grp: null, chip: null };
+  const MP = { core, room: ROOM, srv: SRV, ws: null, id: null, status: 'off', tries: 0, timer: 0, peers: new Map(), sent: 0, recv: 0, lastSent: null, sendT: 0, dead: false, full: false, userOff: false, muted: false,
+    recvT: 0, pingT: 0, nick: '', W: null, grp: null, chip: null, panel: null };
   root.YZMP = MP;
   const now = () => performance.now() / 1000;
-
-  function myName() {
-    const n = qs.get('mpn') || qs.get('p'); if (n) return n.trim().slice(0, 24);
-    try { const A = root.YZAcct; if (A && A.me) { const p = A.me.profiles && A.me.profiles.find(x => x.id === A.active); return String(A.me.user.username || (p && p.name) || '').slice(0, 24); } } catch (e) { /* */ }
-    return '';
-  }
+  const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } } };
+  // כינוי: מהקישור (?mpn / ?p) או מה שנשמר במכשיר. שם החשבון לא נשלח לבד – רק מה שהשחקן כתב כאן בעצמו. ריק = השרת נותן "אורח-xxxx".
+  MP.nick = core.cleanNick(qs.get('mpn') || qs.get('p') || store.get(core.NICK_KEY) || '');
+  // GPS: ברגע שההתחלה במיקום האמיתי פעילה (קישור ?gps=1 או הכפתור בתפריט) – לא משדרים עד טעינה מחדש
+  function gpsCheck() { if (!MP.muted && (/[?&]gps=1/.test(location.search) || store.get('w27.gpsSpawn') === '1')) { MP.muted = true; chip(); } return MP.muted; }
   // ---------------------------------------------------------------- חיבור
   function setStatus(s) { MP.status = s; chip(); }
   function connect() {
-    if (MP.dead) return; clearTimeout(MP.timer); MP.timer = 0;
+    if (MP.dead || MP.userOff) return; clearTimeout(MP.timer); MP.timer = 0;
+    if (!LINK_OK) { setStatus('bad'); return; }   // שם חדר / שרת לא תקין – לא מנסים בכלל
     if (typeof WebSocket === 'undefined') { setStatus('none'); return; }
-    let ws; setStatus('connecting');
-    try { ws = new WebSocket(SRV + '/room/' + encodeURIComponent(ROOM) + '?n=' + encodeURIComponent(myName())); } catch (e) { retry(); return; }
+    let ws; setStatus(MP.tries ? 'down' : 'connecting');
+    try { ws = new WebSocket(SRV + '/room/' + encodeURIComponent(ROOM) + '?n=' + encodeURIComponent(MP.nick)); } catch (e) { retry(); return; }
     MP.ws = ws;
-    ws.onopen = () => { if (MP.ws !== ws) return; MP.tries = 0; MP.lastSent = null; MP.sinceSend = 9; setStatus('open'); };
-    ws.onmessage = ev => { if (MP.ws !== ws) return; let o; try { o = JSON.parse(ev.data); } catch (e) { return; } onMsg(o); };
+    ws.onopen = () => { if (MP.ws !== ws) return; MP.lastSent = null; MP.sendT = 0; MP.recvT = MP.pingT = now(); };   // "מחובר" רק אחרי hi מהשרת
+    ws.onmessage = ev => { if (MP.ws !== ws) return; MP.recvT = now(); let o; try { o = JSON.parse(ev.data); } catch (e) { return; } onMsg(o); };
     ws.onerror = () => { /* onclose מגיע אחריו */ };
-    ws.onclose = ev => { if (MP.ws !== ws) return; MP.ws = null; MP.id = null; clearPeers(); if (MP.dead) return; if (ev && ev.code === 4001) MP.full = true; retry(); };
+    ws.onclose = ev => { if (MP.ws !== ws) return; lost(ev && ev.code === 4001); };
   }
-  function retry() { if (MP.dead) return; const ms = MP.full ? 60000 : core.backoff(MP.tries++, Math.random()); MP.nextMs = ms; setStatus(MP.full ? 'full' : 'down'); MP.timer = setTimeout(connect, ms); }
-  function send(o) { const ws = MP.ws; if (!ws || ws.readyState !== 1) return false; try { ws.send(JSON.stringify(o)); MP.sent++; return true; } catch (e) { return false; } }
+  function lost(full) { MP.ws = null; MP.id = null; clearPeers(); if (MP.dead || MP.userOff) return; if (full) MP.full = true; retry(); }
+  function retry() { if (MP.dead || MP.userOff) return; const ms = MP.full ? 60000 : core.backoff(MP.tries++, Math.random()); MP.nextMs = ms; setStatus(MP.full ? 'full' : 'down'); clearTimeout(MP.timer); MP.timer = setTimeout(connect, ms); }
+  function hangup() { const ws = MP.ws; MP.ws = null; MP.id = null; clearTimeout(MP.timer); MP.timer = 0; if (ws) { try { ws.close(1000, 'bye'); } catch (e) { /* */ } } clearPeers(); }
+  function send(o) { const ws = MP.ws; if (!ws || ws.readyState !== 1) return false; try { ws.send(typeof o === 'string' ? o : JSON.stringify(o)); MP.sent++; return true; } catch (e) { return false; } }
   function onMsg(o) {
     if (!o || typeof o !== 'object') return; MP.recv++;
-    if (o.t === 'hi') { MP.id = o.id; MP.full = false; (o.peers || []).forEach(p => peerState(p)); setStatus('open'); }
+    if (o.t === 'hi' && typeof o.id === 'string') { MP.id = o.id; MP.full = false; MP.tries = 0; (Array.isArray(o.peers) ? o.peers : []).forEach(p => peerState(p)); setStatus('open'); }
     else if (o.t === 's') peerState(o);
     else if (o.t === 'bye') removePeer(o.id);
     else if (o.t === 'full') { MP.full = true; }
   }
+  // הפעלה / כיבוי / כינוי – מהחלונית
+  MP.setOn = on => { MP.userOff = !on; if (on) { MP.tries = 0; MP.full = false; connect(); } else { hangup(); setStatus('off'); } panel(); };
+  MP.setNick = n => { const v = core.cleanNick(n); MP.nick = v; store.set(core.NICK_KEY, v); if (MP.ws && !MP.userOff) { hangup(); MP.tries = 0; connect(); } panel(); return v; };   // השם נקבע בחיבור – מתחברים מחדש
+  MP.shareUrl = () => core.shareUrl(location.href, ROOM, SRV);
   function peerState(o) {
     if (!o || typeof o.id !== 'string' || o.id === MP.id) return; const s = core.clean(o); if (!s) return;
-    let p = MP.peers.get(o.id); if (!p) { if (MP.peers.size >= 32) return; p = { id: o.id, buf: [], obj: null, kind: null, label: '', seen: 0 }; MP.peers.set(o.id, p); }
+    let p = MP.peers.get(o.id); if (!p) { if (MP.peers.size >= 32) return; p = { id: o.id, buf: [], obj: null, kind: null, label: '', seen: 0 }; MP.peers.set(o.id, p); chip(); }
     core.push(p.buf, now(), s); p.seen = now();
   }
-  function removePeer(id) { const p = MP.peers.get(id); if (!p) return; if (p.obj) { MP.grp && MP.grp.remove(p.obj); disposeObj(p.obj); } MP.peers.delete(id); }
+  function removePeer(id) { const p = MP.peers.get(id); if (!p) return; if (p.obj) { MP.grp && MP.grp.remove(p.obj); disposeObj(p.obj); } MP.peers.delete(id); chip(); }
   function clearPeers() { for (const id of [...MP.peers.keys()]) removePeer(id); }
   // ---------------------------------------------------------------- רוחות (גאומטריה פשוטה, משותפת)
   let GEO = null;
@@ -134,30 +161,64 @@
     const wl = root.YZWanted && root.YZWanted.level ? root.YZWanted.level() : 0;
     return { t: 's', E: Math.round(it.E * 10) / 10, N: Math.round(it.N * 10) / 10, y: Math.round((pos.y || 0) * 10) / 10, h: Math.round(core.wrap(h || 0) * 1000) / 1000, m, v: Math.round((world.player.speed || 0) * 10) / 10, w: wl | 0 };
   }
-  // ---------------------------------------------------------------- תג על המסך
-  const LBL = { off: 'כבוי', none: 'אין תמיכה', connecting: 'מתחבר…', open: 'מחובר', down: 'לא מחובר – מנסה שוב', full: 'החדר מלא' };
+  // ---------------------------------------------------------------- תג על המסך + חלונית
   function chip() {
-    let el = MP.chip; if (!el) return;
-    const n = MP.peers.size; el.textContent = '👥 ' + (MP.status === 'open' ? (n + 1) + ' בחדר' : LBL[MP.status] || MP.status) + ' · ' + ROOM;
-    el.dataset.st = MP.status;
+    const el = MP.chip; if (!el) return;
+    el.textContent = '👥 ' + core.label(MP.status, MP.peers.size, MP.muted) + ' · ' + ROOM; el.dataset.st = MP.status;
+    if (MP.panel && !MP.panel.hidden) { const st = MP.panel.querySelector('#yzMpSt'); if (st) st.textContent = stateLine(); }
   }
+  const stateLine = () => core.label(MP.status, MP.peers.size, false) + (MP.status === 'bad' ? ' – שם חדר: אותיות, ספרות, מקף. עד 32.' : MP.status === 'down' ? ' – העולם ממשיך לעבוד גם לבד.' : '');
+  function panel() {
+    const el = MP.panel; if (!el || el.hidden) return;
+    el.innerHTML = '<div class="h"><b>משחקים יחד · חדר ' + esc(ROOM) + '</b><button type="button" id="yzMpX" aria-label="סגור">✕</button></div>'
+      + '<div id="yzMpSt" role="status">' + esc(stateLine()) + '</div>'
+      + (MP.muted ? '<div class="w">📍 התחלת במיקום האמיתי שלך (GPS). כדי לשמור על הפרטיות המיקום שלך לא נשלח לחדר. אתה רואה אחרים; הם לא רואים אותך.</div>' : '')
+      + '<label for="yzMpN">הכינוי שלי</label><div class="r"><input id="yzMpN" maxlength="24" autocomplete="off" enterkeyhint="done" placeholder="אורח" value="' + esc(MP.nick) + '"><button type="button" id="yzMpNS">שמור</button></div>'
+      + '<div class="r"><button type="button" id="yzMpSh">🔗 שתף קישור לחדר</button><button type="button" id="yzMpT">' + (MP.userOff ? 'התחבר' : 'התנתק') + '</button></div>'
+      + '<input id="yzMpU" readonly dir="ltr" hidden><div id="yzMpMsg" role="status"></div>'
+      + '<small>נשלח לחדר: מיקום במשחק, כיוון, כלי, כינוי. בלי חשבון ובלי צ\'אט. כל מי שיש לו הקישור יכול להיכנס.</small>';
+    const $ = id => el.querySelector('#' + id), msg = t => { $('yzMpMsg').textContent = t; };
+    $('yzMpX').onclick = () => { el.hidden = true; };
+    const save = () => { const v = MP.setNick($('yzMpN').value); const m = MP.panel.querySelector('#yzMpMsg'); if (m) m.textContent = v ? 'נשמר: ' + v : 'נשמר: בלי כינוי (אורח)'; };
+    $('yzMpNS').onclick = save; $('yzMpN').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') save(); }; $('yzMpN').onkeyup = e => e.stopPropagation();
+    $('yzMpT').onclick = () => MP.setOn(MP.userOff);
+    $('yzMpSh').onclick = async () => {
+      const url = MP.shareUrl(), u = $('yzMpU'); u.value = url; u.hidden = false;   // הקישור תמיד מוצג – גם אם ההעתקה נחסמה
+      try { if (navigator.share) { await navigator.share({ title: 'עולם תאום אשדוד', text: 'בוא לחדר ' + ROOM, url }); msg('הקישור נשלח לשיתוף'); return; } } catch (e) { if (e && e.name === 'AbortError') { msg(''); return; } }
+      try { await navigator.clipboard.writeText(url); msg('הקישור הועתק'); } catch (e) { try { u.focus(); u.select(); } catch (e2) { /* */ } msg('סמן את הקישור והעתק'); }
+    };
+  }
+  const CSS = '#yzMp{position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 230px);z-index:11;font:12px system-ui,sans-serif;background:rgba(12,20,32,.8);border:1px solid rgba(255,255,255,.25);border-radius:11px;padding:4px 9px;min-height:26px;color:#eef3f8;direction:rtl;max-width:60vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;-webkit-tap-highlight-color:transparent}'
+    + '#yzMp[data-st=open]{border-color:#5fd38d}#yzMp[data-st=down],#yzMp[data-st=connecting]{border-color:#e6b84d}#yzMp[data-st=full],#yzMp[data-st=bad]{border-color:#e07a6a}#yzMp[data-st=off]{color:#a9b4bc}'
+    + '#yzMpP{position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 262px);max-width:340px;z-index:22;background:rgba(14,22,34,.96);border:1px solid rgba(255,255,255,.22);border-radius:12px;padding:10px 12px;color:#eef3f8;font:14px system-ui,sans-serif;direction:rtl;text-align:right;display:grid;gap:8px}'
+    + '#yzMpP[hidden]{display:none}#yzMpP .h{display:flex;justify-content:space-between;align-items:center;gap:8px}#yzMpP .r{display:flex;gap:8px}#yzMpP .r>*{flex:1;min-width:0}'
+    + '#yzMpP button,#yzMpP input{font:inherit;min-height:40px;border-radius:9px;border:1px solid rgba(255,255,255,.25);background:#1d2a3d;color:#eef3f8;padding:0 10px}#yzMpP #yzMpX{flex:0 0 40px;min-width:40px}#yzMpP #yzMpNS{flex:0 0 76px}'
+    + '#yzMpP input{background:#0c1420;width:100%;box-sizing:border-box}#yzMpP small{color:#a9b4bc;font-size:11.5px;line-height:1.35}#yzMpP .w{background:rgba(230,184,77,.14);border:1px solid #e6b84d;border-radius:9px;padding:6px 8px;font-size:12.5px}#yzMpP label{font-size:12px;color:#a9b4bc;margin-bottom:-4px}#yzMpMsg:empty{display:none}#yzMpMsg{color:#5fd38d;font-size:12.5px}';
   YZW.register({
     id: 'multiplayer', name: 'מרובה משתתפים (?mp=חדר)', dept: 'integration', order: 65,
     init(world, api) {
-      MP.W = world; MP.grp = api.group('mp-ghosts'); MP.dead = false;
-      const css = document.createElement('style'); css.id = 'yzMpCss';
-      css.textContent = '#yzMp{position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 230px);z-index:11;font:11px system-ui,sans-serif;background:rgba(12,20,32,.75);border:1px solid rgba(255,255,255,.18);border-radius:9px;padding:1px 7px;color:#eef3f8;pointer-events:none;direction:rtl;max-width:44vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#yzMp[data-st=open]{border-color:#5fd38d}#yzMp[data-st=down],#yzMp[data-st=full]{color:#a9b4bc}';
-      document.head.appendChild(css); const el = document.createElement('div'); el.id = 'yzMp'; el.setAttribute('role', 'status'); document.body.appendChild(el); MP.chip = el;
-      MP.vis = () => { if (!document.hidden && !MP.ws && (MP.status === 'down')) connect(); };   // חזרה ללשונית – לא מחכים לסוף ההמתנה
+      MP.W = world; MP.grp = api.group('mp-ghosts'); MP.dead = false; MP.userOff = false; MP.tries = 0;
+      const css = document.createElement('style'); css.id = 'yzMpCss'; css.textContent = CSS; document.head.appendChild(css);
+      const el = document.createElement('button'); el.type = 'button'; el.id = 'yzMp'; el.setAttribute('aria-haspopup', 'dialog'); el.title = 'משחקים יחד – מצב, כינוי וקישור לחדר'; document.body.appendChild(el); MP.chip = el;
+      const pn = document.createElement('div'); pn.id = 'yzMpP'; pn.hidden = true; pn.setAttribute('role', 'dialog'); pn.setAttribute('aria-label', 'משחקים יחד'); document.body.appendChild(pn); MP.panel = pn;
+      for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'keydown', 'keyup']) pn.addEventListener(ev, e => e.stopPropagation());   // הקלדת כינוי לא מזיזה את השחקן
+      el.onclick = () => { pn.hidden = !pn.hidden; panel(); };
+      MP.vis = () => { if (document.hidden) return; MP.recvT = MP.pingT = now(); if (!MP.ws && MP.status === 'down') { MP.tries = 0; connect(); } };   // חזרה ללשונית – לא מחכים לסוף ההמתנה
       document.addEventListener('visibilitychange', MP.vis);
-      connect();
+      gpsCheck(); connect();
     },
     update(dt, world) {
-      // שליחה
-      MP.sinceSend += dt;
-      if (MP.status === 'open' && MP.id) { const s = mine(world); if (s && core.shouldSend(MP.lastSent, s, MP.sinceSend)) { if (send(s)) { MP.lastSent = s; MP.sinceSend = 0; } } }
+      // שליחה. הקצב לפי שעון אמיתי ולא לפי dt: המארח חותך dt ל-0.1 ש', ובמכשיר איטי (פחות מ-10 פריימים בשנייה) הקצב היה יורד,
+      // ומתחת ל-~1.7 פריימים בשנייה "סימן החיים" היה מאחר מעבר ל-STALE והרוח הייתה נעלמת אצל האחרים.
+      const t = now();
+      MP.gpsT = (MP.gpsT || 0) + 1; if (MP.gpsT % 30 === 1) gpsCheck();
+      if (MP.status === 'open' && MP.id) {
+        if (!MP.muted) { const s = mine(world); if (s && core.shouldSend(MP.lastSent, s, t - MP.sendT)) { if (send(s)) { MP.lastSent = s; MP.sendT = t; } } }
+        if (t - MP.pingT >= core.PING_S) { MP.pingT = t; send('{"t":"ping"}'); }   // בדיוק המחרוזת שהשרת עונה עליה בלי "להתעורר"
+        if (core.linkDead(t - MP.recvT)) { const ws = MP.ws; MP.ws = null; try { ws && ws.close(); } catch (e) { /* */ } lost(false); }   // onclose של השקע הישן כבר לא נספר
+      }
       // רוחות
-      const t = now(), rt = t - core.DELAY, c = world.coords, me = world.player.pos, T = root.THREE;
+      const rt = t - core.DELAY, c = world.coords, me = world.player.pos;
       for (const p of [...MP.peers.values()]) {
         if (t - p.seen > core.STALE) { removePeer(p.id); continue; }
         core.prune(p.buf, rt); const s = core.sample(p.buf, rt); if (!s || !c.fromRealITM) continue;
@@ -169,12 +230,11 @@
         p.obj.visible = Math.hypot(q.x - me.x, q.z - me.z) < core.HIDE_DIST;
         const r = p.obj.getObjectByName('rotor'); if (r) r.rotation.y += dt * 25; const sp = p.obj.getObjectByName('spin'); if (sp) sp.rotation.y += dt * 1.5;
       }
-      MP.chT = (MP.chT || 0) + dt; if (MP.chT > 0.5) { MP.chT = 0; chip(); }
     },
-    hudPanels: [{ id: 'mp', render(el) { el.innerHTML = '👥 <b>' + esc(ROOM) + '</b> · ' + esc(LBL[MP.status] || MP.status) + (MP.status === 'open' ? ' · ' + (MP.peers.size + 1) + ' שחקנים' : '') + ' <small>נשלחו ' + MP.sent + ' · התקבלו ' + MP.recv + '</small>'; } }],
+    hudPanels: [{ id: 'mp', render(el) { el.innerHTML = '👥 <b>' + esc(ROOM) + '</b> · ' + esc(core.label(MP.status, MP.peers.size, MP.muted)) + ' <small>נשלחו ' + MP.sent + ' · התקבלו ' + MP.recv + '</small>'; } }],
     dispose() {
-      MP.dead = true; clearTimeout(MP.timer); MP.timer = 0; const ws = MP.ws; MP.ws = null; if (ws) { try { ws.close(1000, 'bye'); } catch (e) { /* */ } }
-      clearPeers(); document.removeEventListener('visibilitychange', MP.vis); if (MP.chip) MP.chip.remove(); MP.chip = null; const css = document.getElementById('yzMpCss'); if (css) css.remove();
+      MP.dead = true; hangup(); document.removeEventListener('visibilitychange', MP.vis);
+      if (MP.chip) MP.chip.remove(); MP.chip = null; if (MP.panel) MP.panel.remove(); MP.panel = null; const css = document.getElementById('yzMpCss'); if (css) css.remove();
       if (GEO) { for (const g of Object.values(GEO)) g.dispose(); GEO = null; } setStatus('off');
     },
   });
