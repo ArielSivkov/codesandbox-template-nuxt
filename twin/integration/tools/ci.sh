@@ -21,6 +21,8 @@ unit() {
   run "גבהי שון מול המקור המדוד" node integration/tools/test-sean-heights.js
   run "עקיפת גובה נושאת σ, קומות ומקור משלה (כרטיס הבניין)" node integration/tools/test-override-sigma.js
   run "כניסת הצגה (?pres=1)" node integration/tools/test-pres.js
+  run "מרובה משתתפים: לוגיקת הלקוח + שרת החדר עם שקעים מדומים (החלקה, ניקוי, קצב, הצפה, התחזות, חדר מלא)" node integration/tools/test-mp.js
+  run "מרובה משתתפים: WebSocket אמיתי מול worker.js דרך הממסר המקומי (לחיצת יד, מגבלות, ניתוקים, שגיאת מיקום)" node integration/tools/test-mp-relay.js
   run "אורות לילה: בלי גבול חד (דעיכת פנסים בקצה, קרקע 70→90 מ')" node integration/tools/test-night-fade.js
   run "אורות לילה: בלי ספירה כפולה (פנס בשיידר → כתם מוחלש, דעיכה בקצה K)" node integration/tools/test-night-double.js
   run "אורות לילה: זוהר ראש הפנס מול צילומי אריאל (ΔE ≤ 3)" node integration/tools/test-night-color.js
