@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#070a0f">
-<title>סורק אש 27 · v3.0.0</title>
+<title>סורק אש 27 · v3.0.1</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#06080d;color:#f3f6fb;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;overflow:hidden;touch-action:none;user-select:none}
@@ -213,7 +213,7 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
   <div id="drawerTopBar">
     <div id="drawerHeaderLine">
       <button id="closeToolsBtn" type="button">✕ חזרה לסריקה</button>
-      <span id="verTag">scan.esh27.com · v3.0.0-fix</span>
+      <span id="verTag">scan.esh27.com · v3.0.1</span>
     </div>
     <div id="drawerTabs">
       <button id="tabDiagBtn" type="button" class="tab-btn active">⚙️ מצב, תור ובדיקה</button>
@@ -330,7 +330,7 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
 (function () {
   'use strict';
 
-  var APP_VERSION = '3.0.0';
+  var APP_VERSION = '3.0.1';
   var DEG = Math.PI / 180;
   var RAD = 180 / Math.PI;
 
@@ -343,13 +343,14 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
       key = sp.get('k') || (hashMatch ? hashMatch[1] : '');
       if (key) {
         try { sessionStorage.setItem('esh27_scan_k', key); } catch (_) {}
+        try { localStorage.setItem('esh27_scan_k', key); } catch (_) {}
         sp.delete('k');
         var cleanHash = (window.location.hash || '').replace(/([&#?])k=[\w-]+/g, '').replace(/^#&/, '#');
         var cleanSearch = sp.toString();
         var nextUrl = window.location.pathname + (cleanSearch ? '?' + cleanSearch : '') + (cleanHash && cleanHash !== '#' ? cleanHash : '');
         window.history.replaceState(null, '', nextUrl);
       } else {
-        try { key = sessionStorage.getItem('esh27_scan_k') || ''; } catch (_) {}
+        try { key = sessionStorage.getItem('esh27_scan_k') || localStorage.getItem('esh27_scan_k') || ''; } catch (_) {}
       }
     } catch (_) {}
     return key;
@@ -582,7 +583,8 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
     motionLock: safeStorageGet('esh27_motion_lock', 'auto'), // 'auto' | 'car' | 'walk'
     effectiveMode: 'walk', // 'walk' | 'car'
     lastCarSpeedAtMs: 0,
-    CAR_ENTER_MPS: 2.4, // ~8.6 km/h
+    CAR_ENTER_MPS: 4.2, // 15 km/h (v3.0.1: 2.4 m/s + one GPS spike flipped walkers into car mode)
+    CAR_ENTER_HOLD_MS: 2500, // must stay fast this long before switching
     CAR_STICKY_HOLD_MS: 60000, // 60 seconds hold at red lights/traffic!
 
     // Position & Distance
@@ -614,6 +616,9 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
     lastServerStatus: 0,
     circuitNextRetryAtMs: 0,
     uploadInFlight: false,
+    authMissing: false,
+    bgSyncReady: false,
+    fastSinceMs: 0,
 
     // Measurement Tool
     measOverlayOpen: false,
@@ -671,7 +676,12 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
       return;
     }
     // Auto mode with 60-second sticky hold so junctions/traffic don't flip to walking!
-    if (speed >= S.CAR_ENTER_MPS) {
+    var accOk = S.gps && typeof S.gps.acc === 'number' && S.gps.acc <= 20;
+    var fastNow = speed >= S.CAR_ENTER_MPS && accOk;
+    if (!fastNow) S.fastSinceMs = 0;
+    else if (!S.fastSinceMs) S.fastSinceMs = nowMs;
+    var sustained = fastNow && (nowMs - S.fastSinceMs >= S.CAR_ENTER_HOLD_MS);
+    if (sustained || (fastNow && S.effectiveMode === 'car')) {
       if (S.effectiveMode !== 'car') {
         addLog('🚗 זוהתה נסיעה (' + Math.round(speed * 3.6) + ' קמ״ש) – מעבר אוטומטי למצב רכב', 'ok');
       }
@@ -839,6 +849,7 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
 
     var item = {
       id: S.session + '_' + String(seq).padStart(5, '0'),
+      session: S.session,
       name: fileName,
       createdAt: nowIso,
       dataUrl: dataUrl,
@@ -847,7 +858,8 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
     };
 
     queuePut(item).then(function () {
-      if (S.gps) S.lastCaptureGps = { lat: S.gps.lat, lon: S.gps.lon };
+      var cp = (S.running && distTracker.anchor()) || S.gps;
+      if (cp) S.lastCaptureGps = { lat: cp.lat, lon: cp.lon };
       addLog('📸 נשמר מקומית #' + seq + ' (' + (S.effectiveMode === 'car' ? 'רכב' : 'רגלי') + ' · ' + Math.round(S.trueHeadingDeg) + '°)', 'ok');
       renderHud();
       scheduleUploadPump(150);
@@ -862,6 +874,13 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
     } catch (_) {
       return false;
     }
+  }
+
+  function itemSession(item) {
+    if (item.session) return item.session;
+    if (item.meta && item.meta.session) return item.meta.session;
+    var m = /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})_\d{5}$/.exec(String(item.id || ''));
+    return m ? m[1] : S.session;
   }
 
   function buildUploadUrl(session, name) {
@@ -895,6 +914,11 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
   async function runUploadPump() {
     if (S.uploadInFlight || S.uploadsPausedByUser) {
       renderHud();
+      return;
+    }
+    // hidden page: the service worker uploads (no double uploads, survives closing the tab)
+    if (document.hidden && S.bgSyncReady) {
+      requestBackgroundFlush();
       return;
     }
     var pending = Array.from(memQueue.values());
@@ -936,7 +960,7 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
       };
       if (AUTH_KEY) headers['X-Key'] = AUTH_KEY;
 
-      var endpoint = buildUploadUrl(S.session, item.name);
+      var endpoint = buildUploadUrl(itemSession(item), item.name);
       var res = await fetch(endpoint, {
         method: 'POST',
         headers: headers,
@@ -949,6 +973,7 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
         S.consecutiveServerErrors = 0;
         S.lastServerStatus = 200;
         S.circuitNextRetryAtMs = 0;
+        S.authMissing = false;
         S.uploadInFlight = false;
         addLog('☁️ הועלה בהצלחה ' + item.name + ' (נותרו ' + memQueue.size + ')', 'ok');
         renderHud();
@@ -956,6 +981,11 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
         return;
       }
 
+      if (res.status === 401 || res.status === 403) {
+        S.uploadInFlight = false;
+        handleAuthFailure(res.status);
+        return;
+      }
       var retryHeader = Number(res.headers.get('Retry-After') || '0');
       S.uploadInFlight = false;
       handleServerFailure(res.status, retryHeader > 0 ? ('Retry-After ' + retryHeader + 's') : '');
@@ -963,6 +993,61 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
       S.uploadInFlight = false;
       handleServerFailure(0, netErr && netErr.message ? netErr.message : 'network');
     }
+  }
+
+  function handleAuthFailure(statusCode) {
+    var first = !S.authMissing;
+    S.authMissing = true;
+    S.lastServerStatus = statusCode;
+    S.circuitNextRetryAtMs = Date.now() + 60000;
+    if (first) addLog('🔑 חסר מפתח העלאה (' + statusCode + ') — הצילומים שמורים בטלפון. לחץ על הפס האדום והדבק מפתח, או פתח את קישור המפתח', 'err');
+    renderHud();
+    scheduleUploadPump(5000);
+  }
+
+  function saveKeyForBackground(key) {
+    try {
+      if (!key || !window.indexedDB) return;
+      var r = window.indexedDB.open('esh27_scan_kv', 1);
+      r.onupgradeneeded = function (e) { var db = e.target.result; if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv'); };
+      r.onsuccess = function (e) {
+        var db = e.target.result;
+        try { var tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(key, 'upload_key'); tx.oncomplete = function () { db.close(); }; } catch (_) { db.close(); }
+      };
+    } catch (_) {}
+  }
+
+  function promptForUploadKey() {
+    var v = '';
+    try { v = String(window.prompt('🔑 הדבק את מפתח ההעלאה של הסורק', '') || '').trim(); } catch (_) {}
+    if (!/^[\w-]{8,128}$/.test(v)) { if (v) showToast('מפתח לא תקין'); return; }
+    AUTH_KEY = v;
+    try { localStorage.setItem('esh27_scan_k', v); sessionStorage.setItem('esh27_scan_k', v); } catch (_) {}
+    saveKeyForBackground(v);
+    S.authMissing = false;
+    S.circuitNextRetryAtMs = 0;
+    S.consecutiveServerErrors = 0;
+    addLog('🔑 המפתח נשמר במכשיר — מנסה להעלות', 'ok');
+    scheduleUploadPump(50);
+  }
+
+  // ---------- v3.0.1 Background upload (service worker + Background Sync) ----------
+  var swReg = null;
+  function registerBackgroundUploader() {
+    if (!('serviceWorker' in navigator) || !isLiveScannerOrigin()) return;
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(function (reg) {
+      swReg = reg;
+      S.bgSyncReady = !!(reg && reg.sync);
+      if (S.bgSyncReady) addLog('📲 העלאה ברקע פעילה — אפשר לצאת מהדף, הצילומים ימשיכו לעלות', 'ok');
+      else addLog('ℹ️ הדפדפן הזה לא תומך בהעלאה ברקע — השאר את הדף פתוח עד 0 בתור', 'warn');
+    }).catch(function () {
+      addLog('ℹ️ העלאה ברקע לא זמינה כרגע — השאר את הדף פתוח עד 0 בתור', 'warn');
+    });
+  }
+
+  function requestBackgroundFlush() {
+    if (!swReg || !swReg.sync || memQueue.size === 0 || S.authMissing) return;
+    swReg.sync.register('esh27-upload').catch(function () {});
   }
 
   function handleServerFailure(statusCode, detail) {
@@ -1127,7 +1212,12 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
     var retryBtn = $('retryNowBtn');
     var expBtn = $('quickExportBtn');
 
-    if (S.circuitNextRetryAtMs > now && qCount > 0) {
+    if (S.authMissing && qCount > 0) {
+      qBadge.textContent = '🔑 חסר מפתח העלאה · ' + qCount + ' שמורים במכשיר · לחץ כאן';
+      qBadge.className = 'paused-err';
+      retryBtn.hidden = false;
+      expBtn.hidden = false;
+    } else if (S.circuitNextRetryAtMs > now && qCount > 0) {
       var secLeft = Math.max(1, Math.ceil((S.circuitNextRetryAtMs - now) / 1000));
       qBadge.textContent = '⏸️ שרת ' + (S.lastServerStatus || 500) + ' · ' + qCount + ' שמורים במכשיר · ניסיון בעוד ' + secLeft + 'ש׳';
       qBadge.className = 'paused-err';
@@ -1414,23 +1504,108 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
       S.magHeadingDeg = att.magHeadingDeg;
       if (S.measOverlayOpen) updateMeasurementUi();
     }
+    window.addEventListener('devicemotion', function (e) {
+      var a = e.accelerationIncludingGravity;
+      if (!a || a.x === null || a.x === undefined) return;
+      motionActivity.push(Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z), performance.now() + performance.timeOrigin);
+    }, true);
     window.addEventListener('deviceorientationabsolute', onOri, true);
     window.addEventListener('deviceorientation', onOri, true);
   }
 
-  function onNewGpsSample(sample) {
-    var prev = S.lastTrackGps;
-    if (prev && S.running) {
-      var stepDist = haversineMeters(prev.lat, prev.lon, sample.lat, sample.lon);
-      if (stepDist >= 0.6 && stepDist < 250) {
-        S.totalDistM += stepDist;
+  // ---------- v3.0.1 Jitter-proof distance (DIST-TRACKER-BEGIN) ----------
+  // Standing still, GPS wanders ±acc metres. The old code summed every hop >= 0.6 m, so jitter
+  // counted as walking (28 m while standing). Now distance is added only when the move clears a
+  // noise gate built from both fixes' accuracy AND there is evidence of real motion.
+  function dopplerMotionState(speed) {
+    if (typeof speed !== 'number' || !(speed >= 0)) return null;
+    if (speed >= 0.6) return true;
+    if (speed < 0.35) return false;
+    return null;
+  }
+
+  function shouldAcceptMove(d, gate, doppler, accel) {
+    if (d < gate) return false;
+    if (doppler === true) return accel === false ? d >= 1.5 * gate : true;
+    if (doppler === false) return accel === true ? d >= 2.5 * gate : false;
+    if (accel === true) return true;
+    if (accel === false) return d >= 4 * gate;
+    return d >= 2.5 * gate;
+  }
+
+  function createDistanceTracker() {
+    var anchor = null, sm = null;
+    return {
+      reset: function () { anchor = null; sm = null; },
+      anchor: function () { return anchor; },
+      // s: {lat, lon, acc, t(ms), speed?}; returns metres to add (0 when it is just jitter)
+      update: function (raw, doppler, accel) {
+        var acc = Math.max(3, Number(raw.acc) || 10);
+        if (acc > 25) return 0;
+        // light smoothing: removes the sideways zig-zag that inflated walked metres (~20%)
+        var fast = typeof raw.speed === 'number' && raw.speed > 3;
+        if (!sm || haversineMeters(sm.lat, sm.lon, raw.lat, raw.lon) > 30) sm = { lat: raw.lat, lon: raw.lon };
+        else {
+          var a = fast ? 0.85 : 0.35;
+          sm = { lat: sm.lat + a * (raw.lat - sm.lat), lon: sm.lon + a * (raw.lon - sm.lon) };
+        }
+        var s = { lat: sm.lat, lon: sm.lon, t: raw.t };
+        if (!anchor) { anchor = { lat: s.lat, lon: s.lon, acc: acc, t: s.t }; return 0; }
+        var d = haversineMeters(anchor.lat, anchor.lon, s.lat, s.lon);
+        var gate = Math.min(15, Math.max(3, 0.8 * Math.hypot(anchor.acc, acc)));
+        var dt = Math.max(0.5, (s.t - anchor.t) / 1000);
+        if (d / dt <= 70 && shouldAcceptMove(d, gate, doppler, accel)) {
+          anchor = { lat: s.lat, lon: s.lon, acc: acc, t: s.t };
+          return d;
+        }
+        if (acc < anchor.acc && d < gate) anchor = { lat: s.lat, lon: s.lon, acc: acc, t: anchor.t };
+        return 0;
       }
-    }
+    };
+  }
+
+  // Accelerometer: walking shakes the phone (|a| std ~1.5-4 m/s²), standing/aiming does not (<0.4).
+  function createMotionActivity() {
+    var mean = 9.81, varE = 0, lastT = 0, seen = false;
+    return {
+      push: function (mag, tMs) {
+        if (!(mag > 0)) return;
+        var dt = lastT ? Math.min(0.5, Math.max(0.001, (tMs - lastT) / 1000)) : 0.016;
+        lastT = tMs; seen = true;
+        mean += (1 - Math.exp(-dt / 0.4)) * (mag - mean);
+        var dev = mag - mean;
+        varE += (1 - Math.exp(-dt / 2.0)) * (dev * dev - varE);
+      },
+      state: function (nowMs) {
+        if (!seen || nowMs - lastT > 3000) return null;
+        var sd = Math.sqrt(Math.max(0, varE));
+        if (sd >= 1.0) return true;
+        if (sd <= 0.45) return false;
+        return null;
+      }
+    };
+  }
+  // ---------- (DIST-TRACKER-END) ----------
+
+  var distTracker = createDistanceTracker();
+  var motionActivity = createMotionActivity();
+
+  function onNewGpsSample(sample) {
     S.lastTrackGps = { lat: sample.lat, lon: sample.lon };
     S.gps = sample;
 
-    updateEffectiveMotionMode(Date.now());
+    var nowMs = Date.now();
+    updateEffectiveMotionMode(nowMs);
     resolveTrueHeading();
+
+    if (S.running) {
+      var moved = distTracker.update(
+        { lat: sample.lat, lon: sample.lon, acc: sample.acc, speed: sample.speed, t: nowMs },
+        dopplerMotionState(sample.speed),
+        S.effectiveMode === 'car' ? null : motionActivity.state(nowMs)
+      );
+      if (moved > 0) S.totalDistM += moved;
+    }
 
     // Auto-capture by distance (paused when car is stopped at red light < 0.7 m/s!)
     if (S.running) {
@@ -1440,10 +1615,12 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
         return;
       }
       var targetInterval = getActiveCaptureIntervalM();
+      var here = distTracker.anchor();
       if (!S.lastCaptureGps) {
         captureFrame('auto-first');
-      } else {
-        var distSinceShot = haversineMeters(S.lastCaptureGps.lat, S.lastCaptureGps.lon, sample.lat, sample.lon);
+      } else if (here) {
+        // filtered position: standing still no longer fires "walked 4 m" shots
+        var distSinceShot = haversineMeters(S.lastCaptureGps.lat, S.lastCaptureGps.lon, here.lat, here.lon);
         if (distSinceShot >= targetInterval) {
           captureFrame('auto-' + targetInterval + 'm');
         }
@@ -1511,6 +1688,7 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
       S.running = !S.running;
       if (S.running) {
         S.lastTrackGps = S.gps ? { lat: S.gps.lat, lon: S.gps.lon } : null;
+        distTracker.reset();
         addLog('▶️ סריקה הופעלה (' + (S.effectiveMode === 'car' ? 'מצב רכב' : 'מצב רגלי') + ')', 'ok');
       } else {
         addLog('⏹️ סריקה נעצרה', 'warn');
@@ -1592,7 +1770,11 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
     });
 
     // Queue & Circuit Breaker Actions
+    $('queueBadge').addEventListener('click', function () {
+      if (S.authMissing) promptForUploadKey();
+    });
     $('retryNowBtn').addEventListener('click', function () {
+      if (S.authMissing) { promptForUploadKey(); return; }
       S.circuitNextRetryAtMs = 0;
       S.consecutiveServerErrors = 0;
       S.uploadsPausedByUser = false;
@@ -1843,6 +2025,18 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
   }).then(function (restored) {
     bindEvents();
     startHardwareSensors();
+    if (AUTH_KEY) saveKeyForBackground(AUTH_KEY);
+    registerBackgroundUploader();
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        requestBackgroundFlush();
+      } else {
+        // the service worker may have uploaded while we were away: re-read the real queue
+        memQueue.clear();
+        queueLoadAll().then(function () { renderHud(); scheduleUploadPump(300); });
+      }
+    });
+    window.addEventListener('pagehide', requestBackgroundFlush);
     if (restored.length > 0) {
       addLog('♻️ שוחזרו ' + restored.length + ' צילומים ממתינים מ-IndexedDB במכשיר', 'warn');
       scheduleUploadPump(800);
