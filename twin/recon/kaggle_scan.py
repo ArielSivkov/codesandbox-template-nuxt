@@ -35,13 +35,14 @@ def collect(kernel, out):
     print("files listed:", len(files), "| downloaded:", got); return got
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); p.add_argument("cmd", choices=["run", "collect"]); p.add_argument("--dataset"); p.add_argument("--out", required=True)
-    p.add_argument("--kernel", default="esh27-recon-scan"); p.add_argument("--timeout", type=int, default=3600); a = p.parse_args()
+    p.add_argument("--kernel", default="esh27-recon-scan"); p.add_argument("--timeout", type=int, default=3600); p.add_argument("--env", action="append"); p.add_argument("--owner"); a = p.parse_args()
     if a.cmd == "run":
         script = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "recon_scan.py")).read()
+        if a.env: script = "import os\n" + "".join(f"os.environ[{k!r}] = {v!r}\n" for k, v in (kv.split("=", 1) for kv in a.env)) + script
         nb = {"cells": [{"cell_type": "code", "metadata": {}, "source": script, "outputs": [], "execution_count": None}],
               "metadata": {"kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"}}, "nbformat": 4, "nbformat_minor": 4}
         c, d = call("SaveKernel", {"slug": f"{USER}/{a.kernel}", "newTitle": a.kernel, "text": json.dumps(nb), "language": "python", "kernelType": "notebook",
-                                   "isPrivate": True, "enableGpu": False, "enableInternet": True, "datasetDataSources": [f"{USER}/{a.dataset}"]})
+                                   "isPrivate": True, "enableGpu": False, "enableInternet": True, "datasetDataSources": [f"{a.owner or USER}/{a.dataset}"]})
         print("SaveKernel", c, json.dumps(d)[:300], flush=True)
         if c != 200 or d.get("error"): sys.exit(1)
         t0 = time.time(); st = "?"; seen = False

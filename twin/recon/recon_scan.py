@@ -5,6 +5,8 @@ import os, sys, json, time, glob, subprocess
 T0 = time.time(); S = {"stage": "start"}
 W = "/kaggle/working"; RES = os.path.join(W, "results"); IMG = os.path.join(RES, "images"); os.makedirs(IMG, exist_ok=True)
 MAX_SIDE = int(os.environ.get("RECON_MAX_SIDE", "1600"))
+MAX_IMAGES = int(os.environ.get("RECON_MAX_IMAGES", "80"))   # מעל זה דוגמים באופן שווה לאורך הסדרה (נרשם בסיכום – בלי חיתוך שקט)
+EXHAUSTIVE_UPTO = 50   # עד 50 תמונות: כל זוג; מעל: התאמה לפי סדר הצילום (חפיפה 12), עם נפילה חזרה לכל זוג אם לא זמין
 def save():
     S["wall_s"] = round(time.time() - T0, 1); json.dump(S, open(os.path.join(RES, "summary.json"), "w"), ensure_ascii=False, indent=1)
 def run():
@@ -16,6 +18,8 @@ def run():
     src = sorted(p for p in glob.glob("/kaggle/input/**/*", recursive=True) if p.lower().rsplit(".", 1)[-1] in ("jpg", "jpeg", "png", "heic", "heif", "webp"))
     S["images_found"] = len(src); S["input_dirs"] = sorted({os.path.dirname(p) for p in src})[:5]
     if len(src) < 3: S["stage"] = "too_few_images"; return
+    if len(src) > MAX_IMAGES:
+        step = len(src) / MAX_IMAGES; src = [src[int(i * step)] for i in range(MAX_IMAGES)]; S["images_sampled_down_to"] = MAX_IMAGES
     sizes = {}; n = 0
     for p in src:
         try:
@@ -31,12 +35,25 @@ def run():
     db = os.path.join(W, "db.db"); sparse = os.path.join(W, "sparse"); os.makedirs(sparse, exist_ok=True)
     t = time.time(); pycolmap.extract_features(db, IMG, camera_mode=pycolmap.CameraMode.SINGLE if len(sizes) == 1 else pycolmap.CameraMode.AUTO)
     S["t_features_s"] = round(time.time() - t, 1); save(); t = time.time()
-    pycolmap.match_exhaustive(db); S["t_match_s"] = round(time.time() - t, 1); save(); t = time.time()
+    S["matching"] = "exhaustive"
+    if n > EXHAUSTIVE_UPTO:
+        try:
+            try: mo = pycolmap.SequentialPairingOptions(overlap=12)
+            except Exception: mo = pycolmap.SequentialMatchingOptions(overlap=12)
+            try: pycolmap.match_sequential(db, pairing_options=mo)
+            except TypeError: pycolmap.match_sequential(db, matching_options=mo)
+            S["matching"] = "sequential(overlap=12)"
+        except Exception as e:
+            S["sequential_unavailable"] = f"{type(e).__name__}: {e}"[:160]; pycolmap.match_exhaustive(db)
+    else: pycolmap.match_exhaustive(db)
+    S["t_match_s"] = round(time.time() - t, 1); save(); t = time.time()
     maps = pycolmap.incremental_mapping(db, IMG, sparse); S["t_mapping_s"] = round(time.time() - t, 1)
     if not maps: S["stage"] = "sfm_failed_no_model"; return
     k = max(maps, key=lambda i: maps[i].num_reg_images()); rec = maps[k]
     S.update({"sfm_models": len(maps), "sfm_registered": rec.num_reg_images(), "sfm_points3d": rec.num_points3D(),
               "sfm_reproj_err_px": round(rec.compute_mean_reprojection_error(), 3), "sfm_mean_track_len": round(rec.compute_mean_track_length(), 2)})
+    try: rec.export_PLY(os.path.join(RES, "points.ply"))
+    except Exception as e: S["ply_error"] = str(e)[:120]
     xyz = np.array([p.xyz for p in rec.points3D.values()], dtype=np.float32); rgb = np.array([p.color for p in rec.points3D.values()], dtype=np.uint8)
     np.savez_compressed(os.path.join(RES, "points.npz"), xyz=xyz, rgb=rgb)
     cams = []
