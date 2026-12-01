@@ -1,0 +1,130 @@
+/* 69-gates.js – שערי כניסה לערים: ירושלים ראשונה (בקשת אריאל 02.12.2026)
+ *
+ * מה זה: קפיצה ישירה לנקודה ציבורית מוכרת בעיר אחרת, בלי לטוס אליה ובלי להיות שם פיזית (GPS).
+ *   קישור:   ?gate=jerusalem (= שער יפו) · ?gate=kotel · ?gate=gonen …   או   ?ll=31.77668,35.22735 (רוחב,אורך WGS84)
+ *   תפריט ☰: שורת "🚪 שערי ירושלים".    קוד: YZGates.go('jaffa-gate') → Promise עם תוצאה; האחרונה נשמרת ב-YZGates.last
+ *
+ * למה צריך: ירושלים כבר נמצאת בנתונים (אריחי הכיסוי הארצי, ענף israel-data) – אבל העולם נפתח רק באשדוד, והמפה הדו־ממדית
+ *   תלויה באריחי רקע חיצוניים. השער לא תלוי באף שירות חיצוני.
+ *
+ * איך (שני שלבים, כי במרחק 60 ק"מ האריחים של היעד עוד לא בזיכרון והגובה שם עוד לא ידוע):
+ *   ① מציבים את הדמות בנקודה ומחזיקים אותה (לא נופלת) בזמן שהאריחים שסביבה נטענים.
+ *   ② כשנטענו: מציבים שוב על הקרקע האמיתית; אם הנקודה נפלה בתוך בניין – 1.2 מ' החוצה מהקיר הקרוב (אותו כלל כמו ב-GPS).
+ *
+ * אמת:
+ *   · נקודות השערים = קואורדינטות WGS84 שנבדקו מול אריחי הכיסוי הארצי (02.12.2026): ליד כל שער יש בניין עם שם מוכר
+ *     (העמודה near). face = כיוון מבט התחלתי במעלות מצפן (0 = צפון, 90 = מזרח).
+ *   · הבניינים בירושלים הם עדיין קופסאות, וכ-95% מהגבהים מוערכים לפי כלל. השער לא משנה נתונים – רק מביא אותך לשם.
+ *   · שערי "גונן" ו"קריית יובל" הם נקודות שכונתיות (אזורי התחדשות עירונית), לא אתר מסוים.
+ *
+ * לוגיקה טהורה (נבדקת ב-node: tools/test-gates.js) + חיבור לדפדפן דרך YZW. ?gates=0 מכבה את המודול.
+ */
+(function (root) {
+  'use strict';
+
+  const GATES = [
+    { id: 'jaffa-gate',     city: 'jerusalem', name: 'שער יפו',               lat: 31.77668, lon: 35.22735, face: 100, near: 'מגדל דוד · קניון ממילא' },
+    { id: 'kotel',          city: 'jerusalem', name: 'רחבת הכותל',            lat: 31.77670, lon: 35.23395, face: 90,  near: 'הכותל המערבי' },
+    { id: 'safra',          city: 'jerusalem', name: 'כיכר ספרא',             lat: 31.77975, lon: 35.22465, face: 0,   near: 'בנייני העירייה 5–9' },
+    { id: 'chords-bridge',  city: 'jerusalem', name: 'הכניסה לעיר · גשר המיתרים', lat: 31.78890, lon: 35.19990, face: 90, near: 'מלון שערי ירושלים · מגדל מרום' },
+    { id: 'olives-lookout', city: 'jerusalem', name: 'מצפה הר הזיתים',        lat: 31.77430, lon: 35.24380, face: 280, near: 'מלון שבע הקשתות' },
+    { id: 'first-station',  city: 'jerusalem', name: 'התחנה הראשונה',         lat: 31.76720, lon: 35.22470, face: 180, near: 'תחנת הרכבת הישנה' },
+    { id: 'gonen',          city: 'jerusalem', name: 'גונן (הקטמונים)',       lat: 31.75550, lon: 35.19750, face: 0,   near: 'נקודה שכונתית · אזור התחדשות' },
+    { id: 'kiryat-yovel',   city: 'jerusalem', name: 'קריית יובל',            lat: 31.76520, lon: 35.17520, face: 0,   near: 'נקודה שכונתית · אזור התחדשות' },
+  ];
+  const ALIAS = { jerusalem: 'jaffa-gate', jlm: 'jaffa-gate', 'ירושלים': 'jaffa-gate', 'old-city': 'jaffa-gate', katamonim: 'gonen' };
+  const D2R = Math.PI / 180;
+
+  const core = {
+    GATES, ALIAS,
+    WAIT_MS: 12000,    // כמה מחכים לאריחי היעד לפני שמציבים בכל מקרה (רשת איטית)
+    PUSH_M: 1.2,       // מרחק מהקיר כשהנקודה נפלה בתוך בניין (כמו spawnAtLatLon ב-game.js)
+    find(id) { if (!id) return null; const k = String(id).trim().toLowerCase(); const real = ALIAS[k] || k; return GATES.find(g => g.id === real) || null; },
+    /** ?gate=<מזהה> או ?ll=<lat>,<lon> → { gate } / { error, value } / null (אין בקשה) */
+    parse(search) {
+      const q = new URLSearchParams(search || ''); const g = q.get('gate');
+      if (g !== null) { const x = core.find(g); return x ? { gate: x } : { error: 'unknown-gate', value: g }; }
+      const ll = q.get('ll');
+      if (ll !== null) { const m = ll.split(',').map(s => (s.trim() === '' ? NaN : Number(s)));
+        if (m.length >= 2 && Number.isFinite(m[0]) && Number.isFinite(m[1]) && Math.abs(m[0]) <= 90 && Math.abs(m[1]) <= 180)
+          return { gate: { id: 'll', city: '', name: m[0].toFixed(5) + ', ' + m[1].toFixed(5), lat: m[0], lon: m[1], face: 0, near: '' } };
+        return { error: 'bad-ll', value: ll }; }
+      return null;
+    },
+    /** מעלות מצפן → heading של המשחק (קדימה = (sin h, cos h) בציר x מזרח / z דרום) */
+    yaw(faceDeg) { const b = (faceDeg || 0) * D2R; return Math.atan2(Math.sin(b), -Math.cos(b)); },
+    inBounds(sc, B) { return !!(sc && B && sc.x >= B.minx && sc.x <= B.maxx && sc.z >= B.minz && sc.z <= B.maxz); },
+    /** נקודה בתוך בניין → PUSH_M מעבר לנקודה הקרובה על הקיר (e = { px, pz }) */
+    pushOut(x, z, e) { const dx = e.px - x, dz = e.pz - z, l = Math.hypot(dx, dz) || 1; return { x: e.px + dx / l * core.PUSH_M, z: e.pz + dz / l * core.PUSH_M }; },
+    label(g) { return (g.city === 'jerusalem' ? 'ירושלים · ' : '') + g.name; },
+  };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
+  if (!root.YZW || !root.document) return;
+  if (/[?&]gates=0\b/.test(root.location.search)) return;
+
+  // ------------------------------------------------------------------ דפדפן
+  let W = null, busy = false;
+  const api = { core, GATES, last: null, go };
+  function sample(g) { const c = W.coords; if (!c || !c.wgs84ToItm) return null; const t = c.wgs84ToItm(g.lat, g.lon), o = c.sampleOffset || { dE: 0, dN: 0 }; return { E: t.E - o.dE, N: t.N - o.dN }; }
+  const done = r => { api.last = r; return r; };
+
+  async function go(idOrGate) {
+    const g = typeof idOrGate === 'string' ? core.find(idOrGate) : idOrGate;
+    if (!g) { YZW.notice('🚪 אין שער בשם הזה', { kind: 'info', ms: 2500 }); return done({ ok: false, why: 'unknown-gate' }); }
+    const G = W && W.G27; if (!G || !W.stats || !W.stats.startMs) return done({ ok: false, why: 'not-started' });
+    if (busy) return { ok: false, why: 'busy' };
+    const s = sample(g); if (!s) return done({ ok: false, why: 'no-coords' });
+    const GW = G.W, sc = GW.toScene(s.E, s.N);
+    if (!core.inBounds(sc, GW.bounds)) {
+      YZW.notice('🚪 ' + core.label(g) + ' – מחוץ לאזור הנתונים שנטען (הכיסוי הארצי לא עלה)', { kind: 'warn', ms: 4500 });
+      return done({ ok: false, why: 'out-of-bounds', gate: g.id });
+    }
+    busy = true;
+    try {
+      const yaw = core.yaw(g.face), t0 = performance.now(), S = G.S;
+      YZW.notice('🚪 פותח שער: ' + core.label(g) + ' – טוען את האזור…', { kind: 'info', ms: 2200 });
+      if (S.inside) G.exitInterior();
+      if (YZW.mode() !== 'walk') YZW.setMode('walk', true, { x: sc.x, y: 0, z: sc.z });
+      YZW.placeAt(s.E, s.N, yaw);                                   // ① הצבה ראשונה – האריחים סביב היעד מתחילים להיטען
+      let loaded = false;
+      await new Promise(res => { const tick = () => { const dt = performance.now() - t0;
+        try { if (GW.update) GW.update(sc.x, sc.z, 40); } catch (e) { /* תקלה בבניית אריח לא תוקעת את השער – ממשיכים לחכות עד WAIT_MS */ }
+        S.p.x = sc.x; S.p.z = sc.z; S.vy = 0; S.grounded = true;    // מחזיקים: לא נופלת ולא נסחפת עד שיש קרקע
+        loaded = dt > 600 && GW.pending() === 0;
+        if (loaded || dt > core.WAIT_MS) res(); else setTimeout(tick, 80); }; tick(); });
+      let x = sc.x, z = sc.z; const inB = GW.buildingAt ? GW.buildingAt(x, z) : null;   // ② הצבה סופית על הקרקע האמיתית
+      if (inB && GW.edgeDist) { const p = core.pushOut(x, z, GW.edgeDist(inB, x, z)); x = p.x; z = p.z; }
+      const it = GW.toITM(x, z); YZW.placeAt(it.E, it.N, yaw);
+      if (YZW.syncURL) YZW.syncURL();
+      const ground = Math.max(GW.H(S.p.x, S.p.z), 0);
+      YZW.notice(loaded ? '🚪 נכנסת: ' + core.label(g) : '🚪 ' + core.label(g) + ' – האזור עוד נטען (רשת איטית)', { kind: 'info', ms: 3200 });
+      return done({ ok: true, loaded, gate: g.id, E: it.E, N: it.N, ground: +ground.toFixed(1), y: +S.p.y.toFixed(1), movedOutOfBuilding: !!inB, waitMs: Math.round(performance.now() - t0) });
+    } catch (e) { return done({ ok: false, why: 'error', message: String(e && e.message || e), gate: g.id }); }
+    finally { busy = false; }
+  }
+
+  // שורת השערים בתפריט ☰ (התפריט נבנה מחדש בכל פתיחה ב-game.js → מוסיפים את השורה בכל בנייה, בלי לגעת ב-game.js)
+  function menuRow() {
+    const m = document.getElementById('menu'); if (!m || m.querySelector('#yzGatesRow')) return;
+    const row = document.createElement('div'); row.id = 'yzGatesRow';
+    row.innerHTML = '<h3 style="margin-top:10px">🚪 שערי ירושלים</h3><div class="row">' +
+      GATES.filter(g => g.city === 'jerusalem').map(g => `<button class="btn" data-gate="${g.id}">${g.name}</button>`).join('') +
+      '</div><div class="mut" style="font-size:11px">ירושלים עדיין קופסאות עם גובה מוערך. השער רק מביא אותך לשם.</div>';
+    row.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-gate]'); if (!b) return; m.style.display = 'none'; go(b.dataset.gate); });
+    m.insertBefore(row, m.querySelector('#stats'));
+  }
+  function hookMenu() { const m = document.getElementById('menu'); if (!m) return false; menuRow(); new MutationObserver(menuRow).observe(m, { childList: true }); return true; }
+
+  root.YZGates = api;
+  YZW.register({
+    id: 'gates', name: 'שערי כניסה לערים (ירושלים)', dept: 'integration', order: 69,
+    init(world) {
+      W = world;
+      if (!hookMenu()) { const t = setInterval(() => { if (hookMenu()) clearInterval(t); }, 500); setTimeout(() => clearInterval(t), 20000); }
+      const want = core.parse(root.location.search); if (!want) return;
+      const delay = /[?&](auto|nointro)/.test(root.location.search) ? 400 : 3600;   // אחרי מעוף הפתיחה
+      const t = setInterval(() => { if (!W.stats || !W.stats.startMs) return; clearInterval(t);
+        setTimeout(() => { if (want.gate) go(want.gate); else YZW.notice('🚪 שער לא מוכר: ' + want.value, { kind: 'info', ms: 3500 }); }, delay); }, 200);
+    },
+  });
+})(typeof window !== 'undefined' ? window : globalThis);
