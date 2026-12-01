@@ -19,7 +19,9 @@
     גיאומטרית – לא בתמונה אחת ולא בכמה – לא מבדילה ביניהם. רק מקור קנה-מידה חיצוני (GPS, מדידת סרט).
   * Letter (215.9×279.4, יחס 1.294) שונה מ-A4 (1.414) ב-8.5%: בתמונה אחת זה ניתן להבחנה רק כשהדף גדול
     מספיק בתמונה; אחרת הדגל letter_ambiguous דולק. בשילוש מכמה תמונות זה נדחה.
-  * חלון/לוח בהיר וחלק שיחס הצלעות שלו במקרה ~1.41 ייראה כמו דף. הגרסה המודפסת (מסגרת שחורה) פותרת.
+  * חלון/לוח בהיר וחלק שיחס הצלעות שלו במקרה ~1.41 (תריס, מכסה ארון) ייראה כמו דף, גם בשילוש ועם σ קטן.
+    לכן כל תוצאה יוצאת verified=False / status="לא אומת" עד confirm_scale (מדידת ביקורת בסרט, או GPS גס).
+    הדף המודפס (מסגרת שחורה) מועדף על כל מלבן חלק כשיש שניהם.
 
 הרצה:  python3 scale_a4.py target   → מייצר a4_target.png / a4_target.pdf
         python3 scale_a4.py table    → טבלת רגישות (מונטה-קרלו על גיאומטריה סינתטית)
@@ -44,6 +46,15 @@ TARGET_BAND_MM = dict(side=20.0, top=23.0, bottom=14.0)   # הפס העליון 
 PAPER_TOL_MM = 2.0
 # רצפת שגיאת פינה (פיקסלים, 1σ לציר). נמדד על תמונות סינתטיות בלבד – ראה README. לא אומת על צילום אמיתי.
 SIGMA_PX_DEFAULT = 0.30
+UNVERIFIED, VERIFIED, VERIFIED_COARSE = "לא אומת", "אומת (מדידת ביקורת)", "אומת גס (GPS)"
+UNVERIFIED_WHY = ("זהות וגודל העצם לא אומתו: מלבן בהיר וחלק ביחס ~1.41 (תריס, מכסה ארון, A3/A5) נותן אותה תוצאה "
+                  "עם אותו σ ושגיאה של עשרות אחוזים. נדרשת מדידת ביקורת בסרט או GPS (confirm_scale)")
+WARN_TWO_VIEWS = ("רק 2 תמונות: רעש הפינות האמיתי לא נבדק מול השאריות; אם הוא גדול מ-%.2f פיקסל המונח, "
+                  "ה-σ המדווח אופטימי")
+# הדף המודפס: טעות המידה היא קנה המידה של המדפסת (לא נמדד!), לא סובלנות חיתוך. מה שהפרוטוקול כן בודק:
+# קריאת סרגל של הרוחב הלבן הפנימי, ±1 מ"מ (משוער) על 150 מ"מ, התפלגות אחידה → 1σ = 1/√3/150 = 0.38%.
+# מניחים שהמדפסת מותחת באותה מידה לרוחב ולגובה – לא אומת.
+TARGET_RULER_TOL_MM = 1.0
 # תקרה לאי-ודאות יחס הצלעות (ln, 1σ) שמעליה תמונה אחת לעולם לא "מאמתת" צורה. בפועל התנאי המחמיר הוא
 # שלילת Letter: חלון הקבלה ‎±(2σ+0.02)‎ סביב ln√2 חייב לא לכלול את Letter (‎−8.5%) → σ ≲ 0.03.
 MAX_ASPECT_SIGMA_LN = 0.06
@@ -570,7 +581,11 @@ def _evaluate(G, camera, q0, mode, sigma_floor, min_side_px, assumed, rej, allow
         conf = min(1.0, conf + 0.15)
     if not verified:
         conf *= 0.5
-    return dict(found=True, shape_verified=bool(verified), corners=q, sigma_px=float(sig), confidence=float(conf),
+    # shape_verified אומר רק "הצורה בתמונה הזו מתאימה ל-A4 ולא ל-Letter". הוא לא אומר שזה הדף: תריס לבן 1.0×1.4 מ'
+    # או מכסה ארון 0.5×0.7 מ' מקבלים shape_verified=True. לכן identity_verified תמיד False לדף חלק.
+    return dict(found=True, shape_verified=bool(verified), identity_verified=False,
+                identity_evidence="מסגרת הדף המודפס" if is_target else "אין (כל מלבן בהיר וחלק ביחס ~1.41 נראה כך)",
+                corners=q, sigma_px=float(sig), confidence=float(conf),
                 mode="target" if is_target else "plain", sheet_m=sheet,
                 aspect=float(math.exp(ln)), aspect_sigma_ln=float(s_ln), cos_angle=float(cs),
                 letter_ambiguous=bool(letter_amb), closer_to_letter=bool(letter_amb and abs(dev_letter) < abs(dev)),
@@ -652,11 +667,23 @@ DEFAULT_TOL = dict(coplanar=0.0125,    # מרחק מקסימלי מהמישור 
                    opposite=0.05,      # הפרש יחסי בין צלעות נגדיות
                    aspect=0.04,        # סטיית יחס הצלעות מהצפוי (Letter רחוק 8.5%)
                    min_parallax_deg=6.0,
-                   max_sigma_rel=0.05)  # מעל זה התוצאה לא שמישה ונדחית
+                   max_sigma_rel=0.05,  # מעל זה התוצאה לא שמישה ונדחית
+                   # שערי הצורה מודעים לרעש: הסף בפועל = max(הסף הקבוע, gate_k·σ החזוי של אותו מדד מהמונטה-קרלו).
+                   # בלי זה דף שטוח נדחה כ"מקופל" רק בגלל אי-ודאות העומק של השילוש (דף קטן / בסיס צר).
+                   gate_k=3.5,
+                   # תקרות: אם gate_k·σ עובר אותן, הגיאומטריה לא מסוגלת לאמת את הצורה → סירוב עם הסיבה הנכונה
+                   # ("קטן/צר מדי"), לא "דף מקופל". התקרות רחבות בכוונה: אי-מישוריות קטנה כמעט לא משנה את קנה
+                   # המידה (נמדד, סינתטי, 6 תמונות מ-2 מ' בבסיס 60° בלי רעש: פינה מורמת 1 ס"מ → ‎−0.03%,
+                   # 2 ס"מ → ‎−0.11%, 3 ס"מ → ‎−0.26%), והשער שם הוא גלאי התאמות שגויות; כשהוא נחלש יוצאת אזהרה.
+                   # התקמרות ("בטן") של הדף לא נתפסת בשער הזה בכלל: הפינות נשארות במישור (ראה README).
+                   coplanar_cap=0.25, angle_cap_deg=15.0, opposite_cap=0.20, coplanar_warn=0.04,
+                   # שער יחס הצלעות *לא* מתרחב עם הרעש: הוא מה שמפריד מ-Letter (8.5%). במקום זה, אם σ החזוי של
+                   # יחס הצלעות מעל 2% (Letter היה עובר את חלון ה-4% בהסתברות של מעל ~1%) – מסרבים כ"לא ניתן לאמת".
+                   aspect_sigma_max=0.02)
 
 
 def scale_from_views(views, sheet_m=A4_M, sigma_px=SIGMA_PX_DEFAULT, pose_sigma_rot_deg=None,
-                     pose_sigma_pos=None, paper_tol_mm=PAPER_TOL_MM, n_mc=400, seed=0, tol=None):
+                     pose_sigma_pos=None, paper_tol_mm=PAPER_TOL_MM, n_mc=400, seed=0, tol=None, sheet_sigma_rel=None):
     """קנה מידה (מטר ליחידת שחזור) מפינות הדף ב-2 תמונות ומעלה.
 
     views: רשימת dict עם  camera (Camera), R (3×3) ו-t (3) של cam_from_world, corners (4×2 פיקסלים
@@ -665,6 +692,8 @@ def scale_from_views(views, sheet_m=A4_M, sigma_px=SIGMA_PX_DEFAULT, pose_sigma_
     pose_sigma_rot_deg – 1σ סיבוב לכל ציר של כל מצלמה. ברירת מחדל: שקול ל-0.3 פיקסל (0.3/f רדיאן) – הנחה.
     pose_sigma_pos     – 1σ מיקום מרכז מצלמה ביחידות שחזור. ברירת מחדל: אותה זווית × המרחק לדף – הנחה.
     paper_tol_mm       – סובלנות מידות הדף (אחידה ±). 0 אם מדדת את הדף בסרגל והעברת sheet_m אמיתי.
+    sheet_sigma_rel    – אם ניתן, מחליף את paper_tol_mm: 1σ יחסי של מידת הייחוס (למשל דף מודפס שנמדד בסרגל).
+    התוצאה תמיד verified=False / status="לא אומת": ה-σ לא מכסה את השאלה אם העצם הוא בכלל הדף. ראה confirm_scale.
     מחזיר dict: ok, ואם ok: scale_m_per_unit, sigma_rel (גיאומטרי / נייר / סה"כ), sigma_cm_on_10m,
     transform (4×4, קנה מידה בלבד – בלי ייחוס גיאוגרפי), ועוד אבחון.  אם לא ok: reason.
     הנחות המודל: רעש פינות גאוסי בלתי-תלוי; שגיאות תנוחה בלתי-תלויות בין מצלמות; השחזור קשיח (בלי סחיפת
@@ -717,8 +746,14 @@ def scale_from_views(views, sheet_m=A4_M, sigma_px=SIGMA_PX_DEFAULT, pose_sigma_
             errs.append(reproj(X, x2, idx)[0])
         best = int(np.argmin(errs))
         srt = sorted(errs)
+        if np.isfinite(srt[0]) and srt[0] > max(4.0 * sigma_px, 3.0) and len(idx) >= 3:
+            # אף סידור של הפינות לא מתיישב עם שאר התמונות: זה לא אותו עצם (ולא "דו-משמעות")
+            return dict(ok=False, bad_view=int(i), shift_errors_px=errs,
+                        reason="הפינות בתמונה %d לא מתיישבות עם שאר התמונות באף סידור (%.1f פיקסל) – "
+                               "כנראה עצם אחר או זיהוי שגוי באותה תמונה" % (i, srt[0]))
         if not np.isfinite(srt[0]) or srt[1] < 2.0 * srt[0] + 0.5:
-            return dict(ok=False, reason="התאמת הפינות בין התמונות דו-משמעית (בסיס קטן או תצורה סימטרית)",
+            return dict(ok=False, reason="התאמת הפינות בין התמונות דו-משמעית (בסיס קטן, תצורה סימטרית, "
+                                         "או שתי התמונות לא מראות את אותו עצם)",
                         shift_errors_px=errs)
         xn[i] = np.roll(xn[i], -best, 0)
         order.append(i)
@@ -760,25 +795,19 @@ def scale_from_views(views, sheet_m=A4_M, sigma_px=SIGMA_PX_DEFAULT, pose_sigma_
     opp = float(max(abs(m[0] - m[2]) / (m[0] + m[2]) * 2, abs(m[1] - m[3]) / (m[1] + m[3]) * 2))
     aspect = float((m[1] + m[3]) / (m[0] + m[2]))
     asp_dev = aspect / (sheet_m[1] / sheet_m[0]) - 1
+    per_view = np.sqrt((res ** 2).mean((1, 2))) * 1.0
     checks = dict(reproj_rms_px=rms, parallax_deg=parallax, coplanarity=plan, angle_dev_deg=ang_dev,
                   opposite_sides=opp, aspect=aspect, aspect_dev=float(asp_dev),
-                  per_length_scale=(L / m).tolist())
+                  per_length_scale=(L / m).tolist(), per_view_rms_px=per_view.tolist())
     out = dict(ok=False, n_views=V, checks=checks, sigma_px_used=sig_used, sigma_px_residual=sig_res,
                sheet_long_side_px=long_px, sheet_m=tuple(sheet_m))
     if rms > max(4 * sig_eff, 1.5):
-        return dict(out, reason="שגיאת היטל חוזר %.1f פיקסל – הפינות לא אותה נקודה בעולם (התאמה שגויה / לא אותו עצם)" % rms)
+        return dict(out, bad_view=int(np.argmax(per_view)),
+                    reason="שגיאת היטל חוזר %.1f פיקסל – הפינות לא אותה נקודה בעולם (התאמה שגויה / לא אותו עצם)" % rms)
     if parallax < T["min_parallax_deg"]:
         return dict(out, reason="בסיס קטן מדי: %.1f° בין נקודות המבט (נדרש ≥ %.0f°)" % (parallax, T["min_parallax_deg"]))
-    if plan > T["coplanar"]:
-        return dict(out, reason="4 הפינות לא במישור אחד (%.1f%% מהצלע) – דף מקופל או התאמה שגויה" % (100 * plan))
-    if ang_dev > T["angle_deg"] or opp > T["opposite"]:
-        return dict(out, reason="לא מלבן (סטיית זווית %.1f°, צלעות נגדיות %.1f%%)" % (ang_dev, 100 * opp))
-    if abs(asp_dev) > T["aspect"]:
-        lt = aspect / (LETTER_M[1] / LETTER_M[0]) - 1
-        hint = " – מתאים לנייר Letter" if abs(lt) < T["aspect"] else ""
-        return dict(out, reason="יחס צלעות %.3f ולא %.3f%s" % (aspect, sheet_m[1] / sheet_m[0], hint))
 
-    # ── (ג) אי-ודאות: מונטה-קרלו על הגיאומטריה האמיתית, עם אותו משערך ──
+    # ── (ג) אי-ודאות: מונטה-קרלו על הגיאומטריה האמיתית, עם אותו משערך. רץ לפני שערי הצורה כי הם נשענים עליו ──
     rng = np.random.default_rng(seed)
     S = int(n_mc)
     xs = xn[None] + rng.normal(0, 1, (S, V, 4, 2)) * (sig_used / fm)[None, :, None, None]
@@ -789,40 +818,225 @@ def scale_from_views(views, sheet_m=A4_M, sigma_px=SIGMA_PX_DEFAULT, pose_sigma_
     Cm = Cs[None, :, None, :] + rng.normal(0, pos_sig, (S, V, 1, 3))
     Cm = np.broadcast_to(Cm, D.shape)
     Xs = triangulate(np.swapaxes(Cm, 1, 2), np.swapaxes(D, 1, 2), np.swapaxes(wg, 0, 1)[None])   # S,4,3
-    ss = _scale_ls(_sheet_lengths(Xs), L)
+    ms = _sheet_lengths(Xs)
+    ss = _scale_ls(ms, L)
     sg = float(np.std(ss) / s)
     bias = float(np.mean(ss) / s - 1)
+    # σ חזוי של מדדי הצורה (אותן דגימות): "פיתול" מחוץ למישור, זוויות, צלעות נגדיות, יחס צלעות
+    tw = ((Xs[:, 0] - Xs[:, 1] + Xs[:, 2] - Xs[:, 3]) / 4.0) @ vt[2]
+    es = np.roll(Xs, -1, 1) - Xs
+    cosang = -(np.roll(es, 1, 1) * es).sum(-1) / (np.linalg.norm(np.roll(es, 1, 1), axis=-1) * np.linalg.norm(es, axis=-1))
+    s_plan = float(np.std(tw) / min(m[:4]))
+    s_ang = float(np.degrees(np.std(np.arccos(np.clip(cosang, -1, 1)), axis=0)).max())
+    s_opp = float(max(np.std((ms[:, 0] - ms[:, 2]) / (ms[:, 0] + ms[:, 2]) * 2),
+                      np.std((ms[:, 1] - ms[:, 3]) / (ms[:, 1] + ms[:, 3]) * 2)))
+    s_asp = float(np.std((ms[:, 1] + ms[:, 3]) / (ms[:, 0] + ms[:, 2])) / aspect)
+    k = T["gate_k"]
+    gate = dict(coplanar=max(T["coplanar"], k * s_plan), angle_deg=max(T["angle_deg"], k * s_ang),
+                opposite=max(T["opposite"], k * s_opp), aspect=T["aspect"])
+    checks.update(sigma_coplanarity=s_plan, sigma_angle_deg=s_ang, sigma_opposite=s_opp, sigma_aspect=s_asp,
+                  gates_used=gate)
+    weak = [n for n, v, cap in (("מישוריות", gate["coplanar"], T["coplanar_cap"]), ("זוויות", gate["angle_deg"], T["angle_cap_deg"]),
+                                ("צלעות נגדיות", gate["opposite"], T["opposite_cap"]), ("יחס צלעות", s_asp, T["aspect_sigma_max"]))
+            if v > cap]
+    if weak:
+        return dict(out, shape_unverifiable=True,
+                    reason="הדף קטן מדי בתמונות או הבסיס צר מדי כדי לאמת את הצורה (%s; צלע ארוכה ~%.0f פיקסל, בסיס %.0f°) – "
+                           "להתקרב או להרחיב את הבסיס. זו לא טענה שהדף מקופל" % (", ".join(weak), long_px, parallax))
+    if plan > gate["coplanar"]:
+        return dict(out, reason="4 הפינות לא במישור אחד (%.1f%% מהצלע, סף %.1f%%) – דף מקופל או התאמה שגויה"
+                                % (100 * plan, 100 * gate["coplanar"]))
+    if ang_dev > gate["angle_deg"] or opp > gate["opposite"]:
+        return dict(out, reason="לא מלבן (סטיית זווית %.1f°, צלעות נגדיות %.1f%%)" % (ang_dev, 100 * opp))
+    if abs(asp_dev) > gate["aspect"]:
+        lt = aspect / (LETTER_M[1] / LETTER_M[0]) - 1
+        hint = " – מתאים לנייר Letter" if abs(lt) < T["aspect"] else ""
+        if 2 * s_asp > abs(asp_dev) - T["aspect"]:
+            hint += " (אי-ודאות היחס %.1f%% – ייתכן שזה רעש ולא הדף: להתקרב או להרחיב את הבסיס)" % (100 * s_asp)
+        return dict(out, reason="יחס צלעות %.3f ולא %.3f%s" % (aspect, sheet_m[1] / sheet_m[0], hint))
+
     w_, h_ = sheet_m
-    sp = (paper_tol_mm / 1000.0 / math.sqrt(3)) / math.hypot(w_, h_)        # סובלנות אחידה ובלתי-תלויה לרוחב ולגובה
+    if sheet_sigma_rel is not None:
+        sp = float(sheet_sigma_rel)
+    else:
+        sp = (paper_tol_mm / 1000.0 / math.sqrt(3)) / math.hypot(w_, h_)    # סובלנות אחידה ובלתי-תלויה לרוחב ולגובה
     stot = math.hypot(sg, sp)
+    warnings = []
+    if V < 3:
+        warnings.append(WARN_TWO_VIEWS % sigma_px)
+    if gate["coplanar"] > T["coplanar_warn"]:
+        warnings.append("שטיחות הדף נבדקה רק עד ±%.0f מ\"מ (דף קטן / בסיס צר): קיפול או פינה מורמת קטנים מזה לא היו נתפסים"
+                        % (1000 * gate["coplanar"] * min(sheet_m)))
     out.update(scale_m_per_unit=s, sigma_rel_geom=sg, sigma_rel_paper=sp, sigma_rel=stot,
                sigma_scale=s * stot, sigma_cm_on_10m=1000.0 * stot, mc_bias_rel=bias,
                pose_sigma_rot_deg=float(np.degrees(rot_sig)), pose_sigma_pos=float(pos_sig),
                corners_3d=X, corners_3d_m=X * s, transform=scale_transform(s),
+               # ה-σ מתאר רק רעש מדידה בהנחה שהעצם הוא הדף. זהות העצם (דף A4 ולא מלבן בהיר אחר ביחס ~1.41,
+               # ולא A3/A5) אינה נבדקת כאן ואינה כלולה ב-σ → התוצאה "לא אומת" עד confirm_scale.
+               verified=False, status=UNVERIFIED, unverified_why=UNVERIFIED_WHY,
+               sigma_excludes="זהות העצם; A3/A5; דף מתקמר; סרט דבק/חיתוך על שפה; סחיפת קנה מידה בשחזור",
+               warnings=warnings,
                assumptions="רעש פינות גאוסי בלתי-תלוי; שגיאות תנוחה בלתי-תלויות (משוער); שחזור קשיח; דף שטוח; "
-                           "סובלנות נייר ±%.1f מ\"מ אחידה" % paper_tol_mm)
+                           + ("ייחוס המידה: σ יחסי %.2f%% שהועבר מבחוץ" % (100 * sp) if sheet_sigma_rel is not None
+                              else "סובלנות נייר ±%.1f מ\"מ אחידה" % paper_tol_mm))
     if stot > T["max_sigma_rel"]:
         return dict(out, reason="אי-ודאות %.1f%% – הדף קטן מדי בתמונות או הבסיס קטן; לא שמיש" % (100 * stot))
     out["ok"] = True
     return out
 
 
+def _corner_fit_px(camera, R, t, X, corners):
+    """RMS (פיקסלים) בין היטל 4 נקודות עולם לבין 4 פינות שזוהו, בסידור המחזורי הטוב ביותר."""
+    Xc = (np.asarray(R, float) @ X.T).T + np.asarray(t, float)
+    if np.any(Xc[:, 2] <= 0):
+        return float("inf")
+    p = project(camera, R, t, X)
+    c = np.asarray(corners, float)
+    return float(min(np.sqrt(((np.roll(c, -sh, 0) - p) ** 2).sum(1).mean()) for sh in range(4)))
+
+
 def scale_from_detections(items, **kw):
-    """נוחות: items = רשימת (detection של detect_a4, camera, R, t). מדלג על תמונות בלי דף.
-    מסרב אם התמונות לא מסכימות על סוג הדף (חלק / מודפס)."""
-    dets = [it for it in items if it[0].get("found")]
-    modes = {d[0]["mode"] for d in dets}
-    if len(modes) > 1:
-        return dict(ok=False, reason="חלק מהתמונות זיהו דף חלק וחלק דף מודפס – לא מערבבים")
-    if len(dets) < 2:
+    """items = רשימת (detection של detect_a4 – או רשימת מועמדים של all_candidates=True, camera, R, t), אחד לכל תמונה.
+
+    לא מניחים שכל הזיהויים הם אותו עצם: מחפשים את קבוצת התמונות הגדולה ביותר שהפינות שלהן מתיישבות על אותו
+    מלבן בעולם (השערה מכל זוג תמונות → ספירת תמונות שמסכימות איתה → התאמה מחדש על כולן). זיהוי שגוי בתמונה
+    אחת (למשל מכסה ארון לבן במקום הדף) נזרק ומדווח ב-views_rejected, ולא מפיל את כל החישוב.
+    אם שני עצמים שונים עוברים כל אחד את כל השערים ונותנים קנה מידה שונה – אין דרך גיאומטרית לדעת מי מהם
+    הדף, ולכן מסרבים ומחזירים את שתי האפשרויות ב-alternatives (עם רשימת התמונות של כל אחת, כדי שהמתקשר
+    יוכל להריץ שוב רק על תמונות הדף)."""
+    cands = []                                   # (אינדקס תמונה, זיהוי, מצלמה, R, t)
+    for vi, (d, c, R, t) in enumerate(items):
+        for dd in (d if isinstance(d, (list, tuple)) else [d]):
+            if dd and dd.get("found"):
+                cands.append((vi, dd, c, np.asarray(R, float), np.asarray(t, float)))
+    if len({c[0] for c in cands}) < 2:
         return dict(ok=False, reason="הדף זוהה בפחות מ-2 תמונות")
-    views = [dict(camera=c, R=R, t=t, corners=d["corners"], orientation_known=d.get("orientation_known", False))
-             for d, c, R, t in dets]
-    kw.setdefault("sheet_m", dets[0][0]["sheet_m"])
-    kw.setdefault("sigma_px", max(d[0]["sigma_px"] for d in dets))
-    res = scale_from_views(views, **kw)
-    res["letter_ambiguous_single_view"] = [bool(d[0]["letter_ambiguous"]) for d in dets]
+    user_kw = dict(kw)
+
+    def fit(group):
+        d0 = cands[group[0]][1]
+        k2 = dict(user_kw)
+        k2.setdefault("sheet_m", d0["sheet_m"])
+        k2.setdefault("sigma_px", max(cands[g][1]["sigma_px"] for g in group))
+        if d0["mode"] == "target" and "paper_tol_mm" not in user_kw:
+            k2.setdefault("sheet_sigma_rel", TARGET_RULER_TOL_MM / math.sqrt(3) / (TARGET_INNER_M[0] * 1000))
+        views = [dict(camera=cands[g][2], R=cands[g][3], t=cands[g][4], corners=cands[g][1]["corners"],
+                      orientation_known=cands[g][1].get("orientation_known", False)) for g in group]
+        return scale_from_views(views, **k2), k2
+
+    cen = np.array([camera_center(c[3], c[4]) for c in cands])
+    hyps = []
+    for i in range(len(cands)):
+        others = [j for j in range(len(cands)) if j > i and cands[j][0] != cands[i][0] and cands[j][1]["mode"] == cands[i][1]["mode"]]
+        others.sort(key=lambda j: -np.linalg.norm(cen[j] - cen[i]))
+        for j in others[:8]:
+            r, _ = fit([i, j])
+            if not r.get("ok"):
+                continue
+            X = r["corners_3d"]
+            best = {}                                                   # תמונה → (שגיאה, מועמד)
+            for g, (vi, dd, c, R, t) in enumerate(cands):
+                if dd["mode"] != cands[i][1]["mode"]:
+                    continue
+                e = _corner_fit_px(c, R, t, X, dd["corners"])
+                if e <= max(4.0, 0.06 * dd.get("long_side_px", 0.0)) and e < best.get(vi, (np.inf,))[0]:
+                    best[vi] = (e, g)
+            grp = sorted(g for _, g in best.values())
+            if len(grp) >= 2:
+                hyps.append((len(grp), -float(np.mean([e for e, _ in best.values()])), grp))
+    if not hyps:
+        r, _ = fit(list(range(len(cands)))) if len({c[1]["mode"] for c in cands}) == 1 and len(cands) == len({c[0] for c in cands}) \
+            else (dict(ok=False, reason="אין שתי תמונות שהזיהויים שלהן מתיישבים על אותו מלבן בעולם"), None)
+        if r.get("ok"):                                                # לא אמור לקרות; לא מחזירים תוצאה שלא עברה קונצנזוס
+            r = dict(ok=False, reason="אין זוג תמונות עם בסיס מספיק שמסכים על הדף")
+        r.setdefault("views_used", [])
+        return r
+    # לדף המודפס יש ראיית זהות (המסגרת); למלבן בהיר חלק אין. אם יש השערה של דף מודפס – רק בה מתחשבים,
+    # כדי שמכסה ארון לבן שנראה בהרבה תמונות לא יהפוך את הדף המודפס ל"דו-משמעי" או ינצח אותו.
+    if any(cands[h[2][0]][1]["mode"] == "target" for h in hyps):
+        hyps = [h for h in hyps if cands[h[2][0]][1]["mode"] == "target"]
+    hyps.sort(key=lambda h: (-h[0], -h[1]))
+
+    def refit(grp):
+        grp = list(grp)
+        dropped = []
+        while True:
+            r, _ = fit(grp)
+            if r.get("ok") or "bad_view" not in r or len(grp) <= 2:
+                return r, grp, dropped
+            dropped.append(grp.pop(r["bad_view"]))
+
+    res, grp, dropped = refit(hyps[0][2])
+    main_set = set(hyps[0][2])
+    alt = None
+    if res.get("ok"):
+        for _, _, g2 in hyps[1:]:
+            if main_set & set(g2):
+                continue                                               # חולק זיהוי עם הקבוצה הראשית → אותה קבוצה/זוג מקרי
+            r2, g2f, _ = refit(g2)
+            if not r2.get("ok"):
+                continue
+            ratio = r2["scale_m_per_unit"] / res["scale_m_per_unit"]
+            if abs(math.log(ratio)) > 3 * math.hypot(res["sigma_rel_geom"], r2["sigma_rel_geom"]) + 0.01:
+                alt = (r2, g2f)
+                break
+    used = sorted({cands[g][0] for g in grp})
+    rejected = [dict(view=cands[g][0], reason="הפינות לא מתיישבות עם המלבן ששאר התמונות מסכימות עליו (עצם אחר / זיהוי שגוי)")
+                for g in range(len(cands)) if g not in grp and cands[g][0] not in used]
+    res.update(views_used=used, views_rejected=rejected, n_views_detected=len({c[0] for c in cands}),
+               letter_ambiguous_single_view=[bool(cands[g][1]["letter_ambiguous"]) for g in grp])
+    if res.get("ok") and alt is not None:
+        r2, g2f = alt
+        summ = lambda r, g: dict(scale_m_per_unit=r["scale_m_per_unit"], sigma_rel=r["sigma_rel"],
+                                 views=sorted({cands[x][0] for x in g}), center=r["corners_3d"].mean(0).tolist())
+        return dict(ok=False, ambiguous_objects=True, alternatives=[summ(res, grp), summ(r2, g2f)],
+                    views_rejected=rejected,
+                    reason="שני עצמים שונים בסצנה עוברים כדף (קנה מידה %.4g ב-%d תמונות מול %.4g ב-%d תמונות) – אי אפשר "
+                           "לדעת גיאומטרית מי מהם הדף. להריץ שוב רק על תמונות הדף (alternatives[i]['views']) או "
+                           "להשתמש בדף המודפס" % (res["scale_m_per_unit"], len(grp), r2["scale_m_per_unit"], len(g2f)))
+    if res.get("ok") and cands[grp[0]][1]["mode"] == "target":
+        res["assumptions"] += "; דף מודפס: קנה המידה של המדפסת לא נמדד – ה-σ מניח בדיקת סרגל ±%.0f מ\"מ על 150 מ\"מ" % TARGET_RULER_TOL_MM
     return res
+
+
+def confirm_scale(res, control=None, gps=None, k=3.0):
+    """הופך תוצאה מ"לא אומת" ל"אומת" – רק מול מקור חיצוני. מחזיר עותק של res עם verified / status / confirmation.
+
+    control = (אורך ביחידות שחזור בין שתי נקודות, אורך אמיתי במטרים מסרט מדידה, 1σ במטרים של המדידה כולה –
+               כולל סימון הנקודות בשחזור). אומת אם היחס בתוך k·σ משולב.
+    gps     = תוצאת gps_scale_check. גס: מסוגל לשלול רק טעויות גדולות (A3/A5, תריס במקום דף); status "אומת גס".
+    אם הבדיקה נכשלת: ok=False עם סיבה – קנה המידה לא שמיש."""
+    out = dict(res)
+    if not res.get("ok"):
+        return out
+    s = res["scale_m_per_unit"]
+    if control is not None:
+        units, true_m, sig_m = control
+        ratio = true_m / (units * s)
+        sig = math.hypot(res["sigma_rel"], sig_m / true_m)
+        good = abs(math.log(ratio)) <= k * sig
+        out["confirmation"] = dict(kind="control", ratio=float(ratio), sigma_rel=float(sig))
+        out.update(verified=bool(good), status=VERIFIED if good else UNVERIFIED)
+        if not good:
+            out.update(ok=False, reason="מדידת הביקורת לא מסכימה עם קנה המידה (יחס %.3f, מותר ±%.1f%%) – העצם שזוהה "
+                                        "אינו דף A4, או שהשחזור לא קשיח" % (ratio, 100 * k * sig))
+        else:
+            out.pop("unverified_why", None)
+        return out
+    if gps is not None:
+        if not gps.get("ok") or k * gps["sigma_rel"] > 0.17:
+            out["confirmation"] = dict(kind="gps", conclusive=False)
+            return out
+        ratio = gps["scale_gps"] / s
+        good = abs(math.log(ratio)) <= max(k * gps["sigma_rel"], 0.05)
+        out["confirmation"] = dict(kind="gps", conclusive=True, ratio=float(ratio), sigma_rel=float(gps["sigma_rel"]))
+        if good:
+            out.update(status=VERIFIED_COARSE,
+                       unverified_why="GPS שולל רק טעות גסה (מעל ~%.0f%%); מדידת ביקורת בסרט עדיין נדרשת ל'אומת'"
+                                      % (100 * max(k * gps["sigma_rel"], 0.05)))
+        else:
+            out.update(ok=False, reason="קנה המידה לא מתיישב עם ה-GPS (יחס %.2f) – העצם שזוהה כנראה אינו דף A4" % ratio)
+    return out
 
 
 # ───────────────────────────── (ד) החלה ─────────────────────────────
@@ -935,22 +1149,68 @@ class PlaneMeasure:
 
 # ───────────────────────────── ניתוח רגישות ─────────────────────────────
 
-def sensitivity(sheet_px, parallax_deg, n_views=4, sigma_px=SIGMA_PX_DEFAULT, f=3000.0, sheet_m=A4_M,
-                paper_tol_mm=PAPER_TOL_MM, n_mc=2000, seed=1, tilt_deg=0.0, **kw):
-    """1σ יחסי של קנה המידה בגיאומטריה סינתטית: דף על קיר, n מצלמות על קשת אופקית שמרכזה בדף ופותחת
-    parallax_deg, כולן במרחק שבו הצלע הארוכה היא sheet_px פיקסלים במבט ישר. מונטה-קרלו, לא צילום."""
+# מצלמת הייחוס של הטבלאות = מה שהפרוטוקול מניח: פריים 1600×900 (אחרי ההקטנה של הפיילוט), שדה ראייה אופקי ~68°
+# (משוער) → f = 800/tan(34°) ≈ 1186 פיקסל. הטבלה הקודמת חושבה ב-f=3000 ולכן הייתה אופטימית למצלמה הזו.
+REF_F, REF_SIZE = 800.0 / math.tan(math.radians(34.0)), (1600, 900)
+
+
+def _arc_views(sheet_px, parallax_deg, n_views, f, sheet_m, tilt_deg):
     D = f * sheet_m[1] / sheet_px
     w, h = sheet_m
     corners = np.array([[-w / 2, -h / 2, 0], [w / 2, -h / 2, 0], [w / 2, h / 2, 0], [-w / 2, h / 2, 0]])
-    cam = Camera("SIMPLE_PINHOLE", [f, 2000.0, 1500.0])
-    views = []
+    cam = Camera("SIMPLE_PINHOLE", [f, REF_SIZE[0] / 2.0, REF_SIZE[1] / 2.0])
+    out = []
     for a in np.radians(np.linspace(-parallax_deg / 2, parallax_deg / 2, n_views) + tilt_deg):
         C = np.array([D * math.sin(a), 0.0, -D * math.cos(a)])
         R = look_at(C, np.zeros(3))
-        t = -R @ C
-        views.append(dict(camera=cam, R=R, t=t, corners=project(cam, R, t, corners), orientation_known=True))
+        out.append((cam, R, C, project(cam, R, -R @ C, corners)))
+    return out, D
+
+
+def sensitivity(sheet_px, parallax_deg, n_views=4, sigma_px=SIGMA_PX_DEFAULT, f=REF_F, sheet_m=A4_M,
+                paper_tol_mm=PAPER_TOL_MM, n_mc=2000, seed=1, tilt_deg=0.0, **kw):
+    """1σ יחסי של קנה המידה בגיאומטריה סינתטית: דף על קיר, n מצלמות על קשת אופקית שמרכזה בדף ופותחת
+    parallax_deg, כולן במרחק שבו הצלע הארוכה היא sheet_px פיקסלים במבט ישר. מונטה-קרלו, לא צילום.
+    שים לב: הפינות כאן מדויקות (בלי רעש) ושערי הבסיס/σ מנוטרלים – זה ה-σ החזוי *בהינתן שהתוצאה מתקבלת*.
+    כמה פעמים היא באמת מתקבלת תחת רעש – ראה acceptance()."""
+    arc, _ = _arc_views(sheet_px, parallax_deg, n_views, f, sheet_m, tilt_deg)
+    views = [dict(camera=cam, R=R, t=-R @ C, corners=c, orientation_known=True) for cam, R, C, c in arc]
+    tol = dict(dict(min_parallax_deg=0.0, max_sigma_rel=1e9), **kw.pop("tol", {}))
     return scale_from_views(views, sheet_m=sheet_m, sigma_px=sigma_px, paper_tol_mm=paper_tol_mm, n_mc=n_mc,
-                            seed=seed, tol=dict(min_parallax_deg=0.0, max_sigma_rel=1e9), **kw)
+                            seed=seed, tol=tol, **kw)
+
+
+def acceptance(sheet_px, parallax_deg, n_views=4, trials=300, noise_px=SIGMA_PX_DEFAULT, pose_px=0.3, f=REF_F,
+               sheet_m=A4_M, tilt_deg=0.0, seed=0, n_mc=200, **kw):
+    """כמו sensitivity, אבל דרך הכניסה האמיתית ועם רעש אמיתי: בכל ניסוי מוסיפים רעש גאוסי noise_px לפינות ורעש
+    תנוחה שקול ל-pose_px (סיבוב ומיקום, בלתי-תלוי בין מצלמות) וקוראים ל-scale_from_views עם ברירות המחדל.
+    מחזיר: שיעור קבלה, RMS שגיאה אמיתית של המתקבלים, חלק המתקבלים בתוך 2σ גיאומטרי, וסיבות הסירוב."""
+    rng = np.random.default_rng(seed)
+    arc, D = _arc_views(sheet_px, parallax_deg, n_views, f, sheet_m, tilt_deg)
+    errs, sig, reasons = [], [], {}
+    for _ in range(trials):
+        views = []
+        for cam, R, C, c in arc:
+            om = rng.normal(0, pose_px / f, 3)
+            K = np.array([[0, -om[2], om[1]], [om[2], 0, -om[0]], [-om[1], om[0], 0]])
+            u, _, vt = np.linalg.svd((np.eye(3) + K) @ R)
+            Rn = u @ vt
+            Cn = C + rng.normal(0, pose_px / f * D, 3)
+            views.append(dict(camera=cam, R=Rn, t=-Rn @ Cn, corners=c + rng.normal(0, noise_px, (4, 2))))
+        r = scale_from_views(views, sheet_m=sheet_m, n_mc=n_mc, **kw)
+        if r["ok"]:
+            errs.append(r["scale_m_per_unit"] - 1.0)
+            sig.append(r["sigma_rel_geom"])
+        else:
+            key = ("לא ניתן לאמת צורה (קטן/צר)" if r.get("shape_unverifiable") else
+                   "לא במישור" if "במישור" in r["reason"] else r["reason"][:24])
+            reasons[key] = reasons.get(key, 0) + 1
+    errs, sig = np.array(errs), np.array(sig)
+    return dict(accept=len(errs) / trials, n=trials,
+                rms_err=float(np.sqrt(np.mean(errs ** 2))) if len(errs) else float("nan"),
+                mean_sigma_geom=float(sig.mean()) if len(errs) else float("nan"),
+                within_2sigma=float(np.mean(np.abs(errs) <= 2 * sig)) if len(errs) else float("nan"),
+                reasons=reasons)
 
 
 def look_at(C, target, down=(0.0, 1.0, 0.0)):
@@ -962,7 +1222,7 @@ def look_at(C, target, down=(0.0, 1.0, 0.0)):
     return np.stack([x, np.cross(z, x), z])
 
 
-def sensitivity_table(sizes=(40, 60, 100, 150, 250, 400), parallaxes=(5, 10, 20, 40, 80), n_views=4, **kw):
+def sensitivity_table(sizes=(40, 60, 100, 160, 250, 400), parallaxes=(10, 20, 40, 80), n_views=4, **kw):
     rows = []
     for p in sizes:
         rows.append([sensitivity(p, a, n_views, **kw) for a in parallaxes])
@@ -998,21 +1258,28 @@ def _main(argv):
         make_target(os.path.join(here, "a4_target.png"), os.path.join(here, "a4_target.pdf"))
         print("נכתב: a4_target.png, a4_target.pdf (להדפיס ב-100%)")
     elif cmd == "table":
-        par = (5, 10, 20, 40, 80)
-        for nv in (2, 4, 8):
-            print("\n1σ על חזית 10 מ' [ס\"מ], גיאומטרי בלבד (בלי סובלנות נייר); %d תמונות; σ פינה %.2f פיקסל; "
-                  "מונטה-קרלו סינתטי" % (nv, SIGMA_PX_DEFAULT))
-            print("צלע ארוכה [px] | " + " | ".join("בסיס %2d°" % a for a in par))
-            for p, row in zip((40, 60, 100, 150, 250, 400), sensitivity_table(n_views=nv)):
-                print("%14d | " % p + " | ".join("%8.1f" % (1000 * r["sigma_rel_geom"]) for r in row))
+        par, sizes = (10, 20, 40, 80), (40, 60, 100, 160, 250, 400)
+
+        def cell(r, q):   # "—" = גם בלי רעש הגיאומטריה לא מסוגלת לאמת את הצורה → סירוב
+            return ("%5.1f" % (1000 * r["sigma_rel_geom"]) if r["ok"] else "    —") + " / %3.0f%%" % (100 * q["accept"])
+        print("מצלמת ייחוס: f=%.0f פיקסל (פריים %d×%d, שדה ראייה ~68° משוער). σ פינה %.2f ורעש תנוחה שקול ל-0.3 פיקסל – הנחות."
+              % (REF_F, REF_SIZE[0], REF_SIZE[1], SIGMA_PX_DEFAULT))
+        print("בכל תא: 1σ גיאומטרי בס\"מ על חזית 10 מ' (בהינתן קבלה) / אחוז הקבלה דרך השערים האמיתיים תחת אותו רעש (300 ניסויים).")
+        for nv in (2, 4, 6):
+            print("\n%d תמונות, דף מול המצלמה" % nv)
+            print("צלע ארוכה [px] | " + " | ".join("  בסיס %2d°  " % a for a in par))
+            for p, row in zip(sizes, sensitivity_table(sizes, par, n_views=nv)):
+                print("%14d | " % p + " | ".join(cell(r, acceptance(p, a, nv, seed=p + a)) for a, r in zip(par, row)))
         print("\nדף שנראה באלכסון (מרכז הקשת 55° מהניצב, למשל דף על הקרקע), 4 תמונות:")
-        print("צלע ארוכה [px] | " + " | ".join("בסיס %2d°" % a for a in par))
-        for p in (60, 100, 150, 250):
-            print("%14d | " % p + " | ".join("%8.1f" % (1000 * sensitivity(p, a, 4, tilt_deg=55.0)["sigma_rel_geom"]) for a in par))
-        print("\nרק רעש פינות (בלי רעש תנוחה), 4 תמונות:")
-        for p in (40, 60, 100, 150, 250, 400):
-            print("%14d | " % p + " | ".join("%8.1f" % (1000 * sensitivity(p, a, 4, pose_sigma_rot_deg=0.0, pose_sigma_pos=0.0)["sigma_rel_geom"]) for a in par))
-        sp = sensitivity(150, 40)["sigma_rel_paper"]
+        print("צלע ארוכה [px] | " + " | ".join("  בסיס %2d°  " % a for a in par))
+        for p in (60, 100, 160, 250):
+            print("%14d | " % p + " | ".join(cell(sensitivity(p, a, 4, tilt_deg=55.0),
+                                                     acceptance(p, a, 4, tilt_deg=55.0, seed=p + a)) for a in par))
+        print("\nהגיאומטריה של הפרוטוקול (6 תמונות מ-2 מ', ±32° → 176 פיקסל, בסיס 64°):")
+        r, q = sensitivity(176, 64, 6), acceptance(176, 64, 6, seed=3)
+        print("  σ גיאומטרי %.2f ס\"מ על 10 מ'; קבלה %.0f%%; RMS שגיאה אמיתית %.2f ס\"מ; בתוך 2σ: %.1f%%"
+              % (1000 * r["sigma_rel_geom"], 100 * q["accept"], 1000 * q["rms_err"], 100 * q["within_2sigma"]))
+        sp = sensitivity(160, 40)["sigma_rel_paper"]
         print("\nסובלנות נייר ±%.0f מ\"מ (ISO 216, לא אומת מול התקן): %.2f%% = %.1f ס\"מ על 10 מ'"
               % (PAPER_TOL_MM, 100 * sp, 1000 * sp))
     elif cmd == "detect" and len(argv) > 2:

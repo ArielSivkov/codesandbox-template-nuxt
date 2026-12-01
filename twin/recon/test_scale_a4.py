@@ -408,6 +408,188 @@ def test_rejects_noncoplanar_mismatch_letter():
     assert not S.scale_from_views(geo_views()[:1])["ok"]
 
 
+REF_F = 800.0 / math.tan(math.radians(34.0))     # המצלמה שהפרוטוקול מניח: 1600 פיקסל רוחב, שדה ראייה ~68° (משוער)
+
+
+def _noisy(px, n, parallax, rng, noise=0.3, sheet=A4, center_az=0.0, **kw):
+    """תצפיות רועשות במצלמת הפרוטוקול, במרחק שבו הצלע הארוכה היא px פיקסלים. מחולל הבדיקות, לא של המודול."""
+    return geo_views(n=n, dist=REF_F * 0.297 / px, parallax=parallax, f=REF_F, rng=rng, noise_px=noise, sheet=sheet,
+                     center_az=center_az, rot=float(rng.uniform(-10, 10)), **kw)
+
+
+def test_flat_sheet_not_refused_under_noise():
+    """דף שטוח לגמרי + רעש פינות 0.3 פיקסל (ההנחה של הקוד עצמו) לא נדחה כ"מקופל" – גם כשהדף קטן והבסיס צר.
+    לפני התיקון: סף מישוריות קבוע (1.25% מהצלע = 2.6 מ"מ) דחה 13% ב-100 פיקסל/4 תמונות/20° ו-41% ב-60 פיקסל.
+    שבירות שנתפסות: הסף לא מתרחב עם σ החזוי; תקרת σ יחס הצלעות מבוטלת (אז Letter עלול לעבור בגיאומטריה חלשה)."""
+    rng = np.random.default_rng(42)
+    rep = {}
+    for px, n, par in ((100, 4, 20.0), (60, 4, 20.0), (60, 2, 10.0), (176, 6, 64.0)):
+        acc, folded, errs = 0, 0, []
+        for _ in range(200):
+            r = S.scale_from_views(_noisy(px, n, par, rng), n_mc=150)
+            acc += bool(r["ok"])
+            folded += (not r["ok"]) and "מקופל" in r["reason"]
+            if r["ok"]:
+                errs.append((r["scale_m_per_unit"] / 2.5 - 1) / r["sigma_rel_geom"])
+        rep["%dpx/%d/%g°" % (px, n, par)] = dict(accepted="%d/200" % acc, refused_as_folded=folded,
+                                                  within_2sigma_geom=float(np.mean(np.abs(errs) <= 2)))
+        assert acc >= 194, (px, n, par, rep)
+        assert folded <= 2, (px, n, par, rep)
+    REPORT["flat_sheet_under_noise"] = rep
+    # בגיאומטריה טובה השער נשאר חד: פינה מורמת 1.5 ס"מ נדחית
+    r = S.scale_from_views(_noisy(176, 6, 64.0, rng, lift=0.015))
+    assert not r["ok"] and "מישור" in r["reason"], r.get("reason")
+    # Letter תחת רעש בגיאומטריה בינונית: לא מתקבל
+    let = sum(bool(S.scale_from_views(_noisy(60, 4, 20.0, rng, sheet=LETTER), n_mc=150)["ok"]) for _ in range(150))
+    REPORT["letter_accepted_60px_4views_20deg"] = "%d/150" % let
+    assert let == 0, let
+    # גיאומטריה שבה יחס הצלעות לא ניתן לאימות (דף אלכסוני 55°, בסיס 10°): סירוב עם הסיבה הנכונה, לא "מקופל"
+    r = S.scale_from_views(_noisy(100, 4, 10.0, rng, center_az=55.0))
+    assert not r["ok"] and r.get("shape_unverifiable") and "מקופל" in r["reason"] and "לא טענה" in r["reason"], r.get("reason")
+
+
+def _fake_det(corners, mode="plain", sheet=A4):
+    e = np.hypot(*(np.roll(corners, -1, 0) - corners).T)
+    return dict(found=True, corners=np.asarray(corners, float), mode=mode, sheet_m=sheet, sigma_px=0.3,
+                letter_ambiguous=False, orientation_known=False, long_side_px=float(e.max()))
+
+
+def _two_object_scene(rng, box_views=(0,), extra_box_only=0, both=False, noise=0.3):
+    """דף A4 ב-(0,0) ומכסה ארון לבן 0.50×0.70 מ' 2.2 מ' ימינה, 6 תמונות מ-2 מ' (‎±32°). בתמונות box_views
+    ה"זיהוי" הוא הארון במקום הדף. extra_box_only = תמונות נוספות שרואות רק את הארון. both = שני מועמדים בכל תמונה."""
+    f, ku = REF_F, 2.5
+    cam = S.Camera("SIMPLE_PINHOLE", [f, 800, 450], 1600, 900)
+    sheet = rect_corners(0.0, 0.0, A4[0], A4[1], 3.0)
+    box = rect_corners(2.2, 0.3, 0.50, 0.70, 0.0)
+    items = []
+    azs = [(-32, 0.0), (-20, 0.0), (-7, 0.0), (7, 0.0), (20, 0.0), (32, 0.0)] + [(a, 2.2) for a in (-25, 0, 25)][:extra_box_only]
+    for i, (az, aimx) in enumerate(azs):
+        a = math.radians(az)
+        dist = 2.0 if aimx == 0.0 else 3.0
+        C = np.array([aimx + dist * math.sin(a), -0.2, -dist * math.cos(a)])
+        R, t = t_look_at(C, [aimx + 0.3 * (i in box_views and aimx == 0.0), 0.0, 0.0])
+        pr = lambda X: t_project(f, 800, 450, 0.0, R, t, X) + rng.normal(0, noise, (4, 2))
+        if both:
+            det = [_fake_det(pr(sheet)), _fake_det(pr(box))]
+        elif aimx != 0.0 or i in box_views:
+            det = _fake_det(pr(box))
+        else:
+            det = _fake_det(pr(sheet))
+        items.append((det, cam, R, t / ku))
+    return items, ku
+
+
+def test_outlier_view_and_two_objects():
+    """זיהוי שגוי בתמונה אחת (מכסה ארון לבן במקום הדף) לא מפיל את קנה המידה: התמונה נזרקת ומדווחת.
+    לפני התיקון: ok=False עם הסיבה השגויה "התאמת הפינות דו-משמעית".
+    כששני עצמים עוברים כל אחד כדף (הארון נראה בכמה תמונות) – סירוב מפורש עם שתי האפשרויות, לא בחירה שרירותית.
+    שבירות שנתפסות: אין השערות מזוגות (חזרה להתנהגות הישנה); בדיקת העצם השני מבוטלת."""
+    rng = np.random.default_rng(3)
+    for bv in ((0,), (3,)):
+        items, ku = _two_object_scene(rng, box_views=bv)
+        r = S.scale_from_detections(items)
+        assert r["ok"], (bv, r.get("reason"))
+        assert r["views_used"] == [i for i in range(6) if i not in bv], r["views_used"]
+        assert [x["view"] for x in r["views_rejected"]] == list(bv), r["views_rejected"]
+        assert abs(r["scale_m_per_unit"] / ku - 1) < 3 * r["sigma_rel"], r["scale_m_per_unit"]
+    # הארון נראה גם ב-3 תמונות נוספות → שני עצמים עקביים, קנה מידה שונה פי 0.5/0.21
+    for kw in (dict(box_views=(0, 5)), dict(box_views=(0,), extra_box_only=3), dict(both=True)):
+        items, ku = _two_object_scene(rng, **kw)
+        r = S.scale_from_detections(items)
+        assert not r["ok"] and r.get("ambiguous_objects"), (kw, r.get("reason"), r.get("ok"))
+        assert "scale_m_per_unit" not in r
+        sc = sorted(a["scale_m_per_unit"] for a in r["alternatives"])
+        assert abs(sc[1] / ku - 1) < 0.02 and abs(sc[1] / sc[0] / (0.50 / 0.21) - 1) < 0.03, sc
+        # הדרך החוצה שמתועדת: להריץ רק על התמונות של אחת האפשרויות
+        if not kw.get("both"):
+            mine = max(r["alternatives"], key=lambda a: a["scale_m_per_unit"])["views"]
+            r2 = S.scale_from_detections([items[i] for i in mine])
+            assert r2["ok"] and abs(r2["scale_m_per_unit"] / ku - 1) < 3 * r2["sigma_rel"]
+    # דף מודפס (ראיית זהות: המסגרת) ב-3 תמונות + מכסה ארון לבן חלק בכל 6: הדף המודפס מנצח, בלי "דו-משמעות".
+    # שבירה שנתפסת: ההעדפה של השערת הדף המודפס מבוטלת (הארון, שנראה ביותר תמונות, נבחר או שיוצא סירוב).
+    f, ku = REF_F, 2.5
+    cam = S.Camera("SIMPLE_PINHOLE", [f, 800, 450], 1600, 900)
+    tgt, box = rect_corners(0.0, 0.0, 0.150, 0.240, 2.0), rect_corners(1.2, 0.3, 0.50, 0.70, 0.0)
+    items = []
+    for i, az in enumerate((-30, -18, -6, 6, 18, 30)):
+        a = math.radians(az)
+        C = np.array([0.6 + 3.0 * math.sin(a), -0.2, -3.0 * math.cos(a)])
+        R, t = t_look_at(C, [0.6, 0.1, 0.0])
+        pr = lambda X: t_project(f, 800, 450, 0.0, R, t, X) + rng.normal(0, 0.3, (4, 2))
+        det = [_fake_det(pr(box))] + ([_fake_det(pr(tgt), "target", (0.150, 0.240))] if i < 3 else [])
+        items.append((det, cam, R, t / ku))
+    r = S.scale_from_detections(items)
+    assert r["ok"] and r["views_used"] == [0, 1, 2] and abs(r["scale_m_per_unit"] / ku - 1) < 3 * r["sigma_rel"], \
+        (r.get("reason"), r.get("views_used"), r.get("scale_m_per_unit"))
+    # פחות משתי תמונות עם אותו עצם → סירוב
+    items, ku = _two_object_scene(rng, box_views=(0, 1, 2, 3, 4))
+    assert not S.scale_from_detections(items[4:6])["ok"]
+
+
+def test_unverified_until_confirmed():
+    """מלבן בהיר 0.50×0.70 מ' (יחס 1.4) עובר את כל השערים הגיאומטריים עם σ קטן ושגיאה של ‎−58% – אי אפשר למנוע
+    את זה גיאומטרית. לכן כל תוצאה מסומנת "לא אומת" עד מדידת ביקורת; מדידת הביקורת תופסת את הטעות.
+    לפני התיקון: לא היה שום סימון בתוצאה. שבירות שנתפסות: התוצאה מסומנת מאומתת מראש; confirm_scale מאשר הכול."""
+    rng = np.random.default_rng(5)
+    ku = 2.5
+    door_units = 0.80 / ku                                               # רוחב דלת 0.80 מ' כפי שנמדד בשחזור
+    for sheet, is_a4 in ((A4, True), ((0.50, 0.70), False), ((1.0, 1.4), False)):
+        v = geo_views(n=6, dist=4.0 if not is_a4 else 2.0, parallax=60.0, f=REF_F, rng=rng, noise_px=0.3, sheet=sheet)
+        r = S.scale_from_views(v)
+        assert r["ok"], r.get("reason")                                  # הגבול המתועד: גם מה שאינו דף מתקבל
+        assert r["verified"] is False and r["status"] == "לא אומת" and "ביקורת" in r["unverified_why"], r
+        assert "זהות" in r["sigma_excludes"]
+        err = r["scale_m_per_unit"] / ku - 1
+        assert (abs(err) < 0.01) == is_a4, err
+        c = S.confirm_scale(r, control=(door_units, 0.80, 0.01))
+        g = S.confirm_scale(r, gps=dict(ok=True, scale_gps=ku * 1.03, sigma_rel=0.04))
+        if is_a4:
+            assert c["ok"] and c["verified"] is True and c["status"] == S.VERIFIED and "unverified_why" not in c
+            assert g["ok"] and g["verified"] is False and g["status"] == S.VERIFIED_COARSE
+        else:
+            assert not c["ok"] and c["verified"] is False and "ביקורת" in c["reason"], c
+            assert not g["ok"] and "GPS" in g["reason"], g
+        assert r["verified"] is False and r["status"] == "לא אומת"       # המקור לא שונה
+        # GPS רועש מדי לא מאשר ולא פוסל
+        n = S.confirm_scale(r, gps=dict(ok=True, scale_gps=ku, sigma_rel=0.2))
+        assert n["ok"] and n["status"] == "לא אומת" and n["confirmation"]["conclusive"] is False
+    # 2 תמונות → אזהרה מפורשת שרעש הפינות לא נבדק; 4 תמונות → בלי
+    w2 = S.scale_from_views(geo_views(n=2, f=REF_F, dist=2.0, rng=rng, noise_px=0.3))["warnings"]
+    w4 = S.scale_from_views(geo_views(n=4, f=REF_F, dist=2.0, rng=rng, noise_px=0.3))["warnings"]
+    assert any("רק 2 תמונות" in w for w in w2) and not any("רק 2 תמונות" in w for w in w4), (w2, w4)
+    # זיהוי בתמונה אחת: shape_verified אינו אימות זהות
+    img, R, t, truth = scene(dist_for(160), 10.0, seed=1)
+    d = S.detect_a4(img, scam())
+    assert d["found"] and d["shape_verified"] and d["identity_verified"] is False
+    # הדף המודפס: ה-σ של מידת הייחוס הוא קריאת הסרגל (±1 מ"מ על 150), לא סובלנות חיתוך של A4
+    tv = geo_views(n=4, f=REF_F, dist=2.0, rng=rng, noise_px=0.3, sheet=(0.150, 0.240))
+    r = S.scale_from_detections([(_fake_det(x["corners"], "target", (0.150, 0.240)), x["camera"], x["R"], x["t"]) for x in tv])
+    assert r["ok"] and abs(r["sigma_rel_paper"] - 1.0 / math.sqrt(3) / 150.0) < 1e-12 and "מדפסת" in r["assumptions"], r.get("reason")
+
+
+def test_table_matches_protocol_camera():
+    """הטבלה והפרוטוקול מדברים על אותה מצלמה (1600 פיקסל, ~68° → f≈1186), וה-σ שבטבלה תואם ניסוי רועש עצמאי.
+    לפני התיקון: הטבלה חושבה ב-f=3000 ונתנה 1.0 ס"מ על 10 מ' ב-160 פיקסל/4 תמונות/20°, כשלמצלמה הזו יוצא ~1.6.
+    שבירה שנתפסת: f של מצלמת הייחוס חוזר ל-3000."""
+    assert abs(S.REF_F - REF_F) < 1e-9 and S.REF_SIZE == (1600, 900)
+    rng = np.random.default_rng(9)
+    rep = {}
+    for px, n, par in ((160, 4, 20.0), (60, 4, 20.0), (176, 6, 64.0)):
+        pred = S.sensitivity(px, par, n)["sigma_rel_geom"]
+        errs = []
+        for _ in range(300):
+            v = _noisy(px, n, par, rng, rot_sig_deg=math.degrees(0.3 / REF_F), pos_sig=0.3 / REF_F * REF_F * 0.297 / px)
+            r = S.scale_from_views(v, n_mc=100)
+            if r["ok"]:
+                errs.append(r["scale_m_per_unit"] / 2.5 - 1)
+        rms = float(np.sqrt(np.mean(np.square(errs))))
+        rep["%dpx/%d/%g°" % (px, n, par)] = dict(table_cm_on_10m=1000 * pred, measured_rms_cm_on_10m=1000 * rms, accepted="%d/300" % len(errs))
+        assert len(errs) >= 290 and 0.8 < rms / pred < 1.2, rep
+    REPORT["table_vs_noisy_trial"] = rep
+    a = S.acceptance(160, 20.0, 4, trials=100)
+    assert a["accept"] >= 0.97 and 0.75 < a["rms_err"] / S.sensitivity(160, 20.0, 4)["sigma_rel_geom"] < 1.25, a
+
+
 def _coverage(trials, seed, sigma_px, rot_sig_deg, pos_sig_m):
     """חלק הניסויים שבהם השגיאה האמיתית בתוך 2σ המדווח."""
     rng = np.random.default_rng(seed)
@@ -595,7 +777,8 @@ def test_letter_rejected_or_flagged():
 
 
 def test_lookalikes_and_limits():
-    """דומים: דף עם כתב נדחה (לא "חלק"); דף חלק על קיר לבן לא נמצא; הדף המודפס כן נמצא שם.
+    """דומים: דף עם כתב נדחה (לא "חלק"); דף חלק (0.92) על קיר 0.90 לא נמצא – סצנה אחת, לא גבול כללי (בבדיקה
+    חיצונית דף 0.93 על קיר 0.86 נמצא ב-5/6); הדף המודפס כן נמצא על קיר לבן.
     שבירות שנתפסות: ביטול שער המרקם; ביטול זיהוי המסגרת של הדף המודפס."""
     tj = [dict(dist=dist_for(px), az=az, obj="target", distract=False, wall=wall, seed=i, **QUALITY[("good", "bad")[(i + n) % 2]])
           for px in (240, 160, 100, 60) for n, az in enumerate((0.0, 30.0, 50.0)) for i, wall in enumerate((0.9, 0.45))]
@@ -743,7 +926,9 @@ def test_target_file_geometry():
 
 TESTS = [test_convention_hand_computed, test_convention_against_pycolmap, test_scale_exact_noise_free,
          test_sigma_units, test_rejects_noncoplanar_mismatch_letter, test_sigma_calibrated_corner_noise,
-         test_sigma_calibrated_pose_noise, test_sensitivity_trend, test_apply_scale, test_gps_size_check,
+         test_sigma_calibrated_pose_noise, test_flat_sheet_not_refused_under_noise,
+         test_outlier_view_and_two_objects, test_unverified_until_confirmed, test_table_matches_protocol_camera,
+         test_sensitivity_trend, test_apply_scale, test_gps_size_check,
          test_detection_grid, test_letter_rejected_or_flagged, test_lookalikes_and_limits,
          test_end_to_end_rendered, test_plane_measure, test_target_file_geometry]
 
@@ -766,13 +951,36 @@ MUTATIONS = [
     ("מקדם ס\"מ על 10 מ' שגוי", "test_sigma_units", "sigma_cm_on_10m=1000.0 * stot", "sigma_cm_on_10m=100.0 * stot"),
     ("סובלנות הנייר לא נכללת", "test_sigma_units", "stot = math.hypot(sg, sp)", "stot = sg"),
     ("שער המישוריות והמלבן מבוטל", "test_rejects_noncoplanar_mismatch_letter",
-     'if plan > T["coplanar"]:', 'if False:'),
+     'if plan > gate["coplanar"]:', 'if False:'),
     ("שער ההיטל החוזר מבוטל", "test_rejects_noncoplanar_mismatch_letter",
      "if rms > max(4 * sig_eff, 1.5):", "if False:"),
     ("שער יחס הצלעות מבוטל (Letter עובר)", "test_rejects_noncoplanar_mismatch_letter",
-     'if abs(asp_dev) > T["aspect"]:', 'if False:'),
+     'if abs(asp_dev) > gate["aspect"]:', 'if False:'),
     ("שער הבסיס המינימלי ובדיקת הדו-משמעות מבוטלים", "test_rejects_noncoplanar_mismatch_letter",
      'if parallax < T["min_parallax_deg"]:', 'if False:'),
+    ("ספי הצורה לא מתרחבים עם σ החזוי (דף שטוח נדחה כמקופל)", "test_flat_sheet_not_refused_under_noise",
+     "k = T[\"gate_k\"]\n", "k = 0.0\n"),
+    ("תקרת σ יחס הצלעות מבוטלת", "test_flat_sheet_not_refused_under_noise",
+     "aspect_sigma_max=0.02)", "aspect_sigma_max=1e9)"),
+    ("אין קונצנזוס בין תמונות (זיהוי שגוי אחד מפיל הכול)", "test_outlier_view_and_two_objects",
+     "for j in others[:8]:", "for j in others[:0]:"),
+    ("בדיקת עצם שני שעובר כדף מבוטלת", "test_outlier_view_and_two_objects",
+     "                alt = (r2, g2f)", "                alt = None"),
+    ("השערת הדף המודפס לא מועדפת על מלבן בהיר חלק", "test_outlier_view_and_two_objects",
+     'if any(cands[h[2][0]][1]["mode"] == "target" for h in hyps):', 'if False:'),
+    ("תוצאה מסומנת מאומתת בלי מדידת ביקורת", "test_unverified_until_confirmed",
+     "verified=False, status=UNVERIFIED, unverified_why=UNVERIFIED_WHY,", "verified=True, status=VERIFIED, unverified_why=UNVERIFIED_WHY,"),
+    ("confirm_scale מאשר כל מדידת ביקורת", "test_unverified_until_confirmed",
+     "good = abs(math.log(ratio)) <= k * sig", "good = True"),
+    ("confirm_scale מאשר כל GPS", "test_unverified_until_confirmed",
+     "good = abs(math.log(ratio)) <= max(k * gps[\"sigma_rel\"], 0.05)", "good = True"),
+    ("identity_verified דולק בזיהוי", "test_unverified_until_confirmed",
+     "shape_verified=bool(verified), identity_verified=False,", "shape_verified=bool(verified), identity_verified=True,"),
+    ("אזהרת 2 תמונות מבוטלת", "test_unverified_until_confirmed", "    if V < 3:\n        warnings", "    if False:\n        warnings"),
+    ("σ הדף המודפס = סובלנות חיתוך של A4", "test_unverified_until_confirmed",
+     'if d0["mode"] == "target" and "paper_tol_mm" not in user_kw:', 'if False:'),
+    ("מצלמת הייחוס של הטבלה f=3000", "test_table_matches_protocol_camera",
+     "REF_F, REF_SIZE = 800.0 / math.tan(math.radians(34.0)), (1600, 900)", "REF_F, REF_SIZE = 3000.0, (1600, 900)"),
     ("רעש הפינות במונטה-קרלו קטן פי 3", "test_sigma_calibrated_corner_noise",
      "* (sig_used / fm)[None, :, None, None]", "* (sig_used / fm / 3.0)[None, :, None, None]"),
     ("רעש סיבוב התנוחה לא מופץ", "test_sigma_calibrated_pose_noise",
