@@ -1,0 +1,63 @@
+454 132962121368320 incremental_pipeline.cc:623] => Image sees 123 / 3448 points
+I20261201 19:19:12.176424 132962121368320 incremental_pipeline.cc:620] Registering image #21 (num_reg_frames=59)
+I20261201 19:19:12.176454 132962121368320 incremental_pipeline.cc:623] => Image sees 123 / 3448 points
+
+I20261201 19:19:12.176424 132962121368320 incremental_pipeline.cc:620] Registering image #21 (num_reg_frames=59)
+I20261201 19:19:12.176454 132962121368320 incremental_pipeline.cc:623] => Image sees 123 / 3448 points
+I20261201 19:19:12.491609 132962121368320 incremental_pipeline.cc:620] Registering image #22 (num_reg_frames=60)
+I20261201 19:19:12.491680 132962121368320 incremental_pipeline.cc:623] => Image sees 127 / 1592 points
+I20261201 19:19:12.491609 132962121368320 incremental_pipeline.cc:620] Registering image #22 (num_reg_frames=60)
+I20261201 19:19:12.491680 132962121368320 incremental_pipeline.cc:623] => Image sees 127 / 1592 points
+
+I20261201 19:19:12.491609 132962121368320 incremental_pipeline.cc:620] Registering image #22 (num_reg_frames=60)
+I20261201 19:19:12.491680 132962121368320 incremental_pipeline.cc:623] => Image sees 127 / 1592 points
+I20261201 19:19:12.949603 132962121368320 incremental_pipeline.cc:620] Registering image #15 (num_reg_frames=61)
+I20261201 19:19:12.949634 132962121368320 incremental_pipeline.cc:623] => Image sees 2353 / 6071 points
+I20261201 19:19:12.949603 132962121368320 incremental_pipeline.cc:620] Registering image #15 (num_reg_frames=61)
+I20261201 19:19:12.949634 132962121368320 incremental_pipeline.cc:623] => Image sees 2353 / 6071 points
+
+I20261201 19:19:12.949603 132962121368320 incremental_pipeline.cc:620] Registering image #15 (num_reg_frames=61)
+I20261201 19:19:12.949634 132962121368320 incremental_pipeline.cc:623] => Image sees 2353 / 6071 points
+I20261201 19:19:13.548130 132962121368320 incremental_pipeline.cc:620] Registering image #20 (num_reg_frames=62)
+I20261201 19:19:13.548165 132962121368320 incremental_pipeline.cc:623] => Image sees 1465 / 6343 points
+I20261201 19:19:13.548130 132962121368320 incremental_pipeline.cc:620] Registering image #20 (num_reg_frames=62)
+I20261201 19:19:13.548165 132962121368320 incremental_pipeline.cc:623] => Image sees 1465 / 6343 points
+
+I20261201 19:19:13.548130 132962121368320 incremental_pipeline.cc:620] Registering image #20 (num_reg_frames=62)
+I20261201 19:19:13.548165 132962121368320 incremental_pipeline.cc:623] => Image sees 1465 / 6343 points
+I20261201 19:19:14.006821 132962121368320 incremental_pipeline.cc:620] Registering image #19 (num_reg_frames=63)
+I20261201 19:19:14.006851 132962121368320 incremental_pipeline.cc:623] => Image sees 2987 / 6502 points
+I20261201 19:19:14.006821 132962121368320 incremental_pipeline.cc:620] Registering image #19 (num_reg_frames=63)
+I20261201 19:19:14.006851 132962121368320 incremental_pipeline.cc:623] => Image sees 2987 / 6502 points
+
+I20261201 19:19:14.006821 132962121368320 incremental_pipeline.cc:620] Registering image #19 (num_reg_frames=63)
+I20261201 19:19:14.006851 132962121368320 incremental_pipeline.cc:623] => Image sees 2987 / 6502 points
+I20261201 19:19:14.542522 132962121368320 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+I20261201 19:19:14.542522 132962121368320 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+
+I20261201 19:19:14.542522 132962121368320 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+I20261201 19:19:24.028550 132962121368320 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+I20261201 19:19:24.028550 132962121368320 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+
+I20261201 19:19:24.028550 132962121368320 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+I20261201 19:19:26.158401 132962121368320 incremental_pipeline.cc:826] Keeping successful reconstruction
+I20261201 19:19:26.244985 132962121368320 timer.cc:90] Elapsed time: 1.340 [minutes]
+I20261201 19:19:26.158401 132962121368320 incremental_pipeline.cc:826] Keeping successful reconstruction
+I20261201 19:19:26.244985 132962121368320 timer.cc:90] Elapsed time: 1.340 [minutes]
+
+I20261201 19:19:26.158401 132962121368320 incremental_pipeline.cc:826] Keeping successful reconstruction
+I20261201 19:19:26.244985 132962121368320 timer.cc:90] Elapsed time: 1.340 [minutes]
+SUMMARY_JSON:{"stage": "sfm_ok", "input": "colmap south-building (public)", "gpu": "Tesla T4, 15360 MiB\nTesla T4, 15360 MiB", "images_available": 128, "images_used": 64, "max_side_px": 1600, "pycolmap": "4.2.1", "t_features_s": 116.1, "t_match_s": 455.3, "t_mapping_s": 80.5, "sfm_models": 1, "sfm_registered": 64, "sfm_points3d": 40722, "sfm_reproj_err_px": 0.292, "sfm_mean_track_len": 4.72, "sparse_ply_mb": 0.61, "splat": "error", "splat_log": "TimeoutExpired: Command '/usr/bin/python3 -m pip -q install 'git+https://github.com/rahul-goel/fused-ssim@a7c48d6dd7ac6dc39a7958c7c4452e0b10418f38'' timed out after 900 seconds", "wall_s": 1837.6}
+/usr/local/lib/python3.13/dist-packages/IPython/core/interactiveshell.py:3561: UserWarning: To exit: use 'exit', 'quit', or Ctrl-D.
+  warn("To exit: use 'exit', 'quit', or Ctrl-D.", stacklevel=1)
+
+/usr/local/lib/python3.13/dist-packages/IPython/core/interactiveshell.py:3561: UserWarning: To exit: use 'exit', 'quit', or Ctrl-D.
+  warn("To exit: use 'exit', 'quit', or Ctrl-D.", stacklevel=1)
+/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\|'
+  cells[i][c] = re.sub('\\\\\|', '|', cell)
+/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\_'
+  text = re.sub(r'_', '\_', text) # Escape underscores in display text
+[NbConvertApp] Converting notebook __notebook__.ipynb to notebook
+[NbConvertApp] Writing 76721 bytes to __notebook__.ipynb
+[NbConvertApp] Converting notebook __notebook__.ipynb to html
+[NbConvertApp] Writing 369807 bytes to __results__.html
