@@ -1,1 +1,4 @@
 runner.log
+points.npz
+points.ply
+cameras.json
