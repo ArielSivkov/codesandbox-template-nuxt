@@ -1,0 +1,53 @@
+"""הרצת recon_scan.py על דאטהסט פרטי בקגל והורדת התוצאות.
+  python3 kaggle_scan.py run --dataset SLUG --out runs/NAME [--kernel esh27-recon-scan]
+  python3 kaggle_scan.py collect --out runs/NAME [--kernel ...]     # רק איסוף תוצאות של ריצה שהסתיימה
+המפתח מוזרק ע"י הפרוקסי של הסשן. דגימה כל 60 ש' עם המתנה על 429 (לקח מ-01.12: דגימה כל 30 ש' חסמה את החשבון)."""
+import argparse, json, os, sys, time, urllib.request, urllib.error
+API = "https://api.kaggle.com/v1/kernels.KernelsApiService/"; USER = os.environ.get("KAGGLE_USER", "arielsivkov")
+def call(m, b, timeout=180):
+    for attempt in range(6):
+        try:
+            r = urllib.request.Request(API + m, data=json.dumps(b).encode(), headers={"Content-Type": "application/json"}, method="POST")
+            return 200, json.loads(urllib.request.urlopen(r, timeout=timeout).read().decode() or "{}")
+        except urllib.error.HTTPError as e:
+            if e.code == 429: time.sleep(min(300, int(e.headers.get("Retry-After") or 120) + 5)); continue
+            return e.code, {"error": e.read().decode()[:500]}
+    return 429, {"error": "rate limited"}
+def collect(kernel, out):
+    os.makedirs(out, exist_ok=True); files, tok, log = [], None, ""
+    for _ in range(40):
+        b = {"userName": USER, "kernelSlug": kernel}
+        if tok: b["pageToken"] = tok
+        c, o = call("ListKernelSessionOutput", b)
+        if c != 200: print("output", c, o); break
+        files += o.get("files") or []; log = log or o.get("log", ""); tok = o.get("nextPageToken")
+        if not tok: break
+    got = []
+    for f in files:
+        n = f.get("fileName", "")
+        if not n.startswith("results/") or n.startswith("results/images/"): continue
+        dst = os.path.join(out, os.path.basename(n))
+        try: urllib.request.urlretrieve(f["url"], dst); got.append(os.path.basename(n))
+        except Exception as e: print("download failed", n, e)
+    try: txt = "".join(x.get("data", "") for x in json.loads(log or "[]"))
+    except Exception: txt = str(log)
+    open(os.path.join(out, "kernel_log_tail.txt"), "w").write(txt[-6000:])
+    print("files listed:", len(files), "| downloaded:", got); return got
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(); p.add_argument("cmd", choices=["run", "collect"]); p.add_argument("--dataset"); p.add_argument("--out", required=True)
+    p.add_argument("--kernel", default="esh27-recon-scan"); p.add_argument("--timeout", type=int, default=3600); a = p.parse_args()
+    if a.cmd == "run":
+        script = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "recon_scan.py")).read()
+        nb = {"cells": [{"cell_type": "code", "metadata": {}, "source": script, "outputs": [], "execution_count": None}],
+              "metadata": {"kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"}}, "nbformat": 4, "nbformat_minor": 4}
+        c, d = call("SaveKernel", {"slug": f"{USER}/{a.kernel}", "newTitle": a.kernel, "text": json.dumps(nb), "language": "python", "kernelType": "notebook",
+                                   "isPrivate": True, "enableGpu": False, "enableInternet": True, "datasetDataSources": [f"{USER}/{a.dataset}"]})
+        print("SaveKernel", c, json.dumps(d)[:300], flush=True)
+        if c != 200 or d.get("error"): sys.exit(1)
+        t0 = time.time(); st = "?"; seen = False
+        while time.time() - t0 < a.timeout:
+            time.sleep(60); _, s = call("GetKernelSessionStatus", {"userName": USER, "kernelSlug": a.kernel}); st = s.get("status", "QUEUED")
+            seen |= st in ("RUNNING", "QUEUED"); print(time.strftime("%H:%M:%S"), st, flush=True)
+            if st not in ("RUNNING", "QUEUED", "?") and seen: break
+        print("status", st, "wall", round(time.time() - t0))
+    collect(a.kernel, a.out)
