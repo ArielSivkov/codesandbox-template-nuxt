@@ -1,0 +1,27 @@
+{
+ "stage": "sfm_failed_no_model",
+ "source": "scanner session 2026-12-01T17-45-51",
+ "frames_listed": 160,
+ "frames_failed": 0,
+ "images_found": 160,
+ "input_dirs": [
+  "/kaggle/working/in"
+ ],
+ "first_image": {
+  "w": 1080,
+  "h": 1920,
+  "make": "",
+  "model": ""
+ },
+ "images_used": 160,
+ "sizes": {
+  "900x1600": 160
+ },
+ "max_side_px": 1600,
+ "wall_s": 317.5,
+ "pycolmap": "4.2.1",
+ "t_features_s": 162.3,
+ "matching": "sequential(overlap=12)",
+ "t_match_s": 76.0,
+ "t_mapping_s": 0.1
+}

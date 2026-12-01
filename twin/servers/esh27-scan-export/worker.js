@@ -2,7 +2,7 @@
 // אין כאן כתיבה, מחיקה או רשימה בלי מפתח. שתי רמות גישה:
 //   מפתח ראשי (כותרת X-Key, סוד EXPORT_KEY) – רשימת סשנים, הנפקת אסימון.
 //   אסימון לסשן אחד (כותרת X-Token או ?t=) – תוקף קצר (ברירת מחדל שעתיים, עד 6), קורא רק את הסשן שלו. זה מה שמקבלת מחברת השחזור.
-const V = '1.0.0';
+const V = '1.1.0';   // 1.1.0: גם סשנים של הסורק המהיר (esh27-scan-hq): שם שמתחיל ב-hq_ נקרא מהטבלאות hq_photos/hq_chunks
 const H = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: H });
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -28,7 +28,8 @@ export default {
       if (p === '/sessions') {
         if (!master) return json({ ok: false, error: 'master key required' }, 403);
         const r = await env.DB.prepare("SELECT session, COUNT(*) n, SUM(byte_size) bytes, MIN(created_at) first, MAX(created_at) last, AVG(lat) lat, AVG(lon) lon FROM scan_frames GROUP BY session ORDER BY last DESC LIMIT 200").all();
-        return json({ ok: true, sessions: r.results });
+        let hq = []; try { hq = (await env.DB.prepare("SELECT session, COUNT(*) n, SUM(bytes) bytes, MIN(created_at) first, MAX(created_at) last FROM hq_photos WHERE done = 1 GROUP BY session ORDER BY last DESC LIMIT 200").all()).results; } catch (e) { /* הטבלה נוצרת בהעלאה הראשונה */ }
+        return json({ ok: true, sessions: r.results, hq });
       }
       if (!SESSION_RE.test(session)) return json({ ok: false, error: 'session' }, 400);
       if (!master && session !== tokSession) return json({ ok: false, error: 'token is for another session' }, 403);
@@ -36,6 +37,24 @@ export default {
         if (!master) return json({ ok: false, error: 'master key required' }, 403);
         const ttl = Math.max(60, Math.min(6 * 3600, parseInt(u.searchParams.get('ttl') || '7200', 10) || 7200)), exp = Math.floor(Date.now() / 1000) + ttl;
         return json({ ok: true, session, exp, token: await tokenFor(env.EXPORT_KEY, session, exp) });
+      }
+      const HQ = session.startsWith('hq_');
+      if (p === '/frames' && HQ) {
+        const r = await env.DB.prepare('SELECT name, created_at, bytes AS byte_size, w, h, nchunks, meta_json FROM hq_photos WHERE session = ?1 AND done = 1 ORDER BY name LIMIT 2000').bind(session).all();
+        return json({ ok: true, session, n: r.results.length, frames: r.results });
+      }
+      if (p === '/frame' && HQ) {
+        const name = u.searchParams.get('name') || ''; if (!SESSION_RE.test(name)) return json({ ok: false, error: 'name' }, 400);
+        const ph = await env.DB.prepare('SELECT nchunks, bytes FROM hq_photos WHERE session = ?1 AND name = ?2 AND done = 1').bind(session, name).first();
+        if (!ph) return json({ ok: false, error: 'not found' }, 404);
+        const out = new Uint8Array(ph.bytes); let off = 0;
+        for (let i = 0; i < ph.nchunks; i++) {   // חתיכה אחת בכל שאילתה: שורה ב-D1 מוגבלת בגודלה
+          const c = await env.DB.prepare('SELECT data FROM hq_chunks WHERE session = ?1 AND name = ?2 AND idx = ?3').bind(session, name, i).first();
+          if (!c || !c.data) return json({ ok: false, error: 'chunk missing', idx: i }, 500);
+          const b = new Uint8Array(c.data); if (off + b.length > out.length) return json({ ok: false, error: 'size mismatch' }, 500); out.set(b, off); off += b.length;
+        }
+        if (off !== out.length) return json({ ok: false, error: 'size mismatch' }, 500);
+        return new Response(out, { status: 200, headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
       }
       if (p === '/frames') {
         const r = await env.DB.prepare('SELECT name, created_at, content_type, byte_size, lat, lon, heading_deg, mode, meta_json FROM scan_frames WHERE session = ?1 ORDER BY created_at LIMIT 2000').bind(session).all();

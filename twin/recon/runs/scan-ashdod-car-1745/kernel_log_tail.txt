@@ -1,0 +1,65 @@
+tal_pipeline.cc:472] => No good initial image pair found.
+I20261201 22:44:02.734087 133134014603392 incremental_pipeline.cc:800] Discarding reconstruction due to no initial pair
+I20261201 22:44:02.734210 133134014603392 timer.cc:90] Elapsed time: 0.001 [minutes]
+E20261201 22:44:02.734239 133134014603392 sfm.cc:310] Failed to create any sparse model
+
+I20261201 22:44:02.590345 133132961445568 feature_matching.cc:218] in 0.150s
+I20261201 22:44:02.590427 133132961445568 pairing.cc:562] Processing image [158/160]
+I20261201 22:44:02.616640 133132961445568 feature_matching.cc:218] in 0.026s
+I20261201 22:44:02.616689 133132961445568 pairing.cc:562] Processing image [159/160]
+I20261201 22:44:02.625241 133132961445568 feature_matching.cc:218] in 0.009s
+I20261201 22:44:02.625296 133132961445568 pairing.cc:562] Processing image [160/160]
+I20261201 22:44:02.625306 133132961445568 feature_matching.cc:218] in 0.000s
+I20261201 22:44:02.625311 133132961445568 timer.cc:90] Elapsed time: 1.266 [minutes]
+I20261201 22:44:02.656697 133134014603392 incremental_pipeline.cc:353] Loading database
+I20261201 22:44:02.656781 133134014603392 database_cache.cc:82] Loading rigs...
+I20261201 22:44:02.656816 133134014603392 database_cache.cc:92]  1 in 0.000s
+I20261201 22:44:02.656829 133134014603392 database_cache.cc:100] Loading cameras...
+I20261201 22:44:02.656846 133134014603392 database_cache.cc:118]  1 in 0.000s
+I20261201 22:44:02.656851 133134014603392 database_cache.cc:126] Loading frames...
+I20261201 22:44:02.657170 133134014603392 database_cache.cc:136]  160 in 0.000s
+I20261201 22:44:02.657192 133134014603392 database_cache.cc:144] Loading matches...
+I20261201 22:44:02.657588 133134014603392 database_cache.cc:163]  21 in 0.000s
+I20261201 22:44:02.657611 133134014603392 database_cache.cc:171] Loading images...
+I20261201 22:44:02.663004 133134014603392 database_cache.cc:268]  160 in 0.005s (connected 35, loaded 35)
+I20261201 22:44:02.663058 133134014603392 database_cache.cc:282] Loading pose priors...
+I20261201 22:44:02.663074 133134014603392 database_cache.cc:290]  0 in 0.000s
+I20261201 22:44:02.663079 133134014603392 database_cache.cc:298] Building correspondence graph...
+I20261201 22:44:02.665401 133134014603392 database_cache.cc:327]  in 0.002s (ignored 0)
+I20261201 22:44:02.665453 133134014603392 timer.cc:90] Elapsed time: 0.000 [minutes]
+I20261201 22:44:02.667566 133134014603392 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 22:44:02.668793 133134014603392 incremental_pipeline.cc:472] => No good initial image pair found.
+I20261201 22:44:02.668823 133134014603392 incremental_pipeline.cc:800] Discarding reconstruction due to no initial pair
+I20261201 22:44:02.668943 133134014603392 incremental_pipeline.cc:429] => Relaxing the initialization constraints.
+I20261201 22:44:02.669796 133134014603392 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 22:44:02.676693 133134014603392 incremental_pipeline.cc:472] => No good initial image pair found.
+I20261201 22:44:02.676731 133134014603392 incremental_pipeline.cc:800] Discarding reconstruction due to no initial pair
+I20261201 22:44:02.676871 133134014603392 incremental_pipeline.cc:442] => Relaxing the initialization constraints.
+I20261201 22:44:02.677771 133134014603392 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 22:44:02.688602 133134014603392 incremental_pipeline.cc:472] => No good initial image pair found.
+I20261201 22:44:02.688638 133134014603392 incremental_pipeline.cc:800] Discarding reconstruction due to no initial pair
+I20261201 22:44:02.688765 133134014603392 incremental_pipeline.cc:429] => Relaxing the initialization constraints.
+I20261201 22:44:02.689665 133134014603392 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 22:44:02.706215 133134014603392 incremental_pipeline.cc:472] => No good initial image pair found.
+I20261201 22:44:02.706254 133134014603392 incremental_pipeline.cc:800] Discarding reconstruction due to no initial pair
+I20261201 22:44:02.706400 133134014603392 incremental_pipeline.cc:442] => Relaxing the initialization constraints.
+I20261201 22:44:02.707357 133134014603392 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 22:44:02.720105 133134014603392 incremental_pipeline.cc:492] Registering initial image pair #54 and #53
+I20261201 22:44:02.720743 133134014603392 incremental_pipeline.cc:510] Global bundle adjustment
+I20261201 22:44:02.721748 133134014603392 incremental_pipeline.cc:791] Discarding reconstruction due to bad initial pair
+I20261201 22:44:02.723023 133134014603392 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 22:44:02.729864 133134014603392 incremental_pipeline.cc:492] Registering initial image pair #115 and #116
+I20261201 22:44:02.730200 133134014603392 incremental_pipeline.cc:791] Discarding reconstruction due to bad initial pair
+I20261201 22:44:02.731880 133134014603392 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 22:44:02.734046 133134014603392 incremental_pipeline.cc:472] => No good initial image pair found.
+I20261201 22:44:02.734087 133134014603392 incremental_pipeline.cc:800] Discarding reconstruction due to no initial pair
+I20261201 22:44:02.734210 133134014603392 timer.cc:90] Elapsed time: 0.001 [minutes]
+E20261201 22:44:02.734239 133134014603392 sfm.cc:310] Failed to create any sparse model
+/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\|'
+  cells[i][c] = re.sub('\\\\\|', '|', cell)
+/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\_'
+  text = re.sub(r'_', '\_', text) # Escape underscores in display text
+[NbConvertApp] Converting notebook __notebook__.ipynb to notebook
+[NbConvertApp] Writing 151907 bytes to __notebook__.ipynb
+[NbConvertApp] Converting notebook __notebook__.ipynb to html
+[NbConvertApp] Writing 444665 bytes to __results__.html

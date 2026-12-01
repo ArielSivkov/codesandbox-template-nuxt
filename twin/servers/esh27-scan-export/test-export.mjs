@@ -4,8 +4,8 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); i
 const KEY = 'k'.repeat(40), rows = [{ id: 's1:f1.jpg', session: 's1', name: 'f1.jpg', created_at: '2026-12-01T10:00:00Z', content_type: 'image/jpeg', byte_size: 3, lat: 31.8, lon: 34.65, heading_deg: 10, mode: 'walk', meta_json: '{}', image_blob: new Uint8Array([1, 2, 3]).buffer },
   { id: 's2:f1.jpg', session: 's2', name: 'f1.jpg', created_at: '2026-12-01T11:00:00Z', content_type: 'image/jpeg', byte_size: 2, image_blob: new Uint8Array([9, 9]).buffer }];
 const DB = { prepare(sql) { let a = []; const st = { bind(...x) { a = x; return st; },
-  async all() { if (/GROUP BY session/.test(sql)) return { results: [...new Set(rows.map(r => r.session))].map(s => ({ session: s, n: rows.filter(r => r.session === s).length })) }; return { results: rows.filter(r => r.session === a[0]).map(({ image_blob, id, session, ...r }) => r) }; },
-  async first() { return rows.find(r => r.id === a[0]) || null; } }; if (!/^SELECT/i.test(sql)) throw new Error('write attempted: ' + sql); return st; } };
+  async all() { if (/FROM hq_photos/.test(sql) && /GROUP BY/.test(sql)) return { results: [{ session: 'hq_a_1', n: 1 }] }; if (/FROM hq_photos/.test(sql)) return { results: a[0] === 'hq_a_1' ? [{ name: 'p1.jpg', byte_size: 5, w: 3200, h: 2400, nchunks: 2 }] : [] }; if (/GROUP BY session/.test(sql)) return { results: [...new Set(rows.map(r => r.session))].map(s => ({ session: s, n: rows.filter(r => r.session === s).length })) }; return { results: rows.filter(r => r.session === a[0]).map(({ image_blob, id, session, ...r }) => r) }; },
+  async first() { if (/FROM hq_photos/.test(sql)) return a[0] === 'hq_a_1' && a[1] === 'p1.jpg' ? { nchunks: 2, bytes: 5 } : null; if (/FROM hq_chunks/.test(sql)) return { data: a[2] === 0 ? new Uint8Array([7, 8, 9]).buffer : new Uint8Array([1, 2]).buffer }; return rows.find(r => r.id === a[0]) || null; } }; if (!/^SELECT/i.test(sql)) throw new Error('write attempted: ' + sql); return st; } };
 const env = { EXPORT_KEY: KEY, DB }, get = (path, h = {}, method = 'GET') => w.fetch(new Request('https://x' + path, { method, headers: h }), env);
 const now = Math.floor(Date.now() / 1000);
 ok((await get('/health')).status === 200, 'health פתוח ולא חושף נתונים');
@@ -23,4 +23,9 @@ ok(await sessionOfToken(KEY, (await tokenFor(KEY, 's1', now + 600)).replace('s1~
 ok(await sessionOfToken('other'.repeat(8), m.token, now) === null, 'אסימון שנחתם בסוד אחר נדחה');
 ok((await get('/frames?session=s1', {}, 'POST')).status === 405 && (await get('/frame?session=s1&name=..%2Fx', T)).status === 400, 'רק GET; שם קובץ חשוד נדחה');
 ok((await w.fetch(new Request('https://x/sessions', { headers: { 'X-Key': 'short' } }), { EXPORT_KEY: 'short', DB })).status === 503, 'מפתח ראשי קצר מ-32 תווים: הוורקר מסרב לעבוד');
+{ const mh = await (await get('/mint?session=hq_a_1', { 'X-Key': KEY })).json(), TH = { 'X-Token': mh.token };
+  const fh = await (await get('/frames?session=hq_a_1', TH)).json(); ok(fh.ok && fh.n === 1 && fh.frames[0].w === 3200, 'סורק מהיר: רשימת תמונות של סשן hq_ עם מידות');
+  const ih = await get('/frame?session=hq_a_1&name=p1.jpg', TH); ok(ih.status === 200 && new Uint8Array(await ih.arrayBuffer()).join() === '7,8,9,1,2', 'סורק מהיר: התמונה מורכבת מהחתיכות לפי הסדר');
+  ok((await get('/frame?session=hq_a_1&name=nope.jpg', TH)).status === 404 && (await get('/frames?session=hq_a_1', T)).status === 403, 'סורק מהיר: תמונה שלא קיימת 404; אסימון של סשן אחר 403');
+  const sl = await (await get('/sessions', { 'X-Key': KEY })).json(); ok(sl.hq && sl.hq.length === 1, 'רשימת הסשנים כוללת את סשני הסורק המהיר'); }
 console.log(fail ? `${fail} נכשלו` : 'הכול עבר'); process.exit(fail ? 1 : 0);
