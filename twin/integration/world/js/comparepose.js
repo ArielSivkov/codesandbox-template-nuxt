@@ -1,0 +1,101 @@
+/* comparepose.js – מתמטיקת התנוחה של "מצב השוואה למציאות" (בקשת אריאל 01.12.2026). לוגיקה טהורה, נבדקת ב-node: tools/test-compare-pose.js.
+ * קלט: זוויות deviceorientation (alpha/beta/gamma במעלות, לפי מפרט W3C: R = Rz(α)·Rx(β)·Ry(γ)) + זווית המסך (0/90/180/270).
+ * פלט: לאן המצלמה האחורית מביטה – כיוון (מעלות עם השעון מהצפון), עלרוד (חיובי = למעלה) וגלגול (חיובי = הקצה הימני יורד).
+ * מסגרות (לא מערבבים): חיישן = מזרח/צפון/מעלה (ENU); סצנת העולם = x מזרח, y מעלה, z דרום. הכיוון מהמצפן הוא ביחס לצפון *מגנטי*
+ * (לא מתוקן כאן לצפון אמיתי); התיקון היחיד שמחושב הוא התכנסות הרשת (צפון רשת ישראל מול צפון אמיתי, כ-0.3° באשדוד).
+ * אמת: מצפן של טלפון טועה במעלות בודדות עד עשרות מעלות ליד מתכת; שום דבר כאן לא "מדויק" – רק עקבי.
+ */
+(function (root) {
+  'use strict';
+  const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+  const norm360 = a => ((a % 360) + 360) % 360;
+  /** ההפרש הקצר מ-a אל b, בתחום (−180, 180] */
+  const angDiff = (a, b) => { let d = norm360(b - a); if (d > 180) d -= 360; return d; };
+  const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+
+  const core = {
+    norm360, angDiff,
+    /** ברירת מחדל לשדה הראייה של הצלע הארוכה של תמונת המצלמה, במעלות. משוער, לא נמדד:
+     *  מניחים עדשה ראשית שקולה ל-26 מ"מ (אלכסון 43.27 מ"מ), חיישן 4:3 ⇒ צלע ארוכה 34.6 מ"מ ⇒ 2·atan(17.3/26) = 67.3°,
+     *  ושהווידאו משתמש בכל רוחב החיישן. טלפון אמיתי יכול לסטות בכמה מעלות (ייצוב תמונה חותך) – לכן יש מחוון. */
+    DEFAULT_FOV_LONG: 67,
+    /** גובה העין מעל הקרקע במטרים (משוער: טלפון מוחזק מול הפנים) */
+    EYE_M: 1.5,
+    /** צירי המכשיר במסגרת העולם (מזרח, צפון, מעלה): X = ימין המכשיר, Y = ראש המכשיר, Z = יוצא מהמסך */
+    axes(alpha, beta, gamma) {
+      const a = (alpha || 0) * D2R, b = (beta || 0) * D2R, g = (gamma || 0) * D2R;
+      const cA = Math.cos(a), sA = Math.sin(a), cB = Math.cos(b), sB = Math.sin(b), cG = Math.cos(g), sG = Math.sin(g);
+      return {
+        X: [cA * cG - sA * sB * sG, sA * cG + cA * sB * sG, -cB * sG],
+        Y: [-sA * cB, cA * cB, sB],
+        Z: [cA * sG + sA * sB * cG, sA * sG - cA * sB * cG, cB * cG],
+      };
+    },
+    /** תנוחת המצלמה האחורית. screenAngle = screen.orientation.angle. מחזיר {heading, pitch, roll, gimbal} במעלות.
+     *  gimbal=true כשמביטים כמעט ישר למעלה/למטה: אז הכיוון נלקח מראש המסך (אין כיוון אופקי למצלמה עצמה). */
+    pose(alpha, beta, gamma, screenAngle) {
+      const { X, Y, Z } = core.axes(alpha, beta, gamma), F = [-Z[0], -Z[1], -Z[2]];
+      const t = (norm360(Math.round((screenAngle || 0) / 90) * 90)) * D2R, c = Math.cos(t), s = Math.sin(t);
+      // ימין ומעלה של *המסך* בצירי המכשיר: (cosθ, −sinθ, 0) ו-(sinθ, cosθ, 0)
+      const Rt = [c * X[0] - s * Y[0], c * X[1] - s * Y[1], c * X[2] - s * Y[2]];
+      const Up = [s * X[0] + c * Y[0], s * X[1] + c * Y[1], s * X[2] + c * Y[2]];
+      const pitch = Math.asin(clamp(F[2], -1, 1)) * R2D, hz = Math.hypot(F[0], F[1]);
+      let heading, gimbal = false;
+      if (hz > 0.15) heading = Math.atan2(F[0], F[1]) * R2D;
+      else { gimbal = true; const k = F[2] < 0 ? 1 : -1; heading = Math.atan2(k * Up[0], k * Up[1]) * R2D; }   // מביטים למטה: ראש המסך = קדימה
+      const roll = Math.atan2(-Rt[2], Up[2]) * R2D;
+      return { heading: norm360(heading), pitch, roll: gimbal ? 0 : roll, gimbal };
+    },
+    /** אירוע דפדפן → קריאה גולמית. מחזיר null כשאין נתונים (מחשב בלי חיישן).
+     *  source: 'absolute' (אנדרואיד, deviceorientationabsolute) · 'webkit' (iOS, webkitCompassHeading – לא אומת על מכשיר) · 'relative' (אין צפון).
+     *  accuracy: ± מעלות כשהדפדפן מדווח (רק iOS: webkitCompassAccuracy); null = לא מדווח; −1 = הדפדפן אומר שהמצפן לא מכויל. */
+    fromEvent(e, screenAngle) {
+      if (!e || e.beta == null || e.gamma == null) return null;
+      const num = v => typeof v === 'number' && Number.isFinite(v);
+      let alpha = e.alpha, source = 'relative', accuracy = null;
+      if (num(e.webkitCompassHeading)) { alpha = 360 - e.webkitCompassHeading; source = 'webkit'; if (num(e.webkitCompassAccuracy)) accuracy = e.webkitCompassAccuracy < 0 ? -1 : e.webkitCompassAccuracy; }
+      else if (e.absolute === true && num(alpha)) source = 'absolute';
+      if (!num(alpha)) { if (source !== 'relative') return null; alpha = 0; }
+      const p = core.pose(alpha, e.beta, e.gamma, screenAngle);
+      return { heading: p.heading, pitch: p.pitch, roll: p.roll, gimbal: p.gimbal, source, accuracy };
+    },
+    /** מצב המצפן לתצוגה: {state: 'ok'|'unknown'|'uncal'|'none', text} */
+    compassState(raw) {
+      if (!raw) return { state: 'none', text: 'אין מצפן בדפדפן הזה' };
+      if (raw.source === 'relative' || raw.accuracy === -1) return { state: 'uncal', text: 'המצפן לא מכויל' };
+      if (raw.accuracy == null) return { state: 'unknown', text: 'המצפן לא מכויל? הדפדפן לא מדווח דיוק' };
+      return { state: 'ok', text: `מצפן ±${Math.round(raw.accuracy)}° לפי הטלפון` };
+    },
+    /** מסנן מעגלי: צעד אחד מ-prev אל target (מעלות). קבוע הזמן מתקצר כשההפרש גדל – רעד קטן מוחלק, סיבוב אמיתי לא נגרר.
+     *  תמיד בדרך הקצרה (359→1 עובר דרך 0), ואף פעם לא חוצה את היעד. */
+    smoothAngle(prev, target, dt) {
+      if (prev == null || !Number.isFinite(prev)) return norm360(target);
+      const d = angDiff(prev, target), ad = Math.abs(d);
+      const tau = ad >= 15 ? 0.05 : ad <= 2 ? 0.30 : 0.30 - (ad - 2) / 13 * 0.25;
+      return norm360(prev + d * (1 - Math.exp(-Math.max(0, dt) / tau)));
+    },
+    smoothLin(prev, target, dt, tau) { if (prev == null || !Number.isFinite(prev)) return target; return prev + (target - prev) * (1 - Math.exp(-Math.max(0, dt) / (tau || 0.15))); },
+    /** התכנסות הרשת במעלות: כיוון רשת = כיוון אמיתי + c. מחושב מספרית מההמרה עצמה (itm.js), בלי קבוע. */
+    gridConvergence(wgs84ToItm, lat, lon) { const a = wgs84ToItm(lat, lon), b = wgs84ToItm(lat + 0.001, lon); return Math.atan2(b.E - a.E, b.N - a.N) * R2D; },
+    /** וקטור המבט בסצנה (x מזרח, y מעלה, z דרום) לכיוון ועלרוד נתונים */
+    forward(heading, pitch) { const h = heading * D2R, p = pitch * D2R; return { x: Math.sin(h) * Math.cos(p), y: Math.sin(p), z: -Math.cos(h) * Math.cos(p) }; },
+    /** זוויות אוילר (רדיאנים, סדר YXZ) למצלמת three שמביטה ל-−z: y = −כיוון, x = עלרוד, z = −גלגול */
+    euler(heading, pitch, roll) { return { y: -heading * D2R, x: clamp(pitch, -89, 89) * D2R, z: -(roll || 0) * D2R }; },
+    /** כיוון מצפן → yaw של המשחק (שם קדימה = (sin, cos) במישור x,z) */
+    gameYaw(heading) { return Math.PI - heading * D2R; },
+    headingFromGameYaw(yaw) { return norm360(180 - yaw * R2D); },
+    /** חלוקת המסך: לאורך – מצלמה למעלה, עולם למטה; לרוחב – מצלמה משמאל, עולם מימין. */
+    panes(w, h) {
+      if (w <= h) { const t = Math.floor(h / 2); return { portrait: true, cam: { x: 0, y: 0, w, h: t }, world: { x: 0, y: t, w, h: h - t } }; }
+      const l = Math.floor(w / 2); return { portrait: false, cam: { x: 0, y: 0, w: l, h }, world: { x: l, y: 0, w: w - l, h } };
+    },
+    /** החלק של תמונת הווידאו שנראה בחלון (object-fit: cover), בפיקסלים של הווידאו */
+    cropRect(vw, vh, pw, ph) { const s = Math.max(pw / vw, ph / vh), w = pw / s, h = ph / s; return { x: (vw - w) / 2, y: (vh - h) / 2, w, h }; },
+    /** שדה הראייה האנכי והאופקי של החלון, כשלצלע הארוכה של הווידאו יש fovLong מעלות (מודל חריר, בלי עיוות עדשה – משוער) */
+    paneFov(vw, vh, fovLong, pw, ph) {
+      const f = Math.max(vw, vh) / 2 / Math.tan(fovLong * D2R / 2), c = core.cropRect(vw, vh, pw, ph);
+      return { v: 2 * Math.atan(c.h / 2 / f) * R2D, h: 2 * Math.atan(c.w / 2 / f) * R2D };
+    },
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = core; else root.ComparePose = core;
+})(typeof window !== 'undefined' ? window : globalThis);
