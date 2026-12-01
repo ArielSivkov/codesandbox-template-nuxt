@@ -69,19 +69,24 @@ browser() {
 
 fault_canary() {
   # עותק זמני של integration שבו סצנת העולם לא מצוירת יותר אחרי כשל תוסף (הלולאה ואפיות לא-למסך ממשיכות).
-  # הבדיקה הישנה (renderer.info.render.frame) עברה על השבירה הזו; החדשה חייבת להיכשל עליה.
-  local T P=8953 pid rc; T=$(mktemp -d); cp -r integration "$T"/
-  local H="$T/integration/world/host/host.js"
+  # הבדיקה הישנה (renderer.info.render.frame) יכלה לעבור על השבירה הזו; החדשה חייבת להיכשל עליה עם 0 ציורים.
+  local P=8953 pid rc up=0 H
+  if curl -sf -o /dev/null "http://localhost:$P/"; then echo "‼ הפורט $P כבר תפוס – שרת ישן היה מגיש עותק אחר"; return 1; fi
+  CANARY_T=$(mktemp -d); cp -r integration "$CANARY_T"/
+  H="$CANARY_T/integration/world/host/host.js"
   sed -i 's#const r = G.renderer, orig = r.render.bind(r);#const r = G.renderer, orig0 = r.render.bind(r), orig = (s, c) => { if (faults.length \&\& s === G.scene) return; return orig0(s, c); };#' "$H"
-  if cmp -s "$H" integration/world/host/host.js; then echo "‼ השבירה המכוונת לא הוחלה (host.js השתנה?)"; rm -rf "$T"; return 1; fi
-  python3 -m http.server $P --directory "$T/integration" </dev/null >/dev/null 2>&1 & pid=$!
-  for i in $(seq 1 30); do curl -sf -o /dev/null "http://localhost:$P/world/index.html" && break; sleep 0.5; done
-  SMOKE_ONLY=fault node integration/tools/smoke.js "http://localhost:$P/world/index.html?auto&nat=0" > "$T/out.txt" 2>&1; rc=$?
+  if cmp -s "$H" integration/world/host/host.js; then echo "‼ השבירה המכוונת לא הוחלה (host.js השתנה?)"; rm -rf "$CANARY_T"; return 1; fi
+  python3 -m http.server $P --directory "$CANARY_T/integration" </dev/null >/dev/null 2>&1 & pid=$!
+  SRV_PIDS="${SRV_PIDS:-} $pid"; trap 'kill $SRV_PIDS 2>/dev/null; rm -rf "${CANARY_T:-/nonexistent}"' EXIT
+  for i in $(seq 1 30); do if curl -sf -o /dev/null "http://localhost:$P/world/index.html"; then up=1; break; fi; sleep 0.5; done
+  if [ $up -ne 1 ] || ! kill -0 $pid 2>/dev/null; then echo "‼ הקנרית עצמה נשברה: שרת העותק השבור לא עלה"; kill $pid 2>/dev/null; rm -rf "$CANARY_T"; return 1; fi
+  SMOKE_ONLY=fault node integration/tools/smoke.js "http://localhost:$P/world/index.html?auto&nat=0" > "$CANARY_T/out.txt" 2>&1; rc=$?
   kill $pid 2>/dev/null; wait $pid 2>/dev/null
-  grep -E "ממשיך לצייר|הושבת לבד" "$T/out.txt"
-  if [ $rc -ne 0 ] && grep -q "^FAIL העולם ממשיך לצייר" "$T/out.txt" && grep -q "^ok   תוסף שבור בכוונה הושבת לבד" "$T/out.txt"; then
-    echo "✓ עולם שהפסיק לצייר נתפס (הבדיקה נכשלה כמצופה)"; rm -rf "$T"; return 0; fi
-  echo "‼ השער לא תפס עולם שהפסיק לצייר אחרי כשל תוסף (קוד $rc)"; tail -5 "$T/out.txt"; rm -rf "$T"; return 1
+  grep -E "ממשיך לצייר|הושבת לבד|הספיק רק" "$CANARY_T/out.txt" | sed 's/^/  [קנרית – עותק שבור בכוונה] /'
+  if [ $rc -ne 0 ] && grep -q "^FAIL העולם ממשיך לצייר אחרי הכשל (0 ציורי סצנה ב-10 פריימים" "$CANARY_T/out.txt" && grep -q "^ok   תוסף שבור בכוונה הושבת לבד" "$CANARY_T/out.txt"; then
+    echo "✓ עולם שהפסיק לצייר נתפס (הבדיקה נכשלה כמצופה)"; rm -rf "$CANARY_T"; return 0; fi
+  if ! grep -q "ממשיך לצייר" "$CANARY_T/out.txt"; then echo "‼ הקנרית עצמה נשברה: הבדיקה לא הגיעה לשלב הציור (קוד $rc)"; else echo "‼ השער לא תפס עולם שהפסיק לצייר אחרי כשל תוסף (קוד $rc)"; fi
+  tail -5 "$CANARY_T/out.txt"; rm -rf "$CANARY_T"; return 1
 }
 
 canary() {

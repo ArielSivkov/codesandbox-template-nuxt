@@ -12,7 +12,7 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
   if (process.env.SMOKE_ONLY === 'fault') await p.addInitScript(() => { window.__smokeOnlyFault = 1; });   // קנרית: רק בדיקת הכשל
   let fail = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail++; };
   const t0 = Date.now();
-  await p.goto(url); await p.waitForFunction(() => window.YZW && YZW.world.stats.startMs, null, { timeout: 120000 });
+  await p.goto(url, { timeout: 120000 }); await p.waitForFunction(() => window.YZW && YZW.world.stats.startMs, null, { timeout: 120000 });
   ok(true, `נטען ב-${((Date.now() - t0) / 1000).toFixed(1)} ש'`);
   await p.waitForTimeout(2500);
   const r = await p.evaluate(async () => {
@@ -22,12 +22,16 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
     // "העולם ממשיך לצייר": סופרים ציורים של סצנת העולם אל המסך (לא render() לכל יעד – אפיית מפת הסביבה של הרכבים
     // מוסיפה 32 קריאות render לא-למסך, ו-renderer.info.render.frame ספר גם אותן) לאורך 10 פריימים של הדפדפן.
     // עולם תקין מצייר פעם בכל פריים בכל מהירות, ולכן התוצאה לא תלויה במהירות המכונה (עד 01.12: חלון קבוע של 2 ש', סף 2 – נפל ב-CI על 1–2).
-    { const R = W.renderer, sc = W.scene, own = Object.prototype.hasOwnProperty.call(sc, 'onAfterRender'), oa = sc.onAfterRender, N = 10, tF = performance.now(); let drawn = 0, ticks = 0, atN = -1;
-      sc.onAfterRender = function () { if (R.getRenderTarget() === null) drawn++; return oa.apply(this, arguments); };
-      requestAnimationFrame(function tick() { if (++ticks >= N) { atN = drawn; return; } requestAnimationFrame(tick); });
-      while (atN < 0 && performance.now() - tF < 60000) await sleep(50);
-      if (own) sc.onAfterRender = oa; else delete sc.onAfterRender;
-      out.framesAfterFault = atN < 0 ? drawn : atN; out.ticksAfterFault = ticks; out.ticksWanted = N; out.msAfterFault = Math.round(performance.now() - tF); out.faultAtMs = Math.round(tF - W.stats.startMs); }
+    // פריים נספר כ"צויר" כשבאותו פריים של הדפדפן גם סצנת העולם עברה render (לכל יעד – כך גם מסלול post-processing כמו look-pro נספר)
+    // וגם משהו צויר אל המסך (יעד null). אפיית הרכבים מציירת סצנה משלה ליעדים לא-למסך, ולכן לא נספרת.
+    { const R = W.renderer, sc = W.scene, own = Object.prototype.hasOwnProperty.call(sc, 'onAfterRender'), oa = sc.onAfterRender, rr = R.render, N = 10, tF = performance.now(); let drawn = 0, ticks = 0, atN = -1, sawScene = false, sawCanvas = false;
+      try {
+        sc.onAfterRender = function () { sawScene = true; return oa.apply(this, arguments); };
+        R.render = function () { const t = R.getRenderTarget(), v = rr.apply(this, arguments); if (t === null) sawCanvas = true; return v; };
+        requestAnimationFrame(function tick() { if (sawScene && sawCanvas) drawn++; sawScene = sawCanvas = false; if (++ticks >= N) { atN = drawn; return; } requestAnimationFrame(tick); });
+        while (atN < 0 && performance.now() - tF < 180000) await sleep(50);
+      } finally { R.render = rr; if (own) sc.onAfterRender = oa; else delete sc.onAfterRender; }
+      out.framesAfterFault = atN < 0 ? drawn : atN; out.ticksAfterFault = ticks; out.ticksWanted = N; out.msAfterFault = Math.round(performance.now() - tF); out.faultAtMs = Math.round(tF - W.stats.startMs); out.faultTier = W.quality && W.quality.tier; }
     if (window.__smokeOnlyFault) return out;
     out.home = (() => { const it = W.coords.toITM(W.player.pos.x, W.player.pos.z); return [Math.round(it.E), Math.round(it.N)]; })();
     out.sunSrc = W.sun.source; out.golden = W.sun.elevation;
@@ -60,7 +64,8 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
     return out;
   });
   ok(r.broken && r.broken.state === 'error', `תוסף שבור בכוונה הושבת לבד (${r.broken && r.broken.state})`);
-  ok(r.ticksAfterFault >= r.ticksWanted && r.framesAfterFault >= r.ticksWanted - 2, `העולם ממשיך לצייר אחרי הכשל (${r.framesAfterFault} ציורי סצנה ב-${r.ticksAfterFault} פריימים של הדפדפן, ${(r.msAfterFault / 1000).toFixed(1)} ש'; נמדד ${(r.faultAtMs / 1000).toFixed(1)} ש' אחרי ההתחלה)`);
+  if (r.ticksAfterFault < r.ticksWanted) ok(false, `הדפדפן הספיק רק ${r.ticksAfterFault} מתוך ${r.ticksWanted} פריימים ב-${(r.msAfterFault / 1000).toFixed(0)} ש' אחרי הכשל (מכונה איטית מדי או דף תקוע – לא בהכרח עולם שהפסיק לצייר; ${r.framesAfterFault} ציורי סצנה, איכות ${r.faultTier})`);
+  else ok(r.framesAfterFault >= r.ticksWanted - 2, `העולם ממשיך לצייר אחרי הכשל (${r.framesAfterFault} ציורי סצנה ב-${r.ticksAfterFault} פריימים של הדפדפן, ${(r.msAfterFault / 1000).toFixed(1)} ש'; נמדד ${(r.faultAtMs / 1000).toFixed(1)} ש' אחרי ההתחלה, איכות ${r.faultTier})`);
   // מספר למעקב בלבד (לא נכשל עליו – אין עדיין מדידה שלו ב-CI): כמה זמן לקחו 10 הפריימים
   if (r.msAfterFault > 30000) console.log(`::warning::עשן integration: 10 פריימים אחרי הכשל לקחו ${(r.msAfterFault / 1000).toFixed(1)} ש' (מעל 30 ש')`);
   if (process.env.SMOKE_ONLY === 'fault') { await b.close(); console.log(fail ? `${fail} נכשלו` : 'בדיקת הכשל עברה'); process.exit(fail ? 1 : 0); }
