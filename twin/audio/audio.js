@@ -328,7 +328,7 @@ const GRAPHS = {
 // ======================= המנוע =======================
 export function createAudio(opts = {}) {
   const O = {
-    maxVoices: 16, shabbat: false, shabbatAllowed: C.SHABBAT_ALLOWED, seed: 27, volume: 0.9,
+    maxVoices: 16, shabbat: false, shabbatAllowed: C.SHABBAT_ALLOWED, seed: 27, volume: 0.55,   /* 0.9 עד 01.12.2026 – אריאל: חזק מדי בטלפון */
     hrtf: 'auto', occlusionHz: 10, ctx: null, autoVisibility: true, ...opts,
   };
   const eng = {
@@ -492,7 +492,7 @@ export function createAudio(opts = {}) {
       wind: { level: wp.gain, wp }, rain: { level: C.rainGain(w.rain) },
       waves: { level: wv.gain, cutoff: wv.cutoff, t: eng.t },
       traffic: { level: 0.32 * A.traffic * (w.day ? 1 : 0.55), mod: trafficMod },
-      birds: { level: w.day && w.rain < 0.3 ? (0.16 + 0.4 * A.park) * (1 - C.clamp(w.wind / 14, 0, 1)) : 0 },   // ציוץ עדין בכל העיר ביום, יותר בפארקים
+      birds: { level: w.rain < 0.3 ? (0.16 + 0.4 * A.park) * (1 - C.clamp(w.wind / 14, 0, 1)) * (w.daylight ?? (w.day ? 1 : 0)) : 0 },   // ציוץ עדין בכל העיר ביום, יותר בפארקים; דועך בדמדומים ושקט בלילה
       port: { level: 0.4 * A.port, point: env.portPoint || null },
     };
     for (const [k, v] of Object.entries(eng.amb)) { v.score = ambAllowed * 3 * ambState[k].level; candidates.push({ id: v.id, score: v.score }); }

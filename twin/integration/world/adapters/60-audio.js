@@ -25,14 +25,17 @@
       A.au = mod.createAudio({ shabbat: world.shabbat.active }); A.au.installUnlock(document);
       api.on('user-gesture', () => { try { A.au.unlock && A.au.unlock(); } catch (e) { /* */ } });
       api.on('mode', () => bindVehicle(world)); api.on('shabbat', s => A.au.setShabbat(s.active));
-      api.on('env', () => { const w = world.weather; A.au.setEnvironment({ weather: { wind_10m_ms: w.windSpeed, gust_ms: w.windSpeed * w.gust, precip_mm: w.rain } }); });
+      // יום/לילה לפי גובה השמש בעולם: בלי זה מנוע הקול הניח תמיד "יום" והציפורים צייצו גם בלילה (עד 01.12.2026)
+      const pushEnv = () => { const w = world.weather, el = world.sun && world.sun.elevation; const wx = { wind_10m_ms: w.windSpeed, gust_ms: w.windSpeed * w.gust, precip_mm: w.rain, day: !(el < 0), daylight: mod.daylightOf ? mod.daylightOf(el) : (el < 0 ? 0 : 1) }; A.au.setEnvironment({ weather: wx }); return wx; };
+      A.pushEnv = pushEnv; api.on('env', pushEnv); pushEnv(); world.audio = { env: () => pushEnv() };   // לבדיקות: מה שנמסר למנוע הקול
       bindVehicle(world);
       const top = document.getElementById('top'); if (top) { const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzSnd'; b.setAttribute('aria-label', 'קול'); b.textContent = '🔊';
-        b.onclick = () => { A.muted = !A.muted; A.au.setMuted(A.muted); b.textContent = A.muted ? '🔇' : '🔊'; }; top.insertBefore(b, document.getElementById('bMenu')); A.btn = b; }
+        // שלושה מצבים: רגיל → שקט → מושתק
+        b.onclick = () => { A.vol = ((A.vol || 0) + 1) % 3; A.muted = A.vol === 2; A.au.setMuted(A.muted); if (!A.muted) A.au.setVolume(A.vol === 1 ? 0.25 : 0.55); b.textContent = ['🔊', '🔉', '🔇'][A.vol]; }; top.insertBefore(b, document.getElementById('bMenu')); A.btn = b; }
     },
     update(dt, world) {
       if (!A.au) return; A.au.setListenerFromCamera(world.camera, dt);
-      A.envT -= dt; if (A.envT <= 0) { A.envT = 1; const p = world.player.pos, road = world.data.onRoad(p.x, p.z);
+      A.envT -= dt; if (A.envT <= 0) { A.envT = 1; if (A.pushEnv) A.pushEnv(); const p = world.player.pos, road = world.data.onRoad(p.x, p.z);
         A.au.setEnvironment({ shoreDist: shoreDist(world, p.x, p.z), areaDist: { mainRoad: road ? 10 : 60, park: 300, port: Math.hypot(p.x - 600, p.z + 2600) } }); }
       A.au.update(dt);
     },

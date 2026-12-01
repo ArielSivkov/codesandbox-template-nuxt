@@ -131,8 +131,12 @@ export function weatherToAudio(w = {}) {
   if (typeof w.rain === 'number') rain = clamp(w.rain, 0, 1);
   else if (typeof w.precip_mm === 'number') rain = w.precip_mm <= 0.05 ? 0 : Math.min(1, Math.log1p(w.precip_mm) / Math.log1p(10));
   const day = w.day ?? w.is_day ?? true;
-  return { wind, gust, rain, day: day !== false };
+  // daylight 0..1: כמה אור יום יש (לציוץ הציפורים). בלי ערך מפורש: 1 ביום, 0 בלילה.
+  const daylight = typeof w.daylight === 'number' && Number.isFinite(w.daylight) ? clamp(w.daylight, 0, 1) : (day !== false ? 1 : 0);
+  return { wind, gust, rain, day: day !== false, daylight };
 }
+/** אור יום לפי גובה השמש (מעלות): 0 מתחת ל-−6° (סוף דמדומים אזרחיים), 1 מעל +6°, מעבר חלק ביניהם (מקהלת השחר והשקיעה). */
+export function daylightOf(sunElevationDeg) { return typeof sunElevationDeg === 'number' && Number.isFinite(sunElevationDeg) ? clamp((sunElevationDeg + 6) / 12, 0, 1) : 1; }
 /** רוח: שקט מתחת ל-1 מ/ש, רוויה ~18 מ/ש. מחזיר עוצמה ומרכז מסנן (משב מעלה את הגובה). gustPhase 0..1. */
 export function windParams(windMs, gustMs, gustPhase = 0) {
   const v = Math.max(0, windMs + (Math.max(gustMs, windMs) - windMs) * clamp(gustPhase, 0, 1));

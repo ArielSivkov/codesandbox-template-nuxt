@@ -197,3 +197,20 @@ test('footsteps are calm: hard surfaces dark (centroid < 1.6 kHz, < 30% energy a
     let m = 0, im2 = 0; for (let i = 0; i < x.length; i++) if (Math.abs(x[i]) > m) { m = Math.abs(x[i]); im2 = i; } assert.ok(im2 / sr >= 0.004, `${s}:${v} peak at ${(im2 / sr * 1000).toFixed(1)} ms (click)`);
   }
 });
+
+// ---------- יום/לילה (01.12.2026: ציפורים צייצו בלילה כי אף אחד לא העביר "לילה" למנוע) ----------
+test('daylightOf: 0 at night (sun below −6°), 1 by day (above +6°), smooth through twilight', () => {
+  assert.equal(A.daylightOf(-20), 0); assert.equal(A.daylightOf(-6), 0); assert.equal(A.daylightOf(6), 1); assert.equal(A.daylightOf(40), 1);
+  near(A.daylightOf(0), 0.5, 1e-9, 'horizon'); assert.ok(A.daylightOf(-3) < A.daylightOf(3));
+  assert.equal(A.daylightOf(undefined), 1, 'no sun data → keep the old default (day)');
+  const n = A.weatherToAudio({ day: false }), d = A.weatherToAudio({}), tw = A.weatherToAudio({ day: true, daylight: 0.25 });
+  assert.equal(n.daylight, 0); assert.equal(d.daylight, 1); assert.equal(tw.daylight, 0.25);
+});
+test('engine: birds sing by day, fade in twilight, silent at night', async () => {
+  const birds = async weather => { const { ctx, audio } = mkEngine(); await audio.unlock();
+    audio.setEnvironment({ weather: { wind_10m_ms: 1, precip_mm: 0, ...weather }, area: { traffic: 0.2, park: 1 }, shoreDist: 2000 });
+    step(ctx, audio, 6); return { active: audio.stats().active.some(id => id.startsWith('birds')), audio, ctx }; };
+  assert.equal((await birds({ day: true, daylight: 1 })).active, true, 'day: birds audible');
+  assert.equal((await birds({ day: false, daylight: 0 })).active, false, 'night: no birds');
+  assert.equal((await birds({ day: false })).active, false, 'night without daylight value: no birds');
+});
