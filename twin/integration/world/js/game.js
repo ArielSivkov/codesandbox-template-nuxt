@@ -909,20 +909,37 @@ async function boot() {
     const t0 = performance.now();
     await new Promise(res => { const tick = () => { W.update(sp.x, sp.z, 40); const near = [...W.tiles.values()].filter(t => t.blds).length; bar.style.width = Math.min(95, 15 + near * 6) + '%'; msg.textContent = `טוען אריחים… ${near}`;
       if ((W.tiles.get(Math.floor(SPAWN_ITM.E / 1000) + '_' + Math.floor(SPAWN_ITM.N / 1000)) || {}).blds && W.pending() === 0 || performance.now() - t0 > 20000) res(); else setTimeout(tick, 60); }; tick(); });
-    spawn(); S.mode = 'jet'; setMode('foot'); bar.style.width = '100%'; msg.textContent = 'מוכן';
+    spawn(); S.mode = 'jet'; setMode('foot'); bar.style.width = '100%';
+    if (gpsOn()) { gpsAtBoot = true; await gpsSpawn(t => { msg.textContent = t; }); }   // נועלים על המיקום עוד במסך הטעינה, ואז נכנסים
+    msg.textContent = 'מוכן';
     $('go').classList.remove('hidden'); $('go').onclick = start;
     if (/[?&]auto/.test(location.search)) start();
   } catch (e) { console.error(e); $('lerr').textContent = 'שגיאה בטעינה: ' + e.message + ' (צריך שרת קבצים, לא file://)'; }
 }
 /** התחלה במיקום האמיתי של הטלפון: GPS → WGS84 → ITM (itm.js) → מסגרת הדגימה → סצנה. המיקום לא נשלח לשום מקום. */
+let gpsAtBoot = false, G27gps = null;
 function gpsOn() { try { return /[?&]gps=1/.test(location.search) || localStorage.getItem('w27.gpsSpawn') === '1'; } catch (e) { return /[?&]gps=1/.test(location.search); } }
-function gpsSpawn() {
-  if (!navigator.geolocation || !window.ITM) { toast('אין GPS בדפדפן הזה'); return; }
-  toast('🛰 מחפש מיקום…', 3);
-  navigator.geolocation.getCurrentPosition(pos => spawnAtLatLon(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy),
-    err => toast('לא קיבלתי מיקום: ' + (err.code === 1 ? 'אין הרשאה' : err.message)), { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+/** נעילת GPS (js/gpslock.js): אוספים קריאות טריות עד שהמיקום מתייצב (או 12 ש'), ורק אז נכנסים. say(טקסט) מציג התקדמות. מחזיר true אם נכנסנו במיקום האמיתי. */
+function gpsLock(say) {
+  return new Promise(res => {
+    const L = window.GPSLock, now = () => performance.now() / 1000;
+    if (!navigator.geolocation || !window.ITM || !L) { say('אין GPS בדפדפן הזה'); return res(null); }
+    const st = L.create(now()); let wid = null, iv = null, over = false;
+    const end = s => { if (over) return; over = true; if (wid !== null) navigator.geolocation.clearWatch(wid); clearInterval(iv); res(s); };
+    const step = () => { const s = L.status(st, now()); if (s.done) end(s); else say(L.label(s)); };
+    say('🛰 מחפש לוויינים…');
+    wid = navigator.geolocation.watchPosition(pos => { L.push(st, { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, t: now() }); step(); },
+      err => { if (err.code === 1) { say('לא קיבלתי מיקום: אין הרשאה'); end({ done: true, reason: 'denied', e: null }); } },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });   // maximumAge 0: בלי קריאה ישנה מהמטמון (עד 01.12 התקבלה קריאה בת עד 30 ש')
+    iv = setInterval(step, 500);
+  });
 }
-async function spawnAtLatLon(lat, lon, acc) {
+async function gpsSpawn(say) {
+  say = say || (t => toast(t, 3));
+  const s = await gpsLock(say); if (!s || !s.e) { if (s && s.reason === 'nofix') say('לא קיבלתי מיקום מה-GPS – נשארים בנקודת ברירת המחדל'); return false; }
+  return spawnAtLatLon(s.e.lat, s.e.lon, s.e.acc, s.reason === 'locked' ? 'ננעל' : 'לא התייצב לגמרי');
+}
+async function spawnAtLatLon(lat, lon, acc, how) {
   const r = ITM.wgs84ToItm(lat, lon), s = ITM.itmToSample(r.E, r.N), sc = W.toScene(s.E, s.N), B = W.bounds;
   if (!B || sc.x < B.minx || sc.x > B.maxx || sc.z < B.minz || sc.z > B.maxz) { toast('📍 אתה מחוץ לאזור הנתונים (כרגע רק אשדוד) – מתחיל בנקודת ברירת המחדל', 5); return false; }
   if (S.mode !== 'foot') setMode('foot');
@@ -931,11 +948,11 @@ async function spawnAtLatLon(lat, lon, acc) {
   if (inB) { const e = W.edgeDist(inB, x, z), dx = e.px - x, dz = e.pz - z, l = Math.hypot(dx, dz) || 1; x = e.px + dx / l * 1.2; z = e.pz + dz / l * 1.2; }
   const c = W.collide(x, z, 0.6, Math.max(W.H(x, z), 0), Math.max(W.H(x, z), 0) + 2); S.p.set(c.x, 0, c.z); S.p.y = W.floorAt(c.x, c.z, Math.max(W.H(c.x, c.z), 0) + 2);
   if (W.isSea(c.x, c.z) && S.p.y < -1.4) S.p.y = -1.4; S.vy = 0; S.grounded = true; S.cam.yaw = S.heading;
-  toast(`📍 התחלת במיקום שלך (דיוק GPS ±${Math.round(acc || 0)} מ')`, 4); return true;
+  toast(`📍 התחלת במיקום שלך (±${Math.round(acc || 0)} מ' לפי הטלפון${how ? ' · ' + how : ''})`, 5); G27gps = { lat, lon, acc, how: how || null }; return true;
 }
-function start() { $('load').style.display = 'none'; S.started = true; S.t = 0; last = performance.now(); if (gpsOn()) setTimeout(gpsSpawn, 1200); if (!TOUCH) toast('WASD לתנועה · F להחלפת מצב · הקשה על בניין לפרטים', 4); else toast('ג׳ויסטיק משמאל · גרירה למצלמה · הקשה על בניין', 4); }
+function start() { $('load').style.display = 'none'; S.started = true; S.t = 0; last = performance.now(); if (gpsOn() && !gpsAtBoot) setTimeout(gpsSpawn, 1200); if (!TOUCH) toast('WASD לתנועה · F להחלפת מצב · הקשה על בניין לפרטים', 4); else toast('ג׳ויסטיק משמאל · גרירה למצלמה · הקשה על בניין', 4); }
 requestAnimationFrame(frame); boot();
 
 // ---------- ממשק לבדיקות אוטומטיות
-window.G27 = { applyAvatar, avatarInfo: () => ({ av: AN.av, base: AN.base, top: AN.U && '#' + AN.U.uTop.value.getHexString(), scale: AN.model && +AN.model.scale.x.toFixed(4), s0: AN.s0 }), phys: { moveFoot, moveCar }, spawnAtLatLon, SIM, ENV, applyEnv, drone, windHere, S, W, setMode, input, showCard, enterInterior, exitInterior, interact, toggleMine, spawn, flyTo, setQuality, Q, renderer, camera, scene, AN, biz: bizObj, mine, start, fps: () => fpsAvg, statsText };
+window.G27 = { gps: () => G27gps, applyAvatar, avatarInfo: () => ({ av: AN.av, base: AN.base, top: AN.U && '#' + AN.U.uTop.value.getHexString(), scale: AN.model && +AN.model.scale.x.toFixed(4), s0: AN.s0 }), phys: { moveFoot, moveCar }, spawnAtLatLon, SIM, ENV, applyEnv, drone, windHere, S, W, setMode, input, showCard, enterInterior, exitInterior, interact, toggleMine, spawn, flyTo, setQuality, Q, renderer, camera, scene, AN, biz: bizObj, mine, start, fps: () => fpsAvg, statsText };
 })();

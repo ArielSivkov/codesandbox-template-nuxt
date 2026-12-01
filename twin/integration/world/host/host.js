@@ -580,7 +580,7 @@ function onStarted(mode) {
   const G = world.G27; if (world.stats.startMs) return; world.stats.startMs = performance.now() - T0;
   const at = qs.get('at'); let placed = false;
   if (at) { const [E, N] = at.split(',').map(Number); if (E && N) { placeAt(E, N, G.S.heading); placed = true; } }
-  if (!placed && !qs.has('spawn')) placeAt(HOME.E, HOME.N, HOME.yaw, true);
+  if (!placed && !qs.has('spawn') && !(G.gps && G.gps())) placeAt(HOME.E, HOME.N, HOME.yaw, true);   // נכנסנו במיקום ה-GPS (ננעל במסך הטעינה) → לא מחזירים לשכונה
   const go = () => { const ok = mode && mode !== 'walk' ? setMode(mode, true) : true; if (!ok) setMode('walk', true);
     const bid = qs.get('b'); if (bid) { const b = world.data.buildingById(bid); if (b) { world.player.selected = b; G.showCard(b); } }
     if (!/[?&](auto|nointro)/.test(location.search) && curId !== 'dev') startIntro(); bus.emit('started', { mode: curId }); };
