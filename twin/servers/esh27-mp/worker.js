@@ -7,11 +7,14 @@
 //   לקוח→שרת  {t:'s', E, N, y, h, m, v, w?}  E/N = ITM אמיתי (מ'), y = גובה (מ'), h = כיוון (רדיאנים), m = מצב, v = מהירות (מ'/ש'), w = כוכבי "מבוקש" 0–5
 //             {t:'ping'}
 //   שרת→לקוח  {t:'hi', id, room, rate, max, peers:[s…]}  ·  {t:'s', id, nm, …}  ·  {t:'bye', id}  ·  {t:'pong'}  ·  {t:'full', max}
-// לא נפרס. פריסה: ראו README.md (החלטה של אריאל).
-const VERSION = '0.1.0';
+// סגירות מהשרת: 4001 = החדר מלא · 1009 = הודעה גדולה מדי / בינארית · 4008 = הצפה (יותר מ-FLOOD_PER_S הודעות בשנייה)
+// המצב האחרון של כל שחקן נשמר על השקע עצמו (serializeAttachment) ולא בזיכרון האובייקט – כך הוא שורד "שינה" (hibernation),
+// ומצטרף חדש רואה גם שחקן שעומד במקום. בזיכרון נשארים רק מוני הקצב (מתאפסים בשינה – לא נורא).
+// לא נפרס. פריסה: ראו DEPLOY-CHECKLIST.md (החלטה של אריאל).
+const VERSION = '0.2.0';
 const ORIGINS = [/^https:\/\/raw\.githack\.com$/, /^https:\/\/([a-z0-9-]+\.)?esh27\.com$/, /^https:\/\/[a-z0-9-]+\.ariel-sivkov\.workers\.dev$/, /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/];
-export const LIMITS = { MAX_PLAYERS: 24, MAX_MSG: 512, MIN_GAP_MS: 120, RATE_HZ: 5 };
-const ROOM_RE = /^[\p{L}\p{N}_-]{1,32}$/u;
+export const LIMITS = { MAX_PLAYERS: 24, MAX_MSG: 512, MIN_GAP_MS: 120, RATE_HZ: 5, FLOOD_PER_S: 30 };
+export const ROOM_RE = /^[\p{L}\p{N}_-]{1,32}$/u;   // אותו ביטוי בלקוח (65-multiplayer.js: core.roomOk) – test-mp.js משווה ביניהם
 const MODES = ['walk', 'car', 'heli', 'jetpack', 'drone', 'jet', 'spaceship', 'boat', 'dev', 'present'];
 const fin = (v, a, b) => typeof v === 'number' && Number.isFinite(v) && v >= a && v <= b;
 const r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
@@ -26,7 +29,9 @@ export function cleanState(o) {
   if (Number.isInteger(o.w) && o.w >= 0 && o.w <= 5) s.w = o.w;
   return s;
 }
-export const cleanName = s => String(s == null ? '' : s).replace(/[\u0000-\u001f<>"'&]/g, '').trim().slice(0, 24);
+// שם: בלי תווי בקרה, בלי תווי HTML, ובלי תווי כיוון / רוחב-אפס (U+202E הופך את סדר האותיות ומאפשר להתחזות לשם אחר).
+// חיתוך לפי תווים שלמים (לא חצי אימוג'י).
+export const cleanName = s => Array.from(String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb<>"'&]/g, '').replace(/\s+/g, ' ').trim()).slice(0, 24).join('').trim();
 const rndId = () => [...crypto.getRandomValues(new Uint8Array(4))].map(x => x.toString(16).padStart(2, '0')).join('');
 const allowed = o => !!o && ORIGINS.some(r => r.test(o));
 const J = (o, s = 200, origin) => new Response(JSON.stringify(o), { status: s, headers: Object.assign({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, allowed(origin) ? { 'access-control-allow-origin': origin, vary: 'origin' } : {}) });
@@ -49,8 +54,8 @@ export default {
 export class Room {
   constructor(ctx, env) {
     this.ctx = ctx; this.env = env;
-    this.st = new Map();     // id → מצב אחרון (בזיכרון; אחרי "שינה" מתמלא שוב מהעדכון הבא, תוך ~200 מ"ש)
-    this.last = new Map();   // id → זמן ההודעה האחרונה (הגבלת קצב)
+    this.last = new Map();   // id → זמן ההודעה האחרונה שהופצה (הגבלת קצב)
+    this.cnt = new Map();    // id → [תחילת חלון של שנייה, מספר הודעות בחלון] (הצפה)
     try { if (typeof WebSocketRequestResponsePair !== 'undefined' && ctx.setWebSocketAutoResponse) ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"t":"ping"}', '{"t":"pong"}')); } catch (e) { /* סביבה בלי תמיכה */ }
   }
   async fetch(req) {
@@ -66,27 +71,32 @@ export class Room {
     }
     const id = rndId(), nm = name || 'אורח-' + id.slice(0, 4);
     this.ctx.acceptWebSocket(ws); ws.serializeAttachment({ id, nm });
-    const peers = []; for (const [pid, s] of this.st) peers.push(Object.assign({ id: pid }, s));
+    const peers = []; for (const w of this.ctx.getWebSockets()) { if (w === ws) continue; const p = w.deserializeAttachment(); if (p && p.id && p.s) peers.push(Object.assign({ id: p.id }, p.s)); }
     ws.send(JSON.stringify({ t: 'hi', id, nm, room, rate: LIMITS.RATE_HZ, max: LIMITS.MAX_PLAYERS, peers }));
     return id;
   }
   webSocketMessage(ws, msg) {
-    if (typeof msg !== 'string' || msg.length > LIMITS.MAX_MSG) return;
     const a = ws.deserializeAttachment(); if (!a || !a.id) return;
+    // לקוח הגון לא שולח בינארי, לא שולח הודעה ארוכה ולא שולח עשרות הודעות בשנייה – מנתקים במקום לשלם על כל הודעה שנזרקת
+    if (typeof msg !== 'string' || msg.length > LIMITS.MAX_MSG) { this.kick(ws, 1009, 'big'); return; }
+    const now = Date.now(), c = this.cnt.get(a.id);
+    if (!c || now - c[0] >= 1000) this.cnt.set(a.id, [now, 1]); else if (++c[1] > LIMITS.FLOOD_PER_S) { this.kick(ws, 4008, 'flood'); return; }
     let o; try { o = JSON.parse(msg); } catch (e) { return; }
     if (!o || typeof o !== 'object') return;
     if (o.t === 'ping') { ws.send('{"t":"pong"}'); return; }
     if (o.t !== 's') return;
-    const now = Date.now(); if (now - (this.last.get(a.id) || 0) < LIMITS.MIN_GAP_MS) return;   // מהר מדי – נזרק
+    if (now - (this.last.get(a.id) || 0) < LIMITS.MIN_GAP_MS) return;   // מהר מדי – נזרק
     const s = cleanState(o); if (!s) return;
-    this.last.set(a.id, now); s.nm = a.nm; this.st.set(a.id, s);
+    this.last.set(a.id, now); s.nm = a.nm; ws.serializeAttachment({ id: a.id, nm: a.nm, s });
     this.broadcast(JSON.stringify(Object.assign({ t: 's', id: a.id }, s)), ws);
   }
   webSocketClose(ws, code) { this.drop(ws); try { ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye'); } catch (e) { /* כבר סגור */ } }
   webSocketError(ws) { this.drop(ws); }
+  kick(ws, code, why) { this.drop(ws); try { ws.close(code, why); } catch (e) { /* כבר סגור */ } }
   drop(ws) {
-    const a = ws.deserializeAttachment(); if (!a || !a.id) return;   // שקע "מלא" שנדחה – אין לו מזהה
-    this.st.delete(a.id); this.last.delete(a.id); this.broadcast(JSON.stringify({ t: 'bye', id: a.id }), ws);
+    const a = ws.deserializeAttachment(); if (!a || !a.id) return;   // שקע "מלא" שנדחה, או שקע שכבר טופל – אין לו מזהה
+    try { ws.serializeAttachment({}); } catch (e) { /* */ }           // פעם אחת בלבד: לא יופיע יותר ברשימת השחקנים ולא יישלח bye כפול
+    this.last.delete(a.id); this.cnt.delete(a.id); this.broadcast(JSON.stringify({ t: 'bye', id: a.id }), ws);
   }
   broadcast(str, except) { for (const w of this.ctx.getWebSockets()) { if (w === except) continue; try { w.send(str); } catch (e) { /* שקע נסגר באמצע */ } } }
 }
