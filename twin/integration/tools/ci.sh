@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # בדיקה אוטומטית אחת לעולם התאום (משימה 3 בתור). אותו סקריפט רץ מקומית וב-GitHub Actions.
-#   bash twin/integration/tools/ci.sh unit     → בדיקות בלי דפדפן (pytest, test-sim, פיזיקה, ITM, סנכרון עותקים)
+#   bash twin/integration/tools/ci.sh unit     → בדיקות בלי דפדפן (pytest, test-sim, פיזיקה, ITM, סנכרון עותקים, שחמט)
 #   bash twin/integration/tools/ci.sh browser  → בדיקות עשן ופיזיקה בדפדפן ב-360×800 (game + integration)
 #   bash twin/integration/tools/ci.sh canary   → שבירה מכוונת: מוודא שהבדיקות *נכשלות* כשהקוד שבור (יוצא 0 רק אם השער תפס את השבירה)
 # קוד יציאה ≠ 0 = נכשל.
@@ -27,6 +27,9 @@ unit() {
   run "lab 84–99: dispose משחרר הכול (בדיקת ענן מתוקנת)" node integration/tools/test-lab-dispose.js
   run "lab 84–99: לכל היותר 4 רשתות לאדפטר (בדיקת ענן)" node integration/tools/test-lab-drawcalls.js
   run "lab: גבולות הארז, מזהים, InstancedMesh מלא, בלי גלובלים, placeITM, תגי script (6 בדיקות ענן מאוחדות)" node integration/tools/test-lab-checks.js
+  run "שחמט: המנוע מול perft (פתיחה, Kiwipete, ep, הכתרות) + SAN" node integration/tools/test-chess-engine.js
+  run "שחמט: המנטור (סיווג, כלי תלוי, מט שהוחמץ, רמז בשני שלבים, סיכום, בלי רשת ובלי מספר דירוג)" node integration/tools/test-chess-mentor.js
+  run "שחמט: כל פתרונות מסלול האימון מאומתים ע\"י המנוע" node integration/tools/test-chess-lessons.js
   run "שמע (צעדים רגועים, מנועים, אווירה; העותקים בעולם זהים למקור)" bash -c 'cd audio && node --test test/audio.test.mjs && for f in audio.js audio-core.js; do cmp -s $f ../integration/world/mods/audio/$f && cmp -s $f ../preview/world/mods/audio/$f || { echo "‼ עותק שמע שונה: $f"; exit 1; }; done'
   run "שרתי בדיקת הדפדפן נסגרים (בלי תקיעה בצינור)" servers_selftest
 }
@@ -64,6 +67,7 @@ browser() {
   run "יכולות רחוב" node game/tools/test-features.js "http://localhost:$G/index.html?auto&nat=0"
   run "GPS" node game/tools/test-gps.js "http://localhost:$G/index.html?nat=0"
   run "עשן integration (העולם החי)" node integration/tools/smoke.js "http://localhost:$I/world/index.html?auto&nat=0"
+  run "עמדת השחמט (לשבת, מהלך, תשובת מנוע, מנטור, לקום – העולם חוזר בדיוק)" node integration/tools/test-chess-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "שבירה מכוונת בדפדפן: עולם שמפסיק לצייר אחרי כשל תוסף נתפס" fault_canary
 }
 

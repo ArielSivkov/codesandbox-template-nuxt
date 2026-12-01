@@ -34,7 +34,8 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
   const lazy0 = await p.evaluate(() => ({ mod: !!window.ESH27Chess, ov: !!document.getElementById('yzChess'), near: YZChess.near, dist: Math.hypot(YZW.world.G27.S.p.x - YZChess.group.position.x, YZW.world.G27.S.p.z - YZChess.group.position.z) }));
   ok(!lazy0.mod && !lazy0.ov && !lazy0.near && reqs.filter(u => /mods\/chess/.test(u)).length === 0, `בנקודת הפתיחה (${lazy0.dist.toFixed(0)} מ' מהשולחן) מודול השחמט לא נטען ואין הצעה לשבת`);
   // --- הולכים (קפיצה) אל השולחן
-  await p.evaluate(async () => { const S = YZW.world.G27.S, g = YZChess.group; if (YZW.mode() !== 'walk') YZW.setMode('walk'); S.p.set(g.position.x + 1.1, g.position.y, g.position.z + 2.2); S.vy = 0; S.heading = 3.6; S.cam.yaw = 3.6; });
+  await p.evaluate(async () => { const S = YZW.world.G27.S, g = YZChess.group; if (YZW.mode() !== 'walk') YZW.setMode('walk'); if (window.YZCam) while (YZCam.view !== 1) YZCam.cycle();   /* מבט מאחור: הדמות נראית, כך ש'הדמות חזרה להיראות' נבדק באמת */
+    S.p.set(g.position.x + 1.1, g.position.y, g.position.z + 2.2); S.vy = 0; S.heading = 3.6; S.cam.yaw = 3.6; });
   await p.waitForFunction(() => YZChess.near && YZChess.ui && document.getElementById('yzChessSit') && document.getElementById('yzChessSit').style.display === 'block', null, { timeout: 60000 });
   ok(true, 'ליד השולחן: מופיע הכפתור "לשבת לשחק שחמט" והמודול נטען');
   ok(reqs.length === 4 && reqs.every(u => u.startsWith(origin + '/world/mods/chess/')), `נטענו רק 4 קבצי המודול, מאותו שרת (${reqs.length})`);
@@ -111,7 +112,7 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
   ok(after.override === before.override && after.override === 'null', 'אחרי שקמים: קלט התנועה חזר (override = null)');
   ok(Math.abs(after.yaw - before.yaw) < 1e-9 && Math.abs(after.pitch - before.pitch) < 1e-9 && Math.abs(after.dist - before.dist) < 1e-9 && Math.abs(after.heading - before.heading) < 1e-9 && after.fov === before.fov, 'אחרי שקמים: זווית, גובה ומרחק המצלמה, כיוון הדמות ושדה הראייה זהים');
   ok(d3(before.p, after.p) < 0.02 && d3(before.cam, after.cam) < 0.05 && dq < 1e-4, `אחרי שקמים: הדמות (${d3(before.p, after.p).toFixed(3)} מ') והמצלמה (${d3(before.cam, after.cam).toFixed(3)} מ') באותו מקום`);
-  ok(after.plVis === before.plVis && !after.open && !/yz-chess/.test(after.cls) && after.near && after.prompt === 'block', 'אחרי שקמים: הדמות נראית כמו קודם, הלוח סגור, ושוב מוצע לשבת');
+  ok(before.plVis === true && after.plVis === before.plVis && !after.open && !/yz-chess/.test(after.cls) && after.near && after.prompt === 'block', 'אחרי שקמים: הדמות נראית כמו קודם, הלוח סגור, ושוב מוצע לשבת');
   ok(after.draws >= 5 && after.faults === before.faults, `העולם ממשיך לצייר אחרי שקמים (${after.draws}/6), בלי כשלי תוספים חדשים`);
   // --- הולכים: התנועה באמת עובדת שוב
   const walk = await p.evaluate(async () => { const G = YZW.world.G27, S = G.S, p0 = [S.p.x, S.p.z]; G.input.y = 1; for (let i = 0; i < 40 && Math.hypot(S.p.x - p0[0], S.p.z - p0[1]) < 0.5; i++) await __t.sleep(150); G.input.y = 0; return Math.hypot(S.p.x - p0[0], S.p.z - p0[1]); });

@@ -24,4 +24,9 @@ E.setFen('8/8/8/4k3/8/8/8/4K2B w - - 0 1'); ok(E.status() === 'material', 'חו�
 E.setFen(E.START); const r = E.think({ maxDepth: 4, time: 1e9, analyse: true }); ok(r.depth === 4 && E.legalMoves().includes(r.move), 'חיפוש בעומק קבוע מחזיר מהלך חוקי');
 E.setFen('7k/8/8/8/8/8/8/R6K b - - 0 1'); E.setFen('k7/8/8/8/8/8/7r/K7 w - - 0 1');
 { const lm = E.legalMoves(); const f = E.think({ maxDepth: 3, time: 1e9, analyse: true }); ok(lm.length === 1 && f.depth === 3 && !f.forced, 'analyse: מהלך יחיד עדיין מקבל ניקוד מחיפוש (לא קיצור)'); }
+// סימון מהלכים (SAN) – המנטור מצטט אותו, אז הוא חייב להיות נכון: הצרחה, לכידה עם מט, הבחנה בין שני פרשים
+{ const san = (fen, u) => { E.setFen(fen); return E.san(E.uciToMove(u)); };
+  ok(san('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1', 'e1g1') === 'O-O' && san('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1', 'e1c1') === 'O-O-O', 'SAN: O-O ו-O-O-O');
+  ok(san('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', 'h5f7') === 'Qxf7#', 'SAN: Qxf7#');
+  ok(san('4k3/8/8/8/8/8/8/1N2KN2 w - - 0 1', 'b1d2') === 'Nbd2' && san('4k3/P7/8/8/8/8/8/4K3 w - - 0 1', 'a7a8q') === 'a8=Q+', 'SAN: Nbd2, a8=Q+'); }
 process.exit(failed ? 1 : 0);
