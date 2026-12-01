@@ -1,0 +1,46 @@
+61201 23:00:29.030191 140688118030464 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+I20261201 23:00:29.030191 140688118030464 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+
+I20261201 23:00:29.030191 140688118030464 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+I20261201 23:00:29.387341 140688118030464 incremental_pipeline.cc:620] Registering image #1 (num_reg_frames=6)
+I20261201 23:00:29.387420 140688118030464 incremental_pipeline.cc:623] => Image sees 90 / 265 points
+W20261201 23:00:29.478403 140688118030464 levenberg_marquardt_strategy.cc:123] Linear solver failure. Failed to compute a step: Eigen failure. Unable to perform dense Cholesky factorization.
+W20261201 23:00:29.479604 140688118030464 levenberg_marquardt_strategy.cc:123] Linear solver failure. Failed to compute a step: Eigen failure. Unable to perform dense Cholesky factorization.
+W20261201 23:00:29.480629 140688118030464 levenberg_marquardt_strategy.cc:123] Linear solver failure. Failed to compute a step: Eigen failure. Unable to perform dense Cholesky factorization.
+W20261201 23:00:29.486814 140688118030464 levenberg_marquardt_strategy.cc:123] Linear solver failure. Failed to compute a step: Eigen failure. Unable to perform dense Cholesky factorization.
+I20261201 23:00:29.489290 140688118030464 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+I20261201 23:00:29.387341 140688118030464 incremental_pipeline.cc:620] Registering image #1 (num_reg_frames=6)
+I20261201 23:00:29.387420 140688118030464 incremental_pipeline.cc:623] => Image sees 90 / 265 points
+W20261201 23:00:29.478403 140688118030464 levenberg_marquardt_strategy.cc:123] Linear solver failure. Failed to compute a step: Eigen failure. Unable to perform dense Cholesky factorization.
+W20261201 23:00:29.479604 140688118030464 levenberg_marquardt_strategy.cc:123] Linear solver failure. Failed to compute a step: Eigen failure. Unable to perform dense Cholesky factorization.
+W20261201 23:00:29.480629 140688118030464 levenberg_marquardt_strategy.cc:123] Linear solver failure. Failed to compute a step: Eigen failure. Unable to perform dense Cholesky factorization.
+W20261201 23:00:29.486814 140688118030464 levenberg_marquardt_strategy.cc:123] Linear solver failure. Failed to compute a step: Eigen failure. Unable to perform dense Cholesky factorization.
+I20261201 23:00:29.489290 140688118030464 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+
+I20261201 23:00:29.387341 140688118030464 incremental_pipeline.cc:620] Registering image #1 (num_reg_frames=6)
+I20261201 23:00:29.387420 140688118030464 incremental_pipeline.cc:623] => Image sees 90 / 265 points
+W20261201 23:00:29.478403 140688118030464 levenberg_marquardt_strategy.cc:123] Linear solver failure. Failed to compute a step: Eigen failure. Unable to perform dense Cholesky factorization.
+W20261201 23:00:29.479604 140688118030464 levenberg_marquardt_strategy.cc:123] Linear solver failure. Failed to compute a step: Eigen failure. Unable to perform dense Cholesky factorization.
+W20261201 23:00:29.480629 140688118030464 levenberg_marquardt_strategy.cc:123] Linear solver failure. Failed to compute a step: Eigen failure. Unable to perform dense Cholesky factorization.
+W20261201 23:00:29.486814 140688118030464 levenberg_marquardt_strategy.cc:123] Linear solver failure. Failed to compute a step: Eigen failure. Unable to perform dense Cholesky factorization.
+I20261201 23:00:29.489290 140688118030464 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+I20261201 23:00:29.641987 140688118030464 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+I20261201 23:00:29.641987 140688118030464 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+
+I20261201 23:00:29.641987 140688118030464 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+I20261201 23:00:30.062780 140688118030464 incremental_pipeline.cc:826] Keeping successful reconstruction
+I20261201 23:00:30.069990 140688118030464 timer.cc:90] Elapsed time: 0.036 [minutes]
+SUMMARY_JSON:{"stage": "sfm_ok", "source": "scanner session hq_iriya-test_2026-12-02T00-55", "frames_listed": 7, "frames_failed": 0, "images_found": 7, "input_dirs": ["/kaggle/working/in"], "first_image": {"w": 3000, "h": 4000, "make": "Xiaomi\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000", "model": "24117RN76O\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"}, "images_used": 7, "sizes": {"1800x2400": 6, "2400x1800": 1}, "max_side_px": 2400, "wall_s": 53.9, "pycolmap": "4.2.1", "t_features_s": 25.8, "matching": "exhaustive", "t_match_s": 2.9, "t_mapping_s": 2.1, "sfm_models": 1, "sfm_registered": 7, "sfm_points3d": 285, "sfm_reproj_err_px": 0.288, "sfm_mean_track_len": 4.52, "cameras_exported": 7}
+I20261201 23:00:30.062780 140688118030464 incremental_pipeline.cc:826] Keeping successful reconstruction
+I20261201 23:00:30.069990 140688118030464 timer.cc:90] Elapsed time: 0.036 [minutes]
+
+I20261201 23:00:30.062780 140688118030464 incremental_pipeline.cc:826] Keeping successful reconstruction
+I20261201 23:00:30.069990 140688118030464 timer.cc:90] Elapsed time: 0.036 [minutes]
+/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\|'
+  cells[i][c] = re.sub('\\\\\|', '|', cell)
+/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\_'
+  text = re.sub(r'_', '\_', text) # Escape underscores in display text
+[NbConvertApp] Converting notebook __notebook__.ipynb to notebook
+[NbConvertApp] Writing 26925 bytes to __notebook__.ipynb
+[NbConvertApp] Converting notebook __notebook__.ipynb to html
+[NbConvertApp] Writing 332881 bytes to __results__.html
