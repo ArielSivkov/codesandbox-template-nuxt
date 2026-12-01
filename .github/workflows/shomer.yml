@@ -1,0 +1,44 @@
+# השומר – סיור אוטומטי בעולם: על כל דחיפה לענפי העולם, ובהפעלה ידנית. לא מפרסם, לא פורס, הרשאות קריאה בלבד.
+# מה רץ: twin/integration/tools/shomer/night.sh → מגיש את העולם מהענף, מושך את אריחי ירושלים מהענף israel-data,
+#        עובר בנקודת הפתיחה ובשערי ירושלים בגודל טלפון, וכותב דוח (מופיע בסיכום הריצה ונשמר כקובץ מצורף 14 יום).
+# הערה: schedule עובד בגיטהאב רק מהענף הראשי (main). כל עוד הקובץ הזה לא ב-main, הסיור רץ על דחיפות,
+#        ומשמרת הלילה של קלוד מריצה את אותו סקריפט בעצמה. הוספה ל-main = רק באישור מפורש של אריאל.
+name: shomer
+on:
+  push:
+    branches: ['ccr-**', 'twin-world', 'jerusalem-**', 'shomer']
+    paths: ['twin/integration/world/**', 'twin/integration/tools/shomer/**', '.github/workflows/shomer.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: shomer-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  patrol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: playwright
+        run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i -s playwright@1.49.1
+          npx playwright install --with-deps chromium
+          ls -l /usr/bin/google-chrome
+      - name: patrol
+        env:
+          NODE_PATH: /tmp/pw/node_modules
+        run: bash twin/integration/tools/shomer/night.sh "$RUNNER_TEMP/shomer"
+      - name: report
+        if: always()
+        run: cat "$RUNNER_TEMP/shomer/report.md" >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shomer-report
+          path: ${{ runner.temp }}/shomer
+          retention-days: 14
