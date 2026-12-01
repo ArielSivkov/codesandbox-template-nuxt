@@ -64,6 +64,24 @@ browser() {
   run "יכולות רחוב" node game/tools/test-features.js "http://localhost:$G/index.html?auto&nat=0"
   run "GPS" node game/tools/test-gps.js "http://localhost:$G/index.html?nat=0"
   run "עשן integration (העולם החי)" node integration/tools/smoke.js "http://localhost:$I/world/index.html?auto&nat=0"
+  run "שבירה מכוונת בדפדפן: עולם שמפסיק לצייר אחרי כשל תוסף נתפס" fault_canary
+}
+
+fault_canary() {
+  # עותק זמני של integration שבו סצנת העולם לא מצוירת יותר אחרי כשל תוסף (הלולאה ואפיות לא-למסך ממשיכות).
+  # הבדיקה הישנה (renderer.info.render.frame) עברה על השבירה הזו; החדשה חייבת להיכשל עליה.
+  local T P=8953 pid rc; T=$(mktemp -d); cp -r integration "$T"/
+  local H="$T/integration/world/host/host.js"
+  sed -i 's#const r = G.renderer, orig = r.render.bind(r);#const r = G.renderer, orig0 = r.render.bind(r), orig = (s, c) => { if (faults.length \&\& s === G.scene) return; return orig0(s, c); };#' "$H"
+  if cmp -s "$H" integration/world/host/host.js; then echo "‼ השבירה המכוונת לא הוחלה (host.js השתנה?)"; rm -rf "$T"; return 1; fi
+  python3 -m http.server $P --directory "$T/integration" </dev/null >/dev/null 2>&1 & pid=$!
+  for i in $(seq 1 30); do curl -sf -o /dev/null "http://localhost:$P/world/index.html" && break; sleep 0.5; done
+  SMOKE_ONLY=fault node integration/tools/smoke.js "http://localhost:$P/world/index.html?auto&nat=0" > "$T/out.txt" 2>&1; rc=$?
+  kill $pid 2>/dev/null; wait $pid 2>/dev/null
+  grep -E "ממשיך לצייר|הושבת לבד" "$T/out.txt"
+  if [ $rc -ne 0 ] && grep -q "^FAIL העולם ממשיך לצייר" "$T/out.txt" && grep -q "^ok   תוסף שבור בכוונה הושבת לבד" "$T/out.txt"; then
+    echo "✓ עולם שהפסיק לצייר נתפס (הבדיקה נכשלה כמצופה)"; rm -rf "$T"; return 0; fi
+  echo "‼ השער לא תפס עולם שהפסיק לצייר אחרי כשל תוסף (קוד $rc)"; tail -5 "$T/out.txt"; rm -rf "$T"; return 1
 }
 
 canary() {
@@ -95,6 +113,7 @@ canary() {
 case "${1:-unit}" in
   _servers_only) G=$2; I=$3; start_servers; exit $? ;;
   _selftest) servers_selftest; exit $? ;;
+  _fault_canary) fault_canary; exit $? ;;
   unit) unit ;; browser) browser ;; canary) canary ;;
   all) unit; browser; canary ;;
   *) echo "שימוש: ci.sh unit|browser|canary|all"; exit 2 ;;

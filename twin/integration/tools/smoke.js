@@ -9,6 +9,7 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/favicon|GL Driver|ERR_TUNNEL_CONNECTION_FAILED/.test(m.text())) errs.push(m.text().slice(0, 200)); });
   // תוסף שבור בכוונה – נרשם לפני הטעינה, זורק בעדכון השלישי
   await p.addInitScript(() => { const t = setInterval(() => { if (window.YZW) { clearInterval(t); let n = 0; YZW.register({ id: 'broken-test', name: 'תוסף שבור (בדיקה)', dept: 'test', order: 99, init() {}, update() { if (++n > 3) throw new Error('boom'); } }); } }, 5); });
+  if (process.env.SMOKE_ONLY === 'fault') await p.addInitScript(() => { window.__smokeOnlyFault = 1; });   // קנרית: רק בדיקת הכשל
   let fail = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail++; };
   const t0 = Date.now();
   await p.goto(url); await p.waitForFunction(() => window.YZW && YZW.world.stats.startMs, null, { timeout: 120000 });
@@ -18,7 +19,16 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
     const sleep = ms => new Promise(r => setTimeout(r, ms)), out = {}, W = YZW.world;
     for (let i = 0; i < 50 && YZW.plugins().find(x => x.id === 'broken-test').state !== 'error'; i++) await sleep(100);
     out.plugins = YZW.plugins(); out.broken = out.plugins.find(x => x.id === 'broken-test');
-    const f0 = W.renderer.info.render.frame; await sleep(2000); out.framesAfterFault = W.renderer.info.render.frame - f0;
+    // "העולם ממשיך לצייר": סופרים ציורים של סצנת העולם אל המסך (לא render() לכל יעד – אפיית מפת הסביבה של הרכבים
+    // מוסיפה 32 קריאות render לא-למסך, ו-renderer.info.render.frame ספר גם אותן) לאורך 10 פריימים של הדפדפן.
+    // עולם תקין מצייר פעם בכל פריים בכל מהירות, ולכן התוצאה לא תלויה במהירות המכונה (עד 01.12: חלון קבוע של 2 ש', סף 2 – נפל ב-CI על 1–2).
+    { const R = W.renderer, sc = W.scene, own = Object.prototype.hasOwnProperty.call(sc, 'onAfterRender'), oa = sc.onAfterRender, N = 10, tF = performance.now(); let drawn = 0, ticks = 0, atN = -1;
+      sc.onAfterRender = function () { if (R.getRenderTarget() === null) drawn++; return oa.apply(this, arguments); };
+      requestAnimationFrame(function tick() { if (++ticks >= N) { atN = drawn; return; } requestAnimationFrame(tick); });
+      while (atN < 0 && performance.now() - tF < 60000) await sleep(50);
+      if (own) sc.onAfterRender = oa; else delete sc.onAfterRender;
+      out.framesAfterFault = atN < 0 ? drawn : atN; out.ticksAfterFault = ticks; out.ticksWanted = N; out.msAfterFault = Math.round(performance.now() - tF); out.faultAtMs = Math.round(tF - W.stats.startMs); }
+    if (window.__smokeOnlyFault) return out;
     out.home = (() => { const it = W.coords.toITM(W.player.pos.x, W.player.pos.z); return [Math.round(it.E), Math.round(it.N)]; })();
     out.sunSrc = W.sun.source; out.golden = W.sun.elevation;
     out.modes = {}; for (const m of YZW.modes()) { if (!m.available) { out.modes[m.id] = 'pending'; continue; } if (m.id === 'present') continue;
@@ -50,7 +60,10 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
     return out;
   });
   ok(r.broken && r.broken.state === 'error', `תוסף שבור בכוונה הושבת לבד (${r.broken && r.broken.state})`);
-  ok(r.framesAfterFault > 2, `העולם ממשיך לצייר אחרי הכשל (${r.framesAfterFault} פריימים ב-2 ש')`);
+  ok(r.ticksAfterFault >= r.ticksWanted && r.framesAfterFault >= r.ticksWanted - 2, `העולם ממשיך לצייר אחרי הכשל (${r.framesAfterFault} ציורי סצנה ב-${r.ticksAfterFault} פריימים של הדפדפן, ${(r.msAfterFault / 1000).toFixed(1)} ש'; נמדד ${(r.faultAtMs / 1000).toFixed(1)} ש' אחרי ההתחלה)`);
+  // מספר למעקב בלבד (לא נכשל עליו – אין עדיין מדידה שלו ב-CI): כמה זמן לקחו 10 הפריימים
+  if (r.msAfterFault > 30000) console.log(`::warning::עשן integration: 10 פריימים אחרי הכשל לקחו ${(r.msAfterFault / 1000).toFixed(1)} ש' (מעל 30 ש')`);
+  if (process.env.SMOKE_ONLY === 'fault') { await b.close(); console.log(fail ? `${fail} נכשלו` : 'בדיקת הכשל עברה'); process.exit(fail ? 1 : 0); }
   ok(Math.abs(r.home[0] - 164751) < 15 && Math.abs(r.home[1] - 634164) < 15, `נקודת פתיחה: רחוב הארז ${r.home}`);
   ok(/physics/.test(r.sunSrc) && r.golden > -1 && r.golden < 12, `שמש מהפיזיקה, שעת זהב (${r.golden.toFixed(1)}°)`);
   for (const [m, s] of Object.entries(r.modes)) ok(s === 'ok' || s === 'pending', `מצב ${m}: ${s === 'ok' ? 'עובד' : 'בעבודה (מסומן כלא זמין)'}`);
