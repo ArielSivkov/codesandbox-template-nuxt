@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#070a0f">
-<title>סורק אש 27 · v3.0.1</title>
+<title>סורק אש 27 · v3.0.2</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#06080d;color:#f3f6fb;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;overflow:hidden;touch-action:none;user-select:none}
@@ -80,6 +80,23 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
 #mainStartBtn:active{transform:scale(0.94)}
 
 /* Full Tools Drawer (matches Screenshot 2 & PiP-safe) */
+/* v3.0.2 מצב מאוזן: הכל נכנס במסך נמוך, כפתור ההתחלה תמיד גלוי */
+@media (orientation: landscape) and (max-height: 520px){
+#topHud{padding:calc(env(safe-area-inset-top,0px) + 4px) 10px 4px}
+#locTitle{font-size:15px}#locSub{font-size:11px}
+.chip-btn,.stat-pill,#queueBadge,.mini-action{padding:2px 8px;font-size:11.5px}
+#pillsRow,#queueRow{gap:4px}
+#navStripRow{margin-top:0}
+#radarWrap{width:40px;height:40px;flex:0 0 40px}
+#compassTape{height:24px}
+#guideBox{display:none}
+#reticleRing{width:30px;height:30px}
+#bottomHud{padding:4px 14px calc(env(safe-area-inset-bottom,0px) + 4px)}
+#mainStartBtn{width:58px;height:58px;font-size:14px;border-width:3px}
+.side-col{width:92px;gap:3px}
+.metric-num{font-size:16px}.metric-lbl{font-size:11px}
+.pill-action-btn{padding:4px 8px;font-size:12px}
+}
 #toolsDrawer{position:fixed;inset:0;z-index:25;background:#0b0e14;display:none;flex-direction:column;overflow:hidden;pointer-events:auto}
 #toolsDrawer.open{display:flex}
 #drawerTopBar{padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 10px;background:#10151f;border-bottom:1px solid rgba(255,255,255,0.09);display:flex;flex-direction:column;gap:10px}
@@ -213,7 +230,7 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
   <div id="drawerTopBar">
     <div id="drawerHeaderLine">
       <button id="closeToolsBtn" type="button">✕ חזרה לסריקה</button>
-      <span id="verTag">scan.esh27.com · v3.0.1</span>
+      <span id="verTag">scan.esh27.com · v3.0.2</span>
     </div>
     <div id="drawerTabs">
       <button id="tabDiagBtn" type="button" class="tab-btn active">⚙️ מצב, תור ובדיקה</button>
@@ -330,7 +347,7 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
 (function () {
   'use strict';
 
-  var APP_VERSION = '3.0.1';
+  var APP_VERSION = '3.0.2';
   var DEG = Math.PI / 180;
   var RAD = 180 / Math.PI;
 
@@ -468,7 +485,17 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
   }
 
   // ---------- Gimbal-Lock-Free 3D Orientation & Mount Zeroing ----------
-  function computeCameraAttitude(alpha, beta, gamma) {
+  // v3.0.2: landscape support. Camera heading/pitch come from the camera axis and do not depend on how the
+  // phone is turned; roll must use the axis that is "right" on screen (device X in portrait, ∓Y in landscape).
+  function screenAngle() {
+    try {
+      var a = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle
+        : (typeof window.orientation === 'number' ? window.orientation : 0);
+      return ((Math.round(a / 90) * 90) % 360 + 360) % 360;
+    } catch (_) { return 0; }
+  }
+
+  function computeCameraAttitude(alpha, beta, gamma, angleOverride) {
     var a = (alpha || 0) * DEG;
     var b = (beta == null ? 90 : beta) * DEG;
     var g = (gamma || 0) * DEG;
@@ -478,12 +505,15 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
 
     // Device right X, device top Y, camera forward F (-Z) in ENU world frame
     var X = [cA * cG - sA * sB * sG, sA * cG + cA * sB * sG, -cB * sG];
+    var Y = [-sA * cB, cA * cB, sB];
     var F = [-cA * sG - sA * sB * cG, -sA * sG + cA * sB * cG, -cB * cG];
+    var ang = typeof angleOverride === 'number' ? angleOverride : screenAngle();
+    var R = ang === 90 ? [-Y[0], -Y[1], -Y[2]] : ang === 270 ? Y : ang === 180 ? [-X[0], -X[1], -X[2]] : X;
 
     // Pitch above/below horizon from F[2] (0° when upright looking at horizon)
     var rawPitchDeg = Math.asin(Math.max(-1, Math.min(1, F[2]))) * RAD;
     // Roll of device right-axis relative to horizon
-    var rawRollDeg = Math.atan2(X[2], Math.sqrt(X[0] * X[0] + X[1] * X[1]) || 1e-6) * RAD;
+    var rawRollDeg = Math.atan2(R[2], Math.sqrt(R[0] * R[0] + R[1] * R[1]) || 1e-6) * RAD;
     // Compass azimuth from camera forward horizontal projection (clockwise from North)
     var horizNorm = Math.hypot(F[0], F[1]);
     var magHeading = horizNorm > 0.08 ? ((Math.atan2(F[0], F[1]) * RAD) % 360 + 360) % 360 : ((360 - (alpha || 0)) % 360 + 360) % 360;
@@ -790,6 +820,7 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
     var itm = S.gps ? wgs84ToItm(S.gps.lat, S.gps.lon) : null;
 
     S.shotsCaptured += 1;
+    S.distAtLastShotM = S.totalDistM;
     var seq = S.shotsCaptured;
     var nowIso = new Date().toISOString();
     var fileName = 'frame_' + String(seq).padStart(4, '0') + '.jpg';
@@ -816,6 +847,9 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
       pitchDeg: calPitch,
       rollDeg: calRoll,
       mountCalibrated: (S.mountPitchOffset !== 0 || S.mountRollOffset !== 0),
+      screenAngle: screenAngle(),
+      landscape: screenAngle() % 180 !== 0,
+      distM: +S.totalDistM.toFixed(1),
       privacy_verified: true,
       privacy: { totalRedacted: redactedCount }
     };
@@ -858,8 +892,7 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
     };
 
     queuePut(item).then(function () {
-      var cp = (S.running && distTracker.anchor()) || S.gps;
-      if (cp) S.lastCaptureGps = { lat: cp.lat, lon: cp.lon };
+      if (S.gps) S.lastCaptureGps = { lat: S.gps.lat, lon: S.gps.lon };
       addLog('📸 נשמר מקומית #' + seq + ' (' + (S.effectiveMode === 'car' ? 'רכב' : 'רגלי') + ' · ' + Math.round(S.trueHeadingDeg) + '°)', 'ok');
       renderHud();
       scheduleUploadPump(150);
@@ -1517,32 +1550,37 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
   // Standing still, GPS wanders ±acc metres. The old code summed every hop >= 0.6 m, so jitter
   // counted as walking (28 m while standing). Now distance is added only when the move clears a
   // noise gate built from both fixes' accuracy AND there is evidence of real motion.
-  function dopplerMotionState(speed) {
-    if (typeof speed !== 'number' || !(speed >= 0)) return null;
-    if (speed >= 0.6) return true;
-    if (speed < 0.35) return false;
-    return null;
-  }
-
-  function shouldAcceptMove(d, gate, doppler, accel) {
+  // v3.0.2 (field data 01.12 Tel Aviv): a slow scanning walk reports Doppler 0.6-0.9 m/s, standing 0-0.27.
+  // Evidence = Doppler distance since the anchor (speed above 0.3 m/s, integrated) must back the GPS move,
+  // or the accelerometer saw walking. Instant thresholds rejected slow walkers (10 m counted for ~31 m).
+  function shouldAcceptMove(d, gate, ev) {
     if (d < gate) return false;
-    if (doppler === true) return accel === false ? d >= 1.5 * gate : true;
-    if (doppler === false) return accel === true ? d >= 2.5 * gate : false;
-    if (accel === true) return true;
-    if (accel === false) return d >= 4 * gate;
+    if (ev.hasDop) {
+      if (ev.dopDist >= 0.4 * d) return true;
+      if (ev.accelWalk) return ev.dopDist >= 0.15 * d || d >= 2.5 * gate;
+      return false;
+    }
+    if (ev.accelWalk) return true;
+    if (ev.accelStill) return d >= 4 * gate;
     return d >= 2.5 * gate;
   }
 
   function createDistanceTracker() {
-    var anchor = null, sm = null;
+    var anchor = null, sm = null, ev = null, lastT = 0;
+    function freshEv() { return { hasDop: false, dopDist: 0, accelWalk: false, accelStill: false }; }
     return {
-      reset: function () { anchor = null; sm = null; },
+      reset: function () { anchor = null; sm = null; ev = freshEv(); lastT = 0; },
       anchor: function () { return anchor; },
-      // s: {lat, lon, acc, t(ms), speed?}; returns metres to add (0 when it is just jitter)
-      update: function (raw, doppler, accel) {
+      // raw: {lat, lon, acc, t(ms), speed?}; accel: true/false/null. Returns metres to add (0 = jitter)
+      update: function (raw, accel) {
+        if (!ev) ev = freshEv();
+        var dt = lastT ? Math.min(5, Math.max(0, (raw.t - lastT) / 1000)) : 1;
+        lastT = raw.t;
+        if (typeof raw.speed === 'number' && raw.speed >= 0) { ev.hasDop = true; ev.dopDist += Math.max(0, raw.speed - 0.3) * dt; }
+        if (accel === true) ev.accelWalk = true;
+        else if (accel === false) ev.accelStill = true;
         var acc = Math.max(3, Number(raw.acc) || 10);
         if (acc > 25) return 0;
-        // light smoothing: removes the sideways zig-zag that inflated walked metres (~20%)
         var fast = typeof raw.speed === 'number' && raw.speed > 3;
         if (!sm || haversineMeters(sm.lat, sm.lon, raw.lat, raw.lon) > 30) sm = { lat: raw.lat, lon: raw.lon };
         else {
@@ -1550,14 +1588,16 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
           sm = { lat: sm.lat + a * (raw.lat - sm.lat), lon: sm.lon + a * (raw.lon - sm.lon) };
         }
         var s = { lat: sm.lat, lon: sm.lon, t: raw.t };
-        if (!anchor) { anchor = { lat: s.lat, lon: s.lon, acc: acc, t: s.t }; return 0; }
+        if (!anchor) { anchor = { lat: s.lat, lon: s.lon, acc: acc, t: s.t }; ev = freshEv(); return 0; }
         var d = haversineMeters(anchor.lat, anchor.lon, s.lat, s.lon);
         var gate = Math.min(15, Math.max(3, 0.8 * Math.hypot(anchor.acc, acc)));
-        var dt = Math.max(0.5, (s.t - anchor.t) / 1000);
-        if (d / dt <= 70 && shouldAcceptMove(d, gate, doppler, accel)) {
+        var span = Math.max(0.5, (s.t - anchor.t) / 1000);
+        if (d / span <= 70 && shouldAcceptMove(d, gate, ev)) {
           anchor = { lat: s.lat, lon: s.lon, acc: acc, t: s.t };
+          ev = freshEv();
           return d;
         }
+        // better fix while (probably) standing: refine the anchor, add nothing, keep the evidence
         if (acc < anchor.acc && d < gate) anchor = { lat: s.lat, lon: s.lon, acc: acc, t: anchor.t };
         return 0;
       }
@@ -1601,7 +1641,6 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
     if (S.running) {
       var moved = distTracker.update(
         { lat: sample.lat, lon: sample.lon, acc: sample.acc, speed: sample.speed, t: nowMs },
-        dopplerMotionState(sample.speed),
         S.effectiveMode === 'car' ? null : motionActivity.state(nowMs)
       );
       if (moved > 0) S.totalDistM += moved;
@@ -1615,12 +1654,11 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
         return;
       }
       var targetInterval = getActiveCaptureIntervalM();
-      var here = distTracker.anchor();
       if (!S.lastCaptureGps) {
         captureFrame('auto-first');
-      } else if (here) {
-        // filtered position: standing still no longer fires "walked 4 m" shots
-        var distSinceShot = haversineMeters(S.lastCaptureGps.lat, S.lastCaptureGps.lon, here.lat, here.lon);
+      } else {
+        // v3.0.2: shots follow the counted metres – a settling GPS (±18 m → ±4 m) no longer fires 4 shots in 6 s
+        var distSinceShot = S.totalDistM - (S.distAtLastShotM || 0);
         if (distSinceShot >= targetInterval) {
           captureFrame('auto-' + targetInterval + 'm');
         }

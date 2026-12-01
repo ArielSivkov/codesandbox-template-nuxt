@@ -6,7 +6,7 @@ const html = fs.readFileSync(path.join(__dirname, 'scan_esh27_v3.html'), 'utf8')
 const body = html.split('(DIST-TRACKER-BEGIN)')[1].split('// ---------- (DIST-TRACKER-END)')[0];
 const hav = html.match(/  function haversineMeters\([\s\S]*?\n  \}\n/)[0];
 const T = new Function('var DEG=Math.PI/180;\n' + hav + '\n// ' + body +
-  '\nreturn {createDistanceTracker:createDistanceTracker,createMotionActivity:createMotionActivity,dopplerMotionState:dopplerMotionState};')();
+  '\nreturn {createDistanceTracker:createDistanceTracker,createMotionActivity:createMotionActivity};')();
 
 let seed = Number(process.env.SEED || 27);
 const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
@@ -14,7 +14,7 @@ const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.
 const LAT0 = 32.0448, LON0 = 34.7805, M_LAT = 111320, M_LON = 111320 * Math.cos(LAT0 * Math.PI / 180);
 
 // path(t) -> {x,y} metres; GPS noise = correlated drift (σ≈3 m, ρ=0.9/s) + white 0.6 m, reported ±4 m
-function run({ seconds, path, speedOf, accel, oldAlgo }) {
+function run({ seconds, path, speedOf, accel, oldAlgo, settle: cfg_settle }) {
   const tr = T.createDistanceTracker(), act = T.createMotionActivity();
   let nx = 0, ny = 0, total = 0, prev = null, trueLen = 0, p0 = path(0);
   for (let t = 1; t <= seconds; t++) {
@@ -29,12 +29,13 @@ function run({ seconds, path, speedOf, accel, oldAlgo }) {
     const p = path(t);
     trueLen += Math.hypot(p.x - p0.x, p.y - p0.y); p0 = p;
     const x = p.x + nx + 0.6 * gauss(), y = p.y + ny + 0.6 * gauss();
-    const s = { lat: LAT0 + y / M_LAT, lon: LON0 + x / M_LON, acc: 4, t: t * 1000, speed: speedOf ? speedOf(t) : null };
+    const settle = cfg_settle && t <= 8 ? (8 - t) * 1.3 : 0;
+    const s = { lat: LAT0 + (y + settle) / M_LAT, lon: LON0 + x / M_LON, acc: cfg_settle && t <= 8 ? 18 - t * 1.7 : 4, t: t * 1000, speed: speedOf ? speedOf(t) : null };
     if (oldAlgo) {
       if (prev) { const d = Math.hypot(x - prev.x, y - prev.y); if (d >= 0.6 && d < 250) total += d; }
       prev = { x, y };
     } else {
-      total += tr.update(s, T.dopplerMotionState(s.speed), accel === null ? null : act.state(t * 1000));
+      total += tr.update(s, accel === null ? null : act.state(t * 1000));
     }
   }
   return { total, trueLen };
@@ -54,6 +55,9 @@ const cases = [
   ['הליכה 200 מ׳, בלי דופלר', { seconds: 154, path: line(1.3), speedOf: () => null, accel: 'walk' }, 180, 222],
   ['הליכה 200 מ׳, דופלר תקוע על 0', { seconds: 154, path: line(1.3), speedOf: () => 0, accel: 'walk' }, 150, 225],
   ['הליכה בצורת ר 100+100', { seconds: 154, path: ell, speedOf: dop(1.3, 0.2), accel: 'walk' }, 172, 228],
+  ['הליכת סריקה איטית 0.75 מ׳/ש׳, טלפון יציב (בלי תאוצה) – 110 מ׳', { seconds: 147, path: line(0.75), speedOf: dop(0.75, 0.15), accel: null }, 95, 132],
+  ['עמידה, דופלר רועש 0–0.3, בלי תאוצה', { seconds: 180, path: still, speedOf: dop(0, 0.12), accel: null }, 0, 3],
+  ['פתיחה: ה-GPS מתייצב (±18→±4, זז 10 מ׳) בעמידה', { seconds: 60, path: still, speedOf: () => 0, accel: null, settle: true }, 0, 3],
   ['נסיעה 1 ק״מ 43 קמ״ש', { seconds: 84, path: line(12), speedOf: dop(12, 0.3), accel: null }, 960, 1040],
 ];
 let fail = 0;
