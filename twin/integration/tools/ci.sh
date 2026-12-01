@@ -22,6 +22,7 @@ unit() {
   run "עקיפת גובה נושאת σ, קומות ומקור משלה (כרטיס הבניין)" node integration/tools/test-override-sigma.js
   run "כניסת הצגה (?pres=1)" node integration/tools/test-pres.js
   run "אורות לילה: בלי גבול חד (דעיכת פנסים בקצה, קרקע 70→90 מ')" node integration/tools/test-night-fade.js
+  run "אורות לילה: בלי ספירה כפולה (פנס בשיידר → כתם מוחלש, דעיכה בקצה K)" node integration/tools/test-night-double.js
   run "שמע (צעדים רגועים, מנועים, אווירה; העותקים בעולם זהים למקור)" bash -c 'cd audio && node --test test/audio.test.mjs && for f in audio.js audio-core.js; do cmp -s $f ../integration/world/mods/audio/$f && cmp -s $f ../preview/world/mods/audio/$f || { echo "‼ עותק שמע שונה: $f"; exit 1; }; done'
   run "שרתי בדיקת הדפדפן נסגרים (בלי תקיעה בצינור)" servers_selftest
 }

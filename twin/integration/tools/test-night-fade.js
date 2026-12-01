@@ -47,5 +47,5 @@ if (typeof A.rebuild === 'function') {
 const hd = fs.readFileSync(path.join(W, '53-materials-hd.js'), 'utf8');
 const lampsChunk = (hd.match(/const F_LAMPS = `([\s\S]*?)`;/) || [])[1] || '';
 ok(/eFade\s*=\s*1\.0\s*-\s*smoothstep\(\s*70\.0\s*,\s*90\.0/.test(lampsChunk), 'שיידר: דעיכה 70→90 מ\' לאור הפנסים על הקרקע');
-ok(/uEshLampI\s*\*\s*win\s*\*\s*eFade/.test(lampsChunk), 'שיידר: עוצמת הפנס מוכפלת בדעיכה');
+ok(/uEshLampI\s*\*\s*(?:uEshLampW\[i\]\s*\*\s*)?win\s*\*\s*eFade/.test(lampsChunk), 'שיידר: עוצמת הפנס מוכפלת בדעיכה');
 process.exit(fail ? 1 : 0);

@@ -57,6 +57,7 @@
     for (let i = 0; i < n; i++) { const x = pos[i * 2], z = pos[i * 2 + 1], g = Math.max(0, H(x, z)), w = lampFade(Math.hypot(x - P.x, z - P.z), edge); wSum += w;
       v.set(x, g + 0.4, z); m.compose(v, q, s); A.pools.setMatrixAt(i, m); A.pools.setColorAt(i, c.setScalar(w)); lp.setXYZ(i, x, g + NIGHT.lampY, z); lc.setXYZ(i, w, w, w); }
     A.pools.instanceMatrix.needsUpdate = true; if (A.pools.instanceColor) A.pools.instanceColor.needsUpdate = true; lp.needsUpdate = true; lc.needsUpdate = true; A.edge = edge; A.wSum = wSum; A.lamps.geometry.setDrawRange(0, n); A.lamps.geometry.computeBoundingSphere(); A.pools.computeBoundingSphere(); A.cnt = n;
+    if (typeof A.onRebuild === 'function') A.onRebuild(world);   // 53-materials-hd: פנסים שמוארים בשיידר – הכתם שלהם מוחלש (בלי ספירה כפולה)
   }
   function grade(world) {
     const el = world.sun.elevation, G = world.G27, r = world.renderer;
