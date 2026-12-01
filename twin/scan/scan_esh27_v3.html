@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#070a0f">
-<title>סורק אש 27 · v3.0.2</title>
+<title>סורק אש 27 · v3.0.3</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#06080d;color:#f3f6fb;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;overflow:hidden;touch-action:none;user-select:none}
@@ -97,6 +97,16 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
 .metric-num{font-size:16px}.metric-lbl{font-size:11px}
 .pill-action-btn{padding:4px 8px;font-size:12px}
 }
+/* v3.0.3 ערכת צבע ורודה (קישור עם t=pink, נשמרת במכשיר; t=default מחזיר) */
+html.theme-pink #mainStartBtn{background:linear-gradient(145deg,#f9a8d4,#db2777);color:#fff}
+html.theme-pink #compassPtr{border-bottom-color:#ec4899}
+html.theme-pink .tab-btn.active,html.theme-pink .sec-btn.pri{background:#ec4899;border-color:#f9a8d4;color:#fff}
+html.theme-pink .mini-action.accent{border-color:#ec4899;background:rgba(236,72,153,0.2);color:#fbcfe8}
+html.theme-pink #topHud{background:linear-gradient(180deg,rgba(131,24,67,0.72),rgba(131,24,67,0))}
+html.theme-pink #bottomHud{background:linear-gradient(0deg,rgba(131,24,67,0.7),rgba(131,24,67,0))}
+html.theme-pink #locTitle{color:#fce7f3}
+html.theme-pink .chip-btn,html.theme-pink .stat-pill,html.theme-pink .pill-action-btn,html.theme-pink #guideBox{border-color:rgba(244,114,182,0.6)!important;box-shadow:0 0 0 1px rgba(244,114,182,0.25)}
+html.theme-pink #guideBox{background:rgba(80,7,36,0.72)!important}
 #toolsDrawer{position:fixed;inset:0;z-index:25;background:#0b0e14;display:none;flex-direction:column;overflow:hidden;pointer-events:auto}
 #toolsDrawer.open{display:flex}
 #drawerTopBar{padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 10px;background:#10151f;border-bottom:1px solid rgba(255,255,255,0.09);display:flex;flex-direction:column;gap:10px}
@@ -230,7 +240,7 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
   <div id="drawerTopBar">
     <div id="drawerHeaderLine">
       <button id="closeToolsBtn" type="button">✕ חזרה לסריקה</button>
-      <span id="verTag">scan.esh27.com · v3.0.2</span>
+      <span id="verTag">scan.esh27.com · v3.0.3</span>
     </div>
     <div id="drawerTabs">
       <button id="tabDiagBtn" type="button" class="tab-btn active">⚙️ מצב, תור ובדיקה</button>
@@ -347,11 +357,33 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
 (function () {
   'use strict';
 
-  var APP_VERSION = '3.0.2';
+  var APP_VERSION = '3.0.3';
   var DEG = Math.PI / 180;
   var RAD = 180 / Math.PI;
 
   // 1. Extract ?k= or #k= key and immediately scrub from URL/history (Red Team M2 fix)
+  // v3.0.3: personal colour theme – ?t=pink (saved on this phone), ?t=default to go back
+  function applyTheme() {
+    var theme = '';
+    try {
+      var sp = new URLSearchParams(window.location.search);
+      var t = sp.get('t');
+      if (t) {
+        theme = t === 'pink' ? 'pink' : '';
+        try { if (theme) localStorage.setItem('esh27_scan_theme', theme); else localStorage.removeItem('esh27_scan_theme'); } catch (_) {}
+        sp.delete('t');
+        var q = sp.toString();
+        window.history.replaceState(null, '', window.location.pathname + (q ? '?' + q : '') + window.location.hash);
+      } else {
+        try { theme = localStorage.getItem('esh27_scan_theme') || ''; } catch (_) {}
+      }
+    } catch (_) {}
+    if (theme === 'pink') document.documentElement.classList.add('theme-pink');
+    return theme;
+  }
+  var THEME = applyTheme();
+  var ACCENT = THEME === 'pink' ? '#f472b6' : '#fb923c';
+
   function extractAndScrubKey() {
     var key = '';
     try {
@@ -1363,7 +1395,7 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
         else if (norm === 90) lbl = 'מז';
         else if (norm === 180) lbl = 'ד';
         else if (norm === 270) lbl = 'מע';
-        cctx.fillStyle = (norm === 0) ? '#fb923c' : '#e2e8f0';
+        cctx.fillStyle = (norm === 0) ? ACCENT : '#e2e8f0';
         cctx.fillText(lbl, x, cssH / 2 - 2);
       }
     }
@@ -1389,7 +1421,7 @@ canvas#hudCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer
     var northAngle = (-S.trueHeadingDeg - 90) * DEG;
     var nx = rx + Math.cos(northAngle) * (rw * 0.41);
     var ny = ry + Math.sin(northAngle) * (rh * 0.41);
-    rctx.fillStyle = '#fb923c';
+    rctx.fillStyle = ACCENT;
     rctx.font = '800 20px system-ui, sans-serif';
     rctx.textAlign = 'center';
     rctx.textBaseline = 'middle';
