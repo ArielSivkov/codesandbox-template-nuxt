@@ -1,0 +1,27 @@
+// זוג עמודי שער מטויחים עם כובע בטון, רחוב הארז – טיוטת qwen2.5-coder (מודל ענן, t:lab-haerez-gate-pillars-v2), נכתב מחדש ע"י קלוד
+// (הטיוטה הגיעה בשורה אחת, כך שהערות // השביתו את רוב הקוד).
+// כל המידות משוער · המיקום משוער (לא נמדד).
+(function () {
+  'use strict';
+  const E = 168145, N = 632700;
+  let g = null;
+  YZW.register({ id: 'lab-haerez-gate-pillars', order: 92,
+    init(world) {
+      // כל המידות משוער
+      const T = THREE, m = new T.Matrix4();
+      const pillars = new T.InstancedMesh(new T.BoxGeometry(0.45, 1.6, 0.45), new T.MeshStandardMaterial({ color: 0xbdbab3, roughness: 0.9 }), 2);
+      const caps = new T.InstancedMesh(new T.BoxGeometry(0.55, 0.06, 0.55), new T.MeshStandardMaterial({ color: 0x8c8a85, roughness: 0.9 }), 2);
+      [-1.6, 1.6].forEach((x, i) => {
+        pillars.setMatrixAt(i, m.makeTranslation(x, 0.8, 0));
+        caps.setMatrixAt(i, m.makeTranslation(x, 1.63, 0));
+      });
+      g = new T.Group(); g.name = 'lab-haerez-gate-pillars'; g.add(pillars, caps);
+      if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else world.scene.add(g);
+    },
+    dispose() {
+      if (!g) return;
+      if (g.parent) g.parent.remove(g);
+      g.traverse(c => { if (c.isMesh) { c.geometry.dispose(); c.material.dispose(); } });
+      g = null;
+    } });
+})();
