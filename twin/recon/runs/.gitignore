@@ -2,3 +2,4 @@ runner.log
 points.npz
 points.ply
 cameras.json
+frames_meta.json
