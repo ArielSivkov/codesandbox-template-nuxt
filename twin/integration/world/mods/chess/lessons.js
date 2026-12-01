@@ -67,14 +67,15 @@
     ] },
   ];
 
-  /** בדיקת תשובה. E = מנוע (ישתנה: setFen). מחזיר {ok, legal, note} */
-  function check(E, ex, uci) {
+  /** בדיקת תשובה. E = מנוע (ישתנה: setFen). מחזיר {ok, legal, stalemate}.
+   *  strict (בבדיקות): גם פתרון שברשימה חייב אישור מהמנוע, בלי מגבלת זמן. בממשק: פתרון שברשימה מתקבל מיד, וחיפוש האימות מוגבל ל-400 מ"ש (רץ בחוט הראשי). */
+  function check(E, ex, uci, strict) {
     E.setFen(ex.fen); const m = E.uciToMove(uci); if (!m) return { ok: false, legal: false };
     if (ex.type === 'mate') {
       E.make(m); const st = E.status(); let ok = false, stalemate = st === 'stalemate';
       if (ex.n === 1) ok = st === 'mate';
-      else if (st === 'mate') ok = true;
-      else if (st === 'play') { const r = E.think({ maxDepth: 2 * ex.n, time: 4000, analyse: true }); ok = r.score <= -(MATE - 2 * (ex.n - 1)); }
+      else if (st === 'mate' || (!strict && ex.solutions.includes(uci))) ok = true;
+      else if (st === 'play') { const r = E.think({ maxDepth: 2 * ex.n, time: strict ? 1e9 : 400, analyse: true }); ok = r.score <= -(MATE - 2 * (ex.n - 1)); }
       E.unmake(); return { ok, legal: true, stalemate };
     }
     return { ok: ex.solutions.includes(uci), legal: true };

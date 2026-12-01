@@ -10,11 +10,11 @@
   const HAS_DOM = typeof document !== 'undefined';
   let g = null, men = null, ui = null, api = null, world = null, prompt = null, seated = null, keyFn = null, loading = null, near = false, tmp = null;
 
-  function setPieces(list) {                       // הכלים על השולחן = העמדה שעל המסך. הלבן בצד של השחקן (+z)
-    if (!men || !tmp) return;
+  function setPieces(list, flip) {                 // הכלים על השולחן = העמדה שעל המסך. הצד של השחקן קרוב למושב שלו (+z)
+    if (!men || !tmp) return; const k = flip ? -1 : 1;
     for (let i = 0; i < 32; i++) {
       const p = list && list[i];
-      if (p) { const hgt = [0, 0.6, 0.8, 0.9, 0.8, 1.15, 1.3][p.t] || 1; tmp.p.set((p.f - 3.5) * CELL, TOP + 0.034 * hgt, (3.5 - p.r) * CELL); tmp.s.set(1, hgt, 1); if (men.setColorAt) men.setColorAt(i, tmp.c.setHex(p.c ? 0x2a2622 : 0xf2ead8)); }
+      if (p) { const hgt = [0, 0.6, 0.8, 0.9, 0.8, 1.15, 1.3][p.t] || 1; tmp.p.set(k * (p.f - 3.5) * CELL, TOP + 0.034 * hgt, k * (3.5 - p.r) * CELL); tmp.s.set(1, hgt, 1); if (men.setColorAt) men.setColorAt(i, tmp.c.setHex(p.c ? 0x2a2622 : 0xf2ead8)); }
       else { tmp.p.set(0, -5, 0); tmp.s.set(0.001, 0.001, 0.001); }
       men.setMatrixAt(i, tmp.m.compose(tmp.p, tmp.q, tmp.s));
     }

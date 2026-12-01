@@ -1,7 +1,7 @@
 /* ממשק עמדת השחמט: לוח דו-ממדי מעל העולם (טלפון 360×800, עברית מימין לשמאל), המנטור, מסלול האימון ומצב ההוראה.
  * החיפוש והניתוח רצים ב-Web Worker שנבנה מ-Blob (בלי בקשת רשת), כדי שהעולם לא ייתקע; בחוט הראשי רצים רק החוקים והניסוח של המנטור.
  * אין כאן שום מספר דירוג: המנטור הוא עוזר מבוסס מנוע וחוזקו לא נמדד מול שחקנים מדורגים.
- * שימוש: const ui = ESH27Chess.UI.create({ store:{get,set}, onPosition(pieces), onClose() }); ui.open(); ui.close(); ui.destroy();
+ * שימוש: const ui = ESH27Chess.UI.create({ store:{get,set}, onPosition(pieces, flipped), onClose() }); ui.open(); ui.close(); ui.destroy();
  */
 (function (root) {
   'use strict';
@@ -81,7 +81,7 @@
     const OVER = { mate: 'מט', stalemate: 'פט – תיקו', fifty: 'תיקו (50 מהלכים)', threefold: 'תיקו (חזרה משולשת)', material: 'תיקו (אין חומר למט)', resign: 'נכנעת' };
     function checkOver(quiet) { const st = E.status(); if (st !== 'play') { G.over = st; if (!quiet) { V.panel = 'sum'; } } return G.over; }
     function pieces() { const out = []; for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) { const pc = E.piece(r * 16 + f); if (pc) out.push({ f, r, t: pc & 7, c: pc >> 3 }); } return out; }
-    function changed() { try { opt.onPosition && opt.onPosition(pieces()); } catch (e) { console.warn('[chess] onPosition', e); } }
+    function changed() { try { opt.onPosition && opt.onPosition(pieces(), flipped()); } catch (e) { console.warn('[chess] onPosition', e); } }
     function apply(uci) { const m = E.uciToMove(uci); if (!m) return false; G.sans.push(E.san(m)); E.make(m); G.moves.push(uci); return true; }
 
     function engineMove() {

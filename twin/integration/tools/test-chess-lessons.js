@@ -17,14 +17,14 @@ for (const lv of L.PATH) {
     n++; const tag = `${lv.id}/${ex.id}`, f0 = failed;
     ok(!ids.has(ex.id), tag + ': מזהה כפול'); ids.add(ex.id);
     ok(ex.task && ex.why && ex.title && ex.solutions.length, tag + ': חסר טקסט/פתרון');
-    for (const s of ex.solutions) { const c = L.check(E, ex, s); ok(c.legal, `${tag}: ${s} לא חוקי`); ok(c.ok, `${tag}: ${s} לא מתקבל ע"י הבודק`); }
+    for (const s of ex.solutions) { const c = L.check(E, ex, s, true); ok(c.legal, `${tag}: ${s} לא חוקי`); ok(c.ok, `${tag}: ${s} לא מתקבל ע"י הבודק`); }
     E.setFen(ex.fen); E.ttClear();
     if (ex.type === 'mate') {
       const r = E.think({ maxDepth: 2 * ex.n + 1, time: 1e9, analyse: true });
       ok(r.score >= E.MATE_BOUND && M.mateIn(r.score) === ex.n, `${tag}: המנוע לא מוצא מט ב-${ex.n} (ניקוד ${r.score})`);
-      ok(ex.solutions.includes(E.moveToUci(r.move)) || L.check(E, ex, E.moveToUci(r.move)).ok, `${tag}: מהלך המט של המנוע נדחה`);
+      ok(ex.solutions.includes(E.moveToUci(r.move)) || L.check(E, ex, E.moveToUci(r.move), true).ok, `${tag}: מהלך המט של המנוע נדחה`);
       // מהלך שאינו מט חייב להידחות
-      E.setFen(ex.fen); const bad = E.legalMoves().map(E.moveToUci).filter(u => !L.check(E, ex, u).ok);
+      E.setFen(ex.fen); const bad = E.legalMoves().map(E.moveToUci).filter(u => !L.check(E, ex, u, true).ok);
       ok(bad.length > 0, `${tag}: הבודק מקבל כל מהלך`);
       if (ex.wrong) { const c = L.check(E, ex, ex.wrong); ok(c.legal && !c.ok, `${tag}: המהלך השגוי ${ex.wrong} התקבל`); if (ex.id === 'r5') ok(c.stalemate, `${tag}: ${ex.wrong} אמור להיות פט`); }
     } else if (ex.type === 'rule') {
