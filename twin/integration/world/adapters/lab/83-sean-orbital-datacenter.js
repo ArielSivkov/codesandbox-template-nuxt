@@ -1,3 +1,4 @@
+(function () {
 
   // Build #34 verified telemetry (200k Monte-Carlo, 2026-11-29)
   var OCC1_BUILD34_SPECS = {
@@ -14,6 +15,7 @@
     dual_wedge_lock_14mm_grafoil_hc_req_W_m2K: 1013.6,
     dual_wedge_lock_14mm_grafoil_median_dT_C: 9.21
   };
+})(); // נתוני ייחוס בלבד, לא משמשים – עטופים כדי לא לדלוף כמשתנה גלובלי (test-lab-checks)
 /**
  * 83-sean-orbital-datacenter.js
  * ESH27 Twin-World / World 27 UMD Adapter for Task 12:
