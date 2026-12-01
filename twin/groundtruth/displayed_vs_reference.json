@@ -1,0 +1,238 @@
+{
+ "v": 1,
+ "rule": "גובה: |Δ| ≤ 2σ המוצג; קומות: קומות המקור בתוך [fl,fh] המוצג",
+ "rows": 12,
+ "eval_rows": 7,
+ "eval_pass": 5,
+ "all_pass": 8,
+ "fails": [
+  "ASH-005",
+  "ASH-006",
+  "ASH-008",
+  "ASH-010"
+ ],
+ "items": [
+  {
+   "ref": "ASH-001",
+   "osm": "w358974561",
+   "tile": "164_632",
+   "eval": true,
+   "reliability": "high",
+   "shown": {
+    "h": 142.0,
+    "s": 6.0,
+    "fl": 40,
+    "fh": 42,
+    "from": "tile:Q"
+   },
+   "ref_h": 142.0,
+   "ref_floors": 40.0,
+   "dh": 0.0,
+   "h_ok": true,
+   "f_ok": true,
+   "ok": true
+  },
+  {
+   "ref": "ASH-002",
+   "osm": "w358974559",
+   "tile": "164_632",
+   "eval": true,
+   "reliability": "high",
+   "shown": {
+    "h": 138.0,
+    "s": 10.0,
+    "fl": 40,
+    "fh": 42,
+    "from": "tile:Q"
+   },
+   "ref_h": 138.0,
+   "ref_floors": 40.0,
+   "dh": 0.0,
+   "h_ok": true,
+   "f_ok": true,
+   "ok": true
+  },
+  {
+   "ref": "ASH-003",
+   "osm": "w189733330",
+   "tile": "164_632",
+   "eval": true,
+   "reliability": "high",
+   "shown": {
+    "h": 157.0,
+    "s": 6.0,
+    "fl": 44,
+    "fh": 46,
+    "from": "tile:Q"
+   },
+   "ref_h": 160.0,
+   "ref_floors": 46.0,
+   "dh": -3.0,
+   "h_ok": true,
+   "f_ok": true,
+   "ok": true
+  },
+  {
+   "ref": "ASH-004",
+   "osm": "w321354658",
+   "tile": "164_634",
+   "eval": true,
+   "reliability": "medium",
+   "shown": {
+    "h": 25.0,
+    "s": 9.0,
+    "fl": 5,
+    "fh": 11,
+    "from": "tile:R"
+   },
+   "ref_h": null,
+   "ref_floors": 9.0,
+   "f_ok": true,
+   "ok": true
+  },
+  {
+   "ref": "ASH-005",
+   "osm": "w238281900",
+   "tile": "162_630",
+   "eval": true,
+   "reliability": "medium",
+   "shown": {
+    "h": 43.22,
+    "s": 0.55,
+    "fl": 14,
+    "fh": 14,
+    "from": "sean"
+   },
+   "ref_h": null,
+   "ref_floors": 13.0,
+   "f_ok": false,
+   "ok": false
+  },
+  {
+   "ref": "ASH-006",
+   "osm": "w247265402",
+   "tile": "165_631",
+   "eval": true,
+   "reliability": "medium",
+   "shown": {
+    "h": 23.05,
+    "s": 0.55,
+    "fl": 7,
+    "fh": 8,
+    "from": "sean"
+   },
+   "ref_h": null,
+   "ref_floors": 5.0,
+   "f_ok": false,
+   "ok": false
+  },
+  {
+   "ref": "ASH-007",
+   "osm": "w532920578",
+   "tile": "166_631",
+   "eval": true,
+   "reliability": "medium",
+   "shown": {
+    "h": 38.0,
+    "s": 4.0,
+    "fl": 8,
+    "fh": 10,
+    "from": "tile:Q"
+   },
+   "ref_h": 38.0,
+   "ref_floors": 9.0,
+   "dh": 0.0,
+   "h_ok": true,
+   "f_ok": true,
+   "ok": true
+  },
+  {
+   "ref": "ASH-008",
+   "osm": "w236834134",
+   "tile": "164_634",
+   "eval": false,
+   "reliability": "low",
+   "shown": {
+    "h": 25.0,
+    "s": 9.0,
+    "fl": 5,
+    "fh": 11,
+    "from": "tile:R"
+   },
+   "ref_h": null,
+   "ref_floors": 4.0,
+   "f_ok": false,
+   "ok": false
+  },
+  {
+   "ref": "ASH-009",
+   "osm": "w101976162",
+   "tile": "164_632",
+   "eval": false,
+   "reliability": "low",
+   "shown": {
+    "h": 8.0,
+    "s": 4.0,
+    "fl": 1,
+    "fh": 3,
+    "from": "tile:R"
+   },
+   "ref_h": null,
+   "ref_floors": 3.0,
+   "f_ok": true,
+   "ok": true
+  },
+  {
+   "ref": "ASH-010",
+   "osm": "w189732282",
+   "tile": "164_632",
+   "eval": false,
+   "reliability": "low",
+   "shown": {
+    "h": 8.0,
+    "s": 4.0,
+    "fl": 1,
+    "fh": 3,
+    "from": "tile:R"
+   },
+   "ref_h": null,
+   "ref_floors": 6.0,
+   "f_ok": false,
+   "ok": false
+  },
+  {
+   "ref": "ASH-021",
+   "osm": "w546214721",
+   "tile": "166_634",
+   "eval": false,
+   "reliability": "low",
+   "shown": {
+    "h": 5.61,
+    "s": 0.55,
+    "fl": 1,
+    "fh": 2,
+    "from": "sean"
+   },
+   "ref_h": null,
+   "ref_floors": null,
+   "ok": true
+  },
+  {
+   "ref": "ASH-022",
+   "osm": "w101976178",
+   "tile": "164_632",
+   "eval": false,
+   "reliability": "n/a",
+   "shown": {
+    "h": 14.22,
+    "s": 0.55,
+    "fl": 4,
+    "fh": 5,
+    "from": "sean"
+   },
+   "ref_h": null,
+   "ref_floors": null,
+   "ok": true
+  }
+ ]
+}

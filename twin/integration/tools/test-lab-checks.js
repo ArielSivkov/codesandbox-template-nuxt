@@ -136,4 +136,35 @@ function load(file, window) {
   console.log(`lab script tags: ${labAll.length - noTag.length} ok`);
 }
 
+// 7) חומרים אסורים ב-84–99 (טיוטת ענן t:lab-test-materials, אוחדה ע"י קלוד)
+{
+  const bad = ['MeshBasicMaterial', 'TextureLoader', 'PointLight', 'SpotLight'];
+  let ok = 0;
+  for (const f of labNew) { const s = read(LAB, f); const w = bad.find(b => s.includes(b)); if (w) fail('materials', `${f}: ${w}`); else ok++; }
+  console.log(`lab materials: ${ok}/${labNew.length}`);
+}
+
+// 8) order תואם למספר בשם הקובץ ב-84–99 (טיוטת ענן t:lab-test-order – במקור בדקה את כל התיקייה ונכשלה על 19/59/69)
+{
+  let ok = 0;
+  for (const f of labNew) {
+    const o = read(LAB, f).match(/\border\s*:\s*(\d+)/);
+    if (!o || +o[1] !== +f.split('-')[0]) fail('order', `${f}: order ${o ? o[1] : 'חסר'}`); else ok++;
+  }
+  console.log(`lab order: ${ok}/${labNew.length}`);
+}
+
+// 9) כל קובץ 84–99 בכמה שורות עם הערה עברית ו"משוער" (טיוטת ענן t:lab-test-provenance; שורה אחת = הערת // משביתה קוד)
+{
+  let ok = 0;
+  for (const f of labNew) {
+    const s = read(LAB, f), lines = s.split('\n');
+    if (lines.length < 5) fail('provenance', f + ': קובץ בשורה אחת');
+    else if (!/^\/\/.*[\u0590-\u05FF]/.test(lines[0])) fail('provenance', f + ': אין הערה עברית בראש');
+    else if (!s.includes('משוער')) fail('provenance', f + ': חסר "משוער"');
+    else ok++;
+  }
+  console.log(`lab provenance: ${ok}/${labNew.length}`);
+}
+
 process.exit(failed ? 1 : 0);

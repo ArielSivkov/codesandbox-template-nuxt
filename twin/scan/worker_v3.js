@@ -1,9 +1,10 @@
 // esh27-scan · scan.esh27.com — מקור הוורקר החי (v3).
 // הדף וה-service worker נמשכים מהריפו בקומיט נעוץ + בדיקת SHA256, כך ששינוי בענף לא משנה את האתר עד פריסה מכוונת.
 // v3.0.2 (01.12.2026): מגיש גם /sw.js (העלאה ברקע), נעוץ לקומיט של סורק v3.0.2.
-const WORKER_VERSION = '3.0.2+b34';
-const SCAN_COMMIT = '15a178b328ac486a6a4546dcd2bb0c1ba5f6b2f8';
-const HTML_SHA256_16 = 'b9e3e8b1a98c5b3c';
+// v3.0.3: מפתחות אישיים (סוד USER_KEYS = JSON {"שם":"מפתח"}) – כל העלאה מסומנת בשם המעלה בצד השרת, וביטול = מחיקת השם.
+const WORKER_VERSION = '3.1.0+b37';
+const SCAN_COMMIT = 'd59270faac43f806574e4fc54fafcb261c04d183';
+const HTML_SHA256_16 = '059eedb93456f8fb';
 const SW_SHA256_16 = '762c897510327777';
 const REPO = 'ArielSivkov/codesandbox-template-nuxt';
 const PINS = {
@@ -97,12 +98,22 @@ if (p === '/api/health' || p === '/health') {
 return jsonRes({ ok: true, service: 'esh27-scan', version: WORKER_VERSION, commit: SCAN_COMMIT, sw: true, tiers: { r2: !!findR2(env), d1: !!findD1(env), kv: !!findKv(env) } });
 }
 const expectedKey = env.SCAN_KEY || env.KEY || env.AUTH_KEY || env.API_KEY || env.UPLOAD_KEY || env.TOKEN;
-const authed = !expectedKey || eqConst(req.headers.get('X-Key') || url.searchParams.get('k') || '', String(expectedKey));
+const givenKey = req.headers.get('X-Key') || url.searchParams.get('k') || '';
+let uploader = null;
+if (expectedKey && eqConst(givenKey, String(expectedKey))) uploader = 'ariel';
+else if (givenKey && env.USER_KEYS) {
+try {
+const users = JSON.parse(env.USER_KEYS);
+for (const [who, k] of Object.entries(users)) if (typeof k === 'string' && k.length >= 12 && eqConst(givenKey, k)) { uploader = cleanSeg(who, 'user'); break; }
+} catch (_) {}
+}
+const authed = !expectedKey || !!uploader;
 if ((p === '/api/upload' || p === '/upload') && req.method === 'POST') {
 if (!authed) return jsonRes({ ok: false, error: 'Unauthorized' }, 401);
 const session = cleanSeg(url.searchParams.get('session'), 'default_session');
 const name = cleanSeg(url.searchParams.get('name'), `${Date.now()}.jpg`);
 const meta = parseMeta(req.headers.get('X-Meta') || '');
+if (uploader) meta.uploader = uploader; else delete meta.uploader;
 const ct = req.headers.get('Content-Type') || 'image/jpeg';
 const body = await req.arrayBuffer();
 const now = new Date().toISOString();
