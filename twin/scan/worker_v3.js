@@ -1,9 +1,9 @@
 // esh27-scan · scan.esh27.com — מקור הוורקר החי (v3).
 // הדף וה-service worker נמשכים מהריפו בקומיט נעוץ + בדיקת SHA256, כך ששינוי בענף לא משנה את האתר עד פריסה מכוונת.
-// v3.0.1 (01.12.2026): מגיש גם /sw.js (העלאה ברקע), נעוץ לקומיט של סורק v3.0.1.
-const WORKER_VERSION = '3.0.1+b33';
-const SCAN_COMMIT = '8d8c03e391d1f3e4949fe7ec37dc6c982d43d6e8';
-const HTML_SHA256_16 = '4ce0f721a31a7c67';
+// v3.0.2 (01.12.2026): מגיש גם /sw.js (העלאה ברקע), נעוץ לקומיט של סורק v3.0.2.
+const WORKER_VERSION = '3.0.2+b34';
+const SCAN_COMMIT = '15a178b328ac486a6a4546dcd2bb0c1ba5f6b2f8';
+const HTML_SHA256_16 = 'b9e3e8b1a98c5b3c';
 const SW_SHA256_16 = '762c897510327777';
 const REPO = 'ArielSivkov/codesandbox-template-nuxt';
 const PINS = {
