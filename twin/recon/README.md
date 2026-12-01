@@ -2,10 +2,53 @@
 
 כיוון אריאל, 01.12.2026: מודלים מסריקות של סורק אש 27 → מה שלא צולם מושלם ג'נרטיבית ומסומן "משוער" → מוחלף בכל סריקה חדשה.
 
-- `recon_pilot.py` – מחברת קגל: SfM (pycolmap) ואז Gaussian splats (gsplat). כרגע על סט ציבורי של בניין אחד (COLMAP south-building), כדי להוכיח את הצנרת בלי להוציא צילומים שלנו.
+- `recon_pilot.py` – מחברת קגל. שלב 1: SfM (pycolmap). שלב 2: Gaussian splats (`splat_min.py`). כרגע על סט ציבורי של בניין אחד (COLMAP south-building), כדי להוכיח את הצנרת בלי להוציא צילומים שלנו.
+- `splat_min.py` – מאמן splats מינימלי: רק torch, gsplat 1.5.3 (PyPI), numpy, pillow, pycolmap. בלי `examples/requirements` של gsplat. מה נקרא מהמקור, הגרסאות והרישיון (Apache-2.0) – בראש הקובץ.
 - `kaggle_run.py` – המריץ (מקור: esh27-core, ענף claude/infra-lab). המפתח מוזרק ע"י הפרוקסי של הסשן; לא נשמר בקוד.
 - `session_gate.py` – האם סשן סריקה מספיק טוב לשחזור בניין אחד (מספר פריימים באשכול, צפיפות, חדות, כיווני מבט). **הספים משוערים** עד שחזור אמיתי ראשון. בדיקה עצמית: `python3 session_gate.py`.
+- `tests/test_recon.py` – בדיקות CPU (ראו למטה).
 - `runs/` – תוצאות ריצות (summary.json + לוג). רק מספרים שנמדדו בריצה.
+
+## מצב (02.12.2026)
+| שלב | מצב | מקור |
+|---|---|---|
+| 1. SfM | **נמדד פעמיים**: 64/64 תמונות, כ-40.7 אלף נקודות, שגיאת הטלה 0.29 פיקסל | `runs/pilot-public-v1`, `v2` |
+| 2. splats | **נכתב מחדש, לא רץ על GPU.** אין עדיין PSNR, אין מספר גאוסיאנים, אין זמן אימון | – |
+
+למה שלב 2 נכשל: v1 – `fused-bilagrid` לא נבנה; v2 – בניית `fused-ssim` לא הסתיימה ב-900 שניות. שניהם מ-`examples/requirements.txt` של gsplat. `splat_min.py` לא משתמש באף אחד מהם: SSIM כתוב ב-torch, והציפוף הוא `gsplat.DefaultStrategy`.
+
+## להריץ (בעל הסשן; לא הורץ)
+```
+python3 kaggle_run.py run --slug esh27-recon-pilot-v3 --script recon_pilot.py --attach splat_min.py --gpu --internet --download runs/pilot-public-v3/files
+python3 kaggle_run.py collect --slug esh27-recon-pilot-v3 --download runs/pilot-public-v3/files    # אם התשאול נעצר לפני הסוף
+```
+`run` מתשאל כל 120 שניות, נסוג על HTTP 429 (לפי `Retry-After` אם נשלח), ונעצר נקי אחרי `--timeout` (ברירת מחדל 90 דקות) עם `status: poll_timeout` וקוד 2 – המחברת ממשיכה בקגל ואוספים עם `collect`. `collect` לא מריץ כלום.
+
+מה שלב 2 עושה במחברת, כל צעד בתהליך נפרד עם מגבלת זמן (משתנה סביבה בסוגריים):
+1. `pip install gsplat==1.5.3` (`RECON_PIP_S`, 600 ש').
+2. קימפול ה-CUDA של gsplat + רינדור עשן (`RECON_SPLAT_COMPILE_S`, 1500 ש'). הגלגל ב-PyPI הוא `py3-none-any` – אין בינארי מוכן, הקימפול קורה בשימוש הראשון ודורש nvcc.
+3. הסרת עיוות עדשה עם `pycolmap.undistort_images` (`RECON_UNDISTORT_S`, 600 ש'). אם נכשל – מאמנים על המקור ורושמים `splat_distortion_ignored`.
+4. אימון (`RECON_SPLAT_BUDGET_S`, 1200 ש' = 20 דקות; `RECON_SPLAT_STEPS`, 7000 צעדים; `RECON_SPLAT_DOWNSCALE`, 2 → 800 פיקסלים). כל תמונה שמינית בצד לבדיקה. תוך כדי: `progress.json` כל 100 צעדים ו-`splats_partial.ply` כל 4 דקות.
+5. הערכה: PSNR ו-SSIM על התמונות שבצד, `splats.ply`, שלושה `compare_*.png` (אמיתי | מרונדר), `result.json`.
+
+התוצרים ב-`/kaggle/working/recon_out` (קובצי העבודה ב-`/tmp`). הסיכום מודפס ונשמר אחרי שלב 1 ושוב בסוף, כך שכישלון בשלב 2 לא מוחק את שלב 1.
+
+## בדיקות
+```
+cd twin && python3 -m pytest recon/tests -q -rs
+```
+- ב-`ci.sh unit` (numpy + pillow בלבד): 27 בדיקות רצות, 8 מדולגות.
+- עם pycolmap: עוד 3 (טעינה והסרת עיוות על שחזור סינתטי).
+- עם torch + gsplat (בלי GPU): עוד 5 – SSIM, שכנים קרובים, ההטלה של gsplat עצמו, ולולאת האימון מקצה לקצה עם `DefaultStrategy` האמיתי ורסטרייזר דמה. התקנה: `pip install torch gsplat==1.5.3 pycolmap` (כ-5GB; לכן לא ב-CI).
+
+## לא אומת עד ריצת GPU
+1. שהקימפול של gsplat 1.5.3 מצליח בקגל (nvcc קיים? תואם ל-torch ול-Python 3.13 שם?) וכמה זמן הוא לוקח.
+2. שהרסטרייזר האמיתי מחזיר את מה שהקוד מצפה לו (`radii` בצורת [C,N,2], מפתחות ה-meta). הצעד `compile` מדפיס את זה ב-`COMPILE_JSON`.
+3. קצב האימון, צריכת הזיכרון, כמה צעדים נכנסים ב-20 דקות על T4. ברירות המחדל (הקטנה פי 2, תקרת 2 מיליון גאוסיאנים) **משוערות**.
+4. ה-PSNR. אין מספר, ואין הבטחה למספר.
+5. הורדת קובצי הפלט (`--download`): שמות השדות נלקחו מקוד הלקוח הרשמי של קגל (kagglesdk 0.1.38), לא מתשובה חיה. לא אומת שהפרוקסי של הסשן מתיר את שרת הקבצים.
+6. למה המחברת של v2 נשארה RUNNING כשעה אחרי הסיכום – **הסיבה לא הוכחה**. תוקנו שלושה דברים שנמצאו בקוד (תהליכי pip יתומים אחרי timeout; `sys.exit` בתוך תא; קובצי עבודה גדולים בתיקיית הפלט) ועוד אחד במריץ (תשובת 429 נקראה כ-QUEUED). אם זה חוזר – הסיבה אחרת.
+7. `docs.gsplat.studio` חסום ברשת של הסשן: התיעוד ואינדקס הגלגלים המקומפלים לא נקראו; הכול נלקח מהמקור ב-GitHub ומהגלגל ב-PyPI.
 
 ## מה חסר עד פיילוט בית אחד בהארז
 1. סריקה של הארז: אין אף פריים מאשדוד ב-D1 esh27-scan (נבדק 01.12 17:30 UTC; 95 פריימים, מודיעין/ת"א).
