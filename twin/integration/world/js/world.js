@@ -262,7 +262,10 @@ function buildBuildingGeo(list, lo) {
   }
   const geo = new T.BufferGeometry(); const P = [], N = [], C = [], U = []; let start = 0;
   const groups = lo ? [[0, 1, 2, 3]] : [[0], [1], [2], [3]];
-  groups.forEach((gi, mi) => { let cnt = 0; for (const g of gi) { P.push(...G[g].p); N.push(...G[g].n); C.push(...G[g].c); U.push(...G[g].u); cnt += G[g].p.length / 3; }
+  // צירוף בלולאה ולא ב-push(...מערך): באריח צפוף (העיר העתיקה בירושלים, 1,300–1,600 בניינים) הפיזור חורג ממגבלת הארגומנטים
+  // של המנוע ונזרק "Maximum call stack size exceeded" – והאריח לא נבנה בכלל (נמצא 02.12.2026, tools/test-gates-world.js)
+  const app = (dst, src) => { for (let i = 0, n = src.length; i < n; i++) dst.push(src[i]); };
+  groups.forEach((gi, mi) => { let cnt = 0; for (const g of gi) { app(P, G[g].p); app(N, G[g].n); app(C, G[g].c); app(U, G[g].u); cnt += G[g].p.length / 3; }
     geo.addGroup(start, cnt, mi); start += cnt; });
   geo.setAttribute('position', new T.Float32BufferAttribute(P, 3));
   geo.setAttribute('normal', new T.Float32BufferAttribute(N, 3));
