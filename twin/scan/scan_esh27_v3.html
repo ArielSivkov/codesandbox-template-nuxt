@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#070a0f">
-<title>סורק אש 27 · v3.1.0</title>
+<title>סורק אש 27 · v3.1.1</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#06080d;color:#f3f6fb;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;overflow:hidden;touch-action:none;user-select:none}
@@ -280,7 +280,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   <div id="drawerTopBar">
     <div id="drawerHeaderLine">
       <button id="closeToolsBtn" type="button">✕ חזרה לסריקה</button>
-      <span id="verTag">scan.esh27.com · v3.1.0</span>
+      <span id="verTag">scan.esh27.com · v3.1.1</span>
     </div>
     <div id="drawerTabs">
       <button id="tabDiagBtn" type="button" class="tab-btn active">⚙️ מצב, תור ובדיקה</button>
@@ -402,7 +402,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
 (function () {
   'use strict';
 
-  var APP_VERSION = '3.1.0';
+  var APP_VERSION = '3.1.1';
   var DEG = Math.PI / 180;
   var RAD = 180 / Math.PI;
 
@@ -891,10 +891,11 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       3: { title: '3/3 · קנה מידה', hint: 'צלמו תג של מכונה או סרגל/מטר ידוע מקרוב. זה נותן מידות אמיתיות.' } }
   };
   var SCAN_MODES = [
-    { id: 'street', icon: '🚶', name: 'רחוב' }, { id: 'road', icon: '🚗', name: 'דרך' },
+    { id: 'street', icon: '🚶', name: 'רחוב' }, { id: 'road', icon: '🚗', name: 'דרך' }, { id: 'scooter', icon: '🛴', name: 'קורקינט' },
     { id: 'room', icon: '🛋️', name: 'חדר' }, { id: 'house', icon: '🏠', name: 'בית' },
-    { id: 'site', icon: '🏗️', name: 'אתר בנייה' }, { id: 'factory', icon: '🏭', name: 'מפעל' }
+    { id: 'site', icon: '🏗️', name: 'אתר בנייה' }, { id: 'factory', icon: '🏭', name: 'מפעל' }, { id: 'field', icon: '🌾', name: 'טבע וחקלאות' }
   ];
+  var MOVE_MODES = { street: 'auto', road: 'car', scooter: 'walk', field: 'walk' }; // scooter/field never flip to car mode
   function isPlaceMode(m) { return !!ROOM_PROFILES[m]; }
   function chooseProfile() {
     var p = '';
@@ -902,14 +903,14 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       var sp = new URLSearchParams(window.location.search);
       var q = sp.get('p');
       if (q) {
-        p = (ROOM_PROFILES[q] || q === 'street' || q === 'road') ? q : 'street';
+        p = (ROOM_PROFILES[q] || MOVE_MODES[q]) ? q : 'street';
         try { localStorage.setItem('esh27_scan_profile', p); } catch (_) {}
         sp.delete('p');
         var rest = sp.toString();
         window.history.replaceState(null, '', window.location.pathname + (rest ? '?' + rest : '') + window.location.hash);
       } else { try { p = localStorage.getItem('esh27_scan_profile') || ''; } catch (_) {} }
     } catch (_) {}
-    return (ROOM_PROFILES[p] || p === 'road') ? p : 'street';
+    return (ROOM_PROFILES[p] || MOVE_MODES[p]) ? p : 'street';
   }
   var PROFILE = chooseProfile();
   var ROOM_STEPS = ROOM_PROFILES[PROFILE] || ROOM_PROFILES.room;
@@ -917,7 +918,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     PROFILE = m;
     ROOM_STEPS = ROOM_PROFILES[m] || ROOM_PROFILES.room;
     try { localStorage.setItem('esh27_scan_profile', m); } catch (_) {}
-    if (!quiet) { if (m === 'road') setMotionLock('car'); else if (m === 'street') setMotionLock('auto'); }
+    if (!quiet && MOVE_MODES[m]) setMotionLock(MOVE_MODES[m]);
     var md = SCAN_MODES.filter(function (x) { return x.id === m; })[0];
     $('modeChip').textContent = md.icon + ' ' + md.name + ' ▾';
     $('roomStartBtn').textContent = 'התחל סריקת ' + ROOM_STEPS.name;

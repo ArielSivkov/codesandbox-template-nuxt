@@ -47,6 +47,9 @@ let fail = 0; const check = (ok, m) => { console.log((ok ? '✅ ' : '❌ ') + m)
   await p.$eval('#mainStartBtn', b => b.click()); await p.waitForTimeout(300);
   await p.$eval('#modeChip', b => b.click()); await p.$eval('#modeGrid button[data-m="road"]', b => b.click()); await p.waitForTimeout(200);
   check((await p.textContent('#motionLockBtn')).includes('נהיגה') || (await p.textContent('#motionLockBtn')).includes('רכב'), 'דרך: מצב תנועה ננעל לרכב (' + (await p.textContent('#motionLockBtn')).trim() + ')');
+  await p.$eval('#modeChip', b => b.click()); await p.$eval('#modeGrid button[data-m="scooter"]', b => b.click()); await p.waitForTimeout(200);
+  check((await p.textContent('#modeChip')).includes('קורקינט') && (await p.textContent('#motionLockBtn')).includes('הליכה'), 'קורקינט: נעול על הליכה, לא קופץ לרכב (' + (await p.textContent('#motionLockBtn')).trim() + ')');
+  check((await p.$$eval('#modeGrid button', l => l.length)) === 8, '8 סוגי סריקה במסך');
   check(errs.length === 0, 'אין שגיאות JS' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await b.close(); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
