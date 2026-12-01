@@ -92,7 +92,7 @@
     if (MP.dead || MP.userOff) return; clearTimeout(MP.timer); MP.timer = 0;
     if (!LINK_OK) { setStatus('bad'); return; }   // שם חדר / שרת לא תקין – לא מנסים בכלל
     if (typeof WebSocket === 'undefined') { setStatus('none'); return; }
-    let ws; setStatus(MP.tries ? 'down' : 'connecting');
+    let ws; setStatus(MP.full ? 'full' : MP.tries ? 'down' : 'connecting');   // חדר מלא: התג נשאר "מלא" גם בזמן הניסיון החוזר (פעם בדקה)
     try { ws = new WebSocket(SRV + '/room/' + encodeURIComponent(ROOM) + '?n=' + encodeURIComponent(MP.nick)); } catch (e) { retry(); return; }
     MP.ws = ws;
     ws.onopen = () => { if (MP.ws !== ws) return; MP.lastSent = null; MP.sendT = 0; MP.recvT = MP.pingT = now(); };   // "מחובר" רק אחרי hi מהשרת
