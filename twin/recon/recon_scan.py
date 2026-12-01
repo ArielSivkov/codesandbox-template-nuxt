@@ -15,7 +15,19 @@ def run():
     try:
         import pillow_heif; pillow_heif.register_heif_opener()
     except Exception as e: S["heif"] = "unavailable"
-    src = sorted(p for p in glob.glob("/kaggle/input/**/*", recursive=True) if p.lower().rsplit(".", 1)[-1] in ("jpg", "jpeg", "png", "heic", "heif", "webp"))
+    # מקור חלופי: פריימים של סשן סורק דרך וורקר הייצוא (אסימון קצר לסשן אחד; לא נשמר בפלט)
+    EX, TOK, SES = os.environ.get("RECON_EXPORT_URL"), os.environ.get("RECON_EXPORT_TOKEN"), os.environ.get("RECON_SESSION")
+    if EX and TOK and SES:
+        import urllib.request
+        def get(path):
+            return urllib.request.urlopen(urllib.request.Request(EX + path, headers={"X-Token": TOK, "User-Agent": "esh27-recon"}), timeout=60).read()
+        fr = json.loads(get("/frames?session=" + SES))["frames"]; os.makedirs("/kaggle/working/in", exist_ok=True); bad = 0
+        for i, f in enumerate(fr):
+            try: open("/kaggle/working/in/%05d_%s" % (i, f["name"]), "wb").write(get("/frame?session=%s&name=%s" % (SES, f["name"])))
+            except Exception: bad += 1
+        json.dump([{k: f.get(k) for k in ("name", "created_at", "lat", "lon", "heading_deg", "mode", "byte_size")} for f in fr], open(os.path.join(RES, "frames_meta.json"), "w"))
+        S["source"] = "scanner session " + SES; S["frames_listed"] = len(fr); S["frames_failed"] = bad
+    src = sorted(p for p in glob.glob("/kaggle/input/**/*", recursive=True) + glob.glob("/kaggle/working/in/*") if p.lower().rsplit(".", 1)[-1] in ("jpg", "jpeg", "png", "heic", "heif", "webp"))
     S["images_found"] = len(src); S["input_dirs"] = sorted({os.path.dirname(p) for p in src})[:5]
     if len(src) < 3: S["stage"] = "too_few_images"; return
     if len(src) > MAX_IMAGES:
