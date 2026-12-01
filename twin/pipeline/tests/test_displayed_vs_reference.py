@@ -3,8 +3,10 @@
 1. כל בניין ב-ashdod_reference.csv עם use_in_eval=1 וגובה מפורש במקור: הגובה שהעולם מציג בתוך 2σ שהעולם מצהיר עליו.
    (נכשל על הנתונים לפני 01.12: אסותא אשדוד הוצג 8±4 מ' מול 38 מ' במקור – 7.5σ.)
 2. קבצי עקיפת הגובה המתועדים (data/height-overrides) מוחלים בכל עותקי האריחים.
-3. כשלי קומות ידועים לא גדלים: ASH-005 (מלון לאונרדו, 13 קומות) ו-ASH-006 (נועה, 5 קומות) – גובה שון נכון,
-   אבל טווח הקומות מחושב בגובה קומת מגורים (3.0/3.45 מ') ויוצא צר מדי. 'לא הוכרע' – פתוח בתור.
+3. כל שורות use_in_eval עוברות, כולל קומות: ASH-005 (מלון לאונרדו, 13 קומות) ו-ASH-006 (נועה, 5 קומות).
+   (נכשל לפני 02.12.2026: טווח הקומות של שון חושב תמיד בגובה קומת מגורים – 14–14 ו-7–8. הקומות של שון
+   הן round(h/3.25) ב-97% מהרשומות, לא ספירה; עכשיו הטווח לפי השימוש, ובלי טיפוס – 4.0 עד 3.0 מ'.)
+4. קומות שון אכן נגזרות מהגובה (הטענה שעליה נשען התיקון נבדקת מול קובץ המקור).
 """
 import os
 import subprocess
@@ -15,7 +17,7 @@ sys.path.insert(0, os.path.join(TWIN, "groundtruth"))
 
 from displayed_vs_reference import evaluate  # noqa: E402
 
-KNOWN_FLOOR_FAILS = {"ASH-005", "ASH-006"}
+KNOWN_FLOOR_FAILS = set()
 
 
 def test_stated_heights_inside_2sigma():
@@ -38,4 +40,15 @@ def test_no_new_failures():
     r = evaluate()
     fails = {e["ref"] for e in r["items"] if e.get("eval") and e.get("ok") is False}
     assert fails <= KNOWN_FLOOR_FAILS, fails - KNOWN_FLOOR_FAILS
-    assert r["eval_pass"] >= 5
+    assert r["eval_pass"] == r["eval_rows"] >= 7
+    for ref in ("ASH-005", "ASH-006"):
+        e = next(x for x in r["items"] if x["ref"] == ref)
+        assert e["shown"]["from"] == "sean" and e["f_ok"], e
+
+
+def test_sean_floors_are_derived_from_height():
+    import json
+    d = json.load(open(os.path.join(TWIN, "data", "ashdod_gis_layer13_fused_v051_b33.json"), encoding="utf-8"))
+    t2 = [b for b in d["buildings"] if b[6] == 2 and b[3]]
+    same = sum(1 for b in t2 if b[3] == round(b[2] / 3.25))
+    assert same / len(t2) > 0.95, (same, len(t2))

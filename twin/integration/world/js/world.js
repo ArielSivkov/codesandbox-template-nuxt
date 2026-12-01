@@ -172,12 +172,21 @@ function decodeBuildings(t, v) {
     const ind = /industrial|warehouse|manufacture|cowshed/.test(b.t) || (b.a > 2500 && b.f <= 3);
     if (_ov && _ov.hide) { (window.YZ_BOVR_HIDDEN = window.YZ_BOVR_HIDDEN || {})[b.i] = { x: cx / n, z: cz / n, note: _ov.note }; continue; }   // רחוב חי: בניין כללי שבתמונות הוא צמחייה
     // עקיפה עם σ משלה (גבהי שון: {h, f, s, src, c}) – ה-σ, טווח הקומות, המקור והביטחון שייכים לגובה המוצג, לא לגובה האריח
-    // שהוחלף (אחרת כרטיס הבניין הראה גובה מדוד עם ±6 מ' ו"משוער, לא נמדד"). טווח הקומות לפי heights.py m_to_floors (מגורים).
+    // שהוחלף (אחרת כרטיס הבניין הראה גובה מדוד עם ±6 מ' ו"משוער, לא נמדד"). טווח הקומות לפי heights.py m_to_floors ולפי השימוש (למטה).
     const _os = _ov && _ov.h && _ov.s > 0 ? _ov.s : 0, _fo = _ov && _ov.f ? _ov.f : b.f;
     // עקיפה בלי σ (מועדון השחמט: קומה 1) – הטווח לפחות מכיל את הקומות המוצגות
     const _m2f = x => Math.max(1, Math.round((x - 1.0) / ((x - 1.0) / 3.0 >= 15 ? 3.45 : 3.0)));
+    // 02.12.2026: הקומות של שון אינן ספירה – ב-97% מהרשומות הן round(h/3.25). גובה הקומה תלוי בשימוש (heights.py FLOOR_H, הנחה):
+    // מגורים 3.0/3.45 · ציבור/מלון 4.0 · תעשייה 5.0; בניין בלי טיפוס ב-OSM = שימוש לא ידוע → ציבור (קצה תחתון) עד מגורים (קצה עליון).
+    // לפני: תמיד מגורים → לאונרדו (13 קומות במקור) הוצג 14–14, נועה (5) 7–8. אותו כלל: groundtruth/haerez_scorecard.py sean_floor_range.
+    const _sf = (x, st) => Math.max(1, Math.round((x - 1.0) / st)), _ty = b.t || '';
+    const _g = /^(house|detached|semidetached_house|bungalow|roof|garages?|shed|kiosk|hut|greenhouse|cowshed|carport|apartments|residential|dormitory|terrace)$/.test(_ty) ? 'r'
+      : /^(commercial|retail|school|kindergarten|university|college|public|civic|synagogue|townhall|hospital|office|train_station|transportation|church|mosque|sports_hall|sports_centre|hotel)$/.test(_ty) ? 'p'
+      : /^(industrial|warehouse|manufacture|hangar)$/.test(_ty) ? 'i' : 'u';
+    const _lo = Math.max(2.5, h - _os), _hi = h + _os;
+    const _sfl = _g === 'r' ? _m2f(_lo) : _sf(_lo, _g === 'i' ? 5.0 : 4.0), _sfh = _g === 'p' ? _sf(_hi, 4.0) : _g === 'i' ? _sf(_hi, 5.0) : _m2f(_hi);
     out.push({ id: b.i, name: b.n || '', type: b.t || '', area: b.a, base, h, top: base + h, sigma: _os || b.s / 10, floors: _fo, ty: _ov ? _ov.ty : undefined, ovr: _ov ? _ov.note : undefined,
-      fl: _os ? Math.min(_fo, _m2f(Math.max(2.5, h - _os))) : _ov && _ov.f ? Math.min(_fo, b.fl) : b.fl, fh: _os ? Math.max(_fo, _m2f(h + _os)) : _ov && _ov.f ? Math.max(_fo, b.fh) : b.fh, src: _os && _ov.src ? _ov.src : b.src, conf: _os && _ov.c != null ? _ov.c : b.c,
+      fl: _os ? Math.min(_fo, _sfl) : _ov && _ov.f ? Math.min(_fo, b.fl) : b.fl, fh: _os ? Math.max(_fo, _sfh) : _ov && _ov.f ? Math.max(_fo, b.fh) : b.fh, src: _os && _ov.src ? _ov.src : b.src, conf: _os && _ov.c != null ? _ov.c : b.c,
       p, n, minx, maxx, minz, maxz, cx: cx / n, cz: cz / n, per, ind, tile: t.key });
   }
   return out;

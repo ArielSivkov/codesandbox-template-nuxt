@@ -3,11 +3,9 @@
  "rule": "גובה: |Δ| ≤ 2σ המוצג; קומות: קומות המקור בתוך [fl,fh] המוצג",
  "rows": 12,
  "eval_rows": 7,
- "eval_pass": 5,
- "all_pass": 8,
+ "eval_pass": 7,
+ "all_pass": 10,
  "fails": [
-  "ASH-005",
-  "ASH-006",
   "ASH-008",
   "ASH-010"
  ],
@@ -99,14 +97,14 @@
    "shown": {
     "h": 43.22,
     "s": 0.55,
-    "fl": 14,
+    "fl": 10,
     "fh": 14,
     "from": "sean"
    },
    "ref_h": null,
    "ref_floors": 13.0,
-   "f_ok": false,
-   "ok": false
+   "f_ok": true,
+   "ok": true
   },
   {
    "ref": "ASH-006",
@@ -117,14 +115,14 @@
    "shown": {
     "h": 23.05,
     "s": 0.55,
-    "fl": 7,
+    "fl": 5,
     "fh": 8,
     "from": "sean"
    },
    "ref_h": null,
    "ref_floors": 5.0,
-   "f_ok": false,
-   "ok": false
+   "f_ok": true,
+   "ok": true
   },
   {
    "ref": "ASH-007",
@@ -226,7 +224,7 @@
    "shown": {
     "h": 14.22,
     "s": 0.55,
-    "fl": 4,
+    "fl": 3,
     "fh": 5,
     "from": "sean"
    },

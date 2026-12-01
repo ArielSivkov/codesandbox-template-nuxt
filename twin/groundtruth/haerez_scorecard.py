@@ -120,6 +120,41 @@ def m2f_res(h):
     return max(1, int(round((h - 1.0) / (3.45 if from_tower else 3.0))))
 
 
+def m2f(h, storey):
+    """heights.py m_to_floors לגובה קומה נתון (בלי כלל המגדל)."""
+    return max(1, int(round((h - 1.0) / storey)))
+
+
+# טיפוסי OSM לפי pipeline/yazam/heights.py (LOW/PUB/IND), ועוד טיפוסי מגורים מפורשים.
+RES_T = {"house", "detached", "semidetached_house", "bungalow", "roof", "garage", "garages", "shed", "kiosk", "hut",
+         "greenhouse", "cowshed", "carport", "apartments", "residential", "dormitory", "terrace"}
+PUB_T = {"commercial", "retail", "school", "kindergarten", "university", "college", "public", "civic", "synagogue",
+         "townhall", "hospital", "office", "train_station", "transportation", "church", "mosque", "sports_hall",
+         "sports_centre", "hotel"}
+IND_T = {"industrial", "warehouse", "manufacture", "hangar"}
+
+
+def sean_floor_range(h, s, f, t):
+    """טווח הקומות שכרטיס הבניין מציג לגובה של שון (אותו כלל כמו world.js decodeBuildings, 02.12.2026).
+
+    הקומות של שון אינן ספירה: ב-6,790 מתוך 6,999 רשומות דרגה 2 (97%) הן round(h/3.25) – המרה מהגובה.
+    לכן הטווח נגזר מהגובה ±σ ומגובה הקומה, וגובה הקומה תלוי בשימוש (heights.py FLOOR_H, הנחות מסומנות):
+      מגורים 3.0 (3.45 במגדל) · ציבור/מסחר/מלון 4.0 · תעשייה 5.0.
+    בניין בלי טיפוס ב-OSM (97% מבנייני שון) – השימוש לא ידוע, ולכן הטווח מכסה ציבור (4.0, קצה תחתון) עד מגורים (קצה עליון).
+    לפני: תמיד מגורים → לאונרדו (13 קומות במקור) הוצג 14–14, נועה (5) הוצג 7–8.
+    """
+    lo, hi = max(2.5, h - s), h + s
+    if t in RES_T:
+        fl, fh = m2f_res(lo), m2f_res(hi)
+    elif t in PUB_T:
+        fl, fh = m2f(lo, 4.0), m2f(hi, 4.0)
+    elif t in IND_T:
+        fl, fh = m2f(lo, 5.0), m2f(hi, 5.0)
+    else:                                   # לא ידוע: ציבור (קומה גבוהה) עד מגורים (קומה נמוכה)
+        fl, fh = m2f(lo, 4.0), m2f_res(hi)
+    return min(f, fl), max(f, fh)
+
+
 def score():
     E0, N0, R = read_home()
     man = json.load(open(os.path.join(DATA, "cities", "ashdod", "manifest.json"), encoding="utf-8"))
@@ -214,7 +249,7 @@ def score():
             shown.append((b["s"], (b["fh"] - b["fl"]) / 2, "tile_undecided")); continue
         if b["i"] in D:
             h, f = D[b["i"]]
-            fl = min(f, m2f_res(max(2.5, h - ssig))); fh = max(f, m2f_res(h + ssig))
+            fl, fh = sean_floor_range(h, ssig, f, b.get("t", ""))
             shown.append((ssig, (fh - fl) / 2, "sean"))
         else:
             shown.append((b["s"], (b["fh"] - b["fl"]) / 2, "tile"))
