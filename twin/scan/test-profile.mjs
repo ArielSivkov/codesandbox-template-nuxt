@@ -1,5 +1,5 @@
 // בדיקת פרופיל הצילום המרוחק (v3.2.0): רשימת שדות סגורה, טווחים, קלט עוין, סוד מנהל נפרד, גרסאות ב-D1,
-// ושהבודק שבדף זהה לזה שבוורקר. מריצים: node twin/scan/test-profile.mjs   |   --break לשבירות מכוונות
+// ושהבודק שבדף זהה לזה שבוורקר (ב---break בדיקת הזהות מושמטת, כדי שכל שבירה תיתפס בבדיקה שלה). מריצים: node twin/scan/test-profile.mjs   |   --break לשבירות מכוונות
 import fs from 'node:fs';
 import { makeD1, loadWorker } from './test-d1-shim.mjs';
 const KEY = 'K12345678', USER = 'SHAUNKEY_abcdef12', ADMIN = 'ADMIN_secret_0123456789abcdef';
@@ -8,13 +8,13 @@ const norm = (s) => s.split('\n').map((l) => l.trim()).join('\n');
 const GOOD = { id: 'exp-01', capture: { path: 'photo', width: 3840, height: 2160, photoMaxEdge: 4096, jpegQuality: 0.92, oversize: 'chunk' },
   trigger: { type: 'burst', burstSeconds: 2, burstFps: 5, burstEveryMs: 6000 }, camera: { focusMode: 'continuous', exposureCompensation: -0.5, zoom: 1, torch: false } };
 
-async function suite(mutate, quiet) {
+async function suite(mutate, quiet, skipSame) {
   const failed = [];
   const check = (ok, m) => { if (!quiet) console.log((ok ? '✅ ' : '❌ ') + m); if (!ok) failed.push(m); };
   const wsrcRaw = fs.readFileSync(new URL('./worker_v3.js', import.meta.url), 'utf8');
   const wsrc = mutate ? mutate(wsrcRaw) : wsrcRaw;
   const html = fs.readFileSync(new URL('./scan_esh27_v3.html', import.meta.url), 'utf8');
-  check(block(wsrc).length > 1500 && norm(block(wsrc)) === norm(block(html)), 'הבודק בדף זהה לבודק בוורקר (אותו קוד בשני הצדדים)');
+  if (!skipSame) check(block(wsrc).length > 1500 && norm(block(wsrc)) === norm(block(html)), 'הבודק בדף זהה לבודק בוורקר (אותו קוד בשני הצדדים)');
   const sanitize = new Function(block(wsrc) + '\nreturn sanitizeProfile;')();
   const ok = (p) => sanitize(p).ok, errs = (p) => sanitize(p).errors.join(',');
 
@@ -56,10 +56,11 @@ async function suite(mutate, quiet) {
   const codes = [];
   for (const [, h] of tries) codes.push((await post(GOOD, h)).status);
   check(codes.every((c) => c === 403) && count() === 0, 'POST פרופיל נדחה (403) ולא נשמר: ' + tries.map((t) => t[0]).join(' / '));
-  res = await post(GOOD, { 'X-Admin-Key': KEY }, { ...env, PROFILE_ADMIN_KEY: KEY });
-  check(res.status === 503 && (await res.json()).code === 'ADMIN_NOT_CONFIGURED', 'סוד מנהל זהה למפתח ההעלאה → 503, לא מתקבל');
-  res = await post(GOOD, { 'X-Admin-Key': USER }, { ...env, PROFILE_ADMIN_KEY: USER });
-  check(res.status === 503, 'סוד מנהל זהה למפתח אישי → 503');
+  const LONG = 'UPLOADKEY_long_0123456789abcdef', LONGU = 'SHAUNKEY_long_0123456789abcdef'; // ארוכים מספיק כדי שרק הזהות תפסול
+  res = await post(GOOD, { 'X-Admin-Key': LONG }, { ...env, SCAN_KEY: LONG, PROFILE_ADMIN_KEY: LONG });
+  check(res.status === 503 && (await res.json()).code === 'ADMIN_NOT_CONFIGURED' && count() === 0, 'סוד מנהל זהה למפתח ההעלאה → 503, לא מתקבל');
+  res = await post(GOOD, { 'X-Admin-Key': LONGU }, { ...env, USER_KEYS: JSON.stringify({ shaun: LONGU }), PROFILE_ADMIN_KEY: LONGU });
+  check(res.status === 503 && count() === 0, 'סוד מנהל זהה למפתח אישי → 503');
   res = await post(GOOD, { 'X-Admin-Key': 'short' }, { ...env, PROFILE_ADMIN_KEY: 'short' });
   check(res.status === 503 && count() === 0, 'סוד מנהל קצר (או חסר) → 503');
   res = await post({ id: 'a', capture: { jpegQuality: 7 } }, { 'X-Admin-Key': ADMIN }); j = await res.json();
@@ -91,13 +92,13 @@ const BREAKS = [
   ['GET פרופיל בלי מפתח', (s) => s.replace("if (p === '/api/profile' && isGet) {\nif (!authed) return jsonRes({ ok: false, error: 'Unauthorized' }, 401);", "if (p === '/api/profile' && isGet) {")],
   ['הוורקר שומר בלי לבדוק', (s) => s.replace("if (!chk.ok) return jsonRes({ ok: false, code: 'PROFILE_INVALID', errors: chk.errors, dropped: chk.dropped }, 400);", '')],
   ['שורה פגומה מ-D1 מוגשת', (s) => s.replace("if (!chk.ok) return jsonRes({ ok: true, active: false, reason: 'stored-invalid', version: row.version, limits: LIMITS });", 'if (!chk.ok) return jsonRes({ ok: true, active: true, version: row.version, profile: stored, limits: LIMITS });')],
-  ['הבודק בוורקר שונה מזה שבדף', (s) => s.replace("jpegQuality: ['num', 0.5, 0.98]", "jpegQuality: ['num', 0.5, 0.99]")]
+  ['הבודק בוורקר שונה מזה שבדף', (s) => s.replace("jpegQuality: ['num', 0.5, 0.98]", "jpegQuality: ['num', 0.5, 0.99]"), 'same']
 ];
 if (process.argv.includes('--break')) {
   let bad = 0;
-  for (const [name, mut] of BREAKS) {
+  for (const [name, mut, kind] of BREAKS) {
     let failed;
-    try { failed = await suite((s) => { const o = mut(s); if (o === s) throw new Error('השבירה לא שינתה את הקוד'); return o; }, true); } catch (e) { failed = /לא שינתה/.test(e.message) ? [] : ['חריגה: ' + String(e.message).slice(0, 80)]; }
+    try { failed = await suite((s) => { const o = mut(s); if (o === s) throw new Error('השבירה לא שינתה את הקוד'); return o; }, true, kind !== 'same'); } catch (e) { failed = /לא שינתה/.test(e.message) ? [] : ['חריגה: ' + String(e.message).slice(0, 80)]; }
     console.log((failed.length ? '✅ נתפס: ' : '❌ לא נתפס: ') + name + (failed.length ? ' → ' + failed[0].slice(0, 70) : ''));
     if (!failed.length) bad++;
   }

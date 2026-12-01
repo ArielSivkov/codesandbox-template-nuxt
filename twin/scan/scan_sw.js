@@ -1,10 +1,11 @@
-/* סורק אש 27 · service worker v3.0.1 — העלאה ברקע (Background Sync).
+/* סורק אש 27 · service worker v3.2.0 — העלאה ברקע (Background Sync).
  * הדף שומר כל צילום ב-IndexedDB (esh27_scan_queue_v3/frames). כשהדף מוסתר או נסגר,
  * הדפדפן מעיר את ה-SW הזה כשיש רשת, והוא מעלה את התור ל-/api/upload ומוחק כל צילום שעלה.
  * כשהדף פתוח ונראה – הדף מעלה בעצמו וה-SW לא נוגע (אין כפילויות).
+ * v3.2.0: צילומים גדולים – קוראים מהמסד צילום אחד בכל פעם (לא את כל התור לזיכרון), ו-413 (גדול מדי) נשאר בתור לדף שיקטין אותו.
  * אין כאן fetch handler: שום דבר לא נשמר במטמון, הדף תמיד מגיע מהשרת. */
 'use strict';
-var SW_VERSION = '3.0.1';
+var SW_VERSION = '3.2.0';
 var QUEUE_DB = 'esh27_scan_queue_v3';
 var KV_DB = 'esh27_scan_kv';
 var SYNC_TAG = 'esh27-upload';
@@ -83,26 +84,28 @@ async function flushQueue() {
   var key = await readKey();
   var db = await openQueue();
   try {
-    var items = await reqP(db.transaction('frames').objectStore('frames').getAll());
-    items.sort(function (a, b) { return String(a.id) < String(b.id) ? -1 : 1; });
-    var t0 = Date.now(), failures = 0, done = 0;
-    for (var i = 0; i < items.length; i++) {
-      if (Date.now() - t0 > BUDGET_MS) break;
+    var ids = await reqP(db.transaction('frames').objectStore('frames').getAllKeys());
+    ids.sort(function (a, b) { return String(a) < String(b) ? -1 : 1; });
+    var t0 = Date.now(), failures = 0, ranOut = false;
+    for (var i = 0; i < ids.length; i++) {
+      if (Date.now() - t0 > BUDGET_MS) { ranOut = true; break; }
       if (await pageIsVisible()) return; // המשתמש חזר לדף – הדף ממשיך
+      var item = await reqP(db.transaction('frames').objectStore('frames').get(ids[i]));
+      if (!item || typeof item.dataUrl !== 'string') continue;
       var res = null;
-      try { res = await uploadOne(items[i], key, items.length - i - 1); } catch (_) { res = null; }
+      try { res = await uploadOne(item, key, ids.length - i - 1); } catch (_) { res = null; }
       if (res && res.ok) {
         var tx = db.transaction('frames', 'readwrite');
-        tx.objectStore('frames').delete(items[i].id);
+        tx.objectStore('frames').delete(ids[i]);
         await new Promise(function (r) { tx.oncomplete = r; tx.onerror = r; });
-        done++;
         continue;
       }
       if (res && (res.status === 401 || res.status === 403)) return; // חסר מפתח – הדף יבקש
+      if (res && res.status === 413) continue; // גדול מדי לשרת: נשאר בתור, הדף יקטין אותו כשייפתח. לא נמחק ולא נספר ככשל
       if (++failures >= 3) break;
     }
     if (failures > 0) throw new Error('upload failed, browser will retry later'); // הדפדפן ינסה שוב עם המתנה
-    if (done < items.length) await self.registration.sync.register(SYNC_TAG); // נגמר הזמן – ממשיכים באירוע חדש
+    if (ranOut) await self.registration.sync.register(SYNC_TAG); // נגמר הזמן – ממשיכים באירוע חדש
   } finally {
     db.close();
   }
