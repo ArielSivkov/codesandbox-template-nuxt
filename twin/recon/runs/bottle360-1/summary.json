@@ -1,0 +1,33 @@
+{
+ "stage": "sfm_ok",
+ "source": "scanner session hq_iriya-bottle360_2026-12-02T01-18",
+ "frames_listed": 20,
+ "frames_failed": 0,
+ "images_found": 20,
+ "input_dirs": [
+  "/kaggle/working/in"
+ ],
+ "first_image": {
+  "w": 1080,
+  "h": 1920,
+  "make": "",
+  "model": ""
+ },
+ "images_used": 20,
+ "sizes": {
+  "1080x1920": 20
+ },
+ "max_side_px": 1920,
+ "wall_s": 90.2,
+ "pycolmap": "4.2.1",
+ "t_features_s": 28.5,
+ "matching": "exhaustive",
+ "t_match_s": 42.1,
+ "t_mapping_s": 0.7,
+ "sfm_models": 1,
+ "sfm_registered": 6,
+ "sfm_points3d": 486,
+ "sfm_reproj_err_px": 0.638,
+ "sfm_mean_track_len": 3.49,
+ "cameras_exported": 6
+}
