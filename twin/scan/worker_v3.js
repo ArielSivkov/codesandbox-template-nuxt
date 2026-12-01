@@ -4,7 +4,7 @@
 // v3.0.3: מפתחות אישיים (סוד USER_KEYS = JSON {"שם":"מפתח"}) – כל העלאה מסומנת בשם המעלה בצד השרת, וביטול = מחיקת השם.
 // v3.2.0: צילום גדול נשמר ב-D1 בחתיכות (scan_frame_chunks), פרופיל צילום מרוחק (scan_profiles, סוד PROFILE_ADMIN_KEY נפרד), /api/frame למנהל.
 //         הנעיצה (SCAN_COMMIT + SHA) לא שונתה כאן: הוורקר הזה עדיין מגיש את דף 3.1.1 עד שמחליפים אותה בכוונה (ראו README).
-const WORKER_VERSION = '3.2.0+b39';
+const WORKER_VERSION = '3.2.0-beta1';
 // גבולות D1 – developers.cloudflare.com/d1/platform/limits (נבדק 01.12.2026): "Maximum string, BLOB or table row size: 2,000,000 bytes (2 MB)",
 // "Queries per Worker invocation: 1000 (Workers Paid) / 50 (Free)", "Maximum database size: 10 GB (Workers Paid) / 500 MB (Free)".
 // שורה = התמונה + meta_json + שאר העמודות, לכן נשאר מרווח של 200,000 בייט מתחת לגבול.
@@ -13,9 +13,9 @@ const INLINE_MAX_BYTES = 1800000; // עד כאן: שורה אחת ב-scan_frames
 const CHUNK_BYTES = 1800000; // מעל זה: חתיכות בגודל הזה ב-scan_frame_chunks
 const MAX_FRAME_BYTES = 24000000; // 14 חתיכות + 3 שאילתות ≤ 50 שאילתות לקריאה בתוכנית החינמית
 const ADMIN_KEY_MIN_LEN = 24;
-const SCAN_COMMIT = 'de9a6aec917e0d3eec0d99424e541010b4d0de3e';
-const HTML_SHA256_16 = '76333383993a0956';
-const SW_SHA256_16 = '762c897510327777';
+const SCAN_COMMIT = '984e87b290a841bc0e15dff7541af768b60d99e2';
+const HTML_SHA256_16 = '120a2a2cb0e5a655';
+const SW_SHA256_16 = '86c5c9800d741673';
 const REPO = 'ArielSivkov/codesandbox-template-nuxt';
 const PINS = {
   html: { path: 'twin/scan/scan_esh27_v3.html', sha16: HTML_SHA256_16, test: '__TEST_HTML' },
