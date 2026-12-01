@@ -16,7 +16,7 @@ if [ -z "${IL_DIR:-}" ]; then
     git clone -q --depth 1 --filter=blob:none --no-checkout --branch israel-data "$(git -C "$REPO" config --get remote.origin.url)" "$IL_SRC" || { echo "‼ משיכת הענף israel-data נכשלה"; exit 2; }
     git -C "$IL_SRC" sparse-checkout init --no-cone
     # רק אזור ירושלים (מסגרת הדגימה: מזרח 208–232 ק"מ, צפון 620–649 ק"מ) – כ-11MB במקום כל הארץ
-    printf '%s\n' '/il/nat.json' '/il/tiles/*/20[89]_6[2-4]*' '/il/tiles/*/21[0-9]_6[2-4]*' '/il/tiles/*/22[0-9]_6[2-4]*' '/il/tiles/*/23[0-2]_6[2-4]*' > "$(git -C "$IL_SRC" rev-parse --git-path info/sparse-checkout)"
+    printf '%s\n' '/il/nat.json' '/il/tiles/*/20[89]_6[2-4]*' '/il/tiles/*/21[0-9]_6[2-4]*' '/il/tiles/*/22[0-9]_6[2-4]*' '/il/tiles/*/23[0-2]_6[2-4]*' > "$IL_SRC/.git/info/sparse-checkout"   # נתיב מלא: rev-parse --git-path מחזיר נתיב יחסי לתיקיית המאגר, לא לתיקייה שממנה רצים
     git -C "$IL_SRC" checkout -q israel-data || { echo "‼ הוצאת האריחים נכשלה"; exit 2; }
   fi
   IL_DIR="$IL_SRC/il"
