@@ -1,0 +1,150 @@
+{
+ "run": "iriya-test-2",
+ "status": "משוער: קנה מידה מדף A4 (3 תמונות), כיוון מטביעת הבניין בעולם, מיקום לאורך החזית לפי פינת המגדל; לא אומת מול מדידה",
+ "transform": {
+  "scale_m_per_unit": 1.3995,
+  "view_heading_deg_from_north": 22.42,
+  "facade_outward_azimuth_deg": 202.42,
+  "anchor_E0": 165802.21,
+  "anchor_N0": 633399.9,
+  "up_sfm": [
+   0.1143,
+   -0.98639,
+   -0.11822
+  ],
+  "ground_d_sfm": 0.76554,
+  "basis_rows_sfm(right,depth,up)": [
+   [
+    0.37872,
+    0.15328,
+    -0.91273
+   ],
+   [
+    0.91843,
+    0.05955,
+    0.39108
+   ],
+   [
+    0.1143,
+    -0.98639,
+    -0.11822
+   ]
+  ],
+  "facade_depth_units": 9.9845,
+  "facade_left_x_units": -16.0209,
+  "facade_right_x_units": -1.9343,
+  "left_vertex_itm": [
+   165794.62,
+   633407.36
+  ],
+  "recipe": "Q=(B·X); Q.z+=ground_d; E,N = left_vertex + (Q.x−left_x)·S·right + (Q.y−facade_depth)·S·fwd; height = Q.z·S"
+ },
+ "checks": {
+  "ground_inliers": 366,
+  "ground_vs_camera_up_deg": 8.51,
+  "facade_inliers": 754,
+  "facade_tilt_from_vertical_deg": 0.96,
+  "camera_heights_m": {
+   "f0000.jpg": 0.53,
+   "f0003.jpg": 0.7,
+   "f0001.jpg": 0.3,
+   "f0002.jpg": -0.44,
+   "f0004.jpg": 0.74,
+   "f0005.jpg": 1.74,
+   "f0006.jpg": 0.16,
+   "f0007.jpg": 0.25,
+   "f0008.jpg": 1.43,
+   "f0009.jpg": 1.48,
+   "f0011.jpg": 1.33,
+   "f0010.jpg": 1.46,
+   "f0015.jpg": 1.38,
+   "f0014.jpg": 1.4,
+   "f0012.jpg": 1.44,
+   "f0016.jpg": 1.35,
+   "f0017.jpg": 1.3,
+   "f0013.jpg": 1.33,
+   "f0018.jpg": 1.31
+  },
+  "gps_residual_m_median": 24.1,
+  "gps_residual_m_max": 52.3,
+  "gps_mean_minus_camera_mean_m": [
+   3.5,
+   -21.5
+  ]
+ },
+ "scale_estimates_m_per_unit": {
+  "a4_mean": 1.3995,
+  "a4_std": 0.0297,
+  "camera_height_1.5m": 1.52,
+  "camera_height_1.3m": 1.317,
+  "standing_camera_height_units": 0.987,
+  "facade_width_vs_edge (upper bound: the cloud covers at most the whole edge)": 1.843,
+  "facade_width_units": 14.087,
+  "edge_len_m": 25.96
+ },
+ "a4_per_photo": {
+  "f0003.jpg": {
+   "sides_units": [
+    0.1486,
+    0.2123,
+    0.1506,
+    0.2204
+   ],
+   "long_short_ratio": 1.446,
+   "m_per_unit": 1.3883,
+   "camera_height_units": 0.503
+  },
+  "f0004.jpg": {
+   "sides_units": [
+    0.1512,
+    0.215,
+    0.1529,
+    0.2221
+   ],
+   "long_short_ratio": 1.437,
+   "m_per_unit": 1.3701,
+   "camera_height_units": 0.532
+  },
+  "f0005.jpg": {
+   "sides_units": [
+    0.1443,
+    0.2038,
+    0.1464,
+    0.21
+   ],
+   "long_short_ratio": 1.424,
+   "m_per_unit": 1.4402,
+   "camera_height_units": 1.245
+  }
+ },
+ "footprint": {
+  "id": "w348041566",
+  "name": "עיריית אשדוד",
+  "edge_index": 0,
+  "edge_itm": [
+   [
+    165794.62,
+    633407.36
+   ],
+   [
+    165818.62,
+    633397.46
+   ]
+  ],
+  "edge_len_m": 25.96,
+  "outward_normal_EN": [
+   -0.3813,
+   -0.9244
+  ]
+ },
+ "assumptions": [
+  "הרחבה מישורית סביב הדף (שארית מישור הקרקע ≈0.01–0.03 יחידות עד 20 יחידות)",
+  "הדף שטוח על הקרקע ובגודל A4 מלא; פינה מוסתרת בבקבוק משוחזרת מחיתוך קווים",
+  "החזית בתמונות = צלע 0 (דרום־מערב) של הטביעה: מימין לצופה הבניין ממשיך ונסוג (p0008), משמאל המגדל העגול ושטח פתוח (p0007)",
+  "הקצה השמאלי של החזית בענן (המגדל) = הקודקוד המערבי של הצלע; אי־ודאות לאורך החזית ±3 מ'",
+  "טביעת הבניין בעולם (OSM) נכונה בכיוון ובמיקום; היסט הדגימה 1507.82/757.76"
+ ],
+ "points_kept": 1792,
+ "points_total": 2103,
+ "points_dropped_below_ground_reflections": 311
+}
