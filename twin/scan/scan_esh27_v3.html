@@ -1519,8 +1519,9 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       room: S.room && S.room.active ? { kind: S.room.kind, id: S.room.id, step: S.room.step, index: S.room.roomIndex || 0, tag: S.room.tag || null } : null,
       scanMode: PROFILE,
       profile: { id: eff.id, version: eff.version, source: eff.source, constraints: cons },
-      privacy_verified: true,
-      privacy: { totalRedacted: 0 }
+      // privacy_verified: אמת רק כשאדם אישר את הצילום. כאן אין אישור כזה – הטשטוש האוטומטי הוא היוריסטיקת צבע ללוחיות צהובות בלבד, לא פנים (תוקן 02.12.2026; עד אז נכתב true תמיד)
+      privacy_verified: false,
+      privacy: { totalRedacted: 0, method: S.privacyBlurPlates ? 'yellow-plate-color-heuristic' : 'none', blurEnabled: !!S.privacyBlurPlates, faces: 'not-handled' }
     };
     if (eff.localOverride) meta.profile.localOverride = eff.localOverride;
     if (opt.burst) meta.burst = opt.burst;
@@ -1540,7 +1541,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
         camera_height_m: Number($('camHeightInput').value) || 1.45,
         sigma_pos_m: S.gps && S.gps.acc ? +S.gps.acc.toFixed(1) : 3.0,
         time: nowIso,
-        privacy_verified: true
+        privacy_verified: false
       });
     }
 
@@ -1562,14 +1563,16 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     var srcW = live ? vid.videoWidth : simC.width, srcH = live ? vid.videoHeight : simC.height;
     if (!srcW || !srcH) { srcW = 640; srcH = 360; }
     var old = path === 'legacy' || path === 'sim';
-    var maxDim = old ? (job.qDepth >= 6 ? 1280 : 1920) : 8192;
+    // בטא 02.12.2026: בנסיעה בלי פרופיל מרוחק – 2560 פיקס' ואיכות 0.88. 4K באיכות 0.92 כל 10 מ' ממלא את מסד D1 החינמי (500MB) בכ-10–20 דק' נסיעה (משוער)
+    var carCap = !old && S.effectiveMode === 'car' && job.eff.source === 'builtin';
+    var maxDim = old ? (job.qDepth >= 6 ? 1280 : 1920) : (carCap ? 2560 : 8192);
     var scale = Math.min(1, maxDim / Math.max(srcW, srcH));
     var outW = Math.max(320, Math.round(srcW * scale));
     var outH = Math.max(240, Math.round(srcH * scale));
     captureCanvas.width = outW;
     captureCanvas.height = outH;
     captureCtx.drawImage(live ? vid : simC, 0, 0, outW, outH);
-    finishFrame(job, { path: path, w: outW, h: outH, srcW: srcW, srcH: srcH, q: old ? (job.qDepth >= 6 ? 0.78 : 0.85) : job.eff.capture.jpegQuality });
+    finishFrame(job, { path: path, w: outW, h: outH, srcW: srcW, srcH: srcH, q: old ? (job.qDepth >= 6 ? 0.78 : 0.85) : (carCap ? Math.min(0.88, job.eff.capture.jpegQuality) : job.eff.capture.jpegQuality), carCap: carCap || undefined });
   }
 
   function takePhotoInto(job) {
@@ -1608,7 +1611,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   // מכאן הכול משותף: טשטוש לוחיות על הקנבס (גם לסטילס – שום תמונה לא עוקפת אותו), קידוד, גבול גודל, תור.
   function finishFrame(job, info) {
     var meta = job.meta, w = info.w, h = info.h, q = info.q;
-    meta.privacy = { totalRedacted: blurYellowPlatesOnCanvas(captureCtx, w, h) };
+    meta.privacy = Object.assign({}, meta.privacy, { totalRedacted: blurYellowPlatesOnCanvas(captureCtx, w, h) });
     var dataUrl = captureCanvas.toDataURL('image/jpeg', q);
     var bytes = dataUrlBytes(dataUrl);
     var mode = job.eff.capture.oversize, re = null;
