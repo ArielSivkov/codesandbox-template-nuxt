@@ -1,0 +1,61 @@
+sees 118 / 3445 points
+
+I20261201 17:45:08.284761 133760493908736 incremental_pipeline.cc:620] Registering image #21 (num_reg_frames=59)
+I20261201 17:45:08.284793 133760493908736 incremental_pipeline.cc:623] => Image sees 118 / 3445 points
+I20261201 17:45:08.648520 133760493908736 incremental_pipeline.cc:620] Registering image #22 (num_reg_frames=60)
+I20261201 17:45:08.648551 133760493908736 incremental_pipeline.cc:623] => Image sees 123 / 1580 points
+I20261201 17:45:08.648520 133760493908736 incremental_pipeline.cc:620] Registering image #22 (num_reg_frames=60)
+I20261201 17:45:08.648551 133760493908736 incremental_pipeline.cc:623] => Image sees 123 / 1580 points
+
+I20261201 17:45:08.648520 133760493908736 incremental_pipeline.cc:620] Registering image #22 (num_reg_frames=60)
+I20261201 17:45:08.648551 133760493908736 incremental_pipeline.cc:623] => Image sees 123 / 1580 points
+I20261201 17:45:08.975774 133760493908736 incremental_pipeline.cc:620] Registering image #15 (num_reg_frames=61)
+I20261201 17:45:08.975805 133760493908736 incremental_pipeline.cc:623] => Image sees 2384 / 6114 points
+I20261201 17:45:08.975774 133760493908736 incremental_pipeline.cc:620] Registering image #15 (num_reg_frames=61)
+I20261201 17:45:08.975805 133760493908736 incremental_pipeline.cc:623] => Image sees 2384 / 6114 points
+
+I20261201 17:45:08.975774 133760493908736 incremental_pipeline.cc:620] Registering image #15 (num_reg_frames=61)
+I20261201 17:45:08.975805 133760493908736 incremental_pipeline.cc:623] => Image sees 2384 / 6114 points
+I20261201 17:45:09.590910 133760493908736 incremental_pipeline.cc:620] Registering image #20 (num_reg_frames=62)
+I20261201 17:45:09.590943 133760493908736 incremental_pipeline.cc:623] => Image sees 1474 / 6347 points
+I20261201 17:45:09.590910 133760493908736 incremental_pipeline.cc:620] Registering image #20 (num_reg_frames=62)
+I20261201 17:45:09.590943 133760493908736 incremental_pipeline.cc:623] => Image sees 1474 / 6347 points
+
+I20261201 17:45:09.590910 133760493908736 incremental_pipeline.cc:620] Registering image #20 (num_reg_frames=62)
+I20261201 17:45:09.590943 133760493908736 incremental_pipeline.cc:623] => Image sees 1474 / 6347 points
+I20261201 17:45:10.051874 133760493908736 incremental_pipeline.cc:620] Registering image #19 (num_reg_frames=63)
+I20261201 17:45:10.051908 133760493908736 incremental_pipeline.cc:623] => Image sees 3001 / 6498 points
+I20261201 17:45:10.051874 133760493908736 incremental_pipeline.cc:620] Registering image #19 (num_reg_frames=63)
+I20261201 17:45:10.051908 133760493908736 incremental_pipeline.cc:623] => Image sees 3001 / 6498 points
+
+I20261201 17:45:10.051874 133760493908736 incremental_pipeline.cc:620] Registering image #19 (num_reg_frames=63)
+I20261201 17:45:10.051908 133760493908736 incremental_pipeline.cc:623] => Image sees 3001 / 6498 points
+I20261201 17:45:10.634909 133760493908736 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+I20261201 17:45:10.634909 133760493908736 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+
+I20261201 17:45:10.634909 133760493908736 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+I20261201 17:45:20.148424 133760493908736 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+I20261201 17:45:20.148424 133760493908736 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+
+I20261201 17:45:20.148424 133760493908736 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+I20261201 17:45:22.553428 133760493908736 incremental_pipeline.cc:826] Keeping successful reconstruction
+I20261201 17:45:22.640876 133760493908736 timer.cc:90] Elapsed time: 1.315 [minutes]
+I20261201 17:45:22.553428 133760493908736 incremental_pipeline.cc:826] Keeping successful reconstruction
+I20261201 17:45:22.640876 133760493908736 timer.cc:90] Elapsed time: 1.315 [minutes]
+
+I20261201 17:45:22.553428 133760493908736 incremental_pipeline.cc:826] Keeping successful reconstruction
+I20261201 17:45:22.640876 133760493908736 timer.cc:90] Elapsed time: 1.315 [minutes]
+SUMMARY_JSON:{"stage": "sfm_ok", "input": "colmap south-building (public)", "gpu": "Tesla T4, 15360 MiB\nTesla T4, 15360 MiB", "images_available": 128, "images_used": 64, "max_side_px": 1600, "pycolmap": "4.2.1", "t_features_s": 116.0, "t_match_s": 438.0, "t_mapping_s": 79.0, "sfm_models": 1, "sfm_registered": 64, "sfm_points3d": 40779, "sfm_reproj_err_px": 0.293, "sfm_mean_track_len": 4.72, "sparse_ply_mb": 0.61, "t_splat_install_s": 119.6, "splat": "install_failed", "splat_log": "  error: subprocess-exited-with-error\n  \n  × Getting requirements to build wheel did not run successfully.\n  │ exit code: 1\n  ╰─> No available output.\n  \n  note: This error originates from a subprocess, and is likely not a problem with pip.\nERROR: Failed to build 'git+https://github.com/harry7557558/fused-bilagrid@49f0ef06c9f81810fb9b5dd9027cf1844950cc16' when getting requirements to build wheel\n", "wall_s": 773.5}
+/usr/local/lib/python3.13/dist-packages/IPython/core/interactiveshell.py:3561: UserWarning: To exit: use 'exit', 'quit', or Ctrl-D.
+  warn("To exit: use 'exit', 'quit', or Ctrl-D.", stacklevel=1)
+
+/usr/local/lib/python3.13/dist-packages/IPython/core/interactiveshell.py:3561: UserWarning: To exit: use 'exit', 'quit', or Ctrl-D.
+  warn("To exit: use 'exit', 'quit', or Ctrl-D.", stacklevel=1)
+/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\|'
+  cells[i][c] = re.sub('\\\\\|', '|', cell)
+/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\_'
+  text = re.sub(r'_', '\_', text) # Escape underscores in display text
+[NbConvertApp] Converting notebook __notebook__.ipynb to notebook
+[NbConvertApp] Writing 76439 bytes to __notebook__.ipynb
+[NbConvertApp] Converting notebook __notebook__.ipynb to html
+[NbConvertApp] Writing 367944 bytes to __results__.html

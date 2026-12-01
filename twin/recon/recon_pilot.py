@@ -74,11 +74,20 @@ except Exception as e:
 try:
     t = time.time()
     c, out = sh(f"cd {W} && git clone -q --depth 1 https://github.com/nerfstudio-project/gsplat.git && "
-                f"{sys.executable} -m pip -q install gsplat && "
-                f"{sys.executable} -m pip -q install -r gsplat/examples/requirements.txt", timeout=1500)
-    S["t_splat_install_s"] = round(time.time() - t, 1)
+                f"{sys.executable} -m pip -q install gsplat", timeout=900)
     if c:
         S["splat"] = "install_failed"; S["splat_log"] = out[-700:]; finish(0)
+    # v1 lesson: one optional requirement (fused-bilagrid) failed to build and took the whole install down.
+    # Install line by line and record what failed; the trainer decides whether it can live without it.
+    failed = []
+    for line in open(os.path.join(W, "gsplat/examples/requirements.txt")):
+        line = line.split(" #")[0].strip()
+        if not line or line.startswith("#"):
+            continue
+        if sh(f"{sys.executable} -m pip -q install '{line}'", timeout=900)[0]:
+            failed.append(line[:80])
+    S["splat_reqs_failed"] = failed
+    S["t_splat_install_s"] = round(time.time() - t, 1)
     res = os.path.join(W, "splat"); t = time.time()
     c, out = sh(f"cd {W}/gsplat/examples && {sys.executable} simple_trainer.py default --data_dir {data} --data_factor 1 "
                 f"--result_dir {res} --max_steps {SPLAT_STEPS} --eval_steps {SPLAT_STEPS} --save_steps {SPLAT_STEPS} "
