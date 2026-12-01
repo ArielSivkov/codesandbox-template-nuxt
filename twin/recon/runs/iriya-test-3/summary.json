@@ -1,0 +1,35 @@
+{
+ "stage": "sfm_ok",
+ "source": "scanner session hq_iriya-test_2026-12-02T00-55",
+ "frames_listed": 56,
+ "frames_failed": 0,
+ "images_found": 56,
+ "input_dirs": [
+  "/kaggle/working/in"
+ ],
+ "first_image": {
+  "w": 3000,
+  "h": 4000,
+  "make": "Xiaomi\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+  "model": "24117RN76O\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
+ },
+ "images_used": 56,
+ "sizes": {
+  "1800x2400": 10,
+  "2400x1800": 4,
+  "1080x1920": 42
+ },
+ "max_side_px": 2400,
+ "wall_s": 208.6,
+ "pycolmap": "4.2.1",
+ "t_features_s": 103.4,
+ "matching": "sequential(overlap=12)",
+ "t_match_s": 27.0,
+ "t_mapping_s": 23.7,
+ "sfm_models": 2,
+ "sfm_registered": 14,
+ "sfm_points3d": 1489,
+ "sfm_reproj_err_px": 0.773,
+ "sfm_mean_track_len": 3.66,
+ "cameras_exported": 14
+}

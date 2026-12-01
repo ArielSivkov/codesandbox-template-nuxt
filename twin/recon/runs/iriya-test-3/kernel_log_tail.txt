@@ -1,0 +1,60 @@
+cient size
+I20261201 23:27:50.322094 136687556354176 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 23:27:50.329505 136687556354176 incremental_pipeline.cc:492] Registering initial image pair #19 and #21
+I20261201 23:27:50.330959 136687556354176 incremental_pipeline.cc:510] Global bundle adjustment
+I20261201 23:27:50.333619 136687556354176 incremental_pipeline.cc:791] Discarding reconstruction due to bad initial pair
+I20261201 23:27:50.337549 136687556354176 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 23:27:50.345197 136687556354176 incremental_pipeline.cc:492] Registering initial image pair #44 and #43
+I20261201 23:27:50.346449 136687556354176 incremental_pipeline.cc:510] Global bundle adjustment
+I20261201 23:27:50.349689 136687556354176 incremental_pipeline.cc:791] Discarding reconstruction due to bad initial pair
+I20261201 23:27:50.354067 136687556354176 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 23:27:50.358066 136687556354176 incremental_pipeline.cc:492] Registering initial image pair #55 and #54
+I20261201 23:27:50.359403 136687556354176 incremental_pipeline.cc:510] Global bundle adjustment
+I20261201 23:27:50.362253 136687556354176 incremental_pipeline.cc:791] Discarding reconstruction due to bad initial pair
+I20261201 23:27:50.366248 136687556354176 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 23:27:50.369732 136687556354176 incremental_pipeline.cc:492] Registering initial image pair #52 and #51
+I20261201 23:27:50.371214 136687556354176 incremental_pipeline.cc:510] Global bundle adjustment
+I20261201 23:27:50.373347 136687556354176 incremental_pipeline.cc:791] Discarding reconstruction due to bad initial pair
+I20261201 23:27:50.377495 136687556354176 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 23:27:50.382434 136687556354176 incremental_pipeline.cc:492] Registering initial image pair #48 and #46
+I20261201 23:27:50.383845 136687556354176 incremental_pipeline.cc:510] Global bundle adjustment
+I20261201 23:27:50.385827 136687556354176 incremental_pipeline.cc:791] Discarding reconstruction due to bad initial pair
+I20261201 23:27:50.389814 136687556354176 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 23:27:50.392208 136687556354176 incremental_pipeline.cc:472] => No good initial image pair found.
+I20261201 23:27:50.392244 136687556354176 incremental_pipeline.cc:800] Discarding reconstruction due to no initial pair
+I20261201 23:27:50.392459 136687556354176 timer.cc:90] Elapsed time: 0.395 [minutes]
+
+I20261201 23:27:50.306908 136687556354176 incremental_pipeline.cc:88] Retriangulation and Global bundle adjustment
+W20261201 23:27:50.316162 136687556354176 incremental_pipeline.cc:821] Discarding reconstruction due to insufficient size
+I20261201 23:27:50.322094 136687556354176 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 23:27:50.329505 136687556354176 incremental_pipeline.cc:492] Registering initial image pair #19 and #21
+I20261201 23:27:50.330959 136687556354176 incremental_pipeline.cc:510] Global bundle adjustment
+I20261201 23:27:50.333619 136687556354176 incremental_pipeline.cc:791] Discarding reconstruction due to bad initial pair
+I20261201 23:27:50.337549 136687556354176 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 23:27:50.345197 136687556354176 incremental_pipeline.cc:492] Registering initial image pair #44 and #43
+I20261201 23:27:50.346449 136687556354176 incremental_pipeline.cc:510] Global bundle adjustment
+I20261201 23:27:50.349689 136687556354176 incremental_pipeline.cc:791] Discarding reconstruction due to bad initial pair
+I20261201 23:27:50.354067 136687556354176 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 23:27:50.358066 136687556354176 incremental_pipeline.cc:492] Registering initial image pair #55 and #54
+I20261201 23:27:50.359403 136687556354176 incremental_pipeline.cc:510] Global bundle adjustment
+I20261201 23:27:50.362253 136687556354176 incremental_pipeline.cc:791] Discarding reconstruction due to bad initial pair
+I20261201 23:27:50.366248 136687556354176 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 23:27:50.369732 136687556354176 incremental_pipeline.cc:492] Registering initial image pair #52 and #51
+I20261201 23:27:50.371214 136687556354176 incremental_pipeline.cc:510] Global bundle adjustment
+I20261201 23:27:50.373347 136687556354176 incremental_pipeline.cc:791] Discarding reconstruction due to bad initial pair
+I20261201 23:27:50.377495 136687556354176 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 23:27:50.382434 136687556354176 incremental_pipeline.cc:492] Registering initial image pair #48 and #46
+I20261201 23:27:50.383845 136687556354176 incremental_pipeline.cc:510] Global bundle adjustment
+I20261201 23:27:50.385827 136687556354176 incremental_pipeline.cc:791] Discarding reconstruction due to bad initial pair
+I20261201 23:27:50.389814 136687556354176 incremental_pipeline.cc:465] Finding good initial image pair
+I20261201 23:27:50.392208 136687556354176 incremental_pipeline.cc:472] => No good initial image pair found.
+I20261201 23:27:50.392244 136687556354176 incremental_pipeline.cc:800] Discarding reconstruction due to no initial pair
+I20261201 23:27:50.392459 136687556354176 timer.cc:90] Elapsed time: 0.395 [minutes]
+/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\|'
+  cells[i][c] = re.sub('\\\\\|', '|', cell)
+/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\_'
+  text = re.sub(r'_', '\_', text) # Escape underscores in display text
+[NbConvertApp] Converting notebook __notebook__.ipynb to notebook
+[NbConvertApp] Writing 141799 bytes to __notebook__.ipynb
+[NbConvertApp] Converting notebook __notebook__.ipynb to html
+[NbConvertApp] Writing 437393 bytes to __results__.html
