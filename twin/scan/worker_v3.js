@@ -2,9 +2,9 @@
 // הדף וה-service worker נמשכים מהריפו בקומיט נעוץ + בדיקת SHA256, כך ששינוי בענף לא משנה את האתר עד פריסה מכוונת.
 // v3.0.2 (01.12.2026): מגיש גם /sw.js (העלאה ברקע), נעוץ לקומיט של סורק v3.0.2.
 // v3.0.3: מפתחות אישיים (סוד USER_KEYS = JSON {"שם":"מפתח"}) – כל העלאה מסומנת בשם המעלה בצד השרת, וביטול = מחיקת השם.
-const WORKER_VERSION = '3.1.0+b37';
-const SCAN_COMMIT = 'd59270faac43f806574e4fc54fafcb261c04d183';
-const HTML_SHA256_16 = '059eedb93456f8fb';
+const WORKER_VERSION = '3.1.1+b38';
+const SCAN_COMMIT = 'de9a6aec917e0d3eec0d99424e541010b4d0de3e';
+const HTML_SHA256_16 = '76333383993a0956';
 const SW_SHA256_16 = '762c897510327777';
 const REPO = 'ArielSivkov/codesandbox-template-nuxt';
 const PINS = {
