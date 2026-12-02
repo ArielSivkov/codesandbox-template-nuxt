@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # בדיקה אוטומטית אחת לעולם התאום (משימה 3 בתור). אותו סקריפט רץ מקומית וב-GitHub Actions.
-#   bash twin/integration/tools/ci.sh unit     → בדיקות בלי דפדפן (pytest, test-sim, פיזיקה, ITM, סנכרון עותקים)
+#   bash twin/integration/tools/ci.sh unit     → בדיקות בלי דפדפן (pytest, test-sim, פיזיקה, ITM, סנכרון עותקים, שחמט)
 #   bash twin/integration/tools/ci.sh browser  → בדיקות עשן ופיזיקה בדפדפן ב-360×800 (game + integration)
 #   bash twin/integration/tools/ci.sh canary   → שבירה מכוונת: מוודא שהבדיקות *נכשלות* כשהקוד שבור (יוצא 0 רק אם השער תפס את השבירה)
 # קוד יציאה ≠ 0 = נכשל.
@@ -30,6 +30,9 @@ unit() {
   run "נעילת GPS בכניסה: קריאה גסה/ישנה לא נכנסת, לא ננעלים על קריאה אחת, הדיוק המוצג = הקריאה הטובה" node integration/tools/test-gpslock.js
   run "שערי כניסה (ירושלים): מזהים, כינויים, קישור, כיוון מבט, יציאה מבניין, בתוך הכיסוי הארצי" node integration/tools/test-gates.js
   run "סצנת הכותל: 28 נדבכים (7+4+17) שסכומם גובה הקיר, אבנים בלי תפר, הפאה המערבית מהטביעה האמיתית, מעטפת, מקור לכל עובדה" node integration/tools/test-kotel.js
+  run "שחמט: המנוע מול perft (פתיחה, Kiwipete, ep, הכתרות) + SAN" node integration/tools/test-chess-engine.js
+  run "שחמט: המנטור (סיווג, כלי תלוי, מט שהוחמץ, רמז בשני שלבים, סיכום, בלי רשת ובלי מספר דירוג)" node integration/tools/test-chess-mentor.js
+  run "שחמט: כל פתרונות מסלול האימון מאומתים ע\"י המנוע" node integration/tools/test-chess-lessons.js
   run "שמע (צעדים רגועים, מנועים, אווירה; העותקים בעולם זהים למקור)" bash -c 'cd audio && node --test test/audio.test.mjs && for f in audio.js audio-core.js; do cmp -s $f ../integration/world/mods/audio/$f && cmp -s $f ../preview/world/mods/audio/$f || { echo "‼ עותק שמע שונה: $f"; exit 1; }; done'
   run "שפיות העולם: פנסים לא על הכביש, רוחב לכל סוג דרך (בקשת אריאל 02.12)" node integration/tools/test-sanity.js
   run "שרתי בדיקת הדפדפן נסגרים (בלי תקיעה בצינור)" servers_selftest
@@ -70,6 +73,7 @@ browser() {
   run "עשן integration (העולם החי)" node integration/tools/smoke.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "נעילת GPS בעולם החי (GPS מדומה: ננעל ונכנס במיקום, מחוץ לאזור, בלי הרשאה)" node integration/tools/test-gps-world.js "http://localhost:$I/world/index.html?nat=0"
   run "שפיות העולם בדפדפן: בלי צמחים/רמזורים על הכביש, עצי חצר לא בבית, רכב לא בתוך רכב/בניין" node integration/tools/test-sanity-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
+  run "עמדת השחמט (לשבת, מהלך, תשובת מנוע, מנטור, לקום – העולם חוזר בדיוק)" node integration/tools/test-chess-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "שבירה מכוונת בדפדפן: עולם שמפסיק לצייר אחרי כשל תוסף נתפס" fault_canary
 }
 
