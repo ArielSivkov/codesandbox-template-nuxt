@@ -83,6 +83,12 @@
     ].join(';');
     badge.textContent = '🟢 ' + formatBadgeLabel(info);
 
+    // תג הגרסה מתרחב ל-186px כשמופיע "60fps" ורק בטלפון צר הוא כיסה את ☰ / "⋯" בפס העליון (לולאת באגים סבב 6):
+    // עד 420px רוחב הוא נחתך בנקודות לפני הפס (הפס מתחיל ב-100vw−230 לכל היותר); הגרסה והמספר נשארים גלויים, ובלחיצה נפתח הפאנל המלא.
+    var narrow = document.createElement('style'); narrow.id = 'yzw-version-narrow';
+    narrow.textContent = '@media (max-width:420px){#yzw-version-badge{max-width:calc(100vw - 230px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}';
+    document.head.appendChild(narrow);
+
     var panel = document.createElement('div');
     panel.id = 'yzw-version-panel';
     panel.dir = 'rtl';
