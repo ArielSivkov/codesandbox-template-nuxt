@@ -1,4 +1,5 @@
-const V = '1.0.0', CHUNK_MAX = 1000000, NAME_RE = /^[a-zA-Z0-9._-]{1,128}$/;
+import { gcsFromEnv, keepD1, gcsName, sha256Hex } from '../lib/gcs.js';
+const V = '1.1.0', CHUNK_MAX = 1000000, NAME_RE = /^[a-zA-Z0-9._-]{1,128}$/;
 const J = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: J });
 function eq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length || !a.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
@@ -37,8 +38,26 @@ export default {
           if (c.n !== total) return json({ ok: false, error: 'missing chunks', have: c.n, total }, 409);
           const w = parseInt(u.searchParams.get('w'), 10) || null, h = parseInt(u.searchParams.get('h'), 10) || null;
           let meta = (req.headers.get('X-Meta') || '').slice(0, 2000); try { meta = JSON.stringify(JSON.parse(decodeURIComponent(meta))); } catch (e) { meta = '{}'; }
+          // כתיבה כפולה ל-GCS (רק כש-GCS_SA_JSON מוגדר). אחסון התמונות ב-GCS; הוורקר רק מעבד. KEEP_D1 (ברירת מחדל true) משאיר גם עותק ב-D1.
+          const gcs = gcsFromEnv(env); let stored = false;
+          if (gcs) {
+            try {
+              const out = new Uint8Array(c.bytes); let off = 0;
+              for (let i = 0; i < total; i++) {   // חתיכה אחת בכל שאילתה (גבול גודל שורה ב-D1)
+                const r = await env.DB.prepare('SELECT data FROM hq_chunks WHERE session = ?1 AND name = ?2 AND idx = ?3').bind(session, name, i).first();
+                if (!r || !r.data) throw new Error('chunk missing ' + i);
+                const b = new Uint8Array(r.data); out.set(b, off); off += b.length;
+              }
+              await gcs.putObject(gcsName(session, name), out, 'image/jpeg');
+              const m = JSON.parse(meta); m.gcs_path = gcs.path(gcsName(session, name)); m.sha256 = await sha256Hex(out); meta = JSON.stringify(m); stored = true;
+            } catch (e) {
+              if (!keepD1(env)) return json({ ok: false, error: 'gcs write failed, retry last chunk' }, 502);   // אין עותק אחר: הלקוח ינסה שוב
+              try { const m = JSON.parse(meta); m.gcs_pending = true; meta = JSON.stringify(m); } catch (_) { /* meta נשאר */ }
+            }
+          }
           await env.DB.prepare('INSERT OR REPLACE INTO hq_photos VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7, ?8)').bind(session, name, c.bytes, w, h, total, new Date().toISOString(), meta).run();
-          return json({ ok: true, done: true, bytes: c.bytes });
+          if (stored && !keepD1(env)) await env.DB.prepare('DELETE FROM hq_chunks WHERE session = ?1 AND name = ?2').bind(session, name).run();
+          return json({ ok: true, done: true, bytes: c.bytes, gcs: stored });
         }
         return json({ ok: true, done: false });
       }
