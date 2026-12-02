@@ -64,7 +64,7 @@
   const fmt = (v, d = 0) => Number(v).toLocaleString('he-IL', { maximumFractionDigits: d, minimumFractionDigits: d });
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const TYPE_HE = { apartments: 'בניין דירות', residential: 'מגורים', house: 'בית', detached: 'בית צמוד קרקע', semidetached_house: 'דו־משפחתי', commercial: 'מסחרי', retail: 'קמעונאות', industrial: 'תעשייה', warehouse: 'מחסן', school: 'בית ספר', kindergarten: 'גן ילדים', university: 'אקדמיה', public: 'ציבורי', synagogue: 'בית כנסת', hospital: 'בית חולים', office: 'משרדים', construction: 'בבנייה', hotel: 'מלון' };
-  let W = null, M = null, ui = null;
+  let W = null, M = null, ui = null, origClose = null;
   const S = { heights: (() => { try { return localStorage.getItem('yz.map.heights') !== '0'; } catch (e) { return true; } })(), sel: null, street: null, idx: null, idxN: -1, panel: '', drawSig: '' };
   const proj = new WeakMap();   // אריח → { A, polys }
   const dev = () => window.YZDev && window.YZDev.D ? window.YZDev : null;
@@ -206,7 +206,7 @@
     const css = document.createElement('style'); css.id = 'yzMapLayersCss'; css.textContent = `
 #yzMap .yzT{position:absolute;right:8px;top:calc(env(safe-area-inset-top) + 62px);display:flex;flex-direction:column;gap:6px}
 #yzMap .yzT .btn{width:44px;height:44px;min-height:44px;padding:0;font-size:19px;box-shadow:0 2px 8px #0004}
-#yzMap .yzS{position:absolute;top:calc(env(safe-area-inset-top) + 62px);right:60px;left:8px;max-width:420px;margin-inline-start:auto;display:none;direction:rtl;background:rgba(12,20,32,.95);border:1px solid #ffffff26;border-radius:14px;padding:6px;box-shadow:0 8px 24px #0008}
+#yzMap .yzS{position:absolute;top:calc(env(safe-area-inset-top) + 62px);right:60px;left:64px;max-width:420px;margin-inline-start:0;margin-inline-end:auto;display:none;direction:rtl;background:rgba(12,20,32,.95);border:1px solid #ffffff26;border-radius:14px;padding:6px;box-shadow:0 8px 24px #0008}
 #yzMap .yzS input{font:inherit;font-size:16px;width:100%;box-sizing:border-box;min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid #ffffff33;background:#0a111b;color:#eef3f8;user-select:text}
 #yzMap .yzS .res,#yzMap .yzL{max-height:38vh;overflow:auto;display:flex;flex-direction:column;gap:4px;margin-top:4px}
 #yzMap .yzS .res .btn,#yzMap .yzL .btn{min-height:40px;text-align:right;white-space:normal}
@@ -247,8 +247,10 @@
     init(world) {
       W = world; M = window.YZMap; if (!M || !M.layers || !M.el) throw new Error('64-map.js בלי ווים (layers/onTap) – צריך את הגרסה המעודכנת');
       build(); M.layers.push(layer); M.onTap = onTap;
+      origClose = M.close;
+      M.close = () => { if (ui) closeSearch(); if (origClose) origClose(); };
     },
-    dispose() { if (!M) return; const i = M.layers.indexOf(layer); if (i >= 0) M.layers.splice(i, 1); if (M.onTap === onTap) M.onTap = null;
+    dispose() { if (!M) return; if (origClose) { M.close = origClose; origClose = null; } const i = M.layers.indexOf(layer); if (i >= 0) M.layers.splice(i, 1); if (M.onTap === onTap) M.onTap = null;
       if (ui) { ['tools', 'srch', 'card', 'draw', 'leg', 'css'].forEach(k => ui[k].remove()); ui = null; } M.dirty = true; },
   });
   window.YZMapLayers.S = S;

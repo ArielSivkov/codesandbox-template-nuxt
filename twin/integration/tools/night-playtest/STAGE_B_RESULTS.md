@@ -231,3 +231,15 @@
 | דקה 9 | שלב monkey | מצב walk | 191.6 | 2.31x | 305 | 91 | 6 | 0% | 0 |
 | דקה 10 | שלב end | מצב heli | 197.5 | 2.38x | 314 | 129 | 4 | 0% | 0 |
 
+## ריצת שלב ב · 2026-12-02 17:58:36 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:ראש העין (מרכז) | PASS | loaded=true ground=1m nearBlds=143 walk=1.7m dark=0.3% shot=shots/stageb_city_roshhaayin.jpg |
+| יעד city:רמת השרון (סוקולוב) | PASS | loaded=true ground=1m nearBlds=97 walk=2.7m dark=0% shot=shots/stageb_city_ramathasharon.jpg |
+| יעד city:אור יהודה (יחזקאל קזז) | PASS | loaded=true ground=1m nearBlds=90 walk=5.5m dark=0.3% shot=shots/stageb_city_oryehuda.jpg |
+| יעד city:גדרה (הבילויים) | PASS | loaded=true ground=1m nearBlds=95 walk=5.5m dark=0% shot=shots/stageb_city_gedera.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

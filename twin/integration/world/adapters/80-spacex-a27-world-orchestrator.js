@@ -93,7 +93,7 @@
       'position:fixed',
       'top:8px',
       'left:172px',
-      'z-index:9990',
+      'z-index:35',
       'padding:4px 10px',
       'border-radius:999px',
       'border:1px solid rgba(56,189,248,0.42)',
@@ -123,7 +123,7 @@
       'top:38px',
       'left:172px',
       'width:min(350px, calc(100vw - 24px))',
-      'z-index:9991',
+      'z-index:36',
       'padding:10px 12px',
       'border-radius:12px',
       'border:1px solid rgba(56,189,248,0.3)',
@@ -275,6 +275,9 @@
             S.hudOpen = !S.hudOpen;
             if (S.drawerEl) S.drawerEl.style.display = S.hudOpen ? 'block' : 'none';
             refreshHudDom();
+          } else if (ev && (ev.key === 'Escape' || ev.code === 'Escape') && S.hudOpen) {
+            S.hudOpen = false;
+            if (S.drawerEl) S.drawerEl.style.display = 'none';
           }
         };
         window.addEventListener('keydown', S.keyHandler);
@@ -319,6 +322,10 @@
       }
       if (S.pillEl && S.pillEl.parentNode) S.pillEl.parentNode.removeChild(S.pillEl);
       if (S.drawerEl && S.drawerEl.parentNode) S.drawerEl.parentNode.removeChild(S.drawerEl);
+      if (typeof document !== 'undefined') {
+        var nCss = document.getElementById('yzw-spacex-a27-narrow');
+        if (nCss && nCss.parentNode) nCss.parentNode.removeChild(nCss);
+      }
       if (S.keyHandler && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
         window.removeEventListener('keydown', S.keyHandler);
       }

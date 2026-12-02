@@ -50,7 +50,7 @@
     id: 'wanted', name: 'מבוקש (כוכבים)', dept: 'integration', order: 66,
     init(world, api) {
       const css = document.createElement('style'); css.id = 'yzWantedCss';
-      css.textContent = '#yzWanted{position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 206px);z-index:11;font:13px system-ui,sans-serif;letter-spacing:1px;background:rgba(12,20,32,.78);border:1px solid #f2b84b;border-radius:9px;padding:1px 7px;color:#f6cf7f;pointer-events:none}#yzWanted[hidden]{display:none}#yzWanted.fl{animation:yzWfl .45s ease-in-out 3}@keyframes yzWfl{50%{background:#f2b84b;color:#1b0d03}}@media (prefers-reduced-motion:reduce){#yzWanted.fl{animation:none}}';
+      css.textContent = '#yzWanted{position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 206px);z-index:11;font:13px system-ui,sans-serif;letter-spacing:1px;background:rgba(12,20,32,.78);border:1px solid #f2b84b;border-radius:9px;padding:1px 7px;color:#f6cf7f;pointer-events:none}body[data-yz-mode=dev] #yzWanted{top:calc(env(safe-area-inset-top) + 224px)}body[data-yz-mode=globe] #yzWanted{display:none}#yzWanted[hidden]{display:none}#yzWanted.fl{animation:yzWfl .45s ease-in-out 3}@keyframes yzWfl{50%{background:#f2b84b;color:#1b0d03}}@media (prefers-reduced-motion:reduce){#yzWanted.fl{animation:none}}';
       document.head.appendChild(css); const el = document.createElement('div'); el.id = 'yzWanted'; el.hidden = true; el.setAttribute('role', 'status'); document.body.appendChild(el); WD.el = el;
       api.on('offense', o => { if (o && o.heat > 0) offense(+o.heat, String(o.reason || '').slice(0, 40)); });
     },

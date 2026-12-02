@@ -200,6 +200,22 @@
     };
   }
 
+  function disposeObject3D(root) {
+    if (!root || typeof root.traverse !== 'function') return;
+    var mats = new Set();
+    root.traverse(function (node) {
+      if (node.geometry && typeof node.geometry.dispose === 'function') node.geometry.dispose();
+      if (node.material) {
+        if (Array.isArray(node.material)) {
+          node.material.forEach(function (m) { if (m && typeof m.dispose === 'function') mats.add(m); });
+        } else if (typeof node.material.dispose === 'function') {
+          mats.add(node.material);
+        }
+      }
+    });
+    mats.forEach(function (m) { m.dispose(); });
+  }
+
   var S = {
     group: null,
     beaconsMesh: null,
@@ -286,16 +302,7 @@
     dispose: function (world) {
       if (!S.group) return;
       if (world && world.scene) world.scene.remove(S.group);
-      S.group.traverse(function (node) {
-        if (node.geometry && typeof node.geometry.dispose === 'function') node.geometry.dispose();
-        if (node.material) {
-          if (Array.isArray(node.material)) {
-            node.material.forEach(function (m) { if (m && m.dispose) m.dispose(); });
-          } else if (node.material.dispose) {
-            node.material.dispose();
-          }
-        }
-      });
+      disposeObject3D(S.group);
       S.group = null;
       S.beaconsMesh = null;
       S.previewAvatar = null;
@@ -319,7 +326,10 @@
           }
         } catch (_) {}
         if (S.group && THREE) {
-          if (S.previewAvatar) S.group.remove(S.previewAvatar);
+          if (S.previewAvatar) {
+            S.group.remove(S.previewAvatar);
+            disposeObject3D(S.previewAvatar);
+          }
           S.previewAvatar = buildProceduralStyleAvatar(THREE, styleKey, true);
           S.previewAvatar.position.set(1.5, 0, 1.5);
           S.group.add(S.previewAvatar);

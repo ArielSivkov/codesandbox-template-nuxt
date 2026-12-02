@@ -195,6 +195,73 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
   ok(/e\.code\s*===\s*['"]Escape['"]\s*&&\s*sheetTab/.test(hostSrc),
     'ממצא 23: host.js סוגר את #yzSheet בלחיצה על Escape');
 
+  // 15) ממצא חדש 24 (דליפת זיכרון GPU בהחלפת סגנון דמות ב-60-missions-and-avatar-style.js):
+  {
+    const mMod = require(path.join(WORLD, 'adapters', '60-missions-and-avatar-style.js'));
+    let dispGeo = 0, dispMat = 0;
+    class MockGeo { translate() {} clone() { return new MockGeo(); } dispose() { dispGeo++; } }
+    class MockMat { constructor(o) { Object.assign(this, o || {}); } dispose() { dispMat++; } }
+    class MockObj {
+      constructor() { this.children = []; this.position = { set() {} }; this.rotation = { x: 0, y: 0, z: 0 }; this.userData = {}; }
+      add(...xs) { this.children.push(...xs); }
+      remove(x) { const i = this.children.indexOf(x); if (i >= 0) this.children.splice(i, 1); }
+      updateMatrix() {}
+      traverse(fn) { fn(this); for (const c of this.children) if (c && c.traverse) c.traverse(fn); }
+    }
+    class MockMesh extends MockObj { constructor(g, m) { super(); this.isMesh = true; this.geometry = g; this.material = m; } }
+    class MockInst extends MockMesh { constructor(g, m, n) { super(g, m); this.isInstancedMesh = true; this.count = n; this.instanceMatrix = { needsUpdate: false }; } setMatrixAt() {} }
+    const MockTHREE = { Group: MockObj, Object3D: MockObj, Mesh: MockMesh, InstancedMesh: MockInst, CylinderGeometry: MockGeo, BoxGeometry: MockGeo, SphereGeometry: MockGeo, MeshStandardMaterial: MockMat };
+    const prevWin = global.window;
+    global.window = {};
+    const mockWorld = { THREE: MockTHREE, scene: new MockObj() };
+    mMod.ADAPTER_SPEC.init(mockWorld);
+    const api = global.window.ESH27_MissionB;
+    api.setCharacterStyle('stylized');
+    api.setCharacterStyle('realistic');
+    const leaked = dispGeo < 10 || dispMat < 6;
+    const swGeo = dispGeo, swMat = dispMat;
+    mMod.ADAPTER_SPEC.dispose(mockWorld);
+    if (prevWin === undefined) delete global.window; else global.window = prevWin;
+    ok(!leaked, `ממצא 24: setCharacterStyle משחרר גאומטריות (${swGeo}) וחומרים (${swMat}) של הדמות הקודמת ללא דליפת GPU`);
+  }
+
+  // 16) ממצא חדש 25 (חיפוש מפה דו-ממדית 68-map-layers.js + שכבת מסך מלא 64-map.js):
+  {
+    const mapLayersSrc = fs.readFileSync(path.join(WORLD, 'adapters', '68-map-layers.js'), 'utf8');
+    const mapSrc = fs.readFileSync(path.join(WORLD, 'adapters', '64-map.js'), 'utf8');
+    ok(/#yzMap\s+\.yzS\{[^}]*left:\s*64px/.test(mapLayersSrc) && /#yzMap\s+\.yzS\{[^}]*margin-inline-end:\s*auto/.test(mapLayersSrc),
+      'ממצא 25 (א): שורת החיפוש #yzMap .yzS משאירה מרווח left:64px מכפתורי הזום .zm ונעוגנת לימין (margin-inline-end:auto)');
+    ok(/origClose|closeSearch\(\)/.test(mapLayersSrc) && /M\.close\s*=\s*/.test(mapLayersSrc),
+      'ממצא 25 (ב): סגירת המפה (M.close) סוגרת אוטומטית את פאנל החיפוש כדי שלא יישאר תקוע פתוח');
+    ok(/yz-map-open/.test(mapSrc) && /#yzw-version-badge/.test(mapSrc) && /#yzw-spacex-a27-pill/.test(mapSrc),
+      'ממצא 25 (ג): פתיחת מפת מסך מלא (#yzMap) מסתירה תגי מעבדה צפים (#yzw-version-badge, #yzw-spacex-a27-pill)');
+  }
+
+  // 17) ממצא חדש 26 (התנגשות #yzWanted עם כפתור הכדור #yzGlobeB ב-66-wanted.js):
+  {
+    const wantedSrc = fs.readFileSync(path.join(WORLD, 'adapters', '66-wanted.js'), 'utf8');
+    ok(/body\[data-yz-mode=dev\]\s+#yzWanted\{[^}]*top:\s*calc\(env\(safe-area-inset-top\)\s*\+\s*224px\)/.test(wantedSrc) &&
+       /body\[data-yz-mode=globe\]\s+#yzWanted\{[^}]*display:\s*none/.test(wantedSrc),
+      'ממצא 26: #yzWanted יורד מתחת ל-#yzGlobeB ב-dev (224px) ומוסתר במצב globe (אפס חפיפה)');
+  }
+
+  // 18) ממצא חדש 27 (מגירת SpaceX/A27 ב-80-spacex-a27-world-orchestrator.js: סגירה ב-Escape ו-z-index תקין מתחת למודאלים):
+  {
+    const spxSrc = fs.readFileSync(path.join(WORLD, 'adapters', '80-spacex-a27-world-orchestrator.js'), 'utf8');
+    const pillZ = spxSrc.match(/id\s*=\s*['"]yzw-spacex-a27-pill['"][\s\S]*?z-index:(\d+)/);
+    const drawerZ = spxSrc.match(/id\s*=\s*['"]yzw-spacex-a27-drawer['"][\s\S]*?z-index:(\d+)/);
+    const zOk = pillZ && drawerZ && Number(pillZ[1]) <= 38 && Number(drawerZ[1]) <= 39;
+    ok(zOk && /Escape/.test(spxSrc) && /S\.hudOpen\s*=\s*false/.test(spxSrc),
+      `ממצא 27: מגירת SpaceX/A27 נסגרת בלחיצת Escape וה-z-index שלה (${pillZ ? pillZ[1] : '?'}/${drawerZ ? drawerZ[1] : '?'}) מתחת למודאלים`);
+  }
+
+  // 19) ממצא חדש 28 (מסך שחור #yzGlobeFade שנתקע בקטיעת מעבר לכדור ב-67-globe.js):
+  {
+    const globeSrc = fs.readFileSync(path.join(WORLD, 'adapters', '67-globe.js'), 'utf8');
+    ok(/function\s+clearFade\s*\(/.test(globeSrc) && /clearFade\(\)/.test(globeSrc) && /bus\.on\(['"]mode['"]/.test(globeSrc),
+      'ממצא 28: 67-globe.js מנקה את #yzGlobeFade ומבטל מעבר תלוי (clearFade) ביציאה ובשינוי מצב באמצע fade');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

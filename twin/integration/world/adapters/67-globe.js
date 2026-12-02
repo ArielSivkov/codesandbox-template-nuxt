@@ -167,6 +167,7 @@
     if (F.t >= 1) { S.fly = null; F.cb && F.cb(); }
   }
   function fadeTo(b, dur, cb) { const el = S.ui.fade; S.fade = { a: el ? +el.style.opacity || 0 : 0, b, t: 0, dur, cb }; }
+  function clearFade() { S.fade = { a: 0, b: 0, t: 1, dur: 0.3, cb: null }; S.busy = false; if (S.ui.fade) { S.ui.fade.style.opacity = '0'; S.ui.fade.style.display = 'none'; } }
   function stepFade(dt) { const F = S.fade; if (F.t >= 1) return; F.t = Math.min(1, F.t + dt / F.dur); const v = F.a + (F.b - F.a) * F.t; if (S.ui.fade) { S.ui.fade.style.opacity = v.toFixed(3); S.ui.fade.style.display = v > 0.002 ? 'block' : 'none'; } if (F.t >= 1 && F.cb) { const cb = F.cb; F.cb = null; cb(); } }
   function draw() {
     const W = S.W, r = S.R, t0 = performance.now();
@@ -189,7 +190,7 @@
     if (S.busy || !S.on) return; S.busy = true; S.target = p;
     flyTo({ lat: p.lat, lon: p.lon, dist: ENTER_KM }, 2.6, () => fadeTo(1, 0.3, () => {
       const W = S.W, card = $('card'), cardWas = card && card.style.display === 'block';
-      S.busy = false; YZW.setMode('dev', false, { x: p.x, y: Math.max(0, W.data.H(p.x, p.z)), z: p.z });
+      S.busy = false; S.landing = true; try { YZW.setMode('dev', false, { x: p.x, y: Math.max(0, W.data.H(p.x, p.z)), z: p.z }); } finally { S.landing = false; }
       const D = dev(); if (D && D.on) { D.dist = 6000; D.fly = { a: { x: p.x, z: p.z, d: 6000 }, b: { x: p.x, z: p.z, d: 1100 }, t: 0 }; }
       if (card && !cardWas && card.style.display === 'block') card.style.display = 'none';
       fadeTo(0, 0.7);
@@ -269,6 +270,7 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
       const cv = world.renderer.domElement;
       addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp);
       cv.addEventListener('wheel', onWheel, { passive: true }); cv.addEventListener('touchmove', onTouchMove, { passive: true }); cv.addEventListener('touchend', onTouchEnd, { passive: true });
+      if (YZW.bus && YZW.bus.on) S.unMode = YZW.bus.on('mode', e => { if (e && e.to !== 'globe' && e.to !== 'dev' && (S.busy || S.fade.t < 1)) clearFade(); });
       if (qs.get('globe') === '1') { const t0 = performance.now(), iv = setInterval(() => { if (world.stats.startMs && YZW.mode && YZW.ready) { clearInterval(iv); setTimeout(() => { if (YZW.mode() !== 'dev') YZW.setMode('dev'); setTimeout(enterGlobe, 300); }, 400); } else if (performance.now() - t0 > 30000) clearInterval(iv); }, 100); }
     },
     update(dt, world) {
@@ -280,7 +282,8 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
     dispose(world) {
       const cv = world.renderer.domElement; removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp);
       cv.removeEventListener('wheel', onWheel); cv.removeEventListener('touchmove', onTouchMove); cv.removeEventListener('touchend', onTouchEnd);
-      S.on = false; teardown(); for (const k of ['btn', 'fade', 'info', 'zoom', 'style']) if (S.ui[k]) S.ui[k].remove(); S.ui = {};
+      if (S.unMode) { S.unMode(); S.unMode = null; }
+      clearFade(); S.on = false; teardown(); for (const k of ['btn', 'fade', 'info', 'zoom', 'style']) if (S.ui[k]) S.ui[k].remove(); S.ui = {};
     },
     modes: [{
       id: 'globe', name: 'כדור הארץ', icon: '🌍', sub: 'כדור → ישראל → עיר', kind: 'overlay', group: 'dev',
@@ -291,7 +294,7 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
         flyTo({ lat: HOME.lat, lon: HOME.lon, dist: homeKm() }, 2.8);
         fadeTo(0, 0.6); label(); infoT = 0;
       },
-      exit() { S.on = false; S.fly = null; S.busy = false; teardown(); S.origin = null; label(); },
+      exit() { S.on = false; S.fly = null; S.busy = false; if (!S.landing) clearFade(); teardown(); S.origin = null; label(); },
       update(dt, world) { const o = S.origin || world.player.pos; return { x: o.x, y: o.y || 0, z: o.z, speed: 0 }; },
     }],
   });

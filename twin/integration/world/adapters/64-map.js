@@ -21,6 +21,7 @@
   const css = document.createElement('style'); css.textContent = `
 #yzMap{position:fixed;inset:0;z-index:44;background:#e8e4da;display:none;touch-action:none}
 #yzMap.open{display:block}
+body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-map-open #yzw-spacex-a27-pill,body.yz-map-open #yzw-spacex-a27-drawer{display:none!important}
 #yzMap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #yzMap .tb{position:absolute;top:calc(env(safe-area-inset-top) + 8px);right:8px;left:8px;display:flex;gap:6px;align-items:center;direction:rtl;pointer-events:none}
 #yzMap .tb>*{pointer-events:auto}
@@ -109,16 +110,16 @@
     pk.querySelector('#yzMapPkX').onclick = () => { M.pick = null; pk.style.display = 'none'; M.dirty = true; };
     const go = pk.querySelector('#yzMapGo'), eye = pk.querySelector('#yzMapEye');
     if (!inWorld) { go.disabled = true; eye.disabled = true; return; }
-    go.onclick = () => { close(); const G = W.G27; if (G.S.inside) G.exitInterior(); if (YZW.mode() !== 'walk') YZW.setMode('walk', true, { x: sc.x, y: 0, z: sc.z }); YZW.placeAt(s.E, s.N, G.S.heading); YZW.syncURL && YZW.syncURL(); YZW.notice('🚶 קפצת לנקודה במפה', { kind: 'info', ms: 1800 }); };
-    eye.onclick = () => { close(); const p = W.coords.toScene(s.E, s.N); YZW.setMode('dev'); setTimeout(() => { if (window.YZDev) { YZDev.D.tx = p.x; YZDev.D.tz = p.z; YZDev.D.dist = Math.max(YZDev.D.dist || 0, 300); } if (W.G27.W.update) W.G27.W.update(p.x, p.z, 40); }, 60); };
+    go.onclick = () => { M.close(); const G = W.G27; if (G.S.inside) G.exitInterior(); if (YZW.mode() !== 'walk') YZW.setMode('walk', true, { x: sc.x, y: 0, z: sc.z }); YZW.placeAt(s.E, s.N, G.S.heading); YZW.syncURL && YZW.syncURL(); YZW.notice('🚶 קפצת לנקודה במפה', { kind: 'info', ms: 1800 }); };
+    eye.onclick = () => { M.close(); const p = W.coords.toScene(s.E, s.N); YZW.setMode('dev'); setTimeout(() => { if (window.YZDev) { YZDev.D.tx = p.x; YZDev.D.tz = p.z; YZDev.D.dist = Math.max(YZDev.D.dist || 0, 300); } if (W.G27.W.update) W.G27.W.update(p.x, p.z, 40); }, 60); };
   }
 
   function open() {
     if (!W || !W.coords || !W.coords.itmToWgs84) { YZW.notice('המפה עוד נטענת…', { kind: 'info', ms: 1500 }); return; }
     const me = sceneToLL(W.player.pos.x, W.player.pos.z); if (me) { M.lat = me.lat; M.lon = me.lon; }
-    M.open = true; el.classList.add('open'); pk.style.display = M.pick ? 'block' : 'none'; M.dirty = true; startLoop();
+    M.open = true; el.classList.add('open'); document.body.classList.add('yz-map-open'); pk.style.display = M.pick ? 'block' : 'none'; M.dirty = true; startLoop();
   }
-  function close() { M.open = false; el.classList.remove('open'); M.ptrs.clear(); M.drag = M.pinch = null; }
+  function close() { M.open = false; el.classList.remove('open'); document.body.classList.remove('yz-map-open'); M.ptrs.clear(); M.drag = M.pinch = null; }
   M.openMap = open; M.close = close; M.choose = choose; M.sceneToLL = sceneToLL; M.llToSample = llToSample; M.pxToLL = pxToLL; M.zoomAt = zoomAt;
 
   function ui() {
@@ -126,7 +127,7 @@
     el.innerHTML = `<canvas></canvas><div class="tb"><button class="btn" id="yzMapX" aria-label="סגירה">✕</button><h2>🗺 מפה · הקישו על נקודה</h2><button class="btn" id="yzMapMe" aria-label="למיקום שלי">◎</button></div>
       <div class="zm"><button class="btn" id="yzMapZi" aria-label="הגדלה">＋</button><button class="btn" id="yzMapZo" aria-label="הקטנה">－</button></div><div class="pk"></div><div class="at">${esc(ATTR)}</div>`;
     document.body.appendChild(el); M.el = el; cv = el.querySelector('canvas'); cx = cv.getContext('2d'); pk = el.querySelector('.pk');
-    el.querySelector('#yzMapX').onclick = close;
+    el.querySelector('#yzMapX').onclick = () => M.close();
     el.querySelector('#yzMapMe').onclick = () => { const me = sceneToLL(W.player.pos.x, W.player.pos.z); if (me) { M.lat = me.lat; M.lon = me.lon; if (M.z < 15) M.z = 15; M.dirty = true; } };
     el.querySelector('#yzMapZi').onclick = () => zoomAt(Math.round(M.z) + 1, cv.clientWidth / 2, cv.clientHeight / 2);
     el.querySelector('#yzMapZo').onclick = () => zoomAt(Math.round(M.z) - 1, cv.clientWidth / 2, cv.clientHeight / 2);
@@ -147,7 +148,7 @@
         M.drag = null; } };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     addEventListener('resize', () => { M.dirty = true; });
-    addEventListener('keydown', e => { if (M.open && e.code === 'Escape') close(); });
+    addEventListener('keydown', e => { if (M.open && e.code === 'Escape') M.close(); });
   }
 
   YZW.register({
