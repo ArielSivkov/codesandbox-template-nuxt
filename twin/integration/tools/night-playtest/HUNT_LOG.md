@@ -218,3 +218,25 @@
 | טלפון רגיל `412×915` | `10` דק׳ · `405` פעולות | `0` שגיאות | `0` תקלות | `2.6%` | `114.8 → 181.5 MB` (`1.58x`, `333` גאומטריות) | עבר (`PASS`) |
 | טלפון לרוחב `844×390` | `10` דק׳ · `413` פעולות | `0` שגיאות | `0` תקלות | `1.2%` | `108.7 → 144.1 MB` (`1.33x`, `344` גאומטריות) | עבר (`PASS`) |
 - **סה״כ בבלוק 5:** `1,171` פעולות אקראיות בשלושת המסכים עם **`0` שגיאות JS, `0` תקלות תוספים, `0` NaN ו־`0` מסכים שחורים**.
+
+---
+
+## המשך חבילת הבסיס (`02.12.2026 22:00–22:20`, נתיב `l029`, ענף `ag/night-playtest`) — סבב ציד עומק חמישי (`deep_hunt_r5.js`) + `block10`
+
+### חמישה ממצאים חדשים (`40–44`) שאותרו ב־`deep_hunt_r5.js`, תוקנו ב־`TDD` (`61/61` ב־`test-night-fixes.js`) ואומתו חיים (`0` ממצאים, `0` תקלות)
+1. **ממצא `40` (`69-compare.js` — היעדר סגירה ב־`Escape`, חוסר גלילה ב־`#yzCmpSet` ואי-האזנה ל־`orientationchange`):** במצב ההשוואה (`📷`), לחיצת `Escape` לא סגרה את חלונית ההגדרות `#yzCmpSet` (`setOpenAfterEsc1: true`) ולא יצאה מהמצב (`modeAfterEsc2: "compare"`), וכן `#yzCmp .set` היה חסר `max-height`/`overflow-y:auto` למסכים קצרים לרוחב. תוקן ב־`69-compare.js` (מאזין `onKey` לסגירת `#yzCmpSet` ואז `leave()` עם ניקוי ב־`exit`, `orientationchange`, ו־`max-height:calc(100dvh - 64px); overflow-y:auto`) — אומת חי (`setOpenAfterEsc1: false`, `modeAfterEsc2: "walk"`, `overflowY: "auto"`).
+2. **ממצא `41` (`63-hud-clean.js` + `host/host.js` + `js/game.js` — היערמות מגירת `#yzMore`, גיליון `#yzSheet`, `#yzMap` ותפריטי `#menu`/`#mine`):** פתיחת `#yzSheet` או `#yzMap` השאירה את `#yzMore` פתוח וגלוי (`moreStillOpenWithSheet: true`, `moreVisWithMap: true`), לחיצה על `#bMenu`/`#bMine` השאירה את `#yzSheet` פתוח מתחת (`sheetStillOpenUnderMenu: true`), ו־`#yzMore` לא הגביל גובה עם גלילה במסך לרוחב (`width > 440px`). תוקן ב־`63-hud-clean.js` (`max-height:calc(100dvh - 68px); overflow-y:auto` + הסתרה ב־`yz-map-open`/`yz-cmp`), ב־`host.js` (`openSheet` סוגר `#yzMore`) וב־`game.js` (`#bMenu`/`#bMine` סוגרים `#yzSheet` ו־`#yzMore`) — אומת חי (`0` היערמויות, `maxHeight: 322px`, `overflowY: auto`).
+3. **ממצא `42` (`lab/93-chess-station.js` + `mods/chess/ui.js` — ישיבת שחמט `KeyG` מאחורי שכבות פתוחות + חיתוך חצי לוח שחמט במסך לרוחב `844×390`):** בעמידה ליד שולחן השחמט, מקש `G` הושיב את השחקן גם כשמפת `#yzMap` או `#menu` פתוחים (`seatedWhileMapOpen: true`, `seatedWhileMenuOpen: true`); בנוסף, במסך לרוחב `844×390` לוח השחמט `.bd` הגיע לגודל `414×414px` (`bdBottom: 556 > 390`) וחתך את כל שורות `1–3` (הכלים הלבנים — אומת ויזואלית ב־`shots/dh5_chess_land_before.jpg`). תוקן ב־`93-chess-station.js` (`overlayOpen()` חוסם `KeyG` ומסתיר `#yzChessSit` מעל מפה/תפריט/גיליון) וב־`mods/chess/ui.js` (`@media (orientation:landscape) and (max-height:500px)` עם `max-width: min(100%, calc(100dvh - 110px))`) — אומת חי וויזואלית ב־`shots/dh5_chess_land_after.jpg` (`bdW: 280`, `bdH: 280`, `bdBottom: 363 <= 390`, כל `8` השורות גלויות ושחיקות ב־`100%`).
+4. **ממצא `43` (`20-weather.js` — ערפל ראות נמוכה נתקע לצמיתות אחרי חזרה לראות תקינה):** קביעת `visibility: 300` הקטינה את `scene.fog` ל־`75..300m`, אך החזרה ל־`visibility: 20000` השאירה את הערפל תקוע ב־`75..300m` (`fogStuckLow: true`). תוקן ב־`20-weather.js` (`savedFog` + `restoreFog()` + `syncFog()` באירוע `env`, ב־`update` וב־`dispose`) — אומת חי (`1013m → 300m → 1010m`, `fogStuckLow: false`).
+5. **ממצא `44` (`host/host.js` + `69-gates.js` — `goHome()` ו־`YZGates.go()` השאירו את המפה הדו־ממדית `#yzMap` פתוחה מעל העולם):** הפעלת `"השכונה שלי"` או קפיצת שער בזמן ש־`#yzMap` פתוחה השאירה את המפה מעל העולם (`mapStillOpenAfterGoHome: true`). תוקן לסגירת `YZMap`, `#yzSheet`, `#yzMore` (ועמדת השחמט בשערים) לפני הקפיצה — אומת חי (`mapStillOpenAfterGoHome: false`).
+
+### סריקת `4` ערים חדשות נוספות עם אריחי תלת־ממד אמיתיים (`22:13`, `upgraded.js --phase cities --cities-set block10`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| אבן יהודה (המייסדים) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `135`, הליכה `3.6m`, חושך `0.1%`, צילום `shots/stageb_city_evenyehuda.jpg` שמור |
+| קדימה-צורן (הרצל) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `89`, הליכה `4.4m`, חושך `0.6%`, צילום `shots/stageb_city_kadimazoran.jpg` שמור |
+| תל מונד (הדקל) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `106`, הליכה `2.5m`, חושך `0%`, צילום `shots/stageb_city_telmond.jpg` שמור |
+| אזור (קפלן) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `100`, הליכה `4.4m`, חושך `0%`, צילום `shots/stageb_city_azor.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבע ערי `block10`:** כל ארבעת הצילומים אומתו ויזואלית — `אבן יהודה`, `קדימה-צורן`, `תל מונד` ו־`אזור` מציגות מבנים אמיתיים, כבישים, פנסים ודמויות ללא שום חפיפת HUD (`0` שגיאות JS). סה״כ **`36` ערים ישראליות אמיתיות** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.

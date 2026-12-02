@@ -363,6 +363,53 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       `ממצא 39: תג SpaceX ממוקם ב-left:${leftVal}px (>=220px) כך שלא יתנגש בתג הגרסה #yzw-version-badge במסך לרוחב/טאבלט`);
   }
 
+  // 31) ממצא חדש 40 (69-compare.js: סגירת #yzCmpSet ואז יציאה ממצב השוואה ב-Escape, גלילה במסך לרוחב ו-orientationchange):
+  {
+    const cmpSrc = fs.readFileSync(path.join(WORLD, 'adapters', '69-compare.js'), 'utf8');
+    ok(/Escape/.test(cmpSrc) && /removeEventListener\(['"]keydown['"]/.test(cmpSrc) && /orientationchange/.test(cmpSrc),
+      'ממצא 40 (א): 69-compare.js מטפל ב-Escape (סוגר הגדרות ואז יוצא ממצב השוואה), מנקה מאזינים ומתעדכן ב-orientationchange');
+    ok(/#yzCmp\s+\.set\{[^}]*max-height:[^}]*overflow-y:\s*auto/.test(cmpSrc),
+      'ממצא 40 (ב): 69-compare.js מגדיר max-height ו-overflow-y:auto ל-#yzCmp .set כדי למנוע חיתוך במסכים קצרים לרוחב');
+  }
+
+  // 32) ממצא חדש 41 (63-hud-clean.js + host.js + game.js: מניעת חפיפה/היערמות בין #yzMore, #yzSheet, #yzMap ו-#menu/#mine):
+  {
+    const hudCleanSrc = fs.readFileSync(path.join(WORLD, 'adapters', '63-hud-clean.js'), 'utf8');
+    const openSheetBlock = hostSrc.slice(hostSrc.indexOf('function openSheet('), hostSrc.indexOf('function closeSheet('));
+    const bMenuLine = gameSrc.slice(gameSrc.indexOf("$('bMenu').onclick"), gameSrc.indexOf('function setQuality('));
+    const bMineLine = gameSrc.slice(gameSrc.indexOf("$('bMine').onclick"), gameSrc.indexOf('function flyTo('));
+    ok(/body\.yz-map-open\s+#yzMore/.test(hudCleanSrc) && /#yzMore\{[^}]*max-height:[^}]*overflow-y:\s*auto/.test(hudCleanSrc),
+      'ממצא 41 (א): 63-hud-clean.js מסתיר #yzMore במפה דו-ממדית/השוואה ומגביל גובה עם גלילה גם לרוחב');
+    ok(/yzMore/.test(openSheetBlock) && /closeSheet/.test(bMenuLine) && /closeSheet/.test(bMineLine),
+      'ממצא 41 (ב): פתיחת #yzSheet סוגרת #yzMore, ופתיחת #menu/#mine סוגרת #yzSheet ו-#yzMore בלי היערמות מודאלים');
+  }
+
+  // 33) ממצא חדש 42 (lab/93-chess-station.js + mods/chess/ui.js: חסימת KeyG/#yzChessSit מעל שכבות פתוחות + התאמת לוח השחמט לרוחב 844×390):
+  {
+    const chessAdpSrc = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '93-chess-station.js'), 'utf8');
+    const chessUiSrc = fs.readFileSync(path.join(WORLD, 'mods', 'chess', 'ui.js'), 'utf8');
+    ok(/overlayOpen/.test(chessAdpSrc) && /yz-map-open/.test(chessAdpSrc) && /!overlayOpen\(\)/.test(chessAdpSrc),
+      'ממצא 42 (א): lab/93-chess-station.js חוסם מקש G ומסתיר #yzChessSit כאשר מפה דו-ממדית, תפריט או גיליון פתוחים');
+    ok(/@media\s*\(orientation:landscape\)\s*and\s*\(max-height:500px\)/.test(chessUiSrc) && /#yzChess\s+\.bd\{[^}]*max-width:[^}]*100dvh/.test(chessUiSrc),
+      'ממצא 42 (ב): mods/chess/ui.js מתאים את גודל לוח השחמט (.bd) במסך לרוחב כך שכל 8 השורות ייכנסו למסך בלי חיתוך');
+  }
+
+  // 34) ממצא חדש 43 (20-weather.js: שחזור scene.fog.far/near כאשר הראות חוזרת ל-visibility >= 15000):
+  {
+    const wxSrc = fs.readFileSync(path.join(WORLD, 'adapters', '20-weather.js'), 'utf8');
+    ok(/savedFog/.test(wxSrc) && /restoreFog/.test(wxSrc),
+      'ממצא 43: 20-weather.js שומר את scene.fog לפני קיצור ראות ומשחזר אותו מיידית כשהראות חוזרת לתקינה או ב-dispose');
+  }
+
+  // 35) ממצא חדש 44 (host.js + 69-gates.js: סגירת #yzMap/#yzSheet בעת goHome() או קפיצת שער YZGates.go()):
+  {
+    const goHomeBlock = hostSrc.slice(hostSrc.indexOf('function goHome('), hostSrc.indexOf('function onStarted('));
+    const gatesSrc = fs.readFileSync(path.join(WORLD, 'adapters', '69-gates.js'), 'utf8');
+    const gateGoBlock = gatesSrc.slice(gatesSrc.indexOf('async function go('), gatesSrc.indexOf('function menuRow('));
+    ok(/YZMap/.test(goHomeBlock) && /closeSheet\(\)/.test(goHomeBlock) && /YZMap/.test(gateGoBlock),
+      'ממצא 44: goHome() ו-YZGates.go() סוגרים את המפה הדו-ממדית (#yzMap) והגיליון לפני הקפיצה כך שהמשתמש יראה את היעד');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

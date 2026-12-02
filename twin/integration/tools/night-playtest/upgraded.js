@@ -324,6 +324,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'גני תקווה (הגליל)', slug: 'ganeitikva', lat: 32.0598, lon: 34.8725, inLocalNat: true },
       { name: 'כפר יונה (בגין)', slug: 'kfaryona', lat: 32.3170, lon: 34.9355, inLocalNat: true },
     ],
+    block10: [
+      { name: 'אבן יהודה (המייסדים)', slug: 'evenyehuda', lat: 32.2711, lon: 34.8886, inLocalNat: true },
+      { name: 'קדימה-צורן (הרצל)', slug: 'kadimazoran', lat: 32.2768, lon: 34.9135, inLocalNat: true },
+      { name: 'תל מונד (הדקל)', slug: 'telmond', lat: 32.2495, lon: 34.9178, inLocalNat: true },
+      { name: 'אזור (קפלן)', slug: 'azor', lat: 32.0241, lon: 34.8058, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

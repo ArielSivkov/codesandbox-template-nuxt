@@ -339,3 +339,15 @@
 | דקה 9 | שלב monkey | מצב boat | 130.9 | 1.2x | 326 | 189 | 3.9 | 0.2% | 0 |
 | דקה 10 | שלב end | מצב jet | 144.1 | 1.33x | 344 | 109 | 3.7 | 0% | 0 |
 
+## ריצת שלב ב · 2026-12-02 20:13:29 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:אבן יהודה (המייסדים) | PASS | loaded=true ground=1m nearBlds=135 walk=3.6m dark=0.1% shot=shots/stageb_city_evenyehuda.jpg |
+| יעד city:קדימה-צורן (הרצל) | PASS | loaded=true ground=1m nearBlds=89 walk=4.4m dark=0.6% shot=shots/stageb_city_kadimazoran.jpg |
+| יעד city:תל מונד (הדקל) | PASS | loaded=true ground=1m nearBlds=106 walk=2.5m dark=0% shot=shots/stageb_city_telmond.jpg |
+| יעד city:אזור (קפלן) | PASS | loaded=true ground=1m nearBlds=100 walk=4.4m dark=0% shot=shots/stageb_city_azor.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

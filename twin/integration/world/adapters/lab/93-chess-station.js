@@ -51,6 +51,16 @@
     G.input.override = st.override; S.cam.yaw = st.yaw; S.cam.pitch = st.pitch; S.cam.dist = st.dist; S.p.copy(st.p); S.heading = st.heading; S.vy = 0;
     cam.position.copy(st.camPos); cam.quaternion.copy(st.camQuat); if (st.pl && st.plVis != null) st.pl.visible = st.plVis;
   }
+  function overlayOpen() {
+    if (!HAS_DOM) return false;
+    const cl = document.body && document.body.classList;
+    if (cl && (cl.contains('yz-map-open') || cl.contains('yz-ovl') || cl.contains('yz-clean') || cl.contains('yz-cmp'))) return true;
+    for (const id of ['menu', 'mine', 'env', 'yzSheet', 'yzMpP']) {
+      const e = document.getElementById(id);
+      if (e && e.style.display && e.style.display !== 'none') return true;
+    }
+    return false;
+  }
   function showPrompt(on) {
     if (!HAS_DOM) return;
     if (on && !prompt) {
@@ -82,7 +92,7 @@
       if (HAS_DOM) {
         keyFn = e => { if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
           if (seated) { if (e.code === 'Escape') leave(); e.stopImmediatePropagation(); return; }   // בזמן המשחק מקשי העולם (F, 1–5, E) לא פעילים
-          if (e.code === 'KeyG' && near) { e.stopImmediatePropagation(); sit(); } };
+          if (e.code === 'KeyG' && near && !overlayOpen()) { e.stopImmediatePropagation(); sit(); } };
         addEventListener('keydown', keyFn, true);
         window.YZChess = { sit, leave, E, N, get seated() { return !!seated; }, get near() { return near; }, get ui() { return ui; }, get group() { return g; } };
       }
@@ -96,7 +106,7 @@
         seatCam(w.camera); if (w.sky) w.sky.position.copy(w.camera.position); return;
       }
       const dx = S.p.x - g.position.x, dz = S.p.z - g.position.z, d2 = dx * dx + dz * dz;
-      near = !!S.started && w.player.mode === 'walk' && !S.inside && d2 < NEAR * NEAR;
+      near = !!S.started && w.player.mode === 'walk' && !S.inside && !overlayOpen() && d2 < NEAR * NEAR;
       if (d2 < 144 && !loading && S.started) load().catch(() => {});   // טעינה מוקדמת רק מ-12 מ' – בנקודת הפתיחה (כ-29 מ') המודול לא נטען
       if (near || prompt) showPrompt(near);
     },

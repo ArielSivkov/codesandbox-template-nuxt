@@ -35,7 +35,8 @@
 #yzChess .mini span{display:flex;align-items:center;justify-content:center;font-size:12px;line-height:1}#yzChess .mini .l{background:#e8dcc0}#yzChess .mini .d{background:#a97c50}
 #yzChess .mini .w{color:#fff;text-shadow:0 0 2px #000}#yzChess .mini .b{color:#151515}
 #yzChess .wr{display:flex;gap:8px;align-items:flex-start;margin:6px 0}
-#yzChess .teach h4{margin:8px 0 2px}#yzChess .teach ul{margin:0;padding-inline-start:18px}`;
+#yzChess .teach h4{margin:8px 0 2px}#yzChess .teach ul{margin:0;padding-inline-start:18px}
+@media (orientation:landscape) and (max-height:500px){#yzChess{max-height:calc(100dvh - 8px);padding-bottom:6px}#yzChess .hd{padding:4px 8px 2px;margin-bottom:4px}#yzChess .tabs{margin-bottom:4px}#yzChess .tabs button,#yzChess .hd button{min-height:30px;padding:4px 8px;font-size:13px}#yzChess .bd{max-width:min(100%,calc(100dvh - 110px));margin:0 auto}#yzChess .sq{font-size:min(5.2dvh,22px)}}`;
 
   function create(opt) {
     opt = opt || {};

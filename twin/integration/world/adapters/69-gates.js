@@ -82,6 +82,9 @@
     busy = true;
     try {
       const yaw = core.yaw(g.face), t0 = performance.now(), S = G.S;
+      if (root.YZMap && root.YZMap.open && root.YZMap.close) root.YZMap.close();
+      if (YZW.closeSheet) YZW.closeSheet();
+      if (root.YZChess && root.YZChess.seated && root.YZChess.leave) root.YZChess.leave();
       YZW.notice('🚪 פותח שער: ' + core.label(g) + ' – טוען את האזור…', { kind: 'info', ms: 2200 });
       if (S.inside) G.exitInterior();
       if (YZW.mode() !== 'walk') YZW.setMode('walk', true, { x: sc.x, y: 0, z: sc.z });

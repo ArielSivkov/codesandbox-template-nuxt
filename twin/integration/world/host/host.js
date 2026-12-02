@@ -393,7 +393,7 @@ function intro(dt) {
 
 // ---------------------------------------------------------------- ממשק: גיליון תחתון (מצבים / הגדרות / מודולים / ביצועים)
 let sheetTab = null;
-function openSheet(tab) { sheetTab = tab; let el = $('yzSheet'); if (!el) return; ['menu', 'env', 'mine'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; }); el.style.display = 'block'; renderSheet(); }
+function openSheet(tab) { sheetTab = tab; let el = $('yzSheet'); if (!el) return; ['menu', 'env', 'mine'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; }); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } el.style.display = 'block'; renderSheet(); }
 function closeSheet() { sheetTab = null; const el = $('yzSheet'); if (el) el.style.display = 'none'; }
 let softT = 0; function renderSheetSoft() { clearTimeout(softT); softT = setTimeout(() => { if (sheetTab && sheetTab !== 'settings') renderSheet(); }, 60); }
 const seg = (name, opts, curV) => `<div class="seg" data-seg="${name}">${opts.map(o => Array.isArray(o) ? o : [o, String(o)]).map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(curV) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -587,6 +587,9 @@ function syncURL() { clearTimeout(urlT); urlT = setTimeout(() => { if (!world.da
   if (world.player.selected) u.searchParams.set('b', world.player.selected.id); u.searchParams.delete('auto');
   history.replaceState(null, '', u.toString()); } catch (e) { /* */ } }, 300); }
 function goHome() {
+  if (window.YZMap && YZMap.open && YZMap.close) YZMap.close();
+  closeSheet();
+  const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
   const G = world.G27; if (G.S.inside) G.exitInterior(); setMode('walk', curId !== 'walk');
   const cam = world.camera.position.clone(); placeAt(HOME.E, HOME.N, HOME.yaw, true);
   const p = playerPos(); INTRO.on = true; INTRO.t = 0; INTRO.dur = 3; INTRO.a = cam.y < 60 ? cam.clone().setY(80) : cam; INTRO.b = new THREE.Vector3(p.x - Math.sin(HOME.yaw) * 6, p.y + 3, p.z - Math.cos(HOME.yaw) * 6); INTRO.look = new THREE.Vector3(p.x, p.y + 1.5, p.z);
