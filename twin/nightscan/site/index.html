@@ -1,0 +1,206 @@
+<title>נסיעת לילה · העירייה</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700&family=Heebo:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a field report the team will use to fix the world
+   IDEA a night-drive proof sheet: each frame beside the world's version of the same view
+   PICTURE one frame as four panels (photo / world / generated day / art target), then the route drawn from GPS
+   COLOUR night ink ground, LED white, one amber accent for "the world is wrong here"
+   TYPE Rubik 700 display + Heebo text (Hebrew)
+   LAYOUT laptop: title+figures top, the four-panel strip full width; phone: strip scrolls sideways */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#0c0f15);--ink:light-dark(#11151c,#eef1f6);--mut:light-dark(#5b6472,#98a2b3);--line:light-dark(#d9dde4,#232a36);--card:light-dark(#fff,#141a23);--acc:#f2b84b;--ok:light-dark(#1d8a62,#5cc8a0);--bad:light-dark(#c2410c,#ff8a65);--led:light-dark(#2f5fd0,#cfe1ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Heebo,system-ui,sans-serif;overflow-x:clip;direction:rtl}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:700 clamp(30px,4.4vw,50px)/1.08 Rubik,Heebo,sans-serif;letter-spacing:-.02em;margin:0 0 10px}
+h2{font:700 clamp(22px,2.6vw,30px)/1.15 Rubik,Heebo,sans-serif;letter-spacing:-.01em;margin:0 0 12px}
+h3{font:600 17px/1.3 Rubik,Heebo,sans-serif;margin:0 0 6px}
+p{margin:0 0 10px;max-width:72ch}
+.lede{font-size:18px;color:var(--ink)}
+.mut{color:var(--mut);font-size:14px}
+.top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;align-items:end}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:10px}
+.fig1{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.fig1 b{display:block;font:700 clamp(24px,3vw,34px)/1.1 Rubik,sans-serif;font-variant-numeric:tabular-nums}
+.fig1 span{font-size:13px;color:var(--mut)}
+.fig1.hot b{color:var(--bad)}
+.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:22px}
+.pane{margin:0;position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:9/16}
+.pane img{width:100%;height:100%;object-fit:cover;display:block}
+.pane figcaption{position:absolute;inset:auto 0 0 0;padding:22px 10px 8px;background:linear-gradient(transparent,#000c);color:#fff;font-size:13.5px;line-height:1.3}
+.pane figcaption b{display:block;font-size:15px}
+.gen figcaption b::after{content:" · נוצר במודל";color:var(--acc);font-weight:500}
+.pick{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.pick button,.btn{font:inherit;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 12px;min-height:40px;cursor:pointer}
+.pick button[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.bars{display:grid;gap:6px;margin-top:8px}
+.bar{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) max-content;gap:8px;align-items:center;font-size:14px}
+.bar i{display:block;height:12px;border-radius:6px;background:var(--led)}
+.bar.w i{background:var(--acc)}
+.bar em{font-style:normal;font-variant-numeric:tabular-nums;color:var(--mut)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:right;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mut);font-size:13px}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tag{display:inline-block;font-size:12.5px;border-radius:8px;padding:1px 8px;white-space:nowrap}
+.tag.low{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+.tag.high{background:color-mix(in srgb,var(--led) 18%,transparent);color:var(--led)}
+.tag{background:color-mix(in srgb,var(--mut) 16%,transparent);color:var(--mut)}
+.tag.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.mapbox{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
+.map{position:relative;height:clamp(320px,52vw,560px);background:var(--card);border:1px solid var(--line);border-radius:14px}
+.map svg{position:absolute;inset:0;width:100%;height:100%}
+.map svg text{paint-order:stroke;stroke:var(--card);stroke-width:4px;font:13px Heebo,sans-serif;fill:var(--mut)}
+.viewer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.viewer .pane{aspect-ratio:9/16}
+.facts{font-size:14px;margin-top:10px}
+.facts li{margin-bottom:4px}
+.gal{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
+.gal>article{flex:0 0 min(100%,880px);scroll-snap-align:start}
+.gal .strip{margin-top:8px}
+.nav{display:flex;gap:8px;margin-top:8px}
+ol.method{padding-inline-start:20px}
+ol.method li{margin-bottom:6px}
+@media(max-width:860px){.top,.mapbox{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.strip{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}.strip .pane{flex:0 0 64%;scroll-snap-align:start}table{font-size:13px}th,td{padding:6px 4px}.bar{grid-template-columns:minmax(0,7.5em) minmax(0,1fr) max-content}}
+</style>
+
+<section class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>נסיעת הלילה ליד העירייה: מה העולם מפספס</h1>
+      <p class="lede" id="lede">טוען…</p>
+      <p class="mut">01:30, 1 בדצמבר 2026, סשן הסורק <span dir="ltr">2026-12-01T23-30-28</span>. מודל ראייה קרא כל פריים, בחר את הכיוון המתאים בעולם, והשווה. כל המספרים כאן משוערים, והם רשימה לבדיקה ולא תיקון.</p>
+    </div>
+    <div class="figs" id="figs"></div>
+  </div>
+  <div class="strip" id="hero"></div>
+  <div class="pick" id="pick" aria-label="בחירת פריים"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>מה צריך לתקן בעולם</h2>
+  <div class="cols" id="fix"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2 id="bh">גבהים: איפה העולם כנראה נמוך מדי</h2>
+  <p class="mut">"סותר" = התצפיות על אותו בניין לא מסכימות (לרוב קומת מסחר נמוכה עם מגדל מאחוריה), ולכן לא מסיקים ממנו. המודל ספר קומות בצילום, והבניין הוצמד לבניין שהעולם מציג באותו צד של אותו מבט. התאמה גסה (כיוון ברזולוציה של 15°, הסתרה לפי טביעות בלבד), ולכן כל שורה היא מועמד לבדיקה ולא גובה חדש.</p>
+  <div class="scroll"><table id="btab"><thead><tr><th>בניין בעולם</th><th>העולם מציג</th><th>קומות בצילום</th><th>תצפיות</th><th>מצב</th><th>מאיפה הגובה</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>המסלול, פריים אחרי פריים</h2>
+  <div class="mapbox">
+    <div class="map" id="map"></div>
+    <div>
+      <div class="viewer" id="viewer"></div>
+      <div class="facts" id="facts"></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>שמונה מבטים, ארבע גרסאות</h2>
+  <p class="mut">"ביום" ו"יעד לעולם" נוצרו במודל ג'נרטיבי (Gemini) מתוך צילום הלילה. הם לא צילום ולא מדידה: מבנים, שלטים וצבעים בהם יכולים להיות מומצאים. השימוש בהם הוא רפרנס לאמן ולקוד, לא אמת שטח.</p>
+  <div class="gal" id="gal"></div>
+  <div class="nav"><button class="btn" id="gp">→ הקודם</button><button class="btn" id="gn">הבא ←</button></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>איך זה נעשה, ומה לא אומת</h2>
+  <ol class="method">
+    <li>116 פריימים מ-D1 (קריאה בלבד). 1080×1920, JPEG, פריים כל כ-10 מ' ברכב.</li>
+    <li>העולם צויר מכל נקודה באותה שעה בלילה, ב-7 כיוונים: כיוון הנסיעה ±45°, כל 15°. ברכב הסורק שומר כיוון נסיעה מה-GPS, לא את כיוון הטלפון.</li>
+    <li>Gemini 3.5 Flash קרא כל פריים לעובדות מובנות (פנסים, כביש, צמחייה, בניינים וקומות), ואחר כך בחר איזה מ-7 הציורים מביט לאותו כיוון ורשם הבדלים.</li>
+    <li>לכל מבט נבדק מה העולם מציג: קרן לכל עמודה בתמונה, הבניין הראשון לפי הטביעות, עם הגובה, טווח הקומות ומקור הגובה.</li>
+    <li>שמונה פריימים עברו מודל תמונה (Gemini 3.1 Flash Image) לשתי גרסאות.</li>
+  </ol>
+  <p class="mut" id="cost"></p>
+  <p class="mut">לא אומת: ספירת הקומות של המודל (מצילום לילה, בלי מדידה); שמות מקומות שהמודל "זיהה" (חלקם שגויים, למשל "מוזיאון העיצוב חולון" באשדוד); ההצמדה בין בניין בצילום לבניין בעולם. נבדק בעין: 8 התמונות שנוצרו.</p>
+</div></section>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const HE = {single_arm:'זרוע אחת',double_arm_y:'שתי זרועות (Y)',decorative:'מעוצב',high_mast:'תורן גבוה',mixed:'מעורב',none_visible:'לא נראה',
+  cool_white_led:'לבן קר (LED)',neutral_white:'לבן ניטרלי',warm_white:'לבן חם',orange_sodium:'כתום (נתרן)',unknown:'לא ברור',
+  none:'אין',painted:'צבוע',curb:'אבן שפה',planted:'מגונן',planted_with_palms:'מגונן עם דקלים',red_white:'אדום־לבן',black_white:'שחור־לבן',yellow:'צהוב',
+  palms:'דקלים',broadleaf_trees:'עצים רחבי עלים',shrubs:'שיחים',flower_beds:'ערוגות',lawn:'דשא',
+  forward_road:'קדימה לכביש',side_facade:'חזית מהצד',upward:'למעלה',garage_or_covered:'חניון / מקורה',inside_car:'בתוך הרכב',blurred:'מטושטש',other:'אחר'};
+const he = k => HE[k] || k;
+let D = null, cur = null;
+fetch('data.json').then(r => r.json()).then(d => { D = d; init(); }).catch(e => { $('lede').textContent = 'הנתונים לא נטענו: ' + e.message; });
+
+function quad(fr, cls) {
+  const n = fr.name.slice(6, 10), g = fr.gen || [];
+  const P = [['p', 'הצילום', `${n} · 01:3x`], ['w', 'העולם', fr.reg && fr.reg.offset != null ? `אותה נקודה, ${fr.reg.offset > 0 ? '+' : ''}${fr.reg.offset}° מכיוון הנסיעה` : 'כיוון הנסיעה']];
+  if (g.includes('day')) P.push(['g/' + n + '_day', 'ביום', 'מתוך צילום הלילה']);
+  if (g.includes('target')) P.push(['g/' + n + '_target', 'יעד לעולם', 'הציור מתוקן לפי הצילום']);
+  return P.map(([k, t, s]) => `<figure class="pane${k.startsWith('g/') ? ' gen' : ''}"><img loading="lazy" alt="${esc(t)}" src="img/${k.includes('/') ? k : k + '/' + n}.jpg"><figcaption><b>${esc(t)}</b>${esc(s)}</figcaption></figure>`).join('');
+}
+function init() {
+  const S = D.summary, fr = D.frames, gens = D.gens.map(n => fr.find(f => f.name === n));
+  const dbl = (S.lamp_pole.find(x => x[0] === 'double_arm_y') || [0, 0])[1], led = (S.lamp_color.find(x => x[0] === 'cool_white_led') || [0, 0])[1];
+  $('lede').textContent = `מ-${S.frames} פריימים בנסיעה של כ-${(S.dist_m / 1000).toFixed(1)} ק"מ, ${S.usable} שמישים. ${S.bld_world_low} בניינים נראים בצילום גבוהים בהרבה ממה שהעולם מציג, ובכל ההשוואות חוזרים אותם פערים: עמודי תאורה, הגינון בחציונים והצביעה על אבני השפה.`;
+  const F = [[S.usable + '/' + S.frames, 'פריימים שמישים'], [S.registered, 'פריימים שנמצא להם כיוון בעולם'], [S.offset_abs_median + '°', 'סטייה חציונית מכיוון הנסיעה'], [S.bld_world_low, 'בניינים: העולם נמוך מדי', 1], [S.none_match, 'מבטים בלי שום התאמה בעולם', 1], ['±' + S.gps_acc_median + ' מ\'', 'GPS חציוני, לפי הטלפון']];
+  $('figs').innerHTML = F.map(([v, t, h]) => `<div class="fig1${h ? ' hot' : ''}"><b>${esc(v)}</b><span>${esc(t)}</span></div>`).join('');
+  const show = i => { $('hero').innerHTML = quad(gens[i]); [...$('pick').children].forEach((b, k) => b.setAttribute('aria-pressed', k === i)); };
+  $('pick').innerHTML = gens.map(g => `<button type="button">${esc(g.name.slice(6, 10))}${g.street ? ' · ' + esc(g.street) : ''}</button>`).join('');
+  [...$('pick').children].forEach((b, i) => b.onclick = () => show(i)); show(0);
+  // מה לתקן
+  const U = S.usable, bars = (rows, warn) => `<div class="bars">${rows.map(([k, v]) => `<div class="bar${warn && warn.includes(k) ? ' w' : ''}"><span>${esc(he(k))}</span><i style="width:${Math.round(100 * v / U)}%"></i><em>${v}</em></div>`).join('')}</div>`;
+  const diffs = fr.filter(f => f.reg).flatMap(f => f.reg.diffs || []), cnt = re => diffs.filter(s => re.test(s)).length;
+  $('fix').innerHTML = [
+    ['עמודי תאורה', `בעולם יש פנס חם בזרוע אחת כל 30 מ'. בצילום: לבן קר (LED) ב-${led} פריימים, ועמודי Y בשתי זרועות ב-${dbl}. ${cnt(/double|V-shaped|Y-shaped/i)} הבדלים שהמודל רשם עוסקים בזה.`, bars(S.lamp_pole.filter(x => x[0] !== 'none_visible'), ['double_arm_y']) + bars(S.lamp_color, ['cool_white_led'])],
+    ['חציון וגינון', `בעולם החציון שטוח (אספלט או ריצוף אדום). בצילום הוא מוגבה ומגונן, הרבה פעמים עם דקלים. ${cnt(/palm|median|island/i)} הבדלים.`, bars(S.median.filter(x => x[0] !== 'none'), ['planted_with_palms', 'planted']) + bars(S.veg.filter(x => x[0] !== 'none').slice(0, 5))],
+    ['אבני שפה', `בעולם אבני השפה לא צבועות. בצילום הן אדום־לבן או שחור־לבן (בכיכרות ובמעברים). ${cnt(/curb/i)} הבדלים.`, bars(S.curb.filter(x => x[0] !== 'unknown' && x[0] !== 'none'), ['red_white', 'black_white'])],
+    ['חזיתות ושלטים', `${cnt(/sign|logo|storefront|arch/i)} הבדלים: חזיתות מסחריות מוארות, קשתות בקומת הקרקע ושלטים. בעולם יש חלונות כלליים. ${cnt(/tree trunk|tree in the foreground/i)} פעמים יש בעולם עץ במקום שבצילום אין.`, `<p class="mut">דוגמאות: ${diffs.filter(s => /arch|curved roof|overhang/i.test(s)).slice(0, 2).map(esc).join(' · ')}</p>`],
+  ].map(([t, p, x]) => `<div class="card"><h3>${esc(t)}</h3><p>${esc(p)}</p>${x}</div>`).join('');
+  // גבהים
+  const B = D.buildings.filter(b => b.verdict !== 'agree' || b.n > 1).slice(0, 14);
+  $('bh').textContent = `גבהים: ${S.bld_world_low} בניינים שהעולם כנראה מציג נמוכים מדי, מתוך ${S.bld_checked} שנבדקו`;
+  $('btab').tBodies[0].innerHTML = B.map(b => `<tr><td>${esc(b.name || b.id)}<div class="mut" dir="ltr">${esc(b.id)}</div></td><td class="n">${b.h} מ' · ${b.fl === b.fh ? b.fl : b.fl + '–' + b.fh} קומות</td><td class="n">${b.est_median}${b.est_all.length > 1 ? ' <span class="mut">(' + b.est_all.join(', ') + ')</span>' : ''}</td><td class="n">${b.n}</td><td>${b.verdict === 'world_low' ? '<span class="tag low">העולם נמוך</span>' : b.verdict === 'world_high' ? '<span class="tag high">העולם גבוה</span>' : b.verdict === 'mixed' ? '<span class="tag">סותר</span>' : '<span class="tag ok">מתאים</span>'}</td><td class="mut">${esc(b.src || '—')}</td></tr>`).join('');
+  map(); select(fr.find(f => f.name === D.gens[0]) || fr[0]);
+  const G = $('gal'); G.innerHTML = gens.map(g => `<article><h3>${esc(g.name.slice(6, 10))}${g.street ? ' · ' + esc(g.street) : ''}</h3><div class="strip">${quad(g)}</div><p class="mut">${esc((g.reg && g.reg.diffs || []).slice(0, 2).join(' · '))}</p></article>`).join('');
+  const step = d => G.scrollBy({ left: -d * G.clientWidth, behavior: 'smooth' });
+  $('gp').onclick = () => step(-1); $('gn').onclick = () => step(1);
+  G.tabIndex = 0; G.onkeydown = e => { if (e.key === 'ArrowLeft') step(1); if (e.key === 'ArrowRight') step(-1); };
+  $('cost').textContent = 'עלות: כ-' + (S.cost_note || 'לא נמדדה');
+}
+function map() {
+  const el = $('map'), fr = D.frames, la0 = fr.reduce((s, f) => s + f.lat, 0) / fr.length;
+  const xy = f => [(f.lon) * 111320 * Math.cos(la0 * Math.PI / 180), -(f.lat) * 110900];
+  const P = fr.map(xy), xs = P.map(p => p[0]), ys = P.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const draw = () => {
+    const W = el.clientWidth, H = el.clientHeight, m = 28, k = Math.min((W - 2 * m) / (x1 - x0), (H - 2 * m) / (y1 - y0)), ox = (W - k * (x1 - x0)) / 2, oy = (H - k * (y1 - y0)) / 2;
+    const T = p => [W - (ox + (p[0] - x0) * k), oy + (p[1] - y0) * k];   // מראה אופקית: הדף מימין לשמאל, המפה לא – מתקנים כדי שמזרח יהיה מימין
+    const Q = P.map(p => { const q = T(p); return [W - q[0], q[1]]; });
+    const col = f => !f.usable ? 'var(--mut)' : f.reg && f.reg.best === 'none' ? 'var(--bad)' : f.pairs && f.pairs.some(p => p.est > (p.fh || 0) + 1) ? 'var(--acc)' : 'var(--led)';
+    const bar = Math.round(100 * k);
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="מסלול הנסיעה"><polyline points="${Q.map(q => q.join(',')).join(' ')}" fill="none" stroke="var(--line)" stroke-width="6" stroke-linejoin="round"/>` +
+      fr.map((f, i) => { const [x, y] = Q[i], h = ((f.reg && f.reg.heading != null ? f.reg.heading : f.cog) * Math.PI / 180); return `<g data-i="${i}" style="cursor:pointer"><line x1="${x}" y1="${y}" x2="${x + Math.sin(h) * 14}" y2="${y - Math.cos(h) * 14}" stroke="${col(f)}" stroke-width="2"/><circle cx="${x}" cy="${y}" r="${cur === f ? 7 : 4.5}" fill="${col(f)}" stroke="var(--card)" stroke-width="1.5"/></g>`; }).join('') +
+      `<line x1="${W - m}" y1="${H - 16}" x2="${W - m - bar}" y2="${H - 16}" stroke="var(--mut)" stroke-width="2"/><text x="${W - m}" y="${H - 22}" text-anchor="end">100 מ'</text><text x="${m}" y="${m}">צ ↑</text></svg>`;
+    el.querySelectorAll('g[data-i]').forEach(g => g.onclick = () => select(fr[+g.dataset.i]));
+  };
+  map.draw = draw; const ro = new ResizeObserver(draw); ro.observe(el);
+}
+function select(f) {
+  cur = f; if (map.draw) map.draw();
+  $('viewer').innerHTML = quad(Object.assign({}, f, { gen: [] }));
+  const L = f.lamps || {}, R = f.road || {};
+  $('facts').innerHTML = `<h3>${esc(f.name.slice(6, 10))}${f.street ? ' · ' + esc(f.street) : ''}</h3><ul>` +
+    `<li>${esc(he(f.view))} · GPS ±${esc(f.acc)} מ' · ${f.reg ? (f.reg.best === 'none' ? '<b>אף כיוון בעולם לא מתאים</b>' : 'כיוון: ' + (f.reg.offset > 0 ? '+' : '') + f.reg.offset + '° מכיוון הנסיעה (' + esc(f.reg.conf) + ')') : 'לא נבדק'}</li>` +
+    (f.usable ? `<li>פנסים: ${esc(he(L.pole_style))}, ${esc(he(L.light_color))} · חציון: ${esc(he(R.median))} · אבני שפה: ${esc(he(R.curb_paint))}</li>` : '') +
+    (f.pairs || []).map(p => `<li>בניין <span dir="ltr">${esc(p.id)}</span>: בצילום ${p.est} קומות, בעולם ${p.fl}–${p.fh} (${p.h} מ')</li>`).join('') +
+    (f.reg && f.reg.diffs ? f.reg.diffs.slice(0, 3).map(s => `<li class="mut">${esc(s)}</li>`).join('') : '') + '</ul>';
+}
+}
+</script>
