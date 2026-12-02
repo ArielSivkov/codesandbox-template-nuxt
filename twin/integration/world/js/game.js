@@ -301,7 +301,8 @@ addEventListener('keydown', e => { const t = e.target; if (t && (/^(INPUT|TEXTAR
   const fullOvl = !!(bcl && (bcl.contains('yz-map-open') || bcl.contains('yz-ovl') || bcl.contains('yz-cmp') || bcl.contains('yz-acct-open'))) || !!(window.YZW && YZW.paused) || !!(window.YZChess && YZChess.seated);
   if (e.code === 'Escape') {
     const vis = id => { const el = $(id); return !!(el && getComputedStyle(el).display !== 'none'); };
-    const hadOvl = fullOvl || vis('card') || vis('mine') || vis('menu') || vis('env') || vis('yzSheet') || !!($('yzMore') && $('yzMore').classList.contains('open'));
+    const hadOvl = fullOvl || vis('card') || vis('mine') || vis('menu') || vis('env') || vis('yzSheet') || vis('yzw-version-panel') || vis('yzw-spacex-a27-drawer') || !!($('yzMore') && $('yzMore').classList.contains('open'));
+    if (hadOvl) e._yzHandled = true;
     closeCard(); $('mine').style.display = $('menu').style.display = $('env').style.display = 'none';
     if (!hadOvl && S.inside) exitInterior();
     return;

@@ -52,11 +52,17 @@
     badgeEl: null,
     panelEl: null,
     panelOpen: false,
+    keyFn: null,
     frames: 0,
     accSec: 0,
     fps: 60,
     info: DEFAULT_VERSION_INFO
   };
+
+  function closePanel() {
+    S.panelOpen = false;
+    if (S.panelEl) S.panelEl.style.display = 'none';
+  }
 
   function createDomHud(info) {
     if (typeof document === 'undefined' || !document.body) return;
@@ -139,14 +145,18 @@
   var ADAPTER_SPEC = {
     id: 'studio-version-hud',
     order: 1,
-    init: function (world) {
+    init: function (world, api) {
       var custom = (typeof window !== 'undefined' && window.YZW_VERSION) ? window.YZW_VERSION : null;
       S.info = Object.assign({}, DEFAULT_VERSION_INFO, custom || {});
       createDomHud(S.info);
+      if (api && typeof api.on === 'function') api.on('mode', closePanel);
       if (typeof window !== 'undefined') {
+        S.keyFn = function (e) { if (e && (e.code === 'Escape' || e.key === 'Escape') && S.panelOpen) closePanel(); };
+        window.addEventListener('keydown', S.keyFn);
         window.YZW_VersionHUD = {
           getVersionInfo: function () { return S.info; },
-          formatBadgeLabel: function () { return formatBadgeLabel(S.info); }
+          formatBadgeLabel: function () { return formatBadgeLabel(S.info); },
+          closePanel: closePanel
         };
       }
     },
@@ -176,6 +186,11 @@
       }
     },
     dispose: function () {
+      closePanel();
+      if (S.keyFn && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('keydown', S.keyFn);
+        S.keyFn = null;
+      }
       if (S.badgeEl && S.badgeEl.parentNode) S.badgeEl.parentNode.removeChild(S.badgeEl);
       if (S.panelEl && S.panelEl.parentNode) S.panelEl.parentNode.removeChild(S.panelEl);
       S.badgeEl = null;

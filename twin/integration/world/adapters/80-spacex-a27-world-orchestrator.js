@@ -216,11 +216,16 @@
     return S.lastSummary;
   }
 
+  function closeHud() {
+    S.hudOpen = false;
+    if (S.drawerEl) S.drawerEl.style.display = 'none';
+  }
+
   var ADAPTER_SPEC = {
     id: 'spacex-a27-world-orchestrator',
     name: 'SpaceX/Starlink (HR-01..09) + A27 Construction (Hour 83) Orchestrator',
     order: 80,
-    init: function (world) {
+    init: function (world, api) {
       S.world = world;
       var g = typeof globalThis !== 'undefined' ? globalThis : {};
       var T = g.THREE;
@@ -268,16 +273,19 @@
 
       S.lastSummary = computeLiveSnapshot(0);
       mountCompactHud();
+      if (api && typeof api.on === 'function') api.on('mode', closeHud);
 
       if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
         S.keyHandler = function (ev) {
           if (ev && ev.altKey && (ev.key === 'x' || ev.key === 'X')) {
+            var bcl = typeof document !== 'undefined' && document.body && document.body.classList;
+            var blocked = !!(bcl && (bcl.contains('yz-map-open') || bcl.contains('yz-ovl') || bcl.contains('yz-cmp') || bcl.contains('yz-acct-open') || bcl.contains('inside'))) || !!(g.YZW && g.YZW.paused) || !!(g.YZChess && g.YZChess.seated);
+            if (blocked) return;
             S.hudOpen = !S.hudOpen;
             if (S.drawerEl) S.drawerEl.style.display = S.hudOpen ? 'block' : 'none';
             refreshHudDom();
           } else if (ev && (ev.key === 'Escape' || ev.code === 'Escape') && S.hudOpen) {
-            S.hudOpen = false;
-            if (S.drawerEl) S.drawerEl.style.display = 'none';
+            closeHud();
           }
         };
         window.addEventListener('keydown', S.keyHandler);
@@ -287,6 +295,7 @@
         version: '0.5.0-build32',
         getStatus: function () { return S.lastSummary || computeLiveSnapshot(S.simSec); },
         setScenario: setScenario,
+        closeHud: closeHud,
         leoEngine: S.leoEngine,
         ekfEngine: S.ekfEngine,
         fdrRecorder: S.fdrRecorder,
@@ -329,6 +338,7 @@
       if (S.keyHandler && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
         window.removeEventListener('keydown', S.keyHandler);
       }
+      S.hudOpen = false;
       S.leoLayer = null;
       S.meshLayer = null;
       S.rootGroup = null;

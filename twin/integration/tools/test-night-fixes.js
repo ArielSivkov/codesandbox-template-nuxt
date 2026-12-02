@@ -613,6 +613,74 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'ממצא 59 (ב): גרירת מחוון מזג אוויר בהגדרות host.js מעדכנת מיד את כפתור wmode מ-live ל-manual');
   }
 
+  // 51) ממצא חדש 60 (40-dev.js: שמירת ערפל ראות נמוכה ביציאה מהעין הגדולה, הגנת Escape על שרטוט כששכבה פתוחה, yz-card-open וניקוי טיימרים):
+  {
+    const devSrc = fs.readFileSync(path.join(WORLD, 'adapters', '40-dev.js'), 'utf8');
+    const devExit = devSrc.slice(devSrc.indexOf('exit(world)'), devSrc.indexOf('update(dt, world, inp)'));
+    const devKey = devSrc.slice(devSrc.indexOf('D.key ='), devSrc.indexOf('// מתג קבוע על המסך'));
+    const plotCardBlock = devSrc.slice(devSrc.indexOf('function showPlotCard()'), devSrc.indexOf('// אימות מצולע'));
+    const devDisp = devSrc.slice(devSrc.indexOf('dispose(world)'), devSrc.indexOf('// ציור לפי דרישה'));
+    ok(/world\.weather\s*&&\s*world\.weather\.visibility/.test(devExit) && /clearTimeout\(GS\.tapT\)/.test(devExit),
+      'ממצא 60 (א): exit() ב-40-dev.js מכבד ראות נמוכה פעילה ומנקה טיימרים תלויים (GS.tapT/GS.lpT)');
+    ok(/yzSheet/.test(devKey) && /yzAcctP/.test(devKey),
+      'ממצא 60 (ב): D.key ב-40-dev.js לא מוחק נקודות שרטוט ב-Escape כששכבה עליונה (#yzSheet/#card/#menu/#yzAcctP) פתוחה');
+    ok(/yz-card-open/.test(plotCardBlock) && /classList\.remove\(['"]yz-card-open['"]\)/.test(plotCardBlock),
+      'ממצא 60 (ג): showPlotCard() ב-40-dev.js מעדכן ומנקה את body.yz-card-open');
+    ok(/clearTimeout\(GS\.tapT\)/.test(devDisp) && /aerialRestore\(world\)/.test(devDisp),
+      'ממצא 60 (ד): dispose() ב-40-dev.js מנקה טיימרים תלויים ומשחזר שכבות מוסתרות (aerialRestore)');
+  }
+
+  // 52) ממצא חדש 61 (01-version-hud.js + 80-spacex-a27-world-orchestrator.js + host.js + game.js: סגירת פאנלים ב-Escape/mode/goHome, חסימת Alt+X מעל שכבות, ואיפוס S.hudOpen ב-dispose):
+  {
+    const verSrc = fs.readFileSync(path.join(WORLD, 'adapters', '01-version-hud.js'), 'utf8');
+    const spSrc = fs.readFileSync(path.join(WORLD, 'adapters', '80-spacex-a27-world-orchestrator.js'), 'utf8');
+    const spKey = spSrc.slice(spSrc.indexOf('S.keyHandler ='), spSrc.indexOf('g.ESH27UnifiedSuite'));
+    const spDisp = spSrc.slice(spSrc.indexOf('dispose: function'));
+    const goHomeBlock = hostSrc.slice(hostSrc.indexOf('function goHome('), hostSrc.indexOf('function onStarted('));
+    const gameEscBlock = gameSrc.slice(gameSrc.indexOf("if (e.code === 'Escape')"), gameSrc.indexOf('if (fullOvl) return;'));
+    ok(/closePanel/.test(verSrc) && /Escape/.test(verSrc) && /removeEventListener\(['"]keydown['"]/.test(verSrc),
+      'ממצא 61 (א): 01-version-hud.js סוגר את #yzw-version-panel ב-Escape/mode ומנקה את המאזין ב-dispose()');
+    ok(/yz-acct-open/.test(spKey) && /yz-map-open/.test(spKey) && /inside/.test(spKey),
+      'ממצא 61 (ב): 80-spacex-a27-world-orchestrator.js חוסם את קיצור Alt+X כשחלון חשבון/מפה/פנים/שכבת מסך מלא פתוחים');
+    ok(/S\.hudOpen\s*=\s*false/.test(spDisp) && /closeHud/.test(spSrc),
+      'ממצא 61 (ג): dispose() ב-80-spacex-a27-world-orchestrator.js מאפס S.hudOpen=false וחושף closeHud()');
+    ok(/YZW_VersionHUD\s*&&\s*YZW_VersionHUD\.closePanel/.test(goHomeBlock) && /ESH27UnifiedSuite\s*&&\s*ESH27UnifiedSuite\.closeHud/.test(goHomeBlock),
+      'ממצא 61 (ד): goHome() ב-host.js סוגר את #yzw-version-panel ואת #yzw-spacex-a27-drawer');
+    ok(/yzw-version-panel/.test(gameEscBlock) && /yzw-spacex-a27-drawer/.test(gameEscBlock),
+      'ממצא 61 (ה): game.js מחשיב פאנל גרסה ומגירת SpaceX ב-hadOvl של Escape למניעת יציאה מוקדמת מפנים');
+  }
+
+  // 53) ממצא חדש 62 (host.css: הסתרת #yzEye/#yzBadge/#yzHUDp/#yzw-version-*/#yzw-spacex-* במפה, בפנים מבנה ובשכבות מסך מלא כגון כדור ומצגת):
+  {
+    const hostCss = fs.readFileSync(path.join(WORLD, 'host', 'host.css'), 'utf8');
+    ok(/body\.yz-ovl\s+#yzEye/.test(hostCss) && /body\.yz-ovl\s+#yzBadge/.test(hostCss),
+      'ממצא 62 (א): host.css מסתיר את #yzEye ו-#yzBadge בשכבות מסך מלא (body.yz-ovl כגון כדור ומצגת)');
+    ok(/body\.yz-map-open\s+#yzEye/.test(hostCss) && /body\.yz-map-open\s+#yzBadge/.test(hostCss) && /body\.yz-map-open\s+#yzw-version-badge/.test(hostCss),
+      'ממצא 62 (ב): host.css מסתיר את #yzEye, #yzBadge, #yzw-version-badge ו-#yzw-spacex-a27-pill במפה הדו-ממדית');
+    ok(/body\.inside\s+#yzEye/.test(hostCss) && /body\.inside\s+#yzBadge/.test(hostCss) && /body\.inside\s+#yzw-version-badge/.test(hostCss) && /body\.inside\s+#yzw-spacex-a27-pill/.test(hostCss),
+      'ממצא 62 (ג): host.css מסתיר את #yzEye, #yzBadge, תג הגרסה ותג SpaceX בתוך פנים מבנה');
+  }
+
+  // 54) ממצא חדש 63 (67-globe.js: יציאה נקייה מכדור הארץ ב-Escape וניקוי מאזין ב-dispose):
+  {
+    const globeSrc = fs.readFileSync(path.join(WORLD, 'adapters', '67-globe.js'), 'utf8');
+    const globeDisp = globeSrc.slice(globeSrc.indexOf('dispose(world)'));
+    ok(/e\.code\s*===\s*['"]Escape['"]/.test(globeSrc) && /backToCity\(\)/.test(globeSrc),
+      'ממצא 63 (א): 67-globe.js מגיב ל-Escape במצב כדור הארץ וחוזר נקי לעיר (backToCity)');
+    ok(/removeEventListener\(['"]keydown['"],\s*S\.keyFn\)/.test(globeDisp),
+      'ממצא 63 (ב): dispose() ב-67-globe.js מסיר את מאזין ה-keydown של הכדור');
+  }
+
+  // 55) ממצא חדש 64 (host.js + 70-present.js: סגירת גיליונות/תפריטים פתוחים בכניסה למצב overlay כגון מצגת יזם וכדור הארץ):
+  {
+    const takeBlock = hostSrc.slice(hostSrc.indexOf('function enterTakeover('), hostSrc.indexOf('function leaveTakeover('));
+    const presSrc = fs.readFileSync(path.join(WORLD, 'adapters', '70-present.js'), 'utf8');
+    ok(/closeSheet\(\)/.test(takeBlock) && /yz-ovl/.test(takeBlock),
+      'ממצא 64 (א): enterTakeover() ב-host.js סוגר #yzSheet ותפריטים פתוחים בכניסה למצב overlay');
+    ok(/closeSheet/.test(presSrc),
+      'ממצא 64 (ב): 70-present.js מבטיח סגירת #yzSheet בכניסה למצגת יזם');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

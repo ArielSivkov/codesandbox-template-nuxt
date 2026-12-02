@@ -22,6 +22,7 @@
         const sc = { date: `${g('year')}-${g('month')}-${g('day')}`, hour: +hour.toFixed(2) }; if (sel) sc.site = sel.id;
         let hash = ''; try { hash = window.PGEO && PGEO.encodeScenario ? PGEO.encodeScenario(sc) : ''; } catch (e) { hash = ''; }
         closeOvl();
+        if (window.YZW && YZW.closeSheet) YZW.closeSheet();
         ovl = document.createElement('div'); ovl.id = 'yzOverlay'; ovl.style.display = 'block';
         ovl.innerHTML = `<iframe title="מצגת יזם" src="mods/present/index.html${hash ? '#' + hash : ''}" allow="clipboard-write"></iframe><button class="btn x" id="yzOvX">✕ חזרה לעולם</button>`;
         const back = () => YZW.setMode(from === 'present' || !from ? 'dev' : from);

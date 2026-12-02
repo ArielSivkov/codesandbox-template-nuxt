@@ -320,7 +320,17 @@ function setMode(id, force, at) {
 }
 function enterTakeover(m) {
   const G = world.G27; G.input.override = ZERO; const pl = world.scene.getObjectByName('player'); if (pl) pl.visible = false;
-  document.body.classList.add('yz-pm'); if (m.kind === 'overlay') { paused = true; document.body.classList.add('yz-ovl'); }
+  document.body.classList.add('yz-pm');
+  if (m.kind === 'overlay') {
+    paused = true; document.body.classList.add('yz-ovl');
+    closeSheet();
+    if (window.YZAcct && YZAcct.close) YZAcct.close();
+    if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
+    if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
+    ['menu', 'env', 'mine', 'card'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; });
+    document.body.classList.remove('yz-card-open');
+    const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
+  }
 }
 function leaveTakeover(m, pos) {
   const G = world.G27, S = G.S; G.input.override = null; document.body.classList.remove('yz-pm', 'yz-ovl'); paused = false;
@@ -514,7 +524,7 @@ function attach() {
     if (!done) orig(sc, cam); post(); };
   // UI
   const sh = document.createElement('div'); sh.id = 'yzSheet'; sh.setAttribute('role', 'dialog'); document.body.appendChild(sh);
-  addEventListener('keydown', e => { if (e.code === 'Escape' && sheetTab) closeSheet(); });
+  addEventListener('keydown', e => { if (e.code === 'Escape' && sheetTab) { closeSheet(); e._yzHandled = true; } });
   const bd = document.createElement('div'); bd.id = 'yzBadge'; document.body.appendChild(bd);
   const hp = document.createElement('div'); hp.id = 'yzHUDp'; document.body.appendChild(hp);
   const mb = $('mode'); if (mb) mb.onclick = () => (sheetTab === 'modes' ? closeSheet() : openSheet('modes'));
@@ -593,6 +603,8 @@ function goHome() {
   if (window.YZMap && YZMap.open && YZMap.close) YZMap.close();
   if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave();
   if (window.YZAcct && YZAcct.close) YZAcct.close();
+  if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
+  if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
   closeSheet();
   ['menu', 'env', 'mine', 'card'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; });
   document.body.classList.remove('yz-card-open');

@@ -45,7 +45,9 @@
 #yzHUDp{position:fixed;z-index:10;right:8px;top:calc(env(safe-area-inset-top) + 56px);display:flex;flex-direction:column;gap:6px;max-width:46vw;pointer-events:none}
 #yzHUDp>div{background:rgba(12,20,32,.78);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:4px 8px;font-size:11.5px;color:#eef3f8}
 body.yz-pm #joy{display:block}
-body.yz-ovl #top,body.yz-ovl #mm,body.yz-ovl #mmN,body.yz-ovl #hud,body.yz-ovl #joy,body.yz-ovl #acts,body.yz-ovl #yzw-version-badge,body.yz-ovl #yzw-version-panel,body.yz-ovl #yzw-spacex-a27-pill,body.yz-ovl #yzw-spacex-a27-drawer{display:none!important}
+body.yz-ovl #top,body.yz-ovl #mm,body.yz-ovl #mmN,body.yz-ovl #hud,body.yz-ovl #joy,body.yz-ovl #acts,body.yz-ovl #yzEye,body.yz-ovl #yzBadge,body.yz-ovl #yzHUDp,body.yz-ovl #yzDevBar,body.yz-ovl #yzLeg,body.yz-ovl #yzw-version-badge,body.yz-ovl #yzw-version-panel,body.yz-ovl #yzw-spacex-a27-pill,body.yz-ovl #yzw-spacex-a27-drawer{display:none!important}
+body.yz-map-open #yzEye,body.yz-map-open #yzBadge,body.yz-map-open #yzHUDp,body.yz-map-open #yzDevBar,body.yz-map-open #yzLeg,body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-map-open #yzw-spacex-a27-pill,body.yz-map-open #yzw-spacex-a27-drawer{display:none!important}
+body.inside #yzEye,body.inside #yzBadge,body.inside #yzHUDp,body.inside #yzDevBar,body.inside #yzLeg,body.inside #yzw-version-badge,body.inside #yzw-version-panel,body.inside #yzw-spacex-a27-pill,body.inside #yzw-spacex-a27-drawer{display:none!important}
 /* צוות אדום 11: ב-360 רוחב – פס מהירות/גובה מעל הכפתורים והג'ויסטיק; הודעה לא מכסה כרטיס; כרטיס לרוחב לא מכסה ג'ויסטיק */
 @media (max-width:480px) and (orientation:portrait){#hud{bottom:calc(env(safe-area-inset-bottom) + 168px)!important}#prompt{top:calc(env(safe-area-inset-top) + 60px)!important;left:auto!important;right:8px!important;transform:none!important;max-width:calc(100vw - 148px)!important;font-size:12px}}
 @media (orientation:landscape) and (max-height:500px){#card{max-width:min(380px,48vw)!important;left:auto!important;right:8px!important;margin:0!important}#hud{bottom:calc(env(safe-area-inset-bottom) + 6px)}}
