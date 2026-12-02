@@ -11,13 +11,21 @@ SCHEMA = {"type": "OBJECT", "properties": {
   "best": {"type": "STRING", "enum": ["A", "B", "C", "D", "E", "F", "G", "none"]},
   "confidence": {"type": "STRING", "enum": ["low", "medium", "high"]},
   "matched_on": {"type": "ARRAY", "items": {"type": "STRING", "enum": ["towers", "building_shapes", "road_direction", "lamps", "skyline", "intersection", "other"]}},
-  "world_differences": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "up to 5 concrete differences between the photo and the chosen render that a 3D artist should fix, e.g. 'real lamps are double-arm white LED, render has single warm bulbs'"}},
-  "required": ["best", "confidence", "matched_on", "world_differences"]}
+  "world_differences": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "up to 5 concrete differences between the photo and the chosen render that a 3D artist should fix, e.g. 'real lamps are double-arm white LED, render has single warm bulbs'"},
+  "shape_mismatches": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+      "side": {"type": "STRING", "enum": ["left", "center", "right"]},
+      "what": {"type": "STRING", "enum": ["roof", "facade", "base_arcade", "plan", "roundabout"]},
+      "real": {"type": "STRING", "enum": ["curved", "stepped", "arched", "round"]},
+      "world": {"type": "STRING", "enum": ["box", "flat"]}}, "required": ["side", "what", "real", "world"]},
+      "description": "only where the photo clearly shows a non-box SHAPE (curved/stepped roofline, arcade arches at street level, round plan, roundabout) and the chosen render shows a plain box or flat ground there"},
+  "tall_background": {"type": "ARRAY", "items": {"type": "STRING", "enum": ["left", "center", "right"]}, "description": "sides where the photo shows towers rising in the background that the chosen render does not show at all"}},
+  "required": ["best", "confidence", "matched_on", "world_differences", "shape_mismatches", "tall_background"]}
 PROMPT = ("Image 0 is a real night photo from a phone held in a car. Images A–G are renders of a 3D model of the same city from the same GPS point, "
           "looking in 7 directions 15° apart (A = 45° left of the driving direction, D = straight along it, G = 45° right). "
           "Which render looks in the same direction as the photo? Use big stable things: towers, building masses, road direction, intersections. "
           "Ignore cars, people, sky colour and the car hood. The 3D model is approximate, so expect differences. Answer 'none' if no render fits. "
-          "Then list concrete differences between the photo and the chosen render.")
+          "Then list concrete differences between the photo and the chosen render. "
+          "Separately, list shape mismatches only when clearly visible: curved or stepped roofs, arched ground-floor arcades, round buildings, roundabouts that the render draws as a plain box or flat ground. Do not guess; an empty list is a normal answer.")
 
 def b64(p, m=768):
     im = Image.open(p).convert('RGB'); im.thumbnail((m, m)); b = io.BytesIO(); im.save(b, 'JPEG', quality=82); return base64.b64encode(b.getvalue()).decode()

@@ -64,7 +64,7 @@ def main():
     tin = tout = 0
     with open(out, 'a') as fo:
         for name in sorted(meta):
-            i = int(name[6:10])
+            i = int(__import__('re').search(r'\d+', name).group())
             if name in done or (only and i not in only): continue
             r, u = call(model, img_b64(os.path.join(fd, name)))
             tin += u.get('promptTokenCount', 0); tout += u.get('candidatesTokenCount', 0) + u.get('thoughtsTokenCount', 0)

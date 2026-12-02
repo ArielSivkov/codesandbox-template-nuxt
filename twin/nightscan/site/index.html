@@ -95,6 +95,13 @@ ol.method li{margin-bottom:6px}
   <div class="scroll"><table id="btab"><thead><tr><th>בניין בעולם</th><th>העולם מציג</th><th>קומות בצילום</th><th>תצפיות</th><th>מצב</th><th>מאיפה הגובה</th></tr></thead><tbody></tbody></table></div>
 </div></section>
 
+<section class="band" id="shapeband" hidden><div class="wrap">
+  <h2 id="sh">צורה: איפה העולם מצייר קופסה או רצפה שטוחה</h2>
+  <p class="mut">משוער: המודל מזהה גג מעוגל או מדורג, קשתות בקומת הקרקע, מבנה עגול וכיכר שמצוירת שטוחה. כל שורה היא מועמד לבדיקה, לא נכתבה לאריחי העולם. הבניין מוצמד לפי צד המבט, כמו בקומות. שמות מקומות שהמודל נתן לא אומתו.</p>
+  <div class="scroll"><table id="stab"><thead><tr><th>בניין / מקום בעולם</th><th>מה</th><th>במציאות</th><th>בעולם</th><th>תצפיות</th><th>פריימים</th><th>מצב</th></tr></thead><tbody></tbody></table></div>
+  <p class="mut" id="tallnote"></p>
+</div></section>
+
 <section class="band"><div class="wrap">
   <h2>המסלול, פריים אחרי פריים</h2>
   <div class="mapbox">
@@ -147,7 +154,7 @@ function quad(fr, cls) {
   return P.map(([k, t, s]) => `<figure class="pane${k.startsWith('g/') ? ' gen' : ''}"><img loading="lazy" alt="${esc(t)}" src="img/${k.includes('/') ? k : k + '/' + n}.jpg"><figcaption><b>${esc(t)}</b>${esc(s)}</figcaption></figure>`).join('');
 }
 function init() {
-  const S = D.summary, fr = D.frames, gens = D.gens.map(n => fr.find(f => f.name === n));
+  const S = D.summary, fr = D.frames; let gens = D.gens.map(n => fr.find(f => f.name === n)); if (!gens.length) gens = fr.filter(f => f.usable).slice(0, 8);   // בלי גרסאות ג'נרטיביות: הפריימים השמישים הראשונים
   const dbl = (S.lamp_pole.find(x => x[0] === 'double_arm_y') || [0, 0])[1], led = (S.lamp_color.find(x => x[0] === 'cool_white_led') || [0, 0])[1];
   $('lede').textContent = `מ-${S.frames} פריימים בנסיעה של כ-${(S.dist_m / 1000).toFixed(1)} ק"מ, ${S.usable} שמישים. ${S.bld_world_low} בניינים נראים בצילום גבוהים בהרבה ממה שהעולם מציג, ובכל ההשוואות חוזרים אותם פערים: עמודי תאורה, הגינון בחציונים והצביעה על אבני השפה.`;
   const F = [[S.usable + '/' + S.frames, 'פריימים שמישים'], [S.registered, 'פריימים שנמצא להם כיוון בעולם'], [S.offset_abs_median + '°', 'סטייה חציונית מכיוון הנסיעה'], [S.bld_world_low, 'בניינים: העולם נמוך מדי', 1], [S.none_match, 'מבטים בלי שום התאמה בעולם', 1], ['±' + S.gps_acc_median + ' מ\'', 'GPS חציוני, לפי הטלפון']];
@@ -168,7 +175,16 @@ function init() {
   const B = D.buildings.filter(b => b.verdict !== 'agree' || b.n > 1).slice(0, 14);
   $('bh').textContent = `גבהים: ${S.bld_world_low} בניינים שהעולם כנראה מציג נמוכים מדי, מתוך ${S.bld_checked} שנבדקו`;
   $('btab').tBodies[0].innerHTML = B.map(b => `<tr><td>${esc(b.name || b.id)}<div class="mut" dir="ltr">${esc(b.id)}</div></td><td class="n">${b.h} מ' · ${b.fl === b.fh ? b.fl : b.fl + '–' + b.fh} קומות</td><td class="n">${b.est_median}${b.est_all.length > 1 ? ' <span class="mut">(' + b.est_all.join(', ') + ')</span>' : ''}</td><td class="n">${b.n}</td><td>${b.verdict === 'world_low' ? '<span class="tag low">העולם נמוך</span>' : b.verdict === 'world_high' ? '<span class="tag high">העולם גבוה</span>' : b.verdict === 'mixed' ? '<span class="tag">סותר</span>' : '<span class="tag ok">מתאים</span>'}</td><td class="mut">${esc(b.src || '—')}</td></tr>`).join('');
-  map(); select(fr.find(f => f.name === D.gens[0]) || fr[0]);
+  // צורה (משוער, מועמדים בלבד)
+  const SH = D.shapes || [];
+  if (SH.length || (D.tall_background || []).length) {
+    const W = {roof:'גג', facade:'חזית', base_arcade:'קשתות בקומת קרקע', plan:'תוכנית', roundabout:'כיכר'}, R = {curved:'מעוגל', stepped:'מדורג', arched:'קשתי', round:'עגול'}, WL = {box:'קופסה', flat:'שטוח'};
+    $('shapeband').hidden = false; $('sh').textContent = `צורה: ${SH.length} מועמדים שהעולם מצייר כקופסה או כרצפה שטוחה`;
+    $('stab').tBodies[0].innerHTML = SH.map(x => `<tr><td>${x.id ? esc(x.name || x.id) + '<div class="mut" dir="ltr">' + esc(x.id) + '</div>' : 'קרקע (בלי בניין)'}</td><td>${[...new Set(x.items.map(i => W[i[0]] || i[0]))].join(', ')}</td><td>${[...new Set(x.items.map(i => R[i[1]] || i[1]))].join(', ')}</td><td>${[...new Set(x.items.map(i => WL[i[2]] || i[2]))].join(', ')}</td><td class="n">${x.n}</td><td class="mut" dir="ltr">${x.frames.map(f => f.slice(6, 10)).join(' ')}</td><td><span class="tag">משוער</span></td></tr>`).join('');
+    const T = D.tall_background || [];
+    $('tallnote').textContent = T.length ? `מגדלים ברקע שהעולם לא מציג (מועמדי גובה, משוער): ${T.length} תצפיות, בפריימים ${[...new Set(T.map(t => t.frame.slice(6, 10)))].join(', ')}.` : '';
+  }
+  map(); select(gens[0] || fr[0]);
   const G = $('gal'); G.innerHTML = gens.map(g => `<article><h3>${esc(g.name.slice(6, 10))}${g.street ? ' · ' + esc(g.street) : ''}</h3><div class="strip">${quad(g)}</div><p class="mut">${esc((g.reg && g.reg.diffs || []).slice(0, 2).join(' · '))}</p></article>`).join('');
   const step = d => G.scrollBy({ left: -d * G.clientWidth, behavior: 'smooth' });
   $('gp').onclick = () => step(-1); $('gn').onclick = () => step(1);

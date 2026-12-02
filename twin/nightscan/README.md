@@ -23,4 +23,7 @@
 
 ## להריץ בלי לשרוף את קלוד (בקשת אריאל 02.12)
 `bash twin/nightscan/run_all.sh <dir>` מריץ את הכול: הציור בדפדפן מקומי, והקריאה, הרישום והתמונות ב-Gemini. קלוד רק קורא את findings.json ומחליט מה לתקן.
-החסר היחיד: הורדת הפריימים מ-D1 בלי קלוד – אסימון מוורקר הייצוא (esh27-scan-export, /mint) אצל בצלאל, ואז curl. אפשר גם להריץ את כל זה במחברת קגל.
+שלב 0 (`fetch_frames.py`): `SESSION=<שם> SCAN_EXPORT_KEY_FILE=<קובץ מפתח> bash twin/nightscan/run_all.sh <dir>` מנפיק אסימון קריאה בלבד מוורקר הייצוא (/mint, 6 שעות), מוריד /frames ו-/frame ובונה meta.json. המפתח והאסימון לא נכתבים, לא מודפסים ולא נשמרים. סשנים hq_ נתמכים אבל אין בהם GPS, אז רצה רק הקריאה (extract) וסיכום עובדות. הפריימים כוללים אנשים ולוחיות: לא להעלות ולא לעשות להם commit.
+שמות הסשנים: `GET /sessions` עם X-Key.
+
+צורה (register.py, aggregate.py, טבלת "צורה" בדף): `shape_mismatches` = {side, what: roof|facade|base_arcade|plan|roundabout, real: curved|stepped|arched|round, world: box|flat}, מוצמד לבניין בעולם לפי צד כמו קומות. `tall_background` = צדדים שבהם הצילום מראה מגדלים ברקע שהעולם לא מציג (מועמדי גובה). הכול "משוער", מועמדים בלבד, לא נכתב לאריחי העולם. שמות מקומות שהמודל נותן לא מאומתים.
