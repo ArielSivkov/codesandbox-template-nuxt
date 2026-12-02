@@ -283,7 +283,7 @@ function solarMesh(arr) {
 }
 
 // ---------- כבישים
-const RW = [0, 5.0, 7.0, 8.5, 10.0];
+const RW = [0, 5.0, 7.0, 8.5, 10.0, 10.5];   // סוג 5 (הדרכים הראשיות) – עד 02.12 חסר כאן ונפל ל-5 מ', הצר ביותר
 function decodeRoads(t, v) {
   const ox = v.o[0], oy = v.o[1], out = [];
   for (const r of v.rd) { const en = decodeRingEN(r.r, ox, oy), n = en.length / 2; if (n < 2) continue;
@@ -411,8 +411,10 @@ function furniture(t) {
   // רמזורים: עמוד בצד ימין של כל זרוע נכנסת, פונה לתנועה המתקרבת
   const poles = [], zebra = [];
   for (const e of J) { if (!e.major) continue; const d0 = e.arms[0], hs = hash32(e.x.toFixed(0) + e.z.toFixed(0)) % 60;
-    for (const a of e.arms) { const back = e.maxW / 2 + 3, rx = a.dz, rz = -a.dx, px = e.x + a.dx * back + rx * (a.w / 2 + 1.2), pz = e.z + a.dz * back + rz * (a.w / 2 + 1.2);
-      if (W.buildingAt(px, pz, 0.5)) continue;
+    for (const a of e.arms) { const back = e.maxW / 2 + 3, rx = a.dz, rz = -a.dx; let px = 0, pz = 0, clear = false;
+      // צומת של שתי שדרות = כמה צמתי OSM צמודים: העמוד של צומת אחד נפל על המסלול המקביל. מזיזים ימינה עד 6 מ' עד שיוצאים מהאספלט, אחרת מוותרים
+      for (let ex = 0; ex <= 6 && !clear; ex += 0.5) { px = e.x + a.dx * back + rx * (a.w / 2 + 1.2 + ex); pz = e.z + a.dz * back + rz * (a.w / 2 + 1.2 + ex); clear = W.roadClear(px, pz, 0.3); }
+      if (!clear || W.buildingAt(px, pz, 0.5)) continue;
       poles.push({ x: px, z: pz, y: e.y, yaw: Math.atan2(a.dx, a.dz), axis: Math.abs(a.dx * d0.dx + a.dz * d0.dz) > 0.7 ? 0 : 1, ph: hs });
       const cx = e.x + a.dx * (e.maxW / 2 + 1.6), cz = e.z + a.dz * (e.maxW / 2 + 1.6), ns = Math.floor(a.w / 1.0);   // מעבר חציה: פסים במקביל לכיוון הנסיעה
       for (let s = 0; s < ns; s++) { const o = -a.w / 2 + 0.5 + s * 1.0; zebra.push(cx + rx * o, cz + rz * o, a.dx, a.dz, rx, rz, e.y + 0.11 + a.c * 0.015 + 0.03); } } }
@@ -421,7 +423,7 @@ function furniture(t) {
   const tp = [];
   for (const r of t.roads) { if (r.c !== 2) continue; const p = r.p; let acc = 9;
     for (let i = 0; i < p.length / 2 - 1; i++) { const ax = p[i * 2], az = p[i * 2 + 1], bx = p[i * 2 + 2], bz = p[i * 2 + 3], L = Math.hypot(bx - ax, bz - az); if (L < 0.1) continue; const dx = (bx - ax) / L, dz = (bz - az) / L;
-      for (let s = acc; s < L; s += 18) { const side = (Math.floor(s / 18) % 2) ? 1 : -1, off = r.w / 2 + 2.4, x = ax + dx * s - dz * off * side, z = az + dz * s + dx * off * side; if (!W.buildingAt(x, z, 2.5)) tp.push(x, z); }
+      for (let s = acc; s < L; s += 18) { const side = (Math.floor(s / 18) % 2) ? 1 : -1, off = r.w / 2 + 2.4, x = ax + dx * s - dz * off * side, z = az + dz * s + dx * off * side; if (!W.buildingAt(x, z, 2.5) && W.roadClear(x, z, 0.8)) tp.push(x, z); }
       acc = (acc - L) % 18; if (acc < 0) acc += 18; } }
   // מיקומי עצים בלבד; הציור דרך W.updateTrees (הקרובים בלבד)
   t.treeXZ = tp;
@@ -484,7 +486,7 @@ W.updateSigns = function (px, pz, scene) {
   for (const [, e] of cand.slice(0, 12)) { const seen = new Set();
     for (const a of e.arms) { if (k >= 32 || !a.name || seen.has(a.name) || seen.size >= 2) continue; seen.add(a.name);
       const lx = -a.dz, lz = a.dx, x = e.x + a.dx * (e.maxW / 2 + 2.2) + lx * (a.w / 2 + 1.0), z = e.z + a.dz * (e.maxW / 2 + 2.2) + lz * (a.w / 2 + 1.0);
-      if (W.buildingAt(x, z, 0.4)) continue;
+      if (W.buildingAt(x, z, 0.4) || !W.roadClear(x, z, 0.3)) continue;
       const col = k % 4, row = k >> 2, ox = col * 256, oy = row * 64;   // משבצת באטלס
       x2.fillStyle = '#1d4f91'; x2.fillRect(ox, oy, 256, 64); x2.strokeStyle = '#fff'; x2.lineWidth = 4; x2.strokeRect(ox + 4, oy + 4, 248, 56); x2.fillStyle = '#fff'; x2.textAlign = 'center'; x2.textBaseline = 'middle'; x2.direction = 'rtl';
       let fs = 34; x2.font = `bold ${fs}px Heebo, Arial, sans-serif`; while (x2.measureText(a.name).width > 230 && fs > 14) { fs -= 2; x2.font = `bold ${fs}px Heebo, Arial, sans-serif`; } x2.fillText(a.name, ox + 128, oy + 34);
@@ -507,7 +509,7 @@ function palms(t) {
       const dx = (bx - ax) / L, dz = (bz - az) / L;
       for (let s = acc; s < L; s += 22) { const off = r.w / 2 + 3.2, x = ax + dx * s - dz * off, z = az + dz * s + dx * off; pos.push(x, z); }
       acc = (acc - L) % 22; if (acc < 0) acc += 22; } }
-  const ok = []; for (let i = 0; i < pos.length; i += 2) { const x = pos[i], z = pos[i + 1]; if (!W.buildingAt(x, z, 1.5)) ok.push(x, z); }
+  const ok = []; for (let i = 0; i < pos.length; i += 2) { const x = pos[i], z = pos[i + 1]; if (!W.buildingAt(x, z, 1.5) && W.roadClear(x, z, 0.8)) ok.push(x, z); }   // דקל בפתח רחוב צדדי = על הכביש
   const n = ok.length / 2; if (!n) return null;
   if (!TRUNK_GEO) TRUNK_GEO = FLORA() ? FLORA().worldModel('palm', true).geo : palmGeo(true);   // דקלי האריח: גרסה זולה (~50–70 משולשים) בלי הטלת צל; הקרובים מתחלפים בגרסה המלאה (W.updatePalms)
   const a = new T.InstancedMesh(TRUNK_GEO, floraMat() || MAT.palm, n); const m = new T.Matrix4(), q = new T.Quaternion(), s = new T.Vector3(), e = new T.Euler();
@@ -587,6 +589,14 @@ W.floorAt = function (x, z, y) {
   let f = W.H(x, z); const a = W.near(x, z, 0);
   for (const b of a) if (y >= b.top - 1.2 && b.top > f && pip(b, x, z)) f = b.top;
   return f;
+};
+/** חופשי מאספלט: המרחק לציר של כל דרך באריח ובשכניו הטעונים ≥ חצי הרוחב + m. לבדיקת הצבה (עצים, עמודים) – לא כמו onRoad (שוליים 1 מ', אריח אחד) */
+W.roadClear = function (x, z, m) {
+  const E = x + W.OX, N = W.OY - z, tx = Math.floor(E / TILE), ty = Math.floor(N / TILE);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const t = W.tiles.get((tx + i) + '_' + (ty + j)); if (!t || !t.roads) continue;
+    for (const r of t.roads) { const p = r.p, hw = r.w / 2 + (m || 0); for (let k = 0; k < p.length / 2 - 1; k++) { const ax = p[k * 2], az = p[k * 2 + 1], dx = p[k * 2 + 2] - ax, dz = p[k * 2 + 3] - az, l2 = dx * dx + dz * dz || 1e-9;
+      let s = ((x - ax) * dx + (z - az) * dz) / l2; s = s < 0 ? 0 : s > 1 ? 1 : s; const qx = ax + dx * s - x, qz = az + dz * s - z; if (qx * qx + qz * qz < hw * hw) return false; } } }
+  return true;
 };
 /** האם על כביש (לפיזיקת רכב) */
 W.onRoad = function (x, z) {

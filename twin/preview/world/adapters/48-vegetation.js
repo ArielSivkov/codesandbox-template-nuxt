@@ -14,19 +14,22 @@
   const owns = W => !!(W && W.setTreesExternal);   // world.js יודע להסתיר את העצים שלו → אפשר למסור אותם כמשבצות
   function emptyTile(key) { const [tx, ty] = key.split('_').map(Number); return { key, ox: tx * 1000, oy: ty * 1000, n: 0, E: new Float64Array(0), N: new Float64Array(0), h: new Float32Array(0), sp: new Uint8Array(0), src: new Uint8Array(0), codes: [], lc: null }; }
   /** עצי הרחוב (c=2) והדקלים (c≥3) של world.js → משבצות. מין לעצי רחוב לפי פלטת הרחוב של המחלקה; דקלים: תמר/וושינגטוניה לפי גוש 250 מ'. */
+  // צמח לא עומד על אספלט: אריחי הצמחייה נוצרו עם מסכת כבישים גסה (10 מ'), ולכן חלקם על הכביש המצויר (בדיקת שפיות 02.12)
+  const offRoad = world => { const W = world.data.W; return W && W.roadClear ? (x, z) => W.roadClear(x, z, 0.5) : null; };
   function feed(world, t) {
     const W = world.data.W; if (!V.veg || !owns(W) || !W.treesExternal || !V.keys.has(t.key) || V.fed.has(t.key) || !t.hi) return;   // ?worldtrees=1 → world.js מצייר בעצמו, לא מוסרים
     const slots = [], tr = t.treeXZ, pa = t.palms && t.palms.userData && t.palms.userData.xz;
     if (tr) for (let i = 0; i < tr.length; i += 2) slots.push({ x: tr[i], z: tr[i + 1], cls: 2, maxCrown: 9 });
     if (pa) for (let i = 0; i < pa.length; i += 2) { const E = pa[i] + W.OX, N = W.OY - pa[i + 1], b = (Math.imul(Math.floor(E / 250), 73856093) ^ Math.imul(Math.floor(N / 250), 19349663)) >>> 0;
       slots.push({ x: pa[i], z: pa[i + 1], species: b % 100 < 55 ? 'PHOE' : 'WASH' }); }
-    V.fed.add(t.key); if (slots.length) V.slots += V.veg.fillSlots(t.key, slots, { dedupe: 6 });
+    const ok = offRoad(world); V.fed.add(t.key); if (ok) for (let i = slots.length - 1; i >= 0; i--) if (!ok(slots[i].x, slots[i].z)) slots.splice(i, 1);
+    if (slots.length) V.slots += V.veg.fillSlots(t.key, slots, { dedupe: 6 });
   }
   async function add(world, t) { const key = t.key; if (!t.blds || V.keys.has(key) || V.pending.has(key)) return; V.pending.add(key);
     try {
       if (window.W27 && W27.isExtra && W27.isExtra(key)) {   // לאריחי הכיסוי הארצי אין שכבת צמחייה — אריח ריק שמקבל את עצי world.js
         if (owns(world.data.W) && V.veg && world.data.tiles.has(key)) { V.veg.addTile(key, emptyTile(key)); V.keys.add(key); feed(world, t); } return; }
-      const g = await fetchJSON('mods/vegetation/data/tiles/g/' + key + '.json.gz'); if (!V.veg || !world.data.tiles.has(key)) return; V.veg.addTile(key, g); if (t.terrain) V.veg.applyGroundCover(t.terrain, key); V.keys.add(key); feed(world, t); }
+      const g = await fetchJSON('mods/vegetation/data/tiles/g/' + key + '.json.gz'); if (!V.veg || !world.data.tiles.has(key)) return; V.veg.addTile(key, g, { keep: offRoad(world) }); if (t.terrain) V.veg.applyGroundCover(t.terrain, key); V.keys.add(key); feed(world, t); }
     catch (e) { /* אריח בלי צמחייה — לא שגיאה */ if (V.veg && owns(world.data.W) && !V.keys.has(key) && world.data.tiles.has(key)) { V.veg.addTile(key, emptyTile(key)); V.keys.add(key); feed(world, t); } }
     finally { V.pending.delete(key); } }
   // בהירות הכרטיסים הרחוקים (נאפו באור יום) = יחס התאורה עכשיו לתאורת האפייה → בלילה הם לא "זוהרים"

@@ -99,6 +99,9 @@
       const h = hd * Math.PI / 180, fx = Math.sin(h), fz = -Math.cos(h), cosA = (dx * fx + dz * fz) / d; if (cosA > Math.cos((34 + (margin || 0)) * Math.PI / 180)) return true; }
     return false;
   }
+  // מקום החניה של רכב השחקן בבית (אותו חישוב כמו placeAt ב-host.js): הרחוב נבנה לפני/אחרי ההצבה, לכן לפי world.home ולא לפי S.car
+  function homeCar(world) { const h = world.home; if (!h) return null; const y = h.yaw, p = world.coords.toScene(h.E, h.N), x = p.x + Math.cos(y) * h.side, z = p.z - Math.sin(y) * h.side;
+    return { x: x - Math.cos(y) * 3.2 + Math.sin(y) * 3, z: z + Math.sin(y) * 3.2 + Math.cos(y) * 3 }; }
   function build(world) {
     const W = world.data.W, H = (x, z) => Math.max(0, world.data.H(x, z)), C = world.coords.toScene(DATA.center.E, DATA.center.N), R0 = DATA.center.r;
     const roads = [], blds = [];
@@ -170,13 +173,17 @@
                 // משוכות / שיחים צפופים מעבר לקיר (055/057/058/062), בוגנוויליה על חלק מהקירות
                 const hv = hash(s, lotSeed, 7); if (hv < 0.8) { const boug = hash(s >> 2, lotSeed, 9) < 0.22, sz = boug ? 0.75 + hv * 0.5 : 1.1 + hv * 1.6;   // בוגנוויליה: גושים קטנים שנשפכים מעל הקיר
                   hedge.push([wx + nx * (boug ? 0.15 : 0.75) + ux * (hv - 0.4), hy + hWall + (boug ? 0.05 : -0.55) + sz * 0.25, wz + nz * (boug ? 0.15 : 0.75) + uz * (hv - 0.4), sz, boug ? 1 : 0, hv]); }
-                if (P.trees && !dayArr[s] && s % 9 === (lotSeed % 9) && hash(s, lotSeed, 13) < 0.55) trees.push({ x: wx + nx * 3.2, z: wz + nz * 3.2, sp: ['OLEA', 'WASH', 'OLEA', 'PHOE', 'FMIC', 'WASH', 'CERA'][(lotSeed + s) % 7], crown: 6 });
+                if (P.trees && !dayArr[s] && s % 9 === (lotSeed % 9) && hash(s, lotSeed, 13) < 0.55) {
+                  // עץ בחצר: עד 3.2 מ' מהקיר, אבל לפחות 1.5 מ' מקיר הבית (לפני 02.12 נשתל 3.2 מ' קבוע – גם בתוך הבית)
+                  let fd = 0; for (let d = 1.2; d <= 3.21; d += 0.2) { if (inB(wx + nx * d, wz + nz * d, 0) || world.data.buildingAt(wx + nx * d, wz + nz * d, 1.6)) break; fd = d; }
+                  if (fd >= 1.2) trees.push({ x: wx + nx * fd, z: wz + nz * fd, sp: ['OLEA', 'WASH', 'OLEA', 'PHOE', 'FMIC', 'WASH', 'CERA'][(lotSeed + s) % 7], crown: Math.min(6, 2 * (fd + 1.2)) }); }
               }
             }
             // עמודי חשמל: צד אחד לכל רחוב (בהארז — מערבי, 055), כל ~32 מ'
             if (P.poles && side === 1 && s % 30 === 12) { const px = ax + ux * (t0 + 0.5) + nx * (hw + 0.45), pz = az + uz * (t0 + 0.5) + nz * (hw + 0.45); poles.push({ x: px, y: H(px, pz) + Y_SW, z: pz, ux, uz, nx, nz, r, day: !!dayArr[s] }); }
             // רכבים חונים: מקבילים בצד המזרחי של הארז (055/062), מרווחים ופערים
-            if (P.cars && isErez && nx > 0 && s % 6 === 0 && t0 > 6 && t0 < L - 10 && (t0 + 5.2 < 23 || t0 > 28) && hash(s, 1, 17) < 0.8) cars.push({ x: ax + ux * (t0 + 2.6) + nx * (hw - 1.15), z: az + uz * (t0 + 2.6) + nz * (hw - 1.15), h: Math.atan2(-ux, -uz) + (hash(s, 2, 3) - 0.5) * 0.06 });
+            const myCar = homeCar(world), kx = ax + ux * (t0 + 2.6) + nx * (hw - 1.15), kz = az + uz * (t0 + 2.6) + nz * (hw - 1.15);   // החניה של רכב השחקן נשארת פנויה (02.12: נולד בתוך רכב חונה)
+            if (P.cars && isErez && nx > 0 && s % 6 === 0 && t0 > 6 && t0 + 5.2 < L - 9 && (t0 + 5.2 < 23 || t0 > 28) && hash(s, 1, 17) < 0.8 && !(myCar && Math.hypot(kx - myCar.x, kz - myCar.z) < 5)) cars.push({ x: kx, z: kz, h: Math.atan2(-ux, -uz) + (hash(s, 2, 3) - 0.5) * 0.06 });
             if (P.cars && isErez && nx > 0 && s === 23) cars.push({ x: ax + ux * 25.5 + nx * (hw - 1.15), z: az + uz * 25.5 + nz * (hw - 1.15), h: Math.atan2(-ux, -uz), colour: '#26282c', type: 'suv' });
           }
         }
@@ -186,7 +193,8 @@
     // חניית מועדון השחמט: שורה של רכבים בניצב לחזית (061/063); לפי מלבן הבניין
     if (P.cars) { const cb = world.data.buildingById('w543568895'); if (cb) { const o = obb(cb), end = { x: -1500, z: 210 }; const sgn = ((end.x - o.cx) * o.vx + (end.z - o.cz) * o.vz) >= 0 ? 1 : -1, fx = o.vx * sgn, fz = o.vz * sgn;
       const COLS = ['#e9ebec', '#e9ebec', '#a9adb1', '#4a4e53', '#e9ebec', '#e9ebec', '#8b9096', '#e9ebec'], TYP = ['hatch', 'suv', 'suv', 'sedan', 'hatch', 'mini', 'suv', 'sedan'];
-      for (let k = 0; k < 8; k++) { const a = -o.L / 2 + 2.2 + k * 2.75; if (a > o.L / 2 - 1) break; const d = o.D / 2 + 1.6 + 0.4 + 2.35; cars.push({ x: o.cx + o.ux * a + fx * d, z: o.cz + o.uz * a + fz * d, h: Math.atan2(fx, fz) + (hash(k, 5, 5) - 0.5) * 0.08, colour: COLS[k], type: TYP[k] }); } } }   // חונים ברוורס — החזית לרחוב (061/063)
+      for (let k = 0; k < 8; k++) { const a = -o.L / 2 + 2.2 + k * 2.75; if (a > o.L / 2 - 1) break; const d = o.D / 2 + 1.6 + 0.4 + 2.35, x = o.cx + o.ux * a + fx * d, z = o.cz + o.uz * a + fz * d; if (roadDist(x, z, null) < 1.0) continue;   // לא על סוף הכביש (02.12: שלושה רכבים חסמו את קצה הארז)
+        cars.push({ x: o.cx + o.ux * a + fx * d, z: o.cz + o.uz * a + fz * d, h: Math.atan2(fx, fz) + (hash(k, 5, 5) - 0.5) * 0.08, colour: COLS[k], type: TYP[k] }); } } }   // חונים ברוורס — החזית לרחוב (061/063)
     // נקודות הצלם (קובץ הנתונים): בלי רכב שעומד על מקום הצלם (3.2 מ') ובלי עמוד עד 5 מ'
     const FREE = (DATA.freeSpots || []).map(([E, N]) => world.coords.toScene(E, N)), nearFree = (x, z, r) => FREE.some(f => Math.hypot(f.x - x, f.z - z) < r);
     for (const c of cars) if (nearFree(c.x, c.z, 3.2)) c.day = true;   // לא נמחקים — מוצגים רק ביום

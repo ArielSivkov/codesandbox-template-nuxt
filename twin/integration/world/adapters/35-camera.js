@@ -30,7 +30,7 @@
     },
     update(dt, world) {
       const G = world.G27, S = G.S, cam = world.camera;
-      if (!S.started || S.inside || YZW.intro.on || YZW.paused) { if (C.hidden) setPlayerVisible(world, true); return; }
+      if (!S.started || S.inside || YZW.intro.on || YZW.paused) { if (C.hidden) setPlayerVisible(world, true); if (YZW.intro.on) C.pos = null; return; }   // אחרי מעוף הבית: מתחילים ממקום המצלמה, לא מהרכב הרחוק (קפיצה של 65 מ')
       const t = target(world);
       const portrait = innerWidth < innerHeight;
       if (!t || C.view === 1) { if (C.hidden && world.player.mode !== 'drone') setPlayerVisible(world, true); if (C.fov0) { cam.fov = portrait ? 72 : 60; cam.updateProjectionMatrix(); C.fov0 = null; } C.pos = null; return; }
