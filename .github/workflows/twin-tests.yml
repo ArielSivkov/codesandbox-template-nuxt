@@ -26,6 +26,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - run: pip install -q -r twin/pipeline/requirements.txt pytest
+      - run: pip install -q pycolmap || echo "pycolmap לא הותקן – בדיקת המוסכמות מול pycolmap תדלג"
       - run: bash twin/integration/tools/ci.sh unit
   canary:
     runs-on: ubuntu-latest

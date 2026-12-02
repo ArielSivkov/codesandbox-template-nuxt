@@ -6,7 +6,7 @@ const { makeTHREE } = require('./lab-fake-three');
 const THREE = makeTHREE([]);
 const MAX = 4;
 const dir = path.join(__dirname, '..', 'world', 'adapters', 'lab');
-const files = fs.readdirSync(dir).filter(f => /^(8[4-9]|9\d)-.*\.js$/.test(f)).sort();
+const files = fs.readdirSync(dir).filter(f => /^(8[4-9]|9\d|1\d\d)-.*\.js$/.test(f)).sort();
 let ok = 0, fail = 0;
 for (const file of files) {
   const src = fs.readFileSync(path.join(dir, file), 'utf8');
