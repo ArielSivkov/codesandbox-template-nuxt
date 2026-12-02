@@ -37,6 +37,12 @@
       let lon = (720 - utcMin - s.eot) / 4; lon = ((lon + 540) % 360 + 360) % 360 - 180; return { lat: s.declination, lon }; },
     /** קרן מול כדור ברדיוס R סביב הראשית → t הקרוב או null */
     raySphere(o, d, R) { const b = o[0] * d[0] + o[1] * d[1] + o[2] * d[2], c = o[0] * o[0] + o[1] * o[1] + o[2] * o[2] - R * R, h = b * b - c; if (h < 0) return null; const t = -b - Math.sqrt(h); return t > 0 ? t : null; },
+    /** האם נקודה על פני הכדור (p) גלויה מעל האופק ממצלמה (cam) ברדיוס R */
+    isHorizonVisible(p, cam, R = RE) {
+      const rp = Math.hypot(p[0], p[1], p[2]) || 1, rc = Math.hypot(cam[0], cam[1], cam[2]) || 1;
+      const cosAng = (p[0] * cam[0] + p[1] * cam[1] + p[2] * cam[2]) / (rp * rc);
+      return cosAng > Math.min(1, R / rc);
+    },
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = MATH;
   if (!root.YZW || /[?&]globe=0\b/.test(root.location ? root.location.search : '')) return;
@@ -67,7 +73,7 @@
     c2.fillStyle = 'rgba(8,12,22,.72)'; const r = h / 2; c2.beginPath(); c2.moveTo(r, 0); c2.lineTo(w - r, 0); c2.arc(w - r, r, r, -Math.PI / 2, Math.PI / 2); c2.lineTo(r, h); c2.arc(r, r, r, Math.PI / 2, Math.PI * 1.5); c2.fill();
     c2.fillStyle = color; c2.fillText(text, w / 2, h / 2 + dpr);
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; S.tex.push(t);
-    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthWrite: false, transparent: true }));
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, depthWrite: false, transparent: true }));
     m.userData.px = [w / dpr, h / dpr]; m.renderOrder = 5; return m;
   }
   function build(lowTier) {
@@ -150,7 +156,8 @@
     cam.up.set(0, 1, 0); cam.lookAt(0, 0, 0);
     cam.aspect = w / h; cam.near = Math.max(1, C.dist * 0.2); cam.far = C.dist + RE * 3 + 160000; cam.updateProjectionMatrix();
     S.U.camPos.value.copy(cam.position);
-    const f = 1 / Math.tan(cam.fov * D2R / 2); for (const s of S.labels) { const [pw, ph] = s.userData.px; s.scale.set(pw * 2 / (f * h), ph * 2 / (f * h), 1); }
+    const f = 1 / Math.tan(cam.fov * D2R / 2), cp = [cam.position.x, cam.position.y, cam.position.z];
+    for (const s of S.labels) { const [pw, ph] = s.userData.px; s.scale.set(pw * 2 / (f * h), ph * 2 / (f * h), 1); s.visible = MATH.isHorizonVisible([s.position.x, s.position.y, s.position.z], cp, RE); }
   }
   function flyTo(b, dur, cb) { const a = { lat: S.C.lat, lon: S.C.lon, dist: S.C.dist }; let dl = b.lon - a.lon; dl = ((dl + 540) % 360) - 180; S.fly = { a, b: { lat: b.lat, lon: a.lon + dl, dist: b.dist }, t: 0, dur, cb }; }
   function stepFly(dt) {

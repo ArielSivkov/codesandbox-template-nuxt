@@ -4,22 +4,35 @@
  * קלט: ג׳ויסטיק = הגה (קדימה = אף למטה), ▲/▼ = מצערת למעלה/למטה (נשמרת), מקשים כמו במשחק. מתחילים באוויר מעל המיקום הנוכחי.
  * מסלול ההמראה במודול שלהם בדיוני (מסומן) ולכן לא מוצב כאן. ריצה נמוכה מעל העיר = ~433 אלף משולשים → בטלפון מגבילים את רדיוס הטעינה.
  */
-(function () {
+(function (root) {
   'use strict';
   const A = { mod: null, geo: null, frame: null, wphys: null, jet: null, ship: null, thr: 0.8 };
-  function input(inp, dt) { if (inp.up) A.thr = Math.min(1, A.thr + dt * 0.5); if (inp.down) A.thr = Math.max(0, A.thr - dt * 0.5);
-    return { pitch: -inp.y, roll: inp.x, yaw: (inp.yawR ? 1 : 0) - (inp.yawL ? 1 : 0), throttle: A.thr, thrust: A.thr, boost: false, brake: false, edges: new Set() }; }
+  function mapInput(key, state, inp, dt, speedMs) {
+    const keys = inp && inp.keys;
+    const shipBrakeKey = key === 'ship' && !!(inp.down || (keys && (keys.has('KeyS') || keys.has('ArrowDown'))));
+    if (inp.up) state.thr = Math.min(1, state.thr + dt * 0.5);
+    if (shipBrakeKey) {
+      state.thr = Math.max(0, state.thr - dt * 1.5);
+      // Active reverse braking while moving fast, smoothly clamping to 0 (hover stop) below 15 m/s
+      const brakeThrust = (speedMs == null || speedMs > 15) ? -0.35 : 0;
+      return { pitch: 0, roll: inp.x, yaw: (inp.yawR ? 1 : 0) - (inp.yawL ? 1 : 0), throttle: state.thr, thrust: brakeThrust, boost: false, brake: true, edges: new Set() };
+    }
+    if (inp.down) state.thr = Math.max(0, state.thr - dt * 0.5);
+    return { pitch: -inp.y, roll: inp.x, yaw: (inp.yawR ? 1 : 0) - (inp.yawL ? 1 : 0), throttle: state.thr, thrust: state.thr, boost: false, brake: !!inp.down && state.thr <= 0.05, edges: new Set() };
+  }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { mapInput }; return; }
+  if (!root.YZW) return;
   function mkMode(id, name, icon, key) {
     return { id, name, icon, sub: key === 'jet' ? 'F-16 (פיזיקה)' : 'מסלול', 
       enter(world, from, pos) { const m = A[key], G = world.G27; A.thr = key === 'jet' ? 0.85 : 0.3;
         const hd = (180 - G.S.cam.yaw * 180 / Math.PI + 360) % 360, gy = Math.max(0, world.data.H(pos.x, pos.z));
         m.enter({ x: pos.x, y: gy + (key === 'jet' ? 450 : 1500), z: pos.z, heading: hd, speed: key === 'jet' ? 190 : 400, onGround: false, throttle: A.thr });
         const W = world.data.W; A.radius0 = W.hiRadius; if (world.quality.tier !== 'high') W.hiRadius = Math.min(W.hiRadius, 400);   // תקציב משולשים בטיסה נמוכה
-        YZW.notice((key === 'jet' ? '✈ מטוס' : '🚀 חללית') + ': ג׳ויסטיק = הגה · ▲/▼ = מצערת', { kind: 'info', ms: 3000 }); },
+        YZW.notice((key === 'jet' ? '✈ מטוס' : '🚀 חללית') + ': ג׳ויסטיק = הגה · ▲/▼ או S = מצערת/בלימה', { kind: 'info', ms: 3000 }); },
       exit(world) { A[key].exit(); if (A.radius0) world.data.W.hiRadius = A.radius0; },
-      update(dt, world, inp) { const m = A[key]; m.update(dt, input(inp, dt)); m.updateCamera(dt, world.camera);
+      update(dt, world, inp) { const m = A[key]; const v0 = m.sim.vel || { x: 0, y: 0, z: 0 }; m.update(dt, mapInput(key, A, inp, dt, Math.hypot(v0.x, v0.y, v0.z))); m.updateCamera(dt, world.camera);
         const cam = world.camera; if (cam.far < 8000) { cam.far = 8000; cam.updateProjectionMatrix(); } const f = world.scene.fog; if (f && f.far < 6000) { f.far = 6000; f.near = 2000; }
-        const p = m.sim.pos, v = m.sim.vel || { x: 0, y: 0, z: 0 }; return { x: p.x, y: p.y, z: p.z, speed: Math.hypot(v.x, v.y, v.z), alt: p.y - Math.max(0, world.data.H(p.x, p.z)) }; } };
+        const p = m.sim.pos, v = m.sim.vel || { x: 0, y: 0, z: 0 }; return { x: p.x, y: p.y, z: p.z, speed: Math.hypot(v.x, v.y, v.z), alt: Math.max(0, p.y - Math.max(0, world.data.H(p.x, p.z))) }; } };
   }
   YZW.register({
     id: 'aviation', name: 'תעופה: מטוס סילון וחללית', dept: 'aviation', order: 55, provides: ['jet', 'spaceship'],
@@ -37,4 +50,4 @@
     hudPanels: [{ id: 'av', render(el, world) { const m = world.player.mode === 'jet' ? A.jet : world.player.mode === 'spaceship' ? A.ship : null; if (!m) return;
       let h = {}; try { h = m.hudData() || {}; } catch (e) { /* */ } el.textContent = `${world.player.mode === 'jet' ? '✈' : '🚀'} מצערת ${(A.thr * 100) | 0}%` + (h.G != null ? ` · G ${(+h.G).toFixed(1)}` : '') + (h.stall ? ' · ⚠ הזדקרות' : ''); } }],
   });
-})();
+})(typeof window !== 'undefined' ? window : globalThis);
