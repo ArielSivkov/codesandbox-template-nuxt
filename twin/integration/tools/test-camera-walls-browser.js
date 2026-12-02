@@ -14,6 +14,9 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
   await p.waitForTimeout(2000);
   const run = (mode, view) => p.evaluate(async ({ mode, view }) => {
     const W = YZW.world, G = W.G27, S = G.S, D = W.data, sleep = ms => new Promise(r => setTimeout(r, ms));
+    // מונה פריימים (rAF נרשם אחרי המשחק, לכן מתעדכן אחרי עדכון המצלמה): דוגמים רק פריימים שרצו אחרי הצבת הרכב/הרחפן, אחרת בדפדפן איטי נדגמת מצלמה ישנה
+    if (!window.__fc) { window.__fc = 0; requestAnimationFrame(function tk() { window.__fc++; requestAnimationFrame(tk); }); }
+    const frames = async k => { const f0 = window.__fc, t0 = performance.now(); while (window.__fc < f0 + k && performance.now() - t0 < 8000) await sleep(20); return window.__fc >= f0 + k; };
     YZW.setMode(mode); await sleep(400); YZCam.view = view;
     const o0 = mode === 'car' ? S.car : S.p;
     // הבניין הגבוה הקרוב (≥ 6 מ')
@@ -37,7 +40,8 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
           S.p.set(px, Math.max(D.H(px, pz), 0), pz); S.vy = 0; S.heading = h2; S.cam.yaw = h2; YZW.setMode('drone'); await sleep(200); }
         if (mode === 'car') { S.cam.yaw = hd; S.heading = hd; } S.cam.lastDrag = -1e9;
         G.input.y = mode === 'car' && hd === face ? 1 : 0;
-        for (let i = 0; i < 12; i++) { await sleep(90); const c = W.camera.position, o = mode === 'car' ? S.car : G.drone.position, tg = { x: o.x, y: o.y + (mode === 'car' ? 1.3 : 0.25), z: o.z };
+        await frames(4);
+        for (let i = 0; i < 12; i++) { if (!await frames(2)) continue; const c = W.camera.position, o = mode === 'car' ? S.car : G.drone.position, tg = { x: o.x, y: o.y + (mode === 'car' ? 1.3 : 0.25), z: o.z };
           n++; const bi = inside(c.x, c.y, c.z, 0.1), cr = view !== 0 && crosses(tg, c); if (bi) bad++; if (cr) cross++; if ((bi || cr) && worst.length < 3) worst.push({ k, hd: +hd.toFixed(2), cam: [c.x, c.y, c.z].map(v => +v.toFixed(2)), tg: [tg.x, tg.y, tg.z].map(v => +v.toFixed(2)), bi, cr }); }
         G.input.y = 0;
       }
