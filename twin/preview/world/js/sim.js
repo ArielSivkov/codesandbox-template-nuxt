@@ -288,21 +288,25 @@ SIM.windAt = function (x, y, z, t, world, out) {
   const hm = n ? hs / n : 0;
   const sea = !n && world.isSea ? world.isSea(x, z) : false;               // מעל הים (בלי בניינים סביב): חספוס צ'רנוק
   let U = SIM.meanWind(w.windSpeed, zag, hm, sea);                              // פרופיל ממוצע – זהה למודול הקנוני physics/src/wind.js
-  let canopy = 0;
+  let canopy = 0, wk = 0, wnx = 0, wnz = 0;                                // wk: משקל שכבת הקיר (1 על הקיר, 0 ב-14 מ'), wn: נורמל מהקיר
   if (n && zag < hmax) {                                                   // בתוך חופת הבניינים (ההאטה כבר בפרופיל החופה)
     canopy = 1;
     for (const b of list) { if (y > b.top) continue; const e = world.edge(b, x, z); if (e.d < nearD) { nearD = e.d; nearB = e; } }
     if (nearB && nearD < 14) {                                             // תיעול לאורך הקיר הקרוב
+      // רכיב ניצב: ×(1−k) → 0 על פני הקיר (תנאי אי־חדירה u·n = 0 של קיר מוצק). רכיב מקביל: ×(1+0.3k) – מקורב (מספר עגול מונח, כמו H5 ב-physics/src/wind.js).
+      // מקורב: עובי שכבת הקיר 14 מ' ודעיכה ליניארית – מונחים, לא נמדדו. (עד 02.12.2026 הרכיב הניצב היה ×(1−0.65k): 35% מהרוח "נכנסה" לקיר.)
       let tx = x - nearB.px, tz = z - nearB.pz; const l = Math.hypot(tx, tz) || 1; const nx = tx / l, nz = tz / l;   // נורמל מהקיר
       const ex = -nz, ez = nx; const par = ux * ex + uz * ez, perp = ux * nx + uz * nz; const k = 1 - nearD / 14;
-      const fx = ex * par * (1 + 0.3 * k) + nx * perp * (1 - 0.65 * k), fz = ez * par * (1 + 0.3 * k) + nz * perp * (1 - 0.65 * k);
-      const fl = Math.hypot(fx, fz) || 1; const mag = Math.hypot(par * (1 + 0.3 * k), perp * (1 - 0.65 * k)); ux = fx / fl; uz = fz / fl; U *= mag;
+      wk = k; wnx = nx; wnz = nz;
+      const fx = ex * par * (1 + 0.3 * k) + nx * perp * (1 - k), fz = ez * par * (1 + 0.3 * k) + nz * perp * (1 - k);
+      const fl = Math.hypot(fx, fz), mag = Math.hypot(par * (1 + 0.3 * k), perp * (1 - k)); if (fl > 1e-12) { ux = fx / fl; uz = fz / fl; } U *= mag;
     }
   }
   const fx0 = Math.sin(flowAz), fz0 = -Math.cos(flowAz);                     // ξ, η לפי כיוון הרוח הכללי (לא המתועל) – השדה הקפוא לא זז עם הקיר
   SIM.gustAt(x * fx0 + z * fz0, -x * fz0 + z * fx0, y, zag, t, w.windSpeed, SIM.turbScale(w.gust, w.windSpeed), gTmp);
   const px = -uz, pz = ux;                                                // u' לאורך הזרימה המקומית, v' רוחבי לה
-  const gx = ux * gTmp.u + px * gTmp.v, gz = uz * gTmp.u + pz * gTmp.v, vert = gTmp.w;
+  let gx = ux * gTmp.u + px * gTmp.v, gz = uz * gTmp.u + pz * gTmp.v; const vert = gTmp.w;
+  if (wk > 0) { const gn = gx * wnx + gz * wnz; gx -= gn * wk * wnx; gz -= gn * wk * wnz; }   // גם המשב לא חודר לקיר: רכיבו הניצב ×(1−k) ("חסימה" – Hunt & Graham 1978, JFM 84:209; דעיכה ליניארית מקורבת)
   out.x = ux * U + gx; out.z = uz * U + gz; out.y = vert; out.mean = U; out.gu = gTmp.u; out.gv = gTmp.v; out.gw = gTmp.w; out.speed = Math.hypot(out.x, out.y, out.z); out.canopy = canopy; out.hm = hm; out.sea = sea;
   return out;
 };
