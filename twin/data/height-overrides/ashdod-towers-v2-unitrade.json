@@ -1,0 +1,26 @@
+{
+  "v": 2,
+  "date": "2026-12-02",
+  "frame": "אריחי הדגימה של אשדוד (tiles/v/164_632); הזיהוי לפי מזהה OSM מאומת way/98483002 (twin_ashdod_towers_geoint_v1 ASH-T04)",
+  "units": "h, s במטרים; בכתיבה לאריח – דצימטרים",
+  "src_code": "Q = מקור מתועד – לא נמדד בשטח",
+  "origin": "משימה 2 בתור (QUEUE.md): בניין יוניטרייד (ASH-T04, way/98483002) מתוך twin/data/ashdod_17_towers_v041_rc2.json (חבילת Gemini twin_ashdod_towers_geoint_v1) – הטביעה היחידה מתוך 14 השורות הנוספות עם מזהה OSM מאומת שקיים באריחי אשדוד",
+  "buildings": [
+    {
+      "id": "w98483002",
+      "ref": "ASH-T04",
+      "name": "בניין יוניטרייד (Unitrade Building)",
+      "h": 32.0,
+      "s": 2.5,
+      "f": 8,
+      "fl": 7,
+      "fh": 9,
+      "c": 2,
+      "sources": [
+        "https://commons.wikimedia.org/wiki/Category:Unitrade_Building (OSM way/98483002; twin_ashdod_towers_geoint_v1 ASH-T04: 8 קומות משרדים, 32.0±2.5 מ' AGL משוער)"
+      ],
+      "sigma_basis": "8 קומות משרדים × 4.0 מ' (heights.py FLOOR_H['pub']=4.0 מ'); σ=2.5 מ' לפי טבלת twin_ashdod_towers_geoint_v1 (ASH-T04); fl/fh=7–9; c=בינוני כי הגובה משוער מקומות ולא מדוד בלייזר",
+      "before": { "h": 8, "s": 4, "f": 2, "src": "R" }
+    }
+  ]
+}
