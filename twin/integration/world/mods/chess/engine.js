@@ -579,7 +579,7 @@
     { id: 'easy', name: 'קל', time: 300, maxDepth: 2, noise: 140 },
     { id: 'mid', name: 'בינוני', time: 1000, maxDepth: 4, noise: 35 },
     { id: 'strong', name: 'חזק', time: 3000, maxDepth: 64, noise: 0 },
-    { id: 'champ', name: 'הכי חזק שיש כאן', time: 6000, maxDepth: 64, noise: 0 }
+    { id: 'champ', name: 'חיפוש ארוך ביותר', time: 6000, maxDepth: 64, noise: 0 }
   ];
 
   const api = { ENGINE, WORKER_MAIN, LEVELS };
