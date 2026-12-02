@@ -70,6 +70,25 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
   ok(/yz:vegetation/.test(gameSrc) && /hit\.distance/.test(gameSrc),
     'ממצא 17: tap() ב-game.js בודק חסימת עצים (yz:vegetation / trees) קרוב יותר מהבניין');
 
+  // 5) רחפן 30 מ׳ וחזרה (בדיקת פיזיקה דטרמיניסטית ב-dt=0.1 כמו SwiftShader)
+  const { createDrone, createStepper } = await import(pathToFileURL(path.join(WORLD, 'mods', 'physics', 'src', 'drone.js')).href);
+  const dr = createDrone({ position: [0, 0.2, 0], groundY: 0 });
+  const st = createStepper(dr);
+  let drPeak = 0;
+  for (let i = 0; i < 65; i++) { st.advance(0.1, { throttle: 1, pitch: 0, roll: 0, yaw: 0 }); drPeak = Math.max(drPeak, dr.s.p.y); }
+  for (let i = 0; i < 85; i++) { st.advance(0.1, { throttle: -1, pitch: 0, roll: 0, yaw: 0 }); drPeak = Math.max(drPeak, dr.s.p.y); }
+  ok(drPeak >= 30 && dr.s.p.y < 10, `רחפן 30 מ׳ וחזרה: שיא ${drPeak.toFixed(1)} מ׳ -> סיום ${dr.s.p.y.toFixed(1)} מ׳`);
+
+  // 6) חללית: 55-aviation.js מאתחל מהירות שיוט vx/vz (תיקון 426efd8 ל-spaceship_brake_f11)
+  const avSrc = fs.readFileSync(avPath, 'utf8');
+  ok(/vx:\s*Math\.sin\(rad\)\s*\*\s*spd/.test(avSrc) && /vz:\s*-Math\.cos\(rad\)\s*\*\s*spd/.test(avSrc),
+    'ממצא 11 (כניסה לחללית): 55-aviation.js מעביר vx/vz ראשוניים כך שהבלימה נמדדת ממהירות שיוט אמיתית');
+
+  // 7) מעבר מחללית/אוויר לסירה: 45-maritime.js מאפס מיד את pos.y והמצלמה לגובה המים כבר ב-enter()
+  const marSrc = fs.readFileSync(path.join(WORLD, 'adapters', '45-maritime.js'), 'utf8');
+  ok(/world\.G27\.S\.pos\.set\(x,\s*by,\s*z\)/.test(marSrc) && /world\.camera\.position\.set/.test(marSrc),
+    'ציד באגים (סירה): 45-maritime.js מסנכרן מיד את גובה השחקן והמצלמה למים בכניסה לסירה');
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

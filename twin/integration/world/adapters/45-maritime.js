@@ -34,6 +34,12 @@
         if (lights.length === 2) { x = (lights[0].pts[0][0] + lights[1].pts[0][0]) / 2 + 25; z = (lights[0].pts[0][1] + lights[1].pts[0][1]) / 2 + 70; }
         if (!M.isWater(x, z)) { for (let d = 20; d < 4000; d += 20) if (M.isWater(pos.x - d, pos.z)) { x = pos.x - d - 30; z = pos.z; break; } }
         X.boat = M.createBoat(x, z, Math.PI * 0.9); world.G27.S.cam.yaw = Math.PI * 0.9; world.G27.S.cam.pitch = 0.25;
+        const by = (X.boat && X.boat.state && Number.isFinite(X.boat.state.y)) ? X.boat.state.y : 0;
+        if (world.G27 && world.G27.S && world.G27.S.pos && world.G27.S.pos.set) world.G27.S.pos.set(x, by, z);
+        if (world.camera && world.camera.position && world.camera.position.set) {
+          world.camera.position.set(x - Math.sin(Math.PI * 0.9) * 12, by + 5, z - Math.cos(Math.PI * 0.9) * 12);
+          world.camera.lookAt(x, by + 1.4, z);
+        }
         YZW.notice('🚤 סירה: ג׳ויסטיק = מצערת והגה · ▲ טורבו · ▼ אחורה', { kind: 'info', ms: 3000 });
       },
       exit(world) { if (X.boat) { X.boat.mesh.parent && X.boat.mesh.parent.remove(X.boat.mesh); X.boat.mesh.material.dispose(); X.boat = null; } },
