@@ -60,7 +60,7 @@ function startServer(rootDir) {
 
 (async () => {
   let srv = null;
-  let url = process.argv[2];
+  let url = process.argv.slice(2).find(a => !a.startsWith('--'));
   if (!url) {
     srv = await startServer(path.resolve(__dirname, '..', '..'));
     url = `http://127.0.0.1:${srv.port}/world/index.html?auto&tier=medium&nat=0&nointro`;
@@ -73,8 +73,10 @@ function startServer(rootDir) {
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
   });
   const bugs = [];
+  const isTablet = process.argv.includes('--tablet');
+  const vp = isTablet ? { width: 768, height: 1024 } : { width: 412, height: 915 };
   try {
-    const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+    const ctx = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true });
     const page = await ctx.newPage();
     page.on('pageerror', e => bugs.push({ kind: 'pageerror', msg: e.message }));
     page.on('console', m => {
@@ -87,8 +89,8 @@ function startServer(rootDir) {
     await page.waitForFunction(() => window.YZW && YZW.world && YZW.world.stats && YZW.world.stats.startMs, null, { timeout: 120000 });
     await page.waitForTimeout(2500);
 
-    // 1. Extended modes sweep: boat, heli, jetpack, jet
-    for (const m of ['heli', 'jetpack', 'jet', 'boat', 'walk']) {
+    // 1. Extended modes sweep: boat, heli, jetpack, jet, spaceship
+    for (const m of ['heli', 'jetpack', 'jet', 'spaceship', 'boat', 'walk']) {
       const ok = await page.evaluate(id => YZW.setMode(id, true), m);
       await page.waitForTimeout(1800);
       const st = await page.evaluate(() => {
@@ -125,13 +127,14 @@ function startServer(rootDir) {
     for (const f of afterFuzz.faults) bugs.push({ kind: 'plugin-fault', msg: `${f.id}:${f.phase}:${f.msg}` });
 
     const ts = new Date().toISOString().replace('T', ' ').slice(0, 19);
-    const out = `\n## Hunt ${ts} — bugs=${bugs.length} · heap=${afterFuzz.heapMB}MB\n` +
+    const out = `\n## Hunt ${ts} (${vp.width}x${vp.height}) — bugs=${bugs.length} · heap=${afterFuzz.heapMB}MB\n` +
       (bugs.length ? bugs.map(b => `- [${b.kind}] ${b.msg || b.detail}`).join('\n') + '\n' : '- 0 new bugs found in extended modes + monkey fuzz.\n');
     fs.appendFileSync(path.join(__dirname, 'HUNT_LOG.md'), out, 'utf8');
-    console.log(`HUNT SUMMARY: bugs=${bugs.length} heap=${afterFuzz.heapMB}MB`);
+    console.log(`HUNT SUMMARY (${vp.width}x${vp.height}): bugs=${bugs.length} heap=${afterFuzz.heapMB}MB`);
     process.exitCode = bugs.length === 0 ? 0 : 1;
   } finally {
     await browser.close().catch(() => {});
     if (srv) srv.server.close();
   }
 })().catch(e => { console.error('HUNT FATAL:', e); process.exit(2); });
+
