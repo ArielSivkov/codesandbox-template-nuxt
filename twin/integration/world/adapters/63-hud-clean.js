@@ -45,7 +45,7 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
       more = document.createElement('div'); more.id = 'yzMore'; more.setAttribute('role', 'menu'); document.body.appendChild(more);
       const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzMoreB'; b.textContent = '⋯'; b.setAttribute('aria-label', 'עוד'); b.setAttribute('aria-expanded', 'false');
       const shut = () => { more.classList.remove('open'); b.classList.remove('on'); b.setAttribute('aria-expanded', 'false'); };
-      b.onclick = e => { e.stopPropagation(); const o = more.classList.toggle('open'); b.setAttribute('aria-expanded', o ? 'true' : 'false'); b.classList.toggle('on', o); };
+      b.onclick = e => { e.stopPropagation(); const o = more.classList.toggle('open'); if (o) { if (window.YZW && YZW.closeSheet) YZW.closeSheet(); if (window.YZAcct && YZAcct.close) YZAcct.close(); ['menu', 'env', 'mine'].forEach(id => { const x = document.getElementById(id); if (x) x.style.display = 'none'; }); } b.setAttribute('aria-expanded', o ? 'true' : 'false'); b.classList.toggle('on', o); };
       top.insertBefore(b, document.getElementById('bMenu'));
       const info = document.createElement('button'); info.className = 'btn'; info.id = 'yzInfoB'; info.textContent = 'ℹ'; info.dataset.name = 'פסי מידע';
       info.onclick = () => { const on = document.body.classList.toggle('yz-info'); info.classList.toggle('on', on); try { localStorage.setItem('yz.info', on ? '1' : '0'); } catch (e) { /* */ } };

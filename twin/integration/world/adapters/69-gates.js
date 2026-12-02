@@ -63,7 +63,7 @@
   if (/[?&]gates=0\b/.test(root.location.search)) return;
 
   // ------------------------------------------------------------------ דפדפן
-  let W = null, busy = false;
+  let W = null, busy = false, active = false, aborted = false, obs = null;
   const api = { core, GATES, last: null, go };
   function sample(g) { const c = W.coords; if (!c || !c.wgs84ToItm) return null; const t = c.wgs84ToItm(g.lat, g.lon), o = c.sampleOffset || { dE: 0, dN: 0 }; return { E: t.E - o.dE, N: t.N - o.dN }; }
   const done = r => { api.last = r; return r; };
@@ -71,6 +71,7 @@
   async function go(idOrGate) {
     const g = typeof idOrGate === 'string' ? core.find(idOrGate) : idOrGate;
     if (!g) { YZW.notice('🚪 אין שער בשם הזה', { kind: 'info', ms: 2500 }); return done({ ok: false, why: 'unknown-gate' }); }
+    if (!active) return done({ ok: false, why: 'disabled', gate: g.id });
     const G = W && W.G27; if (!G || !W.stats || !W.stats.startMs) return done({ ok: false, why: 'not-started' });
     if (busy) return { ok: false, why: 'busy' };
     const s = sample(g); if (!s) return done({ ok: false, why: 'no-coords' });
@@ -79,22 +80,32 @@
       YZW.notice('🚪 ' + core.label(g) + ' – מחוץ לאזור הנתונים שנטען (הכיסוי הארצי לא עלה)', { kind: 'warn', ms: 4500 });
       return done({ ok: false, why: 'out-of-bounds', gate: g.id });
     }
-    busy = true;
+    busy = true; aborted = false;
     try {
       const yaw = core.yaw(g.face), t0 = performance.now(), S = G.S;
+      if (YZW.intro) { YZW.intro.on = false; YZW.intro.arc = null; }
       if (root.YZMap && root.YZMap.open && root.YZMap.close) root.YZMap.close();
       if (YZW.closeSheet) YZW.closeSheet();
       if (root.YZChess && root.YZChess.seated && root.YZChess.leave) root.YZChess.leave();
+      if (root.YZAcct && root.YZAcct.close) root.YZAcct.close();
+      ['menu', 'env', 'mine', 'card', 'npcDlg'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+      document.body.classList.remove('yz-card-open');
+      const mr = document.getElementById('yzMore'), mb = document.getElementById('yzMoreB');
+      if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
       YZW.notice('🚪 פותח שער: ' + core.label(g) + ' – טוען את האזור…', { kind: 'info', ms: 2200 });
       if (S.inside) G.exitInterior();
       if (YZW.mode() !== 'walk') YZW.setMode('walk', true, { x: sc.x, y: 0, z: sc.z });
+      aborted = false;
       YZW.placeAt(s.E, s.N, yaw);                                   // ① הצבה ראשונה – האריחים סביב היעד מתחילים להיטען
       let loaded = false;
       await new Promise(res => { const tick = () => { const dt = performance.now() - t0;
+        if (aborted || !active || YZW.mode() !== 'walk') { aborted = true; res(); return; }
         try { if (GW.update) GW.update(sc.x, sc.z, 40); } catch (e) { /* תקלה בבניית אריח לא תוקעת את השער – ממשיכים לחכות עד WAIT_MS */ }
         S.p.x = sc.x; S.p.z = sc.z; S.vy = 0; S.grounded = true;    // מחזיקים: לא נופלת ולא נסחפת עד שיש קרקע
         loaded = dt > 600 && GW.pending() === 0;
         if (loaded || dt > core.WAIT_MS) res(); else setTimeout(tick, 80); }; tick(); });
+      if (!active) return done({ ok: false, why: 'disabled', gate: g.id });
+      if (aborted || YZW.mode() !== 'walk') return done({ ok: false, why: 'aborted', gate: g.id });
       let x = sc.x, z = sc.z; const inB = GW.buildingAt ? GW.buildingAt(x, z) : null;   // ② הצבה סופית על הקרקע האמיתית
       if (inB && GW.edgeDist) { const p = core.pushOut(x, z, GW.edgeDist(inB, x, z)); x = p.x; z = p.z; }
       const it = GW.toITM(x, z); YZW.placeAt(it.E, it.N, yaw);
@@ -108,6 +119,7 @@
 
   // שורת השערים בתפריט ☰ (התפריט נבנה מחדש בכל פתיחה ב-game.js → מוסיפים את השורה בכל בנייה, בלי לגעת ב-game.js)
   function menuRow() {
+    if (!active) return;
     const m = document.getElementById('menu'); if (!m || m.querySelector('#yzGatesRow')) return;
     const row = document.createElement('div'); row.id = 'yzGatesRow';
     row.innerHTML = '<h3 style="margin-top:10px">🚪 שערי ירושלים</h3><div class="row">' +
@@ -116,18 +128,24 @@
     row.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-gate]'); if (!b) return; m.style.display = 'none'; go(b.dataset.gate); });
     m.insertBefore(row, m.querySelector('#stats'));
   }
-  function hookMenu() { const m = document.getElementById('menu'); if (!m) return false; menuRow(); new MutationObserver(menuRow).observe(m, { childList: true }); return true; }
+  function hookMenu() { const m = document.getElementById('menu'); if (!m) return false; menuRow(); if (obs) obs.disconnect(); obs = new MutationObserver(menuRow); obs.observe(m, { childList: true }); return true; }
 
   root.YZGates = api;
   YZW.register({
     id: 'gates', name: 'שערי כניסה לערים (ירושלים)', dept: 'integration', order: 69,
-    init(world) {
-      W = world;
-      if (!hookMenu()) { const t = setInterval(() => { if (hookMenu()) clearInterval(t); }, 500); setTimeout(() => clearInterval(t), 20000); }
+    init(world, plApi) {
+      W = world; active = true; aborted = false;
+      if (plApi && plApi.on) plApi.on('mode', () => { if (busy) aborted = true; });
+      if (!hookMenu()) { const t = setInterval(() => { if (!active || hookMenu()) clearInterval(t); }, 500); setTimeout(() => clearInterval(t), 20000); }
       const want = core.parse(root.location.search); if (!want) return;
       const delay = /[?&](auto|nointro)/.test(root.location.search) ? 400 : 3600;   // אחרי מעוף הפתיחה
-      const t = setInterval(() => { if (!W.stats || !W.stats.startMs) return; clearInterval(t);
-        setTimeout(() => { if (want.gate) go(want.gate); else YZW.notice('🚪 שער לא מוכר: ' + want.value, { kind: 'info', ms: 3500 }); }, delay); }, 200);
+      const t = setInterval(() => { if (!active) { clearInterval(t); return; } if (!W.stats || !W.stats.startMs) return; clearInterval(t);
+        setTimeout(() => { if (!active) return; if (want.gate) go(want.gate); else YZW.notice('🚪 שער לא מוכר: ' + want.value, { kind: 'info', ms: 3500 }); }, delay); }, 200);
+    },
+    dispose() {
+      active = false; aborted = true;
+      if (obs) { obs.disconnect(); obs = null; }
+      const row = document.getElementById('yzGatesRow'); if (row) row.remove();
     },
   });
 })(typeof window !== 'undefined' ? window : globalThis);

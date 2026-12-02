@@ -447,3 +447,15 @@
 | דקה 9 | שלב monkey | מצב jet | 142 | 1.08x | 372 | 308 | 1.8 | 0% | 0 |
 | דקה 10 | שלב end | מצב heli | 142.7 | 1.09x | 356 | 212 | 1.5 | 0% | 0 |
 
+## ריצת שלב ב · 2026-12-02 22:32:25 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כוכב יאיר (מרכז) | PASS | loaded=true ground=1m nearBlds=137 walk=0.5m dark=0% shot=shots/stageb_city_kochavyair.jpg |
+| יעד city:כפר שמריהו (מרכז) | PASS | loaded=true ground=1m nearBlds=66 walk=1m dark=0% shot=shots/stageb_city_kfarshmaryahu.jpg |
+| יעד city:ג׳לג׳וליה (מרכז) | PASS | loaded=true ground=1m nearBlds=188 walk=3m dark=0.2% shot=shots/stageb_city_jaljulia.jpg |
+| יעד city:אליכין (מרכז) | PASS | loaded=true ground=1m nearBlds=104 walk=4.4m dark=0% shot=shots/stageb_city_elyakhin.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

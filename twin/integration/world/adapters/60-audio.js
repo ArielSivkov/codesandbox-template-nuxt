@@ -29,6 +29,7 @@
       const pushEnv = () => { const w = world.weather, el = world.sun && world.sun.elevation; const wx = { wind_10m_ms: w.windSpeed, gust_ms: w.windSpeed * w.gust, precip_mm: w.rain, day: !(el < 0), daylight: mod.daylightOf ? mod.daylightOf(el) : (el < 0 ? 0 : 1) }; A.au.setEnvironment({ weather: wx }); return wx; };
       A.pushEnv = pushEnv; api.on('env', pushEnv); pushEnv(); world.audio = { env: () => pushEnv() };   // לבדיקות: מה שנמסר למנוע הקול
       bindVehicle(world);
+      A.vol = 0; A.muted = false;
       const top = document.getElementById('top'); if (top) { const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzSnd'; b.setAttribute('aria-label', 'קול'); b.textContent = '🔊';
         // שלושה מצבים: רגיל → שקט → מושתק
         b.onclick = () => { A.vol = ((A.vol || 0) + 1) % 3; A.muted = A.vol === 2; A.au.setMuted(A.muted); if (!A.muted) A.au.setVolume(A.vol === 1 ? 0.25 : 0.55); b.textContent = ['🔊', '🔉', '🔇'][A.vol]; }; top.insertBefore(b, document.getElementById('bMenu')); A.btn = b; }
@@ -39,6 +40,6 @@
         A.au.setEnvironment({ shoreDist: shoreDist(world, p.x, p.z), areaDist: { mainRoad: road ? 10 : 60, park: 300, port: Math.hypot(p.x - 600, p.z + 2600) } }); }
       A.au.update(dt);
     },
-    dispose() { if (A.veh) try { A.veh.detach(); } catch (e) { /* */ } if (A.au) try { A.au.setMuted(true); } catch (e) { /* */ } if (A.btn) A.btn.remove(); A.au = null; A.veh = null; A.vehMode = null; },
+    dispose() { if (A.veh) try { A.veh.detach(); } catch (e) { /* */ } if (A.au) try { A.au.setMuted(true); } catch (e) { /* */ } if (A.btn) A.btn.remove(); A.au = null; A.veh = null; A.vehMode = null; A.btn = null; A.vol = 0; A.muted = false; },
   });
 })();

@@ -298,7 +298,7 @@ $('mode').onclick = () => setMode(MODES[(MODES.indexOf(S.mode) + 1) % MODES.leng
 // ---------- קלט
 addEventListener('keydown', e => { const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
   const bcl = document.body && document.body.classList;
-  const fullOvl = !!(bcl && (bcl.contains('yz-map-open') || bcl.contains('yz-ovl') || bcl.contains('yz-cmp'))) || !!(window.YZW && YZW.paused) || !!(window.YZChess && YZChess.seated);
+  const fullOvl = !!(bcl && (bcl.contains('yz-map-open') || bcl.contains('yz-ovl') || bcl.contains('yz-cmp') || bcl.contains('yz-acct-open'))) || !!(window.YZW && YZW.paused) || !!(window.YZChess && YZChess.seated);
   if (e.code === 'Escape') {
     const vis = id => { const el = $(id); return !!(el && getComputedStyle(el).display !== 'none'); };
     const hadOvl = fullOvl || vis('card') || vis('mine') || vis('menu') || vis('env') || vis('yzSheet') || !!($('yzMore') && $('yzMore').classList.contains('open'));
@@ -570,6 +570,7 @@ function enterInterior(kind, b) {
   if (IN.screen.material.map) IN.screen.material.map.dispose(); IN.screen.material.map = tex; IN.screen.material.needsUpdate = true;
   S.inside = kind; IN.scene.add(player); player.visible = true; jetpack.visible = false;
   S.p.set(0.4, 0, 0.6); S.heading = Math.PI; S.vy = 0; S.cam.yaw = Math.PI; S.cam.pitch = 0.1; S.cam.dist = 3.2; document.body.classList.add('inside');
+  if (camera.near < 0.2) { camera.near = 0.3; camera.fov = innerWidth < innerHeight ? 72 : 60; camera.updateProjectionMatrix(); }
   camera.position.set(0.4, 1.8, 3.8); camera.lookAt(0.4, 1.5, 0.6);
   $('inUI').style.display = 'flex'; $('prompt').style.display = 'none'; $('bE').classList.add('hidden');
 }

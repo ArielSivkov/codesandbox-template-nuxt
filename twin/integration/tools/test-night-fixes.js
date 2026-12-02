@@ -552,6 +552,67 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'ממצא 54 (ב): flyTo() סוגר שכבות פתוחות (#menu/#env/#mine/#card/#yzSheet) ומסנכרן מיד את world.player.pos');
   }
 
+  // 46) ממצא חדש 55 (35-camera.js: סנכרון אייקון #yzCam, חסימת KeyV/F5 מעל שכבות ופנים, ושחזור cam.near/fov בכניסה לפנים/INTRO/כדור/שחמט):
+  {
+    const camSrc = fs.readFileSync(path.join(WORLD, 'adapters', '35-camera.js'), 'utf8');
+    const keyBlock = camSrc.slice(camSrc.indexOf('C.key ='), camSrc.indexOf("api.on('mode'"));
+    const updBlock = camSrc.slice(camSrc.indexOf('update(dt, world)'), camSrc.indexOf('dispose(world)'));
+    const tailBlock = camSrc.slice(camSrc.indexOf('settings:'));
+    ok(/syncIcon/.test(tailBlock) && /set view\(v\)\s*\{[^}]*syncIcon/.test(tailBlock),
+      'ממצא 55 (א): 35-camera.js מעדכן את אייקון כפתור #yzCam גם בשינוי YZCam.view וגם מתוך ההגדרות');
+    ok(/overlayBlocked/.test(keyBlock) && /YZChess/.test(camSrc) && /S\.inside/.test(camSrc),
+      'ממצא 55 (ב): 35-camera.js חוסם מקשי V/F5 כשמפה/גיליון/חשבון/שחמט/פנים פתוחים');
+    ok(/restoreNearFov/.test(updBlock) && /YZChess\s*&&\s*YZChess\.seated/.test(updBlock),
+      'ממצא 55 (ג): 35-camera.js משחזר cam.near=0.3 ו-fov בכניסה לפנים, ל-INTRO, לכדור ולשחמט במקום לדלוף 0.08');
+  }
+
+  // 47) ממצא חדש 56 (60-account.js + game.js + host.js: סגירת שכבות מתחרות, חסימת קיצורי מקלדת, סגירה ב-mode/goHome וניקוי dispose מלא):
+  {
+    const acctSrc = fs.readFileSync(path.join(WORLD, 'adapters', '60-account.js'), 'utf8');
+    const gameKeyBlock = gameSrc.slice(gameSrc.indexOf("addEventListener('keydown'"), gameSrc.indexOf("addEventListener('keyup'"));
+    const goHomeBlock = hostSrc.slice(hostSrc.indexOf('function goHome('), hostSrc.indexOf('function onStarted('));
+    ok(/yz-acct-open/.test(acctSrc) && /yz-acct-open/.test(gameKeyBlock),
+      'ממצא 56 (א): 60-account.js ו-game.js מסמנים body.yz-acct-open וחוסמים קיצורי מקלדת (1-5/F/Tab/E) מאחורי חלון החשבון');
+    ok(/closeSheet/.test(acctSrc) && /api\.on\(['"]mode['"]/.test(acctSrc) && /YZAcct\s*&&\s*YZAcct\.close/.test(goHomeBlock),
+      'ממצא 56 (ב): פתיחת #yzAcctP סוגרת שכבות מתחרות, ומעבר מצב או goHome() סוגרים את #yzAcctP ומשחזרים A.cam0');
+    ok(/yzAcctCss/.test(acctSrc) && /removeEventListener\(['"]keydown['"]/.test(acctSrc) && /closePanel\(\)/.test(acctSrc.slice(acctSrc.indexOf('dispose()'))),
+      'ממצא 56 (ג): dispose() ב-60-account.js משחזר A.cam0 ומסיר את תגית ה-style ומאזין המקלדת ללא דליפה בהפעלה חוזרת');
+  }
+
+  // 48) ממצא חדש 57 (63-hud-clean.js + 66-wanted.js: מניעת היערמות #yzMore על #yzSheet/#menu והסתרת #yzWanted מעל מפה/פנים/השוואה):
+  {
+    const cleanSrc = fs.readFileSync(path.join(WORLD, 'adapters', '63-hud-clean.js'), 'utf8');
+    const wantedSrc = fs.readFileSync(path.join(WORLD, 'adapters', '66-wanted.js'), 'utf8');
+    const moreBtnBlock = cleanSrc.slice(cleanSrc.indexOf('b.onclick ='), cleanSrc.indexOf('top.insertBefore'));
+    ok(/closeSheet/.test(moreBtnBlock) && /menu/.test(moreBtnBlock),
+      'ממצא 57 (א): פתיחת מגירת #yzMore סוגרת #yzSheet/#menu/#env/#mine כדי למנוע היערמות תפריטים');
+    ok(/body\.yz-map-open\s+#yzWanted/.test(wantedSrc) && /body\.inside\s+#yzWanted/.test(wantedSrc) && /body\.yz-cmp\s+#yzWanted/.test(wantedSrc),
+      'ממצא 57 (ב): 66-wanted.js מסתיר את תג #yzWanted במפה הדו-ממדית, בפנים מבנה, בהשוואה ובשכבות מסך מלא');
+  }
+
+  // 49) ממצא חדש 58 (69-gates.js: ביטול INTRO וסגירת שכבות ב-go(), ביטול נקי בהחלפת מצב באמצע טעינה, וניקוי מלא ב-dispose()):
+  {
+    const gatesSrc = fs.readFileSync(path.join(WORLD, 'adapters', '69-gates.js'), 'utf8');
+    const goBlock = gatesSrc.slice(gatesSrc.indexOf('async function go('), gatesSrc.indexOf('// שורת השערים'));
+    ok(/YZW\.intro/.test(goBlock) && /menu/.test(goBlock) && /YZAcct/.test(goBlock),
+      'ממצא 58 (א): YZGates.go() מבטל מעוף INTRO פעיל וסוגר #menu/#env/#mine/#card/#yzMore/#yzAcctP לפני הקפיצה');
+    ok(/why:\s*['"]aborted['"]/.test(goBlock) && /why:\s*['"]disabled['"]/.test(goBlock),
+      'ממצא 58 (ב): YZGates.go() מבטל נקי כשהמצב משתנה באמצע טעינה ומסרב לרוץ כשהמודול כבוי');
+    ok(/dispose\(\)/.test(gatesSrc) && /disconnect\(\)/.test(gatesSrc) && /yzGatesRow/.test(gatesSrc.slice(gatesSrc.indexOf('dispose()'))),
+      'ממצא 58 (ג): 69-gates.js מגדיר dispose() שמנתק את ה-MutationObserver ומסיר את #yzGatesRow מהתפריט');
+  }
+
+  // 50) ממצא חדש 59 (60-audio.js + host.js: איפוס A.vol בהפעלה מחדש של מודול הקול וסנכרון כפתור wmode בעת גרירת מחוון מזג אוויר):
+  {
+    const audioSrc = fs.readFileSync(path.join(WORLD, 'adapters', '60-audio.js'), 'utf8');
+    const audioDisp = audioSrc.slice(audioSrc.indexOf('dispose()'));
+    const wSliderBlock = hostSrc.slice(hostSrc.indexOf("el.querySelectorAll('[data-w]')"), hostSrc.indexOf("el.querySelectorAll('[data-ps]')"));
+    ok(/A\.vol\s*=\s*0/.test(audioDisp) && /A\.muted\s*=\s*false/.test(audioDisp),
+      'ממצא 59 (א): 60-audio.js מאפס A.vol=0 ו-A.muted=false ב-dispose() כדי שהכפתור החדש יתאים למצב ההתחלתי');
+    ok(/data-seg="wmode"|data-seg=\\"wmode\\"/.test(wSliderBlock),
+      'ממצא 59 (ב): גרירת מחוון מזג אוויר בהגדרות host.js מעדכנת מיד את כפתור wmode מ-live ל-manual');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -463,6 +463,7 @@ function renderSheet() {
   const md = el.querySelector('#yzMin'); if (md) md.oninput = e => { setTime({ min: +e.target.value }); $('yzHH').textContent = hhmm(+e.target.value); };
   const dd = el.querySelector('#yzDate'); if (dd) dd.onchange = e => { setTime({ ymd: e.target.value }); renderSheet(); };
   el.querySelectorAll('[data-w]').forEach(r => r.oninput = e => { const k = r.dataset.w, v = +e.target.value; setWeather({ [k]: v, mode: 'manual' });
+    const wm = el.querySelector('[data-seg="wmode"]'); if (wm) wm.querySelectorAll('button').forEach(bt => bt.classList.toggle('on', bt.dataset.v === 'manual'));
     const lab = { windSpeed: ['yzWsL', v.toFixed(1)], windFrom: ['yzWdL', Math.round(v)], cloud: ['yzClL', Math.round(v * 100)], rain: ['yzRnL', v.toFixed(1)], aqi: ['yzAqL', Math.round(v)] }[k]; if (lab) $(lab[0]).textContent = lab[1]; });
   el.querySelectorAll('[data-ps]').forEach(c => { const [id, i] = c.dataset.ps.split(':'); const st = P.get(id).def.settings[+i];
     const f = v => { try { st.set(v); } catch (e) { fault(P.get(id), 'הגדרה', e); } };
@@ -591,6 +592,7 @@ function syncURL() { clearTimeout(urlT); urlT = setTimeout(() => { if (!world.da
 function goHome() {
   if (window.YZMap && YZMap.open && YZMap.close) YZMap.close();
   if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave();
+  if (window.YZAcct && YZAcct.close) YZAcct.close();
   closeSheet();
   ['menu', 'env', 'mine', 'card'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; });
   document.body.classList.remove('yz-card-open');
@@ -598,6 +600,7 @@ function goHome() {
   const G = world.G27; if (G.S.inside) G.exitInterior(); setMode('walk', curId !== 'walk');
   const cam = world.camera.position.clone(); placeAt(HOME.E, HOME.N, HOME.yaw, true);
   const p = playerPos(); INTRO.on = true; INTRO.t = 0; INTRO.dur = 3; INTRO.arc = null;
+  if (world.camera && world.camera.near < 0.2) { world.camera.near = 0.3; world.camera.fov = innerWidth < innerHeight ? 72 : 60; world.camera.updateProjectionMatrix(); }
   INTRO.a = cam.clone().setY(Math.min(Math.max(cam.y < 60 ? 80 : cam.y, 80), 120));
   INTRO.b = new THREE.Vector3(p.x - Math.sin(HOME.yaw) * 6, p.y + 3, p.z - Math.cos(HOME.yaw) * 6); INTRO.look = new THREE.Vector3(p.x, p.y + 1.5, p.z);
   notice('🏠 ' + HOME.name + ', אשדוד', { kind: 'info', ms: 2200 });
