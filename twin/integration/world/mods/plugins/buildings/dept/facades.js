@@ -51,9 +51,9 @@ vec3 eshEmit = vec3(0.0);
     else if (matId < 1.5) wallC = mix(vec3(0.86, 0.80, 0.68), vec3(0.92, 0.88, 0.79), s1);
     else if (matId < 2.5) wallC = mix(vec3(0.64, 0.64, 0.62), vec3(0.74, 0.73, 0.70), s1);
     else if (matId < 3.5) wallC = mix(vec3(0.40, 0.50, 0.56), vec3(0.50, 0.59, 0.65), s1);
-    else if (matId < 4.5) wallC = vec3(0.92, 0.91, 0.87) * (0.98 + 0.04 * s1);   // 4 טיח לבן מחוספס (מועדון השחמט, 061/063)
-    else if (matId < 5.5) wallC = mix(vec3(0.47, 0.45, 0.43), vec3(0.56, 0.54, 0.51), s1);   // 5 טיח אפור כהה — וילה מודרנית (062)
-    else if (matId < 6.5) wallC = mix(vec3(0.84, 0.78, 0.66), vec3(0.90, 0.85, 0.74), s1);   // 6 בלוק ישן בז' (055)
+    else if (matId < 4.5) wallC = vec3(0.87, 0.84, 0.77) * (0.98 + 0.04 * s1);   // 4 טיח שמנת מחוספס (מועדון השחמט, night-4 + 061/063)
+    else if (matId < 5.5) wallC = mix(vec3(0.42, 0.41, 0.40), vec3(0.50, 0.49, 0.47), s1);   // 5 טיח אפור כהה — וילה מודרנית (night-3 + 062/064)
+    else if (matId < 6.5) wallC = mix(vec3(0.81, 0.76, 0.67), vec3(0.87, 0.82, 0.73), s1);   // 6 בלוק/בית בז׳ חם (night-1/2 + 055)
     else wallC = mix(vec3(0.88, 0.85, 0.77), vec3(0.93, 0.90, 0.83), s1);   // 7 אבן בהירה (מגדלי הדקל) + פס חום
     float fade = (1.0 - smoothstep(uNear, uFar, vDist)) * uDetail;
     vec3 alb = wallC;
@@ -144,10 +144,11 @@ vec3 eshEmit = vec3(0.0);
       vec3 nearC = mix(alb, featC, winMask);
       alb = mix(farC, nearC, det);
       if (uNight > 0.01 && occ) {
-        float on = step(eh(vec2(bi * 0.73 + fi * 5.31, seed * 0.029 + 1.9)), uLit + shop * step(fi, 0.5) * 0.7 + pil * step(fi, 0.5) * 0.6);
+        float pubScale = abs(code - 7.0) < 0.5 ? 0.08 : 1.0;   // מבני ציבור/בתי ספר כבויים בלילה מאוחר (night-2026-11-30-4.jpg: בית ספר גאולים חשוך ב-23:27)
+        float on = step(eh(vec2(bi * 0.73 + fi * 5.31, seed * 0.029 + 1.9)), uLit * pubScale + shop * step(fi, 0.5) * 0.7 + pil * step(fi, 0.5) * 0.6);
         vec3 lc = mix(vec3(1.0, 0.72, 0.40), vec3(0.86, 0.88, 0.92), step(0.90, eh(vec2(fi + 0.5, bi + seed * 0.003))));
         float nearE = on * lightable * winMask;
-        float farE = uLit * ww * wh * 1.6;
+        float farE = uLit * pubScale * ww * wh * 1.6;
         eshEmit = lc * mix(farE, nearE, det) * uNight * 0.5;
       }
     }

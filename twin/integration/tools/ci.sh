@@ -27,6 +27,7 @@ unit() {
   run "אורות לילה: בלי גבול חד (דעיכת פנסים בקצה, קרקע 70→90 מ')" node integration/tools/test-night-fade.js
   run "אורות לילה: בלי ספירה כפולה (פנס בשיידר → כתם מוחלש, דעיכה בקצה K)" node integration/tools/test-night-double.js
   run "אורות לילה: זוהר ראש הפנס מול צילומי אריאל (ΔE ≤ 3)" node integration/tools/test-night-color.js
+  run "מראה שכונת הארז ומועדון השחמט מול צילומי אריאל (חבילה 033)" node integration/tools/test-haerez-look.js
   run "lab 84–99: dispose משחרר הכול (בדיקת ענן מתוקנת)" node integration/tools/test-lab-dispose.js
   run "lab 84–99: לכל היותר 4 רשתות לאדפטר (בדיקת ענן)" node integration/tools/test-lab-drawcalls.js
   run "lab: גבולות הארז, מזהים, InstancedMesh מלא, בלי גלובלים, placeITM, תגי script (6 בדיקות ענן מאוחדות)" node integration/tools/test-lab-checks.js
