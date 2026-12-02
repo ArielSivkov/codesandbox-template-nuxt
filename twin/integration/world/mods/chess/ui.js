@@ -95,7 +95,7 @@
         checkOver(); save(); changed(); render();
       });
     }
-    function playerMove(uci) {
+    function playerMove(uci) { V.resume = false;
       const fen = E.getFen(), before = G.moves.slice(), ply = before.length, gen = G.gen;
       if (!apply(uci)) return; V.sel = -1; V.targets = []; V.hint = []; V.bad = []; V.promo = null; V.panel = 'fb'; V.hintStage = 0;
       V.checking++; V.fb = null; checkOver(); save(); changed(); render();
@@ -112,7 +112,7 @@
       engineMove();
     }
     function newGame(level, color) {
-      G.gen++; V.thinking = false; G.moves = []; G.sans = []; G.records = []; G.over = ''; G.lastEngine = null; G.key = 'g' + Date.now();
+      V.resume = false; G.gen++; V.thinking = false; G.moves = []; G.sans = []; G.records = []; G.over = ''; G.lastEngine = null; G.key = 'g' + Date.now();
       if (level != null) G.level = level; if (color != null) G.color = color;
       E.setFen(E.START); V.sel = -1; V.targets = []; V.hint = []; V.bad = []; V.fb = null; V.panel = 'fb'; V.hintStage = 0;
       if (worker) worker.postMessage({ type: 'new' });
@@ -191,7 +191,10 @@
     function renderFb(box) {
       const fb = V.fb;
       if (V.promo) { box.appendChild(h('h4', '', 'במה להכתיר?')); const row = h('div', 'row'); for (const u of V.promo) { const b = h('button', '', M.PIECE[' pnbrq'.indexOf(u[4])]); b.dataset.promo = u; b.onclick = () => { V.promo = null; V.ex ? exMove(u) : playerMove(u); }; row.appendChild(b); } box.appendChild(row); return; }
-      if (!fb) { box.appendChild(h('h4', '', V.checking ? 'המנטור בודק את המהלך…' : 'המנטור')); if (!V.checking) box.appendChild(h('p', 'mut', 'שחק מהלך – ואשווה אותו למה מה שהמנוע היה משחק. אסביר רק מה שאפשר לבדוק בעמדה.')); return; }
+      if (V.resume && V.tab === 'game') { box.appendChild(h('h4', '', 'יש משחק שמור (' + G.moves.length + ' מהלכים)'));
+        const row = h('div', 'row'), c = h('button', 'on', '▶ להמשיך'), n = h('button', '', '♟ משחק חדש'); c.id = 'yzChessContinue'; n.id = 'yzChessFresh';
+        c.onclick = () => resumeChoice(false); n.onclick = () => resumeChoice(true); row.appendChild(c); row.appendChild(n); box.appendChild(row); return; }
+      if (!fb) { box.appendChild(h('h4', '', V.checking ? 'המנטור בודק את המהלך…' : 'המנטור')); if (!V.checking) box.appendChild(h('p', 'mut', 'שחק מהלך – ואשווה אותו למה שהמנוע היה משחק. אסביר רק מה שאפשר לבדוק בעמדה.')); return; }
       box.className = 'mn c-' + (fb.cat || 'x'); box.appendChild(h('h4', '', fb.title)); if (fb.witty) box.appendChild(h('p', 'wit', fb.witty)); for (const l of fb.lines || []) if (l) box.appendChild(h('p', '', l));
       if (fb.principle && fb.principle !== 'none') box.appendChild(h('p', 'mut', 'עיקרון: ' + M.PRINCIPLES[fb.principle]));
     }
@@ -256,9 +259,15 @@
     }
     function open() {
       if (!ov) { build(); mkWorker(); load(); }
-      ov.style.display = 'block'; changed(); render();
-      if (!G.over && E.side !== G.color && !V.thinking && !V.ex) engineMove();
+      ov.style.display = 'block';
+      // באג משחק 02.12: ישיבה פתחה עמדת מט גמורה מהשמירה. משחק שנגמר → משחק חדש (אותה רמה וצבע; התקדמות האימון נשמרת בנפרד);
+      // משחק באמצע → שואלים: להמשיך או משחק חדש
+      if (G.over && !V.ex) { newGame(G.level, G.color); V.fb = { title: '♟ משחק חדש', lines: ['המשחק הקודם נגמר – התחלנו משחק חדש באותה רמה.'], cat: '' }; render(); return; }
+      V.resume = !V.ex && G.moves.length > 0;
+      changed(); render();
+      if (!V.resume && !G.over && E.side !== G.color && !V.thinking && !V.ex) engineMove();
     }
+    function resumeChoice(fresh) { V.resume = false; if (fresh) { newGame(G.level, G.color); return; } render(); if (!G.over && E.side !== G.color && !V.thinking) engineMove(); }
     function close() { if (ov) ov.style.display = 'none'; }
     const isOpen = () => !!ov && ov.style.display !== 'none';
     function destroy() { G.gen++; if (worker) { worker.terminate(); worker = null; } if (workerUrl) { URL.revokeObjectURL(workerUrl); workerUrl = ''; } pending.clear(); if (ov) ov.remove(); if (styleEl) styleEl.remove(); ov = styleEl = null; }

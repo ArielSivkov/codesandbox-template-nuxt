@@ -76,7 +76,11 @@
         const tx = pose.p.x, ty = pose.p.y + 0.25, tz = pose.p.z;
         const want = new THREE.Vector3(tx - Math.sin(camYaw) * cp * d, ty + sp * d, tz - Math.cos(camYaw) * cp * d);
         const g = Math.max(W.H(want.x, want.z), 0) + 0.5; if (want.y < g) want.y = g;
-        cam.position.lerp(want, 1 - Math.exp(-dt * 12)); cam.lookAt(tx, ty, tz);
+        // מצלמה לא נכנסת לבניין (באג משחק 02.12: רחפן שפגע בבניין → כל המסך שחור עד שטסים אחורה): הקטע מהרחפן למצלמה, לפני ואחרי הריכוך
+        const CW = W.W && W.W.camClip ? W.W.camClip : null, pull = (v, pad) => { const k = CW(tx, ty, tz, v.x, v.y, v.z, pad); if (k >= 1) return;
+          if (k * Math.hypot(v.x - tx, v.y - ty, v.z - tz) < 0.4) v.set(tx, ty + 0.8, tz); else v.set(tx + (v.x - tx) * k, ty + (v.y - ty) * k, tz + (v.z - tz) * k); };
+        if (CW) pull(want, 0.35);
+        cam.position.lerp(want, 1 - Math.exp(-dt * 12)); if (CW) pull(cam.position, 0.25); cam.lookAt(tx, ty, tz);
         if (world.sunLight) { const sd = world.sky.material.uniforms.sun.value; world.sunLight.target.position.set(tx, ty, tz); world.sunLight.position.set(tx + sd.x * 400, ty + sd.y * 400, tz + sd.z * 400); }
         const lw = D.drone.lastWind || { x: 0, z: 0 }; const wh = G.windHere; if (wh) { wh.x = lw.x || 0; wh.z = lw.z || 0; wh.speed = Math.hypot(wh.x, wh.z); }
         const sp2 = Math.hypot(s.v.x, s.v.z);

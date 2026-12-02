@@ -81,6 +81,10 @@ browser() {
   run "שפיות העולם בדפדפן: בלי צמחים/רמזורים על הכביש, עצי חצר לא בבית, רכב לא בתוך רכב/בניין" node integration/tools/test-sanity-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "עמדת השחמט (לשבת, מהלך, תשובת מנוע, מנטור, לקום – העולם חוזר בדיוק)" node integration/tools/test-chess-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "מצב השוואה למציאות (מצלמה, GPS ומצפן מדומים: שני חצאים חיים, העולם עוקב אחרי המצפן, זוג נשמר עם מטא־דאטה, טבעת כיסוי, יציאה מחזירה הכול)" node integration/tools/test-compare-world.js "http://localhost:$I/world/index.html?nat=0"
+  run "באג משחק: שער יפו כשאריחי היעד לא נטענים → חוזרים למקום עם הודעה, לא עולם ריק" node integration/tools/test-gates-fail-browser.js "http://localhost:$I/world/index.html?auto"
+  run "באג משחק: שולחן השחמט – משחק גמור מהשמירה → משחק חדש; משחק באמצע → להמשיך/חדש" node integration/tools/test-chess-resume-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
+  run "באג משחק: מצלמה לא נכנסת לבניינים (רכב ורחפן, שלושת המבטים, צמוד לקיר)" node integration/tools/test-camera-walls-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
+  run "באג משחק: רכב מוצב על הכביש הקרוב · שורות HUD מקופלות לא נחתכות" node integration/tools/test-playtest-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "שבירה מכוונת בדפדפן: עולם שמפסיק לצייר אחרי כשל תוסף נתפס" fault_canary
 }
 

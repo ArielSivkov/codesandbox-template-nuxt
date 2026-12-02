@@ -207,13 +207,13 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     const wh = worldHeading(), b = C.pn.world, cam = W0.camera, blds = nearBlds(110), v3 = new THREE.Vector3(), list = [];
     for (const bl of blds) { const d = Math.hypot(bl.cx - C.pos.x, bl.cz - C.pos.z); if (d > 100 || d < 2) continue;
       if (Math.abs(P.angDiff(wh, V.bearing(C.pos.x, C.pos.z, bl.cx, bl.cz))) > C.hfov / 2) continue; list.push({ bl, d }); }
-    list.sort((p, q) => p.d - q.d); let n = 0; C.badges = [];
+    list.sort((p, q) => p.d - q.d); let n = 0; C.badges = []; const tb = $('yzCmpTop'), barB = tb ? tb.getBoundingClientRect().bottom : 0;
     for (const it of list) { if (n >= 6) break; const bl = it.bl;
       const ed = W0.data.edgeDist(bl, C.pos.x, C.pos.z); if (V.blocked(C.pos.x, C.pos.z, ed.px, ed.pz, blds.filter(o => o !== bl))) continue;   // הנקודה הקרובה של הבניין מוסתרת
       v3.set(bl.cx, Math.min(bl.top, C.eye.y + it.d * 0.25), bl.cz).project(cam); if (v3.z > 1 || Math.abs(v3.x) > 0.95) continue;
       const s = V.status(bl.p, C.cov.get(bl.id)), el = document.createElement('div'); el.className = 'bdg ' + s.status; el.dataset.id = bl.id;
       el.textContent = (s.status === 'good' ? '✓ ' : s.status === 'partial' ? '◐ ' : '✗ ') + s.label;
-      el.style.left = px((v3.x + 1) / 2 * b.w); el.style.top = px(Math.max(14, Math.min(b.h - 120, (1 - v3.y) / 2 * b.h))); box.appendChild(el); C.badges.push({ id: bl.id, status: s.status }); n++; }
+      el.style.left = px((v3.x + 1) / 2 * b.w); el.style.top = px(P.badgeTop((1 - v3.y) / 2 * b.h, b, barB)); box.appendChild(el); C.badges.push({ id: bl.id, status: s.status }); n++; }
     const hit = V.rayHit({ x: C.pos.x, z: C.pos.z, heading: wh }, blds, 110), hint = $('yzCmpHint'), rs = V.ringSummary(C.ring || []);
     let t = `מכאן צולמו ${rs.done}/${rs.total} כיוונים` + (rs.done && rs.missing ? ' · ' + V.ringMissingText(C.ring) : '');
     if (hit) { const s = V.status(hit.b.p, C.cov.get(hit.b.id)); t = `${hit.b.name || 'הבניין שמולך'} (${Math.round(hit.d)} מ'): ${s.label}${s.hint && s.status !== 'missing' ? ' – ' + s.hint : ''} · ` + t; C.target = { id: hit.b.id, status: s.status, hint: s.hint }; } else C.target = null;

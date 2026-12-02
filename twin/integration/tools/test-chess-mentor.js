@@ -102,4 +102,8 @@ const txt = r => r.title + ' | ' + r.lines.join(' | ');
   const pos = []; for (let i = 0; i < 9; i++) pos.push(M.witty({ cat: 'best', principle: 'development' }, { n: i }));
   ok(pos.every(w => !w || M.WITTY.best.includes(w)) && pos.some(Boolean), 'מהלך טוב עם עיקרון פיתוח → שורת שבח, לא בדיחת "הכלים ישנים"');
   const g = M.witty({ cat: 'good', principle: 'none' }, {}); ok(g === '', 'אין שורה שנונה לקטגוריה בלי מאגר ("טוב" בלי עיקרון)'); }
+// טקסטים בעברית בלי מילים כפולות (באג משחק 02.12: "ואשווה אותו למה מה שהמנוע")
+{ const bad = []; for (const fn of fs.readdirSync(dir).filter(n => n.endsWith('.js'))) { const t = fs.readFileSync(path.join(dir, fn), 'utf8');
+    for (const m of t.matchAll(/(?<![\p{L}])(\p{Script=Hebrew}+) \1(?![\p{L}])|למה מה ש/gu)) bad.push(fn + ': ' + m[0]); }
+  ok(bad.length === 0, 'אין מילים כפולות בטקסטי השחמט' + (bad.length ? ': ' + bad.join(' · ') : '')); }
 process.exit(failed ? 1 : 0);
