@@ -3,7 +3,7 @@
 function makeTHREE(created) {
   function Base() {
     this.children = []; this.parent = null;
-    this.position = { set() {}, x: 0, y: 0, z: 0 }; this.rotation = { set() {}, x: 0, y: 0, z: 0 };
+    this.position = { set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }, x: 0, y: 0, z: 0 }; this.rotation = { set() {}, x: 0, y: 0, z: 0 };
     this.scale = { set() {}, x: 1, y: 1, z: 1 };
   }
   Base.prototype.add = function (...c) { c.forEach(x => { x.parent = this; this.children.push(x); }); return this; };
