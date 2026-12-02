@@ -568,6 +568,21 @@ W.near = function (x, z, r) {
 function pip(b, x, z) { const p = b.p, n = b.n; let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const xi = p[i * 2], zi = p[i * 2 + 1], xj = p[j * 2], zj = p[j * 2 + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
 W.pip = pip;
 W.buildingAt = function (x, z, pad) { const a = W.near(x, z, pad || 0); for (const b of a) if (pip(b, x, z)) return b; if (pad) { let best = null, bd = pad; for (const b of a) { const d = edgeDist(b, x, z).d; if (d < bd) { bd = d; best = b; } } return best; } return null; };
+/** מצלמה מול בניינים: הולכים מהמטרה (tx,ty,tz) אל המצלמה (px,py,pz) ומחזירים את החלק החופשי של הקטע (0..1):
+ *  הנקודה הראשונה שבתוך טביעת בניין מורחבת ב-pad (ובטווח הגובה שלו) עוצרת את המצלמה לפניה.
+ *  (באג משחק 02.12: רכב לתוך קיר / רחפן בבניין → חצי מסך או כל המסך שחור; קודם נבדקה רק נקודת הקצה) */
+W.camClip = function (tx, ty, tz, px, py, pz, pad) {
+  const dx = px - tx, dy = py - ty, dz = pz - tz, L = Math.hypot(dx, dy, dz); if (L < 1e-6) return 1;
+  const m = pad == null ? 0.35 : pad, step = 0.2, n = Math.ceil(L / step);
+  const hit = t => { const x = tx + dx * t, y = ty + dy * t, z = tz + dz * t, b = W.buildingAt(x, z, m); return !!(b && y < b.top + m && y > b.base - 1); };
+  for (let i = 1; i <= n; i++) { if (!hit(i / n)) continue;
+    // המכה הראשונה לאורך הקרן: מחפשים את הגבול המדויק (חיתוך חצייה) במקום לסגת בצעד קבוע – כך הקיצור אידמפוטנטי
+    // (קיצור חוזר של מיקום שכבר קוצר לא מושך אותו עוד פנימה), והמצלמה חוזרת לאותו מקום בדיוק אחרי כל היסטוריה.
+    let lo = (i - 1) / n, hi = i / n; if (i === 1) lo = 0;
+    for (let j = 0; j < 14; j++) { const mid = (lo + hi) / 2; if (hit(mid)) hi = mid; else lo = mid; }
+    return lo; }
+  return 1;
+};
 const _ed = { d: 0, nx: 0, nz: 0, px: 0, pz: 0 };
 function edgeDist(b, x, z) {
   const p = b.p, n = b.n; let bd = 1e9, bx = 0, bz = 0;
@@ -616,6 +631,16 @@ W.onRoad = function (x, z) {
   for (const r of t.roads) { const p = r.p, hw = r.w / 2 + 1; for (let i = 0; i < p.length / 2 - 1; i++) { const ax = p[i * 2], az = p[i * 2 + 1], dx = p[i * 2 + 2] - ax, dz = p[i * 2 + 3] - az, l2 = dx * dx + dz * dz || 1e-9;
     let s = ((x - ax) * dx + (z - az) * dz) / l2; s = s < 0 ? 0 : s > 1 ? 1 : s; const qx = ax + dx * s - x, qz = az + dz * s - z; if (qx * qx + qz * qz < hw * hw) return r; } }
   return false;
+};
+/** הנקודה הקרובה על ציר כביש (סרטי הדרכים של האריחים הטעונים) בטווח maxD: { x, z, h (כיוון לאורך הכביש, בציר קדימה = (sin h, cos h)), d, w, name } או null.
+ *  להצבת רכב על כביש (באג משחק 02.12: מעבר לרכב הציב אותו במגרש חול). דרכים להולכי רגל (רוחב < 3 מ') לא נחשבות */
+W.nearestRoad = function (x, z, maxD) {
+  let best = null, bd = (maxD || 150) ** 2;
+  for (const t of W.tiles.values()) { if (!t.roads) continue; for (const r of t.roads) { if (!(r.w >= 3)) continue; const p = r.p;
+    for (let k = 0; k < p.length / 2 - 1; k++) { const ax = p[k * 2], az = p[k * 2 + 1], dx = p[k * 2 + 2] - ax, dz = p[k * 2 + 3] - az, l2 = dx * dx + dz * dz; if (l2 < 1e-6) continue;
+      let s = ((x - ax) * dx + (z - az) * dz) / l2; s = s < 0 ? 0 : s > 1 ? 1 : s; const qx = ax + dx * s, qz = az + dz * s, d = (qx - x) ** 2 + (qz - z) ** 2;
+      if (d < bd) { bd = d; best = { x: qx, z: qz, h: Math.atan2(dx, dz), d: Math.sqrt(d), w: r.w, name: r.name || '' }; } } } }
+  return best;
 };
 W.nearestStreet = function (x, z, maxD) {
   let best = '', bd = (maxD || 250) ** 2;

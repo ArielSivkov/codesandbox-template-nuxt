@@ -53,7 +53,7 @@ body.yz-ovl #top,body.yz-ovl #mm,body.yz-ovl #mmN,body.yz-ovl #hud,body.yz-ovl #
 body.yz-card-open #toast{top:calc(env(safe-area-inset-top) + 64px)!important}
 #fps{top:calc(env(safe-area-inset-top) + 228px)!important}
 #yzHUDp{pointer-events:none}#yzHUDp>div{pointer-events:auto;cursor:pointer;max-height:60vh;overflow:auto}
-#yzHUDp>div.c{max-height:1.5em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#yzHUDp>div.c{line-height:1.6;max-height:calc(1.6em + 10px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}   /* שורה מקופלת אחת שלמה גם עם אימוג׳י וניקוד (באג 02.12: שורת קַו נחתכה למטה – box-sizing:border-box, אז הגובה כולל ריפוד ומסגרת) */
 body.yz-pm #prompt,body.yz-pm #bE{display:none!important}
 @media (max-width:480px) and (orientation:portrait){#yzHUDp{top:calc(env(safe-area-inset-top) + 142px)!important;max-width:58vw}}
 /* מצב צילום נקי (?clean=1) – בלי ממשק, לצילומי השוואה ומצגות */

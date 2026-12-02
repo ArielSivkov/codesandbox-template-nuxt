@@ -56,6 +56,10 @@
     inBounds(sc, B) { return !!(sc && B && sc.x >= B.minx && sc.x <= B.maxx && sc.z >= B.minz && sc.z <= B.maxz); },
     /** נקודה בתוך בניין → PUSH_M מעבר לנקודה הקרובה על הקיר (e = { px, pz }) */
     pushOut(x, z, e) { const dx = e.px - x, dz = e.pz - z, l = Math.hypot(dx, dz) || 1; return { x: e.px + dx / l * core.PUSH_M, z: e.pz + dz / l * core.PUSH_M }; },
+    /** מפתח האריח (1 ק"מ, מסגרת הדגימה) שמכיל את הנקודה */
+    tileKey(E, N) { return Math.floor(E / 1000) + '_' + Math.floor(N / 1000); },
+    /** האם לאריח היעד יש נתונים אמיתיים (קרקע מהכיסוי). אריח שנכשל/ריק/שטוח-בלי-נתונים = עולם ריק → לא נוחתים שם (באג משחק 02.12: "שער יפו" → עולם אפור שטוח) */
+    tileReal(t) { return !!(t && t.hgt && !t.empty && !t.failed); },
     label(g) { return (g.city === 'jerusalem' ? 'ירושלים · ' : '') + g.name; },
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
@@ -71,6 +75,8 @@
   async function go(idOrGate) {
     const g = typeof idOrGate === 'string' ? core.find(idOrGate) : idOrGate;
     if (!g) { YZW.notice('🚪 אין שער בשם הזה', { kind: 'info', ms: 2500 }); return done({ ok: false, why: 'unknown-gate' }); }
+    if (/[?&]nat=0/.test(root.location.search)) {   // בלי הכיסוי הארצי אין לאן להגיע: הודעה ברורה במקום כפתור שלא עושה כלום
+      YZW.notice('🚪 שערי הערים זמינים רק במצב ארצי', { kind: 'info', ms: 3500 }); return done({ ok: false, why: 'nat-off', gate: g.id }); }
     const G = W && W.G27; if (!G || !W.stats || !W.stats.startMs) return done({ ok: false, why: 'not-started' });
     if (busy) return { ok: false, why: 'busy' };
     const s = sample(g); if (!s) return done({ ok: false, why: 'no-coords' });
@@ -82,6 +88,7 @@
     busy = true;
     try {
       const yaw = core.yaw(g.face), t0 = performance.now(), S = G.S;
+      const fromMode = YZW.mode(), fp = W.player && W.player.pos ? W.player.pos : S.p, prev = GW.toITM(fp.x, fp.z), prevYaw = S.heading;
       YZW.notice('🚪 פותח שער: ' + core.label(g) + ' – טוען את האזור…', { kind: 'info', ms: 2200 });
       if (S.inside) G.exitInterior();
       if (YZW.mode() !== 'walk') YZW.setMode('walk', true, { x: sc.x, y: 0, z: sc.z });
@@ -92,6 +99,11 @@
         S.p.x = sc.x; S.p.z = sc.z; S.vy = 0; S.grounded = true;    // מחזיקים: לא נופלת ולא נסחפת עד שיש קרקע
         loaded = dt > 600 && GW.pending() === 0;
         if (loaded || dt > core.WAIT_MS) res(); else setTimeout(tick, 80); }; tick(); });
+      if (!core.tileReal(GW.tiles.get(core.tileKey(s.E, s.N)))) {          // האזור לא נטען (רשת/אריח חסר) → חוזרים, לא משאירים עולם ריק
+        YZW.placeAt(prev.E, prev.N, prevYaw); if (fromMode !== 'walk') YZW.setMode(fromMode, true);
+        YZW.notice('🚪 ' + core.label(g) + ' – לא הצלחנו לטעון את האזור (אין חיבור לנתוני הכיסוי הארצי). נשארת במקום; נסה שוב מאוחר יותר.', { kind: 'warn', ms: 6000 });
+        return done({ ok: false, why: 'area-not-loaded', gate: g.id, waitMs: Math.round(performance.now() - t0) });
+      }
       let x = sc.x, z = sc.z; const inB = GW.buildingAt ? GW.buildingAt(x, z) : null;   // ② הצבה סופית על הקרקע האמיתית
       if (inB && GW.edgeDist) { const p = core.pushOut(x, z, GW.edgeDist(inB, x, z)); x = p.x; z = p.z; }
       const it = GW.toITM(x, z); YZW.placeAt(it.E, it.N, yaw);

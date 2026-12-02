@@ -5,7 +5,9 @@
     product: 'עולם 27',
     semver: '0.6.0',
     build_number: 35,
-    commit: 'c0dec4f',
+    // commit: בכוונה ריק. גיבוב קבוע בקוד היה מתיישן (הציג c0dec4f על כל ענף חדש). הפריסה מזריקה את ה-commit האמיתי:
+    //   window.YZW_VERSION = { commit: '<sha>' }  (סקריפט לפני הטעינה). בלי הזרקה – התג מציג רק גרסה ומספר בנייה, בלי גיבוב.
+    commit: '',
     branch: 'twin-world',
     released_at: '2026-11-30',
     environment: 'production',
