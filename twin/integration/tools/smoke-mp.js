@@ -1,6 +1,7 @@
 // בדיקת עשן בדפדפן: מרובה משתתפים + מבוקש.  node tools/smoke-mp.js [בסיס-כתובת]   (קוד יציאה 1 בכישלון)
 // השרת: במקום קלאודפלייר, Playwright מיירט את ה-WebSocket ומחבר אותו למחלקה Room האמיתית מ-twin/servers/esh27-mp/worker.js (בתוך node).
 // כך שני דפדפנים אמיתיים מדברים זה עם זה דרך קוד השרת האמיתי – בלי פריסה ובלי רשת חיצונית.
+// (01.12.2026: הבדיקה עם WebSocket אמיתי היא test-mp-e2e.js. כאן הכתובת המיורטת היא על 127.0.0.1 כי הלקוח מסרב לשרת זר ב-?mpsrv=.)
 const path = require('path');
 const { chromium } = (() => { try { return require('playwright'); } catch (e) { return require('/tmp/pw/node_modules/playwright'); } })();
 const BASE = process.argv[2] || 'http://127.0.0.1:8978/world/index.html';
@@ -11,7 +12,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); i
   const ctx = { socks: [], acceptWebSocket(ws) { this.socks.push(ws); }, getWebSockets() { return this.socks.filter(s => !s.closed); } };
   const room = new Room(ctx, {});
   const routes = [];
-  const bridge = async page => page.routeWebSocket(/mp\.test/, ws => {
+  const bridge = async page => page.routeWebSocket(/\/mptest\//, ws => {
     const u = new URL(ws.url()); const sock = { closed: false, att: null, route: ws, page,
       send(s) { if (this.closed) throw new Error('closed'); ws.send(s); }, close(c) { if (this.closed) return; this.closed = true; try { ws.close({ code: c || 1000 }); } catch (e) { /* */ } },
       serializeAttachment(a) { this.att = JSON.parse(JSON.stringify(a)); }, deserializeAttachment() { return this.att; } };
@@ -67,8 +68,8 @@ const KNOWN = f => f.id === 'camera' && /insertBefore/.test(f.msg);
   await PN.context().close();
 
   // 3) שני שחקנים דרך קוד השרת האמיתי
-  const A = await open('&mp=חדר1&mpsrv=ws://mp.test&mpn=' + encodeURIComponent('אריאל'), true);
-  const B = await open('&mp=חדר1&mpsrv=ws://mp.test&mpn=' + encodeURIComponent('שון'), true);
+  const A = await open('&mp=חדר1&mpsrv=ws://127.0.0.1:9/mptest&mpn=' + encodeURIComponent('אריאל'), true);
+  const B = await open('&mp=חדר1&mpsrv=ws://127.0.0.1:9/mptest&mpn=' + encodeURIComponent('שון'), true);
   await B.waitForFunction(() => YZMP.status === 'open' && YZMP.peers.size === 1, null, { timeout: 20000 }).catch(() => {});
   await A.waitForFunction(() => YZMP.peers.size === 1, null, { timeout: 20000 }).catch(() => {});
   await B.waitForFunction(() => [...YZMP.peers.values()].some(p => p.obj), null, { timeout: 20000 }).catch(() => {});
