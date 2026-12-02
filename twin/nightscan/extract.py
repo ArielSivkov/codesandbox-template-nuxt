@@ -35,7 +35,9 @@ SCHEMA = {
     "notes": {"type": "STRING", "description": "one sentence about what a 3D city model would need to look like this"}
   },
   "required": ["usable", "view", "camera_vs_travel", "lamps", "road", "vegetation", "buildings", "signs_or_landmarks", "notes"]}
-PROMPT = ("You are reading a night-time street photo taken from a phone held in a moving car in Ashdod, Israel, at 01:30. "
+# הקשר הצילום משתנה בין סשנים (לילה ברכב / תמונות מלאות ביום ברגל): --context "..." או ברירת המחדל של נסיעת לילה
+CTX = sys.argv[sys.argv.index('--context') + 1] if '--context' in sys.argv else "a night-time street photo taken from a phone held in a moving car in Ashdod, Israel"
+PROMPT = ("You are reading " + CTX + ". "
           "Describe only what is visible, for building a faithful 3D model of the city. Do not describe people or licence plates. "
           "Count floors only when the floor rows are clearly visible; otherwise 0. Answer in the JSON schema.")
 
