@@ -270,7 +270,7 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
       const cv = world.renderer.domElement;
       addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp);
       cv.addEventListener('wheel', onWheel, { passive: true }); cv.addEventListener('touchmove', onTouchMove, { passive: true }); cv.addEventListener('touchend', onTouchEnd, { passive: true });
-      if (YZW.bus && YZW.bus.on) S.unMode = YZW.bus.on('mode', e => { if (e && e.to !== 'globe' && e.to !== 'dev' && (S.busy || S.fade.t < 1)) clearFade(); });
+      if (YZW.bus && YZW.bus.on) S.unMode = YZW.bus.on('mode', e => { const next = e && (e.id || e.to); if (next && next !== 'globe' && next !== 'dev' && (S.busy || S.fade.t < 1)) clearFade(); });
       if (qs.get('globe') === '1') { const t0 = performance.now(), iv = setInterval(() => { if (world.stats.startMs && YZW.mode && YZW.ready) { clearInterval(iv); setTimeout(() => { if (YZW.mode() !== 'dev') YZW.setMode('dev'); setTimeout(enterGlobe, 300); }, 400); } else if (performance.now() - t0 > 30000) clearInterval(iv); }, 100); }
     },
     update(dt, world) {

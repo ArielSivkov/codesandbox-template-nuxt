@@ -24,7 +24,7 @@
     init(world, api) {
       const top = document.getElementById('top');
       if (top && !document.getElementById('yzCam')) { const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzCam'; b.setAttribute('aria-label', 'החלפת מבט מצלמה'); b.textContent = ICONS[C.view]; b.onclick = cycle; top.insertBefore(b, document.getElementById('bMine')); }
-      C.key = e => { if (e.target && e.target.tagName === 'INPUT') return; if (e.code === 'KeyV' || e.code === 'F5') { e.preventDefault(); cycle(); } };
+      C.key = e => { const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return; if (!target(world)) return; if (e.code === 'KeyV' || e.code === 'F5') { e.preventDefault(); cycle(); } };
       addEventListener('keydown', C.key);
       api.on('mode', () => { C.blend = 0; if (C.hidden) setPlayerVisible(world, true); });
     },
@@ -33,7 +33,7 @@
       if (!S.started || S.inside || YZW.intro.on || YZW.paused) { if (C.hidden) setPlayerVisible(world, true); if (YZW.intro.on) C.pos = null; return; }   // אחרי מעוף הבית: מתחילים ממקום המצלמה, לא מהרכב הרחוק (קפיצה של 65 מ')
       const t = target(world);
       const portrait = innerWidth < innerHeight;
-      if (!t || C.view === 1) { if (C.hidden && world.player.mode !== 'drone') setPlayerVisible(world, true); if (C.fov0) { cam.fov = portrait ? 72 : 60; cam.updateProjectionMatrix(); C.fov0 = null; } C.pos = null; return; }
+      if (!t || C.view === 1) { if (C.hidden && world.player.mode !== 'drone') setPlayerVisible(world, true); if (C.fov0) { cam.fov = portrait ? 72 : 60; if (cam.near < 0.2) cam.near = 0.3; cam.updateProjectionMatrix(); C.fov0 = null; } C.pos = null; return; }
       const h = t.h, fx = Math.sin(h), fz = Math.cos(h), rx = Math.cos(h), rz = -Math.sin(h);
       let pos, look;
       if (C.view === 0) {
@@ -52,7 +52,7 @@
         pos = new THREE.Vector3(t.x + fx * cp * d, ty + sp * d, t.z + fz * cp * d); const g = Math.max(world.data.H(pos.x, pos.z), 0) + 0.4; if (pos.y < g) pos.y = g;
         look = new THREE.Vector3(t.x, ty, t.z);
         if (C.hidden) setPlayerVisible(world, true);
-        if (C.fov0) { cam.fov = portrait ? 72 : 60; C.fov0 = null; }
+        if (C.fov0) { cam.fov = portrait ? 72 : 60; if (cam.near < 0.2) cam.near = 0.3; C.fov0 = null; }
       }
       // מעבר רך: 0.35 ש׳ מהמבט הקודם
       C.blend = Math.min(1, C.blend + dt / 0.35); const k = C.blend < 1 ? 1 - Math.exp(-dt * 10) : (C.view === 0 ? 1 : 1 - Math.exp(-dt * 16));
@@ -61,7 +61,7 @@
       cam.position.copy(C.pos); cam.lookAt(C.look); cam.updateProjectionMatrix();
       if (world.sky) world.sky.position.copy(cam.position);
     },
-    dispose(world) { removeEventListener('keydown', C.key); const b = document.getElementById('yzCam'); if (b) b.remove(); if (C.hidden) setPlayerVisible(world, true); },
+    dispose(world) { removeEventListener('keydown', C.key); const b = document.getElementById('yzCam'); if (b) b.remove(); if (C.hidden) setPlayerVisible(world, true); if (C.fov0 && world && world.camera) { world.camera.near = 0.3; world.camera.updateProjectionMatrix(); C.fov0 = null; } },
     settings: [{ id: 'view', label: 'מבט מצלמה', type: 'select', options: [['0', 'גוף ראשון'], ['1', 'מאחור'], ['2', 'מלפנים']], get: () => String(C.view), set: v => { C.view = +v; C.blend = 0; } }],
   });
   window.YZCam = { cycle, get view() { return C.view; }, set view(v) { C.view = v; C.blend = 0; } };

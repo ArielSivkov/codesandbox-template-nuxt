@@ -570,6 +570,7 @@ function placeAt(E, N, yaw, sidewalk) {
   const g0 = Math.max(W.H(p.x, p.z), 0), c = W.collide(p.x, p.z, 0.4, g0 + 0.2, g0 + 1.8);   /* טווח גובה יחסי לקרקע: בסיס בניין = גובה הקרקע המוחלט (25–32 מ' כאן), 0–2 דילג על כל בניין */ S.p.set(c.x, W.floorAt(c.x, c.z, Math.max(W.H(c.x, c.z), 0) + 400), c.z);
   if (S.p.y > Math.max(W.H(c.x, c.z), 0) + 2) S.p.y = Math.max(W.H(c.x, c.z), 0);   // לא על גג
   S.heading = yaw; S.cam.yaw = yaw; S.vy = 0; S.grounded = true;
+  world.player.pos = { x: S.p.x, y: S.p.y, z: S.p.z }; world.player.heading = yaw;
   // הרכב חונה לצד המדרכה
   const cx = c.x - Math.cos(yaw) * 3.2 + Math.sin(yaw) * 3, cz = c.z + Math.sin(yaw) * 3.2 + Math.cos(yaw) * 3; const gc = Math.max(W.H(cx, cz), 0), r = W.collide(cx, cz, 1.6, gc + 0.2, gc + 1.5);
   Object.assign(S.car, { x: r.x, z: r.z, y: Math.max(W.H(r.x, r.z), 0), h: yaw, v: 0 });

@@ -296,11 +296,11 @@ function curPos() { if (S.mode === 'drone') return new T.Vector3(S.drone.x, S.dr
 $('mode').onclick = () => setMode(MODES[(MODES.indexOf(S.mode) + 1) % MODES.length]);
 
 // ---------- קלט
-addEventListener('keydown', e => { if (e.target && e.target.tagName === 'INPUT') return; input.keys.add(e.code);
+addEventListener('keydown', e => { const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return; input.keys.add(e.code);
   if (e.code === 'Tab' || e.code === 'KeyF') { e.preventDefault(); $('mode').click(); }
   if (/^Digit[1-5]$/.test(e.code)) setMode(MODES[+e.code.slice(5) - 1]);
   if (e.code === 'KeyE' || e.code === 'Enter') interact();
-  if (e.code === 'Escape') { closeCard(); $('mine').style.display = $('menu').style.display = 'none'; if (S.inside) exitInterior(); }
+  if (e.code === 'Escape') { closeCard(); $('mine').style.display = $('menu').style.display = $('env').style.display = 'none'; if (S.inside) exitInterior(); }
   if (e.code === 'Space') e.preventDefault(); });
 addEventListener('keyup', e => input.keys.delete(e.code));
 addEventListener('blur', () => input.keys.clear());

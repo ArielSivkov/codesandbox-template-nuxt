@@ -243,3 +243,27 @@
 | יעד city:גדרה (הבילויים) | PASS | loaded=true ground=1m nearBlds=95 walk=5.5m dark=0% shot=shots/stageb_city_gedera.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-02 18:30:12 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:יהוד-מונוסון (וייצמן) | FAIL | loaded=true ground=1m nearBlds=0 walk=34253.9m dark=0% shot=shots/stageb_city_yehud.jpg |
+| יעד city:גבעת שמואל (ז׳בוטינסקי) | PASS | loaded=true ground=1m nearBlds=122 walk=2.8m dark=0% shot=shots/stageb_city_givatshmuel.jpg |
+| יעד city:שוהם (עמק איילון) | PASS | loaded=true ground=1m nearBlds=64 walk=4.9m dark=0.1% shot=shots/stageb_city_shoham.jpg |
+| יעד city:מזכרת בתיה (רוטשילד) | PASS | loaded=true ground=1m nearBlds=123 walk=4.4m dark=0% shot=shots/stageb_city_mazkeretbatya.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-02 18:34:10 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:יהוד-מונוסון (וייצמן) | PASS | loaded=true ground=1m nearBlds=86 walk=3.8m dark=0% shot=shots/stageb_city_yehud.jpg |
+| יעד city:גבעת שמואל (ז׳בוטינסקי) | PASS | loaded=true ground=1m nearBlds=122 walk=2.8m dark=0% shot=shots/stageb_city_givatshmuel.jpg |
+| יעד city:שוהם (עמק איילון) | PASS | loaded=true ground=1m nearBlds=64 walk=4.6m dark=0.2% shot=shots/stageb_city_shoham.jpg |
+| יעד city:מזכרת בתיה (רוטשילד) | PASS | loaded=true ground=1m nearBlds=123 walk=3.3m dark=0% shot=shots/stageb_city_mazkeretbatya.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

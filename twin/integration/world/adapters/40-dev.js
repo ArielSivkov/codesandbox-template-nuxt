@@ -130,9 +130,13 @@
     $('yzDraw').onclick = () => { D.draw = !D.draw; if (D.draw) { D.pts = []; drawPlot(); YZW.notice('✏ הקישו על הקרקע להוספת פינות; גרירה מסובבת מצלמה', { kind: 'info', ms: 2600 }); } renderBar(); };
     if (D.draw) { $('yzDrawOk').onclick = finishPlot; $('yzDrawUndo').onclick = () => { D.pts.pop(); drawPlot(); renderBar(); }; $('yzDrawX').onclick = () => { D.draw = false; D.pts = []; drawPlot(); renderBar(); }; }
     $('yzSrchB').onclick = () => { D.srchOpen = !D.srchOpen; renderBar(); if (D.srchOpen) $('yzQ').focus(); };
-    const q = $('yzQ'); if (q) q.oninput = () => { D.search = q.value; const res = search(q.value);
-      $('yzRes').innerHTML = res.map((r, i) => `<button class="btn" data-r="${i}" style="margin:3px 0 0 4px">${r.kind === 'רחוב' ? '🛣' : '🏢'} ${esc(r.name)}</button>`).join('') || (q.value.length > 1 ? '<span class="mut">אין תוצאות באזור הטעון</span>' : '');
-      $('yzRes').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { const r = res[+b.dataset.r]; flyTo(r.x, r.z, r.b ? 160 : 300); if (r.b) { WLD.player.selected = r.b; WLD.G27.showCard(r.b); } D.srchOpen = false; renderBar(); }); };
+    const q = $('yzQ'); if (q) {
+      const fillRes = () => { const res = search(q.value);
+        $('yzRes').innerHTML = res.map((r, i) => `<button class="btn" data-r="${i}" style="margin:3px 0 0 4px">${r.kind === 'רחוב' ? '🛣' : '🏢'} ${esc(r.name)}</button>`).join('') || (q.value.length > 1 ? '<span class="mut">אין תוצאות באזור הטעון</span>' : '');
+        $('yzRes').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { const r = res[+b.dataset.r]; flyTo(r.x, r.z, r.b ? 160 : 300); if (r.b) { WLD.player.selected = r.b; WLD.G27.showCard(r.b); } D.srchOpen = false; renderBar(); }); };
+      q.oninput = () => { D.search = q.value; fillRes(); };
+      if (D.srchOpen && q.value.trim().length >= 2) fillRes();
+    }
     $('yzLink').onclick = () => { const it = WLD.coords.toITM(D.tx, D.tz), sel = WLD.player.selected;
       const u = location.origin + location.pathname + `?mode=dev&at=${Math.round(it.E)},${Math.round(it.N)},${Math.round(D.dist)}` + (sel ? '&b=' + encodeURIComponent(sel.id) : '');
       history.replaceState(null, '', u); (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => YZW.notice('🔗 הקישור הועתק', { kind: 'info', ms: 1500 }), () => YZW.notice(u, { kind: 'info', ms: 6000 })); };
@@ -301,6 +305,7 @@
       D.wh = e => { if (!D.on) return; e.stopPropagation(); e.preventDefault(); kill(); zoomAt(e.clientX, e.clientY, Math.pow(1.0015, e.deltaY)); };
       addEventListener('wheel', D.wh, { capture: true, passive: false });
       D.ctx = e => { if (D.on && e.target === cv) e.preventDefault(); }; addEventListener('contextmenu', D.ctx, true);
+      D.key = e => { if (!D.on || e.code !== 'Escape') return; if (D.srchOpen) { D.srchOpen = false; renderBar(); } else if (D.draw) { D.draw = false; D.pts = []; drawPlot(); renderBar(); } }; addEventListener('keydown', D.key);
       // מתג קבוע על המסך: העין הגדולה ⇄ הדמות
       const tg = document.createElement('button'); tg.id = 'yzEye'; tg.className = 'btn pri'; tg.setAttribute('aria-label', 'החלפת מבט: העין הגדולה או הדמות');
       tg.style.cssText = 'position:fixed;z-index:13;left:8px;top:calc(env(safe-area-inset-top) + 138px);font-weight:700;font-size:13px;padding:6px 10px;min-height:36px';
@@ -312,7 +317,7 @@
         Object.defineProperty(W, 'hiRadius', { configurable: true, enumerable: true, get: () => (D.on && D.hcap != null ? Math.min(rawH, D.hcap) : rawH), set: v => { rawH = v; } }); D.wrapped = true; } catch (e) { D.wrapped = false; }
     },
     dispose(world) { if (D.tg) D.tg.remove(); removeEventListener('pointerdown', onDown, true); removeEventListener('pointermove', onMove, true); removeEventListener('pointerup', onUp, true); removeEventListener('pointercancel', onCancel, true);
-      removeEventListener('wheel', D.wh, true); removeEventListener('contextmenu', D.ctx, true);
+      removeEventListener('wheel', D.wh, true); removeEventListener('contextmenu', D.ctx, true); if (D.key) removeEventListener('keydown', D.key);
       clearOverlay(); if (D.ui) D.ui.remove(); const lg = $('yzLeg'); if (lg) lg.remove(); if (D.style) D.style.remove(); D.on = false; },
     // ציור לפי דרישה: מצלמה עומדת + אין אריחים בדרך → 5 פריימים בשנייה במקום 60 (סוללה וחום); תזוזה מחזירה מיד
     render(world, orig) {
@@ -334,11 +339,12 @@
         if (D.layer !== 'none') for (const t of world.data.tiles.values()) addTileOv(t);
         if (D.plotObj) D.plotObj.visible = true; renderBar(); legend();
       },
-      exit(world) { D.on = false; D.draw = false; renderBar(); legend(); clearOverlay(); if (D.plotObj) D.plotObj.visible = false; kill(); GS.ptr.clear();
+      exit(world) { D.on = false; D.draw = false; D.srchOpen = false; renderBar(); legend(); clearOverlay(); if (D.plotObj) D.plotObj.visible = false; kill(); GS.ptr.clear();
         if (world.sunLight) { const sc = world.sunLight.shadow.camera; sc.left = sc.bottom = -85; sc.right = sc.top = 85; sc.far = 900; sc.updateProjectionMatrix(); world.sunLight.shadow.autoUpdate = true; }
         if (D.prLow && D.pr0) { world.renderer.setPixelRatio(D.pr0); D.prLow = false; }
         world.data.W.root.visible = true; aerialRestore(world); if (window.YZFar) window.YZFar.view = null; D.rcap = D.hcap = null;
         if (world.scene.fog) { world.scene.fog.far = 1500; world.scene.fog.near = 450; }   // הערפל של המשחק דועך לאט — מחזירים אותו מיד כדי ש-W.radius לא יישאר עצום
+        if (world.camera) { world.camera.near = 0.3; world.camera.far = 2100; world.camera.updateProjectionMatrix(); }
         world.G27.S.cam.pitch = 0.3; },
       update(dt, world, inp) {
         const G = world.G27, cam = world.camera, yaw = G.S.cam.yaw, W = world.data.W;

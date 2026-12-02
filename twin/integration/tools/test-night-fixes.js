@@ -260,6 +260,52 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
     const globeSrc = fs.readFileSync(path.join(WORLD, 'adapters', '67-globe.js'), 'utf8');
     ok(/function\s+clearFade\s*\(/.test(globeSrc) && /clearFade\(\)/.test(globeSrc) && /bus\.on\(['"]mode['"]/.test(globeSrc),
       'ממצא 28: 67-globe.js מנקה את #yzGlobeFade ומבטל מעבר תלוי (clearFade) ביציאה ובשינוי מצב באמצע fade');
+    // 20) ממצא חדש 29 (מזהה האירוע e.id ב-bus.on('mode') של 67-globe.js — לא e.to שתמיד undefined):
+    ok(/bus\.on\(['"]mode['"][^\n]*e\.id/.test(globeSrc) && !/e\.to\s*!==\s*['"]globe['"]\s*&&\s*e\.to\s*!==\s*['"]dev['"]/.test(globeSrc),
+      'ממצא 29: 67-globe.js בודק e.id (לא e.to הריק) באירוע mode כדי לא לקטוע את מעבר הכניסה לכדור');
+  }
+
+  // 21) ממצא חדש 30 (40-dev.js: איפוס srchOpen ו-camera.near/far ביציאה + סגירת חיפוש/שרטוט ב-Escape):
+  {
+    const devSrc = fs.readFileSync(path.join(WORLD, 'adapters', '40-dev.js'), 'utf8');
+    ok(/exit\(world\)[\s\S]{0,950}D\.srchOpen\s*=\s*false/.test(devSrc) &&
+       /exit\(world\)[\s\S]{0,950}camera\.near\s*=\s*0\.3/.test(devSrc) &&
+       /e\.code\s*[!=]==\s*['"]Escape['"]/.test(devSrc),
+      'ממצא 30: 40-dev.js מאפס srchOpen ו-camera.near/far ביציאה מהעין הגדולה ותומך ב-Escape לסגירת חיפוש ושרטוט');
+  }
+
+  // 22) ממצא חדש 31 (70-present.js + host.css + game.js: יציאה ממצגת ב-Escape, הסתרת תגי מעבדה ב-yz-ovl/yz-clean, וסגירת #env ב-Escape):
+  {
+    const presSrc = fs.readFileSync(path.join(WORLD, 'adapters', '70-present.js'), 'utf8');
+    ok(/Escape/.test(presSrc) && /removeEventListener\(['"]keydown['"]/.test(presSrc),
+      'ממצא 31 (א): 70-present.js מאפשר יציאה ממצגת בלחיצת Escape ומנקה את המאזין ביציאה');
+    ok(/body\.yz-ovl\s+#yzw-version-badge/.test(hostCss) && /body\.yz-ovl\s+#yzw-spacex-a27-pill/.test(hostCss) && /body\.yz-clean\s+#yzw-version-badge/.test(hostCss),
+      'ממצא 31 (ב): host.css מסתיר תגי מעבדה (#yzw-version-badge ו-#yzw-spacex-a27-pill) בשכבות מלאות (yz-ovl) ובצילום נקי (yz-clean)');
+    ok(/TEXTAREA/.test(gameSrc) && /\$\(['"]env['"]\)\.style\.display/.test(gameSrc),
+      'ממצא 31 (ג): game.js מגן על מקשי קיצור ב-TEXTAREA/SELECT וסוגר גם את #env בלחיצת Escape');
+  }
+
+  // 23) ממצא חדש 32 (65-multiplayer.js: התאמת חלונית #yzMpP ותג #yzMp למסך לרוחב + סגירה ב-Escape):
+  {
+    const mpSrc = fs.readFileSync(path.join(WORLD, 'adapters', '65-multiplayer.js'), 'utf8');
+    ok(/max-height:\s*calc\(100vh/.test(mpSrc) && /@media\s*\(max-height:\s*520px\)/.test(mpSrc) && /overflow-y:\s*auto/.test(mpSrc),
+      'ממצא 32 (א): 65-multiplayer.js מונע חיתוך #yzMpP ודריסת #joy במסך לרוחב (max-height + overflow-y + media query)');
+    ok(/Escape/.test(mpSrc) && /body\.yz-ovl\s+#yzMp/.test(mpSrc),
+      'ממצא 32 (ב): 65-multiplayer.js סוגר את #yzMpP ב-Escape (גם מתוך שדה הכינוי) ומסתיר בשכבות מלאות');
+  }
+
+  // 24) ממצא חדש 33 (35-camera.js: שחזור cam.near ביציאה מגוף ראשון וחסימת מקש V במצבי עין גדולה/שדות טקסט):
+  {
+    const camSrc = fs.readFileSync(path.join(WORLD, 'adapters', '35-camera.js'), 'utf8');
+    ok(/TEXTAREA/.test(camSrc) && /target\(world\)/.test(camSrc) && /if\s*\(!target\(world\)\)\s*return/.test(camSrc) && /cam\.near\s*=\s*0\.3/.test(camSrc),
+      'ממצא 33: 35-camera.js מתעלם ממקש V/F5 בשדות קלט ובמצבי העין הגדולה/שכבות ומשחזר cam.near=0.3 ביציאה מגוף ראשון');
+  }
+
+  // 25) ממצא חדש 34 (host.js placeAt(): סנכרון מיידי של world.player.pos ו-heading מיד בהצבה/קפיצת שער):
+  {
+    const placeBlock = hostSrc.slice(hostSrc.indexOf('function placeAt('), hostSrc.indexOf('function flyCam('));
+    ok(/world\.player\.pos\s*=\s*\{\s*x:\s*S\.p\.x/.test(placeBlock) && /world\.player\.heading\s*=\s*yaw/.test(placeBlock),
+      'ממצא 34: host.js מסנכרן מיד את world.player.pos ו-world.player.heading בתוך placeAt() כך שקפיצת שער/syncURL לא יקראו מיקום ישן');
   }
 
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
