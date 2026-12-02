@@ -55,10 +55,17 @@ SIM.itmConvergence = (latDeg, lonDeg) => (lonDeg - 35.2045169444) * Math.sin(lat
 /** קרינה ישירה יחסית לפי כיסוי עננים (Kasten & Czeplak 1980): G = G0·(1 − 0.75·N^3.4) */
 SIM.cloudFactor = cover => 1 - 0.75 * Math.pow(Math.max(0, Math.min(1, cover)), 3.4);
 /** הפרש שעון ישראל (דקות) לתאריך נתון – מהדפדפן (Intl), כולל שעון קיץ */
+// ביצועים (02.12.2026): נקרא כמה פעמים בכל פריים (שמיים, מבנים, עדשה, host). יצירת Intl.DateTimeFormat בכל קריאה עלתה ~1% מזמן ה-CPU.
+// עכשיו המעצב נוצר פעם אחת, והתוצאה נשמרת לכל שעה עגולה ב-UTC (בישראל המעבר לשעון קיץ/חורף קורה בדיוק על שעה עגולה ב-UTC, 23:00/00:00).
+let _ilFmt = null; const _ilCache = new Map();
 SIM.israelOffsetMin = function (date) {
-  try { const f = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-    const p = Object.fromEntries(f.formatToParts(date).map(x => [x.type, x.value]));
-    const asUTC = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute); return Math.round((asUTC - date.getTime()) / 60000); } catch (e) { return 120; }
+  const ms = date.getTime(); if (!Number.isFinite(ms)) return 120;
+  const hk = Math.floor(ms / 3600000), c = _ilCache.get(hk); if (c !== undefined) return c;
+  let off = 120;
+  try { if (!_ilFmt) _ilFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const h0 = new Date(hk * 3600000), p = {}; for (const x of _ilFmt.formatToParts(h0)) p[x.type] = x.value;
+    const asUTC = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute); off = Math.round((asUTC - h0.getTime()) / 60000); } catch (e) { off = 120; }
+  if (_ilCache.size > 512) _ilCache.clear(); _ilCache.set(hk, off); return off;
 };
 
 // ---------------- 1ב. שעות שמש ישירה בנקודה (חזית / קרקע) – הצללה מבניינים שכנים, עם טווח מאי־ודאות הגובה

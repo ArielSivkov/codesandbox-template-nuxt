@@ -1024,17 +1024,22 @@ const R_KJ = 6356.9;   // KosherJava earth radius for the elevation dip (km)
 const mod = (a, n) => ((a % n) + n) % n;
 
 /** Offset (hours) of a zone at an instant. tz: IANA name | number (hours) | 'lmt' (local mean time). */
+const _tzFmt = new Map(), _tzCache = new Map();
 function tzOffsetHours(jdUT, tz, lon) {
   if (typeof tz === 'number') return tz;
   if (tz === 'lmt') return lon / 15;
   if (jdUT < 2421403.5) return lon / 15;            // before 1918-01-01: no zone time in the region → local mean time
   const d = dateFromJd(jdUT);
+  // performance (02.12.2026): called every frame by the game; building Intl.DateTimeFormat each call was the cost.
+  // One formatter per zone, and the result cached per UTC minute (zone transitions fall on whole minutes) – identical output.
+  const mk = tz + '|' + Math.floor(d.getTime() / 60000), hit = _tzCache.get(mk); if (hit !== undefined) return hit;
   try {
-    const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    let f = _tzFmt.get(tz); if (!f) { f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }); _tzFmt.set(tz, f); }
     const p = {}; for (const x of f.formatToParts(d)) p[x.type] = x.value;
     const u = new Date(0); u.setUTCFullYear(+p.year, +p.month - 1, +p.day); u.setUTCHours(+p.hour % 24, +p.minute, +p.second, 0);   // no 2-digit-year trap
     const asUTC = u.getTime();
-    return Math.round((asUTC - Math.floor(d.getTime() / 1000) * 1000) / 60000) / 60;
+    const r = Math.round((asUTC - Math.floor(d.getTime() / 1000) * 1000) / 60000) / 60;
+    if (_tzCache.size > 2048) _tzCache.clear(); _tzCache.set(mk, r); return r;
   } catch (e) { return lon / 15; }
 }
 function elevationDip(elevM) { return elevM > 0 ? Math.acos(R_KJ / (R_KJ + elevM / 1000)) * 180 / Math.PI : 0; }
