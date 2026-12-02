@@ -84,10 +84,10 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
   ok(/vx:\s*Math\.sin\(rad\)\s*\*\s*spd/.test(avSrc) && /vz:\s*-Math\.cos\(rad\)\s*\*\s*spd/.test(avSrc),
     'ממצא 11 (כניסה לחללית): 55-aviation.js מעביר vx/vz ראשוניים כך שהבלימה נמדדת ממהירות שיוט אמיתית');
 
-  // 7) מעבר מחללית/אוויר לסירה: 45-maritime.js מאפס מיד את pos.y והמצלמה לגובה המים כבר ב-enter()
+  // 7) מעבר מחללית/אוויר לסירה: 45-maritime.js מאפס מיד את S.p (וקטור המיקום האמיתי), world.player.pos והמצלמה לגובה המים כבר ב-enter()
   const marSrc = fs.readFileSync(path.join(WORLD, 'adapters', '45-maritime.js'), 'utf8');
-  ok(/world\.G27\.S\.pos\.set\(x,\s*by,\s*z\)/.test(marSrc) && /world\.camera\.position\.set/.test(marSrc),
-    'ציד באגים (סירה): 45-maritime.js מסנכרן מיד את גובה השחקן והמצלמה למים בכניסה לסירה');
+  ok(/world\.G27\.S\.p\.set\(x,\s*by,\s*z\)/.test(marSrc) && /world\.player\.pos\s*=\s*\{\s*x,\s*y:\s*by,\s*z\s*\}/.test(marSrc) && /world\.camera\.position\.set/.test(marSrc),
+    'ציד באגים (סירה): 45-maritime.js מסנכרן מיד את S.p, world.player.pos והמצלמה לגובה המים בכניסה לסירה');
 
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);

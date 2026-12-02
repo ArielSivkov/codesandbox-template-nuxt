@@ -35,7 +35,9 @@
         if (!M.isWater(x, z)) { for (let d = 20; d < 4000; d += 20) if (M.isWater(pos.x - d, pos.z)) { x = pos.x - d - 30; z = pos.z; break; } }
         X.boat = M.createBoat(x, z, Math.PI * 0.9); world.G27.S.cam.yaw = Math.PI * 0.9; world.G27.S.cam.pitch = 0.25;
         const by = (X.boat && X.boat.state && Number.isFinite(X.boat.state.y)) ? X.boat.state.y : 0;
-        if (world.G27 && world.G27.S && world.G27.S.pos && world.G27.S.pos.set) world.G27.S.pos.set(x, by, z);
+        if (world.G27 && world.G27.S && world.G27.S.p && world.G27.S.p.set) world.G27.S.p.set(x, by, z);
+        if (world.player) world.player.pos = { x, y: by, z };
+        { const al = document.getElementById('hAlt'); if (al) al.textContent = '0'; }
         if (world.camera && world.camera.position && world.camera.position.set) {
           world.camera.position.set(x - Math.sin(Math.PI * 0.9) * 12, by + 5, z - Math.cos(Math.PI * 0.9) * 12);
           world.camera.lookAt(x, by + 1.4, z);
