@@ -36,6 +36,9 @@ const txt = r => r.title + ' | ' + r.lines.join(' | ');
 { const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3'; E.setFen(fen); E.ttClear(); const a0 = M.ANALYSE(E, '', M.DEPTH);   // ניתוח בלי מהלך (כמו ברמז) → משחקים את בחירת המנוע
   const r = M.explain(X, fen, Object.assign({}, a0, { played: a0.best, playedScore: a0.bestScore, error: undefined }));
   ok(a0.error === 'illegal' && !!a0.best && r.cat === 'best' && r.loss === 0, 'מהלך המנוע עצמו (' + r.playedSan + ') → "הכי טוב", הפסד 0'); }
+{ const fen = '8/8/4k3/8/8/4K3/4P3/8 w - - 0 40'; E.setFen(fen); E.ttClear(); const a0 = M.ANALYSE(E, '', M.DEPTH);   // מהלך שקט בסיום: אין לכידה/פיתוח/מרכז
+  const r = M.explain(X, fen, Object.assign({}, a0, { played: a0.best, playedScore: a0.bestScore, error: undefined }));
+  ok(r.cat === 'best' && r.lines.length > 0, 'גם מהלך "הכי טוב" שקט מקבל שורת הסבר, לא כרטיס ריק (' + r.playedSan + '): ' + r.lines[0]); }
 // 8) בטיחות המלך: הזזת מלך במקום הצרחה
 { const { r } = run('r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4', 'e1e2');
   ok(r.principle === 'king-safety' && M.CATS[r.cat].rank >= 3, 'Ke2 במקום הצרחה → בטיחות המלך (' + r.cat + '): ' + r.lines[0]); }
@@ -86,4 +89,17 @@ const txt = r => r.title + ' | ' + r.lines.join(' | ');
   const ui = files.find(f => f[0] === 'ui.js')[1];
   ok(/לא נמדד מול שחקנים מדורגים/.test(ui) && /אין כאן הבטחה/.test(ui), 'הממשק אומר במפורש: החוזק לא נמדד, אין הבטחת רמה');
   ok(LEVELS.every(l => !/\d/.test(l.name)), 'שמות רמות היריב בלי מספרים'); }
+// 16) שורות שנונות: כל מפתח הוא קטגוריה/עיקרון קיים, בלי מספרים ובלי הבטחת חוזק, לא חוזרות ברצף, וההסבר העובדתי נשאר
+{ const keys = Object.keys(M.WITTY), lines = [].concat(...Object.values(M.WITTY));
+  const bad = keys.filter(k => !(M.CATS[k] || (M.PRINCIPLES[k] != null && k !== 'none') || (M.WITTY_KEY[k] && M.PRINCIPLES[M.WITTY_KEY[k]] != null)));
+  ok(!bad.length && lines.length >= 30, 'כל שורה שנונה ממופה לקטגוריה/עיקרון קיים (' + lines.length + ' שורות)' + (bad.length ? ': ' + bad : ''));
+  const prom = lines.filter(l => /\d|elo|דירוג|אלוף|רב.?אמן|גרנדמאסטר|אליפות|תנצח|מובטח|מבטיח/i.test(l));
+  ok(!prom.length, 'אין בשורות השנונות מספר, דירוג או הבטחת חוזק' + (prom.length ? ': ' + prom : ''));
+  const st = {}, seen = []; for (let i = 0; i < 40; i++) seen.push(M.witty({ cat: 'blunder', principle: 'hanging', hanging: { type: 5 } }, st));
+  ok(seen.every((w, i) => w && M.WITTY['hanging-queen'].includes(w) && w !== seen[i - 1]), 'מלכה תלויה → שורה ממאגר המלכה, אף פעם לא אותה שורה פעמיים ברצף');
+  const { r } = run('r1bqkbnr/pppp1ppp/2n5/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3', 'h5g5');
+  ok(M.WITTY['hanging-queen'].includes(r.witty) && /Qxg5/.test(r.lines.join(' ')), 'explain מצרף שורה שנונה ולצידה ההסבר העובדתי: ' + r.witty + ' | ' + r.lines[0]);
+  const pos = []; for (let i = 0; i < 9; i++) pos.push(M.witty({ cat: 'best', principle: 'development' }, { n: i }));
+  ok(pos.every(w => !w || M.WITTY.best.includes(w)) && pos.some(Boolean), 'מהלך טוב עם עיקרון פיתוח → שורת שבח, לא בדיחת "הכלים ישנים"');
+  const g = M.witty({ cat: 'good', principle: 'none' }, {}); ok(g === '', 'אין שורה שנונה לקטגוריה בלי מאגר ("טוב" בלי עיקרון)'); }
 process.exit(failed ? 1 : 0);

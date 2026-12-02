@@ -25,7 +25,7 @@
 #yzChess .sq i{position:absolute;font:9px system-ui;font-style:normal;color:#0008;pointer-events:none}#yzChess .sq i.r{top:1px;left:2px}#yzChess .sq i.f{bottom:0;right:2px}
 #yzChess .st{margin:6px 0 4px;font-size:13px;color:#b9c6d8;min-height:20px}
 #yzChess .mn{background:#0f1826;border:1px solid #2c3b52;border-radius:10px;padding:8px;min-height:74px;margin-bottom:6px}
-#yzChess .mn h4{margin:0 0 3px;font-size:14px}#yzChess .mn p{margin:2px 0}#yzChess .mut{color:#93a3b8;font-size:12px}
+#yzChess .mn h4{margin:0 0 3px;font-size:14px}#yzChess .mn p{margin:2px 0}#yzChess .mut{color:#93a3b8;font-size:12px}#yzChess .wit{font-style:italic;color:#f2c879}
 #yzChess .c-best h4,#yzChess .c-great h4,#yzChess .c-good h4{color:#5ad19a}#yzChess .c-inacc h4{color:#f0c14b}#yzChess .c-mistake h4{color:#f59e42}#yzChess .c-blunder h4{color:#f06a6a}
 #yzChess .row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}#yzChess .row button{flex:1 1 30%}
 #yzChess select{font:inherit;color:inherit;background:#22324a;border:1px solid #3a4a60;border-radius:9px;padding:6px;min-height:36px;flex:1}
@@ -104,7 +104,7 @@
       (reuse ? (m, cb) => setTimeout(() => cb(reuse), 0) : request)({ type: 'analyse', start: E.START, moves: before, played: uci, depth: M.DEPTH, gameKey: G.key }, d => {
         V.checking--; if (gen !== G.gen) { render(); return; }
         if (d.error || !d.analysis || d.analysis.error) { V.fb = { title: 'המנטור לא הצליח לנתח את המהלך', lines: [], cat: '' }; render(); return; }
-        const t0 = performance.now(), fb = M.explain(X, fen, d.analysis); stats.mentorMainMs = performance.now() - t0; stats.mentorWorkerMs = d.analysis.ms; stats.feedbacks++;
+        const t0 = performance.now(), fb = M.explain(X, fen, d.analysis, V.wit || (V.wit = {})); stats.mentorMainMs = performance.now() - t0; stats.mentorWorkerMs = d.analysis.ms; stats.feedbacks++;
         G.records = G.records.filter(r => r.ply !== ply);
         G.records.push({ ply, moveNo: (ply >> 1) + 1, fen, played: uci, playedSan: fb.playedSan, best: fb.best, bestSan: fb.bestSan, cat: fb.cat, loss: fb.loss, principle: fb.principle, why: fb.lines[0] || '' });
         V.fb = fb; V.bad = fb.hl || []; save(); render();
@@ -192,7 +192,7 @@
       const fb = V.fb;
       if (V.promo) { box.appendChild(h('h4', '', 'במה להכתיר?')); const row = h('div', 'row'); for (const u of V.promo) { const b = h('button', '', M.PIECE[' pnbrq'.indexOf(u[4])]); b.dataset.promo = u; b.onclick = () => { V.promo = null; V.ex ? exMove(u) : playerMove(u); }; row.appendChild(b); } box.appendChild(row); return; }
       if (!fb) { box.appendChild(h('h4', '', V.checking ? 'המנטור בודק את המהלך…' : 'המנטור')); if (!V.checking) box.appendChild(h('p', 'mut', 'שחק מהלך – ואשווה אותו למה מה שהמנוע היה משחק. אסביר רק מה שאפשר לבדוק בעמדה.')); return; }
-      box.className = 'mn c-' + (fb.cat || 'x'); box.appendChild(h('h4', '', fb.title)); for (const l of fb.lines || []) if (l) box.appendChild(h('p', '', l));
+      box.className = 'mn c-' + (fb.cat || 'x'); box.appendChild(h('h4', '', fb.title)); if (fb.witty) box.appendChild(h('p', 'wit', fb.witty)); for (const l of fb.lines || []) if (l) box.appendChild(h('p', '', l));
       if (fb.principle && fb.principle !== 'none') box.appendChild(h('p', 'mut', 'עיקרון: ' + M.PRINCIPLES[fb.principle]));
     }
     function renderSummary(box) {

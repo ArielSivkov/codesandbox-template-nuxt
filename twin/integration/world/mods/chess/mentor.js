@@ -32,6 +32,39 @@
     'king-safety': 'בטיחות המלך', development: 'פיתוח', centre: 'שליטה במרכז', 'pawn-structure': 'מבנה רגלים', none: '',
   };
 
+  /* שורות שנונות (טיוטה מ-Gemini, נבחרו ונערכו ידנית). כל שורה נצמדת רק לקטגוריה/עיקרון שהמנטור כבר הוכיח,
+   * לא טוענת שום עובדה חדשה על העמדה, ובאה תמיד לצד ההסבר העובדתי. 'hanging-queen' = hanging כשהכלי התלוי הוא מלכה. */
+  const WITTY = {
+    'hanging-queen': ['המלכה יצאה לטיול לבד…', 'הוד מלכותה הלכה בלי שומרי ראש.', 'המלכה החליטה לטייל לבד בסמטה.', 'המלכה שלך בחרה בפרישה מוקדמת.'],
+    hanging: ['הכלי הזה פשוט אוהב מתנות חינם.', 'אופס, שכחנו לקשור אותו ללוח.', 'פילנתרופיה זה יפה, אבל לא ככה.', 'מישהו פה נפרד מחבר יקר.'],
+    'allows-mate': ['השטיח האדום נפרש – לכלים של היריב.', 'הדלת נפתחה, והרוח כבר נכנסת.', 'זה מה שנקרא קבלת פנים חמה.'],
+    'missed-mate': ['הניצחון נופף לשלום והמשכת ללכת.', 'היה פה זיקוק שנשאר בקופסה.', 'השער היה ריק, והכדור הלך החוצה.'],
+    'missed-capture': ['הייתה שם ארוחה והעדפת לצום.', 'מתנות כאלה לא מחזירים לחנות.', 'לפעמים מותר ואף רצוי לקחת.'],
+    'missed-check': ['השארת את המלך שלו לנשום בשקט.', 'צעקה קטנה של "שח" לא הייתה מזיקה.'],
+    'king-safety': ['המלך שלך אוהב לחיות על הקצה.', 'קצת הגנה לא תזיק להוד מלכותו.', 'השארת חלון פתוח ביום סוער.'],
+    development: ['הכלים מאחור עדיין ישנים עם שמיכה.', 'צבא שלם מחכה לפקודת יציאה.', 'כדאי להעיר את החבר\'ה מהספסל.'],
+    centre: ['האקשן באמצע, למה להישאר בצדדים?', 'המרכז זה הנדל״ן הכי מבוקש כאן.'],
+    'pawn-structure': ['הרגלים שלך עומדים כמו בפקק תנועה.', 'החיילים שלך איבדו את השורה.'],
+    best: ['בול בפוני.', 'מדויק ונקי.', 'מתי התחלת לקרוא מחשבות?'],
+    great: ['יופי של מהלך.', 'נקי, כמעט בלי שריטה.'],
+    blunder: ['בוא נעמיד פנים שזה לא קרה.', 'היד החליקה או שזה ניסוי?', 'נשימה עמוקה, וממשיכים.'],
+    mistake: ['זה עבד יותר טוב בדמיון.', 'כוונה טובה, ביצוע פחות.'],
+    inacc: ['כמעט, אבל רק כמעט.', 'שריטה קטנה בצבע, לא נורא.'],
+  };
+  const WITTY_KEY = { 'hanging-queen': 'hanging' };   // מפתח מיוחד → העיקרון שהוא מחדד
+  /** בוחר שורה שנונה לפי מה שכבר הוכח. state = {last, n} שמחזיק המשחק; אף פעם לא אותה שורה פעמיים ברצף. */
+  function witty(res, state) {
+    state = state || wittyState; state.n = (state.n || 0) + 1;
+    let key = CATS[res.cat].rank >= 3 && res.principle !== 'none' && WITTY[res.principle] ? res.principle : res.cat;   // על מהלך טוב עיקרון הוא שבח – לא בדיחת "לא פיתחת"
+    if (key === 'hanging' && res.hanging && res.hanging.type === 5) key = 'hanging-queen';
+    const pool = WITTY[key]; if (!pool) return '';
+    if (CATS[res.cat].rank <= 2 && state.n % 3) return '';   // על מהלכים טובים – רק לפעמים, שלא יימאס
+    let i = state.n % pool.length; if (pool[i] === state.last) i = (i + 1) % pool.length;
+    if (pool[i] === state.last) return '';
+    state.last = pool[i]; return pool[i];
+  }
+  const wittyState = {};
+
   /* ניתוח בעומק קבוע. רצה בתוך ה-Worker (מועברת כטקסט) ולכן עצמאית לגמרי – בלי משתנים מבחוץ.
    * E חייב לעמוד בעמדה שלפני מהלך השחקן. מחזירה ניקוד ממבט הצד שבתור. */
   function ANALYSE(E, playedUci, depth) {
@@ -125,7 +158,7 @@
 
   // ---------------------------------------------------------------- משוב על מהלך השחקן
   /** X = מנוע עזר; fen = העמדה לפני המהלך; a = תוצאת ANALYSE. מחזיר {cat, loss, principle, title, lines[], bestSan, playedSan, hl} */
-  function explain(X, fen, a) {
+  function explain(X, fen, a, wstate) {
     const c = classify(a), me = fenSide(fen), opp = me ^ 1, moveNo = fenMoveNo(fen);
     const P = features(X, fen, a.played), B = features(X, fen, a.best) || P;
     const res = { cat: c.cat, loss: c.loss, principle: 'none', lines: [], playedSan: P.san, bestSan: B.san, best: a.best, played: a.played, fen };
@@ -138,6 +171,8 @@
       else if (P.develops && moveNo <= 12) { res.lines.push('פיתוח: הוצאת ' + PIECE[P.type] + ' למשחק.'); res.principle = 'development'; }
       else if (P.centre && moveNo <= 12) { res.lines.push('רגלי במרכז: תופס מקום ופותח קווים לכלים.'); res.principle = 'centre'; }
       if (c.cat !== 'best') res.lines.push('המנוע העדיף במעט את ' + B.san + '.');
+      else if (!res.lines.length) res.lines.push('זה בדיוק המהלך שהמנוע בחר בעמדה הזו.');   // שלא יישאר כרטיס ריק
+      res.witty = witty(res, wstate);
       return res;
     }
     // --- מהלך חלש: מחפשים סיבה שאפשר להוכיח, לפי סדר חומרה
@@ -183,6 +218,7 @@
     }
     if (why) { res.principle = why[0]; res.lines.push(why[1]); if (!/המנוע העדיף|היה מט|היה שח|פספסת/.test(why[1])) res.lines.push('המנוע העדיף ' + B.san + '.'); }
     else res.lines.push('המנוע העדיף ' + pv + '. לא זיהיתי כאן עיקרון אחד ברור – שווה לשחזר את ההמשך על הלוח.');
+    res.witty = witty(res, wstate);
     return res;
   }
 
@@ -241,7 +277,7 @@
     return { counts, total: records.length, worst, focus: top ? PRINCIPLES[top] : '' };
   }
 
-  const api = { DEPTH, CLAMP, THRESHOLDS, CATS, ORDER, PIECE, PRINCIPLES, ANALYSE, classify, explain, hint, explainEngineMove, summary, winningCaptures, mateInOne, features, pawnStruct, sanLine, evalText, mateIn, flipFen };
+  const api = { DEPTH, CLAMP, THRESHOLDS, CATS, ORDER, PIECE, PRINCIPLES, WITTY, WITTY_KEY, witty, ANALYSE, classify, explain, hint, explainEngineMove, summary, winningCaptures, mateInOne, features, pawnStruct, sanLine, evalText, mateIn, flipFen };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else { root.ESH27Chess = root.ESH27Chess || {}; root.ESH27Chess.Mentor = api; }
 })(typeof window !== 'undefined' ? window : typeof self !== 'undefined' ? self : this);
