@@ -26,7 +26,9 @@
     return { id, name, icon, sub: key === 'jet' ? 'F-16 (פיזיקה)' : 'מסלול', 
       enter(world, from, pos) { const m = A[key], G = world.G27; A.thr = key === 'jet' ? 0.85 : 0.3;
         const hd = (180 - G.S.cam.yaw * 180 / Math.PI + 360) % 360, gy = Math.max(0, world.data.H(pos.x, pos.z));
-        m.enter({ x: pos.x, y: gy + (key === 'jet' ? 450 : 1500), z: pos.z, heading: hd, speed: key === 'jet' ? 190 : 400, onGround: false, throttle: A.thr });
+        const rad = hd * Math.PI / 180, spd = key === 'jet' ? 190 : 400;
+        const vel = key === 'ship' ? { vx: Math.sin(rad) * spd, vy: 0, vz: -Math.cos(rad) * spd } : {};
+        m.enter(Object.assign({ x: pos.x, y: gy + (key === 'jet' ? 450 : 1500), z: pos.z, heading: hd, speed: spd, onGround: false, throttle: A.thr }, vel));
         const W = world.data.W; A.radius0 = W.hiRadius; if (world.quality.tier !== 'high') W.hiRadius = Math.min(W.hiRadius, 400);   // תקציב משולשים בטיסה נמוכה
         YZW.notice((key === 'jet' ? '✈ מטוס' : '🚀 חללית') + ': ג׳ויסטיק = הגה · ▲/▼ או S = מצערת/בלימה', { kind: 'info', ms: 3000 }); },
       exit(world) { A[key].exit(); if (A.radius0) world.data.W.hiRadius = A.radius0; },

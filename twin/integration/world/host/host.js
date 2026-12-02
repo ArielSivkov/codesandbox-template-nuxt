@@ -310,7 +310,9 @@ function setMode(id, force, at) {
     $('modeT') && ($('modeT').textContent = m.name); const ic = $('mode') && $('mode').querySelector('.ic'); if (ic) ic.textContent = m.icon;
   }
   if (from === 'dev' && m.kind === 'game' && READY && world.stats.startMs) { const p = playerPos(), y = world.G27.S.cam.yaw; flyCam(world.camera.position.clone(), new THREE.Vector3(p.x - Math.sin(y) * 5.5, p.y + 2.4, p.z - Math.cos(y) * 5.5), new THREE.Vector3(p.x, p.y + 1.4, p.z), 1.1); }
-  world.player.mode = curId; document.body.dataset.yzMode = curId; syncAltUnit(curId); syncURL();
+  world.player.mode = curId; document.body.dataset.yzMode = curId; syncAltUnit(curId);
+  { const al = $('hAlt'); if (al && AGL_MODES.has(curId)) { const p0 = playerPos(); al.textContent = Math.max(0, Math.round(p0.y - Math.max(0, G.W.H(p0.x, p0.z)))); } }
+  syncURL();
   LS.set('mode', curId); bus.emit('mode', { id: curId, from }); renderSheetSoft();
   return true;
 }
