@@ -65,10 +65,12 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
   const globeSrc = fs.readFileSync(path.join(WORLD, 'adapters', '67-globe.js'), 'utf8');
   ok(/depthTest:\s*false/.test(globeSrc), 'ממצא 16: תוויות הכדור לא נחתכות ע"י עומק הכדור (depthTest: false + בדיקת אופק)');
 
-  // 4) ממצא 17: הקשה על גזע עץ לא פותחת כרטיס בניין מאחוריו
+  // 4) ממצא 17: הקשה על גזע עץ/דקל (כולל NEARP/TREES InstancedMesh ישירים בסצנה) לא פותחת כרטיס בניין מאחוריו
   const gameSrc = fs.readFileSync(path.join(WORLD, 'js', 'game.js'), 'utf8');
   ok(/yz:vegetation/.test(gameSrc) && /hit\.distance/.test(gameSrc),
     'ממצא 17: tap() ב-game.js בודק חסימת עצים (yz:vegetation / trees) קרוב יותר מהבניין');
+  ok(/scene\.children/.test(gameSrc) && /isInstancedMesh/.test(gameSrc) && /boundingSphere\s*=\s*null/.test(gameSrc),
+    'ממצא 17 (דקלים קרובים NEARP/TREES): tap() בודק InstancedMesh ישירים בסצנה ומאפס boundingSphere לפני raycast');
 
   // 5) רחפן 30 מ׳ וחזרה (בדיקת פיזיקה דטרמיניסטית ב-dt=0.1 כמו SwiftShader)
   const { createDrone, createStepper } = await import(pathToFileURL(path.join(WORLD, 'mods', 'physics', 'src', 'drone.js')).href);
