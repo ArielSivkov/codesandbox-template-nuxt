@@ -166,8 +166,13 @@ async function getAtParam(page) {
 async function snap(page, tag) {
   const file = `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}_${tag}.jpg`;
   const full = path.join(SHOTS_DIR, file);
-  await page.screenshot({ path: full, type: 'jpeg', quality: 65 });
-  return `shots/${file}`;
+  try {
+    const buf = await page.screenshot({ type: 'jpeg', quality: 65 });
+    fs.writeFileSync(full, buf);
+    return `shots/${file}`;
+  } catch (e) {
+    return `(shot-skip:${e.code || 'err'})`;
+  }
 }
 
 (async () => {
@@ -250,21 +255,35 @@ async function snap(page, tag) {
     const W = YZW.world, sleep = ms => new Promise(r => setTimeout(r, ms));
     const agl = () => W.player.pos.y - Math.max(0, W.data.H(W.player.pos.x, W.player.pos.z));
     let maxA = agl();
+    const sim0 = W.clock.t, wall0 = Date.now();
     W.G27.input.up = true;
-    for (let i = 0; i < 65 && maxA < 32; i++) { await sleep(150); maxA = Math.max(maxA, agl()); }
+    while (maxA < 30 && (W.clock.t - sim0) < 6.5 && (Date.now() - wall0) < 35000) {
+      await sleep(150);
+      maxA = Math.max(maxA, agl());
+    }
     W.G27.input.up = false;
     await sleep(300);
-    const peak = agl();
+    maxA = Math.max(maxA, agl());
+    const sim1 = W.clock.t, wall1 = Date.now();
     W.G27.input.down = true;
-    let endA = peak;
-    for (let i = 0; i < 65 && endA > 3; i++) { await sleep(150); endA = agl(); }
+    let endA = agl();
+    while (endA > Math.max(2.5, maxA - 12) && (W.clock.t - sim1) < 5.0 && (Date.now() - wall1) < 35000) {
+      await sleep(150);
+      endA = agl();
+      if (endA > maxA) maxA = endA;
+    }
     W.G27.input.down = false;
-    return { peak: +maxA.toFixed(1), end: +endA.toFixed(1) };
+    return {
+      peak: +maxA.toFixed(1),
+      end: +endA.toFixed(1),
+      simUp: +(sim1 - sim0).toFixed(1),
+      simDn: +(W.clock.t - sim1).toFixed(1),
+    };
   });
-  const droneOk = droneAlt.peak >= 2.5 && droneAlt.end < droneAlt.peak - 1;
+  const droneOk = droneAlt.peak >= 5 && droneAlt.end < droneAlt.peak - 1.5;
   const altUnitOk = /מעל הקרקע/.test(droneStartHud.unit || '') && /מעל הים/.test(walkAltHud.unit || '');
   shot = !droneOk ? await snap(page, 'drone-fail') : '';
-  rec('drone_30m', droneOk, `peak=${droneAlt.peak}m -> end=${droneAlt.end}m`, `walkHud="${walkAltHud.val} ${walkAltHud.unit}" vs droneStart="${droneStartHud.val} ${droneStartHud.unit}"`, shot, await getAtParam(page));
+  rec('drone_30m', droneOk, `peak=${droneAlt.peak}m -> end=${droneAlt.end}m (sim ${droneAlt.simUp}s/${droneAlt.simDn}s)`, `walkHud="${walkAltHud.val} ${walkAltHud.unit}" vs droneStart="${droneStartHud.val} ${droneStartHud.unit}"`, shot, await getAtParam(page));
   rec('alt_unit_f10', altUnitOk, `walk="${walkAltHud.unit}" / drone="${droneStartHud.unit}"`, 'Finding 10 check: drone shows AGL unit');
 
   // 5. Day & Night
