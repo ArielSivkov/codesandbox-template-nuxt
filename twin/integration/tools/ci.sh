@@ -31,6 +31,7 @@ unit() {
   run "שערי כניסה (ירושלים): מזהים, כינויים, קישור, כיוון מבט, יציאה מבניין, בתוך הכיסוי הארצי" node integration/tools/test-gates.js
   run "סצנת הכותל: 28 נדבכים (7+4+17) שסכומם גובה הקיר, אבנים בלי תפר, הפאה המערבית מהטביעה האמיתית, מעטפת, מקור לכל עובדה" node integration/tools/test-kotel.js
   run "שמע (צעדים רגועים, מנועים, אווירה; העותקים בעולם זהים למקור)" bash -c 'cd audio && node --test test/audio.test.mjs && for f in audio.js audio-core.js; do cmp -s $f ../integration/world/mods/audio/$f && cmp -s $f ../preview/world/mods/audio/$f || { echo "‼ עותק שמע שונה: $f"; exit 1; }; done'
+  run "שפיות העולם: פנסים לא על הכביש, רוחב לכל סוג דרך (בקשת אריאל 02.12)" node integration/tools/test-sanity.js
   run "שרתי בדיקת הדפדפן נסגרים (בלי תקיעה בצינור)" servers_selftest
 }
 
@@ -68,6 +69,7 @@ browser() {
   run "GPS" node game/tools/test-gps.js "http://localhost:$G/index.html?nat=0"
   run "עשן integration (העולם החי)" node integration/tools/smoke.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "נעילת GPS בעולם החי (GPS מדומה: ננעל ונכנס במיקום, מחוץ לאזור, בלי הרשאה)" node integration/tools/test-gps-world.js "http://localhost:$I/world/index.html?nat=0"
+  run "שפיות העולם בדפדפן: בלי צמחים/רמזורים על הכביש, עצי חצר לא בבית, רכב לא בתוך רכב/בניין" node integration/tools/test-sanity-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "שבירה מכוונת בדפדפן: עולם שמפסיק לצייר אחרי כשל תוסף נתפס" fault_canary
 }
 

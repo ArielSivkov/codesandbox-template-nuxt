@@ -7,7 +7,7 @@
   'use strict';
   const PROV = 'נגזר מסגנון השכונה';
   const Q = 10;
-  const HALF_W = { 1: 3.0, 2: 4.5, 3: 7.0, 4: 9.0, 5: 10.0 };   // משוער: חצי רוחב דרך לפי סוג
+  const HALF_W = { 1: 2.5, 2: 3.5, 3: 4.25, 4: 5.0, 5: 5.25 };   // חצי רוחב הדרך = חצי RW של world.js (שם מצויר האספלט); לפני 02.12 היה כאן ערך אחר (3/4.5/7/9/10) והפנסים לא תאמו את הכביש המצויר
   const KINDS = ['lamp_curved_led', 'lamp_led_white', 'lamp_ornate_red_double', 'tree_ficus', 'tree_young', 'palm_date', 'fence', 'street_sign', 'curb_paint',
                  'crosswalk', 'tactile', 'ac_unit', 'balcony', 'shopfront', 'shop_sign'];
   // בסיס לכל סוג – כולם "נגזר מסגנון השכונה"; כאן פירוט מה מאחורי הכלל (כנות: מה נצפה ומה הנחה)
@@ -69,6 +69,9 @@
     const roads = (tile.rd || []).map(r => ({ n: r.n || '', c: r.c, p: decode(r.r) }));
     const occ = occupancy(tile), J = junctionSet(roads);
     const isJ = (x, y) => J.has(Math.round(x * 2) + ',' + Math.round(y * 2));
+    // על אספלט של דרך כלשהי באריח (לא רק הדרך שלאורכה מציבים): מרחק לציר < חצי רוחב + מרווח
+    const onAsphalt = (x, y, m) => { for (const r of roads) { const hw = (HALF_W[r.c] || 3.5) + m, p = r.p; for (let i = 0; i + 3 < p.length; i += 2) { const ax = p[i], ay = p[i + 1], dx = p[i + 2] - ax, dy = p[i + 3] - ay, l2 = dx * dx + dy * dy || 1e-9;
+      let u = ((x - ax) * dx + (y - ay) * dy) / l2; u = u < 0 ? 0 : u > 1 ? 1 : u; const qx = ax + dx * u - x, qy = ay + dy * u - y; if (qx * qx + qy * qy < hw * hw) return true; } } return false; };
     const out = { key, origin: [ox, oy], prov: PROV, roads: [], kinds: {} };
     const buf = {}; KINDS.forEach(k => buf[k] = []);
     const push = (k, x, y, rot, sc, ri, extra) => { if (x < -20 || y < -20 || x > 1020 || y > 1020) return; buf[k].push(x, y, rot, sc, ri, extra || 0); };
@@ -91,11 +94,13 @@
         const spc = P.lamp_spacing_m.v * (r.c === 1 ? 1.3 : 1);
         let k = 0;
         for (let s = rng() * spc * 0.6 + 4; s < L - 3; s += spc * (0.9 + 0.2 * rng()), k++) {
-          const pt = at(s); let q;
-          if (P.lamp_side.v === 'median' && r.c >= 3) q = [pt[0], pt[1]];
-          else if (P.lamp_side.v === 'both') q = side(pt, (k % 2 ? 1 : -1) * (hw + 0.8));
-          else q = side(pt, -(hw + 0.8));
-          if (occ(q[0], q[1])) continue;
+          const pt = at(s);
+          // 'median' (שדרה): העולם לא מצייר אי תנועה – הציר הוא אמצע הנתיב. עד שיצויר: לסירוגין בשני הצדדים, על המדרכה
+          const sd = (P.lamp_side.v === 'both' || P.lamp_side.v === 'median') ? (k % 2 ? 1 : -1) : -1;
+          let q = side(pt, sd * (hw + 0.8));
+          if (onAsphalt(q[0], q[1], 0.5)) q = side(pt, -sd * (hw + 0.8));   // הצד הזה על כביש אחר (צומת, מסלול מקביל) → הצד השני
+          if (onAsphalt(q[0], q[1], 0.5) || occ(q[0], q[1])) continue;
+          if (q[0] < 2 || q[1] < 2 || q[0] > 998 || q[1] > 998) continue;   // בשולי האריח: כבישי האריח השכן לא ידועים כאן
           push(P.lamp_kind, q[0], q[1], pt[2], P.lamp_h_m.v / 8, ri);
         }
       }

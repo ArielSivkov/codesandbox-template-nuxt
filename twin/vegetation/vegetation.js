@@ -476,13 +476,15 @@ export function createVegetation(THREE, opts = {}) {
     for (let i = 0; i < T.n; i++) idx[pos[cell[i]]++] = i;
     T.cellStart = cnt; T.cellIdx = idx; T.x0 = x0; T.z0 = z0; T.y0 = T.n ? y0 : 0; T.y1 = T.n ? y1 + 40 : 40;
   }
-  function addTile(key, g) {
-    const d = g && g.t ? decodeGreenTile(g) : g;
+  /** opts.keep(x, z) → false = לא לשתול (למשל: על אספלט; הבדיקה של העולם, המודול לא מכיר כבישים) */
+  function addTile(key, g, opts) {
+    const d = g && g.t ? decodeGreenTile(g) : g, keep = opts && opts.keep;
     const n = d.n, X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n), S = new Float32Array(n), SPI = new Uint8Array(n), ROT = new Float32Array(n), TINT = new Float32Array(n), HUE = new Float32Array(n);
     let k = 0;
     for (let i = 0; i < n; i++) {
       const code = d.codes[d.sp[i]], si = IDX.get(code); if (si === undefined) continue;
       const x = d.E[i] - OX, z = -(d.N[i] - OY);
+      if (keep && !keep(x, z)) continue;
       X[k] = x; Z[k] = z; Y[k] = heightAt(x, z) - 0.15; S[k] = Math.max(0.35, d.h[i] / models[si].H); SPI[k] = si;
       ROT[k] = hashXY(d.E[i] * 10, d.N[i] * 10, 9) * 6.2832; TINT[k] = 0.86 + hashXY(d.E[i] * 7, d.N[i] * 3, 11) * 0.28; HUE[k] = hashXY(d.E[i] * 5, d.N[i] * 9, 13) * 2 - 1; k++;
     }

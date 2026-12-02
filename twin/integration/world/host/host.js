@@ -316,7 +316,7 @@ function enterTakeover(m) {
 function leaveTakeover(m, pos) {
   const G = world.G27, S = G.S; G.input.override = null; document.body.classList.remove('yz-pm', 'yz-ovl'); paused = false;
   const pl = world.scene.getObjectByName('player'); if (pl) pl.visible = true;
-  if (pos) { const c = G.W.collide(pos.x, pos.z, 0.4, 0, 2); S.p.set(c.x, 0, c.z); S.p.y = G.W.floorAt(c.x, c.z, Math.max(G.W.H(c.x, c.z), 0) + 400); if (G.W.isSea(c.x, c.z) && S.p.y < -1.4) S.p.y = -1.4; S.vy = 0; S.grounded = true; }   // יורדים מסירה לים: צפים (מקורב), לא על קרקעית −2.5
+  if (pos) { const g0 = Math.max(G.W.H(pos.x, pos.z), 0), c = G.W.collide(pos.x, pos.z, 0.4, g0 + 0.2, g0 + 1.8); S.p.set(c.x, 0, c.z); S.p.y = G.W.floorAt(c.x, c.z, Math.max(G.W.H(c.x, c.z), 0) + 400); if (G.W.isSea(c.x, c.z) && S.p.y < -1.4) S.p.y = -1.4; S.vy = 0; S.grounded = true; }   // יורדים מסירה לים: צפים (מקורב), לא על קרקעית −2.5
   const ui = GAME_MODES[FROM_GAME[S.mode]]; if (ui && $('modeT')) { $('modeT').textContent = ui[2]; $('mode').querySelector('.ic').textContent = ui[1]; }
 }
 
@@ -552,11 +552,11 @@ world.home = HOME;
 function placeAt(E, N, yaw, sidewalk) {
   const G = world.G27, W = G.W, S = G.S; let p = W.toScene(E, N);
   if (sidewalk) { const nx = Math.cos(yaw), nz = -Math.sin(yaw); p = { x: p.x + nx * HOME.side, z: p.z + nz * HOME.side }; }
-  const c = W.collide(p.x, p.z, 0.4, 0, 2); S.p.set(c.x, W.floorAt(c.x, c.z, Math.max(W.H(c.x, c.z), 0) + 400), c.z);
+  const g0 = Math.max(W.H(p.x, p.z), 0), c = W.collide(p.x, p.z, 0.4, g0 + 0.2, g0 + 1.8);   /* טווח גובה יחסי לקרקע: בסיס בניין = גובה הקרקע המוחלט (25–32 מ' כאן), 0–2 דילג על כל בניין */ S.p.set(c.x, W.floorAt(c.x, c.z, Math.max(W.H(c.x, c.z), 0) + 400), c.z);
   if (S.p.y > Math.max(W.H(c.x, c.z), 0) + 2) S.p.y = Math.max(W.H(c.x, c.z), 0);   // לא על גג
   S.heading = yaw; S.cam.yaw = yaw; S.vy = 0; S.grounded = true;
   // הרכב חונה לצד המדרכה
-  const cx = c.x - Math.cos(yaw) * 3.2 + Math.sin(yaw) * 3, cz = c.z + Math.sin(yaw) * 3.2 + Math.cos(yaw) * 3; const r = W.collide(cx, cz, 1.6, 0, 1.5);
+  const cx = c.x - Math.cos(yaw) * 3.2 + Math.sin(yaw) * 3, cz = c.z + Math.sin(yaw) * 3.2 + Math.cos(yaw) * 3; const gc = Math.max(W.H(cx, cz), 0), r = W.collide(cx, cz, 1.6, gc + 0.2, gc + 1.5);
   Object.assign(S.car, { x: r.x, z: r.z, y: Math.max(W.H(r.x, r.z), 0), h: yaw, v: 0 });
   world.showcase = { x: c.x, z: c.z, r: HOME.r };
   if (G.W.update) G.W.update(c.x, c.z, 40);
