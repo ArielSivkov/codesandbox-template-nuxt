@@ -36,6 +36,8 @@ unit() {
   run "שחמט: המנוע מול perft (פתיחה, Kiwipete, ep, הכתרות) + SAN" node integration/tools/test-chess-engine.js
   run "שחמט: המנטור (סיווג, כלי תלוי, מט שהוחמץ, רמז בשני שלבים, סיכום, בלי רשת ובלי מספר דירוג)" node integration/tools/test-chess-mentor.js
   run "שחמט: כל פתרונות מסלול האימון מאומתים ע\"י המנוע" node integration/tools/test-chess-lessons.js
+  run "השוואה למציאות – תנוחה: מצפן+כובד → כיוון/עלרוד/גלגול (לאורך, לרוחב, מעבר 0/360, מבט למעלה/למטה), מסנן מעגלי, שדה ראייה" node integration/tools/test-compare-pose.js
+  run "השוואה למציאות – כיסוי: טבעת כיוונים, חזיתות (גב/הסתרה/מרחק/זווית), ספי 'נסרק טוב', צילום אוטומטי, הבדל 3×3, zip מול פייתון" node integration/tools/test-compare-cov.js
   run "שמע (צעדים רגועים, מנועים, אווירה; העותקים בעולם זהים למקור)" bash -c 'cd audio && node --test test/audio.test.mjs && for f in audio.js audio-core.js; do cmp -s $f ../integration/world/mods/audio/$f && cmp -s $f ../preview/world/mods/audio/$f || { echo "‼ עותק שמע שונה: $f"; exit 1; }; done'
   run "שפיות העולם: פנסים לא על הכביש, רוחב לכל סוג דרך (בקשת אריאל 02.12)" node integration/tools/test-sanity.js
   run "שחזור תלת־ממד, שלב 2 על CPU (מצלמות, PSNR, PLY, תשאול קגל עם נסיגה, ניקוי תהליכים; torch/pycolmap – רק אם מותקנים)" python3 -m pytest recon/tests -q -rs -p no:cacheprovider
@@ -78,6 +80,7 @@ browser() {
   run "נעילת GPS בעולם החי (GPS מדומה: ננעל ונכנס במיקום, מחוץ לאזור, בלי הרשאה)" node integration/tools/test-gps-world.js "http://localhost:$I/world/index.html?nat=0"
   run "שפיות העולם בדפדפן: בלי צמחים/רמזורים על הכביש, עצי חצר לא בבית, רכב לא בתוך רכב/בניין" node integration/tools/test-sanity-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "עמדת השחמט (לשבת, מהלך, תשובת מנוע, מנטור, לקום – העולם חוזר בדיוק)" node integration/tools/test-chess-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
+  run "מצב השוואה למציאות (מצלמה, GPS ומצפן מדומים: שני חצאים חיים, העולם עוקב אחרי המצפן, זוג נשמר עם מטא־דאטה, טבעת כיסוי, יציאה מחזירה הכול)" node integration/tools/test-compare-world.js "http://localhost:$I/world/index.html?nat=0"
   run "שבירה מכוונת בדפדפן: עולם שמפסיק לצייר אחרי כשל תוסף נתפס" fault_canary
 }
 
@@ -125,8 +128,18 @@ canary() {
   sed -i 's#^  python3 -m http.server $G --directory game </dev/null >/dev/null 2>&1 & SRV_PIDS="$!"#  (cd game \&\& python3 -m http.server $G >/dev/null 2>\&1 \&); SRV_PIDS=""#' integration/tools/ci.sh
   if bash integration/tools/ci.sh _selftest >/dev/null 2>&1; then echo "‼ השער לא תפס שרת יתום שתוקע את הצינור"; else echo "✓ שרת יתום נתפס (בדיקת השרתים נכשלה כמצופה)"; caught=$((caught+1)); fi
   pkill -f "http.server 8951" 2>/dev/null
+  # 5) מצב השוואה: כיוון המצלמה בלי תיקון זווית המסך (טלפון לרוחב) → test-compare-pose חייב להיכשל
+  if ! node integration/tools/test-compare-pose.js >/dev/null 2>&1 || ! node integration/tools/test-compare-cov.js >/dev/null 2>&1; then echo "‼ בקרה נכשלה: בדיקות מצב ההשוואה לא עוברות לפני השבירה"; else
+    sed -i 's#const t = (norm360(Math.round((screenAngle || 0) / 90) \* 90)) \* D2R#const t = 0#' integration/world/js/comparepose.js
+    if cmp -s integration/world/js/comparepose.js "$OLDPWD/integration/world/js/comparepose.js"; then echo "‼ השבירה המכוונת בתנוחה לא הוחלה (comparepose.js השתנה?)";
+    elif node integration/tools/test-compare-pose.js >/dev/null 2>&1; then echo "‼ השער לא תפס תנוחה בלי תיקון זווית המסך"; else echo "✓ תנוחה בלי תיקון זווית המסך נתפסה (test-compare-pose נכשל כמצופה)"; caught=$((caught+1)); fi
+    # 6) מצב השוואה: חזית מוסתרת מאחורי בניין אחר נספרת כ"נסרקה" → test-compare-cov חייב להיכשל
+    sed -i 's#if (core.blocked(cam.x, cam.z, px, pz, blds, { id: b.id, i: e.i })) continue;##' integration/world/js/comparecov.js
+    if cmp -s integration/world/js/comparecov.js "$OLDPWD/integration/world/js/comparecov.js"; then echo "‼ השבירה המכוונת בכיסוי לא הוחלה (comparecov.js השתנה?)";
+    elif node integration/tools/test-compare-cov.js >/dev/null 2>&1; then echo "‼ השער לא תפס חזית מוסתרת שנספרת"; else echo "✓ חזית מוסתרת שנספרת נתפסה (test-compare-cov נכשל כמצופה)"; caught=$((caught+1)); fi
+  fi
   cd - >/dev/null; rm -rf "$T"
-  [ $caught -eq 4 ] || FAIL=1
+  [ $caught -eq 6 ] || FAIL=1
 }
 
 case "${1:-unit}" in
