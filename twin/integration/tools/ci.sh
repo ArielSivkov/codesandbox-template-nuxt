@@ -79,6 +79,7 @@ browser() {
   run "עשן integration (העולם החי)" node integration/tools/smoke.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "נעילת GPS בעולם החי (GPS מדומה: ננעל ונכנס במיקום, מחוץ לאזור, בלי הרשאה)" node integration/tools/test-gps-world.js "http://localhost:$I/world/index.html?nat=0"
   run "שפיות העולם בדפדפן: בלי צמחים/רמזורים על הכביש, עצי חצר לא בבית, רכב לא בתוך רכב/בניין" node integration/tools/test-sanity-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
+  run "כפתורי המסך לא מכוסים בטלפון (360×800 ו-412×915; תווית SpaceX לא על מצב התנועה/⋯/☰; ממצא השומר)" node integration/tools/test-hud-overlap.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "עמדת השחמט (לשבת, מהלך, תשובת מנוע, מנטור, לקום – העולם חוזר בדיוק)" node integration/tools/test-chess-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "מצב השוואה למציאות (מצלמה, GPS ומצפן מדומים: שני חצאים חיים, העולם עוקב אחרי המצפן, זוג נשמר עם מטא־דאטה, טבעת כיסוי, יציאה מחזירה הכול)" node integration/tools/test-compare-world.js "http://localhost:$I/world/index.html?nat=0"
   run "שבירה מכוונת בדפדפן: עולם שמפסיק לצייר אחרי כשל תוסף נתפס" fault_canary

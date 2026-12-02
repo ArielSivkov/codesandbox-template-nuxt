@@ -105,6 +105,15 @@
     ].join(';');
     pill.textContent = '🛰️ SpaceX HR-09 · 🏗️ A27 #83';
 
+    // טלפון לאורך: ב-left:172px התווית כיסתה את מצב התנועה, "⋯" ו-☰ שבפס העליון (ממצא השומר, 02.12.2026).
+    // במסך צר היא יורדת לפינה השמאלית התחתונה, מעל פס המהירות, והמגירה נפתחת כלפי מעלה.
+    var narrowCss = document.createElement('style');
+    narrowCss.id = 'yzw-spacex-a27-narrow';
+    narrowCss.textContent = '@media (max-width:600px) and (max-aspect-ratio:1/1){' +
+      '#yzw-spacex-a27-pill{top:auto!important;left:8px!important;bottom:calc(env(safe-area-inset-bottom) + 212px)!important}' +
+      '#yzw-spacex-a27-drawer{top:auto!important;left:8px!important;bottom:calc(env(safe-area-inset-bottom) + 244px)!important;max-height:55vh;overflow:auto}}';
+    document.head.appendChild(narrowCss);
+
     var drawer = document.createElement('div');
     drawer.id = 'yzw-spacex-a27-drawer';
     drawer.dir = 'rtl';
