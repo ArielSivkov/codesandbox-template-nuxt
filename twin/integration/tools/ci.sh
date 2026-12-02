@@ -30,7 +30,8 @@ unit() {
   run "lab 84–99: dispose משחרר הכול (בדיקת ענן מתוקנת)" node integration/tools/test-lab-dispose.js
   run "lab 84–99: לכל היותר 4 רשתות לאדפטר (בדיקת ענן)" node integration/tools/test-lab-drawcalls.js
   run "lab: גבולות הארז, מזהים, InstancedMesh מלא, בלי גלובלים, placeITM, תגי script (6 בדיקות ענן מאוחדות)" node integration/tools/test-lab-checks.js
-  run "lab 100+: שום רשת מתחת לקרקע (בדיקת ענן מתוקנת, קנרית ‎-0.45 נכשלת)" node integration/tools/test-lab-ground.js
+  run "lab 84+: שום רשת מתחת לקרקע (בדיקת ענן מתוקנת, הורחבה מ-100; קנה מידה של מופעים נספר; ענן נקודות מדולג)" node integration/tools/test-lab-ground.js
+  run "lab 100+: מידות גיאומטריה 0.005–120 מ' ו-InstancedMesh 1..500 (בדיקת ענן מתוקנת)" node integration/tools/test-lab-sizes.js
   run "נעילת GPS בכניסה: קריאה גסה/ישנה לא נכנסת, לא ננעלים על קריאה אחת, הדיוק המוצג = הקריאה הטובה" node integration/tools/test-gpslock.js
   run "שערי כניסה (ירושלים): מזהים, כינויים, קישור, כיוון מבט, יציאה מבניין, בתוך הכיסוי הארצי" node integration/tools/test-gates.js
   run "סצנת הכותל: 28 נדבכים (7+4+17) שסכומם גובה הקיר, אבנים בלי תפר, הפאה המערבית מהטביעה האמיתית, מעטפת, מקור לכל עובדה" node integration/tools/test-kotel.js

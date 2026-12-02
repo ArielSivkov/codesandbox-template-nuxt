@@ -12,12 +12,15 @@ function makeTHREE(created) {
   Base.prototype.dispose = function () { this.disposed = true; };
   Base.prototype.setMatrixAt = function (i, m) { (this.setIdx = this.setIdx || []).push(i); (this.instT = this.instT || []).push(Object.assign({}, m && m.t)); }; Base.prototype.setColorAt = function () {};
   for (const k of ['rotateX', 'rotateY', 'rotateZ', 'makeRotationY', 'makeRotationX', 'makeScale',
-    'multiply', 'compose', 'setPosition', 'copy', 'set', 'clone', 'computeVertexNormals', 'setHex', 'setHSL']) {
+    'multiply', 'setPosition', 'copy', 'clone', 'computeVertexNormals', 'setHex', 'setHSL']) {
     Base.prototype[k] = function () { return this; };
   }
   // הזזות נשמרות כדי שבדיקות יוכלו לוודא שחפצים עומדים על הקרקע (טיוטת qwen, t:lab-test-ground2, תוקנה)
   Base.prototype.translate = function (x, y, z) { const o = this.offset = this.offset || { x: 0, y: 0, z: 0 }; o.x += x; o.y += y; o.z += z; return this; };
   Base.prototype.makeTranslation = function (x, y, z) { this.t = { x, y, z }; return this; };
+  // set שומר x,y,z מספריים, ו-compose שומר הזזה וקנה מידה אנכי (sy) – כדי שבדיקת הקרקע תראה תיבות 1×1×1 מוקטנות (עמדת השחמט, 93)
+  Base.prototype.set = function (x, y, z) { if (typeof x === 'number' && typeof y === 'number') { this.x = x; this.y = y; if (typeof z === 'number') this.z = z; } return this; };
+  Base.prototype.compose = function (p, q, sc) { this.t = { x: (p && p.x) || 0, y: (p && p.y) || 0, z: (p && p.z) || 0, sy: sc && typeof sc.y === 'number' ? sc.y : 1 }; return this; };
   const PARAMS = { BoxGeometry: ['width', 'height', 'depth'], CylinderGeometry: ['radiusTop', 'radiusBottom', 'height'],
     SphereGeometry: ['radius'], PlaneGeometry: ['width', 'height'] };
   const T = {};
