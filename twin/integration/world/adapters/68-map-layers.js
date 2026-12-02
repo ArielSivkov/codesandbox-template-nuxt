@@ -162,7 +162,7 @@
       <div class="yzK">מבנים בתוך המגרש: ${s.nb}${s.nb ? ` · טביעה ${fmt(s.foot)} מ"ר` : ''}<br><span class="yzTag">שרטוט ידני – לא חלקה רשומה</span></div>
       <div class="r"><button class="btn pri" id="yzLP3">👁 בתלת־ממד</button><button class="btn" id="yzLPX" aria-label="סגירה">✕</button></div>`);
     $('yzLPX').onclick = () => show('');
-    $('yzLP3').onclick = () => { M.close(); YZW.setMode('dev'); setTimeout(() => { const D = dev().D, ext = Math.max(...D.pts.map(q => Math.hypot(q.x - c.x, q.z - c.z))); D.tx = c.x; D.tz = c.z; D.dist = Math.max(160, Math.min(1500, ext * 3.2)); dev().finish(); }, 60); };
+    $('yzLP3').onclick = () => { M.close(); if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave(); const g = G(); if (g && g.S && g.S.inside) g.exitInterior(); YZW.setMode('dev'); setTimeout(() => { const D = dev().D, ext = Math.max(...D.pts.map(q => Math.hypot(q.x - c.x, q.z - c.z))); D.tx = c.x; D.tz = c.z; D.dist = Math.max(160, Math.min(1500, ext * 3.2)); dev().finish(); }, 60); };
   }
   function tapDraw(ll) {
     const s = M.llToSample(ll.lat, ll.lon); if (!L.inIL(s)) { YZW.notice('✏ שרטוט מגרש זמין רק בתחום ישראל (שם יש עולם תלת־ממד)', { kind: 'info', ms: 2200 }); return; }
@@ -248,7 +248,7 @@
       W = world; M = window.YZMap; if (!M || !M.layers || !M.el) throw new Error('64-map.js בלי ווים (layers/onTap) – צריך את הגרסה המעודכנת');
       build(); M.layers.push(layer); M.onTap = onTap;
       origClose = M.close;
-      M.close = () => { if (ui) closeSearch(); if (origClose) origClose(); };
+      M.close = () => { if (ui) { closeSearch(); hideCard(); } if (origClose) origClose(); };
     },
     dispose() { if (!M) return; if (origClose) { M.close = origClose; origClose = null; } const i = M.layers.indexOf(layer); if (i >= 0) M.layers.splice(i, 1); if (M.onTap === onTap) M.onTap = null;
       if (ui) { ['tools', 'srch', 'card', 'draw', 'leg', 'css'].forEach(k => ui[k].remove()); ui = null; } M.dirty = true; },

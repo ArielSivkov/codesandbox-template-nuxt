@@ -110,8 +110,8 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
     pk.querySelector('#yzMapPkX').onclick = () => { M.pick = null; pk.style.display = 'none'; M.dirty = true; };
     const go = pk.querySelector('#yzMapGo'), eye = pk.querySelector('#yzMapEye');
     if (!inWorld) { go.disabled = true; eye.disabled = true; return; }
-    go.onclick = () => { M.close(); const G = W.G27; if (G.S.inside) G.exitInterior(); if (YZW.mode() !== 'walk') YZW.setMode('walk', true, { x: sc.x, y: 0, z: sc.z }); YZW.placeAt(s.E, s.N, G.S.heading); YZW.syncURL && YZW.syncURL(); YZW.notice('🚶 קפצת לנקודה במפה', { kind: 'info', ms: 1800 }); };
-    eye.onclick = () => { M.close(); const p = W.coords.toScene(s.E, s.N); YZW.setMode('dev'); setTimeout(() => { if (window.YZDev) { YZDev.D.tx = p.x; YZDev.D.tz = p.z; YZDev.D.dist = Math.max(YZDev.D.dist || 0, 300); } if (W.G27.W.update) W.G27.W.update(p.x, p.z, 40); }, 60); };
+    go.onclick = () => { M.close(); if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave(); const G = W.G27; if (G.S.inside) G.exitInterior(); if (YZW.mode() !== 'walk') YZW.setMode('walk', true, { x: sc.x, y: 0, z: sc.z }); YZW.placeAt(s.E, s.N, G.S.heading); YZW.syncURL && YZW.syncURL(); YZW.notice('🚶 קפצת לנקודה במפה', { kind: 'info', ms: 1800 }); };
+    eye.onclick = () => { M.close(); if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave(); const G = W.G27; if (G && G.S && G.S.inside) G.exitInterior(); const p = W.coords.toScene(s.E, s.N); YZW.setMode('dev'); setTimeout(() => { if (window.YZDev) { YZDev.D.tx = p.x; YZDev.D.tz = p.z; YZDev.D.dist = Math.max(YZDev.D.dist || 0, 300); } if (W.G27.W.update) W.G27.W.update(p.x, p.z, 40); }, 60); };
   }
 
   function open() {
@@ -133,7 +133,7 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
     el.querySelector('#yzMapZo').onclick = () => zoomAt(Math.round(M.z) - 1, cv.clientWidth / 2, cv.clientHeight / 2);
     cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(M.z - Math.sign(e.deltaY) * 0.5, e.offsetX, e.offsetY); }, { passive: false });
     let lastTap = 0;
-    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); M.ptrs.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+    cv.addEventListener('pointerdown', e => { try { cv.setPointerCapture(e.pointerId); } catch (er) { /* */ } M.ptrs.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
       if (M.ptrs.size === 1) M.drag = { x: e.offsetX, y: e.offsetY, x0: e.offsetX, y0: e.offsetY, t: performance.now(), moved: false };
       else if (M.ptrs.size === 2) { const [a, b] = [...M.ptrs.values()]; M.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: M.z, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; if (M.drag) M.drag.moved = true; } });
     cv.addEventListener('pointermove', e => { if (!M.ptrs.has(e.pointerId)) return; M.ptrs.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
@@ -148,6 +148,7 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
         M.drag = null; } };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     addEventListener('resize', () => { M.dirty = true; });
+    addEventListener('orientationchange', () => { M.dirty = true; });
     addEventListener('keydown', e => { if (M.open && e.code === 'Escape') M.close(); });
   }
 

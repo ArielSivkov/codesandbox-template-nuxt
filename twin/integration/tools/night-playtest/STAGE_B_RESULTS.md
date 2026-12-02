@@ -351,3 +351,15 @@
 | יעד city:אזור (קפלן) | PASS | loaded=true ground=1m nearBlds=100 walk=4.4m dark=0% shot=shots/stageb_city_azor.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-02 20:43:24 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:קריית עקרון (הרצל) | PASS | loaded=true ground=1m nearBlds=112 walk=1.3m dark=0% shot=shots/stageb_city_kiryatekron.jpg |
+| יעד city:סביון (השקמה) | PASS | loaded=true ground=1m nearBlds=36 walk=3.3m dark=0% shot=shots/stageb_city_savyon.jpg |
+| יעד city:בית דגן (העצמאות) | PASS | loaded=true ground=1m nearBlds=101 walk=4.9m dark=0.5% shot=shots/stageb_city_beitdagan.jpg |
+| יעד city:טירה (מרכז) | PASS | loaded=true ground=1m nearBlds=1 walk=8.2m dark=0% shot=shots/stageb_city_tira.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

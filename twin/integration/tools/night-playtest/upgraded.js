@@ -330,6 +330,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'תל מונד (הדקל)', slug: 'telmond', lat: 32.2495, lon: 34.9178, inLocalNat: true },
       { name: 'אזור (קפלן)', slug: 'azor', lat: 32.0241, lon: 34.8058, inLocalNat: true },
     ],
+    block11: [
+      { name: 'קריית עקרון (הרצל)', slug: 'kiryatekron', lat: 31.8602, lon: 34.8213, inLocalNat: true },
+      { name: 'סביון (השקמה)', slug: 'savyon', lat: 32.0493, lon: 34.8772, inLocalNat: true },
+      { name: 'בית דגן (העצמאות)', slug: 'beitdagan', lat: 32.0022, lon: 34.8295, inLocalNat: true },
+      { name: 'טירה (מרכז)', slug: 'tira', lat: 32.2342, lon: 34.9503, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

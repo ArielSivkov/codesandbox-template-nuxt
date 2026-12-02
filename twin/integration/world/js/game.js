@@ -296,11 +296,21 @@ function curPos() { if (S.mode === 'drone') return new T.Vector3(S.drone.x, S.dr
 $('mode').onclick = () => setMode(MODES[(MODES.indexOf(S.mode) + 1) % MODES.length]);
 
 // ---------- קלט
-addEventListener('keydown', e => { const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return; input.keys.add(e.code);
+addEventListener('keydown', e => { const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+  const bcl = document.body && document.body.classList;
+  const fullOvl = !!(bcl && (bcl.contains('yz-map-open') || bcl.contains('yz-ovl') || bcl.contains('yz-cmp'))) || !!(window.YZW && YZW.paused) || !!(window.YZChess && YZChess.seated);
+  if (e.code === 'Escape') {
+    const vis = id => { const el = $(id); return !!(el && getComputedStyle(el).display !== 'none'); };
+    const hadOvl = fullOvl || vis('card') || vis('mine') || vis('menu') || vis('env') || vis('yzSheet') || !!($('yzMore') && $('yzMore').classList.contains('open'));
+    closeCard(); $('mine').style.display = $('menu').style.display = $('env').style.display = 'none';
+    if (!hadOvl && S.inside) exitInterior();
+    return;
+  }
+  if (fullOvl) return;
+  input.keys.add(e.code);
   if (e.code === 'Tab' || e.code === 'KeyF') { e.preventDefault(); $('mode').click(); }
   if (/^Digit[1-5]$/.test(e.code)) setMode(MODES[+e.code.slice(5) - 1]);
-  if (e.code === 'KeyE' || e.code === 'Enter') interact();
-  if (e.code === 'Escape') { closeCard(); $('mine').style.display = $('menu').style.display = $('env').style.display = 'none'; if (S.inside) exitInterior(); }
+  if (e.code === 'KeyE' || (e.code === 'Enter' && !(t && /^(BUTTON|A)$/.test(t.tagName)))) interact();
   if (e.code === 'Space') e.preventDefault(); });
 addEventListener('keyup', e => input.keys.delete(e.code));
 addEventListener('blur', () => input.keys.clear());
@@ -312,7 +322,7 @@ function readKeys() {
 }
 // ג'ויסטיק
 const joy = $('joy'), knob = joy.querySelector('i'); let joyId = null, joyC = null;
-joy.addEventListener('pointerdown', e => { joyId = e.pointerId; joy.setPointerCapture(e.pointerId); const r = joy.getBoundingClientRect(); joyC = { x: r.left + r.width / 2, y: r.top + r.height / 2, R: r.width / 2 }; joyMove(e); e.preventDefault(); });
+joy.addEventListener('pointerdown', e => { joyId = e.pointerId; try { joy.setPointerCapture(e.pointerId); } catch (er) { /* */ } const r = joy.getBoundingClientRect(); joyC = { x: r.left + r.width / 2, y: r.top + r.height / 2, R: r.width / 2 }; joyMove(e); e.preventDefault(); });
 joy.addEventListener('pointermove', e => { if (e.pointerId === joyId) joyMove(e); });
 const joyEnd = e => { if (e.pointerId !== joyId) return; joyId = null; input.x = input.y = 0; input.joy = false; knob.style.transform = ''; };
 joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
@@ -324,7 +334,7 @@ holdBtn($('bA'), 'up'); holdBtn($('bB'), 'down');
 $('bE').addEventListener('click', () => interact());
 // גרירה על המסך = סיבוב מצלמה; הקשה קצרה = בחירת בניין
 const drags = new Map();
-cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); drags.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() }); });
+cv.addEventListener('pointerdown', e => { try { cv.setPointerCapture(e.pointerId); } catch (er) { /* */ } drags.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() }); });
 cv.addEventListener('pointermove', e => { const d = drags.get(e.pointerId); if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY;
   if (drags.size === 1) { S.cam.yaw -= dx * 0.006; S.cam.pitch = clamp(S.cam.pitch + dy * 0.004, -0.15, 1.35); S.cam.lastDrag = S.t; } });
 const dragEnd = e => { const d = drags.get(e.pointerId); drags.delete(e.pointerId); if (!d) return;
@@ -392,6 +402,7 @@ function showCard(b) {
     `<div class="acts"><button class="btn" id="cSun">☀️ שעות שמש בחזיתות</button></div><div id="cSunOut"></div>` +
     `<p class="note">הגובה והקומות הם הערכה (${esc(SRC_HE[b.src] || b.src)}). מודדים בשטח לפני שליחה ללקוח. נתוני מפה © תורמי OpenStreetMap.</p>`;
   $('card').style.display = 'block';
+  document.body.classList.add('yz-card-open');
   $('cClose').onclick = closeCard;
   $('cMine').onclick = () => { toggleMine(b); showCard(b); };
   if ($('cBiz')) $('cBiz').onclick = () => { closeCard(); enterInterior('biz', b); };
@@ -437,7 +448,7 @@ function sunDayHtml() { const ip = ilParts(ENV.date), day = `${ip.y}-${String(ip
 function whereHtml() { const p = curPos(), E = p.x + W.OX, N = W.OY - p.z; if (!window.ITM) return 'אין המרה';
   const r = ITM.sampleToItm(E, N), g = ITM.itmToWgs84(r.E, r.N), lat = g.lat.toFixed(6), lon = g.lon.toFixed(6);
   return `רשת ישראל החדשה: <span dir="ltr">${Math.round(r.E)} / ${Math.round(r.N)}</span> · GPS: <span dir="ltr">${lat}, ${lon}</span><br>גובה ${fmt(p.y, 1)} מ' · <a href="https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=18/${lat}/${lon}" target="_blank" rel="noopener">פתח במפה</a> <span class="tag">מיקום במשחק, לא GPS של הטלפון</span>`; }
-function closeCard() { $('card').style.display = 'none'; cardB = null; }
+function closeCard() { $('card').style.display = 'none'; document.body.classList.remove('yz-card-open'); cardB = null; }
 function toggleMine(b) {
   if (mine.has(b.id)) { mine.delete(b.id); removeGlow(b.id); toast('הסימון הוסר'); }
   else { mine.set(b.id, { id: b.id, tile: b.tile, cx: Math.round(b.cx), cz: Math.round(b.cz), E: Math.round(b.cx + W.OX), N: Math.round(W.OY - b.cz), crs: 'EPSG:2039 (מסגרת דגימת גדוד 5)', top: Math.round(b.top), name: b.name, street: W.nearestStreet(b.cx, b.cz, 250), area: Math.round(b.area), floors: b.floors, t: Date.now() }); addGlow(b); toast('⭐ נוסף להנכסים שלי'); }
@@ -452,7 +463,13 @@ function renderMine() {
   $('mClose').onclick = () => el.style.display = 'none';
 }
 $('bMine').onclick = () => { const el = $('mine'); $('menu').style.display = $('env').style.display = 'none'; if (window.YZW && YZW.closeSheet) YZW.closeSheet(); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } if (el.style.display === 'block') { el.style.display = 'none'; return; } renderMine(); el.style.display = 'block'; };
-function flyTo(x, z, top) { setMode('heli'); const h = S.heli; h.x = x + 30; h.z = z + 30; h.y = Math.max(top + 25, W.H(x, z) + 40); h.h = Math.atan2(x - h.x, z - h.z); h.v = 0; S.cam.yaw = h.h; toast('🚁 מעל הנכס – אפשר לנחות על הגג'); }
+function flyTo(x, z, top) {
+  if (window.YZMap && YZMap.open && YZMap.close) YZMap.close();
+  if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave();
+  if (S.inside) exitInterior();
+  if (window.YZW && YZW.setMode) YZW.setMode('heli', true); else setMode('heli');
+  const h = S.heli; h.x = x + 30; h.z = z + 30; h.y = Math.max(top + 25, W.H(x, z) + 40); h.h = Math.atan2(x - h.x, z - h.z); h.v = 0; S.cam.yaw = h.h; toast('🚁 מעל הנכס – אפשר לנחות על הגג');
+}
 
 // ---------- זוהר לנכסים שלי
 const glows = new Map();

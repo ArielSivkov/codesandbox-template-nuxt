@@ -410,6 +410,60 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'ממצא 44: goHome() ו-YZGates.go() סוגרים את המפה הדו-ממדית (#yzMap) והגיליון לפני הקפיצה כך שהמשתמש יראה את היעד');
   }
 
+  // 36) ממצא חדש 45 (game.js: חסימת קיצורי מקלדת 1-5/F/Tab/E/Enter מעל שכבות מלאות וכפתורים ממוקדים + הגנת Escape בפנים + yz-card-open + setPointerCapture):
+  {
+    const keyBlock = gameSrc.slice(gameSrc.indexOf("// ---------- קלט"), gameSrc.indexOf("// ג'ויסטיק"));
+    const cardBlock = gameSrc.slice(gameSrc.indexOf('function showCard('), gameSrc.indexOf('function toggleMine('));
+    const ptrBlock = gameSrc.slice(gameSrc.indexOf("// ג'ויסטיק"), gameSrc.indexOf('// ---------- הקשה על בניין'));
+    ok(/yz-map-open/.test(keyBlock) && /yz-ovl/.test(keyBlock) && /YZChess/.test(keyBlock) && /BUTTON/.test(keyBlock),
+      'ממצא 45 (א): game.js חוסם קיצורי מקלדת 1-5/F/Tab/E/Enter בזמן מפה/כדור/השוואה/שחמט וחוסם Enter על כפתור/קישור ממוקד');
+    ok(/yzSheet/.test(keyBlock) && /yzMore/.test(keyBlock) && /if\s*\(!hadOvl\s*&&\s*S\.inside\)/.test(keyBlock),
+      'ממצא 45 (ב): game.js לא יוצא מפנים מבנה באותה לחיצת Escape שסוגרת גיליון/מפה/תפריט פתוח');
+    ok(/yz-card-open/.test(cardBlock) && /classList\.add\(['"]yz-card-open['"]\)/.test(cardBlock) && /classList\.remove\(['"]yz-card-open['"]\)/.test(cardBlock),
+      'ממצא 45 (ג): showCard()/closeCard() ב-game.js מסנכרנים את המחלקה body.yz-card-open עבור מיצוב #toast');
+    ok(!/joy\.setPointerCapture\(e\.pointerId\);\s*const/.test(ptrBlock) && !/cv\.setPointerCapture\(e\.pointerId\);\s*drags/.test(ptrBlock) && /try\s*\{\s*joy\.setPointerCapture/.test(ptrBlock) && /try\s*\{\s*cv\.setPointerCapture/.test(ptrBlock),
+      'ממצא 45 (ד): setPointerCapture בג\'ויסטיק ובקנבס של game.js עטוף ב-try/catch למניעת שגיאות NotFoundError');
+  }
+
+  // 37) ממצא חדש 46 (64-map.js + 68-map-layers.js: הגנת setPointerCapture, ניקוי פאנל בסגירה, orientationchange, ויציאה מפנים/שחמט בקפיצה מהמפה):
+  {
+    const mapSrc = fs.readFileSync(path.join(WORLD, 'adapters', '64-map.js'), 'utf8');
+    const layersSrc = fs.readFileSync(path.join(WORLD, 'adapters', '68-map-layers.js'), 'utf8');
+    const mapChooseBlock = mapSrc.slice(mapSrc.indexOf('function choose('), mapSrc.indexOf('function open('));
+    const mapCloseWrap = layersSrc.slice(layersSrc.indexOf('origClose = M.close;'));
+    const plotDoneBlock = layersSrc.slice(layersSrc.indexOf('function plotDone('), layersSrc.indexOf('function tapDraw('));
+    ok(/try\s*\{\s*cv\.setPointerCapture\(e\.pointerId\)/.test(mapSrc) && /orientationchange/.test(mapSrc),
+      'ממצא 46 (א): 64-map.js עוטף את setPointerCapture ב-try/catch (מונע השבתת המודול) ומאזין ל-orientationchange');
+    ok(/YZChess/.test(mapChooseBlock) && /exitInterior/.test(mapChooseBlock.slice(mapChooseBlock.indexOf('eye.onclick'))) && /exitInterior/.test(plotDoneBlock),
+      'ממצא 46 (ב): מעברי yzMapGo, yzMapEye ו-yzLP3 יוצאים מפנים מבנה ומשחמט לפני קפיצה או מעבר לעין הגדולה');
+    ok(/hideCard\(\)/.test(mapCloseWrap) || /show\(['"]['"]\)/.test(mapCloseWrap),
+      'ממצא 46 (ג): 68-map-layers.js מנקה כרטיס/פאנל פתוח בעת סגירת המפה כך שלא יישאר תקוע בפתיחה הבאה');
+  }
+
+  // 38) ממצא חדש 47 (host.js: מתג סגירה בכפתור #mode + ניקוי שחמט ותפריטים פתוחים ב-goHome()):
+  {
+    const modeBtnBlock = hostSrc.slice(hostSrc.indexOf("const mb = $('mode');"), hostSrc.indexOf("const eb = $('bEnv');"));
+    const goHomeBlock = hostSrc.slice(hostSrc.indexOf('function goHome('), hostSrc.indexOf('function onStarted('));
+    ok(/sheetTab\s*===\s*['"]modes['"]\s*\?\s*closeSheet\(\)\s*:\s*openSheet\(['"]modes['"]\)/.test(modeBtnBlock),
+      'ממצא 47 (א): כפתור #mode ב-host.js פועל כמתג פתיחה/סגירה בדומה ל-#bEnv ו-#yzMods');
+    ok(/YZChess/.test(goHomeBlock) && /menu/.test(goHomeBlock) && /card/.test(goHomeBlock),
+      'ממצא 47 (ב): goHome() ב-host.js יוצא מישיבת שחמט וסוגר #menu/#env/#mine/#card פתוחים לפני הטיסה הביתה');
+  }
+
+  // 39) ממצא חדש 48 (game.js: flyTo() מתוך #mine יוצא מפנים/שחמט/מפה ועובר דרך YZW.setMode('heli', true)):
+  {
+    const flyBlock = gameSrc.slice(gameSrc.indexOf('function flyTo('), gameSrc.indexOf('// ---------- זוהר לנכסים שלי'));
+    ok(/exitInterior\(\)/.test(flyBlock) && /YZW\.setMode\(['"]heli['"]/.test(flyBlock) && /YZChess/.test(flyBlock),
+      'ממצא 48: flyTo() ב-game.js יוצא מפנים מבנה ומשחמט ומשתמש ב-YZW.setMode(\'heli\', true) כדי לא להילכד בפנים');
+  }
+
+  // 40) ממצא חדש 49 (40-dev.js: טעינה בטוחה ב-Node ללא THREE גלובלי עבור test-map2d.js):
+  {
+    const devSrc = fs.readFileSync(path.join(WORLD, 'adapters', '40-dev.js'), 'utf8');
+    ok(/typeof\s+THREE\s*!==\s*['"]undefined['"]/.test(devSrc),
+      'ממצא 49: 40-dev.js מאתחל RC/NDC רק כש-THREE קיים כדי לא להפיל את test-map2d.js ב-Node');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -514,7 +514,7 @@ function attach() {
   addEventListener('keydown', e => { if (e.code === 'Escape' && sheetTab) closeSheet(); });
   const bd = document.createElement('div'); bd.id = 'yzBadge'; document.body.appendChild(bd);
   const hp = document.createElement('div'); hp.id = 'yzHUDp'; document.body.appendChild(hp);
-  const mb = $('mode'); if (mb) mb.onclick = () => openSheet('modes');
+  const mb = $('mode'); if (mb) mb.onclick = () => (sheetTab === 'modes' ? closeSheet() : openSheet('modes'));
   const eb = $('bEnv'); if (eb) { const gameEnv = eb.onclick; window.__yzGameEnv = () => { closeSheet(); if (gameEnv) gameEnv(); }; eb.onclick = () => (sheetTab === 'settings' ? closeSheet() : openSheet('settings')); }
   const top = $('top'); if (top) { const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzMods'; b.setAttribute('aria-label', 'מודולים וביצועים'); b.textContent = '🧩'; b.onclick = () => (sheetTab === 'modules' ? closeSheet() : openSheet('modules')); top.insertBefore(b, $('bMenu'));
     const h = document.createElement('button'); h.className = 'btn'; h.id = 'yzHome'; h.innerHTML = '🏠<span class="lbl"> השכונה שלי</span>'; h.setAttribute('aria-label', 'השכונה שלי'); h.onclick = goHome; top.insertBefore(h, $('bMine')); }
@@ -588,7 +588,10 @@ function syncURL() { clearTimeout(urlT); urlT = setTimeout(() => { if (!world.da
   history.replaceState(null, '', u.toString()); } catch (e) { /* */ } }, 300); }
 function goHome() {
   if (window.YZMap && YZMap.open && YZMap.close) YZMap.close();
+  if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave();
   closeSheet();
+  ['menu', 'env', 'mine', 'card'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; });
+  document.body.classList.remove('yz-card-open');
   const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
   const G = world.G27; if (G.S.inside) G.exitInterior(); setMode('walk', curId !== 'walk');
   const cam = world.camera.position.clone(); placeAt(HOME.E, HOME.N, HOME.yaw, true);

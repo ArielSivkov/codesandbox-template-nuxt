@@ -152,7 +152,7 @@
   const clampD = d => Math.max(MIN_D, Math.min(MAX_D, d));
   const GS = { ptr: new Map(), mode: null, multi: false, grab: null, hist: [], lastTap: null, tapT: null, lpT: null, moved: false, t0: 0, two: null };
   D.phi = 0.95; D.vel = null; D.vyaw = 0; D.still = 0; D.ty = 0;
-  const RC = new THREE.Raycaster(), NDC = new THREE.Vector2();
+  const RC = typeof THREE !== 'undefined' ? new THREE.Raycaster() : null, NDC = typeof THREE !== 'undefined' ? new THREE.Vector2() : null;
   function rayPlane(cx, cy, y) {
     const r = WLD.renderer.domElement.getBoundingClientRect(); NDC.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
     RC.setFromCamera(NDC, WLD.camera); const o = RC.ray.origin, d = RC.ray.direction; if (d.y > -0.02) return null;
