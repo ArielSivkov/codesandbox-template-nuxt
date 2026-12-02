@@ -6,7 +6,7 @@ const { chromium } = (() => { for (const m of [process.env.PW_MODULE, 'playwrigh
   const base = process.argv[2] || 'http://localhost:8940/world/index.html?auto&nat=0';
   const b = await chromium.launch({ executablePath: process.env.PW_CHROME || '/usr/bin/google-chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   let fail = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail++; };
-  for (const [w, h] of [[360, 800], [412, 915], [800, 360], [915, 412], [320, 568]]) {   // לאורך ולרוחב; 320×568 = הטלפון הקטן ביותר
+  for (const [w, h] of [[360, 800], [390, 844], [412, 915], [800, 360], [915, 412], [320, 568]]) {   // לאורך ולרוחב; 320×568 = הטלפון הקטן ביותר
     const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.goto(base + '&nointro', { timeout: 120000 });
