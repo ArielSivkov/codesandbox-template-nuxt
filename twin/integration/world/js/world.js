@@ -574,8 +574,13 @@ W.buildingAt = function (x, z, pad) { const a = W.near(x, z, pad || 0); for (con
 W.camClip = function (tx, ty, tz, px, py, pz, pad) {
   const dx = px - tx, dy = py - ty, dz = pz - tz, L = Math.hypot(dx, dy, dz); if (L < 1e-6) return 1;
   const m = pad == null ? 0.35 : pad, step = 0.2, n = Math.ceil(L / step);
-  for (let i = 1; i <= n; i++) { const t = i / n, x = tx + dx * t, y = ty + dy * t, z = tz + dz * t, b = W.buildingAt(x, z, m);
-    if (b && y < b.top + m && y > b.base - 1) return Math.max(0, (i - 1) / n - step / L); }
+  const hit = t => { const x = tx + dx * t, y = ty + dy * t, z = tz + dz * t, b = W.buildingAt(x, z, m); return !!(b && y < b.top + m && y > b.base - 1); };
+  for (let i = 1; i <= n; i++) { if (!hit(i / n)) continue;
+    // המכה הראשונה לאורך הקרן: מחפשים את הגבול המדויק (חיתוך חצייה) במקום לסגת בצעד קבוע – כך הקיצור אידמפוטנטי
+    // (קיצור חוזר של מיקום שכבר קוצר לא מושך אותו עוד פנימה), והמצלמה חוזרת לאותו מקום בדיוק אחרי כל היסטוריה.
+    let lo = (i - 1) / n, hi = i / n; if (i === 1) lo = 0;
+    for (let j = 0; j < 14; j++) { const mid = (lo + hi) / 2; if (hit(mid)) hi = mid; else lo = mid; }
+    return lo; }
   return 1;
 };
 const _ed = { d: 0, nx: 0, nz: 0, px: 0, pz: 0 };
