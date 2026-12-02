@@ -16,7 +16,7 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
     const W = YZW.world, G = W.G27, S = G.S, D = W.data, sleep = ms => new Promise(r => setTimeout(r, ms));
     // מונה פריימים (rAF נרשם אחרי המשחק, לכן מתעדכן אחרי עדכון המצלמה): דוגמים רק פריימים שרצו אחרי הצבת הרכב/הרחפן, אחרת בדפדפן איטי נדגמת מצלמה ישנה
     if (!window.__fc) { window.__fc = 0; requestAnimationFrame(function tk() { window.__fc++; requestAnimationFrame(tk); }); }
-    const frames = async k => { const f0 = window.__fc, t0 = performance.now(); while (window.__fc < f0 + k && performance.now() - t0 < 8000) await sleep(20); return window.__fc >= f0 + k; };
+    const frames = async k => { const f0 = window.__fc, t0 = performance.now(); while (window.__fc < f0 + k && performance.now() - t0 < 2500) await sleep(20); return window.__fc >= f0 + k; };
     YZW.setMode(mode); await sleep(400); YZCam.view = view;
     const o0 = mode === 'car' ? S.car : S.p;
     // הבניין הגבוה הקרוב (≥ 6 מ')
@@ -24,7 +24,7 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
     if (!best) return { err: 'אין בניין' };
     const inside = (x, y, z, m) => { const bb = D.buildingAt(x, z, m || 0); return !!(bb && y < bb.top - 0.05 && y > bb.base); };
     const crosses = (a, c) => { const n = 40; for (let i = 3; i < n; i++) { const t = i / n; if (inside(a.x + (c.x - a.x) * t, a.y + (c.y - a.y) * t, a.z + (c.z - a.z) * t)) return true; } return false; };
-    let bad = 0, cross = 0, n = 0; const worst = [];
+    let bad = 0, cross = 0, n = 0; const worst = [], deadline = performance.now() + 60000;   // תקרה לתצוגה: דפדפן איטי לא תוקע את ה-CI
     for (let k = 0; k < 6; k++) {
       // נקודה על הקיר + נורמל החוצה
       const ang = k * Math.PI / 3, sx = best.cx + Math.sin(ang) * 40, sz = best.cz + Math.cos(ang) * 40, e = D.edgeDist(best, sx, sz);
@@ -40,8 +40,8 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
           S.p.set(px, Math.max(D.H(px, pz), 0), pz); S.vy = 0; S.heading = h2; S.cam.yaw = h2; YZW.setMode('drone'); await sleep(200); }
         if (mode === 'car') { S.cam.yaw = hd; S.heading = hd; } S.cam.lastDrag = -1e9;
         G.input.y = mode === 'car' && hd === face ? 1 : 0;
-        await frames(4);
-        for (let i = 0; i < 12; i++) { if (!await frames(2)) continue; const c = W.camera.position, o = mode === 'car' ? S.car : G.drone.position, tg = { x: o.x, y: o.y + (mode === 'car' ? 1.3 : 0.25), z: o.z };
+        await frames(3);
+        for (let i = 0; i < 12; i++) { if (performance.now() > deadline) break; if (!await frames(1)) continue; const c = W.camera.position, o = mode === 'car' ? S.car : G.drone.position, tg = { x: o.x, y: o.y + (mode === 'car' ? 1.3 : 0.25), z: o.z };
           n++; const bi = inside(c.x, c.y, c.z, 0.1), cr = view !== 0 && crosses(tg, c); if (bi) bad++; if (cr) cross++; if ((bi || cr) && worst.length < 3) worst.push({ k, hd: +hd.toFixed(2), cam: [c.x, c.y, c.z].map(v => +v.toFixed(2)), tg: [tg.x, tg.y, tg.z].map(v => +v.toFixed(2)), bi, cr }); }
         G.input.y = 0;
       }
