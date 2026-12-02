@@ -1,0 +1,24 @@
+// ארון חשמל אפור על בסיס בטון, רחוב הארז – טיוטת qwen2.5-coder (מודל ענן, t:lab-haerez-electric-cabinet), נבדק ע"י קלוד (תוקנה הערה משובשת).
+// כל המידות משוער · המיקום משוער (לא נמדד).
+(function () {
+  'use strict';
+  const E = 168138, N = 632706;
+  let g = null;
+  YZW.register({ id: 'lab-haerez-electric-cabinet', order: 93,
+    init(world) {
+      // כל המידות משוער
+      const T = THREE, m = new T.Matrix4();
+      const plinth = new T.Mesh(new T.BoxGeometry(1.3, 0.15, 0.5), new T.MeshStandardMaterial({ color: 0xa8a39a, roughness: 0.7 }));
+      plinth.position.y = 0.075;
+      const body = new T.Mesh(new T.BoxGeometry(1.2, 1.4, 0.4), new T.MeshStandardMaterial({ color: 0x9ea3a1, roughness: 0.7 }));
+      body.position.y = 0.15 + 0.7;
+      g = new T.Group(); g.name = 'lab-haerez-electric-cabinet'; g.add(plinth, body);
+      if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else world.scene.add(g);
+    },
+    dispose() {
+      if (!g) return;
+      if (g.parent) g.parent.remove(g);
+      g.traverse(c => { if (c.isMesh) { c.geometry.dispose(); c.material.dispose(); } });
+      g = null;
+    } });
+})();

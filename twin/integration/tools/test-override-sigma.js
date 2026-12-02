@@ -18,7 +18,7 @@ function decode(search, tileKey) {
 // מקור שון הגולמי (כדי לספור רשומות שנדחו כ'לא הוכרע')
 const SEAN = JSON.parse(sean.match(/var D = (\{.*?\});/s)[1]);
 const M2F = [[2.5, 1], [3.9, 1], [9.36, 3], [10.5, 3], [46, 13], [47, 13], [48, 14], [52.4, 15], [160, 46]];
-let nOv = 0, nPlain = 0, sigOld = [], fewer = 0, clash = 0;
+const cases = []; let nOv = 0, nPlain = 0, sigOld = [], fewer = 0, clash = 0;
 const m2f = x => Math.max(1, Math.round((x - 1.0) / ((x - 1.0) / 3.0 >= 15 ? 3.45 : 3.0)));   // heights.py m_to_floors('res')
 for (const key of ['164_633', '164_634', '165_633', '165_634']) {
   const on = decode('', key), off = decode('?seanh=0', key);
@@ -33,7 +33,7 @@ for (const key of ['164_633', '164_634', '165_633', '165_634']) {
       assert.ok(b.fl <= b.floors && b.floors <= b.fh, b.id + ' הקומות בתוך הטווח');
       // כשהקומות במקור לא מתיישבות עם הגובה שלו (למשל 36 מ' ו-22 קומות) – הטווח מכסה את שניהם, ולא מסתיר את הסתירה
       assert.ok(Math.abs(m2f(o.h) - o.f) < 2, b.id + ' רשומה שקומותיה סותרות את גובהה לא נכנסת');
-      assert.ok(b.fh - b.fl <= 2, b.id + ' טווח קומות ' + b.fl + '–' + b.fh);
+      cases.push([b.id, o.h, o.s, o.f, r.t || '', b.fl, b.fh]);   // הטווח נבדק מול groundtruth/haerez_scorecard.py (למטה)
       sigOld.push(r.s / 10); if (b.fh - b.fl < r.fh - r.fl) fewer++;
     } else {
       nPlain++; if (SEAN[b.id]) clash++; const p = offById.get(b.id);
@@ -52,6 +52,18 @@ for (const key of ['164_633', '164_634', '165_633', '165_634']) {
     const b = ctx.decodeBuildings({ key: 't' }, { o: [0, 0], b: [{ i: 'x', r: [[0, 0, 100, 0, 0, 100, -100, 0]], z: 0, h: 30, s: 60, f: 9, fl: 5, fh: 12, src: 'R', c: 3, a: 100 }] })[0];
     assert.strictEqual(b.fh, f, 'm_to_floors(' + h + ') = ' + f + ' (קיבלנו ' + b.fh + ')'); } }
 const sea = decode('', '164_633').out.find(b => b.id === 'w238846044'); if (sea) assert.notStrictEqual(sea.h, 36.69, 'Sea View לא יורד ל-36.7 מ\'');
+// 02.12.2026: טווח הקומות של שון = אותו כלל בעולם ובכרטיס הציון (sean_floor_range: גובה הקומה לפי השימוש; לא ידוע → 4.0 עד 3.0/3.45)
+{ const py = require('child_process').spawnSync('python3', ['-c', 'import sys,json; sys.path.insert(0, sys.argv[1]); from haerez_scorecard import sean_floor_range as F; ' +
+    'print(json.dumps([list(F(c[1], c[2], c[3], c[4])) for c in json.load(sys.stdin)]))', path.join(T, 'groundtruth')], { input: JSON.stringify(cases), encoding: 'utf8' });
+  assert.strictEqual(py.status, 0, py.stderr); const exp = JSON.parse(py.stdout); let diff = 0;
+  cases.forEach((c, i) => { if (c[5] !== exp[i][0] || c[6] !== exp[i][1]) { diff++; if (diff < 4) console.log('‼ ' + c[0] + ' עולם ' + c[5] + '–' + c[6] + ' מול פייתון ' + exp[i]); } });
+  assert.strictEqual(diff, 0, 'טווח הקומות בעולם שונה מכרטיס הציון ב-' + diff + ' בניינים'); }
+// אמת שטח (ashdod_reference.csv): לאונרדו פלאזה 13 קומות (גדיש), נועה מדיקל סנטר 5 קומות (ashdodi) – הטווח בכרטיס מכיל אותן.
+// לפני 02.12.2026: 14–14 ו-7–8 (גובה קומת מגורים על בניין לא מגורים).
+for (const [key, id, fl] of [['162_630', 'w238281900', 13], ['165_631', 'w247265402', 5]]) {
+  const b = decode('', key).out.find(x => x.id === id); assert.ok(b, id);
+  assert.ok(b.fl <= fl && fl <= b.fh, id + ': ' + fl + ' קומות במקור מחוץ לטווח המוצג ' + b.fl + '–' + b.fh);
+  console.log('אמת שטח ' + id + ': ' + fl + ' קומות בתוך ' + b.fl + '–' + b.fh + ' (גובה ' + b.h + '±' + b.sigma + ')'); }
 assert.ok(clash > 0 && clash < 20, 'רשומות סותרות בשכונה: ' + clash);
 assert.ok(nOv > 200, 'בשכונה יש מאות בניינים עם גובה מדוד (' + nOv + ')');
 sigOld.sort((a, b) => a - b);

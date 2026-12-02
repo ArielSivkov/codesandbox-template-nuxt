@@ -14,7 +14,7 @@ import csv, gzip, json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from haerez_scorecard import DATA, read_sean, m2f_res  # noqa: E402
+from haerez_scorecard import DATA, read_sean, m2f_res, sean_floor_range  # noqa: E402
 
 OUT = os.path.join(HERE, "displayed_vs_reference.json")
 
@@ -45,7 +45,7 @@ def evaluate():
         h, s, fl, fh, kind = b["h"] / 10, b["s"] / 10, b["fl"], b["fh"], "tile:" + b["src"]
         if w in D and abs(m2f_res(D[w][0]) - D[w][1]) < 2:          # שון גובר (אותו כלל כמו world.js/כרטיס הציון)
             h, f = D[w]; s = ssig
-            fl = min(f, m2f_res(max(2.5, h - s))); fh = max(f, m2f_res(h + s)); kind = "sean"
+            fl, fh = sean_floor_range(h, s, f, b.get("t", "")); kind = "sean"
         rh, rf, rfa = num(r["height_m"]), num(r["floors"]), num(r["floors_alt"])
         e = {"ref": r["ref_id"], "osm": w, "tile": key, "eval": r["use_in_eval"] == "1", "reliability": r["reliability"],
              "shown": {"h": h, "s": s, "fl": fl, "fh": fh, "from": kind}, "ref_h": rh, "ref_floors": rf}

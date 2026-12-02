@@ -133,8 +133,8 @@
   },
   "height_sigma_m_median": 0.55,
   "floors": {
-   "pass": 286,
-   "pass_pct": 85.4,
+   "pass": 265,
+   "pass_pct": 79.1,
    "half_width_median": 0.5
   },
   "sean_sigma_m": 0.55,
