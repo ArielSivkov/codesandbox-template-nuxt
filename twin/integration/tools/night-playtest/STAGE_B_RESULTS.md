@@ -131,3 +131,15 @@
 | דקה 9 | שלב monkey | מצב heli | 120.8 | 1.44x | 326 | 135 | 4.3 | 2.9% | 0 |
 | דקה 10 | שלב end | מצב jet | 195.8 | 2.33x | 316 | 106 | 4 | 0% | 0 |
 
+## ריצת שלב ב · 2026-12-02 15:10:09 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:בת ים (טיילת ומרכז) | PASS | loaded=true ground=1m nearBlds=109 walk=3.3m dark=0.1% shot=shots/stageb_city_batyam.jpg |
+| יעד city:פתח תקווה (מרכז) | PASS | loaded=true ground=1m nearBlds=156 walk=1.3m dark=0% shot=shots/stageb_city_petahtikva.jpg |
+| יעד city:הרצליה (מרכז) | PASS | loaded=true ground=1m nearBlds=113 walk=3.3m dark=0% shot=shots/stageb_city_herzliya.jpg |
+| יעד city:מודיעין (מרכז העיר) | PASS | loaded=true ground=1m nearBlds=70 walk=3.6m dark=0.3% shot=shots/stageb_city_modiin.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

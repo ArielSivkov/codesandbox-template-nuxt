@@ -273,13 +273,23 @@ async function runCitiesSweep(browser, twinRoot) {
   const url = `http://127.0.0.1:${srv.port}/integration/world/index.html?auto&tier=medium&nointro&natbase=/data/nat-sample/`;
   const { ctx, page, errs } = await openWorld(browser, url, { width: 412, height: 915 }, true);
   const rows = [];
-  const cities = [
-    { name: 'תל אביב (כיכר רבין)', slug: 'telaviv', lat: 32.0809, lon: 34.7806, inLocalNat: true },
-    { name: 'ראשון לציון (מרכז)', slug: 'rishon', lat: 31.9730, lon: 34.7925, inLocalNat: true },
-    { name: 'רחובות (מכון ויצמן)', slug: 'rehovot', lat: 31.8928, lon: 34.8113, inLocalNat: true },
-    { name: 'יבנה (מרכז)', slug: 'yavne', lat: 31.8780, lon: 34.7398, inLocalNat: true },
-    { name: 'ירושלים (שער יפו – מחוץ ל-nat-sample)', slug: 'jerusalem', gate: 'jaffa-gate', lat: 31.77668, lon: 35.22735, inLocalNat: false },
-  ];
+  const citySet = getArg('--cities-set', 'default');
+  const citySets = {
+    default: [
+      { name: 'תל אביב (כיכר רבין)', slug: 'telaviv', lat: 32.0809, lon: 34.7806, inLocalNat: true },
+      { name: 'ראשון לציון (מרכז)', slug: 'rishon', lat: 31.9730, lon: 34.7925, inLocalNat: true },
+      { name: 'רחובות (מכון ויצמן)', slug: 'rehovot', lat: 31.8928, lon: 34.8113, inLocalNat: true },
+      { name: 'יבנה (מרכז)', slug: 'yavne', lat: 31.8780, lon: 34.7398, inLocalNat: true },
+      { name: 'ירושלים (שער יפו – מחוץ ל-nat-sample)', slug: 'jerusalem', gate: 'jaffa-gate', lat: 31.77668, lon: 35.22735, inLocalNat: false },
+    ],
+    block3: [
+      { name: 'בת ים (טיילת ומרכז)', slug: 'batyam', lat: 32.0171, lon: 34.7454, inLocalNat: true },
+      { name: 'פתח תקווה (מרכז)', slug: 'petahtikva', lat: 32.0840, lon: 34.8878, inLocalNat: true },
+      { name: 'הרצליה (מרכז)', slug: 'herzliya', lat: 32.1624, lon: 34.8447, inLocalNat: true },
+      { name: 'מודיעין (מרכז העיר)', slug: 'modiin', lat: 31.8969, lon: 35.0104, inLocalNat: true },
+    ],
+  };
+  const cities = citySets[citySet] || citySets.default;
   try {
     await page.waitForFunction(() => window.YZGates && YZW.world && YZW.world.data && YZW.world.data.W, null, { timeout: 30000 }).catch(() => {});
     for (const c of cities) {
