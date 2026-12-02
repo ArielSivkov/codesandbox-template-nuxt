@@ -262,3 +262,32 @@
 | תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
 
 - **אימות ויזואלי של ארבע ערי `block11`:** כל ארבעת הצילומים אומתו ויזואלית — `סביון` ו־`בית דגן` מציגות חזיתות תלת־ממד חדות, כבישים ודקלים בלי שום חפיפת HUD; `קריית עקרון` (`112` מבנים) נעצרה מול קיר בניין (`walk=1.3m`, לפני מיזוג `camClip` של בצלאל); וב־`טירה` כיסוי הבניינים של OSM באריח `193_681` דליל (`5` מבנים) אך הכבישים, העצים והפנסים נטענו חלק (`0` שגיאות). סה״כ **`40` ערים ישראליות אמיתיות** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
+
+### סבב ציד עומק שביעי (`02.12.2026 23:10`, בלוק 6, `deep_hunt_r7.js`) — אימות `r6 --after` (`0` ממצאים) + `5` ממצאים חדשים (`50–54`) אותרו ותוקנו ב־`TDD` (`8` ממצאים חיים -> `0`)
+1. **אימות חוזר `deep_hunt_r6.js --after` על `97d1fbe`:** עבר נקי עם **`0` ממצאים, `0` תקלות תוספים ו־`0` שגיאות קונסול**.
+2. **ממצא `50` (`adapters/lab/93-chess-station.js` + `host/host.js` — מעבר `chess↔compare`/`dev` וישיבה במצב תוסף):** מעבר מישיבה בשחמט אל `compare` או `dev` השאיר את השחקן יושב (`seatedDuringCmp: true`, `bodyChessDuringCmp: true`, `seatedDuringDev: true`) כך שמאזין המקלדת של השחמט המשיך לחטוף `Escape` ברקע, ובנוסף `YZChess.sit()` הצליח גם מתוך `compare`/`dev` (`satWhileInCmp: true`, `satWhileInDev: true`) כי נבדק רק `S.mode !== 'foot'` ולא `YZW.mode() !== 'walk'`. תוקן ב־`lab/93-chess-station.js` (בדיקת `YZW.mode() !== 'walk'` ב־`sit()` וב־`update()`) וב־`host/host.js` (`YZChess.leave()` סינכרוני ב־`setMode()`) — אומת חי ב־`deep_hunt_r7.js --after` (`seatedDuringCmp: false`, `bodyChessDuringCmp: false`, `satWhileInCmp: false`, `seatedDuringDev: false`, `satWhileInDev: false`) וויזואלית ב־`shots/dh7_chess_to_compare_after.jpg`.
+3. **ממצא `51` (`adapters/20-weather.js` — ערפל ראות נמוכה נתקע בעליית ראות `300→800` מ׳):** `syncFog()` בדק רק `if (f.far > far)`, ולכן הגדלת ראות מ־`300` מ׳ ל־`800` מ׳ השאירה את `scene.fog.far` תקוע סביב `382.7` מ׳ במקום להתעדכן מיידית ל־`800` מ׳. תוקן ב־`20-weather.js` (ייצוא `syncFog`/`restoreFog` ל־Node, שמירת `_baseFog` ועדכון ישיר ל־`far` כל עוד `savedFog` פעיל, עם תקרת בסיס בטוחה במצבי גובה `spaceship`/`jet`/`dev`) — אומת חי (`fogAt300: 300`, `fogAt800: 800`, `fogWalkRestoredAfterShip: 1013.6`).
+4. **ממצא `52` (`adapters/55-aviation.js` + `adapters/20-weather.js` — יציאה מתעופה דרסה ערפל נקי בחזרה ל־`300` מ׳):** כניסה ל־`spaceship` תחת ראות נמוכה (`300` מ׳) שמרה ב־`saveEnv()` את ערך הערפל המקוצץ (`300`), ואם הראות נוקתה ל־`20000` בזמן הטיסה — `restoreEnv()` ביציאה דרס את הערפל ב־`walk` בחזרה ל־`382.9` מ׳. תוקן ב־`55-aviation.js` (שמירת `world.weather._baseFog` ב־`saveEnv` וכיבוד ראות פעילה ב־`restoreEnv`) — אומת חי (`fogWalkAfterClearInShip: 1009.4`, `fogWalkLowAfterShip: 300`, `fogWalkStillLowAfterDev: 300`).
+5. **ממצא `53` (`host/host.js` — מעוף `INTRO` של `goHome()` חטף מצלמה ממעברי מצב ומ־`flyTo()` + `INTRO.arc` לא התאפס):** `setMode()` לא ביטל `INTRO.on` פעיל (`introStillOnAfterSetMode: true`, `introOnAfterFlyTo: true`), ו־`goHome()` לא איפס `INTRO.arc` (`0` אחרי `flyCam`) ולא הגביל את גובה ההתחלה בקריאות מהירות חוזרות. תוקן ב־`host.js` (`INTRO.on = false; INTRO.arc = null` ב־`setMode()` ואיפוס `INTRO.arc = null` + תקרת גובה `80..120m` ב־`goHome()`) — אומת חי (`introStillOnAfterSetMode: false`, `introArcAfterRapid: null`, `maxStartY: 102.2`, `maxCamY: 108.3`).
+6. **ממצא `54` (`js/game.js` — `flyTo()` השאיר תפריט פתוח, `INTRO.on`, `h.vy` ישן ו־`world.player.pos` מפגר ב־`1.2` ק״מ):** קריאה ל־`flyTo()` השאירה `#menu` פתוח (`menuOpenAfterFlyTo: true`), `INTRO.on: true`, לא איפסה `h.vy` במקרה שכבר היינו ב־`heli`, ולא עדכנה מיד את `world.player.pos` (`playerPosDistToHeli: 1213.6m`). תוקן ב־`game.js` (סגירת `#menu`/`#env`/`#mine`/`#card`/`#yzSheet`/`#yzMore`, ביטול `YZW.intro`, איפוס `h.vy = 0` וסנכרון מיידי של `world.player.pos`/`heading`) — אומת חי (`introOnAfterFlyTo: false`, `menuOpenAfterFlyTo: false`, `heliVyAfterFlyTo: 0`, `playerPosDistToHeli: 0`).
+- **סיכום יחידה וחי לסבב 7:** `deep_hunt_r7.js --after` עבר עם **`0` ממצאים, `0` תקלות ו־`0` שגיאות קונסול**; `test-night-fixes.js` עלה מ־`72` ל־**`83/83 PASS`**; `test-map2d.js` **`22/22 PASS`**; `sync-copies.js` **`48/48` (`0` הבדלים)**.
+
+### סריקת `4` ערים חדשות נוספות עם אריחי תלת־ממד אמיתיים (`23:14`, `upgraded.js --phase cities --cities-set block12`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| כפר קאסם (מרכז, אריח `196_668`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `225`, הליכה `3.4m`, חושך `0%`, צילום `shots/stageb_city_kfarqasim.jpg` שמור |
+| קלנסווה (מרכז, אריח `196_687`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `181`, הליכה `2.2m`, חושך `0%`, צילום `shots/stageb_city_qalansawe.jpg` שמור |
+| פרדסיה (מרכז, אריח `190_689`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `160`, הליכה `3.8m`, חושך `0.1%`, צילום `shots/stageb_city_pardesiya.jpg` שמור |
+| כפר חב״ד (מרכז, אריח `184_654`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `55`, הליכה `3.8m`, חושך `0%`, צילום `shots/stageb_city_kfarhabad.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבע ערי `block12`:** כל ארבעת הצילומים אומתו ויזואלית — `כפר קאסם` (`225` מבנים), `קלנסווה` (`181`), `פרדסיה` (`160`, כולל עצים ופנסי רחוב) ו־`כפר חב״ד` (`55`, כולל הולכי רגל) מציגות חזיתות תלת־ממד חדות ללא חפיפת HUD וללא שגיאות JS. סה״כ **`44` ערים ישראליות אמיתיות** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
+
+### מונקי־טסט `3×10` דקות אחרי שינויי סבבים `6–7` (`02.12.2026 23:26–00:00`) — `3/3 PASS`, `0` שגיאות JS, `0` תקלות
+| רזולוציית מסך | תוצאה | פעולות | זיכרון התחלה → סיום (יחס) | תקלות ושגיאות JS |
+|---:|---:|---:|---:|---:|
+| מסך טלפון צר `360×800` | עבר (`PASS`) | `463` פעולות | זיכרון `142.8MB → 138.4MB (0.97x)` | אפס (`faults=0`, `errs=0`, `dark <= 2.4%`) |
+| מסך טלפון רגיל `412×915` | עבר (`PASS`) | `386` פעולות | זיכרון `90.8MB → 104.9MB (1.16x)` | אפס (`faults=0`, `errs=0`, `dark <= 4.0%`) |
+| מסך לרוחב `844×390` | עבר (`PASS`) | `394` פעולות | זיכרון `131.3MB → 142.7MB (1.09x)` | אפס (`faults=0`, `errs=0`, `dark <= 1.2%`) |
+
+- **סיכום מונקי־טסט בלוק 6:** סה״כ **`1,243` פעולות אקראיות** במשך `30` דקות בשלושת המסכים לאחר תיקוני מקלדת (`F45`) ומעברי שחמט/השוואה/מזג אוויר/טיסה (`F50–F54`): **`0` שגיאות JS, `0` תקלות תוספים, `0` NaN ו־`0` מסכים שחורים** (`0.97x`, `1.16x`, `1.09x`).

@@ -39,7 +39,7 @@
     return load().then(() => {
       if (seated) return true;
       const G = world.G27, S = G.S, cam = world.camera, pl = world.scene.getObjectByName('player');
-      if (S.mode !== 'foot' || S.inside) return false;
+      if (S.mode !== 'foot' || S.inside || (window.YZW && YZW.mode && YZW.mode() !== 'walk')) return false;
       seated = { override: G.input.override, yaw: S.cam.yaw, pitch: S.cam.pitch, dist: S.cam.dist, p: S.p.clone(), heading: S.heading, camPos: cam.position.clone(), camQuat: cam.quaternion.clone(), pl, plVis: pl ? pl.visible : null };
       G.input.override = ZERO; G.input.keys.clear(); showPrompt(false); document.body.classList.add('yz-chess');
       ui.open(); return true;
@@ -101,7 +101,7 @@
       if (!g || !HAS_DOM || !w.G27) return;
       const S = w.G27.S;
       if (seated) {
-        if (S.mode !== 'foot' || S.inside || YZW.paused) { leave(); return; }   // העולם החליף מצב מתחתינו – קמים
+        if (S.mode !== 'foot' || S.inside || YZW.paused || (window.YZW && YZW.mode && YZW.mode() !== 'walk')) { leave(); return; }   // העולם החליף מצב מתחתינו – קמים
         if (seated.pl) seated.pl.visible = false;
         seatCam(w.camera); if (w.sky) w.sky.position.copy(w.camera.position); return;
       }

@@ -24,13 +24,22 @@
     if (!state || !world) return;
     if (state.camFar0 == null && world.camera) state.camFar0 = world.camera.far;
     const f = world.scene && world.scene.fog;
-    if (f && state.fogFar0 == null) { state.fogNear0 = f.near; state.fogFar0 = f.far; }
+    if (f && state.fogFar0 == null) {
+      const bf = world.weather && world.weather._baseFog;
+      state.fogNear0 = bf ? bf.near : f.near;
+      state.fogFar0 = bf ? bf.far : f.far;
+    }
   }
   function restoreEnv(state, world) {
     if (!state || !world) return;
     if (state.camFar0 != null && world.camera) { world.camera.far = state.camFar0; if (world.camera.updateProjectionMatrix) world.camera.updateProjectionMatrix(); state.camFar0 = null; }
     const f = world.scene && world.scene.fog;
-    if (f && state.fogFar0 != null) { f.near = state.fogNear0; f.far = state.fogFar0; state.fogNear0 = null; state.fogFar0 = null; }
+    if (f && state.fogFar0 != null) {
+      const v = world.weather && world.weather.visibility;
+      if (v && v < 15000) { const far = Math.min(state.fogFar0, Math.max(120, v * 1.0)); f.far = far; f.near = far * 0.25; }
+      else { f.near = state.fogNear0; f.far = state.fogFar0; }
+      state.fogNear0 = null; state.fogFar0 = null;
+    }
   }
   if (typeof module !== 'undefined' && module.exports) { module.exports = { mapInput, saveEnv, restoreEnv }; return; }
   if (!root.YZW) return;

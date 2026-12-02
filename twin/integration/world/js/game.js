@@ -466,9 +466,15 @@ $('bMine').onclick = () => { const el = $('mine'); $('menu').style.display = $('
 function flyTo(x, z, top) {
   if (window.YZMap && YZMap.open && YZMap.close) YZMap.close();
   if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave();
+  if (window.YZW && YZW.closeSheet) YZW.closeSheet();
+  if (window.YZW && YZW.intro) { YZW.intro.on = false; YZW.intro.arc = null; }
+  closeCard(); ['menu', 'env', 'mine'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; });
+  const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
   if (S.inside) exitInterior();
   if (window.YZW && YZW.setMode) YZW.setMode('heli', true); else setMode('heli');
-  const h = S.heli; h.x = x + 30; h.z = z + 30; h.y = Math.max(top + 25, W.H(x, z) + 40); h.h = Math.atan2(x - h.x, z - h.z); h.v = 0; S.cam.yaw = h.h; toast('🚁 מעל הנכס – אפשר לנחות על הגג');
+  const h = S.heli; h.x = x + 30; h.z = z + 30; h.y = Math.max(top + 25, W.H(x, z) + 40); h.h = Math.atan2(x - h.x, z - h.z); h.v = 0; h.vy = 0; S.cam.yaw = h.h;
+  if (window.YZW && YZW.world && YZW.world.player) { YZW.world.player.pos = { x: h.x, y: h.y, z: h.z }; YZW.world.player.heading = h.h; }
+  toast('🚁 מעל הנכס – אפשר לנחות על הגג');
 }
 
 // ---------- זוהר לנכסים שלי

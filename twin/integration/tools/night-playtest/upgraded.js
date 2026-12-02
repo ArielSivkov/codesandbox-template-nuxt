@@ -336,6 +336,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'בית דגן (העצמאות)', slug: 'beitdagan', lat: 32.0022, lon: 34.8295, inLocalNat: true },
       { name: 'טירה (מרכז)', slug: 'tira', lat: 32.2342, lon: 34.9503, inLocalNat: true },
     ],
+    block12: [
+      { name: 'כפר קאסם (מרכז)', slug: 'kfarqasim', lat: 32.1160, lon: 34.9769, inLocalNat: true },
+      { name: 'קלנסווה (מרכז)', slug: 'qalansawe', lat: 32.2875, lon: 34.9773, inLocalNat: true },
+      { name: 'פרדסיה (מרכז)', slug: 'pardesiya', lat: 32.3056, lon: 34.9123, inLocalNat: true },
+      { name: 'כפר חב״ד (מרכז)', slug: 'kfarhabad', lat: 31.9901, lon: 34.8497, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

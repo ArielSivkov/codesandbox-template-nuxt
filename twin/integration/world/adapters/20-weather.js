@@ -3,22 +3,35 @@
  * ראות → ערפל ליניארי של המשחק (far ≈ ראות, קושמידר 2%); AQI → אובך (מטופל במודול האווירה).
  * פער ממשק (נרשם ביומן): הגשם החזותי של המחלקה (shader, 4000 טיפות) נמצא רק ב-demo.html — לא מיוצא כמודול, לכן הגשם של המשחק נשאר.
  */
-(function () {
+(function (root) {
   'use strict';
   let WX = null, data = null, lastSampleT = 0, fetching = false, savedFog = null;
   function restoreFog(world) {
-    if (!savedFog) return;
+    if (!savedFog) { if (world && world.weather) world.weather._baseFog = null; return; }
     const f = world && world.scene && world.scene.fog;
     if (f) { f.far = savedFog.far; f.near = savedFog.near; }
     savedFog = null;
+    if (world && world.weather) world.weather._baseFog = null;
   }
   function syncFog(world) {
     const v = world && world.weather && world.weather.visibility;
     if (!v || v >= 15000) { restoreFog(world); return; }
-    const f = world.scene && world.scene.fog; if (!f) return;
+    const f = world && world.scene && world.scene.fog; if (!f) return;
     const far = Math.max(120, v * 1.0);
-    if (f.far > far) { if (!savedFog) savedFog = { near: f.near, far: f.far }; f.far = far; f.near = far * 0.25; }
+    if (!savedFog && f.far > far) {
+      const hiMode = world.player && (world.player.mode === 'spaceship' || world.player.mode === 'jet' || world.player.mode === 'dev');
+      const baseFar = hiMode && f.far > 2500 ? 1500 : f.far;
+      const baseNear = hiMode && f.far > 2500 ? 450 : f.near;
+      savedFog = { near: baseNear, far: baseFar };
+      world.weather._baseFog = { near: baseNear, far: baseFar };
+    }
+    if (savedFog) {
+      if (far >= savedFog.far) { restoreFog(world); return; }
+      f.far = far; f.near = far * 0.25;
+    }
   }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { syncFog, restoreFog }; return; }
+  if (!root.YZW) return;
   const LAT = 31.8014, LON = 34.6435;
   async function pull(world) {
     if (fetching) return; fetching = true;
@@ -52,4 +65,4 @@
     },
     dispose(world) { restoreFog(world); WX = null; data = null; },
   });
-})();
+})(typeof window !== 'undefined' ? window : globalThis);

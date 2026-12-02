@@ -299,6 +299,8 @@ function playerPos() { const S = world.G27.S; const m = S.mode; const o = m === 
 function setMode(id, force, at) {
   const G = world.G27; if (!G || (!force && id === curId)) return true;
   const m = MODES.get(id); if (!m || !m.available) { notice((m ? m.name + ': ' + m.why : 'מצב לא ידוע: ' + id), { kind: 'info' }); return false; }
+  INTRO.on = false; INTRO.arc = null;
+  if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave();
   if (G.S.inside) G.exitInterior();
   const from = curId, pos = at || (cur && cur.lastPos ? cur.lastPos : playerPos());
   if (cur) { const c = cur; cur = null; try { c.exit && c.exit(world, id); } catch (e) { fault(c.owner, 'יציאה ממצב', e); } leaveTakeover(c, pos); }
@@ -595,7 +597,9 @@ function goHome() {
   const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
   const G = world.G27; if (G.S.inside) G.exitInterior(); setMode('walk', curId !== 'walk');
   const cam = world.camera.position.clone(); placeAt(HOME.E, HOME.N, HOME.yaw, true);
-  const p = playerPos(); INTRO.on = true; INTRO.t = 0; INTRO.dur = 3; INTRO.a = cam.y < 60 ? cam.clone().setY(80) : cam; INTRO.b = new THREE.Vector3(p.x - Math.sin(HOME.yaw) * 6, p.y + 3, p.z - Math.cos(HOME.yaw) * 6); INTRO.look = new THREE.Vector3(p.x, p.y + 1.5, p.z);
+  const p = playerPos(); INTRO.on = true; INTRO.t = 0; INTRO.dur = 3; INTRO.arc = null;
+  INTRO.a = cam.clone().setY(Math.min(Math.max(cam.y < 60 ? 80 : cam.y, 80), 120));
+  INTRO.b = new THREE.Vector3(p.x - Math.sin(HOME.yaw) * 6, p.y + 3, p.z - Math.cos(HOME.yaw) * 6); INTRO.look = new THREE.Vector3(p.x, p.y + 1.5, p.z);
   notice('🏠 ' + HOME.name + ', אשדוד', { kind: 'info', ms: 2200 });
 }
 function onStarted(mode) {

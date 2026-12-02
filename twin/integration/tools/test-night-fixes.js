@@ -464,6 +464,94 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'ממצא 49: 40-dev.js מאתחל RC/NDC רק כש-THREE קיים כדי לא להפיל את test-map2d.js ב-Node');
   }
 
+  // 41) ממצא חדש 50 (lab/93-chess-station.js + host.js: מעבר chess<->compare/plugin — יציאה מישיבה ב-setMode וסירוב sit() מחוץ ל-walk):
+  {
+    const chessAdpSrc = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '93-chess-station.js'), 'utf8');
+    const sitBlock = chessAdpSrc.slice(chessAdpSrc.indexOf('function sit('), chessAdpSrc.indexOf('function leave('));
+    const updBlock = chessAdpSrc.slice(chessAdpSrc.indexOf('update(dt, w)'), chessAdpSrc.indexOf('dispose()'));
+    const setModeBlock = hostSrc.slice(hostSrc.indexOf('function setMode('), hostSrc.indexOf('function enterTakeover('));
+    ok(/YZW\.mode\(\)\s*!==\s*['"]walk['"]/.test(sitBlock),
+      'ממצא 50 (א): lab/93-chess-station.js מסרב ל-sit() כאשר המצב הפעיל אינו walk (מונע ישיבה מעל compare/dev/spaceship)');
+    ok(/YZW\.mode\(\)\s*!==\s*['"]walk['"]/.test(updBlock),
+      'ממצא 50 (ב): לולאת update() של עמדת השחמט קמה אוטומטית כשהמצב מתחלף ל-compare או לכל מצב תוסף אחר');
+    ok(/YZChess\s*&&\s*YZChess\.seated\s*&&\s*YZChess\.leave/.test(setModeBlock),
+      'ממצא 50 (ג): host.js setMode() מפנה ישיבת שחמט באופן סינכרוני לפני החלפת מצב (מונע התנגשות עם compare/dev)');
+  }
+
+  // 42) ממצא חדש 51 (20-weather.js: עדכון fog.far גם בעליית ראות 300->800 מ׳ + חשיפת _baseFog ושמירה בטוחה מול מצבי גובה):
+  {
+    const wxMod = require(path.join(WORLD, 'adapters', '20-weather.js'));
+    ok(typeof wxMod.syncFog === 'function' && typeof wxMod.restoreFog === 'function',
+      'ממצא 51 (א): 20-weather.js מייצא syncFog ו-restoreFog לבדיקת יחידה ישירה');
+    if (typeof wxMod.syncFog === 'function' && typeof wxMod.restoreFog === 'function') {
+      const wMock = { scene: { fog: { near: 450, far: 1000 } }, weather: { visibility: 300 }, player: { mode: 'walk' } };
+      wxMod.syncFog(wMock);
+      const at300 = wMock.scene.fog.far;
+      wMock.weather.visibility = 800;
+      wxMod.syncFog(wMock);
+      const at800 = wMock.scene.fog.far;
+      wMock.weather.visibility = 20000;
+      wxMod.syncFog(wMock);
+      const restored = wMock.scene.fog.far;
+      ok(at300 === 300 && at800 === 800 && restored === 1000,
+        `ממצא 51 (ב): syncFog מעדכן ראות 300->800 מ׳ ומשחזר ל-1000 מ׳ בחזרה ל-20000 (300=${at300}, 800=${at800}, rest=${restored})`);
+    }
+  }
+
+  // 43) ממצא חדש 52 (55-aviation.js + 20-weather.js: אי-דריסת ערפל נקי ביציאה מחללית/מטוס לאחר ניקוי ראות באוויר):
+  {
+    const wxMod = require(path.join(WORLD, 'adapters', '20-weather.js'));
+    const avMod = require(path.join(WORLD, 'adapters', '55-aviation.js'));
+    const wMock = {
+      scene: { fog: { near: 450, far: 1010 } },
+      camera: { far: 2100, updateProjectionMatrix() {} },
+      weather: { visibility: 300 },
+      player: { mode: 'walk' },
+    };
+    const st = {};
+    if (typeof wxMod.syncFog === 'function') wxMod.syncFog(wMock);
+    avMod.saveEnv(st, wMock);
+    wMock.scene.fog.far = 6000; wMock.scene.fog.near = 2000;
+    wMock.weather.visibility = 20000;
+    if (typeof wxMod.syncFog === 'function') wxMod.syncFog(wMock);
+    avMod.restoreEnv(st, wMock);
+    ok(wMock.scene.fog.far >= 900,
+      `ממצא 52 (א): יציאה מתעופה לאחר ניקוי ראות ל-20000 משחזרת ערפל בסיס (${wMock.scene.fog.far}) ולא דורסת ל-300`);
+    // וגם המקרה ההפוך: ראות נשארה 300 בזמן יציאה מחללית -> הערפל נשאר 300
+    const wLow = {
+      scene: { fog: { near: 450, far: 1010 } },
+      camera: { far: 2100, updateProjectionMatrix() {} },
+      weather: { visibility: 300 },
+      player: { mode: 'walk' },
+    };
+    const st2 = {};
+    if (typeof wxMod.syncFog === 'function') wxMod.syncFog(wLow);
+    avMod.saveEnv(st2, wLow);
+    wLow.scene.fog.far = 6000; wLow.scene.fog.near = 2000;
+    avMod.restoreEnv(st2, wLow);
+    ok(wLow.scene.fog.far <= 310,
+      `ממצא 52 (ב): יציאה מתעופה כשראות נמוכה (300 מ׳) עדיין פעילה שומרת על מגבלת הערפל (${wLow.scene.fog.far})`);
+  }
+
+  // 44) ממצא חדש 53 (host.js: ביטול INTRO.on במעבר setMode ואיפוס INTRO.arc + תקרת גובה ב-goHome() לחזרות מהירות):
+  {
+    const setModeBlock = hostSrc.slice(hostSrc.indexOf('function setMode('), hostSrc.indexOf('function enterTakeover('));
+    const goHomeBlock = hostSrc.slice(hostSrc.indexOf('function goHome('), hostSrc.indexOf('function onStarted('));
+    ok(/INTRO\.on\s*=\s*false/.test(setModeBlock),
+      'ממצא 53 (א): setMode() ב-host.js מבטל מעוף INTRO/goHome פעיל כדי שלא יחטוף מצלמה ממצב חדש או מ-flyTo');
+    ok(/INTRO\.arc\s*=\s*null/.test(goHomeBlock) && /Math\.min\(/.test(goHomeBlock),
+      'ממצא 53 (ב): goHome() מאפס INTRO.arc ומונע הצטברות גובה מצלמה בקריאות חוזרות מהירות');
+  }
+
+  // 45) ממצא חדש 54 (game.js: flyTo() מאפס h.vy, מבטל INTRO, סוגר תפריטים פתוחים ומסנכרן world.player.pos מיד):
+  {
+    const flyBlock = gameSrc.slice(gameSrc.indexOf('function flyTo('), gameSrc.indexOf('// ---------- זוהר לנכסים שלי'));
+    ok(/h\.vy\s*=\s*0/.test(flyBlock) && /YZW\.intro/.test(flyBlock),
+      'ממצא 54 (א): flyTo() ב-game.js מאפס h.vy ומבטל מעוף INTRO פעיל');
+    ok(/closeCard\(\)/.test(flyBlock) && /menu/.test(flyBlock) && /world\.player\.pos/.test(flyBlock),
+      'ממצא 54 (ב): flyTo() סוגר שכבות פתוחות (#menu/#env/#mine/#card/#yzSheet) ומסנכרן מיד את world.player.pos');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
