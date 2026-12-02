@@ -47,10 +47,12 @@
 body.yz-pm #joy{display:block}
 body.yz-ovl #top,body.yz-ovl #mm,body.yz-ovl #mmN,body.yz-ovl #hud,body.yz-ovl #joy,body.yz-ovl #acts{display:none!important}
 /* צוות אדום 11: ב-360 רוחב – פס מהירות/גובה מעל הכפתורים והג'ויסטיק; הודעה לא מכסה כרטיס; כרטיס לרוחב לא מכסה ג'ויסטיק */
-@media (max-width:480px) and (orientation:portrait){#hud{bottom:calc(env(safe-area-inset-bottom) + 168px)!important}#prompt{top:calc(env(safe-area-inset-top) + 104px)}}
+@media (max-width:480px) and (orientation:portrait){#hud{bottom:calc(env(safe-area-inset-bottom) + 168px)!important}#prompt{top:calc(env(safe-area-inset-top) + 60px)!important;left:auto!important;right:8px!important;transform:none!important;max-width:calc(100vw - 148px)!important;font-size:12px}}
 @media (orientation:landscape) and (max-height:500px){#card{max-width:min(380px,48vw)!important;left:auto!important;right:8px!important;margin:0!important}#hud{bottom:calc(env(safe-area-inset-bottom) + 6px)}}
 #toast{top:calc(env(safe-area-inset-top) + 64px)!important}
 body.yz-card-open #toast{top:calc(env(safe-area-inset-top) + 64px)!important}
+body.yz-toast-open #prompt,#prompt:has(+ #toast[style*="block"]){visibility:hidden;opacity:0;pointer-events:none}
+@media (max-width:480px) and (orientation:portrait){#toast{left:auto!important;right:8px!important;transform:none!important;max-width:calc(100vw - 148px)!important;font-size:13px}}
 #fps{top:calc(env(safe-area-inset-top) + 228px)!important}
 #yzHUDp{pointer-events:none}#yzHUDp>div{pointer-events:auto;cursor:pointer;max-height:60vh;overflow:auto}
 #yzHUDp>div.c{max-height:1.5em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

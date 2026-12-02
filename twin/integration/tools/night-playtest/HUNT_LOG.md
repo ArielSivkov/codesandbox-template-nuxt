@@ -80,3 +80,29 @@
 - **טיוטות תיקון נוספות שנכתבו ב־`PROPOSED/` (קריאה בלבד, ללא מגע בקובצי בצלאל):**
   1. **הצעה לממצא `6`** (`PROPOSED/finding-6-car-render-budget.md`): איתור שני צווארי בקבוק בקוד — `15-sea-lod-governor.js` אינו מחובר לרשת `maritime-ocean` החיה (`ocean.js` שורה `190`), ו־`14-drawcall-coalescer-120gate.js` מדלג על `InstancedMesh` ועל `43` קריאות הצל (ומגדיר `tick` במקום `update`).
   2. **הצעה לממצא `7`** (`PROPOSED/finding-7-memory-lifecycle.md`): איתור דליפות/החזקות ב־`activeHandles`/`hiddenOriginals` (`14-drawcall-coalescer-120gate.js`), חוסר `geometry.dispose()` ביציאה ממצב סירה (`45-maritime.js` שורה `47`), וקפיצת טקסטורות בטיסת `jet` (`120.8→195.8 MB`).
+
+
+## המשך חבילת הבסיס 029 – תיקוני TDD מאומתים לממצא 12 וממצא 18 + סריקת `block5` (`2026-12-02 17:40–18:22`, נתיב `l029`, ענף `ag/night-playtest`)
+
+### ממצא `12` (קווים לבנים דקים בים בעין הגדולה) — תוקן ואומת ב־`TDD` + צילומי לפני/אחרי (`41-far.js`)
+- **אבחון שורש אמיתי (`f12_probe.js` בידוד שכבות דרך `material.visible`):**
+  - בידוד `maritime-ocean`, `far-cap` ו־`terrain` הוכיח כי הקווים הלבנים הישרים בים (`┴`, `─` בגריד של `1` ק״מ) נעלמו לחלוטין רק עם הסתרת `terrain` (`linePx: 705 → 27`).
+  - סריקת כל `16` אריחי החוף של אשדוד הוכיחה **`476` קודקודי גבול `OUT`** (`r=0/40`, `k=0/40`) שנכשלו בבדיקת `pipEN` על קצה מצולע הים (`world.js` שורה `120`), ולכן הדיפוזיה העלתה קיר יבשה (`+1.0m`) בלב הים מעל `maritime-ocean` (`0m`) ומעל `far-cap` (`+0.15m`). בנוסף, `uSeaBox.z` ב־`41-far.js` נשאר `0` כש־`maritime-ocean` פעיל.
+- **תיקון (`twin/integration/world/adapters/41-far.js` בלבד, ללא מגע ב־`world.js` המוגן):** נוספו `fixSeaBorderSpikes(t)` (מופעל ב־`init`, באירוע `tile` וב־`updMask`) ו־`computeSeaBox(sea, ocean, camPos)` (לפני קביעת `uSeaBox`).
+- **אימות (`test-night-fixes.js` + `f12_verify.js`):** `4` בדיקות יחידה חדשות (`RED → GREEN`), ובדפדפן חי: ב־`dist=3500` פיקסלי הקווים בים צנחו מ־`705` אל `97` (`0` קווים בים, `shots/f12_after_3500.jpg`), וב־`dist=5500` ירדו אל **`0` (`maxLum=12.7`, `shots/f12_after_5500.jpg`)**, עם `0` שגיאות JS ו־`0` תקלות.
+
+### ממצא חדש `18` (חפיפת `#toast` על `#prompt` ועל `#mm` בטלפון, אותר בצילום `נתניה`) — תוקן ואומת ב־`TDD` + `3` מסכים (`game.js` + `host.css`)
+- **אבחון:** ב־`host.css` מוקם `#toast` ב־`top: 64px` במרכז המסך ו־`#prompt` ב־`top: 104px` (ובטאבלט/מחשב ב־`60px`), כך שבכל תצוגת הודעה (`start()` או כניסה לרחפן) `#toast` חפף לשוליים הימניים של המפה המוקטנת `#mm` וחתך את החצי העליון של `#prompt`; ובטלפון לאורך `#prompt` ב־`104px` נגע גם ב־`#yzEye` וב־`#yzHUDp` (`142px`).
+- **תיקון (`game.js` + `host.css`):** הוספת מחלקת `yz-toast-open` ב־`body` בעת הצגת/הסתרת `#toast`, הסתרת `#prompt` כל עוד `#toast` פתוח (`body.yz-toast-open #prompt, #prompt:has(+ #toast[style*="block"])`), והזזת `#toast` ו־`#prompt` בטלפון לאורך (`max-width:480px`) לעמודה הימנית הנקייה (`right: 8px`, `max-width: calc(100vw - 148px)`).
+- **אימות חי (`f18_hud_verify.js`):** **`3/3 PASS`** על `412×915`, `360×800` ו־`768×1024` — `0` חפיפות (`overlapMm=false`, `overlapTop=false`, `promptOverlapMm=false`, `promptOverlapEye=false`, `promptOverlapHudp=false`), `#prompt` חוזר אוטומטית עם תום `#toast`, אומת ויזואלית ב־`shots/f18_after_412_toast.jpg` וב־`shots/f18_after_412_prompt.jpg`.
+
+### סריקת `4` ערים חדשות נוספות עם אריחי תלת־ממד אמיתיים (`18:17`, `upgraded.js --phase cities --cities-set block5`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| לוד (מרכז העיר) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `64`, הליכה `1.2m`, חושך `0.6%`, צילום `shots/stageb_city_lod.jpg` שמור |
+| רמלה (שדרות הרצל) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `35`, הליכה `2.8m`, חושך `0.3%`, צילום `shots/stageb_city_ramla.jpg` שמור |
+| רעננה (אחוזה) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `65`, הליכה `2.3m`, חושך `0.9%`, צילום `shots/stageb_city_raanana.jpg` שמור |
+| גבעתיים (כצנלסון) | עבר (`PASS`) | גובה `1m`, מבנים `158` (`loaded=false` בעומס `gym` ב־`18:17`, רינדור מלא וחד), הליכה `0.2m`, חושך `0.1%`, צילום `shots/stageb_city_givatayim.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבע הערים (`block5`):** ב־`לוד` אומת תיקון ממצא `18` בשטח (`#toast` בעמודה הימנית ללא שום חפיפה עם `#mm` או `#yzHUDp`); ב־`רמלה`, `רעננה` (כולל דמות הולכת רגל `"רחל · דיירת בבניין"`) ו־`גבעתיים` נטענו חזיתות תלת־ממד אמיתיות, מרפסות, עצים וכבישים ללא עיוותים. סה״כ **`16` ערים ישראליות אמיתיות** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.

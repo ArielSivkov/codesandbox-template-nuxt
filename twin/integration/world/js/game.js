@@ -716,7 +716,7 @@ function drawMinimap() {
 
 // ---------- HUD / קרבה
 let toastT = 0;
-function toast(msg, sec) { const el = $('toast'); el.textContent = msg; el.style.display = 'block'; toastT = sec || 2.2; }
+function toast(msg, sec) { const el = $('toast'); el.textContent = msg; el.style.display = 'block'; toastT = sec || 2.2; document.body.classList.add('yz-toast-open'); }
 function updateHUD(dt) {
   const p = curPos(); $('hSpd').textContent = Math.round(S.speed * 3.6);
   const agl = p.y - Math.max(W.H(p.x, p.z), 0);
@@ -726,7 +726,7 @@ function updateHUD(dt) {
   $('hWind').textContent = windHere.speed.toFixed(1); const wa = Math.atan2(windHere.x, -windHere.z) - (Math.PI - S.cam.yaw) * -1;
   $('hWarr').style.transform = `rotate(${(Math.atan2(windHere.x, windHere.z) - S.cam.yaw) * -180 / Math.PI + 180}deg)`;
   if (S.mode === 'drone') $('hSpd').textContent = Math.round(Math.hypot(S.drone.vx, S.drone.vz) * 3.6);
-  if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').style.display = 'none'; }
+  if (toastT > 0) { toastT -= dt; if (toastT <= 0) { $('toast').style.display = 'none'; document.body.classList.remove('yz-toast-open'); } }
 }
 let proxT = 0;
 function proximity() {

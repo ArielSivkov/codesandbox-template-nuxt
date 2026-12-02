@@ -93,6 +93,48 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
   ok(/world\.G27\.S\.p\.set\(x,\s*by,\s*z\)/.test(marSrc) && /world\.player\.pos\s*=\s*\{\s*x,\s*y:\s*by,\s*z\s*\}/.test(marSrc) && /world\.camera\.position\.set/.test(marSrc),
     'ציד באגים (סירה): 45-maritime.js מסנכרן מיד את S.p, world.player.pos והמצלמה לגובה המים בכניסה לסירה');
 
+  // 8) ממצא 12: קווים לבנים בים במבט העין הגדולה — תיקון קירות גבול הים באריחים (OUT border spikes) + חיתוך uSeaBox מול maritime-ocean
+  const farMod = require(path.join(WORLD, 'adapters', '41-far.js'));
+  ok(typeof farMod.fixSeaBorderSpikes === 'function' && typeof farMod.computeSeaBox === 'function',
+    'ממצא 12: 41-far.js מייצא fixSeaBorderSpikes ו-computeSeaBox לבדיקת יחידה');
+  if (typeof farMod.fixSeaBorderSpikes === 'function') {
+    const NT = 41;
+    const hgt = new Float32Array(NT * NT).fill(-2.5);
+    // Simulate real land on east half (k >= 25) and fake OUT-border spike on north border over sea (r=0, k=0..20)
+    for (let r = 0; r < NT; r++) for (let k = 25; k < NT; k++) hgt[r * NT + k] = 4.0;
+    for (let k = 0; k <= 20; k++) hgt[k] = 1.0;          // north border spike over sea
+    for (let r = 0; r < NT; r++) hgt[r * NT] = 1.0;      // west border spike over sea
+    const pos = new Float32Array(NT * NT * 3);
+    const col = new Float32Array(NT * NT * 3);
+    for (let i = 0; i < NT * NT; i++) pos[i * 3 + 1] = hgt[i];
+    let normalsRecomputed = false;
+    const tile = {
+      key: '163_634', empty: false, hgt,
+      terrain: {
+        geometry: {
+          attributes: { position: { array: pos, needsUpdate: false }, color: { array: col, needsUpdate: false } },
+          computeVertexNormals() { normalsRecomputed = true; },
+        },
+      },
+    };
+    const fixed = farMod.fixSeaBorderSpikes(tile);
+    ok(fixed >= 55 && hgt[5] === -2.5 && hgt[10 * NT] === -2.5 && pos[5 * 3 + 1] === -2.5 && normalsRecomputed,
+      `ממצא 12: fixSeaBorderSpikes הוריד ${fixed} קודקודי גבול-ים כוזבים ל-(-2.5 מ׳) ועדכן גאומטריה`);
+    ok(hgt[30] === 4.0 && hgt[20 * NT + 30] === 4.0,
+      'ממצא 12: fixSeaBorderSpikes אינו נוגע ביבשה אמיתית על גבול האריח');
+    const sbOcean = farMod.computeSeaBox({ visible: false, position: { x: 0, z: 0 } }, { visible: true }, { x: 120, z: -340 });
+    const sbNone = farMod.computeSeaBox({ visible: false, position: { x: 0, z: 0 } }, { visible: false }, { x: 120, z: -340 });
+    ok(sbOcean[2] >= 14000 && sbOcean[0] === 120 && sbOcean[1] === -340 && sbNone[2] === 0,
+      'ממצא 12: computeSeaBox מפעיל uSeaBox מול maritime-ocean כשפעיל ומאפס כשהוא מוסתר מעל 1500 מ׳');
+  }
+
+  // 9) ממצא חדש 18 (חפיפת #toast על #prompt ועל המפה המוקטנת #mm בטלפון, אותר בצילום נתניה):
+  const hostCss = fs.readFileSync(path.join(WORLD, 'host', 'host.css'), 'utf8');
+  ok(/yz-toast-open/.test(gameSrc) && /classList\.add\(['"]yz-toast-open['"]\)/.test(gameSrc) && /classList\.remove\(['"]yz-toast-open['"]\)/.test(gameSrc),
+    'ממצא 18: game.js מדליק ומכבה yz-toast-open ב-body בזמן הצגת #toast');
+  ok(/body\.yz-toast-open\s+#prompt/.test(hostCss) && /max-width:\s*calc\(100vw\s*-\s*148px\)/.test(hostCss),
+    'ממצא 18: host.css מסתיר #prompt בזמן #toast ומונע חפיפה עם המפה המוקטנת (#mm) בטלפון לאורך');
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

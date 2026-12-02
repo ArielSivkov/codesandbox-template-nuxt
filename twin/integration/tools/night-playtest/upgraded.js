@@ -294,6 +294,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'רמת גן (ביאליק)', slug: 'ramatgan', lat: 32.0823, lon: 34.8106, inLocalNat: true },
       { name: 'כפר סבא (ויצמן)', slug: 'kfarsaba', lat: 32.1750, lon: 34.9069, inLocalNat: true },
     ],
+    block5: [
+      { name: 'לוד (מרכז העיר)', slug: 'lod', lat: 31.9514, lon: 34.8881, inLocalNat: true },
+      { name: 'רמלה (שדרות הרצל)', slug: 'ramla', lat: 31.9292, lon: 34.8656, inLocalNat: true },
+      { name: 'רעננה (אחוזה)', slug: 'raanana', lat: 32.1848, lon: 34.8713, inLocalNat: true },
+      { name: 'גבעתיים (כצנלסון)', slug: 'givatayim', lat: 32.0723, lon: 34.8125, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {
