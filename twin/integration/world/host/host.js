@@ -343,7 +343,9 @@ function pre(scene, cam) {
     if (cur && res) { cur.lastPos = res; pp.pos = { x: res.x, y: res.y || 0, z: res.z }; pp.speed = res.speed || 0;
       const S = G.S; S.p.x = res.x; S.p.z = res.z; S.p.y = Math.max(G.W.H(res.x, res.z), 0); S.vy = 0;
       if (world.sky) world.sky.position.copy(world.camera.position);
-      { const sp = $('hSpd'), al = $('hAlt'); if (sp) sp.textContent = Math.round((res.speed || 0) * 3.6); if (al && res.alt != null) al.textContent = Math.round(res.alt); } }
+      { const sp = $('hSpd'), al = $('hAlt'); if (sp) sp.textContent = Math.round((res.speed || 0) * 3.6); if (al && res.alt != null) al.textContent = Math.round(res.alt);
+        // תווית הגובה נשארה מהמצב הקודם: ברחפן ובסילון המספר הוא גובה מעל הקרקע (aviation/UAV: p.y − קרקע) אבל התווית אמרה "מעל הים"; בסירה 0 = פני הים (לולאת באגים סבב 3)
+        const au = $('hAltU'); if (au) { const t = cur.id === 'boat' ? 'מ׳ מעל הים (משוער)' : 'מ׳ מעל הקרקע'; if (au.textContent !== t) au.textContent = t; } } }
   }
   tot += runPlugins(dt, true);   // late: מצלמה וכד׳ – אחרי מצב התוסף
   world.stats.pluginMs += (tot - world.stats.pluginMs) * 0.05;
