@@ -305,7 +305,62 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
   {
     const placeBlock = hostSrc.slice(hostSrc.indexOf('function placeAt('), hostSrc.indexOf('function flyCam('));
     ok(/world\.player\.pos\s*=\s*\{\s*x:\s*S\.p\.x/.test(placeBlock) && /world\.player\.heading\s*=\s*yaw/.test(placeBlock),
-      'ממצא 34: host.js מסנכרן מיד את world.player.pos ו-world.player.heading בתוך placeAt() כך שקפיצת שער/syncURL לא יקראו מיקום ישן');
+      'ממצא 34 (א): host.js מסנכרן מיד את world.player.pos ו-world.player.heading בתוך placeAt() כך שקפיצת שער/syncURL לא יקראו מיקום ישן');
+    // בדיקת רגרסיה התנהגותית (בלוק 5 צעד 3): הרצת placeAt האמיתי על מצב דמה ואימות עדכון מיידי של world.player.pos ו-heading
+    const S = { p: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }, vy: 5, grounded: false, heading: 0, cam: { yaw: 0 }, car: { x: 0, y: 0, z: 0, h: 0, v: 9 } };
+    const W = { toScene: (E, N) => ({ x: E - 166000, z: -(N - 635000) }), collide: (x, z) => ({ x, z }), floorAt: () => 41.5, H: () => 40, update() {} };
+    const HOME = { side: 4, r: 120 };
+    const world = { G27: { S, W }, player: { pos: { x: -999, y: 0, z: -999 }, heading: 0 } };
+    const placeFn = new Function('world', 'HOME', 'return (' + placeBlock + ');')(world, HOME);
+    placeFn(186500, 661200, 1.23);
+    ok(world.player.pos.x === 20500 && world.player.pos.y === 41.5 && world.player.pos.z === -26200 && world.player.heading === 1.23,
+      `ממצא 34 (ב): הרצת placeAt() מעדכנת מיידית את world.player.pos=(${world.player.pos.x},${world.player.pos.y},${world.player.pos.z}) ו-heading=${world.player.heading}`);
+  }
+
+  // 26) ממצא חדש 35 (05-safety.js: כפתור #yzBiz "זה העסק שלי" חייב לקרוא מצב עדכני בלחיצה כדי שניתן יהיה לבטל סימון):
+  {
+    const safetySrc = fs.readFileSync(path.join(WORLD, 'adapters', '05-safety.js'), 'utf8');
+    ok(!/b\.onclick\s*=\s*\(\)\s*=>\s*\{\s*try\s*\{\s*if\s*\(cur\s*===\s*id\)/.test(safetySrc) &&
+       /b\.onclick\s*=\s*\(\)\s*=>/.test(safetySrc) &&
+       /let\s+isCur\s*=|localStorage\.getItem\(['"]w27\.bizId['"]\)/.test(safetySrc.slice(safetySrc.indexOf('b.onclick'))),
+      'ממצא 35: 05-safety.js בודק מצב עדכני בלחיצה על #yzBiz כך שלחיצה שנייה מסירה את w27.bizId ומאפסת את הטקסט');
+  }
+
+  // 27) ממצא חדש 36 (58-npc.js + host.css: סגירת #npcDlg ב-Escape ובמעבר מצב, הסתרת תגיות/בועות בשכבות ובפנים, ואי-יירוט הקשות בפנים/עין גדולה):
+  {
+    const npcAdpSrc = fs.readFileSync(path.join(WORLD, 'adapters', '58-npc.js'), 'utf8');
+    ok(/Escape/.test(npcAdpSrc) && /api\.on\(['"]mode['"]/.test(npcAdpSrc) && /removeEventListener\(['"]keydown['"]/.test(npcAdpSrc),
+      'ממצא 36 (א): 58-npc.js סוגר את #npcDlg בלחיצת Escape ובמעבר מצב ומנקה מאזין keydown ב-dispose');
+    ok(/world\.player\.inside/.test(npcAdpSrc.slice(npcAdpSrc.indexOf('N.pu'))) && /yz-map-open/.test(npcAdpSrc),
+      'ממצא 36 (ב): 58-npc.js אינו מיירט הקשות NPC בזמן פנים מבנה, עין גדולה, כדור או שכבות מסך מלא');
+    ok(/body\.inside\s+\.npcTag/.test(hostCss) && /body\.yz-map-open\s+\.npcTag/.test(hostCss) && /body\.yz-map-open\s+#npcDlg/.test(hostCss),
+      'ממצא 36 (ג): host.css מסתיר .npcTag, .npcBub ו-#npcDlg בתוך מבנה, במפה דו-ממדית, בעין גדולה, בכדור ובשכבות מלאות');
+  }
+
+  // 28) ממצא חדש 37 (game.js: כניסה לפנים מבנה מתוך מצב תוסף כמו dev יוצאת ל-walk, #mSpawn יוצא מפנים, ושחרור material של גשם):
+  {
+    const enterInBlock = gameSrc.slice(gameSrc.indexOf('function enterInterior('), gameSrc.indexOf('function exitInterior('));
+    const spawnBlock = gameSrc.slice(gameSrc.indexOf('function spawn('), gameSrc.indexOf('// ---------- אתחול'));
+    const rainBlock = gameSrc.slice(gameSrc.indexOf('function rainSetup('), gameSrc.indexOf('function rainUpdate('));
+    ok(/YZW\.setMode\(['"]walk['"]/.test(enterInBlock) && /exitInterior\(\)/.test(spawnBlock) && /RAIN\.mesh\.material\.dispose\(\)/.test(rainBlock),
+      'ממצא 37: game.js יוצא ממצב תוסף בכניסה לפנים, יוצא מפנים ב-spawn(), ומשחרר RAIN.mesh.material ב-rainSetup()');
+  }
+
+  // 29) ממצא חדש 38 (game.js: סנכרון אוטומטי של camera.aspect ו-renderer בסיבוב מסך/שינוי גודל בלי תלות באירוע resize בלבד):
+  {
+    const frameBlock = gameSrc.slice(gameSrc.indexOf('function frameBody('), gameSrc.indexOf('function resize('));
+    const resizeTail = gameSrc.slice(gameSrc.indexOf('function resize('), gameSrc.indexOf('function spawn('));
+    ok(/orientationchange/.test(resizeTail) && /lastW/.test(resizeTail) && /innerWidth\s*!==\s*lastW/.test(frameBlock) && /yz-cmp/.test(frameBlock),
+      'ממצא 38: game.js מסנכרן resize() גם ב-orientationchange וגם בלולאת הפריים כש-innerWidth/innerHeight משתנים (בלי להתנגש ב-compare)');
+  }
+
+  // 30) ממצא חדש 39 (80-spacex-a27-world-orchestrator.js: הפרדת תג SpaceX מתג הגרסה #yzw-version-badge במסך לרוחב/טאבלט):
+  {
+    const spxSrc = fs.readFileSync(path.join(WORLD, 'adapters', '80-spacex-a27-world-orchestrator.js'), 'utf8');
+    const leftM = spxSrc.match(/id\s*=\s*['"]yzw-spacex-a27-pill['"][\s\S]{0,250}left:(\d+)px/);
+    const leftVal = leftM ? Number(leftM[1]) : 0;
+    ok(leftVal >= 220,
+      `ממצא 39: תג SpaceX ממוקם ב-left:${leftVal}px (>=220px) כך שלא יתנגש בתג הגרסה #yzw-version-badge במסך לרוחב/טאבלט`);
   }
 
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');

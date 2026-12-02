@@ -318,6 +318,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'שוהם (עמק איילון)', slug: 'shoham', lat: 31.9987, lon: 34.9457, inLocalNat: true },
       { name: 'מזכרת בתיה (רוטשילד)', slug: 'mazkeretbatya', lat: 31.8535, lon: 34.8442, inLocalNat: true },
     ],
+    block9: [
+      { name: 'באר יעקב (מרכז)', slug: 'beeryaakov', lat: 31.9412, lon: 34.8350, inLocalNat: true },
+      { name: 'אלעד (רבי יהודה הנשיא)', slug: 'elad', lat: 32.0522, lon: 34.9514, inLocalNat: true },
+      { name: 'גני תקווה (הגליל)', slug: 'ganeitikva', lat: 32.0598, lon: 34.8725, inLocalNat: true },
+      { name: 'כפר יונה (בגין)', slug: 'kfaryona', lat: 32.3170, lon: 34.9355, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

@@ -185,3 +185,36 @@
 | תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
 
 - **אימות ויזואלי של ארבע ערי `block8`:** כל ארבעת הצילומים (`stageb_city_yehud.jpg`, `stageb_city_givatshmuel.jpg`, `stageb_city_shoham.jpg`, `stageb_city_mazkeretbatya.jpg`) נבדקו ויזואלית ומציגים רחובות פתוחים, בתים פרטיים עם גגות רעפים ובנייני מגורים עם מרפסות, צמחייה והולכי רגל באפס חפיפת HUD. סה״כ **`28` ערים ישראליות אמיתיות** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
+
+
+## בלוק 5 – סבב ציד עומק רביעי (`deep_hunt_r4.js`) (`2026-12-02 20:54–21:08`, נתיב `l029`, ענף `ag/night-playtest`)
+
+### אימות חוזר על `HEAD` (`8f5b844`) לפני סבב 4
+- `deep_hunt_r3.js --after` עבר **`0` ממצאים, `0` שגיאות JS ו־`0` תקלות תוספים** (`devCheck`, `presOverlayCheck`, `globeCheck`, `camCheck`, `mpCheck` כולם ירוקים).
+
+### חמישה ממצאים חדשים (`35–39`) שאותרו ב־`deep_hunt_r4.js`, תוקנו ב־`TDD` (`53/53` ב־`test-night-fixes.js`) ואומתו חיים (`0` ממצאים, `0` שגיאות, `0` תקלות)
+1. **ממצא `35` (`05-safety.js` — כפתור `#yzBiz` "זה העסק שלי" תקוע על לחיצה ראשונה):** המשתנה `cur` נשמר כ־`const` בעת פתיחת כרטיס הבניין, ולכן לחיצה שנייה לביטול הסימון לא הסירה את `w27.bizId` ונשארה תקועה על `"🏪 העסק שלי ✓"` (`bizToggleOffWorks: false`). תוקן לקריאת מצב עדכני בלחיצה (`isCur`) — אומת חי (`ls1="w543568864" → ls2=null`, `bizToggleOffWorks: true`).
+2. **ממצא `36` (`58-npc.js` + `host.css` — זליגת ממשק דמויות NPC למפה, לפנים מבנה ולמצבים + היעדר `Escape`):** חלונית `#npcDlg` לא נסגרה ב־`Escape` (`dlgClosedOnEsc: false`) ולא במעבר מצב (`dlgClosedOnDev: false`), תגיות `.npcTag` ו־`#npcDlg` זלגו מעל מפת המסך המלא `#yzMap` (`tagVisibleInMap: true`, `dlgVisibleInMap: true`) וקפאו בתוך פנים מבנה (`tagVisibleInside: true`), ומאזין ההקשה יירט לחיצות גם במצבי `dev`/`globe`/פנים. תוקן ב־`58-npc.js` (מאזין `Escape` עם ניקוי ב־`dispose`, סגירה ב־`api.on('mode')` ובכניסה לפנים, הגנת `canTap`) וב־`host.css` (הסתרת `.npcTag`/`.npcBub`/`#npcDlg` ב־`inside`/`yz-ovl`/`yz-map-open`/`yz-clean`/`yz-cmp`/`dev`/`globe`) — אומת חי (`0` זליגות, `dlgClosedOnEsc: true`, `dlgClosedOnDev: true`).
+3. **ממצא `37` (`game.js` — כניסה לפנים מבנה מתוך העין הגדולה השאירה `mode='dev'`, `#mSpawn` השאיר לכוד בפנים, ודליפת `RAIN.mesh.material`):** `enterInterior()` לא יצא ממצב תוסף (`modeInRoom: "dev"`), `#mSpawn` לא קרא ל־`exitInterior()` (`insideAfterSpawn: true`), ו־`rainSetup()` לא שחרר `RAIN.mesh.material`. תוקן ב־`game.js` (יציאה ל־`walk` + סגירת תפריטים + הצמדת מצלמה מיידית לחדר ב־`enterInterior()`, יציאה מפנים ב־`spawn()`, ושחרור `RAIN.mesh.material.dispose()` ב־`rainSetup()`) — אומת חי (`modeInRoom: "walk"`, `camInsideRoom: true`, `insideAfterSpawn: false`).
+4. **ממצא `38` (`game.js` — מתיחת יחס גובה־רוחב `4.8×` בסיבוב מסך / שינוי גודל `aspectDiff: 1.714`):** אותר ואומת ויזואלית ב־`shots/dh4_more_land_before.jpg` — בסיבוב מ־`412×915` ל־`844×390` `camera.aspect` נשאר תקוע על `0.45` במקום `2.164`. תוקן ב־`game.js` (מעקב `lastW`/`lastH` בלולאת הפריים עם הגנת `!yz-cmp` + מאזין `orientationchange`) — אומת חי וויזואלית ב־`shots/dh4_more_land_after.jpg` (`aspectDiff: 0` בכל ארבעת המסכים: `844×390`, `360×800`, `768×1024`, `412×915`).
+5. **ממצא `39` (`80-spacex-a27-world-orchestrator.js` — חפיפת תג `SpaceX` על תג הגרסה `#yzw-version-badge` במסך לרוחב/טאבלט):** אותר ויזואלית ב־`shots/dh4_more_land_before.jpg` (`left: 172px` עלה על `v0.6.0 · #35 ... 10fps`). הוזז ל־`left: 232px` (עם התאמת רוחב מגירה `calc(100vw - 244px)`, בלי לגעת ב־`01-version-hud.js`) — אומת חי וויזואלית ב־`shots/dh4_more_land_after.jpg` (`pillHitsVer: false`, `pillHitsTop: false` בכל `4/4` המסכים).
+- **שרשרת מעברי מצב (`spaceship ↔ globe ↔ map2d ↔ spaceship ↔ walk`):** אומתה במלואה (`globeFromShipOn: true`, `mapOpenInShip: true`, `mapOpenInGlobe: true`, `fadeOpAfterShip: 0`, `endMode: "walk"`, `endFar: 4500`, `endNear: 0.3`, `endFogFar: 991m`, `finite: true`, `faults: 0`, `consoleErrs: 0`).
+
+### סריקת `4` ערים חדשות נוספות עם אריחי תלת־ממד אמיתיים (`21:09`, `upgraded.js --phase cities --cities-set block9`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| באר יעקב (מרכז) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `77`, הליכה `0.7m`, חושך `0%`, צילום `shots/stageb_city_beeryaakov.jpg` שמור |
+| אלעד (רבי יהודה הנשיא) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `79`, הליכה `1.8m`, חושך `0%`, צילום `shots/stageb_city_elad.jpg` שמור |
+| גני תקווה (הגליל) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `126`, הליכה `1.4m`, חושך `0%`, צילום `shots/stageb_city_ganeitikva.jpg` שמור |
+| כפר יונה (בגין) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `58`, הליכה `4.4m`, חושך `0.5%`, צילום `shots/stageb_city_kfaryona.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבע ערי `block9`:** `באר יעקב`, `אלעד` ו־`כפר יונה` מציגות חזיתות תלת־ממד חדות עם מרפסות, חלונות, מזגנים, עצים וכבישים ללא שום חפיפת HUD; ב־`גני תקווה` ההליכה (`1.4m`) נעצרה צמוד לקיר בניין (`4 קומות · 191 מ״ר` — תופעת ענף מקומי לפני מיזוג `camClip` של בצלאל). סה״כ **`32` ערים ישראליות אמיתיות** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
+
+### מונקי־טסט `10` דק׳ בשלושה מסכים (`360×800`, `412×915`, `844×390` לרוחב, `21:20–21:54`, אחרי תיקוני ממצאים `32` ו־`35–39`) — **`3/3 PASS`, `0` שגיאות JS, `0` תקלות**
+| מסך בדיקה | משך ופעולות | שגיאות JS | תקלות תוספים | חושך מרבי | זיכרון התחלה→סיום (גאומטריות) | תוצאה |
+|---:|---:|---:|---:|---:|---:|---:|
+| טלפון צר `360×800` | `10` דק׳ · `353` פעולות | `0` שגיאות | `0` תקלות | `2.4%` | `111.0 → 162.2 MB` (`1.46x`, `331` גאומטריות) | עבר (`PASS`) |
+| טלפון רגיל `412×915` | `10` דק׳ · `405` פעולות | `0` שגיאות | `0` תקלות | `2.6%` | `114.8 → 181.5 MB` (`1.58x`, `333` גאומטריות) | עבר (`PASS`) |
+| טלפון לרוחב `844×390` | `10` דק׳ · `413` פעולות | `0` שגיאות | `0` תקלות | `1.2%` | `108.7 → 144.1 MB` (`1.33x`, `344` גאומטריות) | עבר (`PASS`) |
+- **סה״כ בבלוק 5:** `1,171` פעולות אקראיות בשלושת המסכים עם **`0` שגיאות JS, `0` תקלות תוספים, `0` NaN ו־`0` מסכים שחורים**.

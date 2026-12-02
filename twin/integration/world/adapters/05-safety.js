@@ -28,9 +28,12 @@
       // 10: בחירת העסק מתוך הכרטיס
       const card = document.getElementById('card');
       this._mo = new MutationObserver(() => { const acts = card.querySelector('.acts'); if (!acts || acts.querySelector('#yzBiz')) return; const nm = card.querySelector('.ltr'); if (!nm) return;
-        const id = nm.textContent.trim(); const cur = (() => { try { return localStorage.getItem('w27.bizId'); } catch (e) { return null; } })();
-        const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzBiz'; b.textContent = cur === id ? '🏪 העסק שלי ✓' : '🏪 זה העסק שלי';
-        b.onclick = () => { try { if (cur === id) localStorage.removeItem('w27.bizId'); else localStorage.setItem('w27.bizId', id); } catch (e) { /* */ } YZW.notice(cur === id ? 'השלט יוסר בטעינה הבאה' : 'שלט "אריאל שיפוצים" יוצב על הבניין הזה בטעינה הבאה', { kind: 'info' }); b.textContent = cur === id ? '🏪 זה העסק שלי' : '🏪 העסק שלי ✓'; };
+        const id = nm.textContent.trim(); let isCur = (() => { try { return localStorage.getItem('w27.bizId') === id; } catch (e) { return false; } })();
+        const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzBiz'; b.textContent = isCur ? '🏪 העסק שלי ✓' : '🏪 זה העסק שלי';
+        b.onclick = () => { try { isCur = localStorage.getItem('w27.bizId') === id; if (isCur) localStorage.removeItem('w27.bizId'); else localStorage.setItem('w27.bizId', id); } catch (e) { /* */ }
+          const wasCur = isCur; isCur = !wasCur;
+          YZW.notice(wasCur ? 'השלט יוסר בטעינה הבאה' : 'שלט "אריאל שיפוצים" יוצב על הבניין הזה בטעינה הבאה', { kind: 'info' });
+          b.textContent = isCur ? '🏪 העסק שלי ✓' : '🏪 זה העסק שלי'; };
         acts.appendChild(b); const sel = world.data.buildingById(id); if (sel) world.player.selected = sel; });
       this._mo.observe(card, { childList: true });
     },

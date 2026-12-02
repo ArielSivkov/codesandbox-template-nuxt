@@ -537,14 +537,17 @@ function screenTex(title, lines, footer) {
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
 }
 function enterInterior(kind, b) {
-  if (S.inside) return; if (S.mode !== 'foot') setMode('foot');
-  closeCard(); IN.ret = { p: S.p.clone(), h: S.heading };
+  if (S.inside) return;
+  if (window.YZW && YZW.mode && YZW.mode() !== 'walk') YZW.setMode('walk', true);
+  if (S.mode !== 'foot') setMode('foot');
+  closeCard(); $('menu').style.display = $('mine').style.display = $('env').style.display = 'none'; IN.ret = { p: S.p.clone(), h: S.heading };
   let tex;
   if (kind === 'biz') { tex = screenTex(BIZ.name + ' · האתר שלך כמקום', ['שיפוצים כלליים · שיפוץ מעטפת · בנייה', 'אשדוד, השפלה, המרכז והדרום', 'כמויות מהמפה → הצעת מחיר בלוח היזם', 'זה דף הדגמה: כל עסק יכול לקבל בניין משלו בעולם'], 'esh27.com ← לחצו "פתח את הדף"'); IN.link = BIZ.url; $('inLink').textContent = '🌐 פתח את דף העסק'; }
   else { const q = qty(b); tex = screenTex('הנכס שלי · ' + (W.nearestStreet(b.cx, b.cz, 250) || b.id), [`${b.floors} קומות · גובה ${fmt(b.h, 1)} מ' ± ${fmt(b.sigma, 1)}`, `חזיתות ${fmt(q.gross)} מ"ר ברוטו · ${fmt(q.net)} נטו`, `גג ${fmt(q.roof)} מ"ר · היקף ${fmt(q.P)} מ'`, 'נתונים משוערים – לאימות במדידה'], 'לוח היזם ← "פתח הצעה"'); IN.link = preLink(b); $('inLink').textContent = '🧾 פתח הצעה בלוח היזם'; }
   if (IN.screen.material.map) IN.screen.material.map.dispose(); IN.screen.material.map = tex; IN.screen.material.needsUpdate = true;
   S.inside = kind; IN.scene.add(player); player.visible = true; jetpack.visible = false;
   S.p.set(0.4, 0, 0.6); S.heading = Math.PI; S.vy = 0; S.cam.yaw = Math.PI; S.cam.pitch = 0.1; S.cam.dist = 3.2; document.body.classList.add('inside');
+  camera.position.set(0.4, 1.8, 3.8); camera.lookAt(0.4, 1.5, 0.6);
   $('inUI').style.display = 'flex'; $('prompt').style.display = 'none'; $('bE').classList.add('hidden');
 }
 function exitInterior() {
@@ -786,7 +789,7 @@ const RAIN = { mesh: null, n: 0, pos: null };
 function rainSetup() {
   const want = Math.round(Math.sqrt(clamp(SIM.weather.rain, 0, 20) / 20) * (TOUCH ? 1800 : 3000));
   if (want === RAIN.n) return;
-  if (RAIN.mesh) { scene.remove(RAIN.mesh); RAIN.mesh.geometry.dispose(); RAIN.mesh = null; } RAIN.n = want; if (!want) return;
+  if (RAIN.mesh) { scene.remove(RAIN.mesh); RAIN.mesh.geometry.dispose(); if (RAIN.mesh.material) RAIN.mesh.material.dispose(); RAIN.mesh = null; } RAIN.n = want; if (!want) return;
   const pos = new Float32Array(want * 6); for (let i = 0; i < want; i++) { pos[i * 6] = (Math.random() - 0.5) * 60; pos[i * 6 + 1] = Math.random() * 40; pos[i * 6 + 2] = (Math.random() - 0.5) * 60; }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3));
   RAIN.mesh = new T.LineSegments(g, new T.LineBasicMaterial({ color: 0xe8f0f8, transparent: true, opacity: 0.85, depthWrite: false, fog: false })); RAIN.mesh.frustumCulled = false; RAIN.pos = pos; scene.add(RAIN.mesh);
@@ -897,12 +900,16 @@ function frameBody(now) {
   updateHUD(dt);
   if (!$('fps').classList.contains('hidden')) $('fps').textContent = fpsAvg.toFixed(0) + ' fps';
   if ($('menu').style.display === 'block' && (clock.frames++ % 30 === 0)) statsText();
+  if (!document.body.classList.contains('yz-cmp') && (innerWidth !== lastW || innerHeight !== lastH)) resize();
   renderer.render(S.inside ? IN.scene : scene, camera);
 }
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 72 : 60; camera.updateProjectionMatrix(); }
-addEventListener('resize', resize); resize();
+let lastW = 0, lastH = 0;
+function resize() { const w = innerWidth, h = innerHeight; lastW = w; lastH = h; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 72 : 60; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); addEventListener('orientationchange', resize); resize();
 
 function spawn() {
+  if (S.inside) exitInterior();
+  if (window.YZW && YZW.mode && YZW.mode() !== 'walk') YZW.setMode('walk', true);
   const sp = W.toScene(SPAWN_ITM.E, SPAWN_ITM.N);
   if (bizObj.door) { const d = bizObj.door, w = bizObj.wall; S.p.set(d.x + w.nx * 9, d.y, d.z + w.nz * 9); S.heading = Math.atan2(-w.nx, -w.nz); }
   else { S.p.set(sp.x, W.H(sp.x, sp.z), sp.z); }
