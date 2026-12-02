@@ -258,11 +258,12 @@ def test_convention_against_pycolmap():
     try:
         import pycolmap
     except ImportError:
-        try:
-            import pytest
-            pytest.skip("pycolmap לא מותקן")
-        except ImportError:
+        # כסקריפט (ci.sh) – מחזירים "skip". עד 02.12 קראנו ל-pytest.skip גם כסקריפט כשהיה pytest מותקן (כמו ב-CI),
+        # והחריגה Skipped (BaseException) הפילה את כל הסקריפט: twin-tests אדום בריצות f9dc820 ו-69fee8d.
+        if __name__ == "__main__":
             return "skip"
+        import pytest
+        pytest.skip("pycolmap לא מותקן")
     rng = np.random.default_rng(3)
     worst = 0.0
     for model, params in (("SIMPLE_PINHOLE", [900, 640, 480]), ("PINHOLE", [900, 950, 640, 480]),
