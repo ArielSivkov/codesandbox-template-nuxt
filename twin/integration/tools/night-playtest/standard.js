@@ -176,8 +176,10 @@ async function snap(page, tag) {
 }
 
 (async () => {
+  const args = process.argv.slice(2);
+  const settleGc = args.includes('--settle-gc');
   let srv = null;
-  let url = process.argv[2];
+  let url = args.find(a => !a.startsWith('--'));
   if (!url) {
     const integrationRoot = path.resolve(__dirname, '..', '..');
     srv = await startStaticServer(integrationRoot);
@@ -191,6 +193,11 @@ async function snap(page, tag) {
   try {
   const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
+  const cdp = settleGc ? await ctx.newCDPSession(page) : null;
+  async function forceGC() {
+    if (!cdp) return;
+    try { await cdp.send('HeapProfiler.enable'); await cdp.send('HeapProfiler.collectGarbage'); } catch (e) {}
+  }
 
   const consoleErrors = [];
   page.on('pageerror', e => consoleErrors.push('pageerror: ' + e.message));
@@ -211,9 +218,10 @@ async function snap(page, tag) {
   await page.goto(url, { timeout: 120000 });
   await page.waitForFunction(() => window.YZW && YZW.world && YZW.world.stats && YZW.world.stats.startMs, null, { timeout: 120000 });
   const loadSec = +((Date.now() - t0) / 1000).toFixed(2);
-  await page.waitForTimeout(2000);
+  if (settleGc) { await page.waitForTimeout(10000); await forceGC(); await page.waitForTimeout(400); }
+  else await page.waitForTimeout(2000);
   const startHeapMB = await page.evaluate(() => performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null);
-  rec('load', loadSec < 20, `${loadSec}s`, `limit < 20s (startHeap=${startHeapMB}MB)`);
+  rec('load', loadSec < 20, `${loadSec}s`, `limit < 20s (startHeap=${startHeapMB}MB${settleGc ? ', gc-settled 10s' : ''})`);
 
   // 2. Walk 10s = position changed
   const p0 = await page.evaluate(() => { const p = YZW.world.player.pos; return { x: p.x, y: p.y, z: p.z }; });
@@ -414,6 +422,7 @@ async function snap(page, tag) {
   rec('compare', cmpRes.ok, `opened=${cmpRes.opened} active=${cmpRes.active} closed=${cmpRes.closed}`);
 
   // 12. Faults 0 & Console errors 0 & Heap growth
+  if (settleGc) { await forceGC(); await page.waitForTimeout(400); }
   const finalDiag = await page.evaluate(() => {
     const d = YZW.diag ? YZW.diag() : {};
     const heapMB = performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null;

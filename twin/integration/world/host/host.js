@@ -326,6 +326,13 @@ function leaveTakeover(m, pos) {
   if (pos) { const g0 = Math.max(G.W.H(pos.x, pos.z), 0), c = G.W.collide(pos.x, pos.z, 0.4, g0 + 0.2, g0 + 1.8); S.p.set(c.x, 0, c.z); S.p.y = G.W.floorAt(c.x, c.z, Math.max(G.W.H(c.x, c.z), 0) + 400); if (G.W.isSea(c.x, c.z) && S.p.y < -1.4) S.p.y = -1.4; S.vy = 0; S.grounded = true; }   // יורדים מסירה לים: צפים (מקורב), לא על קרקעית −2.5
   const ui = GAME_MODES[FROM_GAME[S.mode]]; if (ui && $('modeT')) { $('modeT').textContent = ui[2]; $('mode').querySelector('.ic').textContent = ui[1]; }
 }
+function syncExternalMode(nextId) {
+  if (!nextId) return;
+  const from = curId; curId = nextId; world.player.mode = curId; document.body.dataset.yzMode = curId; syncAltUnit(curId);
+  const G = world.G27, al = $('hAlt');
+  if (G && al && AGL_MODES.has(curId)) { const p0 = playerPos(); al.textContent = Math.max(0, Math.round(p0.y - Math.max(0, G.W.H(p0.x, p0.z)))); }
+  syncURL(); LS.set('mode', curId); bus.emit('mode', { id: curId, from }); renderSheetSoft();
+}
 
 // ---------------------------------------------------------------- לולאה (נקראת מתוך renderer.render של המשחק)
 let lastT = 0, fpsE = 60, hudT = 0, slowT = 0;
@@ -337,9 +344,9 @@ function pre(scene, cam) {
   if (c.real) { slowT += dt; if (slowT > 15) { slowT = 0; c.date = new Date(); applyEnvAll(); } }
   else if (c.rate) { c.date = new Date(+c.date + dt * 1000 * c.rate); slowT += dt; if (slowT > (c.rate > 10 ? 0.25 : 5)) { slowT = 0; applyEnvAll(); } }
   if (keyOf() !== envKey) { world.clock.date = new Date(G.ENV.date); applyEnvAll(); }   // שינוי מתוך פאנל המשחק
-  // המשחק החליף מצב בעצמו (מקלדת F / 1-5)?
-  if (!cur && FROM_GAME[G.S.mode] !== curId && MODES.get(curId) && MODES.get(curId).kind === 'game') { curId = FROM_GAME[G.S.mode]; world.player.mode = curId; bus.emit('mode', { id: curId }); }
-  if (cur && G.S.mode !== 'foot') { const c2 = cur; cur = null; try { c2.exit && c2.exit(world, FROM_GAME[G.S.mode]); } catch (e) { /* */ } leaveTakeover(c2, null); curId = FROM_GAME[G.S.mode]; }
+  // המשחק החליף מצב בעצמו (מקלדת F / 1-5)? (!cur = שליטת המשחק, גם אם מצב כמו drone רשום כתוסף פיזיקה)
+  if (!cur && FROM_GAME[G.S.mode] && FROM_GAME[G.S.mode] !== curId) { syncExternalMode(FROM_GAME[G.S.mode]); }
+  if (cur && G.S.mode !== 'foot') { const c2 = cur; cur = null; try { c2.exit && c2.exit(world, FROM_GAME[G.S.mode]); } catch (e) { /* */ } leaveTakeover(c2, null); syncExternalMode(FROM_GAME[G.S.mode] || 'walk'); }
   // שחקן
   const pp = world.player; pp.inside = G.S.inside; pp.heading = G.S.heading; pp.speed = G.S.speed; if (!cur) pp.pos = playerPos();
   // תוספים
@@ -504,6 +511,7 @@ function attach() {
     if (!done) orig(sc, cam); post(); };
   // UI
   const sh = document.createElement('div'); sh.id = 'yzSheet'; sh.setAttribute('role', 'dialog'); document.body.appendChild(sh);
+  addEventListener('keydown', e => { if (e.code === 'Escape' && sheetTab) closeSheet(); });
   const bd = document.createElement('div'); bd.id = 'yzBadge'; document.body.appendChild(bd);
   const hp = document.createElement('div'); hp.id = 'yzHUDp'; document.body.appendChild(hp);
   const mb = $('mode'); if (mb) mb.onclick = () => openSheet('modes');
@@ -588,7 +596,7 @@ function onStarted(mode) {
   const at = qs.get('at'); let placed = false;
   if (at) { const [E, N] = at.split(',').map(Number); if (E && N) { placeAt(E, N, G.S.heading); placed = true; } }
   if (!placed && !qs.has('spawn') && !(G.gps && G.gps())) placeAt(HOME.E, HOME.N, HOME.yaw, true);   // נכנסנו במיקום ה-GPS (ננעל במסך הטעינה) → לא מחזירים לשכונה
-  const go = () => { const ok = mode && mode !== 'walk' ? setMode(mode, true) : true; if (!ok) setMode('walk', true);
+  const go = () => { const ok = mode && mode !== 'walk' ? setMode(mode, true) : true; if (!ok) setMode('walk', true); else if (curId === 'walk') { document.body.dataset.yzMode = curId; syncAltUnit(curId); }
     const bid = qs.get('b'); if (bid) { const b = world.data.buildingById(bid); if (b) { world.player.selected = b; G.showCard(b); } }
     if (!/[?&](auto|nointro)/.test(location.search) && curId !== 'dev') startIntro(); bus.emit('started', { mode: curId }); };
   // מצב תוסף (יזם) צריך שהתוסף יהיה מוכן

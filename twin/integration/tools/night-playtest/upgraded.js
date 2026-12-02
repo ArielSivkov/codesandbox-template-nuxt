@@ -300,6 +300,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'רעננה (אחוזה)', slug: 'raanana', lat: 32.1848, lon: 34.8713, inLocalNat: true },
       { name: 'גבעתיים (כצנלסון)', slug: 'givatayim', lat: 32.0723, lon: 34.8125, inLocalNat: true },
     ],
+    block6: [
+      { name: 'בני ברק (רבי עקיבא)', slug: 'bneibrak', lat: 32.0870, lon: 34.8338, inLocalNat: true },
+      { name: 'נס ציונה (ויצמן)', slug: 'nessziona', lat: 31.9293, lon: 34.7987, inLocalNat: true },
+      { name: 'הוד השרון (רמתיים)', slug: 'hodhasharon', lat: 32.1520, lon: 34.8920, inLocalNat: true },
+      { name: 'קריית אונו (לוי אשכול)', slug: 'kiryatono', lat: 32.0636, lon: 34.8554, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

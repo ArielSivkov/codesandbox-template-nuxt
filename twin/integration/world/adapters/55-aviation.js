@@ -20,18 +20,31 @@
     if (inp.down) state.thr = Math.max(0, state.thr - dt * 0.5);
     return { pitch: -inp.y, roll: inp.x, yaw: (inp.yawR ? 1 : 0) - (inp.yawL ? 1 : 0), throttle: state.thr, thrust: state.thr, boost: false, brake: !!inp.down && state.thr <= 0.05, edges: new Set() };
   }
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { mapInput }; return; }
+  function saveEnv(state, world) {
+    if (!state || !world) return;
+    if (state.camFar0 == null && world.camera) state.camFar0 = world.camera.far;
+    const f = world.scene && world.scene.fog;
+    if (f && state.fogFar0 == null) { state.fogNear0 = f.near; state.fogFar0 = f.far; }
+  }
+  function restoreEnv(state, world) {
+    if (!state || !world) return;
+    if (state.camFar0 != null && world.camera) { world.camera.far = state.camFar0; if (world.camera.updateProjectionMatrix) world.camera.updateProjectionMatrix(); state.camFar0 = null; }
+    const f = world.scene && world.scene.fog;
+    if (f && state.fogFar0 != null) { f.near = state.fogNear0; f.far = state.fogFar0; state.fogNear0 = null; state.fogFar0 = null; }
+  }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { mapInput, saveEnv, restoreEnv }; return; }
   if (!root.YZW) return;
   function mkMode(id, name, icon, key) {
     return { id, name, icon, sub: key === 'jet' ? 'F-16 (פיזיקה)' : 'מסלול', 
       enter(world, from, pos) { const m = A[key], G = world.G27; A.thr = key === 'jet' ? 0.85 : 0.3;
+        saveEnv(A, world);
         const hd = (180 - G.S.cam.yaw * 180 / Math.PI + 360) % 360, gy = Math.max(0, world.data.H(pos.x, pos.z));
         const rad = hd * Math.PI / 180, spd = key === 'jet' ? 190 : 400;
         const vel = key === 'ship' ? { vx: Math.sin(rad) * spd, vy: 0, vz: -Math.cos(rad) * spd } : {};
         m.enter(Object.assign({ x: pos.x, y: gy + (key === 'jet' ? 450 : 1500), z: pos.z, heading: hd, speed: spd, onGround: false, throttle: A.thr }, vel));
         const W = world.data.W; A.radius0 = W.hiRadius; if (world.quality.tier !== 'high') W.hiRadius = Math.min(W.hiRadius, 400);   // תקציב משולשים בטיסה נמוכה
         YZW.notice((key === 'jet' ? '✈ מטוס' : '🚀 חללית') + ': ג׳ויסטיק = הגה · ▲/▼ או S = מצערת/בלימה', { kind: 'info', ms: 3000 }); },
-      exit(world) { A[key].exit(); if (A.radius0) world.data.W.hiRadius = A.radius0; },
+      exit(world) { A[key].exit(); if (A.radius0) world.data.W.hiRadius = A.radius0; restoreEnv(A, world); },
       update(dt, world, inp) { const m = A[key]; const v0 = m.sim.vel || { x: 0, y: 0, z: 0 }; m.update(dt, mapInput(key, A, inp, dt, Math.hypot(v0.x, v0.y, v0.z))); m.updateCamera(dt, world.camera);
         const cam = world.camera; if (cam.far < 8000) { cam.far = 8000; cam.updateProjectionMatrix(); } const f = world.scene.fog; if (f && f.far < 6000) { f.far = 6000; f.near = 2000; }
         const p = m.sim.pos, v = m.sim.vel || { x: 0, y: 0, z: 0 }; return { x: p.x, y: p.y, z: p.z, speed: Math.hypot(v.x, v.y, v.z), alt: Math.max(0, p.y - Math.max(0, world.data.H(p.x, p.z))) }; } };

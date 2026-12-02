@@ -60,11 +60,17 @@ fs.mkdirSync(SHOTS_DIR, { recursive: true });
   });
   try {
     const ctx = await browser.newContext({ viewport: { width: 638, height: 608 } });
-    for (const dist of [3500, 1200, 5500]) {
+    const distArg = process.argv.find(a => a.startsWith('--dists='));
+    const atArg = process.argv.find(a => a.startsWith('--at='));
+    const atBase = atArg ? atArg.slice(5) : '164772,634106';
+    const tagArg = process.argv.find(a => a.startsWith('--tag='));
+    const tagSfx = tagArg ? '_' + tagArg.slice(6) : '';
+    const dists = distArg ? distArg.slice(8).split(',').map(Number).filter(Number.isFinite) : [1500, 3500, 5500, 8000];
+    for (const dist of dists) {
       const page = await ctx.newPage();
       const errs = [];
       page.on('pageerror', e => errs.push(e.message));
-      const url = `http://127.0.0.1:${srv.port}/world/index.html?auto&tier=medium&nat=0&nointro&mode=dev&at=164772,634106,${dist}`;
+      const url = `http://127.0.0.1:${srv.port}/world/index.html?auto&tier=medium&nat=0&nointro&mode=dev&at=${atBase},${dist}`;
       await page.goto(url, { timeout: 120000 });
       await page.waitForFunction(() => window.YZFar && YZFar.ready && YZFar.on, null, { timeout: 120000 });
       await page.waitForTimeout(1800);
@@ -82,7 +88,7 @@ fs.mkdirSync(SHOTS_DIR, { recursive: true });
           faults: (YZW.faults || []).length,
         };
       });
-      const shotPath = path.join(SHOTS_DIR, `f12_after_${dist}.jpg`);
+      const shotPath = path.join(SHOTS_DIR, `f12_after_${dist}${tagSfx}.jpg`);
       const buf = await page.screenshot({ path: shotPath, type: 'jpeg', quality: 82 });
       const px = await page.evaluate(dataUrl => new Promise(res => {
         const img = new Image();

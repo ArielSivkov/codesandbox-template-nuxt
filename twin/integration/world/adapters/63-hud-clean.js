@@ -16,8 +16,9 @@
 #top{flex-wrap:nowrap!important}
 #top #bMine{display:none!important}
 #yzMoreB{font-size:17px;min-width:42px}
-#yzMore{position:fixed;z-index:22;top:calc(env(safe-area-inset-top) + 54px);right:8px;width:min(300px,calc(100vw - 150px));display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;background:rgba(12,20,32,.95);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:8px;box-shadow:0 10px 26px #000a}
+#yzMore{position:fixed;z-index:32;top:calc(env(safe-area-inset-top) + 54px);right:8px;width:min(320px,calc(100vw - 150px));display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;background:rgba(12,20,32,.95);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:8px;box-shadow:0 10px 26px #000a}
 #yzMore.open{display:grid}
+@media (max-width:440px){#yzMore{grid-template-columns:1fr;width:min(215px,calc(100vw - 148px));max-height:calc(100vh - 110px);overflow-y:auto}}
 #yzMore .btn{width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px;justify-content:flex-start;min-height:42px;font-size:13px}
 #yzMore .btn .lbl{display:inline!important}
 #yzMore .btn[data-name]::after{content:attr(data-name);font-size:12px;color:#cfd9e4}

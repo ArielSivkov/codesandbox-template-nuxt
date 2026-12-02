@@ -78,7 +78,8 @@
     el.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.k; if (!k) return; A.edit = Object.assign(avatar(), { [k]: k === 'height' ? +e.target.value : e.target.value }); apply();
       if (k === 'height') { const b = el.querySelector('.ac-h b'); if (b) b.textContent = (+e.target.value).toFixed(2) + " מ'"; } });
     const top = document.getElementById('top');
-    if (top && !document.getElementById('yzAcct')) { const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzAcct'; b.textContent = '👤'; b.setAttribute('aria-label', 'חשבון ודמות'); b.onclick = () => { el.hidden = false; if (window.YZCam) { A.cam0 = YZCam.view; YZCam.view = 2; } render(); };   /* מצלמה מלפנים כדי לראות את הדמות בזמן העריכה */ top.appendChild(b); }
+    if (top && !document.getElementById('yzAcct')) { const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzAcct'; b.textContent = '👤'; b.setAttribute('aria-label', 'חשבון ודמות'); b.onclick = () => { if (window.YZCam && A.cam0 == null) A.cam0 = YZCam.view; el.hidden = false; if (window.YZCam) YZCam.view = 2; render(); };   /* מצלמה מלפנים כדי לראות את הדמות בזמן העריכה */ top.appendChild(b); }
+    addEventListener('keydown', e => { if (e.code === 'Escape' && A.el && !A.el.hidden) act('close'); });
   }
   YZW.register({ id: 'account', name: 'חשבון, פרופילים ודמות', dept: 'integration', order: 60, late: true,
     init() {

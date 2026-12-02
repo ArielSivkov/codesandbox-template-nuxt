@@ -128,12 +128,72 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'ממצא 12: computeSeaBox מפעיל uSeaBox מול maritime-ocean כשפעיל ומאפס כשהוא מוסתר מעל 1500 מ׳');
   }
 
-  // 9) ממצא חדש 18 (חפיפת #toast על #prompt ועל המפה המוקטנת #mm בטלפון, אותר בצילום נתניה):
+  // 9) ממצא חדש 18 (חפיפת #toast על #prompt ועל המפה המוקטנת #mm בטלפון, אותר בצילום נתניה — בדיקת רגרסיה ללא דפדפן):
   const hostCss = fs.readFileSync(path.join(WORLD, 'host', 'host.css'), 'utf8');
   ok(/yz-toast-open/.test(gameSrc) && /classList\.add\(['"]yz-toast-open['"]\)/.test(gameSrc) && /classList\.remove\(['"]yz-toast-open['"]\)/.test(gameSrc),
     'ממצא 18: game.js מדליק ומכבה yz-toast-open ב-body בזמן הצגת #toast');
   ok(/body\.yz-toast-open\s+#prompt/.test(hostCss) && /max-width:\s*calc\(100vw\s*-\s*148px\)/.test(hostCss),
     'ממצא 18: host.css מסתיר #prompt בזמן #toast ומונע חפיפה עם המפה המוקטנת (#mm) בטלפון לאורך');
+  {
+    // Non-browser layout geometry & CSS rule regression check for 360x800 and 412x915 portrait phones
+    const promptBlock = hostCss.match(/@media\s*\(max-width:480px\)\s*and\s*\(orientation:portrait\)\{[^\n]*#prompt\{([^}]+)\}/);
+    const toastBlock = hostCss.match(/@media\s*\(max-width:480px\)\s*and\s*\(orientation:portrait\)\{[^\n]*#toast\{([^}]+)\}/);
+    const checkSlot = blk => {
+      if (!blk) return null;
+      const body = blk[1];
+      if (!/right:8px!important/.test(body) || !/left:auto!important/.test(body) || !/transform:none!important/.test(body)) return null;
+      const m = body.match(/max-width:calc\(100vw\s*-\s*(\d+)px\)!important/);
+      return m ? Number(m[1]) : null;
+    };
+    const pRes = checkSlot(promptBlock), tRes = checkSlot(toastBlock);
+    const mmRight = 8 + 118; // #mm left:8px + width:118px = 126px
+    const gaps = (pRes && tRes) ? [360, 412].map(vw => (vw - 8 - (vw - Math.min(pRes, tRes))) - mmRight) : [-1];
+    ok(pRes >= 140 && tRes >= 140 && gaps.every(g => g >= 14),
+      `ממצא 18 (רגרסיית גאומטריה ללא דפדפן): #prompt (שמירה ${pRes}px) ו-#toast (${tRes}px) בעמודה הימנית עם מרווח ${gaps.join('/')}px ממפת #mm ב-360/412px`);
+    const hidesPromptCss = /body\.yz-toast-open\s+#prompt\s*,\s*#prompt:has\(\+\s*#toast\[style\*="block"\]\)\{[^}]*visibility:hidden/.test(hostCss);
+    ok(hidesPromptCss,
+      'ממצא 18 (רגרסיית CSS ללא דפדפן): #prompt מוסתר אוטומטית (visibility:hidden) כל עוד #toast גלוי (כפול: מחלקת body + בורר :has)');
+  }
+
+  // 10) ממצא חדש 19 (סנכרון מצב מקלדת 1-5/F ויציאה ממצב תוסף ב-host.js, כולל drone שרשום כתוסף פיזיקה):
+  ok(/syncExternalMode/.test(hostSrc) && /document\.body\.dataset\.yzMode\s*=\s*curId/.test(hostSrc) &&
+     /if\s*\(!cur\s*&&\s*FROM_GAME\[G\.S\.mode\]\s*&&\s*FROM_GAME\[G\.S\.mode\]\s*!==\s*curId\)\s*\{\s*syncExternalMode/.test(hostSrc),
+    'ממצא 19: host.js מסנכרן body.dataset.yzMode, יחידת גובה AGL/MSL ואירוע mode במעבר מקלדת 1-5/F (גם אחרי drone) וביציאה ממצב תוסף');
+
+  // 11) ממצא חדש 20 (דליפת cam.far ו-scene.fog ביציאה ממטוס/חללית ב-55-aviation.js):
+  ok(typeof avMod.saveEnv === 'function' && typeof avMod.restoreEnv === 'function',
+    'ממצא 20: 55-aviation.js מייצא saveEnv ו-restoreEnv לשחזור cam.far ו-scene.fog ביציאה');
+  if (typeof avMod.saveEnv === 'function' && typeof avMod.restoreEnv === 'function') {
+    const stAv = {};
+    let projUpdated = 0;
+    const mockWorld = {
+      camera: { far: 4500, updateProjectionMatrix() { projUpdated++; } },
+      scene: { fog: { near: 201, far: 1006 } },
+    };
+    avMod.saveEnv(stAv, mockWorld);
+    mockWorld.camera.far = 8000;
+    mockWorld.scene.fog.near = 2000;
+    mockWorld.scene.fog.far = 6000;
+    // Direct jet -> spaceship transition must NOT overwrite original street baseline
+    avMod.saveEnv(stAv, mockWorld);
+    avMod.restoreEnv(stAv, mockWorld);
+    ok(mockWorld.camera.far === 4500 && mockWorld.scene.fog.near === 201 && mockWorld.scene.fog.far === 1006 && projUpdated >= 1,
+      'ממצא 20: restoreEnv משחזר cam.far (4500) ו-fog (201..1006) גם אחרי מעבר ישיר בין מטוס לחללית');
+  }
+
+  // 12) ממצא חדש 21 (פאנל חשבון ודמות 60-account.js: מניעת דריסת cam0 בפתיחה כפולה + סגירה ב-Escape):
+  const acctSrc = fs.readFileSync(path.join(WORLD, 'adapters', '60-account.js'), 'utf8');
+  ok(/A\.cam0\s*==\s*null/.test(acctSrc) && /e\.code\s*===\s*['"]Escape['"]/.test(acctSrc),
+    'ממצא 21: 60-account.js שומר cam0 רק כשהפאנל נפתח ממצב סגור וסוגר בלחיצה על Escape');
+
+  // 13) ממצא חדש 22 (מגירת #yzMore ב-63-hud-clean.js: עמודה אחת בטלפון צר למניעת חיתוך טקסט + z-index מעל #toast):
+  const hudCleanSrc = fs.readFileSync(path.join(WORLD, 'adapters', '63-hud-clean.js'), 'utf8');
+  ok(/@media\s*\(max-width:\s*440px\)/.test(hudCleanSrc) && /grid-template-columns:\s*1fr/.test(hudCleanSrc) && /#yzMore\{[^}]*z-index:\s*3[2-9]/.test(hudCleanSrc),
+    'ממצא 22: 63-hud-clean.js עובר לעמודה אחת נקייה בטלפון צר (<=440px) ומציב את #yzMore מעל #toast');
+
+  // 14) ממצא חדש 23 (סגירת #yzSheet בלחיצה על Escape ב-host.js):
+  ok(/e\.code\s*===\s*['"]Escape['"]\s*&&\s*sheetTab/.test(hostSrc),
+    'ממצא 23: host.js סוגר את #yzSheet בלחיצה על Escape');
 
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
