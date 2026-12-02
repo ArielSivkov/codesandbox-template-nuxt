@@ -41,6 +41,7 @@ unit() {
   run "שמע (צעדים רגועים, מנועים, אווירה; העותקים בעולם זהים למקור)" bash -c 'cd audio && node --test test/audio.test.mjs && for f in audio.js audio-core.js; do cmp -s $f ../integration/world/mods/audio/$f && cmp -s $f ../preview/world/mods/audio/$f || { echo "‼ עותק שמע שונה: $f"; exit 1; }; done'
   run "שפיות העולם: פנסים לא על הכביש, רוחב לכל סוג דרך (בקשת אריאל 02.12)" node integration/tools/test-sanity.js
   run "שחזור תלת־ממד, שלב 2 על CPU (מצלמות, PSNR, PLY, תשאול קגל עם נסיגה, ניקוי תהליכים; torch/pycolmap – רק אם מותקנים)" python3 -m pytest recon/tests -q -rs -p no:cacheprovider
+  run "תג גרסה אמיתי + שער תקציב 250k/120 (משימה 6)" node integration/tools/test-version-budget.js
   run "שרתי בדיקת הדפדפן נסגרים (בלי תקיעה בצינור)" servers_selftest
 }
 
@@ -84,6 +85,7 @@ browser() {
   run "נגישות בסיסית (בלי מזהים כפולים, לכל כפתור/שדה שם נגיש, במסך ובכל הגיליונות)" node integration/tools/test-a11y.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "עמדת השחמט (לשבת, מהלך, תשובת מנוע, מנטור, לקום – העולם חוזר בדיוק)" node integration/tools/test-chess-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "מצב השוואה למציאות (מצלמה, GPS ומצפן מדומים: שני חצאים חיים, העולם עוקב אחרי המצפן, זוג נשמר עם מטא־דאטה, טבעת כיסוי, יציאה מחזירה הכול)" node integration/tools/test-compare-world.js "http://localhost:$I/world/index.html?nat=0"
+  run "תג גרסה + שער תקציב בדפדפן (<=250k משולשים / <=120 קריאות ציור + קנרית חריגה)" node integration/tools/test-budget-gate.js "http://localhost:$I/world/index.html?auto&nat=0&nointro&tier=low" --canary
   run "שבירה מכוונת בדפדפן: עולם שמפסיק לצייר אחרי כשל תוסף נתפס" fault_canary
 }
 
@@ -111,7 +113,7 @@ fault_canary() {
 
 canary() {
   # עובד על עותק זמני של הקבצים – לא משנה את הענף
-  local T; T=$(mktemp -d); cp -r game integration preview physics aviation weather sky vegetation "$T"/ 2>/dev/null; cd "$T"
+  local T; T=$(mktemp -d); cp -r VERSION.json game integration preview physics aviation weather sky vegetation "$T"/ 2>/dev/null; cd "$T"
   local caught=0
   # בקרה: בעותק הזמני, לפני השבירה, הכול חייב לעבור (אחרת "נתפס" היה שקר – למשל קובץ חסר)
   if ! node game/tools/test-sim.js >/dev/null 2>&1 || ! node integration/tools/sync-copies.js --check >/dev/null 2>&1 || ! node sky/tools/build.mjs --check >/dev/null 2>&1; then
@@ -141,8 +143,17 @@ canary() {
     if cmp -s integration/world/js/comparecov.js "$OLDPWD/integration/world/js/comparecov.js"; then echo "‼ השבירה המכוונת בכיסוי לא הוחלה (comparecov.js השתנה?)";
     elif node integration/tools/test-compare-cov.js >/dev/null 2>&1; then echo "‼ השער לא תפס חזית מוסתרת שנספרת"; else echo "✓ חזית מוסתרת שנספרת נתפסה (test-compare-cov נכשל כמצופה)"; caught=$((caught+1)); fi
   fi
+  # 7–8) משימה 6: תג גרסה עם קומיט ישן (c0dec4f) והרחבת תקציב מעל 250k → test-version-budget חייב להיכשל
+  if ! node integration/tools/test-version-budget.js >/dev/null 2>&1; then echo "‼ בקרה נכשלה: test-version-budget לא עובר לפני השבירה"; else
+    cp integration/world/js/version-meta.js "$T/version-meta.bak"
+    sed -i 's#"commit": "[^"]*"#"commit": "c0dec4f"#' integration/world/js/version-meta.js
+    if node integration/tools/test-version-budget.js >/dev/null 2>&1; then echo "‼ השער לא תפס חזרה לקומיט ישן c0dec4f"; else echo "✓ חזרה לקומיט ישן c0dec4f נתפסה (test-version-budget נכשל כמצופה)"; caught=$((caught+1)); fi
+    mv "$T/version-meta.bak" integration/world/js/version-meta.js
+    sed -i 's#"scene_max_triangles": 250000#"scene_max_triangles": 300000#' VERSION.json
+    if node integration/tools/test-version-budget.js >/dev/null 2>&1; then echo "‼ השער לא תפס פריצת תקרת 250k משולשים"; else echo "✓ פריצת תקרת 250k משולשים נתפסה (test-version-budget נכשל כמצופה)"; caught=$((caught+1)); fi
+  fi
   cd - >/dev/null; rm -rf "$T"
-  [ $caught -eq 6 ] || FAIL=1
+  [ $caught -eq 8 ] || FAIL=1
 }
 
 case "${1:-unit}" in

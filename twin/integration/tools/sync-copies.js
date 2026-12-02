@@ -29,6 +29,8 @@ function manifest() {
   for (const f of ['js/flora.js', 'adapters/48-vegetation.js']) pairs.push(['integration/world/' + f, 'preview/world/' + f]);
   // מרובה משתתפים (01.12.2026): העותק ב-preview היה זהה אבל לא ברשימה – שינוי במקור היה משאיר שם לקוח ישן (שמשדר גם כשה-GPS פעיל)
   pairs.push(['integration/world/adapters/65-multiplayer.js', 'preview/world/adapters/65-multiplayer.js']);
+  // תג גרסה ומטא־דאטה אמיתי (02.12.2026, משימה 6): מקור אחד ב-integration → preview
+  for (const f of ['js/version-meta.js', 'adapters/01-version-hud.js']) pairs.push(['integration/world/' + f, 'preview/world/' + f]);
   return pairs;
 }
 

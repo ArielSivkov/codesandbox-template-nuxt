@@ -1,14 +1,14 @@
 {
   "product": "עולם 27 – העולם התאום ולוח היזם",
-  "semver": "0.5.0",
-  "next_rc": "0.5.1-rc.1",
-  "build_number": 32,
-  "rc_build_number": 33,
-  "commit": "c0dec4f",
-  "branch_head_commit": "c0dec4f",
-  "branch": "twin-world",
+  "semver": "0.6.0",
+  "next_rc": "0.6.1-rc.1",
+  "build_number": 35,
+  "rc_build_number": 36,
+  "commit": "550a8cd",
+  "branch_head_commit": "550a8cd",
+  "branch": "ag/q6-version-budget",
   "hud_branch_commit": "3b3f4dab",
-  "released_at": "2026-11-25T15:00:00+02:00",
+  "released_at": "2026-12-02",
   "environment": "production-ready",
   "sanhedrin_freeze_until": "2026-11-30",
   "protected_hud_files_untouched": [
@@ -28,9 +28,9 @@
     "js_heap_max_mb": 65,
     "css_backdrop_filter_allowed": false,
     "building_extrusion_datum": "AGL",
-    "stage1_max_sigma_pos_m": 2.0,
-    "stage1_max_sigma_floors": 1.0,
-    "stage1_max_sigma_ground_m": 2.0,
+    "stage1_max_sigma_pos_m": 2,
+    "stage1_max_sigma_floors": 1,
+    "stage1_max_sigma_ground_m": 2,
     "stage1_min_independent_sources": 2
   },
   "candidates": [
@@ -85,6 +85,13 @@
     }
   ],
   "history": [
+    {
+      "version": "0.6.0",
+      "build": 35,
+      "commit": "0370cbb",
+      "date": "2026-11-30",
+      "summary": "Release v0.6.0 Build #35: twin-hud, agents & Kav, style core, security fixes, Sean heights (4,868 buildings), live commit version badge & 250k/120 budget gate"
+    },
     {
       "version": "0.5.0",
       "build": 32,
