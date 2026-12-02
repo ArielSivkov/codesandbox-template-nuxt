@@ -37,13 +37,21 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(); p.add_argument("cmd", choices=["run", "collect"]); p.add_argument("--dataset"); p.add_argument("--out", required=True)
     p.add_argument("--kernel", default="esh27-recon-scan"); p.add_argument("--timeout", type=int, default=3600); p.add_argument("--env", action="append"); p.add_argument("--owner"); p.add_argument("--scan-session"); a = p.parse_args()
     if a.cmd == "run":
-        script = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "recon_scan.py")).read()
+        here = os.path.dirname(os.path.abspath(__file__))
+        script = open(os.path.join(here, "recon_scan.py"), encoding="utf-8").read()
         if a.scan_session:   # אסימון לשעתיים לסשן אחד; המפתח הראשי נשאר במכונה הזו ולא נכנס למחברת
             key = open(os.environ.get("SCAN_EXPORT_KEY_FILE", "")).read().strip(); EX = "https://esh27-scan-export.ariel-sivkov.workers.dev"
             tok = json.loads(urllib.request.urlopen(urllib.request.Request(f"{EX}/mint?session={a.scan_session}&ttl=7200", headers={"X-Key": key, "User-Agent": "esh27-recon"}), timeout=60).read())["token"]
             a.env = (a.env or []) + [f"RECON_EXPORT_URL={EX}", f"RECON_EXPORT_TOKEN={tok}", f"RECON_SESSION={a.scan_session}"]
         if a.env: script = "import os\n" + "".join(f"os.environ[{k!r}] = {v!r}\n" for k, v in (kv.split("=", 1) for kv in a.env)) + script
-        nb = {"cells": [{"cell_type": "code", "metadata": {}, "source": script, "outputs": [], "execution_count": None}],
+        cells = []
+        vi_path = os.path.join(here, "video_ingest.py")
+        if os.path.isfile(vi_path):
+            import base64
+            b64 = base64.b64encode(open(vi_path, "rb").read()).decode("ascii")
+            cells.append({"cell_type": "code", "metadata": {}, "source": f"import base64\nopen('video_ingest.py', 'wb').write(base64.b64decode({b64!r}))\n", "outputs": [], "execution_count": None})
+        cells.append({"cell_type": "code", "metadata": {}, "source": script, "outputs": [], "execution_count": None})
+        nb = {"cells": cells,
               "metadata": {"kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"}}, "nbformat": 4, "nbformat_minor": 4}
         c, d = call("SaveKernel", {"slug": f"{USER}/{a.kernel}", "newTitle": a.kernel, "text": json.dumps(nb), "language": "python", "kernelType": "notebook",
                                    "isPrivate": True, "enableGpu": False, "enableInternet": True, "datasetDataSources": [f"{a.owner or USER}/{a.dataset}"] if a.dataset else []})

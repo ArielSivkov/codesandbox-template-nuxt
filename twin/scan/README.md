@@ -88,3 +88,13 @@
 - גודל קובץ אמיתי, זיכרון (קנבס 12MP), חום וסוללה בזרם 4K, וכיוון התמונה (EXIF) בסטילס.
 - Safari ב-iOS: אין `ImageCapture`, אז המסלול יהיה `video` – לא נבדק במכשיר.
 - בדפדפן הבדיקה: המצלמה המדומה של Chrome נתנה זרם 3840×2160 ו-`takePhoto` אמיתי עבד; גודל הסטילס והיכולות האחרות הם תחליף.
+
+## Q13 – 02.12.2026: סריקה בקטעי וידאו קצרים וחופפים (1–3 ש׳, ענף `ag/q13-video-scan`, **לא חי**)
+- **כפתור `#videoClipBtn` ("🎞️ וידאו קצר") ופס `#videoClipBar`** (או קישור `?vclip=1&vsec=1|2|3`): מצב צילום בקטעים קצרים של `1–3` שניות (ברירת מחדל `2` ש׳ @ `4fps`) במקום תמונות בודדות, בלי לשנות את 8 סוגי הסריקה, `PROFILE-SANITIZER` או `APP_VERSION`.
+- **מנוע `VIDEO-CLIP-CORE`** (בלוק טהור בתוך `scan_esh27_v3.html`, נבדק ישירות ב-`test-video-clip.js --unit`):
+  - דגימת תת-חלונות (3 מועמדים לחלון זמן) ובחירת הפריים החד ביותר לפי שונות לפלסיאן (`lumaSharpness`) על מפת אפור `64×48`.
+  - סינון פריימים זהים בעמידה (`frameMad < 2.2`), תוך שמירה מחייבת של עוגני התחלה (`start`) וסיום (`end`) בכל קטע.
+  - מד חפיפה ויזואלית חי (`computeOverlapScore`, ZNCC עמיד להזזה על `32×24`) מול עוגן הסיום של הקטע הקודם + שכבת שקיפות מנחה (`👻 שקיפות`, `globalAlpha=0.24` על `#hudCanvas`) כדי לגשר בין קטעים עוקבים.
+- **פרטיות ותור**: כל פריים בקטע עובר את אותו `captureFrame`/`finishFrame` (טשטוש לוחיות, בלי EXIF, בלי `deviceId`, תור IndexedDB, חתיכות D1, `scan_sw.js`), עם `meta.videoClip = { clipId, clipIndex, frameIndex, slotIndex, slotsInClip, durationSec, fps, sharpness, blurWarning, madFromPrev, isAnchor, candidatesChecked, overlapPrev? }`.
+- **בדיקות**: `node twin/scan/test-video-clip.js [--unit] [--break]` (`13` יחידה ב-`ci.sh unit` + `13` דפדפן Playwright + `5` שבירות מכוונות).
+- **מה לא אומת בלי טלפון אמיתי**: קצב דגימת `64×48` ונוחות שכבת השקיפות בהליכה אמיתית בשמש, והשפעת חום/סוללה ברצף קטעים ארוך.

@@ -127,7 +127,20 @@ html.theme-pink #roomPanel{border-color:rgba(244,114,182,0.6)}html.theme-pink #r
 #modeGrid button b{font-size:26px}#modeGrid button.sel{border-color:#fb923c;background:rgba(251,146,60,0.18)}
 html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,114,182,0.2)}html.theme-pink #modeChip{border-color:rgba(244,114,182,0.6)}
 #roomAddBtn{display:none}
-@media (orientation: landscape) and (max-height: 520px){#modeChip{bottom:calc(env(safe-area-inset-bottom,0px) + 70px);min-height:30px;padding:3px 10px;font-size:12.5px}#roomPanel{bottom:calc(env(safe-area-inset-bottom,0px) + 70px)}}
+/* v3.2.0 Q13 סריקה בקטעי וידאו קצרים וחופפים (1–3 שניות) */
+#videoClipBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 162px);width:min(94vw,440px);z-index:34;background:rgba(6,10,20,0.9);border:1px solid rgba(251,191,36,0.5);border-radius:16px;padding:9px 12px;display:none;flex-direction:column;gap:7px;color:#f1f5f9;pointer-events:auto;backdrop-filter:blur(6px)}
+#videoClipBar.on{display:flex}
+#vcTopLine{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:13px;font-weight:700}
+#vcOverlapPill{border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;background:rgba(30,41,59,0.9);border:1px solid rgba(148,163,184,0.4);color:#e2e8f0}
+#vcOverlapPill.good{border-color:rgba(52,211,153,0.7);color:#6ee7b7;background:rgba(6,42,30,0.85)}
+#vcOverlapPill.warn{border-color:rgba(251,191,36,0.8);color:#fde68a;background:rgba(66,38,6,0.88)}
+#vcProgressTrack{height:6px;border-radius:999px;background:rgba(148,163,184,0.22);overflow:hidden}
+#vcProgressFill{height:100%;width:0%;background:linear-gradient(90deg,#fb923c,#34d399);transition:width 0.1s linear}
+#vcControlsRow{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#vcDurRow{display:flex;gap:4px}
+.vc-dur-btn{border:1px solid rgba(255,255,255,0.2);background:#1b2230;color:#e2e8f0;border-radius:9px;padding:5px 9px;font-size:12px;font-weight:700}
+.vc-dur-btn.sel{background:#ea580c;border-color:#fb923c;color:#0b0e14}
+@media (orientation: landscape) and (max-height: 520px){#modeChip{bottom:calc(env(safe-area-inset-bottom,0px) + 70px);min-height:30px;padding:3px 10px;font-size:12.5px}#roomPanel{bottom:calc(env(safe-area-inset-bottom,0px) + 70px)}#videoClipBar{bottom:calc(env(safe-area-inset-bottom,0px) + 104px);padding:6px 10px;gap:4px}}
 #toolsDrawer{position:fixed;inset:0;z-index:25;background:#0b0e14;display:none;flex-direction:column;overflow:hidden;pointer-events:auto}
 #toolsDrawer.open{display:flex}
 #drawerTopBar{padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 10px;background:#10151f;border-bottom:1px solid rgba(255,255,255,0.09);display:flex;flex-direction:column;gap:10px}
@@ -189,6 +202,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       <div id="quickTopBtns">
         <button id="motionLockBtn" type="button" class="chip-btn">🔄 מצב: אוטומטי</button>
         <button id="calZeroBtn" type="button" class="chip-btn" title="איפוס זווית תושבת רכב">⚖️ כייל פלס</button>
+        <button id="videoClipBtn" type="button" class="chip-btn" title="סריקה בקטעי וידאו קצרים וחופפים (1–3 שניות) לחפיפה צפופה לשחזור">🎞️ וידאו קצר</button>
       </div>
     </div>
 
@@ -259,6 +273,23 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     </div>
   </div>
 
+  <div id="videoClipBar" aria-live="polite">
+    <div id="vcTopLine">
+      <span id="vcStatusText">🎞️ וידאו קצר · 0 קטעים</span>
+      <span id="vcOverlapPill">קטע ראשון — סרוק לאט</span>
+    </div>
+    <div id="vcProgressTrack"><div id="vcProgressFill"></div></div>
+    <div id="vcControlsRow">
+      <div id="vcDurRow" role="group" aria-label="אורך קטע וידאו בשניות">
+        <button type="button" class="vc-dur-btn" data-vc-sec="1">1 ש׳</button>
+        <button type="button" class="vc-dur-btn sel" data-vc-sec="2">2 ש׳</button>
+        <button type="button" class="vc-dur-btn" data-vc-sec="3">3 ש׳</button>
+      </div>
+      <button id="vcGhostBtn" type="button" class="mini-action">👻 שקיפות: פעיל</button>
+      <button id="vcRecordBtn" type="button" class="sec-btn pri" style="padding:5px 12px;font-size:13px">⏺️ צלם קטע</button>
+    </div>
+  </div>
+
   <div id="bottomHud">
     <div class="side-col">
       <div id="shotsCount" class="metric-num">0</div>
@@ -296,6 +327,13 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
         <h3><span>🏠 סריקת מקום מדויקת</span><span id="roomProfileTag" style="font-size:12.5px;color:#93c5fd"></span></h3>
         <p class="hint">שלושה שלבים, בערך 3 דקות: סיבוב 360° במרכז החדר, צילום הקירות בשלושה גבהים, ודף A4 על הרצפה לקנה מידה. מזה נבנה מודל תלת-ממדי ותוכנית עם מידות. הסריקה פרטית ונשמרת רק תחת המפתח שלך.</p>
         <button id="roomStartBtn" type="button" class="sec-btn pri">התחל סריקת חדר</button>
+      </div>
+      <div class="card">
+        <h3><span>🎞️ סריקה בווידאו קצר וחופף (1–3 ש׳)</span><span id="vcDrawerStat" style="font-size:12.5px;color:#fde68a">כבוי</span></h3>
+        <p class="hint">במקום תמונות בודדות: כל קטע קצר (1–3 שניות) בוחר אוטומטית את הפריימים החדים ביותר, מסנן כפילויות בעמידה, ושומר עוגן חפיפה לקטע הבא כדי שהשחזור ירשום ≥90% מהפריימים.</p>
+        <div class="btn-row">
+          <button id="vcDrawerToggleBtn" type="button" class="sec-btn pri">הפעל מצב וידאו קצר</button>
+        </div>
       </div>
       <div class="card">
         <h3>
@@ -547,6 +585,162 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     return out;
   }
   // PROFILE-SANITIZER-END
+
+  // VIDEO-CLIP-CORE-BEGIN — מנוע מתמטי טהור לסריקה בקטעי וידאו קצרים וחופפים (1–3 ש׳, משימה 13); נבדק ישירות ב-test-video-clip.js.
+  var VIDEO_CLIP_CFG = {
+    minSec: 1,
+    maxSec: 3,
+    defaultSec: 2,
+    minFps: 2,
+    maxFps: 8,
+    defaultFps: 4,
+    sampleW: 64,
+    sampleH: 48,
+    overlapW: 32,
+    overlapH: 24,
+    maxShiftPx: 4,
+    minSharpness: 18,      // סף משוער לשונות לפלסיאן על תמונת אפור 64×48
+    minMotionMad: 2.2,     // הפרש אפור ממוצע מזערי (0..255) כדי למנוע פריימים זהים בעמידה
+    minOverlapScore: 0.55, // סף חפיפה משוער בין סוף קטע קודם לתחילת קטע חדש
+    autoGapMs: 1200
+  };
+  function clampClipSec(v) {
+    if (v === '' || v === null || v === undefined) return VIDEO_CLIP_CFG.defaultSec;
+    var raw = Number(v);
+    var n = isFinite(raw) ? Math.round(raw) : VIDEO_CLIP_CFG.defaultSec;
+    return Math.max(VIDEO_CLIP_CFG.minSec, Math.min(VIDEO_CLIP_CFG.maxSec, n));
+  }
+  function clampClipFps(v) {
+    if (v === '' || v === null || v === undefined) return VIDEO_CLIP_CFG.defaultFps;
+    var raw = Number(v);
+    var n = isFinite(raw) ? Math.round(raw) : VIDEO_CLIP_CFG.defaultFps;
+    return Math.max(VIDEO_CLIP_CFG.minFps, Math.min(VIDEO_CLIP_CFG.maxFps, n));
+  }
+  function rgbaToGray(rgba, w, h) {
+    var n = w * h, out = new Uint8Array(n);
+    for (var i = 0, p = 0; i < n; i++, p += 4) {
+      out[i] = (rgba[p] * 77 + rgba[p + 1] * 150 + rgba[p + 2] * 29) >> 8;
+    }
+    return out;
+  }
+  function lumaSharpness(gray, w, h) {
+    if (!gray || w < 3 || h < 3) return 0;
+    var sum = 0, sum2 = 0, count = 0;
+    for (var y = 1; y < h - 1; y++) {
+      var row = y * w;
+      for (var x = 1; x < w - 1; x++) {
+        var i = row + x;
+        var lap = 4 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - w] - gray[i + w];
+        sum += lap;
+        sum2 += lap * lap;
+        count += 1;
+      }
+    }
+    if (!count) return 0;
+    var mean = sum / count;
+    return +Math.max(0, sum2 / count - mean * mean).toFixed(2);
+  }
+  function frameMad(a, b) {
+    if (!a || !b || a.length !== b.length || !a.length) return 255;
+    var s = 0;
+    for (var i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]);
+    return +(s / a.length).toFixed(2);
+  }
+  // מדד חפיפה ויזואלית עמיד להזזה בין עוגן סוף הקטע הקודם לבין המבט החי (ZNCC מנורמל ל-[0,1])
+  function computeOverlapScore(prevGray, curGray, w, h, maxShift) {
+    if (!prevGray || !curGray || prevGray.length !== w * h || curGray.length !== w * h) {
+      return { score: 0, overlapPct: 0, dx: 0, dy: 0, shiftFrac: 1, zncc: 0 };
+    }
+    var ms = typeof maxShift === 'number' ? Math.max(0, Math.floor(maxShift)) : VIDEO_CLIP_CFG.maxShiftPx;
+    var bestScore = -1, bestZncc = -1, bestDx = 0, bestDy = 0;
+    for (var dy = -ms; dy <= ms; dy++) {
+      var y0 = Math.max(0, -dy), y1 = Math.min(h, h - dy);
+      for (var dx = -ms; dx <= ms; dx++) {
+        var x0 = Math.max(0, -dx), x1 = Math.min(w, w - dx);
+        var n = (y1 - y0) * (x1 - x0);
+        if (n < 16) continue;
+        var sa = 0, sb = 0;
+        for (var y = y0; y < y1; y++) {
+          var ra = y * w, rb = (y + dy) * w;
+          for (var x = x0; x < x1; x++) {
+            sa += prevGray[ra + x];
+            sb += curGray[rb + x + dx];
+          }
+        }
+        var ma = sa / n, mb = sb / n, va = 0, vb = 0, cov = 0;
+        for (var y2 = y0; y2 < y1; y2++) {
+          var ra2 = y2 * w, rb2 = (y2 + dy) * w;
+          for (var x2 = x0; x2 < x1; x2++) {
+            var da = prevGray[ra2 + x2] - ma;
+            var db = curGray[rb2 + x2 + dx] - mb;
+            va += da * da;
+            vb += db * db;
+            cov += da * db;
+          }
+        }
+        var denom = Math.sqrt(va * vb);
+        var zncc = denom > 1e-6 ? cov / denom : (Math.abs(ma - mb) < 4 ? 1 : 0);
+        var shiftFrac = Math.hypot(dx, dy) / Math.max(w, h);
+        var score = Math.max(0, zncc) * (1 - 0.35 * shiftFrac);
+        if (score > bestScore) {
+          bestScore = score; bestZncc = zncc; bestDx = dx; bestDy = dy;
+        }
+      }
+    }
+    var sClamped = Math.max(0, Math.min(1, bestScore));
+    var sf = +(Math.hypot(bestDx, bestDy) / Math.max(w, h)).toFixed(3);
+    return {
+      score: +sClamped.toFixed(3),
+      overlapPct: Math.round(sClamped * 100),
+      dx: bestDx,
+      dy: bestDy,
+      shiftFrac: sf,
+      zncc: +Math.max(-1, Math.min(1, bestZncc)).toFixed(3)
+    };
+  }
+  function selectBestSlotFrame(candidates, prevKeptGray, opt) {
+    opt = opt || {};
+    if (!candidates || !candidates.length) return { keep: false, chosen: null, mad: 0, blurWarning: true, reason: 'empty-slot' };
+    var best = candidates[0];
+    for (var i = 1; i < candidates.length; i++) {
+      if ((candidates[i].sharpness || 0) > (best.sharpness || 0)) best = candidates[i];
+    }
+    var minSharp = typeof opt.minSharpness === 'number' ? opt.minSharpness : VIDEO_CLIP_CFG.minSharpness;
+    var minMad = typeof opt.minMotionMad === 'number' ? opt.minMotionMad : VIDEO_CLIP_CFG.minMotionMad;
+    var blurWarning = (best.sharpness || 0) < minSharp;
+    var mad = prevKeptGray && best.gray ? frameMad(prevKeptGray, best.gray) : 255;
+    var isAnchor = !!opt.isAnchor;
+    if (!isAnchor && prevKeptGray && mad < minMad) {
+      return { keep: false, chosen: best, mad: mad, blurWarning: blurWarning, reason: 'static-duplicate' };
+    }
+    return { keep: true, chosen: best, mad: mad, blurWarning: blurWarning, reason: blurWarning ? 'blur-warning' : 'sharp' };
+  }
+  function evaluateClipSession(clips) {
+    var list = Array.isArray(clips) ? clips : [];
+    var totalFrames = 0, sharpFrames = 0, overlaps = [], minOv = 100;
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i] || {};
+      totalFrames += c.keptFrames || 0;
+      sharpFrames += c.sharpFrames || 0;
+      if (i > 0 && c.overlapPrev && typeof c.overlapPrev.overlapPct === 'number') {
+        overlaps.push(c.overlapPrev.overlapPct);
+        if (c.overlapPrev.overlapPct < minOv) minOv = c.overlapPrev.overlapPct;
+      }
+    }
+    var sharpRatio = totalFrames ? +(sharpFrames / totalFrames).toFixed(3) : 0;
+    var allBridged = list.length <= 1 || (overlaps.length === list.length - 1 && minOv >= Math.round(VIDEO_CLIP_CFG.minOverlapScore * 100));
+    return {
+      clipsCount: list.length,
+      totalFrames: totalFrames,
+      sharpFrames: sharpFrames,
+      sharpRatio: sharpRatio,
+      interClipOverlaps: overlaps,
+      minOverlapPct: overlaps.length ? minOv : null,
+      allBridged: allBridged,
+      readyForRecon: list.length >= 1 && totalFrames >= 6 && sharpRatio >= 0.7 && allBridged
+    };
+  }
+  // VIDEO-CLIP-CORE-END
 
   function safeStorageGet(k, fallback) {
     try {
@@ -1121,6 +1315,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     if (t.type === 'time') return '⏱️ כל ' + (t.ms / 1000) + ' ש׳';
     if (t.type === 'angle') return '🔄 כל ' + t.degrees + '°';
     if (t.type === 'burst') return '🎞️ רצף ' + Math.round(t.burstSeconds * t.burstFps) + ' כל ' + Math.round(t.burstEveryMs / 1000) + ' ש׳';
+    if (S.vclip && S.vclip.enabled) return '🎞️ קטע ' + S.vclip.sec + ' ש׳ @' + S.vclip.fps + 'fps';
     return '📏 כל ' + getActiveCaptureIntervalM() + ' מ׳';
   }
 
@@ -1282,6 +1477,272 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     if (n > 1) burstTimer = setInterval(shot, Math.round(1000 / t.burstFps));
     shot();
   }
+  // ---------- Q13 Overlapping Short-Video Clip Mode (1–3s sharp-slot clips + live inter-clip overlap) ----------
+  S.vclip = {
+    enabled: false,
+    sec: clampClipSec(safeStorageGet('esh27_vclip_sec', VIDEO_CLIP_CFG.defaultSec)),
+    fps: VIDEO_CLIP_CFG.defaultFps,
+    recording: false,
+    clipCount: 0,
+    ghost: safeStorageGet('esh27_vclip_ghost', '1') !== '0',
+    hasGhost: false,
+    lastAnchorGray: null,
+    lastAnchorHeading: null,
+    lastAnchorClipId: null,
+    liveOverlap: null,
+    lastClipEndMs: 0,
+    activeClip: null,
+    history: []
+  };
+  var vcSampleCanvas = document.createElement('canvas');
+  vcSampleCanvas.width = VIDEO_CLIP_CFG.sampleW; vcSampleCanvas.height = VIDEO_CLIP_CFG.sampleH;
+  var vcSampleCtx = vcSampleCanvas.getContext('2d', { willReadFrequently: true });
+  var vcOverlapCanvas = document.createElement('canvas');
+  vcOverlapCanvas.width = VIDEO_CLIP_CFG.overlapW; vcOverlapCanvas.height = VIDEO_CLIP_CFG.overlapH;
+  var vcOverlapCtx = vcOverlapCanvas.getContext('2d', { willReadFrequently: true });
+  var vcGhostCanvas = document.createElement('canvas');
+  vcGhostCanvas.width = 320; vcGhostCanvas.height = 240;
+  var vcGhostCtx = vcGhostCanvas.getContext('2d');
+  var vcBestCanvas = document.createElement('canvas');
+  var vcBestCtx = vcBestCanvas.getContext('2d');
+  var vcSampleTimer = null, vcSlotTimer = null;
+
+  function vcSourceEl() {
+    var vid = $('camVideo');
+    if (S.hasRealCamera && vid && vid.videoWidth > 0) return { el: vid, w: vid.videoWidth, h: vid.videoHeight, live: true };
+    var sim = $('simCanvas');
+    return { el: sim, w: (sim && sim.width) || 640, h: (sim && sim.height) || 360, live: false };
+  }
+  function vcGrabGray(canvas, ctx, w, h) {
+    var src = vcSourceEl();
+    if (!src.el) return null;
+    try {
+      ctx.drawImage(src.el, 0, 0, w, h);
+      return rgbaToGray(ctx.getImageData(0, 0, w, h).data, w, h);
+    } catch (_) { return null; }
+  }
+  function vcSaveGhostAnchor(clipId) {
+    var src = vcSourceEl();
+    if (!src.el) return;
+    try {
+      vcOverlapCtx.drawImage(src.el, 0, 0, VIDEO_CLIP_CFG.overlapW, VIDEO_CLIP_CFG.overlapH);
+      S.vclip.lastAnchorGray = rgbaToGray(vcOverlapCtx.getImageData(0, 0, VIDEO_CLIP_CFG.overlapW, VIDEO_CLIP_CFG.overlapH).data, VIDEO_CLIP_CFG.overlapW, VIDEO_CLIP_CFG.overlapH);
+      vcGhostCtx.drawImage(src.el, 0, 0, vcGhostCanvas.width, vcGhostCanvas.height);
+      S.vclip.hasGhost = true;
+      S.vclip.lastAnchorHeading = S.trueHeadingDeg;
+      S.vclip.lastAnchorClipId = clipId;
+    } catch (_) {}
+  }
+  function sampleLiveOverlap() {
+    if (!S.vclip.enabled || S.vclip.recording || !S.vclip.lastAnchorGray) return null;
+    var cur = vcGrabGray(vcOverlapCanvas, vcOverlapCtx, VIDEO_CLIP_CFG.overlapW, VIDEO_CLIP_CFG.overlapH);
+    if (!cur) return null;
+    var ov = computeOverlapScore(S.vclip.lastAnchorGray, cur, VIDEO_CLIP_CFG.overlapW, VIDEO_CLIP_CFG.overlapH, VIDEO_CLIP_CFG.maxShiftPx);
+    if (S.vclip.lastAnchorHeading !== null) {
+      var dH = Math.abs(((S.trueHeadingDeg - S.vclip.lastAnchorHeading + 540) % 360) - 180);
+      ov.headingDeltaDeg = +dH.toFixed(1);
+    }
+    ov.clipId = S.vclip.lastAnchorClipId;
+    S.vclip.liveOverlap = ov;
+    renderVideoClipUi();
+    return ov;
+  }
+  function renderVideoClipUi() {
+    var vc = S.vclip;
+    var chip = $('videoClipBtn');
+    if (chip) {
+      chip.classList.toggle('active-cal', vc.enabled);
+      chip.textContent = vc.enabled ? ('🎞️ וידאו ' + vc.sec + 'ש׳ ●') : '🎞️ וידאו קצר';
+    }
+    var bar = $('videoClipBar');
+    if (bar) bar.classList.toggle('on', vc.enabled && !(S.room && S.room.active));
+    var st = $('vcStatusText'), ovPill = $('vcOverlapPill'), fill = $('vcProgressFill'), recBtn = $('vcRecordBtn'), ghBtn = $('vcGhostBtn');
+    if (st) {
+      if (vc.recording && vc.activeClip) {
+        var ac = vc.activeClip;
+        st.textContent = '🔴 קטע #' + ac.clipNum + ' · ' + ac.slotIndex + '/' + ac.totalSlots + ' · ' + vc.sec + ' ש׳';
+      } else {
+        var summary = evaluateClipSession(vc.history);
+        st.textContent = '🎞️ וידאו קצר · ' + summary.clipsCount + ' קטעים · ' + summary.totalFrames + ' פריימים';
+      }
+    }
+    if (ovPill) {
+      if (!vc.lastAnchorGray) {
+        ovPill.textContent = 'קטע ראשון — סרוק לאט';
+        ovPill.className = '';
+      } else if (vc.liveOverlap) {
+        var pct = vc.liveOverlap.overlapPct;
+        var ok = vc.liveOverlap.score >= VIDEO_CLIP_CFG.minOverlapScore;
+        ovPill.textContent = ok ? ('🔗 חפיפה ' + pct + '% ✓') : ('⚠️ חפיפה ' + pct + '% — חפוף לקטע הקודם');
+        ovPill.className = ok ? 'good' : 'warn';
+      }
+    }
+    if (fill) {
+      fill.style.width = (vc.recording && vc.activeClip) ? Math.min(100, Math.round((vc.activeClip.slotIndex / vc.activeClip.totalSlots) * 100)) + '%' : '0%';
+    }
+    if (recBtn) {
+      recBtn.textContent = vc.recording ? '⏹️ עצור קטע' : '⏺️ צלם קטע';
+      recBtn.className = vc.recording ? 'sec-btn danger' : 'sec-btn pri';
+    }
+    if (ghBtn) ghBtn.textContent = vc.ghost ? '👻 שקיפות: פעיל' : '👻 שקיפות: כבוי';
+    var durBtns = document.querySelectorAll('.vc-dur-btn');
+    for (var i = 0; i < durBtns.length; i++) {
+      durBtns[i].classList.toggle('sel', Number(durBtns[i].getAttribute('data-vc-sec')) === vc.sec);
+    }
+    var drStat = $('vcDrawerStat'), drBtn = $('vcDrawerToggleBtn');
+    if (drStat) {
+      var ev = evaluateClipSession(vc.history);
+      drStat.textContent = vc.enabled ? ('פעיל · ' + vc.sec + ' ש׳ · ' + ev.clipsCount + ' קטעים') : 'כבוי';
+    }
+    if (drBtn) {
+      drBtn.textContent = vc.enabled ? 'כבה מצב וידאו קצר' : 'הפעל מצב וידאו קצר';
+      drBtn.className = vc.enabled ? 'sec-btn warn' : 'sec-btn pri';
+    }
+  }
+  function stopVideoClip(aborted) {
+    if (vcSampleTimer) { clearInterval(vcSampleTimer); vcSampleTimer = null; }
+    if (vcSlotTimer) { clearTimeout(vcSlotTimer); vcSlotTimer = null; }
+    var ac = S.vclip.activeClip;
+    S.vclip.recording = false;
+    S.vclip.activeClip = null;
+    S.vclip.lastClipEndMs = Date.now();
+    if (ac && ac.keptFrames > 0) {
+      S.vclip.history.push({
+        id: ac.clipId,
+        durationSec: ac.durationSec,
+        keptFrames: ac.keptFrames,
+        sharpFrames: ac.sharpFrames,
+        skippedStatic: ac.skippedStatic,
+        overlapPrev: ac.overlapPrev
+      });
+      var ev = evaluateClipSession(S.vclip.history);
+      addLog('🎞️ קטע #' + ac.clipNum + (aborted ? ' (נעצר)' : ' הושלם') + ': ' + ac.keptFrames + ' פריימים (' + ac.sharpFrames + ' חדים' + (ac.skippedStatic ? ', ' + ac.skippedStatic + ' כפולים סוננו' : '') + ')' + (ac.overlapPrev ? ' · חפיפה ' + ac.overlapPrev.overlapPct + '%' : '') + ' · סה״כ ' + ev.clipsCount + ' קטעים', 'ok');
+    }
+    renderVideoClipUi();
+    renderHud();
+  }
+  function startVideoClip(trigger) {
+    if (S.vclip.recording) return;
+    if (S.room && S.room.active) return;
+    var sec = clampClipSec(S.vclip.sec);
+    var fps = clampClipFps(S.vclip.fps);
+    var totalSlots = Math.max(2, Math.round(sec * fps));
+    var slotMs = Math.max(120, Math.round((sec * 1000) / totalSlots));
+    S.vclip.clipCount += 1;
+    var clipNum = S.vclip.clipCount;
+    var clipId = S.session + '_c' + String(clipNum).padStart(3, '0');
+    var ovPrev = S.vclip.lastAnchorGray ? sampleLiveOverlap() : null;
+    if (ovPrev && ovPrev.score < VIDEO_CLIP_CFG.minOverlapScore) {
+      addLog('⚠️ חפיפה נמוכה לקטע הקודם (' + ovPrev.overlapPct + '%) — מומלץ לחפוף יותר לקצה הקודם', 'warn');
+    }
+    var ac = {
+      clipId: clipId,
+      clipNum: clipNum,
+      clipIndex: clipNum - 1,
+      durationSec: sec,
+      fps: fps,
+      totalSlots: totalSlots,
+      slotMs: slotMs,
+      slotIndex: 0,
+      keptFrames: 0,
+      sharpFrames: 0,
+      skippedStatic: 0,
+      overlapPrev: ovPrev,
+      prevKeptGray: null,
+      candidates: [],
+      bestSharp: -1,
+      hasBestCanvas: false,
+      trigger: trigger || 'manual'
+    };
+    S.vclip.recording = true;
+    S.vclip.activeClip = ac;
+    renderVideoClipUi();
+
+    function takeCandidate() {
+      if (!S.vclip.recording || S.vclip.activeClip !== ac) return;
+      var gray = vcGrabGray(vcSampleCanvas, vcSampleCtx, VIDEO_CLIP_CFG.sampleW, VIDEO_CLIP_CFG.sampleH);
+      if (!gray) return;
+      var sharp = lumaSharpness(gray, VIDEO_CLIP_CFG.sampleW, VIDEO_CLIP_CFG.sampleH);
+      ac.candidates.push({ gray: gray, sharpness: sharp });
+      if (sharp >= ac.bestSharp || !ac.hasBestCanvas) {
+        var src = vcSourceEl();
+        if (src.el && src.w > 0 && src.h > 0) {
+          if (vcBestCanvas.width !== src.w || vcBestCanvas.height !== src.h) {
+            vcBestCanvas.width = src.w; vcBestCanvas.height = src.h;
+          }
+          try {
+            vcBestCtx.drawImage(src.el, 0, 0, src.w, src.h);
+            ac.bestSharp = sharp;
+            ac.hasBestCanvas = true;
+          } catch (_) {}
+        }
+      }
+    }
+    function flushSlot() {
+      if (!S.vclip.recording || S.vclip.activeClip !== ac) return;
+      if (!ac.candidates.length) takeCandidate();
+      var slotIdx = ac.slotIndex;
+      var isFirst = slotIdx === 0;
+      var isLast = slotIdx === ac.totalSlots - 1;
+      var isAnchor = isFirst ? 'start' : (isLast ? 'end' : null);
+      var pick = selectBestSlotFrame(ac.candidates, ac.prevKeptGray, { isAnchor: !!isAnchor });
+      if (pick.keep && pick.chosen) {
+        ac.prevKeptGray = pick.chosen.gray;
+        ac.keptFrames += 1;
+        if (!pick.blurWarning) ac.sharpFrames += 1;
+        if (isLast) vcSaveGhostAnchor(ac.clipId);
+        var vcMeta = {
+          clipId: ac.clipId,
+          clipIndex: ac.clipIndex,
+          frameIndex: ac.keptFrames - 1,
+          slotIndex: slotIdx,
+          slotsInClip: ac.totalSlots,
+          durationSec: ac.durationSec,
+          fps: ac.fps,
+          sharpness: pick.chosen.sharpness,
+          blurWarning: pick.blurWarning,
+          madFromPrev: pick.mad,
+          isAnchor: isAnchor,
+          candidatesChecked: ac.candidates.length
+        };
+        if (isFirst && ac.overlapPrev) vcMeta.overlapPrev = ac.overlapPrev;
+        captureFrame('video-clip', { videoClip: vcMeta, preCanvas: ac.hasBestCanvas ? vcBestCanvas : null });
+      } else {
+        ac.skippedStatic += 1;
+      }
+      ac.candidates = [];
+      ac.bestSharp = -1;
+      ac.hasBestCanvas = false;
+      ac.slotIndex += 1;
+      renderVideoClipUi();
+      if (ac.slotIndex >= ac.totalSlots) {
+        if (!S.vclip.hasGhost || S.vclip.lastAnchorClipId !== ac.clipId) vcSaveGhostAnchor(ac.clipId);
+        stopVideoClip(false);
+        return;
+      }
+      vcSlotTimer = setTimeout(flushSlot, ac.slotMs);
+    }
+    takeCandidate();
+    vcSampleTimer = setInterval(takeCandidate, Math.max(45, Math.floor(ac.slotMs / 3)));
+    vcSlotTimer = setTimeout(flushSlot, ac.slotMs);
+  }
+  function setVideoClipEnabled(on, quiet) {
+    S.vclip.enabled = !!on;
+    if (!S.vclip.enabled && S.vclip.recording) stopVideoClip(true);
+    if (!quiet) {
+      addLog(S.vclip.enabled ? ('🎞️ מצב וידאו קצר חופף הופעל (' + S.vclip.sec + ' ש׳ @' + S.vclip.fps + 'fps)') : '🎞️ מצב וידאו קצר כובה', 'ok');
+      showToast(S.vclip.enabled ? ('וידאו קצר חופף (' + S.vclip.sec + ' ש׳) פעיל') : 'חזרה לצילום רגיל');
+    }
+    renderVideoClipUi();
+    renderHud();
+  }
+  function setVideoClipSeconds(sec) {
+    S.vclip.sec = clampClipSec(sec);
+    safeStorageSet('esh27_vclip_sec', S.vclip.sec);
+    renderVideoClipUi();
+    renderHud();
+  }
+
   function profileTick() {
     if (!S.running || (S.room && S.room.active)) return;
     var t = effectiveProfile().trigger, now = Date.now();
@@ -1292,6 +1753,8 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       else if (Math.abs(((S.trueHeadingDeg - S.lastShotHeadingDeg + 540) % 360) - 180) >= t.degrees) captureFrame('profile-angle-' + t.degrees + 'deg');
     } else if (t.type === 'burst') {
       if (!burstTimer && now - (S.lastBurstAtMs || 0) >= t.burstEveryMs) startBurst(t);
+    } else if (S.vclip && S.vclip.enabled) {
+      if (!S.vclip.recording && now - (S.vclip.lastClipEndMs || 0) >= VIDEO_CLIP_CFG.autoGapMs) startVideoClip('auto');
     }
   }
 
@@ -1394,10 +1857,12 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   }
   function roomStart() {
     if (S.running) { showToast('עצור קודם את סריקת ההליכה/נסיעה'); return; }
+    if (S.vclip && S.vclip.recording) stopVideoClip(true);
     S.room = { active: true, kind: PROFILE, id: PROFILE + '_' + S.session, step: 1, sectors: new Array(ROOM_SECTORS).fill(false), bands: { low: 0, mid: 0, high: 0 }, shots: 0, lastShotMs: 0 };
     $('roomPanel').classList.add('on');
     $('modeChip').style.display = 'none';
     $('guideBox').style.display = 'none';
+    renderVideoClipUi();
     closeToolsDrawerSafe();
     addLog('🏠 סריקת חדר התחילה (' + S.room.id + ')', 'ok');
     roomRender();
@@ -1414,6 +1879,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     $('guideBox').style.display = '';
     addLog('🏠 סריקת חדר הסתיימה: ' + n + ' תמונות' + (full ? ' + דף A4' : ' (חלקית)'), 'ok');
     showToast(full ? 'הסריקה נשמרה ✓ ' + n + ' תמונות – עכשיו בונים ממנה תלת-ממד' : 'נשמרו ' + n + ' תמונות. אפשר להשלים בפעם הבאה');
+    renderVideoClipUi();
     renderHud();
   }
   function closeToolsDrawerSafe() { try { $('closeToolsBtn').click(); } catch (_) {} }
@@ -1471,6 +1937,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       if (!CAM.ic) fallback = 'no-imagecapture';
       else if (CAM.photoDisabled) fallback = 'photo-disabled';
       else if (opt.burst) fallback = 'burst';
+      else if (opt.videoClip) fallback = 'video-clip';
       else if (S.effectiveMode === 'car') fallback = 'car-mode'; // סטילס איטי מדי לנסיעה: התנוחה הייתה מתיישנת במטרים
       else if (CAM.photoBusy) fallback = 'photo-busy';
       if (fallback) path = 'video';
@@ -1524,6 +1991,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     };
     if (eff.localOverride) meta.profile.localOverride = eff.localOverride;
     if (opt.burst) meta.burst = opt.burst;
+    if (opt.videoClip) meta.videoClip = opt.videoClip;
 
     if (itm) {
       S.photomatchJobs.push({
@@ -1549,7 +2017,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     fl.style.opacity = '0.45';
     setTimeout(function () { fl.style.opacity = '0'; }, 110);
 
-    var job = { meta: meta, seq: seq, fileName: fileName, nowIso: nowIso, eff: eff, want: want, fallback: fallback, qDepth: memQueue.size, t0: performance.now() };
+    var job = { meta: meta, seq: seq, fileName: fileName, nowIso: nowIso, eff: eff, want: want, fallback: fallback, qDepth: memQueue.size, t0: performance.now(), preCanvas: opt.preCanvas || null };
     if (path === 'photo') takePhotoInto(job);
     else grabStreamInto(job, path);
   }
@@ -1559,7 +2027,9 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     var vid = $('camVideo'), simC = $('simCanvas');
     var live = S.hasRealCamera && vid.videoWidth > 0;
     if (!live) path = 'sim';
-    var srcW = live ? vid.videoWidth : simC.width, srcH = live ? vid.videoHeight : simC.height;
+    var srcEl = job.preCanvas || (live ? vid : simC);
+    var srcW = job.preCanvas ? job.preCanvas.width : (live ? vid.videoWidth : simC.width);
+    var srcH = job.preCanvas ? job.preCanvas.height : (live ? vid.videoHeight : simC.height);
     if (!srcW || !srcH) { srcW = 640; srcH = 360; }
     var old = path === 'legacy' || path === 'sim';
     var maxDim = old ? (job.qDepth >= 6 ? 1280 : 1920) : 8192;
@@ -1568,7 +2038,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     var outH = Math.max(240, Math.round(srcH * scale));
     captureCanvas.width = outW;
     captureCanvas.height = outH;
-    captureCtx.drawImage(live ? vid : simC, 0, 0, outW, outH);
+    captureCtx.drawImage(srcEl, 0, 0, outW, outH);
     finishFrame(job, { path: path, w: outW, h: outH, srcW: srcW, srcH: srcH, q: old ? (job.qDepth >= 6 ? 0.78 : 0.85) : job.eff.capture.jpegQuality });
   }
 
@@ -2281,6 +2751,14 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     var hctx = hudC.getContext('2d');
     hctx.clearRect(0, 0, w, h);
 
+    // Q13 Ghost anchor overlay: helps align start of next 1-3s clip with end of previous clip
+    if (S.vclip && S.vclip.enabled && S.vclip.ghost && S.vclip.hasGhost && !S.vclip.recording) {
+      hctx.save();
+      hctx.globalAlpha = 0.24;
+      hctx.drawImage(vcGhostCanvas, 0, 0, w, h);
+      hctx.restore();
+    }
+
     var calRoll = S.rawRollDeg - S.mountRollOffset;
     var calPitch = S.rawPitchDeg - S.mountPitchOffset;
     var isLevel = Math.abs(calRoll) <= 5 && Math.abs(calPitch) <= 22;
@@ -2454,7 +2932,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
         return;
       }
       var trigType = effectiveProfile().trigger.type;
-      if (trigType === 'time' || trigType === 'angle' || trigType === 'burst') { renderHud(); return; } // profileTick מצלם
+      if (trigType === 'time' || trigType === 'angle' || trigType === 'burst' || (S.vclip && S.vclip.enabled && trigType === 'auto')) { renderHud(); return; } // profileTick מצלם
       var targetInterval = getActiveCaptureIntervalM();
       if (!S.lastCaptureGps) {
         captureFrame('auto-first');
@@ -2535,6 +3013,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
         addLog('▶️ סריקה הופעלה (' + (S.effectiveMode === 'car' ? 'מצב רכב' : 'מצב רגלי') + ')', 'ok');
       } else {
         stopBurst();
+        if (S.vclip && S.vclip.recording) stopVideoClip(true);
         addLog('⏹️ סריקה נעצרה', 'warn');
       }
       renderHud();
@@ -2549,6 +3028,39 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       var next = order[(order.indexOf(S.motionLock) + 1) % order.length];
       setMotionLock(next);
     });
+
+    // Q13 Overlapping Short-Video Clip Mode controls
+    $('videoClipBtn').addEventListener('click', function () { setVideoClipEnabled(!S.vclip.enabled); });
+    $('vcDrawerToggleBtn').addEventListener('click', function () {
+      setVideoClipEnabled(!S.vclip.enabled);
+      if (S.vclip.enabled) closeToolsDrawerSafe();
+    });
+    $('vcRecordBtn').addEventListener('click', function () {
+      if (S.vclip.recording) stopVideoClip(true);
+      else startVideoClip('manual');
+    });
+    $('vcGhostBtn').addEventListener('click', function () {
+      S.vclip.ghost = !S.vclip.ghost;
+      safeStorageSet('esh27_vclip_ghost', S.vclip.ghost ? '1' : '0');
+      renderVideoClipUi();
+    });
+    var vcDurBtns = document.querySelectorAll('.vc-dur-btn');
+    for (var vi = 0; vi < vcDurBtns.length; vi++) {
+      vcDurBtns[vi].addEventListener('click', function (ev) {
+        setVideoClipSeconds(Number(ev.currentTarget.getAttribute('data-vc-sec')));
+      });
+    }
+    try {
+      var vcSp = new URLSearchParams(window.location.search);
+      if (vcSp.get('vclip') === '1' || vcSp.get('vsec')) {
+        if (vcSp.get('vsec')) setVideoClipSeconds(Number(vcSp.get('vsec')));
+        setVideoClipEnabled(true, true);
+        vcSp.delete('vclip'); vcSp.delete('vsec');
+        var vcRest = vcSp.toString();
+        window.history.replaceState(null, '', window.location.pathname + (vcRest ? '?' + vcRest : '') + window.location.hash);
+      }
+    } catch (_) {}
+    renderVideoClipUi();
 
     // v3.2.0 פרופיל צילום: הקשה אחת מחזירה לברירת המחדל (והקשה נוספת מחזירה את המרוחק)
     function setProfileOff(off) {
@@ -2920,6 +3432,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     startHardwareSensors();
     fetchRemoteProfile();
     setInterval(profileTick, 200);
+    setInterval(sampleLiveOverlap, 450);
     if (AUTH_KEY) saveKeyForBackground(AUTH_KEY);
     registerBackgroundUploader();
     document.addEventListener('visibilitychange', function () {
