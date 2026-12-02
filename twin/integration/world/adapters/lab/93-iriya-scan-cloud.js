@@ -1,0 +1,46 @@
+// ענן נקודות של כניסת עיריית אשדוד (סריקה 02.12.2026, 19 תמונות רשומות, SfM) – מיקום, כיוון וקנה מידה משוער, לא אומת מול מדידה.
+// קנה מידה מדף A4 שעל הרחבה, כיוון מטביעת הבניין בעולם (צלע הכניסה), גובה = קרקע הרחבה. כל המספרים: twin/recon/iriya_align.json.
+// הנתונים: data/scans/iriya-2026-12-02.json (נוצר ע"י twin/recon/iriya_align.py) – נקודות בס"מ בצירי הסצנה (x=מזרח, y=למעלה, z=דרום) יחסית לעוגן.
+(function () {
+  'use strict';
+  const E = 165802.21, N = 633399.9;            // עוגן ב-ITM אמיתי (משוער), זהה ל-E0/N0 שבקובץ הנתונים
+  const SRC = 'data/scans/iriya-2026-12-02.json';
+  let g = null, pts = null, alive = false;
+
+  function bytes(b64) {
+    const s = window.atob(b64), u = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+    return u;
+  }
+
+  function build(d) {
+    const T = THREE, n = d.n | 0;
+    const q = new Int16Array(bytes(d.xyz).buffer, 0, n * 3), rgb = bytes(d.rgb);
+    // אם העוגן בקובץ זז מעט מהקבוע – מזיזים את הנקודות (ס"מ → מ')
+    const dx = (d.E0 || E) - E, dz = -((d.N0 || N) - N), pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { pos[i * 3] = q[i * 3] / 100 + dx; pos[i * 3 + 1] = q[i * 3 + 1] / 100; pos[i * 3 + 2] = q[i * 3 + 2] / 100 + dz; }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new T.BufferAttribute(rgb.subarray(0, n * 3), 3, true));
+    geo.computeBoundingSphere();
+    const mat = new T.PointsMaterial({ size: 0.12, sizeAttenuation: true, vertexColors: true });
+    pts = new T.Points(geo, mat); pts.name = 'iriya-scan-points'; pts.frustumCulled = false;
+    g.add(pts);
+  }
+
+  YZW.register({ id: 'lab-iriya-scan-cloud', order: 93,
+    init(world) {
+      g = new THREE.Group(); g.name = 'lab-iriya-scan-cloud (משוער)'; alive = true;
+      if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else world.scene.add(g);
+      const f = window.fetch;
+      if (typeof f !== 'function') return;
+      f.call(window, SRC).then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))
+        .then(d => { if (alive && g) build(d); })
+        .catch(e => console.warn('iriya scan cloud:', e.message));
+    },
+    dispose() {
+      alive = false;
+      if (pts) { pts.geometry.dispose(); pts.material.dispose(); pts = null; }
+      if (g) { if (g.parent) g.parent.remove(g); g = null; }
+    } });
+})();
