@@ -347,7 +347,10 @@ function tap(cx, cy) {
   // ממצא 17: אם יש עץ/גזע (yz:vegetation, עצי/דקלי האריח, או InstancedMesh קרובים בסצנה כמו NEARP/TREES) קרוב יותר מהבניין — לא פותחים את הבניין שמאחוריו
   const occl = [];
   const vegGrp = scene.getObjectByName('yz:vegetation');
-  if (vegGrp && vegGrp.visible) occl.push(vegGrp);
+  if (vegGrp && vegGrp.visible) {
+    vegGrp.traverse(o => { if (o && o.isInstancedMesh && o.count > 0) { o.boundingSphere = null; o.boundingBox = null; } });
+    occl.push(vegGrp);
+  }
   for (const ch of scene.children) {
     if (ch && ch.isInstancedMesh && ch.visible && ch.count > 0 && ch !== bizObj.sign) {
       ch.boundingSphere = null; ch.boundingBox = null;

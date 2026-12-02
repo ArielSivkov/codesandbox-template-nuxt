@@ -71,6 +71,8 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
     'ממצא 17: tap() ב-game.js בודק חסימת עצים (yz:vegetation / trees) קרוב יותר מהבניין');
   ok(/scene\.children/.test(gameSrc) && /isInstancedMesh/.test(gameSrc) && /boundingSphere\s*=\s*null/.test(gameSrc),
     'ממצא 17 (דקלים קרובים NEARP/TREES): tap() בודק InstancedMesh ישירים בסצנה ומאפס boundingSphere לפני raycast');
+  ok(/vegGrp\.traverse\([\s\S]*?isInstancedMesh[\s\S]*?boundingSphere\s*=\s*null/.test(gameSrc),
+    'ממצא 17 (עצי yz:vegetation מקוננים): tap() מאפס boundingSphere גם על InstancedMesh בתוך vegGrp (veg-near-*) לפני raycast');
 
   // 5) רחפן 30 מ׳ וחזרה (בדיקת פיזיקה דטרמיניסטית ב-dt=0.1 כמו SwiftShader)
   const { createDrone, createStepper } = await import(pathToFileURL(path.join(WORLD, 'mods', 'physics', 'src', 'drone.js')).href);

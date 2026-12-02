@@ -384,8 +384,8 @@ async function runPhotosComparison(browser, url, twinRoot) {
   }
 }
 
-async function runMonkeyAndSoak(browser, url, monkeyMin, totalMin) {
-  const { ctx, page, errs } = await openWorld(browser, url, { width: 412, height: 915 }, true);
+async function runMonkeyAndSoak(browser, url, monkeyMin, totalMin, vp = { width: 412, height: 915 }) {
+  const { ctx, page, errs } = await openWorld(browser, url, vp, true);
   const samples = [];
   const bugs = [];
   const rng = mulberry32(20261202);
@@ -496,6 +496,8 @@ async function runMonkeyAndSoak(browser, url, monkeyMin, totalMin) {
   const phase = getArg('--phase', 'all');
   const monkeyMin = parseFloat(getArg('--monkey-min', '10'));
   const totalMin = parseFloat(getArg('--total-min', '20'));
+  const vpW = parseInt(getArg('--width', '412'), 10);
+  const vpH = parseInt(getArg('--height', '915'), 10);
   const integrationRoot = path.resolve(__dirname, '..', '..');
   const twinRoot = path.resolve(integrationRoot, '..');
   const srv = await startStaticServer(integrationRoot);
@@ -554,10 +556,10 @@ async function runMonkeyAndSoak(browser, url, monkeyMin, totalMin) {
     }
 
     if (phase === 'all' || phase === 'soak') {
-      const sk = await runMonkeyAndSoak(browser, url, monkeyMin, totalMin);
+      const sk = await runMonkeyAndSoak(browser, url, monkeyMin, totalMin, { width: vpW, height: vpH });
       if (!sk.pass) totalFails++;
       sections.push([
-        `### ד. מונקי-טסט (${monkeyMin} דק׳) + מדידת זיכרון (${totalMin} דק׳) — ${sk.pass ? 'PASS' : 'FAIL'}`,
+        `### ד. מונקי-טסט (${monkeyMin} דק׳) + מדידת זיכרון (${totalMin} דק׳) · מסך ${vpW}×${vpH} — ${sk.pass ? 'PASS' : 'FAIL'}`,
         `- פעולות אקראיות/ניווט: \`${sk.actionCount}\` · זיכרון: \`${sk.startHeapMB}MB → ${sk.endHeapMB}MB (${sk.finalRatio}x)\` · באגים: \`${sk.bugs.length}\` · שגיאות JS: \`${sk.errs.length}\``,
         sk.bugs.length ? `- באגים שנמצאו: ${sk.bugs.join(' ; ')}` : '- אפס באגים, אפס NaN ואפס תקלות תוספים.',
         '',
