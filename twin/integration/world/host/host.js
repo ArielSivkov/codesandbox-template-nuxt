@@ -290,6 +290,11 @@ function readInput() {
   if (k.has('KeyD') || k.has('ArrowRight')) x += 1; if (k.has('KeyA') || k.has('ArrowLeft')) x -= 1;
   return { x: clamp(x, -1, 1), y: clamp(y, -1, 1), up: i.up || k.has('Space'), down: i.down || k.has('KeyC') || k.has('ShiftLeft'), yawL: k.has('KeyQ'), yawR: k.has('KeyR'), keys: k };
 }
+const AGL_MODES = new Set(['drone', 'jet', 'spaceship', 'heli', 'jetpack']);
+function syncAltUnit(modeId, customUnit) {
+  const u = $('hAltU');
+  if (u) u.textContent = customUnit || (AGL_MODES.has(modeId) ? 'מ׳ מעל הקרקע' : 'מ׳ מעל הים (משוער)');
+}
 function playerPos() { const S = world.G27.S; const m = S.mode; const o = m === 'car' ? S.car : m === 'heli' ? S.heli : m === 'drone' ? S.drone : S.p; return { x: o.x, y: o.y, z: o.z }; }
 function setMode(id, force, at) {
   const G = world.G27; if (!G || (!force && id === curId)) return true;
@@ -305,7 +310,9 @@ function setMode(id, force, at) {
     $('modeT') && ($('modeT').textContent = m.name); const ic = $('mode') && $('mode').querySelector('.ic'); if (ic) ic.textContent = m.icon;
   }
   if (from === 'dev' && m.kind === 'game' && READY && world.stats.startMs) { const p = playerPos(), y = world.G27.S.cam.yaw; flyCam(world.camera.position.clone(), new THREE.Vector3(p.x - Math.sin(y) * 5.5, p.y + 2.4, p.z - Math.cos(y) * 5.5), new THREE.Vector3(p.x, p.y + 1.4, p.z), 1.1); }
-  world.player.mode = curId; document.body.dataset.yzMode = curId; syncURL();
+  world.player.mode = curId; document.body.dataset.yzMode = curId; syncAltUnit(curId);
+  { const al = $('hAlt'); if (al && AGL_MODES.has(curId)) { const p0 = playerPos(); al.textContent = Math.max(0, Math.round(p0.y - Math.max(0, G.W.H(p0.x, p0.z)))); } }
+  syncURL();
   LS.set('mode', curId); bus.emit('mode', { id: curId, from }); renderSheetSoft();
   return true;
 }
@@ -343,9 +350,7 @@ function pre(scene, cam) {
     if (cur && res) { cur.lastPos = res; pp.pos = { x: res.x, y: res.y || 0, z: res.z }; pp.speed = res.speed || 0;
       const S = G.S; S.p.x = res.x; S.p.z = res.z; S.p.y = Math.max(G.W.H(res.x, res.z), 0); S.vy = 0;
       if (world.sky) world.sky.position.copy(world.camera.position);
-      { const sp = $('hSpd'), al = $('hAlt'); if (sp) sp.textContent = Math.round((res.speed || 0) * 3.6); if (al && res.alt != null) al.textContent = Math.round(res.alt);
-        // תווית הגובה נשארה מהמצב הקודם: ברחפן ובסילון המספר הוא גובה מעל הקרקע (aviation/UAV: p.y − קרקע) אבל התווית אמרה "מעל הים"; בסירה 0 = פני הים (לולאת באגים סבב 3)
-        const au = $('hAltU'); if (au) { const t = cur.id === 'boat' ? 'מ׳ מעל הים (משוער)' : 'מ׳ מעל הקרקע'; if (au.textContent !== t) au.textContent = t; } } }
+      { const sp = $('hSpd'), al = $('hAlt'); if (sp) sp.textContent = Math.round((res.speed || 0) * 3.6); if (al && res.alt != null) { al.textContent = Math.round(res.alt); syncAltUnit(curId, res.altUnit); } } }
   }
   tot += runPlugins(dt, true);   // late: מצלמה וכד׳ – אחרי מצב התוסף
   world.stats.pluginMs += (tot - world.stats.pluginMs) * 0.05;

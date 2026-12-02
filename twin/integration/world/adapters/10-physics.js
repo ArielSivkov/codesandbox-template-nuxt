@@ -80,7 +80,7 @@
         if (world.sunLight) { const sd = world.sky.material.uniforms.sun.value; world.sunLight.target.position.set(tx, ty, tz); world.sunLight.position.set(tx + sd.x * 400, ty + sd.y * 400, tz + sd.z * 400); }
         const lw = D.drone.lastWind || { x: 0, z: 0 }; const wh = G.windHere; if (wh) { wh.x = lw.x || 0; wh.z = lw.z || 0; wh.speed = Math.hypot(wh.x, wh.z); }
         const sp2 = Math.hypot(s.v.x, s.v.z);
-        return { x: pose.p.x, y: pose.p.y, z: pose.p.z, speed: sp2, alt: pose.p.y - D.drone.groundY, soc: D.drone.soc ? D.drone.soc() : null };
+        return { x: pose.p.x, y: pose.p.y, z: pose.p.z, speed: sp2, alt: Math.max(0, pose.p.y - D.drone.groundY), soc: D.drone.soc ? D.drone.soc() : null };
       },
     }],
     hudPanels: [{ id: 'drone', render(el, world) { if (world.player.mode !== 'drone' || !D.drone) return; const soc = D.drone.soc ? D.drone.soc() : 1;

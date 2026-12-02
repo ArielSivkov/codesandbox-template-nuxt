@@ -344,6 +344,12 @@ function tap(cx, cy) {
   const hit = ray.intersectObjects(objs, false)[0];
   if (!hit) return;
   if (hit.object === bizObj.sign) { showCard(bizObj.b); return; }
+  // ממצא 17: אם יש עץ/גזע (yz:vegetation או עצי האריח) קרוב יותר מהבניין על קרן ההקשה — לא פותחים את הבניין שמאחוריו
+  const occl = [];
+  const vegGrp = scene.getObjectByName('yz:vegetation');
+  if (vegGrp && vegGrp.visible) occl.push(vegGrp);
+  for (const t of W.tiles.values()) { if (t.trees && t.trees.visible && t.trees.parent) occl.push(t.trees); if (t.palms && t.palms.visible && t.palms.parent) occl.push(t.palms); }
+  if (occl.length) { const occHit = ray.intersectObjects(occl, true)[0]; if (occHit && occHit.distance < hit.distance - 0.1) return; }
   const n = hit.face ? hit.face.normal : null; const px = hit.point.x - (n ? n.x * 0.3 : 0), pz = hit.point.z - (n ? n.z * 0.3 : 0);
   const b = W.buildingAt(px, pz, 1.5); if (b) showCard(b);
 }
