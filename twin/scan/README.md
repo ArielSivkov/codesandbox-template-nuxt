@@ -1,6 +1,8 @@
 # סורק אש 27 – scan.esh27.com
 
-- `scan-site.html` – הדף החי. הוורקר esh27-scan מושך אותו מהענף twin-world (מטמון 60 שניות), כך שעדכון = git push.
+> מה שמוגש היום ב-scan.esh27.com הוא `scan_esh27_v3.html` (נערך ישירות, אין שלב בנייה) דרך `worker_v3.js`, נעוץ לקומיט + SHA. `scan-site.html` / `walk-src.html` / `measure*.js` / `worker.js` הם הדור הקודם (v2), ו-`test-walk.js` + `test-car-queue.js` בודקים אותו.
+
+- `scan-site.html` – הדף החי של v2. הוורקר esh27-scan מושך אותו מהענף twin-world (מטמון 60 שניות), כך שעדכון = git push.
 - `walk-src.html` – מקור דף ההליכה; `measure-site.js` – מודול המדידה (מוזרק במקום /*MEASURE*/).
 - `test-walk.js` – בדיקה אוטומטית: מצלמה מדומה, GPS שזז, חיישנים, צעדים, צילום אוטומטי, העלאה, הנחיית אחיזה, בדיקה עצמית, מדידה. חובה להריץ לפני כל עדכון.
 
@@ -38,3 +40,51 @@
 - כל צילום מקבל meta.room עם kind, id, step, index ו-tag, וגם meta.scanMode. הבסיס לפוטוגרמטריה ולתוכנית עם מידות.
 - ערכת צבע ורודה: `?t=pink`. מפתחות אישיים: סוד USER_KEYS בוורקר.
 - test-room.js: 16 בדיקות דפדפן.
+
+## v3.2.0 – 01.12.2026 לילה: איכות צילום, פרופיל צילום מרוחק, רצף (ענף `bezalel/scanner-quality`, **לא חי**)
+הבעיה שנמדדה בצד השחזור: פריימים של 1080×1920 מזרם וידאו ב-JPEG 0.85, חציון 184KB. מצלמת סטילס של טלפון נותנת 12–50MP.
+
+- **שרשרת צילום** (`meta.capture.path`): (1) `photo` – `ImageCapture.takePhoto()` בגודל הכי גדול ש-`getPhotoCapabilities` מדווח, עד `photoMaxEdge` (ברירת מחדל 4096). (2) `video` – פריים מהזרם ברזולוציה מלאה (מבקשים 3840×2160, מקבלים מה שיש), JPEG 0.92. (3) `legacy` – בדיוק 3.1.1. נסיגה אוטומטית עם סיבה ב-`meta.capture.fallback`: `no-imagecapture`, `photo-error:<שם>`, `photo-disabled` (אחרי 3 כשלים), `photo-busy`, `car-mode` (בנסיעה תמיד מהזרם – סטילס איטי והתנוחה מתיישנת), `burst`.
+- **meta חדש בכל צילום**: `imageWidth`, `imageHeight`, `capture` = {path, requested, fallback, w, h, q, bytes, srcW, srcH, latencyMs, track, photoSettings?, reencode?}, `profile` = {id, version, source, constraints}, `burst?` = {id, index, of, fps}. `capture.track` = מה שהדפדפן חושף מ-`getSettings()`: width, height, frameRate, facingMode, focusMode, focusDistance, exposureMode, exposureTime, exposureCompensation, iso, whiteBalanceMode, colorTemperature, zoom, torch. בלי deviceId.
+- **פרופיל צילום מרוחק** ("ה-AI שולט במצלמה"): JSON קטן. `GET /api/profile` עם מפתח ההעלאה; `POST /api/profile` רק עם `X-Admin-Key` = סוד חדש `PROFILE_ADMIN_KEY` (לפחות 24 תווים, שונה מכל מפתח העלאה, אחרת 503). כל POST = גרסה חדשה בטבלה `scan_profiles`; `?version=N` שולף ישנה. הדף מושך בפתיחה ובכל "התחל", מחיל עם `applyConstraints`, ומדווח לכל אילוץ: הופעל / לא נתמך / מחוץ לטווח / נדחה. הפרופיל הפעיל תמיד על המסך (🎛️ בשורת המדדים); הקשה עליו = חזרה לברירת מחדל.
+- **פרופיל יכול רק לכוון צילום**: אותו בודק (בלוק `PROFILE-SANITIZER`) בדף ובוורקר – רשימת שדות סגורה, טווחים, בלי טקסט חופשי, תקרת 120 צילומים בדקה. שדה לא מוכר נזרק; ערך לא תקין פוסל את כל הפרופיל → ברירת מחדל + "⚠️" והודעה.
+  ```json
+  {"id":"exp-01","capture":{"path":"photo","width":3840,"height":2160,"photoMaxEdge":4096,"jpegQuality":0.92,"oversize":"chunk"},
+   "trigger":{"type":"burst","burstSeconds":2,"burstFps":5,"burstEveryMs":6000},
+   "camera":{"focusMode":"continuous","exposureCompensation":-0.5,"zoom":1,"torch":false}}
+  ```
+  טריגרים: `auto` (כמו היום), `distance`+`meters`, `angle`+`degrees`, `time`+`ms`, `burst`. מצלמה: focusMode, focusDistance, exposureMode, exposureTime, exposureCompensation, iso, whiteBalanceMode, colorTemperature, zoom, torch, frameRate.
+- **רצף ("וידאו")**: `burst` = פריימים מהזרם בקצב קבוע במשך 1–3 ש׳, כל אחד צילום רגיל. אין קובץ וידאו.
+- **צילום גדול**: גבול D1 הוא 2,000,000 בייט לערך ולשורה (developers.cloudflare.com/d1/platform/limits, נבדק 01.12.2026). עד 1.8MB – שורה אחת ב-`scan_frames` כמו תמיד. מעל – חתיכות של 1.8MB ב-`scan_frame_chunks(frame_id, idx, data)`, ושורת `scan_frames` נכתבת אחרונה עם `image_blob = NULL` ו-`meta_json.storage = {chunked, chunks, chunkBytes}`. מעל 24MB – 413, והדף מקטין ושולח שוב. `oversize:"reencode"` בפרופיל מקטין מראש לשורה אחת. שום צילום לא נזרק, והיומן אומר מה נעשה.
+- **מי שקורא את D1 חייב לדעת**: צילום עם `image_blob` ריק מורכב מ-`SELECT data FROM scan_frame_chunks WHERE frame_id = id ORDER BY idx`, ואורכו חייב להיות `byte_size`. `GET /api/frame?session=&name=` (סוד מנהל) עושה את זה.
+- **תור**: בזיכרון הדף נשאר רק תקציר, התמונה נקראת מ-IndexedDB לפני ההעלאה. ה-SW (3.2.0) קורא צילום אחד בכל פעם; 413 נשאר בתור לדף.
+- **פרטיות**: טשטוש הלוחיות רץ על כל מסלול (גם סטילס עובר דרך הקנבס, אז גם ה-EXIF לא נשלח); הספים גדלים עם הרזולוציה. שום יעד חדש ברשת. **הערה, לא תוקן:** `privacy_verified: true` נכתב תמיד, גם כשהטשטוש כבוי, והטשטוש הוא היוריסטיקת צבע ללוחיות צהובות בלבד – השדה טוען יותר ממה שהקוד בודק.
+
+### עלות ב-D1 (תוכנית חינמית: 100,000 שורות כתיבה ביום, 500MB למסד, 5GB לחשבון, 50 שאילתות לקריאה – developers.cloudflare.com/d1/platform/pricing + limits)
+- נמדד על D1 מקומי (workerd, miniflare 4.20260730.0, `measure-d1-writes.mjs`): כל INSERT ל-`scan_frames` או ל-`scan_frame_chunks` = 2 rows_written (שורה + אינדקס המפתח). לא נמדד על D1 אמיתי.
+- סשן של 60 צילומים: עד 1.8MB לצילום → 120 כתיבות; 1.8–3.6MB → 360; 3.6–5.4MB → 480. פחות מ-0.5% מהמכסה היומית.
+- **האחסון הוא הגבול האמיתי**: 60 צילומים × 1.5–5MB = 90–300MB לסשן (משוער – גודל סטילס אמיתי לא נמדד בטלפון), מול 500MB למסד חינמי. היום: 160 פריימים × חציון 184KB ≈ 29MB (משוער מהחציון).
+- צילום מרבי (24MB) = 14 חתיכות ב-19 שאילתות בוורקר קר (נמדד בבדיקה).
+- גבול 2MB **לא נאכף** ב-D1 המקומי (2.1MB התקבל), ולכן לא אומת בפועל – הבדיקות אוכפות אותו בתחליף.
+
+### בדיקות (חובה לפני עדכון; לכל קובץ חדש `--break` שובר את הקוד בכוונה ומוודא שכל שבירה נתפסת)
+`NODE_PATH` צריך playwright ו-fake-indexeddb.
+- `node test-worker-v3.mjs` · `node test-worker-chunks.mjs [--break]` · `node test-profile.mjs [--break]` · `node test-dist.js` · `node test-sw.js`
+- `node test-quality.js [--break]` (דפדפן, 7 תרחישים) · `node test-v301.js` · `node test-room.js`
+- v2: `node test-walk.js <url>` · `node test-car-queue.js <url>` מול `scan-site.html` מוגש מקומית.
+
+### להעלאה ("תעלה") – לא בוצע, רק רשימה
+1. **למזג קודם** את `twin-world` לענף (המתחזק השני ממשיך לדחוף לשם) ולהריץ שוב את כל הבדיקות.
+2. סוד חדש בוורקר esh27-scan: `PROFILE_ADMIN_KEY` (24+ תווים אקראיים, לא אחד ממפתחות ההעלאה). בלי הסוד הכול עובד, רק אי אפשר לשנות פרופיל.
+3. **קודם הוורקר, אחר כך הדף.** `worker_v3.js` החדש עדיין נעוץ לדף 3.1.1 (`de9a6ae`) ועובד איתו. דף 3.2.0 מול וורקר ישן = צילום מעל 2MB ייתקע בתור (503).
+4. טבלאות חדשות נוצרות לבד בבקשה הראשונה: `scan_frame_chunks`, `scan_profiles`. `scan_frames` לא משתנה.
+5. כדי שהדף החדש יוגש, שלושה קבועים ב-`worker_v3.js` (לחשב מחדש אחרי המיזוג): `SCAN_COMMIT` = הקומיט שמכיל את הדף וה-SW, `HTML_SHA256_16` = 16 התווים הראשונים של `sha256sum scan_esh27_v3.html`, `SW_SHA256_16` = אותו דבר ל-`scan_sw.js`. בענף הזה, בקומיט `b2c22a5eac0899b6ff143199d410f413dbb5cafd`: `5b02e2da83f42326` ו-`86c5c9800d741673`.
+6. worker הייצוא (esh27-scan-export) צריך ללמוד להרכיב חתיכות לפני שמצלמים ברזולוציה מלאה.
+7. אחרי הפריסה: `/api/health` מראה `3.2.0+b39`; צילום אחד מהטלפון ולבדוק ב-D1 את `meta_json.capture`.
+
+### מה אי אפשר לדעת בלי טלפון אמיתי
+- האם `takePhoto` עובד ב-Chrome של המכשיר, באיזה גודל, כמה זמן לוקח, ואם התצוגה נתקעת בזמן הצילום.
+- אילו אילוצים המצלמה מקבלת (זום, מיקוד, חשיפה, ISO, פנס) – הדף מדווח את זה על המסך וב-`meta.profile.constraints`.
+- גודל קובץ אמיתי, זיכרון (קנבס 12MP), חום וסוללה בזרם 4K, וכיוון התמונה (EXIF) בסטילס.
+- Safari ב-iOS: אין `ImageCapture`, אז המסלול יהיה `video` – לא נבדק במכשיר.
+- בדפדפן הבדיקה: המצלמה המדומה של Chrome נתנה זרם 3840×2160 ו-`takePhoto` אמיתי עבד; גודל הסטילס והיכולות האחרות הם תחליף.

@@ -1,5 +1,5 @@
 // בדיקת ה-service worker (העלאה ברקע): מעלה את התור ומוחק רק מה שעלה; לא נוגע כשהדף פתוח;
-// עוצר על 401 בלי למחוק; כשל שרת → נשאר בתור והדפדפן ינסה שוב.
+// עוצר על 401 בלי למחוק; כשל שרת → נשאר בתור והדפדפן ינסה שוב; 413 → נשאר בתור והשאר ממשיכים.
 // מריצים: NODE_PATH=<תיקייה עם fake-indexeddb> node twin/scan/test-sw.js
 'use strict';
 require('fake-indexeddb/auto');
@@ -8,7 +8,7 @@ const code = fs.readFileSync(path.join(__dirname, 'scan_sw.js'), 'utf8');
 let fail = 0;
 const check = (ok, msg) => { console.log((ok ? '✅ ' : '❌ ') + msg); if (!ok) fail++; };
 
-function makeSw({ visible, status }) {
+function makeSw({ visible, status, statusFor }) {
   const listeners = {}, calls = [], syncRegs = [];
   const self = {
     location: { origin: 'https://scan.esh27.com' },
@@ -17,7 +17,7 @@ function makeSw({ visible, status }) {
     registration: { sync: { register: async (t) => { syncRegs.push(t); } } },
   };
   const ctx = vm.createContext({ self, indexedDB, IDBKeyRange, URL, atob, btoa, encodeURIComponent, Uint8Array, Promise, Date, String, JSON, Object, Math, Error, parseInt,
-    fetch: async (u, opt) => { calls.push({ u: new URL(u), opt }); return { ok: status === 200, status }; } });
+    fetch: async (u, opt) => { calls.push({ u: new URL(u), opt }); const st = statusFor ? statusFor(calls.length) : status; return { ok: st === 200, status: st }; } });
   vm.runInContext(code, ctx);
   const fire = async () => { let p; listeners.sync({ tag: 'esh27-upload', waitUntil: (x) => { p = x; } }); try { await p; return 'ok'; } catch (e) { return 'rejected'; } };
   return { fire, calls, syncRegs };
@@ -64,5 +64,12 @@ const items = [
   sw = makeSw({ visible: false, status: 503 });
   const r3 = await sw.fire();
   check(r3 === 'rejected' && (await count()) === 3 && sw.calls.length === 3, 'שגיאת שרת → נשאר בתור, הדפדפן ינסה שוב');
+
+  // v3.2.0: 413 (גדול מדי לשרת) – הצילום נשאר בתור לדף שיקטין אותו, והבאים אחריו ממשיכים לעלות
+  await seed(items, 'K12345678');
+  sw = makeSw({ visible: false, statusFor: (n) => (n === 1 ? 413 : 200) });
+  const r4 = await sw.fire();
+  check(r4 === 'ok' && sw.calls.length === 3 && (await count()) === 1, '413 על הראשון → הוא נשאר בתור, שני האחרים עלו ונמחקו');
+  check(sw.syncRegs.length === 0, '413 לא גורם ללולאת sync אינסופית');
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

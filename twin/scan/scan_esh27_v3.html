@@ -197,6 +197,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       <span id="headingPill" class="stat-pill">🧭 —</span>
       <span id="tiltPill" class="stat-pill" role="button" tabindex="0" title="הקש לכיול זווית תושבת">הטיה 0°</span>
       <span id="spacingPill" class="stat-pill">📏 כל 4 מ׳</span>
+      <span id="profilePill" class="stat-pill" role="button" tabindex="0" title="פרופיל הצילום הפעיל – הקש לחזרה לברירת מחדל">🎛️ ברירת מחדל</span>
     </div>
 
     <div id="queueRow">
@@ -280,7 +281,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   <div id="drawerTopBar">
     <div id="drawerHeaderLine">
       <button id="closeToolsBtn" type="button">✕ חזרה לסריקה</button>
-      <span id="verTag">scan.esh27.com · v3.1.1</span>
+      <span id="verTag">scan.esh27.com · v3.2.0</span>
     </div>
     <div id="drawerTabs">
       <button id="tabDiagBtn" type="button" class="tab-btn active">⚙️ מצב, תור ובדיקה</button>
@@ -307,6 +308,17 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
           <button id="drawerPauseUploadBtn" type="button" class="sec-btn">⏸️ השהה העלאות לענן</button>
           <button id="drawerFlushNowBtn" type="button" class="sec-btn good">🔄 נסה להעלות כעת</button>
           <button id="drawerClearQueueBtn" type="button" class="sec-btn danger">🗑️ נקה תור</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3><span>🎛️ איכות צילום ופרופיל</span><span id="profileTag" style="font-size:12.5px;color:#93c5fd">ברירת מחדל</span></h3>
+        <p class="hint" id="captureInfoText">עוד לא צולם דבר בסשן הזה.</p>
+        <p class="hint" id="profileInfoText">פרופיל צילום: ברירת המחדל של הסורק.</p>
+        <div class="btn-row">
+          <button id="profileDefaultBtn" type="button" class="sec-btn warn" style="display:none">↩️ חזור לברירת מחדל</button>
+          <button id="profileRefreshBtn" type="button" class="sec-btn">🔄 רענן פרופיל מהשרת</button>
+          <button id="qualityModeBtn" type="button" class="sec-btn good">📷 איכות: מרבית</button>
         </div>
       </div>
 
@@ -402,7 +414,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
 (function () {
   'use strict';
 
-  var APP_VERSION = '3.1.1';
+  var APP_VERSION = '3.2.0';
   var DEG = Math.PI / 180;
   var RAD = 180 / Math.PI;
 
@@ -453,6 +465,88 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   var AUTH_KEY = extractAndScrubKey();
 
   function $(id) { return document.getElementById(id); }
+
+  // PROFILE-SANITIZER-BEGIN — אותו קוד בדיוק בדף (scan_esh27_v3.html) ובוורקר (worker_v3.js); test-profile.mjs בודק שהם זהים.
+  // פרופיל צילום יכול רק לכוון צילום: רשימה סגורה של שדות, טווחים מספריים, ושום טקסט חופשי. שדה לא מוכר נזרק; ערך לא תקין פוסל את הפרופיל.
+  var PROFILE_MAX_JSON = 4096;
+  var PROFILE_MAX_FRAMES_PER_MIN = 120; // תקרת קצב: פרופיל לא יכול להציף את הטלפון או את D1
+  var PROFILE_SPEC = {
+    capture: {
+      path: ['enum', ['photo', 'video', 'legacy']],
+      width: ['int', 320, 8192],
+      height: ['int', 240, 8192],
+      photoMaxEdge: ['int', 640, 8192],
+      jpegQuality: ['num', 0.5, 0.98],
+      oversize: ['enum', ['chunk', 'reencode']]
+    },
+    trigger: {
+      type: ['enum', ['auto', 'distance', 'angle', 'time', 'burst']],
+      meters: ['num', 0.5, 200],
+      degrees: ['num', 5, 180],
+      ms: ['int', 500, 600000],
+      burstSeconds: ['num', 1, 3],
+      burstFps: ['int', 1, 10],
+      burstEveryMs: ['int', 1000, 600000]
+    },
+    camera: {
+      focusMode: ['enum', ['manual', 'single-shot', 'continuous']],
+      focusDistance: ['num', 0, 100],
+      exposureMode: ['enum', ['manual', 'single-shot', 'continuous']],
+      exposureTime: ['num', 1, 10000],
+      exposureCompensation: ['num', -4, 4],
+      iso: ['num', 25, 12800],
+      whiteBalanceMode: ['enum', ['manual', 'single-shot', 'continuous']],
+      colorTemperature: ['num', 2000, 10000],
+      zoom: ['num', 1, 10],
+      torch: ['bool'],
+      frameRate: ['num', 1, 60]
+    }
+  };
+  function sanitizeProfile(raw) {
+    var out = { ok: false, profile: null, dropped: [], errors: [] };
+    var has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+    var plain = function (o) { return !!o && typeof o === 'object' && !Array.isArray(o); };
+    if (!plain(raw)) { out.errors.push('not-an-object'); return out; }
+    var size = 0;
+    try { size = JSON.stringify(raw).length; } catch (_) { out.errors.push('not-json'); return out; }
+    if (size > PROFILE_MAX_JSON) { out.errors.push('too-large'); return out; }
+    if (typeof raw.id !== 'string' || !/^[A-Za-z0-9._-]{1,40}$/.test(raw.id)) out.errors.push('id');
+    var prof = { id: String(raw.id) };
+    var keys = Object.keys(raw);
+    for (var i = 0; i < keys.length; i++) {
+      var sec = keys[i];
+      if (sec === 'id') continue;
+      if (!has(PROFILE_SPEC, sec)) { out.dropped.push(sec); continue; }
+      if (!plain(raw[sec])) { out.errors.push(sec); continue; }
+      var clean = {}, fields = Object.keys(raw[sec]);
+      for (var j = 0; j < fields.length; j++) {
+        var f = fields[j], rule = has(PROFILE_SPEC[sec], f) ? PROFILE_SPEC[sec][f] : null, v = raw[sec][f];
+        if (!rule) { out.dropped.push(sec + '.' + f); continue; }
+        var good = false;
+        if (rule[0] === 'enum') good = typeof v === 'string' && rule[1].indexOf(v) >= 0;
+        else if (rule[0] === 'bool') good = v === true || v === false;
+        else good = typeof v === 'number' && isFinite(v) && v >= rule[1] && v <= rule[2] && (rule[0] !== 'int' || Math.floor(v) === v);
+        if (good) clean[f] = v; else out.errors.push(sec + '.' + f);
+      }
+      prof[sec] = clean;
+    }
+    var t = prof.trigger;
+    if (t && t.type) {
+      var need = { distance: ['meters'], angle: ['degrees'], time: ['ms'], burst: ['burstSeconds', 'burstFps', 'burstEveryMs'], auto: [] }[t.type] || [];
+      for (var n = 0; n < need.length; n++) if (!has(t, need[n])) out.errors.push('trigger.' + need[n] + '-missing');
+      if (t.type === 'burst' && !out.errors.length) {
+        if (t.burstEveryMs < t.burstSeconds * 1000) out.errors.push('trigger.burst-overlap');
+        if ((t.burstSeconds * t.burstFps) * (60000 / t.burstEveryMs) > PROFILE_MAX_FRAMES_PER_MIN) out.errors.push('trigger.burst-rate');
+      }
+    } else if (t) {
+      out.errors.push('trigger.type-missing');
+    }
+    if (out.errors.length) return out;
+    out.ok = true;
+    out.profile = prof;
+    return out;
+  }
+  // PROFILE-SANITIZER-END
 
   function safeStorageGet(k, fallback) {
     try {
@@ -622,6 +716,15 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     });
   }
 
+  // v3.2.0: צילום ברזולוציה מלאה שוקל מגה-בייטים. אחרי שנשמר ב-IndexedDB נשאר בזיכרון רק "תקציר" בלי התמונה
+  // (אחרת תור של 60 צילומים = מאות MB בזיכרון הדף); התמונה נקראת מהמסד רגע לפני ההעלאה.
+  function queueStub(item) {
+    var s = {};
+    for (var k in item) if (Object.prototype.hasOwnProperty.call(item, k) && k !== 'dataUrl') s[k] = item[k];
+    s.inIdb = true;
+    return s;
+  }
+
   function queuePut(item) {
     memQueue.set(item.id, item);
     return new Promise(function (resolve) {
@@ -629,9 +732,47 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       try {
         var tx = idbDb.transaction('frames', 'readwrite');
         tx.objectStore('frames').put(item);
-        tx.oncomplete = function () { resolve(); };
-        tx.onerror = function () { resolve(); };
+        tx.oncomplete = function () {
+          if (memQueue.get(item.id) === item) memQueue.set(item.id, queueStub(item));
+          resolve();
+        };
+        var failed = function () {
+          // לא נשמר במסד (למשל אין מקום) – נשאר בזיכרון ולא נזרק
+          addLog('⚠️ ' + item.name + ' לא נשמר ב-IndexedDB – נשאר בזיכרון הדף עד ההעלאה, אל תסגור את הדף', 'err');
+          resolve();
+        };
+        tx.onerror = failed;
+        tx.onabort = failed;
       } catch (_) { resolve(); }
+    });
+  }
+
+  function queueGetFull(id) {
+    var cur = memQueue.get(id);
+    if (cur && cur.dataUrl) return Promise.resolve(cur);
+    return new Promise(function (resolve) {
+      if (!idbDb) { resolve(null); return; }
+      try {
+        var req = idbDb.transaction('frames', 'readonly').objectStore('frames').get(id);
+        req.onsuccess = function () { resolve(req.result || null); };
+        req.onerror = function () { resolve(null); };
+      } catch (_) { resolve(null); }
+    });
+  }
+
+  function queueLoadAllFull() {
+    return new Promise(function (resolve) {
+      if (!idbDb) { resolve(Array.from(memQueue.values())); return; }
+      try {
+        var req = idbDb.transaction('frames', 'readonly').objectStore('frames').getAll();
+        req.onsuccess = function () {
+          var byId = {}, list = req.result || [];
+          for (var i = 0; i < list.length; i++) byId[list[i].id] = list[i];
+          memQueue.forEach(function (v, k) { if (!byId[k] && v.dataUrl) byId[k] = v; });
+          resolve(Object.keys(byId).sort().map(function (k) { return byId[k]; }));
+        };
+        req.onerror = function () { resolve(Array.from(memQueue.values())); };
+      } catch (_) { resolve(Array.from(memQueue.values())); }
     });
   }
 
@@ -663,17 +804,20 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
 
   function queueLoadAll() {
     return new Promise(function (resolve) {
-      if (!idbDb) { resolve(Array.from(memQueue.values())); return; }
+      var done = function () { resolve(Array.from(memQueue.values())); };
+      if (!idbDb) { done(); return; }
       try {
-        var tx = idbDb.transaction('frames', 'readonly');
-        var req = tx.objectStore('frames').getAll();
+        // סמן (cursor) ולא getAll: רשומה אחת בזיכרון בכל רגע, ומה שנשאר הוא רק התקציר
+        var req = idbDb.transaction('frames', 'readonly').objectStore('frames').openCursor();
         req.onsuccess = function () {
-          var list = req.result || [];
-          for (var i = 0; i < list.length; i++) memQueue.set(list[i].id, list[i]);
-          resolve(Array.from(memQueue.values()));
+          var c = req.result;
+          if (!c) { done(); return; }
+          var cur = memQueue.get(c.value.id);
+          if (!cur || !cur.dataUrl) memQueue.set(c.value.id, queueStub(c.value));
+          c.continue();
         };
-        req.onerror = function () { resolve(Array.from(memQueue.values())); };
-      } catch (_) { resolve(Array.from(memQueue.values())); }
+        req.onerror = done;
+      } catch (_) { done(); }
     });
   }
 
@@ -803,6 +947,8 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   }
 
   function getActiveCaptureIntervalM() {
+    var pt = effectiveProfile().trigger;
+    if (pt.type === 'distance') return pt.meters; // פרופיל מרוחק קובע מרווח
     if (S.customIntervalM > 0) return S.customIntervalM;
     if (S.effectiveMode === 'walk') return 4;
     var speed = (S.gps && S.gps.speed) || 0;
@@ -828,12 +974,14 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   function blurYellowPlatesOnCanvas(ctx, w, h) {
     if (!S.privacyBlurPlates) return 0;
     try {
-      var step = 4;
+      // v3.2.0: הספים נקבעו לתמונה של 1920 פיקסלים; בתמונה גדולה יותר הם גדלים באותו יחס (k=1 = בדיוק כמו קודם)
+      var k = Math.max(1, Math.max(w, h) / 1920);
+      var step = Math.max(4, Math.round(4 * k));
       var img = ctx.getImageData(0, Math.floor(h * 0.25), w, Math.floor(h * 0.65));
       var data = img.data;
       var subH = img.height;
       var hits = [];
-      for (var y = 0; y < subH - 12; y += step) {
+      for (var y = 0; y < subH - Math.round(12 * k); y += step) {
         var runStart = -1;
         for (var x = 0; x < w; x += step) {
           var idx = (y * w + x) * 4;
@@ -843,8 +991,8 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
             if (runStart < 0) runStart = x;
           } else if (runStart >= 0) {
             var rw = x - runStart;
-            if (rw >= 28 && rw <= 240) {
-              hits.push({ x: runStart - 6, y: Math.floor(h * 0.25) + y - 8, w: rw + 12, h: Math.max(18, Math.round(rw / 4.2)) });
+            if (rw >= 28 * k && rw <= 240 * k) {
+              hits.push({ x: runStart - Math.round(6 * k), y: Math.floor(h * 0.25) + y - Math.round(8 * k), w: rw + Math.round(12 * k), h: Math.max(Math.round(18 * k), Math.round(rw / 4.2)) });
             }
             runStart = -1;
           }
@@ -861,6 +1009,289 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       return count;
     } catch (_) {
       return 0;
+    }
+  }
+
+  // ---------- v3.2.0 Capture profile (remote, validated) + camera control ----------
+  // ברירת המחדל המובנית. פרופיל מרוחק (אם יש, ואם עבר את הבודק) מחליף רק את השדות שהוא מגדיר.
+  var DEFAULT_PROFILE = {
+    id: 'builtin-' + APP_VERSION,
+    capture: { path: 'photo', width: 3840, height: 2160, photoMaxEdge: 4096, jpegQuality: 0.92, oversize: 'chunk' },
+    trigger: { type: 'auto' },
+    camera: {}
+  };
+  // גבולות השרת (מתעדכנים מ-/api/profile). D1: 2,000,000 בייט לשורה – developers.cloudflare.com/d1/platform/limits (נבדק 01.12.2026)
+  var SERVER_LIMITS = { inlineMaxBytes: 1800000, maxFrameBytes: 24000000 };
+  var PROF = {
+    remote: null, // { profile, version, updatedAt }
+    source: 'builtin', // 'server' | 'cached' | 'builtin'
+    off: safeStorageGet('esh27_profile_off', '') === '1', // המשתמש חזר לברירת המחדל
+    legacy: safeStorageGet('esh27_quality_legacy', '') === '1', // המשתמש בחר "כמו 3.1.1"
+    error: ''
+  };
+  var CAM = { track: null, ic: null, photoCaps: null, photoBusy: false, photoFails: 0, photoDisabled: false, constraints: {}, applySeq: 0 };
+  var CAMERA_ORDER = ['focusMode', 'focusDistance', 'exposureMode', 'exposureTime', 'exposureCompensation', 'iso', 'whiteBalanceMode', 'colorTemperature', 'zoom', 'torch'];
+  // בלי deviceId / groupId / label – אלה מזהים של המכשיר ולא נשלחים
+  var TRACK_KEYS = ['width', 'height', 'frameRate', 'facingMode', 'resizeMode', 'focusMode', 'focusDistance', 'exposureMode', 'exposureTime', 'exposureCompensation', 'iso', 'whiteBalanceMode', 'colorTemperature', 'zoom', 'torch'];
+  var CONSTRAINT_HE = { applied: 'הופעל', unsupported: 'לא נתמך במכשיר', 'out-of-range': 'מחוץ לטווח המכשיר', rejected: 'נדחה', 'not-reflected': 'התקבל אך לא משתקף', 'no-camera': 'אין מצלמה' };
+
+  function effectiveProfile() {
+    var useRemote = !!PROF.remote && !PROF.off;
+    var src = useRemote ? PROF.remote.profile : {};
+    var e = { id: useRemote ? src.id : DEFAULT_PROFILE.id, version: useRemote ? PROF.remote.version : 0, source: useRemote ? PROF.source : 'builtin', capture: {}, trigger: {}, camera: {} };
+    var k;
+    for (k in DEFAULT_PROFILE.capture) e.capture[k] = DEFAULT_PROFILE.capture[k];
+    if (src.capture) for (k in src.capture) e.capture[k] = src.capture[k];
+    var trig = src.trigger || DEFAULT_PROFILE.trigger;
+    for (k in trig) e.trigger[k] = trig[k];
+    if (src.camera) for (k in src.camera) e.camera[k] = src.camera[k];
+    if (PROF.legacy) { e.capture.path = 'legacy'; e.localOverride = 'legacy'; }
+    return e;
+  }
+  function profileStamp() {
+    var e = effectiveProfile();
+    return e.id + '#' + e.version + '#' + (e.localOverride || '');
+  }
+
+  function acceptRemoteProfile(j, source) {
+    if (!j || j.active !== true) { PROF.remote = null; PROF.source = 'builtin'; PROF.error = ''; return 'none'; }
+    var chk = sanitizeProfile(j.profile);
+    var ver = j.version;
+    if (!chk.ok || typeof ver !== 'number' || Math.floor(ver) !== ver || ver < 1 || ver > 1e9) {
+      PROF.remote = null; PROF.source = 'builtin';
+      PROF.error = 'פרופיל מרוחק לא תקין' + (chk.errors.length ? ' (' + chk.errors.slice(0, 3).join(', ') + ')' : '');
+      return 'invalid';
+    }
+    PROF.remote = { profile: chk.profile, version: ver, updatedAt: typeof j.updatedAt === 'string' ? j.updatedAt.slice(0, 30) : '' };
+    PROF.source = source;
+    PROF.error = '';
+    return 'ok';
+  }
+  function takeServerLimits(l) {
+    if (!l || typeof l !== 'object') return;
+    if (typeof l.inlineMaxBytes === 'number' && l.inlineMaxBytes >= 100000 && l.inlineMaxBytes <= 2000000) SERVER_LIMITS.inlineMaxBytes = Math.floor(l.inlineMaxBytes);
+    if (typeof l.maxFrameBytes === 'number' && l.maxFrameBytes >= 500000 && l.maxFrameBytes <= 24000000) SERVER_LIMITS.maxFrameBytes = Math.floor(l.maxFrameBytes);
+  }
+  function loadCachedProfile() {
+    try {
+      var c = JSON.parse(safeStorageGet('esh27_profile_cache', 'null'));
+      if (c) acceptRemoteProfile(c, 'cached');
+      PROF.error = '';
+    } catch (_) { PROF.remote = null; }
+  }
+  function onProfileChanged(before) {
+    renderProfileUi();
+    if (profileStamp() !== before) {
+      S.lastBurstAtMs = 0;
+      applyProfileToCamera();
+      renderHud();
+    }
+  }
+  // נקרא בפתיחת הדף ובכל "התחל". רק לאותו שרת (אותו מפתח כמו ההעלאה); מחוץ ל-scan.esh27.com לא נשלח כלום.
+  function fetchRemoteProfile() {
+    if (!isLiveScannerOrigin() || !window.fetch) { renderProfileUi(); return Promise.resolve(); }
+    var headers = {};
+    if (AUTH_KEY) headers['X-Key'] = AUTH_KEY;
+    var before = profileStamp();
+    return fetch(new URL('/api/profile', window.location.href).href, { headers: headers, cache: 'no-store' }).then(function (res) {
+      if (!res.ok) throw new Error('status ' + res.status);
+      return res.text();
+    }).then(function (text) {
+      var j = null, r;
+      try { j = JSON.parse(text); } catch (_) { j = null; }
+      if (!j || typeof j !== 'object') { PROF.remote = null; PROF.source = 'builtin'; PROF.error = 'פרופיל מרוחק לא תקין (לא JSON)'; r = 'invalid'; }
+      else { r = acceptRemoteProfile(j, 'server'); takeServerLimits(j.limits); }
+      if (r === 'ok') safeStorageSet('esh27_profile_cache', JSON.stringify({ active: true, version: PROF.remote.version, updatedAt: PROF.remote.updatedAt, profile: PROF.remote.profile }));
+      else { try { localStorage.removeItem('esh27_profile_cache'); } catch (_) {} }
+      if (r === 'invalid') {
+        addLog('⚠️ ' + PROF.error + ' — מצלם בברירת המחדל של הסורק', 'err');
+        showToast('פרופיל מרוחק לא תקין – מצלם בברירת מחדל');
+      } else if (r === 'ok' && profileStamp() !== before) {
+        addLog('🎛️ פרופיל צילום ' + (PROF.off ? '(כבוי אצלך) ' : '') + PROF.remote.profile.id + ' · גרסה ' + PROF.remote.version, 'ok');
+      }
+      onProfileChanged(before);
+    }).catch(function () {
+      if (PROF.remote && PROF.source === 'cached') addLog('ℹ️ אין קשר לשרת הפרופילים – ממשיך עם הפרופיל השמור בטלפון (' + PROF.remote.profile.id + ' גרסה ' + PROF.remote.version + ')', 'warn');
+      renderProfileUi();
+    });
+  }
+
+  function triggerLabel() {
+    var t = effectiveProfile().trigger;
+    if (t.type === 'time') return '⏱️ כל ' + (t.ms / 1000) + ' ש׳';
+    if (t.type === 'angle') return '🔄 כל ' + t.degrees + '°';
+    if (t.type === 'burst') return '🎞️ רצף ' + Math.round(t.burstSeconds * t.burstFps) + ' כל ' + Math.round(t.burstEveryMs / 1000) + ' ש׳';
+    return '📏 כל ' + getActiveCaptureIntervalM() + ' מ׳';
+  }
+
+  function renderProfileUi() {
+    var pill = $('profilePill');
+    if (!pill) return;
+    var e = effectiveProfile(), remoteOn = !!PROF.remote && !PROF.off;
+    var name = remoteOn ? (String(e.id).slice(0, 18) + ' · v' + e.version) : 'ברירת מחדל';
+    pill.textContent = (PROF.error ? '⚠️ ' : '🎛️ ') + name + (PROF.remote && PROF.off ? ' (מרוחק כבוי)' : '') + (PROF.legacy ? ' · 3.1.1' : '');
+    pill.className = 'stat-pill ' + (PROF.error ? 'warn' : (remoteOn ? 'good' : ''));
+    $('profileTag').textContent = name;
+    var lines = [];
+    if (PROF.error) lines.push(PROF.error + ' – מצלם בברירת המחדל.');
+    if (remoteOn) lines.push('פרופיל מרוחק פעיל: ' + e.id + ', גרסה ' + e.version + (PROF.source === 'cached' ? ' (מהזיכרון בטלפון)' : '') + (PROF.remote.updatedAt ? ', עודכן ' + PROF.remote.updatedAt.slice(0, 16).replace('T', ' ') : '') + '.');
+    else if (PROF.remote) lines.push('יש פרופיל מרוחק (' + PROF.remote.profile.id + ' גרסה ' + PROF.remote.version + ') אבל חזרת לברירת המחדל.');
+    else if (!PROF.error) lines.push('פרופיל צילום: ברירת המחדל של הסורק.');
+    lines.push('יעד: ' + (e.capture.path === 'photo' ? 'סטילס' : (e.capture.path === 'video' ? 'זרם וידאו' : 'כמו 3.1.1')) + ' · ' + e.capture.width + '×' + e.capture.height + ' · JPEG ' + e.capture.jpegQuality + ' · ' + triggerLabel() + '.');
+    var ck = Object.keys(CAM.constraints);
+    if (ck.length) lines.push('מה המצלמה קיבלה: ' + ck.map(function (k) { return k + ' – ' + (CONSTRAINT_HE[CAM.constraints[k]] || CAM.constraints[k]); }).join(' · ') + '.');
+    $('profileInfoText').textContent = lines.join(' ');
+    $('profileDefaultBtn').style.display = remoteOn ? '' : 'none';
+    $('qualityModeBtn').textContent = PROF.legacy ? '📷 איכות: כמו 3.1.1' : '📷 איכות: מרבית';
+    $('qualityModeBtn').className = PROF.legacy ? 'sec-btn' : 'sec-btn good';
+    var c = S.lastCapture, info = [];
+    var vid = $('camVideo');
+    if (S.hasRealCamera && vid.videoWidth) info.push('זרם המצלמה: ' + vid.videoWidth + '×' + vid.videoHeight);
+    if (CAM.photoCaps && CAM.photoCaps.imageWidth && CAM.photoCaps.imageWidth.max) info.push('סטילס עד ' + CAM.photoCaps.imageWidth.max + '×' + (CAM.photoCaps.imageHeight ? CAM.photoCaps.imageHeight.max : '?'));
+    else if (S.hasRealCamera && !CAM.ic) info.push('הדפדפן לא תומך בצילום סטילס (ImageCapture)');
+    if (c) info.push('צילום אחרון: ' + describeCapture(c));
+    $('captureInfoText').textContent = info.length ? info.join(' · ') + '.' : 'עוד לא צולם דבר בסשן הזה.';
+  }
+  function fmtBytes(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.round(n / 1024) + 'KB'; }
+  function describeCapture(c) {
+    var names = { photo: 'סטילס', video: 'זרם וידאו', legacy: 'כמו 3.1.1', sim: 'סימולטור' };
+    return c.w + '×' + c.h + ' · ' + fmtBytes(c.bytes) + ' · ' + (names[c.path] || c.path) + (c.fallback ? ' (במקום סטילס: ' + c.fallback + ')' : '');
+  }
+
+  function setupImageCapture() {
+    CAM.ic = null; CAM.photoCaps = null; CAM.photoBusy = false; CAM.photoFails = 0; CAM.photoDisabled = false;
+    try {
+      if (typeof window.ImageCapture === 'function' && CAM.track) {
+        CAM.ic = new window.ImageCapture(CAM.track);
+        if (typeof CAM.ic.getPhotoCapabilities === 'function') {
+          CAM.ic.getPhotoCapabilities().then(function (c) { CAM.photoCaps = c; renderProfileUi(); }).catch(function () {});
+        }
+      }
+    } catch (_) { CAM.ic = null; }
+  }
+
+  // מחיל את הפרופיל על המצלמה. כל אילוץ נבדק מול יכולות המכשיר ומוחל בנפרד (מצטבר), כדי לדעת מה התקבל ומה נדחה.
+  async function applyProfileToCamera() {
+    var track = CAM.track, seq = ++CAM.applySeq, eff = effectiveProfile(), status = {}, k, i;
+    if (!track || typeof track.applyConstraints !== 'function') {
+      for (k in eff.camera) status[k] = 'no-camera';
+      CAM.constraints = status; renderProfileUi(); return;
+    }
+    var legacy = eff.capture.path === 'legacy', accepted = {}, caps = {};
+    try { caps = (typeof track.getCapabilities === 'function' && track.getCapabilities()) || {}; } catch (_) { caps = {}; }
+    function build() {
+      var c = { width: { ideal: legacy ? 1920 : eff.capture.width }, height: { ideal: legacy ? 1080 : eff.capture.height } };
+      if (typeof eff.camera.frameRate === 'number') c.frameRate = { ideal: eff.camera.frameRate };
+      var adv = {}, n = 0;
+      for (var a in accepted) { adv[a] = accepted[a]; n++; }
+      if (n) c.advanced = [adv];
+      return c;
+    }
+    try { await track.applyConstraints(build()); } catch (_) { status.resolution = 'rejected'; }
+    if (seq !== CAM.applySeq) return;
+    for (i = 0; i < CAMERA_ORDER.length; i++) {
+      k = CAMERA_ORDER[i];
+      if (!Object.prototype.hasOwnProperty.call(eff.camera, k)) continue;
+      var v = eff.camera[k], cap = caps[k], inRange;
+      if (cap === undefined || cap === null) { status[k] = 'unsupported'; continue; }
+      if (Array.isArray(cap)) inRange = cap.indexOf(v) >= 0;
+      else if (typeof cap === 'boolean') inRange = cap || v === false;
+      else if (typeof cap === 'object' && typeof cap.min === 'number' && typeof cap.max === 'number') inRange = typeof v === 'number' && v >= cap.min && v <= cap.max;
+      else inRange = true;
+      if (!inRange) { status[k] = 'out-of-range'; continue; }
+      accepted[k] = v;
+      try { await track.applyConstraints(build()); status[k] = 'applied'; }
+      catch (_) { delete accepted[k]; status[k] = 'rejected'; }
+      if (seq !== CAM.applySeq) return;
+    }
+    var st = {};
+    try { st = track.getSettings() || {}; } catch (_) { st = {}; }
+    for (k in status) {
+      if (status[k] !== 'applied' || st[k] === undefined) continue;
+      var want = eff.camera[k], got = st[k];
+      var same = typeof want === 'number' ? Math.abs(got - want) <= Math.max(0.05, Math.abs(want) * 0.05) : got === want;
+      if (!same) status[k] = 'not-reflected';
+    }
+    if (typeof eff.camera.frameRate === 'number') status.frameRate = (typeof st.frameRate === 'number' && Math.abs(st.frameRate - eff.camera.frameRate) <= 1) ? 'applied' : 'not-reflected';
+    CAM.constraints = status;
+    var keys = Object.keys(status);
+    if (keys.length) addLog('🎛️ הגדרות מצלמה מהפרופיל: ' + keys.map(function (x) { return x + ' ' + (CONSTRAINT_HE[status[x]] || status[x]); }).join(' · '), keys.some(function (x) { return status[x] !== 'applied'; }) ? 'warn' : 'ok');
+    renderProfileUi();
+  }
+
+  function trackSnapshot() {
+    try {
+      if (!CAM.track || typeof CAM.track.getSettings !== 'function') return null;
+      var s = CAM.track.getSettings() || {}, out = {};
+      for (var i = 0; i < TRACK_KEYS.length; i++) {
+        var v = s[TRACK_KEYS[i]];
+        if (v === undefined || v === null) continue;
+        out[TRACK_KEYS[i]] = typeof v === 'number' ? +v.toFixed(3) : v;
+      }
+      return out;
+    } catch (_) { return null; }
+  }
+
+  function startCamera() {
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return;
+    var eff = effectiveProfile(), legacy = eff.capture.path === 'legacy';
+    // 1. הרזולוציה שהפרופיל מבקש (ברירת מחדל 3840×2160, המכשיר נותן מה שיש לו) 2. 1920×1080 כמו עד היום 3. כל מצלמה
+    var tries = [
+      { facingMode: { ideal: 'environment' }, width: { ideal: legacy ? 1920 : eff.capture.width }, height: { ideal: legacy ? 1080 : eff.capture.height } },
+      { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      true
+    ];
+    (function attempt(i) {
+      navigator.mediaDevices.getUserMedia({ audio: false, video: tries[i] }).then(function (stream) {
+        var vid = $('camVideo');
+        vid.srcObject = stream;
+        S.hasRealCamera = true;
+        $('simCanvas').style.display = 'none';
+        CAM.track = stream.getVideoTracks()[0] || null;
+        setupImageCapture();
+        vid.addEventListener('loadedmetadata', function () {
+          addLog('📷 מצלמה אחורית מחוברת ופעילה · ' + vid.videoWidth + '×' + vid.videoHeight + (CAM.ic ? ' · צילום סטילס זמין' : ' · בלי סטילס, מצלם מהזרם'), 'ok');
+          renderProfileUi();
+        }, { once: true });
+        applyProfileToCamera();
+      }).catch(function () {
+        if (i + 1 < tries.length) { attempt(i + 1); return; }
+        S.hasRealCamera = false;
+        $('simCanvas').style.display = 'block';
+        addLog('ℹ️ מצלמה פיזית לא זמינה בחלון זה – מציג תצוגת סימולטור חיה', 'warn');
+      });
+    })(0);
+  }
+
+  // ---------- v3.2.0 Profile triggers: time / angle / burst (distance + auto stay in onNewGpsSample) ----------
+  var burstTimer = null;
+  function stopBurst() { if (burstTimer) { clearInterval(burstTimer); burstTimer = null; } }
+  // "רצף וידאו": K פריימים מהזרם בקצב קבוע, כל אחד צילום רגיל עם burst.id + burst.index. אין קובץ וידאו.
+  function startBurst(t) {
+    if (burstTimer) return;
+    var n = Math.max(1, Math.round(t.burstSeconds * t.burstFps)), i = 0;
+    S.burstCount = (S.burstCount || 0) + 1;
+    S.lastBurstAtMs = Date.now();
+    var id = S.session + '_b' + String(S.burstCount).padStart(3, '0');
+    function shot() {
+      if (!S.running) { stopBurst(); return; }
+      captureFrame('burst', { burst: { id: id, index: i, of: n, fps: t.burstFps } });
+      i += 1;
+      if (i >= n) stopBurst();
+    }
+    if (n > 1) burstTimer = setInterval(shot, Math.round(1000 / t.burstFps));
+    shot();
+  }
+  function profileTick() {
+    if (!S.running || (S.room && S.room.active)) return;
+    var t = effectiveProfile().trigger, now = Date.now();
+    if (t.type === 'time') {
+      if (now - (S.lastShotAtMs || 0) >= t.ms) captureFrame('profile-time-' + t.ms + 'ms');
+    } else if (t.type === 'angle') {
+      if (S.lastShotHeadingDeg === null || S.lastShotHeadingDeg === undefined) captureFrame('profile-angle-first');
+      else if (Math.abs(((S.trueHeadingDeg - S.lastShotHeadingDeg + 540) % 360) - 180) >= t.degrees) captureFrame('profile-angle-' + t.degrees + 'deg');
+    } else if (t.type === 'burst') {
+      if (!burstTimer && now - (S.lastBurstAtMs || 0) >= t.burstEveryMs) startBurst(t);
     }
   }
 
@@ -987,29 +1418,63 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   }
   function closeToolsDrawerSafe() { try { $('closeToolsBtn').click(); } catch (_) {} }
 
-  function captureFrame(reason) {
-    var vid = $('camVideo');
-    var simC = $('simCanvas');
-    var srcW = (S.hasRealCamera && vid.videoWidth > 0) ? vid.videoWidth : simC.width;
-    var srcH = (S.hasRealCamera && vid.videoHeight > 0) ? vid.videoHeight : simC.height;
-    if (!srcW || !srcH) { srcW = 640; srcH = 360; }
-
-    // Smart resize when queue has > 5 pending items to save bandwidth & memory
-    var qDepth = memQueue.size;
-    var maxDim = qDepth >= 6 ? 1280 : 1920;
-    var scale = Math.min(1, maxDim / Math.max(srcW, srcH));
-    var outW = Math.max(320, Math.round(srcW * scale));
-    var outH = Math.max(240, Math.round(srcH * scale));
-
-    captureCanvas.width = outW;
-    captureCanvas.height = outH;
-    if (S.hasRealCamera && vid.videoWidth > 0) {
-      captureCtx.drawImage(vid, 0, 0, outW, outH);
-    } else {
-      captureCtx.drawImage(simC, 0, 0, outW, outH);
+  // v3.2.0 שרשרת הצילום: 1. סטילס (ImageCapture.takePhoto, בגודל הכי גדול שהמכשיר מדווח, עד photoMaxEdge)
+  // 2. פריים מזרם הווידאו ברזולוציה מלאה, JPEG 0.92  3. "legacy" = בדיוק מה שהיה עד 3.1.1 (1920 / 0.85).
+  // מה שנעשה בפועל נרשם ב-meta.capture של כל צילום. התנוחה וה-GPS נרשמים ברגע ההדק; latencyMs אומר כמה זמן עבר עד שהתמונה נלכדה.
+  var shrinkCanvas = document.createElement('canvas');
+  function dataUrlBytes(d) {
+    var i = d.indexOf(',') + 1, n = d.length - i;
+    if (n <= 0) return 0;
+    var pad = d.charAt(d.length - 1) === '=' ? (d.charAt(d.length - 2) === '=' ? 2 : 1) : 0;
+    return Math.floor(n * 3 / 4) - pad;
+  }
+  // מקטין את מה שעל הקנבס עד שהוא נכנס לגבול: קודם איכות (0.85 → 0.78 → 0.7), ואז 80% מהגודל בכל צעד. לא זורק צילום.
+  function shrinkCanvasToLimit(canvas, q, limit) {
+    var out = { dataUrl: null, bytes: 0, w: canvas.width, h: canvas.height, q: q, steps: 0 };
+    var qs = [0.85, 0.78, 0.7], i;
+    for (i = 0; i < qs.length; i++) {
+      if (qs[i] >= q) continue;
+      out.steps += 1; out.q = qs[i];
+      out.dataUrl = canvas.toDataURL('image/jpeg', out.q); out.bytes = dataUrlBytes(out.dataUrl);
+      if (out.bytes <= limit) return out;
     }
+    out.q = Math.min(q, 0.7);
+    for (i = 0; i < 10; i++) {
+      var w = Math.max(320, Math.round(canvas.width * 0.8)), h = Math.max(240, Math.round(canvas.height * 0.8));
+      if (w === canvas.width && h === canvas.height) break;
+      shrinkCanvas.width = w; shrinkCanvas.height = h;
+      shrinkCanvas.getContext('2d').drawImage(canvas, 0, 0, w, h);
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(shrinkCanvas, 0, 0);
+      out.steps += 1; out.w = w; out.h = h;
+      out.dataUrl = canvas.toDataURL('image/jpeg', out.q); out.bytes = dataUrlBytes(out.dataUrl);
+      if (out.bytes <= limit) return out;
+    }
+    if (!out.dataUrl) { out.dataUrl = canvas.toDataURL('image/jpeg', out.q); out.bytes = dataUrlBytes(out.dataUrl); }
+    return out;
+  }
+  function photoSettingsFor(maxEdge) {
+    var c = CAM.photoCaps;
+    if (!c || !c.imageWidth || !c.imageHeight || !(c.imageWidth.max > 0) || !(c.imageHeight.max > 0)) return null;
+    var s = Math.min(1, maxEdge / Math.max(c.imageWidth.max, c.imageHeight.max));
+    return { imageWidth: Math.max(c.imageWidth.min || 1, Math.round(c.imageWidth.max * s)), imageHeight: Math.max(c.imageHeight.min || 1, Math.round(c.imageHeight.max * s)) };
+  }
 
-    var redactedCount = blurYellowPlatesOnCanvas(captureCtx, outW, outH);
+  function captureFrame(reason, opt) {
+    opt = opt || {};
+    var vid = $('camVideo');
+    var eff = effectiveProfile();
+    var hasCam = S.hasRealCamera && vid.videoWidth > 0;
+    var want = eff.capture.path, path = want, fallback = null;
+    if (!hasCam) path = 'sim';
+    else if (want === 'photo') {
+      if (!CAM.ic) fallback = 'no-imagecapture';
+      else if (CAM.photoDisabled) fallback = 'photo-disabled';
+      else if (opt.burst) fallback = 'burst';
+      else if (S.effectiveMode === 'car') fallback = 'car-mode'; // סטילס איטי מדי לנסיעה: התנוחה הייתה מתיישנת במטרים
+      else if (CAM.photoBusy) fallback = 'photo-busy';
+      if (fallback) path = 'video';
+    }
 
     var calPitch = +(S.rawPitchDeg - S.mountPitchOffset).toFixed(2);
     var calRoll = +(S.rawRollDeg - S.mountRollOffset).toFixed(2);
@@ -1017,9 +1482,14 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
 
     S.shotsCaptured += 1;
     S.distAtLastShotM = S.totalDistM;
+    S.lastShotAtMs = Date.now();
+    S.lastShotHeadingDeg = S.trueHeadingDeg;
+    if (S.gps) S.lastCaptureGps = { lat: S.gps.lat, lon: S.gps.lon };
     var seq = S.shotsCaptured;
     var nowIso = new Date().toISOString();
     var fileName = 'frame_' + String(seq).padStart(4, '0') + '.jpg';
+    var cons = {}, ck;
+    for (ck in CAM.constraints) cons[ck] = CAM.constraints[ck];
 
     var meta = {
       schema: 'esh27.scan.frame.v3',
@@ -1048,9 +1518,12 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       distM: +S.totalDistM.toFixed(1),
       room: S.room && S.room.active ? { kind: S.room.kind, id: S.room.id, step: S.room.step, index: S.room.roomIndex || 0, tag: S.room.tag || null } : null,
       scanMode: PROFILE,
+      profile: { id: eff.id, version: eff.version, source: eff.source, constraints: cons },
       privacy_verified: true,
-      privacy: { totalRedacted: redactedCount }
+      privacy: { totalRedacted: 0 }
     };
+    if (eff.localOverride) meta.profile.localOverride = eff.localOverride;
+    if (opt.burst) meta.burst = opt.burst;
 
     if (itm) {
       S.photomatchJobs.push({
@@ -1071,29 +1544,132 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       });
     }
 
-    var quality = qDepth >= 6 ? 0.78 : 0.85;
-    var dataUrl = captureCanvas.toDataURL('image/jpeg', quality);
-
     // Visual shutter flash
     var fl = $('flashOverlay');
     fl.style.opacity = '0.45';
     setTimeout(function () { fl.style.opacity = '0'; }, 110);
 
+    var job = { meta: meta, seq: seq, fileName: fileName, nowIso: nowIso, eff: eff, want: want, fallback: fallback, qDepth: memQueue.size, t0: performance.now() };
+    if (path === 'photo') takePhotoInto(job);
+    else grabStreamInto(job, path);
+  }
+
+  // פריים מהזרם (או מהסימולטור). 'legacy' ו-'sim' שומרים בדיוק על ההתנהגות של 3.1.1, כולל ההקטנה כשהתור עמוק.
+  function grabStreamInto(job, path) {
+    var vid = $('camVideo'), simC = $('simCanvas');
+    var live = S.hasRealCamera && vid.videoWidth > 0;
+    if (!live) path = 'sim';
+    var srcW = live ? vid.videoWidth : simC.width, srcH = live ? vid.videoHeight : simC.height;
+    if (!srcW || !srcH) { srcW = 640; srcH = 360; }
+    var old = path === 'legacy' || path === 'sim';
+    var maxDim = old ? (job.qDepth >= 6 ? 1280 : 1920) : 8192;
+    var scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+    var outW = Math.max(320, Math.round(srcW * scale));
+    var outH = Math.max(240, Math.round(srcH * scale));
+    captureCanvas.width = outW;
+    captureCanvas.height = outH;
+    captureCtx.drawImage(live ? vid : simC, 0, 0, outW, outH);
+    finishFrame(job, { path: path, w: outW, h: outH, srcW: srcW, srcH: srcH, q: old ? (job.qDepth >= 6 ? 0.78 : 0.85) : job.eff.capture.jpegQuality });
+  }
+
+  function takePhotoInto(job) {
+    var done = false, settings = photoSettingsFor(job.eff.capture.photoMaxEdge);
+    CAM.photoBusy = true;
+    function fail(why) {
+      if (done) return;
+      done = true; clearTimeout(timer);
+      CAM.photoBusy = false;
+      CAM.photoFails += 1;
+      if (CAM.photoFails >= 3 && !CAM.photoDisabled) {
+        CAM.photoDisabled = true;
+        addLog('⚠️ צילום סטילס נכשל 3 פעמים ברצף – ממשיך לצלם מזרם הווידאו עד טעינה מחדש', 'warn');
+        showToast('סטילס לא עובד במכשיר הזה – מצלם מהזרם');
+      }
+      job.fallback = 'photo-error:' + String(why || 'error').slice(0, 30);
+      grabStreamInto(job, 'video'); // הצילום לא הולך לאיבוד
+    }
+    var timer = setTimeout(function () { fail('timeout'); }, 6000);
+    var p;
+    try { p = settings ? CAM.ic.takePhoto(settings) : CAM.ic.takePhoto(); } catch (e) { fail(e && e.name); return; }
+    Promise.resolve(p).then(function (blob) { return createImageBitmap(blob); }).then(function (bmp) {
+      if (done) { try { bmp.close(); } catch (_) {} return; }
+      done = true; clearTimeout(timer);
+      var sw = bmp.width, sh = bmp.height;
+      var s = Math.min(1, job.eff.capture.photoMaxEdge / Math.max(sw, sh));
+      var w = Math.max(1, Math.round(sw * s)), h = Math.max(1, Math.round(sh * s));
+      captureCanvas.width = w; captureCanvas.height = h;
+      captureCtx.drawImage(bmp, 0, 0, w, h);
+      try { bmp.close(); } catch (_) {}
+      CAM.photoBusy = false; CAM.photoFails = 0;
+      finishFrame(job, { path: 'photo', w: w, h: h, srcW: sw, srcH: sh, q: job.eff.capture.jpegQuality, photo: settings });
+    }).catch(function (e) { fail(e && e.name); });
+  }
+
+  // מכאן הכול משותף: טשטוש לוחיות על הקנבס (גם לסטילס – שום תמונה לא עוקפת אותו), קידוד, גבול גודל, תור.
+  function finishFrame(job, info) {
+    var meta = job.meta, w = info.w, h = info.h, q = info.q;
+    meta.privacy = { totalRedacted: blurYellowPlatesOnCanvas(captureCtx, w, h) };
+    var dataUrl = captureCanvas.toDataURL('image/jpeg', q);
+    var bytes = dataUrlBytes(dataUrl);
+    var mode = job.eff.capture.oversize, re = null;
+    var limit = mode === 'reencode' ? SERVER_LIMITS.inlineMaxBytes : SERVER_LIMITS.maxFrameBytes;
+    if (bytes > limit) {
+      var r = shrinkCanvasToLimit(captureCanvas, q, limit);
+      re = { why: mode === 'reencode' ? 'd1-row-limit' : 'max-frame', limit: limit, fromBytes: bytes, fromW: w, fromH: h, fromQ: q, steps: r.steps };
+      dataUrl = r.dataUrl; bytes = r.bytes; w = r.w; h = r.h; q = r.q;
+    }
+    meta.imageWidth = w;
+    meta.imageHeight = h;
+    meta.capture = { path: info.path, requested: job.want, fallback: job.fallback, w: w, h: h, q: q, bytes: bytes, srcW: info.srcW, srcH: info.srcH, latencyMs: Math.round(performance.now() - job.t0), track: trackSnapshot() };
+    if (info.photo) meta.capture.photoSettings = info.photo;
+    if (re) meta.capture.reencode = re;
+    S.lastCapture = meta.capture;
+
     var item = {
-      id: S.session + '_' + String(seq).padStart(5, '0'),
+      id: S.session + '_' + String(job.seq).padStart(5, '0'),
       session: S.session,
-      name: fileName,
-      createdAt: nowIso,
+      name: job.fileName,
+      createdAt: job.nowIso,
       dataUrl: dataUrl,
       meta: meta,
       tries: 0
     };
 
     queuePut(item).then(function () {
-      if (S.gps) S.lastCaptureGps = { lat: S.gps.lat, lon: S.gps.lon };
-      addLog('📸 נשמר מקומית #' + seq + ' (' + (S.effectiveMode === 'car' ? 'רכב' : 'רגלי') + ' · ' + Math.round(S.trueHeadingDeg) + '°)', 'ok');
+      var parts = bytes > SERVER_LIMITS.inlineMaxBytes ? ' · גדול משורה אחת ב-D1, יישמר בחתיכות' : '';
+      addLog('📸 נשמר מקומית #' + job.seq + ' (' + (S.effectiveMode === 'car' ? 'רכב' : 'רגלי') + ' · ' + Math.round(S.trueHeadingDeg) + '°) · ' + describeCapture(meta.capture) + parts, 'ok');
+      if (re) {
+        addLog('🗜️ #' + job.seq + ' הוקטן מ-' + re.fromW + '×' + re.fromH + ' (' + fmtBytes(re.fromBytes) + ') ל-' + w + '×' + h + ' (' + fmtBytes(bytes) + ') כדי לעמוד בגבול ' + fmtBytes(limit) + ' של השרת', 'warn');
+        showToast('הצילום הוקטן ל-' + w + '×' + h + ' (גבול השרת ' + fmtBytes(limit) + ')');
+      }
+      renderProfileUi();
       renderHud();
       scheduleUploadPump(150);
+    });
+  }
+
+  // השרת החזיר 413 (גדול מדי): מקטינים את הצילום שבתור ושולחים שוב. מחזיר false אם אי אפשר לפענח את התמונה.
+  function shrinkQueuedItem(full, limit) {
+    return new Promise(function (resolve) {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          captureCanvas.width = img.naturalWidth; captureCanvas.height = img.naturalHeight;
+          captureCtx.drawImage(img, 0, 0);
+          var before = dataUrlBytes(full.dataUrl);
+          var r = shrinkCanvasToLimit(captureCanvas, 0.92, limit);
+          if (!r.dataUrl || r.bytes > limit) { resolve(false); return; }
+          full.meta = full.meta || {};
+          var c = full.meta.capture || (full.meta.capture = {});
+          c.reencode = { why: 'server-413', limit: limit, fromBytes: before, fromW: img.naturalWidth, fromH: img.naturalHeight, fromQ: c.q || null, steps: r.steps };
+          c.w = r.w; c.h = r.h; c.q = r.q; c.bytes = r.bytes;
+          full.meta.imageWidth = r.w; full.meta.imageHeight = r.h;
+          full.dataUrl = r.dataUrl;
+          resolve(true);
+        } catch (_) { resolve(false); }
+      };
+      img.onerror = function () { resolve(false); };
+      img.src = full.dataUrl;
     });
   }
 
@@ -1178,15 +1754,27 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       return;
     }
 
+    // צילום שסומן "חסום" (לא ניתן להקטנה / התמונה חסרה) לא תוקע את התור – הוא נשאר בטלפון לייצוא
+    var item = null;
+    for (var pi = 0; pi < pending.length; pi++) if (!pending[pi].blocked) { item = pending[pi]; break; }
+    if (!item) { renderHud(); return; }
+
     S.uploadInFlight = true;
     renderHud();
-    var item = pending[0];
 
     try {
-      var bodyBytes = dataUrlToUint8Array(item.dataUrl);
+      var full = await queueGetFull(item.id);
+      if (!full || typeof full.dataUrl !== 'string') {
+        item.blocked = 'missing';
+        S.uploadInFlight = false;
+        addLog('⚠️ ' + item.name + ': התמונה לא נמצאה ב-IndexedDB – מדלג, הרשומה נשארת בתור', 'err');
+        scheduleUploadPump(300);
+        return;
+      }
+      var bodyBytes = dataUrlToUint8Array(full.dataUrl);
       var headers = {
         'Content-Type': 'image/jpeg',
-        'X-Meta': encodeMetaB64Url(item.meta),
+        'X-Meta': encodeMetaB64Url(full.meta),
         'X-Queue-Depth': String(Math.max(0, pending.length - 1))
       };
       if (AUTH_KEY) headers['X-Key'] = AUTH_KEY;
@@ -1206,7 +1794,9 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
         S.circuitNextRetryAtMs = 0;
         S.authMissing = false;
         S.uploadInFlight = false;
-        addLog('☁️ הועלה בהצלחה ' + item.name + ' (נותרו ' + memQueue.size + ')', 'ok');
+        var info = null;
+        try { info = await res.json(); } catch (_) { info = null; }
+        addLog('☁️ הועלה בהצלחה ' + item.name + (info && info.chunks > 0 ? ' · נשמר ב-' + info.chunks + ' חתיכות' : '') + ' (נותרו ' + memQueue.size + ')', 'ok');
         renderHud();
         if (memQueue.size > 0) scheduleUploadPump(180);
         return;
@@ -1215,6 +1805,26 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       if (res.status === 401 || res.status === 403) {
         S.uploadInFlight = false;
         handleAuthFailure(res.status);
+        return;
+      }
+      if (res.status === 413) {
+        // גדול מדי לשרת: מקטינים ושולחים שוב. לא נמחק, ולא נכנס למפסק הזרם.
+        var lim = SERVER_LIMITS.maxFrameBytes;
+        try { var tooBig = await res.json(); if (tooBig && typeof tooBig.maxFrameBytes === 'number' && tooBig.maxFrameBytes >= 500000) lim = Math.min(lim, tooBig.maxFrameBytes); } catch (_) {}
+        var beforeBytes = dataUrlBytes(full.dataUrl);
+        var shrunk = beforeBytes > lim ? await shrinkQueuedItem(full, lim) : false;
+        if (shrunk) {
+          await queuePut(full);
+          addLog('🗜️ ' + item.name + ' גדול מדי לשרת (' + fmtBytes(beforeBytes) + ') – הוקטן ל-' + full.meta.imageWidth + '×' + full.meta.imageHeight + ' (' + fmtBytes(dataUrlBytes(full.dataUrl)) + ') ונשלח שוב', 'warn');
+          showToast('צילום גדול מדי הוקטן ונשלח שוב');
+        } else {
+          var cur = memQueue.get(item.id);
+          if (cur) cur.blocked = 'too-large';
+          addLog('⚠️ ' + item.name + ' נדחה כגדול מדי ולא ניתן להקטנה – נשאר בטלפון. גבה אותו עם ״ייצוא״', 'err');
+        }
+        S.uploadInFlight = false;
+        renderHud();
+        scheduleUploadPump(200);
         return;
       }
       var retryHeader = Number(res.headers.get('Retry-After') || '0');
@@ -1313,11 +1923,13 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   }
 
   function exportPendingQueueBackup() {
-    var items = Array.from(memQueue.values());
-    if (items.length === 0 && S.photomatchJobs.length === 0) {
+    if (memQueue.size === 0 && S.photomatchJobs.length === 0) {
       showToast('אין צילומים ממתינים בתור לייצוא');
       return;
     }
+    queueLoadAllFull().then(exportQueueItems); // התמונות עצמן נקראות מ-IndexedDB רק עכשיו
+  }
+  function exportQueueItems(items) {
     var bundle = {
       schema: 'esh27.scan.local_rescue_bundle.v3',
       exportedAt: new Date().toISOString(),
@@ -1435,7 +2047,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     $('calZeroBtn').classList.toggle('active-cal', S.mountPitchOffset !== 0 || S.mountRollOffset !== 0);
 
     var activeInterval = getActiveCaptureIntervalM();
-    $('spacingPill').textContent = '📏 כל ' + activeInterval + ' מ׳';
+    $('spacingPill').textContent = triggerLabel();
 
     // 4. Queue & Circuit Breaker Badge
     var qCount = memQueue.size;
@@ -1457,6 +2069,11 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     } else if (S.uploadsPausedByUser && qCount > 0) {
       qBadge.textContent = '⏸️ העלאה מושהית · ' + qCount + ' שמורים במכשיר';
       qBadge.className = '';
+      retryBtn.hidden = false;
+      expBtn.hidden = false;
+    } else if (qCount > 0 && Array.from(memQueue.values()).every(function (x) { return !!x.blocked; })) {
+      qBadge.textContent = '⚠️ ' + qCount + ' צילומים לא עלו ונשארו במכשיר · גבה לטלפון';
+      qBadge.className = 'paused-err';
       retryBtn.hidden = false;
       expBtn.hidden = false;
     } else if (qCount > 0) {
@@ -1686,23 +2303,8 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
 
   // ---------- Hardware Sensors Initialization ----------
   function startHardwareSensors() {
-    // 1. Rear Camera
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
-      }).then(function (stream) {
-        var vid = $('camVideo');
-        vid.srcObject = stream;
-        S.hasRealCamera = true;
-        $('simCanvas').style.display = 'none';
-        addLog('📷 מצלמה אחורית מחוברת ופעילה', 'ok');
-      }).catch(function () {
-        S.hasRealCamera = false;
-        $('simCanvas').style.display = 'block';
-        addLog('ℹ️ מצלמה פיזית לא זמינה בחלון זה – מציג תצוגת סימולטור חיה', 'warn');
-      });
-    }
+    // 1. Rear Camera (v3.2.0: רזולוציה לפי הפרופיל, עם נסיגה ל-1920×1080)
+    startCamera();
 
     // 2. GPS Watch
     if (navigator.geolocation) {
@@ -1851,6 +2453,8 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
         renderHud();
         return;
       }
+      var trigType = effectiveProfile().trigger.type;
+      if (trigType === 'time' || trigType === 'angle' || trigType === 'burst') { renderHud(); return; } // profileTick מצלם
       var targetInterval = getActiveCaptureIntervalM();
       if (!S.lastCaptureGps) {
         captureFrame('auto-first');
@@ -1926,8 +2530,11 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       if (S.running) {
         S.lastTrackGps = S.gps ? { lat: S.gps.lat, lon: S.gps.lon } : null;
         distTracker.reset();
+        S.lastShotAtMs = 0; S.lastShotHeadingDeg = null; S.lastBurstAtMs = 0;
+        fetchRemoteProfile(); // תחילת סריקה: בודקים אם יש פרופיל חדש
         addLog('▶️ סריקה הופעלה (' + (S.effectiveMode === 'car' ? 'מצב רכב' : 'מצב רגלי') + ')', 'ok');
       } else {
+        stopBurst();
         addLog('⏹️ סריקה נעצרה', 'warn');
       }
       renderHud();
@@ -1941,6 +2548,33 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       var order = ['auto', 'car', 'walk'];
       var next = order[(order.indexOf(S.motionLock) + 1) % order.length];
       setMotionLock(next);
+    });
+
+    // v3.2.0 פרופיל צילום: הקשה אחת מחזירה לברירת המחדל (והקשה נוספת מחזירה את המרוחק)
+    function setProfileOff(off) {
+      var before = profileStamp();
+      PROF.off = off;
+      safeStorageSet('esh27_profile_off', off ? '1' : '');
+      showToast(off ? 'חזרת לברירת המחדל של הסורק' : 'הפרופיל המרוחק פעיל שוב');
+      addLog(off ? '🎛️ חזרה לברירת המחדל (הפרופיל המרוחק כבוי בטלפון הזה)' : '🎛️ הפרופיל המרוחק הופעל שוב', 'warn');
+      onProfileChanged(before);
+    }
+    $('profilePill').addEventListener('click', function () {
+      if (!PROF.remote) { showToast(PROF.error ? PROF.error + ' – ברירת המחדל פעילה' : 'ברירת המחדל פעילה – אין פרופיל מרוחק'); return; }
+      setProfileOff(!PROF.off);
+    });
+    $('profileDefaultBtn').addEventListener('click', function () { setProfileOff(true); });
+    $('profileRefreshBtn').addEventListener('click', function () {
+      if (PROF.off) setProfileOff(false);
+      showToast('בודק פרופיל בשרת…');
+      fetchRemoteProfile();
+    });
+    $('qualityModeBtn').addEventListener('click', function () {
+      var before = profileStamp();
+      PROF.legacy = !PROF.legacy;
+      safeStorageSet('esh27_quality_legacy', PROF.legacy ? '1' : '');
+      addLog(PROF.legacy ? '📷 איכות: כמו 3.1.1 (1920 פיקסלים, JPEG 0.85)' : '📷 איכות: מרבית', 'warn');
+      onProfileChanged(before);
     });
 
     $('calZeroBtn').addEventListener('click', calibrateMountZero);
@@ -2031,6 +2665,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     });
     $('retryNowBtn').addEventListener('click', function () {
       if (S.authMissing) { promptForUploadKey(); return; }
+      memQueue.forEach(function (x) { delete x.blocked; });
       S.circuitNextRetryAtMs = 0;
       S.consecutiveServerErrors = 0;
       S.uploadsPausedByUser = false;
@@ -2280,7 +2915,11 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     return queueLoadAll();
   }).then(function (restored) {
     bindEvents();
+    loadCachedProfile();
+    renderProfileUi();
     startHardwareSensors();
+    fetchRemoteProfile();
+    setInterval(profileTick, 200);
     if (AUTH_KEY) saveKeyForBackground(AUTH_KEY);
     registerBackgroundUploader();
     document.addEventListener('visibilitychange', function () {
