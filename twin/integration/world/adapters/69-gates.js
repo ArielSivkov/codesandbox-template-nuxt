@@ -75,6 +75,8 @@
   async function go(idOrGate) {
     const g = typeof idOrGate === 'string' ? core.find(idOrGate) : idOrGate;
     if (!g) { YZW.notice('🚪 אין שער בשם הזה', { kind: 'info', ms: 2500 }); return done({ ok: false, why: 'unknown-gate' }); }
+    if (/[?&]nat=0/.test(root.location.search)) {   // בלי הכיסוי הארצי אין לאן להגיע: הודעה ברורה במקום כפתור שלא עושה כלום
+      YZW.notice('🚪 שערי הערים זמינים רק במצב ארצי', { kind: 'info', ms: 3500 }); return done({ ok: false, why: 'nat-off', gate: g.id }); }
     const G = W && W.G27; if (!G || !W.stats || !W.stats.startMs) return done({ ok: false, why: 'not-started' });
     if (busy) return { ok: false, why: 'busy' };
     const s = sample(g); if (!s) return done({ ok: false, why: 'no-coords' });

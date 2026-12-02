@@ -21,6 +21,13 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
   ok(r.x && r.x.ok === false && r.x.why === 'area-not-loaded', 'אריחי היעד נכשלו → השער מדווח area-not-loaded: ' + JSON.stringify(r.x));
   ok(Math.hypot(after.E - before.E, after.N - before.N) < 30, `לא נשארים בעולם ריק: חזרה למקום (${Math.hypot(after.E - before.E, after.N - before.N).toFixed(1)} מ')`);
   ok(r.n.some(m => /לא הצלחנו לטעון/.test(m)), 'הודעה ברורה למשתמש');
+  // ?nat=0: השער לא עושה "כלום" בשקט – הודעה ברורה ואין תזוזה
+  const p2 = await ctx.newPage(); await p2.goto(base.replace(/[?&]nat=0/, '') + (base.replace(/[?&]nat=0/, '').includes('?') ? '&' : '?') + 'nointro&nat=0', { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await p2.waitForFunction(() => window.YZW && YZW.world.stats.startMs && window.YZGates, null, { timeout: 180000 });
+  const r2 = await p2.evaluate(() => { const n = []; const o = YZW.notice; YZW.notice = (m, k) => { n.push(m); return o(m, k); }; return YZGates.go('jaffa-gate').then(x => ({ x, n })); });
+  ok(r2.x && r2.x.why === 'nat-off' && r2.n.some(m => /זמינים רק במצב ארצי/.test(m)), 'nat=0: השער מציג "שערי הערים זמינים רק במצב ארצי": ' + JSON.stringify(r2));
+  const badge = await p2.evaluate(() => (document.getElementById('yzw-version-badge') || {}).textContent || '');
+  ok(!/c0dec4f/.test(badge), 'תג הגרסה לא מציג גיבוב ישן: ' + badge);
   ok(errs.length === 0, 'בלי שגיאות דף' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
   await b.close(); console.log(fail ? `\n${fail} בדיקות נכשלו` : '\nשער שנכשל בטעינה – עבר'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('FATAL', e); process.exit(1); });
