@@ -32,6 +32,8 @@ function luma(rgb) {
   const simFiles = {
     night: path.join(sdir, 'stageb_ref_night_haerez.jpg'),
     day: path.join(sdir, 'stageb_ref_day_haerez.jpg'),
+    golden: path.join(sdir, 'stageb_ref_golden_haerez.jpg'),
+    dusk: path.join(sdir, 'stageb_ref_dusk_haerez.jpg'),
     scan: path.join(sdir, 'stageb_ref_scan1835.jpg'),
   };
 
@@ -57,18 +59,22 @@ function luma(rgb) {
 
     const simNight = await meanRgb(simFiles.night);
     const simDay = await meanRgb(simFiles.day);
+    const simGolden = fs.existsSync(simFiles.golden) ? await meanRgb(simFiles.golden) : null;
+    const simDusk = fs.existsSync(simFiles.dusk) ? await meanRgb(simFiles.dusk) : null;
     const simScan = await meanRgb(simFiles.scan);
-    const out = { simNight, simDay, simScan, rows: [] };
+    const out = { simNight, simDay, simGolden, simDusk, simScan, rows: [] };
 
     for (const fn of photos) {
       const rgb = await meanRgb(path.join(pdir, fn));
       const isNight = fn.startsWith('night-');
-      const sim = isNight ? simNight : simDay;
-      const preset = isNight ? 'night (הארז)' : 'noon/day (הארז)';
+      const sim = isNight ? simNight : (simDusk || simGolden || simDay);
+      const preset = isNight ? 'night (הארז)' : (simDusk ? 'dusk 17:05 (הארז)' : (simGolden ? 'golden (הארז)' : 'noon/day (הארז)'));
       const de = deltaE(rgb, sim);
       const dY = +(luma(sim) - luma(rgb)).toFixed(1);
-      out.rows.push({ fn, preset, rgb, sim, yPhoto: luma(rgb), ySim: luma(sim), dY, de });
-      console.log(`${fn} | ${preset} | photo=${JSON.stringify(rgb)} | sim=${JSON.stringify(sim)} | dY=${dY} | dE=${de}`);
+      const deNoon = isNight ? null : deltaE(rgb, simDay);
+      const deGolden = (!isNight && simGolden) ? deltaE(rgb, simGolden) : null;
+      out.rows.push({ fn, preset, rgb, sim, yPhoto: luma(rgb), ySim: luma(sim), dY, de, deNoon, deGolden });
+      console.log(`${fn} | ${preset} | photo=${JSON.stringify(rgb)} | sim=${JSON.stringify(sim)} | dY=${dY} | dE=${de}${deNoon != null ? ` (noon=${deNoon}, golden=${deGolden})` : ''}`);
     }
     fs.writeFileSync(path.join(__dirname, 'PHOTO_DE_RESULTS.json'), JSON.stringify(out, null, 2), 'utf8');
   } finally {

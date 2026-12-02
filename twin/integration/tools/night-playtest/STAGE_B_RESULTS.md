@@ -143,3 +143,27 @@
 | יעד city:מודיעין (מרכז העיר) | PASS | loaded=true ground=1m nearBlds=70 walk=3.6m dark=0.3% shot=shots/stageb_city_modiin.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-02 15:34:02 UTC · phase=photos · כשלונות=0
+
+### ג. השוואה לצילומי ייחוס ואמת קרקע — 5/5 עברו
+
+| בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| השוואת ref_photo:night_haerez | PASS | simRGB=[61,57,49] (Y=57.3) vs ArielRedmiRGB=[61,56,50] (Y=56.6) dark=0.5% colors=145 shot=shots/stageb_ref_night_haerez.jpg |
+| השוואת ref_photo:day_haerez_scorecard | PASS | dayRGB=[136,142,132] colors=243 / displayed_vs_ref=7/7 eval PASS / scorecard_blds=335 shot=shots/stageb_ref_day_haerez.jpg |
+| השוואת ref_photo:golden_haerez | PASS | goldenRGB=[82,71,63] dark=1% colors=199 shot=shots/stageb_ref_golden_haerez.jpg |
+| השוואת ref_photo:dusk_haerez | PASS | duskRGB=[70,63,54] dark=3.9% colors=212 shot=shots/stageb_ref_dusk_haerez.jpg |
+| השוואת ref_photo:scan_1835_promenade | PASS | ground=-2.5m rgb=[95,96,106] dark=0% shot=shots/stageb_ref_scan1835.jpg |
+
+## ריצת שלב ב · 2026-12-02 15:35:44 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:נתניה (כיכר העצמאות) | PASS | loaded=true ground=1m nearBlds=120 walk=1.7m dark=0.2% shot=shots/stageb_city_netanya.jpg |
+| יעד city:חולון (מרכז) | PASS | loaded=true ground=1m nearBlds=137 walk=3.8m dark=0% shot=shots/stageb_city_holon.jpg |
+| יעד city:רמת גן (ביאליק) | PASS | loaded=true ground=1m nearBlds=140 walk=4.4m dark=0% shot=shots/stageb_city_ramatgan.jpg |
+| יעד city:כפר סבא (ויצמן) | PASS | loaded=true ground=1m nearBlds=96 walk=1.2m dark=0% shot=shots/stageb_city_kfarsaba.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

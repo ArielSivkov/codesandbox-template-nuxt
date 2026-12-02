@@ -288,6 +288,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'הרצליה (מרכז)', slug: 'herzliya', lat: 32.1624, lon: 34.8447, inLocalNat: true },
       { name: 'מודיעין (מרכז העיר)', slug: 'modiin', lat: 31.8969, lon: 35.0104, inLocalNat: true },
     ],
+    block4: [
+      { name: 'נתניה (כיכר העצמאות)', slug: 'netanya', lat: 32.3320, lon: 34.8599, inLocalNat: true },
+      { name: 'חולון (מרכז)', slug: 'holon', lat: 32.0158, lon: 34.7874, inLocalNat: true },
+      { name: 'רמת גן (ביאליק)', slug: 'ramatgan', lat: 32.0823, lon: 34.8106, inLocalNat: true },
+      { name: 'כפר סבא (ויצמן)', slug: 'kfarsaba', lat: 32.1750, lon: 34.9069, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {
@@ -368,6 +374,27 @@ async function runPhotosComparison(browser, url, twinRoot) {
       check: 'ref_photo:day_haerez_scorecard',
       pass: noonFrame.ok && noonFrame.darkPct < 40 && refDisp.eval_pass === refDisp.eval_rows,
       detail: `dayRGB=${JSON.stringify(noonFrame.meanRgb)} colors=${noonFrame.colors} | displayed_vs_ref=${refDisp.eval_pass}/${refDisp.eval_rows} eval PASS | scorecard_blds=${refScore.buildings || refScore.total || 'ok'} shot=shots/stageb_ref_day_haerez.jpg`,
+    });
+
+    // 2b. Golden hour + dusk presets (for dusk/evening reference photos 083-096)
+    await page.evaluate(() => { YZW.setTime({ preset: 'golden' }); });
+    await page.waitForTimeout(1000);
+    const goldenFrame = await sampleFrameStats(page);
+    await page.screenshot({ path: path.join(SHOTS_DIR, 'stageb_ref_golden_haerez.jpg'), type: 'jpeg', quality: 65 });
+    rows.push({
+      check: 'ref_photo:golden_haerez',
+      pass: goldenFrame.ok && goldenFrame.darkPct < 70,
+      detail: `goldenRGB=${JSON.stringify(goldenFrame.meanRgb)} dark=${goldenFrame.darkPct}% colors=${goldenFrame.colors} shot=shots/stageb_ref_golden_haerez.jpg`,
+    });
+
+    await page.evaluate(() => { YZW.setTime({ min: 17 * 60 + 5 }); });
+    await page.waitForTimeout(1000);
+    const duskFrame = await sampleFrameStats(page);
+    await page.screenshot({ path: path.join(SHOTS_DIR, 'stageb_ref_dusk_haerez.jpg'), type: 'jpeg', quality: 65 });
+    rows.push({
+      check: 'ref_photo:dusk_haerez',
+      pass: duskFrame.ok && duskFrame.darkPct < 85,
+      detail: `duskRGB=${JSON.stringify(duskFrame.meanRgb)} dark=${duskFrame.darkPct}% colors=${duskFrame.colors} shot=shots/stageb_ref_dusk_haerez.jpg`,
     });
 
     // 3. Scan 18-35 promenade point (E=162768, N=631361 real ITM -> sample ITM offset -1507.82/-757.76)
