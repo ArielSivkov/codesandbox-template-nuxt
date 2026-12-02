@@ -274,6 +274,27 @@ SIM.gustAt = function (xi, eta, y, zag, t, u10, scale, out) {
   return out;
 };
 const gTmp = {};
+/** אורך הקנה של ASHRAE (Wilson 1979): R = Bs^0.67·BL^0.33, Bs/BL = הקטן/הגדול מבין גובה ורוחב החזית – זהה ל-ashraeR הקנוני. */
+SIM.ashraeR = function (h, w) { const bs = Math.min(h, w), bl = Math.max(h, w); return Math.pow(bs, 0.67) * Math.pow(bl, 0.33); };
+SIM.LEE_R = 150;
+/** H2 – מקדם מהירות בצל הרוח של בניין b (מצולע p,n; top,base) בנקודה (x,y,z), זרימה לכיוון flowAz (רדיאנים).
+ *  חלל ההיפוך 0<s<R מאחורי החזית האחורית ומתחת לגג: ×0.15; התאוששות ליניארית ל-×1 ב-s = 5R; שוליים רכים לרוחב ובגובה.
+ *  זהה ל-H2 ב-physics/src/wind.js (נבדק בבדיקה מול המודול). מקורב: 0.15 ו-5R הם מספרים עגולים מונחים (לא הותאמו למדידה);
+ *  ASHRAE מציין שמערבולות במעלה הזרם יכולות לקצר את האזורים עד חצי. מצולע → היטל מלבני לאורך הרוח ולרוחבה (כמו הקופסה הקנונית). */
+SIM.leeFactor = function (x, y, z, b, flowAz) {
+  const h = b.top - (b.base || 0), yy = y - (b.base || 0); if (!(h > 0) || yy >= h) return 1;
+  const ux = Math.sin(flowAz), uz = -Math.cos(flowAz), px = -uz, pz = ux, p = b.p, n = b.n;
+  const cx = b.cx, cz = b.cz; let aMin = 1e9, aMax = -1e9, cMin = 1e9, cMax = -1e9;
+  for (let i = 0; i < n; i++) { const dx = p[i * 2] - cx, dz = p[i * 2 + 1] - cz, a = dx * ux + dz * uz, c = dx * px + dz * pz;
+    if (a < aMin) aMin = a; if (a > aMax) aMax = a; if (c < cMin) cMin = c; if (c > cMax) cMax = c; }
+  const dx = x - cx, dz = z - cz, along = dx * ux + dz * uz, cross = dx * px + dz * pz - (cMin + cMax) / 2, hw = (cMax - cMin) / 2;
+  const sLee = along - aMax; if (!(sLee > 0)) return 1;
+  const R = SIM.ashraeR(h, 2 * hw), latFade = Math.max(0, Math.min(1, (hw + 0.25 * R - Math.abs(cross)) / (0.5 * R)));
+  if (latFade <= 0) return 1;
+  const Lr = R, Lrec = 5 * R; let k;
+  if (sLee < Lr) k = 0.15; else if (sLee < Lrec) k = 0.15 + 0.85 * (sLee - Lr) / (Lrec - Lr); else return 1;
+  return 1 - (1 - k) * latFade * Math.min(1, (h - yy) / (0.2 * h));
+};
 /** רוח מקומית (מ'/ש') בנקודה. world = { H(x,z), near(x,z,r) → בניינים {top,base,p,n,cx,cz,minx..}, edge(b,x,z) → {d,px,pz} }.
  *  מחזיר out = {x,y,z, speed, canopy, info} */
 SIM.windAt = function (x, y, z, t, world, out) {
@@ -302,6 +323,10 @@ SIM.windAt = function (x, y, z, t, world, out) {
       const fl = Math.hypot(fx, fz), mag = Math.hypot(par * (1 + 0.3 * k), perp * (1 - k)); if (fl > 1e-12) { ux = fx / fl; uz = fz / fl; } U *= mag;
     }
   }
+  // צל רוח מאחורי בניינים (H2 של המודול הקנוני physics/src/wind.js, ASHRAE/Wilson 1979): מחפשים עד 150 מ' (5R של מגדל 30×100 מ' ≈ 220 – נחתך; מקורב)
+  let lee = 1; const far = world.near(x, z, SIM.LEE_R);
+  for (const b of far) { const k = SIM.leeFactor(x, y, z, b, flowAz); if (k < lee) lee = k; }
+  U *= lee; out.lee = lee;
   const fx0 = Math.sin(flowAz), fz0 = -Math.cos(flowAz);                     // ξ, η לפי כיוון הרוח הכללי (לא המתועל) – השדה הקפוא לא זז עם הקיר
   SIM.gustAt(x * fx0 + z * fz0, -x * fz0 + z * fx0, y, zag, t, w.windSpeed, SIM.turbScale(w.gust, w.windSpeed), gTmp);
   const px = -uz, pz = ux;                                                // u' לאורך הזרימה המקומית, v' רוחבי לה

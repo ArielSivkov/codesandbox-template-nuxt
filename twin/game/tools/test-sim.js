@@ -148,6 +148,27 @@ const a = SIM.windAt(0, 2, 0, 0, flat).speed, b = SIM.windAt(0, 60, 0, 0, flat).
     SIM.weather.gust = 1.5; let mx = 0, mf = 0; for (let t = 0; t < 300; t += 0.7) { mx = Math.max(mx, Math.abs(vn(0.35, t))); mf = Math.max(mf, Math.abs(vn(20, t))); }
     ok(mx < 0.05 * mf, `קיר אטום עם משבים (G=1.5): שיא הרכיב הניצב ב-0.35 מ' ${mx.toFixed(3)} מול ${mf.toFixed(2)} ב-20 מ' (סף 5%)`);
     Object.assign(SIM.weather, sv); }
+  // צל רוח מאחורי בניין (H2, ASHRAE/Wilson 1979): המשחק = המודול הקנוני physics/src/wind.js, גם בקופסה מסובבת
+  { const { createWind: cw } = await import('../../physics/src/wind.js');
+    const box = (x, z, sx, sz, h, rot) => { const c = Math.cos(rot), s = Math.sin(rot), p = [];
+      for (const [a, d] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const lx = a * sx / 2, lz = d * sz / 2; p.push(x + lx * c - lz * s, z + lx * s + lz * c); }
+      const xs = p.filter((_, i) => i % 2 === 0), zs = p.filter((_, i) => i % 2 === 1);
+      return { top: h, base: 0, p, n: 4, cx: x, cz: z, minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs) }; };
+    let mx = 0, nLee = 0;
+    for (const [sx, sz, h, rot, from] of [[40, 20, 30, 0, 270], [20, 60, 12, 0.5, 250], [30, 30, 80, 1.1, 300]]) {
+      const C = cw({ speed10: 6, fromDeg: from, gusts: false, buildings: [{ x: 0, z: 0, sx, sz, h, rot }] }), fa = ((from + 180) % 360) * D2R_, gb = box(0, 0, sx, sz, h, rot);
+      for (let x = -200; x <= 200; x += 7) for (let z = -200; z <= 200; z += 7) for (const y of [1.5, 0.5 * h, 0.95 * h]) {
+        const o = C.at(x, y, z), f = o.mean / C.meanSpeed(y);
+        if (o.zone !== 'lee-cavity' && o.zone !== 'lee-wake') continue; nLee++;
+        mx = Math.max(mx, Math.abs(SIM.leeFactor(x, y, z, gb, fa) - f)); } }
+    ok(nLee > 500 && mx < 1e-9, `צל רוח (H2) במשחק = המודול הקנוני: ${nLee} נקודות בצל של 3 בניינים (אחד מסובב), סטייה מרבית ${mx.toExponential(1)}`);
+    // windAt: 20 מ' מאחורי בניין 40×20×30 (R=${'≈'}33 מ' → בתוך חלל ההיפוך), מחוץ לשכבת הקיר (14 מ') → 0.15 מהרוח בלי הבניין
+    const bw = box(0, 0, 20, 40, 30, 0), sv = Object.assign({}, SIM.weather); Object.assign(SIM.weather, { windSpeed: 6, windFrom: 270, gust: 1 });
+    const edge = (b, x, z) => ({ d: Math.max(0, x - 10), px: 10, pz: z });
+    const withB = SIM.windAt(30, 5, 0, 0, { H: () => 0, near: () => [bw], edge }), upW = SIM.windAt(-30, 5, 0, 0, { H: () => 0, near: () => [bw], edge: (b, x, z) => ({ d: 20, px: -10, pz: z }) });
+    const ref = SIM.meanWind(6, 5, 30), r = withB.mean / ref, R = SIM.ashraeR(30, 40);
+    ok(Math.abs(r - 0.15) < 1e-9 && upW.lee === 1 && Math.abs(withB.lee - 0.15) < 1e-12, `רוח מערבית 6 מ'/ש', 5 מ' מעל הקרקע, 20 מ' מאחורי בניין 30 מ' (R=${R.toFixed(1)} מ'): ${withB.mean.toFixed(2)} מ'/ש' = ×${r.toFixed(2)} (חלל היפוך); לפני הבניין ×${upW.lee}`);
+    Object.assign(SIM.weather, sv); }
   // ים: חספוס צ'רנוק (Charnock 1955; Smith 1988) מול מקדם הגרר הנמדד של Smith 1980: CD10 = (0.61 + 0.063·U10)·10⁻³ (6–22 מ'/ש')
   { let worst = 0, rep = '';
     for (let U = 6; U <= 22; U += 2) { const us = SIM.seaUstar(U, 10), cd = (us / U) ** 2, ref = (0.61 + 0.063 * U) * 1e-3, e = Math.abs(cd - ref) / ref;
