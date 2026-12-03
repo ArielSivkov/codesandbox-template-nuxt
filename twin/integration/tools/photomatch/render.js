@@ -7,13 +7,29 @@
 //   --cam photo: מצלמת בדיקה עם שדה הראייה של הטלפון (תוסף בדיקה שנרשם מבחוץ, כמו tools/photo_day.js) – לא נוגע בקוד המשחק.
 // כיוון: אזימוט אמיתי (צפון גאוגרפי) → רשת ישראל: grid = true − γ (γ≈−0.29° באשדוד) → yaw = π − grid (x=מזרח, z=דרום).
 // גובה עיניים: 35-camera קובע 1.6 מ' מעל S.p.y (placeAt מניח את השחקן על הקרקע/רצפה). pitch: S.cam.pitch = 0.3 − pitch/1.3 (המיפוי של 35-camera).
-const fs = require('fs'), path = require('path');
+const fs = require('fs'), path = require('path'), os = require('os');
 const { openWorld, settle, frames, SAMPLE_OFFSET } = require('./lib/world_page');
 
-function args() {
-  const a = process.argv.slice(2), o = { sizes: '360x800,1080x1920', cam: 'game', tier: 'medium', out: '/home/claude/swarm/photomatch-out' };
-  for (let i = 0; i < a.length; i++) { const k = a[i].replace(/^--/, ''); if (k === 'keep-transient') o.keepTransient = true; else o[k] = a[++i]; }
+function parseArgs(argv = process.argv.slice(2)) {
+  const o = { sizes: '360x800,1080x1920', cam: 'game', tier: 'medium', out: path.join(os.tmpdir(), 'photomatch-out') };
+  for (let i = 0; i < argv.length; i++) {
+    const k = String(argv[i]).replace(/^--/, '');
+    if (k === 'keep-transient') o.keepTransient = true;
+    else if (i + 1 < argv.length) o[k] = argv[++i];
+  }
   return o;
+}
+function parseSize(str) {
+  const m = /^(\d+)x(\d+)$/.exec(String(str || '').trim());
+  if (!m) return null;
+  const w = Number(m[1]), h = Number(m[2]);
+  return (w > 0 && h > 0 && w <= 8192 && h <= 8192) ? { w, h } : null;
+}
+function parseShard(str) {
+  const m = /^(\d+)\/(\d+)$/.exec(String(str || '').trim());
+  if (!m) return null;
+  const k = Number(m[1]), n = Number(m[2]);
+  return (n > 0 && k >= 0 && k < n) ? { k, n } : null;
 }
 const GAMMA_ASHDOD = -0.294;   // התכנסות רשת ITM מול צפון אמיתי (sky.js itmConvergenceDeg, 31.81°N 34.65°E)
 
@@ -81,6 +97,11 @@ async function semanticPass(page) {
       o.material = o.isLine ? mats[c + 'L'] : mats[c];
     });
     const bg = scene.background, fog = scene.fog, tm = R.toneMapping, sz = new T.Vector2(); R.getDrawingBufferSize(sz);
+    if (sz.x <= 0 || sz.y <= 0) {
+      for (const [o, m, v, ic] of saved) { o.material = m; o.visible = v; if (o.isInstancedMesh) o.instanceColor = ic; }
+      for (const m of Object.values(mats)) m.dispose();
+      return { png: '', w: 0, h: 0, meshes_by_class: count, pixel_frac: { unknown: 1 } };
+    }
     const rt = new T.WebGLRenderTarget(sz.x, sz.y, { samples: 0 }); scene.background = new T.Color(KEYS.sky[0] / 255, KEYS.sky[1] / 255, KEYS.sky[2] / 255); scene.fog = null;
     const realScene = G.scene; let px;
     try { G.scene = {}; R.setRenderTarget(rt); R.render(scene, cam); px = new Uint8Array(sz.x * sz.y * 4); R.readRenderTargetPixels(rt, 0, 0, sz.x, sz.y, px); }
@@ -95,46 +116,64 @@ async function semanticPass(page) {
   }, SEG_KEYS);
 }
 
-(async () => {
-  const o = args(); if (!o.jobs) { console.error('usage: node render.js --jobs jobs.json [--out DIR] [--sizes 360x800,1080x1920] [--only id,id] [--cam game|photo]'); process.exit(2); }
-  const J = JSON.parse(fs.readFileSync(o.jobs, 'utf8')); let jobs = J.jobs.filter(j => j.render !== false);
-  if (o.only) { const s = new Set(o.only.split(',')); jobs = jobs.filter(j => s.has(j.id)); }
-  if (o.shard) { const [k, n] = o.shard.split('/').map(Number); jobs = jobs.filter((j, i) => i % n === k); }   // GitHub Actions: --shard <index>/<total>
+async function main() {
+  const o = parseArgs(); if (!o.jobs) { console.error('usage: node render.js --jobs jobs.json [--out DIR] [--sizes 360x800,1080x1920] [--only id,id] [--cam game|photo]'); process.exit(2); }
+  const J = JSON.parse(fs.readFileSync(o.jobs, 'utf8')); let jobs = (J.jobs || []).filter(j => j.render !== false);
+  if (o.only) { const s = new Set(String(o.only).split(',')); jobs = jobs.filter(j => s.has(j.id)); }
+  if (o.shard) {
+    const sh = parseShard(o.shard);
+    if (!sh) { console.error('invalid --shard:', o.shard); process.exit(2); }
+    jobs = jobs.filter((j, i) => i % sh.n === sh.k);
+  }
   if (!jobs.length) { console.error('no jobs'); process.exit(1); }
   const summary = { started: new Date().toISOString(), cam: o.cam, tier: o.tier, sizes: o.sizes, jobs: {} };
   let browser = null;
-  for (const size of o.sizes.split(',')) {
-    const [w, h] = size.split('x').map(Number), dir = path.join(o.out, 'renders', size); fs.mkdirSync(dir, { recursive: true });
-    const first = jobs[0];
-    const ow = await openWorld({ browser, width: w, height: h, tier: o.tier, date: first.date, time: first.time_il, atReal: first.pose.itm_real, keepTransient: o.keepTransient });
-    browser = ow.browser; const page = ow.page;
-    await page.addStyleTag({ content: 'body > *:not(#cv){visibility:hidden!important}' });   // רק הקנבס בצילום
-    if (o.cam === 'photo') await page.evaluate(() => {
-      YZW.register({ id: 'pm-photo-cam', name: 'מצלמת השוואה (photomatch, בדיקה)', dept: 'test', order: 99, init() {},
-        modes: [{ id: 'pm-photo', name: 'צילום', icon: '📷', enter() {}, update(dt, w) { const P = window.__pmPose; if (!P) return null; const c = w.camera; c.position.set(P.x, P.y, P.z);
-          c.lookAt(P.x + Math.sin(P.yaw) * Math.cos(P.p) * 10, P.y + Math.sin(P.p) * 10, P.z + Math.cos(P.yaw) * Math.cos(P.p) * 10); c.fov = P.fovV; c.near = 0.2; c.updateProjectionMatrix();
-          if (w.sky) w.sky.position.copy(c.position); return { x: P.x, y: P.y - P.eh, z: P.z, speed: 0 }; } }] }); });
-    for (const job of jobs) {
-      const t0 = Date.now();
+  try {
+    for (const size of String(o.sizes || '').split(',')) {
+      const dim = parseSize(size);
+      if (!dim) { console.error('invalid size:', size); continue; }
+      const { w, h } = dim, dir = path.join(o.out, 'renders', size); fs.mkdirSync(dir, { recursive: true });
+      const first = jobs[0];
+      const ow = await openWorld({ browser, width: w, height: h, tier: o.tier, date: first.date, time: first.time_il, atReal: first.pose.itm_real, keepTransient: o.keepTransient });
+      browser = ow.browser; const page = ow.page;
       try {
-        const meta = await renderJob(page, job, o);
-        const png = path.join(dir, job.id + '.png'); await page.screenshot({ path: png });
-        const seg = await semanticPass(page); const segPng = path.join(dir, job.id + '.seg.png'); fs.writeFileSync(segPng, Buffer.from(seg.png, 'base64'));
-        meta.seg = { png: segPng, keys: SEG_KEYS, w: seg.w, h: seg.h, pixel_frac: seg.pixel_frac, meshes_by_class: seg.meshes_by_class };
-        meta.id = job.id; meta.size = size; meta.viewport = { w, h }; meta.render_s = (Date.now() - t0) / 1000; meta.png = png; meta.url = ow.url; meta.page_errors = ow.errors.slice(0, 5);
-        meta.requested = { heading_true_deg: job.pose.heading_true_deg, pitch_deg: job.pose.pitch_deg, itm_real: job.pose.itm_real, time_il: job.time_il, date: job.date };
-        fs.writeFileSync(path.join(dir, job.id + '.json'), JSON.stringify(meta, null, 1));
-        (summary.jobs[job.id] = summary.jobs[job.id] || {})[size] = { ok: true, s: meta.render_s, sun: meta.sun.elevation, cam: meta.camera };
-        console.log(`[${size}] ${job.id} ok ${meta.render_s.toFixed(1)}s  cam az ${meta.camera.grid_az_deg} pitch ${meta.camera.pitch_deg} eye ${meta.camera.eye_above_ground}m  sun ${meta.sun.elevation}°  tris ${meta.stats.tris}`);
-      } catch (e) {
-        (summary.jobs[job.id] = summary.jobs[job.id] || {})[size] = { ok: false, error: String(e.message || e).slice(0, 300) };
-        console.log(`[${size}] ${job.id} FAIL ${e.message}`);
+        await page.addStyleTag({ content: 'body > *:not(#cv){visibility:hidden!important}' });   // רק הקנבס בצילום
+        if (o.cam === 'photo') await page.evaluate(() => {
+          YZW.register({ id: 'pm-photo-cam', name: 'מצלמת השוואה (photomatch, בדיקה)', dept: 'test', order: 99, init() {},
+            modes: [{ id: 'pm-photo', name: 'צילום', icon: '📷', enter() {}, update(dt, w) { const P = window.__pmPose; if (!P) return null; const c = w.camera; c.position.set(P.x, P.y, P.z);
+              c.lookAt(P.x + Math.sin(P.yaw) * Math.cos(P.p) * 10, P.y + Math.sin(P.p) * 10, P.z + Math.cos(P.yaw) * Math.cos(P.p) * 10); c.fov = P.fovV; c.near = 0.2; c.updateProjectionMatrix();
+              if (w.sky) w.sky.position.copy(c.position); return { x: P.x, y: P.y - P.eh, z: P.z, speed: 0 }; } }] }); });
+        for (const job of jobs) {
+          const t0 = Date.now();
+          try {
+            const meta = await renderJob(page, job, o);
+            const png = path.join(dir, job.id + '.png'); await page.screenshot({ path: png });
+            const seg = await semanticPass(page); const segPng = path.join(dir, job.id + '.seg.png'); fs.writeFileSync(segPng, Buffer.from(seg.png, 'base64'));
+            meta.seg = { png: segPng, keys: SEG_KEYS, w: seg.w, h: seg.h, pixel_frac: seg.pixel_frac, meshes_by_class: seg.meshes_by_class };
+            meta.id = job.id; meta.size = size; meta.viewport = { w, h }; meta.render_s = (Date.now() - t0) / 1000; meta.png = png; meta.url = ow.url; meta.page_errors = ow.errors.slice(0, 5);
+            meta.requested = { heading_true_deg: job.pose.heading_true_deg, pitch_deg: job.pose.pitch_deg, itm_real: job.pose.itm_real, time_il: job.time_il, date: job.date };
+            fs.writeFileSync(path.join(dir, job.id + '.json'), JSON.stringify(meta, null, 1));
+            (summary.jobs[job.id] = summary.jobs[job.id] || {})[size] = { ok: true, s: meta.render_s, sun: meta.sun.elevation, cam: meta.camera };
+            console.log(`[${size}] ${job.id} ok ${meta.render_s.toFixed(1)}s  cam az ${meta.camera.grid_az_deg} pitch ${meta.camera.pitch_deg} eye ${meta.camera.eye_above_ground}m  sun ${meta.sun.elevation}°  tris ${meta.stats.tris}`);
+          } catch (e) {
+            (summary.jobs[job.id] = summary.jobs[job.id] || {})[size] = { ok: false, error: String(e.message || e).slice(0, 300) };
+            console.log(`[${size}] ${job.id} FAIL ${e.message}`);
+          }
+        }
+        summary['blocked_hosts_' + size] = [...ow.blocked]; summary['load_s_' + size] = ow.loadS; summary['errors_' + size] = ow.errors.slice(0, 10);
+      } finally {
+        await ow.ctx.close();
       }
     }
-    summary['blocked_hosts_' + size] = [...ow.blocked]; summary['load_s_' + size] = ow.loadS; summary['errors_' + size] = ow.errors.slice(0, 10);
-    await ow.ctx.close();
+  } finally {
+    if (browser) await browser.close();
   }
-  if (browser) await browser.close();
   summary.finished = new Date().toISOString();
+  fs.mkdirSync(path.join(o.out, 'renders'), { recursive: true });
   fs.writeFileSync(path.join(o.out, 'renders', 'render-summary' + (o.shard ? '-' + o.shard.replace('/', 'of') : '') + '.json'), JSON.stringify(summary, null, 1));
-})().catch(e => { console.error(e); process.exit(1); });
+}
+
+module.exports = { parseArgs, parseSize, parseShard, renderJob, semanticPass, SEG_KEYS };
+if (require.main === module) {
+  main().catch(e => { console.error(e); process.exit(1); });
+}

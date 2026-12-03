@@ -1119,3 +1119,27 @@
 | יעד city:חרות (שרון) | PASS | loaded=true ground=1m nearBlds=61 walk=4.9m dark=0% shot=shots/stageb_city_herut.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 20:17:14 UTC · phase=cities · כשלונות=2
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 3/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:עיינות (שפלה) | PASS | loaded=true ground=1m nearBlds=18 walk=3.9m dark=0.2% shot=shots/stageb_city_ayanot.jpg |
+| יעד city:רמות מאיר (שפלה) | PASS | loaded=true ground=1m nearBlds=2 walk=6.5m dark=0% shot=shots/stageb_city_ramotmeir.jpg |
+| יעד city:בית גמליאל (שפלה) | FAIL | loaded=true ground=1m nearBlds=0 walk=5.5m dark=0% shot=shots/stageb_city_beitgamliel.jpg |
+| יעד city:חיבת ציון (עמק חפר) | FAIL | loaded=true ground=1m nearBlds=0 walk=6.5m dark=0% shot=shots/stageb_city_hibatzion.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 20:18:51 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:עיינות (שפלה) | PASS | loaded=true ground=1m nearBlds=18 walk=3.8m dark=0.2% shot=shots/stageb_city_ayanot.jpg |
+| יעד city:רמות מאיר (שפלה) | PASS | loaded=true ground=1m nearBlds=2 walk=4.9m dark=0% shot=shots/stageb_city_ramotmeir.jpg |
+| יעד city:בית גמליאל (שפלה) | PASS | loaded=true ground=1m nearBlds=159 walk=2.3m dark=0.1% shot=shots/stageb_city_beitgamliel.jpg |
+| יעד city:חיבת ציון (עמק חפר) | PASS | loaded=true ground=1m nearBlds=1 walk=6.5m dark=0% shot=shots/stageb_city_hibatzion.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

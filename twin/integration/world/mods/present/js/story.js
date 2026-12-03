@@ -5,8 +5,8 @@
 (function (root) {
   'use strict';
   const G = root.PGEO;
-  const fmt = n => n == null ? '—' : Math.round(n).toLocaleString('he-IL');
-  const f1 = n => n == null ? '—' : (+n).toFixed(1).replace(/\.0$/, '');
+  const fmt = n => (n == null || !Number.isFinite(+n)) ? '—' : Math.round(+n).toLocaleString('he-IL');
+  const f1 = n => (n == null || !Number.isFinite(+n)) ? '—' : (+n).toFixed(1).replace(/\.0$/, '');
   const hhmm = h => {
     if (!Number.isFinite(h)) return '00:00';
     const tot = ((Math.round(h * 60) % 1440) + 1440) % 1440;
@@ -16,12 +16,11 @@
     if (!Number.isFinite(az)) return 'צפון';
     return ['צפון', 'צפון-מזרח', 'מזרח', 'דרום-מזרח', 'דרום', 'דרום-מערב', 'מערב', 'צפון-מערב'][Math.round(((az % 360) + 360) % 360 / 45) % 8];
   };
-  const wait = ms => new Promise(r => setTimeout(r, ms));
 
   function nearestStreet(P, c) {
     if (!P || !P.world || !Array.isArray(P.world.roads) || !Array.isArray(c) || c.length < 2) return null;
     let best = null;
-    for (const r of P.world.roads) { if (!r.name || r.cls < 2) continue;
+    for (const r of P.world.roads) { if (!r || !r.name || r.cls < 2 || !Array.isArray(r.pts)) continue;
       for (let i = 0; i + 1 < r.pts.length; i++) { const a = r.pts[i], b = r.pts[i + 1], ex = b[0] - a[0], ey = b[1] - a[1], L2 = ex * ex + ey * ey; if (L2 < 1e-6) continue;
         const t = Math.max(0, Math.min(1, ((c[0] - a[0]) * ex + (c[1] - a[1]) * ey) / L2)), d = Math.hypot(a[0] + ex * t - c[0], a[1] + ey * t - c[1]);
         if (!best || d < best.d) best = { d, road: r, i, t }; } }
@@ -30,15 +29,18 @@
   /** מסלול הליכה ~220 מ' לאורך הרחוב הקרוב, בגובה עיניים מעל הקרקע */
   function walkPath(P, c, len = 220) {
     const ns = nearestStreet(P, c); if (!ns) return null;
+    const safeLen = Number.isFinite(len) && len > 0 ? len : 220;
     const pts = ns.road.pts, cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    const s0 = cum[ns.i] + ns.t * (cum[ns.i + 1] - cum[ns.i]), a = Math.max(0, s0 - len / 2), b = Math.min(cum[cum.length - 1], s0 + len / 2);
+    const s0 = cum[ns.i] + ns.t * (cum[ns.i + 1] - cum[ns.i]), a = Math.max(0, s0 - safeLen / 2), b = Math.min(cum[cum.length - 1], s0 + safeLen / 2);
     const at = s => { let i = 1; while (i < cum.length - 1 && cum[i] < s) i++; const k = (s - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]); return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k]; };
     const out = []; for (let s = a; s <= b + 1e-6; s += Math.max(5, (b - a) / 24)) { const p = at(s); out.push([p[0], p[1], (P.world.ground(p[0], p[1]) ?? 0) + 1.7]); }
-    return { name: ns.road.name, dist: ns.d, pts: out };
+    return out.length ? { name: ns.road.name, dist: ns.d, pts: out } : null;
   }
 
   function createStory(P, ui = {}) {
-    const st = { index: -1, playing: false, token: 0 };
+    const st = { index: -1, playing: false, token: 0, waitTimer: null };
+    const clearWait = () => { if (st.waitTimer != null) { clearTimeout(st.waitTimer); st.waitTimer = null; } };
+    const wait = ms => new Promise(r => { clearWait(); st.waitTimer = setTimeout(() => { st.waitTimer = null; r(); }, ms); });
     const ctx = () => {
       const pr = P.state.proposal, site = P.world.byId.get(P.state.site), m = P.metrics(), an = P.lastAnalysis;
       const c = pr.center, z0 = pr.baseZ, H = pr.height;
@@ -92,7 +94,10 @@
     ];
 
     async function go(i) {
-      if (i < 0 || i >= shots.length) { if (i >= shots.length) { st.playing = false; ui.onState && ui.onState(false); ui.onEnd && ui.onEnd(); } return; }
+      if (!Number.isFinite(i)) return;
+      i = Math.trunc(i);
+      if (i < 0 || i >= shots.length) { if (i >= shots.length) { clearWait(); st.playing = false; ui.onState && ui.onState(false); ui.onEnd && ui.onEnd(); } return; }
+      clearWait();
       const tok = ++st.token; P.stopAnim(); st.index = i;
       const sh = shots[i];
       const x = ctx();
@@ -111,10 +116,10 @@
       shots, ctx, walkPath, nearestStreet, go,
       get index() { return st.index; }, get playing() { return st.playing; },
       play(from) { st.playing = true; ui.onState && ui.onState(true); go(from !== undefined ? from : (st.index < 0 || st.index >= shots.length - 1 ? 0 : st.index)); },
-      pause() { st.playing = false; st.token++; ui.onState && ui.onState(false); },
-      next() { st.playing = false; ui.onState && ui.onState(false); go(Math.min(shots.length - 1, st.index + 1)); },
-      prev() { st.playing = false; ui.onState && ui.onState(false); go(Math.max(0, st.index - 1)); },
-      stop() { st.playing = false; st.token++; P.stopAnim(); P.setFov(50); st.index = -1; ui.onState && ui.onState(false); },
+      pause() { clearWait(); st.playing = false; st.token++; ui.onState && ui.onState(false); },
+      next() { clearWait(); st.playing = false; ui.onState && ui.onState(false); go(Math.min(shots.length - 1, st.index + 1)); },
+      prev() { clearWait(); st.playing = false; ui.onState && ui.onState(false); go(Math.max(0, st.index - 1)); },
+      stop() { clearWait(); st.playing = false; st.token++; P.stopAnim(); P.setFov(50); st.index = -1; ui.onState && ui.onState(false); },
     };
     return api;
   }

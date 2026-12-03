@@ -3,8 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 globalThis.window = globalThis;
 vm.runInThisContext(readFileSync(root + 'vendor/three.min.js', 'utf8'));
 vm.runInThisContext(readFileSync(root + 'dist/esh27-sky.js', 'utf8'));

@@ -13,11 +13,12 @@
   const D2R = Math.PI / 180, R2D = 180 / Math.PI;
 
   // ---------------------------------------------------------------- פוליגונים
-  function signedArea(p) { let a = 0; for (let i = 0, n = p.length; i < n; i++) { const q = p[i], r = p[(i + 1) % n]; a += q[0] * r[1] - r[0] * q[1]; } return a / 2; }
+  function signedArea(p) { if (!Array.isArray(p) || p.length < 3) return 0; let a = 0; for (let i = 0, n = p.length; i < n; i++) { const q = p[i], r = p[(i + 1) % n]; a += q[0] * r[1] - r[0] * q[1]; } return a / 2; }
   const area = p => Math.abs(signedArea(p));
-  function ccw(p) { return signedArea(p) < 0 ? p.slice().reverse() : p.slice(); }
+  function ccw(p) { if (!Array.isArray(p)) return []; return signedArea(p) < 0 ? p.slice().reverse() : p.slice(); }
   function dedupe(p, eps = 1e-6) {
-    const o = []; for (const q of p) { const l = o[o.length - 1]; if (!l || Math.hypot(q[0] - l[0], q[1] - l[1]) > eps) o.push([q[0], q[1]]); }
+    if (!Array.isArray(p)) return [];
+    const o = []; for (const q of p) { if (!q || !Number.isFinite(q[0]) || !Number.isFinite(q[1])) continue; const l = o[o.length - 1]; if (!l || Math.hypot(q[0] - l[0], q[1] - l[1]) > eps) o.push([q[0], q[1]]); }
     if (o.length > 1 && Math.hypot(o[0][0] - o[o.length - 1][0], o[0][1] - o[o.length - 1][1]) <= eps) o.pop();
     return o;
   }
@@ -28,9 +29,10 @@
     if (Math.abs(a) < 1e-12) { let sx = 0, sy = 0; for (const q of p) { sx += q[0]; sy += q[1]; } return [sx / p.length, sy / p.length]; }
     return [cx / (3 * a), cy / (3 * a)];
   }
-  function bbox(p) { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const q of p) { if (q[0] < a) a = q[0]; if (q[1] < b) b = q[1]; if (q[0] > c) c = q[0]; if (q[1] > d) d = q[1]; } return [a, b, c, d]; }
-  function perimeter(p) { let s = 0; for (let i = 0; i < p.length; i++) { const q = p[i], r = p[(i + 1) % p.length]; s += Math.hypot(r[0] - q[0], r[1] - q[1]); } return s; }
+  function bbox(p) { if (!Array.isArray(p) || !p.length) return [0, 0, 0, 0]; let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const q of p) { if (q[0] < a) a = q[0]; if (q[1] < b) b = q[1]; if (q[0] > c) c = q[0]; if (q[1] > d) d = q[1]; } return [a, b, c, d]; }
+  function perimeter(p) { if (!Array.isArray(p) || p.length < 2) return 0; let s = 0; for (let i = 0; i < p.length; i++) { const q = p[i], r = p[(i + 1) % p.length]; s += Math.hypot(r[0] - q[0], r[1] - q[1]); } return s; }
   function pointInPolygon(x, y, p) {
+    if (!Array.isArray(p) || p.length < 3 || !Number.isFinite(x) || !Number.isFinite(y)) return false;
     let ins = false;
     for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
       const xi = p[i][0], yi = p[i][1], xj = p[j][0], yj = p[j][1];
@@ -39,6 +41,7 @@
     return ins;
   }
   function isConvex(p) {
+    if (!Array.isArray(p) || p.length < 3) return false;
     let s = 0; for (let i = 0, n = p.length; i < n; i++) {
       const a = p[i], b = p[(i + 1) % n], c = p[(i + 2) % n];
       const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
@@ -46,8 +49,9 @@
     } return true;
   }
   function convexHull(pts) {
+    if (!Array.isArray(pts) || !pts.length) return [];
     const snap = v => Math.round(v * 1e7) / 1e7;           // נקודות כמעט-זהות (שמש בדיוק מדרום) שוברות את המיון
-    const P = pts.map(q => [snap(q[0]), snap(q[1])]).sort((a, b) => a[0] - b[0] || a[1] - b[1]); if (P.length < 3) return P;
+    const P = pts.filter(q => q && Number.isFinite(q[0]) && Number.isFinite(q[1])).map(q => [snap(q[0]), snap(q[1])]).sort((a, b) => a[0] - b[0] || a[1] - b[1]); if (P.length < 3) return P;
     const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
     const lo = [], up = [];
     for (const q of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 1e-12) lo.pop(); lo.push(q); }
@@ -56,16 +60,20 @@
   }
   /** הזחה פנימה של פוליגון פשוט במרחק d (קווים מקבילים + חיתוך שכנים). מדויק לקמור; לקעור מתון – תקין כל עוד d קטן מרוחב האגף. */
   function insetPolygon(p, d) {
-    if (!d) return p.map(q => [q[0], q[1]]);
+    if (!Array.isArray(p)) return null;
+    if (!Number.isFinite(d) || !d) return p.map(q => [q[0], q[1]]);
     const P = ccw(dedupe(p)), n = P.length, L = [];
+    if (n < 3) return null;
     for (let i = 0; i < n; i++) {
       const a = P[i], b = P[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+      if (len < 1e-12) continue;
       const nx = -dy / len, ny = dx / len;                       // נורמל פנימי (CCW → שמאלה)
       L.push({ px: a[0] + nx * d, py: a[1] + ny * d, dx, dy });
     }
+    if (L.length < 3) return null;
     const out = [];
-    for (let i = 0; i < n; i++) {
-      const l1 = L[(i - 1 + n) % n], l2 = L[i], den = l1.dx * l2.dy - l1.dy * l2.dx;
+    for (let i = 0; i < L.length; i++) {
+      const l1 = L[(i - 1 + L.length) % L.length], l2 = L[i], den = l1.dx * l2.dy - l1.dy * l2.dx;
       if (Math.abs(den) < 1e-9) { out.push([l2.px, l2.py]); continue; }
       const t = ((l2.px - l1.px) * l2.dy - (l2.py - l1.py) * l2.dx) / den;
       out.push([l1.px + l1.dx * t, l1.py + l1.dy * t]);
@@ -73,18 +81,21 @@
     if (signedArea(out) <= 0 || area(out) < 1e-6) return null;  // הנסיגה גדולה מהבניין
     return out;
   }
-  function rotate(p, deg, cx = 0, cy = 0) { const c = Math.cos(deg * D2R), s = Math.sin(deg * D2R); return p.map(q => [cx + (q[0] - cx) * c - (q[1] - cy) * s, cy + (q[0] - cx) * s + (q[1] - cy) * c]); }
-  function translate(p, dx, dy) { return p.map(q => [q[0] + dx, q[1] + dy]); }
+  function rotate(p, deg, cx = 0, cy = 0) { if (!Array.isArray(p)) return []; const a = Number.isFinite(deg) ? deg : 0; const c = Math.cos(a * D2R), s = Math.sin(a * D2R); return p.map(q => [cx + (q[0] - cx) * c - (q[1] - cy) * s, cy + (q[0] - cx) * s + (q[1] - cy) * c]); }
+  function translate(p, dx, dy) { if (!Array.isArray(p)) return []; const ox = Number.isFinite(dx) ? dx : 0, oy = Number.isFinite(dy) ? dy : 0; return p.map(q => [q[0] + ox, q[1] + oy]); }
   /** כיוון הצלע הארוכה (מעלות, מזרח=0, נגד כיוון השעון) – ליישור מודל glTF לחלקה */
-  function principalAngle(p) { let best = 0, ang = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > best) { best = l; ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * R2D; } } return ang; }
+  function principalAngle(p) { if (!Array.isArray(p) || p.length < 2) return 0; let best = 0, ang = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > best) { best = l; ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * R2D; } } return ang; }
 
   // ---------------------------------------------------------------- מסה (massing)
   /** spec: { footprint:[[x,y]..] (מ'), floors, floorHeight, groundFloorHeight?, setbacks:[{fromFloor, inset}] }
    *  setbacks: מקומה fromFloor ומעלה הקומה מוזחת פנימה ב-inset מטר ביחס לקונטור המקורי (הגדולה מבין החלים).
    *  מחזיר קומות (שטח ברוטו לכל קומה = שטח הקונטור החיצוני), מדרגות (tiers) לגאומטריה ולצל, גובה. */
   function buildMassing(spec) {
-    const fp = ccw(dedupe(spec.footprint)), N = Math.max(1, Math.round(spec.floors || 1));
-    const fh = +spec.floorHeight || 3.0, gf = +spec.groundFloorHeight || fh;
+    if (!spec || !Array.isArray(spec.footprint)) return { floors: [], tiers: [], height: 0, grossArea: 0, footprintArea: 0, footprint: [], floorsBuilt: 0, floorsAsked: 0 };
+    const fp = ccw(dedupe(spec.footprint)), N = Math.max(1, Math.round(Number.isFinite(+spec.floors) ? +spec.floors : 1));
+    if (fp.length < 3) return { floors: [], tiers: [], height: 0, grossArea: 0, footprintArea: 0, footprint: fp, floorsBuilt: 0, floorsAsked: N };
+    const rawFh = +spec.floorHeight, fh = Number.isFinite(rawFh) && rawFh > 0 ? rawFh : 3.0;
+    const rawGf = +spec.groundFloorHeight, gf = Number.isFinite(rawGf) && rawGf > 0 ? rawGf : fh;
     const sbs = (spec.setbacks || []).filter(s => s && s.fromFloor >= 1 && s.inset > 0).sort((a, b) => a.fromFloor - b.fromFloor);
     const floors = []; let z = 0;
     for (let k = 1; k <= N; k++) {
@@ -152,8 +163,13 @@
   }
   /** "YYYY-MM-DD", שעה עשרונית בשעון ישראל → ms UTC */
   function israelToUTC(dateStr, hourDec) {
-    const [y, m, d] = dateStr.split('-').map(Number), off = israelOffset(y, m - 1, d, Math.floor(hourDec));
-    return Date.UTC(y, m - 1, d, 0, 0, 0) + (hourDec - off) * 3600000;
+    const parts = typeof dateStr === 'string' ? dateStr.split('-').map(Number) : [];
+    const y = Number.isFinite(parts[0]) ? parts[0] : 2026;
+    const m = Number.isFinite(parts[1]) && parts[1] >= 1 && parts[1] <= 12 ? parts[1] : 12;
+    const d = Number.isFinite(parts[2]) && parts[2] >= 1 && parts[2] <= 31 ? parts[2] : 21;
+    const hr = Number.isFinite(hourDec) ? hourDec : 12;
+    const off = israelOffset(y, m - 1, d, Math.floor(hr));
+    return Date.UTC(y, m - 1, d, 0, 0, 0) + (hr - off) * 3600000;
   }
 
   // ---------------------------------------------------------------- ITM → WGS84 (מקורב, ראו כותרת)
@@ -215,6 +231,7 @@
   function surfaceSamples(poly, z0, z1, step = 4, levelStep = 3, roof = true) {
     step = Number.isFinite(step) && step > 0 ? step : 4;
     levelStep = Number.isFinite(levelStep) && levelStep > 0 ? levelStep : 3;
+    if (!Array.isArray(poly) || poly.length < 3) return [];
     const P = ccw(poly), out = [], H = z1 - z0;
     const levels = []; for (let h = Math.min(1.5, H / 2); h < H - 0.5; h += levelStep) levels.push(z0 + h); if (!levels.length) levels.push(z0 + H / 2);
     for (let i = 0; i < P.length; i++) {
@@ -233,6 +250,7 @@
   const SC_KEYS = ['site', 'fp', 'fl', 'fh', 'gf', 'sb', 'rot', 'model', 'mf', 'ma', 'd', 'h', 'v', 'sw', 'shot', 'win', 'play'];
   const r1 = v => Math.round(v * 10) / 10;
   function encodeScenario(s) {
+    if (!s || typeof s !== 'object') return '';
     const q = [];
     const put = (k, v) => { if (v !== undefined && v !== null && v !== '') q.push(k + '=' + encodeURIComponent(v).replace(/%3A/g, ':').replace(/%2C/g, ',').replace(/%3B/g, ';')); };   // קריא לבני אדם
     put('site', s.site);

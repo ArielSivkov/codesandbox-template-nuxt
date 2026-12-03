@@ -3815,6 +3815,302 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 35 / F178 (ד): integration/tools/photomatch/frustum_jobs.mjs מתקן נתיב Windows עם fileURLToPath ומגדר טבעת ריקה ו-hfov/step<=0');
   }
 
+  // =========================================================================
+  // סבב 36 (F179–F182): 14-drawcall-coalescer-120gate, present/{geo,story,app} ב-3 עותקים,
+  // procgen/js/procgen.js, וכלי integration/tools/photomatch/{lib/world_page,render,probe_map}.js
+  // =========================================================================
+  {
+    const vm = require('vm');
+    const TWIN36 = path.resolve(WORLD, '../..');
+
+    // עזר מדומה ל-THREE עבור בדיקת 14-drawcall-coalescer ללא תלות גלובלית
+    function makeFakeThree36() {
+      class Vector3 {
+        constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+        fromBufferAttribute(a, i) { this.x = a.array[i * 3]; this.y = a.array[i * 3 + 1]; this.z = a.array[i * 3 + 2]; return this; }
+        applyMatrix4() { return this; }
+        applyMatrix3() { return this; }
+        normalize() { const l = Math.hypot(this.x, this.y, this.z) || 1; this.x /= l; this.y /= l; this.z /= l; return this; }
+      }
+      class Matrix3 { getNormalMatrix() { return this; } }
+      class Matrix4 { clone() { return new Matrix4(); } }
+      class BufferAttribute {
+        constructor(arr, itemSize) { this.array = arr; this.itemSize = itemSize; this.count = Math.floor(arr.length / itemSize); }
+        getX(i) { return this.array[i * this.itemSize]; }
+        getY(i) { return this.array[i * this.itemSize + 1]; }
+        getZ(i) { return this.array[i * this.itemSize + 2]; }
+      }
+      class BufferGeometry {
+        constructor() { this.uuid = 'g' + Math.random(); this.attributes = {}; this.index = null; this.disposed = false; }
+        setAttribute(k, v) { this.attributes[k] = v; }
+        setIndex(v) { this.index = v; }
+        computeBoundingSphere() {}
+        dispose() { this.disposed = true; }
+      }
+      class Group {
+        constructor() { this.children = []; this.visible = true; this.parent = null; this.name = ''; this.userData = {}; }
+        add(c) { c.parent = this; this.children.push(c); }
+        remove(c) { const i = this.children.indexOf(c); if (i >= 0) { this.children.splice(i, 1); c.parent = null; } }
+        traverse(fn) { fn(this); for (const c of this.children.slice()) if (c.traverse) c.traverse(fn); else fn(c); }
+        getObjectByName(nm) { let out = null; this.traverse(n => { if (!out && n.name === nm) out = n; }); return out; }
+        updateMatrixWorld() {}
+      }
+      class Mesh extends Group {
+        constructor(g, m) { super(); this.isMesh = true; this.geometry = g; this.material = m; this.matrixWorld = new Matrix4(); }
+      }
+      class InstancedMesh extends Mesh {
+        constructor(g, m, n) {
+          super(g, m); this.isInstancedMesh = true; this.count = n;
+          this.instanceMatrix = { needsUpdate: false }; this.disposed = false;
+        }
+        setMatrixAt() {}
+        dispose() { this.disposed = true; }
+      }
+      return { Vector3, Matrix3, Matrix4, BufferAttribute, BufferGeometry, Group, Mesh, InstancedMesh };
+    }
+
+    // F179 (א): adapters/14-drawcall-coalescer-120gate.js — init/tick בלי global THREE + הגנת dt שלילי/NaN
+    const c14Src = fs.readFileSync(path.join(WORLD, 'adapters', '14-drawcall-coalescer-120gate.js'), 'utf8');
+    const c14Mod = { exports: {} };
+    vm.runInContext(c14Src, vm.createContext({ module: c14Mod, exports: c14Mod.exports, Map, Set, Float32Array, Uint16Array, Uint32Array, Object, Array, Number, Math, String, Boolean }));
+    const C14 = c14Mod.exports;
+    const T36 = makeFakeThree36();
+    let f179aOk = false;
+    try {
+      const sc = new T36.Group();
+      const g = new T36.BufferGeometry(); g.uuid = 'box36';
+      g.setAttribute('position', new T36.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3));
+      const m = { type: 'MeshStandardMaterial', color: { r: 1, g: 1, b: 1, getHexString: () => 'ffffff' }, roughness: 0.5, metalness: 0 };
+      for (let i = 0; i < 4; i++) sc.add(new T36.Mesh(g, m));
+      C14.ADAPTER_SPEC.init({ THREE: T36, scene: sc });
+      C14.ADAPTER_SPEC.init({ THREE: T36, scene: sc }); // אתחול כפול ללא דליפה
+      let traversed = 0;
+      const sc2 = new T36.Group(); sc2.traverse = () => { traversed++; };
+      C14.ADAPTER_SPEC.tick({ THREE: T36, scene: sc2 }, -1e9);
+      C14.ADAPTER_SPEC.tick({ THREE: T36, scene: sc2 }, NaN);
+      C14.ADAPTER_SPEC.tick({ THREE: T36, scene: sc2 }, 0.6);
+      C14.ADAPTER_SPEC.dispose();
+      f179aOk = traversed > 0 && !sc.getObjectByName('yzw_adapter14_batches');
+    } catch (_e) {}
+    ok(f179aOk,
+      'סבב 36 / F179 (א): adapters/14-drawcall-coalescer-120gate.js מעביר T במקום THREE ב-init/tick, מונע דליפת אתחול כפול ומגדר dt שלילי/NaN');
+
+    // F179 (ב): adapters/14-drawcall-coalescer-120gate.js — שחרור InstancedMesh.dispose() והסרת batchRoot ריק
+    let f179bOk = false;
+    try {
+      const sc = new T36.Group();
+      const g = new T36.BufferGeometry(); g.uuid = 'inst36';
+      g.setAttribute('position', new T36.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3));
+      const m = { type: 'MeshStandardMaterial', color: { r: 0.8, g: 0.4, b: 0.2, getHexString: () => 'cc6633' }, roughness: 0.5, metalness: 0 };
+      for (let i = 0; i < 5; i++) sc.add(new T36.Mesh(g, m));
+      const h = C14.coalesceIntegrationScene(T36, sc);
+      const br = sc.getObjectByName('yzw_adapter14_batches');
+      const inst = br && br.children.find(c => c.isInstancedMesh);
+      h.dispose();
+      f179bOk = Boolean(inst && inst.disposed && !sc.getObjectByName('yzw_adapter14_batches'));
+    } catch (_e) {}
+    ok(f179bOk,
+      'סבב 36 / F179 (ב): adapters/14-drawcall-coalescer-120gate.js קורא obj.dispose() ל-InstancedMesh ומסיר קבוצת batchRoot ריקה');
+
+    // F179 (ג): adapters/14-drawcall-coalescer-120gate.js — גידור null/geometry=null/sliced index/resolveCoalescedHit NaN
+    let f179cOk = false;
+    try {
+      const cNull = C14.countActiveDrawCalls(null);
+      const hNull = C14.coalesceIntegrationScene(null, null);
+      const mNull = C14.mergeStaticMeshBucket(null, null, null, false);
+      const sc = new T36.Group();
+      sc.add(new T36.Mesh(null, { type: 'MeshBasicMaterial', color: { r: 1, g: 1, b: 1 } }));
+      C14.coalesceIntegrationScene(T36, sc);
+      const mkSliced = () => {
+        const g = new T36.BufferGeometry();
+        g.setAttribute('position', new T36.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3));
+        const idx = new T36.BufferAttribute(new Uint16Array([0, 1, 2, 0, 1, 2]), 1);
+        idx.count = 3;
+        g.setIndex(idx);
+        return new T36.Mesh(g, { type: 'MeshStandardMaterial', color: { r: 1, g: 1, b: 1 }, clone() { return { ...this }; } });
+      };
+      const merged = C14.mergeStaticMeshBucket(T36, [mkSliced(), mkSliced()], mkSliced().material, true);
+      const rNanFace = C14.resolveCoalescedHit({ object: { userData: { faceRangeLut: [{ startFace: 0, endFace: 1, name: 'a' }] } }, faceIndex: NaN });
+      const rNanInst = C14.resolveCoalescedHit({ object: { isInstancedMesh: true, userData: { instanceLut: [{ name: 'x' }] } }, instanceId: NaN });
+      f179cOk = cNull === 0 && hNull && hNull.coalescedSourceMeshes === 0 && mNull === null &&
+        merged && merged.mergedMesh.geometry.index.count === 6 &&
+        merged.mergedMesh.userData.faceRangeLut[1].startFace === 1 &&
+        rNanFace === null && (!rNanInst || rNanInst.name !== 'x');
+    } catch (_e) {}
+    ok(f179cOk,
+      'סבב 36 / F179 (ג): adapters/14-drawcall-coalescer-120gate.js מגדר null/geometry=null, חוצץ index חתוך ו-resolveCoalescedHit(NaN)');
+
+    // F180 (א): סנכרון 3 עותקי present/js/{geo,story,app}.js בין present/, integration/world/mods/present/, preview/world/mods/present/
+    const pDirs36 = [
+      path.join(TWIN36, 'present', 'js'),
+      path.join(WORLD, 'mods', 'present', 'js'),
+      path.join(TWIN36, 'preview', 'world', 'mods', 'present', 'js'),
+    ];
+    const pSynced36 = ['geo.js', 'story.js', 'app.js'].every(fn => {
+      const a = fs.readFileSync(path.join(pDirs36[0], fn), 'utf8');
+      const b = fs.readFileSync(path.join(pDirs36[1], fn), 'utf8');
+      const c = fs.readFileSync(path.join(pDirs36[2], fn), 'utf8');
+      return a === b && b === c;
+    });
+    ok(pSynced36,
+      'סבב 36 / F180 (א): שלושת עותקי present/js/{geo,story,app}.js (present, integration, preview) מסונכרנים ב-100%');
+
+    // F180 (ב): present/js/geo.js — גידור decodeScenario פגום, null/ריק, insetPolygon, buildMassing, israelToUTC ו-surfaceSamples
+    const geoP36 = path.join(TWIN36, 'present', 'js', 'geo.js');
+    delete require.cache[require.resolve(geoP36)];
+    const G36 = require(geoP36);
+    const geoSrc36 = fs.readFileSync(geoP36, 'utf8');
+    const hasStepGuard36 = /step\s*=\s*Number\.isFinite\(step\)\s*&&\s*step\s*>\s*0/.test(geoSrc36);
+    let f180bOk = false;
+    try {
+      const dec = G36.decodeScenario('#site=%E0%A4%A&fl=12');
+      const c0 = G36.centroid([]), b0 = G36.bbox([]);
+      const pZ = G36.insetPolygon([[0, 0], [0, 0], [10, 0], [10, 10]], 1);
+      const pN = G36.insetPolygon([[0, 0], [10, 0], [10, 10], [0, 10]], NaN);
+      const m0 = G36.buildMassing(null);
+      const mNeg = G36.buildMassing({ footprint: [[0, 0], [10, 0], [10, 10], [0, 10]], floors: 3, floorHeight: -5, groundFloorHeight: -4 });
+      const uBad = G36.israelToUTC(null, NaN);
+      const prj = G36.projectToPlane(1, 2, 10, 0, [0, 0, 0]);
+      const smps = hasStepGuard36 ? G36.surfaceSamples([[0, 0], [10, 0], [10, 10], [0, 10]], 0, 12, 0, -2) : null;
+      f180bOk = hasStepGuard36 && dec.floors === 12 && G36.signedArea(null) === 0 && G36.perimeter(null) === 0 &&
+        c0.every(Number.isFinite) && b0.every(Number.isFinite) && G36.pointInPolygon(0, 0, null) === false &&
+        G36.isConvex(null) === false && Array.isArray(G36.convexHull(null)) && Array.isArray(G36.dedupe(null)) &&
+        Number.isFinite(G36.principalAngle(null)) && G36.encodeScenario(null) === '' &&
+        (!pZ || pZ.every(q => q.every(Number.isFinite))) && (!pN || pN.every(q => q.every(Number.isFinite))) &&
+        G36.insetPolygon([[0, 0], [1, 0]], 1) === null &&
+        m0 && m0.height === 0 && mNeg && mNeg.height > 0 && Number.isFinite(uBad) &&
+        prj.every(Number.isFinite) && Array.isArray(smps) && smps.length > 0;
+    } catch (_e) {}
+    ok(f180bOk,
+      'סבב 36 / F180 (ב): present/js/geo.js מגדר decodeScenario פגום, פוליגון null/ריק, insetPolygon, buildMassing, israelToUTC ו-surfaceSamples(step<=0)');
+
+    // F180 (ג): present/js/story.js + app.js — hhmm/fmt/f1/go(NaN)/windowView=null/walkPath/טיימר wait + pagehide/esc/closest
+    const storySrc36 = fs.readFileSync(path.join(TWIN36, 'present', 'js', 'story.js'), 'utf8');
+    const appSrc36 = fs.readFileSync(path.join(TWIN36, 'present', 'js', 'app.js'), 'utf8');
+    let f180cOk = false;
+    try {
+      const sRoot = { PGEO: G36 };
+      const timers = new Set(); let cleared = 0;
+      vm.runInContext(storySrc36, vm.createContext({
+        self: sRoot, console, Math, Number, String, Array, Promise,
+        setTimeout(fn, ms) { const id = { fn, ms }; timers.add(id); return id; },
+        clearTimeout(id) { if (timers.delete(id)) cleared++; },
+      }));
+      const S36 = sRoot.ESHStory;
+      const fakeP = {
+        world: { roads: [{ name: 'הארז', cls: 2, pts: [[0, 0], [100, 0]] }], byId: new Map(), near: () => [], ground: () => 10 },
+        state: { site: 'missing', proposal: { center: [0, 0], baseZ: 10, height: NaN }, date: '2026-12-21', hour: 12 },
+        camera: { aspect: 1, position: { copy() {} }, lookAt() {} }, ctl: { target: { copy() {} } },
+        S: (x, y, z) => ({ x, y, z }),
+        metrics: () => ({ existing: { floors: 4, floorsRange: [3, 5], height: NaN, sigma: NaN, footprintArea: NaN }, proposal: { floors: 10, height: NaN, grossArea: NaN }, neighbors: { medianH: 10, maxH: 20, count: 5, radius: 100, sigmaTypical: 6 } }),
+        lastAnalysis: { date: '2026-12-21', h0: 9, h1: 12.999, affected1h: 1, roofAffected: 0, per: [] },
+        stopAnim() {}, setFan() {}, setHeat() {}, setFov() {}, setSun() {}, setView() {}, select() {},
+        windowView: () => null, animate: () => Promise.resolve(true),
+      };
+      let txt5 = '', txt1 = '';
+      const st = S36.createStory(fakeP, { onShot: (i, _sh, t) => { if (i === 5) txt5 = t; if (i === 1) txt1 = t; } });
+      await st.go(NaN);
+      await st.go(5);
+      await st.go(1);
+      await st.go(6);
+      await st.go(7);
+      const wpNeg = S36.walkPath(fakeP, [0, 0], -50);
+      timers.clear(); cleared = 0;
+      st.play(0);
+      await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+      const hadT = timers.size > 0;
+      st.stop();
+      f180cOk = S36.nearestStreet(null, null) === null && !txt5.includes(':60') && !txt1.includes('NaN') &&
+        (!wpNeg || (Array.isArray(wpNeg.pts) && wpNeg.pts.length > 0)) && (!hadT || cleared > 0) &&
+        /addEventListener\(\s*['"]pagehide['"]/.test(appSrc36) &&
+        /function\s+esc\s*\(|const\s+esc\s*=/.test(appSrc36) &&
+        !/const f1 = n => n == null \?/.test(appSrc36) &&
+        !/e\.target\.dataset\./.test(appSrc36);
+    } catch (_e) {}
+    ok(f180cOk,
+      'סבב 36 / F180 (ג): present/js/story.js ו-app.js מגדרים hhmm/NaN/go(NaN)/windowView=null/walkPath, מבטלים טיימר wait ומוסיפים esc/closest/pagehide');
+
+    // F181 (א): procgen/js/procgen.js — fnv1a/digest/generateTile(null), prototype lookup ב-road class והתפלגות עצים ריקה
+    const pgP36 = path.join(TWIN36, 'procgen', 'js', 'procgen.js');
+    delete require.cache[require.resolve(pgP36)];
+    const PG36 = require(pgP36);
+    const pgRules36 = JSON.parse(fs.readFileSync(path.join(TWIN36, 'procgen', 'data', 'style_rules.json'), 'utf8'));
+    let f181aOk = false;
+    try {
+      const hNull = PG36.fnv1a(null);
+      const dNull = PG36.digest(null);
+      const dMiss = PG36.digest({ kinds: {} });
+      const gNull = PG36.generateTile(null, null);
+      const gProto = PG36.generateTile({ k: 'p1', o: [164000, 634000], rd: [{ n: 'הארז', c: 'toString', r: [0, 0, 500, 0] }], b: [] }, pgRules36);
+      const emptyTreeR = JSON.parse(JSON.stringify(pgRules36));
+      for (const k of Object.keys(emptyTreeR.classes)) emptyTreeR.classes[k].priors.tree = { _n_total: 10, unknown_sp: { p: 1 } };
+      const gEmptyTree = PG36.generateTile({ k: 'p2', o: [164000, 634000], rd: [{ n: 'א', c: 2, r: [0, 0, 800, 0] }], b: [] }, emptyTreeR);
+      f181aOk = typeof hNull === 'number' && typeof dNull === 'string' && typeof dMiss === 'string' &&
+        Boolean(gNull && gNull.kinds && gProto && gProto.kinds && gEmptyTree && gEmptyTree.kinds);
+    } catch (_e) {}
+    ok(f181aOk,
+      'סבב 36 / F181 (א): procgen/js/procgen.js מגדר fnv1a/digest/generateTile(null), prototype lookup ("toString") והתפלגות עצים ריקה');
+
+    // F181 (ב): procgen/js/procgen.js — טבעת באורך אי-זוגי, בניין בלי h (ללא NaN) וגידור spacing<=0 (ללא לולאה אינסופית)
+    const pgSrc36 = fs.readFileSync(pgP36, 'utf8');
+    const hasSpcGuard36 = /Math\.max\(\s*2\s*,/.test(pgSrc36);
+    let f181bOk = false;
+    try {
+      const gOdd = PG36.generateTile({ k: 'p3', o: [164000, 634000], rd: [{ n: 'א', c: 2, r: [0, 0, 200] }], b: [{ i: 'b1', r: [[0, 0, 100, 0, 100, 100, 0]], f: 4 }] }, pgRules36);
+      let anyNaN = false;
+      for (const k of PG36.KINDS) {
+        const d = gOdd.kinds[k].data;
+        for (let i = 0; i < d.length; i++) if (!Number.isFinite(d[i])) { anyNaN = true; break; }
+      }
+      let gSpc = null;
+      if (hasSpcGuard36) {
+        const badSpcR = JSON.parse(JSON.stringify(pgRules36));
+        for (const k of Object.keys(badSpcR.params)) { badSpcR.params[k].lamp_spacing_m.v = 0; badSpcR.params[k].tree_spacing_m.v = -5; }
+        badSpcR.rules = null; badSpcR.observed_points = null;
+        gSpc = PG36.generateTile({ k: 'p4', o: [164000, 634000], rd: [{ n: 'א', c: 2, r: [0, 0, 500, 0] }], b: [] }, badSpcR);
+      }
+      f181bOk = hasSpcGuard36 && !anyNaN && Boolean(gSpc && gSpc.kinds);
+    } catch (_e) {}
+    ok(f181bOk,
+      'סבב 36 / F181 (ב): procgen/js/procgen.js מונע NaN מטבעת אי-זוגית ומגובה חסר, ומונע לולאה אינסופית כש-lamp/tree spacing<=0');
+
+    // F182 (א): integration/tools/photomatch/lib/world_page.js — תאימות Windows + גידור worldURL(null/NaN)
+    const wpP36 = path.join(TWIN36, 'integration', 'tools', 'photomatch', 'lib', 'world_page.js');
+    const wpSrc36 = fs.readFileSync(wpP36, 'utf8');
+    let f182aOk = false;
+    try {
+      delete require.cache[require.resolve(wpP36)];
+      const WP36 = require(wpP36);
+      const u0 = WP36.worldURL(null);
+      const uN = WP36.worldURL({ atReal: { E: NaN, N: 634000 } });
+      const uOk = WP36.worldURL({ atReal: { E: 166250, N: 634860 }, tier: 'low' });
+      f182aOk = /PW_MODULE/.test(wpSrc36) && /Program Files/.test(wpSrc36) &&
+        u0.includes('auto') && !uN.includes('NaN') && uOk.includes('at=') && uOk.includes('tier=low');
+    } catch (_e) {}
+    ok(f182aOk,
+      'סבב 36 / F182 (א): photomatch/lib/world_page.js תומך ב-Windows (PW_MODULE/Chrome) ומגדר worldURL(null) ו-atReal NaN');
+
+    // F182 (ב): integration/tools/photomatch/render.js + probe_map.js — require.main guard, parseShard/parseSize, 0x0 ו-finally browser.close()
+    const rdP36 = path.join(TWIN36, 'integration', 'tools', 'photomatch', 'render.js');
+    const pmP36 = path.join(TWIN36, 'integration', 'tools', 'photomatch', 'probe_map.js');
+    const rdSrc36 = fs.readFileSync(rdP36, 'utf8');
+    const pmSrc36 = fs.readFileSync(pmP36, 'utf8');
+    let f182bOk = false;
+    if (/require\.main\s*===\s*module/.test(rdSrc36) && /require\.main\s*===\s*module/.test(pmSrc36)) {
+      try {
+        delete require.cache[require.resolve(rdP36)];
+        const RD36 = require(rdP36);
+        f182bOk = RD36.parseShard('0/0') === null && RD36.parseShard('2/2') === null && RD36.parseShard('a/b') === null &&
+          RD36.parseShard('1/4')?.n === 4 && RD36.parseSize('0x800') === null && RD36.parseSize('360x800')?.w === 360 &&
+          /sz\.x\s*<=\s*0|sz\.x\s*<\s*1/.test(rdSrc36) &&
+          /finally\s*\{[\s\S]*browser/.test(rdSrc36) &&
+          /finally\s*\{[\s\S]*browser/.test(pmSrc36);
+      } catch (_e) {}
+    }
+    ok(f182bOk,
+      'סבב 36 / F182 (ב): photomatch/render.js ו-probe_map.js מוסיפים require.main guard, parseShard/parseSize בטוחים, גידור 0x0 ו-finally browser.close()');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

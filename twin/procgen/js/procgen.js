@@ -18,10 +18,29 @@
   const TREE_MAP = { tree_broadleaf_large: 'tree_ficus', tree_ficus: 'tree_ficus', street_trees_young: 'tree_young', palm_date: 'palm_date', palm_small_pots: 'palm_date', cypress_row: 'tree_young' };
   const FENCE_KINDS = ['rail_white_metal', 'fence_white_picket', 'wall_stone_clad', 'fence_dark_slats', 'fence_metal_bars', 'rail_red_median', 'fence_blue_rail', 'rail_grey_metal'];
 
-  function fnv1a(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; }
+  const hasOwn = Object.prototype.hasOwnProperty;
+  function fnv1a(str) { const s = String(str == null ? '' : str); let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; }
   function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-  function decode(r) { const a = new Float64Array(r.length); let x = 0, y = 0; for (let i = 0; i < r.length; i += 2) { x += r[i]; y += r[i + 1]; a[i] = x / Q; a[i + 1] = y / Q; } return a; }
-  function pick(rng, dist) { let s = 0; for (const k in dist) s += dist[k]; let u = rng() * s; for (const k in dist) { u -= dist[k]; if (u <= 0) return k; } return Object.keys(dist).pop(); }
+  function decode(r) {
+    if (!Array.isArray(r) || r.length < 2) return new Float64Array(0);
+    const len = r.length & ~1;
+    const a = new Float64Array(len); let x = 0, y = 0;
+    for (let i = 0; i < len; i += 2) {
+      const dx = Number(r[i]), dy = Number(r[i + 1]);
+      x += Number.isFinite(dx) ? dx : 0; y += Number.isFinite(dy) ? dy : 0;
+      a[i] = x / Q; a[i + 1] = y / Q;
+    }
+    return a;
+  }
+  function pick(rng, dist) {
+    if (!dist || typeof dist !== 'object') return undefined;
+    let s = 0, lastKey = undefined;
+    for (const k in dist) { if (!hasOwn.call(dist, k)) continue; const w = Number(dist[k]); if (Number.isFinite(w) && w > 0) { s += w; lastKey = k; } }
+    if (!(s > 0)) return lastKey;
+    let u = rng() * s;
+    for (const k in dist) { if (!hasOwn.call(dist, k)) continue; const w = Number(dist[k]); if (Number.isFinite(w) && w > 0) { u -= w; if (u <= 0) return k; } }
+    return lastKey;
+  }
 
   // רסטר תפוסה של בניינים (תא 2.5 מ') – לא מציבים אובייקט בתוך בניין
   function occupancy(tile) {
@@ -51,27 +70,41 @@
   }
 
   function styleProbs(rules, cls, wx, wy, roadName) {
-    const base = Object.assign({}, (rules.p_style_given_road_class.v[String(cls)] || rules.p_style_given_road_class.v['2']));
-    const R = rules.proximity_m.v; let observed = false;
-    for (const o of rules.observed_points) {
-      const d = Math.hypot(o.x - wx, o.y - wy); if (d > 4 * R || !(o.cls in base)) continue;
+    const pMap = (rules && rules.p_style_given_road_class && rules.p_style_given_road_class.v) || {};
+    const cKey = String(cls);
+    const srcProb = hasOwn.call(pMap, cKey) ? pMap[cKey] : (hasOwn.call(pMap, '2') ? pMap['2'] : {});
+    const base = Object.assign({}, srcProb);
+    const params = (rules && rules.params) || {};
+    const R = Math.max(1, Number(rules && rules.proximity_m && rules.proximity_m.v) || 120); let observed = false;
+    for (const o of (rules && Array.isArray(rules.observed_points) ? rules.observed_points : [])) {
+      const d = Math.hypot(o.x - wx, o.y - wy); if (d > 4 * R || !hasOwn.call(base, o.cls)) continue;
       base[o.cls] += 2 * Math.exp(-d / R); if (d < 40) observed = true;
     }
-    for (const k in base) if (!(k in rules.params)) delete base[k];
-    let s = 0; for (const k in base) s += base[k]; for (const k in base) base[k] /= s || 1;
+    for (const k in base) if (!hasOwn.call(base, k) || !hasOwn.call(params, k)) delete base[k];
+    let s = 0; for (const k in base) if (hasOwn.call(base, k) && Number.isFinite(base[k]) && base[k] > 0) s += base[k];
+    for (const k in base) if (hasOwn.call(base, k)) base[k] /= s || 1;
     return { probs: base, observed };
   }
 
   function generateTile(tile, rules, opts) {
     opts = opts || {};
     const t0 = (typeof performance !== 'undefined' ? performance : Date).now();
-    const key = tile.k, ox = tile.o[0], oy = tile.o[1];
-    const roads = (tile.rd || []).map(r => ({ n: r.n || '', c: r.c, p: decode(r.r) }));
+    if (!tile || typeof tile !== 'object' || !Array.isArray(tile.o) || tile.o.length < 2 || !rules || typeof rules !== 'object') {
+      const empty = { key: (tile && tile.k) || '', origin: [0, 0], prov: PROV, roads: [], kinds: {}, total: 0, ms: 0 };
+      for (const k of KINDS) empty.kinds[k] = { n: 0, data: new Float32Array(0) };
+      return empty;
+    }
+    const key = tile.k || '', ox = Number.isFinite(tile.o[0]) ? tile.o[0] : 0, oy = Number.isFinite(tile.o[1]) ? tile.o[1] : 0;
+    const roads = (tile.rd || []).map(r => ({ n: (r && r.n) || '', c: r ? r.c : 2, p: decode(r && r.r) }));
     const occ = occupancy(tile), J = junctionSet(roads);
     const isJ = (x, y) => J.has(Math.round(x * 2) + ',' + Math.round(y * 2));
     const out = { key, origin: [ox, oy], prov: PROV, roads: [], kinds: {} };
     const buf = {}; KINDS.forEach(k => buf[k] = []);
-    const push = (k, x, y, rot, sc, ri, extra) => { if (x < -20 || y < -20 || x > 1020 || y > 1020) return; buf[k].push(x, y, rot, sc, ri, extra || 0); };
+    const push = (k, x, y, rot, sc, ri, extra) => {
+      if (!hasOwn.call(buf, k) || !Number.isFinite(x) || !Number.isFinite(y)) return;
+      if (x < -20 || y < -20 || x > 1020 || y > 1020) return;
+      buf[k].push(x, y, Number.isFinite(rot) ? rot : 0, Number.isFinite(sc) ? sc : 1, ri, Number.isFinite(extra) ? extra : 0);
+    };
     roads.forEach((r, ri) => {
       const n = r.p.length / 2; if (n < 2) return;
       const seedKey = key + '|' + r.n + '|' + Math.round(r.p[0]) + ',' + Math.round(r.p[1]) + '|' + Math.round(r.p[2 * n - 2]) + ',' + Math.round(r.p[2 * n - 1]);
@@ -79,16 +112,19 @@
       let L = 0; const seg = []; for (let i = 0; i < n - 1; i++) { const dx = r.p[2 * i + 2] - r.p[2 * i], dy = r.p[2 * i + 3] - r.p[2 * i + 1], l = Math.hypot(dx, dy); seg.push(l); L += l; }
       const mid = Math.floor((n - 1) / 2);
       const sp = styleProbs(rules, r.c, ox + r.p[2 * mid], oy + r.p[2 * mid + 1], r.n);
-      const style = pick(rng, sp.probs), P = rules.params[style], pri = rules.classes[style] ? rules.classes[style].priors : null;
-      out.roads.push({ i: ri, n: r.n, c: r.c, len: Math.round(L), style, p: Math.round(sp.probs[style] * 100) / 100, seed: seedKey, basis: sp.observed ? 'תצפית ברחוב זה' : 'סגנון השכונה' });
-      const hw = HALF_W[r.c] || 4.5;
+      const style = pick(rng, sp.probs);
+      if (!style || !rules.params || !hasOwn.call(rules.params, style)) return;
+      const P = rules.params[style], pri = (rules.classes && hasOwn.call(rules.classes, style) && rules.classes[style]) ? rules.classes[style].priors : null;
+      out.roads.push({ i: ri, n: r.n, c: r.c, len: Math.round(L), style, p: Math.round((sp.probs[style] || 0) * 100) / 100, seed: seedKey, basis: sp.observed ? 'תצפית ברחוב זה' : 'סגנון השכונה' });
+      const hw = hasOwn.call(HALF_W, r.c) ? HALF_W[r.c] : 4.5;
       const at = (s) => { let acc = 0; for (let i = 0; i < seg.length; i++) { if (acc + seg[i] >= s || i === seg.length - 1) { const u = seg[i] ? Math.min(1, (s - acc) / seg[i]) : 0, x = r.p[2 * i] + (r.p[2 * i + 2] - r.p[2 * i]) * u, y = r.p[2 * i + 1] + (r.p[2 * i + 3] - r.p[2 * i + 1]) * u; const ang = Math.atan2(r.p[2 * i + 3] - r.p[2 * i + 1], r.p[2 * i + 2] - r.p[2 * i]); return [x, y, ang]; } acc += seg[i]; } };
       const side = (pt, off) => [pt[0] - Math.sin(pt[2]) * off, pt[1] + Math.cos(pt[2]) * off];   // off>0 = שמאל לכיוון הדרך
       const jStart = isJ(r.p[0], r.p[1]), jEnd = isJ(r.p[2 * n - 2], r.p[2 * n - 1]);
       const nearJ = s => (jStart && s < 10) || (jEnd && L - s < 10);
       // פנסים
-      if (L > 12) {
-        const spc = P.lamp_spacing_m.v * (r.c === 1 ? 1.3 : 1);
+      if (L > 12 && P.lamp_spacing_m && P.lamp_side && P.lamp_h_m) {
+        const rawLampSpc = Number(P.lamp_spacing_m.v);
+        const spc = Math.max(2, (Number.isFinite(rawLampSpc) && rawLampSpc > 0 ? rawLampSpc : 28) * (r.c === 1 ? 1.3 : 1));
         let k = 0;
         for (let s = rng() * spc * 0.6 + 4; s < L - 3; s += spc * (0.9 + 0.2 * rng()), k++) {
           const pt = at(s); let q;
@@ -96,30 +132,37 @@
           else if (P.lamp_side.v === 'both') q = side(pt, (k % 2 ? 1 : -1) * (hw + 0.8));
           else q = side(pt, -(hw + 0.8));
           if (occ(q[0], q[1])) continue;
-          push(P.lamp_kind, q[0], q[1], pt[2], P.lamp_h_m.v / 8, ri);
+          push(P.lamp_kind, q[0], q[1], pt[2], (Number(P.lamp_h_m.v) || 8) / 8, ri);
         }
       }
       // עצים
-      if (pri && L > 10) {
-        const td = {}; for (const kk in pri.tree) { const m = TREE_MAP[kk]; if (m) td[m] = (td[m] || 0) + pri.tree[kk].p; }
-        const pTree = Math.min(0.85, 0.25 + pri.tree._n_total / Math.max(1, rules.classes[style].n_photos) * 0.3);
-        const spc = P.tree_spacing_m.v;
-        for (let s = rng() * spc + 3; s < L - 3; s += spc * (0.8 + 0.4 * rng())) {
-          if (rng() > pTree || nearJ(s)) continue;
-          const pt = at(s), sd = rng() < 0.5 ? 1 : -1, q = side(pt, sd * (hw + 2.2));
-          if (occ(q[0], q[1])) continue;
-          const kind = pick(rng, td);
-          push(kind, q[0], q[1], rng() * 6.283, 0.8 + 0.4 * rng(), ri);
+      if (pri && pri.tree && L > 10 && P.tree_spacing_m) {
+        const td = {}; for (const kk in pri.tree) { if (!hasOwn.call(pri.tree, kk)) continue; const m = hasOwn.call(TREE_MAP, kk) ? TREE_MAP[kk] : null; if (m && pri.tree[kk] && Number.isFinite(pri.tree[kk].p)) td[m] = (td[m] || 0) + pri.tree[kk].p; }
+        if (Object.keys(td).length > 0) {
+          const pTree = Math.min(0.85, 0.25 + (Number(pri.tree._n_total) || 0) / Math.max(1, rules.classes[style].n_photos || 1) * 0.3);
+          const rawTreeSpc = Number(P.tree_spacing_m.v);
+          const spc = Math.max(2, Number.isFinite(rawTreeSpc) && rawTreeSpc > 0 ? rawTreeSpc : 14);
+          for (let s = rng() * spc + 3; s < L - 3; s += spc * (0.8 + 0.4 * rng())) {
+            if (rng() > pTree || nearJ(s)) continue;
+            const pt = at(s), sd = rng() < 0.5 ? 1 : -1, q = side(pt, sd * (hw + 2.2));
+            if (occ(q[0], q[1])) continue;
+            const kind = pick(rng, td);
+            if (!kind) continue;
+            push(kind, q[0], q[1], rng() * 6.283, 0.8 + 0.4 * rng(), ri);
+          }
         }
       }
       // גדרות (מקטעים של 8 מ' – קנה מידה x = אורך)
-      if (pri && r.c <= 2 && L > 16) {
-        const fd = {}; FENCE_KINDS.forEach(f => { if (pri.fence[f] && f !== 'rail_red_median') fd[f] = pri.fence[f].p; });
-        const setb = Math.max(2.5, P.fence_setback_m.v);
-        for (const sd of [1, -1]) for (let s = 6; s < L - 6; s += 8) {
-          if (nearJ(s) || rng() < 0.35) continue;
-          const pt = at(s + 4), q = side(pt, sd * (hw + setb)); if (occ(q[0], q[1])) continue;
-          push('fence', q[0], q[1], pt[2], 8, ri, FENCE_KINDS.indexOf(pick(rng, fd)));
+      if (pri && pri.fence && r.c <= 2 && L > 16 && P.fence_setback_m) {
+        const fd = {}; FENCE_KINDS.forEach(f => { if (pri.fence[f] && f !== 'rail_red_median' && Number.isFinite(pri.fence[f].p)) fd[f] = pri.fence[f].p; });
+        if (Object.keys(fd).length > 0) {
+          const setb = Math.max(2.5, Number.isFinite(P.fence_setback_m.v) ? P.fence_setback_m.v : 2.5);
+          for (const sd of [1, -1]) for (let s = 6; s < L - 6; s += 8) {
+            if (nearJ(s) || rng() < 0.35) continue;
+            const pt = at(s + 4), q = side(pt, sd * (hw + setb)); if (occ(q[0], q[1])) continue;
+            const fIdx = FENCE_KINDS.indexOf(pick(rng, fd));
+            if (fIdx >= 0) push('fence', q[0], q[1], pt[2], 8, ri, fIdx);
+          }
         }
       }
       if (style === 'שדרה עירונית ותיקה' && r.c >= 3 && L > 20)   // מעקה אדום על אי התנועה – נצפה ב-018/019
@@ -129,7 +172,8 @@
         for (const [isj, s, dir] of [[jStart, 2.5, 1], [jEnd, L - 2.5, -1]]) {
           if (!isj || L < 8) continue;
           const pt = at(s), q = side(pt, dir * (hw + 1.0)); if (occ(q[0], q[1])) continue;
-          let ss = rules.sign_style_by_class ? rules.sign_style_by_class.v[style] : 'new_blue', bestD = 120;
+          const sMap = rules.sign_style_by_class && rules.sign_style_by_class.v;
+          let ss = (sMap && hasOwn.call(sMap, style)) ? sMap[style] : 'new_blue', bestD = 120;
           for (const o of rules.observed_signs || []) { const d = Math.hypot(o.x - ox - q[0], o.y - oy - q[1]); if (d < bestD) { bestD = d; ss = o.style; } }   // סגנון לפי קטע: שלט שנצפה קרוב קובע
           push('street_sign', q[0], q[1], pt[2] + Math.PI / 2, 1, ri, ss === 'old_white' ? 1 : 0);   // extra: 0 = כחול חדש (015), 1 = לבן ישן (032)
         }
@@ -142,9 +186,9 @@
         for (const sd of [1, -1]) { const q = [pt[0] + nx * sd * (hw + 0.9), pt[1] + ny * sd * (hw + 0.9)]; if (!occ(q[0], q[1])) push('tactile', q[0], q[1], pt[2], 1, ri); }
       }
       // צביעת שפה אדום-לבן ליד צמתים (כלל נלמד: p_near)
-      const cr = rules.rules.find(x => x.id === 'curb_rw_near_junction');
-      if (cr && r.c >= 2) {
-        const W = cr.gen_param.paint_within_m;
+      const cr = Array.isArray(rules.rules) ? rules.rules.find(x => x && x.id === 'curb_rw_near_junction') : null;
+      if (cr && cr.gen_param && Number.isFinite(cr.gen_param.paint_within_m) && r.c >= 2) {
+        const W = Math.max(0, cr.gen_param.paint_within_m);
         for (const [isj, s0, dir] of [[jStart, 0, 1], [jEnd, L, -1]]) {
           if (!isj || rng() > cr.p_near || L < W + 4) continue;
           for (let d = 4, k = 0; d < W + 4; d += 1.5, k++) { const pt = at(s0 + dir * d); for (const sd of [1, -1]) { const q = side(pt, sd * hw); push('curb_paint', q[0], q[1], pt[2], 1.5, ri, k % 2); } }
@@ -156,8 +200,12 @@
     roads.forEach(r => { if (r.c < 3) return; for (let i = 0; i < r.p.length; i += 2) { const k = Math.floor(r.p[i] / G) + ',' + Math.floor(r.p[i + 1] / G); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(r.p[i], r.p[i + 1]); } });
     const nearMain = (x, y) => { let best = 1e9; const cx = Math.floor(x / G), cy = Math.floor(y / G); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const L = grid.get((cx + a) + ',' + (cy + b)); if (L) for (let i = 0; i < L.length; i += 2) best = Math.min(best, Math.hypot(L[i] - x, L[i + 1] - y)); } return best; };
     (tile.b || []).forEach((b, bi) => {
-      if (!b.r || !b.r[0] || opts.noFacades) return;
-      const p = decode(b.r[0]), f = b.f || 1, H = b.h / Q, fh = H / Math.max(1, f), rng = mulberry32(fnv1a(b.i || (key + bi)));
+      if (!b || !b.r || !b.r[0] || opts.noFacades) return;
+      const p = decode(b.r[0]);
+      if (p.length < 6) return;
+      const f = Number.isFinite(b.f) && b.f > 0 ? b.f : 1;
+      const H = (Number.isFinite(b.h) && b.h > 0 ? b.h : f * 3 * Q) / Q;
+      const fh = H / Math.max(1, f), rng = mulberry32(fnv1a(b.i || (key + bi)));
       let ccw = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) ccw += p[j] * p[i + 1] - p[i] * p[j + 1];
       const out_ = ccw > 0 ? 1 : -1, ref = -1 - bi;
       let nAC = 0, shop = false; const commercial = f >= 3 && b.t !== 'school' && b.t !== 'house' && b.t !== 'detached';
@@ -190,7 +238,9 @@
   }
 
   function digest(res) {   // טביעת אצבע לבדיקת דטרמיניזם
-    let h = 0x811c9dc5; for (const k of KINDS) { const d = res.kinds[k].data; for (let i = 0; i < d.length; i++) { h ^= Math.round(d[i] * 100) & 0xffffffff; h = Math.imul(h, 0x01000193); } }
+    let h = 0x811c9dc5;
+    if (!res || !res.kinds || typeof res.kinds !== 'object') return (h >>> 0).toString(16);
+    for (const k of KINDS) { const entry = res.kinds[k]; const d = entry && entry.data; if (!d) continue; for (let i = 0; i < d.length; i++) { h ^= Math.round(d[i] * 100) & 0xffffffff; h = Math.imul(h, 0x01000193); } }
     return (h >>> 0).toString(16);
   }
 

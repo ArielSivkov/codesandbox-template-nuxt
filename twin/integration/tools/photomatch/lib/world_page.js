@@ -1,26 +1,45 @@
 // פתיחת העולם בדפדפן לבדיקה (משותף ל-probe_map.js ול-render.js). לא משנה קוד משחק – רק פרמטרים ב-URL ומצב ריצה.
 // הרמטי: כל בקשה שלא ל-127.0.0.1/localhost נחסמת (בלי טלמטריה, חשבונות, מרובי משתתפים, אריחי ארצי) – תוצאה דטרמיניסטית יותר.
-const PW = (() => { try { return require('playwright'); } catch (e) { return require('/tmp/pw/node_modules/playwright'); } })();
+const fs = require('fs');
+const PW = (() => {
+  for (const m of [process.env.PW_MODULE, 'playwright', '/tmp/pw/node_modules/playwright', 'C:/27Devs/spectra-graph-core/frontend/node_modules/playwright', 'C:/27Devs/_work/pw/node_modules/playwright-core'].filter(Boolean)) {
+    try { return require(m); } catch (_e) {}
+  }
+  return null;
+})();
 const SAMPLE_OFFSET = { dE: 1507.82, dN: 757.76 };   // js/itm.js – ITM אמיתי = דגימה + היסט
 // תוספים חולפים (תנועה, אנשים, מטוסים, משטרה, רשת) – כבויים כברירת מחדל: רעש בהשוואה לתמונה סטטית. --keep-transient משאיר.
 const TRANSIENT_OFF = ['npc', 'life-lite', 'aviation', 'wanted', 'multiplayer', 'account', 'audio'];
 const BASE = process.env.PM_BASE || 'http://127.0.0.1:8944/integration/world/index.html';
-const CHROME = process.env.PM_CHROME || '/usr/bin/google-chrome';
+const CHROME = (() => {
+  if (process.env.PM_CHROME) return process.env.PM_CHROME;
+  for (const p of ['/usr/bin/google-chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/msedge.exe']) {
+    if (fs.existsSync(p)) return p;
+  }
+  return undefined;
+})();
 
-function worldURL(o = {}) {
+function worldURL(o) {
+  o = (o && typeof o === 'object') ? o : {};
   const q = ['auto', 'nointro', 'clean=1', 'nat=0'];
   if (o.date) q.push('d=' + o.date);
   if (o.time) q.push('t=' + o.time);
   q.push('tier=' + (o.tier || 'medium'));
-  if (o.atReal) q.push('at=' + (o.atReal.E - SAMPLE_OFFSET.dE).toFixed(1) + ',' + (o.atReal.N - SAMPLE_OFFSET.dN).toFixed(1));
+  if (o.atReal && Number.isFinite(o.atReal.E) && Number.isFinite(o.atReal.N)) {
+    q.push('at=' + (o.atReal.E - SAMPLE_OFFSET.dE).toFixed(1) + ',' + (o.atReal.N - SAMPLE_OFFSET.dN).toFixed(1));
+  }
   for (const id of (o.keepTransient ? [] : TRANSIENT_OFF)) q.push(id + '=0');
-  if (o.extra) q.push(o.extra.replace(/^[?&]/, ''));
+  if (o.extra) q.push(String(o.extra).replace(/^[?&]/, ''));
   return BASE + '?' + q.join('&');
 }
 
-async function openWorld(o = {}) {
+async function openWorld(o) {
+  o = (o && typeof o === 'object') ? o : {};
+  if (!o.browser && !PW) throw new Error('playwright not found');
   const browser = o.browser || await PW.chromium.launch({ executablePath: CHROME, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const ctx = await browser.newContext({ viewport: { width: o.width || 360, height: o.height || 800 }, deviceScaleFactor: 1 });
+  const width = Number.isFinite(o.width) && o.width > 0 ? Math.round(o.width) : 360;
+  const height = Number.isFinite(o.height) && o.height > 0 ? Math.round(o.height) : 800;
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
   const page = await ctx.newPage(); page.setDefaultTimeout(300000);
   const errors = [], blocked = new Set();
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));

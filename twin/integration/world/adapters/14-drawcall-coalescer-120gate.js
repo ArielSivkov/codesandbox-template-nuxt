@@ -121,6 +121,7 @@
   }
 
   function mergeStaticMeshBucket(THREE, meshes, protoMaterial, bakeVertexColors) {
+    if (!THREE || !Array.isArray(meshes) || !protoMaterial) return null;
     var totalVerts = 0;
     var totalIndices = 0;
     var hasUv = !bakeVertexColors;
@@ -128,14 +129,15 @@
 
     for (var mIdx = 0; mIdx < meshes.length; mIdx++) {
       var m = meshes[mIdx];
-      var g = m.geometry;
+      var g = m && m.geometry;
       if (!g || !g.attributes || !g.attributes.position) continue;
       // Avoid merging huge single terrain/city chunks (> 60k verts each) that already sit in 1 draw call
       var pos = g.attributes.position;
-      if (pos.count > 60000) continue;
+      if (pos.count <= 0 || pos.count > 60000) continue;
       m.updateMatrixWorld(true);
       var vCount = pos.count;
       var idxCount = g.index ? g.index.count : vCount;
+      if (idxCount <= 0) continue;
       if (!g.attributes.uv) hasUv = false;
       prepared.push({ mesh: m, geom: g, vCount: vCount, idxCount: idxCount, matrix: m.matrixWorld.clone() });
       totalVerts += vCount;
@@ -211,10 +213,11 @@
       var startFace = Math.floor(iOffset / 3);
       if (geom.index) {
         var idxArr = geom.index.array;
-        for (var k = 0; k < idxArr.length; k++) {
+        var idxLen = Math.min(geom.index.count, idxArr ? idxArr.length : 0);
+        for (var k = 0; k < idxLen; k++) {
           idxOut[iOffset + k] = idxArr[k] + vOffset;
         }
-        iOffset += idxArr.length;
+        iOffset += idxLen;
       } else {
         for (var k2 = 0; k2 < vCnt; k2++) {
           idxOut[iOffset + k2] = vOffset + k2;
@@ -275,6 +278,7 @@
     if (!intersection || !intersection.object) return null;
     var obj = intersection.object;
     if (obj.isInstancedMesh && typeof intersection.instanceId === 'number') {
+      if (!Number.isInteger(intersection.instanceId) || intersection.instanceId < 0) return null;
       var lut = obj.userData && obj.userData.instanceLut;
       return lut && lut[intersection.instanceId] ? lut[intersection.instanceId] : obj.userData;
     }
@@ -283,6 +287,7 @@
       return obj.userData || null;
     }
     var f = intersection.faceIndex;
+    if (!Number.isFinite(f) || f < 0) return null;
     var lo = 0;
     var hi = fLut.length - 1;
     while (lo <= hi) {
@@ -296,9 +301,10 @@
   }
 
   function countActiveDrawCalls(rootNode) {
+    if (!rootNode || typeof rootNode.traverse !== 'function') return 0;
     var calls = 0;
     rootNode.traverse(function (n) {
-      if (!n.visible) return;
+      if (!n || !n.visible) return;
       var p = n.parent;
       while (p) {
         if (p.visible === false) return;
@@ -313,14 +319,27 @@
 
   function coalesceIntegrationScene(THREE, scene, options) {
     options = options || {};
+    if (!THREE || !scene || typeof scene.traverse !== 'function') {
+      return {
+        beforeDrawCalls: 0,
+        afterDrawCalls: 0,
+        savedDrawCalls: 0,
+        within98Target: true,
+        within120Gate: true,
+        batchesCreated: 0,
+        coalescedSourceMeshes: 0,
+        dispose: function () {}
+      };
+    }
     var minInstancedCount = options.minInstancedCount !== undefined ? options.minInstancedCount : 4;
     var maxDrawCallBudget = options.maxDrawCallBudget !== undefined ? options.maxDrawCallBudget : YZW_ADAPTER_14_META.studioDrawCallCap;
     var beforeCalls = countActiveDrawCalls(scene);
 
-    scene.updateMatrixWorld(true);
+    if (typeof scene.updateMatrixWorld === 'function') scene.updateMatrixWorld(true);
     var candidates = [];
     scene.traverse(function (n) {
-      if (!n.isMesh || !n.visible) return;
+      if (!n || !n.isMesh || !n.visible) return;
+      if (!n.geometry || !n.material) return;
       if (isNodeLockedOrDynamic(n)) return;
       if (Array.isArray(n.material)) return;
       candidates.push(n);
@@ -412,12 +431,18 @@
         for (var d = 0; d < createdObjects.length; d++) {
           var obj = createdObjects[d];
           if (obj.userData && obj.userData.isCoalescedBatch) {
-            if (obj.geometry) obj.geometry.dispose();
+            if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
             if (obj.userData.ownsMaterial && obj.material && typeof obj.material.dispose === 'function') {
               obj.material.dispose();
             }
           }
+          if (obj.isInstancedMesh && typeof obj.dispose === 'function') {
+            obj.dispose();
+          }
           if (obj.parent) obj.parent.remove(obj);
+        }
+        if (batchRoot && batchRoot.children && batchRoot.children.length === 0 && batchRoot.parent) {
+          batchRoot.parent.remove(batchRoot);
         }
         for (var s = 0; s < hiddenOriginals.length; s++) {
           hiddenOriginals[s].visible = true;
@@ -470,24 +495,27 @@
     id: YZW_ADAPTER_14_META.id,
     order: YZW_ADAPTER_14_META.order,
     init: function (world) {
+      if (activeHandles.length > 0) ADAPTER_SPEC.dispose();
       var T = (typeof window !== 'undefined' && window.THREE) || (world && world.THREE);
       if (T) installRendererAutoCoalesceHook(T);
       if (T && world && world.scene) {
-        var h = coalesceIntegrationScene(THREE, world.scene);
+        var h = coalesceIntegrationScene(T, world.scene);
         if (h.coalescedSourceMeshes > 0) activeHandles.push(h);
       }
     },
     tick: function (world, dt) {
-      tickAcc += (typeof dt === 'number' ? dt : 0.016);
+      var safeDt = (typeof dt === 'number' && Number.isFinite(dt) && dt > 0) ? Math.min(dt, 1) : 0.016;
+      tickAcc += safeDt;
       if (tickAcc < 0.5) return;
       tickAcc = 0;
       var T = (typeof window !== 'undefined' && window.THREE) || (world && world.THREE);
       if (T && world && world.scene && countActiveDrawCalls(world.scene) > 92) {
-        var h = coalesceIntegrationScene(THREE, world.scene);
+        var h = coalesceIntegrationScene(T, world.scene);
         if (h.coalescedSourceMeshes > 0) activeHandles.push(h);
       }
     },
     dispose: function () {
+      tickAcc = 0;
       while (activeHandles.length > 0) {
         var h = activeHandles.pop();
         if (h && typeof h.dispose === 'function') h.dispose();
