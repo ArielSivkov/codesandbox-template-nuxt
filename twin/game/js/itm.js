@@ -27,24 +27,32 @@
   const eG = Math.sqrt(fG * (2 - fG));
 
   function tmXY(phi, lam) {   // (רדיאנים, GRS80) → (ξ', η') מנורמל
-    const t = Math.sinh(Math.atanh(Math.sin(phi)) - eG * Math.atanh(eG * Math.sin(phi)));
-    const xi = Math.atan2(t, Math.cos(lam - lon0)), eta = Math.atanh(Math.sin(lam - lon0) / Math.sqrt(1 + t * t));
+    const pCl = Math.max(-89.999 * D2R, Math.min(89.999 * D2R, phi));
+    const sp = Math.sin(pCl);
+    const t = Math.sinh(Math.atanh(sp) - eG * Math.atanh(eG * sp));
+    const xi = Math.atan2(t, Math.cos(lam - lon0));
+    const sRatio = Math.max(-0.999999, Math.min(0.999999, Math.sin(lam - lon0) / Math.sqrt(1 + t * t)));
+    const eta = Math.max(-2.5, Math.min(2.5, Math.atanh(sRatio)));
     let X = xi, Y = eta; for (let j = 1; j <= 6; j++) { X += al[j] * Math.sin(2 * j * xi) * Math.cosh(2 * j * eta); Y += al[j] * Math.cos(2 * j * xi) * Math.sinh(2 * j * eta); }
     return [X, Y];
   }
   const X0 = tmXY(lat0, lon0)[0];
   function geoToTM(phi, lam) { const [X, Y] = tmXY(phi, lam); return { E: FE + k0 * A * Y, N: FN + k0 * A * (X - X0) }; }
   function tmToGeo(E, N) {
-    const xi = (N - FN) / (k0 * A) + X0, eta = (E - FE) / (k0 * A);
+    const xi = Math.max(-Math.PI, Math.min(Math.PI, (N - FN) / (k0 * A) + X0));
+    const eta = Math.max(-2.5, Math.min(2.5, (E - FE) / (k0 * A)));
     let x = xi, y = eta; for (let j = 1; j <= 6; j++) { x -= be[j] * Math.sin(2 * j * xi) * Math.cosh(2 * j * eta); y -= be[j] * Math.cos(2 * j * xi) * Math.sinh(2 * j * eta); }
-    const tp = Math.sin(x) / Math.sqrt(Math.sinh(y) ** 2 + Math.cos(x) ** 2); let t = tp;
-    for (let i = 0; i < 6; i++) { const s = t / Math.sqrt(1 + t * t), sg = Math.sinh(eG * Math.atanh(eG * s)); const ti = t * Math.sqrt(1 + sg * sg) - sg * Math.sqrt(1 + t * t);
+    const denom = Math.sqrt(Math.sinh(y) ** 2 + Math.cos(x) ** 2) || 1e-12;
+    const tp = Math.sin(x) / denom; let t = tp;
+    for (let i = 0; i < 6; i++) { const s = Math.max(-0.999999, Math.min(0.999999, t / Math.sqrt(1 + t * t))), sg = Math.sinh(eG * Math.atanh(eG * s)); const ti = t * Math.sqrt(1 + sg * sg) - sg * Math.sqrt(1 + t * t);
       t += (tp - ti) / Math.sqrt(1 + ti * ti) * (1 + (1 - eG * eG) * t * t) / ((1 - eG * eG) * Math.sqrt(1 + t * t)); }
     return { phi: Math.atan(t), lam: lon0 + Math.atan2(Math.sinh(y), Math.cos(x)) };
   }
   function toECEF(phi, lam, f) { const e2 = f * (2 - f), N = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2); return [N * Math.cos(phi) * Math.cos(lam), N * Math.cos(phi) * Math.sin(lam), N * (1 - e2) * Math.sin(phi)]; }
-  function fromECEF(X, Y, Z, f) { const e2 = f * (2 - f), p = Math.hypot(X, Y); let phi = Math.atan2(Z, p * (1 - e2));
-    for (let i = 0; i < 6; i++) { const N = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2), h = p / Math.cos(phi) - N; phi = Math.atan2(Z, p * (1 - e2 * N / (N + h))); }
+  function fromECEF(X, Y, Z, f) { const e2 = f * (2 - f), p = Math.hypot(X, Y);
+    if (p < 1e-9) return { phi: Z >= 0 ? Math.PI / 2 : -Math.PI / 2, lam: 0 };
+    let phi = Math.atan2(Z, p * (1 - e2));
+    for (let i = 0; i < 6; i++) { const cp = Math.cos(phi); if (Math.abs(cp) < 1e-12) break; const N = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2), h = p / cp - N; phi = Math.atan2(Z, p * (1 - e2 * N / (N + h))); }
     return { phi, lam: Math.atan2(Y, X) }; }
   function helmert(P, sign) {   // sign=+1: Israel1993→WGS84, −1: הפוך (קירוב ליניארי, שגיאה < 0.1 מ"מ)
     const k = 1 + sign * H.s, rx = sign * H.rx, ry = sign * H.ry, rz = sign * H.rz, [x, y, z] = P;
@@ -52,10 +60,17 @@
   }
   const ITM = {
     SAMPLE_OFFSET: { dE: 1507.82, dN: 757.76 },   // נמדד מ-7,427 בניינים משותפים לאריחי הדגימה ול-national-v1 (EPSG:2039), ±0.56 מ'; אומת מול מפ"י (ג'מיני 23.11). הקודם 1524.6/753.6 כויל מעוגן מעוגל
-    wgs84ToItm(lat, lon) { const P = helmert(toECEF(lat * D2R, lon * D2R, fW), -1), g = fromECEF(P[0], P[1], P[2], fG); return geoToTM(g.phi, g.lam); },
-    itmToWgs84(E, N) { const g = tmToGeo(E, N), P = helmert(toECEF(g.phi, g.lam, fG), +1), w = fromECEF(P[0], P[1], P[2], fW); return { lat: w.phi / D2R, lon: w.lam / D2R }; },
-    sampleToItm(E, N) { return { E: E + ITM.SAMPLE_OFFSET.dE, N: N + ITM.SAMPLE_OFFSET.dN }; },
-    itmToSample(E, N) { return { E: E - ITM.SAMPLE_OFFSET.dE, N: N - ITM.SAMPLE_OFFSET.dN }; },
+    wgs84ToItm(lat, lon) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return { E: FE, N: FN };
+      const la = Math.max(-89.999, Math.min(89.999, lat));
+      const P = helmert(toECEF(la * D2R, lon * D2R, fW), -1), g = fromECEF(P[0], P[1], P[2], fG); return geoToTM(g.phi, g.lam);
+    },
+    itmToWgs84(E, N) {
+      if (!Number.isFinite(E) || !Number.isFinite(N)) return { lat: lat0 / D2R, lon: lon0 / D2R };
+      const g = tmToGeo(E, N), P = helmert(toECEF(g.phi, g.lam, fG), +1), w = fromECEF(P[0], P[1], P[2], fW); return { lat: w.phi / D2R, lon: w.lam / D2R };
+    },
+    sampleToItm(E, N) { return { E: (Number.isFinite(E) ? E : 0) + ITM.SAMPLE_OFFSET.dE, N: (Number.isFinite(N) ? N : 0) + ITM.SAMPLE_OFFSET.dN }; },
+    itmToSample(E, N) { return { E: (Number.isFinite(E) ? E : 0) - ITM.SAMPLE_OFFSET.dE, N: (Number.isFinite(N) ? N : 0) - ITM.SAMPLE_OFFSET.dN }; },
   };
   G.ITM = ITM;
   if (typeof module !== 'undefined') module.exports = ITM;

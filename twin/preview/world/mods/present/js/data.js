@@ -16,7 +16,7 @@
   }
   const td = new TextDecoder();
   const fetchJSON = async url => JSON.parse(td.decode(await fetchBuf(url)));
-  function decodeRing(r, ox, oy) { const a = []; let x = ox, y = oy; for (let i = 0; i < r.length; i += 2) { x += r[i] / 10; y += r[i + 1] / 10; a.push([x, y]); } return a; }
+  function decodeRing(r, ox, oy) { if (!Array.isArray(r) || r.length < 2) return []; const a = []; let x = Number.isFinite(ox) ? ox : 0, y = Number.isFinite(oy) ? oy : 0; for (let i = 0; i + 1 < r.length; i += 2) { x += r[i] / 10; y += r[i + 1] / 10; a.push([x, y]); } return a; }
   const CONF = ['מאומת', 'גבוה', 'בינוני', 'נמוך'];
 
   /** opts: { base:'data/', city:'ashdod', center:{E,N} | siteId, radius_m (ברירת מחדל 1100) } */
@@ -53,7 +53,9 @@
     }
     // דגימת קרקע בי-לינארית (גובה במטרים; ים/מחוץ לאזור → null)
     world.ground = function (x, y) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
       for (const T of world.terrain) {
+        if (!T || !(T.step > 0) || T.nt < 2) continue;
         const k = (x - T.x0) / T.step, r = (T.y1 - y) / T.step; if (k < 0 || r < 0 || k > T.nt - 1 || r > T.nt - 1) continue;
         const k0 = Math.min(T.nt - 2, Math.floor(k)), r0 = Math.min(T.nt - 2, Math.floor(r)), fk = k - k0, fr = r - r0;
         const g = (rr, kk) => T.z[rr * T.nt + kk]; const a = g(r0, k0), b = g(r0, k0 + 1), c = g(r0 + 1, k0), d = g(r0 + 1, k0 + 1);
@@ -62,7 +64,7 @@
       }
       return null;
     };
-    world.near = (x, y, r) => world.buildings.filter(b => Math.hypot(b.cx - x, b.cy - y) <= r);
+    world.near = (x, y, r) => (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(r) && r >= 0) ? world.buildings.filter(b => Math.hypot(b.cx - x, b.cy - y) <= r) : [];
     world.SEA = SEA; world.OUT = OUT;
     return world;
   }

@@ -3,6 +3,23 @@
  *   jet  ≈ 15 m long, 9.5 m span, ~700 triangles (generic fighter silhouette, no real insignia; "27" on the fin)
  *   ship ≈ 18 m long, ~500 triangles
  * userData hooks: flame (afterburner cone), gear (group), plasma (re-entry glow), thrusters. */
+export function disposeModel(root) {
+  if (!root || typeof root.traverse !== 'function') return;
+  const geos = new Set(), mats = new Set(), texs = new Set();
+  root.traverse(o => {
+    if (o.geometry) geos.add(o.geometry);
+    const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+    for (const m of ms) {
+      mats.add(m);
+      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap']) {
+        if (m[k] && typeof m[k].dispose === 'function') texs.add(m[k]);
+      }
+    }
+  });
+  for (const t of texs) try { t.dispose(); } catch (_) {}
+  for (const g of geos) try { g.dispose(); } catch (_) {}
+  for (const m of mats) try { m.dispose(); } catch (_) {}
+}
 export function makeJet(T) {
   const g = new T.Group(); g.name = 'jet';
   const grey = new T.MeshLambertMaterial({ color: 0x8e9aa6 }), dark = new T.MeshLambertMaterial({ color: 0x3a4048 }), glass = new T.MeshLambertMaterial({ color: 0x2c4a63, emissive: 0x0a1622 }), black = new T.MeshLambertMaterial({ color: 0x1b1d20 });
@@ -20,7 +37,8 @@ export function makeJet(T) {
     const tip = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 3.0, 6), dark); tip.rotation.x = Math.PI / 2; tip.position.set(4.75 * sx, -0.1, 2.4); g.add(tip);
   }
   // vertical fin with a "27" tail mark (canvas texture)
-  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128; const c = cv.getContext('2d'); c.fillStyle = '#8e9aa6'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#f2b84b'; c.font = 'bold 54px Arial'; c.textAlign = 'center'; c.fillText('27', 70, 88);
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128; const c = cv.getContext('2d');
+  if (c) { c.fillStyle = '#8e9aa6'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#f2b84b'; c.font = 'bold 54px Arial'; c.textAlign = 'center'; c.fillText('27', 70, 88); }
   const finTex = new T.CanvasTexture(cv); finTex.colorSpace = T.SRGBColorSpace;
   const fs = new T.Shape(); [[4.4, 0.7], [6.6, 3.9], [7.6, 3.9], [7.6, 0.7]].forEach(([z, y], i) => i ? fs.lineTo(z, y) : fs.moveTo(z, y));
   const fg = new T.ExtrudeGeometry(fs, { depth: 0.12, bevelEnabled: false }); fg.translate(0, 0, -0.06); fg.rotateY(-Math.PI / 2);
@@ -40,7 +58,7 @@ export function makeJet(T) {
   for (const [x, z, l] of [[0, -4.6, 1.1], [1.15, 0.9, 1.0], [-1.15, 0.9, 1.0]]) { const st = new T.Mesh(new T.CylinderGeometry(0.07, 0.07, l, 6), dark); st.position.set(x, -0.95 - l / 2 + 0.2, z); gear.add(st); const wh = new T.Mesh(wheel, black); wh.position.set(x, -1.23, z); gear.add(wh); }
   g.add(gear);
   g.traverse(o => { if (o.isMesh && o.material !== fo.material && o.material !== fc.material) o.castShadow = true; });
-  g.userData = { flame, flameOuter: fo, flameCore: fc, gear, eye: new T.Vector3(0, 0.95, -4.0) };
+  g.userData = { flame, flameOuter: fo, flameCore: fc, gear, eye: new T.Vector3(0, 0.95, -4.0), dispose: () => disposeModel(g) };
   return g;
 }
 export function makeShip(T) {
@@ -69,25 +87,31 @@ export function makeShip(T) {
   const c2 = new T.Mesh(new T.ConeGeometry(3.2, 9, 18, 1, true), pm2); c2.rotation.x = -Math.PI / 2; c2.position.z = -10.4 + 4.5; pl.add(c2);
   pl.userData.mats = [pm1, pm2]; g.add(pl);
   g.traverse(o => { if (o.isMesh && o.material.blending !== T.AdditiveBlending) o.castShadow = true; });
-  g.userData = { thrusters: thr, plasma: pl, eye: new T.Vector3(0, 1.25, -4.6) };
+  g.userData = { thrusters: thr, plasma: pl, eye: new T.Vector3(0, 1.25, -4.6), dispose: () => disposeModel(g) };
   return g;
 }
 /** Runway strip (fictional) with markings, as a flat mesh. len/width metres, built along −Z (threshold "27" at +Z end). */
 export function makeRunway(T, len = 2400, wid = 45, label = '27') {
+  const L = Number.isFinite(len) && len > 0 ? len : 2400;
+  const W = Number.isFinite(wid) && wid > 0 ? wid : 45;
+  const lbl = label != null ? String(label) : '27';
   const cv = document.createElement('canvas'); cv.width = 128; cv.height = 2048; const c = cv.getContext('2d');
-  c.fillStyle = '#3b3e42'; c.fillRect(0, 0, 128, 2048);
-  for (let i = 0; i < 4000; i++) { c.fillStyle = `rgba(${Math.random() < 0.5 ? 255 : 0},${Math.random() < 0.5 ? 255 : 0},255,0.03)`; c.fillRect(Math.random() * 128, Math.random() * 2048, 2, 2); }
-  c.fillStyle = '#e8e8e2'; for (let y = 120; y < 1930; y += 52) c.fillRect(62, y, 4, 28);           // centreline
-  c.fillRect(4, 0, 3, 2048); c.fillRect(121, 0, 3, 2048);                                          // edge lines
-  for (const yy of [8, 2008]) for (let k = 0; k < 8; k++) c.fillRect(10 + k * 14, yy, 8, 32);       // threshold bars
-  c.save(); c.font = 'bold 36px Arial'; c.textAlign = 'center'; c.fillText(label === '27' ? '27' : label, 64, 2000 - 40); c.translate(64, 90); c.rotate(Math.PI); c.fillText('09', 0, 0); c.restore();
-  c.fillStyle = '#f2b84b'; c.font = 'bold 13px Arial'; c.save(); c.translate(64, 1024); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.fillText('FICTIONAL · מסלול בדיוני', 0, 40); c.restore();
+  if (c) {
+    c.fillStyle = '#3b3e42'; c.fillRect(0, 0, 128, 2048);
+    for (let i = 0; i < 4000; i++) { c.fillStyle = `rgba(${Math.random() < 0.5 ? 255 : 0},${Math.random() < 0.5 ? 255 : 0},255,0.03)`; c.fillRect(Math.random() * 128, Math.random() * 2048, 2, 2); }
+    c.fillStyle = '#e8e8e2'; for (let y = 120; y < 1930; y += 52) c.fillRect(62, y, 4, 28);           // centreline
+    c.fillRect(4, 0, 3, 2048); c.fillRect(121, 0, 3, 2048);                                          // edge lines
+    for (const yy of [8, 2008]) for (let k = 0; k < 8; k++) c.fillRect(10 + k * 14, yy, 8, 32);       // threshold bars
+    c.save(); c.font = 'bold 36px Arial'; c.textAlign = 'center'; c.fillText(lbl === '27' ? '27' : lbl, 64, 2000 - 40); c.translate(64, 90); c.rotate(Math.PI); c.fillText('09', 0, 0); c.restore();
+    c.fillStyle = '#f2b84b'; c.font = 'bold 13px Arial'; c.save(); c.translate(64, 1024); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.fillText('FICTIONAL · מסלול בדיוני', 0, 40); c.restore();
+  }
   const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
-  const geo = new T.PlaneGeometry(wid, len); geo.rotateX(-Math.PI / 2);
+  const geo = new T.PlaneGeometry(W, L); geo.rotateX(-Math.PI / 2);
   const m = new T.Mesh(geo, new T.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.receiveShadow = true; m.renderOrder = 3;
   const g = new T.Group(); g.add(m);
-  const shoulder = new T.Mesh(new T.PlaneGeometry(wid + 40, len + 120).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: 0x8b8a73, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); shoulder.position.y = -0.05; shoulder.renderOrder = 2; g.add(shoulder);
+  const shoulder = new T.Mesh(new T.PlaneGeometry(W + 40, L + 120).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: 0x8b8a73, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); shoulder.position.y = -0.05; shoulder.renderOrder = 2; g.add(shoulder);
   // approach lights + a sign
-  const lm = new T.MeshBasicMaterial({ color: 0xfff3c0 }); for (let i = 1; i <= 8; i++) for (const z of [len / 2 + i * 30, -len / 2 - i * 30]) { const l = new T.Mesh(new T.BoxGeometry(wid * 0.5, 0.3, 0.6), lm); l.position.set(0, 0.3, z); g.add(l); }
+  const lm = new T.MeshBasicMaterial({ color: 0xfff3c0 }); for (let i = 1; i <= 8; i++) for (const z of [L / 2 + i * 30, -L / 2 - i * 30]) { const l = new T.Mesh(new T.BoxGeometry(W * 0.5, 0.3, 0.6), lm); l.position.set(0, 0.3, z); g.add(l); }
+  g.userData.dispose = () => disposeModel(g);
   return g;
 }

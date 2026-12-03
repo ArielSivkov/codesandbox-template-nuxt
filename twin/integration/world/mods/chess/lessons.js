@@ -70,6 +70,7 @@
   /** בדיקת תשובה. E = מנוע (ישתנה: setFen). מחזיר {ok, legal, stalemate}.
    *  strict (בבדיקות): גם פתרון שברשימה חייב אישור מהמנוע, בלי מגבלת זמן. בממשק: פתרון שברשימה מתקבל מיד, וחיפוש האימות מוגבל ל-400 מ"ש (רץ בחוט הראשי). */
   function check(E, ex, uci, strict) {
+    if (!E || !ex || typeof ex.fen !== 'string' || typeof uci !== 'string' || !uci) return { ok: false, legal: false };
     E.setFen(ex.fen); const m = E.uciToMove(uci); if (!m) return { ok: false, legal: false };
     if (ex.type === 'mate') {
       E.make(m); const st = E.status(); let ok = false, stalemate = st === 'stalemate';

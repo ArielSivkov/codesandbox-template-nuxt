@@ -127,10 +127,27 @@
       for (let i = st; i < st + cnt; i++) { const f = Math.abs(pos.getY(i) - y1) < 0.01 ? 1.0 : 0.80; c.setXYZ(i, base[0] * f, base[1] * f, base[2] * f); } c.needsUpdate = true; invalidate(); }
 
     // ---- הבניין הקיים שמוחלף (רשת נפרדת, מוצגת רק ב"לפני")
+    const sharedMats = new Set([cityMat, edgeMat]);
+    function disposeGroup(grp) {
+      const geos = new Set(), mats = new Set(), texs = new Set();
+      grp.traverse(o => {
+        if (o.geometry) geos.add(o.geometry);
+        const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+        for (const m of ms) {
+          if (sharedMats.has(m)) continue;
+          mats.add(m);
+          if (m.map && typeof m.map.dispose === 'function') texs.add(m.map);
+        }
+      });
+      for (const t of texs) try { t.dispose(); } catch (_) {}
+      for (const g of geos) try { g.dispose(); } catch (_) {}
+      for (const m of mats) try { m.dispose(); } catch (_) {}
+      grp.clear();
+    }
     const existingGroup = new T.Group(); scene.add(existingGroup);
     const ghost = new T.Group(); scene.add(ghost);                   // קו מתאר של הקיים ב"אחרי"
     function buildExisting() {
-      existingGroup.clear(); ghost.clear(); const b = world.byId.get(P.state.site); if (!b) return;
+      disposeGroup(existingGroup); disposeGroup(ghost); const b = world.byId.get(P.state.site); if (!b) return;
       const r = prismGeometry([b], () => [0.93, 0.86, 0.74], 1e9);
       const m = new T.Mesh(r.g, new T.MeshLambertMaterial({ vertexColors: true })); m.castShadow = m.receiveShadow = true; existingGroup.add(m);
       existingGroup.add(new T.LineSegments(r.eg, new T.LineBasicMaterial({ color: 0x8a5a14, transparent: true, opacity: 0.6 })));
@@ -153,6 +170,7 @@
     const propWallMat = new T.MeshLambertMaterial({ map: facadeTexture() });
     const propRoofMat = new T.MeshLambertMaterial({ color: 0xdedbd3 });
     const propEdgeMat = new T.LineBasicMaterial({ color: 0x1f2d3d, transparent: true, opacity: 0.85 });
+    sharedMats.add(propWallMat); sharedMats.add(propRoofMat); sharedMats.add(propEdgeMat);
     const proposalGroup = new T.Group(); proposalGroup.name = 'proposal'; scene.add(proposalGroup);
 
     function massingMeshes(m, baseZ) {
@@ -187,7 +205,7 @@
     async function setProposal(spec) {
       const site = world.byId.get(P.state.site); if (!site) throw new Error('no site');
       const c = [site.cx, site.cy], baseZ = site.base;
-      proposalGroup.clear();
+      disposeGroup(proposalGroup);
       const pr = { spec: Object.assign({}, spec), baseZ, center: c };
       if (spec.type === 'gltf') {
         const gl = await loadGLTF(spec.url); const obj = gl.scene.clone(true);
@@ -244,10 +262,11 @@
       const sv = G.sunVector(az, el); return [G.convexHull(pr.verts.map(v => G.projectToPlane(v[0], v[1], v[2], pr.baseZ, sv)))];
     }
     function updateFan(h0 = 9, h1 = 15) {
-      fanGroup.clear(); const pr = P.state.proposal; if (!pr || !P.state.fan) return;
-      for (let h = h0; h <= h1; h++) {
+      disposeGroup(fanGroup); const pr = P.state.proposal; if (!pr || !P.state.fan) return;
+      const a0 = Number.isFinite(h0) ? h0 : 9, a1 = Number.isFinite(h1) ? Math.max(a0, h1) : 15, span = Math.max(1, a1 - a0);
+      for (let h = a0; h <= a1; h++) {
         const s = sunAt(P.state.date, h); const polys = proposalShadowPolys(s.azimuth, s.apparentElevation);
-        const col = new T.Color().setHSL(0.10 - (h - h0) / (h1 - h0) * 0.32 + (h > 12 ? 1 : 0) * 0, 0.75, 0.45);
+        const col = new T.Color().setHSL(0.10 - (h - a0) / span * 0.32, 0.75, 0.45);
         for (const poly of polys) { const pts = poly.map(p => new T.Vector3(p[0], (world.ground(p[0], p[1]) ?? pr.baseZ) + 0.45, -p[1])); pts.push(pts[0].clone());
           fanGroup.add(new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: col, transparent: true, opacity: 0.9 }))); }
         const tip = polys.length ? polys[0].reduce((a, p) => (Math.hypot(p[0] - pr.center[0], p[1] - pr.center[1]) > Math.hypot(a[0] - pr.center[0], a[1] - pr.center[1]) ? p : a), polys[0][0]) : null;
@@ -265,8 +284,12 @@
     // ---- ניתוח הצללה (כנה: קרניים מדויקות מול מנסרות; גובה שכנים = הערכת הנתונים)
     const raycaster = new T.Raycaster();
     function analyzeShadows(o = {}) {
+      o = (o && typeof o === 'object') ? o : {};
       const pr = P.state.proposal, site = world.byId.get(P.state.site); if (!pr || !site) return null;
-      const date = o.date || P.state.date, h0 = o.h0 ?? 9, h1 = o.h1 ?? 15, step = o.step || 0.5, R = o.radius || 150;
+      const date = o.date || P.state.date;
+      const h0 = Number.isFinite(o.h0) ? o.h0 : 9, h1 = Number.isFinite(o.h1) ? o.h1 : 15;
+      const step = (Number.isFinite(o.step) && o.step > 0) ? Math.max(0.05, o.step) : 0.5;
+      const R = (Number.isFinite(o.radius) && o.radius > 0) ? o.radius : 150;
       const t0 = performance.now();
       const times = []; for (let h = h0 + step / 2; h < h1; h += step) { const s = sunAt(date, h); if (s.apparentElevation > 0.5) times.push({ h, s, sv: G.sunVector(s.azimuth, s.apparentElevation) }); }
       const receivers = world.buildings.filter(b => b.id !== site.id && Math.hypot(b.cx - site.cx, b.cy - site.cy) <= R);
@@ -329,19 +352,24 @@
     // ---- מבט מחלון
     /** {building:'proposal'|id, floor, facing?:deg (אזימוט למבט; ברירת מחדל: לעבר הפרויקט / מערבה לים), floorHeight?} */
     function windowView(o) {
+      if (!o || typeof o !== 'object') return null;
       const pr = P.state.proposal, site = world.byId.get(P.state.site);
-      const fh = o.floorHeight || 3.0;
+      const fh = (Number.isFinite(o.floorHeight) && o.floorHeight > 0) ? o.floorHeight : 3.0;
+      const flr = Number.isFinite(o.floor) && o.floor >= 1 ? o.floor : 1;
       let ring, base, ctr, lookAz;
       if (o.building === 'proposal') {
-        ring = pr.kind === 'massing' ? (pr.massing.floors[Math.min(o.floor, pr.massing.floors.length) - 1] || pr.massing.floors[0]).poly : pr.hull; base = pr.baseZ; ctr = pr.center; lookAz = o.facing ?? 270;
+        if (!pr) return null;
+        ring = pr.kind === 'massing' ? (pr.massing.floors[Math.min(flr, pr.massing.floors.length) - 1] || pr.massing.floors[0]).poly : pr.hull; base = pr.baseZ; ctr = pr.center; lookAz = o.facing ?? 270;
       } else {
         const b = world.byId.get(o.building); if (!b) return null; ring = b.ring; base = b.base; ctr = [b.cx, b.cy];
-        lookAz = o.facing ?? (Math.atan2(pr.center[0] - b.cx, pr.center[1] - b.cy) * G.R2D + 360) % 360;
+        lookAz = o.facing ?? (pr ? (Math.atan2(pr.center[0] - b.cx, pr.center[1] - b.cy) * G.R2D + 360) % 360 : 270);
       }
+      if (!ring || ring.length < 3) return null;
       const want = [Math.sin(lookAz * G.D2R), Math.cos(lookAz * G.D2R)];
       const P2 = G.ccw(ring); let best = null;
-      for (let i = 0; i < P2.length; i++) { const a = P2[i], b = P2[(i + 1) % P2.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 2) continue;
+      for (let i = 0; i < P2.length; i++) { const a = P2[i], b = P2[(i + 1) % P2.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.5) continue;
         const n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l], sc = (n[0] * want[0] + n[1] * want[1]) * Math.min(1, l / 8); if (!best || sc > best.sc) best = { sc, a, b, n }; }
+      if (!best) return null;
       let mid = [(best.a[0] + best.b[0]) / 2 + best.n[0] * 0.8, (best.a[1] + best.b[1]) / 2 + best.n[1] * 0.8];
       if (o.building !== 'proposal' && pr) {
         // בוחרים חלון על חזית שפונה לפרויקט, שהמבט ממנו לפרויקט הכי פחות חסום (קרן מול המנסרות הסמוכות, כולל הבניין עצמו)
@@ -408,23 +436,30 @@
 
     // קלט: גרירה=סיבוב, צביטה=זום, שתי אצבעות/לחצן ימני=הזזה, הקשה=בחירה
     const ptrs = new Map(); let lastPinch = null, moved = 0, downAt = 0;
-    canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button }); moved = 0; downAt = performance.now(); lastPinch = null; emit('interact'); if (anim) stopAnim(); });
-    canvas.addEventListener('pointermove', e => {
+    const onPD = e => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button }); moved = 0; downAt = performance.now(); lastPinch = null; emit('interact'); if (anim) stopAnim(); };
+    const onPM = e => {
       const p = ptrs.get(e.pointerId); if (!p || !ctl.enabled) return;
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
       if (ptrs.size === 1 && p.b !== 2) { ctl.az -= dx * 0.006; ctl.pitch = Math.max(0.03, Math.min(1.5, ctl.pitch + dy * 0.005)); }
       else if (ptrs.size === 1 && p.b === 2) pan(dx, dy);
-      else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (lastPinch) { ctl.r = Math.max(ctl.minR, Math.min(ctl.maxR, ctl.r * lastPinch / d)); pan(dx / 2, dy / 2); } lastPinch = d; }
+      else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (lastPinch && d > 1e-3) { ctl.r = Math.max(ctl.minR, Math.min(ctl.maxR, ctl.r * lastPinch / d)); pan(dx / 2, dy / 2); } lastPinch = d > 1e-3 ? d : lastPinch; }
       applyOrbit();
-    });
+    };
     const up = e => { const was = ptrs.get(e.pointerId); ptrs.delete(e.pointerId); if (ptrs.size < 2) lastPinch = null; if (was && moved < 8 && performance.now() - downAt < 400) pick(e.clientX, e.clientY); };
-    canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', e => ptrs.delete(e.pointerId));
-    canvas.addEventListener('contextmenu', e => e.preventDefault());
-    canvas.addEventListener('wheel', e => { e.preventDefault(); if (anim) stopAnim(); emit('interact'); ctl.r = Math.max(ctl.minR, Math.min(ctl.maxR, ctl.r * Math.exp(e.deltaY * 0.0012))); applyOrbit(); }, { passive: false });
+    const onPC = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) lastPinch = null; };
+    const onCtx = e => e.preventDefault();
+    const onWh = e => { e.preventDefault(); if (anim) stopAnim(); emit('interact'); ctl.r = Math.max(ctl.minR, Math.min(ctl.maxR, ctl.r * Math.exp(e.deltaY * 0.0012))); applyOrbit(); };
+    canvas.addEventListener('pointerdown', onPD);
+    canvas.addEventListener('pointermove', onPM);
+    canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', onPC);
+    canvas.addEventListener('contextmenu', onCtx);
+    canvas.addEventListener('wheel', onWh, { passive: false });
     function pan(dx, dy) { const k = ctl.r * 0.0016; const fw = new T.Vector3(Math.sin(ctl.az), 0, Math.cos(ctl.az)), rt = new T.Vector3(fw.z, 0, -fw.x); ctl.target.addScaledVector(rt, -dx * k).addScaledVector(fw, -dy * k); }
     const ndc = new T.Vector2();
     function pick(cx, cy) {
-      const r = canvas.getBoundingClientRect(); ndc.set((cx - r.left) / r.width * 2 - 1, -(cy - r.top) / r.height * 2 + 1); raycaster.setFromCamera(ndc, camera);
+      if (!city || !city.meshes) return;
+      const r = canvas.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return;
+      ndc.set((cx - r.left) / r.width * 2 - 1, -(cy - r.top) / r.height * 2 + 1); raycaster.setFromCamera(ndc, camera);
       const objs = [...city.meshes]; if (proposalGroup.visible) objs.push(proposalGroup); if (existingGroup.visible) objs.push(existingGroup);
       const hit = raycaster.intersectObjects(objs, true)[0];
       if (!hit) { select(null); return; }
@@ -434,7 +469,7 @@
     // הדגשה
     const selGroup = new T.Group(); scene.add(selGroup); P.selected = null;
     function select(id) {
-      invalidate(); selGroup.clear(); P.selected = id;
+      invalidate(); disposeGroup(selGroup); P.selected = id;
       if (id && id !== 'proposal') { const b = world.byId.get(id); if (b) { const r = prismGeometry([Object.assign({}, b, { ring: G.insetPolygon(b.ring, -0.25) || b.ring, height: b.height + 0.25 })], () => [1, 0.75, 0.3], 1e9);
         const m = new T.Mesh(r.g, new T.MeshBasicMaterial({ color: 0xf2b84b, transparent: true, opacity: 0.28, depthWrite: false })); selGroup.add(m);
         selGroup.add(new T.LineSegments(r.eg, new T.LineBasicMaterial({ color: 0xe09a1a }))); } }
@@ -457,18 +492,19 @@
     }
 
     // ---- תצוגה: לפני / אחרי / החלקה
-    function setView(v, sw) { if (v) P.state.view = v; if (sw !== undefined) P.state.swipe = Math.max(0, Math.min(1, sw)); emit('view', P.state); }
+    function setView(v, sw) { if (v) P.state.view = v; if (sw !== undefined && Number.isFinite(sw)) P.state.swipe = Math.max(0, Math.min(1, sw)); emit('view', P.state); }
     function pass(which) { const after = which === 'after'; proposalGroup.visible = after; ghost.visible = after; fanGroup.visible = after && P.state.fan; existingGroup.visible = !after; }
     let W = 1, H = 1; const insets = { bottom: 0, right: 0 };
     /** שוליים שמכוסים בממשק (פיקסלים): מרכז ההיטל זז כך שמה שבמרכז הסצנה נשאר גלוי מעל הלוח/לידו */
-    function setInsets(o) { insets.bottom = Math.max(0, o.bottom || 0); insets.right = Math.max(0, o.right || 0); applyOffset(); }
+    function setInsets(o) { if (!o) return; insets.bottom = Number.isFinite(o.bottom) ? Math.max(0, o.bottom) : 0; insets.right = Number.isFinite(o.right) ? Math.max(0, o.right) : 0; applyOffset(); }
     function applyOffset() { if (!insets.bottom && !insets.right) camera.clearViewOffset(); else camera.setViewOffset(W, H, insets.right / 2, insets.bottom / 2, W, H); camera.updateProjectionMatrix(); }
     function resize() { invalidate(); const r = canvas.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height); renderer.setSize(W, H, false); camera.aspect = W / H; applyOffset(); }
     window.addEventListener('resize', resize); resize();
-    let frames = 0, fpsT = performance.now(); P.fps = 0;
+    let frames = 0, fpsT = performance.now(), rafId = 0, disposed = false; P.fps = 0;
     function frame(now) {
+      if (disposed) return;
       if (anim) { anim.step(now); invalidate(); }
-      if (dirty <= 0) { emit('frame', now); requestAnimationFrame(frame); return; }
+      if (dirty <= 0) { emit('frame', now); rafId = requestAnimationFrame(frame); return; }
       dirty--;
       const v = P.state.view;
       if (v === 'swipe') {
@@ -482,16 +518,37 @@
       } else { pass(v); renderer.setViewport(0, 0, W, H); renderer.render(scene, camera); updateLabels(W, H); }
       frames++; if (now - fpsT > 1000) { P.fps = Math.round(frames * 1000 / (now - fpsT)); frames = 0; fpsT = now; }
       emit('frame', now);
-      requestAnimationFrame(frame);
+      rafId = requestAnimationFrame(frame);
+    }
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      stopAnim();
+      window.removeEventListener('resize', resize);
+      canvas.removeEventListener('pointerdown', onPD);
+      canvas.removeEventListener('pointermove', onPM);
+      canvas.removeEventListener('pointerup', up);
+      canvas.removeEventListener('pointercancel', onPC);
+      canvas.removeEventListener('contextmenu', onCtx);
+      canvas.removeEventListener('wheel', onWh);
+      for (const l of labels.values()) l.el.remove();
+      labels.clear();
+      if (city) { for (const m of city.meshes) { scene.remove(m); m.geometry.dispose(); } if (city.edges) { scene.remove(city.edges); city.edges.geometry.dispose(); } city = null; }
+      for (const g of [groundGroup, existingGroup, ghost, proposalGroup, fanGroup, selGroup]) disposeGroup(g);
+      if (scene.background && typeof scene.background.dispose === 'function') { scene.background.dispose(); scene.background = null; }
+      if (propWallMat.map) propWallMat.map.dispose();
+      for (const m of sharedMats) try { m.dispose(); } catch (_) {}
+      try { renderer.dispose(); } catch (_) {}
     }
 
     // ---- התחלה
-    Object.assign(P, { setFov: f => { camera.fov = f; camera.updateProjectionMatrix(); invalidate(); }, invalidate, isAnimating: () => !!anim, setInsets, setSite, setProposal, setView, setSun, sunAt, setFan, setHeat, analyzeShadows, metrics, windowView, animate, stopAnim, applyOrbit, syncOrbitFromCamera, select, setLabel, resize, proposalShadowPolys,
+    Object.assign(P, { setFov: f => { if (!Number.isFinite(f)) return; camera.fov = Math.max(10, Math.min(120, f)); camera.updateProjectionMatrix(); invalidate(); }, invalidate, isAnimating: () => !!anim, setInsets, setSite, setProposal, setView, setSun, sunAt, setFan, setHeat, analyzeShadows, metrics, windowView, animate, stopAnim, applyOrbit, syncOrbitFromCamera, select, setLabel, resize, proposalShadowPolys, dispose,
       groups: { proposal: proposalGroup, existing: existingGroup, fan: fanGroup, ghost, sel: selGroup }, getCity: () => city });
     if (opts.siteId) await setSite(opts.siteId);
     const s0 = world.byId.get(P.state.site) || { cx: 0, cy: 0, base: 0 };
     ctl.target.copy(S(s0.cx, s0.cy, s0.base + 10)); applyOrbit(); setSun(P.state.date, P.state.hour);
-    requestAnimationFrame(frame);
+    rafId = requestAnimationFrame(frame);
     return P;
   }
   root.ESHPresent = { createPresenter };

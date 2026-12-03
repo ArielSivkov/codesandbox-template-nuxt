@@ -915,3 +915,27 @@
 | יעד city:בית חשמונאי (שפלה) | PASS | loaded=true ground=1m nearBlds=130 walk=3.2m dark=0% shot=shots/stageb_city_beithashmonai.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 12:14:43 UTC · phase=cities · כשלונות=4
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 1/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:טירת יהודה (מרכז) | FAIL | loaded=true ground=1m nearBlds=0 walk=4.5m dark=0% shot=shots/stageb_city_tiratyehuda.jpg |
+| יעד city:נופך (מרכז) | FAIL | loaded=true ground=1m nearBlds=0 walk=6m dark=0% shot=shots/stageb_city_nofekh.jpg |
+| יעד city:יציץ (שפלה) | FAIL | loaded=true ground=1m nearBlds=0 walk=5.5m dark=0% shot=shots/stageb_city_yatzitz.jpg |
+| יעד city:סתריה (שפלה) | FAIL | loaded=true ground=1m nearBlds=0 walk=6.5m dark=0% shot=shots/stageb_city_sitriya.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 12:17:18 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:גני יוחנן (שפלה) | PASS | loaded=true ground=1m nearBlds=123 walk=3.3m dark=0% shot=shots/stageb_city_ganeiyohanan.jpg |
+| יעד city:כפר דניאל (שפלה) | PASS | loaded=true ground=1m nearBlds=67 walk=1.7m dark=0.2% shot=shots/stageb_city_kfardaniel.jpg |
+| יעד city:גזר (שפלה) | PASS | loaded=true ground=1m nearBlds=58 walk=4.9m dark=0% shot=shots/stageb_city_gezer.jpg |
+| יעד city:גמזו (שפלה) | PASS | loaded=true ground=1m nearBlds=56 walk=4.4m dark=0% shot=shots/stageb_city_gimzo.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

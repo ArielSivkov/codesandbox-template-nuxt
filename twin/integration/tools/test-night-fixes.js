@@ -2251,6 +2251,129 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 26 / F142 (ד): aviation/src/ui.js מסיר מאזיני canvas ב-destroy(), מגדר NaN ב-poll()/onOri() ומגן מ-null/NaN ב-createHUD().update()');
   }
 
+  // =========================================================================
+  // סבב 27 (F143–F146): itm+aviation/models, chess core, present+yazam-tiles, buildings/life-lite/look-pro
+  // =========================================================================
+  {
+    // F143: js/itm.js (מסונכרן 48/48) + aviation/src/models.js (מסונכרן 48/48)
+    const ITM27 = require(path.join(WORLD, 'js', 'itm.js'));
+    let itmOk27 = false;
+    try {
+      const n1 = ITM27.wgs84ToItm(NaN, 35.2), n2 = ITM27.itmToWgs84(NaN, 634000);
+      const huge = ITM27.itmToWgs84(1e12, 1e12), pole = ITM27.wgs84ToItm(90, 35.2);
+      const s1 = ITM27.sampleToItm(NaN, Infinity), s2 = ITM27.itmToSample(Infinity, NaN);
+      const okAsh = ITM27.wgs84ToItm(31.8, 34.65);
+      itmOk27 = Number.isFinite(n1.E) && Number.isFinite(n1.N) && Number.isFinite(n2.lat) && Number.isFinite(n2.lon) &&
+        Number.isFinite(huge.lat) && Number.isFinite(huge.lon) && Number.isFinite(pole.E) && Number.isFinite(pole.N) &&
+        Number.isFinite(s1.E) && Number.isFinite(s1.N) && Number.isFinite(s2.E) && Number.isFinite(s2.N) &&
+        Math.abs(okAsh.E - 166970) < 500 && Math.abs(okAsh.N - 634200) < 500;
+    } catch (_e) {}
+    ok(itmOk27,
+      'סבב 27 / F143 (א): js/itm.js מגן מ-NaN/Infinity/גלישת cosh וקוטב ב-wgs84ToItm/itmToWgs84/sampleToItm/itmToSample');
+
+    const avModSrc27 = fs.readFileSync(path.join(WORLD, 'mods', 'aviation', 'src', 'models.js'), 'utf8');
+    ok(/export\s+function\s+disposeModel\s*\(/.test(avModSrc27) &&
+      /userData\.dispose\s*=/.test(avModSrc27) &&
+      /Number\.isFinite\(len\)/.test(avModSrc27) && /Number\.isFinite\(wid\)/.test(avModSrc27),
+      'סבב 27 / F143 (ב): aviation/src/models.js מייצא disposeModel() + userData.dispose ל-jet/ship/runway ומגדר len/wid ב-makeRunway()');
+
+    // F144: mods/chess/engine.js + mentor.js + lessons.js
+    const CH27 = require(path.join(WORLD, 'mods', 'chess', 'engine.js'));
+    const MN27 = require(path.join(WORLD, 'mods', 'chess', 'mentor.js'));
+    const LS27 = require(path.join(WORLD, 'mods', 'chess', 'lessons.js'));
+    let engOk27 = false;
+    try {
+      const E = CH27.ENGINE();
+      E.setFen(null);
+      E.setFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR/8 w KQkq z9 abc def');
+      const fenClean = E.getFen();
+      E.setFen(E.START);
+      E.unmake(); // empty stack — must not underflow
+      const m0 = E.uciToMove('e2e4');
+      const movedOk = E.make(m0);
+      if (movedOk) E.unmake();
+      const th = E.think();
+      const s0 = E.san(0);
+      engOk27 = !fenClean.includes('NaN') && !fenClean.includes('z9') && movedOk &&
+        !!th && !!th.move && s0 === '' && E.getFen().startsWith('rnbqkbnr/');
+    } catch (_e) {}
+    ok(engOk27,
+      'סבב 27 / F144 (א): mods/chess/engine.js מגן מ-setFen(null/משובש), unmake() ריק, think() בלי ארגומנט ו-san(0)');
+
+    let menOk27 = false;
+    try {
+      const E = CH27.ENGINE();
+      const c1 = MN27.classify(null), c2 = MN27.classify({ bestScore: NaN, playedScore: NaN, played: 'e2e4', best: 'd2d4' });
+      const exBad = MN27.explain(E, E.START, { played: 'invalid', best: 'e2e4', bestScore: 20, playedScore: 0 });
+      const w1 = MN27.witty(null), w2 = MN27.witty({ cat: 'bogus' });
+      const h1 = MN27.hint(E, E.START, null, 1);
+      const sm1 = MN27.summary(null), sm2 = MN27.summary([{ cat: 'bogus', principle: 'hanging', loss: 10 }]);
+      menOk27 = !!c1 && Number.isFinite(c1.loss) && !!c2 && Number.isFinite(c2.loss) &&
+        !!exBad && Array.isArray(exBad.lines) && w1 === '' && w2 === '' &&
+        !!h1 && typeof h1.text === 'string' && sm1.total === 0 && sm2.total === 1;
+    } catch (_e) {}
+    ok(menOk27,
+      'סבב 27 / F144 (ב): mods/chess/mentor.js מגן מ-null/NaN/קטגוריה לא מוכרת ב-classify/explain/witty/hint/summary');
+
+    let lesOk27 = false;
+    try {
+      const E = CH27.ENGINE();
+      const r1 = LS27.check(E, null, 'e2e4'), r2 = LS27.check(E, LS27.PATH[0].ex[0], null);
+      lesOk27 = r1 && r1.ok === false && r1.legal === false && r2 && r2.ok === false && r2.legal === false;
+    } catch (_e) {}
+    ok(lesOk27,
+      'סבב 27 / F144 (ג): mods/chess/lessons.js מגן מ-ex=null או uci=null ב-check()');
+
+    // F145: present/js/present.js + present/js/data.js (מסונכרנים) + pipeline/client/yazam-tiles.js
+    const TWIN27 = path.resolve(WORLD, '../..');
+    const presSrc27 = fs.readFileSync(path.join(WORLD, 'mods', 'present', 'js', 'present.js'), 'utf8');
+    const presCanon27 = fs.readFileSync(path.join(TWIN27, 'present', 'js', 'present.js'), 'utf8');
+    ok(presSrc27 === presCanon27 &&
+      /function\s+dispose\s*\(/.test(presSrc27) && /cancelAnimationFrame/.test(presSrc27) &&
+      /removeEventListener\(\s*'resize'/.test(presSrc27) && /disposeGroup/.test(presSrc27) &&
+      /Number\.isFinite\(o\.step\)/.test(presSrc27) && /Number\.isFinite\(sw\)/.test(presSrc27) &&
+      /if\s*\(\s*!o\s*\|\|\s*typeof o\s*!==\s*'object'\s*\)\s*return null/.test(presSrc27),
+      'סבב 27 / F145 (א): present.js (מסונכרן) מוסיף dispose() מלא + disposeGroup לטקסטורות, מונע לולאת step<=0 ומגדר setView/setFov/pick/windowView');
+
+    const dataSrc27 = fs.readFileSync(path.join(WORLD, 'mods', 'present', 'js', 'data.js'), 'utf8');
+    const dataCanon27 = fs.readFileSync(path.join(TWIN27, 'present', 'js', 'data.js'), 'utf8');
+    ok(dataSrc27 === dataCanon27 &&
+      /world\.ground\s*=\s*function[\s\S]{0,160}Number\.isFinite/.test(dataSrc27) &&
+      /world\.near\s*=[\s\S]{0,160}Number\.isFinite/.test(dataSrc27) &&
+      /function decodeRing\([\s\S]{0,100}!Array\.isArray\(r\)/.test(dataSrc27),
+      'סבב 27 / F145 (ב): present/data.js (מסונכרן) מגן מ-NaN ב-world.ground()/world.near() ומ-null ב-decodeRing()');
+
+    const ytSrc27 = fs.readFileSync(path.join(TWIN27, 'pipeline', 'client', 'yazam-tiles.js'), 'utf8');
+    ok(/function\s+dispose\s*\(/.test(ytSrc27) &&
+      /function update\([\s\S]{0,160}Number\.isFinite/.test(ytSrc27) &&
+      /function tuneCamera\([\s\S]{0,160}Number\.isFinite/.test(ytSrc27) &&
+      /function quoteBasis\([\s\S]{0,160}if\s*\(\s*!b\s*\)\s*return null/.test(ytSrc27) &&
+      /CONF_COL\[b\.c\]\s*\|\|/.test(ytSrc27),
+      'סבב 27 / F145 (ג): pipeline/client/yazam-tiles.js מוסיף dispose(), מגדר NaN/null ב-update/tuneCamera/quoteBasis ו-CONF_COL fallback');
+
+    // F146: buildings/plugin.js + 50-life-lite.js + look-pro.js
+    const bldSrc27 = fs.readFileSync(path.join(WORLD, 'mods', 'plugins', 'buildings', 'plugin.js'), 'utf8');
+    ok(/fetch\(BASE \+ 'dekel\.json'\)\)[\s\S]{0,120}if \(!S\.on\) return/.test(bldSrc27) &&
+      /S\.stand\.geometry\.dispose/.test(bldSrc27) &&
+      /S\.mats\[k\]\.map\.dispose/.test(bldSrc27) &&
+      /S\.world\s*=\s*null/.test(bldSrc27),
+      'סבב 27 / F146 (א): plugins/buildings/plugin.js מוסיף הגנת !S.on אחרי fetch(dekel.json), משחרר מפות/גאומטריות ומנקה S.world/S.api ב-dispose()');
+
+    const lifeSrc27 = fs.readFileSync(path.join(WORLD, 'adapters', '50-life-lite.js'), 'utf8');
+    ok(/update\(dt,\s*world\)\s*\{[\s\S]{0,120}Number\.isFinite\(dt\)/.test(lifeSrc27) &&
+      /function recolorPeds[\s\S]{0,80}!L\.pedMesh/.test(lifeSrc27) &&
+      /delete window\.YZTraffic/.test(lifeSrc27) &&
+      /L\._dotTex\.dispose/.test(lifeSrc27),
+      'סבב 27 / F146 (ב): 50-life-lite.js מגדר dt/recolorPeds/double-init ומשחרר GPU+dotTex+window.YZTraffic ב-dispose()');
+
+    const lpSrc27 = fs.readFileSync(path.join(WORLD, 'mods', 'shaders', 'look-pro.js'), 'utf8');
+    ok(/L\.dome\.geometry\.dispose/.test(lpSrc27) &&
+      /L\.heads\.geometry\.dispose/.test(lpSrc27) &&
+      /L\.world\s*=\s*null/.test(lpSrc27) &&
+      /if\s*\(\s*L\.on\s*\)\s*return/.test(lpSrc27),
+      'סבב 27 / F146 (ג): mods/shaders/look-pro.js משחרר dome/envScene/heads GPU ב-dispose(), מנקה L.world/L.api ומונע מרוץ L.handed');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -38,7 +38,7 @@
   // ------------------------------------------------------------ חומרים
   function tileRoofMat(THREE) {
     const m = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xffffff });
-    new THREE.TextureLoader().load(BASE + 'tex/roof_tiles_albedo_512.webp', tx => { tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 2; m.map = tx; m.needsUpdate = true; }, undefined, () => {});
+    new THREE.TextureLoader().load(BASE + 'tex/roof_tiles_albedo_512.webp', tx => { if (!S.on) { tx.dispose(); return; } tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 2; m.map = tx; m.needsUpdate = true; }, undefined, () => {});
     m.name = 'yz-roof-tile'; return m;
   }
   // ------------------------------------------------------------ גיוון חזיתות (מעל השיידר של מחלקת הבניינים, בלי לשכפל אותו)
@@ -654,6 +654,7 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
       S.world = world; S.api = api; S.on = true; S.TY = ESHBuildings.typology; S.LM = ESHBuildings.landmarks; S.FX = ESHBuildings.facades;
       const THREE = world.THREE;
       S.dekel = await (await fetch(BASE + 'dekel.json')).json();
+      if (!S.on) return;
       S.dekelById = new Map(S.dekel.towers.map(t => [t.osm || t.id, t]));
       S.mats = makeMats(THREE); S.MATS = [S.mats.facade, S.mats.roofTile]; hookMats(); loadLook().catch(e => console.warn('[plugins/buildings] look', e));
       const g = api.group('kit');
@@ -692,8 +693,11 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
         if (t.blds) for (const b of t.blds) delete b._yz; t.lod = -1; }
       S.tiles.clear();
       const Y = window.YZMAT; if (Y) for (const s of ['buildings.facade', 'buildings.roofTile', 'buildings.yard', 'buildings.kit', 'buildings.rail', 'buildings.awning']) Y.withdraw(s);
-      for (const k in S.mats || {}) { try { S.mats[k].dispose(); } catch (e) { /* */ } }
-      S.kit = {}; S.balc = S.bars = S.wallac = S.awn = null; S.stand = null; S.U = null;
+      for (const k in S.kit || {}) { try { if (S.kit[k].geometry) S.kit[k].geometry.dispose(); if (S.kit[k].dispose) S.kit[k].dispose(); } catch (e) { /* */ } }
+      for (const im of [S.balc, S.bars, S.wallac, S.awn]) { if (!im) continue; try { if (im.geometry) im.geometry.dispose(); if (im.dispose) im.dispose(); } catch (e) { /* */ } }
+      if (S.stand && S.stand.geometry) { try { S.stand.geometry.dispose(); } catch (e) { /* */ } }
+      for (const k in S.mats || {}) { try { if (S.mats[k].map && typeof S.mats[k].map.dispose === 'function') S.mats[k].map.dispose(); S.mats[k].dispose(); } catch (e) { /* */ } }
+      S.kit = {}; S.balc = S.bars = S.wallac = S.awn = null; S.stand = null; S.U = null; S.mats = null; S.world = null; S.api = null;
       delete window.YZBuildings;
     },
     settings: [

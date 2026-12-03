@@ -81,17 +81,23 @@
 
     /* ---------- FEN ---------- */
     function setFen(fen) {
+      if (typeof fen !== 'string' || !fen.trim()) fen = START;
       board.fill(0); mg.fill(0); eg.fill(0); phase = 0; pcount.fill(0); hLo = 0; hHi = 0;
       const p = fen.trim().split(/\s+/); let r = 7, f = 0;
-      for (const ch of p[0]) {
+      for (const ch of (p[0] || '')) {
         if (ch === '/') { r--; f = 0; continue; }
         if (ch >= '1' && ch <= '8') { f += +ch; continue; }
-        const t = 'pnbrqk'.indexOf(ch.toLowerCase()) + 1, c = ch === ch.toLowerCase() ? 1 : 0;
+        const t = 'pnbrqk'.indexOf(ch.toLowerCase()) + 1;
+        if (!t || r < 0 || r > 7 || f < 0 || f > 7) { f++; continue; }
+        const c = ch === ch.toLowerCase() ? 1 : 0;
         const sq = r * 16 + f; addP(sq, t | (c << 3)); if (t === K) kingSq[c] = sq; f++;
       }
       side = p[1] === 'b' ? 1 : 0; castle = 0;
       if (p[2] && p[2] !== '-') { if (p[2].includes('K')) castle |= 1; if (p[2].includes('Q')) castle |= 2; if (p[2].includes('k')) castle |= 4; if (p[2].includes('q')) castle |= 8; }
-      ep = p[3] && p[3] !== '-' ? sqOf(p[3]) : -1; half = +(p[4] || 0); fullmove = +(p[5] || 1);
+      ep = p[3] && p[3] !== '-' ? sqOf(p[3]) : -1;
+      const hf = +(p[4] || 0), fm = +(p[5] || 1);
+      half = Number.isFinite(hf) && hf >= 0 ? (hf | 0) : 0;
+      fullmove = Number.isFinite(fm) && fm >= 1 ? (fm | 0) : 1;
       if (side) { hLo ^= ZSL; hHi ^= ZSH; } hLo ^= ZCL[castle]; hHi ^= ZCH[castle];
       if (ep >= 0 && epCapturable(ep, side)) { hLo ^= ZEL[ep & 7]; hHi ^= ZEH[ep & 7]; }
       gply = 0; sp = 0;
@@ -102,7 +108,11 @@
       let c = (castle & 1 ? 'K' : '') + (castle & 2 ? 'Q' : '') + (castle & 4 ? 'k' : '') + (castle & 8 ? 'q' : '');
       return s + ' ' + (side ? 'b' : 'w') + ' ' + (c || '-') + ' ' + (ep >= 0 ? sqName(ep) : '-') + ' ' + half + ' ' + fullmove;
     }
-    const sqOf = s => (s.charCodeAt(1) - 49) * 16 + (s.charCodeAt(0) - 97);
+    const sqOf = s => {
+      if (typeof s !== 'string' || s.length < 2) return -1;
+      const f = s.charCodeAt(0) - 97, r = s.charCodeAt(1) - 49;
+      return (f >= 0 && f < 8 && r >= 0 && r < 8) ? r * 16 + f : -1;
+    };
     const sqName = sq => String.fromCharCode(97 + (sq & 7)) + String.fromCharCode(49 + (sq >> 4));
     // ep נכנס לחתימה רק אם רגלי יריב באמת יכול להכות (כדי שחזרות יזוהו נכון)
     function epCapturable(e, stm) { const pp = P | (stm << 3), d = stm ? 16 : -16; const a = e + d - 1, b = e + d + 1; return (!(a & 0x88) && board[a] === pp) || (!(b & 0x88) && board[b] === pp); }
@@ -186,6 +196,7 @@
       return true;
     }
     function unmake() {
+      if (sp <= 0) return;
       sp--; gply--; const m = U_MV[sp], from = mFrom(m), to = mTo(m), pro = mPro(m), fl = mFlag(m);
       side ^= 1; const us = side; if (us) fullmove--;
       const moved = board[to];
@@ -475,9 +486,10 @@
     /* ---------- חיפוש שורש עם העמקה הדרגתית ---------- */
     // opt: {time(ms), maxDepth, noise(cp), onInfo(fn)}
     function think(opt) {
-      const t0 = now(); const time = opt.time || 1000; deadline = t0 + time; stopFlag = false; nodes = 0;
+      opt = (opt && typeof opt === 'object') ? opt : {};
+      const t0 = now(); const time = Number.isFinite(opt.time) && opt.time > 0 ? opt.time : 1000; deadline = t0 + time; stopFlag = false; nodes = 0;
       killers.fill(0); for (let k = 0; k < hist.length; k++) hist[k] >>= 2;
-      const maxD = opt.maxDepth || 64, noise = opt.noise || 0;
+      const maxD = Number.isFinite(opt.maxDepth) && opt.maxDepth >= 1 ? Math.min(64, opt.maxDepth | 0) : 64, noise = Number.isFinite(opt.noise) && opt.noise > 0 ? opt.noise : 0;
       const roots = legalMoves(); if (!roots.length) return { move: 0, score: inCheck() ? -MATE : 0, depth: 0, nodes: 0, pv: [] };
       if (roots.length === 1 && !noise && !opt.analyse) return { move: roots[0], score: 0, depth: 0, nodes: 0, pv: [roots[0]], forced: true };
       let bestMove = roots[0], bestScore = 0, done = 0, pv = [];
@@ -520,7 +532,10 @@
     function moveToUci(m) { return sqName(mFrom(m)) + sqName(mTo(m)) + (mPro(m) ? ' pnbrqk'[mPro(m)] : ''); }
     function uciToMove(u) { const ms = legalMoves(); for (const m of ms) if (moveToUci(m) === u) return m; return 0; }
     function san(m) {
-      const from = mFrom(m), to = mTo(m), pc = board[from], t = pc & 7, fl = mFlag(m); let s;
+      if (!m) return '';
+      const from = mFrom(m), to = mTo(m), pc = board[from];
+      if (!pc) return '';
+      const t = pc & 7, fl = mFlag(m); let s;
       if (fl === 2) s = (to & 7) === 6 ? 'O-O' : 'O-O-O';
       else {
         const cap = board[to] || fl === 1;

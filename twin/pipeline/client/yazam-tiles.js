@@ -87,7 +87,7 @@ export function createYazamTiles(THREE, scene, camera, opts = {}) {
     tile.b.forEach((b, bi) => {
       const ring = decodeRing(b.r[0], tile.o[0], tile.o[1]);
       const y0 = b.z / 10 - 0.5, y1 = b.z / 10 + b.h / 10;
-      const cc = mode === 'confidence' ? CONF_COL[b.c] : [0.93, 0.91, 0.87];
+      const cc = mode === 'confidence' ? (CONF_COL[b.c] || [0.93, 0.91, 0.87]) : [0.93, 0.91, 0.87];
       const pts = ring.map(([x, y]) => new THREE.Vector2(sx(x), sz(y)));
       for (let i = 0; i < pts.length; i++) {                          // walls
         const p = pts[i], q = pts[(i + 1) % pts.length];
@@ -117,29 +117,39 @@ export function createYazamTiles(THREE, scene, camera, opts = {}) {
 
   /** call on camera move: loads tiles within `radius` m of the look-at point, unloads far ones */
   function update(target, radius = 2500, mode = 'base') {
-    if (!state.manifest) return;
+    if (!state.manifest || !state.origin || !target || !Number.isFinite(target.x) || !Number.isFinite(target.z)) return;
+    const rad = Number.isFinite(radius) && radius > 0 ? radius : 2500;
     const ex = target.x + state.origin.x, ny = -target.z + state.origin.y;
     const want = new Set(state.manifest.tiles.filter(k => {
       const [tx, ty] = k.split('_').map(Number);
-      return Math.hypot((tx + 0.5) * 1000 - ex, (ty + 0.5) * 1000 - ny) < radius + 710;
+      return Math.hypot((tx + 0.5) * 1000 - ex, (ty + 0.5) * 1000 - ny) < rad + 710;
     }));
     for (const k of want) loadTile(k, mode);
-    for (const [k, t] of state.tiles) if (!want.has(k) && Math.hypot(...k.split('_').map(Number).map((v, i) => (v + 0.5) * 1000 - (i ? ny : ex))) > radius * 2) {
+    for (const [k, t] of state.tiles) if (!want.has(k) && Math.hypot(...k.split('_').map(Number).map((v, i) => (v + 0.5) * 1000 - (i ? ny : ex))) > rad * 2) {
       state.group.remove(t.grp); t.grp.traverse(o => o.geometry && o.geometry.dispose()); state.tiles.delete(k);
     }
   }
 
   /** near plane follows the camera distance -> depth precision stays high on 16/24-bit phones */
-  function tuneCamera(dist) { camera.near = Math.max(1, dist / 400); camera.far = Math.max(20000, dist * 12); camera.updateProjectionMatrix(); }
+  function tuneCamera(dist) { if (!Number.isFinite(dist) || dist < 0) return; camera.near = Math.max(1, dist / 400); camera.far = Math.max(20000, dist * 12); camera.updateProjectionMatrix(); }
 
   /** quote basis with uncertainty: facade range instead of a single guessed number */
   function quoteBasis(b, perimeter) {
-    const h = b.h / 10, s = b.s / 10, conf = ['מאומת', 'גבוה', 'בינוני', 'נמוך'][b.c];
+    if (!b) return null;
+    const per = Number.isFinite(perimeter) && perimeter >= 0 ? perimeter : 0;
+    const h = Number.isFinite(b.h) ? b.h / 10 : 0, s = Number.isFinite(b.s) ? b.s / 10 : 0, conf = ['מאומת', 'גבוה', 'בינוני', 'נמוך'][b.c] || 'נמוך';
     return { height_m: h, sigma_m: s, floors: b.f, floors_range: [b.fl, b.fh], confidence: conf, source: b.src,
-      facade_gross_m2: Math.round(perimeter * h), facade_range_m2: [Math.round(perimeter * Math.max(0, h - s)), Math.round(perimeter * (h + s))] };
+      facade_gross_m2: Math.round(per * h), facade_range_m2: [Math.round(per * Math.max(0, h - s)), Math.round(per * (h + s))] };
   }
 
-  return { openCity, update, tuneCamera, quoteBasis, state };
+  function dispose() {
+    for (const t of state.tiles.values()) { state.group.remove(t.grp); t.grp.traverse(o => o.geometry && o.geometry.dispose()); }
+    state.tiles.clear(); state.loading.clear();
+    if (state.group.parent) state.group.parent.remove(state.group);
+    landMat.dispose(); seaMat.dispose(); bMat.dispose();
+  }
+
+  return { openCity, update, tuneCamera, quoteBasis, dispose, state };
 }
 
 /* Renderer settings that go with it (in the page):

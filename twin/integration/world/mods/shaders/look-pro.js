@@ -1591,7 +1591,10 @@ function dispose(world) {
   const r = world.renderer;
   if (L.envRT) { if (world.scene.environment === L.envRT.texture) world.scene.environment = null; L.envRT.dispose(); L.envRT = null; }
   if (L.pmrem) { L.pmrem.dispose(); L.pmrem = null; }
-  if (L.lut) { L.lut.dispose(); L.lut = null; } if (L.lutMat) L.lutMat.dispose(); if (L.envMat) L.envMat.dispose();
+  if (L.lut) { L.lut.dispose(); L.lut = null; } if (L.lutMat) { L.lutMat.dispose(); L.lutMat = null; } if (L.envMat) { L.envMat.dispose(); L.envMat = null; }
+  if (L.dome) { if (L.dome.geometry) L.dome.geometry.dispose(); } if (L.domeMat) { L.domeMat.dispose(); L.domeMat = null; }
+  if (L.envScene) { L.envScene.traverse(o => { if (o.geometry) o.geometry.dispose(); }); L.envScene = null; }
+  if (L.heads) { if (L.heads.geometry) L.heads.geometry.dispose(); if (L.heads.material) L.heads.material.dispose(); }
   if (L.noiseRT) { L.noiseRT.dispose(); L.noiseRT = null; }
   if (L.lampMap) { L.lampMap.rt.dispose(); L.lampMap.mat.dispose(); L.lampMap.qg.dispose(); L.lampMap = null; }
   if (L.fs) { L.fs.g.dispose(); L.fs = null; }
@@ -1605,9 +1608,9 @@ function dispose(world) {
   try { world.G27.applyEnv(); } catch (e) { /* */ }
   world.providers.look = null;
   removeEventListener('resize', L._rs);
-  L.sun = null; L.post = null; L.dome = null; L.heads = null; L.mats = {}; L.swap.clear(); L.unswap.clear(); L.prCur = 0; L.envDirty = true; L.lampCenter = null;
+  L.sun = null; L.post = null; L.dome = null; L.heads = null; L.mats = {}; L.swap.clear(); L.unswap.clear(); L.prCur = 0; L.envDirty = true; L.lampCenter = null; L.world = null; L.api = null;
   if (L.U) { L.U.lpNoise.value = null; L.U.lpLampMap.value = null; }
-  if (L.handed) { const ids = [...L.handed]; L.handed = null; setTimeout(() => ids.forEach(id => YZW.enable(id, true, true)), 0); }
+  if (L.handed) { const ids = [...L.handed]; L.handed = null; setTimeout(() => { if (L.on) return; ids.forEach(id => YZW.enable(id, true, true)); }, 0); }
   L.atmoOn = false;
 }
 

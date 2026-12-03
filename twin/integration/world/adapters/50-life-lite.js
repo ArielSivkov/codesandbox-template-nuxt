@@ -89,7 +89,7 @@
     let carK = sh ? 0.12 : 1; if (world.providers.density) { try { carK = world.providers.density().cars; } catch (e) { /* */ } }
     if (sh) carK = Math.min(carK, 0.12);   // שבת ידנית (או לפי השעון) גוברת על הצפיפות של מחלקת הדמויות
     return [Math.round(t[0] * Math.max(0.05, Math.min(1.5, carK))), world.providers.pedestrians === 'npc' ? 0 : t[1]]; }   // הדמויות של מחלקת ה-NPC מחליפות את הקופסאות
-  function recolorPeds(world) { const sh = world.shabbat.active, c = new THREE.Color();
+  function recolorPeds(world) { if (!L.pedMesh) return; const sh = world.shabbat.active, c = new THREE.Color();
     for (let i = 0; i < L.pedMesh.count; i++) { c.setHex(sh ? (i % 3 === 0 ? 0x22252a : 0xf4f4f0) : CLOTH[i % CLOTH.length]); L.pedMesh.setColorAt(i, c); } if (L.pedMesh.instanceColor) L.pedMesh.instanceColor.needsUpdate = true; }
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
   const angD = (a, b) => { let d = b - a; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832; return d; };
@@ -143,14 +143,17 @@
       L.pedMesh = new THREE.InstancedMesh(pgm, new THREE.MeshLambertMaterial({ color: 0xffffff }), MAXP); L.pedMesh.frustumCulled = false; g.add(L.pedMesh);
       const c = new THREE.Color(); for (let i = 0; i < MAXC; i++) { c.setHex(PALETTE[i % PALETTE.length]); L.carMesh.setColorAt(i, c); }
       const dot = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); const g = x.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, '#fff'); g.addColorStop(0.4, 'rgba(255,255,255,0.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })();
+      L._dotTex = dot;
       const mk = (col, size) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAXC * 2 * 3), 3)); const p = new THREE.Points(geo, new THREE.PointsMaterial({ color: col, size, map: dot, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));   /* נקודות עגולות (לא ריבועים אדומים ליד המצלמה) */ p.frustumCulled = false; g.add(p); return p; };
       L.heads = mk(0xfff4d6, 0.9); L.tails = mk(0xff2a1a, 0.45);
+      L.cars = []; L.peds = [];
       for (let i = 0; i < MAXC; i++) L.cars.push({ id: i }); for (let i = 0; i < MAXP; i++) L.peds.push({});
       window.YZTraffic = L; collectRoads(world); L.cars.forEach(c2 => spawnCar(world, c2, true)); L.peds.forEach(q => spawnPed(world, q)); recolorPeds(world);
       api.on('shabbat', () => recolorPeds(world)); api.on('env', () => { L.night = Math.max(0, Math.min(1, (2 - world.sun.elevation) / 8)); });
       L.night = Math.max(0, Math.min(1, (2 - world.sun.elevation) / 8));
     },
     update(dt, world) {
+      if (!Number.isFinite(dt) || dt <= 0 || !L.carMesh || !L.pedMesh) return;
       const H = world.data.H, P = world.player.pos, [nc, np] = counts(world);
       L.roadT -= dt; if (L.roadT <= 0) { L.roadT = world.G27.S.t < 15 ? 0.7 : 3; collectRoads(world); }   // בהתחלה בתדירות גבוהה: הרמזורים של האריחים נבנים אחרי האתחול
       // רכב שיוצא מהספירה (שבת/צפיפות): נעלם רק מחוץ לטווח הראייה
@@ -212,7 +215,17 @@
         Q.setFromAxisAngle(UP, Math.atan2(a.fx * q.dir, a.fz * q.dir)); V.set(x, y, z); M.compose(V, Q, S1); L.pedMesh.setMatrixAt(i, M); }
       L.pedMesh.instanceMatrix.needsUpdate = true;
     },
-    dispose() { L.cars = []; L.peds = []; L.roads = []; L.net = []; L.poles = null; L.roadT = 0; L.pg = null; L.carMesh = null; L.pedMesh = null; L.heads = null; L.tails = null; },
+    dispose() {
+      for (const m of [L.carMesh, L.pedMesh, L.heads, L.tails]) {
+        if (!m) continue;
+        try { if (m.geometry) m.geometry.dispose(); } catch (e) {}
+        try { if (m.material) m.material.dispose(); } catch (e) {}
+        try { if (m.isInstancedMesh && m.dispose) m.dispose(); } catch (e) {}
+      }
+      if (L._dotTex) { try { L._dotTex.dispose(); } catch (e) {} L._dotTex = null; }
+      if (window.YZTraffic === L) delete window.YZTraffic;
+      L.cars = []; L.peds = []; L.roads = []; L.net = []; L.poles = null; L.roadT = 0; L.pg = null; L.carMesh = null; L.pedMesh = null; L.heads = null; L.tails = null;
+    },
     hudPanels: [{ id: 'life', render(el, world) { if (world.player.mode === 'dev') return; } }],
     settings: [],
   });

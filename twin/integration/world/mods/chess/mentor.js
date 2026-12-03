@@ -54,6 +54,7 @@
   const WITTY_KEY = { 'hanging-queen': 'hanging' };   // מפתח מיוחד → העיקרון שהוא מחדד
   /** בוחר שורה שנונה לפי מה שכבר הוכח. state = {last, n} שמחזיק המשחק; אף פעם לא אותה שורה פעמיים ברצף. */
   function witty(res, state) {
+    if (!res || !CATS[res.cat]) return '';
     state = state || wittyState; state.n = (state.n || 0) + 1;
     let key = CATS[res.cat].rank >= 3 && res.principle !== 'none' && WITTY[res.principle] ? res.principle : res.cat;   // על מהלך טוב עיקרון הוא שבח – לא בדיחת "לא פיתחת"
     if (key === 'hanging' && res.hanging && res.hanging.type === 5) key = 'hanging-queen';
@@ -89,11 +90,13 @@
 
   /** קטגוריה + הפסד בסנטי-רגלי מתוך תוצאת ANALYSE */
   function classify(a) {
-    const bs = clampS(a.bestScore), ps = clampS(a.playedScore), loss = Math.max(0, bs - ps);
-    if (a.played === a.best) return { cat: 'best', loss: 0 };
+    if (!a || typeof a !== 'object') return { cat: 'good', loss: 0, soft: '' };
+    const bRaw = Number.isFinite(a.bestScore) ? a.bestScore : 0, pRaw = Number.isFinite(a.playedScore) ? a.playedScore : bRaw;
+    const bs = clampS(bRaw), ps = clampS(pRaw), loss = Math.max(0, bs - ps);
+    if (a.played && a.played === a.best) return { cat: 'best', loss: 0 };
     let cat = loss <= THRESHOLDS.great ? 'great' : loss <= THRESHOLDS.good ? 'good' : loss <= THRESHOLDS.inacc ? 'inacc' : loss <= THRESHOLDS.mistake ? 'mistake' : 'blunder';
     let soft = '';
-    if (a.playedScore <= -MATE_BOUND && a.bestScore > -MATE_BOUND) cat = 'blunder';
+    if (pRaw <= -MATE_BOUND && bRaw > -MATE_BOUND) cat = 'blunder';
     else if (CATS[cat].rank > 3 && ps >= 600) { cat = 'inacc'; soft = 'עדיין ביתרון גדול'; }
     else if (CATS[cat].rank > 3 && bs <= -900) { cat = 'inacc'; soft = 'העמדה כבר הייתה קשה מאוד'; }
     return { cat, loss, soft };
@@ -159,8 +162,10 @@
   // ---------------------------------------------------------------- משוב על מהלך השחקן
   /** X = מנוע עזר; fen = העמדה לפני המהלך; a = תוצאת ANALYSE. מחזיר {cat, loss, principle, title, lines[], bestSan, playedSan, hl} */
   function explain(X, fen, a, wstate) {
+    if (!a || typeof a !== 'object') return { cat: 'good', loss: 0, principle: 'none', lines: [], playedSan: '', bestSan: '', best: '', played: '', fen: fen || '', title: '' };
     const c = classify(a), me = fenSide(fen), opp = me ^ 1, moveNo = fenMoveNo(fen);
     const P = features(X, fen, a.played), B = features(X, fen, a.best) || P;
+    if (!P) return { cat: c.cat, loss: c.loss, principle: 'none', lines: ['אין מהלך חוקי להסביר.'], playedSan: '', bestSan: B ? B.san : '', best: a.best || '', played: a.played || '', fen, title: '' };
     const res = { cat: c.cat, loss: c.loss, principle: 'none', lines: [], playedSan: P.san, bestSan: B.san, best: a.best, played: a.played, fen };
     const cat = CATS[c.cat]; res.title = cat.icon + ' ' + cat.he + (c.cat === 'best' ? '' : ' · הפסד ' + c.loss + ' סנטי-רגלי') + (c.soft ? ' (' + c.soft + ')' : '');
     X.setFen(fen); X.make(P.m); const fenAfter = X.getFen(), stAfter = X.status(); X.unmake();
@@ -225,6 +230,7 @@
   // ---------------------------------------------------------------- רמז: קודם עיקרון, ורק בבקשה שנייה מהלך
   /** a = תוצאת ANALYSE על העמדה (played לא חשוב). stage 1 = עיקרון; stage 2 = המהלך עצמו */
   function hint(X, fen, a, stage) {
+    if (!a || !a.best) return { text: 'אין מהלכים חוקיים.', stage };
     const me = fenSide(fen), B = features(X, fen, a.best); if (!B) return { text: 'אין מהלכים חוקיים.', stage };
     if (stage >= 2) return { stage: 2, text: 'המנוע מציע: ' + B.san + '.', squares: [B.fromName, B.toName] };
     let t;
@@ -269,10 +275,11 @@
   // ---------------------------------------------------------------- סיכום משחק
   /** records: [{moveNo, fen, played, playedSan, best, bestSan, cat, loss, principle, why}] → {counts, total, worst:[עד 3]} */
   function summary(records) {
+    records = Array.isArray(records) ? records : [];
     const counts = {}; ORDER.forEach(k => { counts[k] = 0; });
-    for (const r of records) if (counts[r.cat] != null) counts[r.cat]++;
-    const worst = records.filter(r => CATS[r.cat] && CATS[r.cat].rank >= 3).sort((a, b) => b.loss - a.loss).slice(0, 3);
-    const byPr = {}; for (const r of records) if (r.principle && r.principle !== 'none' && CATS[r.cat].rank >= 3) byPr[r.principle] = (byPr[r.principle] || 0) + 1;
+    for (const r of records) if (r && counts[r.cat] != null) counts[r.cat]++;
+    const worst = records.filter(r => r && CATS[r.cat] && CATS[r.cat].rank >= 3).sort((a, b) => (b.loss || 0) - (a.loss || 0)).slice(0, 3);
+    const byPr = {}; for (const r of records) if (r && r.principle && r.principle !== 'none' && CATS[r.cat] && CATS[r.cat].rank >= 3) byPr[r.principle] = (byPr[r.principle] || 0) + 1;
     const top = Object.keys(byPr).sort((a, b) => byPr[b] - byPr[a])[0];
     return { counts, total: records.length, worst, focus: top ? PRINCIPLES[top] : '' };
   }
