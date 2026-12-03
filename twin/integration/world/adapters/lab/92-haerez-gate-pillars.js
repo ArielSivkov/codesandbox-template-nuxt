@@ -7,6 +7,7 @@
   let g = null;
   YZW.register({ id: 'lab-haerez-gate-pillars', order: 92,
     init(world) {
+      if (g) this.dispose();
       // כל המידות משוער
       const T = THREE, m = new T.Matrix4();
       const pillars = new T.InstancedMesh(new T.BoxGeometry(0.45, 1.6, 0.45), new T.MeshStandardMaterial({ color: 0xbdbab3, roughness: 0.9 }), 2);
@@ -16,12 +17,16 @@
         caps.setMatrixAt(i, m.makeTranslation(x, 1.63, 0));
       });
       g = new T.Group(); g.name = 'lab-haerez-gate-pillars'; g.add(pillars, caps);
+      g.traverse(c => { if (c.isInstancedMesh) c.frustumCulled = false; });
       if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
     dispose() {
       if (!g) return;
       if (g.parent) g.parent.remove(g);
-      g.traverse(c => { if (c.isMesh) { c.geometry.dispose(); c.material.dispose(); } });
+      const gs = new Set(), ms = new Set();
+      g.traverse(c => { if (c.isMesh) { if (c.geometry) gs.add(c.geometry); if (c.material) ms.add(c.material); } });
+      gs.forEach(x => x.dispose && x.dispose());
+      ms.forEach(x => x.dispose && x.dispose());
       g = null;
     } });
 })();

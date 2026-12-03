@@ -6,6 +6,7 @@
   let g = null;
   YZW.register({ id: 'lab-haerez-mailboxes', order: 94,
     init(world) {
+      if (g) this.dispose();
       // כל המידות משוער
       const T = THREE, m = new T.Matrix4();
       const boxes = new T.InstancedMesh(new T.BoxGeometry(0.3, 0.25, 0.35), new T.MeshStandardMaterial({ color: 0xc7c9c8, metalness: 0.4, roughness: 0.5 }), 8);
@@ -17,12 +18,16 @@
       legs.setMatrixAt(0, m.makeTranslation(-0.55, 0.5, 0));
       legs.setMatrixAt(1, m.makeTranslation(0.55, 0.5, 0));
       g = new T.Group(); g.name = 'lab-haerez-mailboxes'; g.add(boxes, legs);
+      g.traverse(c => { if (c.isInstancedMesh) c.frustumCulled = false; });
       if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
     dispose() {
       if (!g) return;
       if (g.parent) g.parent.remove(g);
-      g.traverse(c => { if (c.isMesh) { c.geometry.dispose(); c.material.dispose(); } });
+      const gs = new Set(), ms = new Set();
+      g.traverse(c => { if (c.isMesh) { if (c.geometry) gs.add(c.geometry); if (c.material) ms.add(c.material); } });
+      gs.forEach(x => x.dispose && x.dispose());
+      ms.forEach(x => x.dispose && x.dispose());
       g = null;
     } });
 })();

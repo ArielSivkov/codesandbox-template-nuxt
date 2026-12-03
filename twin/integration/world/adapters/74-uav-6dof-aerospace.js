@@ -499,6 +499,7 @@
       opacity: 0.75
     });
     const windLines = new THREE.LineSegments(windGeom, windMat);
+    windLines.frustumCulled = false;
     group.add(windLines);
 
     function updateWindVectors(tSec, baseWindMps = 14.0) {
@@ -542,6 +543,7 @@
     }
 
     function dispose() {
+      if (group.parent) group.parent.remove(group);
       uavGeom.dispose();
       uavMat.dispose();
       windGeom.dispose();

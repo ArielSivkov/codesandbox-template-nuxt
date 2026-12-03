@@ -6,6 +6,7 @@
   let g = null;
   YZW.register({ id: 'lab-haerez-planters', order: 89,
     init(world) {
+      if (g) this.dispose();
       // כל המידות משוער
       const T = THREE, m = new T.Matrix4();
       const box = new T.InstancedMesh(new T.BoxGeometry(0.8, 0.5, 0.8), new T.MeshStandardMaterial({ color: 0xb8b2a6, roughness: 0.95 }), COUNT);
@@ -19,12 +20,16 @@
       }
       const inner = new T.Group(); inner.add(box, soil, shrub);
       g = new T.Group(); g.name = 'lab-haerez-planters'; g.add(inner);
+      g.traverse(c => { if (c.isInstancedMesh) c.frustumCulled = false; });
       if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
     dispose() {
       if (!g) return;
       if (g.parent) g.parent.remove(g);
-      g.traverse(c => { if (c.isMesh) { c.geometry.dispose(); c.material.dispose(); } });
+      const gs = new Set(), ms = new Set();
+      g.traverse(c => { if (c.isMesh) { if (c.geometry) gs.add(c.geometry); if (c.material) ms.add(c.material); } });
+      gs.forEach(x => x.dispose && x.dispose());
+      ms.forEach(x => x.dispose && x.dispose());
       g = null;
     } });
 })();

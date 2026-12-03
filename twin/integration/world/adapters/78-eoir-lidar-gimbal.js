@@ -364,6 +364,7 @@
     const ptGeo = new THREE.BoxGeometry(0.75, 0.75, 0.75);
     const ptMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const pointCloudInst = new THREE.InstancedMesh(ptGeo, ptMat, nPts);
+    pointCloudInst.frustumCulled = false;
     group.add(pointCloudInst);
 
     // Gimbal laser scan frustum rays (4 corner rays + 1 boresight ray = 10 vertices = 1 Draw Call)
@@ -376,6 +377,7 @@
       opacity: 0.75
     });
     const frustumLines = new THREE.LineSegments(frustumGeo, frustumMat);
+    frustumLines.frustumCulled = false;
     group.add(frustumLines);
 
     const dummy = new THREE.Object3D();
@@ -445,8 +447,11 @@
     applyPointCloud(currentScanReport, currentSpectrumMode);
 
     function dispose() {
+      if (group.parent) group.parent.remove(group);
+      else if (parentGroup && typeof parentGroup.remove === 'function') parentGroup.remove(group);
       ptGeo.dispose();
       ptMat.dispose();
+      if (typeof pointCloudInst.dispose === 'function') pointCloudInst.dispose();
       frustumGeo.dispose();
       frustumMat.dispose();
     }

@@ -6,6 +6,7 @@
   let g = null;
   YZW.register({ id: 'lab-haerez-blue-gate', order: 86,
     init(world) {
+      if (g) this.dispose();
       // כל המידות משוער
       const T = THREE, m = new T.Matrix4();
       const plaster = new T.MeshStandardMaterial({ color: 0xefe4cc, roughness: 0.9 });
@@ -24,12 +25,16 @@
       for (let i = 0; i < 9; i++) bars.setMatrixAt(i, m.makeTranslation(-0.4 + i * 0.1, 0.95, 0));
       const inner = new T.Group(); inner.add(pillars, sides, rails, bars);
       g = new T.Group(); g.name = 'lab-haerez-blue-gate'; g.add(inner);
+      g.traverse(c => { if (c.isInstancedMesh) c.frustumCulled = false; });
       if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
     dispose() {
       if (!g) return;
       if (g.parent) g.parent.remove(g);
-      g.traverse(c => { if (c.isMesh) { c.geometry.dispose(); c.material.dispose(); } });
+      const gs = new Set(), ms = new Set();
+      g.traverse(c => { if (c.isMesh) { if (c.geometry) gs.add(c.geometry); if (c.material) ms.add(c.material); } });
+      gs.forEach(x => x.dispose && x.dispose());
+      ms.forEach(x => x.dispose && x.dispose());
       g = null;
     } });
 })();

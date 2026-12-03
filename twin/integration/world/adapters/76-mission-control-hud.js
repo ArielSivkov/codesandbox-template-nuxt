@@ -64,17 +64,20 @@
    */
   function evaluateTelemetryInvariants(velPrev, velCurr, dtSec, snrDb) {
     const g0 = HR06_HUD_CONSTANTS.GRAVITY_MPS2;
-    const dt = Math.max(1e-4, dtSec);
-    const ax = (velCurr[0] - velPrev[0]) / dt;
-    const ay = (velCurr[1] - velPrev[1]) / dt;
-    const az = (velCurr[2] - velPrev[2]) / dt;
+    const fin = (v, fb = 0.0) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
+    const vp = Array.isArray(velPrev) ? velPrev : [0, 0, 0];
+    const vc = Array.isArray(velCurr) ? velCurr : [0, 0, 0];
+    const dt = Math.max(1e-4, fin(dtSec, 0.1));
+    const ax = (fin(vc[0]) - fin(vp[0])) / dt;
+    const ay = (fin(vc[1]) - fin(vp[1])) / dt;
+    const az = (fin(vc[2]) - fin(vp[2])) / dt;
     // Specific force f = a_kinematic - [0, 0, -g0]
     const fx = ax;
     const fy = ay;
     const fz = az + g0;
     const properGLoad = Math.hypot(fx, fy, fz) / g0;
 
-    const snrLin = Math.pow(10.0, Math.max(-15.0, Math.min(35.0, snrDb)) / 10.0);
+    const snrLin = Math.pow(10.0, Math.max(-15.0, Math.min(35.0, fin(snrDb, 0.0))) / 10.0);
     const shannonEfficiencyBpsHz = Math.log2(1.0 + snrLin);
     const shannonCapacityMbps = HR06_HUD_CONSTANTS.KU_CHANNEL_BW_MHZ * shannonEfficiencyBpsHz;
 
@@ -208,7 +211,8 @@
 
     function readFrameByNormalizedScrub(norm01 = scrubNormalized) {
       if (frameCount === 0) return null;
-      const clamped = Math.max(0.0, Math.min(1.0, norm01));
+      const safeNorm = (typeof norm01 === 'number' && Number.isFinite(norm01)) ? norm01 : scrubNormalized;
+      const clamped = Math.max(0.0, Math.min(1.0, Number.isFinite(safeNorm) ? safeNorm : 1.0));
       const oldestIdx = frameCount < capacity ? 0 : writeHead;
       const offset = Math.min(frameCount - 1, Math.floor(clamped * (frameCount - 1)));
       const idx = (oldestIdx + offset) % capacity;
@@ -237,7 +241,9 @@
 
     function setReplayState(isReplay, normScrub = scrubNormalized) {
       replayMode = Boolean(isReplay);
-      scrubNormalized = Math.max(0.0, Math.min(1.0, normScrub));
+      if (typeof normScrub === 'number' && Number.isFinite(normScrub)) {
+        scrubNormalized = Math.max(0.0, Math.min(1.0, normScrub));
+      }
     }
 
     return {

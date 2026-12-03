@@ -26,7 +26,19 @@
     return g;
   }
   YZW.register({ id: 'lab-lighthouse', order: 70,
-    init(world) { S.group = build(); (window.YZW_placeITM || ((o) => world.scene.add(o)))(S.group, 166612, 635819); },
+    init(world) { if (S.group) this.dispose(); S.group = build(); (window.YZW_placeITM || ((o) => world.scene.add(o)))(S.group, 166612, 635819); },
     update() {},
-    dispose() { if (!S.group) return; S.group.parent && S.group.parent.remove(S.group); S.group.traverse(o => { o.geometry && o.geometry.dispose(); }); S.group = null; } });
+    dispose() {
+      if (!S.group) return;
+      if (S.group.parent) S.group.parent.remove(S.group);
+      const gs = new Set(), ms = new Set(), ts = new Set();
+      S.group.traverse(o => {
+        if (o.geometry) gs.add(o.geometry);
+        if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m) { ms.add(m); if (m.map) ts.add(m.map); } });
+      });
+      gs.forEach(x => x.dispose && x.dispose());
+      ts.forEach(x => x.dispose && x.dispose());
+      ms.forEach(x => x.dispose && x.dispose());
+      S.group = null;
+    } });
 })();

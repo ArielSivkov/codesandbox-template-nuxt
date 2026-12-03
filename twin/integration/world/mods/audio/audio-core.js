@@ -3,7 +3,7 @@
 // מוסכמת צירים (כמו weather.js / game): x = מזרח, y = למעלה, z = דרום. מרחקים במטרים, מהירות במ/ש.
 
 export const SPEED_OF_SOUND = 343;
-export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+export const clamp = (v, a, b) => (!Number.isFinite(v) ? a : v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const dbToGain = db => Math.pow(10, db / 20);
 export const gainToDb = g => 20 * Math.log10(Math.max(1e-12, g));
@@ -44,7 +44,7 @@ export const CAR = {
 };
 /** מחזיר {gear (1..6), rpm}. הילוך אוטומטי עם היסטרזיס (prevGear). מתחת ל-5 מ/ש — מצמד מחליק: הגז מעלה סל"ד. */
 export function carRpm(speed, throttle = 0, prevGear = 1, cfg = CAR) {
-  const v = Math.abs(speed || 0), th = clamp(throttle, 0, 1);
+  const v = Number.isFinite(speed) ? Math.abs(speed) : 0, th = clamp(throttle, 0, 1);
   const wheelRpm = (v / (2 * Math.PI * cfg.wheelR)) * 60;
   const rpmIn = g => wheelRpm * cfg.gears[g - 1] * cfg.finalDrive;
   let g = clamp(prevGear | 0 || 1, 1, cfg.gears.length);
@@ -78,9 +78,11 @@ export function droneMotorHz(thrust, cfg = DRONE) {
 // ---------- סילון ----------
 /** סיבוב טורבינה N1 (0.2 בסרק → 1.0): מסנן מסדר ראשון, האצה איטית (≈2.5 ש') מהאטה (≈1.6 ש'). */
 export function jetSpool(n1, throttle, dt) {
+  const cur = clamp(n1, 0, 1.1);
+  if (!Number.isFinite(dt) || dt <= 0) return cur;
   const target = 0.2 + 0.8 * clamp(throttle, 0, 1);
-  const tau = target > n1 ? 2.5 : 1.6;
-  return n1 + (target - n1) * (1 - Math.exp(-dt / tau));
+  const tau = target > cur ? 2.5 : 1.6;
+  return cur + (target - cur) * (1 - Math.exp(-dt / tau));
 }
 export const jetWhineHz = n1 => 700 + 3300 * clamp(n1, 0, 1.1);
 
@@ -94,13 +96,15 @@ export const spaceshipHz = throttle => 48 * (1 + 0.6 * clamp(throttle, 0, 1));
 // ---------- מרחק ----------
 /** זהה לנוסחאות מפרט W3C של PannerNode: inverse / linear / exponential. */
 export function distanceGain(d, { model = 'inverse', ref = 1, max = 10000, rolloff = 1 } = {}) {
+  const dSafe = Number.isFinite(d) ? d : ref;
+  const refSafe = Number.isFinite(ref) && ref > 0 ? ref : 1;
   if (model === 'linear') {
-    const dd = clamp(d, ref, max);
-    return max === ref ? 1 : 1 - rolloff * (dd - ref) / (max - ref);
+    const dd = clamp(dSafe, refSafe, max);
+    return max === refSafe ? 1 : 1 - rolloff * (dd - refSafe) / (max - refSafe);
   }
-  const dd = Math.max(d, ref);
-  if (model === 'exponential') return Math.pow(dd / ref, -rolloff);
-  return ref / (ref + rolloff * (dd - ref));
+  const dd = Math.max(dSafe, refSafe);
+  if (model === 'exponential') return Math.pow(dd / refSafe, -rolloff);
+  return refSafe / (refSafe + rolloff * (dd - refSafe));
 }
 /** בליעת אוויר (קירוב): מעל ~100 מ' הגבוהים נחלשים. מחזיר תדר חיתוך למסנן low-pass. */
 export const airAbsorptionCutoff = d => clamp(20000 / (1 + Math.max(0, d) / 350), 900, 20000);
@@ -110,13 +114,15 @@ export const occlusionGain = occ => (occ <= 0 ? 1 : clamp(dbToGain(-6 * Math.min
 
 /** דופלר: f' = f·(c + vL·u)/(c + vS·u), u = וקטור יחידה מהמאזין אל המקור. מוגבל ל-[0.5, 2]. */
 export function dopplerFactor(sp, sv, lp, lv, c = SPEED_OF_SOUND) {
+  if (!sp || !lp || !sv || !lv) return 1;
+  const cSafe = Number.isFinite(c) && c > 0 ? c : SPEED_OF_SOUND;
   const dx = sp.x - lp.x, dy = sp.y - lp.y, dz = sp.z - lp.z;
   const d = Math.hypot(dx, dy, dz);
-  if (d < 1e-3) return 1;
+  if (!Number.isFinite(d) || d < 1e-3) return 1;
   const ux = dx / d, uy = dy / d, uz = dz / d;
-  const vl = clamp((lv.x || 0) * ux + (lv.y || 0) * uy + (lv.z || 0) * uz, -0.9 * c, 0.9 * c);
-  const vs = clamp((sv.x || 0) * ux + (sv.y || 0) * uy + (sv.z || 0) * uz, -0.9 * c, 0.9 * c);
-  return clamp((c + vl) / (c + vs), 0.5, 2);
+  const vl = clamp((lv.x || 0) * ux + (lv.y || 0) * uy + (lv.z || 0) * uz, -0.9 * cSafe, 0.9 * cSafe);
+  const vs = clamp((sv.x || 0) * ux + (sv.y || 0) * uy + (sv.z || 0) * uz, -0.9 * cSafe, 0.9 * cSafe);
+  return clamp((cSafe + vl) / (cSafe + vs), 0.5, 2);
 }
 
 // ---------- מזג אוויר → קול ----------

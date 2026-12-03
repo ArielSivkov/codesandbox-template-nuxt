@@ -6,6 +6,7 @@
   let g = null;
   YZW.register({ id: 'lab-haerez-electric-cabinet', order: 93,
     init(world) {
+      if (g) this.dispose();
       // כל המידות משוער
       const T = THREE, m = new T.Matrix4();
       const plinth = new T.Mesh(new T.BoxGeometry(1.3, 0.15, 0.5), new T.MeshStandardMaterial({ color: 0xa8a39a, roughness: 0.7 }));
@@ -18,7 +19,10 @@
     dispose() {
       if (!g) return;
       if (g.parent) g.parent.remove(g);
-      g.traverse(c => { if (c.isMesh) { c.geometry.dispose(); c.material.dispose(); } });
+      const gs = new Set(), ms = new Set();
+      g.traverse(c => { if (c.isMesh) { if (c.geometry) gs.add(c.geometry); if (c.material) ms.add(c.material); } });
+      gs.forEach(x => x.dispose && x.dispose());
+      ms.forEach(x => x.dispose && x.dispose());
       g = null;
     } });
 })();

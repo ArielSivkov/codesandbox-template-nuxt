@@ -783,3 +783,27 @@
 | יעד city:משמר השבעה (מרכז) | PASS | loaded=true ground=1m nearBlds=52 walk=6m dark=0% shot=shots/stageb_city_mishmarhashiva.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 09:49:04 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כפר מעש (מרכז) | PASS | loaded=true ground=1m nearBlds=65 walk=2.8m dark=0.5% shot=shots/stageb_city_kfarmaas.jpg |
+| יעד city:גבעת חן (מרכז) | PASS | loaded=true ground=1m nearBlds=53 walk=4.9m dark=0% shot=shots/stageb_city_givathen.jpg |
+| יעד city:חמד (מרכז) | FAIL | loaded=true ground=1m nearBlds=0 walk=6m dark=0% shot=shots/stageb_city_hemed.jpg |
+| יעד city:אודים (מרכז) | PASS | loaded=true ground=1m nearBlds=23 walk=3.3m dark=0% shot=shots/stageb_city_udim.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 09:51:09 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כפר מעש (מרכז) | PASS | loaded=true ground=1m nearBlds=65 walk=3.3m dark=0% shot=shots/stageb_city_kfarmaas.jpg |
+| יעד city:גבעת חן (מרכז) | PASS | loaded=true ground=1m nearBlds=53 walk=3.8m dark=0% shot=shots/stageb_city_givathen.jpg |
+| יעד city:חמד (מרכז) | PASS | loaded=true ground=1m nearBlds=105 walk=2.9m dark=0% shot=shots/stageb_city_hemed.jpg |
+| יעד city:אודים (מרכז) | PASS | loaded=true ground=1m nearBlds=23 walk=4.4m dark=0% shot=shots/stageb_city_udim.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

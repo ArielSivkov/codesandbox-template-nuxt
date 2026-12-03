@@ -44,21 +44,51 @@
     return UNIFIED_STUDIO_BUDGETS;
   }
 
+  var savedMap = typeof WeakMap === 'function' ? new WeakMap() : null;
+  var savedFallback = null;
+
   var ADAPTER_SPEC = {
     id: '81-lido-railing-itm-fix',
     order: 82,
     init: function (world) {
       if (!world) return;
+      var hasEntry = savedMap ? savedMap.has(world) : (savedFallback && savedFallback.world === world);
+      if (!hasEntry) {
+        var entry = {
+          world: world,
+          lido: world.lidoRailing ? { itmE: world.lidoRailing.itmE, itmN: world.lidoRailing.itmN, elevationM: world.lidoRailing.elevationM } : null,
+          govBudget: world.seaLodGovernor ? world.seaLodGovernor.SCENE_DRAW_CALL_BUDGET : undefined
+        };
+        if (savedMap) savedMap.set(world, entry);
+        savedFallback = entry;
+      }
       patchLidoRailingAndGovernor(world);
-      if (world.scene && typeof world.scene.traverse === 'function') {
+      var placeFn = typeof world.placeITM === 'function' ? world.placeITM
+        : (typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function' ? window.YZW_placeITM : null);
+      if (placeFn && world.scene && typeof world.scene.traverse === 'function') {
         world.scene.traverse(function (n) {
-          if (n && /lido[-_]?railing/i.test(String(n.name || '')) && typeof world.placeITM === 'function') {
-            world.placeITM(n, LIDO_RAILING_ANCHOR_ITM.itmE, LIDO_RAILING_ANCHOR_ITM.itmN, LIDO_RAILING_ANCHOR_ITM.elevationM);
+          if (n && /lido[-_]?railing/i.test(String(n.name || ''))) {
+            placeFn(n, LIDO_RAILING_ANCHOR_ITM.itmE, LIDO_RAILING_ANCHOR_ITM.itmN, LIDO_RAILING_ANCHOR_ITM.elevationM);
           }
         });
       }
     },
-    dispose: function () {}
+    dispose: function (world) {
+      var w = world || (savedFallback && savedFallback.world);
+      if (!w) return;
+      var entry = savedMap ? savedMap.get(w) : (savedFallback && savedFallback.world === w ? savedFallback : null);
+      if (!entry) return;
+      if (entry.lido && w.lidoRailing) {
+        w.lidoRailing.itmE = entry.lido.itmE;
+        w.lidoRailing.itmN = entry.lido.itmN;
+        w.lidoRailing.elevationM = entry.lido.elevationM;
+      }
+      if (entry.govBudget !== undefined && w.seaLodGovernor) {
+        w.seaLodGovernor.SCENE_DRAW_CALL_BUDGET = entry.govBudget;
+      }
+      if (savedMap) savedMap.delete(w);
+      if (savedFallback && savedFallback.world === w) savedFallback = null;
+    }
   };
 
   return {

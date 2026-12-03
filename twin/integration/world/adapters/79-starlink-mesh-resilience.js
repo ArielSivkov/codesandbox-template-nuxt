@@ -346,6 +346,7 @@
     const nodeGeo = new THREE.OctahedronGeometry(1.55, 0);
     const nodeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const nodeInst = new THREE.InstancedMesh(nodeGeo, nodeMat, ASHDOD_MESH_NODES.length);
+    nodeInst.frustumCulled = false;
     group.add(nodeInst);
 
     const maxSegments = 64;
@@ -360,6 +361,7 @@
       opacity: 0.9
     });
     const linkLines = new THREE.LineSegments(lineGeo, lineMat);
+    linkLines.frustumCulled = false;
     group.add(linkLines);
 
     const dummy = new THREE.Object3D();
@@ -443,8 +445,11 @@
     applyScenario(options.scenarioKey || 'BLACKOUT_AND_FIBER_CUT');
 
     function dispose() {
+      if (group.parent) group.parent.remove(group);
+      else if (parentGroup && typeof parentGroup.remove === 'function') parentGroup.remove(group);
       nodeGeo.dispose();
       nodeMat.dispose();
+      if (typeof nodeInst.dispose === 'function') nodeInst.dispose();
       lineGeo.dispose();
       lineMat.dispose();
     }

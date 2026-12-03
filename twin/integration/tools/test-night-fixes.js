@@ -1539,6 +1539,139 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 21 / F122 (ה): 00-pres.js מונע שכפול yzPresPts ומגן על YZW.world.home');
   }
 
+  // 89) ציד עומק סבב 22 (F123–F126 — שחרור טקסטורה/חומרים במגדלור + frustumCulled ו-dispose ב-lab 84..98, שכבות SpaceX 74/76/77/78/79, הגנות ComparePose/CompareCov/81-lido-fix, ו-sim.js + audio-core.js):
+  {
+    const { makeTHREE } = require('./lab-fake-three');
+    const vm = require('vm');
+    const labDir22 = path.join(WORLD, 'adapters', 'lab');
+
+    // F123 (א): lab/70-lighthouse.js משחרר CanvasTexture וכל החומרים ומונע דליפה באתחול כפול
+    const lhCreated = [];
+    const lhThree = makeTHREE(lhCreated);
+    const OrigLHMat = lhThree.MeshStandardMaterial;
+    lhThree.MeshStandardMaterial = function (opts) { const m = new OrigLHMat(opts); if (opts && opts.map) m.map = opts.map; return m; };
+    const lhDefs = [];
+    const lhDoc = { createElement: () => ({ width: 0, height: 0, getContext: () => ({ fillStyle: '', fillRect() {} }) }) };
+    vm.runInNewContext(fs.readFileSync(path.join(labDir22, '70-lighthouse.js'), 'utf8'), { THREE: lhThree, YZW: { register: d => lhDefs.push(d) }, window: {}, document: lhDoc });
+    const lhScene = new lhThree.Group();
+    lhDefs[0].init({ scene: lhScene });
+    lhDefs[0].init({ scene: lhScene }); // double-init should not leak
+    const lhCountDouble = lhScene.children.length;
+    lhDefs[0].dispose({ scene: lhScene });
+    const lhLeaks = lhCreated.filter(c => !c.obj.disposed);
+    ok(lhCountDouble === 1 && lhScene.children.length === 0 && lhLeaks.length === 0,
+      'סבב 22 / F123 (א): lab/70-lighthouse.js משחרר CanvasTexture וכל החומרים והגאומטריות ב-dispose() ומונע שכפול באתחול כפול');
+
+    // F123 (ב): כל 13 תוספי lab/84..98 עם frustumCulled=false על כל InstancedMesh, הגנת אתחול כפול ו-dispose נקי ללא שחרור כפול
+    const lab84Files = fs.readdirSync(labDir22).filter(f => /^(8[4-9]|9[2-8])-.*\.js$/.test(f) && f !== '93-chess-station.js' && f !== '93-iriya-scan-cloud.js').sort();
+    let lab84InstBad = 0, lab84DoubleBad = 0, lab84LeakBad = 0;
+    for (const f of lab84Files) {
+      const created = [];
+      const T = makeTHREE(created);
+      const defs = [];
+      new Function('THREE', 'YZW', 'window', fs.readFileSync(path.join(labDir22, f), 'utf8'))(T, { register: d => defs.push(d) }, {});
+      const sc = new T.Group();
+      defs[0].init({ scene: sc });
+      defs[0].init({ scene: sc });
+      if (sc.children.length !== 1) lab84DoubleBad++;
+      sc.traverse(o => { if (o && o.isInstancedMesh && o.frustumCulled !== false) lab84InstBad++; });
+      defs[0].dispose({ scene: sc });
+      if (sc.children.length !== 0 || created.some(c => !c.obj.disposed)) lab84LeakBad++;
+    }
+    ok(lab84Files.length === 13 && lab84InstBad === 0 && lab84DoubleBad === 0 && lab84LeakBad === 0,
+      `סבב 22 / F123 (ב): כל ${lab84Files.length} תוספי הארז (lab/84..98) מגדירים frustumCulled=false על כל InstancedMesh ונקיים מאתחול כפול ודליפות`);
+
+    // F124 (א): שכבות 74, 77, 78, 79 מסירות את group מ-parentGroup ב-dispose() ומגדירות frustumCulled=false
+    const baseSpT = makeTHREE([]);
+    class SpInst extends baseSpT.InstancedMesh {
+      constructor(g, m, c) { super(g, m, c); this.instanceMatrix = { needsUpdate: false }; this.frustumCulled = true; }
+      setColorAt() {}
+    }
+    const spThree = Object.assign(baseSpT, {
+      InstancedMesh: SpInst,
+      Object3D: class { constructor() { this.position = { set() {} }; this.rotation = { set() {} }; this.scale = { set() {} }; this.matrix = {}; } updateMatrix() {} },
+      Color: class { setHex() {} },
+      Quaternion: class { set() { return this; } normalize() { return this; } },
+      ConeGeometry: class { constructor() { this.disposed = false; } rotateX() { return this; } dispose() { this.disposed = true; } },
+      OctahedronGeometry: class { constructor() { this.disposed = false; } dispose() { this.disposed = true; } },
+      MeshLambertMaterial: class { constructor() { this.disposed = false; } dispose() { this.disposed = true; } },
+      MeshBasicMaterial: class { constructor() { this.disposed = false; this.color = { setHex() {} }; } dispose() { this.disposed = true; } },
+      MeshPhongMaterial: class { constructor() { this.disposed = false; } dispose() { this.disposed = true; } },
+      BufferGeometry: class { constructor() { this.disposed = false; this.attributes = {}; } setAttribute(k, v) { this.attributes[k] = v; } getAttribute(k) { return this.attributes[k]; } dispose() { this.disposed = true; } },
+      BufferAttribute: class { constructor(arr, sz) { this.array = arr; this.itemSize = sz; this.needsUpdate = false; } setXYZ(i, x, y, z) { this.array[i * 3] = x; this.array[i * 3 + 1] = y; this.array[i * 3 + 2] = z; } },
+      LineBasicMaterial: class { constructor() { this.disposed = false; this.color = { setHex() {} }; } dispose() { this.disposed = true; } },
+      LineSegments: class { constructor(g, m) { this.geometry = g; this.material = m; this.frustumCulled = true; } },
+    });
+    const m74 = require(path.join(WORLD, 'adapters', '74-uav-6dof-aerospace.js'));
+    const m77 = require(path.join(WORLD, 'adapters', '77-floating-origin-lod.js'));
+    const m78 = require(path.join(WORLD, 'adapters', '78-eoir-lidar-gimbal.js'));
+    const m79 = require(path.join(WORLD, 'adapters', '79-starlink-mesh-resilience.js'));
+    const p74 = new spThree.Group(), l74 = m74.createThreeUav6DofLayer(spThree, {});
+    p74.add(l74.group);
+    const fc74 = l74.windLines.frustumCulled === false; l74.dispose();
+    const p77 = new spThree.Group(), l77 = m77.createThreeCurbstoneMicroLayer(spThree, p77);
+    const fc77 = l77.instMesh.frustumCulled === false; l77.dispose();
+    const p78 = new spThree.Group(), l78 = m78.createThreeEoirLidarLayer(spThree, p78);
+    const fc78 = l78.pointCloudInst.frustumCulled === false && l78.frustumLines.frustumCulled === false; l78.dispose();
+    const p79 = new spThree.Group(), l79 = m79.createThreeMeshResilienceLayer(spThree, p79);
+    const fc79 = l79.nodeInst.frustumCulled === false && l79.linkLines.frustumCulled === false; l79.dispose();
+    ok(p74.children.length === 0 && p77.children.length === 0 && p78.children.length === 0 && p79.children.length === 0,
+      'סבב 22 / F124 (א): שכבות 74/77/78/79 מסירות את group מ-parentGroup בעת dispose() ללא דליפת עץ סצנה');
+    ok(fc74 && fc77 && fc78 && fc79,
+      'סבב 22 / F124 (ב): שכבות 74/77/78/79 מגדירות frustumCulled=false על כל InstancedMesh ו-LineSegments דינמיים');
+
+    // F124 (ג): 76-mission-control-hud.js חסין ל-NaN ב-evaluateTelemetryInvariants, setReplayState ו-readFrameByNormalizedScrub
+    const m76 = require(path.join(WORLD, 'adapters', '76-mission-control-hud.js'));
+    const inv76 = m76.evaluateTelemetryInvariants([0, 0, 0], [1, 0, 0], NaN, NaN);
+    const fdr76 = m76.createBlackBoxFdrRecorder(16);
+    fdr76.recordFrame({ tSec: 1, p: [1, 2, 3], v: [0, 0, 0], q: [1, 0, 0, 0], properGLoad: 1, snrDb: 18 });
+    fdr76.setReplayState(true, NaN);
+    const fr76 = fdr76.readFrameByNormalizedScrub(NaN);
+    ok(Number.isFinite(inv76.properGLoad) && Number.isFinite(inv76.shannonEfficiencyBpsHz) && Number.isFinite(fdr76.getScrubNormalized()) && fr76 && Number.isFinite(fr76.frameIndex) && fr76.crcValid === true,
+      'סבב 22 / F124 (ג): 76-mission-control-hud.js בולם NaN ב-evaluateTelemetryInvariants, setReplayState ו-readFrameByNormalizedScrub');
+
+    // F125 (א): js/comparepose.js דוחה NaN ב-fromEvent ומונע NaN ב-smoothAngle/smoothLin/cropRect/paneFov
+    const CP22 = require(path.join(WORLD, 'js', 'comparepose.js'));
+    const cr22 = CP22.cropRect(100, 100, 0, 0);
+    const fov22 = CP22.paneFov(100, 100, NaN, 100, 100);
+    ok(CP22.fromEvent({ beta: NaN, gamma: 0, alpha: 0, absolute: true }) === null && CP22.fromEvent({ beta: 90, gamma: Infinity, alpha: 0, absolute: true }) === null,
+      'סבב 22 / F125 (א): js/comparepose.js fromEvent() מחזיר null עבור beta/gamma לא סופיים');
+    ok(Number.isFinite(CP22.smoothAngle(45, NaN, 0.1)) && Number.isFinite(CP22.smoothAngle(45, 90, NaN)) && Number.isFinite(CP22.smoothLin(10, NaN, 0.1)) && Number.isFinite(CP22.smoothLin(10, 20, NaN)) && Number.isFinite(cr22.w) && Number.isFinite(cr22.h) && Number.isFinite(fov22.v) && Number.isFinite(fov22.h),
+      'סבב 22 / F125 (ב): js/comparepose.js smoothAngle/smoothLin/cropRect/paneFov מגנים מ-NaN וחלוקה באפס');
+
+    // F125 (ג): js/comparecov.js מגן מ-[] ב-ringMissingText ומונע קריסה ב-ring/visible
+    const CC22 = require(path.join(WORLD, 'js', 'comparecov.js'));
+    let covThrew22 = false;
+    try { CC22.ring(null, null); CC22.ring([], { x: 0, z: 0 }, { binDeg: 0 }); CC22.visible(null, null); } catch (_e) { covThrew22 = true; }
+    ok(CC22.ringMissingText([]) === 'עוד לא צולם כלום מכאן' && !covThrew22,
+      'סבב 22 / F125 (ג): js/comparecov.js מחזיר הודעה ריקה נכונה ל-ringMissingText([]) ומונע קריסה על null או binDeg<=0');
+
+    // F125 (ד): 81-lido-railing-itm-fix.js משחזר שינויי world ב-dispose() ותומך ב-YZW_placeITM
+    const LF22 = require(path.join(WORLD, 'adapters', '81-lido-railing-itm-fix.js'));
+    const lfWorld = { lidoRailing: { itmE: 100, itmN: 200, elevationM: 1.5 }, seaLodGovernor: { SCENE_DRAW_CALL_BUDGET: 98 }, scene: { traverse() {} } };
+    LF22.ADAPTER_SPEC.init(lfWorld);
+    const lfMutated = lfWorld.lidoRailing.itmE === LF22.LIDO_RAILING_ANCHOR_ITM.itmE && lfWorld.seaLodGovernor.SCENE_DRAW_CALL_BUDGET === 120;
+    LF22.ADAPTER_SPEC.dispose(lfWorld);
+    const lfRestored = lfWorld.lidoRailing.itmE === 100 && lfWorld.lidoRailing.itmN === 200 && lfWorld.lidoRailing.elevationM === 1.5 && lfWorld.seaLodGovernor.SCENE_DRAW_CALL_BUDGET === 98;
+    ok(lfMutated && lfRestored,
+      'סבב 22 / F125 (ד): 81-lido-railing-itm-fix.js משחזר את lidoRailing ו-seaLodGovernor ב-dispose()');
+
+    // F126 (א): js/sim.js מגן מחלוקה באפס בטמפרטורה -273°C ומ-NaN ב-refraction/cloudFactor/sunPosition
+    const SIM22 = require(path.join(WORLD, 'js', 'sim.js'));
+    const spBad22 = SIM22.sunPosition(new Date(NaN), 31.8, 34.65);
+    ok(Number.isFinite(SIM22.refraction(10, 1010, -273)) && Number.isFinite(SIM22.refraction(NaN)) && Number.isFinite(SIM22.cloudFactor(NaN)) && Number.isFinite(spBad22.azimuth) && Number.isFinite(spBad22.elevation),
+      'סבב 22 / F126 (א): js/sim.js מחזיר ערכים סופיים עבור tempC=-273, NaN ותאריך לא תקין');
+
+    // F126 (ב): mods/audio/audio-core.js חסין ל-NaN ואפס במהירות קול (מניעת RangeError ב-Web Audio)
+    const AC22 = await import(require('url').pathToFileURL(path.join(WORLD, 'mods', 'audio', 'audio-core.js')).href);
+    const rpm22 = AC22.carRpm(NaN, NaN, NaN);
+    const sp22 = AC22.jetSpool(0.5, 0.5, NaN);
+    const dg22 = AC22.distanceGain(NaN);
+    const dp22 = AC22.dopplerFactor({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, 0);
+    ok(Number.isFinite(rpm22.rpm) && Number.isFinite(rpm22.gear) && Number.isFinite(sp22) && Number.isFinite(dg22) && Number.isFinite(dp22),
+      'סבב 22 / F126 (ב): mods/audio/audio-core.js מחזיר ערכים סופיים ב-carRpm/jetSpool/distanceGain/dopplerFactor מול NaN ואפס');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

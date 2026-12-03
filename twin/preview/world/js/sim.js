@@ -12,7 +12,10 @@ const SIM = {};
 /** @returns {azimuth: מעלות מצפון אמיתי עם כיוון השעון, elevation: גובה נראה במעלות (כולל שבירה – אותה נוסחת NOAA כמו physics/src/sun.js), elevationGeometric: בלי שבירה}
  *  o.refraction === false → elevation גאומטרי. o.pressure (hPa, ברירת מחדל 1010) ו-o.temperature (°C, ברירת מחדל 10) – שבירה לפי מזג האוויר, כמו physics/src/sun.js. */
 SIM.sunPosition = function (date, latDeg, lonDeg, o) {
-  const jd = date.getTime() / 86400000 + 2440587.5, T = (jd - 2451545) / 36525;
+  const dtObj = (date instanceof Date && Number.isFinite(date.getTime())) ? date : new Date(Date.UTC(2026, 5, 21, 9, 0, 0));
+  const latSafe = Number.isFinite(latDeg) ? latDeg : 31.8;
+  const lonSafe = Number.isFinite(lonDeg) ? lonDeg : 34.65;
+  const jd = dtObj.getTime() / 86400000 + 2440587.5, T = (jd - 2451545) / 36525;
   const L0 = ((280.46646 + T * (36000.76983 + T * 0.0003032)) % 360 + 360) % 360;
   const M = 357.52911 + T * (35999.05029 - 0.0001537 * T);
   const e = 0.016708634 - T * (0.000042037 + 0.0000001267 * T);
@@ -23,9 +26,9 @@ SIM.sunPosition = function (date, latDeg, lonDeg, o) {
   const decl = Math.asin(Math.sin(eps) * Math.sin(lam));
   const y = Math.tan(eps / 2) ** 2, L0r = L0 * D2R;
   const eot = 4 * R2D * (y * Math.sin(2 * L0r) - 2 * e * Math.sin(Mr) + 4 * e * y * Math.sin(Mr) * Math.cos(2 * L0r) - 0.5 * y * y * Math.sin(4 * L0r) - 1.25 * e * e * Math.sin(2 * Mr));
-  const utcMin = date.getUTCHours() * 60 + date.getUTCMinutes() + date.getUTCSeconds() / 60;
-  const tst = ((utcMin + eot + 4 * lonDeg) % 1440 + 1440) % 1440;
-  const ha = (tst / 4 - 180) * D2R, lat = latDeg * D2R;
+  const utcMin = dtObj.getUTCHours() * 60 + dtObj.getUTCMinutes() + dtObj.getUTCSeconds() / 60;
+  const tst = ((utcMin + eot + 4 * lonSafe) % 1440 + 1440) % 1440;
+  const ha = (tst / 4 - 180) * D2R, lat = latSafe * D2R;
   const cz = Math.min(1, Math.max(-1, Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha)));
   const elGeo = 90 - Math.acos(cz) * R2D;
   const el = o && o.refraction === false ? elGeo : elGeo + SIM.refraction(elGeo, o && o.pressure, o && o.temperature);
@@ -38,11 +41,12 @@ SIM.sunPosition = function (date, latDeg, lonDeg, o) {
  *  כולל הענף מתחת ל-−0.575° (−20.774/tan h): בלעדיו השמש 'קפצה' 0.57° בדיוק באופק (באג שתוקן 24.11.2026).
  *  מקורב: שכבה אחת ליד הקרקע (לא פרופיל טמפרטורה אמיתי) – ליד האופק השבירה האמיתית משתנה ±0.2° גם בלחץ וטמפרטורה ידועים. */
 SIM.refraction = function (h, pressureHPa, tempC) {
-  if (h > 85) return 0;
+  if (!Number.isFinite(h) || h > 85) return 0;
   let r; if (h > 5) { const t = Math.tan(h * D2R); r = 58.1 / t - 0.07 / t ** 3 + 0.000086 / t ** 5; }
   else if (h > -0.575) r = 1735 + h * (-518.2 + h * (103.4 + h * (-12.79 + h * 0.711)));
   else r = -20.774 / Math.tan(h * D2R);
-  const P = Number.isFinite(pressureHPa) ? pressureHPa : 1010, T = Number.isFinite(tempC) ? tempC : 10;
+  const P = Number.isFinite(pressureHPa) ? Math.max(0, pressureHPa) : 1010;
+  const T = Number.isFinite(tempC) ? Math.max(-100, tempC) : 10;
   return r / 3600 * (P / 1010) * (283 / (273 + T));
 };
 /** וקטור יחידה לשמש בצירי העולם. gamma = התכנסות רשת ITM (מעלות): אזימוט רשת = אמיתי − gamma */
@@ -53,7 +57,7 @@ SIM.sunVector = function (sp, gammaDeg) {
 /** התכנסות הרשת ברשת ישראל החדשה (TM, מרידיאן מרכזי 35.2045°): γ ≈ (λ−λ0)·sinφ */
 SIM.itmConvergence = (latDeg, lonDeg) => (lonDeg - 35.2045169444) * Math.sin(latDeg * D2R);
 /** קרינה ישירה יחסית לפי כיסוי עננים (Kasten & Czeplak 1980): G = G0·(1 − 0.75·N^3.4) */
-SIM.cloudFactor = cover => 1 - 0.75 * Math.pow(Math.max(0, Math.min(1, cover)), 3.4);
+SIM.cloudFactor = cover => { const c = Number.isFinite(cover) ? Math.max(0, Math.min(1, cover)) : 0; return 1 - 0.75 * Math.pow(c, 3.4); };
 /** הפרש שעון ישראל (דקות) לתאריך נתון – מהדפדפן (Intl), כולל שעון קיץ */
 SIM.israelOffsetMin = function (date) {
   try { const f = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });

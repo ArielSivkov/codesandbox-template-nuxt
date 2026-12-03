@@ -52,6 +52,7 @@
     fromEvent(e, screenAngle) {
       if (!e || e.beta == null || e.gamma == null) return null;
       const num = v => typeof v === 'number' && Number.isFinite(v);
+      if (!num(e.beta) || !num(e.gamma)) return null;
       let alpha = e.alpha, source = 'relative', accuracy = null;
       if (num(e.webkitCompassHeading)) { alpha = 360 - e.webkitCompassHeading; source = 'webkit'; if (num(e.webkitCompassAccuracy)) accuracy = e.webkitCompassAccuracy < 0 ? -1 : e.webkitCompassAccuracy; }
       else if (e.absolute === true && num(alpha)) source = 'absolute';
@@ -69,12 +70,20 @@
     /** מסנן מעגלי: צעד אחד מ-prev אל target (מעלות). קבוע הזמן מתקצר כשההפרש גדל – רעד קטן מוחלק, סיבוב אמיתי לא נגרר.
      *  תמיד בדרך הקצרה (359→1 עובר דרך 0), ואף פעם לא חוצה את היעד. */
     smoothAngle(prev, target, dt) {
+      if (!Number.isFinite(target)) return Number.isFinite(prev) ? norm360(prev) : 0;
       if (prev == null || !Number.isFinite(prev)) return norm360(target);
+      if (!Number.isFinite(dt) || dt <= 0) return norm360(prev);
       const d = angDiff(prev, target), ad = Math.abs(d);
       const tau = ad >= 15 ? 0.05 : ad <= 2 ? 0.30 : 0.30 - (ad - 2) / 13 * 0.25;
       return norm360(prev + d * (1 - Math.exp(-Math.max(0, dt) / tau)));
     },
-    smoothLin(prev, target, dt, tau) { if (prev == null || !Number.isFinite(prev)) return target; return prev + (target - prev) * (1 - Math.exp(-Math.max(0, dt) / (tau || 0.15))); },
+    smoothLin(prev, target, dt, tau) {
+      if (!Number.isFinite(target)) return Number.isFinite(prev) ? prev : 0;
+      if (prev == null || !Number.isFinite(prev)) return target;
+      if (!Number.isFinite(dt) || dt <= 0) return prev;
+      const t0 = Number.isFinite(tau) && tau > 0 ? tau : 0.15;
+      return prev + (target - prev) * (1 - Math.exp(-Math.max(0, dt) / t0));
+    },
     /** התכנסות הרשת במעלות: כיוון רשת = כיוון אמיתי + c. מחושב מספרית מההמרה עצמה (itm.js), בלי קבוע. */
     gridConvergence(wgs84ToItm, lat, lon) { const a = wgs84ToItm(lat, lon), b = wgs84ToItm(lat + 0.001, lon); return Math.atan2(b.E - a.E, b.N - a.N) * R2D; },
     /** וקטור המבט בסצנה (x מזרח, y מעלה, z דרום) לכיוון ועלרוד נתונים */
@@ -90,10 +99,15 @@
       const l = Math.floor(w / 2); return { portrait: false, cam: { x: 0, y: 0, w: l, h }, world: { x: l, y: 0, w: w - l, h } };
     },
     /** החלק של תמונת הווידאו שנראה בחלון (object-fit: cover), בפיקסלים של הווידאו */
-    cropRect(vw, vh, pw, ph) { const s = Math.max(pw / vw, ph / vh), w = pw / s, h = ph / s; return { x: (vw - w) / 2, y: (vh - h) / 2, w, h }; },
+    cropRect(vw, vh, pw, ph) {
+      if (!Number.isFinite(vw) || !Number.isFinite(vh) || vw <= 0 || vh <= 0 || !Number.isFinite(pw) || !Number.isFinite(ph) || pw <= 0 || ph <= 0) return { x: 0, y: 0, w: Math.max(0, vw || 0), h: Math.max(0, vh || 0) };
+      const s = Math.max(pw / vw, ph / vh), w = pw / s, h = ph / s; return { x: (vw - w) / 2, y: (vh - h) / 2, w, h };
+    },
     /** שדה הראייה האנכי והאופקי של החלון, כשלצלע הארוכה של הווידאו יש fovLong מעלות (מודל חריר, בלי עיוות עדשה – משוער) */
     paneFov(vw, vh, fovLong, pw, ph) {
-      const f = Math.max(vw, vh) / 2 / Math.tan(fovLong * D2R / 2), c = core.cropRect(vw, vh, pw, ph);
+      const fov = Number.isFinite(fovLong) ? clamp(fovLong, 1, 179) : core.DEFAULT_FOV_LONG;
+      if (!Number.isFinite(vw) || !Number.isFinite(vh) || vw <= 0 || vh <= 0 || !Number.isFinite(pw) || !Number.isFinite(ph) || pw <= 0 || ph <= 0) return { v: fov, h: fov };
+      const f = Math.max(vw, vh) / 2 / Math.tan(fov * D2R / 2), c = core.cropRect(vw, vh, pw, ph);
       return { v: 2 * Math.atan(c.h / 2 / f) * R2D, h: 2 * Math.atan(c.w / 2 / f) * R2D };
     },
   };

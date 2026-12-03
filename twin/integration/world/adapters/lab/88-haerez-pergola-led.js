@@ -6,6 +6,7 @@
   let g = null;
   YZW.register({ id: 'lab-haerez-pergola-led', order: 88,
     init(world) {
+      if (g) this.dispose();
       // כל המידות משוער – מלבן 4×3 מ' ממורכז
       const T = THREE, m = new T.Matrix4();
       const wood = new T.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 0.9 });
@@ -20,12 +21,16 @@
       strips.setMatrixAt(0, m.makeTranslation(0, 2.5, -1.5)); strips.setMatrixAt(1, m.makeTranslation(0, 2.5, 1.5));
       const inner = new T.Group(); inner.add(posts, beams, slats, strips);
       g = new T.Group(); g.name = 'lab-haerez-pergola-led'; g.add(inner);
+      g.traverse(c => { if (c.isInstancedMesh) c.frustumCulled = false; });
       if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
     dispose() {
       if (!g) return;
       if (g.parent) g.parent.remove(g);
-      g.traverse(c => { if (c.isMesh) { c.geometry.dispose(); c.material.dispose(); } });
+      const gs = new Set(), ms = new Set();
+      g.traverse(c => { if (c.isMesh) { if (c.geometry) gs.add(c.geometry); if (c.material) ms.add(c.material); } });
+      gs.forEach(x => x.dispose && x.dispose());
+      ms.forEach(x => x.dispose && x.dispose());
       g = null;
     } });
 })();

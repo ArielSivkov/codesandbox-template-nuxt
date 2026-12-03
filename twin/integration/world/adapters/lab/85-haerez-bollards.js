@@ -6,6 +6,7 @@
   let g = null;
   YZW.register({ id: 'lab-haerez-bollards', order: 85,
     init(world) {
+      if (g) this.dispose();
       // כל המידות משוער
       const T = THREE, m = new T.Matrix4();
       const posts = new T.InstancedMesh(new T.CylinderGeometry(0.06, 0.06, 0.9, 12), new T.MeshStandardMaterial({ color: 0xf2c200, roughness: 0.6 }), COUNT);
@@ -16,12 +17,16 @@
       }
       const inner = new T.Group(); inner.add(posts, bands);
       g = new T.Group(); g.name = 'lab-haerez-bollards'; g.add(inner);
+      g.traverse(c => { if (c.isInstancedMesh) c.frustumCulled = false; });
       if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
     dispose() {
       if (!g) return;
       if (g.parent) g.parent.remove(g);
-      g.traverse(c => { if (c.isMesh) { c.geometry.dispose(); c.material.dispose(); } });
+      const gs = new Set(), ms = new Set();
+      g.traverse(c => { if (c.isMesh) { if (c.geometry) gs.add(c.geometry); if (c.material) ms.add(c.material); } });
+      gs.forEach(x => x.dispose && x.dispose());
+      ms.forEach(x => x.dispose && x.dispose());
       g = null;
     } });
 })();

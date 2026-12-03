@@ -494,6 +494,7 @@
     const instMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const count = 24;
     const instMesh = new THREE.InstancedMesh(unitBox, instMat, count);
+    instMesh.frustumCulled = false;
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
 
@@ -555,8 +556,11 @@
     }
 
     function dispose() {
+      if (group.parent) group.parent.remove(group);
+      else if (parentGroup && typeof parentGroup.remove === 'function') parentGroup.remove(group);
       unitBox.dispose();
       instMat.dispose();
+      if (typeof instMesh.dispose === 'function') instMesh.dispose();
       nailGeo.dispose();
       nailMat.dispose();
     }

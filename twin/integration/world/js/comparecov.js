@@ -30,7 +30,12 @@
     /** טבעת הכיוונים: כמה צילומים מכסים כל תא, מתוך הצילומים שצולמו עד SPOT_M מ' מ-here.
      *  תא מכוסה כשהמרכז שלו בתוך שדה הראייה האופקי של הצילום (hfov; בלי hfov – רק התא של הכיוון עצמו). */
     ring(caps, here, o) {
-      o = o || {}; const bd = o.binDeg || core.BIN_DEG, n = Math.round(360 / bd), out = new Array(n).fill(0), R = o.radius == null ? core.SPOT_M : o.radius;
+      o = o || {};
+      const rawBd = Number(o.binDeg);
+      const bd = Number.isFinite(rawBd) && rawBd > 0 ? rawBd : core.BIN_DEG;
+      const n = Math.max(1, Math.round(360 / bd)), out = new Array(n).fill(0);
+      if (!Array.isArray(caps) || !here || !Number.isFinite(here.x) || !Number.isFinite(here.z)) return out;
+      const R = o.radius == null ? core.SPOT_M : o.radius;
       for (const c of caps) {
         if (!c || !Number.isFinite(c.heading) || Math.hypot(c.x - here.x, c.z - here.z) > R) continue;
         const half = (c.hfov || 0) / 2; let any = false;
@@ -39,9 +44,10 @@
       }
       return out;
     },
-    ringSummary(r) { const done = r.filter(v => v > 0).length; return { done, total: r.length, missing: r.length - done }; },
+    ringSummary(r) { if (!Array.isArray(r) || !r.length) return { done: 0, total: 0, missing: 0 }; const done = r.filter(v => v > 0).length; return { done, total: r.length, missing: r.length - done }; },
     /** טווחי הכיוונים שחסרים, כטקסט קצר: "חסר: 90°–180°" */
     ringMissingText(r) {
+      if (!Array.isArray(r) || !r.length) return 'עוד לא צולם כלום מכאן';
       const n = r.length, bd = 360 / n; if (r.every(v => v > 0)) return 'כל הכיוונים צולמו מכאן'; if (r.every(v => !v)) return 'עוד לא צולם כלום מכאן';
       let s = 0; while (!r[s]) s++;   // מתחילים מתא מכוסה כדי שטווח חסר לא ייחתך ב-0°
       const parts = []; let run = null;
@@ -91,8 +97,11 @@
      *  לכל קיר דוגמים 3 נקודות (¼, ½, ¾): בתוך שדה הראייה, פונה למצלמה, לא נחסם. f = החלק שנראה (0..1), d = מרחק לאמצע, inc = זווית מהניצב.
      *  מחזיר [{id, edges: [{i, d, inc, f, q, sector}]}] – רק קירות עם q>0. */
     visible(cam, blds) {
-      const out = [], half = (cam.hfov || 60) / 2;
+      const out = [];
+      if (!cam || !Number.isFinite(cam.x) || !Number.isFinite(cam.z) || !Number.isFinite(cam.heading) || !Array.isArray(blds)) return out;
+      const half = (cam.hfov || 60) / 2;
       for (const b of blds) {
+        if (!b || !b.p || b.p.length < 6) continue;
         const es = [];
         for (const e of core.edges(b.p)) {
           if (e.len < core.MIN_EDGE_M) continue;
