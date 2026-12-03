@@ -972,6 +972,15 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'ליטוש 7 / F86 (ג): תווית SpaceX יושבת ב-z-index:15 מתחת לפאנלים פתוחים (#menu/#mine/#env)');
   }
 
+  // 78) שלב ליטוש 9 (F87 — דיוק כרטיס בניין game.js: סימון "משוער" לכל מקור לא מדוד + הצגת הערת מקור YZ_BOVR.note להארז ונורדאו 13):
+  {
+    const cardBlk = gameSrc.slice(gameSrc.indexOf('function showCard('), gameSrc.indexOf('function sunCard('));
+    ok(/isMeasured/.test(cardBlk) && /משוער · ביטחון/.test(cardBlk),
+      'ליטוש 9 / F87 (א): showCard() מסמן "משוער" על הגובה לכל מקור שאינו מדוד (M/O בביטחון <=1)');
+    ok(/window\.YZ_BOVR/.test(cardBlk) && /פירוט מקור/.test(cardBlk),
+      'ליטוש 9 / F87 (ב): showCard() מציג את הערת המקור (YZ_BOVR[id].note, כגון GIS שכבה 13 / תצפית שטח) להארז ולנורדאו 13');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

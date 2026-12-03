@@ -392,12 +392,21 @@ const row = (a, b) => `<tr><td>${a}</td><td>${b}</td></tr>`;
 function showCard(b) {
   cardB = b; const q = qty(b), st = W.nearestStreet(b.cx, b.cz, 250), own = mine.has(b.id), biz = b.id === BIZ.id;
   const cf = CONF_HE[b.conf] || ['—', ''];
+  const ovr = (typeof window !== 'undefined' && window.YZ_BOVR && window.YZ_BOVR[b.id]) || null;
+  const isMeasured = (b.src === 'M' || b.src === 'O') && b.conf <= 1;
+  const hTag = isMeasured
+    ? '<span class="tag ' + cf[1] + '">נמדד · ביטחון ' + cf[0] + '</span>'
+    : (b.src === 'R' || b.src === 'N' || b.src === 'B'
+      ? '<span class="tag low">משוער, לא נמדד</span>'
+      : '<span class="tag ' + cf[1] + '">משוער · ביטחון ' + cf[0] + '</span>');
   $('card').innerHTML = `<h2>${biz ? '🏪 ' + esc(BIZ.name) : own ? '⭐ הנכס שלי' : '🏢 בניין'}${b.name && !biz ? ' · ' + esc(b.name) : ''}<button class="btn x" id="cClose" aria-label="סגירה">✕</button></h2><table>` +
     row('כתובת', st ? esc(st) + ' <span class="tag">רחוב קרוב, משוער</span>' : 'לא ידוע') +
     row('מזהה OSM', `<span class="ltr">${esc(b.id)}</span>`) + row('סוג', esc(TYPE_HE[b.type] || b.type) + (b.ty && b.ty !== 'ind' ? ' <span class="tag">' + ({ villa: 'וילה / בית פרטי', block: 'בלוק מגורים', tower: 'מגדל' }[b.ty] || '') + ' · נגזר מצורה</span>' : '')) +
     row('קומות', `${b.floors} <span class="tag">טווח ${b.fl}–${b.fh}</span>`) +
-    row('גובה', `${fmt(b.h, 1)} מ' ± ${fmt(b.sigma, 1)} ${b.src === 'R' || b.src === 'N' || b.src === 'B' ? '<span class="tag low">משוער, לא נמדד</span>' : '<span class="tag ' + cf[1] + '">ביטחון ' + cf[0] + '</span>'}`) +
-    row('מקור הגובה', esc(SRC_HE[b.src] || b.src)) + row('שטח טביעה (גג)', fmt(b.area) + ' מ"ר') + row('היקף', fmt(q.P) + " מ'") + '</table>' +
+    row('גובה', `${fmt(b.h, 1)} מ' ± ${fmt(b.sigma, 1)} ${hTag}`) +
+    row('מקור הגובה', esc(SRC_HE[b.src] || b.src)) +
+    (ovr && ovr.note ? row('פירוט מקור', esc(ovr.note)) : '') +
+    row('שטח טביעה (גג)', fmt(b.area) + ' מ"ר') + row('היקף', fmt(q.P) + " מ'") + '</table>' +
     `<h3>שיפוץ מעטפת · כמויות <span class="tag">משוער</span></h3><table>` +
     row('חזיתות ברוטו', `${fmt(q.gross)} מ"ר <span class="tag">טווח ${fmt(q.lo)}–${fmt(q.hi)}</span>`) + row(`חזיתות נטו (בניכוי ${OPEN * 100}% פתחים)`, fmt(q.net) + ' מ"ר') + row('גג', fmt(q.roof) + ' מ"ר') + '</table>' +
     `<div class="acts"><button class="btn ${own ? '' : 'pri'}" id="cMine">${own ? '✖ בטל סימון נכס' : '⭐ סמן כנכס שלי'}</button><a class="btn pri" id="cQuote" href="${preLink(b)}" target="_blank" rel="noopener">🧾 פתח הצעה בלוח היזם</a>` +
