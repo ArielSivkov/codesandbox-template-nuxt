@@ -17,7 +17,7 @@ async function pbkdf2(pw, salt) {
   const k = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
   return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: ITER }, k, 256));
 }
-function eq(a, b) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
+function eq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
 function cors(req) {
   const o = req.headers.get('origin') || '';
   return ORIGINS.some(r => r.test(o)) ? { 'access-control-allow-origin': o, 'access-control-allow-headers': 'content-type, authorization', 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS', vary: 'origin' } : {};
@@ -26,10 +26,11 @@ const J = (req, o, s = 200) => new Response(JSON.stringify(o), { status: s, head
 const cleanName = s => String(s || '').trim().slice(0, 40);
 const USER_RE = /^[\p{L}\p{N}_.-]{3,24}$/u;
 function cleanAvatar(a) {   // רק שדות מוכרים, ערכים מוגבלים
-  a = a && typeof a === 'object' ? a : {}; const col = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v : undefined;
-  const pick = (v, list) => list.includes(v) ? v : undefined;
+  a = a && typeof a === 'object' && !Array.isArray(a) ? a : {}; const col = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined;
+  const pick = (v, list) => typeof v === 'string' && list.includes(v) ? v : undefined;
+  const h = Number.isFinite(+a.height) ? +a.height : 1.75;
   return JSON.stringify({ style: pick(a.style, ['real', 'toon']) || 'real', base: pick(a.base, ['m', 'f']) || 'm', skin: col(a.skin), hair: col(a.hair), top: col(a.top), bottom: col(a.bottom), shoes: col(a.shoes),
-    hairStyle: pick(a.hairStyle, ['parted', 'buzzed', 'long', 'buns', 'none']) || 'parted', beard: !!a.beard, height: Math.min(2.05, Math.max(1.45, +a.height || 1.75)) });
+    hairStyle: pick(a.hairStyle, ['parted', 'buzzed', 'long', 'buns', 'none']) || 'parted', beard: !!a.beard, height: Math.min(2.05, Math.max(1.45, h)) });
 }
 let READY = false;
 async function init(db) { if (READY) return; for (const s of SCHEMA) await db.prepare(s).run();
@@ -48,10 +49,11 @@ async function auth(req, db) {
   const s = await db.prepare('SELECT user_id, expires FROM sessions WHERE token_hash=?').bind(await sha(m[1])).first();
   return s && s.expires > Date.now() ? s.user_id : null;
 }
+function parseObj(s) { try { const v = JSON.parse(s || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } }
 async function me(db, uid) {
   const u = await db.prepare('SELECT id, username, email, created FROM users WHERE id=?').bind(uid).first();
   const p = (await db.prepare('SELECT id, name, avatar, state, updated FROM profiles WHERE user_id=? ORDER BY created').bind(uid).all()).results || [];
-  return { user: u, profiles: p.map(x => ({ id: x.id, name: x.name, avatar: JSON.parse(x.avatar || '{}'), state: JSON.parse(x.state || '{}'), updated: x.updated })) };
+  return { user: u, profiles: p.map(x => ({ id: x.id, name: x.name, avatar: parseObj(x.avatar), state: parseObj(x.state), updated: x.updated })) };
 }
 async function newProfile(db, uid, name, avatar) {
   const n = (await db.prepare('SELECT COUNT(*) AS c FROM profiles WHERE user_id=?').bind(uid).first()).c;
@@ -60,7 +62,7 @@ async function newProfile(db, uid, name, avatar) {
   await db.prepare('INSERT INTO profiles (id,user_id,name,avatar,state,created,updated) VALUES (?,?,?,?,?,?,?)').bind(id, uid, cleanName(name) || 'פרופיל ' + (n + 1), cleanAvatar(avatar), '{}', now, now).run();
   return id;
 }
-async function body(req) { try { return await req.json(); } catch (e) { return {}; } }
+async function body(req) { try { const v = await req.json(); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } }
 
 export default {
   async fetch(req, env) {
@@ -72,7 +74,7 @@ export default {
       if (p === '/api/signup' && req.method === 'POST') {
         const b = await body(req), un = String(b.username || '').trim().toLowerCase(), pw = String(b.password || '');
         if (!USER_RE.test(un)) return J(req, { error: 'שם משתמש: 3–24 תווים, אותיות/מספרים/_.-' }, 400);
-        if (pw.length < 8) return J(req, { error: 'סיסמה: לפחות 8 תווים' }, 400);
+        if (pw.length < 8 || pw.length > 256) return J(req, { error: 'סיסמה: 8–256 תווים' }, 400);
         if (await db.prepare('SELECT 1 FROM users WHERE username=?').bind(un).first()) return J(req, { error: 'שם המשתמש תפוס' }, 409);
         const id = rnd(8), salt = rnd(16);
         await db.prepare('INSERT INTO users (id,username,pw_hash,pw_salt,created) VALUES (?,?,?,?,?)').bind(id, un, await pbkdf2(pw, salt), salt, Date.now()).run();
@@ -108,7 +110,7 @@ export default {
       if (p === '/api/claim' && req.method === 'POST') {   // חשבון מכשיר מקבל שם משתמש וסיסמה – כדי להיכנס גם מטלפון אחר
         const b = await body(req), un = String(b.username || '').trim().toLowerCase(), pw = String(b.password || '');
         if (!USER_RE.test(un)) return J(req, { error: 'שם משתמש: 3–24 תווים, אותיות/מספרים/_.-' }, 400);
-        if (pw.length < 8) return J(req, { error: 'סיסמה: לפחות 8 תווים' }, 400);
+        if (pw.length < 8 || pw.length > 256) return J(req, { error: 'סיסמה: 8–256 תווים' }, 400);
         const cur = await db.prepare('SELECT username FROM users WHERE id=?').bind(uid).first();
         if (cur && cur.username) return J(req, { error: 'לחשבון כבר יש שם משתמש' }, 409);
         if (await db.prepare('SELECT 1 FROM users WHERE username=?').bind(un).first()) return J(req, { error: 'שם המשתמש תפוס' }, 409);
@@ -126,7 +128,7 @@ export default {
         if (!own) return J(req, { error: 'לא נמצא' }, 404);
         if (req.method === 'PUT') {
           const b = await body(req), sets = [], vals = [];
-          if (b.name !== undefined) { sets.push('name=?'); vals.push(cleanName(b.name)); }
+          if (b.name !== undefined) { const cn = cleanName(b.name); if (!cn) return J(req, { error: 'שם פרופיל ריק' }, 400); sets.push('name=?'); vals.push(cn); }
           if (b.avatar !== undefined) { sets.push('avatar=?'); vals.push(cleanAvatar(b.avatar)); }
           if (b.state !== undefined) { const s = JSON.stringify(b.state); if (s.length > 20000) return J(req, { error: 'מצב גדול מדי' }, 413); sets.push('state=?'); vals.push(s); }
           if (sets.length) await db.prepare('UPDATE profiles SET ' + sets.join(',') + ', updated=? WHERE id=?').bind(...vals, Date.now(), m[1]).run();

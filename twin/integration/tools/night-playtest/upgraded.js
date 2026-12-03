@@ -468,6 +468,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'ניר צבי (שפלה)', slug: 'nirtzvi', lat: 31.95570, lon: 34.86390, inLocalNat: true },
       { name: 'סתריה (שפלה)', slug: 'sitria', lat: 31.89551, lon: 34.84322, inLocalNat: true },
     ],
+    block34: [
+      { name: 'נופך (מרכז)', slug: 'nofekh', lat: 32.04497, lon: 34.92676, inLocalNat: true },
+      { name: 'טירת יהודה (מרכז)', slug: 'tiratyehuda', lat: 32.00787, lon: 34.94298, inLocalNat: true },
+      { name: 'נען (שפלה)', slug: 'naan', lat: 31.88133, lon: 34.85904, inLocalNat: true },
+      { name: 'זיתן (שפלה)', slug: 'zeitan', lat: 31.97939, lon: 34.89211, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

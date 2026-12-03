@@ -1,7 +1,8 @@
 // scan.esh27.com – הדף נמשך מהריפו (twin/scan/scan-site.html), כך שעדכון = git push.
 // API: /api/upload (X-Key), /api/ping. התמונות נשמרות ב-KV SCAN, ומשם esh27-vision מכניס אותן לתור.
 const SRC = 'https://raw.githubusercontent.com/ArielSivkov/codesandbox-template-nuxt/twin-world/twin/scan/scan-site.html';
-const okKey = (req, env) => { const k = req.headers.get('X-Key'); return !!k && (k === env.SCAN_KEY || k === env.LINK_KEY); };
+const eqC = (a, b) => { if (typeof a !== 'string' || typeof b !== 'string' || !a.length || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
+const okKey = (req, env) => { const k = req.headers.get('X-Key'); return !!k && !!env && (eqC(k, env.SCAN_KEY) || eqC(k, env.LINK_KEY)); };
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -14,13 +15,22 @@ export default {
     }
     if (url.pathname === '/api/upload' && req.method === 'POST') {
       if (!okKey(req, env)) return new Response('unauthorized', { status: 401 });
-      const clean = s => (s || '').replace(/[^\w.\-]/g, '_').slice(0, 120);
+      const clean = s => { const c = String(s || '').replace(/[^\w.\-]/g, '_').replace(/\.{2,}/g, '_').slice(0, 120); return (c && c !== '.' && c !== '..' && !/^_+$/.test(c)) ? c : ''; };
       const session = clean(url.searchParams.get('session')), name = clean(url.searchParams.get('name'));
       if (!session || !name) return new Response('bad request', { status: 400 });
       const body = await req.arrayBuffer();
       if (body.byteLength < 1000 || body.byteLength > 24000000) return new Response('bad size', { status: 413 });
       let meta = '{}';
-      try { meta = decodeURIComponent(escape(atob(req.headers.get('X-Meta') || ''))); JSON.parse(meta); } catch (e) { meta = '{}'; }
+      try {
+        const rawH = req.headers.get('X-Meta') || '';
+        if (rawH && rawH.length <= 16384) {
+          const bin = atob(rawH); const u8 = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+          const decoded = new TextDecoder().decode(u8);
+          const parsed = JSON.parse(decoded);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) meta = decoded;
+        }
+      } catch (e) { meta = '{}'; }
       await env.SCAN.put('img/' + session + '/' + name, body, { metadata: { bytes: body.byteLength, at: Date.now() } });
       await env.SCAN.put('meta/' + session + '/' + name + '.json', meta);
       return Response.json({ ok: true, key: 'img/' + session + '/' + name });

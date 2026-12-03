@@ -20,13 +20,20 @@ export default {
     if (req.method !== 'POST' || !ALLOWED.includes(origin)) return new Response('forbidden', { status: 403, headers: cors });
     const ip = req.headers.get('cf-connecting-ip') || 'x', now = Date.now(), h = (hits.get(ip) || []).filter(t => now - t < 60000);
     if (h.length >= 6) return new Response(JSON.stringify({ error: 'rate' }), { status: 429, headers: cors }); h.push(now); hits.set(ip, h);
+    if (hits.size > 1000) { for (const [k, arr] of hits) { const alive = arr.filter(t => now - t < 60000); if (alive.length) hits.set(k, alive); else hits.delete(k); } }
     let body; try { body = await req.json(); } catch (e) { return new Response('bad json', { status: 400, headers: cors }); }
-    const sys = ROLES[body.role]; const q = String(body.q || '').slice(0, 300).trim();
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return new Response('bad request', { status: 400, headers: cors });
+    const sys = typeof body.role === 'string' && Object.prototype.hasOwnProperty.call(ROLES, body.role) ? ROLES[body.role] : '';
+    const q = String(body.q || '').slice(0, 300).trim();
     if (!sys || !q) return new Response('bad request', { status: 400, headers: cors });
-    const r = await env.AI.run('@cf/meta/llama-3.1-8b-instruct-fp8', { max_tokens: 120, temperature: 0.6,
-      messages: [{ role: 'system', content: sys + ' ענה בשני משפטים לכל היותר. זה משחק; אל תמציא עובדות על אנשים אמיתיים.' }, { role: 'user', content: q }] });
-    const answer = String((r && r.response) || '').slice(0, 600);
-    return new Response(JSON.stringify({ answer }), { headers: Object.assign({ 'content-type': 'application/json; charset=utf-8' }, cors) });
+    try {
+      const r = await env.AI.run('@cf/meta/llama-3.1-8b-instruct-fp8', { max_tokens: 120, temperature: 0.6,
+        messages: [{ role: 'system', content: sys + ' ענה בשני משפטים לכל היותר. זה משחק; אל תמציא עובדות על אנשים אמיתיים.' }, { role: 'user', content: q }] });
+      const answer = String((r && r.response) || '').slice(0, 600);
+      return new Response(JSON.stringify({ answer }), { headers: Object.assign({ 'content-type': 'application/json; charset=utf-8' }, cors) });
+    } catch (e) {
+      return new Response(JSON.stringify({ error: 'ai_unavailable' }), { status: 503, headers: Object.assign({ 'content-type': 'application/json; charset=utf-8' }, cors) });
+    }
   },
 };
 /* wrangler.toml (דוגמה, לא פרוס):

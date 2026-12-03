@@ -31,12 +31,12 @@ export async function startLab(opt) {
   if (!adapterInfo) { try { const gl = canvas.getContext && (renderer.getContext ? renderer.getContext() : null); const g = gl || (renderer.backend && renderer.backend.gl); if (g) { const e = g.getExtension('WEBGL_debug_renderer_info'); adapterInfo = { gl: e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER) }; } } catch (e) {} }
   renderer.setPixelRatio(o.dpr);
   renderer.outputColorSpace = T.SRGBColorSpace;
-  const W = () => canvas.clientWidth || innerWidth, H = () => canvas.clientHeight || innerHeight;
+  const W = () => Math.max(1, canvas.clientWidth || innerWidth || 1), H = () => Math.max(1, canvas.clientHeight || innerHeight || 1);
   renderer.setSize(W(), H(), false);
 
   const BGC = new T.Color().setRGB(0.80, 0.84, 0.86, T.SRGBColorSpace);
   const scene = new T.Scene(); scene.background = BGC; scene.fog = new T.Fog(BGC, 2500, 9000);
-  const camera = new T.PerspectiveCamera(50, W() / H(), 2, 60000);
+  const camera = new T.PerspectiveCamera(50, W() / Math.max(1, H()), 2, 60000);
   scene.add(new T.HemisphereLight(0xeaf4ff, 0x8a7a66, 1.8));
   const sun = new T.DirectionalLight(0xfff1dc, 1.7); sun.position.set(-1800, 4000, 2600); scene.add(sun);
   if (o.rain) { scene.background = new T.Color().setRGB(0.50, 0.54, 0.58, T.SRGBColorSpace); scene.fog.color = scene.background; scene.fog.near = 120; scene.fog.far = 2200; sun.intensity = 0.6; }
@@ -78,12 +78,12 @@ export async function startLab(opt) {
   if (o.camPreset === 'city') { CAM.dist = 2600; CAM.phi = 0.95; }
   function placeCam() { const s = Math.sin(CAM.phi); camera.position.set(CAM.tx + CAM.dist * s * Math.sin(CAM.theta), CAM.ty + CAM.dist * Math.cos(CAM.phi), CAM.tz + CAM.dist * s * Math.cos(CAM.theta)); camera.lookAt(CAM.tx, CAM.ty, CAM.tz); }
   placeCam();
-  if (o.cam === 'orbit') controls(canvas, CAM);
+  const offControls = o.cam === 'orbit' ? controls(canvas, CAM) : null;
 
   // ---------- לולאה + מדידה ----------
   const st = { frames: 0, dts: [], cpu: [], tms: [], last: 0, running: true, mark: 0 };
   let t0 = performance.now(), prev = t0;
-  function onResize() { renderer.setSize(W(), H(), false); camera.aspect = W() / H(); camera.updateProjectionMatrix(); }
+  function onResize() { renderer.setSize(W(), H(), false); camera.aspect = W() / Math.max(1, H()); camera.updateProjectionMatrix(); }
   addEventListener('resize', onResize);
   function frame(now) {
     if (!st.running) return;
@@ -111,14 +111,28 @@ export async function startLab(opt) {
     resetStats() { st.mark = performance.now(); },
     stats(windowMs) { const from = windowMs ? performance.now() - windowMs : st.mark; let i = 0; while (i < st.tms.length && st.tms[i] < from) i++;
       return summarize(st.dts.slice(i), st.cpu.slice(i), st.frames, info()); },
-    stop() { st.running = false; removeEventListener('resize', onResize); try { renderer.dispose(); } catch (e) {} },
+    stop() {
+      st.running = false;
+      removeEventListener('resize', onResize);
+      if (offControls) offControls();
+      scene.traverse(obj => {
+        if (obj.geometry && obj.geometry.dispose) obj.geometry.dispose();
+        const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+        for (const mt of mats) { if (mt && mt.dispose) mt.dispose(); }
+        if (obj.isInstancedMesh && obj.dispose) obj.dispose();
+      });
+      try { renderer.dispose(); } catch (e) {}
+    },
   };
 }
 
 export function summarize(dts, cpu, frames, inf) {
-  const a = dts.slice().sort((x, y) => x - y), n = a.length; const q = p => n ? a[Math.min(n - 1, Math.floor(p * n))] : 0;
-  const mean = n ? a.reduce((s, v) => s + v, 0) / n : 0; const c = cpu.slice().sort((x, y) => x - y);
-  return { n, frames, fps: mean ? 1000 / mean : 0, mean, p50: q(0.5), p95: q(0.95), p99: q(0.99), long: a.filter(v => v > 50).length, cpu50: c.length ? c[Math.floor(c.length / 2)] : 0, calls: inf.calls, tris: inf.tris };
+  const a = Array.isArray(dts) ? dts.filter(Number.isFinite).sort((x, y) => x - y) : [], n = a.length;
+  const q = p => n ? a[Math.min(n - 1, Math.floor(p * n))] : 0;
+  const mean = n ? a.reduce((s, v) => s + v, 0) / n : 0;
+  const c = Array.isArray(cpu) ? cpu.filter(Number.isFinite).sort((x, y) => x - y) : [];
+  const r = inf && typeof inf === 'object' ? inf : {};
+  return { n, frames: Number.isFinite(frames) ? frames : 0, fps: mean > 0 ? 1000 / mean : 0, mean, p50: q(0.5), p95: q(0.95), p99: q(0.99), long: a.filter(v => v > 50).length, cpu50: c.length ? c[Math.floor(c.length / 2)] : 0, calls: r.calls || 0, tris: r.tris || 0 };
 }
 
 // =====================================================================================
@@ -413,10 +427,11 @@ function crowdTSL(T, L, renderer, scene, segs, C, n, gpuCull, camera, errors, cp
       renderer.getArrayBufferAsync(drawArgs).then(b => { lastVis = new Uint32Array(b)[1]; readBusy = false; }).catch(() => { readBusy = false; }); return lastVis; } };
 }
 function cpuWalk(st, segs, lat, dt, n, out) {   // אותה לוגיקה כמו ה-compute; out(i, x, y, z, heading, phase)
+  if (!Number.isFinite(dt) || dt < 0 || !segs || !(segs.n > 0)) return;
   const A = segs.A, B = segs.B;
-  for (let i = 0; i < n; i++) { const j = i * 4; let seg = st[j] | 0, t = st[j + 1], v = st[j + 2]; t += v * dt;
+  for (let i = 0; i < n; i++) { const j = i * 4; let seg = Math.min(segs.n - 1, Math.max(0, st[j] | 0)), t = st[j + 1], v = st[j + 2]; t += v * dt;
     const len = A[seg * 4 + 3], fl = B[seg * 4 + 3];
-    if (t > len) { if (fl % 2 > 0.5) { t -= len; seg++; } else { t = len; v = -v; } } else if (t < 0) { if (fl >= 2) { seg--; t += A[seg * 4 + 3]; } else { t = 0; v = -v; } }
+    if (t > len) { if (fl % 2 > 0.5 && seg + 1 < segs.n) { t -= len; seg++; } else { t = len; v = -v; } } else if (t < 0) { if (fl >= 2 && seg > 0) { seg--; t += A[seg * 4 + 3]; } else { t = 0; v = -v; } }
     st[j] = seg; st[j + 1] = t; st[j + 2] = v; st[j + 3] += Math.abs(v) * dt * 4.4;
     const a = seg * 4, k = Math.min(1, Math.max(0, t / Math.max(A[a + 3], 0.01))), dx = B[a] - A[a], dy = B[a + 1] - A[a + 1], dz = B[a + 2] - A[a + 2], dl = Math.max(Math.hypot(dx, dy, dz), 0.01);
     out(i, A[a] + dx * k + dz / dl * lat[i], A[a + 1] + dy * k, A[a + 2] + dz * k - dx / dl * lat[i], Math.atan2(dx, dz) + (v < 0 ? Math.PI : 0), st[j + 3]); }
@@ -524,14 +539,25 @@ function rainCPU(T, scene, n, camera, U) {
 function controls(el, CAM) {
   const P = new Map(); let lastD = 0, lastM = null;
   el.style.touchAction = 'none';
-  el.addEventListener('pointerdown', e => { P.set(e.pointerId, { x: e.clientX, y: e.clientY }); CAM.auto = false; el.setPointerCapture(e.pointerId); });
-  el.addEventListener('pointerup', e => { P.delete(e.pointerId); lastD = 0; lastM = null; });
-  el.addEventListener('pointercancel', e => { P.delete(e.pointerId); lastD = 0; lastM = null; });
-  el.addEventListener('pointermove', e => { const p = P.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  const onDown = e => { P.set(e.pointerId, { x: e.clientX, y: e.clientY }); CAM.auto = false; try { el.setPointerCapture(e.pointerId); } catch (_) {} };
+  const onUp = e => { P.delete(e.pointerId); lastD = 0; lastM = null; };
+  const onMove = e => { const p = P.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
     if (P.size === 1) { CAM.theta -= dx * 0.006; CAM.phi = Math.min(1.45, Math.max(0.15, CAM.phi - dy * 0.005)); }
     else if (P.size === 2) { const [a, b] = [...P.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      if (lastD) CAM.dist = Math.min(20000, Math.max(30, CAM.dist * lastD / d));
+      if (lastD > 1e-3 && d > 1e-3) CAM.dist = Math.min(20000, Math.max(30, CAM.dist * lastD / d));
       if (lastM) { const s = CAM.dist / 900, c = Math.cos(CAM.theta), sn = Math.sin(CAM.theta), mx = -(m.x - lastM.x) * s, mz = -(m.y - lastM.y) * s; CAM.tx += mx * c + mz * sn; CAM.tz += -mx * sn + mz * c; }
-      lastD = d; lastM = m; } });
-  el.addEventListener('wheel', e => { e.preventDefault(); CAM.dist = Math.min(20000, Math.max(30, CAM.dist * Math.exp(e.deltaY * 0.001))); CAM.auto = false; }, { passive: false });
+      lastD = d > 1e-3 ? d : 0; lastM = m; } };
+  const onWheel = e => { e.preventDefault(); CAM.dist = Math.min(20000, Math.max(30, CAM.dist * Math.exp(e.deltaY * 0.001))); CAM.auto = false; };
+  el.addEventListener('pointerdown', onDown);
+  el.addEventListener('pointerup', onUp);
+  el.addEventListener('pointercancel', onUp);
+  el.addEventListener('pointermove', onMove);
+  el.addEventListener('wheel', onWheel, { passive: false });
+  return () => {
+    el.removeEventListener('pointerdown', onDown);
+    el.removeEventListener('pointerup', onUp);
+    el.removeEventListener('pointercancel', onUp);
+    el.removeEventListener('pointermove', onMove);
+    el.removeEventListener('wheel', onWheel);
+  };
 }

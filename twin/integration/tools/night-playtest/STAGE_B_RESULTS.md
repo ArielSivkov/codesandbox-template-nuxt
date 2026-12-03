@@ -975,3 +975,15 @@
 | יעד city:סתריה (שפלה) | PASS | loaded=true ground=1m nearBlds=55 walk=2.8m dark=0% shot=shots/stageb_city_sitria.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 14:22:50 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:נופך (מרכז) | PASS | loaded=true ground=1m nearBlds=64 walk=5.5m dark=0% shot=shots/stageb_city_nofekh.jpg |
+| יעד city:טירת יהודה (מרכז) | PASS | loaded=true ground=1m nearBlds=39 walk=5.5m dark=0% shot=shots/stageb_city_tiratyehuda.jpg |
+| יעד city:נען (שפלה) | PASS | loaded=true ground=1m nearBlds=20 walk=5.5m dark=0% shot=shots/stageb_city_naan.jpg |
+| יעד city:זיתן (שפלה) | PASS | loaded=true ground=1m nearBlds=33 walk=2.8m dark=0% shot=shots/stageb_city_zeitan.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

@@ -5,26 +5,36 @@ const GH_TOPICS = ['gaussian-splatting', 'threejs', 'webgpu', '3d-reconstruction
 const UA = { 'user-agent': 'esh27-radar', accept: 'application/json' };
 const day = () => new Date().toISOString().slice(0, 10);
 
+const safeParse = (s, fb) => { if (!s) return fb; try { const v = JSON.parse(s); return v == null ? fb : v; } catch (e) { return fb; } };
+
 async function hf(tag) {
-  const r = await fetch(`https://huggingface.co/api/models?pipeline_tag=${tag}&sort=trendingScore&limit=8`, { headers: UA });
-  if (!r.ok) return [];
-  return (await r.json()).map(m => ({ src: 'hf', id: m.id || m.modelId, tag, likes: m.likes || 0, dl: m.downloads || 0, url: 'https://huggingface.co/' + (m.id || m.modelId) }));
+  try {
+    const r = await fetch(`https://huggingface.co/api/models?pipeline_tag=${tag}&sort=trendingScore&limit=8`, { headers: UA });
+    if (!r.ok) return [];
+    const list = await r.json();
+    return (Array.isArray(list) ? list : []).map(m => ({ src: 'hf', id: m.id || m.modelId, tag, likes: m.likes || 0, dl: m.downloads || 0, url: 'https://huggingface.co/' + (m.id || m.modelId) }));
+  } catch (e) { return []; }
 }
 async function gh(topic, since) {
-  const q = encodeURIComponent(`topic:${topic} pushed:>${since} stars:>30`);
-  const r = await fetch(`https://api.github.com/search/repositories?q=${q}&sort=stars&order=desc&per_page=6`, { headers: UA });
-  if (!r.ok) return [];
-  return ((await r.json()).items || []).map(x => ({ src: 'gh', id: x.full_name, tag: topic, stars: x.stargazers_count, lic: x.license && x.license.spdx_id, desc: (x.description || '').slice(0, 160), url: x.html_url }));
+  try {
+    const q = encodeURIComponent(`topic:${topic} pushed:>${since} stars:>30`);
+    const r = await fetch(`https://api.github.com/search/repositories?q=${q}&sort=stars&order=desc&per_page=6`, { headers: UA });
+    if (!r.ok) return [];
+    const data = await r.json();
+    return ((data && Array.isArray(data.items) && data.items) || []).map(x => ({ src: 'gh', id: x.full_name, tag: topic, stars: x.stargazers_count, lic: x.license && x.license.spdx_id, desc: (x.description || '').slice(0, 160), url: x.html_url }));
+  } catch (e) { return []; }
 }
 
 export async function radar(env, model, force) {
+  if (!env || !env.KV) return null;
   const d = day();
   if (!force && (await env.KV.get('radar:last')) === d) return null;
   if (!force && new Date().getUTCHours() < 1) return null;       // מחכים שהמכסה היומית תתחדש
   await env.KV.put('radar:last', d);
   const since = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   const all = (await Promise.all([...HF_TAGS.map(hf), ...GH_TOPICS.map(t => gh(t, since))])).flat();
-  const seen = new Set(JSON.parse((await env.KV.get('radar:seen')) || '[]'));
+  const seenRaw = safeParse(await env.KV.get('radar:seen'), []);
+  const seen = new Set(Array.isArray(seenRaw) ? seenRaw : []);
   const fresh = all.filter(x => x.id && !seen.has(x.src + ':' + x.id));
   fresh.forEach(x => seen.add(x.src + ':' + x.id));
   await env.KV.put('radar:seen', JSON.stringify([...seen].slice(-4000)));
@@ -35,9 +45,10 @@ export async function radar(env, model, force) {
 
 // סיכום בעברית — רק כשיש מכסה חינמית (לא בזמן השהיה), עד 3 ניסיונות ליום
 export async function radarSummary(env, model) {
-  const st = JSON.parse((await env.KV.get('status')) || '{}');
+  if (!env || !env.KV) return;
+  const st = safeParse(await env.KV.get('status'), {});
   if (st.pause_until && Date.now() < Date.parse(st.pause_until)) return;
-  const rep = JSON.parse((await env.KV.get('radar:latest')) || 'null');
+  const rep = safeParse(await env.KV.get('radar:latest'), null);
   if (!rep || rep.summary || !rep.fresh || (rep.tries || 0) >= 3) return;
   rep.tries = (rep.tries || 0) + 1;
   await env.KV.put('radar:latest', JSON.stringify(rep));
@@ -46,9 +57,9 @@ export async function radarSummary(env, model) {
 לכל פריט שורה אחת בעברית: אמוג'י, שם, מה זה נותן לנו, רישיון אם ידוע, וציון 1-5. אל תמציא נתונים שלא ברשימה.
 ${JSON.stringify(rep.items)}`;
   try {
-    const out = await env.AI.run(model, { input: prompt, reasoning: { effort: 'low' } });
-    rep.summary = out.output_text || (out.output || []).flatMap(o => o.content || []).map(c => c.text || '').join('') || out.response || '';
-  } catch (e) { rep.err = String(e.message || e).slice(0, 200); }
+    const out = env.AI ? await env.AI.run(model, { input: prompt, reasoning: { effort: 'low' } }) : null;
+    rep.summary = (out && (out.output_text || (Array.isArray(out.output) ? out.output : []).flatMap(o => (o && o.content) || []).map(c => (c && c.text) || '').join('') || out.response)) || '';
+  } catch (e) { rep.err = String(e && e.message || e).slice(0, 200); }
   await env.KV.put('radar:latest', JSON.stringify(rep));
-  await env.KV.put('radar:' + rep.date, JSON.stringify(rep), { expirationTtl: 60 * 864e5 });
+  await env.KV.put('radar:' + rep.date, JSON.stringify(rep), { expirationTtl: 60 * 86400 });
 }

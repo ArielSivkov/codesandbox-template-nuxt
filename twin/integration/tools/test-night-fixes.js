@@ -2527,6 +2527,138 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 28 / F150 (ב): mods/buildings/src/{typology,landmarks,facades}.js מגדרים null/NaN ומשחררים InstancedMesh + 3 טקסטורות + standaloneMat ב-dispose()');
   }
 
+  // =========================================================================
+  // סבב 29 (F151–F154): וורקרי ענן/רדאר/פרוקסי, tileworker-yzb6, procgen viewer/capture, webgpu-lab
+  // =========================================================================
+  {
+    const { pathToFileURL } = require('url');
+    const vm = require('vm');
+    const TWIN29 = path.resolve(WORLD, '../..');
+
+    // F151 (א): lab/cloud/radar.js — KV TTL בשניות (60*86400), JSON.parse בטוח, AI null ו-Promise.allSettled/try
+    const radMod29 = await import(pathToFileURL(path.join(TWIN29, 'lab', 'cloud', 'radar.js')).href);
+    let radOk29 = false;
+    try {
+      const store = new Map([
+        ['status', '{bad'],
+        ['radar:latest', JSON.stringify({ date: '2026-12-03', fresh: 1, items: [{ src: 'gh', id: 'a/b' }], summary: '' })],
+      ]);
+      let savedTtl = null;
+      const kv = {
+        async get(k) { return store.has(k) ? store.get(k) : null; },
+        async put(k, v, o) { store.set(k, v); if (k === 'radar:2026-12-03') savedTtl = o && o.expirationTtl; },
+      };
+      await radMod29.radarSummary({ KV: kv, AI: { async run() { return null; } } }, 'm');
+      radOk29 = savedTtl === 60 * 86400;
+    } catch (_e) {}
+    const radSrc29 = fs.readFileSync(path.join(TWIN29, 'lab', 'cloud', 'radar.js'), 'utf8');
+    ok(radOk29 && !/60\s*\*\s*864e5/.test(radSrc29),
+      'סבב 29 / F151 (א): lab/cloud/radar.js מתקן KV expirationTtl ממילישניות ל-60*86400 שניות ומגן מ-JSON פגום ופלט AI ריק');
+
+    // F151 (ב): lab/cloud/fusion-addon.js + lab/cloud/esh27-vision.worker.js
+    const fusSrc29 = fs.readFileSync(path.join(TWIN29, 'lab', 'cloud', 'fusion-addon.js'), 'utf8');
+    const visSrc29 = fs.readFileSync(path.join(TWIN29, 'lab', 'cloud', 'esh27-vision.worker.js'), 'utf8');
+    ok(/if\s*\(\s*!\(sw\s*>\s*0\)\s*\)/.test(fusSrc29) && /Math\.max\(0,/.test(fusSrc29) &&
+      /if\s*\(\s*!\(sw\s*>\s*0\)\s*\)/.test(visSrc29) && /hasOwnProperty\.call\(RUN/.test(visSrc29) &&
+      /Number\.isFinite\(pos\.lat\)/.test(visSrc29) && /\^\(latest\|\\d\{4\}-\\d\{2\}-\\d\{2\}\)\$/.test(visSrc29),
+      'סבב 29 / F151 (ב): fusion-addon.js ו-esh27-vision.worker.js מגנים מחלוקה באפס ב-fuse(), מגדרים inView/getJ/syncScan/RUN ואימות פרמטרי /task+/radar+/img');
+
+    // F151 (ג): lab/cloud/esh27-accounts.worker.js — body(null)->400, סיסמה>256->400, eq/me/cleanAvatar בטוחים
+    const accMod29 = (await import(pathToFileURL(path.join(TWIN29, 'lab', 'cloud', 'esh27-accounts.worker.js')).href)).default;
+    let accOk29 = false;
+    try {
+      const fakeDB = {
+        prepare() {
+          return {
+            bind() { return this; },
+            async run() { return { success: true }; },
+            async first() { return null; },
+            async all() { return { results: [] }; },
+          };
+        },
+      };
+      const rNull = await accMod29.fetch(new Request('https://acc.esh27.com/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: 'null' }), { DB: fakeDB });
+      const rHuge = await accMod29.fetch(new Request('https://acc.esh27.com/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'ariel_ok', password: 'x'.repeat(300) }) }), { DB: fakeDB });
+      accOk29 = rNull.status === 400 && rHuge.status === 400;
+    } catch (_e) {}
+    const accSrc29 = fs.readFileSync(path.join(TWIN29, 'lab', 'cloud', 'esh27-accounts.worker.js'), 'utf8');
+    ok(accOk29 && /typeof v === 'string'/.test(accSrc29) && /typeof a !== 'string'/.test(accSrc29),
+      'סבב 29 / F151 (ג): lab/cloud/esh27-accounts.worker.js מחזיר 400 על body=null וסיסמה>256 ומגדר eq/me/cleanAvatar');
+
+    // F151 (ד): lab/cloud/esh27-scan.worker.js + npc/worker/llm-proxy.js
+    const scanMod29 = (await import(pathToFileURL(path.join(TWIN29, 'lab', 'cloud', 'esh27-scan.worker.js')).href)).default;
+    const llmMod29 = (await import(pathToFileURL(path.join(TWIN29, 'npc', 'worker', 'llm-proxy.js')).href)).default;
+    let scanAndLlmOk29 = false;
+    try {
+      const puts = [];
+      const rScan = await scanMod29.fetch(new Request('https://scan.esh27.com/api/upload?session=..&name=..', {
+        method: 'POST', headers: { 'X-Key': 'k123456' }, body: new Uint8Array(1200),
+      }), { SCAN_KEY: 'k123456', SCAN: { async put(k) { puts.push(k); } } });
+      const rProto = await llmMod29.fetch(new Request('https://x.test/', {
+        method: 'POST', headers: { origin: 'https://esh27.com', 'content-type': 'application/json', 'cf-connecting-ip': '9.9.9.9' },
+        body: JSON.stringify({ role: 'toString', q: 'שלום' }),
+      }), { AI: { async run() { return { response: 'bad' }; } } });
+      const rNull = await llmMod29.fetch(new Request('https://x.test/', {
+        method: 'POST', headers: { origin: 'https://esh27.com', 'content-type': 'application/json', 'cf-connecting-ip': '9.9.9.8' },
+        body: 'null',
+      }), { AI: { async run() { return { response: 'ok' }; } } });
+      scanAndLlmOk29 = rScan.status === 400 && puts.length === 0 && rProto.status === 400 && rNull.status === 400;
+    } catch (_e) {}
+    ok(scanAndLlmOk29,
+      'סבב 29 / F151 (ד): esh27-scan.worker.js חוסם traversal ("..") ו-npc/worker/llm-proxy.js חוסם prototype lookup ("toString") ו-body=null');
+
+    // F152: engine/proposal-v2-binary/tileworker-yzb6.js
+    const yzbSrc29 = fs.readFileSync(path.join(TWIN29, 'engine', 'proposal-v2-binary', 'tileworker-yzb6.js'), 'utf8');
+    const yzbCtx29 = {
+      document: {},
+      Float32Array, Float64Array, Int8Array, Uint8Array, Int16Array, Uint16Array, Int32Array, Uint32Array,
+      DataView, ArrayBuffer, Map, Set, Math, Number, String, Array, Object, Error, TextDecoder,
+      performance: { now: () => 0 },
+    };
+    yzbCtx29.self = yzbCtx29;
+    yzbCtx29.window = yzbCtx29;
+    vm.runInNewContext(yzbSrc29, yzbCtx29);
+    let yzbNullSafe = false;
+    try {
+      const r1 = await yzbCtx29.YZWorkerLocal.handle(null);
+      const r2 = await yzbCtx29.YZWorkerLocal.handle({ type: 'unknown' });
+      yzbNullSafe = !!(r1 && r1.ok === false && r2 && r2.ok === false);
+    } catch (_e) {}
+    ok(yzbNullSafe && /byteLength\s*<\s*20/.test(yzbSrc29) && /20\s*\+\s*12\s*\*\s*n\s*>\s*buf\.byteLength/.test(yzbSrc29) &&
+      /L\s*>\s*1e-6/.test(yzbSrc29) && /Number\.isFinite\(x\)/.test(yzbSrc29) &&
+      /Math\.max\(0,\s*R\.np\[i\]\s*-\s*1\)/.test(yzbSrc29) && /Number\.isFinite\(stride\)\s*&&\s*stride\s*>\s*0/.test(yzbSrc29) &&
+      /Math\.max\(0,\s*ln\[i\]\s*-\s*2\)/.test(yzbSrc29) && /if\s*\(\s*!S\s*\)\s*return/.test(yzbSrc29),
+      'סבב 29 / F152: engine/proposal-v2-binary/tileworker-yzb6.js מגן מ-buffer קצר/חריגת מקטעים, pitched(L=0), terrH(NaN), stride<=0, np=0 ו-handle(null)');
+
+    // F153 (א): procgen/js/viewer.js
+    const pvSrc29 = fs.readFileSync(path.join(TWIN29, 'procgen', 'js', 'viewer.js'), 'utf8');
+    ok(/DATA\.blds\.length\s*=\s*0/.test(pvSrc29) && /disposeGroup/.test(pvSrc29) && /m\.dispose\(\)/.test(pvSrc29) &&
+      /d\s*>\s*1e-3/.test(pvSrc29) && /if\s*\(\s*!\(w\s*>\s*0\s*&&\s*h\s*>\s*0\)\s*\)/.test(pvSrc29) &&
+      /!\(H\s*>\s*0\)/.test(pvSrc29) && /if\s*\(\s*!B\s*\)\s*return/.test(pvSrc29),
+      'סבב 29 / F153 (א): procgen/js/viewer.js מאפס DATA.blds ומשחרר GPU/CanvasTexture/InstancedMesh ומגדר חלוקה באפס ב-updCam/pick/pan/pinch/loadGLBs');
+
+    // F153 (ב): procgen/js/capture.js
+    const pcSrc29 = fs.readFileSync(path.join(TWIN29, 'procgen', 'js', 'capture.js'), 'utf8');
+    ok(/URL\.revokeObjectURL/.test(pcSrc29) && /clearWatch/.test(pcSrc29) &&
+      /removeEventListener/.test(pcSrc29) && /Number\.isFinite\(S\.n\)/.test(pcSrc29),
+      'סבב 29 / F153 (ב): procgen/js/capture.js משחרר Blob URLs (revokeObjectURL), מונע כפילות watchPosition/deviceorientation ומגדר localStorage+NaN');
+
+    // F154 (א): webgpu-lab/js/lab.js — summarize() null/NaN + controls cleanup/pinch + stop GPU dispose + cpuWalk OOB
+    const labMod29 = await import(pathToFileURL(path.join(TWIN29, 'webgpu-lab', 'js', 'lab.js')).href);
+    let labSumOk29 = false;
+    try {
+      const s1 = labMod29.summarize(null, null, 0, null);
+      const s2 = labMod29.summarize([16, NaN, 20], [2, NaN], 2, { calls: 4, tris: 80 });
+      labSumOk29 = !!(s1 && s1.n === 0 && s1.fps === 0 && s1.calls === 0 && s1.tris === 0 &&
+        s2 && s2.n === 2 && Number.isFinite(s2.fps) && Number.isFinite(s2.mean) && Number.isFinite(s2.cpu50));
+    } catch (_e) {}
+    const labSrc29 = fs.readFileSync(path.join(TWIN29, 'webgpu-lab', 'js', 'lab.js'), 'utf8');
+    ok(labSumOk29 && /removeEventListener\(\s*'pointerdown'/.test(labSrc29) && /d\s*>\s*1e-3/.test(labSrc29) &&
+      /Math\.max\(1,\s*H\(\)\)/.test(labSrc29) && /seg\s*\+\s*1\s*<\s*segs\.n/.test(labSrc29) &&
+      /Number\.isFinite\(dt\)/.test(labSrc29) && /scene\.traverse/.test(labSrc29),
+      'סבב 29 / F154: webgpu-lab/js/lab.js מגדר summarize(null/NaN), מסיר מאזיני controls ומשחרר סצנה ב-stop(), ומונע חלוקה ב-0 ו-OOB ב-cpuWalk');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

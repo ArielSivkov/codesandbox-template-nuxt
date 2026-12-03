@@ -26,7 +26,7 @@ world.scene is a THREE.Scene. Coordinates: x east, z south, y up, meters. Output
 
 const json = (o, s = 200) => new Response(JSON.stringify(o, null, 1), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' } });
 const now = () => new Date().toISOString();
-async function getJ(kv, k, d) { const v = await kv.get(k); return v ? JSON.parse(v) : d; }
+async function getJ(kv, k, d) { const v = await kv.get(k); if (!v) return d; try { const p = JSON.parse(v); return p == null ? d : p; } catch (e) { return d; } }
 // סטטוס המשימה נשמר ב-metadata של המפתח: list מחזיר אותו בחינם, בלי get לכל משימה (חיסכון במכסת הקריאות)
 const tmeta = t => ({ s: t.status, p: t.prio || 5, r: t.reviewed === true ? 1 : 0, ty: t.type });
 const putT = (env, t, key) => env.KV.put(key || 't:' + t.id, JSON.stringify(t), { metadata: tmeta(t) });
@@ -71,11 +71,11 @@ async function runTexture(env, t) {
 }
 const IL_BASE = 'https://raw.githubusercontent.com/ArielSivkov/codesandbox-template-nuxt/cedaa5b8cbec3a1c1488e30f5241f9b770e3015a/il/tiles/v/';
 const ASH_BASE = 'https://raw.githubusercontent.com/ArielSivkov/codesandbox-template-nuxt/twin-world/twin/integration/world/data/tiles/v/';
-async function gzJSON(url) { const r = await fetch(url, { cf: { cacheTtl: 86400 } }); if (!r.ok) return null; const ds = r.body.pipeThrough(new DecompressionStream('gzip')); return JSON.parse(await new Response(ds).text()); }
-async function ashKeys(env) { let k = await env.KV.get('ashkeys'); if (k) return new Set(JSON.parse(k)); const r = await fetch('https://raw.githubusercontent.com/ArielSivkov/codesandbox-template-nuxt/twin-world/twin/integration/world/data/cities/ashdod/manifest.json'); if (!r.ok) return new Set(); const m = await r.json(); await env.KV.put('ashkeys', JSON.stringify(m.tiles), { expirationTtl: 86400 }); return new Set(m.tiles); }
+async function gzJSON(url) { try { const r = await fetch(url, { cf: { cacheTtl: 86400 } }); if (!r.ok || !r.body) return null; const ds = r.body.pipeThrough(new DecompressionStream('gzip')); return JSON.parse(await new Response(ds).text()); } catch (e) { return null; } }
+async function ashKeys(env) { try { let k = await env.KV.get('ashkeys'); if (k) return new Set(JSON.parse(k)); } catch (e) {} const r = await fetch('https://raw.githubusercontent.com/ArielSivkov/codesandbox-template-nuxt/twin-world/twin/integration/world/data/cities/ashdod/manifest.json'); if (!r.ok) return new Set(); const m = await r.json(); const tiles = Array.isArray(m && m.tiles) ? m.tiles : []; await env.KV.put('ashkeys', JSON.stringify(tiles), { expirationTtl: 86400 }); return new Set(tiles); }
 async function inView(env, sensors) {
   const pos = sensors && (sensors.pos || sensors.gps), head = sensors && sensors.heading;
-  if (!pos || pos.lat == null || head == null) return null;
+  if (!pos || !Number.isFinite(pos.lat) || !Number.isFinite(pos.lon) || !Number.isFinite(head)) return null;
   const it = wgs84ToItm(pos.lat, pos.lon), cam = { E: it.E - OFFSET[0], N: it.N - OFFSET[1], heading: head, hfov: hfovDeg((sensors.video && sensors.video.width) || 2160, (sensors.video && sensors.video.height) || 3840) };
   const tx = Math.floor(cam.E / 1000), ty = Math.floor(cam.N / 1000), ak = await ashKeys(env), tiles = new Map();
   for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const k = (tx + dx) + '_' + (ty + dy); const t = await gzJSON((ak.has(k) ? ASH_BASE : IL_BASE) + k + '.json.gz'); if (t) tiles.set(k, t); }
@@ -88,11 +88,17 @@ function viewPrompt(v) {
 async function fuse(env, photoId, v, parsed) {
   if (!v || !parsed || !Array.isArray(parsed.buildings)) return 0; let n = 0;
   for (const o of parsed.buildings) {
+    if (!o || typeof o !== 'object') continue;
     const ref = v.buildings.find(b => b.id === o.id); const f = parseInt(o.floors_counted, 10);
     if (!ref || !(f >= 1 && f <= 80)) continue;
-    const rec = JSON.parse(await env.KV.get('bld:' + o.id) || '{"obs":[]}');
-    rec.obs = rec.obs.filter(x => x.photo !== photoId).concat([{ photo: photoId, floors: f, roof: !!o.roof_visible, ground: !!o.ground_visible, conf: Math.max(0, Math.min(1, +o.confidence || 0.5)), dist: ref.dist_m, map_floors: ref.map_floors, t: new Date().toISOString() }]).slice(-30);
-    let sw = 0, sx = 0, sxx = 0; for (const x of rec.obs) { const sg = x.roof && x.ground ? 0.8 : 2, w = x.conf / (sg * sg) / (1 + x.dist / 300); sw += w; sx += w * x.floors; sxx += w * x.floors * x.floors; }
+    let rec; try { rec = JSON.parse(await env.KV.get('bld:' + o.id) || '{"obs":[]}'); } catch (e) { rec = { obs: [] }; }
+    if (!rec || !Array.isArray(rec.obs)) rec = { obs: [] };
+    const rawConf = Number.isFinite(+o.confidence) ? +o.confidence : 0.5;
+    const conf = Math.max(0.05, Math.min(1, rawConf));
+    const dist = Math.max(0, Number.isFinite(+ref.dist_m) ? +ref.dist_m : 0);
+    rec.obs = rec.obs.filter(x => x && x.photo !== photoId).concat([{ photo: photoId, floors: f, roof: !!o.roof_visible, ground: !!o.ground_visible, conf, dist, map_floors: ref.map_floors, t: new Date().toISOString() }]).slice(-30);
+    let sw = 0, sx = 0, sxx = 0; for (const x of rec.obs) { const xc = Number.isFinite(+x.conf) ? Math.max(0, +x.conf) : 0, xd = Math.max(0, Number.isFinite(+x.dist) ? +x.dist : 0); if (!(xc > 0) || !Number.isFinite(+x.floors)) continue; const sg = x.roof && x.ground ? 0.8 : 2, w = xc / (sg * sg) / (1 + xd / 300); sw += w; sx += w * x.floors; sxx += w * x.floors * x.floors; }
+    if (!(sw > 0)) continue;
     const mean = sx / sw, sd = Math.sqrt(Math.max(0, sxx / sw - mean * mean)), se = Math.sqrt(1 / sw), sig = Math.max(sd / Math.sqrt(rec.obs.length), Math.min(se, 2));
     rec.est = { floors: +mean.toFixed(1), sigma_floors: +sig.toFixed(2), n: rec.obs.length, height_m: +(mean * 3.0 + 1.0).toFixed(1), height_sigma_m: +(sig * 3.0 + 0.5).toFixed(1), map_floors: ref.map_floors, note: 'height = floors*3m + 1m (estimate)' };
     await env.KV.put('bld:' + o.id, JSON.stringify(rec)); n++;
@@ -126,7 +132,8 @@ async function syncScan(env, have) {   // תמונות מהסורק באתר sca
       const id = 'scan-' + k.name.slice(4).replace(/[^\w.-]/g, '_');
       if (have.has('t:' + id)) continue;
       const meta = await env.SCAN.get('meta/' + k.name.slice(4) + '.json');
-      await putT(env, ({ id, type: 'photo', status: 'pending', prio: 2, created: now(), input: { name: k.name, kv: k.name, sensors: meta ? JSON.parse(meta) : null } }));
+      let sensors = null; if (meta) { try { sensors = JSON.parse(meta); } catch (e) { sensors = null; } }
+      await putT(env, ({ id, type: 'photo', status: 'pending', prio: 2, created: now(), input: { name: k.name, kv: k.name, sensors } }));
       n++;
     }
   } while (cursor && n < 50);
@@ -151,7 +158,7 @@ async function tick(env) {
   let done = 0;
   for (const t of tasks.slice(0, 2)) {
     const t0 = Date.now();
-    try { t.result = await RUN[t.type](env, t); t.status = 'done'; }
+    try { if (!Object.prototype.hasOwnProperty.call(RUN, t.type)) throw new Error('unknown task type: ' + t.type); t.result = await RUN[t.type](env, t); t.status = 'done'; }
     catch (e) { const msg = String(e);
       if (/4006|daily free allocation/.test(msg)) { st.pause_until = new Date(Date.now() + 30 * 60e3).toISOString(); st.pause_hits = (st.pause_hits || 0) + 1; st.pause_reason = 'מכסה יומית חינמית נגמרה'; t.status = 'pending'; t.error = 'ממתין למכסה'; await putT(env, t); break; }
       t.tries = (t.tries || 0) + 1; t.error = msg.slice(0, 300); t.status = t.tries >= 3 ? 'failed' : 'pending'; }
@@ -171,9 +178,9 @@ export default {
       for (const k of list.keys) { const x = (k.metadata && k.metadata.s) || 'לא מסומן'; c[x] = (c[x] || 0) + 1; }
       return json({ status: await getJ(env.KV, 'status', {}), counts: c });
     }
-    if (u.pathname === '/task' && !/^scan-/.test(u.searchParams.get('id') || '')) return json(await getJ(env.KV, 't:' + u.searchParams.get('id'), { error: 'not found' }));
-    if (u.pathname === '/radar') return new Response((await env.KV.get('radar:' + (u.searchParams.get('d') || 'latest'))) || '{"error":"not yet"}', { headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' } });
-    if (u.pathname === '/img') { const b = await env.KV.get('img:' + u.searchParams.get('id')); return b ? new Response(Buffer.from(b, 'base64'), { headers: { 'content-type': 'image/jpeg' } }) : json({ error: 'not found' }, 404); }
+    if (u.pathname === '/task') { const id = u.searchParams.get('id') || ''; if (!id || /^scan-/.test(id)) return json({ error: 'not found' }, 404); return json(await getJ(env.KV, 't:' + id, { error: 'not found' })); }
+    if (u.pathname === '/radar') { const d = u.searchParams.get('d') || 'latest'; if (!/^(latest|\d{4}-\d{2}-\d{2})$/.test(d)) return json({ error: 'bad date' }, 400); return new Response((await env.KV.get('radar:' + d)) || '{"error":"not yet"}', { headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' } }); }
+    if (u.pathname === '/img') { const id = u.searchParams.get('id') || ''; if (!id) return json({ error: 'not found' }, 404); const b = await env.KV.get('img:' + id); return b ? new Response(Buffer.from(b, 'base64'), { headers: { 'content-type': 'image/jpeg' } }) : json({ error: 'not found' }, 404); }
     return json({ name: 'esh27-vision', endpoints: ['/status', '/task?id=', '/img?id='] });
   }
 };

@@ -98,7 +98,17 @@
   // ---------- בניינים: גאומטריה אחת לכל האריחים (קריאת ציור אחת) ----------
   const discByBld = {};
   function bldColor(id) { const d = discByBld[id]; if (!d) return 0x7d8796; return d.severity === 'התאמה' ? 0x3fbf7f : 0xff6b6b; }
+  function disposeGroup(grp) {
+    for (const o of grp.children) {
+      if (o.geometry) o.geometry.dispose();
+      const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      for (const mt of mats) { if (mt.map) mt.map.dispose(); mt.dispose && mt.dispose(); }
+      if (o.isInstancedMesh && o.dispose) o.dispose();
+    }
+    grp.clear();
+  }
   function buildBuildings() {
+    DATA.blds.length = 0;
     const pos = [], col = [], idx = [], owner = []; const c = new T.Color();
     for (const t of DATA.tiles) {
       const ox = t.o[0], oy = t.o[1];
@@ -118,7 +128,7 @@
       }
     }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-    G.bld.clear(); const m = new T.Mesh(g, bldMat()); m.userData.owner = owner; G.bld.add(m);
+    disposeGroup(G.bld); const m = new T.Mesh(g, bldMat()); m.userData.owner = owner; G.bld.add(m);
   }
 
   // חלונות פרוצדורליים בשיידר (בלי גאומטריה נוספת): רשת קומה 3 מ' × 2.6 מ', חלק מהחלונות דולקים בלילה (חם/קר) – אפקט, מסומן "נוצר"
@@ -164,14 +174,20 @@
   }
   const FACADE = new Set(['ac_unit', 'balcony', 'shopfront', 'shop_sign']);
   function buildInstances() {
-    for (const k in INST) for (const m of INST[k]) m.parent && m.parent.remove(m);
-    G.pools.clear();
+    for (const k in INST) {
+      for (const m of INST[k]) {
+        m.parent && m.parent.remove(m);
+        if (m.userData && m.userData.ownedMat && m.material && m.material.dispose) m.material.dispose();
+        if (m.dispose) m.dispose();
+      }
+    }
+    disposeGroup(G.pools);
     const mtx = new T.Matrix4(), q = new T.Quaternion(), s = new T.Vector3(), p = new T.Vector3(), col = new T.Color(), up = new T.Vector3(0, 1, 0);
     const poolPts = [];
     for (const k of PG.KINDS) {
       let n = 0; for (const r of DATA.gen) n += r.kinds[k].n; INST[k] = []; if (!n) continue;
       const parts = (glbOn && GLB[k]) ? GLB[k] : [{ geo: GEO[k], mat: KMAT[k], m: null }];
-      const meshes = parts.map(pt => { const im = new T.InstancedMesh(pt.geo, truth ? new T.MeshLambertMaterial({ color: 0xd65cff }) : pt.mat, n); im.userData = { kind: k, base: pt.m }; im.frustumCulled = false; return im; });
+      const meshes = parts.map(pt => { const ownedMat = !!truth; const im = new T.InstancedMesh(pt.geo, ownedMat ? new T.MeshLambertMaterial({ color: 0xd65cff }) : pt.mat, n); im.userData = { kind: k, base: pt.m, ownedMat }; im.frustumCulled = false; return im; });
       let i = 0; const ref = [];
       for (const r of DATA.gen) {
         const d = r.kinds[k].data;
@@ -210,7 +226,7 @@
     dirty = true;
   }
 
-  window.__triBudget = () => { const o = {}; for (const k in INST) { let t = 0, n = 0; for (const im of INST[k]) { const g = im.geometry; t += (g.index ? g.index.count : g.attributes.position.count) / 3; n = im.count; } o[k] = { n, tris_each: Math.round(t), total: Math.round(t * n) }; } o.buildings = Math.round(G.bld.children[0].geometry.index.count / 3); return o; };
+  window.__triBudget = () => { const o = {}; for (const k in INST) { let t = 0, n = 0; for (const im of INST[k]) { const g = im.geometry; t += (g.index ? g.index.count : g.attributes.position.count) / 3; n = im.count; } o[k] = { n, tris_each: Math.round(t), total: Math.round(t * n) }; } const b0 = G.bld.children[0]; o.buildings = (b0 && b0.geometry && b0.geometry.index) ? Math.round(b0.geometry.index.count / 3) : 0; return o; };
   // חיתוך לפי מרחק (תקציב מובייל ≤250 אלף משולשים): מעתיקים את המופעים הקרובים לראש המערך ומקטינים count. רץ רק כשהמצלמה נעצרת.
   const RAD = { facade: 300, small: 350, base: 600 };
   function cull(force) {
@@ -235,7 +251,9 @@
       const MAP = { lamp_led_white: ['street_light.glb', 7.5], tree_ficus: ['tree_ficus.glb', 7.5], tree_young: ['tree_olive.glb', 4.2], palm_date: ['palm_date.glb', 7.5] };   // מזגן נשאר קופסה פשוטה: 252 משולשים × עשרות אלפים = מיליוני משולשים (נמדד: 7.4M) – מעל התקציב
       for (const k in MAP) {
         const gl = await L.loadAsync(CFG.assets + 'models/' + MAP[k][0]); gl.scene.updateMatrixWorld(true);
-        const bb = new T.Box3().setFromObject(gl.scene), H = bb.max.y - bb.min.y, sc = MAP[k][1] / H, parts = [];
+        const bb = new T.Box3().setFromObject(gl.scene), H = bb.max.y - bb.min.y;
+        if (!(H > 0) || !Number.isFinite(H)) continue;
+        const sc = MAP[k][1] / H, parts = [];
         const norm = new T.Matrix4().makeScale(sc, sc, sc).multiply(new T.Matrix4().makeTranslation(-(bb.min.x + bb.max.x) / 2, k === 'ac_unit' ? -(bb.min.y + bb.max.y) / 2 : -bb.min.y, -(bb.min.z + bb.max.z) / 2));
         gl.scene.traverse(o => { if (o.isMesh) parts.push({ geo: o.geometry, mat: o.material, m: norm.clone().multiply(o.matrixWorld) }); });
         GLB[k] = parts;
@@ -330,18 +348,18 @@
     b.appendChild(el('h2', KIND_HE[k] || k)); kv(b, 'מקור', 'נגזר מסגנון השכונה', 'נגזר מסגנון השכונה'); kv(b, 'בסיס הכלל', PG.BASIS[k]);
     const ri = d[j + 4];
     if (ri >= 0) { const rd = r.roads.find(x => x.i === ri); if (rd) { kv(b, 'רחוב (OSM)', rd.n || 'ללא שם'); kv(b, 'סגנון שנבחר', rd.style + ' (p=' + rd.p + ')', rd.basis === 'תצפית ברחוב זה' ? 'נגזר' : 'משוער'); kv(b, 'זרע', rd.seed); } }
-    else kv(b, 'בניין (OSM)', 'מזהה ' + (DATA.tiles.find(t => t.k === r.key).b[-1 - ri] || {}).i);
+    else { const tl = DATA.tiles.find(t => t.k === r.key); kv(b, 'בניין (OSM)', 'מזהה ' + ((tl && tl.b && tl.b[-1 - ri]) || {}).i); }
     if (k === 'street_sign') kv(b, 'סגנון שלט', d[j + 5] ? 'לבן ישן, מסגרת אפורה (כמו 032)' : 'כחול, מסגרת לבנה, עברית/אנגלית (כמו 015)');
     if (k === 'fence') kv(b, 'סוג', PG.FENCE_KINDS[d[j + 5]]);
   }); }
-  function bldCard(i) { const B = DATA.blds[i]; const d = discByBld[B.i]; card(b => { b.appendChild(el('h2', 'בניין ' + B.i));
+  function bldCard(i) { const B = DATA.blds[i]; if (!B) return; const d = discByBld[B.i]; card(b => { b.appendChild(el('h2', 'בניין ' + B.i));
     kv(b, 'טביעת רגל', 'OSM', 'נצפה'); kv(b, 'גובה', B.h.toFixed(1) + ' מ\' · ' + B.f + ' קומות', B.src === 'R' ? 'משוער' : 'נגזר'); b.appendChild(el('div', 'מקור הגובה: כלל אצבע (src=R) – לא נמדד', 'mut'));
     if (B.t) kv(b, 'סוג', B.t); if (B.n) kv(b, 'שם', B.n); if (d) { b.appendChild(el('p', d.he)); } }); }
 
   // ---------- בחירה בלחיצה ----------
   const ray = new T.Raycaster();
   function pick(cx, cy) {
-    const cam = curCam(), w = canvas.clientWidth, h = canvas.clientHeight, v = new T.Vector3(); let best = null, bd = 26;
+    const cam = curCam(), w = canvas.clientWidth, h = canvas.clientHeight; if (!(w > 0 && h > 0)) return; const v = new T.Vector3(); let best = null, bd = 26;
     const test = (pv, f) => { v.copy(pv).project(cam); if (v.z > 1) return; const d = Math.hypot((v.x + 1) / 2 * w - cx, (1 - v.y) / 2 * h - cy); if (d < bd) { bd = d; best = f; } };
     for (const P of PICK) { if ((P.type === 'photo' && !$('lPhotos').checked) || (P.type === 'route' && !$('lRoute').checked) || (P.type === 'disc' && !$('lDisc').checked)) continue; test(P.v, () => P.type === 'photo' ? photoCard(P.data) : P.type === 'route' ? routeCard(P.data) : discCard(P.data)); }
     if (!best && $('lGen').checked) { bd = 16; for (const k of PG.KINDS) { if (FACADE.has(k) && !$('lFacade').checked) continue; const ref = INST[k] && INST[k].ref; if (!ref) continue;
@@ -354,23 +372,23 @@
 
   // ---------- מצלמה ושליטה (מגע + עכבר) ----------
   function curCam() { return ctl.mode3d ? persp : ortho; }
-  function updCam() { const w = canvas.clientWidth, h = canvas.clientHeight;
+  function updCam() { const w = canvas.clientWidth, h = canvas.clientHeight; if (!(w > 0 && h > 0)) return;
     if (ctl.mode3d) { persp.aspect = w / h; persp.updateProjectionMatrix(); const cp = Math.cos(ctl.pitch);
       persp.position.set(ctl.tx + ctl.dist * cp * Math.sin(ctl.yaw), ctl.dist * Math.sin(ctl.pitch), ctl.tz + ctl.dist * cp * Math.cos(ctl.yaw)); persp.lookAt(ctl.tx, 0, ctl.tz); }
     else { const s = 300 / ctl.zoom2d; ortho.left = -s * w / h; ortho.right = s * w / h; ortho.top = s; ortho.bottom = -s; ortho.position.set(ctl.tx, 1000, ctl.tz); ortho.up.set(0, 0, -1); ortho.lookAt(ctl.tx, 0, ctl.tz); ortho.updateProjectionMatrix(); } }
   const ptrs = new Map(); let downAt = null, moved = 0, pinch0 = null;
-  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); downAt = [e.clientX, e.clientY]; moved = 0; pinch0 = null; });
+  canvas.addEventListener('pointerdown', e => { try { canvas.setPointerCapture(e.pointerId); } catch (_) {} ptrs.set(e.pointerId, [e.clientX, e.clientY]); downAt = [e.clientX, e.clientY]; moved = 0; pinch0 = null; });
   canvas.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; const [px, py] = ptrs.get(e.pointerId), dx = e.clientX - px, dy = e.clientY - py; ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
-    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch0) zoom(pinch0 / d); pinch0 = d; }
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch0 && d > 1e-3) zoom(pinch0 / d); pinch0 = d > 1e-3 ? d : null; }
     else if (ctl.mode3d && !e.shiftKey && e.buttons !== 2) { ctl.yaw -= dx * 0.006; ctl.pitch = Math.min(1.45, Math.max(0.12, ctl.pitch + dy * 0.005)); }
     else pan(dx, dy);
     dirty = true; scheduleCull(); });
-  const end = e => { ptrs.delete(e.pointerId); if (!ptrs.size && downAt && moved < 8) pick(e.clientX, e.clientY); downAt = null; };
-  canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', e => ptrs.delete(e.pointerId));
+  const end = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch0 = null; if (!ptrs.size && downAt && moved < 8) pick(e.clientX, e.clientY); downAt = null; };
+  canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); pinch0 = null; downAt = null; });
   canvas.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
-  function zoom(f) { if (ctl.mode3d) ctl.dist = Math.min(2500, Math.max(25, ctl.dist * f)); else ctl.zoom2d = Math.min(40, Math.max(0.2, ctl.zoom2d / f)); dirty = true; scheduleCull(); }
-  function pan(dx, dy) { const k = ctl.mode3d ? ctl.dist / 700 : 300 / ctl.zoom2d / canvas.clientHeight * 2; const c = Math.cos(ctl.mode3d ? ctl.yaw : 0), s = Math.sin(ctl.mode3d ? ctl.yaw : 0);
+  function zoom(f) { if (!Number.isFinite(f) || !(f > 0)) return; if (ctl.mode3d) ctl.dist = Math.min(2500, Math.max(25, ctl.dist * f)); else ctl.zoom2d = Math.min(40, Math.max(0.2, ctl.zoom2d / f)); dirty = true; scheduleCull(); }
+  function pan(dx, dy) { const ch = canvas.clientHeight; if (!(ch > 0)) return; const k = ctl.mode3d ? ctl.dist / 700 : 300 / ctl.zoom2d / ch * 2; const c = Math.cos(ctl.mode3d ? ctl.yaw : 0), s = Math.sin(ctl.mode3d ? ctl.yaw : 0);
     ctl.tx -= (dx * c + dy * s) * k; ctl.tz -= (-dx * s + dy * c) * k; }
 
   // ---------- ממשק ----------

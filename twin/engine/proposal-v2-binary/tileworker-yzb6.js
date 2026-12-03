@@ -19,13 +19,17 @@ async function fetchBin(url) {
   const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url); return await r.arrayBuffer();
 }
 function parseContainer(buf) {
+  if (!buf || buf.byteLength < 20) throw new Error('truncated container');
   const dv = new DataView(buf);
   const magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
   if (magic !== 'YZT1') throw new Error('bad magic ' + magic);
   const n = dv.getUint32(16, true), s = {};
+  if (20 + 12 * n > buf.byteLength) throw new Error('corrupt section directory');
   for (let i = 0; i < n; i++) {
     const o = 20 + 12 * i, fc = String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
-    s[fc] = { off: dv.getUint32(o + 4, true), len: dv.getUint32(o + 8, true) };
+    const off = dv.getUint32(o + 4, true), len = dv.getUint32(o + 8, true);
+    if (off + len > buf.byteLength) throw new Error('section out of bounds ' + fc);
+    s[fc] = { off, len };
   }
   return { buf, s, tx: dv.getInt32(8, true), ty: dv.getInt32(12, true) };
 }
@@ -46,15 +50,18 @@ function decodeLo(c) {
     let q = s.LOD0.off; const ln = new Uint8Array(buf, q, nn); q += al4(nn);
     let tv = 0; for (let i = 0; i < nn; i++) tv += ln[i];
     const lv = new Int16Array(buf.slice(q, q + tv * 4)); q += al4(tv * 4);
-    let tt = 0; for (let i = 0; i < nn; i++) tt += ln[i] - 2;
+    let tt = 0; for (let i = 0; i < nn; i++) tt += Math.max(0, ln[i] - 2);
     const lt = new Uint8Array(buf.slice(q, q + tt * 3));
     out.lo = { n: new Uint8Array(ln), v: lv, t: lt };
     if (s.NAME) out.names = new TextDecoder().decode(new Uint8Array(buf, s.NAME.off, s.NAME.len)).replace(/\0+$/, '').split('\0'); else out.names = null;
   }
-  { // שטח
+  if (s.TERR) { // שטח
     const N = CFG.tn, o = s.TERR.off, d = new Int16Array(buf, o, N * N), hgt = new Float32Array(N * N);
     for (let r = 0; r < N; r++) { let a = 0; for (let c = 0; c < N; c++) { a += d[r * N + c]; hgt[r * N + c] = a / CFG.q; } }
     out.terr = hgt; out.fade = new Uint8Array(buf.slice(o + N * N * 2, o + N * N * 3));
+  } else {
+    const N = CFG.tn;
+    out.terr = new Float32Array(N * N); out.fade = new Uint8Array(N * N);
   }
   if (s.SEA_) { const o = s.SEA_.off, dv = new DataView(buf), nv = dv.getUint32(o, true), ni = dv.getUint32(o + 4, true);
     out.sea = { v: new Int16Array(buf.slice(o + 8, o + 8 + nv * 4)), i: new Uint16Array(buf.slice(o + 8 + nv * 4, o + 8 + nv * 4 + ni * 2)) }; }
@@ -167,8 +174,9 @@ function pitched(B, r, y0, y1, kind, own, fb, fh) { // r: 4 פינות; kind 2 =
   const m1 = [(P[1][0] + P[2][0]) / 2, (P[1][1] + P[2][1]) / 2], m3 = [(P[3][0] + P[0][0]) / 2, (P[3][1] + P[0][1]) / 2];
   for (let i = 0; i < 4; i++) { const a = P[i], b = P[(i + 1) % 4]; wall(B, a[0], a[1], b[0], b[1], y0, y1, own, fb, fh); }
   let R1 = m1, R3 = m3;
-  if (kind === 3) { const L = d(m1, m3), ux = (m1[0] - m3[0]) / L, un = (m1[1] - m3[1]) / L, s = Math.min(hw, L / 2);
-    R1 = [m1[0] - ux * s, m1[1] - un * s]; R3 = [m3[0] + ux * s, m3[1] + un * s]; }
+  if (kind === 3) { const L = d(m1, m3);
+    if (L > 1e-6) { const ux = (m1[0] - m3[0]) / L, un = (m1[1] - m3[1]) / L, s = Math.min(hw, L / 2);
+      R1 = [m1[0] - ux * s, m1[1] - un * s]; R3 = [m3[0] + ux * s, m3[1] + un * s]; } }
   const q = (p, y) => [p[0], y, p[1]];
   face(B, [q(P[0], y1), q(P[1], y1), q(R1, yr), q(R3, yr)], own, 235);
   face(B, [q(P[2], y1), q(P[3], y1), q(R3, yr), q(R1, yr)], own, 235);
@@ -189,7 +197,7 @@ function buildBuildings(lo, hi, lod, types) {
     const S = shapes[k], [h, f, , src] = heightFor(lo, k), base = lo.base[k] / CFG.q;
     const y0 = base - 1.0, y1 = base + h, fb = Math.round(base * CFG.q), fh = f > 0 ? Math.round(h / f * CFG.q) : 0;
     let roof = lo.roof[k];
-    if (ROOF_DEMO && roof === 0 && LOWT.has(types[lo.typ[k]])) roof = (k % 2) ? 3 : 2;   // הדגמה בלבד (?roofs=demo)
+    if (ROOF_DEMO && roof === 0 && Array.isArray(types) && LOWT.has(types[lo.typ[k]])) roof = (k % 2) ? 3 : 2;   // הדגמה בלבד (?roofs=demo)
     if ((roof === 2 || roof === 3) && lod >= 1 && S.rings.length === 1 && isConvexQuad(S.rings[0])) { pitched(B, S.rings[0], y0, y1, roof, k, fb, fh); continue; }
     const par = lod === 2 && roof === 0 && h >= 5;
     const yTop = par ? y1 + PARAPET : y1;
@@ -229,6 +237,8 @@ function groundColor(h, f, out, o) {
   const t = f / 255; out[o] = BG[0] + (r - BG[0]) * t; out[o + 1] = BG[1] + (g - BG[1]) * t; out[o + 2] = BG[2] + (b - BG[2]) * t;
 }
 function buildGround(lo, stride) {
+  stride = (Number.isFinite(stride) && stride > 0) ? Math.floor(stride) : 1;
+  if (!lo || !lo.terr || !lo.fade) return { pos: new Float32Array(0), nrm: new Int8Array(0), col: new Uint8Array(0), idx: new Uint16Array(0), nv: 0 };
   const N = CFG.tn, S = CFG.tstep, H = lo.terr, F = lo.fade, m = Math.floor((N - 1) / stride) + 1;
   const at = (r, c) => H[r * N + c];
   // קודקודי רשת + חצאית (skirt) בשוליים למניעת סדקים בין רמות פירוט
@@ -278,12 +288,13 @@ function buildGround(lo, stride) {
   return { pos: pos.slice(0, v * 3), nrm: nrm.slice(0, v * 3), col: col.slice(0, v * 3), idx: v > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), nv: v };
 }
 function terrH(lo, x, n) { // דגימה בילינארית של שטח האריח (מ')
+  if (!lo || !lo.terr || !Number.isFinite(x) || !Number.isFinite(n)) return 0;
   const N = CFG.tn, S = CFG.tstep, c = Math.min(Math.max(x / S, 0), N - 1.001), r = Math.min(Math.max(n / S, 0), N - 1.001), i = r | 0, j = c | 0, a = r - i, b = c - j, H = lo.terr;
   return Math.max(0, H[i * N + j] * (1 - a) * (1 - b) + H[i * N + j + 1] * (1 - a) * b + H[(i + 1) * N + j] * a * (1 - b) + H[(i + 1) * N + j + 1] * a * b);
 }
 const RC = { 5: [245, 158, 77], 4: [250, 204, 115], 3: [255, 255, 255], 2: [250, 250, 245], 1: [217, 217, 217] };
 function buildRoads(lo, sets) {
-  let ns = 0; for (const R of sets) for (let i = 0; i < R.n; i++) ns += R.np[i] - 1;
+  let ns = 0; for (const R of sets) for (let i = 0; i < R.n; i++) ns += Math.max(0, R.np[i] - 1);
   const pos = new Float32Array(ns * 6), col = new Uint8Array(ns * 6); let s = 0;
   for (const R of sets) { let p = 0;
     for (let i = 0; i < R.n; i++) { let x = 0, y = 0, px = 0, py = 0; const c = RC[R.cls[i]] || RC[1];
@@ -302,6 +313,7 @@ function streetSegs(lo, R, ni, out, ox, on) {
 }
 
 async function handle(m) {
+  if (!m || typeof m !== 'object') return { ok: false, error: 'bad message' };
   if (m.type === 'init') { Object.assign(CFG, m.cfg); return { ok: true }; }
   if (m.type === 'meas') { MEAS = m.meas || {}; return { ok: true }; }
   if (m.type === 'roofdemo') { ROOF_DEMO = !!m.on; return { ok: true }; }
@@ -334,6 +346,7 @@ async function handle(m) {
   if (m.type === 'geom') { // טבעות מדויקות של בניין אחד (לכרטיס ולמדידות)
     const lo = await getTile(m.key, 'lo'), hi = await getTile(m.key, 'hi').catch(() => null);
     const S = buildingShapes(lo, hi, true)[m.k];
+    if (!S) return { key: m.key, k: m.k, rings: [] };
     return { key: m.key, k: m.k, rings: S.rings.map(r => Array.from(r)) };
   }
   if (m.type === 'street') { // מקטעי רחוב מכל האריחים שבמטמון
@@ -342,6 +355,7 @@ async function handle(m) {
       const [tx, ty] = key.split('_').map(Number); streetSegs(lo, d.roads, m.ni, out, tx * CFG.tile, ty * CFG.tile); }
     return { segs: out };
   }
+  return { ok: false, error: 'unknown type' };
 }
 const api = { handle };
 if (typeof document === 'undefined') {
