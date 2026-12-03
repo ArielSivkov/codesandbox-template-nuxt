@@ -51,8 +51,9 @@
     /** 28 הנדבכים מלמטה למעלה: { kind: 'herod'|'umayyad'|'late', h }. הסכום = total בדיוק. גובה כל נדבך בנפרד [משוער]. */
     BELOW_H: 1.1,          // מ' [משוער] – גובה נדבך קבור (הרודיאני) שנחשף כשהקרקע בנתונים נמוכה מבסיס הקיר
     /** כמה נדבכים קבורים לצייר מתחת למפלס הרחבה כדי לכסות drop מטרים (עד 8; במציאות 17 קבורים) */
-    buried(drop) { return Math.max(0, Math.min(8, Math.ceil(Math.max(0, drop) / core.BELOW_H))); },
+    buried(drop) { if (!Number.isFinite(drop) || drop <= 0) return 0; return Math.max(0, Math.min(8, Math.ceil(drop / core.BELOW_H))); },
     courses(total) {
+      if (!Number.isFinite(total) || total <= 0) total = core.WALL_H;
       const H = [1.10, 1.05, 1.12, 1.08, 1.02, 1.10, 1.05], U = [0.85, 0.80, 0.82, 0.78];
       const sH = H.reduce((a, b) => a + b, 0), sU = U.reduce((a, b) => a + b, 0), nL = core.SPLIT[2];
       const k = total / 18.6, out = [];   // קנה מידה אחיד אם הגובה בנתונים ישתנה
@@ -63,14 +64,18 @@
     },
     /** אורכי האבנים בנדבך אחד, סכום = period בדיוק (כדי שהמרקם ייסגר בלי תפר). [משוער] בתוך הממוצעים שמתפרסמים. */
     blocks(kind, period, rnd) {
+      if (!Number.isFinite(period) || period <= 0) return [];
+      if (typeof rnd !== 'function') rnd = rng(1967);
       const [lo, hi] = kind === 'herod' ? [2.0, 4.6] : kind === 'umayyad' ? [0.9, 1.9] : [0.45, 0.95];
       const out = []; let s = 0; while (s < period - hi) { const l = lo + (hi - lo) * rnd(); out.push(l); s += l; }
       const rest = period - s; if (rest > hi) { out.push(rest / 2, rest / 2); } else if (rest < lo * 0.6 && out.length) out[out.length - 1] += rest; else out.push(rest);
       return out;
     },
-    area2(r) { let a = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; } return a; },
+    area2(r) { if (!Array.isArray(r) || r.length < 3) return 0; let a = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; } return a; },
     /** מרחיב מצולע ב-d מטרים החוצה (נקודת מפגש של שתי הצלעות המוזזות; חידוד מוגבל ל-3d) */
     offsetRing(r, d) {
+      if (!Array.isArray(r) || r.length < 3) return [];
+      if (!Number.isFinite(d)) d = 0;
       const n = r.length, sgn = core.area2(r) > 0 ? 1 : -1, out = [];
       for (let i = 0; i < n; i++) { const a = r[(i - 1 + n) % n], b = r[i], c = r[(i + 1) % n];
         let e1x = b[0] - a[0], e1y = b[1] - a[1], e2x = c[0] - b[0], e2y = c[1] - b[1]; const l1 = Math.hypot(e1x, e1y) || 1, l2 = Math.hypot(e2x, e2y) || 1;
@@ -83,17 +88,19 @@
       return out;
     },
     /** לכל צלע: נורמל החוצה ואורך. מערכת הסצנה: x מזרח, z דרום → "מערבה" = nx שלילי */
-    edges(r) { const n = r.length, sgn = core.area2(r) > 0 ? 1 : -1, out = [];
+    edges(r) { if (!Array.isArray(r) || r.length < 2) return []; const n = r.length, sgn = core.area2(r) > 0 ? 1 : -1, out = [];
       for (let i = 0; i < n; i++) { const a = r[i], b = r[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1e-9;
         out.push({ i, a, b, L, nx: dz / L * sgn, nz: -dx / L * sgn }); } return out; },
     /** הפאה המערבית: הצלעות שפונות מערבה, מסודרות מדרום לצפון (z יורד), עם מרחק מצטבר s0 מהקצה הדרומי */
     westChain(r) {
+      if (!Array.isArray(r) || r.length < 2) { const empty = []; empty.total = 0; return empty; }
       const w = core.edges(r).filter(e => e.nx < -0.6 && e.L > 0.5).map(e => (e.a[1] >= e.b[1] ? { p: e.a, q: e.b, L: e.L, nx: e.nx, nz: e.nz } : { p: e.b, q: e.a, L: e.L, nx: e.nx, nz: e.nz }));
       w.sort((u, v) => v.p[1] - u.p[1]); let s = 0; for (const e of w) { e.s0 = s; s += e.L; } w.total = s; return w;
     },
     /** נקודה במרחק s מהקצה הדרומי לאורך הפאה המערבית + הנורמל שם */
-    along(chain, s) { for (const e of chain) if (s <= e.s0 + e.L || e === chain[chain.length - 1]) { const t = Math.max(0, Math.min(1, (s - e.s0) / e.L));
-      return { x: e.p[0] + (e.q[0] - e.p[0]) * t, z: e.p[1] + (e.q[1] - e.p[1]) * t, nx: e.nx, nz: e.nz }; } return null; },
+    along(chain, s) { if (!Array.isArray(chain) || !chain.length) return null; if (!Number.isFinite(s)) s = 0;
+      for (const e of chain) if (s <= e.s0 + e.L || e === chain[chain.length - 1]) { const t = e.L > 1e-9 ? Math.max(0, Math.min(1, (s - e.s0) / e.L)) : 0;
+        return { x: e.p[0] + (e.q[0] - e.p[0]) * t, z: e.p[1] + (e.q[1] - e.p[1]) * t, nx: e.nx, nz: e.nz }; } return null; },
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
   if (!root.YZW || !root.document || !root.THREE) return;
@@ -166,6 +173,7 @@
   const sampleOf = ll => { const c = W.coords, t = c.wgs84ToItm(ll.lat, ll.lon), o = c.sampleOffset || { dE: 0, dN: 0 }; return { E: t.E - o.dE, N: t.N - o.dN }; };
 
   function build() {
+    if (!W || !W.G27 || !W.coords || !W.coords.wgs84ToItm) return false;
     const G = W.G27, GW = G.W, a = sampleOf(core.ANCHOR), sc = GW.toScene(a.E, a.N), b = GW.buildingAt(sc.x, sc.z);
     if (!b) { S.why = 'האריח של הכותל עוד לא נטען'; return false; }
     if (String(b.id) !== core.OSM_ID) { S.why = 'הבניין בנקודת העוגן אינו הכותל (' + b.id + ') – לא מלבישים בניין אחר'; S.tried = 1e9; return false; }
@@ -222,9 +230,9 @@
   function hush(b) { if (!b || b === S.b) return; unhush(); try { const keep = b._yz; Object.defineProperty(b, '_yz', { configurable: true, get() { return null; }, set() {} }); S.b = b; S.keep = keep; } catch (e) { /* */ } }
   function unhush() { if (!S.b) return; try { delete S.b._yz; if (S.keep) S.b._yz = S.keep; } catch (e) { /* */ } S.b = null; S.keep = null; }
   function dispose() { unhush(); S.tried = 0; S.tick = 0; if (!S.group) return; S.group.traverse(o => { if (o.geometry) o.geometry.dispose(); const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; for (const m of ms) { if (m.map) m.map.dispose(); m.dispose(); } });
-    W.scene.remove(S.group); S.group = null; S.built = false; S.why = 'שוחרר (רחוק)'; }
+    if (W && W.scene) W.scene.remove(S.group); S.group = null; S.built = false; S.why = 'שוחרר (רחוק)'; }
 
-  root.YZKotel = { core, state: S, rebuild() { dispose(); S.tried = 0; return build(); } };
+  root.YZKotel = { core, state: S, rebuild() { dispose(); if (!W) return false; S.tried = 0; return build(); } };
   YZW.register({
     id: 'jlm-kotel', name: 'ירושלים · סצנה 1: הכותל המערבי', dept: 'integration', order: 71,
     init(world) { W = world; S.tried = 0; S.tick = 0; },
@@ -237,6 +245,6 @@
       else if (!S.built && d > core.FAR_M && S.tried > 0) S.tried = 0;
       else if (S.built) { const b = W.G27.W.buildingAt(sc.x, sc.z); if (b && b !== S.b && String(b.id) === core.OSM_ID) hush(b); }   // האריח נטען מחדש → אובייקט בניין חדש
     },
-    dispose() { dispose(); },
+    dispose() { dispose(); W = null; },
   });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -30,7 +30,7 @@ async function fetchBuf(url) {
 }
 
 // ---------- פענוח לפורמט פנימי ----------
-function decodeRing(r, scale) { const a = new Float32Array(r.length); let x = 0, y = 0; for (let i = 0; i < r.length; i += 2) { x += r[i]; y += r[i + 1]; a[i] = x / scale; a[i + 1] = y / scale; } return a; }
+function decodeRing(r, scale) { if (!Array.isArray(r) || !(scale > 0)) return new Float32Array(0); const a = new Float32Array(r.length); let x = 0, y = 0; for (let i = 0; i < r.length; i += 2) { x += r[i]; y += r[i + 1]; a[i] = x / scale; a[i + 1] = y / scale; } return a; }
 function ringArea(r) { let s = 0; const m = r.length / 2; for (let i = 0; i < m; i++) { const j = (i + 1) % m; s += r[i * 2] * r[j * 2 + 1] - r[j * 2] * r[i * 2 + 1]; } return s / 2; }
 function orient(r, ccw) { if ((ringArea(r) > 0) === ccw) return r; const m = r.length / 2, o = new Float32Array(r.length); for (let i = 0; i < m; i++) { o[i * 2] = r[(m - 1 - i) * 2]; o[i * 2 + 1] = r[(m - 1 - i) * 2 + 1]; } return o; }
 function dedupe(r) { const out = []; const m = r.length / 2; for (let i = 0; i < m; i++) { const x = r[i * 2], y = r[i * 2 + 1], L = out.length; if (L && Math.abs(out[L - 2] - x) < 0.01 && Math.abs(out[L - 1] - y) < 0.01) continue; out.push(x, y); }
@@ -45,8 +45,9 @@ function decodeB5(v, t, key) {
     M.ids[k] = b.i; M.area[k] = b.a; M.base[k] = b.z / Q; M.h[k] = b.h / Q; M.sg[k] = b.s / Q; M.f[k] = b.f; M.flo[k] = b.fl; M.fhi[k] = b.fh; M.conf[k] = b.c == null ? -1 : b.c;
     M.src[k] = b.src || ''; M.used[k] = b.u || ''; M.typ[k] = b.t || ''; M.names[k] = b.n || '';
     M.roof[k] = b.rs === 'gabled' || b.rs === 'gable' ? 2 : b.rs === 'hipped' || b.rs === 'hip' ? 3 : b.t === 'roof' ? 1 : 0;   // rs = roof:shape (הצעה לגדוד 5); אחרת שטוח + מעקה
-    const rings = b.r.map((r, i) => orient(dedupe(decodeRing(r, Q)), i === 0)).filter(r => r.length >= 6);
-    M.rings[k] = rings; let cx = 0, cy = 0; const o = rings[0], m = o.length / 2; for (let i = 0; i < m; i++) { cx += o[i * 2]; cy += o[i * 2 + 1]; } M.cen[2 * k] = cx / m; M.cen[2 * k + 1] = cy / m;
+    const rings = (b.r || []).map((r, i) => orient(dedupe(decodeRing(r, Q)), i === 0)).filter(r => r.length >= 6);
+    M.rings[k] = rings; const o = rings[0]; if (!o || o.length < 2) return;
+    let cx = 0, cy = 0; const m = o.length / 2; for (let i = 0; i < m; i++) { cx += o[i * 2]; cy += o[i * 2 + 1]; } M.cen[2 * k] = cx / m; M.cen[2 * k + 1] = cy / m;
   });
   M.tri = new Array(n); M.lo = new Array(n);
   // שטח: הופכים לשורה 0 = דרום; ים → −2 מ' (מתחת למצולע הים ב-y=0); מחוץ לתחום → דעיכה 0
@@ -129,7 +130,7 @@ function pitched(B, r, y0, y1, kind, own, fb, fh) { // 4 פינות; kind 2 = ג
   const m1 = [(P[1][0] + P[2][0]) / 2, (P[1][1] + P[2][1]) / 2], m3 = [(P[3][0] + P[0][0]) / 2, (P[3][1] + P[0][1]) / 2];
   for (let i = 0; i < 4; i++) { const a = P[i], b = P[(i + 1) % 4]; wall(B, a[0], a[1], b[0], b[1], y0, y1, own, fb, fh); }
   let R1 = m1, R3 = m3;
-  if (kind === 3) { const L = d(m1, m3), ux = (m1[0] - m3[0]) / L, un = (m1[1] - m3[1]) / L, s = Math.min(hw, L / 2); R1 = [m1[0] - ux * s, m1[1] - un * s]; R3 = [m3[0] + ux * s, m3[1] + un * s]; }
+  if (kind === 3) { const L = d(m1, m3); if (L > 1e-6) { const ux = (m1[0] - m3[0]) / L, un = (m1[1] - m3[1]) / L, s = Math.min(hw, L / 2); R1 = [m1[0] - ux * s, m1[1] - un * s]; R3 = [m3[0] + ux * s, m3[1] + un * s]; } }
   const q = (p, y) => [p[0], y, p[1]];
   face(B, [q(P[0], y1), q(P[1], y1), q(R1, yr), q(R3, yr)], own, 235); face(B, [q(P[2], y1), q(P[3], y1), q(R3, yr), q(R1, yr)], own, 235);
   const sh = kind === 3 ? 235 : 255; face(B, [q(P[1], y1), q(P[2], y1), q(R1, yr)], own, sh); face(B, [q(P[3], y1), q(P[0], y1), q(R3, yr)], own, sh);
@@ -140,6 +141,7 @@ const LOWT = new Set(['house', 'detached', 'semidetached_house', 'bungalow']);
 function buildBuildings(M, lod) {
   const B = new Buf(M.n * 24);
   for (let k = 0; k < M.n; k++) {
+    if (!M.rings[k] || !M.rings[k].length) continue;
     const S = shape(M, k, lod >= 1), I = heightFor(M, k), base = M.base[k];
     const y0 = base - 1.0, y1 = base + I.h, fb = Math.round(base * 10), fh = I.f > 0 ? Math.round(I.h / I.f * 10) : 0;
     let roof = M.roof[k]; if (ROOF_DEMO && roof === 0 && LOWT.has(M.typ[k])) roof = (k % 2) ? 3 : 2;   // הדגמה בלבד (?roofs=demo)
@@ -177,7 +179,8 @@ function groundColor(h, f, out) {
   const t = f / 255; out[0] = BG[0] + (r - BG[0]) * t; out[1] = BG[1] + (g - BG[1]) * t; out[2] = BG[2] + (b - BG[2]) * t;
 }
 function buildGround(M, stride) {
-  const N = M.N, S = M.step, H = M.terr, F = M.fade, m = Math.floor((N - 1) / stride) + 1, at = (r, c) => H[r * N + c];
+  stride = Math.max(1, Number.isFinite(stride) ? Math.floor(stride) : 1);
+  const N = M.N, S = M.step > 0 ? M.step : 25, H = M.terr, F = M.fade, m = Math.floor((N - 1) / stride) + 1, at = (r, c) => H[r * N + c];
   const cap = m * m + 8 * m + (M.sea ? M.sea.v.length / 2 : 0);
   const pos = new Float32Array(cap * 3), nrm = new Int8Array(cap * 3), col = new Uint8Array(cap * 3), idx = [], tmp = [0, 0, 0], id = new Int32Array(m * m);
   let v = 0;
@@ -209,13 +212,13 @@ function buildGround(M, stride) {
       if (uz * vx - ux * vz > 0) idx.push(a, b, c); else idx.push(a, c, b); } }   // נורמל גאומטרי כלפי מעלה
   return { pos: pos.slice(0, v * 3), nrm: nrm.slice(0, v * 3), col: col.slice(0, v * 3), idx };
 }
-function terrH(M, x, n) { const N = M.N, S = M.step, c = Math.min(Math.max(x / S, 0), N - 1.001), r = Math.min(Math.max(n / S, 0), N - 1.001), i = r | 0, j = c | 0, a = r - i, b = c - j, H = M.terr;
+function terrH(M, x, n) { if (!M || !M.terr || !Number.isFinite(x) || !Number.isFinite(n) || !(M.step > 0) || !(M.N >= 2)) return 0; const N = M.N, S = M.step, c = Math.min(Math.max(x / S, 0), N - 1.001), r = Math.min(Math.max(n / S, 0), N - 1.001), i = r | 0, j = c | 0, a = r - i, b = c - j, H = M.terr;
   return Math.max(0, H[i * N + j] * (1 - a) * (1 - b) + H[i * N + j + 1] * (1 - a) * b + H[(i + 1) * N + j] * a * (1 - b) + H[(i + 1) * N + j + 1] * a * b); }
 const RC = { 5: [245, 158, 77], 4: [250, 204, 115], 3: [255, 255, 255], 2: [250, 250, 245], 1: [217, 217, 217], 0: [210, 210, 205] };
 function buildRoads(M, minCls) {
-  let ns = 0; for (const r of M.roads) if (r.cls >= minCls) ns += r.pts.length / 2 - 1;
+  let ns = 0; for (const r of M.roads) if (r.cls >= minCls && r.pts) { if (r.pts.length >= 4) ns += r.pts.length / 2 - 1; }
   const pos = new Float32Array(ns * 6), col = new Uint8Array(ns * 6); let s = 0;
-  for (const r of M.roads) { if (r.cls < minCls) continue; const p = r.pts, c = RC[r.cls] || RC[1];
+  for (const r of M.roads) { if (r.cls < minCls || !r.pts || r.pts.length < 4) continue; const p = r.pts, c = RC[r.cls] || RC[1];
     for (let k = 2; k < p.length; k += 2) { const a = s * 6; pos.set([p[k - 2], terrH(M, p[k - 2], p[k - 1]) + 0.8, -p[k - 1], p[k], terrH(M, p[k], p[k + 1]) + 0.8, -p[k + 1]], a); col.set(c, a); col.set(c, a + 3); s++; } }
   return { pos, col };
 }
@@ -233,6 +236,7 @@ function seaEdge(M) { // לחיבור "הים הרחוק": האם יש ים בק
   return { w, s, n };
 }
 async function handle(m) {
+  if (!m || typeof m !== 'object') return { ok: false, err: 'bad-message' };
   if (m.type === 'init') { Object.assign(CFG, m.cfg); return { ok: true }; }
   if (m.type === 'meas') { MEAS = m.meas || {}; return { ok: true }; }
   if (m.type === 'roofdemo') { ROOF_DEMO = !!m.on; return { ok: true }; }
@@ -259,7 +263,7 @@ async function handle(m) {
     res.ms = performance.now() - t0;
     return [res, tr];
   }
-  if (m.type === 'geom') { const M = await getModel(m.key); return { key: m.key, k: m.k, rings: M.rings[m.k].map(r => Array.from(r)) }; }
+  if (m.type === 'geom') { const M = await getModel(m.key); const R = M.rings && M.rings[m.k]; return { key: m.key, k: m.k, rings: Array.isArray(R) ? R.map(r => Array.from(r)) : [] }; }
   if (m.type === 'street') { const out = [];
     for (const [key, M] of cache) { const [tx, ty] = key.split('_').map(Number), ox = tx * CFG.tile, on = ty * CFG.tile;
       for (const r of M.roads) if (r.name === m.name) { const p = r.pts; for (let k = 2; k < p.length; k += 2) out.push(ox + p[k - 2], on + p[k - 1], terrH(M, p[k - 2], p[k - 1]), ox + p[k], on + p[k + 1], terrH(M, p[k], p[k + 1])); } }

@@ -7,13 +7,13 @@
  */
 (function () {
   'use strict';
-  const Z = { atmo: null, lampT: 0, lp: null, liteWasOn: false, rs: null, gen: 0, restoreT: 0 };
+  const Z = { atmo: null, lampT: 0, lp: null, liteWasOn: false, rs: null, gen: 0, restoreT: 0, focus: null };
   const TIER = { low: 'low', medium: 'mid', high: 'high' };
   const KIND = { wall: { kind: 0, floorHeight: 3.1 }, ind: { kind: 0, floorHeight: 4.5 }, lo: { kind: 0, floorHeight: 3.1 }, roof: { kind: 0 }, tile: { kind: 0 }, terrain: { kind: 1 }, road: { kind: 1 }, walk: { kind: 1 } };
   function lamps(world) {
     if (world.providers.lamps && world.providers.lamps.length) return world.providers.lamps.slice(0, 1500).map(l => ({ x: l.x, z: l.z, y: l.y, type: l.type === 'sodium' ? 'sodium' : undefined, street: '' }));
     const P = world.player.pos, out = [], R2 = 700 * 700;
-    for (const t of world.data.tiles.values()) for (const r of t.roads || []) { const p = r.p, off = r.w / 2 + 1.2; let acc = 0, side = 1;
+    for (const t of world.data.tiles.values()) for (const r of t.roads || []) { if (!r || !r.p || r.p.length < 4) continue; const p = r.p, off = (r.w || 6) / 2 + 1.2; let acc = 0, side = 1;
       for (let i = 0; i < p.length / 2 - 1; i++) { const ax = p[i * 2], az = p[i * 2 + 1], dx = p[i * 2 + 2] - ax, dz = p[i * 2 + 3] - az, L = Math.hypot(dx, dz) || 1;
         for (let s = 30 - acc; s < L; s += 30) { const x = ax + dx * s / L, z = az + dz * s / L; side = -side; if ((x - P.x) ** 2 + (z - P.z) ** 2 > R2) continue;
           const lx = x - dz / L * side * off, lz = z + dx / L * side * off; out.push({ x: lx, z: lz, y: Math.max(0, world.data.H(lx, lz)), street: r.name || '' }); }
@@ -42,7 +42,7 @@
       Z.atmo.nightLights.setLamps(lamps(world)); Z.lp = { ...world.player.pos };
       Z.rs = () => Z.atmo && Z.atmo.setSize(innerWidth, innerHeight); addEventListener('resize', Z.rs); Z.rs();
     },
-    update(dt, world) { if (!Z.atmo) return; const P = world.player.pos; Z.atmo.setFocus(new THREE.Vector3(P.x, P.y, P.z), 120);
+    update(dt, world) { if (!Z.atmo) return; if (!Number.isFinite(dt) || dt < 0) dt = 0; const P = world.player.pos; if (!Z.focus) Z.focus = new THREE.Vector3(); Z.focus.set(P.x, P.y, P.z); Z.atmo.setFocus(Z.focus, 120);
       Z.lampT -= dt; if (Z.lampT <= 0 && (!Z.lp || Math.hypot(P.x - Z.lp.x, P.z - Z.lp.z) > 250)) { Z.lampT = 3; Z.lp = { ...P }; Z.atmo.nightLights.setLamps(lamps(world)); }
       Z.atmo.update(dt); },
     render(world) { if (!Z.atmo) return; Z.atmo.render(); },

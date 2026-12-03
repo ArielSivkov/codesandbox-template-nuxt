@@ -14,7 +14,7 @@
   const OV = { o: [66000, 735000], size: 201000 };   // overview.png: פינה צפון-מערבית, 2010 תאים × 100 מ' (ITM אמיתי)
   const REG = { lon: [24, 46], lat: [20, 42] };
   let REF = [0.267, 0.197, 0.099];   // צבע יבשה ממוצע (ליניארי) של מרקם NASA סביב אשדוד — מכויל ב-tools/make_far.py
-  const F = { ready: false, loading: false, on: false, grp: null, cap: null, globe: null, at: null, mask: null, maskT: 0, flatHidden: false, view: null, stats: {} };
+  const F = { ready: false, loading: false, on: false, gen: 0, grp: null, cap: null, globe: null, at: null, mask: null, maskT: 0, flatHidden: false, view: null, stats: {} };
   if (typeof window !== 'undefined') window.YZFar = F;
 
   // ממצא 12: תיקון קודקודי גבול אריח שנותרו OUT מעל הים (pipEN על קצה אריח מחזיר false → דיפוזיה מרימה קיר יבשה +1 מ׳ בתוך הים)
@@ -71,10 +71,13 @@
   const drop = r => r <= R1 ? 0 : (r * r - R1 * R1) / (2 * RE);   // ירידת פני הכדור מעבר לאזור השטוח (קירוב פרבולי — מספיק עד 400 ק"מ)
 
   function load(world) {
-    F.loading = true; const L = new THREE.TextureLoader(), base = 'assets/far/';
+    F.loading = true; const myGen = F.gen; const L = new THREE.TextureLoader(), base = 'assets/far/';
     const ld = (n, data) => new Promise((ok, no) => L.load(base + n, t => { t.colorSpace = data ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = 4; ok(t); }, undefined, () => no(new Error(n))));
-    return Promise.all([ld('far_ov.png', true), ld('region_day.jpg'), ld('earth_day_2k.jpg')]).then(([ov, reg, earth]) => { build(world, ov, reg, earth); F.ready = true; })
-      .catch(e => { F.err = e.message; console.warn('[far]', e.message); }).finally(() => { F.loading = false; });
+    return Promise.all([ld('far_ov.png', true), ld('region_day.jpg'), ld('earth_day_2k.jpg')]).then(([ov, reg, earth]) => {
+      if (myGen !== F.gen || !F.grp) { ov.dispose(); reg.dispose(); earth.dispose(); return; }
+      build(world, ov, reg, earth); F.ready = true;
+    })
+      .catch(e => { if (myGen === F.gen) { F.err = e.message; console.warn('[far]', e.message); } }).finally(() => { if (myGen === F.gen) F.loading = false; });
   }
 
   function build(world, ovT, regT, earthT) {
@@ -162,13 +165,15 @@ uniform sampler2D uOv, uReg, uMask; uniform vec2 uMask0, uOrg; uniform vec3 uSea
   YZW.register({
     id: 'far', name: 'העין הגדולה: קרקע רחוקה וכדור הארץ (בלי וילונות וזיגזג)', dept: 'integration (eyecam)', order: 41, late: true,
     init(world, api) {
+      F.gen++; F.err = null; F.ready = false; F.loading = false;
       F.grp = api.group(); F.grp.visible = false; F.world = world;
       for (const t of world.data.W.tiles.values()) fixSeaBorderSpikes(t);
       api.on('tile', ev => { if (ev && ev.tile) fixSeaBorderSpikes(ev.tile); });
     },
     update(dt, world) {
-      const v = F.view, on = !!(v && world.player.mode === 'dev' && v.alt > 90);
-      if (!on) { if (F.on) { F.grp.visible = false; F.on = false; if (F.oceanHidden && F.ocean) { F.ocean.visible = true; F.oceanHidden = false; } hideFlat(world, false); if (world.sky) world.sky.visible = true; if (F.bg !== undefined) { world.scene.background = F.bg; F.bg = undefined; } } return; }
+      if (!Number.isFinite(dt) || dt < 0) dt = 0;
+      const v = F.view, on = !!(v && Number.isFinite(v.alt) && Number.isFinite(v.tx) && Number.isFinite(v.tz) && world.player.mode === 'dev' && v.alt > 90);
+      if (!on) { if (F.on) { if (F.grp) F.grp.visible = false; F.on = false; if (F.oceanHidden && F.ocean) { F.ocean.visible = true; F.oceanHidden = false; } hideFlat(world, false); if (world.sky) world.sky.visible = true; if (F.bg !== undefined) { world.scene.background = F.bg; F.bg = undefined; } } return; }
       if (!F.ready) { if (!F.loading && !F.err) load(world); return; }
       F.on = true; F.grp.visible = true;
       const t0 = performance.now();
@@ -188,6 +193,23 @@ uniform sampler2D uOv, uReg, uMask; uniform vec2 uMask0, uOrg; uniform vec3 uSea
       else if (!space && F.bg !== undefined) { world.scene.background = F.bg; F.bg = undefined; }
       F.stats.ms = +(performance.now() - t0).toFixed(2);
     },
-    dispose(world) { if (F.on) hideFlat(world, false); if (world.sky) world.sky.visible = true; if (F.bg !== undefined) world.scene.background = F.bg; F.on = false; },
+    dispose(world) {
+      F.gen++;
+      if (F.oceanHidden && F.ocean) { F.ocean.visible = true; F.oceanHidden = false; }
+      if (F.on && world && world.data && world.data.W) hideFlat(world, false);
+      if (world && world.sky) world.sky.visible = true;
+      if (F.bg !== undefined && world && world.scene) world.scene.background = F.bg;
+      F.bg = undefined;
+      if (F.cap) { if (F.cap.geometry) F.cap.geometry.dispose(); if (F.cap.material) F.cap.material.dispose(); }
+      if (F.globe) { if (F.globe.geometry) F.globe.geometry.dispose(); if (F.globe.material) { if (F.globe.material.map) F.globe.material.map.dispose(); F.globe.material.dispose(); } }
+      if (F.mask) F.mask.dispose();
+      if (F.U) {
+        if (F.U.uOv && F.U.uOv.value && F.U.uOv.value.dispose) F.U.uOv.value.dispose();
+        if (F.U.uReg && F.U.uReg.value && F.U.uReg.value.dispose) F.U.uReg.value.dispose();
+      }
+      F.on = false; F.ready = false; F.loading = false; F.err = null;
+      F.cap = null; F.globe = null; F.mask = null; F.U = null; F.at = null;
+      F.grp = null; F.ocean = null; F.world = null; F.rootVis = undefined; F.maskT = 0;
+    },
   });
 })();

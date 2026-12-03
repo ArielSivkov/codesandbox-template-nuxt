@@ -52,11 +52,11 @@
       return null;
     },
     /** מעלות מצפן → heading של המשחק (קדימה = (sin h, cos h) בציר x מזרח / z דרום) */
-    yaw(faceDeg) { const b = (faceDeg || 0) * D2R; return Math.atan2(Math.sin(b), -Math.cos(b)); },
+    yaw(faceDeg) { const b = (Number.isFinite(faceDeg) ? faceDeg : 0) * D2R; return Math.atan2(Math.sin(b), -Math.cos(b)); },
     inBounds(sc, B) { return !!(sc && B && sc.x >= B.minx && sc.x <= B.maxx && sc.z >= B.minz && sc.z <= B.maxz); },
     /** נקודה בתוך בניין → PUSH_M מעבר לנקודה הקרובה על הקיר (e = { px, pz }) */
-    pushOut(x, z, e) { const dx = e.px - x, dz = e.pz - z, l = Math.hypot(dx, dz) || 1; return { x: e.px + dx / l * core.PUSH_M, z: e.pz + dz / l * core.PUSH_M }; },
-    label(g) { return (g.city === 'jerusalem' ? 'ירושלים · ' : '') + g.name; },
+    pushOut(x, z, e) { x = Number.isFinite(x) ? x : 0; z = Number.isFinite(z) ? z : 0; if (!e || !Number.isFinite(e.px) || !Number.isFinite(e.pz)) return { x, z }; const dx = e.px - x, dz = e.pz - z, l = Math.hypot(dx, dz) || 1; return { x: e.px + dx / l * core.PUSH_M, z: e.pz + dz / l * core.PUSH_M }; },
+    label(g) { if (!g || typeof g !== 'object') return ''; return (g.city === 'jerusalem' ? 'ירושלים · ' : '') + (g.name || ''); },
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
   if (!root.YZW || !root.document) return;
@@ -64,6 +64,8 @@
 
   // ------------------------------------------------------------------ דפדפן
   let W = null, busy = false, active = false, aborted = false, obs = null, urlHandled = false;
+  const timers = { ivs: [], tos: [] };
+  function clearTimers() { for (const iv of timers.ivs) clearInterval(iv); timers.ivs = []; for (const to of timers.tos) clearTimeout(to); timers.tos = []; }
   const api = { core, GATES, last: null, go };
   function sample(g) { const c = W.coords; if (!c || !c.wgs84ToItm) return null; const t = c.wgs84ToItm(g.lat, g.lon), o = c.sampleOffset || { dE: 0, dN: 0 }; return { E: t.E - o.dE, N: t.N - o.dN }; }
   const done = r => { api.last = r; return r; };
@@ -144,18 +146,21 @@
     init(world, plApi) {
       W = world; active = true; aborted = false;
       if (plApi && plApi.on) plApi.on('mode', () => { if (busy) aborted = true; });
-      if (!hookMenu()) { const t = setInterval(() => { if (!active || hookMenu()) clearInterval(t); }, 500); setTimeout(() => clearInterval(t), 20000); }
+      if (!hookMenu()) { const t = setInterval(() => { if (!active || hookMenu()) clearInterval(t); }, 500); timers.ivs.push(t); timers.tos.push(setTimeout(() => clearInterval(t), 20000)); }
       if (urlHandled) return;
       const want = core.parse(root.location.search); if (!want) return;
       urlHandled = true;
       const delay = /[?&](auto|nointro)/.test(root.location.search) ? 400 : 3600;   // אחרי מעוף הפתיחה
-      const t = setInterval(() => { if (!active) { clearInterval(t); return; } if (!W.stats || !W.stats.startMs) return; clearInterval(t);
-        setTimeout(() => { if (!active) return; if (want.gate) go(want.gate); else YZW.notice('🚪 שער לא מוכר: ' + want.value, { kind: 'info', ms: 3500 }); }, delay); }, 200);
+      const t = setInterval(() => { if (!active) { clearInterval(t); return; } if (!W || !W.stats || !W.stats.startMs) return; clearInterval(t);
+        timers.tos.push(setTimeout(() => { if (!active) return; if (want.gate) go(want.gate); else YZW.notice('🚪 שער לא מוכר: ' + want.value, { kind: 'info', ms: 3500 }); }, delay)); }, 200);
+      timers.ivs.push(t);
     },
     dispose() {
       active = false; aborted = true;
+      clearTimers();
       if (obs) { obs.disconnect(); obs = null; }
       const row = document.getElementById('yzGatesRow'); if (row) row.remove();
+      W = null;
     },
   });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -939,3 +939,39 @@
 | יעד city:גמזו (שפלה) | PASS | loaded=true ground=1m nearBlds=56 walk=4.4m dark=0% shot=shots/stageb_city_gimzo.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 12:45:34 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:גאליה (שפלה) | PASS | loaded=true ground=1m nearBlds=33 walk=2.8m dark=1% shot=shots/stageb_city_gealia.jpg |
+| יעד city:בית חנן (שפלה) | PASS | loaded=true ground=1m nearBlds=70 walk=4.4m dark=0% shot=shots/stageb_city_beithanan.jpg |
+| יעד city:ניר צבי (שפלה) | PASS | loaded=true ground=1m nearBlds=31 walk=3.3m dark=0% shot=shots/stageb_city_nirtzvi.jpg |
+| יעד city:יגל (שפלה) | FAIL | loaded=true ground=1m nearBlds=0 walk=4.9m dark=0% shot=shots/stageb_city_yagel.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 12:47:03 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:גאליה (שפלה) | PASS | loaded=true ground=1m nearBlds=33 walk=0.7m dark=2.5% shot=shots/stageb_city_gealia.jpg |
+| יעד city:בית חנן (שפלה) | PASS | loaded=true ground=1m nearBlds=70 walk=2.8m dark=0% shot=shots/stageb_city_beithanan.jpg |
+| יעד city:ניר צבי (שפלה) | PASS | loaded=true ground=1m nearBlds=31 walk=5.5m dark=0% shot=shots/stageb_city_nirtzvi.jpg |
+| יעד city:יגל (שפלה) | FAIL | loaded=true ground=1m nearBlds=0 walk=5.2m dark=0% shot=shots/stageb_city_yagel.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 12:48:44 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:גאליה (שפלה) | PASS | loaded=true ground=1m nearBlds=33 walk=3.6m dark=0.7% shot=shots/stageb_city_gealia.jpg |
+| יעד city:בית חנן (שפלה) | PASS | loaded=true ground=1m nearBlds=70 walk=4.9m dark=0% shot=shots/stageb_city_beithanan.jpg |
+| יעד city:ניר צבי (שפלה) | PASS | loaded=true ground=1m nearBlds=31 walk=4.9m dark=0% shot=shots/stageb_city_nirtzvi.jpg |
+| יעד city:סתריה (שפלה) | PASS | loaded=true ground=1m nearBlds=55 walk=2.8m dark=0% shot=shots/stageb_city_sitria.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

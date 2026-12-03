@@ -26,20 +26,24 @@
   // ------------------------------------------------------------------ מתמטיקה טהורה (נבדקת ב-Node: twin/integration/tools/test-globe.js)
   const MATH = {
     RE_KM: RE,
-    ll2v(lat, lon, r = 1) { const p = lat * D2R, l = lon * D2R; return [r * Math.cos(l) * Math.cos(p), r * Math.sin(p), -r * Math.sin(l) * Math.cos(p)]; },
-    v2ll(x, y, z) { const r = Math.hypot(x, y, z); return { lat: Math.asin(Math.max(-1, Math.min(1, y / r))) * R2D, lon: Math.atan2(-z, x) * R2D, r }; },
-    enu(lat, lon) { const p = lat * D2R, l = lon * D2R;
+    ll2v(lat, lon, r = 1) { lat = Number.isFinite(lat) ? lat : 0; lon = Number.isFinite(lon) ? lon : 0; r = Number.isFinite(r) ? r : 1; const p = lat * D2R, l = lon * D2R; return [r * Math.cos(l) * Math.cos(p), r * Math.sin(p), -r * Math.sin(l) * Math.cos(p)]; },
+    v2ll(x, y, z) { const r = Math.hypot(x, y, z); if (!Number.isFinite(r) || r < 1e-12) return { lat: 0, lon: 0, r: 0 }; return { lat: Math.asin(Math.max(-1, Math.min(1, y / r))) * R2D, lon: Math.atan2(-z, x) * R2D, r }; },
+    enu(lat, lon) { lat = Number.isFinite(lat) ? lat : 0; lon = Number.isFinite(lon) ? lon : 0; const p = lat * D2R, l = lon * D2R;
       return { e: [-Math.sin(l), 0, -Math.cos(l)], n: [-Math.sin(p) * Math.cos(l), Math.cos(p), Math.sin(p) * Math.sin(l)], u: [Math.cos(l) * Math.cos(p), Math.sin(p), -Math.sin(l) * Math.cos(p)] }; },
-    gcKm(a, b) { const p1 = a.lat * D2R, p2 = b.lat * D2R, dl = (b.lon - a.lon) * D2R;   // haversine על הכדור העגול
-      const h = Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2; return 2 * RE * Math.asin(Math.min(1, Math.sqrt(h))); },
+    gcKm(a, b) { if (!a || !b || !Number.isFinite(a.lat) || !Number.isFinite(a.lon) || !Number.isFinite(b.lat) || !Number.isFinite(b.lon)) return 0; const p1 = a.lat * D2R, p2 = b.lat * D2R, dl = (b.lon - a.lon) * D2R;   // haversine על הכדור העגול
+      const h = Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2; return 2 * RE * Math.asin(Math.min(1, Math.sqrt(Math.max(0, h)))); },
     /** נקודת התת־שמש מתוך SIM.sunPosition (NOAA): רוחב = נטיית השמש; אורך = איפה שהשעה הסולרית האמיתית 12:00 */
-    subsolar(date, SIM) { const s = SIM.sunPosition(date, 0, 0); const utcMin = date.getUTCHours() * 60 + date.getUTCMinutes() + date.getUTCSeconds() / 60;
-      let lon = (720 - utcMin - s.eot) / 4; lon = ((lon + 540) % 360 + 360) % 360 - 180; return { lat: s.declination, lon }; },
+    subsolar(date, SIM) { const d = (date instanceof Date && Number.isFinite(date.getTime())) ? date : new Date(Date.UTC(2026, 5, 21, 12, 0, 0));
+      if (!SIM || typeof SIM.sunPosition !== 'function') return { lat: 0, lon: 0 };
+      const s = SIM.sunPosition(d, 0, 0); const utcMin = d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60;
+      let lon = (720 - utcMin - (Number.isFinite(s.eot) ? s.eot : 0)) / 4; lon = ((lon + 540) % 360 + 360) % 360 - 180; return { lat: Number.isFinite(s.declination) ? s.declination : 0, lon }; },
     /** קרן מול כדור ברדיוס R סביב הראשית → t הקרוב או null */
-    raySphere(o, d, R) { const b = o[0] * d[0] + o[1] * d[1] + o[2] * d[2], c = o[0] * o[0] + o[1] * o[1] + o[2] * o[2] - R * R, h = b * b - c; if (h < 0) return null; const t = -b - Math.sqrt(h); return t > 0 ? t : null; },
+    raySphere(o, d, R) { if (!o || !d || !Number.isFinite(R) || R <= 0) return null; const b = o[0] * d[0] + o[1] * d[1] + o[2] * d[2], c = o[0] * o[0] + o[1] * o[1] + o[2] * o[2] - R * R, h = b * b - c; if (!Number.isFinite(h) || h < 0) return null; const t = -b - Math.sqrt(h); return t > 0 ? t : null; },
     /** האם נקודה על פני הכדור (p) גלויה מעל האופק ממצלמה (cam) ברדיוס R */
     isHorizonVisible(p, cam, R = RE) {
-      const rp = Math.hypot(p[0], p[1], p[2]) || 1, rc = Math.hypot(cam[0], cam[1], cam[2]) || 1;
+      if (!p || !cam) return false;
+      const rp = Math.hypot(p[0], p[1], p[2]), rc = Math.hypot(cam[0], cam[1], cam[2]);
+      if (!Number.isFinite(rp) || !Number.isFinite(rc) || rp < 1e-12 || rc < 1e-12) return false;
       const cosAng = (p[0] * cam[0] + p[1] * cam[1] + p[2] * cam[2]) / (rp * rc);
       return cosAng > Math.min(1, R / rc);
     },
@@ -53,9 +57,9 @@
   const HOME = { lat: 25, lon: 31 };
   function homeKm() { const a = innerWidth / innerHeight, v = 42 * D2R / 2, h = Math.atan(Math.tan(v) * Math.min(1, a)); return RE / Math.sin(h * 0.9) - RE; }   // כל הכדור נכנס ברוחב המסך (טלפון לאורך: ~37 אלף ק"מ)
   const maxKm = () => homeKm() * 1.8;
-  const S = { on: false, built: false, W: null, scene: null, cam: null, U: null, earth: null, objs: [], tex: [],
+  const S = { on: false, built: false, buildGen: 0, W: null, scene: null, cam: null, U: null, earth: null, objs: [], tex: [],
     C: { lat: ISRAEL.lat, lon: ISRAEL.lon, dist: 20000 }, fly: null, fade: { a: 0, b: 0, t: 1, dur: 0.3, cb: null },
-    origin: null, ptr: new Map(), gest: null, intent: { wheel: 0, wheelT: 0, pinch0: 0, hold: 0 }, ui: {}, stats: { calls: 0, tris: 0, frames: 0, ms: 0, buildMs: 0 }, busy: false, labels: [] };
+    origin: null, ptr: new Map(), gest: null, intent: { wheel: 0, wheelT: 0, pinch0: 0, hold: 0 }, ui: {}, stats: { calls: 0, tris: 0, frames: 0, ms: 0, buildMs: 0 }, busy: false, labels: [], ivs: [], tos: [] };
   const $ = id => document.getElementById(id);
   const dev = () => root.YZDev && root.YZDev.D;
   const eio = t => t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
@@ -133,13 +137,15 @@
     const lA = labelSprite(o.name, '#ffd08a'); lA.position.fromArray(MATH.ll2v(o.lat, o.lon, RE * 1.01)); lA.center.set(1.08, 0.5);
     scene.add(lI, lA); S.labels = [lI, lA];
     // טקסטורות
+    const myGen = ++S.buildGen;
     const dir = 'mods/globe/', sz = lowTier ? '1k' : '2k', L = new T.TextureLoader();
-    const ld = (k, url) => L.load(url, t => { t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; U[k].value = t; t.needsUpdate = true; }, undefined, () => YZW.notice('🌍 טקסטורת כדור לא נטענה: ' + url, { ms: 3000 }));
+    const ld = (k, url) => L.load(url, t => { if (myGen !== S.buildGen || !S.built) { t.dispose(); return; } t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; U[k].value = t; t.needsUpdate = true; }, undefined, () => { if (myGen === S.buildGen && S.built) YZW.notice('🌍 טקסטורת כדור לא נטענה: ' + url, { ms: 3000 }); });
     ld('day', dir + 'earth_day_' + sz + '.jpg'); ld('night', dir + 'earth_night_' + sz + '.jpg');
     S.stats.tex = sz;
     Object.assign(S, { scene, cam, U, earth, built: true }); S.stats.buildMs = Math.round(performance.now() - t0);
   }
   function teardown() {
+    S.buildGen++;
     if (!S.built) return;
     S.scene.traverse(n => { if (n.geometry) n.geometry.dispose(); if (n.material) { for (const k of ['map']) if (n.material[k]) n.material[k].dispose(); n.material.dispose(); } });
     for (const k of ['day', 'night']) if (S.U[k].value) { S.U[k].value.dispose(); S.U[k].value = null; }
@@ -161,14 +167,14 @@
   }
   function flyTo(b, dur, cb) { const a = { lat: S.C.lat, lon: S.C.lon, dist: S.C.dist }; let dl = b.lon - a.lon; dl = ((dl + 540) % 360) - 180; S.fly = { a, b: { lat: b.lat, lon: a.lon + dl, dist: b.dist }, t: 0, dur, cb }; }
   function stepFly(dt) {
-    const F = S.fly; if (!F) return; F.t = Math.min(1, F.t + dt / F.dur); const e = eio(F.t), la = Math.log(F.a.dist), lb = Math.log(F.b.dist), zin = lb < la;
+    const F = S.fly; if (!F) return; if (!Number.isFinite(dt) || dt < 0) dt = 0; F.t = Math.min(1, F.t + dt / Math.max(1e-3, F.dur)); const e = eio(F.t), la = Math.log(Math.max(1, F.a.dist)), lb = Math.log(Math.max(1, F.b.dist)), zin = lb < la;
     const ep = zin ? 1 - (1 - e) ** 2.2 : e ** 1.6;       // בהתקרבות: "נופלים" אל היעד; בהתרחקות: קודם עולים
     S.C.dist = Math.exp(la + (lb - la) * e); S.C.lat = F.a.lat + (F.b.lat - F.a.lat) * ep; S.C.lon = ((F.a.lon + (F.b.lon - F.a.lon) * ep + 540) % 360) - 180;
     if (F.t >= 1) { S.fly = null; F.cb && F.cb(); }
   }
   function fadeTo(b, dur, cb) { const el = S.ui.fade; S.fade = { a: el ? +el.style.opacity || 0 : 0, b, t: 0, t0: performance.now(), dur, cb }; }
   function clearFade() { S.fade = { a: 0, b: 0, t: 1, t0: 0, dur: 0.3, cb: null }; S.busy = false; if (S.ui.fade) { S.ui.fade.style.opacity = '0'; S.ui.fade.style.display = 'none'; } }
-  function stepFade(dt) { const F = S.fade; if (F.t >= 1) return; F.t = Math.min(1, F.t0 ? (performance.now() - F.t0) / Math.max(1, F.dur * 1000) : F.t + dt / F.dur); const v = F.a + (F.b - F.a) * F.t; if (S.ui.fade) { S.ui.fade.style.opacity = v.toFixed(3); S.ui.fade.style.display = v > 0.002 ? 'block' : 'none'; } if (F.t >= 1 && F.cb) { const cb = F.cb; F.cb = null; cb(); } }
+  function stepFade(dt) { const F = S.fade; if (F.t >= 1) return; if (!Number.isFinite(dt) || dt < 0) dt = 0; F.t = Math.min(1, F.t0 ? (performance.now() - F.t0) / Math.max(1, F.dur * 1000) : F.t + dt / Math.max(1e-3, F.dur)); const v = F.a + (F.b - F.a) * F.t; if (S.ui.fade) { S.ui.fade.style.opacity = v.toFixed(3); S.ui.fade.style.display = v > 0.002 ? 'block' : 'none'; } if (F.t >= 1 && F.cb) { const cb = F.cb; F.cb = null; cb(); } }
   function draw() {
     const W = S.W, r = S.R, t0 = performance.now();
     const ss = MATH.subsolar(W.clock.date || new Date(), W.G27.SIM); S.U.sunDir.value.fromArray(MATH.ll2v(ss.lat, ss.lon, 1)); S.sub = ss;
@@ -201,7 +207,7 @@
   // ------------------------------------------------------------------ קלט בכדור: גרירה = סיבוב, צביטה/גלגלת = זום, הקשה = בחירה
   function kmPerPx() { const h = innerHeight; return S.C.dist * 2 * Math.tan(21 * D2R) / h; }
   function rotateBy(dx, dy) { const k = kmPerPx() / 111.2; S.C.lat = Math.max(-80, Math.min(80, S.C.lat + dy * k)); S.C.lon -= dx * k / Math.max(0.2, Math.cos(S.C.lat * D2R)); S.C.lon = ((S.C.lon + 540) % 360) - 180; }
-  function zoomBy(f) { if (S.busy) return; S.fly = null; S.C.dist = Math.max(MIN_KM, Math.min(maxKm(), S.C.dist * f)); if (S.C.dist < BACK_KM) backToCity(); }
+  function zoomBy(f) { if (S.busy || !Number.isFinite(f) || f <= 0) return; S.fly = null; S.C.dist = Math.max(MIN_KM, Math.min(maxKm(), S.C.dist * f)); if (S.C.dist < BACK_KM) backToCity(); }
   function tap(cx, cy) {
     const cv = S.cv, r = cv.getBoundingClientRect(), cam = S.cam; if (!cam) return;
     const v = new THREE.Vector3((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1, 0.5).unproject(cam).sub(cam.position).normalize();
@@ -275,22 +281,25 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
       addEventListener('blur', S.blurFn); document.addEventListener('visibilitychange', S.visFn);
       cv.addEventListener('wheel', onWheel, { passive: true }); cv.addEventListener('touchmove', onTouchMove, { passive: true }); cv.addEventListener('touchend', onTouchEnd, { passive: true });
       if (YZW.bus && YZW.bus.on) S.unMode = YZW.bus.on('mode', e => { const next = e && (e.id || e.to); if (next && next !== 'globe' && next !== 'dev' && (S.busy || S.fade.t < 1)) clearFade(); });
-      if (qs.get('globe') === '1') { const t0 = performance.now(), iv = setInterval(() => { if (world.stats.startMs && YZW.mode && YZW.ready) { clearInterval(iv); setTimeout(() => { if (YZW.mode() !== 'dev') YZW.setMode('dev'); setTimeout(enterGlobe, 300); }, 400); } else if (performance.now() - t0 > 30000) clearInterval(iv); }, 100); }
+      if (qs.get('globe') === '1') { const t0 = performance.now(), iv = setInterval(() => { if (!S.W) { clearInterval(iv); return; } if (world.stats.startMs && YZW.mode && YZW.ready) { clearInterval(iv); S.tos.push(setTimeout(() => { if (!S.W) return; if (YZW.mode() !== 'dev') YZW.setMode('dev'); S.tos.push(setTimeout(() => { if (S.W) enterGlobe(); }, 300)); }, 400)); } else if (performance.now() - t0 > 30000) clearInterval(iv); }, 100); S.ivs.push(iv); }
     },
     update(dt, world) {
+      if (!Number.isFinite(dt) || dt < 0) dt = 0;
       stepFade(dt);
       if (S.on && S.built) { stepFly(dt); draw(); info(dt); return; }
       const D = dev(); // ▼ בעין הגדולה כשכבר בתקרה, החזקה של חצי שנייה → כדור
       if (D && D.on && D.dist >= 5950 && !S.busy) { const inp = YZW.readInput(); S.intent.hold = inp.down ? S.intent.hold + dt : 0; if (S.intent.hold > 0.5) { S.intent.hold = 0; enterGlobe(); } }
     },
     dispose(world) {
+      for (const iv of S.ivs) clearInterval(iv); S.ivs = [];
+      for (const to of S.tos) clearTimeout(to); S.tos = [];
       const cv = world.renderer.domElement; removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp);
       if (S.keyFn) { removeEventListener('keydown', S.keyFn, true); S.keyFn = null; }
       if (S.blurFn) { removeEventListener('blur', S.blurFn); S.blurFn = null; }
       if (S.visFn) { document.removeEventListener('visibilitychange', S.visFn); S.visFn = null; }
       cv.removeEventListener('wheel', onWheel); cv.removeEventListener('touchmove', onTouchMove); cv.removeEventListener('touchend', onTouchEnd);
       if (S.unMode) { S.unMode(); S.unMode = null; }
-      clearFade(); S.on = false; teardown(); for (const k of ['btn', 'fade', 'info', 'zoom', 'style']) if (S.ui[k]) S.ui[k].remove(); S.ui = {};
+      clearFade(); S.on = false; S.fly = null; S.origin = null; S.target = null; teardown(); for (const k of ['btn', 'fade', 'info', 'zoom', 'style']) if (S.ui[k]) S.ui[k].remove(); S.ui = {}; S.W = null;
     },
     modes: [{
       id: 'globe', name: 'כדור הארץ', icon: '🌍', sub: 'כדור → ישראל → עיר', kind: 'overlay', group: 'dev',

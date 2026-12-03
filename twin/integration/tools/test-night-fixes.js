@@ -2374,6 +2374,159 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 27 / F146 (ג): mods/shaders/look-pro.js משחרר dome/envScene/heads GPU ב-dispose(), מנקה L.world/L.api ומונע מרוץ L.handed');
   }
 
+  // =========================================================================
+  // סבב 28 (F147–F150): 41-far/55-aviation/32-atmo/33-lookpro, 67-globe/69-gates/01-kotel, frustum/measure, tileworker+buildings/src
+  // =========================================================================
+  {
+    const { pathToFileURL } = require('url');
+    const vm = require('vm');
+    const TWIN28 = path.resolve(WORLD, '../..');
+
+    // F147 (א): 41-far.js dispose GPU+textures+reset+ocean restore+async F.gen+dt guard
+    const farSrc28 = fs.readFileSync(path.join(WORLD, 'adapters', '41-far.js'), 'utf8');
+    ok(/F\.gen/.test(farSrc28) &&
+      /F\.mask\.dispose\(\)/.test(farSrc28) &&
+      /uOv\.value\.dispose/.test(farSrc28) &&
+      /F\.ready\s*=\s*false/.test(farSrc28) &&
+      /F\.oceanHidden/.test(farSrc28.slice(farSrc28.indexOf('dispose(world)'))) &&
+      /Number\.isFinite\(dt\)/.test(farSrc28),
+      'סבב 28 / F147 (א): adapters/41-far.js משחרר גאומטריות/טקסטורות (mask/uOv/uReg/earth) ומאפס F.ready+ocean ב-dispose(), מגן במרוץ טעינה (F.gen) ו-dt NaN');
+
+    // F147 (ב): 55-aviation.js mapInput null/NaN + dispose() calling jet/ship.dispose + restoreEnv + A.gen
+    const avMod28 = require(path.join(WORLD, 'adapters', '55-aviation.js'));
+    let avMapOk = false;
+    try {
+      const st28 = { thr: 0.5 };
+      const r1 = avMod28.mapInput('ship', st28, null, NaN, NaN);
+      const r2 = avMod28.mapInput('jet', st28, { x: NaN, y: NaN, up: true }, -1, NaN);
+      avMapOk = Number.isFinite(st28.thr) && Number.isFinite(r1.throttle) && Number.isFinite(r2.pitch) && Number.isFinite(r2.roll);
+    } catch (_e) {}
+    const avSrc28 = fs.readFileSync(path.join(WORLD, 'adapters', '55-aviation.js'), 'utf8');
+    ok(avMapOk && /A\.gen/.test(avSrc28) && /A\.jet\.dispose/.test(avSrc28) && /A\.ship\.dispose/.test(avSrc28) && /restoreEnv\(A,\s*world\)/.test(avSrc28.slice(avSrc28.indexOf('dispose('))),
+      'סבב 28 / F147 (ב): adapters/55-aviation.js מגדר null/NaN ב-mapInput, מוסיף A.gen אסינכרוני ומשחרר jet/ship+סביבה ב-dispose()');
+
+    // F147 (ג): 32-atmosphere.js + 33-lookpro.js
+    const atmoAd28 = fs.readFileSync(path.join(WORLD, 'adapters', '32-atmosphere.js'), 'utf8');
+    const lpAd28 = fs.readFileSync(path.join(WORLD, 'adapters', '33-lookpro.js'), 'utf8');
+    ok(/Z\.focus/.test(atmoAd28) && /Number\.isFinite\(dt\)/.test(atmoAd28) &&
+      /self\._gen/.test(lpAd28) && /self\.settings\s*=\s*null/.test(lpAd28),
+      'סבב 28 / F147 (ג): adapters/32-atmosphere.js (Z.focus + dt guard) ו-33-lookpro.js (self._gen + איפוס settings)');
+
+    // F148 (א): 67-globe.js MATH edge cases + async texture dispose + timer/S.W cleanup
+    const GL28 = require(path.join(WORLD, 'adapters', '67-globe.js'));
+    const SIM28 = require(path.join(WORLD, 'js', 'sim.js'));
+    let glMathOk = false;
+    try {
+      const v0 = GL28.v2ll(0, 0, 0);
+      const lv = GL28.ll2v(NaN, 35);
+      const gc = GL28.gcKm(null, { lat: 31, lon: 35 });
+      const ss = GL28.subsolar(new Date(NaN), SIM28);
+      const rs = GL28.raySphere(null, [1, 0, 0], 6371);
+      const hv = GL28.isHorizonVisible(null, [1, 0, 0]);
+      glMathOk = Number.isFinite(v0.lat) && Number.isFinite(v0.lon) && lv.every(Number.isFinite) &&
+        Number.isFinite(gc) && Number.isFinite(ss.lat) && Number.isFinite(ss.lon) && rs === null && hv === false;
+    } catch (_e) {}
+    const glSrc28 = fs.readFileSync(path.join(WORLD, 'adapters', '67-globe.js'), 'utf8');
+    ok(glMathOk && /S\.buildGen/.test(glSrc28) && /S\.W\s*=\s*null/.test(glSrc28) && /Number\.isFinite\(f\)/.test(glSrc28),
+      'סבב 28 / F148 (א): adapters/67-globe.js מגן מ-v2ll(0,0,0)/InvalidDate/null ב-MATH, משחרר טקסטורות מאוחרות (S.buildGen) ומנקה טיימרים/S.W ב-dispose()');
+
+    // F148 (ב): 69-gates.js core + timer/W cleanup
+    const GT28 = require(path.join(WORLD, 'adapters', '69-gates.js'));
+    let gtOk28 = false;
+    try {
+      const y = GT28.yaw(NaN);
+      const p = GT28.pushOut(10, 20, null);
+      const l = GT28.label(null);
+      gtOk28 = Number.isFinite(y) && p && Number.isFinite(p.x) && Number.isFinite(p.z) && typeof l === 'string';
+    } catch (_e) {}
+    const gtSrc28 = fs.readFileSync(path.join(WORLD, 'adapters', '69-gates.js'), 'utf8');
+    ok(gtOk28 && /timers/.test(gtSrc28) && /W\s*=\s*null/.test(gtSrc28.slice(gtSrc28.indexOf('dispose()'))),
+      'סבב 28 / F148 (ב): adapters/69-gates.js מגדר NaN/null ב-core (yaw/pushOut/label) ומנקה טיימרים ו-W ב-dispose()');
+
+    // F148 (ג): adapters/jlm/01-kotel.js core + rebuild guard
+    const KT28 = require(path.join(WORLD, 'adapters', 'jlm', '01-kotel.js'));
+    let ktOk28 = false;
+    try {
+      const bN = KT28.buried(NaN);
+      const c0 = KT28.courses(0), cN = KT28.courses(NaN);
+      const bl0 = KT28.blocks('herod', 0), blN = KT28.blocks('herod', NaN);
+      const a0 = KT28.area2(null), o0 = KT28.offsetRing(null, 0.3), e0 = KT28.edges(null), w0 = KT28.westChain(null);
+      const al0 = KT28.along(null, 5), alZ = KT28.along([{ s0: 0, L: 0, p: [1, 2], q: [1, 2], nx: -1, nz: 0 }], 0);
+      ktOk28 = Number.isFinite(bN) && c0.length === 28 && c0.every(c => Number.isFinite(c.h) && c.h > 0) &&
+        cN.every(c => Number.isFinite(c.h) && c.h > 0) && bl0.length === 0 && blN.length === 0 &&
+        a0 === 0 && Array.isArray(o0) && Array.isArray(e0) && Array.isArray(w0) &&
+        al0 === null && alZ && Number.isFinite(alZ.x) && Number.isFinite(alZ.z);
+    } catch (_e) {}
+    const ktSrc28 = fs.readFileSync(path.join(WORLD, 'adapters', 'jlm', '01-kotel.js'), 'utf8');
+    ok(ktOk28 && /if\s*\(\s*!W\s*\)\s*return false/.test(ktSrc28),
+      'סבב 28 / F148 (ג): adapters/jlm/01-kotel.js מגדר NaN/0/null ב-core ומונע קריסה ב-rebuild() כש-W ריק');
+
+    // F149 (א): lab/cloud/frustum.js
+    const FR28 = await import(pathToFileURL(path.join(TWIN28, 'lab', 'cloud', 'frustum.js')).href);
+    let frOk28 = false;
+    try {
+      const v1 = FR28.visible(new Map(), { E: 0, N: 0, heading: 0, hfov: 0 });
+      const v2 = FR28.visible(new Map(), { E: 0, N: 0, heading: 0, hfov: NaN });
+      const v3 = FR28.visible(null, null);
+      const tiles = new Map([['0_0', { o: [0, 0], b: [{ i: 'w1', r: [], h: NaN }] }]]);
+      const v4 = FR28.visible(tiles, { E: 0, N: 0, heading: 0, hfov: 60 });
+      const h1 = FR28.hfovDeg(0, 0, 24), h2 = FR28.hfovDeg(1000, 1000, 0);
+      frOk28 = Array.isArray(v1) && v1.length === 0 && Array.isArray(v2) && Array.isArray(v3) && Array.isArray(v4) &&
+        Number.isFinite(h1) && h1 > 0 && Number.isFinite(h2) && h2 > 0;
+    } catch (_e) {}
+    ok(frOk28,
+      'סבב 28 / F149 (א): lab/cloud/frustum.js מגדר hfov<=0/NaN/null/טבעת ריקה ב-visible() ו-0 ב-hfovDeg()');
+
+    // F149 (ב): scan/measure.js + scan/measure-site.js
+    const mSrc28 = fs.readFileSync(path.join(TWIN28, 'scan', 'measure.js'), 'utf8');
+    const msSrc28 = fs.readFileSync(path.join(TWIN28, 'scan', 'measure-site.js'), 'utf8');
+    const checkMeas28 = s => (
+      /Math\.abs\(w\)\s*<\s*1e-9/.test(s) &&
+      /Array\.isArray\(a\)/.test(s) &&
+      /Math\.max\(0\.1,\s*1\s*\+\s*c\.b\)/.test(s) &&
+      /M\.img\.close/.test(s) &&
+      /!\(W\s*>\s*0\)/.test(s) &&
+      /Array\.isArray\(o\.plane\)/.test(s)
+    );
+    ok(checkMeas28(mSrc28) && checkMeas28(msSrc28),
+      'סבב 28 / F149 (ב): scan/measure.js ו-measure-site.js מגדרים homog/apply(w=0)/stats/corr/loadCal פגום/קנבס מוסתר וסוגרים ImageBitmap');
+
+    // F150 (א): engine/map/js/tileworker.js
+    const twSrc28 = fs.readFileSync(path.join(TWIN28, 'engine', 'map', 'js', 'tileworker.js'), 'utf8');
+    const twCtx28 = {
+      document: {},
+      THREE: { Vector2: class { constructor(x, y) { this.x = x; this.y = y; } }, ShapeUtils: { triangulateShape: () => [[0, 1, 2]] } },
+      Float32Array, Int8Array, Uint8Array, Int16Array, Uint16Array, Int32Array, Uint32Array, DataView, ArrayBuffer, Map, Set, Math, Number, String, Array, Object,
+      performance: { now: () => 0 },
+    };
+    twCtx28.self = twCtx28;
+    twCtx28.window = twCtx28;
+    vm.runInNewContext(twSrc28, twCtx28);
+    let twNullSafe = false;
+    try { const r = await twCtx28.YZWorkerLocal.handle(null); twNullSafe = r && r.ok === false; } catch (_e) {}
+    ok(twNullSafe &&
+      /if\s*\(\s*!o\s*\|\|\s*o\.length\s*<\s*2\s*\)\s*return/.test(twSrc28) &&
+      /L\s*>\s*1e-6/.test(twSrc28) &&
+      /Number\.isFinite\(x\)/.test(twSrc28) && /Number\.isFinite\(n\)/.test(twSrc28) &&
+      /if\s*\(\s*r\.pts\.length\s*>=\s*4\s*\)/.test(twSrc28) &&
+      /if\s*\(\s*!m\s*\|\|\s*typeof m\s*!==\s*'object'\s*\)/.test(twSrc28),
+      'סבב 28 / F150 (א): engine/map/js/tileworker.js מגן מ-rings ריקים, pitched(L=0), terrH(NaN), כביש קצר מ-2 נק׳ ו-handle(null)/geom OOB');
+
+    // F150 (ב): mods/buildings/src/{typology,landmarks,facades}.js (יישור קו מול dept/)
+    const TY28 = require(path.join(WORLD, 'mods', 'buildings', 'src', 'typology.js'));
+    const LM28 = require(path.join(WORLD, 'mods', 'buildings', 'src', 'landmarks.js'));
+    let bldSrcOk28 = false;
+    try {
+      const c0 = TY28.classify(null), nf = TY28.nightFactor(NaN), lf = TY28.litFraction(NaN), rk = TY28.roofKit(4, NaN, NaN, NaN, 1), fd = TY28.footprintDims(null), pk = TY28.pack(4, 5, null);
+      const ts = LM28.toSample(null), lo = LM28.landmarkOf(null), th1 = LM28.targetHeight({ h: NaN }), th2 = LM28.targetHeight({ floors: -3 });
+      bldSrcOk28 = !!c0 && Number.isFinite(nf) && Number.isFinite(lf) && Number.isFinite(rk.solar) && !!fd && Number.isFinite(pk) &&
+        Array.isArray(ts) && lo === null && th1 === null && th2 === null;
+    } catch (_e) {}
+    const facSrc28 = fs.readFileSync(path.join(WORLD, 'mods', 'buildings', 'src', 'facades.js'), 'utf8');
+    ok(bldSrcOk28 && /inst\[kd\]\.dispose\(\)/.test(facSrc28) && /uTexP\.value\.dispose/.test(facSrc28) && /standaloneMat/.test(facSrc28),
+      'סבב 28 / F150 (ב): mods/buildings/src/{typology,landmarks,facades}.js מגדרים null/NaN ומשחררים InstancedMesh + 3 טקסטורות + standaloneMat ב-dispose()');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
