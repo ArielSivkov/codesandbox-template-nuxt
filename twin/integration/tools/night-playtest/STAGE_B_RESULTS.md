@@ -987,3 +987,15 @@
 | יעד city:זיתן (שפלה) | PASS | loaded=true ground=1m nearBlds=33 walk=2.8m dark=0% shot=shots/stageb_city_zeitan.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 14:47:36 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:חפץ חיים (שפלה) | PASS | loaded=true ground=1m nearBlds=17 walk=4m dark=0% shot=shots/stageb_city_hafetzchaim.jpg |
+| יעד city:גליל ים (שרון) | PASS | loaded=true ground=1m nearBlds=120 walk=2.2m dark=0% shot=shots/stageb_city_glilyam.jpg |
+| יעד city:בית נחמיה (מרכז) | PASS | loaded=true ground=1m nearBlds=15 walk=4.4m dark=0% shot=shots/stageb_city_beitnehemia.jpg |
+| יעד city:כפר מל״ל (שרון) | PASS | loaded=true ground=1m nearBlds=38 walk=4.9m dark=0% shot=shots/stageb_city_kfarmalal.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

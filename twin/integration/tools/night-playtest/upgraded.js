@@ -474,6 +474,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'נען (שפלה)', slug: 'naan', lat: 31.88133, lon: 34.85904, inLocalNat: true },
       { name: 'זיתן (שפלה)', slug: 'zeitan', lat: 31.97939, lon: 34.89211, inLocalNat: true },
     ],
+    block35: [
+      { name: 'חפץ חיים (שפלה)', slug: 'hafetzchaim', lat: 31.79290, lon: 34.80350, inLocalNat: true },
+      { name: 'גליל ים (שרון)', slug: 'glilyam', lat: 32.15580, lon: 34.83550, inLocalNat: true },
+      { name: 'בית נחמיה (מרכז)', slug: 'beitnehemia', lat: 31.98580, lon: 34.95020, inLocalNat: true },
+      { name: 'כפר מל״ל (שרון)', slug: 'kfarmalal', lat: 32.16450, lon: 34.89650, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

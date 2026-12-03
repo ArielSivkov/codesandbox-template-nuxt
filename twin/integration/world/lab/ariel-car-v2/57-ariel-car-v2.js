@@ -125,7 +125,9 @@
   YZW.register({
     id: 'ariel-car', name: 'הרכב של אריאל (אאודי A1)', dept: 'assets', order: 57,
     init(world) {
-      world.scene.traverse(o => { if (!S.car && o.userData && o.userData.wheels && o.isGroup) S.car = o; });
+      if (S.model) this.dispose();
+      S.world = world || null;
+      if (world && world.scene) world.scene.traverse(o => { if (!S.car && o.userData && o.userData.wheels && o.isGroup) S.car = o; });
       if (!S.car) throw new Error('רכב המשחק לא נמצא');
       const m = build();
       for (const c of S.car.children) { if (c.visible) { c.visible = false; S.hidden.push(c); } }
@@ -137,6 +139,29 @@
       if (!S.car || !S.model) return; if (!S.model.visible) S.model.visible = true;   // נכסי CC0 נטענים באיחור ומסתירים את כל הילדים
       for (const c of S.car.children) if (c !== S.model && c.visible) { c.visible = false; if (!S.hidden.includes(c)) S.hidden.push(c); }
     },
-    dispose() { if (S.model && S.car) S.car.remove(S.model); if (S.car && S.wheelsOrig) S.car.userData.wheels = S.wheelsOrig; for (const c of S.hidden) c.visible = true; S.hidden = []; S.model = null; },
+    dispose() {
+      if (S.model && S.car) S.car.remove(S.model);
+      if (S.model) {
+        const seenG = new Set(), seenM = new Set(), seenT = new Set();
+        S.model.traverse(o => {
+          if (o.geometry && !seenG.has(o.geometry)) { seenG.add(o.geometry); o.geometry.dispose && o.geometry.dispose(); }
+          const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+          for (const m of ms) {
+            if (m && !seenM.has(m)) {
+              seenM.add(m);
+              for (const k of ['map', 'roughnessMap', 'metalnessMap', 'normalMap', 'envMap']) {
+                if (m[k] && !seenT.has(m[k])) { seenT.add(m[k]); m[k].dispose && m[k].dispose(); }
+              }
+              m.dispose && m.dispose();
+            }
+          }
+          if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
+        });
+      }
+      if (S.car && S.wheelsOrig) S.car.userData.wheels = S.wheelsOrig;
+      for (const c of S.hidden) c.visible = true;
+      if (S.world && S.world.arielCar) delete S.world.arielCar;
+      S.hidden = []; S.model = null; S.car = null; S.wheelsOrig = null; S.world = null;
+    },
   });
 })();

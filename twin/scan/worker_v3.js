@@ -43,13 +43,13 @@ const SW_HEADERS = {
 'X-Content-Type-Options': 'nosniff'
 };
 const mem = {};
-let d1Ready = false;
+const d1Ready = new WeakSet();
 async function ensureTables(db) {
-if (d1Ready) return;
+if (d1Ready.has(db)) return;
 await db.prepare('CREATE TABLE IF NOT EXISTS scan_frames (id TEXT PRIMARY KEY, session TEXT, name TEXT, created_at TEXT, content_type TEXT, byte_size INTEGER, lat REAL, lon REAL, heading_deg REAL, mode TEXT, meta_json TEXT, image_blob BLOB)').run();
 await db.prepare('CREATE TABLE IF NOT EXISTS scan_frame_chunks (frame_id TEXT NOT NULL, idx INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (frame_id, idx))').run();
 await db.prepare('CREATE TABLE IF NOT EXISTS scan_profiles (version INTEGER PRIMARY KEY AUTOINCREMENT, profile_id TEXT NOT NULL, created_at TEXT NOT NULL, profile_json TEXT NOT NULL)').run();
-d1Ready = true;
+d1Ready.add(db);
 }
 // שמירת צילום ב-D1. קטן: שורה אחת. גדול: חתיכות, ושורת scan_frames (image_blob=NULL, meta.storage) נכתבת אחרונה –
 // כך צילום חלקי לא נראה לקוראים, וניסיון חוזר דורס את אותן חתיכות (INSERT OR REPLACE) בלי כפילויות.
@@ -95,7 +95,10 @@ const admin = typeof env.PROFILE_ADMIN_KEY === 'string' ? env.PROFILE_ADMIN_KEY 
 if (admin.length < ADMIN_KEY_MIN_LEN || uploadKeys.some((k) => eqConst(k, admin))) return 'unconfigured';
 return eqConst(req.headers.get('X-Admin-Key') || '', admin) ? 'ok' : 'denied';
 }
-const cleanSeg = (s, fb = 'default') => (typeof s === 'string' && s.trim() ? s.trim().replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.{2,}/g, '_').slice(0, 128) : fb) || fb;
+const cleanSeg = (s, fb = 'default') => {
+const v = typeof s === 'string' && s.trim() ? s.trim().replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.{2,}/g, '_').slice(0, 128) : '';
+return (!v || v === '.' || v === '..') ? fb : v;
+};
 function eqConst(a, b) {
 if (typeof a !== 'string' || typeof b !== 'string' || !a.length || a.length !== b.length) return false;
 let d = 0;
@@ -110,6 +113,7 @@ const raw = atob(p + '='.repeat((4 - (p.length % 4)) % 4));
 const u8 = new Uint8Array(raw.length);
 for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
 const m = JSON.parse(new TextDecoder().decode(u8));
+if (!m || typeof m !== 'object' || Array.isArray(m)) return {};
 for (const k of ['ua', 'userAgent', 'email', 'phone', 'clientPhone', 'ipAddress']) delete m[k];
 return m;
 } catch (_) { return {}; }
@@ -209,8 +213,9 @@ const urls = [
 `https://raw.githubusercontent.com/${REPO}/${SCAN_COMMIT}/${pin.path}`
 ];
 for (const u of urls) {
-const r = await fetch(u, { cf: { cacheTtl: 86400, cacheEverything: true } });
-if (!r.ok) continue;
+let r;
+try { r = await fetch(u, { cf: { cacheTtl: 86400, cacheEverything: true } }); } catch (_) { continue; }
+if (!r || !r.ok) continue;
 const buf = await r.arrayBuffer();
 const hashBuf = await crypto.subtle.digest('SHA-256', buf);
 const hex16 = Array.from(new Uint8Array(hashBuf)).slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -244,13 +249,16 @@ const givenKey = req.headers.get('X-Key') || url.searchParams.get('k') || '';
 let uploader = null;
 const uploadKeys = expectedKey ? [String(expectedKey)] : [];
 let users = {};
-try { users = env.USER_KEYS ? JSON.parse(env.USER_KEYS) || {} : {}; } catch (_) { users = {}; }
+try {
+const parsed = env.USER_KEYS ? JSON.parse(env.USER_KEYS) : null;
+users = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+} catch (_) { users = {}; }
 for (const k of Object.values(users)) if (typeof k === 'string' && k.length >= 12) uploadKeys.push(k);
 if (expectedKey && eqConst(givenKey, String(expectedKey))) uploader = 'ariel';
 else if (givenKey) {
 for (const [who, k] of Object.entries(users)) if (typeof k === 'string' && k.length >= 12 && eqConst(givenKey, k)) { uploader = cleanSeg(who, 'user'); break; }
 }
-const authed = !expectedKey || !!uploader;
+const authed = uploadKeys.length === 0 || !!uploader;
 if ((p === '/api/upload' || p === '/upload') && req.method === 'POST') {
 if (!authed) return jsonRes({ ok: false, error: 'Unauthorized' }, 401);
 const session = cleanSeg(url.searchParams.get('session'), 'default_session');

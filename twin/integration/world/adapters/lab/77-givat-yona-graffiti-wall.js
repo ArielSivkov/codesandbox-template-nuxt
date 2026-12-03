@@ -6,7 +6,9 @@
   const COLORS = ['#e63946', '#f1c453', '#2a9d8f', '#457b9d', '#f4a261'];
   function mural() {
     const c = document.createElement('canvas'); c.width = 1024; c.height = 128;
-    const x = c.getContext('2d'); let s = 77; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647); // זרע קבוע – אותו ציור בכל טעינה
+    const x = c.getContext && c.getContext('2d');
+    if (!x) return new THREE.DataTexture(new Uint8Array([189, 182, 168, 255]), 1, 1);
+    let s = 77; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647); // זרע קבוע – אותו ציור בכל טעינה
     x.fillStyle = '#bdb6a8'; x.fillRect(0, 0, 1024, 128);
     for (let i = 0; i < 70; i++) { x.beginPath(); x.ellipse(r() * 1024, r() * 128, 8 + r() * 40, 6 + r() * 28, r() * 3, 0, 7); x.fillStyle = COLORS[(r() * 5) | 0]; x.globalAlpha = 0.85; x.fill(); }
     x.lineCap = 'round';

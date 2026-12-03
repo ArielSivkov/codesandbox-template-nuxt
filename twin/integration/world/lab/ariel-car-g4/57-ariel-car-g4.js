@@ -1574,6 +1574,7 @@
     order: 57,
     init(world) {
       if (typeof location !== 'undefined' && /[?&]ariel-car=0(?:&|$)/.test(location.search)) return;
+      if (mountedMesh) this.dispose();
       activeWorld = world || null;
       this.update();
     },
@@ -1617,9 +1618,31 @@
           hostCarRef.userData.wheels = oldWheels;
         }
       }
+      const seenT = new Set();
+      if (mountedMesh) {
+        const seenG = new Set(), seenM = new Set();
+        mountedMesh.traverse(o => {
+          if (o.geometry && !seenG.has(o.geometry)) { seenG.add(o.geometry); o.geometry.dispose && o.geometry.dispose(); }
+          const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+          for (const m of ms) {
+            if (m && !seenM.has(m)) {
+              seenM.add(m);
+              for (const k of ['map', 'roughnessMap', 'metalnessMap', 'normalMap', 'envMap']) {
+                if (m[k] && !seenT.has(m[k])) { seenT.add(m[k]); m[k].dispose && m[k].dispose(); }
+              }
+              m.dispose && m.dispose();
+            }
+          }
+          if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
+        });
+      }
+      if (texPlateCache) { if (!seenT.has(texPlateCache)) texPlateCache.dispose && texPlateCache.dispose(); texPlateCache = null; }
+      if (texRimCache) { if (!seenT.has(texRimCache)) texRimCache.dispose && texRimCache.dispose(); texRimCache = null; }
+      if (texEnvCache) { if (!seenT.has(texEnvCache)) texEnvCache.dispose && texEnvCache.dispose(); texEnvCache = null; }
       if (activeWorld && activeWorld.arielCar) {
         delete activeWorld.arielCar;
       }
+      activeWorld = null;
       mountedMesh = null;
       hostCarRef = null;
       oldChildren = [];

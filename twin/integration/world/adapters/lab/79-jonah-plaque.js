@@ -4,7 +4,8 @@
   const PW = 1.2, PD = 0.9, PH = 0.4, SW = 0.8, SHh = 0.5, TILT = Math.PI / 6;
   const E = 166560, N = 635786;
   function plaqueTex() {
-    const c = document.createElement('canvas'); c.width = 512; c.height = 320; const x = c.getContext('2d');
+    const c = document.createElement('canvas'); c.width = 512; c.height = 320; const x = c.getContext && c.getContext('2d');
+    if (!x) return new THREE.DataTexture(new Uint8Array([140, 106, 60, 255]), 1, 1);
     x.fillStyle = '#8c6a3c'; x.fillRect(0, 0, 512, 320); // רקע ברונזה – בלי רקע שקוף המפה מחשיכה את כל השלט
     x.strokeStyle = '#3b2a14'; x.lineWidth = 10; x.strokeRect(14, 14, 484, 292);
     x.fillStyle = '#2a1d0e'; x.font = 'bold 96px "Noto Sans Hebrew", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'rtl';

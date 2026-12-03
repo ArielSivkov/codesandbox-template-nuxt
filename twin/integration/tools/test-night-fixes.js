@@ -2659,6 +2659,158 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 29 / F154: webgpu-lab/js/lab.js מגדר summarize(null/NaN), מסיר מאזיני controls ומשחרר סצנה ב-stop(), ומונע חלוקה ב-0 ו-OOB ב-cpuWalk');
   }
 
+  // =========================================================================
+  // סבב 30 (F155–F158): scan/worker_v3+scan_sw+d1-shim, esh27-mp/local-relay, ariel-car-{g4,v3,v2}, adapters/lab 77..97 + aviation/maritime demos
+  // =========================================================================
+  {
+    const { pathToFileURL } = require('url');
+    const vm = require('vm');
+    const TWIN30 = path.resolve(WORLD, '../..');
+
+    // F155 (א): scan/worker_v3.js + scan/test-d1-shim.mjs
+    const shim30 = await import(pathToFileURL(path.join(TWIN30, 'scan', 'test-d1-shim.mjs')).href);
+    const w30 = await shim30.loadWorker();
+    const d1a30 = shim30.makeD1();
+    const d1b30 = shim30.makeD1();
+    let w30Ok = false;
+    try {
+      const rUnauth = await w30.fetch(new Request('https://scan.esh27.com/api/upload?session=s1&name=a.jpg', { method: 'POST', body: 'x' }), {
+        USER_KEYS: JSON.stringify({ shaun: 'SHAUNKEY_abcdef12' }), DB: d1a30.DB,
+      });
+      const rArrKeys = await w30.fetch(new Request('https://scan.esh27.com/api/upload?session=s1&name=a.jpg', {
+        method: 'POST', body: 'x', headers: { 'X-Key': 'SHAUNKEY_abcdef12' },
+      }), { SCAN_KEY: 'K12345678', USER_KEYS: JSON.stringify(['SHAUNKEY_abcdef12']), DB: d1a30.DB });
+      const rDot = await w30.fetch(new Request('https://scan.esh27.com/api/upload?session=.&name=..', {
+        method: 'POST', body: 'abc',
+        headers: { 'X-Key': 'K12345678', 'X-Meta': Buffer.from(JSON.stringify(['bad'])).toString('base64url') },
+      }), { SCAN_KEY: 'K12345678', DB: d1a30.DB });
+      const jDot = await rDot.json();
+      const rowA = d1a30.raw.prepare('SELECT meta_json FROM scan_frames LIMIT 1').get();
+      const metaA = rowA ? JSON.parse(rowA.meta_json) : null;
+      const rSecondDb = await w30.fetch(new Request('https://scan.esh27.com/api/upload?session=s2&name=b.jpg', {
+        method: 'POST', body: 'def', headers: { 'X-Key': 'K12345678' },
+      }), { SCAN_KEY: 'K12345678', DB: d1b30.DB });
+      w30Ok = rUnauth.status === 401 && rArrKeys.status === 401 && rDot.status === 200 &&
+        jDot.session !== '.' && jDot.name !== '..' && jDot.name !== '.' &&
+        metaA && metaA['0'] === undefined && metaA.uploader === 'ariel' && rSecondDb.status === 200;
+    } catch (_e) {}
+    const w30Src = fs.readFileSync(path.join(TWIN30, 'scan', 'worker_v3.js'), 'utf8');
+    ok(w30Ok && /new WeakSet\(\)/.test(w30Src) && /try\s*\{\s*r\s*=\s*await fetch\(u/.test(w30Src),
+      'סבב 30 / F155 (א): scan/worker_v3.js + test-d1-shim.mjs חוסם עקיפת USER_KEYS, מנקה "." ו-X-Meta לא-אובייקט, עובר ל-WeakSet per-DB וגיבוי fetch');
+
+    // F155 (ב): scan/scan_sw.js
+    const swSrc30 = fs.readFileSync(path.join(TWIN30, 'scan', 'scan_sw.js'), 'utf8');
+    let swOk30 = false;
+    try {
+      let lastUrl = '';
+      const swCtx = vm.createContext({
+        self: { location: { origin: 'https://scan.esh27.com' }, addEventListener() {}, skipWaiting() {}, clients: { claim: async () => {}, matchAll: async () => [] }, registration: {} },
+        URL, atob, btoa, encodeURIComponent, Uint8Array, Promise, Date, String, JSON, Object, Math, Error, parseInt,
+        fetch: async (u) => { lastUrl = u; return { ok: true, status: 200 }; },
+      });
+      vm.runInContext(swSrc30, swCtx);
+      const s0 = swCtx.itemSession(null);
+      const bBad = swCtx.dataUrlToBytes('data:image/jpeg;base64,!!!invalid!!!');
+      await swCtx.uploadOne({ id: 'f1', dataUrl: 'data:image/jpeg;base64,AA==' }, '', 0);
+      swOk30 = typeof s0 === 'string' && s0.startsWith('bg_') && bBad instanceof Uint8Array && bBad.byteLength === 0 &&
+        !/[?&]name=undefined(&|$)/.test(lastUrl) &&
+        /self\.registration\s*&&\s*self\.registration\.sync/.test(swSrc30) &&
+        /sa\s*>\s*sb\s*\?\s*1\s*:\s*0/.test(swSrc30);
+    } catch (_e) {}
+    ok(swOk30,
+      'סבב 30 / F155 (ב): scan/scan_sw.js מגדר itemSession(null), dataUrlToBytes שבור, name חסר, מיון רפלקסיבי, registration.sync ו-finally db.close()');
+
+    // F156: servers/esh27-mp/local-relay.mjs
+    const relaySrc30 = fs.readFileSync(path.join(TWIN30, 'servers', 'esh27-mp', 'local-relay.mjs'), 'utf8');
+    const relayMod30 = await import(pathToFileURL(path.join(TWIN30, 'servers', 'esh27-mp', 'local-relay.mjs')).href);
+    let relayOk30 = false;
+    {
+      const net = require('net');
+      const relay = await relayMod30.createRelay({ port: 0, host: '127.0.0.1' });
+      try {
+        const cli = await new Promise((resolve) => {
+          const sock = net.createConnection({ port: relay.port, host: '127.0.0.1' }, () => {
+            sock.write(
+              'GET /room/t30?n=p1 HTTP/1.1\r\nHost: 127.0.0.1:' + relay.port + '\r\n' +
+              'Upgrade: websocket\r\nConnection: Upgrade\r\nOrigin: http://127.0.0.1:8080\r\n' +
+              'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n'
+            );
+          });
+          sock.once('data', () => resolve(sock));
+          sock.on('error', () => resolve(null));
+        });
+        await new Promise(r => setTimeout(r, 60));
+        const rObj = relay.rooms.get('t30');
+        const ws0 = rObj && rObj.ctx.getWebSockets()[0];
+        let kickOk = false;
+        if (ws0 && ws0.att && ws0.att.id) {
+          try { relay.kick('t30', ws0.att.id, 99999); kickOk = true; } catch (_e) { kickOk = false; }
+        }
+        if (cli) cli.destroy();
+        relayOk30 = kickOk &&
+          /if\s*\(\s*this\.frag\s*\)\s*\{\s*this\.fail\(1002\)/.test(relaySrc30) &&
+          /for\s*\(\s*const\s+s\s+of\s+all\s*\)\s*\{\s*s\.closed\s*=\s*true/.test(relaySrc30) &&
+          /this\.buf\.length\s*>\s*MAX_FRAME/.test(relaySrc30) &&
+          /decodeRoomSeg/.test(relaySrc30);
+      } finally {
+        await relay.stop();
+      }
+    }
+    ok(relayOk30,
+      'סבב 30 / F156: servers/esh27-mp/local-relay.mjs מגדר close(code) חריג, URIError ב-upgrade, פריימים מפוצלים, this.buf וסימון closed ב-stop()');
+
+    // F157 (א/ב/ג): integration/world/lab/ariel-car-{g4,v3,v2}/57-ariel-car-*.js
+    const g4Src30 = fs.readFileSync(path.join(WORLD, 'lab', 'ariel-car-g4', '57-ariel-car-g4.js'), 'utf8');
+    const v3Src30 = fs.readFileSync(path.join(WORLD, 'lab', 'ariel-car-v3', '57-ariel-car-v3.js'), 'utf8');
+    const v2Src30 = fs.readFileSync(path.join(WORLD, 'lab', 'ariel-car-v2', '57-ariel-car-v2.js'), 'utf8');
+    ok(/mountedMesh\.traverse/.test(g4Src30) && /texPlateCache\s*=\s*null/.test(g4Src30) &&
+      /activeWorld\s*=\s*null/.test(g4Src30.slice(g4Src30.indexOf('dispose()'))),
+      'סבב 30 / F157 (א): lab/ariel-car-g4/57-ariel-car-g4.js משחרר גאומטריות/חומרים/טקסטורות שמורות ומאפס activeWorld ב-dispose()');
+    ok(/S\.model\.traverse/.test(v3Src30) && /delete S\.world\.arielCar/.test(v3Src30) &&
+      /S\.car\s*=\s*null/.test(v3Src30.slice(v3Src30.indexOf('dispose()'))) &&
+      /function signedVolume\(g\)\s*\{\s*if\s*\(\s*!g\s*\|\|\s*!g\.attributes/.test(v3Src30),
+      'סבב 30 / F157 (ב): lab/ariel-car-v3/57-ariel-car-v3.js משחרר GPU+טקסטורות ומנקה S.car/world.arielCar ב-dispose() ומגדר signedVolume(null)');
+    ok(/S\.model\.traverse/.test(v2Src30) && /delete S\.world\.arielCar/.test(v2Src30) &&
+      /S\.car\s*=\s*null/.test(v2Src30.slice(v2Src30.indexOf('dispose()'))),
+      'סבב 30 / F157 (ג): lab/ariel-car-v2/57-ariel-car-v2.js משחרר GPU+טקסטורות ומנקה S.car/world.arielCar ב-dispose()');
+
+    // F158 (א): adapters/lab/{85..97} InstancedMesh GPU dispose + 77/79 null 2d ctx fallback
+    const instLabFiles30 = [
+      '85-haerez-bollards.js', '86-haerez-blue-gate.js', '87-haerez-white-fence.js',
+      '88-haerez-pergola-led.js', '89-haerez-planters.js', '92-haerez-gate-pillars.js',
+      '94-haerez-mailboxes.js', '95-haerez-curb-paint.js', '96-haerez-bike-rack.js',
+      '97-haerez-tree-guards.js',
+    ];
+    const allInstDisposed30 = instLabFiles30.every(f => {
+      const s = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', f), 'utf8');
+      const disp = s.slice(s.indexOf('dispose()'));
+      return /c\.isInstancedMesh\s*&&\s*typeof c\.dispose\s*===\s*'function'\)\s*c\.dispose\(\)/.test(disp);
+    });
+    ok(allInstDisposed30,
+      'סבב 30 / F158 (א): כל 10 תוספי הארז עם InstancedMesh (85..97) קוראים ל-c.dispose() לשחרור חוצץ instanceMatrix');
+
+    const lab77Src = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '77-givat-yona-graffiti-wall.js'), 'utf8');
+    const lab79Src = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '79-jonah-plaque.js'), 'utf8');
+    ok(/if\s*\(\s*!x\s*\)\s*return/.test(lab77Src) && /if\s*\(\s*!x\s*\)\s*return/.test(lab79Src),
+      'סבב 30 / F158 (ב): adapters/lab/77 ו-79 מגדרים canvas.getContext("2d")===null עם DataTexture חלופי');
+
+    // F158 (ג): aviation/demo.js + maritime/demo.js
+    const avDemo30 = fs.readFileSync(path.join(TWIN30, 'aviation', 'demo.js'), 'utf8');
+    const marDemo30 = fs.readFileSync(path.join(TWIN30, 'maritime', 'demo.js'), 'utf8');
+    ok(/Number\.isFinite\s*\(\s*_rawDate\.getTime\(\)\s*\)/.test(avDemo30) &&
+      /Object\.prototype\.hasOwnProperty\.call\s*\(\s*SCN/.test(avDemo30) &&
+      /if\s*\(\s*l\s*<\s*1e-6/.test(avDemo30) &&
+      /Math\.max\s*\(\s*1\s*,\s*h\s*\)/.test(avDemo30) &&
+      /dispose\s*\(\s*\)\s*\{/.test(avDemo30),
+      'סבב 30 / F158 (ג): aviation/demo.js מגדר ?t=/?scn= שגויים, קוטב ב-orbitalVel, resize h=0 ומוסיף AV.dispose()');
+    ok(/Number\.isFinite\s*\(\s*_hr\s*\)/.test(marDemo30) &&
+      /if\s*\(\s*!joyC\s*\|\|\s*m\s*<=\s*0\s*\)/.test(marDemo30) &&
+      /Math\.max\s*\(\s*1\s*,\s*innerHeight\s*\)/.test(marDemo30) &&
+      /Math\.max\s*\(\s*0\s*,\s*Math\.min\s*\(\s*0\.1/.test(marDemo30) &&
+      /if\s*\(\s*!boat\s*\)\s*return/.test(marDemo30),
+      'סבב 30 / F158 (ד): maritime/demo.js מגדר ?hour=/?wind= שגויים, joyMove R=0, resize h=0, dt<0 ו-mView לפני boat');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

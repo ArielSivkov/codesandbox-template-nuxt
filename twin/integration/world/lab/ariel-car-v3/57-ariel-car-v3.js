@@ -718,9 +718,10 @@
   'use strict';
   if (typeof YZW === 'undefined' || typeof THREE === 'undefined') return;
   const A = globalThis.ESHArielCar57, T = THREE;
-  const S = { car: null, model: null, hidden: [], wheelsOrig: null };
+  const S = { car: null, model: null, hidden: [], wheelsOrig: null, world: null };
   /** נפח מסומן (מ"ק) של רשת סגורה: חיובי = הפאות פונות החוצה (סדר נגד כיוון השעון מבחוץ). */
   function signedVolume(g) {
+    if (!g || !g.attributes || !g.attributes.position || !g.attributes.position.array) return 0;
     const p = g.attributes.position.array, ix = g.index ? g.index.array : null, n = ix ? ix.length : p.length / 3; let v = 0;
     for (let t = 0; t < n; t += 3) { const a = 3 * (ix ? ix[t] : t), b = 3 * (ix ? ix[t + 1] : t + 1), c = 3 * (ix ? ix[t + 2] : t + 2);
       v += (p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) - p[a + 1] * (p[b] * p[c + 2] - p[b + 2] * p[c]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c])) / 6; }
@@ -774,7 +775,9 @@
   YZW.register({
     id: 'ariel-car', name: 'הרכב של אריאל (אאודי A1, גרסה 3 אטומה)', dept: 'assets', order: 57,
     init(world) {
-      world.scene.traverse(o => { if (!S.car && o.userData && o.userData.wheels && o.isGroup) S.car = o; });
+      if (S.model) this.dispose();
+      S.world = world || null;
+      if (world && world.scene) world.scene.traverse(o => { if (!S.car && o.userData && o.userData.wheels && o.isGroup) S.car = o; });
       if (!S.car) throw new Error('רכב המשחק לא נמצא');
       const m = build();
       for (const c of S.car.children) { if (c.visible) { c.visible = false; S.hidden.push(c); } }
@@ -786,6 +789,29 @@
       if (!S.car || !S.model) return; if (!S.model.visible) S.model.visible = true;
       for (const c of S.car.children) if (c !== S.model && c.visible) { c.visible = false; if (!S.hidden.includes(c)) S.hidden.push(c); }
     },
-    dispose() { if (S.model && S.car) S.car.remove(S.model); if (S.car && S.wheelsOrig) S.car.userData.wheels = S.wheelsOrig; for (const c of S.hidden) c.visible = true; S.hidden = []; S.model = null; },
+    dispose() {
+      if (S.model && S.car) S.car.remove(S.model);
+      if (S.model) {
+        const seenG = new Set(), seenM = new Set(), seenT = new Set();
+        S.model.traverse(o => {
+          if (o.geometry && !seenG.has(o.geometry)) { seenG.add(o.geometry); o.geometry.dispose && o.geometry.dispose(); }
+          const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+          for (const m of ms) {
+            if (m && !seenM.has(m)) {
+              seenM.add(m);
+              for (const k of ['map', 'roughnessMap', 'metalnessMap', 'normalMap', 'envMap']) {
+                if (m[k] && !seenT.has(m[k])) { seenT.add(m[k]); m[k].dispose && m[k].dispose(); }
+              }
+              m.dispose && m.dispose();
+            }
+          }
+          if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
+        });
+      }
+      if (S.car && S.wheelsOrig) S.car.userData.wheels = S.wheelsOrig;
+      for (const c of S.hidden) c.visible = true;
+      if (S.world && S.world.arielCar) delete S.world.arielCar;
+      S.hidden = []; S.model = null; S.car = null; S.wheelsOrig = null; S.world = null;
+    },
   });
 })();

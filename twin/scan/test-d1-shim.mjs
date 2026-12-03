@@ -15,10 +15,17 @@ export function makeD1() {
     let row = 0;
     for (const v of a) { const n = size(v); st.maxBound = Math.max(st.maxBound, n); row += n; if (n > D1_LIMIT) throw new Error('D1_ERROR: string or blob too big: SQLITE_TOOBIG'); }
     if (/^\s*INSERT/i.test(sql) && row > D1_LIMIT) throw new Error('D1_ERROR: string or blob too big: SQLITE_TOOBIG (row)');
-    const s = db.prepare(sql);
-    if (mode === 'run') { s.run(...a); return { success: true }; }
-    if (mode === 'first') return s.get(...a) ?? null;
-    return { results: s.all(...a) };
+    // Translate D1 numbered placeholders (?1, ?2, ...) to positional ? for Node 22 node:sqlite compatibility
+    let execSql = sql, execArgs = a;
+    if (/\?\d+/.test(sql)) {
+      const mapped = [];
+      execSql = sql.replace(/\?(\d+)/g, (_, idx) => { const k = Number(idx) - 1; mapped.push(k >= 0 && k < a.length ? a[k] : null); return '?'; });
+      execArgs = mapped;
+    }
+    const s = db.prepare(execSql);
+    if (mode === 'run') { s.run(...execArgs); return { success: true }; }
+    if (mode === 'first') return s.get(...execArgs) ?? null;
+    return { results: s.all(...execArgs) };
   };
   const stmt = (sql, args = []) => ({
     bind: (...a) => stmt(sql, a),

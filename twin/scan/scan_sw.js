@@ -39,12 +39,13 @@ function reqP(req) {
   });
 }
 async function readKey() {
+  var db = null;
   try {
-    var db = await idbOpen(KV_DB, function (d) { if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv'); });
+    db = await idbOpen(KV_DB, function (d) { if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv'); });
     var v = await reqP(db.transaction('kv').objectStore('kv').get('upload_key'));
-    db.close();
     return typeof v === 'string' ? v : '';
   } catch (_) { return ''; }
+  finally { if (db) db.close(); }
 }
 
 async function pageIsVisible() {
@@ -53,16 +54,24 @@ async function pageIsVisible() {
 }
 
 function itemSession(item) {
+  if (!item || typeof item !== 'object') return 'bg_' + new Date().toISOString().slice(0, 10);
   if (item.session) return item.session;
   if (item.meta && item.meta.session) return item.meta.session;
   var m = /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})_\d{5}$/.exec(String(item.id || ''));
   return m ? m[1] : 'bg_' + new Date().toISOString().slice(0, 10);
 }
 function dataUrlToBytes(dataUrl) {
-  var bin = atob(String(dataUrl).split(',')[1] || '');
-  var u8 = new Uint8Array(bin.length);
-  for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-  return u8;
+  var s = String(dataUrl || '');
+  var idx = s.indexOf(',');
+  if (idx < 0) return new Uint8Array(0);
+  try {
+    var bin = atob(s.slice(idx + 1));
+    var u8 = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return u8;
+  } catch (_) {
+    return new Uint8Array(0);
+  }
 }
 function metaB64Url(obj) {
   var utf8 = encodeURIComponent(JSON.stringify(obj || {})).replace(/%([0-9A-F]{2})/g, function (_, h) { return String.fromCharCode(parseInt(h, 16)); });
@@ -72,8 +81,8 @@ function metaB64Url(obj) {
 async function uploadOne(item, key, left) {
   var u = new URL('/api/upload', self.location.origin);
   u.searchParams.set('session', itemSession(item));
-  u.searchParams.set('name', item.name);
-  var meta = Object.assign({}, item.meta || {}, { uploadedBy: 'sw-' + SW_VERSION });
+  u.searchParams.set('name', String((item && (item.name || item.id)) || 'frame.jpg'));
+  var meta = Object.assign({}, (item && item.meta) || {}, { uploadedBy: 'sw-' + SW_VERSION });
   var headers = { 'Content-Type': 'image/jpeg', 'X-Meta': metaB64Url(meta), 'X-Queue-Depth': String(left) };
   if (key) headers['X-Key'] = key;
   return fetch(u.href, { method: 'POST', headers: headers, body: dataUrlToBytes(item.dataUrl) });
@@ -85,7 +94,7 @@ async function flushQueue() {
   var db = await openQueue();
   try {
     var ids = await reqP(db.transaction('frames').objectStore('frames').getAllKeys());
-    ids.sort(function (a, b) { return String(a) < String(b) ? -1 : 1; });
+    ids.sort(function (a, b) { var sa = String(a), sb = String(b); return sa < sb ? -1 : sa > sb ? 1 : 0; });
     var t0 = Date.now(), failures = 0, ranOut = false;
     for (var i = 0; i < ids.length; i++) {
       if (Date.now() - t0 > BUDGET_MS) { ranOut = true; break; }
@@ -105,7 +114,7 @@ async function flushQueue() {
       if (++failures >= 3) break;
     }
     if (failures > 0) throw new Error('upload failed, browser will retry later'); // הדפדפן ינסה שוב עם המתנה
-    if (ranOut) await self.registration.sync.register(SYNC_TAG); // נגמר הזמן – ממשיכים באירוע חדש
+    if (ranOut && self.registration && self.registration.sync && typeof self.registration.sync.register === 'function') await self.registration.sync.register(SYNC_TAG); // נגמר הזמן – ממשיכים באירוע חדש
   } finally {
     db.close();
   }

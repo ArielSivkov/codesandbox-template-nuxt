@@ -28,7 +28,7 @@
       if (!g) return;
       if (g.parent) g.parent.remove(g);
       const gs = new Set(), ms = new Set();
-      g.traverse(c => { if (c.isMesh) { if (c.geometry) gs.add(c.geometry); if (c.material) ms.add(c.material); } });
+      g.traverse(c => { if (c.isMesh) { if (c.geometry) gs.add(c.geometry); if (c.material) ms.add(c.material); if (c.isInstancedMesh && typeof c.dispose === 'function') c.dispose(); } });
       gs.forEach(x => x.dispose && x.dispose());
       ms.forEach(x => x.dispose && x.dispose());
       g = null;

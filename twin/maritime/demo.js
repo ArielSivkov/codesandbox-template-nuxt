@@ -72,7 +72,8 @@ async function fetchBuf(url) {
 }
 const json = async url => JSON.parse(new TextDecoder().decode(await fetchBuf(url)));
 
-const S = { mode: SHOT && VIEW !== 'boat' ? 'view' : 'boat', cam: { yaw: 0, pitch: 0.22, dist: 12, lastDrag: -9 }, t: 0, hour: +(Q.get('hour') || (VIEW === 'sunset' ? 16.52 : 11.5)) };
+const _hr = Q.has('hour') ? Number(Q.get('hour')) : NaN;
+const S = { mode: SHOT && VIEW !== 'boat' ? 'view' : 'boat', cam: { yaw: 0, pitch: 0.22, dist: 12, lastDrag: -9 }, t: 0, hour: Number.isFinite(_hr) ? clamp(_hr, 0, 24) : (VIEW === 'sunset' ? 16.52 : 11.5) };
 let M, boat, buildIdx;
 
 async function init() {
@@ -89,7 +90,7 @@ async function init() {
   buildIdx = buildingIndex(vt.filter(Boolean));
   const wx = Q.get('wind') ? null : presetWeather(Q.get('wx') || (VIEW === 'sunset' ? 'calm-clear' : 'sea-breeze'), { now: Date.now() });
   let windVec;
-  if (Q.get('wind')) { const [U, dir] = Q.get('wind').split(',').map(Number); windVec = windToVector(U, dir); } else windVec = wx.current.wind_vec;
+  if (Q.get('wind')) { const [U, dir] = Q.get('wind').split(',').map(Number); windVec = windToVector(Number.isFinite(U) ? U : 4, Number.isFinite(dir) ? dir : 310); } else windVec = wx.current.wind_vec;
   M = createMaritime(T, {
     scene, toScene, tileFrame, tiles, bboxITM: m.bbox_itm, features: fixture.features,
     isBuilding: (x, z, pad) => buildIdx.near(x, z, pad),
@@ -132,17 +133,17 @@ function buildingIndex(vtiles) {
 const camPos = new T.Vector3(), camTgt = new T.Vector3();
 function setupView(v) {
   const portArea = M.features.find(f => f.kind === 'port_area'), basin = M.features.find(f => f.kind === 'basin');
-  const cen = p => { let x = 0, z = 0; for (const q of p) { x += q[0]; z += q[1]; } return [x / p.length, z / p.length]; };
-  if (v === 'beachtop') {
+  const cen = p => { if (!Array.isArray(p) || !p.length) return [0, 0]; let x = 0, z = 0; for (const q of p) { x += q[0]; z += q[1]; } return [x / p.length, z / p.length]; };
+  if (v === 'beachtop' && M.beach.towers.length) {
     const t = M.beach.towers[Math.min(3, M.beach.towers.length - 1)]; S.mode = 'view'; camTgt.set(t.x, 0, t.z); camPos.set(t.x + 40, 140, t.z + 90);
-  } else if (v === 'ais') {
+  } else if (v === 'ais' && basin) {
     const [px, pz] = cen(basin.pts); S.mode = 'view'; camPos.set(px + 400, 520, pz + 500); camTgt.set(px - 2600, 0, pz - 900);
-  } else if (v === 'top') {
+  } else if (v === 'top' && basin) {
     const [px, pz] = cen(basin.pts); S.mode = 'view'; camTgt.set(px, 0, pz); camPos.set(px, 2600, pz + 2);
-  } else if (v === 'port') {
+  } else if (v === 'port' && basin) {
     const [px, pz] = cen(basin.pts);
     S.mode = 'view'; camTgt.set(px + 150, 0, pz + 60); camPos.set(px - 650, 430, pz + 820);
-  } else if (v === 'beach' || v === 'sunset') {
+  } else if ((v === 'beach' || v === 'sunset') && M.beach.towers.length) {
     const t = M.beach.towers[Math.min(3, M.beach.towers.length - 1)];
     const sx = Math.sin(t.h), sz = Math.cos(t.h);                       // seaward unit vector (tower window faces the sea)
     const ax = 0.415, az = -0.91;                                        // along the coast, toward NNE
@@ -150,11 +151,11 @@ function setupView(v) {
     if (v === 'sunset') { const sd = M.ocean.uniforms.uSun.value; const px = t.x + sx * 18, pz = t.z + sz * 18; camPos.set(px, Math.max(0, -M.depthAt(px, pz)) + 2.0, pz); camTgt.set(px + sd.x * 400, 2, pz + sd.z * 400); }
     else { const px = t.x + sx * 4, pz = t.z + sz * 4; camPos.set(px, t.y + 6.4, pz); camTgt.set(px + ax * 110 + sx * 55, 0.5, pz + az * 110 + sz * 55); }   // on the lifeguard tower deck
   }
-  if (S.mode === 'view') { S.cam.yaw = Math.atan2(camTgt.x - camPos.x, camTgt.z - camPos.z); S.cam.dist = camPos.distanceTo(camTgt); S.cam.pitch = Math.asin(clamp((camPos.y - camTgt.y) / S.cam.dist, -1, 1)); S.view = camTgt.clone(); }
+  if (S.mode === 'view') { S.cam.yaw = Math.atan2(camTgt.x - camPos.x, camTgt.z - camPos.z); S.cam.dist = Math.max(1, camPos.distanceTo(camTgt)); S.cam.pitch = Math.asin(clamp((camPos.y - camTgt.y) / S.cam.dist, -1, 1)); S.view = camTgt.clone(); }
   $('mBoat').classList.toggle('on', S.mode === 'boat'); $('mView').classList.toggle('on', S.mode === 'view');
 }
-$('mBoat').onclick = () => { S.mode = 'boat'; S.cam.dist = 12; S.cam.pitch = 0.22; setupView('boat'); };
-$('mView').onclick = () => { S.mode = 'view'; S.view = new T.Vector3(boat.state.x, 0, boat.state.z); S.cam.dist = 160; S.cam.pitch = 0.5; setupView('free'); };
+$('mBoat').onclick = () => { if (!boat) return; S.mode = 'boat'; S.cam.dist = 12; S.cam.pitch = 0.22; setupView('boat'); };
+$('mView').onclick = () => { if (!boat) return; S.mode = 'view'; S.view = new T.Vector3(boat.state.x, 0, boat.state.z); S.cam.dist = 160; S.cam.pitch = 0.5; setupView('free'); };
 $('labels').onclick = () => $('labels').classList.toggle('open');
 $('bTime').onclick = () => { S.hour = S.hour > 15 ? 11.5 : 16.52; $('bTime').textContent = S.hour > 15 ? '☀️ צהריים' : '🌅 שקיעה'; applySky(sunAt(S.hour), M); };
 
@@ -166,7 +167,7 @@ joy.addEventListener('pointerdown', e => { joyId = e.pointerId; joy.setPointerCa
 joy.addEventListener('pointermove', e => { if (e.pointerId === joyId) joyMove(e); });
 const joyEnd = e => { if (e.pointerId !== joyId) return; joyId = null; input.x = input.y = 0; knob.style.transform = ''; };
 joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
-function joyMove(e) { let dx = e.clientX - joyC.x, dy = e.clientY - joyC.y; const l = Math.hypot(dx, dy), m = joyC.R * 0.8; if (l > m) { dx *= m / l; dy *= m / l; } knob.style.transform = `translate(${dx}px,${dy}px)`; input.x = dx / m; input.y = -dy / m; }
+function joyMove(e) { const m = joyC ? joyC.R * 0.8 : 0; if (!joyC || m <= 0) { input.x = input.y = 0; return; } let dx = e.clientX - joyC.x, dy = e.clientY - joyC.y; const l = Math.hypot(dx, dy); if (l > m) { dx *= m / l; dy *= m / l; } knob.style.transform = `translate(${dx}px,${dy}px)`; input.x = dx / m; input.y = -dy / m; }
 function hold(el, k) { const on = e => { input[k] = true; el.classList.add('hold'); e.preventDefault(); }, off = () => { input[k] = false; el.classList.remove('hold'); }; el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off); }
 hold($('bA'), 'up'); hold($('bB'), 'down');
 const drags = new Map();
@@ -217,7 +218,7 @@ function hud(fps) {
 // ---------------------------------------------------------------- loop
 let last = performance.now(), fpsS = 60, hudT = 0;
 function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now; S.t += dt; fpsS = fpsS * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now; S.t += dt; fpsS = fpsS * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
   if (S.mode === 'boat') boat.step(dt, readInput()); else boat.step(dt, { throttle: 0, steer: 0 });
   M.update(dt, camera, { boats: [boat] });
   updateCam(dt);
@@ -226,7 +227,7 @@ function frame(now) {
   hudT -= dt; if (hudT < 0) { hud(fpsS); hudT = 0.25; }
   requestAnimationFrame(frame);
 }
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function resize() { const w = Math.max(1, innerWidth || 0), h = Math.max(1, innerHeight || 0); renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, innerHeight); camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 function maritimeCost() {   // main-pass triangles / draw calls of the maritime groups only (shadow pass not included)
