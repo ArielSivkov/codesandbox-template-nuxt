@@ -480,6 +480,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'בית נחמיה (מרכז)', slug: 'beitnehemia', lat: 31.98580, lon: 34.95020, inLocalNat: true },
       { name: 'כפר מל״ל (שרון)', slug: 'kfarmalal', lat: 32.16450, lon: 34.89650, inLocalNat: true },
     ],
+    block36: [
+      { name: 'גנתון (מרכז)', slug: 'ginaton', lat: 31.96006, lon: 34.93098, inLocalNat: true },
+      { name: 'בן זכאי (שפלה)', slug: 'benzakai', lat: 31.85970, lon: 34.75896, inLocalNat: true },
+      { name: 'קבוצת יבנה (שפלה)', slug: 'kvutzatyavne', lat: 31.82787, lon: 34.73668, inLocalNat: true },
+      { name: 'משגב דב (שפלה)', slug: 'misgavdov', lat: 31.82420, lon: 34.77787, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

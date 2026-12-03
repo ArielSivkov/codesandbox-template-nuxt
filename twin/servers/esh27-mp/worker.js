@@ -46,6 +46,7 @@ export default {
     if (!ROOM_RE.test(room)) return J({ error: 'שם חדר לא תקין' }, 400, origin);
     if ((req.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return J({ error: 'צריך WebSocket' }, 426, origin);
     if (!allowed(origin)) return J({ error: 'מקור לא מורשה' }, 403, origin);
+    if (!env || !env.ROOMS) return J({ error: 'השירות לא מוגדר' }, 503, origin);
     const stub = env.ROOMS.get(env.ROOMS.idFromName(room));
     return stub.fetch(req);
   },
@@ -59,7 +60,8 @@ export class Room {
     try { if (typeof WebSocketRequestResponsePair !== 'undefined' && ctx.setWebSocketAutoResponse) ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"t":"ping"}', '{"t":"pong"}')); } catch (e) { /* סביבה בלי תמיכה */ }
   }
   async fetch(req) {
-    const url = new URL(req.url), room = decodeURIComponent(url.pathname.split('/').pop() || '');
+    const url = new URL(req.url);
+    let room = ''; try { room = decodeURIComponent(url.pathname.split('/').pop() || ''); } catch (e) { return J({ error: 'שם חדר לא תקין' }, 400); }
     const pair = new WebSocketPair(); const [client, server] = Object.values(pair);
     this.accept(server, cleanName(url.searchParams.get('n')), room);
     return new Response(null, { status: 101, webSocket: client });
@@ -67,12 +69,12 @@ export class Room {
   // מופרד מ-fetch כדי שבדיקות יוכלו לחבר שקע מדומה
   accept(ws, name, room) {
     if (this.ctx.getWebSockets().length >= LIMITS.MAX_PLAYERS) {
-      this.ctx.acceptWebSocket(ws); ws.send(JSON.stringify({ t: 'full', max: LIMITS.MAX_PLAYERS })); try { ws.close(4001, 'full'); } catch (e) { /* */ } return null;
+      this.ctx.acceptWebSocket(ws); try { ws.send(JSON.stringify({ t: 'full', max: LIMITS.MAX_PLAYERS })); } catch (e) { /* */ } try { ws.close(4001, 'full'); } catch (e) { /* */ } return null;
     }
-    const id = rndId(), nm = name || 'אורח-' + id.slice(0, 4);
+    const id = rndId(), nm = cleanName(name) || 'אורח-' + id.slice(0, 4);
     this.ctx.acceptWebSocket(ws); ws.serializeAttachment({ id, nm });
     const peers = []; for (const w of this.ctx.getWebSockets()) { if (w === ws) continue; const p = w.deserializeAttachment(); if (p && p.id && p.s) peers.push(Object.assign({ id: p.id }, p.s)); }
-    ws.send(JSON.stringify({ t: 'hi', id, nm, room, rate: LIMITS.RATE_HZ, max: LIMITS.MAX_PLAYERS, peers }));
+    try { ws.send(JSON.stringify({ t: 'hi', id, nm, room, rate: LIMITS.RATE_HZ, max: LIMITS.MAX_PLAYERS, peers })); } catch (e) { /* */ }
     return id;
   }
   webSocketMessage(ws, msg) {
@@ -83,14 +85,18 @@ export class Room {
     if (!c || now - c[0] >= 1000) this.cnt.set(a.id, [now, 1]); else if (++c[1] > LIMITS.FLOOD_PER_S) { this.kick(ws, 4008, 'flood'); return; }
     let o; try { o = JSON.parse(msg); } catch (e) { return; }
     if (!o || typeof o !== 'object') return;
-    if (o.t === 'ping') { ws.send('{"t":"pong"}'); return; }
+    if (o.t === 'ping') { try { ws.send('{"t":"pong"}'); } catch (e) { /* */ } return; }
     if (o.t !== 's') return;
     if (now - (this.last.get(a.id) || 0) < LIMITS.MIN_GAP_MS) return;   // מהר מדי – נזרק
     const s = cleanState(o); if (!s) return;
     this.last.set(a.id, now); s.nm = a.nm; ws.serializeAttachment({ id: a.id, nm: a.nm, s });
     this.broadcast(JSON.stringify(Object.assign({ t: 's', id: a.id }, s)), ws);
   }
-  webSocketClose(ws, code) { this.drop(ws); try { ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye'); } catch (e) { /* כבר סגור */ } }
+  webSocketClose(ws, code) {
+    this.drop(ws);
+    const safeCode = Number.isInteger(code) && code >= 1000 && code <= 4999 && code !== 1005 && code !== 1006 && code !== 1015 ? code : 1000;
+    try { ws.close(safeCode, 'bye'); } catch (e) { /* כבר סגור */ }
+  }
   webSocketError(ws) { this.drop(ws); }
   kick(ws, code, why) { this.drop(ws); try { ws.close(code, why); } catch (e) { /* כבר סגור */ } }
   drop(ws) {

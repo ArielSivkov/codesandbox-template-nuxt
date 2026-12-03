@@ -2811,6 +2811,240 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 30 / F158 (ד): maritime/demo.js מגדר ?hour=/?wind= שגויים, joyMove R=0, resize h=0, dt<0 ו-mView לפני boat');
   }
 
+  // =========================================================================
+  // סבב 31 (F159–F162): 5 וורקרי Cloudflare, webgpu-lab/tileworker, engine/map/app, 7 תוספי מעבדה + LOADER-snippet
+  // =========================================================================
+  {
+    const { pathToFileURL } = require('url');
+    const vm = require('vm');
+    const TWIN31 = path.resolve(WORLD, '../..');
+
+    // F159 (א): servers/esh27-mp/worker.js
+    const mpMod31 = await import(pathToFileURL(path.join(TWIN31, 'servers', 'esh27-mp', 'worker.js')).href);
+    let mpOk31 = false;
+    try {
+      const r503 = await mpMod31.default.fetch(new Request('https://mp.esh27.com/room/ashdod', {
+        headers: { upgrade: 'websocket', origin: 'https://esh27.com' }
+      }), {});
+      const closedCodes = [], socks = [];
+      const room = new mpMod31.Room({ getWebSockets: () => socks, acceptWebSocket: ws => socks.push(ws) }, {});
+      let att = null;
+      const ws = { serializeAttachment: x => { att = x; }, deserializeAttachment: () => att, send: () => {}, close: c => closedCodes.push(c) };
+      room.accept(ws, '\u202e<b>bad</b>', 'ashdod');
+      const nmAfterAccept = att && att.nm;
+      room.webSocketClose(ws, 99999);
+      room.webSocketClose(ws, NaN);
+      const wsThrow = { serializeAttachment: x => { wsThrow._a = x; }, deserializeAttachment: () => wsThrow._a, send: () => { throw new Error('closed'); }, close: () => {} };
+      room.accept(wsThrow, 'ok', 'ashdod');
+      room.webSocketMessage(wsThrow, '{"t":"ping"}');
+      mpOk31 = r503.status === 503 && nmAfterAccept === 'bbad/b' &&
+        closedCodes.length === 2 && closedCodes.every(c => Number.isInteger(c) && c >= 1000 && c <= 4999 && c !== 1005 && c !== 1006 && c !== 1015);
+    } catch (_e) {}
+    ok(mpOk31,
+      'סבב 31 / F159 (א): servers/esh27-mp/worker.js מחזיר 503 בלי env.ROOMS, מנקה שם ב-accept(), מגדר קודי סגירה ו-ws.send()');
+
+    // F159 (ב): servers/esh27-scan-export/worker.js
+    const expMod31 = await import(pathToFileURL(path.join(TWIN31, 'servers', 'esh27-scan-export', 'worker.js')).href);
+    let expOk31 = false;
+    try {
+      const KEY = 'e'.repeat(40), nowS = Math.floor(Date.now() / 1000);
+      const expired = await expMod31.tokenFor(KEY, 's1', nowS - 100);
+      const nanNull = (await expMod31.sessionOfToken(KEY, expired, NaN)) === null;
+      const emptySecNull = (await expMod31.sessionOfToken('', expired, nowS)) === null;
+      const db = {
+        prepare(sql) {
+          let a = [];
+          const st = {
+            bind(...x) { a = x; return st; },
+            async all() { return { results: [] }; },
+            async first() {
+              if (/FROM scan_frames/.test(sql) && a[0] === 's1:x.svg') return { content_type: 'image/svg+xml', byte_size: 5, image_blob: new Uint8Array([60,115,118,103,62]).buffer };
+              if (/FROM hq_photos/.test(sql)) return { nchunks: 500, bytes: 999999999 };
+              return null;
+            }
+          };
+          return st;
+        }
+      };
+      const rDot = await expMod31.default.fetch(new Request('https://x/frames?session=..', { headers: { 'X-Key': KEY } }), { EXPORT_KEY: KEY, DB: db });
+      const rNameDot = await expMod31.default.fetch(new Request('https://x/frame?session=s1&name=.', { headers: { 'X-Key': KEY } }), { EXPORT_KEY: KEY, DB: db });
+      const rSvg = await expMod31.default.fetch(new Request('https://x/frame?session=s1&name=x.svg', { headers: { 'X-Key': KEY } }), { EXPORT_KEY: KEY, DB: db });
+      const rNullEnv = await expMod31.default.fetch(new Request('https://x/sessions'), null);
+      expOk31 = nanNull && emptySecNull && rDot.status === 400 && rNameDot.status === 400 &&
+        rSvg.headers.get('Content-Type') !== 'image/svg+xml' && rNullEnv.status === 503;
+    } catch (_e) {}
+    ok(expOk31,
+      'סבב 31 / F159 (ב): servers/esh27-scan-export/worker.js חוסם "."/"..", מגדר nowS=NaN/secret ריק, חוסם image/svg+xml ו-env=null->503');
+
+    // F159 (ג): servers/esh27-scan-hq/worker.js
+    const hqMod31 = await import(pathToFileURL(path.join(TWIN31, 'servers', 'esh27-scan-hq', 'worker.js')).href);
+    let hqOk31 = false;
+    try {
+      const K = 'h'.repeat(64);
+      const mkDb = () => {
+        let created = false;
+        const saved = [];
+        return {
+          saved,
+          prepare(sql) {
+            let a = [];
+            const st = {
+              bind(...x) { a = x; return st; },
+              async run() { if (/CREATE TABLE/i.test(sql)) { created = true; return {}; } if (!created) throw new Error('no table'); if (/INTO hq_photos/i.test(sql)) saved.push(a); return {}; },
+              async first() { if (!created) throw new Error('no table'); return /hq_chunks/i.test(sql) ? { n: 1, bytes: 5 } : { n: 0, bytes: 0 }; }
+            };
+            return st;
+          }
+        };
+      };
+      const d1 = mkDb(), d2 = mkDb();
+      const r1 = await hqMod31.default.fetch(new Request('https://x/api/status?session=s1', { headers: { 'X-Key': K } }), { HQ_KEY: K, DB: d1 });
+      const r2 = await hqMod31.default.fetch(new Request('https://x/api/status?session=s1', { headers: { 'X-Key': K } }), { HQ_KEY: K, DB: d2 });
+      const rDot = await hqMod31.default.fetch(new Request('https://x/api/status?session=..', { headers: { 'X-Key': K } }), { HQ_KEY: K, DB: d1 });
+      const rMeta = await hqMod31.default.fetch(new Request('https://x/api/chunk?session=s1&name=a.jpg&idx=0&total=1&w=-5&h=-1', {
+        method: 'POST', headers: { 'X-Key': K, 'X-Meta': encodeURIComponent('[1,2]') }, body: new Uint8Array(5)
+      }), { HQ_KEY: K, DB: d1 });
+      const saved = d1.saved[d1.saved.length - 1] || [];
+      const hqSrc31 = fs.readFileSync(path.join(TWIN31, 'servers', 'esh27-scan-hq', 'worker.js'), 'utf8');
+      hqOk31 = r1.status === 200 && r2.status === 200 && rDot.status === 400 && rMeta.status === 200 &&
+        saved[7] === '{}' && saved[3] === null && saved[4] === null &&
+        /WeakSet/.test(hqSrc31) && /getContext\('2d'\)[\s\S]{0,60}if\s*\(\s*!/.test(hqSrc31);
+    } catch (_e) {}
+    ok(hqOk31,
+      'סבב 31 / F159 (ג): servers/esh27-scan-hq/worker.js עובר ל-WeakSet ל-D1, חוסם "."/"..", מנקה X-Meta/מידות שליליות ומגן ב-PAGE');
+
+    // F159 (ד): scan/worker.js
+    const scMod31 = await import(pathToFileURL(path.join(TWIN31, 'scan', 'worker.js')).href);
+    let scOk31 = false;
+    try {
+      let lastSince = null;
+      const db = {
+        prepare(sql) {
+          let a = [];
+          const st = {
+            bind(...x) { a = x; return st; },
+            async all() { if (/at>\?/.test(sql)) lastSince = a[0]; return { results: [{ data: new Uint8Array([1, 2, 3]) }] }; }
+          };
+          return st;
+        },
+        async batch() {}
+      };
+      const rDot = await scMod31.default.fetch(new Request('https://x/api/upload?session=..&name=.', { method: 'POST', headers: { 'X-Key': 'k' }, body: new Uint8Array(1500) }), { DB: db, SCAN_KEY: 'k' }, {});
+      const rEmpty = await scMod31.default.fetch(new Request('https://x/api/img?session=&name=', { headers: { 'X-Key': 'k' } }), { DB: db, SCAN_KEY: 'k' }, {});
+      const rImg = await scMod31.default.fetch(new Request('https://x/api/img?session=s1&name=a.jpg', { headers: { 'X-Key': 'k' } }), { DB: db, SCAN_KEY: 'k' }, {});
+      await scMod31.default.fetch(new Request('https://x/api/list?since=-50', { headers: { 'X-Key': 'k' } }), { DB: db, SCAN_KEY: 'k' }, {});
+      const scSrc31 = fs.readFileSync(path.join(TWIN31, 'scan', 'worker.js'), 'utf8');
+      scOk31 = rDot.status === 400 && rEmpty.status === 400 && rImg.headers.get('X-Content-Type-Options') === 'nosniff' &&
+        lastSince === 0 && !/k === env\.SCAN_KEY/.test(scSrc31);
+    } catch (_e) {}
+    ok(scOk31,
+      'סבב 31 / F159 (ד): scan/worker.js משתמש בהשוואה בזמן קבוע, חוסם "."/"..", מגדר /api/img ריק ו-since שלילי ומוסיף nosniff');
+
+    // F159 (ה): pipeline/worker/worker.js
+    const pipeMod31 = await import(pathToFileURL(path.join(TWIN31, 'pipeline', 'worker', 'worker.js')).href);
+    let pipeOk31 = false;
+    try {
+      const bkt = {
+        async put() {},
+        async list() { return { objects: [{ key: 'corrections/2026-12-01/bad.json' }, { key: 'corrections/2026-12-02/ok.json' }], truncated: false }; },
+        async get(k) { return k.includes('bad') ? { async json() { throw new SyntaxError('bad'); } } : { async json() { return { osm_id: 'w1', floors: 3 }; } }; }
+      };
+      const env = { BUCKET: bkt, CONTRACTOR_KEYS: ' k1 , k2 ', EXPORT_TOKEN: 'tok123456' };
+      const rNull = await pipeMod31.default.fetch(new Request('https://yazam.esh27.com/map-data/api/corrections', { method: 'POST', body: 'null' }), env, {});
+      const rBool = await pipeMod31.default.fetch(new Request('https://yazam.esh27.com/map-data/api/corrections', { method: 'POST', body: '{"osm_id":"w1","floors":true}', headers: { 'x-contractor-key': 'k2' } }), env, {});
+      const rExp = await pipeMod31.default.fetch(new Request('https://yazam.esh27.com/map-data/api/corrections/export?since=2026-01-01', { headers: { authorization: 'Bearer tok123456' } }), env, {});
+      const arr = await rExp.json();
+      const rBadTile = await pipeMod31.default.fetch(new Request('https://yazam.esh27.com/map-data/tiles/v/165_632.bin.gz'), env, {});
+      pipeOk31 = rNull.status === 400 && rBool.status === 400 && rExp.status === 200 && Array.isArray(arr) && arr.length === 1 && rBadTile.status === 400;
+    } catch (_e) {}
+    ok(pipeOk31,
+      'סבב 31 / F159 (ה): pipeline/worker/worker.js חוסם null/boolean ב-saveCorrection, מדלג על JSON פגום בייצוא ואוכף סיומת אריח');
+
+    // F160: webgpu-lab/js/tileworker.js
+    const wgTwSrc = fs.readFileSync(path.join(TWIN31, 'webgpu-lab', 'js', 'tileworker.js'), 'utf8');
+    let wgTwOk = false;
+    try {
+      const stripped = wgTwSrc.replace(/^import\s+\{[^}]+\}\s+from\s+['"][^'"]+['"];\s*$/m,
+        'const ShapeUtils = { triangulateShape: (c) => c.length >= 3 ? [[0,1,2]] : [] }; class Vector2 { constructor(x,y){this.x=x;this.y=y;} }');
+      const ms = {
+        document: undefined, performance: { now: () => 0 }, TextDecoder,
+        fetch: async (url) => {
+          if (url.endsWith('.json.gz')) {
+            const buf = Buffer.from(JSON.stringify({
+              b: [{ i: 'w1', a: 10, z: 100, h: 100, s: 10, f: 3, fl: 2, fh: 4, c: 1, r: [[0, 0, 0, 0]] }],
+              rd: [{ c: 3, n: 'empty', r: [] }], sea: []
+            }));
+            return { ok: true, headers: new Headers(), arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) };
+          }
+          const N = 3, ab = new ArrayBuffer(20 + N * N * 2), dv = new DataView(ab);
+          dv.setUint16(14, N, true); dv.setUint16(18, 25, true);
+          for (let i = 0; i < N * N; i++) dv.setInt16(20 + i * 2, 100, true);
+          return { ok: true, headers: new Headers(), arrayBuffer: async () => ab };
+        }
+      };
+      const c = vm.createContext({ self: ms, console, performance: ms.performance, fetch: ms.fetch, TextDecoder, Headers, Blob, Response, Map, Set, Math, Number, Array, Object, Uint8Array, Uint16Array, Uint32Array, Int8Array, Int16Array, Int32Array, Float32Array, DataView, ArrayBuffer });
+      vm.runInContext(stripped, c);
+      await ms.__YZapi.handle(null);
+      const br = await ms.__YZapi.handle({ type: 'build', key: '165_632', lod: 2, wantMeta: true });
+      const gr = await ms.__YZapi.handle({ type: 'geom', key: '165_632', k: 9999 });
+      wgTwOk = !!br && !!gr && Array.isArray(gr.rings) && gr.rings.length === 0 &&
+        /function terrH[\s\S]{0,220}Number\.isFinite/.test(wgTwSrc) &&
+        /if\s*\(\s*kind\s*===\s*3\s*\)\s*\{[\s\S]{0,120}L\s*>\s*1e-/.test(wgTwSrc);
+    } catch (_e) {}
+    ok(wgTwOk,
+      'סבב 31 / F160: webgpu-lab/js/tileworker.js מגדר handle(null), טבעת ריקה, כביש 0 נקודות, geom OOB, terrH(NaN) ו-pitched L=0');
+
+    // F161 (א/ב): engine/map/js/app.js
+    const mapAppSrc31 = fs.readFileSync(path.join(TWIN31, 'engine', 'map', 'js', 'app.js'), 'utf8');
+    ok(/function showShell[\s\S]{0,300}shell\.material[\s\S]{0,40}dispose/.test(mapAppSrc31) &&
+      /function drawPlot[\s\S]{0,300}o\.material[\s\S]{0,60}dispose/.test(mapAppSrc31) &&
+      /function clearStreet[\s\S]{0,250}hiLine\.material[\s\S]{0,40}dispose/.test(mapAppSrc31) &&
+      /function dropTile[\s\S]{0,350}heatTex[\s\S]{0,60}dispose/.test(mapAppSrc31) &&
+      /function dispose\(\)[\s\S]{0,700}seaFar/.test(mapAppSrc31) &&
+      /function dispose\(\)[\s\S]{0,700}loupe/.test(mapAppSrc31),
+      'סבב 31 / F161 (א): engine/map/js/app.js משחרר חומרי GPU ב-showShell/drawPlot/clearStreet/dropTile ומשלים dispose() מלא');
+
+    ok(/document\.activeElement\s*&&\s*\/INPUT/.test(mapAppSrc31) &&
+      /function pan\(dx, dy\)[\s\S]{0,200}Math\.max\(1,\s*canvas\.clientHeight/.test(mapAppSrc31) &&
+      /function resize\(\)[\s\S]{0,200}Math\.max\(1,\s*window\.innerHeight\)/.test(mapAppSrc31) &&
+      /function paintLoupe[\s\S]{0,200}if\s*\(\s*!c\b/.test(mapAppSrc31) &&
+      /function flyTo[\s\S]{0,250}Math\.max\(60/.test(mapAppSrc31) &&
+      /function setTime[\s\S]{0,200}Number\.isFinite\(ms\)/.test(mapAppSrc31) &&
+      /function H\(x, n\)[\s\S]{0,160}Number\.isFinite\(x\)/.test(mapAppSrc31) &&
+      /function goResult[\s\S]{0,550}tries\s*<\s*60/.test(mapAppSrc31),
+      'סבב 31 / F161 (ב): engine/map/js/app.js מגדר activeElement=null, חלוקה ב-0 ב-pan/resize, ctx=null ב-paintLoupe, flyTo/setTime/H NaN ו-goResult');
+
+    // F162 (א–ד): 7 lab adapters + assets/pack/LOADER-snippet.js
+    const wmSrc31 = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '98-haerez-water-meters.js'), 'utf8');
+    const csSrc31 = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '93-chess-station.js'), 'utf8');
+    const agSrc31 = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '59-agents.js'), 'utf8');
+    ok(/c\.isInstancedMesh\s*&&\s*typeof c\.dispose\s*===\s*'function'\)\s*c\.dispose\(\)/.test(wmSrc31.slice(wmSrc31.indexOf('dispose()'))) &&
+      /c\.isInstancedMesh\s*&&\s*typeof c\.dispose\s*===\s*'function'\)\s*c\.dispose\(\)/.test(csSrc31) &&
+      /if\s*\(\s*g\s*\)\s*teardown\(\)/.test(csSrc31) &&
+      /typeof S\.mesh\.dispose\s*===\s*'function'\)\s*S\.mesh\.dispose\(\)/.test(agSrc31.slice(agSrc31.indexOf('dispose()'))) &&
+      /if\s*\(\s*S\.mesh\s*\)\s*this\.dispose\(\)/.test(agSrc31),
+      'סבב 31 / F162 (א): 98-haerez-water-meters, 93-chess-station ו-59-agents משחררים InstancedMesh ומונעים דליפת אתחול כפול');
+
+    const lhSrc31 = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '70-lighthouse.js'), 'utf8');
+    const kavSrc31 = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '60-kav.js'), 'utf8');
+    ok(/if\s*\(\s*!x\s*\)\s*return/.test(lhSrc31) &&
+      /if\s*\(\s*S\.kav\s*\|\|\s*S\.home\s*\)\s*this\.dispose\(world\)/.test(kavSrc31) &&
+      /Number\.isFinite\(dt\)/.test(kavSrc31) &&
+      /String\(\s*\(s\.log\[s\.log\.length - 1\]\s*&&\s*s\.log\[s\.log\.length - 1\]\.msg\)\s*\|\|\s*''\s*\)/.test(kavSrc31),
+      'סבב 31 / F162 (ב): 70-lighthouse מגדר getContext("2d")===null, ו-60-kav מגדר אתחול כפול, dt NaN ו-log.msg חסר');
+
+    const pitmSrc31 = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '69-place-itm.js'), 'utf8');
+    const iriyaSrc31 = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '93-iriya-scan-cloud.js'), 'utf8');
+    ok(/if\s*\(\s*!obj\s*\|\|\s*!Number\.isFinite\(E\)\s*\|\|\s*!Number\.isFinite\(N\)\s*\)\s*return/.test(pitmSrc31) &&
+      /xyzBytes\.byteLength\s*<\s*n\s*\*\s*6/.test(iriyaSrc31) &&
+      /try\s*\{\s*const s = window\.atob/.test(iriyaSrc31),
+      'סבב 31 / F162 (ג): 69-place-itm מגדר obj=null/E,N NaN ו-93-iriya-scan-cloud מגדר base64 פגום ואורך בתים לפני Int16Array');
+
+    const ldrSrc31 = fs.readFileSync(path.join(TWIN31, 'assets', 'pack', 'LOADER-snippet.js'), 'utf8');
+    ok(/if\s*\(\s*!A\b/.test(ldrSrc31) && /endsWith\('\/'\)/.test(ldrSrc31) && /pmremRT/.test(ldrSrc31),
+      'סבב 31 / F162 (ד): assets/pack/LOADER-snippet.js מגדר ESH_ASSETS חסר, מנרמל "/" בסוף נתיב ומשחרר RenderTarget של PMREM');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

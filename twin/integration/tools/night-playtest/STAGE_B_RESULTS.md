@@ -999,3 +999,27 @@
 | יעד city:כפר מל״ל (שרון) | PASS | loaded=true ground=1m nearBlds=38 walk=4.9m dark=0% shot=shots/stageb_city_kfarmalal.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 16:35:33 UTC · phase=cities · כשלונות=2
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 3/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:גנתון (מרכז) | PASS | loaded=true ground=1m nearBlds=1 walk=4.9m dark=0% shot=shots/stageb_city_ginaton.jpg |
+| יעד city:בן זכאי (שפלה) | FAIL | loaded=true ground=1.1m nearBlds=0 walk=5.5m dark=0% shot=shots/stageb_city_benzakai.jpg |
+| יעד city:קבוצת יבנה (שפלה) | PASS | loaded=true ground=2.1m nearBlds=26 walk=2.3m dark=0% shot=shots/stageb_city_kvutzatyavne.jpg |
+| יעד city:משגב דב (שפלה) | FAIL | loaded=true ground=1m nearBlds=0 walk=6.5m dark=0% shot=shots/stageb_city_misgavdov.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 16:38:47 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:גנתון (מרכז) | PASS | loaded=true ground=1m nearBlds=38 walk=3.6m dark=0% shot=shots/stageb_city_ginaton.jpg |
+| יעד city:בן זכאי (שפלה) | PASS | loaded=true ground=1m nearBlds=47 walk=1.2m dark=0.2% shot=shots/stageb_city_benzakai.jpg |
+| יעד city:קבוצת יבנה (שפלה) | PASS | loaded=true ground=1.1m nearBlds=42 walk=3.8m dark=0% shot=shots/stageb_city_kvutzatyavne.jpg |
+| יעד city:משגב דב (שפלה) | PASS | loaded=true ground=1m nearBlds=54 walk=2.8m dark=0% shot=shots/stageb_city_misgavdov.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

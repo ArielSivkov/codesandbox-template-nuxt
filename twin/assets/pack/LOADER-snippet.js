@@ -7,22 +7,26 @@
  */
 function eshCreateLoaders(renderer, ASSETS = 'assets/pack/') {
   const A = window.ESH_ASSETS;
+  if (!A) throw new Error('window.ESH_ASSETS is not loaded');
+  const base = String(ASSETS || 'assets/pack/').endsWith('/') ? String(ASSETS || 'assets/pack/') : String(ASSETS) + '/';
   const ktx2 = new A.KTX2Loader()
-    .setTranscoderPath(ASSETS + 'vendor/basis/')   // basis_transcoder.js + .wasm (Apache-2.0)
+    .setTranscoderPath(base + 'vendor/basis/')   // basis_transcoder.js + .wasm (Apache-2.0)
     .detectSupport(renderer);                       // picks ASTC / ETC2 / BC7 / … per device
   const gltf = new A.GLTFLoader()
     .setMeshoptDecoder(A.MeshoptDecoder)            // models are EXT_meshopt_compression + quantized
     .setKTX2Loader(ktx2);                           // for GLBs with KHR_texture_basisu
   const hdr = new A.HDRLoader();
-  return { ktx2, gltf, hdr };
+  return { ktx2, gltf, hdr, dispose() { if (ktx2 && typeof ktx2.dispose === 'function') ktx2.dispose(); } };
 }
 
 /* Material from pack/textures (9 materials, see textures/materials.json: tile_m = metres per repeat)
  * ORM = R:AO, G:roughness, B:metalness  (glTF convention) */
 async function eshMaterial(L, name, { size = 512, ktx = true, ASSETS = 'assets/pack/' } = {}) {
   const T = window.THREE;
-  const load = (map, srgb) => (ktx ? L.ktx2.loadAsync(`${ASSETS}textures/${name}_${map}_${size}.ktx2`)
-                                  : new T.TextureLoader().loadAsync(`${ASSETS}textures/${name}_${map}_${size}.webp`))
+  if (!T || !L || !name) throw new Error('eshMaterial: missing THREE, loaders, or name');
+  const base = String(ASSETS || 'assets/pack/').endsWith('/') ? String(ASSETS || 'assets/pack/') : String(ASSETS) + '/';
+  const load = (map, srgb) => (ktx ? L.ktx2.loadAsync(`${base}textures/${name}_${map}_${size}.ktx2`)
+                                  : new T.TextureLoader().loadAsync(`${base}textures/${name}_${map}_${size}.webp`))
     .then(t => { t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; t.anisotropy = 4; return t; });
   const [map, normalMap, orm] = await Promise.all([load('albedo', true), load('normal'), load('orm')]);
   // NB: KTX2 at 1024 exists only with `node tools/optimize.mjs --hi-ktx2`; default 1024 tier is WebP.
@@ -34,12 +38,20 @@ async function eshMaterial(L, name, { size = 512, ktx = true, ASSETS = 'assets/p
 /* Sky / image-based light (Poly Haven CC0, 512x256 RGBE, ~0.5MB, ~0.3MB gzip) */
 async function eshSky(L, renderer, scene, name = 'quarry_01', ASSETS = 'assets/pack/') {
   const T = window.THREE;
-  const tex = await L.hdr.loadAsync(`${ASSETS}sky/${name}_512.hdr`);
+  if (!T || !L || !L.hdr || !renderer || !scene) throw new Error('eshSky: missing dependencies');
+  const base = String(ASSETS || 'assets/pack/').endsWith('/') ? String(ASSETS || 'assets/pack/') : String(ASSETS) + '/';
+  const tex = await L.hdr.loadAsync(`${base}sky/${name}_512.hdr`);
   tex.mapping = T.EquirectangularReflectionMapping;
   const pmrem = new T.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromEquirectangular(tex).texture; pmrem.dispose();
+  const pmremRT = pmrem.fromEquirectangular(tex);
+  pmrem.dispose();
+  if (scene.userData && scene.userData._eshSkyRT && typeof scene.userData._eshSkyRT.dispose === 'function') scene.userData._eshSkyRT.dispose();
+  if (scene.userData && scene.userData._eshSkyTex && typeof scene.userData._eshSkyTex.dispose === 'function') scene.userData._eshSkyTex.dispose();
+  if (scene.userData) { scene.userData._eshSkyRT = pmremRT; scene.userData._eshSkyTex = tex; }
+  scene.environment = pmremRT.texture;
   scene.background = tex;               // or keep the engine's Sky shader and use the HDR only for lighting
   scene.environmentIntensity = 0.6;     // the sun DirectionalLight does the direct light (+ shadows)
+  return { tex, pmremRT, dispose() { pmremRT.dispose(); tex.dispose(); } };
 }
 
 /* Spinning parts in the procedural models (node names):

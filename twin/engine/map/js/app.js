@@ -132,8 +132,8 @@ function scheduleTiles() {
   if (missing) { P.style.display = 'block'; P.textContent = `טוען אריחים… ${missing}`; } else { P.style.display = 'none'; if (!PERF.allVisible) PERF.allVisible = performance.now() - PERF.t0; }
   return missing;
 }
-function disposeMesh(t, k) { const m = t.mesh[k]; if (!m) return; m.parent && m.parent.remove(m); m.geometry.dispose();  t.mesh[k] = null; }
-function dropTile(t) { for (const k of ['b', 'r', 'h']) disposeMesh(t, k); gpuVerts -= t.verts; t.verts = 0; t.lod = -1; }
+function disposeMesh(t, k) { const m = t.mesh[k]; if (!m) return; m.parent && m.parent.remove(m); m.geometry.dispose(); t.mesh[k] = null; }
+function dropTile(t) { for (const k of ['b', 'r', 'h']) disposeMesh(t, k); if (t.heatMat) { t.heatMat.dispose(); t.heatMat = null; } if (t.heatTex) { t.heatTex.dispose(); t.heatTex = null; } gpuVerts -= t.verts; t.verts = 0; t.lod = -1; }
 async function requestTile(t, lod) {
   t.busy = true; inflight++;
   try {
@@ -210,23 +210,25 @@ function repaintAll() { for (const t of tiles.values()) paintTile(t); legend(); 
 
 // ---------- גובה קרקע מאריחים טעונים ----------
 function H(x, n) { // x,n במטרים מקומיים (לא יחסית ל-VO)
+  if (!Number.isFinite(x) || !Number.isFinite(n)) return 0;
   const tx = Math.floor(x / TILE), ty = Math.floor(n / TILE), t = tiles.get(tx + '_' + ty);
-  if (!t || !t.meta || !t.meta.terr) return 0;
+  if (!t || !t.meta || !t.meta.terr || !(t.meta.N >= 2 && t.meta.step > 0)) return 0;
   const N = t.meta.N, S = t.meta.step, c = Math.min(Math.max((x - tx * TILE) / S, 0), N - 1.001), r = Math.min(Math.max((n - ty * TILE) / S, 0), N - 1.001);
   const i = r | 0, j = c | 0, a = r - i, b = c - j, G = t.meta.terr;
-  return Math.max(0, G[i * N + j] * (1 - a) * (1 - b) + G[i * N + j + 1] * (1 - a) * b + G[(i + 1) * N + j] * a * (1 - b) + G[(i + 1) * N + j + 1] * a * b);
+  const h = G[i * N + j] * (1 - a) * (1 - b) + G[i * N + j + 1] * (1 - a) * b + G[(i + 1) * N + j] * a * (1 - b) + G[(i + 1) * N + j + 1] * a * b;
+  return Number.isFinite(h) ? Math.max(0, h) : 0;
 }
 
 // ---------- מצלמה ----------
 const cam = { tx: 0, tz: 0, dist: 3400, theta: 0.5, phi: 0.95 };
 const HOME = { ...cam };
-function fitHome() { const a = window.innerWidth / window.innerHeight; Object.assign(HOME, { tx: 0, tz: 0, theta: -0.55, dist: a < 0.8 ? 13500 : a < 1.4 ? 10000 : 8800, phi: a < 0.8 ? 0.5 : 0.85 }); }
+function fitHome() { const a = window.innerWidth / Math.max(1, window.innerHeight); Object.assign(HOME, { tx: 0, tz: 0, theta: -0.55, dist: a < 0.8 ? 13500 : a < 1.4 ? 10000 : 8800, phi: a < 0.8 ? 0.5 : 0.85 }); }
 fitHome(); Object.assign(cam, HOME);
-if (qs.get('at')) { const [x, n, d] = qs.get('at').split(',').map(Number); if (isFinite(x) && isFinite(n)) Object.assign(cam, { tx: x - VO.x, tz: -(n - VO.n), dist: d || 700, phi: 0.9 }); }   // קישור עמוק: ?at=<ITM x>,<ITM y>,<מרחק>
+if (qs.get('at')) { const [x, n, d] = qs.get('at').split(',').map(Number); if (isFinite(x) && isFinite(n)) Object.assign(cam, { tx: x - VO.x, tz: -(n - VO.n), dist: (isFinite(d) && d > 0) ? Math.min(22000, Math.max(60, d)) : 700, phi: 0.9 }); }   // קישור עמוק: ?at=<ITM x>,<ITM y>,<מרחק>
 let dirty = true, fly = null, camMoved = true;
 function applyCam() {
-  cam.dist = Math.min(Math.max(cam.dist, 60), 22000); cam.phi = Math.min(Math.max(cam.phi, 0.12), 1.45);
-  cam.tx = Math.min(Math.max(cam.tx, GX0 - VO.x), GX1 - VO.x); cam.tz = Math.min(Math.max(cam.tz, -(GY1 - VO.n)), -(GY0 - VO.n));
+  cam.dist = Math.min(Math.max(Number.isFinite(cam.dist) ? cam.dist : 3400, 60), 22000); cam.phi = Math.min(Math.max(Number.isFinite(cam.phi) ? cam.phi : 0.95, 0.12), 1.45);
+  cam.tx = Math.min(Math.max(Number.isFinite(cam.tx) ? cam.tx : 0, GX0 - VO.x), GX1 - VO.x); cam.tz = Math.min(Math.max(Number.isFinite(cam.tz) ? cam.tz : 0, -(GY1 - VO.n)), -(GY0 - VO.n));
   const ty = H(cam.tx + VO.x, -cam.tz + VO.n), s = Math.sin(cam.phi);
   camera.position.set(cam.tx + cam.dist * s * Math.sin(cam.theta), ty + cam.dist * Math.cos(cam.phi), cam.tz + cam.dist * s * Math.cos(cam.theta));
   camera.lookAt(cam.tx, ty, cam.tz);
@@ -235,9 +237,14 @@ function applyCam() {
   scene.fog.near = Math.max(5000, cam.dist * 0.9); scene.fog.far = Math.max(15000, cam.dist * 2.6);
   dirty = true; camMoved = true; requestRender();
 }
-function flyTo(x, n, dist = 650, cb) { fly = { a: { ...cam }, b: { tx: x - VO.x, tz: -(n - VO.n), dist, phi: 0.85, theta: cam.theta }, t0: performance.now(), dur: 900, cb }; requestRender(); }
+function flyTo(x, n, dist = 650, cb) {
+  if (!Number.isFinite(x) || !Number.isFinite(n)) return;
+  const safeDist = Math.min(22000, Math.max(60, Number.isFinite(dist) && dist > 0 ? dist : 650));
+  fly = { a: { ...cam, dist: Math.max(60, Number.isFinite(cam.dist) ? cam.dist : 650) }, b: { tx: x - VO.x, tz: -(n - VO.n), dist: safeDist, phi: 0.85, theta: cam.theta }, t0: performance.now(), dur: 900, cb }; requestRender();
+}
 function pan(dx, dy) {
-  const k = cam.dist * 2 * Math.tan(camera.fov * Math.PI / 360) / canvas.clientHeight, c = Math.cos(cam.theta), s = Math.sin(cam.theta);
+  const ch = Math.max(1, canvas.clientHeight || window.innerHeight || 1);
+  const k = cam.dist * 2 * Math.tan(camera.fov * Math.PI / 360) / ch, c = Math.cos(cam.theta), s = Math.sin(cam.theta);
   cam.tx -= (dx * c + dy * s / Math.max(Math.cos(cam.phi), 0.35)) * k; cam.tz -= (-dx * s + dy * c / Math.max(Math.cos(cam.phi), 0.35)) * k; applyCam();
 }
 const ptrs = new Map(); let tap = null;
@@ -262,12 +269,14 @@ hold('zIn', () => { cam.dist *= 0.9; applyCam(); }); hold('zOut', () => { cam.di
 hold('rL', () => { cam.theta += 0.06; applyCam(); }); hold('rR', () => { cam.theta -= 0.06; applyCam(); });
 $('tilt').onclick = () => { cam.phi = cam.phi > 0.8 ? 0.35 : 1.1; applyCam(); };
 $('home').onclick = () => { fitHome(); fly = null; Object.assign(cam, HOME); applyCam(); closeCard(); };
-window.addEventListener('keydown', e => { if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return; const k = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[e.key]; if (k) pan(k[0], k[1]); if (e.key === '+' || e.key === '=') { cam.dist *= 0.9; applyCam(); } if (e.key === '-') { cam.dist /= 0.9; applyCam(); } });
+const onKeyDown = e => { if (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return; const k = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[e.key]; if (k) pan(k[0], k[1]); if (e.key === '+' || e.key === '=') { cam.dist *= 0.9; applyCam(); } if (e.key === '-') { cam.dist /= 0.9; applyCam(); } };
+window.addEventListener('keydown', onKeyDown);
 
 // ---------- בחירה ----------
 const ray = new T.Raycaster(), ndc = new T.Vector2();
 function hitAt(cx, cy) {
-  const r = canvas.getBoundingClientRect(); ndc.set((cx - r.left) / r.width * 2 - 1, -(cy - r.top) / r.height * 2 + 1); ray.setFromCamera(ndc, camera);
+  const r = canvas.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return null;
+  ndc.set((cx - r.left) / r.width * 2 - 1, -(cy - r.top) / r.height * 2 + 1); ray.setFromCamera(ndc, camera);
   const targets = groups.b.children.slice(); const sea = scene.getObjectByName('seaFar'); if (sea) targets.push(sea);
   return ray.intersectObjects(targets, false)[0] || null;
 }
@@ -311,8 +320,8 @@ const loadSearch = async () => buildIdx();
 function nearStreet(x, n) { let best = '', bd = 250 * 250; for (const [nm, o] of STREETS) for (let i = 0; i < o.pts.length; i += 2) { const d = (o.pts[i] - x) ** 2 + (o.pts[i + 1] - n) ** 2; if (d < bd) { bd = d; best = nm; } } return best; }
 let shell = null;
 function showShell(t, k, rings, I) { // מעטפת שקופה בין h−σ ל-h+σ סביב הבניין הנבחר
-  if (shell) { scene.remove(shell); shell.geometry.dispose(); shell = null; }
-  if (!rings) return;
+  if (shell) { scene.remove(shell); shell.geometry.dispose(); shell.material && shell.material.dispose(); shell = null; }
+  if (!rings || !rings.length || !rings[0] || rings[0].length < 6) return;
   const base = t.meta.base[k], y0 = base + Math.max(0.5, I.h + I.par - I.sg), y1 = base + I.h + I.par + I.sg, r = rings[0], m = r.length / 2, pos = [];
   for (let i = 0; i < m; i++) { const j = (i + 1) % m, ax = r[i * 2], az = -r[i * 2 + 1], bx = r[j * 2], bz = -r[j * 2 + 1];
     pos.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az); }
@@ -448,7 +457,7 @@ function nearestEdge(cx, cy) { const p = plot.pts, n = p.length; if (n < 2) retu
     const t = Math.max(0, Math.min(1, ((cx - ax) * dx + (cy - ay) * dy) / L2)); if (t < 0.08 || t > 0.92) continue; const d = Math.hypot(ax + t * dx - cx, ay + t * dy - cy); if (d < bd) { bd = d; bi = i; } }
   return bi; }
 function drawPlot() {
-  while (plotGroup.children.length) { const o = plotGroup.children.pop(); o.geometry && o.geometry.dispose(); }
+  while (plotGroup.children.length) { const o = plotGroup.children.pop(); if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m && m.dispose && m.dispose()); } }
   const p = plot.pts; plot.bad = crossings(p); if (!p.length) { requestRender(); return; }
   const v = p.map(v3), badE = new Set(plot.bad);
   const pts = new T.Points(new T.BufferGeometry().setFromPoints(v), new T.PointsMaterial({ color: 0xff3d7f, size: 14, sizeAttenuation: false, depthTest: false })); pts.renderOrder = 10; plotGroup.add(pts);
@@ -507,7 +516,7 @@ let loupeOn = false, loupeXY = [0, 0];
 function showLoupe(x, y) { loupeOn = true; loupe.style.display = 'block'; moveLoupe(x, y); }
 function moveLoupe(x, y) { loupeXY = [x, y]; const s = 120; loupe.style.left = Math.min(window.innerWidth - s - 6, Math.max(6, x - s / 2)) + 'px'; loupe.style.top = Math.max(56, y - s - 56) + 'px'; requestRender(); }
 function hideLoupe() { loupeOn = false; loupe.style.display = 'none'; }
-function paintLoupe() { if (!loupeOn) return; const c = loupe.getContext('2d'), r = canvas.getBoundingClientRect(), k = canvas.width / r.width, src = 48 * k;
+function paintLoupe() { if (!loupeOn) return; const c = loupe.getContext('2d'); if (!c) return; const r = canvas.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return; const k = canvas.width / r.width, src = 48 * k;
   const sx = (loupeXY[0] - r.left) * k - src / 2, sy = (loupeXY[1] - r.top) * k - src / 2;
   c.fillStyle = '#ccd'; c.fillRect(0, 0, 240, 240); try { c.drawImage(canvas, sx, sy, src, src, 0, 0, 240, 240); } catch (e) { /* */ }
   c.strokeStyle = '#ff3d7f'; c.lineWidth = 2; c.beginPath(); c.moveTo(120, 96); c.lineTo(120, 144); c.moveTo(96, 120); c.lineTo(144, 120); c.stroke();
@@ -544,7 +553,7 @@ let lastRes = [];
 function renderSearch() { const q = $('q').value; lastRes = search(q); const el = $('sres'); if (!q.trim()) { el.innerHTML = ''; return; }
   el.innerHTML = lastRes.length ? lastRes.map((e, i) => `<button data-i="${i}"><span>${esc(e.label)}</span><small>${e.kind === 'street' ? 'רחוב' : esc(e.sub || 'מבנה')}</small></button>`).join('') : '<div class="none">לא נמצא. החיפוש לפי שמות שקיימים ב-OSM בלבד.</div>'; }
 let hiLine = null;
-function clearStreet() { if (hiLine) { scene.remove(hiLine); hiLine.geometry.dispose(); hiLine = null; requestRender(); } }
+function clearStreet() { if (hiLine) { scene.remove(hiLine); hiLine.geometry.dispose(); hiLine.material && hiLine.material.dispose(); hiLine = null; requestRender(); } }
 async function drawStreet(name) {
   const r = await call({ type: 'street', name }); if (!current || current.kind !== 'street' || current.name !== name) return;
   clearStreet(); const s = r.segs, v = [], w = Math.max(6, cam.dist / 160);
@@ -556,7 +565,7 @@ async function drawStreet(name) {
 function goResult(e) {
   $('search').style.display = 'none'; $('bSearch').setAttribute('aria-expanded', 'false'); $('q').blur();
   if (e.kind === 'street') { closeCard(); current = { kind: 'street', name: e.name }; const d = Math.min(4000, Math.max(700, e.ext * 2.2)); flyTo(e.x, e.n, d, () => drawStreet(e.name)); }
-  else { clearStreet(); flyTo(e.x, e.n, 480, () => { const t = tiles.get(e.tile); const go = () => t.meta ? showBuilding(t, e.k) : setTimeout(go, 150); go(); }); }
+  else { clearStreet(); flyTo(e.x, e.n, 480, () => { const t = tiles.get(e.tile); if (!t) return; let tries = 0; const go = () => { if (t.meta) { showBuilding(t, e.k); return; } if (t.failed >= 2 || !(tries < 60)) return; tries++; setTimeout(go, 150); }; go(); }); }
 }
 $('q').addEventListener('input', renderSearch);
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && lastRes[0]) goResult(lastRes[0]); if (e.key === 'Escape') $('search').style.display = 'none'; });
@@ -606,8 +615,9 @@ function frame() {
   if (showStats) { const i = info(); $('stats').textContent = `fps ${fps} · calls ${i.calls} · tris ${fmt(i.tris)}\ntiles ${i.tilesLoaded}/${i.tiles} (L0 ${i.lod[0]} · L1 ${i.lod[1]} · L2 ${i.lod[2]})\ngpu verts ${fmt(gpuVerts)} · geom ${i.geoms} · net ${fmt(PERF.bytes / 1024)}KB${i.heap ? ' · heap ' + i.heap + 'MB' : ''}`; }
   if (fly || showStats && qs.has('fps')) requestRender();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) requestRender(true); });
-function resize() { const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); requestRender(true); }
+const onVisChange = () => { if (!document.hidden) requestRender(true); };
+document.addEventListener('visibilitychange', onVisChange);
+function resize() { const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); requestRender(true); }
 window.addEventListener('resize', resize); resize(); rebuildSeaFar(); applyCam();
 $('loading').remove();
 
@@ -652,11 +662,15 @@ function setSun({ azimuth, altitude }) { // מעלות; אזימוט 0 = צפו�
   sun.intensity = 1.7 * Math.max(0, Math.min(1, (altitude + 2) / 12)); requestRender();
 }
 function setTime(date = new Date(), lat = 31.8, lon = 34.65) { // מיקום שמש מקורב (NOAA, דיוק ~1°)
-  const d = (date.getTime() / 86400000) + 2440587.5 - 2451545.0, g = (357.529 + 0.98560028 * d) * Math.PI / 180, q = 280.459 + 0.98564736 * d;
+  const ms = date instanceof Date ? date.getTime() : Number(date);
+  const safeMs = Number.isFinite(ms) ? ms : Date.now();
+  const safeLat = Number.isFinite(lat) ? Math.max(-89.9, Math.min(89.9, lat)) : 31.8;
+  const safeLon = Number.isFinite(lon) ? lon : 34.65;
+  const d = (safeMs / 86400000) + 2440587.5 - 2451545.0, g = (357.529 + 0.98560028 * d) * Math.PI / 180, q = 280.459 + 0.98564736 * d;
   const L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * Math.PI / 180, e = (23.439 - 0.00000036 * d) * Math.PI / 180;
   const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L));
-  const gmst = (18.697374558 + 24.06570982441908 * d) % 24, ha = ((gmst * 15 + lon) * Math.PI / 180) - ra, la = lat * Math.PI / 180;
-  const alt = Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(ha));
+  const gmst = (18.697374558 + 24.06570982441908 * d) % 24, ha = ((gmst * 15 + safeLon) * Math.PI / 180) - ra, la = safeLat * Math.PI / 180;
+  const alt = Math.asin(Math.max(-1, Math.min(1, Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(ha))));
   const az = Math.atan2(-Math.sin(ha), Math.tan(dec) * Math.cos(la) - Math.sin(la) * Math.cos(ha));
   const r = { azimuth: (az * 180 / Math.PI + 360) % 360, altitude: alt * 180 / Math.PI }; setSun(r); return r;
 }
@@ -664,7 +678,21 @@ function setMaterials({ buildings, ground, roads } = {}) {
   for (const t of tiles.values()) { if (t.mesh.b && (buildings || ground)) t.mesh.b.material = buildings || ground; if (t.mesh.r && roads) t.mesh.r.material = roads; }
   if (buildings || ground) MAT.b = buildings || ground; if (roads) MAT.r = roads; requestRender();
 }
-function dispose() { for (const t of tiles.values()) dropTile(t); if (W) W.terminate(); renderer.dispose(); cancelAnimationFrame(rafId); }
+function dispose() {
+  cancelAnimationFrame(rafId); rafId = 0;
+  clearTimeout(seaFarT); clearTimeout(toastT); if (drag) { clearTimeout(drag.timer); drag = null; }
+  window.removeEventListener('resize', resize);
+  window.removeEventListener('keydown', onKeyDown);
+  document.removeEventListener('visibilitychange', onVisChange);
+  for (const t of tiles.values()) dropTile(t);
+  showShell(null); clearStreet();
+  plot.pts = []; drawPlot();
+  if (seaFar) { scene.remove(seaFar); seaFar.geometry.dispose(); seaFar = null; }
+  [seaFarMat, bmat, gmat, rmat].forEach(m => m && m.dispose && m.dispose());
+  if (loupe && loupe.parentNode) loupe.parentNode.removeChild(loupe);
+  if (W) { W.terminate(); W = null; }
+  renderer.dispose();
+}
 
 // ממשק לבדיקות (תואם בחלקו ל-window.YZ של המפה המקורית)
 window.YZ = { engine: { loadAround, buildingAtScreen, buildingAtPoint, groundHeight: H, setSun, setTime, setMaterials, scene, camera, renderer, toScene, requestRender, info, dispose, VO }, ready: true, cam, applyCam, renderer, scene, camera, tiles, info, flyTo, closeCard, MAN, VO, INDEX, search: q => search(q), loadSearch,

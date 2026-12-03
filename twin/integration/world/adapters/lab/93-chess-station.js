@@ -101,6 +101,7 @@
 
   YZW.register({ id: 'lab-chess-station', name: 'עמדת שחמט והמנטור', dept: 'lab', order: 93, late: true,
     init(w, a) {
+      if (g) teardown();
       // כל המידות משוער
       const T = THREE; world = w; api = a || null;
       tmp = { m: new T.Matrix4(), p: new T.Vector3(), q: new T.Quaternion(), s: new T.Vector3(), c: new T.Color() };
@@ -138,15 +139,21 @@
       if (d2 < 144 && !loading && S.started) load().catch(() => {});   // טעינה מוקדמת רק מ-12 מ' – בנקודת הפתיחה (כ-29 מ') המודול לא נטען
       if (near || prompt) showPrompt(near);
     },
-    dispose() {
-      if (seated) leave();
-      if (HAS_DOM && keyFn) { removeEventListener('keydown', keyFn, true); keyFn = null; if (window.YZChess) delete window.YZChess; }
-      if (prompt) { prompt.remove(); prompt = null; }
-      const css = HAS_DOM && document.getElementById('yzChessSitCss'); if (css) css.remove();
-      if (ui) { ui.destroy(); ui = null; } loading = null; near = false;
-      if (!g) return;
+    dispose() { teardown(); } });
+
+  function teardown() {
+    if (seated) leave();
+    if (HAS_DOM && keyFn) { removeEventListener('keydown', keyFn, true); keyFn = null; if (window.YZChess) delete window.YZChess; }
+    if (prompt) { prompt.remove(); prompt = null; }
+    const css = HAS_DOM && document.getElementById('yzChessSitCss'); if (css) css.remove();
+    if (ui) { ui.destroy(); ui = null; } loading = null; near = false;
+    if (g) {
       if (g.parent) g.parent.remove(g);
-      g.traverse(c => { if (c.isMesh) { c.geometry.dispose(); c.material.dispose(); } });
-      g = null; men = null; tmp = null;
-    } });
+      g.traverse(c => {
+        if (c.isMesh) { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); }
+        if (c.isInstancedMesh && typeof c.dispose === 'function') c.dispose();
+      });
+    }
+    g = null; men = null; tmp = null; world = null; api = null;
+  }
 })();

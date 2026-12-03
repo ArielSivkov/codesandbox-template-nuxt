@@ -5,6 +5,7 @@
   const S = { group: null };
   function checker() {
     const c = document.createElement('canvas'); c.width = 256; c.height = 320; const x = c.getContext('2d');
+    if (!x) return new THREE.DataTexture(new Uint8Array([200, 38, 43, 255]), 1, 1);
     for (let i = 0; i < 8; i++) for (let j = 0; j < 10; j++) { x.fillStyle = (i + j) % 2 ? '#ffffff' : '#c8262b'; x.fillRect(i * 32, j * 32, 32, 32); }
     const t = new THREE.CanvasTexture(c); t.anisotropy = 4; if ('colorSpace' in t) t.colorSpace = THREE.SRGBColorSpace; return t;
   }

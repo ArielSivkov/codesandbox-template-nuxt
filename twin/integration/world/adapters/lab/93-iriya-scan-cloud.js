@@ -8,16 +8,19 @@
   let g = null, pts = null, alive = false, gen = 0;
 
   function bytes(b64) {
-    const s = window.atob(b64), u = new Uint8Array(s.length);
-    for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
-    return u;
+    try { const s = window.atob(b64), u = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+      return u;
+    } catch (e) { return null; }
   }
 
   function build(d) {
     if (!(d && d.n > 0 && typeof d.xyz === 'string' && typeof d.rgb === 'string')) return;
     if (pts) { if (pts.parent) pts.parent.remove(pts); pts.geometry.dispose(); pts.material.dispose(); pts = null; }
     const T = THREE, n = d.n | 0;
-    const q = new Int16Array(bytes(d.xyz).buffer, 0, n * 3), rgb = bytes(d.rgb);
+    const xyzBytes = bytes(d.xyz), rgb = bytes(d.rgb);
+    if (!xyzBytes || !rgb || xyzBytes.byteLength < n * 6 || rgb.byteLength < n * 3) return;
+    const q = new Int16Array(xyzBytes.buffer, xyzBytes.byteOffset, n * 3);
     // אם העוגן בקובץ זז מעט מהקבוע – מזיזים את הנקודות (ס"מ → מ')
     const dx = (d.E0 || E) - E, dz = -((d.N0 || N) - N), pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { pos[i * 3] = q[i * 3] / 100 + dx; pos[i * 3 + 1] = q[i * 3 + 1] / 100; pos[i * 3 + 2] = q[i * 3 + 2] / 100 + dz; }

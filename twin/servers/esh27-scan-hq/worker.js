@@ -1,13 +1,14 @@
 const V = '1.0.0', CHUNK_MAX = 1000000, NAME_RE = /^[a-zA-Z0-9._-]{1,128}$/;
+const safeName = s => typeof s === 'string' && NAME_RE.test(s) && s !== '.' && s !== '..';
 const J = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: J });
 function eq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length || !a.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
-let ready = false;
+const readyDbs = new WeakSet();
 async function init(db) {
-  if (ready) return;
+  if (readyDbs.has(db)) return;
   await db.prepare('CREATE TABLE IF NOT EXISTS hq_photos (session TEXT NOT NULL, name TEXT NOT NULL, bytes INTEGER, w INTEGER, h INTEGER, nchunks INTEGER, done INTEGER DEFAULT 0, created_at TEXT, meta_json TEXT, PRIMARY KEY(session, name))').run();
   await db.prepare('CREATE TABLE IF NOT EXISTS hq_chunks (session TEXT NOT NULL, name TEXT NOT NULL, idx INTEGER NOT NULL, data BLOB, PRIMARY KEY(session, name, idx))').run();
-  ready = true;
+  readyDbs.add(db);
 }
 export default {
   async fetch(req, env) {
@@ -16,17 +17,17 @@ export default {
       if (p === '/' && req.method === 'GET') return new Response(PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
         'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'self'; base-uri 'none'; form-action 'none'", 'Permissions-Policy': 'geolocation=(), microphone=()' } });
       if (p === '/health') return json({ ok: true, service: 'esh27-scan-hq', v: V });
-      if (!env.HQ_KEY || env.HQ_KEY.length < 32 || !env.DB) return json({ ok: false, error: 'not configured' }, 503);
+      if (!env || !env.HQ_KEY || env.HQ_KEY.length < 32 || !env.DB) return json({ ok: false, error: 'not configured' }, 503);
       if (!eq(req.headers.get('X-Key') || '', env.HQ_KEY)) return json({ ok: false, error: 'Unauthorized' }, 401);
       const session = u.searchParams.get('session') || '', name = u.searchParams.get('name') || '';
-      if (!NAME_RE.test(session)) return json({ ok: false, error: 'session' }, 400);
+      if (!safeName(session)) return json({ ok: false, error: 'session' }, 400);
       await init(env.DB);
       if (p === '/api/status' && req.method === 'GET') {
         const r = await env.DB.prepare('SELECT COUNT(*) n, SUM(bytes) bytes FROM hq_photos WHERE session = ?1 AND done = 1').bind(session).first();
-        return json({ ok: true, session, photos: r.n || 0, bytes: r.bytes || 0 });
+        return json({ ok: true, session, photos: (r && r.n) || 0, bytes: (r && r.bytes) || 0 });
       }
       if (p === '/api/chunk' && req.method === 'POST') {
-        if (!NAME_RE.test(name)) return json({ ok: false, error: 'name' }, 400);
+        if (!safeName(name)) return json({ ok: false, error: 'name' }, 400);
         const idx = parseInt(u.searchParams.get('idx'), 10), total = parseInt(u.searchParams.get('total'), 10);
         if (!(total >= 1 && total <= 40 && idx >= 0 && idx < total)) return json({ ok: false, error: 'idx/total' }, 400);
         const body = await req.arrayBuffer();
@@ -34,9 +35,15 @@ export default {
         await env.DB.prepare('INSERT OR REPLACE INTO hq_chunks VALUES (?1, ?2, ?3, ?4)').bind(session, name, idx, body).run();
         if (idx === total - 1) {
           const c = await env.DB.prepare('SELECT COUNT(*) n, SUM(LENGTH(data)) bytes FROM hq_chunks WHERE session = ?1 AND name = ?2 AND idx < ?3').bind(session, name, total).first();
-          if (c.n !== total) return json({ ok: false, error: 'missing chunks', have: c.n, total }, 409);
-          const w = parseInt(u.searchParams.get('w'), 10) || null, h = parseInt(u.searchParams.get('h'), 10) || null;
-          let meta = (req.headers.get('X-Meta') || '').slice(0, 2000); try { meta = JSON.stringify(JSON.parse(decodeURIComponent(meta))); } catch (e) { meta = '{}'; }
+          if (!c || c.n !== total) return json({ ok: false, error: 'missing chunks', have: c ? c.n : 0, total }, 409);
+          const rw = parseInt(u.searchParams.get('w'), 10), rh = parseInt(u.searchParams.get('h'), 10);
+          const w = Number.isInteger(rw) && rw > 0 && rw <= 20000 ? rw : null;
+          const h = Number.isInteger(rh) && rh > 0 && rh <= 20000 ? rh : null;
+          let meta = '{}';
+          try {
+            const parsed = JSON.parse(decodeURIComponent((req.headers.get('X-Meta') || '').slice(0, 2000)));
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) meta = JSON.stringify(parsed);
+          } catch (e) { meta = '{}'; }
           await env.DB.prepare('INSERT OR REPLACE INTO hq_photos VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, ?7, ?8)').bind(session, name, c.bytes, w, h, total, new Date().toISOString(), meta).run();
           return json({ ok: true, done: true, bytes: c.bytes });
         }
@@ -72,8 +79,8 @@ var q=[],busy=false,ok=0,bad=0,total=0,seq=0;
 function show(){$('fill').style.width=(total?Math.round(100*(ok+bad)/total):0)+'%';$('st').textContent=T.up+' '+ok+' '+T.of+' '+total+(bad?' \\u00b7 '+T.fail+' '+bad:'')+(ok&&!q.length&&!busy?'  '+T.done:'');$('st').className=bad?'bad':'';$('log').textContent=T.ses+': '+session();}
 function prep(f){return new Promise(function(res){
   if(f.size<=1800000&&/jpe?g$/i.test(f.type)){res({blob:f,w:0,h:0,src:'original'});return;}
-  var img=new Image(),url=URL.createObjectURL(f);img.onload=function(){var M=3200,s=Math.min(1,M/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*s);c.height=Math.round(img.naturalHeight*s);
-    c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);c.toBlob(function(b){res(b?{blob:b,w:c.width,h:c.height,src:'canvas3200q90'}:{blob:f,w:0,h:0,src:'original-fallback'});},'image/jpeg',0.9);};
+  var img=new Image(),url=URL.createObjectURL(f);img.onload=function(){var maxDim=Math.max(img.naturalWidth,img.naturalHeight);if(!(maxDim>0)){URL.revokeObjectURL(url);res({blob:f,w:0,h:0,src:'original-empty'});return;}var M=3200,s=Math.min(1,M/maxDim),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*s));c.height=Math.max(1,Math.round(img.naturalHeight*s));
+    var ctx2=c.getContext('2d');if(!ctx2){URL.revokeObjectURL(url);res({blob:f,w:0,h:0,src:'original-noctx'});return;}ctx2.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);c.toBlob(function(b){res(b?{blob:b,w:c.width,h:c.height,src:'canvas3200q90'}:{blob:f,w:0,h:0,src:'original-fallback'});},'image/jpeg',0.9);};
   img.onerror=function(){URL.revokeObjectURL(url);res({blob:f,w:0,h:0,src:'original-undecoded'});};img.src=url;});}
 async function send(f){var p=await prep(f),name='p'+String(++seq).padStart(4,'0')+'_'+Date.now()+'.jpg',C=900000,n=Math.max(1,Math.ceil(p.blob.size/C));
   if(n>40)throw new Error('too big');

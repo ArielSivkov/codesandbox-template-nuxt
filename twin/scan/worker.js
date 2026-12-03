@@ -6,8 +6,9 @@ const SRC = 'https://raw.githubusercontent.com/ArielSivkov/codesandbox-template-
 const CHUNK = 1000000;
 // סוג הקובץ לפי הסיומת – תמונות, מקטעי וידאו (webm/mp4) ויומני החיישנים שלהם
 const mimeOf = n => /\.webm$/i.test(n) ? 'video/webm' : /\.mp4$/i.test(n) ? 'video/mp4' : /\.json$/i.test(n) ? 'application/json' : /\.png$/i.test(n) ? 'image/png' : 'image/jpeg';
-const okKey = (req, env) => { const k = req.headers.get('X-Key'); return !!k && (k === env.SCAN_KEY || k === env.LINK_KEY); };
-const clean = s => (s || '').replace(/[^\w.\-]/g, '_').slice(0, 120);
+function eq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || !a.length || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
+const okKey = (req, env) => { if (!env) return false; const k = req.headers.get('X-Key') || ''; return eq(k, env.SCAN_KEY) || eq(k, env.LINK_KEY); };
+const clean = s => { const v = (s || '').replace(/[^\w.\-]/g, '_').slice(0, 120); return (v === '.' || v === '..') ? '' : v; };
 
 async function saveD1(env, session, name, body, meta) {
   const u8 = new Uint8Array(body), n = Math.ceil(u8.length / CHUNK), at = Date.now();
@@ -22,10 +23,10 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname === '/' || url.pathname === '/index.html') {
-      const cache = caches.default, ck = new Request(SRC);
-      let r = await cache.match(ck);
-      if (!r) { const g = await fetch(SRC, { cf: { cacheTtl: 60 } }); if (!g.ok) return new Response('הדף לא זמין כרגע', { status: 503 }); r = new Response(await g.text(), { headers: { 'cache-control': 'max-age=60' } }); ctx.waitUntil(cache.put(ck, r.clone())); }
-      return new Response(r.body, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
+      const cache = typeof caches !== 'undefined' && caches.default ? caches.default : null, ck = new Request(SRC);
+      let r = cache ? await cache.match(ck) : null;
+      if (!r) { const g = await fetch(SRC, { cf: { cacheTtl: 60 } }); if (!g.ok) return new Response('הדף לא זמין כרגע', { status: 503 }); r = new Response(await g.text(), { headers: { 'cache-control': 'max-age=60' } }); if (cache && ctx && ctx.waitUntil) ctx.waitUntil(cache.put(ck, r.clone())); }
+      return new Response(r.body, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
         'permissions-policy': 'camera=(self), microphone=(self), geolocation=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self)' } });
     }
     if (url.pathname === '/api/upload' && req.method === 'POST') {
@@ -35,7 +36,14 @@ export default {
       const body = await req.arrayBuffer();
       if (body.byteLength < 1000 || body.byteLength > 24000000) return new Response('bad size', { status: 413 });
       let meta = '{}';
-      try { meta = decodeURIComponent(escape(atob(req.headers.get('X-Meta') || ''))); JSON.parse(meta); } catch (e) { meta = '{}'; }
+      try {
+        const raw = (req.headers.get('X-Meta') || '').slice(0, 4096);
+        if (raw) {
+          const bytes = Uint8Array.from(atob(raw), c => c.charCodeAt(0));
+          const parsed = JSON.parse(new TextDecoder().decode(bytes));
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) meta = JSON.stringify(parsed);
+        }
+      } catch (e) { meta = '{}'; }
       try { await saveD1(env, session, name, body, meta); return Response.json({ ok: true, store: 'd1', key: session + '/' + name }); }
       catch (e1) {
         try {
@@ -47,18 +55,20 @@ export default {
     }
     if (url.pathname === '/api/list') {   // לצרכנים (פס הייצור): רשימת תמונות ב-D1
       if (!okKey(req, env)) return new Response('unauthorized', { status: 401 });
-      const since = +url.searchParams.get('since') || 0;
+      const rawSince = Number(url.searchParams.get('since'));
+      const since = Number.isFinite(rawSince) && rawSince > 0 ? rawSince : 0;
       const r = await env.DB.prepare('SELECT session,name,bytes,at,meta FROM photos WHERE at>? ORDER BY at LIMIT 500').bind(since).all();
       return Response.json({ ok: true, photos: r.results });
     }
     if (url.pathname === '/api/img' || url.pathname === '/api/file') {
       if (!okKey(req, env)) return new Response('unauthorized', { status: 401 });
       const session = clean(url.searchParams.get('session')), name = clean(url.searchParams.get('name'));
+      if (!session || !name) return new Response('bad request', { status: 400 });
       const r = await env.DB.prepare('SELECT data FROM chunks WHERE session=? AND name=? ORDER BY idx').bind(session, name).all();
       if (!r.results.length) return new Response('not found', { status: 404 });
       const parts = r.results.map(x => new Uint8Array(x.data)), out = new Uint8Array(parts.reduce((a, p) => a + p.length, 0));
       let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
-      return new Response(out, { headers: { 'content-type': mimeOf(name), 'content-disposition': 'inline; filename="' + name + '"' } });
+      return new Response(out, { headers: { 'content-type': mimeOf(name), 'content-disposition': 'inline; filename="' + name + '"', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
     }
     if (url.pathname === '/api/ping') return Response.json({ ok: true, key_ok: okKey(req, env) });
     return new Response('not found', { status: 404 });

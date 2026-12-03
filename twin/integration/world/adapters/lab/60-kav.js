@@ -12,26 +12,30 @@
   YZW.register({
     id: 'lab-kav', name: 'קַו בעולם', dept: 'world-lab', order: 60, timeoutMs: 20000,
     async init(world, api) {
+      if (S.kav || S.home) this.dispose(world);
       const gen = ++S.gen;
       await pull(gen);
       if (gen !== S.gen) return;
+      if (S.kav || S.home) this.dispose(world);
       S.g = (api && api.group ? api.group('kav') : world.scene);
       const T = THREE; S.kav = mk(T, 0xe8b931, 4); S.home = new T.Mesh(new T.TorusGeometry(6, 0.4, 8, 32).rotateX(Math.PI / 2), new T.MeshStandardMaterial({ color: 0xe8b931 }));
       S.g.add(S.kav, S.home); window.YZW_KAV = S;
     },
     update(dt, world) {
       const W = window.W27; if (!W || !W.toScene || !S.st || !S.st.kav || !S.kav || !S.home) return;
-      S.last += dt; if (S.last > 300) { S.last = 0; pull(S.gen); }
+      if (Number.isFinite(dt) && dt > 0) S.last += dt;
+      if (S.last > 300) { S.last = 0; pull(S.gen); }
       const cam = world.camera, k = cam ? Math.min(12, Math.max(1, (cam.position.y - 20) / 25)) : 1;
-      const put = (o, x, y) => { const s = W.toScene(O[0] + x, O[1] + y); o.position.set(s.x, W.H ? Math.max(W.H(s.x, s.z) || 0, 0) : 0, s.z); o.scale.setScalar(k); };
+      const put = (o, x, y) => { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const s = W.toScene(O[0] + x, O[1] + y); o.position.set(s.x, W.H ? Math.max(W.H(s.x, s.z) || 0, 0) : 0, s.z); o.scale.setScalar(k); };
       put(S.kav, S.st.kav.x, S.st.kav.y); if (S.st.home) put(S.home, S.st.home.x, S.st.home.y);
       const kids = Array.isArray(S.st.children) ? S.st.children : [];
       while (S.marks.length < kids.length) { const m = mk(THREE, 0x3a8fd8, 2.6); S.g.add(m); S.marks.push(m); }
-      kids.forEach((c, i) => put(S.marks[i], c.x, c.y));
+      while (S.marks.length > kids.length) { const m = S.marks.pop(); if (m.parent) m.parent.remove(m); if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); }
+      kids.forEach((c, i) => { if (c) put(S.marks[i], c.x, c.y); });
     },
     hudPanels: [{ id: 'kav', render(el) {
       const s = S.st; if (!s) { el.textContent = '📏 קַו: מתחבר…'; return; }
-      const last = s.log && s.log.length ? s.log[s.log.length - 1].msg : '';
+      const last = s.log && s.log.length ? String((s.log[s.log.length - 1] && s.log[s.log.length - 1].msg) || '') : '';
       const jobs = Array.isArray(s.open_jobs) ? s.open_jobs.length : 0;
       const kids = Array.isArray(s.children) ? s.children.length : 0;
       el.textContent = `📏 קַו · ${jobs} עבודות מדידה · ${kids} ילדים · ${last.slice(0, 70)}`;
