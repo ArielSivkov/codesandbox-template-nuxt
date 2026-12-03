@@ -948,6 +948,17 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'ליטוש 5 / F84: תוקנה כפילות המילה "למה מה שהמנוע" ב-mods/chess/ui.js ואין מילים עבריות כפולות בקובצי השחמט');
   }
 
+  // 76) שלב ליטוש 6 (F85 — מצב השוואה 69-compare.js: עדכון דינמי של top ל-#yzCmpSet כש-#yzCmpOri מופיע/שורה נכרכת, והודעה מפורשת על סירוב הרשאת GPS):
+  {
+    const cmpSrc85 = fs.readFileSync(path.join(WORLD, 'adapters', '69-compare.js'), 'utf8');
+    const setFn = cmpSrc85.slice(cmpSrc85.indexOf('function settings()'), cmpSrc85.indexOf('const px ='));
+    const uiFn = cmpSrc85.slice(cmpSrc85.indexOf('function ui()'), cmpSrc85.indexOf('function badges()'));
+    ok(/syncTopOffsets/.test(cmpSrc85) && /syncTopOffsets\(\)/.test(setFn) && /syncTopOffsets\(\)/.test(uiFn),
+      'ליטוש 6 / F85 (א): 69-compare.js מחשב מחדש את מיקום #yzCmpSet/#yzCmpNote כש-#yzCmpTop גולש ל-2 שורות (למשל כשהכפתור 🧭 מופיע)');
+    ok(/C\.gps\.state\s*===\s*['"]denied['"]\s*\?\s*['"]אין הרשאת מיקום/.test(uiFn),
+      'ליטוש 6 / F85 (ב): 69-compare.js מציג הודעה מפורשת "אין הרשאת מיקום" בפס הדיוק כאשר הרשאת GPS נדחית');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

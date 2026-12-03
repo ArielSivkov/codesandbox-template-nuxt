@@ -51,7 +51,7 @@
     if (!navigator.geolocation || !L || !window.ITM) { g.state = 'none'; return; }
     g.st = L.create(now()); g.state = 'wait';
     g.wid = navigator.geolocation.watchPosition(pos => { if (L.push(g.st, { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, t: now() })) g.state = 'on'; },
-      err => { g.state = err.code === 1 ? 'denied' : g.state === 'on' ? 'on' : 'error'; }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });   // אותן הגדרות ואותו סינון כמו נעילת הכניסה (js/gpslock.js)
+      err => { g.state = err.code === 1 ? 'denied' : g.state === 'on' ? 'on' : 'error'; ui(); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });   // אותן הגדרות ואותו סינון כמו נעילת הכניסה (js/gpslock.js)
   }
   function gpsStop() { const g = C.gps; if (g.wid !== null && navigator.geolocation) navigator.geolocation.clearWatch(g.wid); g.wid = null; g.state = 'off'; g.st = null; }
   function camStart() {
@@ -118,7 +118,7 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     document.body.appendChild(el); C.video = $('yzCmpV'); C.video.onloadedmetadata = C.video.onresize = () => { fovUpdate(); };
     $('yzCmpX').onclick = leave; $('yzCmpShot').onclick = () => capture('manual'); $('yzCmpDl').onclick = () => exportZip(true); $('yzCmpDel').onclick = wipe;
     $('yzCmpAuto').onclick = () => { C.auto = !C.auto; API.store.set('auto', C.auto); ui(); };
-    $('yzCmpSetB').onclick = () => { const s = $('yzCmpSet'); s.style.display = s.style.display === 'block' ? 'none' : 'block'; if (s.style.display === 'block') settings(); };
+    $('yzCmpSetB').onclick = () => { const s = $('yzCmpSet'); const open = s.style.display !== 'block'; s.style.display = open ? 'block' : 'none'; const n = $('yzCmpNote'); if (n) n.style.visibility = open ? 'hidden' : ''; if (open) settings(); };
     $('yzCmpOri').onclick = () => oriStart('button');
     // בלי חיישן כיוון (מחשב, או לפני הרשאה): גרירה על המסך מסובבת את המבט ידנית, כדי שאפשר יהיה לנסות את המצב
     let drag = null; el.addEventListener('pointerdown', e => { if (!C.raw && !e.target.closest('button,input,.set,.note')) drag = { x: e.clientX, y: e.clientY }; });
@@ -130,6 +130,7 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
   }
   function settings() {
     const s = $('yzCmpSet'); if (!s) return;
+    syncTopOffsets();
     s.innerHTML = `<label>שדה ראייה של המצלמה (צלע ארוכה): <b id="yzCmpFovL">${Math.round(C.fovLong)}</b>° <span class="mut">משוער</span><input type="range" id="yzCmpFov" min="40" max="110" step="1" value="${C.fovLong}"></label>
 <div class="mut">הדפדפן לא מדווח שדה ראייה. ברירת המחדל ${P.DEFAULT_FOV_LONG}° מניחה עדשה ראשית שקולה ל-26 מ"מ – לא נמדד על הטלפון הזה. כוונו עד שרוחב הבניינים בשני החצאים דומה.</div>
 <label>תיקון כיוון ידני: <b id="yzCmpOffL">${C.offset}</b>° <span class="mut">המצפן מגנטי ולא מתוקן לצפון אמיתי</span><input type="range" id="yzCmpOff" min="-45" max="45" step="1" value="${C.offset}"></label>
@@ -138,9 +139,16 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     $('yzCmpFov').oninput = e => { C.fovLong = +e.target.value; C.fovSrc = 'מחוון ידני (משוער)'; API.store.set('fov', C.fovLong); $('yzCmpFovL').textContent = Math.round(C.fovLong); fovUpdate(); };
     $('yzCmpOff').oninput = e => { C.offset = +e.target.value; API.store.set('offset', C.offset); $('yzCmpOffL').textContent = C.offset; };
     $('yzCmpRoll').onclick = () => { C.roll = !C.roll; API.store.set('roll', C.roll); settings(); };
-    $('yzCmpSetX').onclick = () => { s.style.display = 'none'; };
+    $('yzCmpSetX').onclick = () => { s.style.display = 'none'; const n = $('yzCmpNote'); if (n) n.style.visibility = ''; };
   }
   const px = v => Math.round(v) + 'px';
+  function syncTopOffsets() {
+    const top = $('yzCmpTop'), set = $('yzCmpSet'), note = $('yzCmpNote');
+    if (!top) return;
+    const topBottom = Math.ceil(top.getBoundingClientRect().bottom || 48);
+    if (set) { set.style.top = px(Math.max(56, topBottom + 8)); set.style.maxHeight = `calc(100dvh - ${Math.max(64, topBottom + 18)}px)`; }
+    if (note && C.pn) note.style.top = C.pn.portrait ? px(Math.max(C.pn.cam.h * 0.3, topBottom + 8)) : px(Math.max(56, topBottom + 8));
+  }
   function layout() {
     if (!C.on) return; const w = innerWidth, h = innerHeight, pn = C.pn = P.panes(w, h), cv = W0.renderer.domElement, a = pn.cam, b = pn.world;
     cv.style.cssText = C.saved.css + `;left:${px(b.x)};top:${px(b.y)};right:auto;bottom:auto;width:${px(b.w)};height:${px(b.h)}`;
@@ -152,7 +160,7 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     else { st(seam, { x: b.x - 1, y: 0, w: 2, h }); rd.style.left = px(b.x); rd.style.top = px(h / 2); acc.style.left = px(b.x); acc.style.top = px(h / 2 + 46); }
     top.style.cssText = 'top:calc(env(safe-area-inset-top) + 6px);right:6px;left:6px'; bot.style.cssText = `bottom:calc(env(safe-area-inset-bottom) + 10px);left:${px(b.x)};width:${px(b.w)};justify-content:center`;
     const topBottom = Math.ceil(top.getBoundingClientRect().bottom || 48);
-    hint.style.bottom = '84px'; set.style.top = px(Math.max(56, topBottom + 8)); if (note) note.style.top = pn.portrait ? px(Math.max(a.h * 0.3, topBottom + 8)) : px(Math.max(56, topBottom + 8));
+    hint.style.bottom = '84px'; syncTopOffsets();
     fovUpdate();
   }
 
@@ -194,9 +202,9 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     const cs = P.compassState(C.raw), gi = gpsInfo(), wh = worldHeading();
     $('yzCmpH').textContent = C.h == null ? '—' : Math.round(wh) % 360 + '°'; $('yzCmpP').textContent = C.raw ? '↕ ' + (C.p >= 0 ? '+' : '−') + Math.abs(Math.round(C.p)) + '°' : 'ידני: גררו';
     $('yzCmpNdl').setAttribute('transform', `rotate(${wh.toFixed(1)} 42 42)`);
-    const acc = $('yzCmpAcc'), gtxt = gi.source === 'gps' ? `מיקום ±${Math.round(gi.acc)} מ' לפי הטלפון` : (C.gps.state === 'wait' ? 'מחפש לוויינים…' : 'בלי מיקום חי – עומדים במקום הדמות');
+    const acc = $('yzCmpAcc'), gtxt = gi.source === 'gps' ? `מיקום ±${Math.round(gi.acc)} מ' לפי הטלפון` : (C.gps.state === 'denied' ? 'אין הרשאת מיקום – עומדים במקום הדמות' : C.gps.state === 'wait' ? 'מחפש לוויינים…' : 'בלי מיקום חי – עומדים במקום הדמות');
     acc.textContent = gtxt + ' · ' + (!C.raw && C.oriPerm === 'denied' ? 'אין הרשאה לחיישני תנועה' : cs.text); acc.className = 'acc' + (cs.state !== 'ok' || gi.source !== 'gps' ? ' warn' : '');
-    $('yzCmpMsg').textContent = C.camErr; $('yzCmpOri').style.display = !C.raw && (C.oriPerm === 'ask' || C.oriPerm === 'denied') ? '' : 'none';
+    $('yzCmpMsg').textContent = C.camErr; $('yzCmpOri').style.display = !C.raw && (C.oriPerm === 'ask' || C.oriPerm === 'denied') ? '' : 'none'; syncTopOffsets();
     $('yzCmpN').textContent = `${C.caps.length} זוגות` + (C.bytes ? ` · ${(C.bytes / 1048576).toFixed(1)}MB` : '');
     const au = $('yzCmpAuto'); au.textContent = (C.auto ? '✔' : '○') + ` אוטומטי (${V.AUTO_DEG}° / ${V.AUTO_M} מ')`; au.className = C.auto ? 'on' : '';
     // טבעת: מה צולם מהנקודה הזאת
