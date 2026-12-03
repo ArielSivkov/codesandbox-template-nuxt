@@ -981,6 +981,82 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'ליטוש 9 / F87 (ב): showCard() מציג את הערת המקור (YZ_BOVR[id].note, כגון GIS שכבה 13 / תצפית שטח) להארז ולנורדאו 13');
   }
 
+  // 80) בלוק 10 / ציד עומק סבב 13 (F88–F90 — חזרה מהסתרת לשונית/idle 30 דק׳, ניקוי מצביעים ב-blur, וסיבוב מסך):
+  {
+    const telSrc13 = fs.readFileSync(path.join(WORLD, 'adapters', '62-telemetry.js'), 'utf8');
+    const glSrc13 = fs.readFileSync(path.join(WORLD, 'adapters', '67-globe.js'), 'utf8');
+    const mapSrc13 = fs.readFileSync(path.join(WORLD, 'adapters', '64-map.js'), 'utf8');
+    const cmpSrc13 = fs.readFileSync(path.join(WORLD, 'adapters', '69-compare.js'), 'utf8');
+
+    ok(/function resetInput\(/.test(gameSrc) && /visibilitychange/.test(gameSrc) && /addEventListener\(['"]blur['"],\s*resetInput\)/.test(gameSrc),
+      'סבב 13 / F88 (א): game.js מגדיר resetInput() ומנקה מקלדת, ג׳ויסטיק, לחצני פעולה וגרירות גם ב-blur וגם ב-visibilitychange');
+    ok(/input\.joy\s*=\s*false/.test(gameSrc.slice(gameSrc.indexOf('function resetInput('), gameSrc.indexOf('function resetInput(') + 500)) &&
+       /bA['"]\)\.classList\.remove\(['"]hold['"]\)/.test(gameSrc.slice(gameSrc.indexOf('function resetInput('), gameSrc.indexOf('function resetInput(') + 500)),
+      'סבב 13 / F88 (ב): resetInput() מאפס ג׳ויסטיק מגע ולחצני פעולה (#bA/#bB) כך שלא ייתקעו במעבר לשונית או נעילת מסך');
+
+    ok(/visibilitychange/.test(hostSrc) && /world\.clock\.real/.test(hostSrc.slice(hostSrc.indexOf('visibilitychange'), hostSrc.indexOf('visibilitychange') + 350)),
+      'סבב 13 / F89 (א): host.js מאפס lastT ומסנכרן מיד את שעון הזמן האמיתי (world.clock.date + applyEnvAll) בחזרה ללשונית אחרי המתנה ארוכה');
+    ok(/if\s*\(document\.hidden\)\s*return/.test(telSrc13.slice(telSrc13.indexOf('function sample()'), telSrc13.indexOf('function flush('))),
+      'סבב 13 / F89 (ב): 62-telemetry.js עוצר דגימות סרק כש-document.hidden פעיל (לשונית מוסתרת 30 דק׳)');
+
+    ok(/S\.ptr\.clear\(\)/.test(glSrc13) && /S\.blurFn/.test(glSrc13) && /removeEventListener\(['"]blur['"],\s*S\.blurFn\)/.test(glSrc13),
+      'סבב 13 / F90 (א): 67-globe.js מנקה מצביעי מגע/גרירה ב-blur/visibilitychange ומסיר מאזינים ב-dispose()');
+    ok(/M\._onBlur/.test(mapSrc13) && /removeEventListener\(['"]blur['"],\s*M\._onBlur\)/.test(mapSrc13) && /yzCmpHint/.test(cmpSrc13.slice(cmpSrc13.indexOf("yzCmpSetB').onclick"), cmpSrc13.indexOf("yzCmpOri').onclick"))),
+      'סבב 13 / F90 (ב): 64-map.js מנקה מצביעים ב-blur/visibilitychange ו-69-compare.js מסתיר #yzCmpHint כשחלון ההגדרות פתוח לרוחב');
+  }
+
+  // 79) בדיקות מעקב ואימות לסבב ב של בצלאל (ממצאים 3, 6, 7, 8 — חלוקת גזרות חבילה 029, ללא תיקון מצידנו; דגל --strict-betzalel לאכיפת שער):
+  {
+    const strictBetzalel = process.argv.includes('--strict-betzalel') || process.env.STRICT_BETZALEL === '1';
+    const betzalelRows = [];
+    const checkBetzalel = (id, pass, detail) => {
+      const status = pass ? 'PASS' : 'FAIL';
+      betzalelRows.push({ id, status, detail });
+      console.log(`[Betzalel R2 F${id}] ${status} — ${detail}`);
+      if (strictBetzalel && !pass) fails++;
+    };
+
+    const farSrcB = fs.readFileSync(path.join(WORLD, 'adapters', '41-far.js'), 'utf8');
+    const avSrcB = fs.readFileSync(path.join(WORLD, 'adapters', '55-aviation.js'), 'utf8');
+    const coalSrcB = fs.readFileSync(path.join(WORLD, 'adapters', '14-drawcall-coalescer-120gate.js'), 'utf8');
+    const marSrcB = fs.readFileSync(path.join(WORLD, 'adapters', '45-maritime.js'), 'utf8');
+    const oceanSrcB = fs.readFileSync(path.join(WORLD, 'mods', 'maritime', 'src', 'ocean.js'), 'utf8');
+    const pgSrcB = fs.readFileSync(path.join(WORLD, 'adapters', '52-procgen.js'), 'utf8');
+    const idxSrcB = fs.readFileSync(path.join(WORLD, 'index.html'), 'utf8');
+
+    // ממצא 3: שדה רחוק בחללית (2-12 ק"מ)
+    const f3FarSpaceship = /spaceship/.test(farSrcB) && !/world\.player\.mode\s*===\s*['"]dev['"]\s*&&\s*v\.alt\s*>\s*90/.test(farSrcB);
+    const f3AvViewAndFar = /YZFar\.view/.test(avSrcB) && !/if\s*\(cam\.far\s*<\s*8000\)\s*\{\s*cam\.far\s*=\s*8000/.test(avSrcB);
+    checkBetzalel(3, f3FarSpaceship && f3AvViewAndFar,
+      `שדה רחוק בחללית (2-12 ק״מ): farForSpaceship=${f3FarSpaceship}, aviationDynamicFarAndView=${f3AvViewAndFar}`);
+
+    // ממצא 6: תקציב קריאות ציור ומשולשים ברכב (coalescer host contract + ocean tier LOD)
+    const f6CoalContract = /\bupdate\s*:\s*function|\bupdate\s*\(/.test(coalSrcB.slice(coalSrcB.indexOf('var ADAPTER_SPEC'))) &&
+      !/coalesceIntegrationScene\(THREE,/.test(coalSrcB.slice(coalSrcB.indexOf('var ADAPTER_SPEC')));
+    const f6OceanTier = /levels/.test(marSrcB) || /tier/.test(oceanSrcB);
+    checkBetzalel(6, f6CoalContract && f6OceanTier,
+      `תקציב ציור ברכב (<=120 קריאות / <=250k משולשים): coalescerHostUpdate=${f6CoalContract}, oceanTierLod=${f6OceanTier}`);
+
+    // ממצא 7: מחזור חיי זיכרון ושחרור משאבי GPU (סירה, איחוד קריאות, procgen)
+    const boatExitBlk = marSrcB.slice(marSrcB.indexOf('exit(world)'), marSrcB.indexOf('update(dt, world, inp)'));
+    const f7BoatGeom = /geometry\.dispose|traverse/.test(boatExitBlk);
+    const f7CoalUnload = /eachTile|remove/.test(coalSrcB.slice(coalSrcB.indexOf('var ADAPTER_SPEC')));
+    const pgDispBlk = pgSrcB.slice(pgSrcB.indexOf('dispose(world)'), pgSrcB.indexOf('hudPanels:'));
+    const f7ProcgenDisp = /G\.pole\s*&&\s*G\.pole\.dispose|forEach\([\s\S]*?\.dispose/.test(pgDispBlk);
+    checkBetzalel(7, f7BoatGeom && f7CoalUnload && f7ProcgenDisp,
+      `שחרור זיכרון GPU (ממצא 7): boatGeomDispose=${f7BoatGeom}, coalescerTilePrune=${f7CoalUnload}, procgenInstancedDispose=${f7ProcgenDisp}`);
+
+    // ממצא 8: זמן טעינה קר ותקציב בקשות רשת (איחוד סקריפטים ב-index.html <= 30 + אתחול לא חוסם)
+    const f8NonBlockingBoot = /DEFER_BOOT/.test(hostSrc) && /hasPrimary/.test(gameSrc);
+    const scriptTags = (idxSrcB.match(/<script\b/g) || []).length;
+    const f8BundledScripts = scriptTags <= 30;
+    checkBetzalel(8, f8NonBlockingBoot && f8BundledScripts,
+      `טעינה קרה ותקציב סקריפטים (ממצא 8): localDeferBoot=${f8NonBlockingBoot}, indexScriptTags=${scriptTags} (יעד <=30)`);
+
+    ok(betzalelRows.length === 4,
+      `מעקב סבב ב בצלאל (3, 6, 7, 8): הופקו 4 בדיקות אימות מול HEAD (${betzalelRows.map(r => `F${r.id}:${r.status}`).join(', ')})`);
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

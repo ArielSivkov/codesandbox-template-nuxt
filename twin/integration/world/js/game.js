@@ -314,7 +314,6 @@ addEventListener('keydown', e => { const t = e.target; if (t && (/^(INPUT|TEXTAR
   if (e.code === 'KeyE' || (e.code === 'Enter' && !(t && /^(BUTTON|A)$/.test(t.tagName)))) interact();
   if (e.code === 'Space') e.preventDefault(); });
 addEventListener('keyup', e => input.keys.delete(e.code));
-addEventListener('blur', () => input.keys.clear());
 function readKeys() {
   const k = input.keys; let x = 0, y = 0;
   if (k.has('KeyW') || k.has('ArrowUp')) y += 1; if (k.has('KeyS') || k.has('ArrowDown')) y -= 1;
@@ -335,6 +334,14 @@ holdBtn($('bA'), 'up'); holdBtn($('bB'), 'down');
 $('bE').addEventListener('click', () => interact());
 // גרירה על המסך = סיבוב מצלמה; הקשה קצרה = בחירת בניין
 const drags = new Map();
+function resetInput() {
+  input.keys.clear();
+  joyId = null; input.x = input.y = 0; input.joy = false; if (knob) knob.style.transform = '';
+  input.up = input.down = false; $('bA').classList.remove('hold'); $('bB').classList.remove('hold');
+  drags.clear();
+}
+addEventListener('blur', resetInput);
+document.addEventListener('visibilitychange', () => { if (document.hidden) resetInput(); });
 cv.addEventListener('pointerdown', e => { try { cv.setPointerCapture(e.pointerId); } catch (er) { /* */ } drags.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() }); });
 cv.addEventListener('pointermove', e => { const d = drags.get(e.pointerId); if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY;
   if (drags.size === 1) { S.cam.yaw -= dx * 0.006; S.cam.pitch = clamp(S.cam.pitch + dy * 0.004, -0.15, 1.35); S.cam.lastDrag = S.t; } });

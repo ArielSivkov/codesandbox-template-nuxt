@@ -270,6 +270,9 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
       const cv = world.renderer.domElement;
       addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp);
       S.keyFn = e => { if (e.code === 'Escape' && S.on && !S.busy) { e._yzHandled = true; e.stopImmediatePropagation(); backToCity(); } }; addEventListener('keydown', S.keyFn, true);
+      S.blurFn = () => { S.ptr.clear(); S.gest = null; };
+      S.visFn = () => { if (document.hidden) S.blurFn(); };
+      addEventListener('blur', S.blurFn); document.addEventListener('visibilitychange', S.visFn);
       cv.addEventListener('wheel', onWheel, { passive: true }); cv.addEventListener('touchmove', onTouchMove, { passive: true }); cv.addEventListener('touchend', onTouchEnd, { passive: true });
       if (YZW.bus && YZW.bus.on) S.unMode = YZW.bus.on('mode', e => { const next = e && (e.id || e.to); if (next && next !== 'globe' && next !== 'dev' && (S.busy || S.fade.t < 1)) clearFade(); });
       if (qs.get('globe') === '1') { const t0 = performance.now(), iv = setInterval(() => { if (world.stats.startMs && YZW.mode && YZW.ready) { clearInterval(iv); setTimeout(() => { if (YZW.mode() !== 'dev') YZW.setMode('dev'); setTimeout(enterGlobe, 300); }, 400); } else if (performance.now() - t0 > 30000) clearInterval(iv); }, 100); }
@@ -283,6 +286,8 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
     dispose(world) {
       const cv = world.renderer.domElement; removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp);
       if (S.keyFn) { removeEventListener('keydown', S.keyFn, true); S.keyFn = null; }
+      if (S.blurFn) { removeEventListener('blur', S.blurFn); S.blurFn = null; }
+      if (S.visFn) { document.removeEventListener('visibilitychange', S.visFn); S.visFn = null; }
       cv.removeEventListener('wheel', onWheel); cv.removeEventListener('touchmove', onTouchMove); cv.removeEventListener('touchend', onTouchEnd);
       if (S.unMode) { S.unMode(); S.unMode = null; }
       clearFade(); S.on = false; teardown(); for (const k of ['btn', 'fade', 'info', 'zoom', 'style']) if (S.ui[k]) S.ui[k].remove(); S.ui = {};
@@ -292,6 +297,7 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
       enter(world, from, pos) {
         if (!S.origin) { const ll = sceneToLL(pos.x, pos.z); if (!ll) throw new Error('אין המרת קואורדינטות'); S.origin = { x: pos.x, z: pos.z, y: pos.y || 0, lat: ll.lat, lon: ll.lon, name: 'אשדוד' }; }
         build(world.quality.tier === 'low'); S.on = true; S.ptr.clear(); S.gest = null;
+        { const t = $('toast'); if (t) t.style.display = 'none'; document.body.classList.remove('yz-toast-open'); }
         S.C = { lat: S.origin.lat, lon: S.origin.lon, dist: ENTER_KM };
         flyTo({ lat: HOME.lat, lon: HOME.lon, dist: homeKm() }, 2.8);
         fadeTo(0, 0.6); label(); infoT = 0;

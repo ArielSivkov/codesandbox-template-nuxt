@@ -160,9 +160,13 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     M._onResize = () => { M.dirty = true; };
     M._onKey = e => { if (M.open && e.code === 'Escape') { M.close(); e._yzHandled = true; } };
+    M._onBlur = () => { M.ptrs.clear(); M.drag = M.pinch = null; };
+    M._onVis = () => { if (document.hidden) M._onBlur(); };
     addEventListener('resize', M._onResize);
     addEventListener('orientationchange', M._onResize);
     addEventListener('keydown', M._onKey);
+    addEventListener('blur', M._onBlur);
+    document.addEventListener('visibilitychange', M._onVis);
   }
 
   YZW.register({
@@ -173,6 +177,6 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
       M.mmClick = open;
     },
     update(dt) { if (M.open && (M.acc = (M.acc || 0) + dt) > 0.5) { M.acc = 0; M.dirty = true; } },
-    dispose() { const mm = document.getElementById('mm'); if (mm) mm.removeEventListener('click', open); if (M._onResize) { removeEventListener('resize', M._onResize); removeEventListener('orientationchange', M._onResize); M._onResize = null; } if (M._onKey) { removeEventListener('keydown', M._onKey); M._onKey = null; } close(); if (el) { el.remove(); el = null; M.el = null; } if (css.isConnected) css.remove(); }
+    dispose() { const mm = document.getElementById('mm'); if (mm) mm.removeEventListener('click', open); if (M._onResize) { removeEventListener('resize', M._onResize); removeEventListener('orientationchange', M._onResize); M._onResize = null; } if (M._onKey) { removeEventListener('keydown', M._onKey); M._onKey = null; } if (M._onBlur) { removeEventListener('blur', M._onBlur); M._onBlur = null; } if (M._onVis) { document.removeEventListener('visibilitychange', M._onVis); M._onVis = null; } close(); if (el) { el.remove(); el = null; M.el = null; } if (css.isConnected) css.remove(); }
   });
 })();

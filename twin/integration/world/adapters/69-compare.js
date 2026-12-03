@@ -118,7 +118,7 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     document.body.appendChild(el); C.video = $('yzCmpV'); C.video.onloadedmetadata = C.video.onresize = () => { fovUpdate(); };
     $('yzCmpX').onclick = leave; $('yzCmpShot').onclick = () => capture('manual'); $('yzCmpDl').onclick = () => exportZip(true); $('yzCmpDel').onclick = wipe;
     $('yzCmpAuto').onclick = () => { C.auto = !C.auto; API.store.set('auto', C.auto); ui(); };
-    $('yzCmpSetB').onclick = () => { const s = $('yzCmpSet'); const open = s.style.display !== 'block'; s.style.display = open ? 'block' : 'none'; const n = $('yzCmpNote'); if (n) n.style.visibility = open ? 'hidden' : ''; if (open) settings(); };
+    $('yzCmpSetB').onclick = () => { const s = $('yzCmpSet'); const open = s.style.display !== 'block'; s.style.display = open ? 'block' : 'none'; const n = $('yzCmpNote'), ht = $('yzCmpHint'); if (n) n.style.visibility = open ? 'hidden' : ''; if (ht) ht.style.visibility = open ? 'hidden' : ''; if (open) settings(); };
     $('yzCmpOri').onclick = () => oriStart('button');
     // בלי חיישן כיוון (מחשב, או לפני הרשאה): גרירה על המסך מסובבת את המבט ידנית, כדי שאפשר יהיה לנסות את המצב
     let drag = null; el.addEventListener('pointerdown', e => { if (!C.raw && !e.target.closest('button,input,.set,.note')) drag = { x: e.clientX, y: e.clientY }; });
@@ -139,7 +139,7 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     $('yzCmpFov').oninput = e => { C.fovLong = +e.target.value; C.fovSrc = 'מחוון ידני (משוער)'; API.store.set('fov', C.fovLong); $('yzCmpFovL').textContent = Math.round(C.fovLong); fovUpdate(); };
     $('yzCmpOff').oninput = e => { C.offset = +e.target.value; API.store.set('offset', C.offset); $('yzCmpOffL').textContent = C.offset; };
     $('yzCmpRoll').onclick = () => { C.roll = !C.roll; API.store.set('roll', C.roll); settings(); };
-    $('yzCmpSetX').onclick = () => { s.style.display = 'none'; const n = $('yzCmpNote'); if (n) n.style.visibility = ''; };
+    $('yzCmpSetX').onclick = () => { s.style.display = 'none'; const n = $('yzCmpNote'), ht = $('yzCmpHint'); if (n) n.style.visibility = ''; if (ht) ht.style.visibility = ''; };
   }
   const px = v => Math.round(v) + 'px';
   function syncTopOffsets() {
@@ -304,7 +304,7 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     if (!C.on || e.code !== 'Escape') return;
     e._yzHandled = true;
     const s = $('yzCmpSet');
-    if (s && s.style.display === 'block') { s.style.display = 'none'; e.stopImmediatePropagation(); return; }
+    if (s && s.style.display === 'block') { s.style.display = 'none'; const n = $('yzCmpNote'), ht = $('yzCmpHint'); if (n) n.style.visibility = ''; if (ht) ht.style.visibility = ''; e.stopImmediatePropagation(); return; }
     e.stopImmediatePropagation(); leave();
   }
   function enter(world, from, pos) { try { enter0(world, from, pos); } catch (e) { try { exit(world); } catch (e2) { /* */ } throw e; } }

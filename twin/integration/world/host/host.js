@@ -393,6 +393,13 @@ function syncExternalMode(nextId) {
 
 // ---------------------------------------------------------------- לולאה (נקראת מתוך renderer.render של המשחק)
 let lastT = 0, fpsE = 60, hudT = 0, slowT = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  lastT = performance.now();
+  if (READY && world.G27 && world.G27.S.started && world.clock.real) {
+    slowT = 0; world.clock.date = new Date(); applyEnvAll();
+  }
+});
 function pre(scene, cam) {
   const G = world.G27, now = performance.now(); let dt = lastT ? (now - lastT) / 1000 : 0.016; lastT = now; const raw = dt; if (dt > 0.1) dt = 0.1;
   const c = world.clock; c.dt = dt; c.t += dt; c.frame++; fpsE += (1 / Math.max(raw, 1e-3) - fpsE) * 0.1; world.stats.fps = fpsE;   // fps אמיתי (dt לא חתוך)

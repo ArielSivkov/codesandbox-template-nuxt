@@ -480,3 +480,46 @@
 - **בדיקות יחידה וסנכרון (`14/14 PASS`, `TOTAL_FAILS=0`):** `test-night-fixes` (`176/176`), `test-map2d` (`22/22`), `test-gates` (`25/25`), `test-globe` (`18/18`), `test-compare-pose` (`25/25`), `test-chess-engine` (`16/16`), `test-chess-mentor` (עבר), `test-chess-lessons` (`22/22`), `test-sean-heights` (`4,816` מבנים), `test-sanity` (`0/20,680`), `test-lab-checks` (`30/30`), `test-lab-dispose` (`15/15`), `sync-copies --check` (`48/48`, `0` הבדלים), ו־`decisions_ledger.py verify` (`OK`, `6` רשומות).
 - **בדיקה תקנית (`standard.js --settle-gc`):** ריצה נקייה בשלב `1` עברה **`16/16` (`100%`)** (`load=7.18s`, `heap 82.1 -> 102.3 MB = 1.25x`, `0` תקלות, `0` שגיאות); ריצת הסיום (`06:28–06:34`, בחפיפה מתועדת עם שני מחזורי `Kav gym` של `243` שניות ב־`06:25:42–06:29:45` ו־`06:30:43–06:34:46`) עברה **`15/16`** (`15/15` פונקציונלי, `heap 80.9 -> 112.2 MB = 1.39x < 1.5x`, `faults=0`, `errors=0`, `load=27s` בעומס `Ollama`).
 - **דוח סיכום מרוכז:** נכתב `POLISH-REPORT.md` עם מספרי לפני ואחרי, `17` צילומי מסך מאומתים (`137 < 200` סה״כ בתיקיית `shots/`) ורשימת הקומיטים המלאה הממתינה לאישור `"תעלה"` של אריאל.
+
+---
+
+## בלוק 10 (`03.12.2026 07:05`, נתיב `l029`, ענף `ag/night-playtest`, קומיט `a71d2e4`)
+
+### אימות פתיחת בלוק (`deep_hunt_r12.js --after` על HEAD `a71d2e4`)
+- **תוצאת אימות מקומי נקי (`ag/night-playtest` `a71d2e4`, אפס שינויים לא שמורים בקבצים מנוטרים, מקומי בלבד ללא דחיפה):** `deep_hunt_r12.js --after` עבר עם **`0 findings`**, אפס תקלות תוספים (`faults: []`) ואפס שגיאות קונסול (`consoleErrs: []`).
+
+### בדיקות מעקב ואימות לממצאי סבב ב של בצלאל (`3`, `6`, `7`, `8` — ללא תיקון מצידנו, `test-night-fixes.js --strict-betzalel`)
+| ממצא בצלאל | תוצאה מול HEAD | פירוט בדיקת האימות בקוד (`test-night-fixes.js`) |
+|---:|---:|---:|
+| ממצא `3` — שדה רחוק בחללית (`2–12` ק״מ) | נכשל (`FAIL`) | בדיקת חיבור שדה רחוק (`41-far.js`) ו־`YZFar.view` / `cam.far` דינמי (`55-aviation.js`): `farForSpaceship=false`, `aviationDynamicFarAndView=false` (טיוטה ב־`PROPOSED/finding-3-spaceship-farfield.md`) |
+| ממצא `6` — תקציב קריאות ומשולשים ברכב (`car_10s`) | נכשל (`FAIL`) | בדיקת חוזה `update()` ב־`14-drawcall-coalescer-120gate.js` והעברת `levels`/`tier` ל־`ocean.js`: `coalescerHostUpdate=false`, `oceanTierLod=false` (טיוטה ב־`PROPOSED/finding-6-car-render-budget.md`) |
+| ממצא `7` — מחזור חיי זיכרון ושחרור משאבי `GPU` | נכשל (`FAIL`) | בדיקת `geometry.dispose()` ביציאה מסירה (`45-maritime.js`), ניקוי `activeHandles` בפירוק אריח (`14-drawcall-coalescer-120gate.js`), ו־`dispose()` ב־`52-procgen.js`: `boatGeomDispose=false`, `coalescerTilePrune=false`, `procgenInstancedDispose=false` (טיוטה ב־`PROPOSED/finding-7-memory-lifecycle.md`) |
+| ממצא `8` — טעינה קרה ותקציב בקשות סקריפטים | נכשל (`FAIL`) | דחיית אתחול מקומית פעילה (`localDeferBoot=true`, `7.18s`), אך `index.html` עדיין טוען `102` תגיות `<script>` לא־מאוחדות (`indexScriptTags=102`, יעד איחוד `<= 30` לטעינה סלולרית/מרוחקת) |
+
+### ציד עומק סבב `13` (`deep_hunt_r13.js` — הסתרת לשונית, המתנת `30` דק׳, סיבוב מסך ורשת איטית/אופליין) — `6` כשלים חיים -> `3` תיקוני `TDD` (`F88–F90`) -> `0 findings`
+- **ממצאים לפני התיקון (`deep_hunt_r13.js`):**
+  1. **ממצא `88` (`js/game.js`):** במעבר לשונית (`visibilitychange` `hidden`) נתקעו מקלדת (`keys=1`), ג׳ויסטיק מגע (`joy=true, y=1`) ולחצן פעולה (`up=true, #bA.hold=true`); וב־`blur` נתקעו ג׳ויסטיק (`joy=true, x=1`) ולחצן `#bB` (`down=true, bBHold=true`).
+  2. **ממצא `89` (`host/host.js` + `adapters/62-telemetry.js`):** לאחר המתנה של `30` דק׳ בלשונית מוסתרת, שעון הזמן האמיתי (`world.clock.real`) נשאר מפגר ב־**`1,802.7` שניות** (`06:40` במקום `07:14` בצילום `dh13_globe_844_before.jpg`); בנוסף `62-telemetry.js` המשיך לדגום דגימות סרק (`+1` כל `2` שניות) כשהלשונית מוסתרת.
+  3. **ממצא `90` (`adapters/67-globe.js` + `adapters/64-map.js` + `adapters/69-compare.js`):** מצביעי גרירה/מגע נתקעו לאחר `blur` הן בכדור הארץ (`ptrAfterBlur: 1->1`) והן במפה (`1->1`), טוסט ישן (`#toast`) נשאר מעל כדור הארץ, ו־`#yzCmpHint` חפף לחלק התחתון של `#yzCmpSet` במצב לרוחב (`844×390`).
+  4. **בדיקת אופליין ורשת איטית (`180ms` עיכוב לאריחים + חסימת רשת חיצונית + אירוע `offline`):** עברה נקייה כבר בריצה הראשונה (`slowLoadMs=6,802ms`, `wxStatus="preset"`, `posFinite=true`, `faults=0`, `errsB=0`).
+- **תיקוני `TDD` (`test-night-fixes` עלה מ־`177` ל־`183/183 PASS`, מעל יעד `>= 180`):**
+  - `js/game.js`: פונקציית `resetInput()` מנקה `input.keys`, ג׳ויסטיק (`joyId`/`x`/`y`/`joy`/`knob`), לחצני `#bA`/`#bB` (`up`/`down`/`.hold`) ו־`drags` הן ב־`blur` והן ב־`visibilitychange`.
+  - `host/host.js` + `62-telemetry.js`: מאזין `visibilitychange` בחזרה ללשונית מאפס `lastT` ומעדכן מיד `world.clock.date = new Date(); applyEnvAll()` במצב שעון אמיתי; ו־`62-telemetry.js` עוצר `sample()` ו־`flush(false)` כש־`document.hidden` פעיל.
+  - `67-globe.js` + `64-map.js` + `69-compare.js`: ניקוי מצביעים ב־`blur`/`visibilitychange` עם הסרת מאזינים ב־`dispose()`, הסתרת `#toast` בכניסה לכדור הארץ, והסתרת `#yzCmpHint` בזמן פתיחת `#yzCmpSet`.
+- **אימות חי אחרי התיקון (`deep_hunt_r13.js --after`):** **`0 findings`**, אפס תקלות (`ctxAFaults: []`, `offlineRes.faults: []`) ואפס שגיאות (`consoleErrs: []`, `errsB: []`); שעון חזר מפיגור `1,802.7s` אל `2.9s`, כל המצביעים והבקרות התאפסו ל־`0`/`false`, ואומת ויזואלית ב־`shots/dh13_globe_844_after.jpg` ו־`shots/dh13_cmp_844_after.jpg`.
+
+### סריקת `4` יישובים חדשים עם אריחי תלת־ממד אמיתיים (`07:16`, `upgraded.js --phase cities --cities-set block18`) — `5/5 PASS`, `0` שגיאות JS
+- *(הערה: סט `block17` — לפיד, מכבים, עשרת/גדרות, ינוב — כבר נסרק ב־`04:10` ותועד לעיל; לכן נסרקו `4` יישובים חדשים לגמרי שלא הופיעו ב־`HUNT_LOG.md` תחת `block18`, עם `shots/` = `120 < 200` בצילומי JPEG דחוסים.)*
+
+| יישוב חדש | תוצאה | פירוט |
+|---:|---:|---:|
+| יד בנימין (מרכז, אריח `181_633`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `123`, הליכה `3.4m`, חושך `0%`, צילום `shots/stageb_city_yadbinyamin.jpg` שמור |
+| נורדיה (מרכז, אריח `188_690`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `131`, הליכה `3.7m`, חושך `0%`, צילום `shots/stageb_city_nordiya.jpg` שמור |
+| בת חפר (מרכז, אריח `199_693`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `52`, הליכה `6.5m`, חושך `0%`, צילום `shots/stageb_city_bathefer.jpg` שמור |
+| מתן (מרכז, אריח `196_672`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `102`, הליכה `6m`, חושך `0%`, צילום `shots/stageb_city_matan.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבעת יישובי `block18`:** כל ארבעת הצילומים אומתו ויזואלית (`0%` חושך, `0` חפיפות HUD, `0` שגיאות JS): `מתן` (`102` מבנים, שדרת בניינים חדה עם מזגנים ומרפסות), `נורדיה` (`131` מבנים, בתי רעפים אדומים, גדר חיה והודעת `"2 קומות · 136 מ״ר"`), `בת חפר` (`52` מבנים, שדרת בתי היישוב והמפה המוקטנת), ו־`יד בנימין` (`123` מבנים וגגות רעפים). סה״כ **`68` ערים ויישובים ישראליים אמיתיים** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
+
+### בדיקה תקנית נקייה (`07:17–07:19`, `standard.js --settle-gc`, `RAM=4293MB`, ללא `Kav gym`) — `16/16 (100%)`
+- **תוצאות:** **`16/16 (100%)`** — טעינה **`7.55s < 20s`**, זיכרון **`87.2MB -> 104.9MB` (`1.20x <= 1.30x`)**, הליכה `6.35m`, רכב `8.2m` (`dark 11.3%`), רחפן `32.5m -> 20.4m`, העין הגדולה (`dark 2.2%, uniform 8.8%`), כדור הארץ וחזרה (`israelVis=true`), בלימת חללית (`1418.4 -> 1342.8 km/h`), שחמט (`PASS`), השוואה (`PASS`), אפס תקלות תוספים (`faults=0`) ואפס שגיאות קונסול (`errors=0`).

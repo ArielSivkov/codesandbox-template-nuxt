@@ -639,3 +639,15 @@
 | יעד city:ינוב (מרכז) | PASS | loaded=true ground=1m nearBlds=65 walk=7.6m dark=0% shot=shots/stageb_city_yanuv.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 05:16:45 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:יד בנימין (מרכז) | PASS | loaded=true ground=1m nearBlds=123 walk=3.4m dark=0% shot=shots/stageb_city_yadbinyamin.jpg |
+| יעד city:נורדיה (מרכז) | PASS | loaded=true ground=1m nearBlds=131 walk=3.7m dark=0% shot=shots/stageb_city_nordiya.jpg |
+| יעד city:בת חפר (מרכז) | PASS | loaded=true ground=1m nearBlds=52 walk=6.5m dark=0% shot=shots/stageb_city_bathefer.jpg |
+| יעד city:מתן (מרכז) | PASS | loaded=true ground=1m nearBlds=102 walk=6m dark=0% shot=shots/stageb_city_matan.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
