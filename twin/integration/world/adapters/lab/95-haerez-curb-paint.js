@@ -7,6 +7,8 @@
   YZW.register({ id: 'lab-haerez-curb-paint', order: 95,
     init(world) {
       if (g) this.dispose();
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      if (!hasPlace && (!world || !world.scene || typeof world.scene.add !== 'function')) return;
       // כל המידות משוער
       const T = THREE, m = new T.Matrix4();
       const geo = new T.BoxGeometry(1.0, 0.15, 0.2);

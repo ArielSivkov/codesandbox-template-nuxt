@@ -4964,6 +4964,353 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 39 / F194 (ד): maritime/{maritime,src/traffic}.js מגדרים decodeMarLayer(null), marina ריקה ו-update(NaN,null,null)');
   }
 
+  // =========================================================================
+  // סבב 40 (F195–F198): 11 תוספי מעבדה (83 + 85..97), physics/{shadow,sun,wind} + sky/{time,sky,state},
+  // aviation/src/{atmo,geo,camera,jet,spaceship,modes,sun,ui}, וסנכרון 3 עותקים + prototype guards ב-npc/buildings
+  // =========================================================================
+  {
+    const vm = require('vm');
+    const { pathToFileURL } = require('url');
+    const TWIN40 = path.resolve(WORLD, '../..');
+
+    // עזר THREE מדומה קומפקטי לסבב 40
+    function makeThree40() {
+      class Vec2 { constructor(x = 0, y = 0) { this.x = x; this.y = y; } }
+      class Vec3 {
+        constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+        set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+        copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; }
+        lengthSq() { return this.x * this.x + this.y * this.y + this.z * this.z; }
+        normalize() { const l = Math.hypot(this.x, this.y, this.z) || 1; this.x /= l; this.y /= l; this.z /= l; return this; }
+        lerp(v, a) { this.x += (v.x - this.x) * a; this.y += (v.y - this.y) * a; this.z += (v.z - this.z) * a; return this; }
+        crossVectors(a, b) { this.x = a.y * b.z - a.z * b.y; this.y = a.z * b.x - a.x * b.z; this.z = a.x * b.y - a.y * b.x; return this; }
+        applyQuaternion() { return this; }
+        applyAxisAngle() { return this; }
+      }
+      class Euler { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } }
+      class Quat {
+        constructor(x = 0, y = 0, z = 0, w = 1) { this.x = x; this.y = y; this.z = z; this.w = w; }
+        set(x, y, z, w) { this.x = x; this.y = y; this.z = z; this.w = w; return this; }
+        copy(q) { this.x = q.x; this.y = q.y; this.z = q.z; this.w = q.w; return this; }
+        slerp() { return this; } invert() { return this; } multiply() { return this; }
+        setFromEuler() { return this; } setFromRotationMatrix() { return this; }
+      }
+      class Matrix4 {
+        constructor() { this.elements = new Float32Array(16); this.elements[0] = this.elements[5] = this.elements[10] = this.elements[15] = 1; }
+        makeTranslation(x, y, z) { this.elements[12] = x; this.elements[13] = y; this.elements[14] = z; return this; }
+        makeRotationX() { return this; } makeRotationY() { return this; } makeRotationZ() { return this; }
+        makeBasis() { return this; } multiply() { return this; }
+        compose(v) { this.elements[12] = v.x; this.elements[13] = v.y; this.elements[14] = v.z; return this; }
+      }
+      class Color { setHex() { return this; } }
+      class BufferAttribute {
+        constructor(a, s) { this.array = a; this.itemSize = s; this.count = Math.floor(a.length / s); }
+        getX(i) { return this.array[i * this.itemSize]; } getY(i) { return this.array[i * this.itemSize + 1]; }
+        getZ(i) { return this.array[i * this.itemSize + 2]; } setXY() {}
+      }
+      class BufferGeometry {
+        constructor() { this.attributes = { position: new BufferAttribute(new Float32Array(12), 3), uv: new BufferAttribute(new Float32Array(8), 2) }; }
+        setAttribute(k, v) { this.attributes[k] = v; return this; }
+        rotateX() { return this; } rotateY() { return this; } rotateZ() { return this; }
+        translate() { return this; } scale() { return this; } clone() { return new BufferGeometry(); } dispose() {}
+      }
+      class Material { constructor(o = {}) { Object.assign(this, o); this.color = new Color(); } clone() { return new Material(this); } dispose() {} }
+      class Shape { moveTo() {} lineTo() {} }
+      class CanvasTexture { dispose() {} }
+      class Object3D {
+        constructor() { this.children = []; this.parent = null; this.position = new Vec3(); this.rotation = new Euler(); this.scale = new Vec3(1, 1, 1); this.quaternion = new Quat(); this.matrix = new Matrix4(); this.userData = {}; this.visible = true; }
+        add(...a) { for (const o of a) if (o) { o.parent = this; this.children.push(o); } return this; }
+        remove(o) { const i = this.children.indexOf(o); if (i >= 0) this.children.splice(i, 1); if (o) o.parent = null; return this; }
+        traverse(fn) { fn(this); for (const c of this.children.slice()) c.traverse(fn); }
+        updateMatrix() { this.matrix.compose(this.position); } updateMatrixWorld() {}
+      }
+      class Mesh extends Object3D { constructor(g, m) { super(); this.geometry = g; this.material = m; this.isMesh = true; } }
+      class InstancedMesh extends Mesh {
+        constructor(g, m, c) { super(g, m); this.isInstancedMesh = true; this.count = c; this.matrices = []; this.instanceMatrix = { needsUpdate: false }; }
+        setMatrixAt(i, mat) { this.matrices[i] = Array.from(mat.elements); } dispose() {}
+      }
+      class LineSegments extends Object3D { constructor(g, m) { super(); this.geometry = g; this.material = m; } }
+      return {
+        Vector2: Vec2, Vector3: Vec3, Euler, Quaternion: Quat, Matrix4, Color, Shape, CanvasTexture, BufferAttribute, BufferGeometry,
+        BoxGeometry: BufferGeometry, CylinderGeometry: BufferGeometry, SphereGeometry: BufferGeometry, LatheGeometry: BufferGeometry,
+        ExtrudeGeometry: BufferGeometry, ConeGeometry: BufferGeometry, CircleGeometry: BufferGeometry, PlaneGeometry: BufferGeometry,
+        MeshStandardMaterial: Material, MeshLambertMaterial: Material, MeshBasicMaterial: Material, LineBasicMaterial: Material,
+        Object3D, Group: Object3D, Mesh, InstancedMesh, LineSegments, SRGBColorSpace: 'srgb', AdditiveBlending: 2, DoubleSide: 2,
+      };
+    }
+    const T40 = makeThree40();
+
+    // F195 (א): כל 10 תוספי המעבדה ברחוב הארז (85..97) מגדרים init(null)/init({}) ללא world.scene
+    let f195aOk = true;
+    const labHaerez40 = [
+      '85-haerez-bollards.js', '86-haerez-blue-gate.js', '87-haerez-white-fence.js',
+      '88-haerez-pergola-led.js', '89-haerez-planters.js', '92-haerez-gate-pillars.js',
+      '94-haerez-mailboxes.js', '95-haerez-curb-paint.js', '96-haerez-bike-rack.js',
+      '97-haerez-tree-guards.js',
+    ];
+    for (const lf of labHaerez40) {
+      try {
+        const src = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', lf), 'utf8');
+        let reg = null;
+        vm.runInContext(src, vm.createContext({ THREE: T40, window: {}, YZW: { register(o) { reg = o; } } }));
+        if (!reg) { f195aOk = false; break; }
+        reg.init(null); reg.dispose();
+        reg.init({}); reg.dispose();
+      } catch (_e) { f195aOk = false; break; }
+    }
+    ok(f195aOk,
+      'סבב 40 / F195 (א): כל 10 תוספי המעבדה ברחוב הארז (85..97) מגדרים init(null)/init({}) ללא world.scene');
+
+    // F195 (ב): 83-sean-orbital-datacenter.js — null THREE, חסם stationCount נגד OOM וגידור orbitRadiusVis=NaN
+    let f195bOk = false;
+    try {
+      const orbPath = path.join(WORLD, 'adapters', 'lab', '83-sean-orbital-datacenter.js');
+      delete require.cache[require.resolve(orbPath)];
+      const orb = require(orbPath);
+      const rNull = orb.createOrbitalDataCenterLayer(null, null, {});
+      const sc = new T40.Group();
+      const rCap = orb.createOrbitalDataCenterLayer(T40, sc, { stationCount: 5000, orbitRadiusVis: NaN });
+      const im = rCap && rCap.group.children.find(c => c.isInstancedMesh);
+      f195bOk = rNull === null && rCap && rCap.stationCount <= 2000 && im && im.matrices.length > 0 && Number.isFinite(im.matrices[0][12]);
+      if (rCap) rCap.dispose();
+    } catch (_e) {}
+    ok(f195bOk,
+      'סבב 40 / F195 (ב): adapters/lab/83-sean-orbital-datacenter.js מגדר THREE=null, חוסם stationCount<=2000 ומונע NaN ב-orbitRadiusVis');
+
+    // F196 (א): physics/src/shadow.js — opts=null, NaN ורשימות פגומות עם null
+    let f196aOk = false;
+    try {
+      const sh = await import(pathToFileURL(path.join(TWIN40, 'physics', 'src', 'shadow.js')).href + '?t40=' + Date.now());
+      const d0 = new Date('2026-06-21T09:00:00Z');
+      const sd = { x: 0.3, y: 0.9, z: 0.3 };
+      const sa = sh.shadowAt(10, d0, 31.8, 34.6, null);
+      let hfsGuarded = false;
+      try { const r = sh.heightFromShadow(NaN, d0, 31.8, 34.6, 0.5, 0.1, null); hfsGuarded = r === null || (r && Number.isFinite(r.h)); }
+      catch (e) { hfsGuarded = /invalid|finite|positive/i.test(e.message); }
+      const pw = sh.penumbraWidth(10, 45, NaN);
+      const pg = sh.projectToGround({ x: NaN, y: 10, z: 0 }, sd, NaN);
+      const sp = sh.shadowPolygon([null, [0, 0]], 10, sd);
+      const pip = sh.pointInPolygon(0, 0, [null, [1, 0], [0, 1]]);
+      const ch = sh.convexHull([null, [0, 0], [1, 0]]);
+      f196aOk = !!sa && hfsGuarded && Number.isFinite(pw) && pg === null && Array.isArray(sp) && pip === false && Array.isArray(ch);
+    } catch (_e) {}
+    ok(f196aOk,
+      'סבב 40 / F196 (א): physics/src/shadow.js מגדר opts=null, NaN ונקודות null במצולעים וב-convexHull');
+
+    // F196 (ב): physics/src/sun.js — null/NaN ו-sunTimes(lon=360000 / zenith=NaN) ללא סחף וללא לולאת while
+    let f196bOk = false;
+    try {
+      const sn = await import(pathToFileURL(path.join(TWIN40, 'physics', 'src', 'sun.js')).href + '?t40=' + Date.now());
+      const d0 = new Date('2026-06-21T09:00:00Z');
+      const p1 = sn.sunPosition(null, 31.8, 34.6, null);
+      const p2 = sn.sunPosition(d0, NaN, 34.6);
+      const sv = sn.sunVector(NaN, 180, NaN);
+      const ic = sn.itmConvergence(NaN, 34.6);
+      const fl1 = sn.formatLocal(null), fl2 = sn.formatLocal(NaN);
+      const lu = sn.localToUtc(NaN, 1, 1);
+      const st1 = sn.sunTimes(2026, 6, 1, 31.8, 34.6, 'Asia/Jerusalem', NaN);
+      const t0 = Date.now();
+      const st2 = sn.sunTimes(2026, 6, 1, 31.8, 360000);
+      const fast = Date.now() - t0 < 200;
+      f196bOk = Number.isFinite(p1.elevation) && Number.isFinite(p2.elevation) && Number.isFinite(sv.x) &&
+        Number.isFinite(ic) && /^\d\d:\d\d:\d\d$/.test(fl1) && !fl2.includes('NaN') &&
+        Number.isFinite(lu.getTime()) && (!st1.sunrise || Number.isFinite(st1.sunrise.getTime())) &&
+        fast && Math.abs(st2.solarNoon.getTime() - Date.UTC(2026, 5, 1, 12, 0, 0)) < 86400000 * 2;
+    } catch (_e) {}
+    ok(f196bOk,
+      'סבב 40 / F196 (ב): physics/src/sun.js מגדר null/NaN ומנרמל lon/zenith ב-sunTimes ב-O(1)');
+
+    // F196 (ג): physics/src/wind.js — logLaw(z0<=0/NaN), createWind(null/בנייני אפס) ו-at(..., null)
+    let f196cOk = false;
+    try {
+      const wn = await import(pathToFileURL(path.join(TWIN40, 'physics', 'src', 'wind.js')).href + '?t40=' + Date.now());
+      const lOk = Number.isFinite(wn.logLaw(10, 1, 0)) && Number.isFinite(wn.logLaw(10, 1, -1)) && Number.isFinite(wn.logLaw(NaN, 1, 1));
+      const v1 = wn.createWind(null).at(0, 10, 0);
+      const v2 = wn.createWind({ buildings: [null] }).at(0, 10, 0);
+      const v3 = wn.createWind({ speed10: NaN, fromDeg: NaN, z0: 0, d: 100 }).at(0, 10, 0);
+      const v4 = wn.createWind({ buildings: [{ x: 0, z: 0, sx: 0, sz: 0, h: 0 }] }).at(10, 5, 0, null);
+      f196cOk = lOk && Number.isFinite(v1.speed) && Number.isFinite(v2.speed) && Number.isFinite(v3.speed) && Number.isFinite(v4.speed);
+    } catch (_e) {}
+    ok(f196cOk,
+      'סבב 40 / F196 (ג): physics/src/wind.js מגדר logLaw(z0<=0/NaN), createWind(null/בנייני אפס) ו-W.at(..., null)');
+
+    // F196 (ד): sky/src/{time,sky,state}.js — גידור NaN/null, חסימת prototype lookup ב-VSOP/body/riseSet וחסם milkyWay
+    let f196dOk = false;
+    try {
+      const st = await import(pathToFileURL(path.join(TWIN40, 'sky', 'src', 'time.js')).href + '?t40=' + Date.now());
+      const sk = await import(pathToFileURL(path.join(TWIN40, 'sky', 'src', 'sky.js')).href + '?t40=' + Date.now());
+      const ss = await import(pathToFileURL(path.join(TWIN40, 'sky', 'src', 'state.js')).href + '?t40=' + Date.now());
+      const d0 = new Date('2026-06-21T09:00:00Z');
+      const obs = sk.observer(31.8, 34.6);
+      const tOk = Number.isFinite(st.jdFromCalendar(NaN, 1, 1)) && !st.yearLabelHe(NaN).includes('NaN') &&
+        Number.isFinite(st.deltaTSigma(NaN)) && Number.isFinite(st.decimalYear(NaN)) &&
+        Number.isFinite(st.jdTT(NaN)) && Number.isFinite(st.gmst(NaN));
+      const c0 = sk.time(d0, null);
+      const protoOk = sk.vsopLBR('toString', 2451545) === null && sk.geocentric('toString', d0) === null && sk.body('toString', d0, obs) === null;
+      const gSun = sk.geocentric('Sun', d0, null);
+      const tp = sk.topocentric(NaN, 0, 1e8, null, null, null);
+      const bm = sk.body('Mars', d0, obs, null);
+      const mn = sk.moon(d0, obs, null);
+      const mw = sk.milkyWay(d0, 15000);
+      const sa = sk.skyAt(d0, 31.8, 34.6, null);
+      const rs1 = sk.riseSet('toString', 2461041, 31.8, 34.6);
+      const rs2 = sk.riseSet('Sun', 2461041, 31.8, 34.6, null);
+      const stState = ss.createSkyState(null).update(d0);
+      f196dOk = tOk && !!c0 && protoOk && !!gSun && Number.isFinite(tp.alt) && !!bm && !!mn &&
+        Number.isFinite(sk.angSep(NaN, 0, 0, 0)) && Number.isFinite(sk.precessionMatrix(NaN)[0]) &&
+        Number.isFinite(sk.equatorialToTwinMatrix(d0, NaN, 34.6, NaN)[0]) &&
+        mw.length <= 10000 && !!sa && rs1.rise === null && !!rs2 && !!stState.ctx;
+    } catch (_e) {}
+    ok(f196dOk,
+      'סבב 40 / F196 (ד): sky/src/{time,sky,state}.js מגדרים NaN/null, חוסמים prototype lookup וחותמים milkyWay<=10000');
+
+    // F197 (א): aviation/src/{atmo,geo,sun}.js — null/NaN וקוטב ±90 ב-wgsToItm
+    let f197aOk = false;
+    try {
+      const avAtmo = await import(pathToFileURL(path.join(TWIN40, 'aviation', 'src', 'atmo.js')).href + '?t40=' + Date.now());
+      const avGeo = await import(pathToFileURL(path.join(TWIN40, 'aviation', 'src', 'geo.js')).href + '?t40=' + Date.now());
+      const avSun = await import(pathToFileURL(path.join(TWIN40, 'aviation', 'src', 'sun.js')).href + '?t40=' + Date.now());
+      const d0 = new Date('2026-06-21T09:00:00Z');
+      const a1 = avAtmo.isa(1000, null);
+      const e1 = avGeo.llaToEcef(31.8, 34.6, 0, null);
+      const l1 = avGeo.ecefToLla(5e6, 3e6, 3e6, null);
+      const pole = avGeo.wgsToItm(90, 35);
+      const lf = new avGeo.LocalFrame(NaN, NaN);
+      const up = lf.up(0, 0, 0, null);
+      const s1 = avSun.sunLocal(d0, null), s2 = avSun.sunLocal(d0, lf, null);
+      f197aOk = Number.isFinite(a1.rho) && Number.isFinite(e1[0]) && Number.isFinite(l1.lat) &&
+        Number.isFinite(pole.E) && Number.isFinite(pole.N) && Number.isFinite(avGeo.itmConvergence(NaN, 35)) &&
+        Number.isFinite(lf.E0) && Number.isFinite(lf.itmToFlat(166265, 634406).x) && Number.isFinite(up.y) &&
+        Number.isFinite(s1.elevation) && Number.isFinite(s2.elevation);
+    } catch (_e) {}
+    ok(f197aOk,
+      'סבב 40 / F197 (א): aviation/src/{atmo,geo,sun}.js מגדרים null/NaN וקוטב ±90 ב-wgsToItm');
+
+    // F197 (ב): aviation/src/{camera,jet}.js — null guards ו-quatFromBasis אפס
+    let f197bOk = false;
+    try {
+      const avCam = await import(pathToFileURL(path.join(TWIN40, 'aviation', 'src', 'camera.js')).href + '?t40=' + Date.now());
+      const avJet = await import(pathToFileURL(path.join(TWIN40, 'aviation', 'src', 'jet.js')).href + '?t40=' + Date.now());
+      const rig = new avCam.CameraRig(T40);
+      rig.update(0.016, { pos: { x: 0, y: 100, z: 0 }, q: { x: 0, y: 0, z: 0, w: 1 } }, { x: 0, y: 1, z: 0 }, null);
+      rig.apply(null);
+      const q0 = avJet.quatFromBasis(null, null);
+      const qz = avJet.quatFromBasis({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+      f197bOk = Number.isFinite(avJet.liftSlope(null, 0)) && Number.isFinite(avJet.liftCoef(null, 0)) &&
+        Number.isFinite(avJet.cd0(null, 0)) && Number.isFinite(avJet.dragCoef(null, 0, 0, 0)) &&
+        Number.isFinite(avJet.thrustAvail(null, 1, 0, 1.2, 0.5)) && Number.isFinite(q0.w) && Number.isFinite(qz.w);
+    } catch (_e) {}
+    ok(f197bOk,
+      'סבב 40 / F197 (ב): aviation/src/{camera,jet}.js מגדרים null ו-quatFromBasis אפס');
+
+    // F197 (ג): aviation/src/{spaceship,modes}.js — ShipSim(null)/reset(null)/renderPose(null)/hud(NaN) ו-modes(null)
+    let f197cOk = false;
+    try {
+      const avShip = await import(pathToFileURL(path.join(TWIN40, 'aviation', 'src', 'spaceship.js')).href + '?t40=' + Date.now());
+      const avModes = await import(pathToFileURL(path.join(TWIN40, 'aviation', 'src', 'modes.js')).href + '?t40=' + Date.now());
+      const sp = new avShip.ShipSim(avShip.SHIP, null);
+      sp.reset(null);
+      const rp = sp.renderPose(null);
+      const hd = sp.hud(NaN);
+      const w0 = avModes.makeWorld(null);
+      const prevDoc = global.document;
+      global.document = {
+        createElement: () => ({ width: 0, height: 0, getContext: () => ({ fillStyle: '', font: '', textAlign: '', fillRect() {}, fillText() {}, save() {}, restore() {}, translate() {}, rotate() {} }) }),
+      };
+      const sc = new T40.Group();
+      const jm = avModes.createJetMode({ THREE: T40, scene: sc, world: w0, frame: w0.frame });
+      const sm = avModes.createShipMode({ THREE: T40, scene: sc, world: w0, frame: w0.frame });
+      jm.enter(null); jm.hudData(null); jm.updateCamera(0.016, null); jm.dispose();
+      sm.enter(null); sm.hudData(null); sm.updateCamera(0.016, null); sm.dispose();
+      global.document = prevDoc;
+      f197cOk = Number.isFinite(rp.pos.x) && Number.isFinite(hd.heading) && Number.isFinite(w0.R);
+    } catch (_e) {}
+    ok(f197cOk,
+      'סבב 40 / F197 (ג): aviation/src/{spaceship,modes}.js מגדרים world/reset/renderPose/enter/hudData/camera=null ו-hud(NaN)');
+
+    // F197 (ד): aviation/src/ui.js — createControls(null)/setThrottle(NaN)/sync(null), prototype lookup ב-layer וניקוי sunText
+    let f197dOk = false;
+    try {
+      const avUi = await import(pathToFileURL(path.join(TWIN40, 'aviation', 'src', 'ui.js')).href + '?t40=' + Date.now());
+      const mkEl = (tag) => {
+        const el = {
+          tagName: String(tag || 'div').toUpperCase(), id: '', className: '', style: {}, textContent: '', innerHTML: '', children: [],
+          classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, removeEventListener() {}, setPointerCapture() {},
+          appendChild(c) { this.children.push(c); return c; }, remove() {},
+          getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100 }; },
+          getContext() { return { fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: '', direction: '', fillRect() {}, clearRect() {}, save() {}, restore() {}, translate() {}, rotate() {}, beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, stroke() {}, fill() {}, fillText() {}, setLineDash() {} }; },
+        };
+        return el;
+      };
+      const prevDoc = global.document, prevAdd = global.addEventListener, prevRem = global.removeEventListener;
+      const prevW = global.innerWidth, prevH = global.innerHeight, prevDpr = global.devicePixelRatio;
+      global.document = { body: mkEl('body'), head: mkEl('head'), createElement: mkEl, getElementById: () => null };
+      global.addEventListener = () => {}; global.removeEventListener = () => {};
+      global.innerWidth = 412; global.innerHeight = 915; global.devicePixelRatio = 1;
+      const ctrl = avUi.createControls(global.document.body, null);
+      ctrl.setThrottle(NaN);
+      ctrl.sync(null);
+      const thrOk = Number.isFinite(ctrl.throttle);
+      ctrl.destroy();
+      const hud = avUi.createHUD(global.document.body);
+      hud.update({ mode: 'jet', layer: 'toString', view: 'cockpit', pitch: 0, fov: 0, sunText: '<img src=x onerror=alert(1)>' });
+      const layerEl = hud.root.children.find(c => c.className === 'av-layer');
+      const hudHtml = layerEl ? layerEl.innerHTML : '';
+      hud.destroy();
+      global.document = prevDoc; global.addEventListener = prevAdd; global.removeEventListener = prevRem;
+      global.innerWidth = prevW; global.innerHeight = prevH; global.devicePixelRatio = prevDpr;
+      f197dOk = thrOk && !hudHtml.includes('function toString') && !hudHtml.includes('<img');
+    } catch (_e) {}
+    ok(f197dOk,
+      'סבב 40 / F197 (ד): aviation/src/ui.js מגדר createControls(null)/setThrottle(NaN)/sync(null), חוסם prototype ב-layer ומנקה sunText');
+
+    // F198 (א): buildings/src/interiors.js + npc/js/dialogue.js — חסימת prototype lookup וגידור LLMHook.ask(null)
+    let f198aOk = false;
+    try {
+      const intPath = path.join(WORLD, 'mods', 'buildings', 'src', 'interiors.js');
+      const dlgPath = path.join(WORLD, 'mods', 'npc', 'js', 'dialogue.js');
+      delete require.cache[require.resolve(intPath)];
+      delete require.cache[require.resolve(dlgPath)];
+      const interiors = require(intPath);
+      const dlg = require(dlgPath);
+      const p = interiors.planApartment('toString');
+      const v = dlg.validate({ id: 'x', start: 'toString', nodes: {} });
+      const rn = dlg.Runner({ start: 'toString', nodes: {} }, { flags: {} }).node();
+      const fl = dlg.fill('{toString}', {});
+      const rc = dlg.Runner({ start: 'a', nodes: { a: { text: 'hi', options: [{ text: 'o', cond: 'toString', end: true }] } } }, { flags: {} }).node();
+      const hook = dlg.LLMHook({ endpoint: 'http://127.0.0.1:1/x', timeoutMs: 200 });
+      const prevF = global.fetch;
+      global.fetch = async () => ({ ok: true, json: async () => ({ answer: 'ok' }) });
+      const llmRes = await hook.ask(null, 'hi', null);
+      global.fetch = prevF;
+      f198aOk = p && p.n === 4 && !v.ok && rn.text === '' && fl === '{toString}' && rc.options.length === 0 && llmRes && llmRes.ok;
+    } catch (_e) {}
+    ok(f198aOk,
+      'סבב 40 / F198 (א): buildings/interiors.js ו-npc/dialogue.js חוסמים prototype lookup (toString) ומגדרים LLMHook.ask(null)');
+
+    // F198 (ב): סנכרון מלא (0 הבדלים) של 9 קובצי npc + buildings על פני 3 העותקים (canonical, integration/world, preview/world)
+    let f198bOk = true;
+    const syncPairs40 = [
+      ['npc/js/crowd.js', 'integration/world/mods/npc/js/crowd.js', 'preview/world/mods/npc/js/crowd.js'],
+      ['npc/js/dialogue.js', 'integration/world/mods/npc/js/dialogue.js', 'preview/world/mods/npc/js/dialogue.js'],
+      ['npc/js/life.js', 'integration/world/mods/npc/js/life.js', 'preview/world/mods/npc/js/life.js'],
+      ['npc/js/npc.js', 'integration/world/mods/npc/js/npc.js', 'preview/world/mods/npc/js/npc.js'],
+      ['npc/js/bridge-game.js', 'integration/world/mods/npc/js/bridge-game.js', 'preview/world/mods/npc/js/bridge-game.js'],
+      ['buildings/src/facades.js', 'integration/world/mods/buildings/src/facades.js', 'preview/world/mods/buildings/src/facades.js'],
+      ['buildings/src/landmarks.js', 'integration/world/mods/buildings/src/landmarks.js', 'preview/world/mods/buildings/src/landmarks.js'],
+      ['buildings/src/typology.js', 'integration/world/mods/buildings/src/typology.js', 'preview/world/mods/buildings/src/typology.js'],
+      ['buildings/src/interiors.js', 'integration/world/mods/buildings/src/interiors.js', 'preview/world/mods/buildings/src/interiors.js'],
+    ];
+    for (const [a, b, c] of syncPairs40) {
+      const ba = fs.readFileSync(path.join(TWIN40, a));
+      const bb = fs.readFileSync(path.join(TWIN40, b));
+      const bc = fs.readFileSync(path.join(TWIN40, c));
+      if (Buffer.compare(ba, bb) !== 0 || Buffer.compare(bb, bc) !== 0) { f198bOk = false; break; }
+    }
+    ok(f198bOk,
+      'סבב 40 / F198 (ב): כל 9 קובצי npc ו-buildings מסונכרנים בייט-לבייט על פני canonical, integration/world ו-preview/world');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

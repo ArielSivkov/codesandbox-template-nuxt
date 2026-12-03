@@ -29,6 +29,7 @@ const C_AU_D = 173.1446326846693;            // speed of light, AU/day
 const EARTH_A = 6378.137, EARTH_F = 1 / 298.257223563;
 const mod = (a, n) => ((a % n) + n) % n;
 const sinD = d => Math.sin(d * D2R), cosD = d => Math.cos(d * D2R);
+const hasOwn = (obj, k) => !!obj && Object.prototype.hasOwnProperty.call(obj, k);
 export const PLANETS = ['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn'];
 export const PLANET_HE = { Sun: 'שמש', Moon: 'ירח', Mercury: 'כוכב (חמה)', Venus: 'נוגה', Mars: 'מאדים', Jupiter: 'צדק', Saturn: 'שבתאי' };
 
@@ -38,6 +39,7 @@ export const PLANET_HE = { Sun: 'שמש', Moon: 'ירח', Mercury: 'כוכב (ח
  * @returns {{jdUT, jdTT, T, deltaT, deltaTSigma, year, eps0, eps, dpsi, deps, gast}}  angles in degrees
  */
 export function time(input, o = {}) {
+  o = o && typeof o === 'object' ? o : {};
   if (input && input._ctx && Number.isFinite(input.jdUT) && Number.isFinite(input.jdTT)) return input;
   let jdUT, jdTT;
   if (input && typeof input === 'object' && !(input instanceof Date)) {
@@ -96,7 +98,9 @@ function vsopSeries(ser, tau) {
 }
 /** Heliocentric ecliptic (of date, VSOP87D dynamical frame) spherical L, B (rad), R (AU) at TT Julian day. */
 export function vsopLBR(planet, jdTT) {
-  const m = VSOP[planet], tau = (jdTT - J2000) / 365250;
+  if (!hasOwn(VSOP, planet)) return null;
+  const jd = Number.isFinite(jdTT) ? jdTT : J2000;
+  const m = VSOP[planet], tau = (jd - J2000) / 365250;
   return [mod(vsopSeries(m.L, tau), 2 * Math.PI), vsopSeries(m.B, tau), vsopSeries(m.R, tau)];
 }
 function vsopXYZ(planet, jdTT) {
@@ -142,8 +146,10 @@ function eclToEq(lam, bet, eps) {   // degrees → RA, Dec degrees
 
 /** Geocentric apparent ecliptic/equatorial position of the Sun or a planet. */
 export function geocentric(name, t, o = {}) {
+  o = o && typeof o === 'object' ? o : {};
+  if (name !== 'Sun' && !hasOwn(VSOP, name)) return null;
   const c = time(t), E = earthState(c.jdTT);
-  let dx, dy, dz, dist, r = 0, tauLt = o.tauDays || 0;
+  let dx, dy, dz, dist, r = 0, tauLt = Number.isFinite(o.tauDays) ? o.tauDays : 0;
   if (name === 'Sun') { dx = -E.p[0]; dy = -E.p[1]; dz = -E.p[2]; dist = Math.hypot(dx, dy, dz); }
   else {
     for (let it = 0, nIt = o.tauDays ? 1 : 2; it < nIt; it++) {   // 2 iterations: residual light-time error < 0.01"; 1 with a good guess
@@ -211,20 +217,24 @@ export function refraction(altDeg, pressure = 1010, tempC = 10) {
  * @returns {{ra, dec, alt, altApparent, az, hourAngle, east, north, up, vec:{x,y,z}}}
  */
 export function topocentric(ra, dec, distKm, c, obs, o = {}) {
-  const th = (c.gast + obs.lon) * D2R, a = ra * D2R, d = dec * D2R;
+  o = o && typeof o === 'object' ? o : {};
+  const ctx = c && Number.isFinite(c.gast) ? c : time(Date.now());
+  const ob = obs && Number.isFinite(obs.lat) && Number.isFinite(obs.lon) ? obs : observer(0, 0, 0);
+  const ra0 = Number.isFinite(ra) ? ra : 0, dec0 = Number.isFinite(dec) ? dec : 0;
+  const th = (ctx.gast + ob.lon) * D2R, a = ra0 * D2R, d = dec0 * D2R;
   let x = Math.cos(d) * Math.cos(a), y = Math.cos(d) * Math.sin(a), z = Math.sin(d);
   if (distKm && isFinite(distKm)) {
     const k = EARTH_A / distKm;
-    x -= k * obs.rc * Math.cos(th); y -= k * obs.rc * Math.sin(th); z -= k * obs.rs;
-    const n = Math.hypot(x, y, z); x /= n; y /= n; z /= n;
+    x -= k * ob.rc * Math.cos(th); y -= k * ob.rc * Math.sin(th); z -= k * ob.rs;
+    const n = Math.hypot(x, y, z) || 1; x /= n; y /= n; z /= n;
   }
   const rt = mod(Math.atan2(y, x) * R2D, 360), dt = Math.asin(Math.max(-1, Math.min(1, z))) * R2D;
-  const H = th - rt * D2R, p = obs.lat * D2R, cd = Math.cos(dt * D2R), sd = Math.sin(dt * D2R);
+  const H = th - rt * D2R, p = ob.lat * D2R, cd = Math.cos(dt * D2R), sd = Math.sin(dt * D2R);
   const east = -cd * Math.sin(H), north = sd * Math.cos(p) - cd * Math.cos(H) * Math.sin(p), up = sd * Math.sin(p) + cd * Math.cos(H) * Math.cos(p);
   const alt = Math.asin(Math.max(-1, Math.min(1, up))) * R2D, az = mod(Math.atan2(east, north) * R2D, 360);
   const altApparent = o.refraction === false ? alt : alt + refraction(alt, o.pressure ?? 1010, o.temperature ?? 10);
   return { ra: rt, dec: dt, alt, altApparent, az, hourAngle: mod(H * R2D + 180, 360) - 180, east, north, up,
-    vec: twinVector(altApparent, az, o.gammaDeg || 0) };
+    vec: twinVector(altApparent, az, Number.isFinite(o.gammaDeg) ? o.gammaDeg : 0) };
 }
 /** ITM (EPSG:2039) meridian convergence γ in degrees — same formula as physics/src/sun.js itmConvergence (grid az = true az − γ). */
 export function itmConvergenceDeg(lat, lon) {
@@ -251,10 +261,14 @@ const PLANET_MAG = {   // Meeus ch.41 (Müller / Astronomical Almanac 1984), pha
  * @param o {refraction=true, pressure, temperature, gammaDeg}
  */
 export function body(name, t, obs, o = {}) {
+  o = o && typeof o === 'object' ? o : {};
   const c = time(t);
   if (name === 'Moon') return moon(c, obs, o);
-  const g = geocentric(name, c), tp = topocentric(g.ra, g.dec, g.distKm, c, obs, o);
-  const out = Object.assign({ name, nameHe: PLANET_HE[name], raGeo: g.ra, decGeo: g.dec, lam: g.lam, bet: g.bet, distAU: g.distAU }, tp);
+  if (name !== 'Sun' && !hasOwn(PLANET_MAG, name)) return null;
+  const g = geocentric(name, c);
+  if (!g) return null;
+  const tp = topocentric(g.ra, g.dec, g.distKm, c, obs, o);
+  const out = Object.assign({ name, nameHe: hasOwn(PLANET_HE, name) ? PLANET_HE[name] : name, raGeo: g.ra, decGeo: g.dec, lam: g.lam, bet: g.bet, distAU: g.distAU }, tp);
   if (name === 'Sun') { out.semidiameter = 959.63 / g.distAU / 3600; out.mag = -26.74; return out; }
   const r = g.r, D = g.distAU, R = g.R, ci = (r * r + D * D - R * R) / (2 * r * D);
   const i = Math.acos(Math.max(-1, Math.min(1, ci))) * R2D;
@@ -264,6 +278,7 @@ export function body(name, t, obs, o = {}) {
 }
 /** Moon: position, phase (illuminated fraction), age, bright-limb angle, semidiameter. */
 export function moon(t, obs, o = {}) {
+  o = o && typeof o === 'object' ? o : {};
   const c = time(t), m = moonGeocentric(c), s = geocentric('Sun', c);
   const tp = topocentric(m.ra, m.dec, m.distKm, c, obs, o);
   const psi = angSep(m.ra, m.dec, s.ra, s.dec) * D2R, Rkm = s.distAU * AU_KM;
@@ -283,6 +298,7 @@ export function moon(t, obs, o = {}) {
 const PHASE_HE = ['מולד (ירח חדש)', 'סהר מתמלא', 'רבע ראשון', 'ירח מתמלא', 'ירח מלא', 'ירח מתמעט', 'רבע אחרון', 'סהר מתמעט'];
 export function moonPhaseNameHe(elongEclDeg) { return PHASE_HE[Number.isFinite(elongEclDeg) ? Math.round(mod(elongEclDeg, 360) / 45) % 8 : 0]; }
 export function angSep(ra1, dec1, ra2, dec2) {
+  if (!Number.isFinite(ra1) || !Number.isFinite(dec1) || !Number.isFinite(ra2) || !Number.isFinite(dec2)) return 0;
   const c = sinD(dec1) * sinD(dec2) + cosD(dec1) * cosD(dec2) * cosD(ra1 - ra2);
   return Math.acos(Math.max(-1, Math.min(1, c))) * R2D;
 }
@@ -290,6 +306,7 @@ export function angSep(ra1, dec1, ra2, dec2) {
 // ---------------------------------------------------------------- stars
 // IAU 2006 (P03) equatorial precession, J2000 → mean equator/equinox of date. Rotation matrix (row-major 3x3).
 export function precessionMatrix(T) {
+  if (!Number.isFinite(T)) T = 0;
   const as = D2R / 3600;
   const zeta = (2.650545 + T * (2306.083227 + T * (0.2988499 + T * (0.01801828 + T * (-0.000005971 - 0.0000003173 * T))))) * as;
   const z = (-2.650545 + T * (2306.077181 + T * (1.0927348 + T * (0.01826837 + T * (-0.000028596 - 0.0000002904 * T))))) * as;
@@ -369,7 +386,8 @@ export { STARS };
  * Uses the geocentric direction (stellar parallax is nil). Apply: v_twin = R · v_eq.
  */
 export function equatorialToTwinMatrix(t, lat, lon, gammaDeg = 0) {
-  const c = time(t), th = (c.gast + lon) * D2R, p = lat * D2R, g = gammaDeg * D2R;
+  const la = Number.isFinite(lat) ? lat : 0, lo = Number.isFinite(lon) ? lon : 0, gm = Number.isFinite(gammaDeg) ? gammaDeg : 0;
+  const c = time(t), th = (c.gast + lo) * D2R, p = la * D2R, g = gm * D2R;
   const ct = Math.cos(th), st = Math.sin(th), cp = Math.cos(p), sp = Math.sin(p), cg = Math.cos(g), sg = Math.sin(g);
   const E = [-st, ct, 0], N = [-sp * ct, -sp * st, cp], U = [cp * ct, cp * st, sp];
   const X = [0, 1, 2].map(i => E[i] * cg - N[i] * sg), Z = [0, 1, 2].map(i => -(N[i] * cg + E[i] * sg));
@@ -391,10 +409,11 @@ export function galacticToEquatorialJ2000(l, b) {
 }
 /** Points along the galactic plane (VISUAL, not a photometric model): [{v:[x,y,z] equatorial of date, w}] */
 export function milkyWay(t, n = 900, seed = 2711) {
+  const count = Number.isFinite(n) ? Math.max(0, Math.min(10000, Math.floor(n))) : 900;
   const c = time(t), M = mul3(nutationMatrix(c), precessionMatrix(c.T)); let s = seed >>> 0;
   const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
   const out = [];
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < count; i++) {
     const l = rnd() * 360, gauss = (rnd() + rnd() + rnd() - 1.5) * 2, bulge = Math.exp(-(((mod(l + 180, 360) - 180) / 40) ** 2));
     const b = gauss * (4 + 6 * bulge), w = 0.35 + 0.65 * bulge;
     out.push({ v: app3(M, galacticToEquatorialJ2000(l, b)), w });
@@ -408,10 +427,12 @@ export function milkyWay(t, n = 900, seed = 2711) {
  * @returns {{ctx, sun, moon, planets:[...], lst, deltaT, deltaTSigma}}
  */
 export function skyAt(t, lat, lon, o = {}) {
-  const c = time(t, o), obs = observer(lat, lon, o.elev || 0);
+  o = o && typeof o === 'object' ? o : {};
+  const lo = Number.isFinite(lon) ? lon : 0;
+  const c = time(t, o), obs = observer(lat, lo, o.elev || 0);
   const sun = body('Sun', c, obs, o), mn = moon(c, obs, o);
   const planets = PLANETS.map(p => body(p, c, obs, o));
-  return { ctx: c, sun, moon: mn, planets, lst: mod(c.gast + lon, 360), deltaT: c.deltaT, deltaTSigma: c.deltaTSigma };
+  return { ctx: c, sun, moon: mn, planets, lst: mod(c.gast + lo, 360), deltaT: c.deltaT, deltaTSigma: c.deltaTSigma };
 }
 
 // ---------------------------------------------------------------- rise / set / transit
@@ -423,7 +444,9 @@ export function skyAt(t, lat, lon, o = {}) {
  */
 export function riseSet(name, jdUT0, lat, lon, o = {}) {
   const out = { rise: null, set: null, transit: null, transitAlt: null };
+  o = o && typeof o === 'object' ? o : {};
   if (!Number.isFinite(jdUT0) || !Number.isFinite(lat) || !Number.isFinite(lon)) return out;
+  if (name !== 'Sun' && name !== 'Moon' && !hasOwn(PLANET_MAG, name)) return out;
   const obs = observer(lat, lon, o.elev || 0), opt = { refraction: false };
   const pos = jd => (name === 'Moon' ? moon({ jdUT: jd }, obs, opt) : body(name, { jdUT: jd }, obs, opt));
   const h0 = p => (o.h0 != null ? o.h0 : name === 'Sun' ? -0.8333 : name === 'Moon' ? -34 / 60 - p.semidiameter : -34 / 60) - (o.dip || 0);

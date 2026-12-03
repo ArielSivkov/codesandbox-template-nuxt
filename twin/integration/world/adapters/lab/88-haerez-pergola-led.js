@@ -7,6 +7,8 @@
   YZW.register({ id: 'lab-haerez-pergola-led', order: 88,
     init(world) {
       if (g) this.dispose();
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      if (!hasPlace && (!world || !world.scene || typeof world.scene.add !== 'function')) return;
       // כל המידות משוער – מלבן 4×3 מ' ממורכז
       const T = THREE, m = new T.Matrix4();
       const wood = new T.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 0.9 });

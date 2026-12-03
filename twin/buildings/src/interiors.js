@@ -29,8 +29,9 @@ const minOf = key => MIN[key === 'master' ? 'bed' : key];
 
 /* planApartment(rooms) → { W, D, rooms[{key,he,x,z,w,d,area,ok}], net, gross, balcony, worstSlack }
    פריסה בשלוש רצועות לרוחב W: כל חדר ברוחב area/depth. W נבחר בחיפוש כך שהמרווח מעל המינימום (יחס מידה/מינימום) מקסימלי. */
+const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 function planApartment(n = 4) {
-  const roomsN = TEMPLATES[n] ? n : 4;
+  const roomsN = hasOwn(TEMPLATES, n) ? n : 4;
   const tpl = TEMPLATES[roomsN], bands = { f: [], m: [], b: [] };
   tpl.forEach(([key, area, band]) => bands[band].push({ key, area }));
   const A = tpl.reduce((s, r) => s + r[1], 0);
@@ -45,7 +46,7 @@ function planApartment(n = 4) {
     if (!best || worst > best.worstSlack) best = { W, D: z, rooms, worstSlack: worst };
   }
   best.rooms.forEach(r => { const [ma, md] = minOf(r.key); r.ok = r.area >= ma - 1e-9 && Math.min(r.w, r.d) >= md - 1e-9; r.min = { area: ma, side: md }; });
-  const bal = BALCONY[roomsN] || 12, salon = best.rooms.find(r => r.key === 'salon');
+  const bal = hasOwn(BALCONY, roomsN) ? BALCONY[roomsN] : 12, salon = best.rooms.find(r => r.key === 'salon');
   best.balcony = { area: bal, x: salon.x, z: -2.0, w: Math.min(bal / 2.0, best.W), d: 2.0 };
   best.net = A; best.gross = Math.round(A * NET_TO_GROSS * 10) / 10; best.n = roomsN; best.ceiling = 2.6; best.floorH = 3.0;
   return best;

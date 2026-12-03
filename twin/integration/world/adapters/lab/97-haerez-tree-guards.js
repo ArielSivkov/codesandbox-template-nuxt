@@ -7,6 +7,8 @@
   YZW.register({ id: 'lab-haerez-tree-guards', order: 97,
     init(world) {
       if (g) this.dispose();
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      if (!hasPlace && (!world || !world.scene || typeof world.scene.add !== 'function')) return;
       // כל המידות משוער
       const T = THREE, m = new T.Matrix4();
       const soil = new T.InstancedMesh(new T.BoxGeometry(1.2, 0.03, 1.2), new T.MeshStandardMaterial({ color: 0x3b2b1e, roughness: 1 }), 4);

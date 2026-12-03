@@ -33,6 +33,7 @@ export function isJulianDate(y, m, d) { return y < 1582 || (y === 1582 && (m < 1
  * @param {'auto'|'julian'|'gregorian'} cal  auto = Julian before 1582-10-15 (as historians date events)
  */
 export function jdFromCalendar(y, m, d, cal = 'auto') {
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return J2000;
   const julian = cal === 'julian' || (cal === 'auto' && isJulianDate(y, m, Math.floor(d)));
   let Y = y, M = m; if (M <= 2) { Y -= 1; M += 12; }
   const A = Math.floor(Y / 100), B = julian ? 0 : 2 - A + Math.floor(A / 4);
@@ -52,7 +53,7 @@ export function calendarFromJd(jd, cal = 'auto') {
   return { y, m, d: dd, h: Math.floor(secs / 3600), mi: Math.floor(secs / 60) % 60, s: secs % 60, cal: julian ? 'julian' : 'gregorian', dow: mod(Math.floor(jd + 1.5), 7) };
 }
 /** Year label: astronomical year → "763 לפנה״ס" / "2026". */
-export function yearLabelHe(y) { return y <= 0 ? `${1 - y} לפנה״ס` : String(y); }
+export function yearLabelHe(y) { if (!Number.isFinite(y)) return '—'; return y <= 0 ? `${1 - y} לפנה״ס` : String(y); }
 
 // ---------------------------------------------------------------- ΔT
 // IERS measured ΔT at the start of each year 2005..2026 (s). Source: IERS (checked against skyfield-data finals2000A: ≤ 0.02 s).
@@ -85,19 +86,21 @@ export function deltaT(y) {
 }
 /** 1-σ uncertainty of ΔT (s) — see header. */
 export function deltaTSigma(y) {
+  if (!Number.isFinite(y)) return 0.1;
   if (y >= 1955 && y <= DT_Y1) return 0.1;
   if (y > DT_Y1) { const t = y - DT_Y1; return 0.1 + 0.008 * t * t; }        // extrapolation: ≈ ±5 s by 2050, ±44 s by 2100
   if (y >= 1900) return 0.5;
   if (y >= 1600) return 1 + (1900 - y) * 0.06;                               // ≈ ±1 s (1900) … ±19 s (1600)
   const t = (y - 1820) / 100; return Math.max(20, 0.8 * t * t);
 }
-export function decimalYear(jd) { const c = calendarFromJd(jd, 'gregorian'); const j0 = jdFromCalendar(c.y, 1, 1, 'gregorian'), j1 = jdFromCalendar(c.y + 1, 1, 1, 'gregorian'); return c.y + (jd - j0) / (j1 - j0); }
+export function decimalYear(jd) { if (!Number.isFinite(jd)) return 2000; const c = calendarFromJd(jd, 'gregorian'); const j0 = jdFromCalendar(c.y, 1, 1, 'gregorian'), j1 = jdFromCalendar(c.y + 1, 1, 1, 'gregorian'); return c.y + (jd - j0) / (j1 - j0); }
 /** TT Julian Day from UT Julian Day. */
-export function jdTT(jdUT) { return jdUT + deltaT(decimalYear(jdUT)) / 86400; }
+export function jdTT(jdUT) { if (!Number.isFinite(jdUT)) return J2000; return jdUT + deltaT(decimalYear(jdUT)) / 86400; }
 
 // ---------------------------------------------------------------- sidereal time
 /** Greenwich mean sidereal time (deg), IAU 1982 (Meeus 12.4), argument UT. */
 export function gmst(jdUT) {
+  if (!Number.isFinite(jdUT)) return 0;
   const T = (jdUT - J2000) / 36525;
   return mod(280.46061837 + 360.98564736629 * (jdUT - J2000) + T * T * (0.000387933 - T / 38710000), 360);
 }

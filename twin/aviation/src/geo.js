@@ -24,16 +24,18 @@ export const MU_EARTH = 3.986004418e14;          // m³/s² (IERS)
 const e2of = el => el.f * (2 - el.f);
 
 export function llaToEcef(lat, lon, h = 0, el = WGS84) {
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [el.a, 0, 0];
+  const E = el && Number.isFinite(el.a) && Number.isFinite(el.f) ? el : WGS84;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [E.a, 0, 0];
   const hh = Number.isFinite(h) ? h : 0;
-  const e2 = e2of(el), p = lat * D2R, l = lon * D2R, s = Math.sin(p), c = Math.cos(p);
-  const N = el.a / Math.sqrt(1 - e2 * s * s);
+  const e2 = e2of(E), p = lat * D2R, l = lon * D2R, s = Math.sin(p), c = Math.cos(p);
+  const N = E.a / Math.sqrt(1 - e2 * s * s);
   return [(N + hh) * c * Math.cos(l), (N + hh) * c * Math.sin(l), (N * (1 - e2) + hh) * s];
 }
 /** ECEF → geodetic (Bowring start + 3 Newton-like iterations; mm accuracy for |h| < 1e7 m). */
 export function ecefToLla(x, y, z, el = WGS84) {
+  const E = el && Number.isFinite(el.a) && Number.isFinite(el.f) ? el : WGS84;
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return { lat: 0, lon: 0, h: 0 };
-  const e2 = e2of(el), a = el.a, b = a * (1 - el.f), p = Math.hypot(x, y), lon = Math.atan2(y, x);
+  const e2 = e2of(E), a = E.a, b = a * (1 - E.f), p = Math.hypot(x, y), lon = Math.atan2(y, x);
   if (p < 1e-6) return { lat: z >= 0 ? 90 : -90, lon: 0, h: Math.abs(z) - b };
   let lat = Math.atan2(z, p * (1 - e2)), h = 0;
   for (let i = 0; i < 4; i++) { const s = Math.sin(lat), N = a / Math.sqrt(1 - e2 * s * s); h = p / Math.cos(lat) - N; lat = Math.atan2(z, p * (1 - e2 * N / (N + h))); }
@@ -91,7 +93,10 @@ function helmert([x, y, z], dir) { // dir −1: Israel93 → WGS84 ; +1: inverse
 /** WGS84 lat/lon (deg) → ITM {E, N} (m). */
 export function wgsToItm(lat, lon) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return { E: ASHDOD_ORIGIN_ITM.E, N: ASHDOD_ORIGIN_ITM.N };
-  const c = helmert(llaToEcef(lat, lon, 0, WGS84), 1); const g = ecefToLla(c[0], c[1], c[2], GRS80); return tmFwd(ITM_TM, g.lat, g.lon);
+  const la = Math.max(-89.999, Math.min(89.999, lat));
+  const c = helmert(llaToEcef(la, lon, 0, WGS84), 1); const g = ecefToLla(c[0], c[1], c[2], GRS80);
+  const gla = Math.max(-89.999, Math.min(89.999, g.lat));
+  return tmFwd(ITM_TM, gla, g.lon);
 }
 /** ITM {E, N} → WGS84 {lat, lon} (deg). */
 export function itmToWgs(E, N) {
@@ -100,13 +105,20 @@ export function itmToWgs(E, N) {
 }
 export const ITM_LON0 = 35 + 12 / 60 + 16.261 / 3600;
 /** ITM meridian convergence γ (deg): grid azimuth = true azimuth − γ. Numerical (exact for the projection). */
-export function itmConvergence(lat, lon) { const a = wgsToItm(lat, lon), b = wgsToItm(lat + 0.001, lon); return -Math.atan2(b.E - a.E, b.N - a.N) * R2D; }
+export function itmConvergence(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return 0;
+  const la = Math.max(-89.99, Math.min(89.99, lat));
+  const a = wgsToItm(la, lon), b = wgsToItm(la + 0.001, lon);
+  return -Math.atan2(b.E - a.E, b.N - a.N) * R2D;
+}
 
 // ---------------------------------------------------------------- the twin's local frame
 export const ASHDOD_ORIGIN_ITM = { E: 166265, N: 634406 };   // = round(centre of twin/game Ashdod bbox_itm), as world.js
 export class LocalFrame {
   constructor(E0 = ASHDOD_ORIGIN_ITM.E, N0 = ASHDOD_ORIGIN_ITM.N) {
-    this.E0 = E0; this.N0 = N0; const g = itmToWgs(E0, N0); this.lat0 = g.lat; this.lon0 = g.lon;
+    this.E0 = Number.isFinite(E0) ? E0 : ASHDOD_ORIGIN_ITM.E;
+    this.N0 = Number.isFinite(N0) ? N0 : ASHDOD_ORIGIN_ITM.N;
+    const g = itmToWgs(this.E0, this.N0); this.lat0 = g.lat; this.lon0 = g.lon;
     this.gamma = itmConvergence(g.lat, g.lon);
     this.o = llaToEcef(g.lat, g.lon, 0);
     const p = g.lat * D2R, l = g.lon * D2R, sp = Math.sin(p), cp = Math.cos(p), sl = Math.sin(l), cl = Math.cos(l);
@@ -137,6 +149,7 @@ export class LocalFrame {
   height(x, y, z, exact) { if (exact) return this.localToLla(x, y, z).h; const c = this.center; return Math.hypot(x - c.x, y - c.y, z - c.z) - this.R; }
   /** Unit "up" (radial from the sphere centre) at a local point. */
   up(x, y, z, out = {}) {
+    if (!out || typeof out !== 'object') out = {};
     const c = this.center, dx = x - c.x, dy = y - c.y, dz = z - c.z, l = Math.hypot(dx, dy, dz);
     if (!Number.isFinite(l) || l < 1e-9) { out.x = 0; out.y = 1; out.z = 0; return out; }
     out.x = dx / l; out.y = dy / l; out.z = dz / l; return out;

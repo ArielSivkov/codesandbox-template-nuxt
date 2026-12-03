@@ -25,6 +25,17 @@ function worldAdapter(W) {
   return {
     buildings, roads, H: W.H, isSea: W.isSea,
     blocked: (x, z) => !!W.buildingAt(x, z),
+    // צוות תנועה: נקודת יציאה מבניין (השפה הקרובה + 0.6 מ'), ועל הכביש עצמו (לא על המדרכה)
+    exitPoint: (x, z) => { const b = W.buildingAt(x, z); if (!b || !W.edgeDist) return null; const e = W.edgeDist(b, x, z), dx = e.px - x, dz = e.pz - z, d = Math.hypot(dx, dz) || 1; return { x: e.px + dx / d * 0.6, z: e.pz + dz / d * 0.6 }; },
+    onRoadway: (x, z) => { const E = x + W.OX, N = W.OY - z, t = W.tiles.get(Math.floor(E / 1000) + '_' + Math.floor(N / 1000)); if (!t || !t.roads) return false;
+      // רשת מקטעים לכל אריח (20 מ'), נבנית פעם אחת — בדיקה זולה גם בתכנון מסלול
+      if (!t._rg || t._rgN !== t.roads.length) { const g = t._rg = new Map(); t._rgN = t.roads.length;
+        for (const r of t.roads) { const p = r.p; for (let i = 0; i < p.length / 2 - 1; i++) { const ax = p[i * 2], az = p[i * 2 + 1], bx = p[i * 2 + 2], bz = p[i * 2 + 3], m = r.w / 2 + 1;
+          for (let cx = Math.floor((Math.min(ax, bx) - m) / 20); cx <= Math.floor((Math.max(ax, bx) + m) / 20); cx++) for (let cz = Math.floor((Math.min(az, bz) - m) / 20); cz <= Math.floor((Math.max(az, bz) + m) / 20); cz++) {
+            const k = cx * 7919 + cz; let a = g.get(k); if (!a) g.set(k, a = []); a.push(ax, az, bx, bz, r.w); } } } }
+      const a = t._rg.get(Math.floor(x / 20) * 7919 + Math.floor(z / 20)); if (!a) return false;
+      for (let i = 0; i < a.length; i += 5) { const ax = a[i], az = a[i + 1], dx = a[i + 2] - ax, dz = a[i + 3] - az, hw = a[i + 4] / 2 - 0.2, l2 = dx * dx + dz * dz || 1e-9;
+        let s = ((x - ax) * dx + (z - az) * dz) / l2; s = s < 0 ? 0 : s > 1 ? 1 : s; const qx = ax + dx * s - x, qz = az + dz * s - z; if (qx * qx + qz * qz < hw * hw) return true; } return false; },
     nearBuilding: (x, z, r) => { const a = W.near(x, z, r); for (const b of a) { if (W.pip(b, x, z) || W.edgeDist(b, x, z).d < r) return true; } return false; },
     nearRoad: null,
     // נמל (מקורב): בניין תעשייה גדול שיש ים עד 700 מ' ממערב לו
@@ -42,19 +53,26 @@ NPC.create = async function (o) {
   let world = null, center = null;
 
   // ---------- אוכלוסייה סביב נקודה (בנייה מחדש כשמתרחקים 450 מ')
-  npc.spawnAround = function (x, z) {
-    world = worldAdapter(W); center = { x, z };
-    const g = L.buildGraph(world.roads);
-    world.nearRoad = (px, pz, r) => !!W.onRoad(px, pz) || (r > 20 && L.nearestNode(g, px, pz, r) >= 0);
-    const sp = L.findSpots(world, x, z, Math.min(o.radius + 200, 900), 26);
-    world.openSpots = sp.open; world.beachSpots = sp.beach.length ? sp.beach : L.findBeach(world, x, z, 1200, 30);
-    const sim = L.createSim(world, { maxAgents: o.maxAgents, center: { x, z }, radius: o.radius, seed: 27 });
-    sim.graph = g; sim.populate(); npc.sim = sim; npc.graph = g;
-    if (npc._weather) sim.setWeather(npc._weather);
-    sim.settle(npc.clock());
-    placeNamed(x, z);
-    return { agents: sim.agents.length, nodes: g.n, open: sp.open.length, beach: sp.beach.length, buildings: world.buildings.length };
-  };
+  // צוות תנועה וטעינה: הגרף נבנה מחדש רק כשסט האריחים עם כבישים השתנה (חוסך ~22 מ"ש ×6 בכל אכלוס מחדש),
+  // והאכלוס מחדש תוך כדי משחק מתפצל לשני פריימים (בנייה / "התיישבות") — במקום עצירה אחת ארוכה.
+  let gCache = null;
+  const roadsKey = () => { const a = []; for (const t of W.tiles.values()) if (t.roads && t.roads.length) a.push(t.key + ':' + t.roads.length); return a.sort().join(';'); };
+  function buildSim(x, z) {
+    const wd = worldAdapter(W); if (o.crossWait) wd.crossWait = o.crossWait;
+    const key = roadsKey(); if (!gCache || gCache.key !== key) gCache = { key, g: L.buildGraph(wd.roads) };
+    const g = gCache.g;
+    wd.nearRoad = (px, pz, r) => !!W.onRoad(px, pz) || (r > 20 && L.nearestNode(g, px, pz, r) >= 0);
+    const sp = L.findSpots(wd, x, z, Math.min(o.radius + 200, 900), 26);
+    wd.openSpots = sp.open; wd.beachSpots = sp.beach.length ? sp.beach : L.findBeach(wd, x, z, 1200, 30);
+    const sim = L.createSim(wd, { maxAgents: o.maxAgents, center: { x, z }, radius: o.radius, seed: 27 });
+    sim.graph = g; sim.populate(); if (npc._weather) sim.setWeather(npc._weather);
+    return { wd, g, sim, sp, x, z };
+  }
+  function finishSim(j) {
+    j.sim.settle(npc.clock()); world = j.wd; center = { x: j.x, z: j.z }; npc.sim = j.sim; npc.graph = j.g; placeNamed(j.x, j.z);
+    return { agents: j.sim.agents.length, nodes: j.g.n, open: j.sp.open.length, beach: j.sp.beach.length, buildings: j.wd.buildings.length };
+  }
+  npc.spawnAround = function (x, z) { npc._job = null; return finishSim(buildSim(x, z)); };
 
   // ---------- דמויות בעלות שם
   function nearestTyped(re, x, z, maxD) { let best = null, bd = (maxD || 4000) ** 2; for (const b of world.buildings) { if (!re.test(b.type)) continue; const d = (b.cx - x) ** 2 + (b.cz - z) ** 2; if (d < bd) { bd = d; best = b; } } return best; }
@@ -88,7 +106,9 @@ NPC.create = async function (o) {
   npc.isShabbat = () => L.shabbat(npc.clock()).active;
   npc.warmup = function (minutes, step) {
     // הרצה מהירה כדי שהעיר "חיה" כבר בפתיחה (כל הסוכנים במצב רחוק = מעקב מסלול מדויק)
-    step = step || 4; const sim = npc.sim, now = o.clock ? o.clock() : new Date(), t0 = performance.now(); const keep = sim.opts.tier0R, keep1 = sim.opts.tier1R;
+    const sim = npc.sim; if (!sim || !Number.isFinite(minutes) || minutes <= 0) return 0;
+    step = Number.isFinite(step) && step > 0 ? Math.max(0.1, step) : 4;
+    const now = o.clock ? o.clock() : new Date(), t0 = performance.now(); const keep = sim.opts.tier0R, keep1 = sim.opts.tier1R;
     sim.settle(L.clock(new Date(now.getTime() - minutes * 60000)));   // מתחילים ממצב מיושב בתחילת החלון
     const pm = sim.opts.pathMs; sim.opts.pathMs = 40; sim.opts.pathsPerFrame = 200;
     sim.opts.tier0R = 0; sim.opts.tier1R = 0; sim.setPlayer({ x: 1e7, z: 1e7, speed: 0, mode: 'foot', vx: 0, vz: 0 });
@@ -102,7 +122,8 @@ NPC.create = async function (o) {
     const sim = npc.sim; if (!sim) return;
     const p = o.player(); sim.setPlayer(p);
     if (o.weather) { const w = o.weather(); npc._weather = w; if ((w.rain > 0.2) !== (sim.weather.rain > 0.2)) sim.setWeather(w); }
-    if (center && Math.hypot(p.x - center.x, p.z - center.z) > 200 && W.pending && W.pending() === 0) npc.spawnAround(p.x, p.z);
+    if (npc._job) { const j = npc._job; npc._job = null; finishSim(j); }   // פריים 2: התיישבות והחלפה
+    else if (center && Math.hypot(p.x - center.x, p.z - center.z) > 200 && W.pending && W.pending() === 0) npc._job = buildSim(p.x, p.z);   // פריים 1: בנייה
     sim.update(dt * o.timeScale, npc.clock());
     npc.draw(dt);
   };
@@ -127,6 +148,7 @@ NPC.create = async function (o) {
 
   // ---------- הקשה: מוצאים דמות קרובה על המסך
   npc.pick = function (cx, cy, maxPx) {
+    if (!npc.sim) return null;
     maxPx = maxPx || 38; const cam = o.camera, el = o.renderer.domElement, r = el.getBoundingClientRect();
     let best = null, bd = maxPx * maxPx;
     const test = (a) => { const h = (a.look && a.look.height) || 1.7; for (const k of [0.55, 0.9]) { ndc.set(a.x, (a.y || 0) + h * k, a.z).project(cam); if (ndc.z > 1) return;
@@ -143,9 +165,11 @@ NPC.create = async function (o) {
   npc.ctx = function (a) {
     const c = npc.clock(), sh = L.shabbat(c);
     const street = (W.nearestStreet && W.nearestStreet(a.x, a.z, 250)) || 'הרחוב';
-    return { greet: D.greeting(c, sh.active ? 'shabbat' : sh.phase), street, name: a.name || '', flags: { shabbat: sh.active, rain: npc.sim.weather.rain > 0.2, evening: c.min > 17 * 60, llm: npc.llm.enabled(), summer: c.doy > 120 && c.doy < 290 } };
+    const rain = npc.sim && npc.sim.weather ? npc.sim.weather.rain : 0;
+    return { greet: D.greeting(c, sh.active ? 'shabbat' : sh.phase), street, name: a.name || '', flags: { shabbat: sh.active, rain: rain > 0.2, evening: c.min > 17 * 60, llm: npc.llm.enabled(), summer: c.doy > 120 && c.doy < 290 } };
   };
   npc.ambientLine = function (a) {
+    if (!a || !npc.sim) return '';
     const ctx = npc.ctx(a), A = data.ambient; let pool = A.default;
     if (a.child) pool = A.kid; else if (ctx.flags.shabbat) pool = A.shabbat; else if (ctx.flags.rain) pool = A.rain; else if (ctx.flags.evening) pool = A.evening;
     const line = D.fill(pool[(a.seed >>> 4) % pool.length], ctx);
@@ -164,21 +188,29 @@ NPC.create = async function (o) {
     if (!act) return null;
     if (act.type === 'pre') { const b = n.building || (act.target === 'site' ? npc.named.contractor && npc.named.contractor.building : null); if (!b) return null;
       const url = NPC.preLink(W, b, (trees[n.tree].npc.name + ', ' + trees[n.tree].npc.role)); if (o.openLink) o.openLink(url); else window.open(url, '_blank', 'noopener'); return url; }
-    if (act.type === 'link' && act.url) { window.open(act.url, '_blank', 'noopener'); return act.url; }
+    if (act.type === 'link' && act.url && /^https?:\/\//i.test(String(act.url))) { window.open(act.url, '_blank', 'noopener'); return act.url; }
     return null;
   };
   npc.endTalk = function () { if (npc.talking) npc.talking.n.talking = false; npc.talking = null; };
   if (o.ui !== false) npc.ui = NPC.makeUI(npc, o);
+  npc.dispose = function () {
+    npc.talking = null; npc._job = null;
+    if (npc.ui && npc.ui.dispose) npc.ui.dispose();
+    if (crowd && crowd.dispose) crowd.dispose();
+    npc.sim = null;
+  };
   return npc;
 };
 
 // ---------- ממשק: תגיות שם, בועות, חלון שיח (עברית, מימין לשמאל)
 NPC.makeUI = function (npc, o) {
-  const css = document.createElement('style');
+  const prevCss = document.getElementById('npcUiCss'); if (prevCss) prevCss.remove();
+  const css = document.createElement('style'); css.id = 'npcUiCss';
   css.textContent = `.npcTag{position:fixed;z-index:8;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;background:rgba(12,20,32,.85);color:#fff;border:1px solid #f2b84b;border-radius:10px;padding:2px 8px;font:600 12px system-ui,"Noto Sans Hebrew",sans-serif;white-space:nowrap;direction:rtl}
 .npcTag i{font-style:normal;color:#f2b84b}
 .npcBub{position:fixed;z-index:8;transform:translate(-50%,-100%);pointer-events:none;background:#fff;color:#111;border-radius:12px;padding:4px 10px;font:13px system-ui,"Noto Sans Hebrew",sans-serif;max-width:220px;direction:rtl;box-shadow:0 2px 8px #0005}
 .npcBub:after{content:"";position:absolute;bottom:-6px;left:50%;margin-left:-6px;border:6px solid transparent;border-top-color:#fff;border-bottom:0}
+body.inside .npcTag,body.inside .npcBub,body.yz-ovl .npcTag,body.yz-ovl .npcBub,body.yz-map-open .npcTag,body.yz-map-open .npcBub,body.yz-cmp .npcTag,body.yz-cmp .npcBub,body.yz-clean .npcTag,body.yz-clean .npcBub,body.yz-acct-open .npcTag,body.yz-acct-open .npcBub{display:none!important}
 #npcDlg{position:fixed;z-index:25;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);max-width:460px;margin:0 auto;background:rgba(12,20,32,.94);border:1px solid #f2b84b;border-radius:16px;padding:10px 12px 12px;color:#eef3f8;font:14px/1.45 system-ui,"Noto Sans Hebrew",sans-serif;direction:rtl;display:none;box-shadow:0 10px 30px #000a;max-height:62vh;overflow:auto}
 #npcDlg .who{display:flex;gap:8px;align-items:center;margin-bottom:6px}#npcDlg .who b{font-size:15px;color:#f2b84b}#npcDlg .who span{color:#a3b3c5;font-size:12px}#npcDlg .x{margin-inline-start:auto;background:none;border:0;color:#a3b3c5;font-size:18px;cursor:pointer}
 #npcDlg .say{margin:2px 0 10px}#npcDlg .opts{display:flex;flex-direction:column;gap:6px}
@@ -205,6 +237,7 @@ NPC.makeUI = function (npc, o) {
     bubble(a, text) { const el = document.createElement('div'); el.className = 'npcBub'; el.textContent = text; document.body.appendChild(el); bubs.push({ a, el, until: performance.now() + 2800 }); if (bubs.length > 4) { bubs[0].el.remove(); bubs.shift(); } },
     open(t) { dlg.style.display = 'block'; ui.render(); },
     close() { dlg.style.display = 'none'; npc.endTalk(); },
+    dispose() { ui.close(); css.remove(); dlg.remove(); Object.values(tags).forEach(el => el.remove()); for (const k in tags) delete tags[k]; bubs.forEach(b => b.el.remove()); bubs.length = 0; },
     render(extra, sayText) {
       const t = npc.talking; if (!t) return; const nd = t.run.node(), meta = t.tree.npc;
       dlg.innerHTML = `<div class="who"><b>${esc(meta.name)}</b><span>${esc(meta.role)}</span><button class="x" aria-label="סגירה">✕</button></div><div class="say">${esc(sayText || nd.text)}</div>${extra || ''}<div class="opts"></div>`;

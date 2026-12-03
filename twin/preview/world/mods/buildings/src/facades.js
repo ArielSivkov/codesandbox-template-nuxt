@@ -380,8 +380,9 @@ function attach(THREE, YZ, opts = {}) {
   function updateStandalone() {
     if (!standalone) { const G = standaloneGeometry(THREE), geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(G.P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(G.N, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(G.C, 3));
-      standalone = { geo, parts: G.parts, base: geo.attributes.position.array.slice(), y: {} };
-      const m = new THREE.Mesh(geo, kitMat); m.name = 'esh-landmarks'; m.frustumCulled = false; root.add(m); standalone.mesh = m; }
+      const standaloneMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+      standalone = { geo, mat: standaloneMat, parts: G.parts, base: geo.attributes.position.array.slice(), y: {} };
+      const m = new THREE.Mesh(geo, standaloneMat); m.name = 'esh-landmarks'; m.frustumCulled = false; root.add(m); standalone.mesh = m; }
     let moved = false; const P = standalone.geo.attributes.position.array, B = standalone.base;
     for (const s of LM.STANDALONE) { const gy = E.groundHeight(s.itm[0], s.itm[1]); if (standalone.y[s.key] === gy) continue; standalone.y[s.key] = gy; moved = true;
       const sp = E.toScene(s.itm[0], s.itm[1], gy), [a, b] = standalone.parts[s.key], ang = s.key === 'fort' ? -24.5 * Math.PI / 180 : 0, c = Math.cos(ang), sn = Math.sin(ang);
@@ -396,6 +397,8 @@ function attach(THREE, YZ, opts = {}) {
   scene.traverse(o => { if (o.isHemisphereLight && !hemi) { hemi = o; hemiI = o.intensity; } if (o.isDirectionalLight && !sunL) { sunL = o; sunI = o.intensity; } });
   const NIGHT_BG = new THREE.Color().setRGB(0.035, 0.05, 0.09, THREE.SRGBColorSpace);
   function applyNight(night, hour) {
+    night = Number.isFinite(night) ? Math.max(0, Math.min(1, night)) : 0;
+    hour = Number.isFinite(hour) ? hour : 12;
     U.uNight.value = night; U.uLit.value = TY.litFraction(hour);
     if (opts.adjustLights !== false) {
       if (hemi) hemi.intensity = hemiI * (1 - 0.82 * night);
@@ -423,7 +426,15 @@ function attach(THREE, YZ, opts = {}) {
   /* hideBuilding(osmId|null): חתך – מסתיר בניין אחד בשיידר (בלי לבנות גאומטריה מחדש) */
   function hideBuilding(id) { U.uHide.value = id ? TY.seedOf(id) : -1; const want = !!id; if (!!mat.defines.ESH_HIDE !== want) { if (want) mat.defines.ESH_HIDE = 1; else delete mat.defines.ESH_HIDE; mat.needsUpdate = true; } clutterKey = ''; E.requestRender(); }
   function stats() { const r = E.info(); return Object.assign({ calls: r.calls, tris: r.tris, heapMB: r.heap, gpuVerts: r.gpuVerts, decoratedMeshes: decorated }, JSON.parse(JSON.stringify(st))); }
-  function dispose() { scene.onBeforeRender = prevBR || (() => {}); scene.remove(root); for (const kd of KINDS) inst[kd].geometry.dispose(); if (standalone) standalone.geo.dispose(); kitMat.dispose(); mat.dispose(); }
+  function dispose() {
+    scene.onBeforeRender = prevBR || (() => {}); scene.remove(root);
+    for (const kd of KINDS) { if (inst[kd]) { if (inst[kd].geometry) inst[kd].geometry.dispose(); if (typeof inst[kd].dispose === 'function') inst[kd].dispose(); } }
+    if (standalone) { if (standalone.geo) standalone.geo.dispose(); if (standalone.mat) standalone.mat.dispose(); }
+    if (U.uTexP && U.uTexP.value && U.uTexP.value.dispose) U.uTexP.value.dispose();
+    if (U.uTexS && U.uTexS.value && U.uTexS.value.dispose) U.uTexS.value.dispose();
+    if (U.uTexR && U.uTexR.value && U.uTexR.value.dispose) U.uTexR.value.dispose();
+    kitMat.dispose(); mat.dispose();
+  }
   sync(); E.requestRender();
   return { material: mat, uniforms: U, setTime, findBuilding, hideBuilding, setHour(h) { applyNight(h >= 6 && h < 17.5 ? 0 : h >= 17.5 && h < 18.6 ? (h - 17.5) / 1.1 : h >= 5 && h < 6 ? 6 - h : 1, h); }, applyNight,
     setQuality(q) { const lite = q === 'lite'; if (!!mat.defines.ESH_LITE !== lite) { if (lite) mat.defines.ESH_LITE = 1; else delete mat.defines.ESH_LITE; mat.needsUpdate = true; E.requestRender(); } },

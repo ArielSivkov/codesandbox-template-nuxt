@@ -53,8 +53,18 @@ for (const key of ['164_633', '164_634', '165_633', '165_634']) {
     assert.strictEqual(b.fh, f, 'm_to_floors(' + h + ') = ' + f + ' (קיבלנו ' + b.fh + ')'); } }
 const sea = decode('', '164_633').out.find(b => b.id === 'w238846044'); if (sea) assert.notStrictEqual(sea.h, 36.69, 'Sea View לא יורד ל-36.7 מ\'');
 // 02.12.2026: טווח הקומות של שון = אותו כלל בעולם ובכרטיס הציון (sean_floor_range: גובה הקומה לפי השימוש; לא ידוע → 4.0 עד 3.0/3.45)
-{ const py = require('child_process').spawnSync('python3', ['-c', 'import sys,json; sys.path.insert(0, sys.argv[1]); from haerez_scorecard import sean_floor_range as F; ' +
-    'print(json.dumps([list(F(c[1], c[2], c[3], c[4])) for c in json.load(sys.stdin)]))', path.join(T, 'groundtruth')], { input: JSON.stringify(cases), encoding: 'utf8' });
+{ const cp = require('child_process');
+  const pyCode = 'import sys,json; sys.path.insert(0, sys.argv[1]); from haerez_scorecard import sean_floor_range as F; ' +
+    'print(json.dumps([list(F(c[1], c[2], c[3], c[4])) for c in json.load(sys.stdin)]))';
+  const pyArgs = ['-c', pyCode, path.join(T, 'groundtruth')];
+  const pyOpts = { input: JSON.stringify(cases), encoding: 'utf8' };
+  let py = cp.spawnSync(process.platform === 'win32' ? 'py' : 'python3', process.platform === 'win32' ? ['-I', '-X', 'utf8', ...pyArgs] : pyArgs, pyOpts);
+  if (py.error || py.status !== 0) {
+    for (const cmd of (process.platform === 'win32' ? ['python', 'python3'] : ['python'])) {
+      const alt = cp.spawnSync(cmd, pyArgs, pyOpts);
+      if (!alt.error && alt.status === 0) { py = alt; break; }
+    }
+  }
   assert.strictEqual(py.status, 0, py.stderr); const exp = JSON.parse(py.stdout); let diff = 0;
   cases.forEach((c, i) => { if (c[5] !== exp[i][0] || c[6] !== exp[i][1]) { diff++; if (diff < 4) console.log('‼ ' + c[0] + ' עולם ' + c[5] + '–' + c[6] + ' מול פייתון ' + exp[i]); } });
   assert.strictEqual(diff, 0, 'טווח הקומות בעולם שונה מכרטיס הציון ב-' + diff + ' בניינים'); }

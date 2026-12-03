@@ -33,50 +33,63 @@ export function shadowFromSun(h, sun, gammaDeg = 0) {
 
 /** Shadow of height h at an instant and place (uses sun.js). */
 export function shadowAt(h, date, lat, lon, opts = {}) {
-  const sun = sunPosition(date, lat, lon, opts);
-  return { sun, shadow: shadowFromSun(h, sun, opts.gammaDeg || 0) };
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const sun = sunPosition(date, lat, lon, o);
+  return { sun, shadow: shadowFromSun(h, sun, o.gammaDeg || 0) };
 }
 
 /** Width of the penumbra at the shadow tip (m) [S2]: object-top-to-tip distance × sun angular diameter. */
 export function penumbraWidth(L, elevationDeg, sunDiamDeg = 0.533) {
   if (!Number.isFinite(L) || !Number.isFinite(elevationDeg)) return 0;
+  const sd = Number.isFinite(sunDiamDeg) ? sunDiamDeg : 0.533;
   const c = Math.max(1e-4, Math.cos(Math.max(-89.9, Math.min(89.9, elevationDeg)) * D2R));
   const slant = L / c;
-  return slant * sunDiamDeg * D2R;
+  return slant * sd * D2R;
 }
 
 /** Inverse: height from a measured shadow length (mirrors shadow.py height_from_shadow). */
 export function heightFromShadow(L, date, lat, lon, lenSigma = 0.5, elevSigmaDeg = 0.1, opts = { refraction: false }) {
-  const s = sunPosition(date, lat, lon, opts);
+  if (!Number.isFinite(L) || L < 0) throw new Error('invalid shadow length (must be finite and non-negative)');
+  const o = opts && typeof opts === 'object' ? opts : { refraction: false };
+  const ls = Number.isFinite(lenSigma) ? lenSigma : 0.5;
+  const es = Number.isFinite(elevSigmaDeg) ? elevSigmaDeg : 0.1;
+  const s = sunPosition(date, lat, lon, o);
   if (s.elevation <= 5) throw new Error(`sun too low for a reliable measurement (${s.elevation.toFixed(1)} deg)`);
   const t = Math.tan(s.elevation * D2R);
   const h = L * t;
-  const sigma = Math.hypot(t * lenSigma, L / Math.cos(s.elevation * D2R) ** 2 * elevSigmaDeg * D2R);
+  const sigma = Math.hypot(t * ls, L / Math.cos(s.elevation * D2R) ** 2 * es * D2R);
   return { h, sigma, sun_elev: s.elevation, sun_az: s.azimuth, shadow_dir_az: (s.azimuth + 180) % 360 };
 }
 
 /** Project a 3D point (x,y,z) along the sun ray onto the plane y = groundY. sunDir = sunVector(...). */
 export function projectToGround(p, sunDir, groundY = 0) {
-  if (!p || !sunDir || !(sunDir.y > 0)) return null;
+  if (!p || !sunDir || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z) ||
+      !Number.isFinite(sunDir.x) || !Number.isFinite(sunDir.y) || !Number.isFinite(sunDir.z) ||
+      !(sunDir.y > 0) || !Number.isFinite(groundY)) return null;
   const k = (p.y - groundY) / sunDir.y;
   return { x: p.x - sunDir.x * k, y: groundY, z: p.z - sunDir.z * k };
 }
 
 /** Shadow polygon of a prism building (footprint [[x,z],...], height h above ground) [S3]. */
 export function shadowPolygon(footprint, h, sunDir) {
-  if (!Array.isArray(footprint) || !footprint.length || !sunDir || !(sunDir.y > 0) || !Number.isFinite(h)) return null;
+  if (!Array.isArray(footprint) || !footprint.length || !sunDir || !Number.isFinite(sunDir.x) ||
+      !Number.isFinite(sunDir.y) || !Number.isFinite(sunDir.z) || !(sunDir.y > 0) || !Number.isFinite(h)) return null;
+  const valid = footprint.filter(q => Array.isArray(q) && q.length >= 2 && Number.isFinite(q[0]) && Number.isFinite(q[1]));
+  if (!valid.length) return [];
   const k = h / sunDir.y;
-  const pts = footprint.map(([x, z]) => [x, z]);
-  for (const [x, z] of footprint) pts.push([x - sunDir.x * k, z - sunDir.z * k]);
+  const pts = valid.map(([x, z]) => [x, z]);
+  for (const [x, z] of valid) pts.push([x - sunDir.x * k, z - sunDir.z * k]);
   return convexHull(pts);
 }
 
 /** Point-in-polygon (ray casting), polygon [[x,z],...]. */
 export function pointInPolygon(x, z, poly) {
   if (!Array.isArray(poly) || poly.length < 3 || !Number.isFinite(x) || !Number.isFinite(z)) return false;
+  const valid = poly.filter(q => Array.isArray(q) && q.length >= 2 && Number.isFinite(q[0]) && Number.isFinite(q[1]));
+  if (valid.length < 3) return false;
   let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, zi] = poly[i], [xj, zj] = poly[j];
+  for (let i = 0, j = valid.length - 1; i < valid.length; j = i++) {
+    const [xi, zi] = valid[i], [xj, zj] = valid[j];
     if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
   }
   return inside;
@@ -85,7 +98,8 @@ export function pointInPolygon(x, z, poly) {
 /** Andrew's monotone chain convex hull. */
 export function convexHull(points) {
   if (!Array.isArray(points) || !points.length) return [];
-  const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const p = points.filter(q => Array.isArray(q) && q.length >= 2 && Number.isFinite(q[0]) && Number.isFinite(q[1]))
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   if (p.length < 3) return p;
   const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
   const lower = [], upper = [];

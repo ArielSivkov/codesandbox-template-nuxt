@@ -7,6 +7,8 @@
   YZW.register({ id: 'lab-haerez-planters', order: 89,
     init(world) {
       if (g) this.dispose();
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      if (!hasPlace && (!world || !world.scene || typeof world.scene.add !== 'function')) return;
       // כל המידות משוער
       const T = THREE, m = new T.Matrix4();
       const box = new T.InstancedMesh(new T.BoxGeometry(0.8, 0.5, 0.8), new T.MeshStandardMaterial({ color: 0xb8b2a6, roughness: 0.95 }), COUNT);

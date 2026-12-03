@@ -57,6 +57,7 @@ export const FIGHTER = {
 
 /** Helmbold/DATCOM lift-curve slope (per rad) of a low-aspect-ratio swept wing, with compressibility. */
 export function liftSlope(P, M) {
+  P = P && typeof P === 'object' ? P : FIGHTER;
   M = Number.isFinite(M) ? Math.max(0, M) : 0;
   const A = (P.b * P.b) / P.S, tl = Math.tan(25 * D2R), eta = 0.95;
   if (M < 0.95) { const B2 = 1 - Math.min(M, 0.9) ** 2; return (2 * Math.PI * A) / (2 + Math.sqrt(4 + (A * A * B2) / (eta * eta) * (1 + (tl * tl) / B2))); }
@@ -66,6 +67,7 @@ export function liftSlope(P, M) {
 /** CL(α): linear, then quadratic round-off to CLmax at α_crit (zero slope there), then post-stall decay
  *  blending to a flat plate 1.15·sin2α. Negative side mirrored with an earlier stall. */
 export function liftCoef(P, alpha, M = 0) {
+  P = P && typeof P === 'object' ? P : FIGHTER;
   if (!Number.isFinite(alpha)) alpha = 0;
   const a = liftSlope(P, M), s = Math.sign(alpha) || 1, x = Math.abs(alpha);
   const a1 = s > 0 ? P.aLin : P.aLin * (P.aNegCrit / -P.aCrit), a2 = s > 0 ? P.aCrit : -P.aNegCrit;
@@ -76,10 +78,11 @@ export function liftCoef(P, alpha, M = 0) {
   else { const fp = 1.15 * Math.sin(2 * Math.min(x, Math.PI / 2)), drop = clMax - 0.32 * (1 - Math.exp(-(x - a2) / (6 * D2R))); cl = drop + (fp - drop) * sstep(a2 + 8 * D2R, 50 * D2R, x); }
   return s * cl;
 }
-export const clMaxOf = (P, M = 0) => liftCoef(P, P.aCrit, M);
+export const clMaxOf = (P, M = 0) => { P = P && typeof P === 'object' ? P : FIGHTER; return liftCoef(P, P.aCrit, M); };
 /** Zero-lift drag with a generic transonic wave-drag rise (approx. shape after Raymer ch.12). */
-export function cd0(P, M) { M = Number.isFinite(M) ? Math.max(0, M) : 0; const rise = 1.25 * sstep(0.82, 1.08, M) - 0.30 * sstep(1.2, 2.2, M); return P.CD0 * (1 + rise); }
+export function cd0(P, M) { P = P && typeof P === 'object' ? P : FIGHTER; M = Number.isFinite(M) ? Math.max(0, M) : 0; const rise = 1.25 * sstep(0.82, 1.08, M) - 0.30 * sstep(1.2, 2.2, M); return P.CD0 * (1 + rise); }
 export function dragCoef(P, alpha, cl, M) {
+  P = P && typeof P === 'object' ? P : FIGHTER;
   if (!Number.isFinite(alpha)) alpha = 0;
   if (!Number.isFinite(cl)) cl = 0;
   const AR = (P.b * P.b) / P.S, k = 1 / (Math.PI * P.e * AR), x = Math.abs(alpha);
@@ -88,6 +91,7 @@ export function dragCoef(P, alpha, cl, M) {
 }
 /** Available thrust (N) for throttle t ∈ [0, 1] (military) and ab ∈ [0, 1] (afterburner stage), approx. lapse. */
 export function thrustAvail(P, t, ab, rho, M) {
+  P = P && typeof P === 'object' ? P : FIGHTER;
   t = clamp(t, 0, 1); ab = clamp(ab, 0, 1);
   rho = Number.isFinite(rho) ? Math.max(0, rho) : 0;
   M = Number.isFinite(M) ? Math.max(0, M) : 0;
@@ -109,13 +113,18 @@ function qIntegrate(q, wx, wy, wz, h) { // q ← q ⊗ exp(ω_body·h/2)
   const n = Math.hypot(x, y, z, w); q.x = x / n; q.y = y / n; q.z = z / n; q.w = w / n;
 }
 export function quatFromBasis(f, u) { // body −Z = f, +Y = u (both unit, orthogonal) → quaternion
+  if (!f || !u || !Number.isFinite(f.x) || !Number.isFinite(f.y) || !Number.isFinite(f.z) ||
+      !Number.isFinite(u.x) || !Number.isFinite(u.y) || !Number.isFinite(u.z)) return { x: 0, y: 0, z: 0, w: 1 };
   const zx = -f.x, zy = -f.y, zz = -f.z, xx = u.y * zz - u.z * zy, xy = u.z * zx - u.x * zz, xz = u.x * zy - u.y * zx;
+  if (Math.hypot(zx, zy, zz) < 1e-12 || Math.hypot(xx, xy, xz) < 1e-12) return { x: 0, y: 0, z: 0, w: 1 };
   const m00 = xx, m01 = u.x, m02 = zx, m10 = xy, m11 = u.y, m12 = zy, m20 = xz, m21 = u.z, m22 = zz, tr = m00 + m11 + m22; let x, y, z, w;
-  if (tr > 0) { const s = 0.5 / Math.sqrt(tr + 1); w = 0.25 / s; x = (m21 - m12) * s; y = (m02 - m20) * s; z = (m10 - m01) * s; }
-  else if (m00 > m11 && m00 > m22) { const s = 2 * Math.sqrt(1 + m00 - m11 - m22); w = (m21 - m12) / s; x = 0.25 * s; y = (m01 + m10) / s; z = (m02 + m20) / s; }
-  else if (m11 > m22) { const s = 2 * Math.sqrt(1 + m11 - m00 - m22); w = (m02 - m20) / s; x = (m01 + m10) / s; y = 0.25 * s; z = (m12 + m21) / s; }
-  else { const s = 2 * Math.sqrt(1 + m22 - m00 - m11); w = (m10 - m01) / s; x = (m02 + m20) / s; y = (m12 + m21) / s; z = 0.25 * s; }
-  const n = Math.hypot(x, y, z, w); return { x: x / n, y: y / n, z: z / n, w: w / n };
+  if (tr > 0) { const s = 0.5 / Math.sqrt(Math.max(1e-12, tr + 1)); w = 0.25 / s; x = (m21 - m12) * s; y = (m02 - m20) * s; z = (m10 - m01) * s; }
+  else if (m00 > m11 && m00 > m22) { const s = 2 * Math.sqrt(Math.max(1e-12, 1 + m00 - m11 - m22)); w = (m21 - m12) / s; x = 0.25 * s; y = (m01 + m10) / s; z = (m02 + m20) / s; }
+  else if (m11 > m22) { const s = 2 * Math.sqrt(Math.max(1e-12, 1 + m11 - m00 - m22)); w = (m02 - m20) / s; x = (m01 + m10) / s; y = 0.25 * s; z = (m12 + m21) / s; }
+  else { const s = 2 * Math.sqrt(Math.max(1e-12, 1 + m22 - m00 - m11)); w = (m10 - m01) / s; x = (m02 + m20) / s; y = (m12 + m21) / s; z = 0.25 * s; }
+  const n = Math.hypot(x, y, z, w);
+  if (!Number.isFinite(n) || n < 1e-12) return { x: 0, y: 0, z: 0, w: 1 };
+  return { x: x / n, y: y / n, z: z / n, w: w / n };
 }
 
 /** Default world: flat ground at y = 0 (no curvature), no wind. The game passes a richer one:

@@ -18,6 +18,7 @@ const mod = (a, n) => ((a % n) + n) % n;
  * @param {object} o {lat, lon, elev=0, gammaDeg=0, refraction=true, pressure, temperature, maxRefreshPerFrame=1}
  */
 export function createSkyState(o) {
+  o = o && typeof o === 'object' ? o : {};
   const obs = observer(o.lat, o.lon, o.elev || 0);
   const opt = { refraction: o.refraction !== false, pressure: o.pressure, temperature: o.temperature, gammaDeg: o.gammaDeg || 0 };
   const cache = {};   // name → {jd, ra, dec, dist(km), dra, ddec, ddist (per day), tau, lam, extra}

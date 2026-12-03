@@ -7,6 +7,8 @@
   YZW.register({ id: 'lab-haerez-bike-rack', order: 96,
     init(world) {
       if (g) this.dispose();
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      if (!hasPlace && (!world || !world.scene || typeof world.scene.add !== 'function')) return;
       // כל המידות משוער
       const T = THREE, m = new T.Matrix4();
       const mat = new T.MeshStandardMaterial({ color: 0x6d7072, metalness: 0.5, roughness: 0.5 });

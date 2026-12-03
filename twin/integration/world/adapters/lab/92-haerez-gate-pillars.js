@@ -8,6 +8,8 @@
   YZW.register({ id: 'lab-haerez-gate-pillars', order: 92,
     init(world) {
       if (g) this.dispose();
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      if (!hasPlace && (!world || !world.scene || typeof world.scene.add !== 'function')) return;
       // כל המידות משוער
       const T = THREE, m = new T.Matrix4();
       const pillars = new T.InstancedMesh(new T.BoxGeometry(0.45, 1.6, 0.45), new T.MeshStandardMaterial({ color: 0xbdbab3, roughness: 0.9 }), 2);

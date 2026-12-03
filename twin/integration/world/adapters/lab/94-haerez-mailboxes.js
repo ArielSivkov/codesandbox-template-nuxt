@@ -7,6 +7,8 @@
   YZW.register({ id: 'lab-haerez-mailboxes', order: 94,
     init(world) {
       if (g) this.dispose();
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      if (!hasPlace && (!world || !world.scene || typeof world.scene.add !== 'function')) return;
       // כל המידות משוער
       const T = THREE, m = new T.Matrix4();
       const boxes = new T.InstancedMesh(new T.BoxGeometry(0.3, 0.25, 0.35), new T.MeshStandardMaterial({ color: 0xc7c9c8, metalness: 0.4, roughness: 0.5 }), 8);

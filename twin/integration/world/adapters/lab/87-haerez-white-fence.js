@@ -7,6 +7,8 @@
   YZW.register({ id: 'lab-haerez-white-fence', order: 87,
     init(world) {
       if (g) this.dispose();
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      if (!hasPlace && (!world || !world.scene || typeof world.scene.add !== 'function')) return;
       // כל המידות משוער
       const T = THREE, m = new T.Matrix4();
       const cream = new T.MeshStandardMaterial({ color: 0xefe4cc, roughness: 0.9 });

@@ -1239,3 +1239,27 @@
 | יעד city:גן שורק (גן רווה) | PASS | loaded=true ground=1m nearBlds=6 walk=7.1m dark=0% shot=shots/stageb_city_gansorek.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 22:28:17 UTC · phase=cities · כשלונות=2
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 3/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:אחיעזר (שדות דן) | PASS | loaded=true ground=1m nearBlds=6 walk=3.8m dark=0% shot=shots/stageb_city_ahiezer.jpg |
+| יעד city:פדיה (גזר) | PASS | loaded=true ground=1m nearBlds=41 walk=6m dark=0% shot=shots/stageb_city_pedaya.jpg |
+| יעד city:בניה (ברנר) | FAIL | loaded=true ground=1m nearBlds=0 walk=7.1m dark=0% shot=shots/stageb_city_bnaya.jpg |
+| יעד city:חניאל (עמק חפר) | FAIL | loaded=true ground=1m nearBlds=0 walk=6m dark=0% shot=shots/stageb_city_haniel.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 22:30:18 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:אחיעזר (שדות דן) | PASS | loaded=true ground=1m nearBlds=6 walk=3.8m dark=0% shot=shots/stageb_city_ahiezer.jpg |
+| יעד city:פדיה (גזר) | PASS | loaded=true ground=1m nearBlds=41 walk=5.5m dark=0% shot=shots/stageb_city_pedaya.jpg |
+| יעד city:בניה (ברנר) | PASS | loaded=true ground=1m nearBlds=64 walk=3.8m dark=2.4% shot=shots/stageb_city_bnaya.jpg |
+| יעד city:חניאל (עמק חפר) | PASS | loaded=true ground=1m nearBlds=55 walk=3.3m dark=0.6% shot=shots/stageb_city_haniel.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

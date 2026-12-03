@@ -114,9 +114,10 @@
   }
 
   function createOrbitalDataCenterLayer(THREE, scene, options) {
-    var opts = options || {};
+    if (!THREE || typeof THREE.Group !== 'function') return null;
+    var opts = options && typeof options === 'object' ? options : {};
     var rawCount = typeof opts.stationCount === 'number' && Number.isFinite(opts.stationCount) ? Math.floor(opts.stationCount) : 12;
-    var stationCount = rawCount >= 1 ? rawCount : 1;
+    var stationCount = rawCount >= 1 ? Math.min(2000, rawCount) : 1;
     var group = new THREE.Group();
     group.name = 'ESH27_Task12_OrbitalDataCenters';
 
@@ -133,7 +134,7 @@
 
     var dummy = new THREE.Object3D();
     var linePositions = new Float32Array(stationCount * 2 * 3);
-    var orbitRadiusVis = typeof opts.orbitRadiusVis === 'number' ? opts.orbitRadiusVis : 550.0;
+    var orbitRadiusVis = typeof opts.orbitRadiusVis === 'number' && Number.isFinite(opts.orbitRadiusVis) && opts.orbitRadiusVis > 0 ? opts.orbitRadiusVis : 550.0;
 
     for (var i = 0; i < stationCount; i++) {
       var angle = (i / stationCount) * Math.PI * 2.0;

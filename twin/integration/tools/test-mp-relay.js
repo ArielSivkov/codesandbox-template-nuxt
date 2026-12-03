@@ -3,14 +3,15 @@
 // test-mp.js בודק את אותה לוגיקה עם שקעים מדומים; כאן עוברים בייטים אמיתיים על TCP (לחיצת יד, מסגרות, סגירות).
 // node twin/integration/tools/test-mp-relay.js   (קוד יציאה 1 בכישלון). פורט: אקראי פנוי (0) – לא מתנגש בריצות אחרות.
 const path = require('path');
+const { pathToFileURL } = require('url');
 const MP = require(path.join(__dirname, '..', 'world', 'adapters', '65-multiplayer.js'));
 let fail = 0, n = 0; const ok = (c, m) => { n++; console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail++; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ORIGIN = 'http://localhost:8940', base = { t: 's', E: 164751.2, N: 634164, y: 3, h: 1, m: 'car', v: 8 };
 
 (async () => {
-  const { createRelay } = await import(path.join(__dirname, '..', '..', 'servers', 'esh27-mp', 'local-relay.mjs'));
-  const { LIMITS } = await import(path.join(__dirname, '..', '..', 'servers', 'esh27-mp', 'worker.js'));
+  const { createRelay } = await import(pathToFileURL(path.join(__dirname, '..', '..', 'servers', 'esh27-mp', 'local-relay.mjs')).href);
+  const { LIMITS } = await import(pathToFileURL(path.join(__dirname, '..', '..', 'servers', 'esh27-mp', 'worker.js')).href);
   const relay = await createRelay({ port: 0 });
   // לקוח בדיקה: אוסף הודעות, זוכר קוד סגירה
   const bot = (room, name, origin = ORIGIN, rawPath, maxMs = 3000) => new Promise(res => {

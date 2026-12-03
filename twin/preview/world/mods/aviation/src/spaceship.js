@@ -37,12 +37,15 @@ function integ(q, wx, wy, wz, h) {
 export class ShipSim {
   /** world: { center:{x,y,z}, R, mu?, surface(x,z) → {y,type} } */
   constructor(params = SHIP, world) {
-    this.P = { ...params }; this.world = world; this.h = 1 / 120; this.acc = 0; this.t = 0;
+    this.P = { ...SHIP, ...(params && typeof params === 'object' ? params : {}) };
+    this.world = world && world.center && Number.isFinite(world.R) ? world : { center: { x: 0, y: -6371000, z: 0 }, R: 6371000, surface: () => ({ y: 0, type: 'ground' }) };
+    this.h = 1 / 120; this.acc = 0; this.t = 0;
     this.dampers = true; this.newtonian = false; this.aero = true; this.warp = 1;
     this.reset({});
   }
   reset(o) {
-    this.pos = { x: o.x || 0, y: o.y || 0, z: o.z || 0 }; this.vel = { x: o.vx || 0, y: o.vy || 0, z: o.vz || 0 };
+    o = o && typeof o === 'object' ? o : {};
+    this.pos = { x: fin0(o.x), y: fin0(o.y), z: fin0(o.z) }; this.vel = { x: fin0(o.vx), y: fin0(o.vy), z: fin0(o.vz) };
     if (o.q) this.q = { ...o.q }; else { const u = this.up(this.pos, {}); const hd = (o.heading || 0) * Math.PI / 180;
       let nx = u.x * u.z, ny = u.y * u.z, nz = -1 + u.z * u.z; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
       const ex = ny * u.z - nz * u.y, ey = nz * u.x - nx * u.z, ez = nx * u.y - ny * u.x;
@@ -55,7 +58,7 @@ export class ShipSim {
     this.prev = { pos: { ...this.pos }, q: { ...this.q } }; this.acc = 0; return this;
   }
   get mu() { return this.world.mu || MU; }
-  up(p, o) { const c = this.world.center; const dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, l = Math.hypot(dx, dy, dz); o.x = dx / l; o.y = dy / l; o.z = dz / l; return o; }
+  up(p, o) { if (!o || typeof o !== 'object') o = {}; const c = this.world.center; const dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, l = Math.hypot(dx, dy, dz); if (!Number.isFinite(l) || l < 1e-9) { o.x = 0; o.y = 1; o.z = 0; return o; } o.x = dx / l; o.y = dy / l; o.z = dz / l; return o; }
   r() { const c = this.world.center; return Math.hypot(this.pos.x - c.x, this.pos.y - c.y, this.pos.z - c.z); }
   altitude() { return this.r() - this.world.R; }
   energy() { const v = this.vel; return 0.5 * (v.x * v.x + v.y * v.y + v.z * v.z) - this.mu / this.r(); }   // specific orbital energy (J/kg)
@@ -128,6 +131,8 @@ export class ShipSim {
     } else if (this.landed && (inp.strafeY > 0 || (inp.thrust || 0) > 0.05)) { this.landed = false; this.events.push('liftoff'); }
   }
   renderPose(out = { pos: {}, q: {} }) {
+    if (!out || typeof out !== 'object') out = { pos: {}, q: {} };
+    if (!out.pos) out.pos = {}; if (!out.q) out.q = {};
     const a = this.alpha_r || 0, P0 = this.prev.pos, P1 = this.pos; out.pos.x = P0.x + (P1.x - P0.x) * a; out.pos.y = P0.y + (P1.y - P0.y) * a; out.pos.z = P0.z + (P1.z - P0.z) * a;
     const q0 = this.prev.q, q1 = this.q, sg = q0.x * q1.x + q0.y * q1.y + q0.z * q1.z + q0.w * q1.w < 0 ? -1 : 1;
     out.q.x = q0.x + (sg * q1.x - q0.x) * a; out.q.y = q0.y + (sg * q1.y - q0.y) * a; out.q.z = q0.z + (sg * q1.z - q0.z) * a; out.q.w = q0.w + (sg * q1.w - q0.w) * a;
@@ -147,10 +152,11 @@ export class ShipSim {
     return { a, e, apo: (Number.isFinite(a) && a > 0) ? a * (1 + e) - R : Infinity, peri: rp - R, period: (Number.isFinite(a) && a > 0) ? 2 * Math.PI * Math.sqrt(a ** 3 / mu) : Infinity, vCirc: Math.sqrt(mu / r), vEsc: Math.sqrt(2 * mu / r) };
   }
   hud(gammaDeg = 0) {
+    const gm = Number.isFinite(gammaDeg) ? gammaDeg : 0;
     const u = this.up(this.pos, {}), v = this.vel, V = Math.hypot(v.x, v.y, v.z), vs = v.x * u.x + v.y * u.y + v.z * u.z, f = rot(this.q, 0, 0, -1, {});
     let nx = u.x * u.z, ny = u.y * u.z, nz = -1 + u.z * u.z; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
     const ex = ny * u.z - nz * u.y, ey = nz * u.x - nx * u.z, ez = nx * u.y - ny * u.x;
-    let hdg = Math.atan2(f.x * ex + f.y * ey + f.z * ez, f.x * nx + f.y * ny + f.z * nz) * 180 / Math.PI + gammaDeg; hdg = (hdg % 360 + 360) % 360;
+    let hdg = Math.atan2(f.x * ex + f.y * ey + f.z * ez, f.x * nx + f.y * ny + f.z * nz) * 180 / Math.PI + gm; hdg = (hdg % 360 + 360) % 360;
     const o = this.orbit(), alt = this.altitude();
     return { speed: V, kmh: V * 3.6, mach: V / isa(Math.min(alt, 86000)).a, alt, vs, heading: hdg, pitch: Math.asin(clamp(f.x * u.x + f.y * u.y + f.z * u.z, -1, 1)) * 180 / Math.PI,
       dampers: this.dampers, newtonian: this.newtonian, warp: this.warp, heat: this.heat, heatKW: this.heat / 1000, rho: this.rho || 0, thrust: this.thrustOn,

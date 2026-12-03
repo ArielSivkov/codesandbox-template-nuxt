@@ -7,6 +7,8 @@
   YZW.register({ id: 'lab-haerez-bollards', order: 85,
     init(world) {
       if (g) this.dispose();
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      if (!hasPlace && (!world || !world.scene || typeof world.scene.add !== 'function')) return;
       // כל המידות משוער
       const T = THREE, m = new T.Matrix4();
       const posts = new T.InstancedMesh(new T.CylinderGeometry(0.06, 0.06, 0.9, 12), new T.MeshStandardMaterial({ color: 0xf2c200, roughness: 0.6 }), COUNT);

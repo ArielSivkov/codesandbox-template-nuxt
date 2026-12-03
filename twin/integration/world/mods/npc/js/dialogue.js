@@ -3,31 +3,32 @@
 (function (root, factory) { const D = factory(); if (typeof module === 'object' && module.exports) module.exports = D; else root.NPCDialogue = D; })(typeof self !== 'undefined' ? self : this, function () {
 'use strict';
 const D = {};
+const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 
 /** בדיקת עץ: כל הצמתים נגישים מההתחלה, אין מבוי סתום (מכל צומת אפשר להגיע לסיום), כל יעד קיים, יש טקסט לכל צומת ולכל אפשרות.
     אפשרויות עם cond נספרות כנגישות (לא מניחים מה התנאי), אבל צומת שכל האפשרויות שלו מותנות – חייב שתהיה לו לפחות אחת בלי תנאי. */
 D.validate = function (tree) {
-  const errors = [], nodes = (tree && tree.nodes) || {};
+  const errors = [], nodes = (tree && tree.nodes && typeof tree.nodes === 'object') ? tree.nodes : {};
   if (!tree || !tree.id) errors.push('חסר id לעץ');
   const start = tree && tree.start;
-  if (!start || !nodes[start]) errors.push('צומת ההתחלה חסר: ' + start);
+  if (!start || !hasOwn(nodes, start)) errors.push('צומת ההתחלה חסר: ' + start);
   const ids = Object.keys(nodes);
   for (const id of ids) {
     const n = nodes[id];
-    if (!n.text || !String(n.text).trim()) errors.push(`צומת ${id}: בלי טקסט`);
-    if (!Array.isArray(n.options) || !n.options.length) { errors.push(`צומת ${id}: בלי אפשרויות (מבוי סתום)`); continue; }
+    if (!n || !n.text || !String(n.text).trim()) errors.push(`צומת ${id}: בלי טקסט`);
+    if (!n || !Array.isArray(n.options) || !n.options.length) { errors.push(`צומת ${id}: בלי אפשרויות (מבוי סתום)`); continue; }
     if (!n.options.some(o => !o.cond)) errors.push(`צומת ${id}: כל האפשרויות מותנות – עלול להיתקע`);
     n.options.forEach((o, i) => {
       if (!o.text || !String(o.text).trim()) errors.push(`צומת ${id} אפשרות ${i}: בלי טקסט`);
       if (o.end) return;
       if (!o.next) errors.push(`צומת ${id} אפשרות ${i}: בלי next ובלי end`);
-      else if (!nodes[o.next]) errors.push(`צומת ${id} אפשרות ${i}: יעד לא קיים ${o.next}`);
+      else if (!hasOwn(nodes, o.next)) errors.push(`צומת ${id} אפשרות ${i}: יעד לא קיים ${o.next}`);
       if (o.action && !['link', 'pre', 'llm', 'mark'].includes(o.action.type)) errors.push(`צומת ${id} אפשרות ${i}: פעולה לא מוכרת ${o.action.type}`);
     });
   }
   // נגישות מההתחלה
-  const seen = new Set(); const st = start ? [start] : [];
-  while (st.length) { const id = st.pop(); if (seen.has(id) || !nodes[id]) continue; seen.add(id); for (const o of nodes[id].options || []) if (o.next) st.push(o.next); }
+  const seen = new Set(); const st = start && hasOwn(nodes, start) ? [start] : [];
+  while (st.length) { const id = st.pop(); if (seen.has(id) || !hasOwn(nodes, id)) continue; seen.add(id); for (const o of (nodes[id] && nodes[id].options) || []) if (o.next && hasOwn(nodes, o.next)) st.push(o.next); }
   const unreachable = ids.filter(id => !seen.has(id));
   for (const u of unreachable) errors.push('צומת לא נגיש: ' + u);
   // מבוי סתום: צמתים שאין מהם דרך לסיום (רק דרך אפשרויות לא מותנות או מותנות – כל קשת נחשבת)
@@ -39,23 +40,23 @@ D.validate = function (tree) {
 };
 
 /** מילוי תבניות: {greet} {street} {name} {building} וכו' */
-D.fill = (s, ctx) => String(s).replace(/\{(\w+)\}/g, (m, k) => ctx && ctx[k] != null ? ctx[k] : m);
+D.fill = (s, ctx) => String(s).replace(/\{(\w+)\}/g, (m, k) => hasOwn(ctx, k) && ctx[k] != null ? ctx[k] : m);
 D.greeting = function (clock, shabbatPhase) {
   if (shabbatPhase === 'shabbat') return 'שבת שלום';
   if (shabbatPhase === 'motzash') return 'שבוע טוב';
   const h = clock && Number.isFinite(clock.min) ? (((clock.min % 1440) + 1440) % 1440) / 60 : 12;
   return h < 5 ? 'לילה טוב' : h < 12 ? 'בוקר טוב' : h < 17 ? 'צהריים טובים' : 'ערב טוב';
 };
-const condOK = (c, ctx) => { if (!c) return true; const neg = c[0] === '!', k = neg ? c.slice(1) : c; const v = !!(ctx && ctx.flags && ctx.flags[k]); return neg ? !v : v; };
+const condOK = (c, ctx) => { if (!c) return true; const neg = c[0] === '!', k = neg ? c.slice(1) : c; const v = !!(ctx && hasOwn(ctx.flags, k) && ctx.flags[k]); return neg ? !v : v; };
 
 /** מריץ שיח: node() → {text, options:[{i,text}]}, choose(i) → {end, action} */
 D.Runner = function (tree, ctx) {
-  const nodes = (tree && tree.nodes) || {};
+  const nodes = (tree && tree.nodes && typeof tree.nodes === 'object') ? tree.nodes : {};
   let cur = tree && tree.start; const hist = [];
   const r = {
     tree, ctx,
     node() {
-      const n = nodes[cur];
+      const n = hasOwn(nodes, cur) ? nodes[cur] : null;
       if (!n) return { id: cur, text: '', options: [] };
       const opts = (n.options || []).map((o, i) => ({ i, o })).filter(x => condOK(x.o.cond, ctx));
       let text;
@@ -67,11 +68,11 @@ D.Runner = function (tree, ctx) {
       return { id: cur, text: D.fill(text, ctx), options: opts.map(x => ({ i: x.i, text: D.fill(x.o.text, ctx), action: x.o.action || null })) };
     },
     choose(i) {
-      const n = nodes[cur];
+      const n = hasOwn(nodes, cur) ? nodes[cur] : null;
       const o = n && n.options && n.options[i];
       if (!o) return { end: true };
       hist.push([cur, i]);
-      if (o.end || !o.next || !nodes[o.next]) return { end: true, action: o.action || null };
+      if (o.end || !o.next || !hasOwn(nodes, o.next)) return { end: true, action: o.action || null };
       cur = o.next;
       return { end: false, action: o.action || null };
     },
@@ -95,8 +96,9 @@ D.LLMHook = function (cfg) {
       tokens -= 1; used++;
       const ac = typeof AbortController !== 'undefined' ? new AbortController() : null; const to = ac && setTimeout(() => ac.abort(), cfg.timeoutMs);
       try {
+        const who = npc && typeof npc === 'object' ? npc : {};
         const r = await fetch(cfg.endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: ac && ac.signal,
-          body: JSON.stringify({ role: npc.role, name: npc.name, q: String(question).slice(0, cfg.maxChars), ctx: gameCtx || {} }) });
+          body: JSON.stringify({ role: who.role || '', name: who.name || '', q: String(question == null ? '' : question).slice(0, cfg.maxChars), ctx: gameCtx || {} }) });
         if (!r.ok) return { ok: false, reason: 'http ' + r.status };
         const j = await r.json(); const a = String(j.answer || '').slice(0, 600).trim();
         return a ? { ok: true, text: a } : { ok: false, reason: 'empty' };

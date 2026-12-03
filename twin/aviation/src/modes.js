@@ -15,12 +15,14 @@ import { makeJet, makeShip } from './models.js';
 import { CameraRig } from './camera.js';
 
 /** World for the sims. city: the game's W27 (W.H, W.collide, W.bounds) or null. runway: {x, z, len, wid, heading (grid deg), y}. */
-export function makeWorld({ frame, far, city = null, runway = null }) {
-  const R = frame.R, center = frame.center;
-  const rwy = runway && { ...runway, c: Math.cos(runway.heading * Math.PI / 180), s: Math.sin(runway.heading * Math.PI / 180) };
+export function makeWorld(opts = {}) {
+  const { frame, far = null, city = null, runway = null } = (opts && typeof opts === 'object') ? opts : {};
+  const fr = frame && Number.isFinite(frame.R) && frame.center ? frame : { R: 6371000, center: { x: 0, y: -6371000, z: 0 }, gamma: 0 };
+  const R = fr.R, center = fr.center;
+  const rwy = runway && { ...runway, c: Math.cos((runway.heading || 0) * Math.PI / 180), s: Math.sin((runway.heading || 0) * Math.PI / 180) };
   const inCity = (x, z) => city && city.ready && city.bounds && x > city.bounds.minx && x < city.bounds.maxx && z > city.bounds.minz && z < city.bounds.maxz;
   return {
-    center, R, frame,
+    center, R, frame: fr,
     surface(x, z) {
       if (rwy) { const dx = x - rwy.x, dz = z - rwy.z, a = dx * rwy.s - dz * rwy.c, b = dx * rwy.c + dz * rwy.s; // along / across
         if (Math.abs(a) < rwy.len / 2 + 60 && Math.abs(b) < rwy.wid / 2 + 20) return { y: rwy.y, type: Math.abs(a) < rwy.len / 2 && Math.abs(b) < rwy.wid / 2 ? 'runway' : 'ground' }; }
@@ -54,7 +56,7 @@ export function createJetMode({ THREE: T, scene, world, frame, controls = null, 
   let start = null, pose = null, lastInp = {};
   const api = {
     name: 'jet', sim, object: obj, rig,
-    enter(o = {}) { start = { ...o }; sim.reset(o); obj.visible = true; rig.ok = false; if (controls) { controls.setMode('jet'); controls.setThrottle(o.throttle != null ? o.throttle : sim.thr); } return api; },
+    enter(o = {}) { o = o && typeof o === 'object' ? o : {}; start = { ...o }; sim.reset(o); obj.visible = true; rig.ok = false; if (controls) { controls.setMode('jet'); controls.setThrottle(o.throttle != null ? o.throttle : sim.thr); } return api; },
     exit() { obj.visible = false; },
     update(dt, input) {
       if (!Number.isFinite(dt) || dt < 0) dt = 0;
@@ -72,11 +74,11 @@ export function createJetMode({ THREE: T, scene, world, frame, controls = null, 
       return api;
     },
     updateCamera(dt, camera) { if (!Number.isFinite(dt) || dt < 0) dt = 0; if (!pose) pose = sim.renderPose(); const up = bodyUp(sim), s = world.surface(pose.pos.x, pose.pos.z);
-      rig.update(dt, pose, up, { dist: 26, height: 6.5, eye: obj.userData.eye, ahead: 10, stiff: 4, minY: s.y + 1.5 }); rig.apply(camera); return rig.pos; },
+      rig.update(dt, pose, up, { dist: 26, height: 6.5, eye: obj.userData.eye, ahead: 10, stiff: 4, minY: s.y + 1.5 }); if (camera) rig.apply(camera); return rig.pos; },
     hudData(extra = {}) { const d = sim.hud(frame ? frame.gamma : 0); d.mode = 'jet'; d.view = rig.view;
       const v = sim.vel, q = new T.Quaternion(sim.q.x, sim.q.y, sim.q.z, sim.q.w).invert(), vb = new T.Vector3(v.x, v.y, v.z).applyQuaternion(q);
       if (-vb.z > 1) d.fpm = { x: Math.atan2(vb.x, -vb.z) * 57.2958, y: Math.atan2(vb.y, -vb.z) * 57.2958 };
-      Object.assign(d, extra); if (hud) hud.update(d); return d; },
+      if (extra && typeof extra === 'object') Object.assign(d, extra); if (hud) hud.update(d); return d; },
     dispose() { disposeObject(scene, obj); },
   };
   return api;
@@ -87,7 +89,7 @@ export function createShipMode({ THREE: T, scene, world, frame, controls = null,
   let start = null, pose = null; const WARPS = [1, 10, 100, 1000];
   const api = {
     name: 'ship', sim, object: obj, rig,
-    enter(o = {}) { start = { ...o }; sim.reset(o); if (o.vel) sim.vel = { ...o.vel }; sim.warp = 1; obj.visible = true; rig.ok = false; if (controls) controls.setMode('ship'); return api; },
+    enter(o = {}) { o = o && typeof o === 'object' ? o : {}; start = { ...o }; sim.reset(o); if (o.vel) sim.vel = { ...o.vel }; sim.warp = 1; obj.visible = true; rig.ok = false; if (controls) controls.setMode('ship'); return api; },
     exit() { obj.visible = false; },
     update(dt, input) {
       if (!Number.isFinite(dt) || dt < 0) dt = 0;
@@ -107,8 +109,8 @@ export function createShipMode({ THREE: T, scene, world, frame, controls = null,
     updateCamera(dt, camera) { if (!Number.isFinite(dt) || dt < 0) dt = 0; if (!pose) pose = sim.renderPose(); const up = sim.up(sim.pos, {});
       const alt = sim.altitude(), s = alt < 30000 ? world.surface(pose.pos.x, pose.pos.z) : null;
       const sp = Math.min(1, Math.max(0, (alt - 30000) / 70000));   // in space: higher, further back, looking past the ship
-      rig.update(dt, pose, up, { dist: 34 + 26 * sp, height: 9 + 13 * sp, eye: obj.userData.eye, ahead: 14 + 90 * sp, stiff: 3, minY: s ? s.y + 2 : undefined }); rig.apply(camera); return rig.pos; },
-    hudData(extra = {}) { const d = sim.hud(frame ? frame.gamma : 0); d.mode = 'ship'; d.view = rig.view; Object.assign(d, extra); if (hud) hud.update(d); return d; },
+      rig.update(dt, pose, up, { dist: 34 + 26 * sp, height: 9 + 13 * sp, eye: obj.userData.eye, ahead: 14 + 90 * sp, stiff: 3, minY: s ? s.y + 2 : undefined }); if (camera) rig.apply(camera); return rig.pos; },
+    hudData(extra = {}) { const d = sim.hud(frame ? frame.gamma : 0); d.mode = 'ship'; d.view = rig.view; if (extra && typeof extra === 'object') Object.assign(d, extra); if (hud) hud.update(d); return d; },
     dispose() { disposeObject(scene, obj); },
   };
   return api;

@@ -7,6 +7,7 @@ export class CameraRig {
   toggle() { this.view = this.view === 'chase' ? 'cockpit' : 'chase'; this.ok = false; return this.view; }
   /** pose: {pos:{x,y,z}, q:{x,y,z,w}} (render-interpolated); up: local radial up {x,y,z}; o: {dist, height, eye: Vector3, ahead} */
   update(dt, pose, up, o = {}) {
+    o = o && typeof o === 'object' ? o : {};
     if (!Number.isFinite(dt) || dt < 0) dt = 0;
     if (!pose || !pose.pos || !pose.q || !Number.isFinite(pose.pos.x) || !Number.isFinite(pose.pos.y) || !Number.isFinite(pose.pos.z) || !Number.isFinite(pose.q.w)) return this;
     const T = this.T, bq = this._bq || (this._bq = new T.Quaternion()); bq.set(pose.q.x, pose.q.y, pose.q.z, pose.q.w);
@@ -41,5 +42,5 @@ export class CameraRig {
     const y = new T.Vector3().crossVectors(z, x);
     this._m.makeBasis(x, y, z); this.q.setFromRotationMatrix(this._m); this.ok = true; return this;
   }
-  apply(camera) { camera.position.copy(this.pos); camera.quaternion.copy(this.q); camera.updateMatrixWorld(); }
+  apply(camera) { if (!camera || !camera.position || !camera.quaternion) return; camera.position.copy(this.pos); camera.quaternion.copy(this.q); if (typeof camera.updateMatrixWorld === 'function') camera.updateMatrixWorld(); }
 }

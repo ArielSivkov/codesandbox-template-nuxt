@@ -29,8 +29,10 @@ const minOf = key => MIN[key === 'master' ? 'bed' : key];
 
 /* planApartment(rooms) → { W, D, rooms[{key,he,x,z,w,d,area,ok}], net, gross, balcony, worstSlack }
    פריסה בשלוש רצועות לרוחב W: כל חדר ברוחב area/depth. W נבחר בחיפוש כך שהמרווח מעל המינימום (יחס מידה/מינימום) מקסימלי. */
+const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 function planApartment(n = 4) {
-  const tpl = TEMPLATES[n] || TEMPLATES[4], bands = { f: [], m: [], b: [] };
+  const roomsN = hasOwn(TEMPLATES, n) ? n : 4;
+  const tpl = TEMPLATES[roomsN], bands = { f: [], m: [], b: [] };
   tpl.forEach(([key, area, band]) => bands[band].push({ key, area }));
   const A = tpl.reduce((s, r) => s + r[1], 0);
   let best = null;
@@ -44,9 +46,9 @@ function planApartment(n = 4) {
     if (!best || worst > best.worstSlack) best = { W, D: z, rooms, worstSlack: worst };
   }
   best.rooms.forEach(r => { const [ma, md] = minOf(r.key); r.ok = r.area >= ma - 1e-9 && Math.min(r.w, r.d) >= md - 1e-9; r.min = { area: ma, side: md }; });
-  const bal = BALCONY[n] || 12, salon = best.rooms.find(r => r.key === 'salon');
+  const bal = hasOwn(BALCONY, roomsN) ? BALCONY[roomsN] : 12, salon = best.rooms.find(r => r.key === 'salon');
   best.balcony = { area: bal, x: salon.x, z: -2.0, w: Math.min(bal / 2.0, best.W), d: 2.0 };
-  best.net = A; best.gross = Math.round(A * NET_TO_GROSS * 10) / 10; best.n = n; best.ceiling = 2.6; best.floorH = 3.0;
+  best.net = A; best.gross = Math.round(A * NET_TO_GROSS * 10) / 10; best.n = roomsN; best.ceiling = 2.6; best.floorH = 3.0;
   return best;
 }
 
@@ -54,7 +56,11 @@ function planApartment(n = 4) {
    מחזיר { group, plan, labels[{he,x,y,z}], drawCalls }. קואורדינטות מקומיות: x לרוחב החזית, z = 0 קו החזית לרחוב (z שלילי = מרפסת/רחוב), y למעלה.
    הדירה בקומה floor; גרעין המדרגות מאחורי הלובי. כל האטום במש אחד (צבעי קודקוד) + זכוכית במש שני = 2 קריאות ציור. */
 function buildProperty(THREE, opts = {}) {
-  const plan = planApartment(opts.rooms || 4), after = opts.state === 'after', FH = plan.floorH, fl = opts.floor == null ? 2 : opts.floor, y0 = fl * FH;
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const plan = planApartment(o.rooms || 4), after = o.state === 'after', FH = plan.floorH;
+  const rawFl = o.floor == null ? 2 : Number(o.floor);
+  const fl = Number.isFinite(rawFl) ? Math.max(0, Math.min(60, Math.floor(rawFl))) : 2;
+  const y0 = fl * FH;
   const P = [], N = [], C = [], G = { P: [], N: [], C: [] };
   const box = (x0, ya, z0, x1, yb, z1, col, tgt) => { const T = tgt || { P, N, C }, f = (a, b, c, d, n) => { for (const p of [a, b, c, a, c, d]) { T.P.push(...p); T.N.push(...n); T.C.push(...col); } };
     f([x0, ya, z1], [x1, ya, z1], [x1, yb, z1], [x0, yb, z1], [0, 0, 1]); f([x1, ya, z0], [x0, ya, z0], [x0, yb, z0], [x1, yb, z0], [0, 0, -1]);
@@ -69,7 +75,8 @@ function buildProperty(THREE, opts = {}) {
   // ---- לובי (קומת קרקע): רצפה, קירות עם פתח דלת לרחוב, תיבות דואר, מעלית, מדרגות עד קומת הדירה ----
   const LW = 5.0, LD = 6.0, lx = W + 0.6;   // הלובי והגרעין צמודים לדירה מצד ימין (proc)
   box(lx, -0.05, 0, lx + LW, 0, LD, col.lobby);
-  const door = opts.entranceWidth || 1.2;
+  const rawDoor = Number(o.entranceWidth);
+  const door = Number.isFinite(rawDoor) && rawDoor > 0 ? Math.max(0.8, Math.min(LW - 0.4, rawDoor)) : 1.2;
   box(lx, 0, -EXT, lx + (LW - door) / 2, CEIL, 0, col.ext); box(lx + (LW + door) / 2, 0, -EXT, lx + LW, CEIL, 0, col.ext); box(lx + (LW - door) / 2, 2.2, -EXT, lx + (LW + door) / 2, CEIL, 0, col.ext);
   box(lx + (LW - door) / 2, 0, -0.06, lx + (LW + door) / 2, 2.2, -0.02, [0.3, 0.35, 0.38], G);   // דלת זכוכית
   box(lx - EXT, 0, 0, lx, CEIL, LD, col.ext); box(lx + LW, 0, 0, lx + LW + EXT, CEIL, LD, col.ext);
@@ -122,10 +129,18 @@ function buildProperty(THREE, opts = {}) {
   else box(B.x, y0, B.z, B.x + B.w, y0 + 1.05, B.z + 0.04, [0.55, 0.7, 0.75], G);
   const mk = (A, transparent) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(A.N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(A.C, 3));
     const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: !!transparent, opacity: transparent ? 0.45 : 1, depthWrite: !transparent })); return m; };
-  const group = new THREE.Group(); group.name = 'esh-property'; group.add(mk({ P, N, C })); group.add(mk(G, true));
+  const mOpaque = mk({ P, N, C }), mGlass = mk(G, true);
+  const group = new THREE.Group(); group.name = 'esh-property'; group.add(mOpaque); group.add(mGlass);
   const labels = plan.rooms.filter(r => r.area >= 4).map(r => ({ he: SHORT[r.key] + ' ' + Math.round(r.w * r.d) + ' מ"ר', x: r.x + r.w / 2, y: y0 + 1.4, z: r.z + r.d / 2 }));
   labels.push({ he: 'מרפסת ' + B.area + (after ? ' מ"ר' : ' (סגורה)'), x: B.x + B.w / 2, y: y0 + 1.2, z: B.z / 2 }, { he: 'לובי · דלת לרחוב', x: lx + LW / 2, y: 1.5, z: 1.5 });
-  return { group, plan, labels, drawCalls: 2, tris: (P.length + G.P.length) / 9 };
+  function dispose() {
+    for (const m of [mOpaque, mGlass]) {
+      if (m.geometry && m.geometry.dispose) m.geometry.dispose();
+      if (m.material && m.material.dispose) m.material.dispose();
+    }
+    if (group.parent) group.parent.remove(group);
+  }
+  return { group, plan, labels, drawCalls: 2, tris: (P.length + G.P.length) / 9, dispose };
 }
 return { MIN, HE, TEMPLATES, BALCONY, planApartment, buildProperty, NET_TO_GROSS };
 });

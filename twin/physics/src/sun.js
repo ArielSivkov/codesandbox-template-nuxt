@@ -89,16 +89,20 @@ export function refractionNOAA(elevDeg, pressureHPa = 1010, tempC = 10) {
  *   azimuth: degrees from TRUE north, clockwise (east = 90).
  */
 export function sunPosition(date, lat, lon, o = {}) {
-  const ms = typeof date === 'number' ? date : date.getTime();
+  const opt = o && typeof o === 'object' ? o : {};
+  const rawMs = typeof date === 'number' ? date : (date && typeof date.getTime === 'function' ? date.getTime() : NaN);
+  const ms = Number.isFinite(rawMs) ? rawMs : Date.now();
+  const la = Number.isFinite(lat) ? Math.max(-90, Math.min(90, lat)) : 0;
+  const lo = Number.isFinite(lon) ? lon : 0;
   const sc = solarCoordinates(ms);
   const utcMin = mod(ms / 60000, 1440);
-  const tst = mod(utcMin + sc.eqTime + 4 * lon, 1440);
+  const tst = mod(utcMin + sc.eqTime + 4 * lo, 1440);
   const ha = tst / 4 < 0 ? tst / 4 + 180 : tst / 4 - 180;                          // hour angle, deg
-  const latr = lat * D2R, dr = sc.declination * D2R, har = ha * D2R;
+  const latr = la * D2R, dr = sc.declination * D2R, har = ha * D2R;
   const cz = Math.min(1, Math.max(-1, Math.sin(latr) * Math.sin(dr) + Math.cos(latr) * Math.cos(dr) * Math.cos(har)));
   let elevGeo = 90 - Math.acos(cz) * R2D;
-  if (o.parallax) elevGeo -= (8.794 / 3600) * Math.cos(elevGeo * D2R) / sc.distanceAU;   // [A3]
-  const refr = o.refraction === false ? 0 : refractionNOAA(elevGeo, o.pressure ?? 1010, o.temperature ?? 10);
+  if (opt.parallax) elevGeo -= (8.794 / 3600) * Math.cos(elevGeo * D2R) / sc.distanceAU;   // [A3]
+  const refr = opt.refraction === false ? 0 : refractionNOAA(elevGeo, opt.pressure ?? 1010, opt.temperature ?? 10);
   const elevation = elevGeo + refr;
   const az = mod(Math.atan2(Math.sin(har), Math.cos(har) * Math.sin(latr) - Math.tan(dr) * Math.cos(latr)) * R2D + 180, 360);
   return { elevation, azimuth: az, zenith: 90 - elevation, elevationGeometric: elevGeo, refraction: refr,
@@ -107,7 +111,10 @@ export function sunPosition(date, lat, lon, o = {}) {
 
 /** Unit vector toward the sun in the twin frame (x east, y up, z south). gammaDeg: ITM convergence. */
 export function sunVector(elevationDeg, azimuthDeg, gammaDeg = 0) {
-  const a = (azimuthDeg - gammaDeg) * D2R, e = elevationDeg * D2R;
+  const el = Number.isFinite(elevationDeg) ? elevationDeg : 0;
+  const az = Number.isFinite(azimuthDeg) ? azimuthDeg : 0;
+  const gm = Number.isFinite(gammaDeg) ? gammaDeg : 0;
+  const a = (az - gm) * D2R, e = el * D2R;
   return { x: Math.cos(e) * Math.sin(a), y: Math.sin(e), z: -Math.cos(e) * Math.cos(a) };
 }
 
@@ -116,6 +123,7 @@ export function sunVector(elevationDeg, azimuthDeg, gammaDeg = 0) {
  *  grid azimuth = true azimuth − γ. */
 export const ITM_LON0 = 35 + 12 / 60 + 16.261 / 3600;
 export function itmConvergence(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return 0;
   const dl = (lon - ITM_LON0) * D2R, p = lat * D2R;
   // TM series (Snyder 1987, "Map Projections – A Working Manual", USGS PP 1395, §8):
   // γ = Δλ·sinφ·[1 + (Δλ·cosφ)²/3·(1 + 3η² + …)]; the η² (ellipsoid) part is ignored [approx, <1e-5 deg here]
@@ -152,7 +160,9 @@ export function israelOffsetRule(ms) {
 
 /** Convert a local wall-clock time in a zone to a UTC Date (handles DST; ambiguous hour → first). */
 export function localToUtc(y, m, d, hh = 0, mm = 0, ss = 0, timeZone = 'Asia/Jerusalem') {
-  const naive = Date.UTC(y, m - 1, d, hh, mm, ss);
+  const yy = Number.isFinite(y) ? y : 2000, mo = Number.isFinite(m) ? m : 1, dd = Number.isFinite(d) ? d : 1;
+  const h0 = Number.isFinite(hh) ? hh : 0, m0 = Number.isFinite(mm) ? mm : 0, s0 = Number.isFinite(ss) ? ss : 0;
+  const naive = Date.UTC(yy, mo - 1, dd, h0, m0, s0);
   let ms = naive - tzOffsetMinutes(naive, timeZone) * 60000;
   ms = naive - tzOffsetMinutes(ms, timeZone) * 60000;
   return new Date(ms);
@@ -160,7 +170,8 @@ export function localToUtc(y, m, d, hh = 0, mm = 0, ss = 0, timeZone = 'Asia/Jer
 
 /** Format a UTC instant as local "HH:MM:SS" in the zone. */
 export function formatLocal(date, timeZone = 'Asia/Jerusalem') {
-  const ms = typeof date === 'number' ? date : date.getTime();
+  const raw = typeof date === 'number' ? date : (date && typeof date.getTime === 'function' ? date.getTime() : NaN);
+  const ms = Number.isFinite(raw) ? raw : Date.now();
   const t = new Date(ms + tzOffsetMinutes(ms, timeZone) * 60000);
   const p = (n) => String(n).padStart(2, '0');
   return `${p(t.getUTCHours())}:${p(t.getUTCMinutes())}:${p(t.getUTCSeconds())}`;
@@ -181,25 +192,26 @@ export function sunTimes(y, m, d, lat, lon, timeZone = 'Asia/Jerusalem', zenithD
     return { sunrise: null, sunset: null, solarNoon: fallback, dayLengthMin: null, utcOffsetMin: off, local: { sunrise: null, sunset: null, solarNoon: formatLocal(fallback, timeZone) } };
   }
   const latr = Math.max(-89.9, Math.min(89.9, lat)) * D2R;
+  const lonN = mod(lon + 180, 360) - 180;
+  const zDeg = Number.isFinite(zenithDeg) ? zenithDeg : 90.833;
   const event = (kind) => {
     // first guess: solar noon of that calendar date (≈ 12:00 UTC − lon/15 h). Valid while |UTC offset − lon/15| < 12 h.
-    let t = Date.UTC(y, m - 1, d, 12) - (lon / 15) * 3600000;
+    let t = Date.UTC(y, m - 1, d, 12) - (lonN / 15) * 3600000;
     for (let i = 0; i < 4; i++) {
       const sc = solarCoordinates(t);
       const dr = sc.declination * D2R;
       let haDeg = 0;
       if (kind !== 0) {
-        const c = Math.cos(zenithDeg * D2R) / (Math.cos(latr) * Math.cos(dr)) - Math.tan(latr) * Math.tan(dr);
-        if (c > 1 || c < -1) return null;
+        const c = Math.cos(zDeg * D2R) / (Math.cos(latr) * Math.cos(dr)) - Math.tan(latr) * Math.tan(dr);
+        if (!Number.isFinite(c) || c > 1 || c < -1) return null;
         haDeg = Math.acos(c) * R2D * kind; // kind −1 rise, +1 set
       }
       // minutes after 00:00 UTC of the UTC day containing t
       const utcDay = Math.floor(t / 86400000) * 86400000;
-      let minUTC = 720 - 4 * (lon - haDeg) - sc.eqTime;
+      let minUTC = 720 - 4 * (lonN - haDeg) - sc.eqTime;
       let tn = utcDay + minUTC * 60000;
-      // keep the event within ±12 h of the previous estimate (day roll-over)
-      while (tn - t > 43200000) tn -= 86400000;
-      while (t - tn > 43200000) tn += 86400000;
+      // keep the event within ±12 h of the previous estimate (day roll-over, O(1))
+      tn -= Math.round((tn - t) / 86400000) * 86400000;
       t = tn;
     }
     return new Date(Math.round(t));

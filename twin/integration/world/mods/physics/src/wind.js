@@ -73,6 +73,7 @@ export function makeRng(seed = 1) {
 
 /** Log-law speed at height z (above ground) for friction velocity uStar. */
 export function logLaw(z, uStar, z0, d = 0) {
+  if (!Number.isFinite(z) || !Number.isFinite(uStar) || !Number.isFinite(z0) || !Number.isFinite(d) || !(z0 > 0)) return 0;
   const zz = z - d;
   if (zz <= z0) return 0;
   return (uStar / KAPPA) * Math.log(zz / z0);
@@ -133,18 +134,23 @@ export function ashraeR(h, w) {
  *   groundY   ground elevation (flat) [assumption: flat ground]
  */
 export function createWind(o = {}) {
+  const opt = o && typeof o === 'object' ? o : {};
+  const fin = (v, fb) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
+  const rawB = Array.isArray(opt.buildings) ? opt.buildings.filter(b => b && typeof b === 'object' &&
+    Number.isFinite(b.x) && Number.isFinite(b.z) && Number.isFinite(b.sx) && Number.isFinite(b.sz) && Number.isFinite(b.h)) : [];
   const W = {
-    speed10: o.speed10 ?? 5, fromDeg: o.fromDeg ?? 270, gammaDeg: o.gammaDeg ?? 0,
-    buildings: o.buildings || [], gusts: o.gusts ?? true, turbulenceScale: o.turbulenceScale ?? 1,
-    groundY: o.groundY ?? 0, zb: 60, z0open: 0.03, canopyA: 2, urbanEffects: o.urbanEffects ?? true,
-    sea: !!o.sea,
+    speed10: Math.max(0, fin(opt.speed10, 5)), fromDeg: fin(opt.fromDeg, 270), gammaDeg: fin(opt.gammaDeg, 0),
+    buildings: rawB, gusts: opt.gusts ?? true, turbulenceScale: Math.max(0, fin(opt.turbulenceScale, 1)),
+    groundY: fin(opt.groundY, 0), zb: 60, z0open: 0.03, canopyA: 2, urbanEffects: opt.urbanEffects ?? true,
+    sea: !!opt.sea,
   };
-  const hs = W.buildings.map((b) => b.h);
-  const Hm = o.meanHeight ?? (hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : 0);
-  W.Hm = Hm; W.zb = Math.max(W.zb, 2 * Hm);   // blending height >= 2H (Grimmond & Oke 1999); with tall towers d > 60 m gave log(negative) = NaN
-  W.z0 = o.z0 ?? (Hm > 0 ? Math.max(0.1 * Hm, 0.03) : 1.0);
-  W.d = o.d ?? (Hm > 0 ? 0.7 * Hm : 0);
-  const rng = makeRng(o.seed ?? 12345);
+  const hs = W.buildings.map((b) => Math.max(0, b.h));
+  const Hm = Number.isFinite(opt.meanHeight) ? Math.max(0, opt.meanHeight) : (hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : 0);
+  W.Hm = Hm;
+  W.z0 = Number.isFinite(opt.z0) && opt.z0 > 0 ? opt.z0 : (Hm > 0 ? Math.max(0.1 * Hm, 0.03) : 1.0);
+  W.d = Number.isFinite(opt.d) && opt.d >= 0 ? opt.d : (Hm > 0 ? 0.7 * Hm : 0);
+  W.zb = Math.max(W.zb, 2 * Hm, W.d + W.z0 * 2);   // blending height >= 2H and strictly above d + z0
+  const rng = makeRng(opt.seed ?? 12345);
   const gs = { u: 0, v: 0, w: 0, t: 0 };
 
   const flow = () => { const a = ((W.fromDeg + 180) - W.gammaDeg) * D2R; return { x: Math.sin(a), z: -Math.cos(a) }; };
@@ -190,6 +196,7 @@ export function createWind(o = {}) {
     const yy = y - W.groundY;
     const px = -fl.z, pz = fl.x; // cross-wind unit vector
     for (const b of W.buildings) {
+      if (!(b.h > 0) || !(b.sx > 0) || !(b.sz > 0)) continue;
       const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0);
       const dx = x - b.x, dz = z - b.z;
       const lx = dx * c + dz * s, lz = -dx * s + dz * c;
@@ -201,6 +208,7 @@ export function createWind(o = {}) {
       const hw = Math.abs(b.sx / 2 * (c * px + s * pz)) + Math.abs(b.sz / 2 * (-s * px + c * pz));
       const along = dx * fl.x + dz * fl.z, cross = dx * px + dz * pz;
       const R = ashraeR(b.h, 2 * hw);
+      if (!(R > 1e-6)) continue;
       const latFade = Math.max(0, Math.min(1, (hw + 0.25 * R - Math.abs(cross)) / (0.5 * R)));  // soft lateral edge
       if (inFoot) { // H4 roof
         const dzRoof = yy - b.h, fromUpwind = along + hl;
@@ -272,6 +280,7 @@ export function createWind(o = {}) {
    * Wind vector (m/s) at a point in the twin frame. out = {x,y,z, speed, mean, zone, gust:{u,v,w}}
    */
   W.at = function (x, y, z, out = {}) {
+    if (!out || typeof out !== 'object') out = {};
     const px0 = Number.isFinite(x) ? x : 0, py0 = Number.isFinite(y) ? y : W.groundY, pz0 = Number.isFinite(z) ? z : 0;
     const fl = flow();
     const zz = Math.max(0, py0 - W.groundY);
