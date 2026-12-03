@@ -76,7 +76,12 @@
       world.hemi.intensity = Math.max(world.hemi.intensity, NIGHT.amb * A.night + 0.18);   // אור עירוני מוחזר בלילה (לפי תמונות השטח: קירות טיח מוארים)
       if (A.night > 0.3) { world.hemi.color.lerp(C(NIGHT.sky), A.night * 0.8); world.hemi.groundColor.lerp(C(NIGHT.gnd), A.night * 0.8); } }
     // זיהום אוויר → אובך: גוון חום-אפור + הגבלת טווח
+    const prevHaze = A.haze || 0;
     const aqi = world.weather.aqi || 0, hz = clamp((aqi - 25) / 200, 0, 0.8); A.haze = hz;
+    if (prevHaze > 0 && hz === 0 && world.scene.fog && world.player.mode !== 'dev' && !(world.weather.visibility < 15000)) {
+      const base = Math.min(3000, 1150 + Math.max(0, world.camera.position.y - 30) * 7);
+      if (world.scene.fog.far < base) { world.scene.fog.far = base; world.scene.fog.near = base * 0.2; }
+    }
     if (world.scene.fog && hz > 0) { const hc = A.night > 0.5 ? C(0x3a3640) : C(0xb8a58c); world.scene.fog.color.lerp(hc, hz * 0.6); world.scene.background && world.scene.background.lerp && world.scene.background.lerp(hc, hz * 0.4);
       const u = world.sky && world.sky.material.uniforms; if (u && u.hor) u.hor.value.lerp(hc, hz * 0.5); }
     // חלונות דולקים
@@ -116,7 +121,7 @@
       if (A.haze > 0 && world.scene.fog && world.player.mode !== 'dev') { const f = world.scene.fog; // תקרה (אידמפוטנטית – לא מצטברת מול הריכוך של המשחק)
         const cap = Math.min(3000, 1150 + Math.max(0, world.camera.position.y - 30) * 7) / (1 + A.haze * 1.6); if (f.far > cap) { f.far = cap; f.near = cap * 0.2; } }
     },
-    dispose(world) { const MAT = world.data.MAT; if (MAT && MAT.wall) { MAT.wall.emissiveMap = null; MAT.wall.emissive.set(0); MAT.wall.needsUpdate = true; } if (A.mask) A.mask.dispose(); A.mask = null; world.renderer.toneMappingExposure = 1.05; A.cnt = 0; },
+    dispose(world) { const MAT = world.data.MAT; if (MAT && MAT.wall) { MAT.wall.emissiveMap = null; MAT.wall.emissive.set(0); MAT.wall.needsUpdate = true; } for (const k of ['road', 'walk', 'terrain']) { const m = MAT && MAT[k]; if (m && m.emissive) m.emissive.setHex(0); } if (A.mask) A.mask.dispose(); A.mask = null; world.renderer.toneMappingExposure = 1.05; A.cnt = 0; },
     hudPanels: [{ id: 'aqi', render(el, world) { const a = world.weather.aqi; if (a > 100) el.textContent = `😷 איכות אוויר ${Math.round(a)} — אובך`; } }],
   });
 })();

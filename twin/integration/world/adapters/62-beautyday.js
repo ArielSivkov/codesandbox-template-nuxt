@@ -156,6 +156,6 @@
       window.YZBeautyDay = S;
     },
     update(dt, world) { if (S._t === undefined) S._t = 0; S._t += dt; if (S._t > 2) { S._t = 0; treeLift(world); } },
-    dispose() { if (S.club) S.root.remove(S.club); S.club = null; for (const m of S.mats) { if (m.map) m.map.dispose(); m.dispose(); } S.mats = []; },
+    dispose() { if (S.club && S.root) S.root.remove(S.club); S.club = null; for (const m of S.mats) { if (m.map) m.map.dispose(); m.dispose(); } S.mats = []; if (window.YZMAT) for (const slot of ['ground.trees', 'ground.impostors']) { const m = YZMAT.get(slot); if (m && m.emissive) m.emissive.setRGB(0, 0, 0); } },
   });
 })();

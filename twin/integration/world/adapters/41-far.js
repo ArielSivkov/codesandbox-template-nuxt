@@ -15,7 +15,59 @@
   const REG = { lon: [24, 46], lat: [20, 42] };
   let REF = [0.267, 0.197, 0.099];   // צבע יבשה ממוצע (ליניארי) של מרקם NASA סביב אשדוד — מכויל ב-tools/make_far.py
   const F = { ready: false, loading: false, on: false, grp: null, cap: null, globe: null, at: null, mask: null, maskT: 0, flatHidden: false, view: null, stats: {} };
-  window.YZFar = F;
+  if (typeof window !== 'undefined') window.YZFar = F;
+
+  // ממצא 12: תיקון קודקודי גבול אריח שנותרו OUT מעל הים (pipEN על קצה אריח מחזיר false → דיפוזיה מרימה קיר יבשה +1 מ׳ בתוך הים)
+  function fixSeaBorderSpikes(t) {
+    if (!t || t.empty || !t.hgt || t.hgt.length !== 1681 || t._seaBorderFixed) return 0;
+    const NT = 41, SEA_Y = -2.5, h = t.hgt;
+    let fixed = 0;
+    const toFix = [];
+    for (let r = 0; r < NT; r++) for (let k = 0; k < NT; k++) {
+      if (r !== 0 && r !== NT - 1 && k !== 0 && k !== NT - 1) continue;
+      const i = r * NT + k;
+      if (h[i] <= -0.5) continue;
+      const ri = r === 0 ? 1 : (r === NT - 1 ? NT - 2 : r);
+      const ki = k === 0 ? 1 : (k === NT - 1 ? NT - 2 : k);
+      if (h[ri * NT + ki] > -2.0) continue;
+      const ri2 = r === 0 ? 2 : (r === NT - 1 ? NT - 3 : r);
+      const ki2 = k === 0 ? 2 : (k === NT - 1 ? NT - 3 : k);
+      let seaSupport = h[ri2 * NT + ki2] <= -2.0;
+      if (!seaSupport && (r === 0 || r === NT - 1)) {
+        seaSupport = (k > 0 && h[ri * NT + k - 1] <= -2.0) || (k < NT - 1 && h[ri * NT + k + 1] <= -2.0);
+      } else if (!seaSupport) {
+        seaSupport = (r > 0 && h[(r - 1) * NT + ki] <= -2.0) || (r < NT - 1 && h[(r + 1) * NT + ki] <= -2.0);
+      }
+      if (seaSupport) toFix.push(i);
+    }
+    if (toFix.length) {
+      const geo = t.terrain && t.terrain.geometry;
+      const posAttr = geo && geo.attributes && geo.attributes.position;
+      const colAttr = geo && geo.attributes && geo.attributes.color;
+      for (const i of toFix) {
+        h[i] = SEA_Y;
+        if (posAttr && posAttr.array) posAttr.array[i * 3 + 1] = SEA_Y;
+        if (colAttr && colAttr.array) { colAttr.array[i * 3] = 0.78; colAttr.array[i * 3 + 1] = 0.72; colAttr.array[i * 3 + 2] = 0.58; }
+        fixed++;
+      }
+      if (posAttr) posAttr.needsUpdate = true;
+      if (colAttr) colAttr.needsUpdate = true;
+      if (geo && typeof geo.computeVertexNormals === 'function') geo.computeVertexNormals();
+    }
+    t._seaBorderFixed = true;
+    return fixed;
+  }
+
+  function computeSeaBox(sea, ocean, camPos) {
+    if (sea && sea.visible) return [sea.position ? sea.position.x : 0, sea.position ? sea.position.z : 0, 7990];
+    if (ocean && ocean.visible && camPos) return [camPos.x || 0, camPos.z || 0, 14700];
+    return [sea && sea.position ? sea.position.x : 0, sea && sea.position ? sea.position.z : 0, 0];
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { fixSeaBorderSpikes, computeSeaBox };
+    return;
+  }
   const drop = r => r <= R1 ? 0 : (r * r - R1 * R1) / (2 * RE);   // ירידת פני הכדור מעבר לאזור השטוח (קירוב פרבולי — מספיק עד 400 ק"מ)
 
   function load(world) {
@@ -102,14 +154,18 @@ uniform sampler2D uOv, uReg, uMask; uniform vec2 uMask0, uOrg; uniform vec3 uSea
 
   function updMask(world) {
     const W = world.data.W, d = F.mask.image.data; d.fill(0); let n = 0;
-    if (W.root && W.root.visible) for (const t of W.tiles.values()) { if (!t.terrain || !t.grp || !t.grp.parent || t.empty) continue; const c = t.tx - F.mask0[0], r = t.ty - F.mask0[1]; if (c < 0 || r < 0 || c >= 128 || r >= 128) continue; d[(r * 128 + c) * 4] = 255; n++; }
+    if (W.root && W.root.visible) for (const t of W.tiles.values()) { if (!t.terrain || !t.grp || !t.grp.parent || t.empty) continue; fixSeaBorderSpikes(t); const c = t.tx - F.mask0[0], r = t.ty - F.mask0[1]; if (c < 0 || r < 0 || c >= 128 || r >= 128) continue; d[(r * 128 + c) * 4] = 255; n++; }
     F.mask.needsUpdate = true; F.stats.maskTiles = n;
   }
   function hideFlat(world, hide) { for (const t of world.data.W.tiles.values()) if (t.empty && t.grp) t.grp.visible = !hide; F.flatHidden = hide; }
 
   YZW.register({
     id: 'far', name: 'העין הגדולה: קרקע רחוקה וכדור הארץ (בלי וילונות וזיגזג)', dept: 'integration (eyecam)', order: 41, late: true,
-    init(world, api) { F.grp = api.group(); F.grp.visible = false; F.world = world; },
+    init(world, api) {
+      F.grp = api.group(); F.grp.visible = false; F.world = world;
+      for (const t of world.data.W.tiles.values()) fixSeaBorderSpikes(t);
+      api.on('tile', ev => { if (ev && ev.tile) fixSeaBorderSpikes(ev.tile); });
+    },
     update(dt, world) {
       const v = F.view, on = !!(v && world.player.mode === 'dev' && v.alt > 90);
       if (!on) { if (F.on) { F.grp.visible = false; F.on = false; if (F.oceanHidden && F.ocean) { F.ocean.visible = true; F.oceanHidden = false; } hideFlat(world, false); if (world.sky) world.sky.visible = true; if (F.bg !== undefined) { world.scene.background = F.bg; F.bg = undefined; } } return; }
@@ -120,9 +176,10 @@ uniform sampler2D uOv, uReg, uMask; uniform vec2 uMask0, uOrg; uniform vec3 uSea
         F.cap.geometry.dispose(); F.cap.geometry = buildCap(world, v.tx, v.tz); placeGlobe(world, v.tx, v.tz); F.at = [v.tx, v.tz, world.data.W.radius]; F.stats.rebuilds = (F.stats.rebuilds || 0) + 1; }
       if (F.rootVis !== world.data.W.root.visible) { F.rootVis = world.data.W.root.visible; F.maskT = 0; }
       F.maskT -= dt; if (F.maskT <= 0) { F.maskT = 0.25; updMask(world); hideFlat(world, true); }
-      const sea = world.data.W.sea; F.U.uSeaBox.value.set(sea ? sea.position.x : 0, sea ? sea.position.z : 0, sea && sea.visible ? 7990 : 0);
       if (!F.ocean) F.ocean = world.scene.getObjectByName('maritime-ocean') || null;
       if (F.ocean) { const hide = v.alt > 1500; if (hide && F.ocean.visible) { F.ocean.visible = false; F.oceanHidden = true; } else if (!hide && F.oceanHidden) { F.ocean.visible = true; F.oceanHidden = false; } }
+      const sb = computeSeaBox(world.data.W.sea, F.ocean, world.camera && world.camera.position);
+      F.U.uSeaBox.value.set(sb[0], sb[1], sb[2]);
       F.cap.visible = v.alt < 2.5e6; F.globe.visible = v.alt > 30000;
       // חלל: מעל 60 ק"מ בלי כיפת השמיים, רקע כהה
       const space = v.alt > 60000;

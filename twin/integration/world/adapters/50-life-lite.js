@@ -212,7 +212,7 @@
         Q.setFromAxisAngle(UP, Math.atan2(a.fx * q.dir, a.fz * q.dir)); V.set(x, y, z); M.compose(V, Q, S1); L.pedMesh.setMatrixAt(i, M); }
       L.pedMesh.instanceMatrix.needsUpdate = true;
     },
-    dispose() { L.cars = []; L.peds = []; L.roads = []; L.net = []; L.poles = null; },
+    dispose() { L.cars = []; L.peds = []; L.roads = []; L.net = []; L.poles = null; L.roadT = 0; L.pg = null; L.carMesh = null; L.pedMesh = null; L.heads = null; L.tails = null; },
     hudPanels: [{ id: 'life', render(el, world) { if (world.player.mode === 'dev') return; } }],
     settings: [],
   });

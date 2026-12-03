@@ -95,7 +95,7 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
 #yzCmp .hint{position:absolute;left:6px;right:6px;text-align:center;background:rgba(12,20,32,.8);border-radius:9px;padding:3px 8px;font-size:11.5px;pointer-events:none}
 #yzCmp .bdg{position:absolute;transform:translate(-50%,-50%);border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;white-space:nowrap;background:rgba(12,20,32,.85);border:1.5px solid #a3b3c5}
 #yzCmp .bdg.good{border-color:#5cc8a0;color:#8fe0c0}#yzCmp .bdg.partial{border-color:#f2b84b;color:#f6cf7f}#yzCmp .bdg.missing{border-color:#ff8a65;color:#ffb39a}
-#yzCmp .set{z-index:3;position:absolute;left:8px;right:8px;background:rgba(12,20,32,.96);border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:10px;display:none;max-width:420px;margin:0 auto}
+#yzCmp .set{z-index:3;position:absolute;left:8px;right:8px;background:rgba(12,20,32,.96);border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:10px;display:none;max-width:420px;max-height:calc(100dvh - 64px);overflow-y:auto;margin:0 auto}
 #yzCmp .set label{display:block;margin:6px 0}#yzCmp .set input[type=range]{width:100%;accent-color:#f2b84b;height:26px}
 #yzCmp .set .mut,#yzCmp .note .mut{color:#a3b3c5;font-size:11px}
 #yzCmp .note{position:absolute;left:8px;right:8px;max-width:420px;margin:0 auto;background:#12202ef5;border:1px solid #f2b84b;border-radius:12px;padding:8px 10px;font-size:12.5px;display:flex;gap:8px;align-items:flex-start}
@@ -291,6 +291,12 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
 
   // ---------------------------------------------------------------- כניסה ויציאה
   function onResize() { if (C.on) layout(); }
+  function onKey(e) {
+    if (!C.on || e.code !== 'Escape') return;
+    const s = $('yzCmpSet');
+    if (s && s.style.display === 'block') { s.style.display = 'none'; e.stopImmediatePropagation(); return; }
+    e.stopImmediatePropagation(); leave();
+  }
   function enter(world, from, pos) { try { enter0(world, from, pos); } catch (e) { try { exit(world); } catch (e2) { /* */ } throw e; } }
   function enter0(world, from, pos) {
     const G = world.G27, S = G.S, cam = world.camera, cv = world.renderer.domElement, sz = world.renderer.getSize(new THREE.Vector2());
@@ -304,14 +310,14 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     C.h = P.norm360(C.h - C.conv - C.offset);   // עד שהמצפן מדווח: ממשיכים מהכיוון שהדמות הביטה אליו
     C.player = world.scene.getObjectByName('player') || null;
     if (YZW.intro) YZW.intro.on = false;   // מעוף הפתיחה לא ירוץ מעל המבט הזה
-    document.body.classList.add('yz-cmp'); build(); C.pn = P.panes(innerWidth, innerHeight); layout(); addEventListener('resize', onResize);
+    document.body.classList.add('yz-cmp'); build(); C.pn = P.panes(innerWidth, innerHeight); layout(); addEventListener('resize', onResize); addEventListener('orientationchange', onResize); addEventListener('keydown', onKey, true);
     oriStart(true); gpsStart(); camStart(); loadStored(); stepPose(0); applyCamera(); ui();
     // קישורי ?mp= (מרובה משתתפים) ו-?p= (יומן בודקים) שולחים את מיקום הדמות לשרת – ובמצב הזה הוא המיקום האמיתי. מודיעים; ההחלטה אצל אריאל.
     if (qs.get('mp') || qs.get('p')) YZW.notice('שימו לב: בקישור הזה מיקום הדמות נשלח לשרת (משחק משותף / יומן בודקים), וכאן הוא המיקום האמיתי שלכם', { ms: 9000 });
   }
   function exit(world) {
     if (!C.on) return; C.on = false;
-    camStop(); gpsStop(); oriStop(); removeEventListener('resize', onResize);
+    camStop(); gpsStop(); oriStop(); removeEventListener('resize', onResize); removeEventListener('orientationchange', onResize); removeEventListener('keydown', onKey, true);
     const el = $('yzCmp'); if (el) el.remove(); C.video = null; document.body.classList.remove('yz-cmp');
     const s = C.saved, cam = world.camera, S = world.G27.S;
     world.renderer.domElement.style.cssText = s.css; world.renderer.setSize(s.w, s.h, false);

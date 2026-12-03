@@ -46,9 +46,15 @@
     el.querySelector('.ac-in').innerHTML = h;
   }
   function msg(id, t) { const e = document.getElementById(id); if (e) e.textContent = t; }
+  function closePanel() {
+    if (A.el) A.el.hidden = true;
+    document.body.classList.remove('yz-acct-open');
+    if (window.YZCam && A.cam0 != null) { YZCam.view = A.cam0; A.cam0 = null; }
+  }
+  A.close = closePanel;
   async function act(a, d) {
     try {
-      if (a === 'close') { A.el.hidden = true; if (window.YZCam && A.cam0 != null) { YZCam.view = A.cam0; A.cam0 = null; } return; }
+      if (a === 'close') { closePanel(); return; }
       if (a === 'login' || a === 'signup') { const u = document.getElementById('acU').value, p = document.getElementById('acP').value; msg('acMsg', '…');
         gotMe(await call('POST', '/api/' + a, { username: u, password: p, avatar: a === 'signup' ? (A.guest || DEF) : undefined })); return; }
       if (a === 'claim') { msg('acMsg', '…'); gotMe(await call('POST', '/api/claim', { username: document.getElementById('acU').value, password: document.getElementById('acP').value })); msg('acS', '✓ עכשיו אפשר להיכנס מכל מקום'); return; }
@@ -65,29 +71,47 @@
     } catch (e) { msg(A.me ? 'acS' : 'acMsg', '⚠️ ' + e.message); }
   }
   function ui() {
-    const css = document.createElement('style'); css.textContent = '#yzAcctP{position:fixed;inset:0;z-index:60;background:transparent;display:flex;align-items:flex-end;justify-content:center}#yzAcctP[hidden]{display:none}' +
-      '.ac-in{background:#12171b;color:#eef2f4;width:100%;max-width:520px;max-height:52vh;overflow:auto;border-radius:18px 18px 0 0;padding:14px;font:15px system-ui,sans-serif;direction:rtl}' +
-      '.ac-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.ac-card{background:#1b2227;border:1px solid #2b343a;border-radius:14px;padding:12px;margin-bottom:10px}.ac-t{font-weight:800;margin-bottom:8px}' +
-      '.ac-in input:not([type=color]):not([type=range]){width:100%;box-sizing:border-box;background:#0d1113;color:#fff;border:1px solid #2b343a;border-radius:10px;padding:10px;margin-bottom:8px;font-size:15px}' +
-      '.ac-in button{background:#2b343a;color:#fff;border:0;border-radius:10px;padding:9px 12px;font-size:14px;font-weight:700}.ac-in button.on,.ac-in button.main{background:#ff8a3d;color:#1b0d03}.ac-in button.ghost{background:transparent;border:1px solid #39444b}' +
-      '.ac-row,.ac-seg,.ac-pl{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.ac-cols{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px}.ac-cols label{font-size:12px;color:#a9b4bc;text-align:center}' +
-      '.ac-cols input{width:100%;height:38px;border:0;background:none;padding:0}.ac-h{display:block;font-size:13px;color:#a9b4bc;margin-bottom:10px}.ac-h input{width:100%}.ac-m{font-size:13px;color:#a9b4bc;margin-top:6px}.ac-x{background:none!important}';
-    document.head.appendChild(css);
+    let css = document.getElementById('yzAcctCss');
+    if (!css) {
+      css = document.createElement('style'); css.id = 'yzAcctCss';
+      css.textContent = '#yzAcctP{position:fixed;inset:0;z-index:60;background:transparent;display:flex;align-items:flex-end;justify-content:center}#yzAcctP[hidden]{display:none}' +
+        '.ac-in{background:#12171b;color:#eef2f4;width:100%;max-width:520px;max-height:52vh;overflow:auto;border-radius:18px 18px 0 0;padding:14px;font:15px system-ui,sans-serif;direction:rtl}' +
+        '.ac-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.ac-card{background:#1b2227;border:1px solid #2b343a;border-radius:14px;padding:12px;margin-bottom:10px}.ac-t{font-weight:800;margin-bottom:8px}' +
+        '.ac-in input:not([type=color]):not([type=range]){width:100%;box-sizing:border-box;background:#0d1113;color:#fff;border:1px solid #2b343a;border-radius:10px;padding:10px;margin-bottom:8px;font-size:15px}' +
+        '.ac-in button{background:#2b343a;color:#fff;border:0;border-radius:10px;padding:9px 12px;font-size:14px;font-weight:700}.ac-in button.on,.ac-in button.main{background:#ff8a3d;color:#1b0d03}.ac-in button.ghost{background:transparent;border:1px solid #39444b}' +
+        '.ac-row,.ac-seg,.ac-pl{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.ac-cols{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px}.ac-cols label{font-size:12px;color:#a9b4bc;text-align:center}' +
+        '.ac-cols input{width:100%;height:38px;border:0;background:none;padding:0}.ac-h{display:block;font-size:13px;color:#a9b4bc;margin-bottom:10px}.ac-h input{width:100%}.ac-m{font-size:13px;color:#a9b4bc;margin-top:6px}.ac-x{background:none!important}';
+      document.head.appendChild(css);
+    }
     const el = document.createElement('div'); el.id = 'yzAcctP'; el.hidden = true; el.innerHTML = '<div class="ac-in"></div>'; document.body.appendChild(el); A.el = el;
     el.addEventListener('click', e => { if (e.target === el) { act('close'); return; } const b = e.target.closest('[data-a]'); if (b) act(b.dataset.a, b.dataset); });
     el.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.k; if (!k) return; A.edit = Object.assign(avatar(), { [k]: k === 'height' ? +e.target.value : e.target.value }); apply();
       if (k === 'height') { const b = el.querySelector('.ac-h b'); if (b) b.textContent = (+e.target.value).toFixed(2) + " מ'"; } });
     const top = document.getElementById('top');
-    if (top && !document.getElementById('yzAcct')) { const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzAcct'; b.textContent = '👤'; b.setAttribute('aria-label', 'חשבון ודמות'); b.onclick = () => { el.hidden = false; if (window.YZCam) { A.cam0 = YZCam.view; YZCam.view = 2; } render(); };   /* מצלמה מלפנים כדי לראות את הדמות בזמן העריכה */ top.appendChild(b); }
+    if (top && !document.getElementById('yzAcct')) { const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzAcct'; b.textContent = '👤'; b.setAttribute('aria-label', 'חשבון ודמות'); b.onclick = () => {
+      if (window.YZW && YZW.closeSheet) YZW.closeSheet();
+      if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave();
+      if (window.YZMP && YZMP.close) YZMP.close();
+      if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
+      if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
+      ['menu', 'env', 'mine', 'card'].forEach(id => { const x = document.getElementById(id); if (x) x.style.display = 'none'; });
+      document.body.classList.remove('yz-card-open');
+      const mr = document.getElementById('yzMore'), mb = document.getElementById('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
+      if (window.YZCam && A.cam0 == null) A.cam0 = YZCam.view;
+      el.hidden = false; document.body.classList.add('yz-acct-open'); if (window.YZCam) YZCam.view = 2; render();
+    };   /* מצלמה מלפנים כדי לראות את הדמות בזמן העריכה */ top.appendChild(b); }
+    A.keyFn = e => { if (e.code === 'Escape' && A.el && !A.el.hidden) act('close'); };
+    addEventListener('keydown', A.keyFn);
   }
   YZW.register({ id: 'account', name: 'חשבון, פרופילים ודמות', dept: 'integration', order: 60, late: true,
-    init() {
-      ui(); const s = store.get(); A.token = s.token || null; A.active = s.active || null; A.guest = s.guest || null;
+    init(world, api) {
+      ui(); if (api && api.on) api.on('mode', () => { if (A.el && !A.el.hidden) closePanel(); });
+      const s = store.get(); A.token = s.token || null; A.active = s.active || null; A.guest = s.guest || null;
       fetch(API + '/api/health').then(r => r.json()).then(j => { A.google = !!j.google; }).catch(() => { /* אין שרת – מצב אורח */ });
       if (A.token) call('GET', '/api/me').then(gotMe).catch(() => { A.token = null; store.set({ token: null }); deviceLogin().catch(() => { /* אין שרת – אורח */ }); });
       else deviceLogin().catch(() => { /* אין שרת – מצב אורח בטלפון */ });
       let tries = 0; const iv = setInterval(() => { tries++; const G = window.G27; if (G && G.applyAvatar && G.applyAvatar(avatar())) clearInterval(iv); else if (tries > 120) clearInterval(iv); }, 500);
     },
-    update() {}, dispose() { if (A.el) A.el.remove(); const b = document.getElementById('yzAcct'); if (b) b.remove(); } });
+    update() {}, dispose() { closePanel(); if (A.keyFn) { removeEventListener('keydown', A.keyFn); A.keyFn = null; } if (A.el) { A.el.remove(); A.el = null; } const c = document.getElementById('yzAcctCss'); if (c) c.remove(); const b = document.getElementById('yzAcct'); if (b) b.remove(); } });
   window.YZAcct = A;
 })();

@@ -5,13 +5,14 @@
  */
 (function () {
   'use strict';
-  let ovl = null;
+  let ovl = null, onKey = null;
+  function closeOvl() { if (onKey) { removeEventListener('keydown', onKey); onKey = null; } if (ovl) { ovl.remove(); ovl = null; } }
   YZW.register({
     id: 'present', name: 'מצגת יזם (שתילת פרויקט, צל, סיפור)', dept: 'present', order: 70, provides: ['present'],
     scripts: ['mods/present/js/geo.js'],
     requires: () => !!window.PGEO,
     init(world) { if (!world.coords.itmToWgs84) { world.coords.itmToWgs84 = PGEO.itmToWgs84; world.coords.wgs84ToItm = PGEO.wgs84ToItm; } },
-    dispose() { if (ovl) { ovl.remove(); ovl = null; } },
+    dispose() { closeOvl(); },
     modes: [{
       id: 'present', name: 'מצגת יזם', icon: '🎬', sub: 'פרויקט מוצע', kind: 'overlay',
       enter(world, from, pos) {
@@ -20,12 +21,16 @@
         const g = k => (p.find(x => x.type === k) || {}).value; const hour = (+g('hour') % 24) + (+g('minute')) / 60;
         const sc = { date: `${g('year')}-${g('month')}-${g('day')}`, hour: +hour.toFixed(2) }; if (sel) sc.site = sel.id;
         let hash = ''; try { hash = window.PGEO && PGEO.encodeScenario ? PGEO.encodeScenario(sc) : ''; } catch (e) { hash = ''; }
+        closeOvl();
+        if (window.YZW && YZW.closeSheet) YZW.closeSheet();
         ovl = document.createElement('div'); ovl.id = 'yzOverlay'; ovl.style.display = 'block';
         ovl.innerHTML = `<iframe title="מצגת יזם" src="mods/present/index.html${hash ? '#' + hash : ''}" allow="clipboard-write"></iframe><button class="btn x" id="yzOvX">✕ חזרה לעולם</button>`;
-        document.body.appendChild(ovl); document.getElementById('yzOvX').onclick = () => YZW.setMode(from === 'present' || !from ? 'dev' : from);
+        const back = () => YZW.setMode(from === 'present' || !from ? 'dev' : from);
+        document.body.appendChild(ovl); document.getElementById('yzOvX').onclick = back;
+        onKey = e => { if (e.code === 'Escape') back(); }; addEventListener('keydown', onKey);
         YZW.world.presentFrom = from;
       },
-      exit() { if (ovl) { ovl.remove(); ovl = null; } },
+      exit() { closeOvl(); },
       update(dt, world) { const p = world.player.pos; return { x: p.x, y: p.y, z: p.z, speed: 0 }; },
     }],
   });

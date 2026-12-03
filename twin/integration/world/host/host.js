@@ -57,7 +57,13 @@ function register(def) {
   if (READY) initPlugin(rec);
   return rec;
 }
-function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.async = false; s.onload = ok; s.onerror = () => no(new Error('לא נטען: ' + src)); document.head.appendChild(s); }); }
+const LOADED_SCRIPTS = new Map();
+function loadScript(src) {
+  if (LOADED_SCRIPTS.has(src)) return LOADED_SCRIPTS.get(src);
+  const p = new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.async = false; s.onload = ok; s.onerror = () => { LOADED_SCRIPTS.delete(src); no(new Error('לא נטען: ' + src)); }; document.head.appendChild(s); });
+  LOADED_SCRIPTS.set(src, p);
+  return p;
+}
 const withTimeout = (p, ms, what) => Promise.race([Promise.resolve(p), new Promise((_, no) => setTimeout(() => no(new Error(what + ': חריגת זמן ' + ms / 1000 + ' ש׳')), ms))]);
 const TIER_N = { low: 0, medium: 1, high: 2 };
 async function initPlugin(rec) {
@@ -299,6 +305,9 @@ function playerPos() { const S = world.G27.S; const m = S.mode; const o = m === 
 function setMode(id, force, at) {
   const G = world.G27; if (!G || (!force && id === curId)) return true;
   const m = MODES.get(id); if (!m || !m.available) { notice((m ? m.name + ': ' + m.why : 'מצב לא ידוע: ' + id), { kind: 'info' }); return false; }
+  INTRO.on = false; INTRO.arc = null;
+  if (window.YZMap && YZMap.open && YZMap.close) YZMap.close();
+  if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave();
   if (G.S.inside) G.exitInterior();
   const from = curId, pos = at || (cur && cur.lastPos ? cur.lastPos : playerPos());
   if (cur) { const c = cur; cur = null; try { c.exit && c.exit(world, id); } catch (e) { fault(c.owner, 'יציאה ממצב', e); } leaveTakeover(c, pos); }
@@ -318,13 +327,31 @@ function setMode(id, force, at) {
 }
 function enterTakeover(m) {
   const G = world.G27; G.input.override = ZERO; const pl = world.scene.getObjectByName('player'); if (pl) pl.visible = false;
-  document.body.classList.add('yz-pm'); if (m.kind === 'overlay') { paused = true; document.body.classList.add('yz-ovl'); }
+  document.body.classList.add('yz-pm');
+  if (m.kind === 'overlay') {
+    paused = true; document.body.classList.add('yz-ovl');
+    closeSheet();
+    if (window.YZAcct && YZAcct.close) YZAcct.close();
+    if (window.YZMP && YZMP.close) YZMP.close();
+    if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
+    if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
+    ['menu', 'env', 'mine', 'card'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; });
+    document.body.classList.remove('yz-card-open');
+    const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
+  }
 }
 function leaveTakeover(m, pos) {
   const G = world.G27, S = G.S; G.input.override = null; document.body.classList.remove('yz-pm', 'yz-ovl'); paused = false;
   const pl = world.scene.getObjectByName('player'); if (pl) pl.visible = true;
   if (pos) { const g0 = Math.max(G.W.H(pos.x, pos.z), 0), c = G.W.collide(pos.x, pos.z, 0.4, g0 + 0.2, g0 + 1.8); S.p.set(c.x, 0, c.z); S.p.y = G.W.floorAt(c.x, c.z, Math.max(G.W.H(c.x, c.z), 0) + 400); if (G.W.isSea(c.x, c.z) && S.p.y < -1.4) S.p.y = -1.4; S.vy = 0; S.grounded = true; }   // יורדים מסירה לים: צפים (מקורב), לא על קרקעית −2.5
   const ui = GAME_MODES[FROM_GAME[S.mode]]; if (ui && $('modeT')) { $('modeT').textContent = ui[2]; $('mode').querySelector('.ic').textContent = ui[1]; }
+}
+function syncExternalMode(nextId) {
+  if (!nextId) return;
+  const from = curId; curId = nextId; world.player.mode = curId; document.body.dataset.yzMode = curId; syncAltUnit(curId);
+  const G = world.G27, al = $('hAlt');
+  if (G && al && AGL_MODES.has(curId)) { const p0 = playerPos(); al.textContent = Math.max(0, Math.round(p0.y - Math.max(0, G.W.H(p0.x, p0.z)))); }
+  syncURL(); LS.set('mode', curId); bus.emit('mode', { id: curId, from }); renderSheetSoft();
 }
 
 // ---------------------------------------------------------------- לולאה (נקראת מתוך renderer.render של המשחק)
@@ -337,9 +364,9 @@ function pre(scene, cam) {
   if (c.real) { slowT += dt; if (slowT > 15) { slowT = 0; c.date = new Date(); applyEnvAll(); } }
   else if (c.rate) { c.date = new Date(+c.date + dt * 1000 * c.rate); slowT += dt; if (slowT > (c.rate > 10 ? 0.25 : 5)) { slowT = 0; applyEnvAll(); } }
   if (keyOf() !== envKey) { world.clock.date = new Date(G.ENV.date); applyEnvAll(); }   // שינוי מתוך פאנל המשחק
-  // המשחק החליף מצב בעצמו (מקלדת F / 1-5)?
-  if (!cur && FROM_GAME[G.S.mode] !== curId && MODES.get(curId) && MODES.get(curId).kind === 'game') { curId = FROM_GAME[G.S.mode]; world.player.mode = curId; bus.emit('mode', { id: curId }); }
-  if (cur && G.S.mode !== 'foot') { const c2 = cur; cur = null; try { c2.exit && c2.exit(world, FROM_GAME[G.S.mode]); } catch (e) { /* */ } leaveTakeover(c2, null); curId = FROM_GAME[G.S.mode]; }
+  // המשחק החליף מצב בעצמו (מקלדת F / 1-5)? (!cur = שליטת המשחק, גם אם מצב כמו drone רשום כתוסף פיזיקה)
+  if (!cur && FROM_GAME[G.S.mode] && FROM_GAME[G.S.mode] !== curId) { syncExternalMode(FROM_GAME[G.S.mode]); }
+  if (cur && G.S.mode !== 'foot') { const c2 = cur; cur = null; try { c2.exit && c2.exit(world, FROM_GAME[G.S.mode]); } catch (e) { /* */ } leaveTakeover(c2, null); syncExternalMode(FROM_GAME[G.S.mode] || 'walk'); }
   // שחקן
   const pp = world.player; pp.inside = G.S.inside; pp.heading = G.S.heading; pp.speed = G.S.speed; if (!cur) pp.pos = playerPos();
   // תוספים
@@ -386,7 +413,7 @@ function intro(dt) {
 
 // ---------------------------------------------------------------- ממשק: גיליון תחתון (מצבים / הגדרות / מודולים / ביצועים)
 let sheetTab = null;
-function openSheet(tab) { sheetTab = tab; let el = $('yzSheet'); if (!el) return; ['menu', 'env', 'mine'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; }); el.style.display = 'block'; renderSheet(); }
+function openSheet(tab) { sheetTab = tab; let el = $('yzSheet'); if (!el) return; ['menu', 'env', 'mine'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; }); if (window.YZAcct && YZAcct.close) YZAcct.close(); if (window.YZMP && YZMP.close) YZMP.close(); if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } el.style.display = 'block'; renderSheet(); }
 function closeSheet() { sheetTab = null; const el = $('yzSheet'); if (el) el.style.display = 'none'; }
 let softT = 0; function renderSheetSoft() { clearTimeout(softT); softT = setTimeout(() => { if (sheetTab && sheetTab !== 'settings') renderSheet(); }, 60); }
 const seg = (name, opts, curV) => `<div class="seg" data-seg="${name}">${opts.map(o => Array.isArray(o) ? o : [o, String(o)]).map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(curV) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -454,6 +481,7 @@ function renderSheet() {
   const md = el.querySelector('#yzMin'); if (md) md.oninput = e => { setTime({ min: +e.target.value }); $('yzHH').textContent = hhmm(+e.target.value); };
   const dd = el.querySelector('#yzDate'); if (dd) dd.onchange = e => { setTime({ ymd: e.target.value }); renderSheet(); };
   el.querySelectorAll('[data-w]').forEach(r => r.oninput = e => { const k = r.dataset.w, v = +e.target.value; setWeather({ [k]: v, mode: 'manual' });
+    const wm = el.querySelector('[data-seg="wmode"]'); if (wm) wm.querySelectorAll('button').forEach(bt => bt.classList.toggle('on', bt.dataset.v === 'manual'));
     const lab = { windSpeed: ['yzWsL', v.toFixed(1)], windFrom: ['yzWdL', Math.round(v)], cloud: ['yzClL', Math.round(v * 100)], rain: ['yzRnL', v.toFixed(1)], aqi: ['yzAqL', Math.round(v)] }[k]; if (lab) $(lab[0]).textContent = lab[1]; });
   el.querySelectorAll('[data-ps]').forEach(c => { const [id, i] = c.dataset.ps.split(':'); const st = P.get(id).def.settings[+i];
     const f = v => { try { st.set(v); } catch (e) { fault(P.get(id), 'הגדרה', e); } };
@@ -504,9 +532,10 @@ function attach() {
     if (!done) orig(sc, cam); post(); };
   // UI
   const sh = document.createElement('div'); sh.id = 'yzSheet'; sh.setAttribute('role', 'dialog'); document.body.appendChild(sh);
+  addEventListener('keydown', e => { if (e.code === 'Escape' && sheetTab) { closeSheet(); e._yzHandled = true; } });
   const bd = document.createElement('div'); bd.id = 'yzBadge'; document.body.appendChild(bd);
   const hp = document.createElement('div'); hp.id = 'yzHUDp'; document.body.appendChild(hp);
-  const mb = $('mode'); if (mb) mb.onclick = () => openSheet('modes');
+  const mb = $('mode'); if (mb) mb.onclick = () => (sheetTab === 'modes' ? closeSheet() : openSheet('modes'));
   const eb = $('bEnv'); if (eb) { const gameEnv = eb.onclick; window.__yzGameEnv = () => { closeSheet(); if (gameEnv) gameEnv(); }; eb.onclick = () => (sheetTab === 'settings' ? closeSheet() : openSheet('settings')); }
   const top = $('top'); if (top) { const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzMods'; b.setAttribute('aria-label', 'מודולים וביצועים'); b.textContent = '🧩'; b.onclick = () => (sheetTab === 'modules' ? closeSheet() : openSheet('modules')); top.insertBefore(b, $('bMenu'));
     const h = document.createElement('button'); h.className = 'btn'; h.id = 'yzHome'; h.innerHTML = '🏠<span class="lbl"> השכונה שלי</span>'; h.setAttribute('aria-label', 'השכונה שלי'); h.onclick = goHome; top.insertBefore(h, $('bMine')); }
@@ -562,6 +591,7 @@ function placeAt(E, N, yaw, sidewalk) {
   const g0 = Math.max(W.H(p.x, p.z), 0), c = W.collide(p.x, p.z, 0.4, g0 + 0.2, g0 + 1.8);   /* טווח גובה יחסי לקרקע: בסיס בניין = גובה הקרקע המוחלט (25–32 מ' כאן), 0–2 דילג על כל בניין */ S.p.set(c.x, W.floorAt(c.x, c.z, Math.max(W.H(c.x, c.z), 0) + 400), c.z);
   if (S.p.y > Math.max(W.H(c.x, c.z), 0) + 2) S.p.y = Math.max(W.H(c.x, c.z), 0);   // לא על גג
   S.heading = yaw; S.cam.yaw = yaw; S.vy = 0; S.grounded = true;
+  world.player.pos = { x: S.p.x, y: S.p.y, z: S.p.z }; world.player.heading = yaw;
   // הרכב חונה לצד המדרכה
   const cx = c.x - Math.cos(yaw) * 3.2 + Math.sin(yaw) * 3, cz = c.z + Math.sin(yaw) * 3.2 + Math.cos(yaw) * 3; const gc = Math.max(W.H(cx, cz), 0), r = W.collide(cx, cz, 1.6, gc + 0.2, gc + 1.5);
   Object.assign(S.car, { x: r.x, z: r.z, y: Math.max(W.H(r.x, r.z), 0), h: yaw, v: 0 });
@@ -578,9 +608,22 @@ function syncURL() { clearTimeout(urlT); urlT = setTimeout(() => { if (!world.da
   if (world.player.selected) u.searchParams.set('b', world.player.selected.id); u.searchParams.delete('auto');
   history.replaceState(null, '', u.toString()); } catch (e) { /* */ } }, 300); }
 function goHome() {
+  if (window.YZMap && YZMap.open && YZMap.close) YZMap.close();
+  if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave();
+  if (window.YZAcct && YZAcct.close) YZAcct.close();
+  if (window.YZMP && YZMP.close) YZMP.close();
+  if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
+  if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
+  closeSheet();
+  ['menu', 'env', 'mine', 'card'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; });
+  document.body.classList.remove('yz-card-open');
+  const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
   const G = world.G27; if (G.S.inside) G.exitInterior(); setMode('walk', curId !== 'walk');
   const cam = world.camera.position.clone(); placeAt(HOME.E, HOME.N, HOME.yaw, true);
-  const p = playerPos(); INTRO.on = true; INTRO.t = 0; INTRO.dur = 3; INTRO.a = cam.y < 60 ? cam.clone().setY(80) : cam; INTRO.b = new THREE.Vector3(p.x - Math.sin(HOME.yaw) * 6, p.y + 3, p.z - Math.cos(HOME.yaw) * 6); INTRO.look = new THREE.Vector3(p.x, p.y + 1.5, p.z);
+  const p = playerPos(); INTRO.on = true; INTRO.t = 0; INTRO.dur = 3; INTRO.arc = null;
+  if (world.camera && world.camera.near < 0.2) { world.camera.near = 0.3; world.camera.fov = innerWidth < innerHeight ? 72 : 60; world.camera.updateProjectionMatrix(); }
+  INTRO.a = cam.clone().setY(Math.min(Math.max(cam.y < 60 ? 80 : cam.y, 80), 120));
+  INTRO.b = new THREE.Vector3(p.x - Math.sin(HOME.yaw) * 6, p.y + 3, p.z - Math.cos(HOME.yaw) * 6); INTRO.look = new THREE.Vector3(p.x, p.y + 1.5, p.z);
   notice('🏠 ' + HOME.name + ', אשדוד', { kind: 'info', ms: 2200 });
 }
 function onStarted(mode) {
@@ -588,7 +631,7 @@ function onStarted(mode) {
   const at = qs.get('at'); let placed = false;
   if (at) { const [E, N] = at.split(',').map(Number); if (E && N) { placeAt(E, N, G.S.heading); placed = true; } }
   if (!placed && !qs.has('spawn') && !(G.gps && G.gps())) placeAt(HOME.E, HOME.N, HOME.yaw, true);   // נכנסנו במיקום ה-GPS (ננעל במסך הטעינה) → לא מחזירים לשכונה
-  const go = () => { const ok = mode && mode !== 'walk' ? setMode(mode, true) : true; if (!ok) setMode('walk', true);
+  const go = () => { const ok = mode && mode !== 'walk' ? setMode(mode, true) : true; if (!ok) setMode('walk', true); else if (curId === 'walk') { document.body.dataset.yzMode = curId; syncAltUnit(curId); }
     const bid = qs.get('b'); if (bid) { const b = world.data.buildingById(bid); if (b) { world.player.selected = b; G.showCard(b); } }
     if (!/[?&](auto|nointro)/.test(location.search) && curId !== 'dev') startIntro(); bus.emit('started', { mode: curId }); };
   // מצב תוסף (יזם) צריך שהתוסף יהיה מוכן

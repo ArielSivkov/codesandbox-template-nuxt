@@ -1,0 +1,629 @@
+# תוצאות שלב ב — הבדיקה המשודרגת (חבילה 029)
+
+## ריצת שלב ב · 2026-12-02 12:01:49 UTC · phase=modes · כשלונות=0
+
+### א. כל המצבים — טלפון (412×915) וטאבלט (768×1024) — 28/28 עברו
+
+| בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| בדיקת phone-412x915:hud_overlap | PASS | overlaps=[] |
+| בדיקת phone-412x915:walk | PASS | active=walk dist=0.7m y=29.9 enterY=(p:29.9,S.p:29.9) spd=0->16.8 dark=2.5% unit="מ׳ מעל הים (משוער)" |
+| בדיקת phone-412x915:car | PASS | active=car dist=0m y=29.7 enterY=(p:29.9,S.p:29.9) spd=0->1.1 dark=12.3% unit="מ׳ מעל הים (משוער)" |
+| בדיקת phone-412x915:drone | PASS | active=drone dist=2m y=30.5 enterY=(p:29.7,S.p:29.7) spd=0->0 dark=7.2% unit="מ׳ מעל הקרקע" |
+| בדיקת phone-412x915:heli | PASS | active=heli dist=0m y=29.7 enterY=(p:31.4,S.p:29.7) spd=0->0 dark=5.7% unit="מ׳ מעל הקרקע" |
+| בדיקת phone-412x915:jetpack | PASS | active=jetpack dist=2.4m y=31.4 enterY=(p:29.7,S.p:29.7) spd=0->0 dark=4.5% unit="מ׳ מעל הקרקע" |
+| בדיקת phone-412x915:jet | PASS | active=jet dist=57.2m y=479.3 enterY=(p:32.6,S.p:32.6) spd=0->688.8 dark=0.3% unit="מ׳ מעל הקרקע" |
+| בדיקת phone-412x915:spaceship | PASS | active=spaceship dist=194.7m y=1532.6 enterY=(p:476.9,S.p:32.6) spd=1429.2->1375.2 dark=0% unit="מ׳ מעל הקרקע" |
+| בדיקת phone-412x915:boat | PASS | active=boat dist=0.7m y=-0.0 enterY=(p:0,S.p:0) spd=0->7.8 dark=0% unit="מ׳ מעל הים (משוער)" |
+| בדיקת phone-412x915:dev | PASS | active=dev dist=0m y=0.0 enterY=(p:0,S.p:-1.4) spd=0->0 dark=0.2% unit="מ׳ מעל הים (משוער)" |
+| בדיקת phone-412x915:compare | PASS | active=compare dist=0m y=0.0 enterY=(p:0,S.p:-1.4) spd=0->0 dark=37.5% unit="מ׳ מעל הים (משוער)" |
+| בדיקת phone-412x915:walk | PASS | active=walk dist=1.2m y=0.0 enterY=(p:0,S.p:-1.4) spd=0->18.5 dark=0% unit="מ׳ מעל הים (משוער)" |
+| בדיקת phone-412x915:globe | PASS | on=true back=walk |
+| בדיקת phone-412x915:clean | PASS | faults=0 errs=0 |
+| בדיקת tablet-768x1024:hud_overlap | PASS | overlaps=[] |
+| בדיקת tablet-768x1024:walk | PASS | active=walk dist=0m y=29.9 enterY=(p:29.9,S.p:29.9) spd=0->0 dark=2.9% unit="מ׳ מעל הים (משוער)" |
+| בדיקת tablet-768x1024:car | PASS | active=car dist=0.2m y=29.7 enterY=(p:29.9,S.p:29.9) spd=0->6.3 dark=11.4% unit="מ׳ מעל הים (משוער)" |
+| בדיקת tablet-768x1024:drone | PASS | active=drone dist=0m y=29.7 enterY=(p:29.7,S.p:29.7) spd=5.3->5.3 dark=13.3% unit="מ׳ מעל הקרקע" |
+| בדיקת tablet-768x1024:heli | PASS | active=heli dist=0m y=29.7 enterY=(p:29.9,S.p:29.7) spd=0->0 dark=4.5% unit="מ׳ מעל הקרקע" |
+| בדיקת tablet-768x1024:jetpack | PASS | active=jetpack dist=2.4m y=29.8 enterY=(p:29.7,S.p:29.7) spd=0->0 dark=5.1% unit="מ׳ מעל הקרקע" |
+| בדיקת tablet-768x1024:jet | PASS | active=jet dist=76.3m y=478.7 enterY=(p:29.8,S.p:29.8) spd=0->690.3 dark=0% unit="מ׳ מעל הקרקע" |
+| בדיקת tablet-768x1024:spaceship | PASS | active=spaceship dist=185.1m y=1532.6 enterY=(p:475.7,S.p:32.6) spd=1429.2->1377.9 dark=0% unit="מ׳ מעל הקרקע" |
+| בדיקת tablet-768x1024:boat | PASS | active=boat dist=0.1m y=0.0 enterY=(p:0,S.p:0) spd=0->2.7 dark=0% unit="מ׳ מעל הים (משוער)" |
+| בדיקת tablet-768x1024:dev | PASS | active=dev dist=0m y=0.0 enterY=(p:0,S.p:-1.4) spd=0->0 dark=0.1% unit="מ׳ מעל הים (משוער)" |
+| בדיקת tablet-768x1024:compare | PASS | active=compare dist=0m y=0.0 enterY=(p:0,S.p:-1.4) spd=0->0 dark=43.2% unit="מ׳ מעל הים (משוער)" |
+| בדיקת tablet-768x1024:walk | PASS | active=walk dist=2.2m y=-0.1 enterY=(p:0,S.p:-1.4) spd=0->2.6 dark=0% unit="מ׳ מעל הים (משוער)" |
+| בדיקת tablet-768x1024:globe | PASS | on=true back=walk |
+| בדיקת tablet-768x1024:clean | PASS | faults=0 errs=0 |
+
+## ריצת שלב ב · 2026-12-02 12:04:39 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 6/6 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:תל אביב (כיכר רבין) | PASS | loaded=true ground=1m nearBlds=82 walk=2.3m dark=0% shot=shots/stageb_city_telaviv.jpg |
+| יעד city:ראשון לציון (מרכז) | PASS | loaded=true ground=1m nearBlds=50 walk=1.2m dark=0.1% shot=shots/stageb_city_rishon.jpg |
+| יעד city:רחובות (מכון ויצמן) | PASS | loaded=true ground=1m nearBlds=108 walk=1.2m dark=0% shot=shots/stageb_city_rehovot.jpg |
+| יעד city:יבנה (מרכז) | PASS | loaded=true ground=1m nearBlds=52 walk=3.3m dark=0% shot=shots/stageb_city_yavne.jpg |
+| יעד city:ירושלים (שער יפו – מחוץ ל-nat-sample) | PASS | ITM=(221626,631556) why=out-of-bounds finite=true |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-02 12:05:33 UTC · phase=photos · כשלונות=0
+
+### ג. השוואה לצילומי ייחוס ואמת קרקע — 3/3 עברו
+
+| בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| השוואת ref_photo:night_haerez | PASS | simRGB=[63,59,50] (Y=59.2) vs ArielRedmiRGB=[61,56,50] (Y=56.6) dark=0.6% colors=145 shot=shots/stageb_ref_night_haerez.jpg |
+| השוואת ref_photo:day_haerez_scorecard | PASS | dayRGB=[133,138,128] colors=236 / displayed_vs_ref=7/7 eval PASS / scorecard_blds=335 shot=shots/stageb_ref_day_haerez.jpg |
+| השוואת ref_photo:scan_1835_promenade | PASS | ground=-2.5m rgb=[161,176,189] dark=0% shot=shots/stageb_ref_scan1835.jpg |
+
+## ריצת שלב ב · 2026-12-02 13:05:29 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 6/6 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:תל אביב (כיכר רבין) | PASS | loaded=true ground=1m nearBlds=82 walk=3.3m dark=0% shot=shots/stageb_city_telaviv.jpg |
+| יעד city:ראשון לציון (מרכז) | PASS | loaded=true ground=1m nearBlds=50 walk=3.3m dark=0.1% shot=shots/stageb_city_rishon.jpg |
+| יעד city:רחובות (מכון ויצמן) | PASS | loaded=true ground=1m nearBlds=108 walk=2.3m dark=0% shot=shots/stageb_city_rehovot.jpg |
+| יעד city:יבנה (מרכז) | PASS | loaded=true ground=1m nearBlds=52 walk=3.6m dark=0% shot=shots/stageb_city_yavne.jpg |
+| יעד city:ירושלים (שער יפו – מחוץ ל-nat-sample) | PASS | ITM=(221626,631556) why=out-of-bounds finite=true |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-02 13:06:49 UTC · phase=photos · כשלונות=0
+
+### ג. השוואה לצילומי ייחוס ואמת קרקע — 3/3 עברו
+
+| בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| השוואת ref_photo:night_haerez | PASS | simRGB=[61,57,49] (Y=57.3) vs ArielRedmiRGB=[61,56,50] (Y=56.6) dark=0.6% colors=142 shot=shots/stageb_ref_night_haerez.jpg |
+| השוואת ref_photo:day_haerez_scorecard | PASS | dayRGB=[129,135,124] colors=257 / displayed_vs_ref=7/7 eval PASS / scorecard_blds=335 shot=shots/stageb_ref_day_haerez.jpg |
+| השוואת ref_photo:scan_1835_promenade | PASS | ground=-2.5m rgb=[162,179,194] dark=0% shot=shots/stageb_ref_scan1835.jpg |
+
+## ריצת שלב ב · 2026-12-02 13:28:39 UTC · phase=soak · כשלונות=0
+
+### ד. מונקי-טסט (10 דק׳) + מדידת זיכרון (20 דק׳) · מסך 412×915 — PASS
+- פעולות אקראיות/ניווט: `561` · זיכרון: `89.8MB → 107.8MB (1.2x)` · באגים: `0` · שגיאות JS: `0`
+- אפס באגים, אפס NaN ואפס תקלות תוספים.
+
+| דקה | שלב | מצב | זיכרון MB | יחס | גאומטריות | קריאות ציור | FPS | חושך % | תקלות |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| דקה 0 | שלב monkey | מצב walk | 89.8 | 1x | 137 | 156 | 17.2 | 2.5% | 0 |
+| דקה 1 | שלב monkey | מצב drone | 170.3 | 1.9x | 238 | 47 | 3.6 | 0% | 0 |
+| דקה 2 | שלב monkey | מצב boat | 153 | 1.7x | 240 | 84 | 4.1 | 0% | 0 |
+| דקה 3.1 | שלב monkey | מצב spaceship | 184 | 2.05x | 259 | 80 | 3.4 | 0.2% | 0 |
+| דקה 4 | שלב monkey | מצב drone | 254.2 | 2.83x | 240 | 36 | 5.2 | 0.1% | 0 |
+| דקה 5 | שלב monkey | מצב drone | 83.3 | 0.93x | 232 | 97 | 7.2 | 0% | 0 |
+| דקה 6 | שלב monkey | מצב jetpack | 208.6 | 2.32x | 287 | 148 | 3.3 | 0.1% | 0 |
+| דקה 7 | שלב monkey | מצב jet | 130.6 | 1.45x | 280 | 58 | 5.7 | 0.1% | 0 |
+| דקה 8.2 | שלב monkey | מצב spaceship | 211.9 | 2.36x | 347 | 163 | 2.8 | 0.1% | 0 |
+| דקה 9 | שלב monkey | מצב jet | 170.4 | 1.9x | 383 | 254 | 1.9 | 0% | 0 |
+| דקה 10 | שלב soak | מצב heli | 161.6 | 1.8x | 337 | 73 | 2.6 | 24.1% | 0 |
+| דקה 11 | שלב soak | מצב walk | 232.4 | 2.59x | 334 | 70 | 4.4 | 22.1% | 0 |
+| דקה 12 | שלב soak | מצב walk | 110.9 | 1.23x | 334 | 71 | 4.5 | 21.5% | 0 |
+| דקה 13 | שלב soak | מצב heli | 111 | 1.24x | 328 | 77 | 3.2 | 21.2% | 0 |
+| דקה 14 | שלב soak | מצב walk | 107.2 | 1.19x | 328 | 68 | 3.1 | 15.4% | 0 |
+| דקה 15 | שלב soak | מצב heli | 109 | 1.21x | 328 | 73 | 2.9 | 0.3% | 0 |
+| דקה 16 | שלב soak | מצב walk | 107.2 | 1.19x | 328 | 71 | 1.9 | 1.1% | 0 |
+| דקה 17 | שלב soak | מצב heli | 106.2 | 1.18x | 328 | 76 | 3.1 | 1% | 0 |
+| דקה 18 | שלב soak | מצב walk | 109.2 | 1.22x | 328 | 65 | 3.3 | 1.5% | 0 |
+| דקה 19 | שלב soak | מצב heli | 109.5 | 1.22x | 328 | 71 | 3.2 | 1.5% | 0 |
+| דקה 20 | שלב end | מצב walk | 107.8 | 1.2x | 328 | 68 | 3.7 | 0% | 0 |
+
+## ריצת שלב ב · 2026-12-02 13:39:52 UTC · phase=soak · כשלונות=1
+
+### ד. מונקי-טסט (10 דק׳) + מדידת זיכרון (10 דק׳) · מסך 768×1024 — FAIL
+- פעולות אקראיות/ניווט: `417` · זיכרון: `84MB → 195.8MB (2.33x)` · באגים: `0` · שגיאות JS: `0`
+- אפס באגים, אפס NaN ואפס תקלות תוספים.
+
+| דקה | שלב | מצב | זיכרון MB | יחס | גאומטריות | קריאות ציור | FPS | חושך % | תקלות |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| דקה 0 | שלב monkey | מצב walk | 84 | 1x | 162 | 167 | 8.7 | 2.9% | 0 |
+| דקה 1 | שלב monkey | מצב spaceship | 138.8 | 1.65x | 250 | 69 | 4.1 | 0% | 0 |
+| דקה 2 | שלב monkey | מצב walk | 141.5 | 1.68x | 242 | 49 | 6.7 | 0% | 0 |
+| דקה 3 | שלב monkey | מצב drone | 200 | 2.38x | 252 | 111 | 2 | 0% | 0 |
+| דקה 4 | שלב monkey | מצב spaceship | 142.1 | 1.69x | 259 | 92 | 2.3 | 0% | 0 |
+| דקה 5 | שלב monkey | מצב walk | 157.8 | 1.88x | 263 | 86 | 2.4 | 0% | 0 |
+| דקה 6 | שלב monkey | מצב jetpack | 129.6 | 1.54x | 270 | 106 | 2.3 | 0% | 0 |
+| דקה 7 | שלב monkey | מצב jet | 113.4 | 1.35x | 319 | 132 | 2 | 1.2% | 0 |
+| דקה 8 | שלב monkey | מצב jet | 214.3 | 2.55x | 316 | 167 | 3.9 | 0% | 0 |
+| דקה 9 | שלב monkey | מצב heli | 120.8 | 1.44x | 326 | 135 | 4.3 | 2.9% | 0 |
+| דקה 10 | שלב end | מצב jet | 195.8 | 2.33x | 316 | 106 | 4 | 0% | 0 |
+
+## ריצת שלב ב · 2026-12-02 15:10:09 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:בת ים (טיילת ומרכז) | PASS | loaded=true ground=1m nearBlds=109 walk=3.3m dark=0.1% shot=shots/stageb_city_batyam.jpg |
+| יעד city:פתח תקווה (מרכז) | PASS | loaded=true ground=1m nearBlds=156 walk=1.3m dark=0% shot=shots/stageb_city_petahtikva.jpg |
+| יעד city:הרצליה (מרכז) | PASS | loaded=true ground=1m nearBlds=113 walk=3.3m dark=0% shot=shots/stageb_city_herzliya.jpg |
+| יעד city:מודיעין (מרכז העיר) | PASS | loaded=true ground=1m nearBlds=70 walk=3.6m dark=0.3% shot=shots/stageb_city_modiin.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-02 15:34:02 UTC · phase=photos · כשלונות=0
+
+### ג. השוואה לצילומי ייחוס ואמת קרקע — 5/5 עברו
+
+| בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| השוואת ref_photo:night_haerez | PASS | simRGB=[61,57,49] (Y=57.3) vs ArielRedmiRGB=[61,56,50] (Y=56.6) dark=0.5% colors=145 shot=shots/stageb_ref_night_haerez.jpg |
+| השוואת ref_photo:day_haerez_scorecard | PASS | dayRGB=[136,142,132] colors=243 / displayed_vs_ref=7/7 eval PASS / scorecard_blds=335 shot=shots/stageb_ref_day_haerez.jpg |
+| השוואת ref_photo:golden_haerez | PASS | goldenRGB=[82,71,63] dark=1% colors=199 shot=shots/stageb_ref_golden_haerez.jpg |
+| השוואת ref_photo:dusk_haerez | PASS | duskRGB=[70,63,54] dark=3.9% colors=212 shot=shots/stageb_ref_dusk_haerez.jpg |
+| השוואת ref_photo:scan_1835_promenade | PASS | ground=-2.5m rgb=[95,96,106] dark=0% shot=shots/stageb_ref_scan1835.jpg |
+
+## ריצת שלב ב · 2026-12-02 15:35:44 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:נתניה (כיכר העצמאות) | PASS | loaded=true ground=1m nearBlds=120 walk=1.7m dark=0.2% shot=shots/stageb_city_netanya.jpg |
+| יעד city:חולון (מרכז) | PASS | loaded=true ground=1m nearBlds=137 walk=3.8m dark=0% shot=shots/stageb_city_holon.jpg |
+| יעד city:רמת גן (ביאליק) | PASS | loaded=true ground=1m nearBlds=140 walk=4.4m dark=0% shot=shots/stageb_city_ramatgan.jpg |
+| יעד city:כפר סבא (ויצמן) | PASS | loaded=true ground=1m nearBlds=96 walk=1.2m dark=0% shot=shots/stageb_city_kfarsaba.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-02 16:17:54 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:לוד (מרכז העיר) | PASS | loaded=true ground=1m nearBlds=64 walk=1.2m dark=0.6% shot=shots/stageb_city_lod.jpg |
+| יעד city:רמלה (שדרות הרצל) | PASS | loaded=true ground=1m nearBlds=35 walk=2.8m dark=0.3% shot=shots/stageb_city_ramla.jpg |
+| יעד city:רעננה (אחוזה) | PASS | loaded=true ground=1m nearBlds=65 walk=2.3m dark=0.9% shot=shots/stageb_city_raanana.jpg |
+| יעד city:גבעתיים (כצנלסון) | PASS | loaded=false ground=1m nearBlds=158 walk=0.2m dark=0.1% shot=shots/stageb_city_givatayim.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-02 16:55:19 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:בני ברק (רבי עקיבא) | PASS | loaded=true ground=1m nearBlds=186 walk=3.6m dark=1% shot=shots/stageb_city_bneibrak.jpg |
+| יעד city:נס ציונה (ויצמן) | PASS | loaded=true ground=1m nearBlds=80 walk=3.3m dark=0% shot=shots/stageb_city_nessziona.jpg |
+| יעד city:הוד השרון (רמתיים) | PASS | loaded=true ground=1m nearBlds=96 walk=1.8m dark=0% shot=shots/stageb_city_hodhasharon.jpg |
+| יעד city:קריית אונו (לוי אשכול) | PASS | loaded=true ground=1m nearBlds=115 walk=3.8m dark=0% shot=shots/stageb_city_kiryatono.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-02 17:23:01 UTC · phase=soak · כשלונות=0
+
+### ד. מונקי-טסט (10 דק׳) + מדידת זיכרון (10 דק׳) · מסך 360×800 — PASS
+- פעולות אקראיות/ניווט: `380` · זיכרון: `93.8MB → 112.1MB (1.2x)` · באגים: `0` · שגיאות JS: `0`
+- אפס באגים, אפס NaN ואפס תקלות תוספים.
+
+| דקה | שלב | מצב | זיכרון MB | יחס | גאומטריות | קריאות ציור | FPS | חושך % | תקלות |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| דקה 0 | שלב monkey | מצב walk | 93.8 | 1x | 137 | 155 | 8.1 | 2.3% | 0 |
+| דקה 1 | שלב monkey | מצב boat | 115.5 | 1.23x | 227 | 52 | 1.9 | 0.1% | 0 |
+| דקה 2 | שלב monkey | מצב jetpack | 147.8 | 1.58x | 243 | 50 | 4.8 | 0% | 0 |
+| דקה 3 | שלב monkey | מצב heli | 189.7 | 2.02x | 243 | 83 | 4.8 | 0% | 0 |
+| דקה 4 | שלב monkey | מצב jet | 196.1 | 2.09x | 252 | 77 | 3.4 | 0.1% | 0 |
+| דקה 5.1 | שלב monkey | מצב jet | 177.9 | 1.9x | 266 | 52 | 2.9 | 0% | 0 |
+| דקה 6 | שלב monkey | מצב jetpack | 131.7 | 1.4x | 249 | 84 | 4.8 | 0% | 0 |
+| דקה 7 | שלב monkey | מצב jetpack | 133.9 | 1.43x | 298 | 111 | 4.5 | 0.7% | 0 |
+| דקה 8.1 | שלב monkey | מצב jet | 220 | 2.35x | 329 | 99 | 2.6 | 0.1% | 0 |
+| דקה 9 | שלב monkey | מצב walk | 119.8 | 1.28x | 324 | 99 | 5.3 | 0% | 0 |
+| דקה 10 | שלב end | מצב heli | 112.1 | 1.2x | 323 | 73 | 4.7 | 0% | 0 |
+
+## ריצת שלב ב · 2026-12-02 17:33:56 UTC · phase=soak · כשלונות=1
+
+### ד. מונקי-טסט (10 דק׳) + מדידת זיכרון (10 דק׳) · מסך 412×915 — FAIL
+- פעולות אקראיות/ניווט: `366` · זיכרון: `83MB → 197.5MB (2.38x)` · באגים: `0` · שגיאות JS: `0`
+- אפס באגים, אפס NaN ואפס תקלות תוספים.
+
+| דקה | שלב | מצב | זיכרון MB | יחס | גאומטריות | קריאות ציור | FPS | חושך % | תקלות |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| דקה 0 | שלב monkey | מצב walk | 83 | 1x | 144 | 141 | 10.8 | 2.7% | 0 |
+| דקה 1 | שלב monkey | מצב drone | 157.5 | 1.9x | 241 | 50 | 3.6 | 0% | 0 |
+| דקה 2 | שלב monkey | מצב boat | 169.1 | 2.04x | 239 | 78 | 3.4 | 0.1% | 0 |
+| דקה 3 | שלב monkey | מצב heli | 189 | 2.28x | 239 | 74 | 7 | 0% | 0 |
+| דקה 4.1 | שלב monkey | מצב jetpack | 151.6 | 1.83x | 242 | 88 | 3 | 0.4% | 0 |
+| דקה 5 | שלב monkey | מצב jetpack | 185.3 | 2.23x | 230 | 57 | 7.4 | 0.8% | 0 |
+| דקה 6 | שלב monkey | מצב walk | 107.1 | 1.29x | 243 | 95 | 8 | 0.2% | 0 |
+| דקה 7 | שלב monkey | מצב boat | 113 | 1.36x | 285 | 79 | 3.1 | 0.1% | 0 |
+| דקה 8.1 | שלב monkey | מצב jet | 155.4 | 1.87x | 366 | 131 | 4.7 | 0.2% | 0 |
+| דקה 9 | שלב monkey | מצב walk | 191.6 | 2.31x | 305 | 91 | 6 | 0% | 0 |
+| דקה 10 | שלב end | מצב heli | 197.5 | 2.38x | 314 | 129 | 4 | 0% | 0 |
+
+## ריצת שלב ב · 2026-12-02 17:58:36 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:ראש העין (מרכז) | PASS | loaded=true ground=1m nearBlds=143 walk=1.7m dark=0.3% shot=shots/stageb_city_roshhaayin.jpg |
+| יעד city:רמת השרון (סוקולוב) | PASS | loaded=true ground=1m nearBlds=97 walk=2.7m dark=0% shot=shots/stageb_city_ramathasharon.jpg |
+| יעד city:אור יהודה (יחזקאל קזז) | PASS | loaded=true ground=1m nearBlds=90 walk=5.5m dark=0.3% shot=shots/stageb_city_oryehuda.jpg |
+| יעד city:גדרה (הבילויים) | PASS | loaded=true ground=1m nearBlds=95 walk=5.5m dark=0% shot=shots/stageb_city_gedera.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-02 18:30:12 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:יהוד-מונוסון (וייצמן) | FAIL | loaded=true ground=1m nearBlds=0 walk=34253.9m dark=0% shot=shots/stageb_city_yehud.jpg |
+| יעד city:גבעת שמואל (ז׳בוטינסקי) | PASS | loaded=true ground=1m nearBlds=122 walk=2.8m dark=0% shot=shots/stageb_city_givatshmuel.jpg |
+| יעד city:שוהם (עמק איילון) | PASS | loaded=true ground=1m nearBlds=64 walk=4.9m dark=0.1% shot=shots/stageb_city_shoham.jpg |
+| יעד city:מזכרת בתיה (רוטשילד) | PASS | loaded=true ground=1m nearBlds=123 walk=4.4m dark=0% shot=shots/stageb_city_mazkeretbatya.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-02 18:34:10 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:יהוד-מונוסון (וייצמן) | PASS | loaded=true ground=1m nearBlds=86 walk=3.8m dark=0% shot=shots/stageb_city_yehud.jpg |
+| יעד city:גבעת שמואל (ז׳בוטינסקי) | PASS | loaded=true ground=1m nearBlds=122 walk=2.8m dark=0% shot=shots/stageb_city_givatshmuel.jpg |
+| יעד city:שוהם (עמק איילון) | PASS | loaded=true ground=1m nearBlds=64 walk=4.6m dark=0.2% shot=shots/stageb_city_shoham.jpg |
+| יעד city:מזכרת בתיה (רוטשילד) | PASS | loaded=true ground=1m nearBlds=123 walk=3.3m dark=0% shot=shots/stageb_city_mazkeretbatya.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-02 19:09:54 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:באר יעקב (מרכז) | PASS | loaded=true ground=1m nearBlds=77 walk=0.7m dark=0% shot=shots/stageb_city_beeryaakov.jpg |
+| יעד city:אלעד (רבי יהודה הנשיא) | PASS | loaded=true ground=1m nearBlds=79 walk=1.8m dark=0% shot=shots/stageb_city_elad.jpg |
+| יעד city:גני תקווה (הגליל) | PASS | loaded=true ground=1m nearBlds=126 walk=1.4m dark=0% shot=shots/stageb_city_ganeitikva.jpg |
+| יעד city:כפר יונה (בגין) | PASS | loaded=true ground=1m nearBlds=58 walk=4.4m dark=0.5% shot=shots/stageb_city_kfaryona.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-02 19:31:12 UTC · phase=soak · כשלונות=0
+
+### ד. מונקי-טסט (10 דק׳) + מדידת זיכרון (10 דק׳) · מסך 360×800 — PASS
+- פעולות אקראיות/ניווט: `353` · זיכרון: `111MB → 162.2MB (1.46x)` · באגים: `0` · שגיאות JS: `0`
+- אפס באגים, אפס NaN ואפס תקלות תוספים.
+
+| דקה | שלב | מצב | זיכרון MB | יחס | גאומטריות | קריאות ציור | FPS | חושך % | תקלות |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| דקה 0 | שלב monkey | מצב walk | 111 | 1x | 137 | 156 | 19.6 | 2.4% | 0 |
+| דקה 1 | שלב monkey | מצב walk | 89.9 | 0.81x | 206 | 50 | 2.8 | 0.5% | 0 |
+| דקה 2 | שלב monkey | מצב drone | 126.6 | 1.14x | 213 | 38 | 3.6 | 0% | 0 |
+| דקה 3 | שלב monkey | מצב drone | 166.6 | 1.5x | 231 | 127 | 2.3 | 0% | 0 |
+| דקה 4 | שלב monkey | מצב walk | 104.3 | 0.94x | 252 | 71 | 5.6 | 0.3% | 0 |
+| דקה 5 | שלב monkey | מצב jet | 161.4 | 1.45x | 273 | 96 | 3.4 | 0% | 0 |
+| דקה 6 | שלב monkey | מצב jetpack | 123.1 | 1.11x | 261 | 92 | 3 | 0.1% | 0 |
+| דקה 7 | שלב monkey | מצב drone | 183 | 1.65x | 301 | 135 | 2.9 | 1.3% | 0 |
+| דקה 8 | שלב monkey | מצב drone | 127.5 | 1.15x | 304 | 46 | 5.6 | 0% | 0 |
+| דקה 9 | שלב monkey | מצב jetpack | 196 | 1.77x | 284 | 90 | 3.4 | 1.6% | 0 |
+| דקה 10 | שלב end | מצב car | 162.2 | 1.46x | 331 | 146 | 2.7 | 0% | 0 |
+
+## ריצת שלב ב · 2026-12-02 19:42:47 UTC · phase=soak · כשלונות=0
+
+### ד. מונקי-טסט (10 דק׳) + מדידת זיכרון (10 דק׳) · מסך 412×915 — PASS
+- פעולות אקראיות/ניווט: `405` · זיכרון: `114.8MB → 181.5MB (1.58x)` · באגים: `0` · שגיאות JS: `0`
+- אפס באגים, אפס NaN ואפס תקלות תוספים.
+
+| דקה | שלב | מצב | זיכרון MB | יחס | גאומטריות | קריאות ציור | FPS | חושך % | תקלות |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| דקה 0 | שלב monkey | מצב walk | 114.8 | 1x | 134 | 155 | 18.2 | 2.6% | 0 |
+| דקה 1 | שלב monkey | מצב heli | 157.3 | 1.37x | 245 | 45 | 3.6 | 0% | 0 |
+| דקה 2 | שלב monkey | מצב boat | 199.8 | 1.74x | 243 | 78 | 3 | 0.1% | 0 |
+| דקה 3 | שלב monkey | מצב jet | 162.9 | 1.42x | 259 | 109 | 3.4 | 0.3% | 0 |
+| דקה 4 | שלב monkey | מצב drone | 204.5 | 1.78x | 239 | 98 | 6.6 | 0% | 0 |
+| דקה 5 | שלב monkey | מצב jetpack | 126 | 1.1x | 248 | 64 | 4 | 0% | 0 |
+| דקה 6 | שלב monkey | מצב jetpack | 187.5 | 1.63x | 295 | 108 | 2.5 | 0.2% | 0 |
+| דקה 7.1 | שלב monkey | מצב jet | 214.9 | 1.87x | 330 | 144 | 4.7 | 0.7% | 0 |
+| דקה 8 | שלב monkey | מצב walk | 250.9 | 2.19x | 320 | 92 | 4.9 | 0% | 0 |
+| דקה 9 | שלב monkey | מצב boat | 197.6 | 1.72x | 308 | 82 | 4.3 | 0.7% | 0 |
+| דקה 10 | שלב end | מצב spaceship | 181.5 | 1.58x | 333 | 125 | 5 | 0% | 0 |
+
+## ריצת שלב ב · 2026-12-02 19:54:28 UTC · phase=soak · כשלונות=0
+
+### ד. מונקי-טסט (10 דק׳) + מדידת זיכרון (10 דק׳) · מסך 844×390 — PASS
+- פעולות אקראיות/ניווט: `413` · זיכרון: `108.7MB → 144.1MB (1.33x)` · באגים: `0` · שגיאות JS: `0`
+- אפס באגים, אפס NaN ואפס תקלות תוספים.
+
+| דקה | שלב | מצב | זיכרון MB | יחס | גאומטריות | קריאות ציור | FPS | חושך % | תקלות |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| דקה 0 | שלב monkey | מצב walk | 108.7 | 1x | 164 | 186 | 10 | 1.2% | 0 |
+| דקה 1 | שלב monkey | מצב jet | 183.3 | 1.69x | 246 | 162 | 3.6 | 0% | 0 |
+| דקה 2 | שלב monkey | מצב drone | 153.9 | 1.42x | 262 | 142 | 2.2 | 0% | 0 |
+| דקה 3 | שלב monkey | מצב heli | 193.5 | 1.78x | 268 | 148 | 2.4 | 0% | 0 |
+| דקה 4 | שלב monkey | מצב jet | 205.6 | 1.89x | 291 | 134 | 2.1 | 0.1% | 0 |
+| דקה 5 | שלב monkey | מצב jetpack | 95.8 | 0.88x | 278 | 104 | 3.7 | 0.1% | 0 |
+| דקה 6 | שלב monkey | מצב jetpack | 106.5 | 0.98x | 280 | 125 | 2 | 0% | 0 |
+| דקה 7 | שלב monkey | מצב boat | 188.9 | 1.74x | 316 | 163 | 2.3 | 0% | 0 |
+| דקה 8 | שלב monkey | מצב jet | 137 | 1.26x | 319 | 189 | 4.2 | 0% | 0 |
+| דקה 9 | שלב monkey | מצב boat | 130.9 | 1.2x | 326 | 189 | 3.9 | 0.2% | 0 |
+| דקה 10 | שלב end | מצב jet | 144.1 | 1.33x | 344 | 109 | 3.7 | 0% | 0 |
+
+## ריצת שלב ב · 2026-12-02 20:13:29 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:אבן יהודה (המייסדים) | PASS | loaded=true ground=1m nearBlds=135 walk=3.6m dark=0.1% shot=shots/stageb_city_evenyehuda.jpg |
+| יעד city:קדימה-צורן (הרצל) | PASS | loaded=true ground=1m nearBlds=89 walk=4.4m dark=0.6% shot=shots/stageb_city_kadimazoran.jpg |
+| יעד city:תל מונד (הדקל) | PASS | loaded=true ground=1m nearBlds=106 walk=2.5m dark=0% shot=shots/stageb_city_telmond.jpg |
+| יעד city:אזור (קפלן) | PASS | loaded=true ground=1m nearBlds=100 walk=4.4m dark=0% shot=shots/stageb_city_azor.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-02 20:43:24 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:קריית עקרון (הרצל) | PASS | loaded=true ground=1m nearBlds=112 walk=1.3m dark=0% shot=shots/stageb_city_kiryatekron.jpg |
+| יעד city:סביון (השקמה) | PASS | loaded=true ground=1m nearBlds=36 walk=3.3m dark=0% shot=shots/stageb_city_savyon.jpg |
+| יעד city:בית דגן (העצמאות) | PASS | loaded=true ground=1m nearBlds=101 walk=4.9m dark=0.5% shot=shots/stageb_city_beitdagan.jpg |
+| יעד city:טירה (מרכז) | PASS | loaded=true ground=1m nearBlds=1 walk=8.2m dark=0% shot=shots/stageb_city_tira.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-02 21:11:53 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כפר קאסם (מרכז) | PASS | loaded=true ground=1m nearBlds=8 walk=3.1m dark=0% shot=shots/stageb_city_kfarqasim.jpg |
+| יעד city:קלנסווה (מרכז) | PASS | loaded=true ground=1m nearBlds=1 walk=6.5m dark=0% shot=shots/stageb_city_qalansawe.jpg |
+| יעד city:פרדסיה (מרכז) | PASS | loaded=true ground=1m nearBlds=5 walk=5.5m dark=0% shot=shots/stageb_city_pardesiya.jpg |
+| יעד city:כפר חב״ד (מרכז) | FAIL | loaded=true ground=1m nearBlds=0 walk=7.6m dark=0% shot=shots/stageb_city_kfarhabad.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-02 21:14:48 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כפר קאסם (מרכז) | PASS | loaded=true ground=1m nearBlds=225 walk=3.4m dark=0% shot=shots/stageb_city_kfarqasim.jpg |
+| יעד city:קלנסווה (מרכז) | PASS | loaded=true ground=1m nearBlds=181 walk=2.2m dark=0% shot=shots/stageb_city_qalansawe.jpg |
+| יעד city:פרדסיה (מרכז) | PASS | loaded=true ground=1m nearBlds=160 walk=3.8m dark=0.1% shot=shots/stageb_city_pardesiya.jpg |
+| יעד city:כפר חב״ד (מרכז) | PASS | loaded=true ground=1m nearBlds=55 walk=3.8m dark=0% shot=shots/stageb_city_kfarhabad.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-02 21:37:16 UTC · phase=soak · כשלונות=0
+
+### ד. מונקי-טסט (10 דק׳) + מדידת זיכרון (10 דק׳) · מסך 360×800 — PASS
+- פעולות אקראיות/ניווט: `463` · זיכרון: `142.8MB → 138.4MB (0.97x)` · באגים: `0` · שגיאות JS: `0`
+- אפס באגים, אפס NaN ואפס תקלות תוספים.
+
+| דקה | שלב | מצב | זיכרון MB | יחס | גאומטריות | קריאות ציור | FPS | חושך % | תקלות |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| דקה 0 | שלב monkey | מצב walk | 142.8 | 1x | 136 | 154 | 13 | 2.4% | 0 |
+| דקה 1 | שלב monkey | מצב walk | 160.8 | 1.13x | 225 | 46 | 2.3 | 0.5% | 0 |
+| דקה 2 | שלב monkey | מצב jet | 174.5 | 1.22x | 247 | 77 | 2.6 | 0% | 0 |
+| דקה 3 | שלב monkey | מצב walk | 147.7 | 1.03x | 240 | 58 | 7 | 0.9% | 0 |
+| דקה 4 | שלב monkey | מצב boat | 220.1 | 1.54x | 234 | 86 | 3.6 | 0.7% | 0 |
+| דקה 5 | שלב monkey | מצב spaceship | 157.4 | 1.1x | 306 | 139 | 3.7 | 0% | 0 |
+| דקה 6 | שלב monkey | מצב jet | 131.1 | 0.92x | 295 | 82 | 3 | 0.1% | 0 |
+| דקה 7 | שלב monkey | מצב spaceship | 164.3 | 1.15x | 314 | 124 | 2.5 | 0.1% | 0 |
+| דקה 8 | שלב monkey | מצב boat | 134.6 | 0.94x | 305 | 100 | 8.6 | 0.7% | 0 |
+| דקה 9 | שלב monkey | מצב jet | 144.2 | 1.01x | 333 | 117 | 3.8 | 0% | 0 |
+| דקה 10 | שלב end | מצב spaceship | 138.4 | 0.97x | 324 | 48 | 5.6 | 0% | 0 |
+
+## ריצת שלב ב · 2026-12-02 21:48:22 UTC · phase=soak · כשלונות=0
+
+### ד. מונקי-טסט (10 דק׳) + מדידת זיכרון (10 דק׳) · מסך 412×915 — PASS
+- פעולות אקראיות/ניווט: `386` · זיכרון: `90.8MB → 104.9MB (1.16x)` · באגים: `0` · שגיאות JS: `0`
+- אפס באגים, אפס NaN ואפס תקלות תוספים.
+
+| דקה | שלב | מצב | זיכרון MB | יחס | גאומטריות | קריאות ציור | FPS | חושך % | תקלות |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| דקה 0 | שלב monkey | מצב walk | 90.8 | 1x | 144 | 141 | 12.7 | 2.6% | 0 |
+| דקה 1 | שלב monkey | מצב drone | 153.7 | 1.69x | 242 | 52 | 3.4 | 0% | 0 |
+| דקה 2 | שלב monkey | מצב drone | 214.5 | 2.36x | 243 | 85 | 3.2 | 0% | 0 |
+| דקה 3 | שלב monkey | מצב spaceship | 180.6 | 1.99x | 276 | 84 | 3.3 | 0.3% | 0 |
+| דקה 4.1 | שלב monkey | מצב jet | 252.8 | 2.78x | 277 | 73 | 2.7 | 0.1% | 0 |
+| דקה 5 | שלב monkey | מצב car | 166.5 | 1.83x | 247 | 88 | 4 | 4% | 0 |
+| דקה 6 | שלב monkey | מצב boat | 123 | 1.35x | 291 | 86 | 3.7 | 0% | 0 |
+| דקה 7 | שלב monkey | מצב jet | 186.6 | 2.06x | 316 | 102 | 4.6 | 0.2% | 0 |
+| דקה 8 | שלב monkey | מצב spaceship | 164.2 | 1.81x | 359 | 160 | 2.5 | 0.3% | 0 |
+| דקה 9 | שלב monkey | מצב spaceship | 203.9 | 2.25x | 373 | 114 | 2.9 | 0.1% | 0 |
+| דקה 10 | שלב end | מצב jet | 104.9 | 1.16x | 326 | 242 | 3.1 | 0% | 0 |
+
+## ריצת שלב ב · 2026-12-02 22:00:04 UTC · phase=soak · כשלונות=0
+
+### ד. מונקי-טסט (10 דק׳) + מדידת זיכרון (10 דק׳) · מסך 844×390 — PASS
+- פעולות אקראיות/ניווט: `394` · זיכרון: `131.3MB → 142.7MB (1.09x)` · באגים: `0` · שגיאות JS: `0`
+- אפס באגים, אפס NaN ואפס תקלות תוספים.
+
+| דקה | שלב | מצב | זיכרון MB | יחס | גאומטריות | קריאות ציור | FPS | חושך % | תקלות |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| דקה 0 | שלב monkey | מצב walk | 131.3 | 1x | 206 | 181 | 17.6 | 1.2% | 0 |
+| דקה 1 | שלב monkey | מצב heli | 141.6 | 1.08x | 296 | 58 | 3.9 | 0% | 0 |
+| דקה 2 | שלב monkey | מצב boat | 115.7 | 0.88x | 294 | 158 | 2.4 | 0% | 0 |
+| דקה 3 | שלב monkey | מצב jet | 131.1 | 1x | 330 | 101 | 3.4 | 0.1% | 0 |
+| דקה 4 | שלב monkey | מצב jetpack | 125.1 | 0.95x | 316 | 98 | 2.4 | 0.1% | 0 |
+| דקה 5 | שלב monkey | מצב jet | 239.2 | 1.82x | 323 | 188 | 2.8 | 0% | 0 |
+| דקה 6 | שלב monkey | מצב jet | 157.6 | 1.2x | 326 | 195 | 2 | 0% | 0 |
+| דקה 7 | שלב monkey | מצב spaceship | 187.8 | 1.43x | 419 | 115 | 3.3 | 0% | 0 |
+| דקה 8 | שלב monkey | מצב spaceship | 269.4 | 2.05x | 447 | 189 | 2.9 | 0% | 0 |
+| דקה 9 | שלב monkey | מצב jet | 142 | 1.08x | 372 | 308 | 1.8 | 0% | 0 |
+| דקה 10 | שלב end | מצב heli | 142.7 | 1.09x | 356 | 212 | 1.5 | 0% | 0 |
+
+## ריצת שלב ב · 2026-12-02 22:32:25 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כוכב יאיר (מרכז) | PASS | loaded=true ground=1m nearBlds=137 walk=0.5m dark=0% shot=shots/stageb_city_kochavyair.jpg |
+| יעד city:כפר שמריהו (מרכז) | PASS | loaded=true ground=1m nearBlds=66 walk=1m dark=0% shot=shots/stageb_city_kfarshmaryahu.jpg |
+| יעד city:ג׳לג׳וליה (מרכז) | PASS | loaded=true ground=1m nearBlds=188 walk=3m dark=0.2% shot=shots/stageb_city_jaljulia.jpg |
+| יעד city:אליכין (מרכז) | PASS | loaded=true ground=1m nearBlds=104 walk=4.4m dark=0% shot=shots/stageb_city_elyakhin.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-02 23:07:47 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:גן יבנה (מרכז) | PASS | loaded=true ground=31.5m nearBlds=1 walk=5.5m dark=0% shot=shots/stageb_city_ganyavne.jpg |
+| יעד city:עין שריד (מרכז) | PASS | loaded=true ground=1m nearBlds=46 walk=3.8m dark=0% shot=shots/stageb_city_einsarid.jpg |
+| יעד city:כפר ברא (מרכז) | PASS | loaded=true ground=1m nearBlds=33 walk=4.9m dark=0% shot=shots/stageb_city_kfarbara.jpg |
+| יעד city:צור יצחק (מרכז) | FAIL | loaded=true ground=1m nearBlds=0 walk=7m dark=0% shot=shots/stageb_city_tzuryitzhak.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-02 23:09:11 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:גן יבנה (מרכז) | PASS | loaded=true ground=6m nearBlds=161 walk=3.3m dark=0% shot=shots/stageb_city_ganyavne.jpg |
+| יעד city:עין שריד (מרכז) | PASS | loaded=true ground=1m nearBlds=114 walk=1.9m dark=0% shot=shots/stageb_city_einsarid.jpg |
+| יעד city:כפר ברא (מרכז) | PASS | loaded=true ground=1m nearBlds=143 walk=3.8m dark=1.3% shot=shots/stageb_city_kfarbara.jpg |
+| יעד city:צור יצחק (מרכז) | PASS | loaded=true ground=1m nearBlds=155 walk=1m dark=0% shot=shots/stageb_city_tzuryitzhak.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-02 23:23:53 UTC · phase=soak · כשלונות=1
+
+### ד. מונקי-טסט (10 דק׳) + מדידת זיכרון (10 דק׳) · מסך 360×800 — FAIL
+- פעולות אקראיות/ניווט: `338` · זיכרון: `81.3MB → 166.4MB (2.05x)` · באגים: `0` · שגיאות JS: `0`
+- אפס באגים, אפס NaN ואפס תקלות תוספים.
+
+| דקה | שלב | מצב | זיכרון MB | יחס | גאומטריות | קריאות ציור | FPS | חושך % | תקלות |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| דקה 0 | שלב monkey | מצב walk | 81.3 | 1x | 133 | 156 | 23 | 2.3% | 0 |
+| דקה 1 | שלב monkey | מצב spaceship | 187.3 | 2.3x | 265 | 87 | 2.7 | 0.2% | 0 |
+| דקה 2 | שלב monkey | מצב jetpack | 115.2 | 1.42x | 250 | 49 | 3.1 | 2.9% | 0 |
+| דקה 3 | שלב monkey | מצב car | 136.2 | 1.68x | 249 | 84 | 3.1 | 0.4% | 0 |
+| דקה 4 | שלב monkey | מצב heli | 147.2 | 1.81x | 245 | 81 | 12.3 | 0% | 0 |
+| דקה 5 | שלב monkey | מצב jetpack | 189.1 | 2.33x | 247 | 89 | 3.9 | 0.3% | 0 |
+| דקה 6 | שלב monkey | מצב spaceship | 124.5 | 1.53x | 253 | 88 | 6.4 | 0.1% | 0 |
+| דקה 7 | שלב monkey | מצב jetpack | 120.5 | 1.48x | 292 | 147 | 3.7 | 0.2% | 0 |
+| דקה 8 | שלב monkey | מצב jetpack | 121.8 | 1.5x | 296 | 47 | 5.5 | 0% | 0 |
+| דקה 9 | שלב monkey | מצב jetpack | 230 | 2.83x | 278 | 73 | 4.9 | 1.5% | 0 |
+| דקה 10 | שלב end | מצב car | 166.4 | 2.05x | 319 | 163 | 3.1 | 0% | 0 |
+
+## ריצת שלב ב · 2026-12-02 23:35:12 UTC · phase=soak · כשלונות=0
+
+### ד. מונקי-טסט (10 דק׳) + מדידת זיכרון (10 דק׳) · מסך 412×915 — PASS
+- פעולות אקראיות/ניווט: `407` · זיכרון: `109MB → 210.1MB (1.93x)` · באגים: `0` · שגיאות JS: `0`
+- אפס באגים, אפס NaN ואפס תקלות תוספים.
+
+| דקה | שלב | מצב | זיכרון MB | יחס | גאומטריות | קריאות ציור | FPS | חושך % | תקלות |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| דקה 0 | שלב monkey | מצב walk | 109 | 1x | 136 | 155 | 12.4 | 2.6% | 0 |
+| דקה 1 | שלב monkey | מצב heli | 171 | 1.57x | 246 | 48 | 3.3 | 0% | 0 |
+| דקה 2 | שלב monkey | מצב boat | 165.4 | 1.52x | 247 | 86 | 2.9 | 0.1% | 0 |
+| דקה 3 | שלב monkey | מצב walk | 142.1 | 1.3x | 247 | 73 | 4.9 | 0% | 0 |
+| דקה 4 | שלב monkey | מצב jetpack | 154.5 | 1.42x | 261 | 89 | 3.5 | 0% | 0 |
+| דקה 5 | שלב monkey | מצב jet | 143.9 | 1.32x | 305 | 86 | 3.5 | 0.1% | 0 |
+| דקה 6 | שלב monkey | מצב boat | 238.7 | 2.19x | 291 | 72 | 5.2 | 0.7% | 0 |
+| דקה 7 | שלב monkey | מצב jetpack | 118.4 | 1.09x | 299 | 109 | 3.8 | 3.1% | 0 |
+| דקה 8.1 | שלב monkey | מצב spaceship | 268.1 | 2.46x | 397 | 128 | 3 | 0.2% | 0 |
+| דקה 9 | שלב monkey | מצב heli | 237.1 | 2.18x | 309 | 94 | 4.3 | 0% | 0 |
+| דקה 10 | שלב end | מצב spaceship | 210.1 | 1.93x | 327 | 141 | 3.8 | 0% | 0 |
+
+## ריצת שלב ב · 2026-12-02 23:46:45 UTC · phase=soak · כשלונות=0
+
+### ד. מונקי-טסט (10 דק׳) + מדידת זיכרון (10 דק׳) · מסך 844×390 — PASS
+- פעולות אקראיות/ניווט: `321` · זיכרון: `110.5MB → 165.4MB (1.5x)` · באגים: `0` · שגיאות JS: `0`
+- אפס באגים, אפס NaN ואפס תקלות תוספים.
+
+| דקה | שלב | מצב | זיכרון MB | יחס | גאומטריות | קריאות ציור | FPS | חושך % | תקלות |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| דקה 0 | שלב monkey | מצב walk | 110.5 | 1x | 198 | 181 | 13.5 | 1.3% | 0 |
+| דקה 1 | שלב monkey | מצב jetpack | 217.1 | 1.96x | 291 | 100 | 2.3 | 62.5% | 0 |
+| דקה 2 | שלב monkey | מצב drone | 162.2 | 1.47x | 293 | 67 | 3.3 | 0% | 0 |
+| דקה 3 | שלב monkey | מצב jet | 124.5 | 1.13x | 314 | 150 | 1.9 | 0% | 0 |
+| דקה 4 | שלב monkey | מצב walk | 185.5 | 1.68x | 301 | 102 | 3.2 | 0% | 0 |
+| דקה 5 | שלב monkey | מצב jet | 141.1 | 1.28x | 314 | 140 | 1.8 | 0% | 0 |
+| דקה 6 | שלב monkey | מצב car | 169.1 | 1.53x | 312 | 105 | 3.3 | 4.6% | 0 |
+| דקה 7 | שלב monkey | מצב spaceship | 126.5 | 1.14x | 348 | 202 | 2.9 | 0% | 0 |
+| דקה 8 | שלב monkey | מצב jet | 120 | 1.09x | 326 | 167 | 2.5 | 8.1% | 0 |
+| דקה 9 | שלב monkey | מצב jet | 193.3 | 1.75x | 327 | 37 | 4.1 | 0.3% | 0 |
+| דקה 10 | שלב end | מצב spaceship | 165.4 | 1.5x | 336 | 151 | 2.3 | 0% | 0 |
+
+## ריצת שלב ב · 2026-12-03 00:19:26 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:גבעת ברנר (מרכז) | PASS | loaded=true ground=1m nearBlds=46 walk=2.5m dark=0% shot=shots/stageb_city_givatbrenner.jpg |
+| יעד city:תנובות (מרכז) | PASS | loaded=true ground=1m nearBlds=68 walk=6m dark=0% shot=shots/stageb_city_tnuvot.jpg |
+| יעד city:כפר נטר (מרכז) | PASS | loaded=true ground=1m nearBlds=70 walk=6m dark=0% shot=shots/stageb_city_kfarnetter.jpg |
+| יעד city:עין ורד (מרכז) | PASS | loaded=true ground=1m nearBlds=64 walk=2.5m dark=0% shot=shots/stageb_city_einvered.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 01:07:09 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:בית יהושע (מרכז) | PASS | loaded=true ground=1m nearBlds=35 walk=3.9m dark=0% shot=shots/stageb_city_beityehoshua.jpg |
+| יעד city:רשפון (מרכז) | PASS | loaded=true ground=1m nearBlds=15 walk=6.5m dark=0% shot=shots/stageb_city_rishpon.jpg |
+| יעד city:כפר מרדכי (מרכז) | PASS | loaded=true ground=1m nearBlds=45 walk=8.2m dark=0% shot=shots/stageb_city_kfarmordechai.jpg |
+| יעד city:צופית (מרכז) | PASS | loaded=true ground=1m nearBlds=4 walk=8.2m dark=0% shot=shots/stageb_city_tzofit.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 01:18:43 UTC · phase=soak · כשלונות=1
+
+### ד. מונקי-טסט (10 דק׳) + מדידת זיכרון (10 דק׳) · מסך 360×800 — FAIL
+- פעולות אקראיות/ניווט: `393` · זיכרון: `79.7MB → 209.9MB (2.63x)` · באגים: `0` · שגיאות JS: `0`
+- אפס באגים, אפס NaN ואפס תקלות תוספים.
+
+| דקה | שלב | מצב | זיכרון MB | יחס | גאומטריות | קריאות ציור | FPS | חושך % | תקלות |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| דקה 0 | שלב monkey | מצב walk | 79.7 | 1x | 140 | 155 | 12.1 | 2.3% | 0 |
+| דקה 1 | שלב monkey | מצב heli | 165.1 | 2.07x | 242 | 47 | 3.9 | 0% | 0 |
+| דקה 2 | שלב monkey | מצב boat | 138.7 | 1.74x | 242 | 84 | 3.3 | 0% | 0 |
+| דקה 3 | שלב monkey | מצב heli | 122.9 | 1.54x | 244 | 85 | 7.9 | 0% | 0 |
+| דקה 4.2 | שלב monkey | מצב car | 200.2 | 2.51x | 250 | 60 | 5 | 13.3% | 0 |
+| דקה 5 | שלב monkey | מצב jetpack | 198.3 | 2.49x | 242 | 92 | 3.6 | 0.4% | 0 |
+| דקה 6 | שלב monkey | מצב drone | 179.6 | 2.25x | 233 | 86 | 10.9 | 0% | 0 |
+| דקה 7 | שלב monkey | מצב drone | 165.4 | 2.08x | 293 | 141 | 5.7 | 0.4% | 0 |
+| דקה 8 | שלב monkey | מצב heli | 222.1 | 2.79x | 282 | 43 | 6.3 | 1.9% | 0 |
+| דקה 9 | שלב monkey | מצב spaceship | 107.1 | 1.34x | 324 | 166 | 4 | 0% | 0 |
+| דקה 10 | שלב end | מצב jet | 209.9 | 2.63x | 328 | 118 | 5 | 0% | 0 |
+
+## ריצת שלב ב · 2026-12-03 01:29:45 UTC · phase=soak · כשלונות=0
+
+### ד. מונקי-טסט (10 דק׳) + מדידת זיכרון (10 דק׳) · מסך 412×915 — PASS
+- פעולות אקראיות/ניווט: `305` · זיכרון: `147.3MB → 127.7MB (0.87x)` · באגים: `0` · שגיאות JS: `0`
+- אפס באגים, אפס NaN ואפס תקלות תוספים.
+
+| דקה | שלב | מצב | זיכרון MB | יחס | גאומטריות | קריאות ציור | FPS | חושך % | תקלות |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| דקה 0 | שלב monkey | מצב walk | 147.3 | 1x | 140 | 155 | 12.1 | 2.6% | 0 |
+| דקה 1 | שלב monkey | מצב heli | 125.1 | 0.85x | 241 | 43 | 3.2 | 0% | 0 |
+| דקה 2 | שלב monkey | מצב jet | 143.6 | 0.97x | 250 | 69 | 3.3 | 0% | 0 |
+| דקה 3 | שלב monkey | מצב car | 147.4 | 1x | 239 | 79 | 3.9 | 0.3% | 0 |
+| דקה 4 | שלב monkey | מצב heli | 160.6 | 1.09x | 243 | 70 | 4.7 | 0.4% | 0 |
+| דקה 5.1 | שלב monkey | מצב jet | 154.7 | 1.05x | 249 | 63 | 3.8 | 0.1% | 0 |
+| דקה 6 | שלב monkey | מצב jetpack | 243.9 | 1.66x | 236 | 61 | 4.8 | 0.5% | 0 |
+| דקה 7 | שלב monkey | מצב jetpack | 138.2 | 0.94x | 252 | 116 | 3.5 | 0.2% | 0 |
+| דקה 8 | שלב monkey | מצב spaceship | 185.4 | 1.26x | 303 | 94 | 4.4 | 0% | 0 |
+| דקה 9.1 | שלב monkey | מצב jetpack | 156.9 | 1.07x | 299 | 63 | 3.6 | 0% | 0 |
+| דקה 10 | שלב end | מצב jetpack | 127.7 | 0.87x | 302 | 92 | 3 | 0% | 0 |
+
+## ריצת שלב ב · 2026-12-03 01:41:00 UTC · phase=soak · כשלונות=0
+
+### ד. מונקי-טסט (10 דק׳) + מדידת זיכרון (10 דק׳) · מסך 844×390 — PASS
+- פעולות אקראיות/ניווט: `389` · זיכרון: `102.6MB → 158.3MB (1.54x)` · באגים: `0` · שגיאות JS: `0`
+- אפס באגים, אפס NaN ואפס תקלות תוספים.
+
+| דקה | שלב | מצב | זיכרון MB | יחס | גאומטריות | קריאות ציור | FPS | חושך % | תקלות |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| דקה 0 | שלב monkey | מצב walk | 102.6 | 1x | 171 | 188 | 8.6 | 1.4% | 0 |
+| דקה 1 | שלב monkey | מצב jet | 94.1 | 0.92x | 245 | 158 | 3.5 | 0% | 0 |
+| דקה 2 | שלב monkey | מצב car | 150.2 | 1.46x | 264 | 88 | 2.5 | 0% | 0 |
+| דקה 3 | שלב monkey | מצב car | 120 | 1.17x | 274 | 119 | 4.8 | 10.9% | 0 |
+| דקה 4 | שלב monkey | מצב car | 133.1 | 1.3x | 280 | 98 | 2.8 | 4.6% | 0 |
+| דקה 5 | שלב monkey | מצב heli | 211.4 | 2.06x | 322 | 114 | 2.4 | 0.2% | 0 |
+| דקה 6.1 | שלב monkey | מצב walk | 164.8 | 1.61x | 325 | 64 | 2.4 | 0.3% | 0 |
+| דקה 7.1 | שלב monkey | מצב spaceship | 206.3 | 2.01x | 371 | 163 | 2.6 | 0% | 0 |
+| דקה 8.1 | שלב monkey | מצב jet | 156.8 | 1.53x | 367 | 233 | 2 | 0% | 0 |
+| דקה 9 | שלב monkey | מצב walk | 153.8 | 1.5x | 367 | 143 | 2 | 0.9% | 0 |
+| דקה 10 | שלב end | מצב jetpack | 158.3 | 1.54x | 336 | 257 | 2.6 | 0% | 0 |
+

@@ -28,9 +28,12 @@
       // 10: בחירת העסק מתוך הכרטיס
       const card = document.getElementById('card');
       this._mo = new MutationObserver(() => { const acts = card.querySelector('.acts'); if (!acts || acts.querySelector('#yzBiz')) return; const nm = card.querySelector('.ltr'); if (!nm) return;
-        const id = nm.textContent.trim(); const cur = (() => { try { return localStorage.getItem('w27.bizId'); } catch (e) { return null; } })();
-        const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzBiz'; b.textContent = cur === id ? '🏪 העסק שלי ✓' : '🏪 זה העסק שלי';
-        b.onclick = () => { try { if (cur === id) localStorage.removeItem('w27.bizId'); else localStorage.setItem('w27.bizId', id); } catch (e) { /* */ } YZW.notice(cur === id ? 'השלט יוסר בטעינה הבאה' : 'שלט "אריאל שיפוצים" יוצב על הבניין הזה בטעינה הבאה', { kind: 'info' }); b.textContent = cur === id ? '🏪 זה העסק שלי' : '🏪 העסק שלי ✓'; };
+        const id = nm.textContent.trim(); let isCur = (() => { try { return localStorage.getItem('w27.bizId') === id; } catch (e) { return false; } })();
+        const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzBiz'; b.textContent = isCur ? '🏪 העסק שלי ✓' : '🏪 זה העסק שלי';
+        b.onclick = () => { try { isCur = localStorage.getItem('w27.bizId') === id; if (isCur) localStorage.removeItem('w27.bizId'); else localStorage.setItem('w27.bizId', id); } catch (e) { /* */ }
+          const wasCur = isCur; isCur = !wasCur;
+          YZW.notice(wasCur ? 'השלט יוסר בטעינה הבאה' : 'שלט "אריאל שיפוצים" יוצב על הבניין הזה בטעינה הבאה', { kind: 'info' });
+          b.textContent = isCur ? '🏪 העסק שלי ✓' : '🏪 זה העסק שלי'; };
         acts.appendChild(b); const sel = world.data.buildingById(id); if (sel) world.player.selected = sel; });
       this._mo.observe(card, { childList: true });
     },
@@ -38,7 +41,8 @@
       const S = world.G27.S;
       for (const k of ['p', 'car', 'heli']) { const o = S[k]; if (fin(o) && (k !== 'car' || isFinite(o.h) && isFinite(o.v)) && (k !== 'heli' || isFinite(o.h) && isFinite(o.v) && isFinite(o.vy))) good[k] = snap(o);
         else if (good[k]) { Object.assign(o, good[k]); if ('v' in o) o.v = 0; if ('vy' in o) o.vy = 0; if (k === 'car') { if (!isFinite(o.h)) o.h = 0; o.steer = 0; o.pitch = o.roll = 0; } if (k === 'heli') { if (!isFinite(o.h)) o.h = 0; o.tilt = o.bank = 0; } nanFix++; world.stats.nanFix = nanFix; } }
-      if (!isFinite(S.vy)) S.vy = 0; if (!isFinite(S.heading)) S.heading = 0; if (!isFinite(S.cam.yaw)) S.cam.yaw = 0; if (!isFinite(S.speed)) S.speed = 0;
+      if (!isFinite(S.vy)) S.vy = 0; if (!isFinite(S.heading)) S.heading = 0; if (!isFinite(S.cam.yaw)) S.cam.yaw = 0; if (!isFinite(S.cam.pitch)) S.cam.pitch = 0.25; if (!isFinite(S.cam.dist) || S.cam.dist <= 0) S.cam.dist = 6; if (!isFinite(S.speed)) S.speed = 0;
+      if (world.camera && !fin(world.camera.position)) { world.camera.position.set(S.p.x, S.p.y + 3, S.p.z); world.camera.quaternion.set(0, 0, 0, 1); world.camera.updateMatrixWorld(true); }
       const q = S.drone; if (q && !(isFinite(q.x) && isFinite(q.y) && isFinite(q.z))) { Object.assign(q, { x: S.p.x, y: S.p.y + 1, z: S.p.z, vx: 0, vy: 0, vz: 0 }); nanFix++; }
     },
     dispose() { removeEventListener('online', this._on); if (this._mo) this._mo.disconnect(); },

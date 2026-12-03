@@ -65,10 +65,769 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
   const globeSrc = fs.readFileSync(path.join(WORLD, 'adapters', '67-globe.js'), 'utf8');
   ok(/depthTest:\s*false/.test(globeSrc), 'ממצא 16: תוויות הכדור לא נחתכות ע"י עומק הכדור (depthTest: false + בדיקת אופק)');
 
-  // 4) ממצא 17: הקשה על גזע עץ לא פותחת כרטיס בניין מאחוריו
+  // 4) ממצא 17: הקשה על גזע עץ/דקל (כולל NEARP/TREES InstancedMesh ישירים בסצנה) לא פותחת כרטיס בניין מאחוריו
   const gameSrc = fs.readFileSync(path.join(WORLD, 'js', 'game.js'), 'utf8');
   ok(/yz:vegetation/.test(gameSrc) && /hit\.distance/.test(gameSrc),
     'ממצא 17: tap() ב-game.js בודק חסימת עצים (yz:vegetation / trees) קרוב יותר מהבניין');
+  ok(/scene\.children/.test(gameSrc) && /isInstancedMesh/.test(gameSrc) && /boundingSphere\s*=\s*null/.test(gameSrc),
+    'ממצא 17 (דקלים קרובים NEARP/TREES): tap() בודק InstancedMesh ישירים בסצנה ומאפס boundingSphere לפני raycast');
+  ok(/vegGrp\.traverse\([\s\S]*?isInstancedMesh[\s\S]*?boundingSphere\s*=\s*null/.test(gameSrc),
+    'ממצא 17 (עצי yz:vegetation מקוננים): tap() מאפס boundingSphere גם על InstancedMesh בתוך vegGrp (veg-near-*) לפני raycast');
+
+  // 5) רחפן 30 מ׳ וחזרה (בדיקת פיזיקה דטרמיניסטית ב-dt=0.1 כמו SwiftShader)
+  const { createDrone, createStepper } = await import(pathToFileURL(path.join(WORLD, 'mods', 'physics', 'src', 'drone.js')).href);
+  const dr = createDrone({ position: [0, 0.2, 0], groundY: 0 });
+  const st = createStepper(dr);
+  let drPeak = 0;
+  for (let i = 0; i < 65; i++) { st.advance(0.1, { throttle: 1, pitch: 0, roll: 0, yaw: 0 }); drPeak = Math.max(drPeak, dr.s.p.y); }
+  for (let i = 0; i < 85; i++) { st.advance(0.1, { throttle: -1, pitch: 0, roll: 0, yaw: 0 }); drPeak = Math.max(drPeak, dr.s.p.y); }
+  ok(drPeak >= 30 && dr.s.p.y < 10, `רחפן 30 מ׳ וחזרה: שיא ${drPeak.toFixed(1)} מ׳ -> סיום ${dr.s.p.y.toFixed(1)} מ׳`);
+
+  // 6) חללית: 55-aviation.js מאתחל מהירות שיוט vx/vz (תיקון 426efd8 ל-spaceship_brake_f11)
+  const avSrc = fs.readFileSync(avPath, 'utf8');
+  ok(/vx:\s*Math\.sin\(rad\)\s*\*\s*spd/.test(avSrc) && /vz:\s*-Math\.cos\(rad\)\s*\*\s*spd/.test(avSrc),
+    'ממצא 11 (כניסה לחללית): 55-aviation.js מעביר vx/vz ראשוניים כך שהבלימה נמדדת ממהירות שיוט אמיתית');
+
+  // 7) מעבר מחללית/אוויר לסירה: 45-maritime.js מאפס מיד את S.p (וקטור המיקום האמיתי), world.player.pos והמצלמה לגובה המים כבר ב-enter()
+  const marSrc = fs.readFileSync(path.join(WORLD, 'adapters', '45-maritime.js'), 'utf8');
+  ok(/world\.G27\.S\.p\.set\(x,\s*by,\s*z\)/.test(marSrc) && /world\.player\.pos\s*=\s*\{\s*x,\s*y:\s*by,\s*z\s*\}/.test(marSrc) && /world\.camera\.position\.set/.test(marSrc),
+    'ציד באגים (סירה): 45-maritime.js מסנכרן מיד את S.p, world.player.pos והמצלמה לגובה המים בכניסה לסירה');
+
+  // 8) ממצא 12: קווים לבנים בים במבט העין הגדולה — תיקון קירות גבול הים באריחים (OUT border spikes) + חיתוך uSeaBox מול maritime-ocean
+  const farMod = require(path.join(WORLD, 'adapters', '41-far.js'));
+  ok(typeof farMod.fixSeaBorderSpikes === 'function' && typeof farMod.computeSeaBox === 'function',
+    'ממצא 12: 41-far.js מייצא fixSeaBorderSpikes ו-computeSeaBox לבדיקת יחידה');
+  if (typeof farMod.fixSeaBorderSpikes === 'function') {
+    const NT = 41;
+    const hgt = new Float32Array(NT * NT).fill(-2.5);
+    // Simulate real land on east half (k >= 25) and fake OUT-border spike on north border over sea (r=0, k=0..20)
+    for (let r = 0; r < NT; r++) for (let k = 25; k < NT; k++) hgt[r * NT + k] = 4.0;
+    for (let k = 0; k <= 20; k++) hgt[k] = 1.0;          // north border spike over sea
+    for (let r = 0; r < NT; r++) hgt[r * NT] = 1.0;      // west border spike over sea
+    const pos = new Float32Array(NT * NT * 3);
+    const col = new Float32Array(NT * NT * 3);
+    for (let i = 0; i < NT * NT; i++) pos[i * 3 + 1] = hgt[i];
+    let normalsRecomputed = false;
+    const tile = {
+      key: '163_634', empty: false, hgt,
+      terrain: {
+        geometry: {
+          attributes: { position: { array: pos, needsUpdate: false }, color: { array: col, needsUpdate: false } },
+          computeVertexNormals() { normalsRecomputed = true; },
+        },
+      },
+    };
+    const fixed = farMod.fixSeaBorderSpikes(tile);
+    ok(fixed >= 55 && hgt[5] === -2.5 && hgt[10 * NT] === -2.5 && pos[5 * 3 + 1] === -2.5 && normalsRecomputed,
+      `ממצא 12: fixSeaBorderSpikes הוריד ${fixed} קודקודי גבול-ים כוזבים ל-(-2.5 מ׳) ועדכן גאומטריה`);
+    ok(hgt[30] === 4.0 && hgt[20 * NT + 30] === 4.0,
+      'ממצא 12: fixSeaBorderSpikes אינו נוגע ביבשה אמיתית על גבול האריח');
+    const sbOcean = farMod.computeSeaBox({ visible: false, position: { x: 0, z: 0 } }, { visible: true }, { x: 120, z: -340 });
+    const sbNone = farMod.computeSeaBox({ visible: false, position: { x: 0, z: 0 } }, { visible: false }, { x: 120, z: -340 });
+    ok(sbOcean[2] >= 14000 && sbOcean[0] === 120 && sbOcean[1] === -340 && sbNone[2] === 0,
+      'ממצא 12: computeSeaBox מפעיל uSeaBox מול maritime-ocean כשפעיל ומאפס כשהוא מוסתר מעל 1500 מ׳');
+  }
+
+  // 9) ממצא חדש 18 (חפיפת #toast על #prompt ועל המפה המוקטנת #mm בטלפון, אותר בצילום נתניה — בדיקת רגרסיה ללא דפדפן):
+  const hostCss = fs.readFileSync(path.join(WORLD, 'host', 'host.css'), 'utf8');
+  ok(/yz-toast-open/.test(gameSrc) && /classList\.add\(['"]yz-toast-open['"]\)/.test(gameSrc) && /classList\.remove\(['"]yz-toast-open['"]\)/.test(gameSrc),
+    'ממצא 18: game.js מדליק ומכבה yz-toast-open ב-body בזמן הצגת #toast');
+  ok(/body\.yz-toast-open\s+#prompt/.test(hostCss) && /max-width:\s*calc\(100vw\s*-\s*148px\)/.test(hostCss),
+    'ממצא 18: host.css מסתיר #prompt בזמן #toast ומונע חפיפה עם המפה המוקטנת (#mm) בטלפון לאורך');
+  {
+    // Non-browser layout geometry & CSS rule regression check for 360x800 and 412x915 portrait phones
+    const promptBlock = hostCss.match(/@media\s*\(max-width:480px\)\s*and\s*\(orientation:portrait\)\{[^\n]*#prompt\{([^}]+)\}/);
+    const toastBlock = hostCss.match(/@media\s*\(max-width:480px\)\s*and\s*\(orientation:portrait\)\{[^\n]*#toast\{([^}]+)\}/);
+    const checkSlot = blk => {
+      if (!blk) return null;
+      const body = blk[1];
+      if (!/right:8px!important/.test(body) || !/left:auto!important/.test(body) || !/transform:none!important/.test(body)) return null;
+      const m = body.match(/max-width:calc\(100vw\s*-\s*(\d+)px\)!important/);
+      return m ? Number(m[1]) : null;
+    };
+    const pRes = checkSlot(promptBlock), tRes = checkSlot(toastBlock);
+    const mmRight = 8 + 118; // #mm left:8px + width:118px = 126px
+    const gaps = (pRes && tRes) ? [360, 412].map(vw => (vw - 8 - (vw - Math.min(pRes, tRes))) - mmRight) : [-1];
+    ok(pRes >= 140 && tRes >= 140 && gaps.every(g => g >= 14),
+      `ממצא 18 (רגרסיית גאומטריה ללא דפדפן): #prompt (שמירה ${pRes}px) ו-#toast (${tRes}px) בעמודה הימנית עם מרווח ${gaps.join('/')}px ממפת #mm ב-360/412px`);
+    const hidesPromptCss = /body\.yz-toast-open\s+#prompt\s*,\s*#prompt:has\(\+\s*#toast\[style\*="block"\]\)\{[^}]*visibility:hidden/.test(hostCss);
+    ok(hidesPromptCss,
+      'ממצא 18 (רגרסיית CSS ללא דפדפן): #prompt מוסתר אוטומטית (visibility:hidden) כל עוד #toast גלוי (כפול: מחלקת body + בורר :has)');
+  }
+
+  // 10) ממצא חדש 19 (סנכרון מצב מקלדת 1-5/F ויציאה ממצב תוסף ב-host.js, כולל drone שרשום כתוסף פיזיקה):
+  ok(/syncExternalMode/.test(hostSrc) && /document\.body\.dataset\.yzMode\s*=\s*curId/.test(hostSrc) &&
+     /if\s*\(!cur\s*&&\s*FROM_GAME\[G\.S\.mode\]\s*&&\s*FROM_GAME\[G\.S\.mode\]\s*!==\s*curId\)\s*\{\s*syncExternalMode/.test(hostSrc),
+    'ממצא 19: host.js מסנכרן body.dataset.yzMode, יחידת גובה AGL/MSL ואירוע mode במעבר מקלדת 1-5/F (גם אחרי drone) וביציאה ממצב תוסף');
+
+  // 11) ממצא חדש 20 (דליפת cam.far ו-scene.fog ביציאה ממטוס/חללית ב-55-aviation.js):
+  ok(typeof avMod.saveEnv === 'function' && typeof avMod.restoreEnv === 'function',
+    'ממצא 20: 55-aviation.js מייצא saveEnv ו-restoreEnv לשחזור cam.far ו-scene.fog ביציאה');
+  if (typeof avMod.saveEnv === 'function' && typeof avMod.restoreEnv === 'function') {
+    const stAv = {};
+    let projUpdated = 0;
+    const mockWorld = {
+      camera: { far: 4500, updateProjectionMatrix() { projUpdated++; } },
+      scene: { fog: { near: 201, far: 1006 } },
+    };
+    avMod.saveEnv(stAv, mockWorld);
+    mockWorld.camera.far = 8000;
+    mockWorld.scene.fog.near = 2000;
+    mockWorld.scene.fog.far = 6000;
+    // Direct jet -> spaceship transition must NOT overwrite original street baseline
+    avMod.saveEnv(stAv, mockWorld);
+    avMod.restoreEnv(stAv, mockWorld);
+    ok(mockWorld.camera.far === 4500 && mockWorld.scene.fog.near === 201 && mockWorld.scene.fog.far === 1006 && projUpdated >= 1,
+      'ממצא 20: restoreEnv משחזר cam.far (4500) ו-fog (201..1006) גם אחרי מעבר ישיר בין מטוס לחללית');
+  }
+
+  // 12) ממצא חדש 21 (פאנל חשבון ודמות 60-account.js: מניעת דריסת cam0 בפתיחה כפולה + סגירה ב-Escape):
+  const acctSrc = fs.readFileSync(path.join(WORLD, 'adapters', '60-account.js'), 'utf8');
+  ok(/A\.cam0\s*==\s*null/.test(acctSrc) && /e\.code\s*===\s*['"]Escape['"]/.test(acctSrc),
+    'ממצא 21: 60-account.js שומר cam0 רק כשהפאנל נפתח ממצב סגור וסוגר בלחיצה על Escape');
+
+  // 13) ממצא חדש 22 (מגירת #yzMore ב-63-hud-clean.js: עמודה אחת בטלפון צר למניעת חיתוך טקסט + z-index מעל #toast):
+  const hudCleanSrc = fs.readFileSync(path.join(WORLD, 'adapters', '63-hud-clean.js'), 'utf8');
+  ok(/@media\s*\(max-width:\s*440px\)/.test(hudCleanSrc) && /grid-template-columns:\s*1fr/.test(hudCleanSrc) && /#yzMore\{[^}]*z-index:\s*3[2-9]/.test(hudCleanSrc),
+    'ממצא 22: 63-hud-clean.js עובר לעמודה אחת נקייה בטלפון צר (<=440px) ומציב את #yzMore מעל #toast');
+
+  // 14) ממצא חדש 23 (סגירת #yzSheet בלחיצה על Escape ב-host.js):
+  ok(/e\.code\s*===\s*['"]Escape['"]\s*&&\s*sheetTab/.test(hostSrc),
+    'ממצא 23: host.js סוגר את #yzSheet בלחיצה על Escape');
+
+  // 15) ממצא חדש 24 (דליפת זיכרון GPU בהחלפת סגנון דמות ב-60-missions-and-avatar-style.js):
+  {
+    const mMod = require(path.join(WORLD, 'adapters', '60-missions-and-avatar-style.js'));
+    let dispGeo = 0, dispMat = 0;
+    class MockGeo { translate() {} clone() { return new MockGeo(); } dispose() { dispGeo++; } }
+    class MockMat { constructor(o) { Object.assign(this, o || {}); } dispose() { dispMat++; } }
+    class MockObj {
+      constructor() { this.children = []; this.position = { set() {} }; this.rotation = { x: 0, y: 0, z: 0 }; this.userData = {}; }
+      add(...xs) { this.children.push(...xs); }
+      remove(x) { const i = this.children.indexOf(x); if (i >= 0) this.children.splice(i, 1); }
+      updateMatrix() {}
+      traverse(fn) { fn(this); for (const c of this.children) if (c && c.traverse) c.traverse(fn); }
+    }
+    class MockMesh extends MockObj { constructor(g, m) { super(); this.isMesh = true; this.geometry = g; this.material = m; } }
+    class MockInst extends MockMesh { constructor(g, m, n) { super(g, m); this.isInstancedMesh = true; this.count = n; this.instanceMatrix = { needsUpdate: false }; } setMatrixAt() {} }
+    const MockTHREE = { Group: MockObj, Object3D: MockObj, Mesh: MockMesh, InstancedMesh: MockInst, CylinderGeometry: MockGeo, BoxGeometry: MockGeo, SphereGeometry: MockGeo, MeshStandardMaterial: MockMat };
+    const prevWin = global.window;
+    global.window = {};
+    const mockWorld = { THREE: MockTHREE, scene: new MockObj() };
+    mMod.ADAPTER_SPEC.init(mockWorld);
+    const api = global.window.ESH27_MissionB;
+    api.setCharacterStyle('stylized');
+    api.setCharacterStyle('realistic');
+    const leaked = dispGeo < 10 || dispMat < 6;
+    const swGeo = dispGeo, swMat = dispMat;
+    mMod.ADAPTER_SPEC.dispose(mockWorld);
+    if (prevWin === undefined) delete global.window; else global.window = prevWin;
+    ok(!leaked, `ממצא 24: setCharacterStyle משחרר גאומטריות (${swGeo}) וחומרים (${swMat}) של הדמות הקודמת ללא דליפת GPU`);
+  }
+
+  // 16) ממצא חדש 25 (חיפוש מפה דו-ממדית 68-map-layers.js + שכבת מסך מלא 64-map.js):
+  {
+    const mapLayersSrc = fs.readFileSync(path.join(WORLD, 'adapters', '68-map-layers.js'), 'utf8');
+    const mapSrc = fs.readFileSync(path.join(WORLD, 'adapters', '64-map.js'), 'utf8');
+    ok(/#yzMap\s+\.yzS\{[^}]*left:\s*64px/.test(mapLayersSrc) && /#yzMap\s+\.yzS\{[^}]*margin-inline-end:\s*auto/.test(mapLayersSrc),
+      'ממצא 25 (א): שורת החיפוש #yzMap .yzS משאירה מרווח left:64px מכפתורי הזום .zm ונעוגנת לימין (margin-inline-end:auto)');
+    ok(/origClose|closeSearch\(\)/.test(mapLayersSrc) && /M\.close\s*=\s*/.test(mapLayersSrc),
+      'ממצא 25 (ב): סגירת המפה (M.close) סוגרת אוטומטית את פאנל החיפוש כדי שלא יישאר תקוע פתוח');
+    ok(/yz-map-open/.test(mapSrc) && /#yzw-version-badge/.test(mapSrc) && /#yzw-spacex-a27-pill/.test(mapSrc),
+      'ממצא 25 (ג): פתיחת מפת מסך מלא (#yzMap) מסתירה תגי מעבדה צפים (#yzw-version-badge, #yzw-spacex-a27-pill)');
+  }
+
+  // 17) ממצא חדש 26 (התנגשות #yzWanted עם כפתור הכדור #yzGlobeB ב-66-wanted.js):
+  {
+    const wantedSrc = fs.readFileSync(path.join(WORLD, 'adapters', '66-wanted.js'), 'utf8');
+    ok(/body\[data-yz-mode=dev\]\s+#yzWanted\{[^}]*top:\s*calc\(env\(safe-area-inset-top\)\s*\+\s*224px\)/.test(wantedSrc) &&
+       /body\[data-yz-mode=globe\]\s+#yzWanted\{[^}]*display:\s*none/.test(wantedSrc),
+      'ממצא 26: #yzWanted יורד מתחת ל-#yzGlobeB ב-dev (224px) ומוסתר במצב globe (אפס חפיפה)');
+  }
+
+  // 18) ממצא חדש 27 (מגירת SpaceX/A27 ב-80-spacex-a27-world-orchestrator.js: סגירה ב-Escape ו-z-index תקין מתחת למודאלים):
+  {
+    const spxSrc = fs.readFileSync(path.join(WORLD, 'adapters', '80-spacex-a27-world-orchestrator.js'), 'utf8');
+    const pillZ = spxSrc.match(/id\s*=\s*['"]yzw-spacex-a27-pill['"][\s\S]*?z-index:(\d+)/);
+    const drawerZ = spxSrc.match(/id\s*=\s*['"]yzw-spacex-a27-drawer['"][\s\S]*?z-index:(\d+)/);
+    const zOk = pillZ && drawerZ && Number(pillZ[1]) <= 38 && Number(drawerZ[1]) <= 39;
+    ok(zOk && /Escape/.test(spxSrc) && /S\.hudOpen\s*=\s*false/.test(spxSrc),
+      `ממצא 27: מגירת SpaceX/A27 נסגרת בלחיצת Escape וה-z-index שלה (${pillZ ? pillZ[1] : '?'}/${drawerZ ? drawerZ[1] : '?'}) מתחת למודאלים`);
+  }
+
+  // 19) ממצא חדש 28 (מסך שחור #yzGlobeFade שנתקע בקטיעת מעבר לכדור ב-67-globe.js):
+  {
+    const globeSrc = fs.readFileSync(path.join(WORLD, 'adapters', '67-globe.js'), 'utf8');
+    ok(/function\s+clearFade\s*\(/.test(globeSrc) && /clearFade\(\)/.test(globeSrc) && /bus\.on\(['"]mode['"]/.test(globeSrc),
+      'ממצא 28: 67-globe.js מנקה את #yzGlobeFade ומבטל מעבר תלוי (clearFade) ביציאה ובשינוי מצב באמצע fade');
+    // 20) ממצא חדש 29 (מזהה האירוע e.id ב-bus.on('mode') של 67-globe.js — לא e.to שתמיד undefined):
+    ok(/bus\.on\(['"]mode['"][^\n]*e\.id/.test(globeSrc) && !/e\.to\s*!==\s*['"]globe['"]\s*&&\s*e\.to\s*!==\s*['"]dev['"]/.test(globeSrc),
+      'ממצא 29: 67-globe.js בודק e.id (לא e.to הריק) באירוע mode כדי לא לקטוע את מעבר הכניסה לכדור');
+  }
+
+  // 21) ממצא חדש 30 (40-dev.js: איפוס srchOpen ו-camera.near/far ביציאה + סגירת חיפוש/שרטוט ב-Escape):
+  {
+    const devSrc = fs.readFileSync(path.join(WORLD, 'adapters', '40-dev.js'), 'utf8');
+    ok(/exit\(world\)[\s\S]{0,950}D\.srchOpen\s*=\s*false/.test(devSrc) &&
+       /exit\(world\)[\s\S]{0,950}camera\.near\s*=\s*0\.3/.test(devSrc) &&
+       /e\.code\s*[!=]==\s*['"]Escape['"]/.test(devSrc),
+      'ממצא 30: 40-dev.js מאפס srchOpen ו-camera.near/far ביציאה מהעין הגדולה ותומך ב-Escape לסגירת חיפוש ושרטוט');
+  }
+
+  // 22) ממצא חדש 31 (70-present.js + host.css + game.js: יציאה ממצגת ב-Escape, הסתרת תגי מעבדה ב-yz-ovl/yz-clean, וסגירת #env ב-Escape):
+  {
+    const presSrc = fs.readFileSync(path.join(WORLD, 'adapters', '70-present.js'), 'utf8');
+    ok(/Escape/.test(presSrc) && /removeEventListener\(['"]keydown['"]/.test(presSrc),
+      'ממצא 31 (א): 70-present.js מאפשר יציאה ממצגת בלחיצת Escape ומנקה את המאזין ביציאה');
+    ok(/body\.yz-ovl\s+#yzw-version-badge/.test(hostCss) && /body\.yz-ovl\s+#yzw-spacex-a27-pill/.test(hostCss) && /body\.yz-clean\s+#yzw-version-badge/.test(hostCss),
+      'ממצא 31 (ב): host.css מסתיר תגי מעבדה (#yzw-version-badge ו-#yzw-spacex-a27-pill) בשכבות מלאות (yz-ovl) ובצילום נקי (yz-clean)');
+    ok(/TEXTAREA/.test(gameSrc) && /\$\(['"]env['"]\)\.style\.display/.test(gameSrc),
+      'ממצא 31 (ג): game.js מגן על מקשי קיצור ב-TEXTAREA/SELECT וסוגר גם את #env בלחיצת Escape');
+  }
+
+  // 23) ממצא חדש 32 (65-multiplayer.js: התאמת חלונית #yzMpP ותג #yzMp למסך לרוחב + סגירה ב-Escape):
+  {
+    const mpSrc = fs.readFileSync(path.join(WORLD, 'adapters', '65-multiplayer.js'), 'utf8');
+    ok(/max-height:\s*calc\(100vh/.test(mpSrc) && /@media\s*\(max-height:\s*520px\)/.test(mpSrc) && /overflow-y:\s*auto/.test(mpSrc),
+      'ממצא 32 (א): 65-multiplayer.js מונע חיתוך #yzMpP ודריסת #joy במסך לרוחב (max-height + overflow-y + media query)');
+    ok(/Escape/.test(mpSrc) && /body\.yz-ovl\s+#yzMp/.test(mpSrc),
+      'ממצא 32 (ב): 65-multiplayer.js סוגר את #yzMpP ב-Escape (גם מתוך שדה הכינוי) ומסתיר בשכבות מלאות');
+  }
+
+  // 24) ממצא חדש 33 (35-camera.js: שחזור cam.near ביציאה מגוף ראשון וחסימת מקש V במצבי עין גדולה/שדות טקסט):
+  {
+    const camSrc = fs.readFileSync(path.join(WORLD, 'adapters', '35-camera.js'), 'utf8');
+    ok(/TEXTAREA/.test(camSrc) && /target\(world\)/.test(camSrc) && /if\s*\(!target\(world\)\)\s*return/.test(camSrc) && /cam\.near\s*=\s*0\.3/.test(camSrc),
+      'ממצא 33: 35-camera.js מתעלם ממקש V/F5 בשדות קלט ובמצבי העין הגדולה/שכבות ומשחזר cam.near=0.3 ביציאה מגוף ראשון');
+  }
+
+  // 25) ממצא חדש 34 (host.js placeAt(): סנכרון מיידי של world.player.pos ו-heading מיד בהצבה/קפיצת שער):
+  {
+    const placeBlock = hostSrc.slice(hostSrc.indexOf('function placeAt('), hostSrc.indexOf('function flyCam('));
+    ok(/world\.player\.pos\s*=\s*\{\s*x:\s*S\.p\.x/.test(placeBlock) && /world\.player\.heading\s*=\s*yaw/.test(placeBlock),
+      'ממצא 34 (א): host.js מסנכרן מיד את world.player.pos ו-world.player.heading בתוך placeAt() כך שקפיצת שער/syncURL לא יקראו מיקום ישן');
+    // בדיקת רגרסיה התנהגותית (בלוק 5 צעד 3): הרצת placeAt האמיתי על מצב דמה ואימות עדכון מיידי של world.player.pos ו-heading
+    const S = { p: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }, vy: 5, grounded: false, heading: 0, cam: { yaw: 0 }, car: { x: 0, y: 0, z: 0, h: 0, v: 9 } };
+    const W = { toScene: (E, N) => ({ x: E - 166000, z: -(N - 635000) }), collide: (x, z) => ({ x, z }), floorAt: () => 41.5, H: () => 40, update() {} };
+    const HOME = { side: 4, r: 120 };
+    const world = { G27: { S, W }, player: { pos: { x: -999, y: 0, z: -999 }, heading: 0 } };
+    const placeFn = new Function('world', 'HOME', 'return (' + placeBlock + ');')(world, HOME);
+    placeFn(186500, 661200, 1.23);
+    ok(world.player.pos.x === 20500 && world.player.pos.y === 41.5 && world.player.pos.z === -26200 && world.player.heading === 1.23,
+      `ממצא 34 (ב): הרצת placeAt() מעדכנת מיידית את world.player.pos=(${world.player.pos.x},${world.player.pos.y},${world.player.pos.z}) ו-heading=${world.player.heading}`);
+  }
+
+  // 26) ממצא חדש 35 (05-safety.js: כפתור #yzBiz "זה העסק שלי" חייב לקרוא מצב עדכני בלחיצה כדי שניתן יהיה לבטל סימון):
+  {
+    const safetySrc = fs.readFileSync(path.join(WORLD, 'adapters', '05-safety.js'), 'utf8');
+    ok(!/b\.onclick\s*=\s*\(\)\s*=>\s*\{\s*try\s*\{\s*if\s*\(cur\s*===\s*id\)/.test(safetySrc) &&
+       /b\.onclick\s*=\s*\(\)\s*=>/.test(safetySrc) &&
+       /let\s+isCur\s*=|localStorage\.getItem\(['"]w27\.bizId['"]\)/.test(safetySrc.slice(safetySrc.indexOf('b.onclick'))),
+      'ממצא 35: 05-safety.js בודק מצב עדכני בלחיצה על #yzBiz כך שלחיצה שנייה מסירה את w27.bizId ומאפסת את הטקסט');
+  }
+
+  // 27) ממצא חדש 36 (58-npc.js + host.css: סגירת #npcDlg ב-Escape ובמעבר מצב, הסתרת תגיות/בועות בשכבות ובפנים, ואי-יירוט הקשות בפנים/עין גדולה):
+  {
+    const npcAdpSrc = fs.readFileSync(path.join(WORLD, 'adapters', '58-npc.js'), 'utf8');
+    ok(/Escape/.test(npcAdpSrc) && /api\.on\(['"]mode['"]/.test(npcAdpSrc) && /removeEventListener\(['"]keydown['"]/.test(npcAdpSrc),
+      'ממצא 36 (א): 58-npc.js סוגר את #npcDlg בלחיצת Escape ובמעבר מצב ומנקה מאזין keydown ב-dispose');
+    ok(/world\.player\.inside/.test(npcAdpSrc.slice(npcAdpSrc.indexOf('N.pu'))) && /yz-map-open/.test(npcAdpSrc),
+      'ממצא 36 (ב): 58-npc.js אינו מיירט הקשות NPC בזמן פנים מבנה, עין גדולה, כדור או שכבות מסך מלא');
+    ok(/body\.inside\s+\.npcTag/.test(hostCss) && /body\.yz-map-open\s+\.npcTag/.test(hostCss) && /body\.yz-map-open\s+#npcDlg/.test(hostCss),
+      'ממצא 36 (ג): host.css מסתיר .npcTag, .npcBub ו-#npcDlg בתוך מבנה, במפה דו-ממדית, בעין גדולה, בכדור ובשכבות מלאות');
+  }
+
+  // 28) ממצא חדש 37 (game.js: כניסה לפנים מבנה מתוך מצב תוסף כמו dev יוצאת ל-walk, #mSpawn יוצא מפנים, ושחרור material של גשם):
+  {
+    const enterInBlock = gameSrc.slice(gameSrc.indexOf('function enterInterior('), gameSrc.indexOf('function exitInterior('));
+    const spawnBlock = gameSrc.slice(gameSrc.indexOf('function spawn('), gameSrc.indexOf('// ---------- אתחול'));
+    const rainBlock = gameSrc.slice(gameSrc.indexOf('function rainSetup('), gameSrc.indexOf('function rainUpdate('));
+    ok(/YZW\.setMode\(['"]walk['"]/.test(enterInBlock) && /exitInterior\(\)/.test(spawnBlock) && /RAIN\.mesh\.material\.dispose\(\)/.test(rainBlock),
+      'ממצא 37: game.js יוצא ממצב תוסף בכניסה לפנים, יוצא מפנים ב-spawn(), ומשחרר RAIN.mesh.material ב-rainSetup()');
+  }
+
+  // 29) ממצא חדש 38 (game.js: סנכרון אוטומטי של camera.aspect ו-renderer בסיבוב מסך/שינוי גודל בלי תלות באירוע resize בלבד):
+  {
+    const frameBlock = gameSrc.slice(gameSrc.indexOf('function frameBody('), gameSrc.indexOf('function resize('));
+    const resizeTail = gameSrc.slice(gameSrc.indexOf('function resize('), gameSrc.indexOf('function spawn('));
+    ok(/orientationchange/.test(resizeTail) && /lastW/.test(resizeTail) && /innerWidth\s*!==\s*lastW/.test(frameBlock) && /yz-cmp/.test(frameBlock),
+      'ממצא 38: game.js מסנכרן resize() גם ב-orientationchange וגם בלולאת הפריים כש-innerWidth/innerHeight משתנים (בלי להתנגש ב-compare)');
+  }
+
+  // 30) ממצא חדש 39 (80-spacex-a27-world-orchestrator.js: הפרדת תג SpaceX מתג הגרסה #yzw-version-badge במסך לרוחב/טאבלט):
+  {
+    const spxSrc = fs.readFileSync(path.join(WORLD, 'adapters', '80-spacex-a27-world-orchestrator.js'), 'utf8');
+    const leftM = spxSrc.match(/id\s*=\s*['"]yzw-spacex-a27-pill['"][\s\S]{0,250}left:(\d+)px/);
+    const leftVal = leftM ? Number(leftM[1]) : 0;
+    ok(leftVal >= 220,
+      `ממצא 39: תג SpaceX ממוקם ב-left:${leftVal}px (>=220px) כך שלא יתנגש בתג הגרסה #yzw-version-badge במסך לרוחב/טאבלט`);
+  }
+
+  // 31) ממצא חדש 40 (69-compare.js: סגירת #yzCmpSet ואז יציאה ממצב השוואה ב-Escape, גלילה במסך לרוחב ו-orientationchange):
+  {
+    const cmpSrc = fs.readFileSync(path.join(WORLD, 'adapters', '69-compare.js'), 'utf8');
+    ok(/Escape/.test(cmpSrc) && /removeEventListener\(['"]keydown['"]/.test(cmpSrc) && /orientationchange/.test(cmpSrc),
+      'ממצא 40 (א): 69-compare.js מטפל ב-Escape (סוגר הגדרות ואז יוצא ממצב השוואה), מנקה מאזינים ומתעדכן ב-orientationchange');
+    ok(/#yzCmp\s+\.set\{[^}]*max-height:[^}]*overflow-y:\s*auto/.test(cmpSrc),
+      'ממצא 40 (ב): 69-compare.js מגדיר max-height ו-overflow-y:auto ל-#yzCmp .set כדי למנוע חיתוך במסכים קצרים לרוחב');
+  }
+
+  // 32) ממצא חדש 41 (63-hud-clean.js + host.js + game.js: מניעת חפיפה/היערמות בין #yzMore, #yzSheet, #yzMap ו-#menu/#mine):
+  {
+    const hudCleanSrc = fs.readFileSync(path.join(WORLD, 'adapters', '63-hud-clean.js'), 'utf8');
+    const openSheetBlock = hostSrc.slice(hostSrc.indexOf('function openSheet('), hostSrc.indexOf('function closeSheet('));
+    const bMenuLine = gameSrc.slice(gameSrc.indexOf("$('bMenu').onclick"), gameSrc.indexOf('function setQuality('));
+    const bMineLine = gameSrc.slice(gameSrc.indexOf("$('bMine').onclick"), gameSrc.indexOf('function flyTo('));
+    ok(/body\.yz-map-open\s+#yzMore/.test(hudCleanSrc) && /#yzMore\{[^}]*max-height:[^}]*overflow-y:\s*auto/.test(hudCleanSrc),
+      'ממצא 41 (א): 63-hud-clean.js מסתיר #yzMore במפה דו-ממדית/השוואה ומגביל גובה עם גלילה גם לרוחב');
+    ok(/yzMore/.test(openSheetBlock) && /closeSheet/.test(bMenuLine) && /closeSheet/.test(bMineLine),
+      'ממצא 41 (ב): פתיחת #yzSheet סוגרת #yzMore, ופתיחת #menu/#mine סוגרת #yzSheet ו-#yzMore בלי היערמות מודאלים');
+  }
+
+  // 33) ממצא חדש 42 (lab/93-chess-station.js + mods/chess/ui.js: חסימת KeyG/#yzChessSit מעל שכבות פתוחות + התאמת לוח השחמט לרוחב 844×390):
+  {
+    const chessAdpSrc = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '93-chess-station.js'), 'utf8');
+    const chessUiSrc = fs.readFileSync(path.join(WORLD, 'mods', 'chess', 'ui.js'), 'utf8');
+    ok(/overlayOpen/.test(chessAdpSrc) && /yz-map-open/.test(chessAdpSrc) && /!overlayOpen\(\)/.test(chessAdpSrc),
+      'ממצא 42 (א): lab/93-chess-station.js חוסם מקש G ומסתיר #yzChessSit כאשר מפה דו-ממדית, תפריט או גיליון פתוחים');
+    ok(/@media\s*\(orientation:landscape\)\s*and\s*\(max-height:500px\)/.test(chessUiSrc) && /#yzChess\s+\.bd\{[^}]*max-width:[^}]*100dvh/.test(chessUiSrc),
+      'ממצא 42 (ב): mods/chess/ui.js מתאים את גודל לוח השחמט (.bd) במסך לרוחב כך שכל 8 השורות ייכנסו למסך בלי חיתוך');
+  }
+
+  // 34) ממצא חדש 43 (20-weather.js: שחזור scene.fog.far/near כאשר הראות חוזרת ל-visibility >= 15000):
+  {
+    const wxSrc = fs.readFileSync(path.join(WORLD, 'adapters', '20-weather.js'), 'utf8');
+    ok(/savedFog/.test(wxSrc) && /restoreFog/.test(wxSrc),
+      'ממצא 43: 20-weather.js שומר את scene.fog לפני קיצור ראות ומשחזר אותו מיידית כשהראות חוזרת לתקינה או ב-dispose');
+  }
+
+  // 35) ממצא חדש 44 (host.js + 69-gates.js: סגירת #yzMap/#yzSheet בעת goHome() או קפיצת שער YZGates.go()):
+  {
+    const goHomeBlock = hostSrc.slice(hostSrc.indexOf('function goHome('), hostSrc.indexOf('function onStarted('));
+    const gatesSrc = fs.readFileSync(path.join(WORLD, 'adapters', '69-gates.js'), 'utf8');
+    const gateGoBlock = gatesSrc.slice(gatesSrc.indexOf('async function go('), gatesSrc.indexOf('function menuRow('));
+    ok(/YZMap/.test(goHomeBlock) && /closeSheet\(\)/.test(goHomeBlock) && /YZMap/.test(gateGoBlock),
+      'ממצא 44: goHome() ו-YZGates.go() סוגרים את המפה הדו-ממדית (#yzMap) והגיליון לפני הקפיצה כך שהמשתמש יראה את היעד');
+  }
+
+  // 36) ממצא חדש 45 (game.js: חסימת קיצורי מקלדת 1-5/F/Tab/E/Enter מעל שכבות מלאות וכפתורים ממוקדים + הגנת Escape בפנים + yz-card-open + setPointerCapture):
+  {
+    const keyBlock = gameSrc.slice(gameSrc.indexOf("// ---------- קלט"), gameSrc.indexOf("// ג'ויסטיק"));
+    const cardBlock = gameSrc.slice(gameSrc.indexOf('function showCard('), gameSrc.indexOf('function toggleMine('));
+    const ptrBlock = gameSrc.slice(gameSrc.indexOf("// ג'ויסטיק"), gameSrc.indexOf('// ---------- הקשה על בניין'));
+    ok(/yz-map-open/.test(keyBlock) && /yz-ovl/.test(keyBlock) && /YZChess/.test(keyBlock) && /BUTTON/.test(keyBlock),
+      'ממצא 45 (א): game.js חוסם קיצורי מקלדת 1-5/F/Tab/E/Enter בזמן מפה/כדור/השוואה/שחמט וחוסם Enter על כפתור/קישור ממוקד');
+    ok(/yzSheet/.test(keyBlock) && /yzMore/.test(keyBlock) && /if\s*\(!hadOvl\s*&&\s*S\.inside\)/.test(keyBlock),
+      'ממצא 45 (ב): game.js לא יוצא מפנים מבנה באותה לחיצת Escape שסוגרת גיליון/מפה/תפריט פתוח');
+    ok(/yz-card-open/.test(cardBlock) && /classList\.add\(['"]yz-card-open['"]\)/.test(cardBlock) && /classList\.remove\(['"]yz-card-open['"]\)/.test(cardBlock),
+      'ממצא 45 (ג): showCard()/closeCard() ב-game.js מסנכרנים את המחלקה body.yz-card-open עבור מיצוב #toast');
+    ok(!/joy\.setPointerCapture\(e\.pointerId\);\s*const/.test(ptrBlock) && !/cv\.setPointerCapture\(e\.pointerId\);\s*drags/.test(ptrBlock) && /try\s*\{\s*joy\.setPointerCapture/.test(ptrBlock) && /try\s*\{\s*cv\.setPointerCapture/.test(ptrBlock),
+      'ממצא 45 (ד): setPointerCapture בג\'ויסטיק ובקנבס של game.js עטוף ב-try/catch למניעת שגיאות NotFoundError');
+  }
+
+  // 37) ממצא חדש 46 (64-map.js + 68-map-layers.js: הגנת setPointerCapture, ניקוי פאנל בסגירה, orientationchange, ויציאה מפנים/שחמט בקפיצה מהמפה):
+  {
+    const mapSrc = fs.readFileSync(path.join(WORLD, 'adapters', '64-map.js'), 'utf8');
+    const layersSrc = fs.readFileSync(path.join(WORLD, 'adapters', '68-map-layers.js'), 'utf8');
+    const mapChooseBlock = mapSrc.slice(mapSrc.indexOf('function choose('), mapSrc.indexOf('function open('));
+    const mapCloseWrap = layersSrc.slice(layersSrc.indexOf('origClose = M.close;'));
+    const plotDoneBlock = layersSrc.slice(layersSrc.indexOf('function plotDone('), layersSrc.indexOf('function tapDraw('));
+    ok(/try\s*\{\s*cv\.setPointerCapture\(e\.pointerId\)/.test(mapSrc) && /orientationchange/.test(mapSrc),
+      'ממצא 46 (א): 64-map.js עוטף את setPointerCapture ב-try/catch (מונע השבתת המודול) ומאזין ל-orientationchange');
+    ok(/YZChess/.test(mapChooseBlock) && /exitInterior/.test(mapChooseBlock.slice(mapChooseBlock.indexOf('eye.onclick'))) && /exitInterior/.test(plotDoneBlock),
+      'ממצא 46 (ב): מעברי yzMapGo, yzMapEye ו-yzLP3 יוצאים מפנים מבנה ומשחמט לפני קפיצה או מעבר לעין הגדולה');
+    ok(/hideCard\(\)/.test(mapCloseWrap) || /show\(['"]['"]\)/.test(mapCloseWrap),
+      'ממצא 46 (ג): 68-map-layers.js מנקה כרטיס/פאנל פתוח בעת סגירת המפה כך שלא יישאר תקוע בפתיחה הבאה');
+  }
+
+  // 38) ממצא חדש 47 (host.js: מתג סגירה בכפתור #mode + ניקוי שחמט ותפריטים פתוחים ב-goHome()):
+  {
+    const modeBtnBlock = hostSrc.slice(hostSrc.indexOf("const mb = $('mode');"), hostSrc.indexOf("const eb = $('bEnv');"));
+    const goHomeBlock = hostSrc.slice(hostSrc.indexOf('function goHome('), hostSrc.indexOf('function onStarted('));
+    ok(/sheetTab\s*===\s*['"]modes['"]\s*\?\s*closeSheet\(\)\s*:\s*openSheet\(['"]modes['"]\)/.test(modeBtnBlock),
+      'ממצא 47 (א): כפתור #mode ב-host.js פועל כמתג פתיחה/סגירה בדומה ל-#bEnv ו-#yzMods');
+    ok(/YZChess/.test(goHomeBlock) && /menu/.test(goHomeBlock) && /card/.test(goHomeBlock),
+      'ממצא 47 (ב): goHome() ב-host.js יוצא מישיבת שחמט וסוגר #menu/#env/#mine/#card פתוחים לפני הטיסה הביתה');
+  }
+
+  // 39) ממצא חדש 48 (game.js: flyTo() מתוך #mine יוצא מפנים/שחמט/מפה ועובר דרך YZW.setMode('heli', true)):
+  {
+    const flyBlock = gameSrc.slice(gameSrc.indexOf('function flyTo('), gameSrc.indexOf('// ---------- זוהר לנכסים שלי'));
+    ok(/exitInterior\(\)/.test(flyBlock) && /YZW\.setMode\(['"]heli['"]/.test(flyBlock) && /YZChess/.test(flyBlock),
+      'ממצא 48: flyTo() ב-game.js יוצא מפנים מבנה ומשחמט ומשתמש ב-YZW.setMode(\'heli\', true) כדי לא להילכד בפנים');
+  }
+
+  // 40) ממצא חדש 49 (40-dev.js: טעינה בטוחה ב-Node ללא THREE גלובלי עבור test-map2d.js):
+  {
+    const devSrc = fs.readFileSync(path.join(WORLD, 'adapters', '40-dev.js'), 'utf8');
+    ok(/typeof\s+THREE\s*!==\s*['"]undefined['"]/.test(devSrc),
+      'ממצא 49: 40-dev.js מאתחל RC/NDC רק כש-THREE קיים כדי לא להפיל את test-map2d.js ב-Node');
+  }
+
+  // 41) ממצא חדש 50 (lab/93-chess-station.js + host.js: מעבר chess<->compare/plugin — יציאה מישיבה ב-setMode וסירוב sit() מחוץ ל-walk):
+  {
+    const chessAdpSrc = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '93-chess-station.js'), 'utf8');
+    const sitBlock = chessAdpSrc.slice(chessAdpSrc.indexOf('function sit('), chessAdpSrc.indexOf('function leave('));
+    const updBlock = chessAdpSrc.slice(chessAdpSrc.indexOf('update(dt, w)'), chessAdpSrc.indexOf('dispose()'));
+    const setModeBlock = hostSrc.slice(hostSrc.indexOf('function setMode('), hostSrc.indexOf('function enterTakeover('));
+    ok(/YZW\.mode\(\)\s*!==\s*['"]walk['"]/.test(sitBlock),
+      'ממצא 50 (א): lab/93-chess-station.js מסרב ל-sit() כאשר המצב הפעיל אינו walk (מונע ישיבה מעל compare/dev/spaceship)');
+    ok(/YZW\.mode\(\)\s*!==\s*['"]walk['"]/.test(updBlock),
+      'ממצא 50 (ב): לולאת update() של עמדת השחמט קמה אוטומטית כשהמצב מתחלף ל-compare או לכל מצב תוסף אחר');
+    ok(/YZChess\s*&&\s*YZChess\.seated\s*&&\s*YZChess\.leave/.test(setModeBlock),
+      'ממצא 50 (ג): host.js setMode() מפנה ישיבת שחמט באופן סינכרוני לפני החלפת מצב (מונע התנגשות עם compare/dev)');
+  }
+
+  // 42) ממצא חדש 51 (20-weather.js: עדכון fog.far גם בעליית ראות 300->800 מ׳ + חשיפת _baseFog ושמירה בטוחה מול מצבי גובה):
+  {
+    const wxMod = require(path.join(WORLD, 'adapters', '20-weather.js'));
+    ok(typeof wxMod.syncFog === 'function' && typeof wxMod.restoreFog === 'function',
+      'ממצא 51 (א): 20-weather.js מייצא syncFog ו-restoreFog לבדיקת יחידה ישירה');
+    if (typeof wxMod.syncFog === 'function' && typeof wxMod.restoreFog === 'function') {
+      const wMock = { scene: { fog: { near: 450, far: 1000 } }, weather: { visibility: 300 }, player: { mode: 'walk' } };
+      wxMod.syncFog(wMock);
+      const at300 = wMock.scene.fog.far;
+      wMock.weather.visibility = 800;
+      wxMod.syncFog(wMock);
+      const at800 = wMock.scene.fog.far;
+      wMock.weather.visibility = 20000;
+      wxMod.syncFog(wMock);
+      const restored = wMock.scene.fog.far;
+      ok(at300 === 300 && at800 === 800 && restored === 1000,
+        `ממצא 51 (ב): syncFog מעדכן ראות 300->800 מ׳ ומשחזר ל-1000 מ׳ בחזרה ל-20000 (300=${at300}, 800=${at800}, rest=${restored})`);
+    }
+  }
+
+  // 43) ממצא חדש 52 (55-aviation.js + 20-weather.js: אי-דריסת ערפל נקי ביציאה מחללית/מטוס לאחר ניקוי ראות באוויר):
+  {
+    const wxMod = require(path.join(WORLD, 'adapters', '20-weather.js'));
+    const avMod = require(path.join(WORLD, 'adapters', '55-aviation.js'));
+    const wMock = {
+      scene: { fog: { near: 450, far: 1010 } },
+      camera: { far: 2100, updateProjectionMatrix() {} },
+      weather: { visibility: 300 },
+      player: { mode: 'walk' },
+    };
+    const st = {};
+    if (typeof wxMod.syncFog === 'function') wxMod.syncFog(wMock);
+    avMod.saveEnv(st, wMock);
+    wMock.scene.fog.far = 6000; wMock.scene.fog.near = 2000;
+    wMock.weather.visibility = 20000;
+    if (typeof wxMod.syncFog === 'function') wxMod.syncFog(wMock);
+    avMod.restoreEnv(st, wMock);
+    ok(wMock.scene.fog.far >= 900,
+      `ממצא 52 (א): יציאה מתעופה לאחר ניקוי ראות ל-20000 משחזרת ערפל בסיס (${wMock.scene.fog.far}) ולא דורסת ל-300`);
+    // וגם המקרה ההפוך: ראות נשארה 300 בזמן יציאה מחללית -> הערפל נשאר 300
+    const wLow = {
+      scene: { fog: { near: 450, far: 1010 } },
+      camera: { far: 2100, updateProjectionMatrix() {} },
+      weather: { visibility: 300 },
+      player: { mode: 'walk' },
+    };
+    const st2 = {};
+    if (typeof wxMod.syncFog === 'function') wxMod.syncFog(wLow);
+    avMod.saveEnv(st2, wLow);
+    wLow.scene.fog.far = 6000; wLow.scene.fog.near = 2000;
+    avMod.restoreEnv(st2, wLow);
+    ok(wLow.scene.fog.far <= 310,
+      `ממצא 52 (ב): יציאה מתעופה כשראות נמוכה (300 מ׳) עדיין פעילה שומרת על מגבלת הערפל (${wLow.scene.fog.far})`);
+  }
+
+  // 44) ממצא חדש 53 (host.js: ביטול INTRO.on במעבר setMode ואיפוס INTRO.arc + תקרת גובה ב-goHome() לחזרות מהירות):
+  {
+    const setModeBlock = hostSrc.slice(hostSrc.indexOf('function setMode('), hostSrc.indexOf('function enterTakeover('));
+    const goHomeBlock = hostSrc.slice(hostSrc.indexOf('function goHome('), hostSrc.indexOf('function onStarted('));
+    ok(/INTRO\.on\s*=\s*false/.test(setModeBlock),
+      'ממצא 53 (א): setMode() ב-host.js מבטל מעוף INTRO/goHome פעיל כדי שלא יחטוף מצלמה ממצב חדש או מ-flyTo');
+    ok(/INTRO\.arc\s*=\s*null/.test(goHomeBlock) && /Math\.min\(/.test(goHomeBlock),
+      'ממצא 53 (ב): goHome() מאפס INTRO.arc ומונע הצטברות גובה מצלמה בקריאות חוזרות מהירות');
+  }
+
+  // 45) ממצא חדש 54 (game.js: flyTo() מאפס h.vy, מבטל INTRO, סוגר תפריטים פתוחים ומסנכרן world.player.pos מיד):
+  {
+    const flyBlock = gameSrc.slice(gameSrc.indexOf('function flyTo('), gameSrc.indexOf('// ---------- זוהר לנכסים שלי'));
+    ok(/h\.vy\s*=\s*0/.test(flyBlock) && /YZW\.intro/.test(flyBlock),
+      'ממצא 54 (א): flyTo() ב-game.js מאפס h.vy ומבטל מעוף INTRO פעיל');
+    ok(/closeCard\(\)/.test(flyBlock) && /menu/.test(flyBlock) && /world\.player\.pos/.test(flyBlock),
+      'ממצא 54 (ב): flyTo() סוגר שכבות פתוחות (#menu/#env/#mine/#card/#yzSheet) ומסנכרן מיד את world.player.pos');
+  }
+
+  // 46) ממצא חדש 55 (35-camera.js: סנכרון אייקון #yzCam, חסימת KeyV/F5 מעל שכבות ופנים, ושחזור cam.near/fov בכניסה לפנים/INTRO/כדור/שחמט):
+  {
+    const camSrc = fs.readFileSync(path.join(WORLD, 'adapters', '35-camera.js'), 'utf8');
+    const keyBlock = camSrc.slice(camSrc.indexOf('C.key ='), camSrc.indexOf("api.on('mode'"));
+    const updBlock = camSrc.slice(camSrc.indexOf('update(dt, world)'), camSrc.indexOf('dispose(world)'));
+    const tailBlock = camSrc.slice(camSrc.indexOf('settings:'));
+    ok(/syncIcon/.test(tailBlock) && /set view\(v\)\s*\{[^}]*syncIcon/.test(tailBlock),
+      'ממצא 55 (א): 35-camera.js מעדכן את אייקון כפתור #yzCam גם בשינוי YZCam.view וגם מתוך ההגדרות');
+    ok(/overlayBlocked/.test(keyBlock) && /YZChess/.test(camSrc) && /S\.inside/.test(camSrc),
+      'ממצא 55 (ב): 35-camera.js חוסם מקשי V/F5 כשמפה/גיליון/חשבון/שחמט/פנים פתוחים');
+    ok(/restoreNearFov/.test(updBlock) && /YZChess\s*&&\s*YZChess\.seated/.test(updBlock),
+      'ממצא 55 (ג): 35-camera.js משחזר cam.near=0.3 ו-fov בכניסה לפנים, ל-INTRO, לכדור ולשחמט במקום לדלוף 0.08');
+  }
+
+  // 47) ממצא חדש 56 (60-account.js + game.js + host.js: סגירת שכבות מתחרות, חסימת קיצורי מקלדת, סגירה ב-mode/goHome וניקוי dispose מלא):
+  {
+    const acctSrc = fs.readFileSync(path.join(WORLD, 'adapters', '60-account.js'), 'utf8');
+    const gameKeyBlock = gameSrc.slice(gameSrc.indexOf("addEventListener('keydown'"), gameSrc.indexOf("addEventListener('keyup'"));
+    const goHomeBlock = hostSrc.slice(hostSrc.indexOf('function goHome('), hostSrc.indexOf('function onStarted('));
+    ok(/yz-acct-open/.test(acctSrc) && /yz-acct-open/.test(gameKeyBlock),
+      'ממצא 56 (א): 60-account.js ו-game.js מסמנים body.yz-acct-open וחוסמים קיצורי מקלדת (1-5/F/Tab/E) מאחורי חלון החשבון');
+    ok(/closeSheet/.test(acctSrc) && /api\.on\(['"]mode['"]/.test(acctSrc) && /YZAcct\s*&&\s*YZAcct\.close/.test(goHomeBlock),
+      'ממצא 56 (ב): פתיחת #yzAcctP סוגרת שכבות מתחרות, ומעבר מצב או goHome() סוגרים את #yzAcctP ומשחזרים A.cam0');
+    ok(/yzAcctCss/.test(acctSrc) && /removeEventListener\(['"]keydown['"]/.test(acctSrc) && /closePanel\(\)/.test(acctSrc.slice(acctSrc.indexOf('dispose()'))),
+      'ממצא 56 (ג): dispose() ב-60-account.js משחזר A.cam0 ומסיר את תגית ה-style ומאזין המקלדת ללא דליפה בהפעלה חוזרת');
+  }
+
+  // 48) ממצא חדש 57 (63-hud-clean.js + 66-wanted.js: מניעת היערמות #yzMore על #yzSheet/#menu והסתרת #yzWanted מעל מפה/פנים/השוואה):
+  {
+    const cleanSrc = fs.readFileSync(path.join(WORLD, 'adapters', '63-hud-clean.js'), 'utf8');
+    const wantedSrc = fs.readFileSync(path.join(WORLD, 'adapters', '66-wanted.js'), 'utf8');
+    const moreBtnBlock = cleanSrc.slice(cleanSrc.indexOf('b.onclick ='), cleanSrc.indexOf('top.insertBefore'));
+    ok(/closeSheet/.test(moreBtnBlock) && /menu/.test(moreBtnBlock),
+      'ממצא 57 (א): פתיחת מגירת #yzMore סוגרת #yzSheet/#menu/#env/#mine כדי למנוע היערמות תפריטים');
+    ok(/body\.yz-map-open\s+#yzWanted/.test(wantedSrc) && /body\.inside\s+#yzWanted/.test(wantedSrc) && /body\.yz-cmp\s+#yzWanted/.test(wantedSrc),
+      'ממצא 57 (ב): 66-wanted.js מסתיר את תג #yzWanted במפה הדו-ממדית, בפנים מבנה, בהשוואה ובשכבות מסך מלא');
+  }
+
+  // 49) ממצא חדש 58 (69-gates.js: ביטול INTRO וסגירת שכבות ב-go(), ביטול נקי בהחלפת מצב באמצע טעינה, וניקוי מלא ב-dispose()):
+  {
+    const gatesSrc = fs.readFileSync(path.join(WORLD, 'adapters', '69-gates.js'), 'utf8');
+    const goBlock = gatesSrc.slice(gatesSrc.indexOf('async function go('), gatesSrc.indexOf('// שורת השערים'));
+    ok(/YZW\.intro/.test(goBlock) && /menu/.test(goBlock) && /YZAcct/.test(goBlock),
+      'ממצא 58 (א): YZGates.go() מבטל מעוף INTRO פעיל וסוגר #menu/#env/#mine/#card/#yzMore/#yzAcctP לפני הקפיצה');
+    ok(/why:\s*['"]aborted['"]/.test(goBlock) && /why:\s*['"]disabled['"]/.test(goBlock),
+      'ממצא 58 (ב): YZGates.go() מבטל נקי כשהמצב משתנה באמצע טעינה ומסרב לרוץ כשהמודול כבוי');
+    ok(/dispose\(\)/.test(gatesSrc) && /disconnect\(\)/.test(gatesSrc) && /yzGatesRow/.test(gatesSrc.slice(gatesSrc.indexOf('dispose()'))),
+      'ממצא 58 (ג): 69-gates.js מגדיר dispose() שמנתק את ה-MutationObserver ומסיר את #yzGatesRow מהתפריט');
+  }
+
+  // 50) ממצא חדש 59 (60-audio.js + host.js: איפוס A.vol בהפעלה מחדש של מודול הקול וסנכרון כפתור wmode בעת גרירת מחוון מזג אוויר):
+  {
+    const audioSrc = fs.readFileSync(path.join(WORLD, 'adapters', '60-audio.js'), 'utf8');
+    const audioDisp = audioSrc.slice(audioSrc.indexOf('dispose()'));
+    const wSliderBlock = hostSrc.slice(hostSrc.indexOf("el.querySelectorAll('[data-w]')"), hostSrc.indexOf("el.querySelectorAll('[data-ps]')"));
+    ok(/A\.vol\s*=\s*0/.test(audioDisp) && /A\.muted\s*=\s*false/.test(audioDisp),
+      'ממצא 59 (א): 60-audio.js מאפס A.vol=0 ו-A.muted=false ב-dispose() כדי שהכפתור החדש יתאים למצב ההתחלתי');
+    ok(/data-seg="wmode"|data-seg=\\"wmode\\"/.test(wSliderBlock),
+      'ממצא 59 (ב): גרירת מחוון מזג אוויר בהגדרות host.js מעדכנת מיד את כפתור wmode מ-live ל-manual');
+  }
+
+  // 51) ממצא חדש 60 (40-dev.js: שמירת ערפל ראות נמוכה ביציאה מהעין הגדולה, הגנת Escape על שרטוט כששכבה פתוחה, yz-card-open וניקוי טיימרים):
+  {
+    const devSrc = fs.readFileSync(path.join(WORLD, 'adapters', '40-dev.js'), 'utf8');
+    const devExit = devSrc.slice(devSrc.indexOf('exit(world)'), devSrc.indexOf('update(dt, world, inp)'));
+    const devKey = devSrc.slice(devSrc.indexOf('D.key ='), devSrc.indexOf('// מתג קבוע על המסך'));
+    const plotCardBlock = devSrc.slice(devSrc.indexOf('function showPlotCard()'), devSrc.indexOf('// אימות מצולע'));
+    const devDisp = devSrc.slice(devSrc.indexOf('dispose(world)'), devSrc.indexOf('// ציור לפי דרישה'));
+    ok(/world\.weather\s*&&\s*world\.weather\.visibility/.test(devExit) && /clearTimeout\(GS\.tapT\)/.test(devExit),
+      'ממצא 60 (א): exit() ב-40-dev.js מכבד ראות נמוכה פעילה ומנקה טיימרים תלויים (GS.tapT/GS.lpT)');
+    ok(/yzSheet/.test(devKey) && /yzAcctP/.test(devKey),
+      'ממצא 60 (ב): D.key ב-40-dev.js לא מוחק נקודות שרטוט ב-Escape כששכבה עליונה (#yzSheet/#card/#menu/#yzAcctP) פתוחה');
+    ok(/yz-card-open/.test(plotCardBlock) && /classList\.remove\(['"]yz-card-open['"]\)/.test(plotCardBlock),
+      'ממצא 60 (ג): showPlotCard() ב-40-dev.js מעדכן ומנקה את body.yz-card-open');
+    ok(/clearTimeout\(GS\.tapT\)/.test(devDisp) && /aerialRestore\(world\)/.test(devDisp),
+      'ממצא 60 (ד): dispose() ב-40-dev.js מנקה טיימרים תלויים ומשחזר שכבות מוסתרות (aerialRestore)');
+  }
+
+  // 52) ממצא חדש 61 (01-version-hud.js + 80-spacex-a27-world-orchestrator.js + host.js + game.js: סגירת פאנלים ב-Escape/mode/goHome, חסימת Alt+X מעל שכבות, ואיפוס S.hudOpen ב-dispose):
+  {
+    const verSrc = fs.readFileSync(path.join(WORLD, 'adapters', '01-version-hud.js'), 'utf8');
+    const spSrc = fs.readFileSync(path.join(WORLD, 'adapters', '80-spacex-a27-world-orchestrator.js'), 'utf8');
+    const spKey = spSrc.slice(spSrc.indexOf('S.keyHandler ='), spSrc.indexOf('g.ESH27UnifiedSuite'));
+    const spDisp = spSrc.slice(spSrc.indexOf('dispose: function'));
+    const goHomeBlock = hostSrc.slice(hostSrc.indexOf('function goHome('), hostSrc.indexOf('function onStarted('));
+    const gameEscBlock = gameSrc.slice(gameSrc.indexOf("if (e.code === 'Escape')"), gameSrc.indexOf('if (fullOvl) return;'));
+    ok(/closePanel/.test(verSrc) && /Escape/.test(verSrc) && /removeEventListener\(['"]keydown['"]/.test(verSrc),
+      'ממצא 61 (א): 01-version-hud.js סוגר את #yzw-version-panel ב-Escape/mode ומנקה את המאזין ב-dispose()');
+    ok(/yz-acct-open/.test(spKey) && /yz-map-open/.test(spKey) && /inside/.test(spKey),
+      'ממצא 61 (ב): 80-spacex-a27-world-orchestrator.js חוסם את קיצור Alt+X כשחלון חשבון/מפה/פנים/שכבת מסך מלא פתוחים');
+    ok(/S\.hudOpen\s*=\s*false/.test(spDisp) && /closeHud/.test(spSrc),
+      'ממצא 61 (ג): dispose() ב-80-spacex-a27-world-orchestrator.js מאפס S.hudOpen=false וחושף closeHud()');
+    ok(/YZW_VersionHUD\s*&&\s*YZW_VersionHUD\.closePanel/.test(goHomeBlock) && /ESH27UnifiedSuite\s*&&\s*ESH27UnifiedSuite\.closeHud/.test(goHomeBlock),
+      'ממצא 61 (ד): goHome() ב-host.js סוגר את #yzw-version-panel ואת #yzw-spacex-a27-drawer');
+    ok(/yzw-version-panel/.test(gameEscBlock) && /yzw-spacex-a27-drawer/.test(gameEscBlock),
+      'ממצא 61 (ה): game.js מחשיב פאנל גרסה ומגירת SpaceX ב-hadOvl של Escape למניעת יציאה מוקדמת מפנים');
+  }
+
+  // 53) ממצא חדש 62 (host.css: הסתרת #yzEye/#yzBadge/#yzHUDp/#yzw-version-*/#yzw-spacex-* במפה, בפנים מבנה ובשכבות מסך מלא כגון כדור ומצגת):
+  {
+    const hostCss = fs.readFileSync(path.join(WORLD, 'host', 'host.css'), 'utf8');
+    ok(/body\.yz-ovl\s+#yzEye/.test(hostCss) && /body\.yz-ovl\s+#yzBadge/.test(hostCss),
+      'ממצא 62 (א): host.css מסתיר את #yzEye ו-#yzBadge בשכבות מסך מלא (body.yz-ovl כגון כדור ומצגת)');
+    ok(/body\.yz-map-open\s+#yzEye/.test(hostCss) && /body\.yz-map-open\s+#yzBadge/.test(hostCss) && /body\.yz-map-open\s+#yzw-version-badge/.test(hostCss),
+      'ממצא 62 (ב): host.css מסתיר את #yzEye, #yzBadge, #yzw-version-badge ו-#yzw-spacex-a27-pill במפה הדו-ממדית');
+    ok(/body\.inside\s+#yzEye/.test(hostCss) && /body\.inside\s+#yzBadge/.test(hostCss) && /body\.inside\s+#yzw-version-badge/.test(hostCss) && /body\.inside\s+#yzw-spacex-a27-pill/.test(hostCss),
+      'ממצא 62 (ג): host.css מסתיר את #yzEye, #yzBadge, תג הגרסה ותג SpaceX בתוך פנים מבנה');
+  }
+
+  // 54) ממצא חדש 63 (67-globe.js: יציאה נקייה מכדור הארץ ב-Escape וניקוי מאזין ב-dispose):
+  {
+    const globeSrc = fs.readFileSync(path.join(WORLD, 'adapters', '67-globe.js'), 'utf8');
+    const globeDisp = globeSrc.slice(globeSrc.indexOf('dispose(world)'));
+    ok(/e\.code\s*===\s*['"]Escape['"]/.test(globeSrc) && /backToCity\(\)/.test(globeSrc),
+      'ממצא 63 (א): 67-globe.js מגיב ל-Escape במצב כדור הארץ וחוזר נקי לעיר (backToCity)');
+    ok(/removeEventListener\(['"]keydown['"],\s*S\.keyFn\)/.test(globeDisp),
+      'ממצא 63 (ב): dispose() ב-67-globe.js מסיר את מאזין ה-keydown של הכדור');
+  }
+
+  // 55) ממצא חדש 64 (host.js + 70-present.js: סגירת גיליונות/תפריטים פתוחים בכניסה למצב overlay כגון מצגת יזם וכדור הארץ):
+  {
+    const takeBlock = hostSrc.slice(hostSrc.indexOf('function enterTakeover('), hostSrc.indexOf('function leaveTakeover('));
+    const presSrc = fs.readFileSync(path.join(WORLD, 'adapters', '70-present.js'), 'utf8');
+    ok(/closeSheet\(\)/.test(takeBlock) && /yz-ovl/.test(takeBlock),
+      'ממצא 64 (א): enterTakeover() ב-host.js סוגר #yzSheet ותפריטים פתוחים בכניסה למצב overlay');
+    ok(/closeSheet/.test(presSrc),
+      'ממצא 64 (ב): 70-present.js מבטיח סגירת #yzSheet בכניסה למצגת יזם');
+  }
+
+  // 56) ממצא חדש 65 (65-multiplayer.js + 40-dev.js + host.js + game.js: מניעת חפיפה #yzMp/#yzWanted, הסתרה בפנים/השוואה/חשבון, סגירה הדדית ו-e._yzHandled ב-Escape):
+  {
+    const mpSrc = fs.readFileSync(path.join(WORLD, 'adapters', '65-multiplayer.js'), 'utf8');
+    const devSrc = fs.readFileSync(path.join(WORLD, 'adapters', '40-dev.js'), 'utf8');
+    const devKey = devSrc.slice(devSrc.indexOf('D.key ='), devSrc.indexOf('// מתג קבוע על המסך'));
+    const gameEscBlock = gameSrc.slice(gameSrc.indexOf("if (e.code === 'Escape')"), gameSrc.indexOf('if (fullOvl) return;'));
+    ok(/body\[data-yz-mode=dev\]\s+#yzMp/.test(mpSrc) && /top:calc\(env\(safe-area-inset-top\)\s*\+\s*212px\)/.test(mpSrc),
+      'ממצא 65 (א): 65-multiplayer.js מפריד את #yzMp מ-#yzWanted במצב dev ובמסך לרוחב (max-height:520px)');
+    ok(/body\.inside\s+#yzMp/.test(mpSrc) && /body\.yz-cmp\s+#yzMp/.test(mpSrc) && /body\.yz-acct-open\s+#yzMp/.test(mpSrc),
+      'ממצא 65 (ב): 65-multiplayer.js מסתיר את #yzMp ו-#yzMpP בתוך מבנה, במצב השוואה ובחלון החשבון');
+    ok(/MP\.close\s*=/.test(mpSrc) && /api\.on\(['"]mode['"]/.test(mpSrc) && /e\._yzHandled\s*=\s*true/.test(mpSrc),
+      'ממצא 65 (ג): 65-multiplayer.js חושף MP.close(), סוגר במעבר מצב ומסמן e._yzHandled=true ב-Escape');
+    ok(/yzMpP/.test(devKey) && /yzMpP/.test(gameEscBlock),
+      'ממצא 65 (ד): 40-dev.js ו-game.js מכירים ב-#yzMpP כשכבה פתוחה ב-Escape למניעת מחיקת שרטוט או יציאה מפנים');
+  }
+
+  // 57) ממצא חדש 66 (66-wanted.js: חסימת offense כשהמודול כבוי, הצגת תג מיד בהפעלה מחדש, ומניעת חפיפה לרוחב):
+  {
+    const wSrc = fs.readFileSync(path.join(WORLD, 'adapters', '66-wanted.js'), 'utf8');
+    const wInit = wSrc.slice(wSrc.indexOf('init(world, api)'), wSrc.indexOf('update(dt, world)'));
+    const wDisp = wSrc.slice(wSrc.indexOf('dispose()'));
+    ok(/WD\.active\s*=\s*true/.test(wInit) && /WD\.active\s*=\s*false/.test(wDisp) && /if\s*\(!WD\.active\)\s*return/.test(wSrc),
+      'ממצא 66 (א): 66-wanted.js עוקב אחר WD.active וחוסם offense()/YZWanted.add() כשהמודול כבוי');
+    ok(/show\(false\)/.test(wInit) && /max-height:520px/.test(wInit),
+      'ממצא 66 (ב): init() ב-66-wanted.js משחזר את תצוגת #yzWanted בהפעלה מחדש ומפריד מיקום במסך לרוחב');
+  }
+
+  // 58) ממצא חדש 67 (63-livestreet.js + 30-atmo-lite.js + 62-beautyday.js: ניקוי מלא ב-dispose להפעלה חוזרת נקייה ואיפוס emissive):
+  {
+    const lsSrc = fs.readFileSync(path.join(WORLD, 'adapters', '63-livestreet.js'), 'utf8');
+    const lsDisp = lsSrc.slice(lsSrc.indexOf('dispose()'));
+    const atmoSrc = fs.readFileSync(path.join(WORLD, 'adapters', '30-atmo-lite.js'), 'utf8');
+    const atmoDisp = atmoSrc.slice(atmoSrc.indexOf('dispose(world)'));
+    const bdSrc = fs.readFileSync(path.join(WORLD, 'adapters', '62-beautyday.js'), 'utf8');
+    const bdDisp = bdSrc.slice(bdSrc.indexOf('dispose()'));
+    ok(/S\.built\s*=\s*false/.test(lsDisp) && /S\.vegDone\s*=\s*false/.test(lsDisp) && /S\.dayGroup\s*=\s*null/.test(lsDisp),
+      'ממצא 67 (א): dispose() ב-63-livestreet.js מאפס S.built/S.vegDone/S.dayGroup כדי שהפעלה מחדש תבנה את הרחוב מחדש');
+    ok(/['"]road['"],\s*['"]walk['"],\s*['"]terrain['"]/.test(atmoDisp) && /emissive\.setHex\(0\)|emissive\.set\(0\)/.test(atmoDisp),
+      'ממצא 67 (ב): dispose() ב-30-atmo-lite.js מאפס את emissive של road/walk/terrain בנוסף ל-wall');
+    ok(/ground\.trees/.test(bdDisp) && /setRGB\(0,\s*0,\s*0\)/.test(bdDisp),
+      'ממצא 67 (ג): dispose() ב-62-beautyday.js מאפס את emissive של עצי הקרקע בלילה');
+  }
+
+  // 59) ממצא חדש 68 (host.js + game.js + 63-hud-clean.js + 60-account.js: בלעדיות פאנלים מלאה בפתיחת #yzSheet/#menu/#mine/#yzMore/#yzAcctP):
+  {
+    const openSheetBlock = hostSrc.slice(hostSrc.indexOf('function openSheet('), hostSrc.indexOf('function closeSheet('));
+    const goHomeBlock = hostSrc.slice(hostSrc.indexOf('function goHome('), hostSrc.indexOf('function onStarted('));
+    const bMenuBlock = gameSrc.slice(gameSrc.indexOf("$('bMenu').onclick"), gameSrc.indexOf("$('bMenu').onclick") + 600);
+    const bMineBlock = gameSrc.slice(gameSrc.indexOf("$('bMine').onclick"), gameSrc.indexOf("$('bMine').onclick") + 600);
+    const cleanSrc = fs.readFileSync(path.join(WORLD, 'adapters', '63-hud-clean.js'), 'utf8');
+    const acctSrc = fs.readFileSync(path.join(WORLD, 'adapters', '60-account.js'), 'utf8');
+    ok(/YZAcct\.close/.test(openSheetBlock) && /YZW_VersionHUD\.closePanel/.test(openSheetBlock) && /ESH27UnifiedSuite\.closeHud/.test(openSheetBlock) && /YZMP\.close/.test(openSheetBlock),
+      'ממצא 68 (א): openSheet() ב-host.js סוגר פאנלי חשבון, גרסה, SpaceX ומרובה משתתפים');
+    ok(/YZMP\s*&&\s*YZMP\.close/.test(goHomeBlock),
+      'ממצא 68 (ב): goHome() ב-host.js סוגר את חלונית מרובה המשתתפים #yzMpP');
+    ok(/YZAcct\.close/.test(bMenuBlock) && /YZMP\.close/.test(bMenuBlock) && /YZAcct\.close/.test(bMineBlock) && /YZMP\.close/.test(bMineBlock),
+      'ממצא 68 (ג): #bMenu ו-#bMine ב-game.js סוגרים פאנלי חשבון/גרסה/SpaceX/MP למניעת היערמות');
+    ok(/YZMP\.close/.test(cleanSrc) && /YZMP\.close/.test(acctSrc),
+      'ממצא 68 (ד): 63-hud-clean.js ו-60-account.js סוגרים את #yzMpP בפתיחת #yzMore או #yzAcctP');
+  }
+
+  // 60) ממצא חדש 69 (62-telemetry.js + host.css: תיעוד מצב תוסף אמיתי בטלמטריה והסתרת תג #w27tel במפה/צילום נקי/פנים/שכבות):
+  {
+    const telSrc = fs.readFileSync(path.join(WORLD, 'adapters', '62-telemetry.js'), 'utf8');
+    const hostCss = fs.readFileSync(path.join(WORLD, 'host', 'host.css'), 'utf8');
+    ok(/(?:YZW|yzw)\.mode\(\)/.test(telSrc) && /(?:YZW|yzw)\.world\.player/.test(telSrc),
+      'ממצא 69 (א): 62-telemetry.js מתעד את המצב והמיקום האמיתיים של YZW (כולל מצבי תוסף כמו drone/boat/dev)');
+    ok(/body\.yz-clean\s+#w27tel/.test(hostCss) && /body\.yz-map-open\s+#w27tel/.test(hostCss) && /body\.inside\s+#w27tel/.test(hostCss),
+      'ממצא 69 (ב): host.css מסתיר את תג הבדיקה #w27tel במצב נקי, במפה דו-ממדית, בפנים מבנה ובשכבות מסך מלא');
+  }
+
+  // 61) ממצא חדש 70 (80-spacex-a27-world-orchestrator.js: ציור קנבס Navball/SNR בחתימה הנכונה, רוחב מגירה בטלפון צר, גלילה לרוחב, בלעדיות פאנלים ו-Escape _yzHandled):
+  {
+    const spSrc = fs.readFileSync(path.join(WORLD, 'adapters', '80-spacex-a27-world-orchestrator.js'), 'utf8');
+    const spRef = spSrc.slice(spSrc.indexOf('function refreshHudDom('), spSrc.indexOf('function setScenario('));
+    const spMount = spSrc.slice(spSrc.indexOf('function mountCompactHud('), spSrc.indexOf('function refreshHudDom('));
+    const spKey = spSrc.slice(spSrc.indexOf('S.keyHandler ='), spSrc.indexOf('g.ESH27UnifiedSuite ='));
+    ok(/renderVectorHudCanvas\(\s*S\.hudCanvas\s*,/.test(spRef) && /projectQuaternionNavball/.test(spRef) && /S\.fdrRecorder/.test(spRef),
+      'ממצא 70 (א): refreshHudDom() מעביר ל-renderVectorHudCanvas את אלמנט הקנבס, היטל Navball ו-fdrRecorder (במקום ctx/width/height ששבר את הציור)');
+    ok(/#yzw-spacex-a27-drawer\{[^}]*width:\s*min\(350px,\s*calc\(100vw\s*-\s*16px\)\)!important/.test(spMount) && /max-height:calc\(100dvh - 50px\)/.test(spMount),
+      'ממצא 70 (ב): #yzw-spacex-a27-drawer מקבל רוחב מלא בטלפון לאורך (לא נמחץ ל-116px) וגלילה אנכית במסך לרוחב');
+    ok(/closeOtherPanels/.test(spMount) && /closeOtherPanels/.test(spKey) && /ev\._yzHandled\s*=\s*true/.test(spKey),
+      'ממצא 70 (ג): פתיחת מגירת SpaceX סוגרת פאנלים מתחרים (yzSheet/menu/version/acct/mp) ו-Escape מסמן ev._yzHandled=true');
+  }
+
+  // 62) ממצא חדש 71 (01-version-hud.js: רינדור מיידי בלחיצה, בלעדיות פאנלים, גלילה לרוחב ו-Escape _yzHandled):
+  {
+    const vhSrc = fs.readFileSync(path.join(WORLD, 'adapters', '01-version-hud.js'), 'utf8');
+    const vhClick = vhSrc.slice(vhSrc.indexOf("badge.addEventListener('click'"), vhSrc.indexOf('document.body.appendChild(badge)'));
+    const vhKey = vhSrc.slice(vhSrc.indexOf('S.keyFn ='), vhSrc.indexOf('window.YZW_VersionHUD ='));
+    ok(/renderNow\(\)/.test(vhClick) && /closeOtherPanels/.test(vhClick),
+      'ממצא 71 (א): לחיצה על #yzw-version-badge מציירת מיד את תוכן #yzw-version-panel וסוגרת פאנלים מתחרים');
+    ok(/max-height:calc\(100dvh - 50px\)/.test(vhSrc) && /overflow-y:auto/.test(vhSrc),
+      'ממצא 71 (ב): #yzw-version-panel תומך בגלילה אנכית במסך לרוחב 844×390 ללא חיתוך');
+    ok(/e\._yzHandled\s*=\s*true/.test(vhKey),
+      'ממצא 71 (ג): Escape שסוגר את #yzw-version-panel מסמן e._yzHandled=true למניעת מחיקת שרטוט או יציאה מפנים');
+  }
+
+  // 63) ממצא חדש 72 (host.js + 52-procgen.js + 50-life-lite.js + 15-sky.js: מניעת כפילות loadScript ואיפוס מצב/גאומטריה ב-dispose):
+  {
+    const loadScriptBlock = hostSrc.slice(hostSrc.indexOf('function loadScript('), hostSrc.indexOf('const withTimeout'));
+    const pgSrc = fs.readFileSync(path.join(WORLD, 'adapters', '52-procgen.js'), 'utf8');
+    const pgDisp = pgSrc.slice(pgSrc.indexOf('dispose(world)'));
+    const lfSrc = fs.readFileSync(path.join(WORLD, 'adapters', '50-life-lite.js'), 'utf8');
+    const lfDisp = lfSrc.slice(lfSrc.indexOf('dispose()'));
+    const skSrc = fs.readFileSync(path.join(WORLD, 'adapters', '15-sky.js'), 'utf8');
+    const skDisp = skSrc.slice(skSrc.indexOf('dispose(world)'));
+    ok(/LOADED_SCRIPTS/.test(hostSrc) && /LOADED_SCRIPTS\.has\(src\)/.test(loadScriptBlock),
+      'ממצא 72 (א): loadScript() ב-host.js שומר מטמון סקריפטים טעונים ומונע הזרקת תגיות <script> כפולות בהפעלה מחדש');
+    ok(/G\.lp\s*=\s*null/.test(pgDisp) && /G\.dirty\s*=\s*true/.test(pgDisp) && /G\.pole\s*=\s*null/.test(pgDisp),
+      'ממצא 72 (ב): dispose() ב-52-procgen.js מאפס G.lp/G.dirty/G.T ומנקה הפניות רשת לבנייה נקייה בהפעלה מחדש');
+    ok(/L\.roadT\s*=\s*0/.test(lfDisp) && /L\.pg\s*=\s*null/.test(lfDisp) && /K\.lastStars\s*=\s*null/.test(skDisp) && /K\.zmKey\s*=\s*''/.test(skDisp),
+      'ממצא 72 (ג): dispose() ב-50-life-lite.js וב-15-sky.js מאפס שדות מצב מזהים למחזור כיבוי/הפעלה נקי');
+  }
+
+  // 64) ממצא חדש 73 (65-bina-bonah-assets.js + 68-step-ecosystem-bridge.js + 05-safety.js: חסימת spawn כשהמודול כבוי, ניקוי ecosystemRegistry והגנת NaN ל-cam.pitch):
+  {
+    const bbSrc = fs.readFileSync(path.join(WORLD, 'adapters', '65-bina-bonah-assets.js'), 'utf8');
+    const ecoSrc = fs.readFileSync(path.join(WORLD, 'adapters', '68-step-ecosystem-bridge.js'), 'utf8');
+    const safSrc = fs.readFileSync(path.join(WORLD, 'adapters', '05-safety.js'), 'utf8');
+    ok(/active\s*=\s*false/.test(bbSrc.slice(bbSrc.indexOf('dispose:'))) && /if\s*\(!active\s*\|\|/.test(bbSrc),
+      'ממצא 73 (א): 65-bina-bonah-assets.js חוסם הוספת אובייקטים יתומים לסצנה כשהמודול כבוי ואינו יוצר matD מיותר עבור site');
+    ok(/world\.ecosystemRegistry\s*=\s*null/.test(ecoSrc.slice(ecoSrc.indexOf('dispose:'))),
+      'ממצא 73 (ב): 68-step-ecosystem-bridge.js מנקה world.ecosystemRegistry ומאפס S.time ב-dispose()');
+    ok(/isFinite\(S\.cam\.pitch\)/.test(safSrc) && /isFinite\(S\.cam\.dist\)/.test(safSrc) && /fin\(world\.camera\.position\)/.test(safSrc),
+      'ממצא 73 (ג): 05-safety.js מגן על S.cam.pitch, S.cam.dist ו-world.camera.position מפני NaN כדי למנוע קיפאון מצלמה');
+    const auSrc73 = fs.readFileSync(path.join(WORLD, 'adapters', '60-audio.js'), 'utf8');
+    ok(/isFinite\(cp\.x\)\s*&&\s*isFinite\(cp\.y\)\s*&&\s*isFinite\(cp\.z\)/.test(auSrc73),
+      'ממצא 73 (ד): 60-audio.js מגן על setListenerFromCamera מפני קואורדינטות מצלמה לא סופיות (AudioParam NaN)');
+  }
+
+  // 65) ממצא חדש 74 (10-physics.js + host.js + 64-map.js: סנכרון מיידי של מיקום רחפן בכניסה, סגירת #yzMap ב-setMode וניקוי מאזיני מפה ב-dispose):
+  {
+    const phSrc = fs.readFileSync(path.join(WORLD, 'adapters', '10-physics.js'), 'utf8');
+    const drEnter = phSrc.slice(phSrc.indexOf('enter(world, from, pos)'), phSrc.indexOf('exit(world)'));
+    const setModeBlock = hostSrc.slice(hostSrc.indexOf('function setMode('), hostSrc.indexOf('function enterTakeover('));
+    const mapSrc = fs.readFileSync(path.join(WORLD, 'adapters', '64-map.js'), 'utf8');
+    ok(/D\.mesh\.position\.set\(x,\s*gy\s*\+\s*0\.2,\s*z\)/.test(drEnter) && /world\.player\.pos\s*=\s*\{/.test(drEnter),
+      'ממצא 74 (א): drone.enter() ב-10-physics.js ממקם מיד את רשת הרחפן ומסנכרן את world.player.pos בפריים 0 (במקום קפיצת 1.5 ק"מ)');
+    ok(/YZMap\s*&&\s*YZMap\.open\s*&&\s*YZMap\.close/.test(setModeBlock),
+      'ממצא 74 (ב): setMode() ב-host.js סוגר את #yzMap אם פתוחה כדי שלא תישאר תקועה מעל מצב חדש');
+    ok(/removeEventListener\(['"]keydown['"]/.test(mapSrc.slice(mapSrc.indexOf('dispose()'))) && /e\._yzHandled\s*=\s*true/.test(mapSrc),
+      'ממצא 74 (ג): 64-map.js מנקה מאזיני חלון ב-dispose() ומסמן e._yzHandled=true בסגירת המפה ב-Escape');
+    const atmoSrc74 = fs.readFileSync(path.join(WORLD, 'adapters', '30-atmo-lite.js'), 'utf8');
+    ok(/prevHaze\s*>\s*0\s*&&\s*hz\s*===\s*0/.test(atmoSrc74),
+      'ממצא 74 (ד): 30-atmo-lite.js משחזר מיד את טווח הערפל הבסיסי כשזיהום האוויר יורד ל-0 (במקום לחכות ל-lerp איטי)');
+  }
 
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);

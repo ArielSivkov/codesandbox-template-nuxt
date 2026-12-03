@@ -45,16 +45,22 @@
 #yzHUDp{position:fixed;z-index:10;right:8px;top:calc(env(safe-area-inset-top) + 56px);display:flex;flex-direction:column;gap:6px;max-width:46vw;pointer-events:none}
 #yzHUDp>div{background:rgba(12,20,32,.78);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:4px 8px;font-size:11.5px;color:#eef3f8}
 body.yz-pm #joy{display:block}
-body.yz-ovl #top,body.yz-ovl #mm,body.yz-ovl #mmN,body.yz-ovl #hud,body.yz-ovl #joy,body.yz-ovl #acts{display:none!important}
+body.yz-ovl #top,body.yz-ovl #mm,body.yz-ovl #mmN,body.yz-ovl #hud,body.yz-ovl #joy,body.yz-ovl #acts,body.yz-ovl #yzEye,body.yz-ovl #yzBadge,body.yz-ovl #yzHUDp,body.yz-ovl #yzDevBar,body.yz-ovl #yzLeg,body.yz-ovl #yzw-version-badge,body.yz-ovl #yzw-version-panel,body.yz-ovl #yzw-spacex-a27-pill,body.yz-ovl #yzw-spacex-a27-drawer,body.yz-ovl #w27tel{display:none!important}
+body.yz-map-open #yzEye,body.yz-map-open #yzBadge,body.yz-map-open #yzHUDp,body.yz-map-open #yzDevBar,body.yz-map-open #yzLeg,body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-map-open #yzw-spacex-a27-pill,body.yz-map-open #yzw-spacex-a27-drawer,body.yz-map-open #w27tel{display:none!important}
+body.inside #yzEye,body.inside #yzBadge,body.inside #yzHUDp,body.inside #yzDevBar,body.inside #yzLeg,body.inside #yzw-version-badge,body.inside #yzw-version-panel,body.inside #yzw-spacex-a27-pill,body.inside #yzw-spacex-a27-drawer,body.inside #w27tel{display:none!important}
 /* צוות אדום 11: ב-360 רוחב – פס מהירות/גובה מעל הכפתורים והג'ויסטיק; הודעה לא מכסה כרטיס; כרטיס לרוחב לא מכסה ג'ויסטיק */
-@media (max-width:480px) and (orientation:portrait){#hud{bottom:calc(env(safe-area-inset-bottom) + 168px)!important}#prompt{top:calc(env(safe-area-inset-top) + 104px)}}
+@media (max-width:480px) and (orientation:portrait){#hud{bottom:calc(env(safe-area-inset-bottom) + 168px)!important}#prompt{top:calc(env(safe-area-inset-top) + 60px)!important;left:auto!important;right:8px!important;transform:none!important;max-width:calc(100vw - 148px)!important;font-size:12px}}
 @media (orientation:landscape) and (max-height:500px){#card{max-width:min(380px,48vw)!important;left:auto!important;right:8px!important;margin:0!important}#hud{bottom:calc(env(safe-area-inset-bottom) + 6px)}}
 #toast{top:calc(env(safe-area-inset-top) + 64px)!important}
 body.yz-card-open #toast{top:calc(env(safe-area-inset-top) + 64px)!important}
+body.yz-toast-open #prompt,#prompt:has(+ #toast[style*="block"]){visibility:hidden;opacity:0;pointer-events:none}
+@media (max-width:480px) and (orientation:portrait){#toast{left:auto!important;right:8px!important;transform:none!important;max-width:calc(100vw - 148px)!important;font-size:13px}}
 #fps{top:calc(env(safe-area-inset-top) + 228px)!important}
 #yzHUDp{pointer-events:none}#yzHUDp>div{pointer-events:auto;cursor:pointer;max-height:60vh;overflow:auto}
 #yzHUDp>div.c{line-height:1.6;max-height:calc(1.6em + 10px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}   /* שורה מקופלת אחת שלמה גם עם אימוג׳י וניקוד (באג 02.12: שורת קַו נחתכה למטה – box-sizing:border-box, אז הגובה כולל ריפוד ומסגרת) */
 body.yz-pm #prompt,body.yz-pm #bE{display:none!important}
 @media (max-width:480px) and (orientation:portrait){#yzHUDp{top:calc(env(safe-area-inset-top) + 142px)!important;max-width:58vw}}
 /* מצב צילום נקי (?clean=1) – בלי ממשק, לצילומי השוואה ומצגות */
-body.yz-clean #top,body.yz-clean #mm,body.yz-clean #mmN,body.yz-clean #hud,body.yz-clean #joy,body.yz-clean #acts,body.yz-clean #toast,body.yz-clean #prompt,body.yz-clean #fps,body.yz-clean #yzBadge,body.yz-clean #yzHUDp,body.yz-clean #yzEye,body.yz-clean #yzNotices,body.yz-clean #yzDevBar,body.yz-clean #card,body.yz-clean #yzLeg{display:none!important}
+body.yz-clean #top,body.yz-clean #mm,body.yz-clean #mmN,body.yz-clean #hud,body.yz-clean #joy,body.yz-clean #acts,body.yz-clean #toast,body.yz-clean #prompt,body.yz-clean #fps,body.yz-clean #yzBadge,body.yz-clean #yzHUDp,body.yz-clean #yzEye,body.yz-clean #yzNotices,body.yz-clean #yzDevBar,body.yz-clean #card,body.yz-clean #yzLeg,body.yz-clean #yzw-version-badge,body.yz-clean #yzw-version-panel,body.yz-clean #yzw-spacex-a27-pill,body.yz-clean #yzw-spacex-a27-drawer,body.yz-clean #w27tel,body.yz-clean .npcTag,body.yz-clean .npcBub,body.yz-clean #npcDlg,body.yz-cmp #w27tel{display:none!important}
+/* ממצא 36: הסתרת תגיות, בועות ושיח NPC בתוך מבנה, במפה דו-ממדית, בעין גדולה, בכדור ובשכבות מסך מלא */
+body.inside .npcTag,body.inside .npcBub,body.inside #npcDlg,body.yz-ovl .npcTag,body.yz-ovl .npcBub,body.yz-ovl #npcDlg,body.yz-map-open .npcTag,body.yz-map-open .npcBub,body.yz-map-open #npcDlg,body.yz-cmp .npcTag,body.yz-cmp .npcBub,body.yz-cmp #npcDlg,body[data-yz-mode=dev] .npcTag,body[data-yz-mode=dev] .npcBub,body[data-yz-mode=globe] .npcTag,body[data-yz-mode=globe] .npcBub{display:none!important}

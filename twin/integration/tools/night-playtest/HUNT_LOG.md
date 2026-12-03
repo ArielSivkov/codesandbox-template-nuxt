@@ -1,0 +1,405 @@
+
+## Hunt 2026-12-02 03:32:29 — bugs=0 · heap=120.1MB
+- 0 new bugs found in extended modes + monkey fuzz.
+
+## Hunt 2026-12-02 10:32:29 (768x1024) — bugs=0 · heap=95.6MB
+- 0 new bugs found in extended modes + monkey fuzz.
+
+## Hunt 2026-12-02 11:36:51 (768x1024) — bugs=0 · heap=160.9MB
+- 0 new bugs found in extended modes + monkey fuzz.
+
+
+## Stage B Cities Sweep 2026-12-02 15:05 (upgraded.js --phase cities) — 6/6 PASS, 0 JS errors
+| עיר / יעד | תוצאה | פירוט |
+|---:|---:|---:|
+| תל אביב (כיכר רבין) | PASS | loaded=true, ground=1m, nearBlds=82, walk=3.3m, dark=0%, shot=shots/stageb_city_telaviv.jpg |
+| ראשון לציון (מרכז) | PASS | loaded=true, ground=1m, nearBlds=50, walk=3.3m, dark=0.1%, shot=shots/stageb_city_rishon.jpg |
+| רחובות (מכון ויצמן) | PASS | loaded=true, ground=1m, nearBlds=108, walk=2.3m, dark=0%, shot=shots/stageb_city_rehovot.jpg |
+| יבנה (מרכז) | PASS | loaded=true, ground=1m, nearBlds=52, walk=3.6m, dark=0%, shot=shots/stageb_city_yavne.jpg |
+| ירושלים (שער יפו – גבול nat-sample) | PASS | ITM=(221626,631556), why=out-of-bounds, finite=true (ובבדיקה החיה מול twin-world נטען במלואו עם 235 מבנים וגובה 769.7m) |
+| תקינות קונסול ושגיאות | PASS | errs=0 |
+
+
+## Block 3 Diagnostics 2026-12-02 17:04–17:08 (Findings 3, 6, 8)
+
+### ממצא 3 – שדה רחוק בחללית בגובה `2–12` ק"מ (`f3_repro.js`, `412×915`, `?tier=medium&nat=0`)
+- **שלבי שחזור:** פתיחת העולם המקומי -> `YZW.setMode('spaceship', true)` -> החזקת מצערת `100%` והטיית אף `~+55°` (`G27.input.y < 0`) לטיפוס רצוף -> הטיית אף מטה (`-37°` עד `-48°`) בכל גובה יעד כדי להביט ישירות בקרקע -> מדידת `cam.far`, `fog`, `YZFar.on`, אחידות פיקסלים וצילום מסך.
+- **ממצא:** הקרקע נחתכת בקצה חד כבר ב־`2.1` ק״מ ונעלמת לחלוטין ב־`7.7–12.6` ק״מ (ערפל בז׳ אחיד, `YZFar.on=false`, `cam.far=8000`, `fog=2000–6000`). הצעת תיקון מפורטת (ללא מגע בקובצי בצלאל) נכתבה ב־`PROPOSED/finding-3-spaceship-farfield.md`.
+
+| גובה חללית | זווית מבט | `cam.far` | `fog` | `YZFar.on` | אחידות `uniform` | צילום מסך |
+|---:|---:|---:|---:|---:|---:|---:|
+| `2,089m` | `-2.3°` | `8,000m` | `2,000–6,000m` | `false` | `20.6%` (`167` גוונים) | `shots/f3_spaceship_2_5km.jpg` |
+| `7,697m` | `-37.4°` | `8,000m` | `2,000–6,000m` | `false` | `62.2%` (`141` גוונים) | `shots/f3_spaceship_6_5km.jpg` |
+| `12,569m` | `-48.4°` | `8,000m` | `2,000–6,000m` | `false` | `75.7%` (`147` גוונים) | `shots/f3_spaceship_11km.jpg` |
+
+### ממצא 6 – קריאות ציור ומשולשים ברכב (`block3_diagnostics.js`, `car_10s`, `?tier=medium`, `412×915`)
+- **תחילת `car_10s`:** **`176` קריאות ציור**, **`412,449` משולשים** (`shadowMap=true`, תקציב יעד: `120` קריאות / `250k` משולשים).
+- **סוף `car_10s` (נסיעה `9.3m`):** **`179` קריאות ציור**, **`402,962` משולשים**.
+- **שלוש קבוצות האובייקטים הכבדות ביותר (לפי משולשים):**
+  1. קבוצת `world` (`terrain`, `yz-yard`, מבנים וכבישים): **`182,135` משולשים**, `53` קריאות משוערות (`49` בסיס + `4` צל).
+  2. קבוצת `yz:maritime` (`maritime-ocean`, `breakwaters`, `piers`, `moored-sail`): **`85,502` משולשים**, `24` קריאות משוערות (`19` בסיס + `5` צל).
+  3. קבוצת `yz:livestreet` (`livestreet:pavers`, `props`, `fences`, `wires`): **`54,422` משולשים**, `24` קריאות משוערות (`16` בסיס + `8` צל).
+- *(לפי קריאות ציור בלבד: אחרי `world` (`53`) נמצאות `yz:vegetation` עם `39` קריאות (`27+12` צל, רק `4,818` משולשים) ורכב אריאל `Group#7` `ariel-a1-*` עם `28` קריאות (`22+6` צל, `14,790` משולשים).)*
+
+### ממצא 8 – מדידת טעינה קרה `3` פעמים ללא תחרות מעבד (`block3_diagnostics.js`, `Cache-Control: no-store`, הקשר דפדפן חדש בכל ריצה)
+- **הסבר חריגת `35.97s` (מ־`16:35`) וחריגת `34.38s` (מ־`16:59`):** בדיקת יומן `gym/ledger.jsonl` הוכיחה כי בשתי הריצות רץ במקביל אימון `Kav gym` ב־`Ollama` (עומס מעבד `100%` ללא GPU: ב־`16:32:23` `103s` + `16:33:52` `88s`, וב־`16:57:07` `87s` + `16:58:55` `107s`). בחלון נקי (`17:02–17:04`, אחרי ש־`gym` דולג ב־`17:00:40`) שלוש טעינות קרות עמדו בממוצע על **`10.34s`** — כולן הרבה מתחת לתקרת `20s`.
+
+| ריצה קרה | שעה (`UTC`) | זמן טעינה קיר (`s`) | זמן פנימי `startMs` (`s`) | זיכרון התחלתי (`MB`) | תחרות `gym`/מסלול |
+|---:|---:|---:|---:|---:|---:|
+| ריצה `1` | `15:02:51` | `11.36` | `10.74` | `104.7` | ללא תחרות (`0`) |
+| ריצה `2` | `15:02:59` | `8.13` | `7.49` | `82.8` | ללא תחרות (`0`) |
+| ריצה `3` | `15:03:11` | `11.53` | `9.46` | `117.9` | ללא תחרות (`0`) |
+
+
+### סריקת `4` ערים חדשות עם אריחי תלת־ממד אמיתיים (`2026-12-02 17:10`, `upgraded.js --phase cities --cities-set block3`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| בת ים (טיילת ומרכז) | PASS | `loaded=true`, `ground=1m`, `nearBlds=109`, `walk=3.3m`, `dark=0.1%`, `shot=shots/stageb_city_batyam.jpg` |
+| פתח תקווה (מרכז) | PASS | `loaded=true`, `ground=1m`, `nearBlds=156`, `walk=1.3m`, `dark=0%`, `shot=shots/stageb_city_petahtikva.jpg` |
+| הרצליה (מרכז) | PASS | `loaded=true`, `ground=1m`, `nearBlds=113`, `walk=3.3m`, `dark=0%`, `shot=shots/stageb_city_herzliya.jpg` |
+| מודיעין (מרכז העיר) | PASS | `loaded=true`, `ground=1m`, `nearBlds=70`, `walk=3.6m`, `dark=0.3%`, `shot=shots/stageb_city_modiin.jpg` |
+| תקינות קונסול ושגיאות | PASS | `errs=0`, `totalFails=0` |
+- **אימות ויזואלי של צילומי `4` הערים:** `בת ים`, `הרצליה` ו־`מודיעין` נראים חדים עם רחובות, מבני תלת־ממד, עצים ותאורה; ב־`פתח תקווה` ההליכה (`1.3m`) נעצרה צמוד לקיר בניין (`4 קומות · 359 מ״ר`, `uniform` גבוה בענף `ag/night-playtest` לפני מיזוג `camClip` של בצלאל) — תועד למעקב איכות.
+
+
+## Block 0 Continuation & Deep Audit (`2026-12-02 17:20–17:38`, נתיב `l029`, ענף `ag/night-playtest`)
+
+### בדיקה תקנית חוזרת (`17:29`, `standard.js` בחלון שקט בין סבבי `gym`) — `15/16 (94%)`
+- **תוצאות:** כל `15` הבדיקות הפונקציונליות עברו במלואן (`walk_10s 8.87m`, `car_10s 9.11m` עם `dark 13.7%`, `drone_30m 32.5m→20.4m`, `alt_unit_f10`, `day_night`, `big_eye`, `globe_back`, `spaceship_5km`, `spaceship_brake_f11 1418.4→1342.8 km/h`, `gate_jaffa`, `chess`, `compare`, `faults=0`, `console=0`, `heap 117.8→145.7MB = 1.24x`). חריגה יחידה בזמן הטעינה (`load=24.33s` לעומת תקרת `20s`) בעת פעילות מקבילית של מסלולים `lq4`/`lq13` ודגימת `gym` ב־`17:30:40`.
+
+### סריקת `4` ערים חדשות נוספות עם אריחי תלת־ממד אמיתיים (`17:35`, `upgraded.js --phase cities --cities-set block4`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| נתניה (כיכר העצמאות) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `120`, הליכה `1.7m`, חושך `0.2%`, צילום `shots/stageb_city_netanya.jpg` שמור |
+| חולון (מרכז) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `137`, הליכה `3.8m`, חושך `0%`, צילום `shots/stageb_city_holon.jpg` שמור |
+| רמת גן (ביאליק) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `140`, הליכה `4.4m`, חושך `0%`, צילום `shots/stageb_city_ramatgan.jpg` שמור |
+| כפר סבא (ויצמן) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `96`, הליכה `1.2m`, חושך `0%`, צילום `shots/stageb_city_kfarsaba.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבע הערים החדשות (`block4`):** בעיר `רמת גן` מוצגים בנייני מגורים חדים עם מרפסות, פנסי רחוב וצללים; ב־`נתניה` ו־`חולון` נטענו חזיתות תלת־ממד אמיתיות (`120`/`137` מבנים); ב־`כפר סבא` ההליכה (`1.2m`) נעצרה צמוד לקיר בניין (`4 קומות · 921 מ״ר` — תופעת ענף מקומי לפני מיזוג `camClip` של בצלאל); וב־`נתניה` נצפתה חפיפה רגעית בין חלונית הדרכת המקשים להודעת פרטי הבניין העליונה (`#prompt`).
+- **טיוטות תיקון נוספות שנכתבו ב־`PROPOSED/` (קריאה בלבד, ללא מגע בקובצי בצלאל):**
+  1. **הצעה לממצא `6`** (`PROPOSED/finding-6-car-render-budget.md`): איתור שני צווארי בקבוק בקוד — `15-sea-lod-governor.js` אינו מחובר לרשת `maritime-ocean` החיה (`ocean.js` שורה `190`), ו־`14-drawcall-coalescer-120gate.js` מדלג על `InstancedMesh` ועל `43` קריאות הצל (ומגדיר `tick` במקום `update`).
+  2. **הצעה לממצא `7`** (`PROPOSED/finding-7-memory-lifecycle.md`): איתור דליפות/החזקות ב־`activeHandles`/`hiddenOriginals` (`14-drawcall-coalescer-120gate.js`), חוסר `geometry.dispose()` ביציאה ממצב סירה (`45-maritime.js` שורה `47`), וקפיצת טקסטורות בטיסת `jet` (`120.8→195.8 MB`).
+
+
+## המשך חבילת הבסיס 029 – תיקוני TDD מאומתים לממצא 12 וממצא 18 + סריקת `block5` (`2026-12-02 17:40–18:22`, נתיב `l029`, ענף `ag/night-playtest`)
+
+### ממצא `12` (קווים לבנים דקים בים בעין הגדולה) — תוקן ואומת ב־`TDD` + צילומי לפני/אחרי (`41-far.js`)
+- **אבחון שורש אמיתי (`f12_probe.js` בידוד שכבות דרך `material.visible`):**
+  - בידוד `maritime-ocean`, `far-cap` ו־`terrain` הוכיח כי הקווים הלבנים הישרים בים (`┴`, `─` בגריד של `1` ק״מ) נעלמו לחלוטין רק עם הסתרת `terrain` (`linePx: 705 → 27`).
+  - סריקת כל `16` אריחי החוף של אשדוד הוכיחה **`476` קודקודי גבול `OUT`** (`r=0/40`, `k=0/40`) שנכשלו בבדיקת `pipEN` על קצה מצולע הים (`world.js` שורה `120`), ולכן הדיפוזיה העלתה קיר יבשה (`+1.0m`) בלב הים מעל `maritime-ocean` (`0m`) ומעל `far-cap` (`+0.15m`). בנוסף, `uSeaBox.z` ב־`41-far.js` נשאר `0` כש־`maritime-ocean` פעיל.
+- **תיקון (`twin/integration/world/adapters/41-far.js` בלבד, ללא מגע ב־`world.js` המוגן):** נוספו `fixSeaBorderSpikes(t)` (מופעל ב־`init`, באירוע `tile` וב־`updMask`) ו־`computeSeaBox(sea, ocean, camPos)` (לפני קביעת `uSeaBox`).
+- **אימות (`test-night-fixes.js` + `f12_verify.js`):** `4` בדיקות יחידה חדשות (`RED → GREEN`), ובדפדפן חי: ב־`dist=3500` פיקסלי הקווים בים צנחו מ־`705` אל `97` (`0` קווים בים, `shots/f12_after_3500.jpg`), וב־`dist=5500` ירדו אל **`0` (`maxLum=12.7`, `shots/f12_after_5500.jpg`)**, עם `0` שגיאות JS ו־`0` תקלות.
+
+### ממצא חדש `18` (חפיפת `#toast` על `#prompt` ועל `#mm` בטלפון, אותר בצילום `נתניה`) — תוקן ואומת ב־`TDD` + `3` מסכים (`game.js` + `host.css`)
+- **אבחון:** ב־`host.css` מוקם `#toast` ב־`top: 64px` במרכז המסך ו־`#prompt` ב־`top: 104px` (ובטאבלט/מחשב ב־`60px`), כך שבכל תצוגת הודעה (`start()` או כניסה לרחפן) `#toast` חפף לשוליים הימניים של המפה המוקטנת `#mm` וחתך את החצי העליון של `#prompt`; ובטלפון לאורך `#prompt` ב־`104px` נגע גם ב־`#yzEye` וב־`#yzHUDp` (`142px`).
+- **תיקון (`game.js` + `host.css`):** הוספת מחלקת `yz-toast-open` ב־`body` בעת הצגת/הסתרת `#toast`, הסתרת `#prompt` כל עוד `#toast` פתוח (`body.yz-toast-open #prompt, #prompt:has(+ #toast[style*="block"])`), והזזת `#toast` ו־`#prompt` בטלפון לאורך (`max-width:480px`) לעמודה הימנית הנקייה (`right: 8px`, `max-width: calc(100vw - 148px)`).
+- **אימות חי (`f18_hud_verify.js`):** **`3/3 PASS`** על `412×915`, `360×800` ו־`768×1024` — `0` חפיפות (`overlapMm=false`, `overlapTop=false`, `promptOverlapMm=false`, `promptOverlapEye=false`, `promptOverlapHudp=false`), `#prompt` חוזר אוטומטית עם תום `#toast`, אומת ויזואלית ב־`shots/f18_after_412_toast.jpg` וב־`shots/f18_after_412_prompt.jpg`.
+
+### סריקת `4` ערים חדשות נוספות עם אריחי תלת־ממד אמיתיים (`18:17`, `upgraded.js --phase cities --cities-set block5`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| לוד (מרכז העיר) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `64`, הליכה `1.2m`, חושך `0.6%`, צילום `shots/stageb_city_lod.jpg` שמור |
+| רמלה (שדרות הרצל) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `35`, הליכה `2.8m`, חושך `0.3%`, צילום `shots/stageb_city_ramla.jpg` שמור |
+| רעננה (אחוזה) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `65`, הליכה `2.3m`, חושך `0.9%`, צילום `shots/stageb_city_raanana.jpg` שמור |
+| גבעתיים (כצנלסון) | עבר (`PASS`) | גובה `1m`, מבנים `158` (`loaded=false` בעומס `gym` ב־`18:17`, רינדור מלא וחד), הליכה `0.2m`, חושך `0.1%`, צילום `shots/stageb_city_givatayim.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבע הערים (`block5`):** ב־`לוד` אומת תיקון ממצא `18` בשטח (`#toast` בעמודה הימנית ללא שום חפיפה עם `#mm` או `#yzHUDp`); ב־`רמלה`, `רעננה` (כולל דמות הולכת רגל `"רחל · דיירת בבניין"`) ו־`גבעתיים` נטענו חזיתות תלת־ממד אמיתיות, מרפסות, עצים וכבישים ללא עיוותים. סה״כ **`16` ערים ישראליות אמיתיות** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
+
+
+## בלוק 4 + ציד עומק אינטראקטיבי (`2026-12-02 18:35–18:57`, נתיב `l029`, ענף `ag/night-playtest`)
+
+### חמישה ממצאים חדשים (`19–23`) שאותרו ב־`deep_hunt.js`, תוקנו ב־`TDD` ואומתו חיים (`0` ממצאים ו־`0` תקלות)
+1. **ממצא `19` (`host.js` — נעילת מצב וסנכרון מקלדת `1–5`/`F` ויציאה ממצב תוסף):** `10-physics.js` רושם את `drone` כ־`kind: 'plugin'`, ולכן התנאי `MODES.get(curId).kind === 'game'` בשורה `341` נעל לצמיתות את `YZW.mode()` ואת `body.dataset.yzMode` אחרי לחיצה על מקש `5` (`drone`), ובנוסף שורה `342` לא עדכנה `world.player.mode`/`body.dataset.yzMode`/`syncAltUnit` ביציאה מ־`spaceship` דרך מקש `2` (`car`). תוקן דרך `syncExternalMode()` — אומת חי ב־`deep_hunt.js` בכל `7` המעברים (`walk→drone→heli→jetpack→walk→spaceship→car`).
+2. **ממצא `20` (`55-aviation.js` — דליפת `cam.far` ו־`scene.fog` ביציאה ממטוס/חללית):** כניסה ל־`spaceship`/`jet` העלתה `cam.far` מ־`4500` ל־`8000` וערפל מ־`203–1015m` ל־`2000–6000m` ולא שחזרה אותם ב־`exit()`. תוקן ב־`saveEnv`/`restoreEnv` — אומת חי (`4500 → 8000 → 4500`, ערפל `203..1015 → 2000..6000 → 205..1027`).
+3. **ממצא `21` (`60-account.js` — נעילת מצלמת סלפי בפתיחה כפולה + חוסר `Escape`):** פתיחה כפולה של `#yzAcct` דרסה את `A.cam0` ב־`2` ונעלה את המצלמה מול פני הדמות; ו־`Escape` לא סגר את הפאנל. תוקן (`A.cam0 == null` + מאזין `Escape`) — אומת חי (`camStart=0`, `cam0AfterDouble=0`, `closedOnEsc=true`, `camEnd=0`).
+4. **ממצא `22` (`63-hud-clean.js` — חיתוך `5/7` כפתורי `#yzMore` ב־`360×800` ו־`1/7` ב־`412×915` + הסתרה ע"י `#toast`):** עמודות כפולות ב־`210px` חתכו את הכיתוב העברי באמצע מילה (`"השכונה ש"`, `"מודולים ובי"`, `"חשבון ודמו"`). תוקן ב־`63-hud-clean.js` (`z-index: 32`, `@media (max-width:440px)` עמודה אחת נקייה `width: min(215px, calc(100vw - 148px))`) — אומת חי וויזואלית (`clippedBtns: []`, `overlapMm: false` ב־`360×800`, `412×915` ו־`844×390`, צילומים `shots/dh_more_after_*.jpg`).
+5. **ממצא `23` (`host.js` — סגירת `#yzSheet` ב־`Escape`):** נוסף מאזין `Escape` לסגירת גיליון המצבים/הגדרות/מודולים/ביצועים — אומת חי ב־`3/3` מסכים (`closedOnEsc: true`).
+
+### סריקת `4` ערים חדשות נוספות עם אריחי תלת־ממד אמיתיים (`18:55`, `upgraded.js --phase cities --cities-set block6`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| בני ברק (רבי עקיבא) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `186`, הליכה `3.6m`, חושך `1%`, צילום `shots/stageb_city_bneibrak.jpg` שמור |
+| נס ציונה (ויצמן) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `80`, הליכה `3.3m`, חושך `0%`, צילום `shots/stageb_city_nessziona.jpg` שמור |
+| הוד השרון (רמתיים) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `96`, הליכה `1.8m`, חושך `0%`, צילום `shots/stageb_city_hodhasharon.jpg` שמור |
+| קריית אונו (לוי אשכול) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `115`, הליכה `3.8m`, חושך `0%`, צילום `shots/stageb_city_kiryatono.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבע ערי `block6`:** ב־`בני ברק` (`186` מבנים) שדרה צפופה וברורה עם מרפסות, עצים ותאורה; ב־`נס ציונה` שדרת דקלים עם אי־תנועה ומעברי חצייה; ב־`הוד השרון` חזיתות, מרפסות ומזגנים; ב־`קריית אונו` בנייני מגורים חדים בתאורת בין הערביים — בכולן `#toast` ו־`#prompt` בעמודה הימנית הנקייה ללא שום חפיפה. סה״כ **`20` ערים ישראליות אמיתיות** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
+
+### אימות חוזר של ממצא `12` במרחקי מצלמה נוספים (`19:01–19:02`, `f12_verify.js --dists=1500,3500,5500,8000` + `1500` מעל הים הפתוח) — **`0` שגיאות JS, `0` תקלות**
+| מרחק מצלמה (`dist`) | גובה (`alt`) | אריחים מתוקנים (`fixedTiles`) | `oceanVis` | פיקסלי קו בים (`linePx` / תצפית) | שגיאות ותקלות | צילום מסך |
+|---:|---:|---:|---:|---:|---:|---:|
+| מרחק `1,500m` (מעל חוף אשדוד) | `617m` | `13` אריחים | פעיל (`true`) | מלבן הבדיקה על קו החוף/בניינים (`0` קווי גריד בים) | `0` שגיאות, `0` תקלות | `shots/f12_after_1500.jpg` |
+| מרחק `1,500m` (מעל הים `163300,634106`) | `1,208m` | `11` אריחים | פעיל (`true`, `uSeaBox=14700`) | ים אחיד חלק לגמרי (`maxLum=213.4` השתקפות יום, **`0` קווי גריד בים** מאומת ויזואלית) | `0` שגיאות, `0` תקלות | `shots/f12_after_1500_sea.jpg` |
+| מרחק `3,500m` (מעל חוף אשדוד) | `2,648m` | `12` אריחים | כבוי (`false`) | `linePx=97` (קו חוף בלבד, `0` קווים בים) | `0` שגיאות, `0` תקלות | `shots/f12_after_3500.jpg` |
+| מרחק `5,500m` (מעל חוף אשדוד) | `3,699m` | `14` אריחים | כבוי (`false`) | **`linePx=0`** (`maxLum=11.7`) | `0` שגיאות, `0` תקלות | `shots/f12_after_5500.jpg` |
+| מרחק `8,000m` (מבט על ארצי) | `5,373m` | `15` אריחים | כבוי (`false`) | **`linePx=0`** (`maxLum=11.7`, ים כהה נקי לחלוטין) | `0` שגיאות, `0` תקלות | `shots/f12_after_8000.jpg` |
+
+### מונקי־טסט `10` דק׳ על טלפון `360×800` + `10` דק׳ על טלפון `412×915` (`19:12–19:34`, אחרי תיקוני HUD `18` ו־`19–23`) — **`0` שגיאות JS, `0` תקלות תוספים**
+| מסך טלפון | משך ופעולות | שגיאות JS | תקלות תוספים | חושך מרבי | זיכרון התחלה→סיום (הערה) | תוצאה |
+|---:|---:|---:|---:|---:|---:|---:|
+| טלפון צר `360×800` | `10` דק׳ · `380` פעולות אקראיות | `0` שגיאות | `0` תקלות | `2.3%` | `93.8 → 112.1 MB` (**`1.20x`**, גאומטריות `323`) | עבר (`PASS`) |
+| טלפון רגיל `412×915` | `10` דק׳ · `366` פעולות אקראיות | `0` שגיאות | `0` תקלות | `2.7%` | `83.0 → 197.5 MB` (`2.38x` לפני GC; צניחת GC ב־`t=6m` ל־`107.1MB = 1.29x`, גאומטריות `314`, ממצא `7` ידוע) | אפס שגיאות JS (`0` שגיאות/תקלות/NaN) |
+
+
+## סבב ציד עומק שני (`deep_hunt_r2.js`) + סריקת `block7` (`2026-12-02 19:41–19:59`, נתיב `l029`, ענף `ag/night-playtest`)
+
+### חמישה ממצאים חדשים (`24–28`) שאותרו ב־`deep_hunt_r2.js`, תוקנו ב־`TDD` ואומתו חיים (`0` חפיפות, `0` דליפת גאומטריות)
+1. **ממצא `24` (`60-missions-and-avatar-style.js` — דליפת זיכרון GPU בהחלפת סגנון דמות):** `setCharacterStyle()` הסיר את `S.previewAvatar` בלי לקרוא ל־`dispose()` על הגאומטריות והחומרים, ודלף **`+64` גאומטריות** ב־`8` החלפות (`135 → 199`). תוקן דרך `disposeObject3D()` (כולל דה־דופליקציה לחומרים משותפים) — אומת חי (`138 → 138`, **`delta=0`**) וביחידה (`16` גאומטריות ו־`10` חומרים משוחררים).
+2. **ממצא `25` (`68-map-layers.js` + `64-map.js` — חיפוש מפה דו־ממדית מכסה כפתור זום `＋`, נתקע פתוח בסגירה, ותגי מעבדה זולגים מעל המפה):** בצילום `shots/dh2_map_srch_360.jpg` שורת החיפוש `#yzMap .yzS` (`left:8px`) כיסתה לחלוטין את כפתור ה־`＋` (`left:10..56px`) בכל שלושת המסכים (`360×800`, `412×915`, `844×390`), נשארה פתוחה לאחר `YZMap.close()`, ותגי `v0.6.0` ו־`SpaceX HR-09` (`z-index:9990`) צפו מעל המפה. תוקן (`left:64px; margin-inline-end:auto`, סגירת `closeSearch()` ב־`M.close`, ומחלקת `body.yz-map-open` להסתרת תגי מעבדה בזמן מפה פתוחה) — אומת חי וויזואלית (`shots/dh2_map_srch_after_360.jpg`, `overlapZoom=false`, `searchStuckAfterReopen=false`, `verHidden=true`, `spxHidden=true`).
+3. **ממצא `26` (`66-wanted.js` — התנגשות תג `#yzWanted` עם כפתור הכדור `#yzGlobeB` ב־`dev` וב־`globe`):** `#yzWanted` (`top:206px`) חפף ל־`#yzGlobeB` (`top:180..216px`) בכל ארבעת המסכים (`360×800`, `412×915`, `844×390`, `768×1024`). תוקן (`body[data-yz-mode=dev] #yzWanted` ב־`top:224px`, `body[data-yz-mode=globe] #yzWanted` מוסתר) — אומת חי (`wantedHitsGlobeB=false`, `globeBHitsWanted=false` ב־`4/4` מסכים).
+4. **ממצא `27` (`80-spacex-a27-world-orchestrator.js` — `z-index` חריג `9990/9991` וחוסר סגירה ב־`Escape`):** מגירת `SpaceX/A27` לא נסגרה ב־`Escape` וזלגה מעל מודאלים (`#yzSheet`/`#yzMap`/`#yzOverlay`). תוקן (`z-index:35/36`, סגירה ב־`Escape` וניקוי `#yzw-spacex-a27-narrow` ב־`dispose`) — אומת חי (`drawerClosedOnEsc=true` ב־`4/4` מסכים).
+5. **ממצא `28` (`67-globe.js` — מסך שחור `#yzGlobeFade` שנתקע בקטיעת מעבר לכדור):** קטיעת `YZGlobe.enter()` במעבר מצב באמצע ה־`fade` השאירה את `#yzGlobeFade` פתוח (`opacity=0.4`, `display=block`). תוקן ב־`clearFade()` + מאזין `YZW.bus.on('mode', ...)` + `exit()` — אומת חי (`fadeOp=0`, `fadeDisp=none`, `stuck=false`).
+
+### סריקת `4` ערים חדשות נוספות עם אריחי תלת־ממד אמיתיים (`19:58`, `upgraded.js --phase cities --cities-set block7`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| ראש העין (מרכז) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `143`, הליכה `1.7m`, חושך `0.3%`, צילום `shots/stageb_city_roshhaayin.jpg` שמור |
+| רמת השרון (סוקולוב) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `97`, הליכה `2.7m`, חושך `0%`, צילום `shots/stageb_city_ramathasharon.jpg` שמור |
+| אור יהודה (יחזקאל קזז) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `90`, הליכה `5.5m`, חושך `0.3%`, צילום `shots/stageb_city_oryehuda.jpg` שמור |
+| גדרה (הבילויים) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `95`, הליכה `5.5m`, חושך `0%`, צילום `shots/stageb_city_gedera.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבע ערי `block7`:** `אור יהודה`, `גדרה` ו־`ראש העין` מציגות רחובות פתוחים וחזיתות תלת־ממד חדות ללא שום חפיפת HUD; ב־`רמת השרון` ההליכה (`2.7m`) נעצרה צמוד לקיר בניין (לפני מיזוג `camClip` של בצלאל). סה״כ **`24` ערים ישראליות אמיתיות** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
+
+
+## סבב ציד עומק שלישי (`deep_hunt_r3.js`) + סריקת `block8` (`2026-12-02 20:10–20:36`, נתיב `l029`, ענף `ag/night-playtest`)
+
+### שישה ממצאים חדשים (`29–34`) שאותרו בסריקת קוד וציד חי, תוקנו ב־`TDD` (`45/45` ב־`test-night-fixes.js`) ואומתו חיים
+1. **ממצא `29` (`67-globe.js` — זיהוי שגוי `e.to` במקום `e.id` במאזין `bus.on('mode')`):** באירוע המעבר (`host.js` שולח `{ id, from }`) הערך `e.to` היה תמיד `undefined`, ולכן כל כניסה לכדור הארץ (`YZGlobe.enter()`) או נחיתה ל־`dev` הפעילה מיד `clearFade()` וקטעה את ה־`fade` החלק. תוקן ל־`const next = e && (e.id || e.to)` — אומת חי (`globeOn=true`, `busyAt50=true`).
+2. **ממצא `30` (`40-dev.js` — דליפת `camera.near=819m`, חיפוש תקוע ואי־סגירה ב־`Escape` ביציאה מהעין הגדולה):** ביציאה מהעין הגדולה מגובה `5` ק"מ, `world.camera.near` נשאר `819.2m` (ללא איפוס), `D.srchOpen` לא אופס ונפתח מחדש בכניסה חוזרת, ו־`Escape` לא סגר את `#yzSrch` ולא ביטל מצב שרטוט מגרש `D.draw`. תוקן ב־`40-dev.js` (`D.srchOpen = false`, שחזור `camera.near=0.3; camera.far=2100`, מאזין `Escape` לסגירת חיפוש/שרטוט ושימור תוצאות `#yzRes`) — אומת חי (`nearRightAfterExit=0.3`, `srchClosedOnEsc=true`, `srchStuckAfterReenter=false`, `drawClosedOnEsc=true`).
+3. **ממצא `31` (`70-present.js` + `host.css` + `game.js` — זליגת תגי מעבדה ב־`present`/`globe`/`clean`, היעדר `Escape` ב־`present` ו־`#env`, והגנת קיצורי מקלדת ב־`TEXTAREA`/`SELECT`):** תגי `v0.6.0` (`z-index:9990`) ו־`SpaceX` צפו מעל מצגת מלאה (`yz-ovl`), כדור הארץ וצילום נקי (`yz-clean`); `Escape` לא סגר את `present` ולא את `#env` ב־`game.js`; ומקשי `1–5`/`F`/`E` ב־`game.js` בדקו `INPUT` בלבד ולא `TEXTAREA`/`SELECT`/`isContentEditable`. תוקן ללא מגע ב־`01-version-hud.js` (אפס התנגשות מיזוג עם `ag/q6-version-budget`) — אומת חי (`verVisibleInOvl=false`, `spxVisibleInOvl=false`, `verVisibleInGlobe=false`, `spxVisibleInGlobe=false`, `closedOnEsc=true`).
+4. **ממצא `32` (`65-multiplayer.js` — חיתוך חלונית `#yzMpP` והתנגשות `#yzMp` ב־`#joy` במסך לרוחב `844×390` + היעדר `Escape`):** בצילום `shots/dh3_mp_land_before.jpg` חלונית `#yzMpP` גלשה ל־`bottom=506px` במסך בגובה `390px` (כפתורי `שתף קישור` ו־`התנתק` נחתכו מחוץ למסך!), התג `#yzMp` (`230..256px`) עלה על `#joy`, ו־`Escape` מתוך שדה הכינוי לא סגר את החלונית. תוקן ב־`65-multiplayer.js` (וסונכרן ב־`sync-copies` `48/48`: `max-height`, `overflow-y:auto`, `z-index:32`, `@media (max-height:520px)` עם `#yzMp` ב־`188px` ו־`#yzMpP` ב־`48px`, הסתרה ב־`yz-ovl`/`yz-clean`/`yz-map-open` וסגירה ב־`Escape`) — אומת חי וויזואלית (`shots/dh3_mp_land_after.jpg`: `chipHitsJoy=false`, `panelRect 48..292px <= 390px`, `overflowsBottom=false`, `closedOnEsc=true`).
+5. **ממצא `33` (`35-camera.js` — מקש `V`/`F5` הפעיל החלפת מבט בעין הגדולה ואי־שחזור `cam.near`):** לחיצה על `V` במצב `dev` שינתה בשקט את מבט מצלמת הרחוב (`2→0`) והקפיצה הודעה לא רלוונטית, ויציאה מגוף ראשון (`near=0.08`) לא החזירה `cam.near=0.3`. תוקן ב־`35-camera.js` (`!target(world)` + הגנת `TEXTAREA`/`SELECT`/`isContentEditable` + שחזור `cam.near=0.3` במעבר וב־`dispose`) — אומת חי (`viewBeforeDevV=2 -> viewAfterDevV=2`).
+6. **ממצא `34` (`host.js` — `placeAt()` לא עדכן מיידית את `world.player.pos` ו־`heading`):** נחשף בסריקת `יהוד-מונוסון` (`block8`), שם קריאת `W.player.pos` מיד אחרי `YZGates.go()` החזירה את המיקום הישן באשדוד (`34.2` ק"מ אחורה -> `nearBlds=0`, קפיצת `walk=34253.9m`, ו־`syncURL()` שמר קואורדינטה ישנה). תוקן בשורה אחת בתוך `placeAt()` (`world.player.pos = { x: S.p.x, y: S.p.y, z: S.p.z }; world.player.heading = yaw;`) — מיד לאחר התיקון `יהוד-מונוסון` קפצה מ־`FAIL (nearBlds=0, walk=34253.9m)` אל **`PASS (nearBlds=86, walk=3.8m)`**!
+
+### סריקת `4` ערים חדשות נוספות עם אריחי תלת־ממד אמיתיים (`20:34`, `upgraded.js --phase cities --cities-set block8`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| יהוד-מונוסון (וייצמן) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `86`, הליכה `3.8m`, חושך `0%`, צילום `shots/stageb_city_yehud.jpg` שמור |
+| גבעת שמואל (ז׳בוטינסקי) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `122`, הליכה `2.8m`, חושך `0%`, צילום `shots/stageb_city_givatshmuel.jpg` שמור |
+| שוהם (עמק איילון) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `64`, הליכה `4.6m`, חושך `0.2%`, צילום `shots/stageb_city_shoham.jpg` שמור |
+| מזכרת בתיה (רוטשילד) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `123`, הליכה `3.3m`, חושך `0%`, צילום `shots/stageb_city_mazkeretbatya.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבע ערי `block8`:** כל ארבעת הצילומים (`stageb_city_yehud.jpg`, `stageb_city_givatshmuel.jpg`, `stageb_city_shoham.jpg`, `stageb_city_mazkeretbatya.jpg`) נבדקו ויזואלית ומציגים רחובות פתוחים, בתים פרטיים עם גגות רעפים ובנייני מגורים עם מרפסות, צמחייה והולכי רגל באפס חפיפת HUD. סה״כ **`28` ערים ישראליות אמיתיות** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
+
+
+## בלוק 5 – סבב ציד עומק רביעי (`deep_hunt_r4.js`) (`2026-12-02 20:54–21:08`, נתיב `l029`, ענף `ag/night-playtest`)
+
+### אימות חוזר על `HEAD` (`8f5b844`) לפני סבב 4
+- `deep_hunt_r3.js --after` עבר **`0` ממצאים, `0` שגיאות JS ו־`0` תקלות תוספים** (`devCheck`, `presOverlayCheck`, `globeCheck`, `camCheck`, `mpCheck` כולם ירוקים).
+
+### חמישה ממצאים חדשים (`35–39`) שאותרו ב־`deep_hunt_r4.js`, תוקנו ב־`TDD` (`53/53` ב־`test-night-fixes.js`) ואומתו חיים (`0` ממצאים, `0` שגיאות, `0` תקלות)
+1. **ממצא `35` (`05-safety.js` — כפתור `#yzBiz` "זה העסק שלי" תקוע על לחיצה ראשונה):** המשתנה `cur` נשמר כ־`const` בעת פתיחת כרטיס הבניין, ולכן לחיצה שנייה לביטול הסימון לא הסירה את `w27.bizId` ונשארה תקועה על `"🏪 העסק שלי ✓"` (`bizToggleOffWorks: false`). תוקן לקריאת מצב עדכני בלחיצה (`isCur`) — אומת חי (`ls1="w543568864" → ls2=null`, `bizToggleOffWorks: true`).
+2. **ממצא `36` (`58-npc.js` + `host.css` — זליגת ממשק דמויות NPC למפה, לפנים מבנה ולמצבים + היעדר `Escape`):** חלונית `#npcDlg` לא נסגרה ב־`Escape` (`dlgClosedOnEsc: false`) ולא במעבר מצב (`dlgClosedOnDev: false`), תגיות `.npcTag` ו־`#npcDlg` זלגו מעל מפת המסך המלא `#yzMap` (`tagVisibleInMap: true`, `dlgVisibleInMap: true`) וקפאו בתוך פנים מבנה (`tagVisibleInside: true`), ומאזין ההקשה יירט לחיצות גם במצבי `dev`/`globe`/פנים. תוקן ב־`58-npc.js` (מאזין `Escape` עם ניקוי ב־`dispose`, סגירה ב־`api.on('mode')` ובכניסה לפנים, הגנת `canTap`) וב־`host.css` (הסתרת `.npcTag`/`.npcBub`/`#npcDlg` ב־`inside`/`yz-ovl`/`yz-map-open`/`yz-clean`/`yz-cmp`/`dev`/`globe`) — אומת חי (`0` זליגות, `dlgClosedOnEsc: true`, `dlgClosedOnDev: true`).
+3. **ממצא `37` (`game.js` — כניסה לפנים מבנה מתוך העין הגדולה השאירה `mode='dev'`, `#mSpawn` השאיר לכוד בפנים, ודליפת `RAIN.mesh.material`):** `enterInterior()` לא יצא ממצב תוסף (`modeInRoom: "dev"`), `#mSpawn` לא קרא ל־`exitInterior()` (`insideAfterSpawn: true`), ו־`rainSetup()` לא שחרר `RAIN.mesh.material`. תוקן ב־`game.js` (יציאה ל־`walk` + סגירת תפריטים + הצמדת מצלמה מיידית לחדר ב־`enterInterior()`, יציאה מפנים ב־`spawn()`, ושחרור `RAIN.mesh.material.dispose()` ב־`rainSetup()`) — אומת חי (`modeInRoom: "walk"`, `camInsideRoom: true`, `insideAfterSpawn: false`).
+4. **ממצא `38` (`game.js` — מתיחת יחס גובה־רוחב `4.8×` בסיבוב מסך / שינוי גודל `aspectDiff: 1.714`):** אותר ואומת ויזואלית ב־`shots/dh4_more_land_before.jpg` — בסיבוב מ־`412×915` ל־`844×390` `camera.aspect` נשאר תקוע על `0.45` במקום `2.164`. תוקן ב־`game.js` (מעקב `lastW`/`lastH` בלולאת הפריים עם הגנת `!yz-cmp` + מאזין `orientationchange`) — אומת חי וויזואלית ב־`shots/dh4_more_land_after.jpg` (`aspectDiff: 0` בכל ארבעת המסכים: `844×390`, `360×800`, `768×1024`, `412×915`).
+5. **ממצא `39` (`80-spacex-a27-world-orchestrator.js` — חפיפת תג `SpaceX` על תג הגרסה `#yzw-version-badge` במסך לרוחב/טאבלט):** אותר ויזואלית ב־`shots/dh4_more_land_before.jpg` (`left: 172px` עלה על `v0.6.0 · #35 ... 10fps`). הוזז ל־`left: 232px` (עם התאמת רוחב מגירה `calc(100vw - 244px)`, בלי לגעת ב־`01-version-hud.js`) — אומת חי וויזואלית ב־`shots/dh4_more_land_after.jpg` (`pillHitsVer: false`, `pillHitsTop: false` בכל `4/4` המסכים).
+- **שרשרת מעברי מצב (`spaceship ↔ globe ↔ map2d ↔ spaceship ↔ walk`):** אומתה במלואה (`globeFromShipOn: true`, `mapOpenInShip: true`, `mapOpenInGlobe: true`, `fadeOpAfterShip: 0`, `endMode: "walk"`, `endFar: 4500`, `endNear: 0.3`, `endFogFar: 991m`, `finite: true`, `faults: 0`, `consoleErrs: 0`).
+
+### סריקת `4` ערים חדשות נוספות עם אריחי תלת־ממד אמיתיים (`21:09`, `upgraded.js --phase cities --cities-set block9`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| באר יעקב (מרכז) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `77`, הליכה `0.7m`, חושך `0%`, צילום `shots/stageb_city_beeryaakov.jpg` שמור |
+| אלעד (רבי יהודה הנשיא) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `79`, הליכה `1.8m`, חושך `0%`, צילום `shots/stageb_city_elad.jpg` שמור |
+| גני תקווה (הגליל) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `126`, הליכה `1.4m`, חושך `0%`, צילום `shots/stageb_city_ganeitikva.jpg` שמור |
+| כפר יונה (בגין) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `58`, הליכה `4.4m`, חושך `0.5%`, צילום `shots/stageb_city_kfaryona.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבע ערי `block9`:** `באר יעקב`, `אלעד` ו־`כפר יונה` מציגות חזיתות תלת־ממד חדות עם מרפסות, חלונות, מזגנים, עצים וכבישים ללא שום חפיפת HUD; ב־`גני תקווה` ההליכה (`1.4m`) נעצרה צמוד לקיר בניין (`4 קומות · 191 מ״ר` — תופעת ענף מקומי לפני מיזוג `camClip` של בצלאל). סה״כ **`32` ערים ישראליות אמיתיות** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
+
+### מונקי־טסט `10` דק׳ בשלושה מסכים (`360×800`, `412×915`, `844×390` לרוחב, `21:20–21:54`, אחרי תיקוני ממצאים `32` ו־`35–39`) — **`3/3 PASS`, `0` שגיאות JS, `0` תקלות**
+| מסך בדיקה | משך ופעולות | שגיאות JS | תקלות תוספים | חושך מרבי | זיכרון התחלה→סיום (גאומטריות) | תוצאה |
+|---:|---:|---:|---:|---:|---:|---:|
+| טלפון צר `360×800` | `10` דק׳ · `353` פעולות | `0` שגיאות | `0` תקלות | `2.4%` | `111.0 → 162.2 MB` (`1.46x`, `331` גאומטריות) | עבר (`PASS`) |
+| טלפון רגיל `412×915` | `10` דק׳ · `405` פעולות | `0` שגיאות | `0` תקלות | `2.6%` | `114.8 → 181.5 MB` (`1.58x`, `333` גאומטריות) | עבר (`PASS`) |
+| טלפון לרוחב `844×390` | `10` דק׳ · `413` פעולות | `0` שגיאות | `0` תקלות | `1.2%` | `108.7 → 144.1 MB` (`1.33x`, `344` גאומטריות) | עבר (`PASS`) |
+- **סה״כ בבלוק 5:** `1,171` פעולות אקראיות בשלושת המסכים עם **`0` שגיאות JS, `0` תקלות תוספים, `0` NaN ו־`0` מסכים שחורים**.
+
+---
+
+## המשך חבילת הבסיס (`02.12.2026 22:00–22:20`, נתיב `l029`, ענף `ag/night-playtest`) — סבב ציד עומק חמישי (`deep_hunt_r5.js`) + `block10`
+
+### חמישה ממצאים חדשים (`40–44`) שאותרו ב־`deep_hunt_r5.js`, תוקנו ב־`TDD` (`61/61` ב־`test-night-fixes.js`) ואומתו חיים (`0` ממצאים, `0` תקלות)
+1. **ממצא `40` (`69-compare.js` — היעדר סגירה ב־`Escape`, חוסר גלילה ב־`#yzCmpSet` ואי-האזנה ל־`orientationchange`):** במצב ההשוואה (`📷`), לחיצת `Escape` לא סגרה את חלונית ההגדרות `#yzCmpSet` (`setOpenAfterEsc1: true`) ולא יצאה מהמצב (`modeAfterEsc2: "compare"`), וכן `#yzCmp .set` היה חסר `max-height`/`overflow-y:auto` למסכים קצרים לרוחב. תוקן ב־`69-compare.js` (מאזין `onKey` לסגירת `#yzCmpSet` ואז `leave()` עם ניקוי ב־`exit`, `orientationchange`, ו־`max-height:calc(100dvh - 64px); overflow-y:auto`) — אומת חי (`setOpenAfterEsc1: false`, `modeAfterEsc2: "walk"`, `overflowY: "auto"`).
+2. **ממצא `41` (`63-hud-clean.js` + `host/host.js` + `js/game.js` — היערמות מגירת `#yzMore`, גיליון `#yzSheet`, `#yzMap` ותפריטי `#menu`/`#mine`):** פתיחת `#yzSheet` או `#yzMap` השאירה את `#yzMore` פתוח וגלוי (`moreStillOpenWithSheet: true`, `moreVisWithMap: true`), לחיצה על `#bMenu`/`#bMine` השאירה את `#yzSheet` פתוח מתחת (`sheetStillOpenUnderMenu: true`), ו־`#yzMore` לא הגביל גובה עם גלילה במסך לרוחב (`width > 440px`). תוקן ב־`63-hud-clean.js` (`max-height:calc(100dvh - 68px); overflow-y:auto` + הסתרה ב־`yz-map-open`/`yz-cmp`), ב־`host.js` (`openSheet` סוגר `#yzMore`) וב־`game.js` (`#bMenu`/`#bMine` סוגרים `#yzSheet` ו־`#yzMore`) — אומת חי (`0` היערמויות, `maxHeight: 322px`, `overflowY: auto`).
+3. **ממצא `42` (`lab/93-chess-station.js` + `mods/chess/ui.js` — ישיבת שחמט `KeyG` מאחורי שכבות פתוחות + חיתוך חצי לוח שחמט במסך לרוחב `844×390`):** בעמידה ליד שולחן השחמט, מקש `G` הושיב את השחקן גם כשמפת `#yzMap` או `#menu` פתוחים (`seatedWhileMapOpen: true`, `seatedWhileMenuOpen: true`); בנוסף, במסך לרוחב `844×390` לוח השחמט `.bd` הגיע לגודל `414×414px` (`bdBottom: 556 > 390`) וחתך את כל שורות `1–3` (הכלים הלבנים — אומת ויזואלית ב־`shots/dh5_chess_land_before.jpg`). תוקן ב־`93-chess-station.js` (`overlayOpen()` חוסם `KeyG` ומסתיר `#yzChessSit` מעל מפה/תפריט/גיליון) וב־`mods/chess/ui.js` (`@media (orientation:landscape) and (max-height:500px)` עם `max-width: min(100%, calc(100dvh - 110px))`) — אומת חי וויזואלית ב־`shots/dh5_chess_land_after.jpg` (`bdW: 280`, `bdH: 280`, `bdBottom: 363 <= 390`, כל `8` השורות גלויות ושחיקות ב־`100%`).
+4. **ממצא `43` (`20-weather.js` — ערפל ראות נמוכה נתקע לצמיתות אחרי חזרה לראות תקינה):** קביעת `visibility: 300` הקטינה את `scene.fog` ל־`75..300m`, אך החזרה ל־`visibility: 20000` השאירה את הערפל תקוע ב־`75..300m` (`fogStuckLow: true`). תוקן ב־`20-weather.js` (`savedFog` + `restoreFog()` + `syncFog()` באירוע `env`, ב־`update` וב־`dispose`) — אומת חי (`1013m → 300m → 1010m`, `fogStuckLow: false`).
+5. **ממצא `44` (`host/host.js` + `69-gates.js` — `goHome()` ו־`YZGates.go()` השאירו את המפה הדו־ממדית `#yzMap` פתוחה מעל העולם):** הפעלת `"השכונה שלי"` או קפיצת שער בזמן ש־`#yzMap` פתוחה השאירה את המפה מעל העולם (`mapStillOpenAfterGoHome: true`). תוקן לסגירת `YZMap`, `#yzSheet`, `#yzMore` (ועמדת השחמט בשערים) לפני הקפיצה — אומת חי (`mapStillOpenAfterGoHome: false`).
+
+### סריקת `4` ערים חדשות נוספות עם אריחי תלת־ממד אמיתיים (`22:13`, `upgraded.js --phase cities --cities-set block10`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| אבן יהודה (המייסדים) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `135`, הליכה `3.6m`, חושך `0.1%`, צילום `shots/stageb_city_evenyehuda.jpg` שמור |
+| קדימה-צורן (הרצל) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `89`, הליכה `4.4m`, חושך `0.6%`, צילום `shots/stageb_city_kadimazoran.jpg` שמור |
+| תל מונד (הדקל) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `106`, הליכה `2.5m`, חושך `0%`, צילום `shots/stageb_city_telmond.jpg` שמור |
+| אזור (קפלן) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `100`, הליכה `4.4m`, חושך `0%`, צילום `shots/stageb_city_azor.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבע ערי `block10`:** כל ארבעת הצילומים אומתו ויזואלית — `אבן יהודה`, `קדימה-צורן`, `תל מונד` ו־`אזור` מציגות מבנים אמיתיים, כבישים, פנסים ודמויות ללא שום חפיפת HUD (`0` שגיאות JS). סה״כ **`36` ערים ישראליות אמיתיות** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
+
+---
+
+## המשך חבילת הבסיס (`02.12.2026 22:30–22:50`, נתיב `l029`, ענף `ag/night-playtest`) — סבב ציד עומק שישי (`deep_hunt_r6.js`) + `block11`
+
+### חמישה ממצאים חדשים (`45–49`) שאותרו ב־`deep_hunt_r6.js` ובבדיקת `test-map2d.js`, תוקנו ב־`TDD` (`72/72` ב־`test-night-fixes.js`) ואומתו חיים (`0` ממצאים, `0` תקלות, `0` שגיאות)
+1. **ממצא `45` (`js/game.js` — דליפת קיצורי מקלדת מעל שכבות מסך מלא וכפתורים ממוקדים, יציאה מוקדמת מפנים ב־`Escape`, חוסר `yz-card-open` ו־`setPointerCapture` לא מוגן):** בזמן ש־`#yzMap`, `globe` או עמדת השחמט פתוחים, מקשים `1–5`/`F`/`Tab`/`E`/`Enter` המשיכו להפעיל החלפות מצב ואינטראקציות בעולם שמאחור (`gModeAfterDigit2InMap: "car"`, `sheetOpenInMap: true`, `modeAfterDigit2InGlobe: "car"` — העיף החוצה מהגלובוס!); לחיצת `Enter` על `<button>` ממוקד פתחה כרטיס בניין (`cardOpenedByButtonEnter: true`); לחיצת `Escape` לסגירת `#yzSheet` בזמן פנים מבנה הוציאה מיד גם מפנים המבנה (`insideAfterEsc1: false`); ו־`showCard()`/`closeCard()` לא עדכנו את `body.yz-card-open` (`cardClassOpen: false`). תוקן ב־`game.js` (חסימת קיצורי מקלדת בזמן `yz-map-open`/`yz-ovl`/`yz-cmp`/`YZW.paused`/`YZChess.seated`, חסימת `Enter` על `BUTTON`/`A`, יציאה מפנים ב־`Escape` רק כשאין שכבה/פאנל פתוח, סנכרון `body.yz-card-open`, ועטיפת `setPointerCapture` ב־`try/catch`) — אומת חי (`0` דליפות, `cardClassOpen: true`, `insideAfterEsc1: true`, `insideAfterEsc2: false`).
+2. **ממצא `46` (`adapters/64-map.js` + `adapters/68-map-layers.js` — קריסת מודול המפה ב־`setPointerCapture` לא מוגן, כרטיס ישן תקוע בפתיחה חוזרת, היעדר `orientationchange`, ולכידה בפנים במעבר מהמפה):** קריאה לא עטופה ל־`cv.setPointerCapture(e.pointerId)` זרקה `NotFoundError` שגרמה ל־`host.js` להשבית את כל מודול המפה (`faults: 1` — תועד ויזואלית ב־`shots/dh6_map_land_before.jpg`); סגירת המפה השאירה את כרטיס הבניין/הנכסים של `68-map-layers.js` תקוע פתוח בפתיחה הבאה (`staleCardOnReopen: true`); ומעברי `yzMapGo`, `yzMapEye` ו־`yzLP3` לא יצאו משחמט/פנים מבנה (`insideAfterMapEye: true`). תוקן ב־`64-map.js` (`try/catch` סביב `setPointerCapture`, מאזין `orientationchange`, ויציאה משחמט/פנים ב־`go`/`eye`) וב־`68-map-layers.js` (`hideCard()` ב־`M.close` ויציאה משחמט/פנים ב־`yzLP3`) — אומת חי וויזואלית ב־`shots/dh6_map_land_after.jpg` (`faults: 0`, `staleCardOnReopen: false`, `insideAfterMapEye: false`).
+3. **ממצא `47` (`host/host.js` — כפתור `#mode` לא סגר בלחיצה שנייה + `goHome()` השאיר שחמט ותפריטים פתוחים):** לחיצה שנייה על `#mode` השאירה את `#yzSheet` פתוח (`sheetOpen2: true`), ו־`goHome()` הטיס הביתה בעוד השחקן עדיין יושב בשחמט (`chessSeatedAfterGoHome: true`) ו־`#menu` פתוח (`menuOpenAfterGoHome: true`). תוקן ב־`host.js` (`#mode` כמתג פתיחה/סגירה, ו־`goHome()` יוצא משחמט וסוגר `#menu`/`#env`/`#mine`/`#card`) — אומת חי (`sheetOpen2: false`, `chessSeatedAfterGoHome: false`, `menuOpenAfterGoHome: false`).
+4. **ממצא `48` (`js/game.js` — `flyTo()` מתוך `"⭐ הנכסים שלי"` נלכד בפנים מבנה):** לחיצה על `"🚁 טוס"` מתוך `#mine` בזמן שהשחקן בתוך מבנה השאירה אותו לכוד בחדר הפנים (`insideAfterFlyTo: true`, `modeAfterFlyTo: "walk"`). תוקן ב־`game.js` (סגירת `#yzMap`, יציאה משחמט ומפנים מבנה, ומעבר דרך `YZW.setMode('heli', true)`) — אומת חי (`insideAfterFlyTo: false`, `modeAfterFlyTo: "heli"`).
+5. **ממצא `49` (`adapters/40-dev.js` — כשל `ReferenceError: THREE is not defined` בטעינת `test-map2d.js` ב־Node):** שורה `155` אתחלה `new THREE.Raycaster()` ו־`new THREE.Vector2()` ברמת המודול והפילה את `test-map2d.js` (`ci.sh unit`). תוקן באתחול מותנה (`typeof THREE !== 'undefined'`) — `test-map2d.js` חזר לירוק מלא (`22/22 הכול עבר`).
+
+### סריקת `4` ערים חדשות נוספות עם אריחי תלת־ממד אמיתיים (`22:43`, `upgraded.js --phase cities --cities-set block11`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| קריית עקרון (הרצל) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `112`, הליכה `1.3m`, חושך `0%`, צילום `shots/stageb_city_kiryatekron.jpg` שמור |
+| סביון (השקמה) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `36`, הליכה `3.3m`, חושך `0%`, צילום `shots/stageb_city_savyon.jpg` שמור |
+| בית דגן (העצמאות) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `101`, הליכה `4.9m`, חושך `0.5%`, צילום `shots/stageb_city_beitdagan.jpg` שמור |
+| טירה (מרכז) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים `1` (כיסוי OSM דליל באריח `193_681`: `5` מבנים + רשת רחובות ופנסים), הליכה `8.2m`, חושך `0%`, צילום `shots/stageb_city_tira.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבע ערי `block11`:** כל ארבעת הצילומים אומתו ויזואלית — `סביון` ו־`בית דגן` מציגות חזיתות תלת־ממד חדות, כבישים ודקלים בלי שום חפיפת HUD; `קריית עקרון` (`112` מבנים) נעצרה מול קיר בניין (`walk=1.3m`, לפני מיזוג `camClip` של בצלאל); וב־`טירה` כיסוי הבניינים של OSM באריח `193_681` דליל (`5` מבנים) אך הכבישים, העצים והפנסים נטענו חלק (`0` שגיאות). סה״כ **`40` ערים ישראליות אמיתיות** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
+
+### סבב ציד עומק שביעי (`02.12.2026 23:10`, בלוק 6, `deep_hunt_r7.js`) — אימות `r6 --after` (`0` ממצאים) + `5` ממצאים חדשים (`50–54`) אותרו ותוקנו ב־`TDD` (`8` ממצאים חיים -> `0`)
+1. **אימות חוזר `deep_hunt_r6.js --after` על `97d1fbe`:** עבר נקי עם **`0` ממצאים, `0` תקלות תוספים ו־`0` שגיאות קונסול**.
+2. **ממצא `50` (`adapters/lab/93-chess-station.js` + `host/host.js` — מעבר `chess↔compare`/`dev` וישיבה במצב תוסף):** מעבר מישיבה בשחמט אל `compare` או `dev` השאיר את השחקן יושב (`seatedDuringCmp: true`, `bodyChessDuringCmp: true`, `seatedDuringDev: true`) כך שמאזין המקלדת של השחמט המשיך לחטוף `Escape` ברקע, ובנוסף `YZChess.sit()` הצליח גם מתוך `compare`/`dev` (`satWhileInCmp: true`, `satWhileInDev: true`) כי נבדק רק `S.mode !== 'foot'` ולא `YZW.mode() !== 'walk'`. תוקן ב־`lab/93-chess-station.js` (בדיקת `YZW.mode() !== 'walk'` ב־`sit()` וב־`update()`) וב־`host/host.js` (`YZChess.leave()` סינכרוני ב־`setMode()`) — אומת חי ב־`deep_hunt_r7.js --after` (`seatedDuringCmp: false`, `bodyChessDuringCmp: false`, `satWhileInCmp: false`, `seatedDuringDev: false`, `satWhileInDev: false`) וויזואלית ב־`shots/dh7_chess_to_compare_after.jpg`.
+3. **ממצא `51` (`adapters/20-weather.js` — ערפל ראות נמוכה נתקע בעליית ראות `300→800` מ׳):** `syncFog()` בדק רק `if (f.far > far)`, ולכן הגדלת ראות מ־`300` מ׳ ל־`800` מ׳ השאירה את `scene.fog.far` תקוע סביב `382.7` מ׳ במקום להתעדכן מיידית ל־`800` מ׳. תוקן ב־`20-weather.js` (ייצוא `syncFog`/`restoreFog` ל־Node, שמירת `_baseFog` ועדכון ישיר ל־`far` כל עוד `savedFog` פעיל, עם תקרת בסיס בטוחה במצבי גובה `spaceship`/`jet`/`dev`) — אומת חי (`fogAt300: 300`, `fogAt800: 800`, `fogWalkRestoredAfterShip: 1013.6`).
+4. **ממצא `52` (`adapters/55-aviation.js` + `adapters/20-weather.js` — יציאה מתעופה דרסה ערפל נקי בחזרה ל־`300` מ׳):** כניסה ל־`spaceship` תחת ראות נמוכה (`300` מ׳) שמרה ב־`saveEnv()` את ערך הערפל המקוצץ (`300`), ואם הראות נוקתה ל־`20000` בזמן הטיסה — `restoreEnv()` ביציאה דרס את הערפל ב־`walk` בחזרה ל־`382.9` מ׳. תוקן ב־`55-aviation.js` (שמירת `world.weather._baseFog` ב־`saveEnv` וכיבוד ראות פעילה ב־`restoreEnv`) — אומת חי (`fogWalkAfterClearInShip: 1009.4`, `fogWalkLowAfterShip: 300`, `fogWalkStillLowAfterDev: 300`).
+5. **ממצא `53` (`host/host.js` — מעוף `INTRO` של `goHome()` חטף מצלמה ממעברי מצב ומ־`flyTo()` + `INTRO.arc` לא התאפס):** `setMode()` לא ביטל `INTRO.on` פעיל (`introStillOnAfterSetMode: true`, `introOnAfterFlyTo: true`), ו־`goHome()` לא איפס `INTRO.arc` (`0` אחרי `flyCam`) ולא הגביל את גובה ההתחלה בקריאות מהירות חוזרות. תוקן ב־`host.js` (`INTRO.on = false; INTRO.arc = null` ב־`setMode()` ואיפוס `INTRO.arc = null` + תקרת גובה `80..120m` ב־`goHome()`) — אומת חי (`introStillOnAfterSetMode: false`, `introArcAfterRapid: null`, `maxStartY: 102.2`, `maxCamY: 108.3`).
+6. **ממצא `54` (`js/game.js` — `flyTo()` השאיר תפריט פתוח, `INTRO.on`, `h.vy` ישן ו־`world.player.pos` מפגר ב־`1.2` ק״מ):** קריאה ל־`flyTo()` השאירה `#menu` פתוח (`menuOpenAfterFlyTo: true`), `INTRO.on: true`, לא איפסה `h.vy` במקרה שכבר היינו ב־`heli`, ולא עדכנה מיד את `world.player.pos` (`playerPosDistToHeli: 1213.6m`). תוקן ב־`game.js` (סגירת `#menu`/`#env`/`#mine`/`#card`/`#yzSheet`/`#yzMore`, ביטול `YZW.intro`, איפוס `h.vy = 0` וסנכרון מיידי של `world.player.pos`/`heading`) — אומת חי (`introOnAfterFlyTo: false`, `menuOpenAfterFlyTo: false`, `heliVyAfterFlyTo: 0`, `playerPosDistToHeli: 0`).
+- **סיכום יחידה וחי לסבב 7:** `deep_hunt_r7.js --after` עבר עם **`0` ממצאים, `0` תקלות ו־`0` שגיאות קונסול**; `test-night-fixes.js` עלה מ־`72` ל־**`83/83 PASS`**; `test-map2d.js` **`22/22 PASS`**; `sync-copies.js` **`48/48` (`0` הבדלים)**.
+
+### סריקת `4` ערים חדשות נוספות עם אריחי תלת־ממד אמיתיים (`23:14`, `upgraded.js --phase cities --cities-set block12`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| כפר קאסם (מרכז, אריח `196_668`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `225`, הליכה `3.4m`, חושך `0%`, צילום `shots/stageb_city_kfarqasim.jpg` שמור |
+| קלנסווה (מרכז, אריח `196_687`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `181`, הליכה `2.2m`, חושך `0%`, צילום `shots/stageb_city_qalansawe.jpg` שמור |
+| פרדסיה (מרכז, אריח `190_689`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `160`, הליכה `3.8m`, חושך `0.1%`, צילום `shots/stageb_city_pardesiya.jpg` שמור |
+| כפר חב״ד (מרכז, אריח `184_654`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `55`, הליכה `3.8m`, חושך `0%`, צילום `shots/stageb_city_kfarhabad.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבע ערי `block12`:** כל ארבעת הצילומים אומתו ויזואלית — `כפר קאסם` (`225` מבנים), `קלנסווה` (`181`), `פרדסיה` (`160`, כולל עצים ופנסי רחוב) ו־`כפר חב״ד` (`55`, כולל הולכי רגל) מציגות חזיתות תלת־ממד חדות ללא חפיפת HUD וללא שגיאות JS. סה״כ **`44` ערים ישראליות אמיתיות** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
+
+### מונקי־טסט `3×10` דקות אחרי שינויי סבבים `6–7` (`02.12.2026 23:26–00:00`) — `3/3 PASS`, `0` שגיאות JS, `0` תקלות
+| רזולוציית מסך | תוצאה | פעולות | זיכרון התחלה → סיום (יחס) | תקלות ושגיאות JS |
+|---:|---:|---:|---:|---:|
+| מסך טלפון צר `360×800` | עבר (`PASS`) | `463` פעולות | זיכרון `142.8MB → 138.4MB (0.97x)` | אפס (`faults=0`, `errs=0`, `dark <= 2.4%`) |
+| מסך טלפון רגיל `412×915` | עבר (`PASS`) | `386` פעולות | זיכרון `90.8MB → 104.9MB (1.16x)` | אפס (`faults=0`, `errs=0`, `dark <= 4.0%`) |
+| מסך לרוחב `844×390` | עבר (`PASS`) | `394` פעולות | זיכרון `131.3MB → 142.7MB (1.09x)` | אפס (`faults=0`, `errs=0`, `dark <= 1.2%`) |
+
+- **סיכום מונקי־טסט בלוק 6:** סה״כ **`1,243` פעולות אקראיות** במשך `30` דקות בשלושת המסכים לאחר תיקוני מקלדת (`F45`) ומעברי שחמט/השוואה/מזג אוויר/טיסה (`F50–F54`): **`0` שגיאות JS, `0` תקלות תוספים, `0` NaN ו־`0` מסכים שחורים** (`0.97x`, `1.16x`, `1.09x`).
+
+### סבב ציד עומק שמיני (`03.12.2026 00:30`, המשך חבילת הבסיס `029`, `deep_hunt_r8.js`) — `5` ממצאים חדשים (`55–59`) אותרו ותוקנו ב־`TDD` (`14` ממצאים חיים -> `0`)
+1. **ממצא `55` (`adapters/35-camera.js` + `js/game.js` + `host/host.js` + `adapters/lab/93-chess-station.js` — סנכרון אייקון `#yzCam`, דליפת מקשי `V`/`F5` מעל שכבות, ודליפת `cam.near=0.08` מגוף ראשון):** שינוי מבט דרך `YZCam.view` או הגדרות השאיר את `#yzCam` תקוע על `👁` (`iconAfterSet1: "👁"`); לחיצה על `KeyV`/`F5` שינתה מצלמה מאחורי `#yzMap`, `#yzSheet` ובפנים מבנה (`keyVLeakedInMap/Sheet/Interior: true`); ו־`cam.near=0.08` מגוף ראשון דלף אל מעוף `goHome()` (`INTRO`), פנים מבנה (שמדלג על `pre()` כי `sc !== G.scene`) וישיבת שחמט (`nearDuringIntro/InInterior/InChess: 0.08`). תוקן ב־`35-camera.js` (`syncIcon`, `overlayBlocked`, `restoreNearFov` + בדיקת `YZChess.seated`) ואיפוס סינכרוני ב־`enterInterior()`/`goHome()`/`YZChess.sit()` — אומת חי (`iconAfterSet1: "🎥"`, `iconAfterSet2: "🤳"`, `keyVLeaked*: false`, `near*: 0.3`).
+2. **ממצא `56` (`adapters/60-account.js` + `js/game.js` + `host/host.js` — היערמות חלון החשבון `#yzAcctP`, דליפת קיצורי מקלדת, הישארות במעבר מצב/`goHome()` ודליפת `dispose()`):** פתיחת `#yzAcctP` נערמה מעל `#yzSheet` (`sheetStillOpenWithAcct: true`), אפשרה ל־`Digit2`/`KeyV` להחליף מצב מאחוריה (`walk→car`), נשארה פתוחה לאחר `setMode()` ו־`goHome()` בלי לשחזר `A.cam0` (`cam0AfterSetMode: 1`), וב־`dispose()` לא הסירה את תגית ה־`<style>` ולא את מאזין ה־`keydown` (`styleLeakOnAcctReenable: true`, `camRestoredOnAcctDispose: false`). תוקן עם `closePanel()`, `body.yz-acct-open` (חסום ב־`game.js`), סגירת שכבות מתחרות, מאזין `api.on('mode')`, חיבור ל־`goHome()` וניקוי מלא ב־`dispose()` — אומת חי.
+3. **ממצא `57` (`adapters/63-hud-clean.js` + `adapters/66-wanted.js` — היערמות מגירת `#yzMore` על `#yzSheet` וזליגת `#yzWanted` במפה ובפנים מבנה):** לחיצה על `#yzMoreB` (`⋯`) בזמן ש־`#yzSheet`/`#menu` פתוחים ערמה את המגירה מעליהם (`sheetOpenWithMore: true`), ותג `#yzWanted` נשאר מוצג במפה הדו־ממדית ובפנים מבנה (`wantedVisInMap: true`, `wantedVisInInterior: true`). תוקן בסגירת שכבות מתחרות בפתיחת `#yzMore` ובהסתרת `#yzWanted` עבור `yz-map-open`/`yz-cmp`/`inside`/`yz-ovl`/`yz-clean`/`yz-acct-open` — אומת חי וויזואלית ב־`shots/dh8_wanted_map_after.jpg`.
+4. **ממצא `58` (`adapters/69-gates.js` — `YZGates.go()` השאיר `INTRO` ושכבות פתוחות, לא ביטל בהחלפת מצב באמצע טעינה, ולא ניקה ב־`dispose()`):** קריאה ל־`YZGates.go()` בזמן שכבר ב־`walk` השאירה `INTRO.on: true` ו־`#menu`/`#env`/`#yzAcctP` פתוחים; החלפת מצב ל־`car` באמצע טעינת האריחים לא ביטלה את השער (`resAbortOk: true`); וכיבוי מודול `gates` השאיר את `#yzGatesRow` בתפריט והמשיך לאפשר `go()`. תוקן בביטול `INTRO` וסגירת שכבות, זיהוי `aborted` במעבר מצב, ובדיקת `active` + `dispose()` שמנתק `MutationObserver` ומסיר `#yzGatesRow` — אומת חי.
+5. **ממצא `59` (`adapters/60-audio.js` + `host/host.js` — עוצמת שמע ישנה בהפעלה חוזרת של מודול הקול ואי־עדכון כפתור `wmode` בגרירת מחוון מזג אוויר):** השתקת הקול (`🔇`) ואז כיבוי והפעלה מחדש של מודול `audio` השאירה `A.vol=2` מול כפתור `🔊` (לחיצה ראשונה החזירה `🔊` במקום `🔉`), וגרירת מחוון רוח/עננות במצב `live` בהגדרות השאירה את כפתור `live` מודגש במקום `manual`. תוקן באיפוס `A.vol=0; A.muted=false` ב־`60-audio.js` ובעדכון `[data-seg="wmode"]` בתוך `host.js` — אומת חי.
+- **סיכום יחידה וחי לסבב 8:** `deep_hunt_r8.js --after` עבר עם **`0` ממצאים, `0` תקלות ו־`0` שגיאות קונסול** (ירידה מ־`14` ל־`0`); `test-night-fixes.js` עלה מ־`83` ל־**`96/96 PASS`**; `test-gates` **PASS**; `test-map2d` **`22/22 PASS`**; `sync-copies.js` **`48/48` (`0` הבדלים)**.
+
+### סריקת `4` ערים חדשות נוספות עם אריחי תלת־ממד אמיתיים (`00:32`, `upgraded.js --phase cities --cities-set block13`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| כוכב יאיר (מרכז, אריח `198_680`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `137`, הליכה `0.5m` (מול חזית בניין), חושך `0%`, צילום `shots/stageb_city_kochavyair.jpg` שמור |
+| כפר שמריהו (מרכז, אריח `181_676`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `66`, הליכה `1.0m` (מול חזית בניין), חושך `0%`, צילום `shots/stageb_city_kfarshmaryahu.jpg` שמור |
+| ג׳לג׳וליה (מרכז, אריח `194_672`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `188`, הליכה `3.0m`, חושך `0.2%`, צילום `shots/stageb_city_jaljulia.jpg` שמור |
+| אליכין (מרכז, אריח `191_700`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `104`, הליכה `4.4m`, חושך `0%`, צילום `shots/stageb_city_elyakhin.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבע ערי `block13`:** כל ארבעת הצילומים אומתו ויזואלית — `ג׳לג׳וליה` (`188` מבנים) ו־`אליכין` (`104`, כולל רחוב אספלט, מרפסות ובית בעל גג רעפים אדום) מציגות רחובות תלת־ממד חדים ללא חפיפת HUD; `כוכב יאיר` (`137`) ו־`כפר שמריהו` (`66`) טענו מפת רחובות מלאה ונעצרו מול חזית בניין קרובה (`0%` חושך, `0` שגיאות). סה״כ **`48` ערים ישראליות אמיתיות** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
+
+---
+
+## בלוק 7 (`03.12.2026 00:55`, נתיב `l029`, ענף `ag/night-playtest`)
+
+- **אימות חוזר `deep_hunt_r8.js --after` על HEAD (`7b486d0`, `00:55`):** `0 findings` (`findingCount: 0`, `faults: 0`, `consoleErrs: 0`).
+
+### סבב ציד עומק תשיעי (`03.12.2026 01:06`, בלוק 7, `deep_hunt_r9.js`) — `11` ממצאים חיים אותרו ותוקנו ב־`5` שורשי `TDD` (`60–64`) -> `0` ממצאים, `0` תקלות, `0` שגיאות
+1. **ממצא `60` (`adapters/40-dev.js` + `host/host.js` + `js/game.js` — יציאה מ־`dev` דרסה ערפל ראות נמוכה ל־`1500` מ׳, `Escape` מחק שרטוט מגרש כש־`#yzSheet` פתוח, `showPlotCard` לא עדכן `yz-card-open` וטיימרי הקשה לא נוקו):** מעבר `walk→car→drone→heli→boat→spaceship→dev→walk` תחת ראות `300` מ׳ (ושמע מושתק שנשאר `🔇` עקבי) דרס את הערפל ביציאה מ־`dev` ל־`1500` מ׳ (`fogWalkAfterDev: 1500`); לחיצת `Escape` לסגירת `#yzSheet` מחקה במקביל את נקודות שרטוט המגרש (`ptsAfterEscSheet: 0`); ו־`showPlotCard()` לא הגדיר `body.yz-card-open`. תוקן ב־`40-dev.js` (שמירת ראות נמוכה ו־`_baseFog` + ניקוי `GS.tapT`/`GS.lpT` ב־`exit()`/`dispose()` + `aerialRestore` ב־`dispose()`, סימון `e._yzHandled` ב־`host.js`/`game.js` ובדיקת שכבות פתוחות ב־`D.key`, ו־`body.yz-card-open` ב־`showPlotCard`) — אומת חי (`fogWalkAfterDev: 300`, `ptsAfterEscSheet: 3`, `plotCardBodyClass: true`).
+2. **ממצא `61` (`adapters/01-version-hud.js` + `adapters/80-spacex-a27-world-orchestrator.js` + `host/host.js` + `js/game.js` — פאנל גרסה ומגירת `SpaceX` לא נסגרו ב־`Escape`/`mode`/`goHome()`, קיצור `Alt+X` דלף מאחורי `#yzAcctP`, ו־`dispose()` לא איפס `S.hudOpen`):** `#yzw-version-panel` נשאר פתוח ב־`Escape` וב־`goHome()`, `#yzw-spacex-a27-drawer` נשאר פתוח ב־`goHome()`, `Alt+X` פתח את מגירת `SpaceX` מאחורי חלון החשבון `#yzAcctP` (`spacexBehindAcct: true`), וכיבוי/הפעלה של המודול עם מגירה פתוחה הוציאו את `S.hudOpen` מסנכרון (`spOpensOnFirstClickAfterReenable: false`). תוקן עם `closePanel()`/`closeHud()`, מאזין `Escape` + `api.on('mode')`, חיבור ל־`goHome()` ול־`hadOvl` ב־`game.js`, חסימת `Alt+X` מעל שכבות/פנים/שחמט, ואיפוס `S.hudOpen = false` ב־`dispose()` — אומת חי.
+3. **ממצא `62` (`host/host.css` — זליגת `#yzEye`, `#yzBadge`, `#yzHUDp`, תג הגרסה ותג `SpaceX` במפה הדו־ממדית, בפנים מבנה ובכדור הארץ):** בכדור הארץ (`body.yz-ovl`) כפתור `"👁 העין הגדולה"` ותג השעה `#yzBadge` צפו מעל הכדור וחפפו ל־`#yzGlobeB` (`badgeOverlapsGlobeBtn: true` — תועד ב־`shots/dh9_globe_before.jpg`), וכן זלגו אל תוך `#yzMap` ופנים מבנה (`inInterior.verBadge/spacexPill/yzEye/yzBadge: true`). תוקן בהרחבת כללי ההסתרה ב־`host.css` ל־`body.yz-ovl`, `body.yz-map-open` ו־`body.inside` — אומת חי וויזואלית ב־`shots/dh9_globe_after.jpg`.
+4. **ממצא `63` (`adapters/67-globe.js` — היעדר יציאה מכדור הארץ בלחיצת `Escape`):** לחיצת `Escape` במצב `globe` לא עשתה דבר (`globeRespondedToEsc: false`). נוסף מאזין `S.keyFn` ל־`Escape` שקורא ל־`backToCity()` ומתנקה ב־`dispose()` — אומת חי (`globeRespondedToEsc: true`).
+5. **ממצא `64` (`host/host.js` + `adapters/70-present.js` — `#yzSheet` ותפריטים נשארו פתוחים בכניסה למצב `overlay` כמו מצגת יזם):** כניסה ל־`present` כש־`#yzSheet` פתוח השאירה אותו פתוח (`sheetOpenInPresent: true`). תוקן בסגירת כל הגיליונות והפאנלים בתוך `enterTakeover()` (עבור `kind === 'overlay'`) וב־`70-present.js` — אומת חי (`sheetOpenInPresent: false`, `ovlAfterEsc: false`).
+- **סיכום יחידה וחי לסבב 9 (`844×390` לרוחב + טלפון `412×915`):** `deep_hunt_r9.js --after` עבר עם **`0` ממצאים, `0` תקלות ו־`0` שגיאות קונסול** (ירידה מ־`11` ל־`0`); `#yzMore` ו־`#yzSheet` ו־`#yzAcctP` ב־`844×390` לרוחב אומתו עם `0` חריגות מסך ו־`0` חפיפות (`dh9_more_land_after.jpg`); `test-night-fixes.js` עלה מ־`96` ל־**`112/112 PASS`** (מעל יעד `>=100`); `test-map2d` **`22/22`**, `test-globe`/`test-gates`/`test-sanity`/`test-compare-pose`/`test-chess-engine` **PASS**, `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger` **`OK`**.
+
+### סריקת `4` ערים חדשות נוספות עם אריחי תלת־ממד אמיתיים (`01:09`, `upgraded.js --phase cities --cities-set block14`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| גן יבנה (מרכז, אריח `171_632`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `6m`, מבנים קרובים `161`, הליכה `3.3m`, חושך `0%`, צילום `shots/stageb_city_ganyavne.jpg` שמור |
+| עין שריד (מרכז, אריח `190_687`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `114`, הליכה `1.9m` (מול חזית `2` קומות), חושך `0%`, צילום `shots/stageb_city_einsarid.jpg` שמור |
+| כפר ברא (מרכז, אריח `195_670`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `143`, הליכה `3.8m`, חושך `1.3%`, צילום `shots/stageb_city_kfarbara.jpg` שמור |
+| צור יצחק (מרכז, אריח `197_678`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `155`, הליכה `1.0m` (מול חזית `4` קומות), חושך `0%`, צילום `shots/stageb_city_tzuryitzhak.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבע ערי `block14`:** כל ארבעת הצילומים אומתו ויזואלית — `גן יבנה` (`161` מבנים, פנסים ודודי שמש על הגגות) ו־`כפר ברא` (`143` מבנים, חזיתות ועצים) מציגות רחובות תלת־ממד חדים ללא חפיפת HUD; `עין שריד` (`114`) ו־`צור יצחק` (`155`, שכונה צפופה במפה המוקטנת) טענו מלא ונעצרו מול חזית בניין קרובה (`0%` חושך, `0` שגיאות). סה״כ **`52` ערים ישראליות אמיתיות** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
+
+### מונקי־טסט `3×10` דקות אחרי שינויי סבב `9` (`03.12.2026 01:13–01:47`) — `0` שגיאות JS, `0` תקלות, `0` NaN
+| רזולוציית מסך | תוצאה | פעולות | זיכרון התחלה → סיום (יחס) | תקלות ושגיאות JS |
+|---:|---:|---:|---:|---:|
+| מסך טלפון צר `360×800` | אפס שגיאות (`0` באגים · חריגת יחס לא־מיוצב `2.05x` לפני GC) | `338` פעולות | זיכרון `81.3MB → 166.4MB (2.05x)` (דקה `8`: `121.8MB = 1.50x`, שן־מסור ממצא `7`) | אפס (`faults=0`, `errs=0`, `dark <= 2.9%`) |
+| מסך טלפון רגיל `412×915` | עבר (`PASS`) | `407` פעולות | זיכרון `109.0MB → 210.1MB (1.93x)` (דקה `7`: `118.4MB = 1.09x`) | אפס (`faults=0`, `errs=0`, `dark <= 3.1%`) |
+| מסך לרוחב `844×390` | עבר (`PASS`) | `321` פעולות | זיכרון `110.5MB → 165.4MB (1.50x)` (דקה `8`: `120.0MB = 1.09x`) | אפס (`faults=0`, `errs=0`, `0` מסכים שחורים) |
+
+- **סיכום מונקי־טסט בלוק 7:** סה״כ **`1,066` פעולות אקראיות** במשך `30` דקות בשלושת המסכים לאחר תיקוני `r9` (`F60–F64`): **`0` שגיאות JS, `0` תקלות תוספים, `0` NaN ו־`0` מסכים שחורים**. ב־`360×800` דגימת הסיום ללא GC יזום נתפסה מעט מעל `2.0x` (`166.4MB / 81.3MB = 2.05x`, לעומת `121.8MB` בדקה `8` ו־`1.24x` מיוצב ב־`standard.js --settle-gc`).
+
+---
+
+## המשך חבילת הבסיס (`03.12.2026 02:00–02:26`, נתיב `l029`, ענף `ag/night-playtest`) — סבב ציד עומק עשירי (`deep_hunt_r10.js`) + `block15`
+
+### חמישה ממצאים חדשים (`65–69`) שאותרו ב־`deep_hunt_r10.js` (`14` כשלים חיים -> `0`), תוקנו ב־`TDD` (`127/127` ב־`test-night-fixes.js`) ואומתו חיים וויזואלית
+1. **ממצא `65` (`adapters/65-multiplayer.js` + `adapters/40-dev.js` + `host/host.js` + `js/game.js` — חפיפת `#yzMp`/`#yzWanted`, זליגה לפנים/השוואה/חשבון, היערמות פאנל ו־`Escape` שמחק שרטוט):** במצב `dev` תג `#yzMp` (`top:230..256px`) חפף ל־`#yzWanted` (`224..245px`, `devOverlap: true`), ובמסך לרוחב (`844×390`) תג `#yzMp` (`188..214px`) התנגש ב־`#yzWanted` (`206px`); חלונית ותג מרובה המשתתפים זלגו לפנים מבנה (`inside`) ולחלון החשבון (`yz-acct-open`), נערמו תחת `#yzSheet` ונשארו פתוחים אחרי `goHome()`; ולחיצת `Escape` לסגירת `#yzMpP` מחקה במקביל נקודות שרטוט ב־`40-dev.js` (`devPtsAfterMpEsc: 0`). תוקן ב־`65-multiplayer.js` (וסונכרן ב־`sync-copies` `48/48`: `top:252px` ב־`dev`, `top:212px` ב־`max-height:520px`, הסתרה ב־`inside`/`yz-cmp`/`yz-acct-open`, חשיפת `MP.close()`, סגירת פאנלים מתחרים וב־`api.on('mode')`, וסימון `e._yzHandled=true` ב־`Escape`) וכן חיבור `#yzMpP` ל־`40-dev.js` ול־`hadOvl` ב־`game.js` — אומת חי וויזואלית (`shots/dh10_mp_wanted_land_after.jpg`: `wR 186..207px`, `mR 212..238px`, `devOverlap: false`, `overlap: false`, `devPtsAfterMpEsc: 3`, `0` זליגות).
+2. **ממצא `66` (`adapters/66-wanted.js` — קבלת עבירות כשהמודול כבוי והיעלמות `#yzWanted` בהפעלה מחדש):** קריאה ל־`YZWanted.add()` בזמן שהמודול כבוי המשיכה להגדיל `st.count`/`st.heat` ולשגר הודעות (`countBeforeOffAdd: 1 → 2`), והפעלה מחדש יצרה `#yzWanted` במצב `hidden=true` בלי לקרוא ל־`show(false)` (`wantedLevelAfterReenable: 3`, `wantedVisAfterReenable: false`). תוקן עם דגל `WD.active` ב־`init()`/`dispose()`, חסימה ב־`offense()`, קריאת `show(false)` ב־`init()`, ומיקום `top:186px` במסך לרוחב (`max-height:520px`) — אומת חי (`countAfterOffAdd: 1`, `wantedVisAfterReenable: true`, `wR 186..207px`).
+3. **ממצא `67` (`adapters/63-livestreet.js` + `adapters/30-atmo-lite.js` + `adapters/62-beautyday.js` — כשל בנייה מחדש ודליפת `emissive` ב־`dispose()`):** כיבוי והפעלה מחדש של `livestreet` השאיר `S.built=true` ולכן הרחוב לא נבנה מחדש (`lsChildrenBefore: 8 → lsChildrenAfterReenable: 0`); כיבוי `atmo-lite` בלילה איפס רק `MAT.wall` והשאיר את `MAT.road`/`MAT.walk`/`MAT.terrain` זוהרים (`0.0879`/`0.0879`/`0.0527`); וכיבוי `beautyday` בלילה השאיר `emissive` מורם על `ground.trees`/`ground.impostors`. תוקן באיפוס מלא של `S.built`/`S.vegDone`/`S.dayGroup`/`S.root` ב־`63-livestreet.js`, איפוס `road`/`walk`/`terrain` ב־`30-atmo-lite.js`, ואיפוס `ground.trees`/`ground.impostors` ב־`62-beautyday.js` — אומת חי (`lsChildrenAfterReenable: 8`, `roadEmAfterAtmoOff: 0`, `walkEmAfterAtmoOff: 0`, `terrEmAfterAtmoOff: 0`).
+4. **ממצא `68` (`host/host.js` + `js/game.js` + `adapters/63-hud-clean.js` + `adapters/60-account.js` — היערמות `#yzAcctP`/`#yzw-version-panel`/`#yzw-spacex-a27-drawer`/`#yzMpP` מתחת ל־`#yzSheet`/`#menu`/`#mine`):** `openSheet()`, `#bMenu` ו־`#bMine` לא סגרו פאנלים צפים פתוחים (`acctUnderSheet/verUnderSheet/spxUnderSheet/acctUnderMenu: true`). תוקן בסגירה הדדית מלאה בכל פתחי הגיליון והתפריטים וב־`goHome()`/`enterTakeover()` — אומת חי (`0/4` היערמויות).
+5. **ממצא `69` (`adapters/62-telemetry.js` + `host/host.css` — טלמטריה תיעדה `'foot'` במצבי תוסף וזליגת תג `#w27tel` במפה/פנים/צילום נקי):** `sample()` קרא את `G27.S.mode` בלבד ולכן דיווח `m: "foot"` גם בזמן טיסת `drone` (`lastSample.m: "foot"`), ותג `#w27tel` (`z-index:9999`) צף מעל המפה הדו־ממדית, פנים מבנה ומצב צילום נקי (`telInMap: true`, `telInClean: true`). תוקן לקריאת `YZW.mode()` ו־`YZW.world.player.pos` ולהסתרת `#w27tel` ב־`host.css` עבור `yz-clean`/`yz-map-open`/`yz-ovl`/`yz-cmp`/`inside` — אומת חי (`lastSample.m: "drone"`, `telInMap: false`, `telInClean: false`).
+- **מצב הצגה (`?pres=1`, `00-pres.js`) + בדיקת כלי רכב (`boat`/`drone`):** אומתו עם **`0` ממצאים, `0` תקלות ו־`0` שגיאות** (`firstBtnId: "yzGoDev"`, `labHidden: true`, `presFaults: 0`, `geomsDelta: -29` ללא דליפה ב־`4×` כניסה/יציאה מסירה, `modeAfterPhysOff: "walk"`, `droneMeshVisAfterOff: false`).
+- **סיכום יחידה וחי לסבב 10:** `deep_hunt_r10.js --after` עבר עם **`0` ממצאים, `0` תקלות ו־`0` שגיאות** (ירידה מ־`14` ל־`0`); `test-night-fixes.js` עלה מ־`112` ל־**`127/127 PASS`**; `test-map2d` `22/22`, `test-gates` `25/25`, `test-globe` `18/18`, `test-compare-pose` `25/25`, `test-chess-engine` `16/16`, `test-sanity` `3/3`, `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger` **`OK`**.
+
+### סריקת `4` ערים חדשות נוספות עם אריחי תלת־ממד אמיתיים (`02:19`, `upgraded.js --phase cities --cities-set block15`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| גבעת ברנר (מרכז, אריח `179_640`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `46`, הליכה `2.5m`, חושך `0%`, צילום `shots/stageb_city_givatbrenner.jpg` שמור |
+| תנובות (מרכז, אריח `192_690`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `68`, הליכה `6.0m`, חושך `0%`, צילום `shots/stageb_city_tnuvot.jpg` שמור |
+| כפר נטר (מרכז, אריח `186_686`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `70`, הליכה `6.0m`, חושך `0%`, צילום `shots/stageb_city_kfarnetter.jpg` שמור |
+| עין ורד (מרכז, אריח `191_684`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `64`, הליכה `2.5m`, חושך `0%`, צילום `shots/stageb_city_einvered.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבע ערי `block15`:** `גבעת ברנר` (`46` מבנים + דמויות NPC הולכות, מרפסות ומזגנים), `תנובות` (`68` מבנים + קו אופק ודקלים) ו־`עין ורד` (`64` מבנים עם גגות רעפים אדומים והודעת `"4 קומות · 343 מ״ר"`) מציגות סצנות תלת־ממד נקיות באפס חפיפת HUD; ב־`כפר נטר` (`70` מבנים וגדרות ירוקות) נצפתה פינת גג חתוכה בקצה השמאלי העליון סמוך למצלמה (`0%` חושך, `0` שגיאות). סה״כ **`56` ערים ויישובים ישראליים אמיתיים** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
+- **בדיקה תקנית (`02:20–02:24`, `standard.js --settle-gc`):** `14/16 (88%)`, **`heap 78.0→96.7MB (1.24x <= 1.3x)`**, `faults=0`, `errors=0`, `walk=7.16m`, `car=4.08m (dark 11.5%)`, `drone 32.2→20m`, `globe_back=PASS`, `spaceship_brake_f11 1418.4→1342.8`, `compare=PASS`; שני הכשלונות (`load=29.3s`, `chess sit-timeout`) נגרמו מחפיפה ישירה של `250` שניות עם אימון `Kav gym` ב־`Ollama` (`02:20:40–02:24:50` לפי `gym/ledger.jsonl`).
+
+
+---
+
+## בלוק 8 (`03.12.2026 02:35–03:02`, נתיב `l029`, ענף `ag/night-playtest`) — אימות `deep_hunt_r10` + סבב ציד עומק 11 (`deep_hunt_r11.js`)
+
+- **צעד 1 — אימות חוזר `deep_hunt_r10.js --after` על HEAD (`829c337` + שחזור ערפל AQI מיידי ב־`30-atmo-lite.js`):** **`0 findings`**, `0` תקלות תוספים (`faults=0`) ו־`0` שגיאות קונסול (`consoleErrs=0`).
+- **צעד 2 — חמישה ממצאים חדשים (`70–74`) שאותרו ב־`deep_hunt_r11.js` (`10` כשלים חיים + קריסת אודיו `AudioParam NaN` -> `0`), תוקנו ב־`TDD` (`144/144` ב־`test-night-fixes.js`) ואומתו חיים וויזואלית:**
+  1. **ממצא `70` (`adapters/80-spacex-a27-world-orchestrator.js` — קנבס Vector HUD ריק, מגירה מחוצה ל־`116px`/`168px` בפורטרייט, בלעדיות פאנלים ו־`Escape`):** `refreshHudDom()` קרא ל־`renderVectorHudCanvas(ctx, w, h, obj)` במקום `(S.hudCanvas, navProj, S.fdrRecorder, liveMetrics)` ולכן הקנבס היה ריק (`nonZeroPx: 0/40960`); בפורטרייט המגירה נמחצה ל־`116px` (`360×800`) ו־`168px` (`412×915`) כי חסר `width:min(350px,calc(100vw - 16px))!important`; לחיצה לא סגרה `#yzSheet` ו־`Escape` לא סימן `ev._yzHandled=true`. תוקן כולל `canvas.dir='ltr'`, גלילת לרוחב (`max-height:calc(100dvh - 50px)`), סגירת פאנלים מתחרים וציור Navball+Waterfall אמיתי — אומת חי וויזואלית (`shots/dh11_spacex_412_after.jpg`: `nonZeroPx: 40960`, `uniqueColors: 64`, `width412: 350px`, `width360: 344px`, `sheetStillOpen: false`).
+  2. **ממצא `71` (`adapters/01-version-hud.js` — פאנל גרסה ריק בלחיצה מיידית, היערמות ו־`Escape`):** לחיצה על `#yzw-version-badge` פתחה תיבה ריקה (`immediateHtmlLen: 0`) עד טיק העדכון הבא ולא סגרה את מגירת SpaceX (`spacexClosedByVer: false`). תוקן עם `renderNow()` מיידי בלחיצה, `closeOtherPanels()`, גלילה אנכית ללרוחב ו־`e._yzHandled=true` ב־`Escape` — אומת חי (`immediateHtmlLen: 1049`, `spacexClosedByVer: true`, `verBottomLand: 328 <= 390`).
+  3. **ממצא `72` (`host/host.js` + `adapters/52-procgen.js` + `adapters/50-life-lite.js` + `sky/plugin/15-sky.js` מסונכרן `48/48` — הזרקת `<script>` כפולה ואיפוס מצב ב־`dispose()`):** הפעלה מחדש של תוספים עם `scripts` הזריקה `4` תגיות `<script>` כפולות ל־`<head>`, ו־`dispose()` ב־`procgen`/`life-lite`/`sky` לא איפס שדות מצב/רשת (`G.lp`/`G.dirty`/`L.roadT`/`K.lastStars`) ולא שחרר גאומטריות ביניים ב־`curvedPole()`. תוקן במטמון `LOADED_SCRIPTS` (ללא מרוץ מול תגיות בטעינה) ואיפוס מלא ב־`dispose()` — אומת חי (`scriptsAdded: 0`, `geomsLeakPerCycle: 0`, `0` תקלות).
+  4. **ממצא `73` (`adapters/65-bina-bonah-assets.js` + `adapters/68-step-ecosystem-bridge.js` + `adapters/05-safety.js` + `adapters/60-audio.js`):** `spawnInScene()` הוסיף אובייקטים יתומים גם כשהמודול כבוי ויצר `matD` מיותר ל־`site`; `68-step-ecosystem-bridge` השאיר `world.ecosystemRegistry` אחרי `dispose()`; `05-safety.js` לא הגן על `S.cam.pitch`/`S.cam.dist`/`camera.position` מפני `NaN`, ו־`60-audio.js` קרס עם `AudioParam non-finite` בפריים `NaN`. תוקן בכל ארבעת הקבצים — אומת חי (`orphanAddedWhileDisabled: false`, `regClearedOnDisable: true`, `pitchRecovered: true`, `faults: 0`).
+  5. **ממצא `74` (`adapters/10-physics.js` + `host/host.js` + `adapters/64-map.js` + `adapters/30-atmo-lite.js`):** כניסה לרחפן השאירה את הרשת במרחק `1,528.59m` בפריים 0; `YZW.setMode('car')` השאיר `#yzMap` פתוחה; `64-map.js` לא ניקה מאזיני חלון ב־`dispose()` ולא סימן `e._yzHandled=true`; ו־`30-atmo-lite.js` המתין ל־lerp איטי כש־`AQI` ירד ל־`0`. תוקן — אומת חי (`enterPosDist: 0`, `mapOpenAfterSetMode: false`, `0` ממצאים ו־`0` תקלות ב־`deep_hunt_r11.js --after` וב־`deep_hunt_r10.js --after`).
+
+### סריקת `4` ערים חדשות נוספות עם אריחי תלת־ממד אמיתיים (`03:07`, `upgraded.js --phase cities --cities-set block16`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| בית יהושע (מרכז, אריח `185_686`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `35`, הליכה `3.9m`, חושך `0%`, צילום `shots/stageb_city_beityehoshua.jpg` שמור |
+| רשפון (מרכז, אריח `182_678`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `15`, הליכה `6.5m`, חושך `0%`, צילום `shots/stageb_city_rishpon.jpg` שמור |
+| כפר מרדכי (מרכז, אריח `175_638`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `45`, הליכה `8.2m`, חושך `0%`, צילום `shots/stageb_city_kfarmordechai.jpg` שמור |
+| צופית (מרכז, אריח `189_678`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `4`, הליכה `8.2m`, חושך `0%`, צילום `shots/stageb_city_tzofit.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבע ערי `block16`:** כל ארבעת הצילומים אומתו ויזואלית (`0%` חושך, `0` חפיפות HUD, `0` שגיאות JS): `בית יהושע` (`35` מבנים, חזית ומרפסות), `רשפון` (`15` מבנים עם גג רעפים אדום ופנסי רחוב), `כפר מרדכי` (`45` מבנים ופנסי אופק), ו־`צופית` (`4` מבנים קרובים, דקלים ופנס רחוב). סה״כ **`60` ערים ויישובים ישראליים אמיתיים** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
+- **בדיקה תקנית (`03:03–03:05`, `standard.js --settle-gc`, חלון נקי ללא `Kav gym`, `RAM=3299MB`):** **`16/16 (100%)`** — `load=14.76s < 20s`, זיכרון **`82.2→103.0MB (1.25x <= 1.3x)`**, `faults=0`, `errors=0`.
+
+### מונקי־טסט `3×10` דקות אחרי שינויי סבב `11` (`03.12.2026 03:08–03:41`) — `0` שגיאות JS, `0` תקלות, `0` NaN
+| רזולוציית מסך | תוצאה | פעולות | זיכרון התחלה → סיום (יחס) | תקלות ושגיאות JS |
+|---:|---:|---:|---:|---:|
+| מסך טלפון צר `360×800` | אפס שגיאות (`0` באגים · שן־מסור לפני GC `2.63x` במצב `jet`) | `393` פעולות | זיכרון `79.7MB → 209.9MB (2.63x)` (דקה `9` אחרי GC: `107.1MB = 1.34x`, ממצא `7`) | אפס (`faults=0`, `errs=0`, `dark <= 13.3%`) |
+| מסך טלפון רגיל `412×915` | עבר (`PASS`) | `305` פעולות | זיכרון `147.3MB → 127.7MB (0.87x)` | אפס (`faults=0`, `errs=0`, `dark <= 2.6%`) |
+| מסך לרוחב `844×390` | עבר (`PASS`) | `389` פעולות | זיכרון `102.6MB → 158.3MB (1.54x)` | אפס (`faults=0`, `errs=0`, `dark <= 10.9%`) |
+
+- **סיכום מונקי־טסט בלוק 8:** סה״כ **`1,087` פעולות אקראיות** (`393` + `305` + `389`) במשך `30` דקות בשלושת המסכים לאחר תיקוני `r11` (`F70–F74`): **`0` שגיאות JS, `0` תקלות תוספים, `0` NaN ו־`0` מסכים שחורים**.

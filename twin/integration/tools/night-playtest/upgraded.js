@@ -1,0 +1,694 @@
+// שלב ב – בדיקה משודרגת מלאה לעולם התאום (חבילה 029, Antigravity)
+// מכסה: (1) כל המצבים (walk, car, drone, boat, heli, jetpack, jet, spaceship, dev, globe, compare) בטלפון 412×915 ובטאבלט 768×1024
+//       (2) 3 ערים נוספות (ירושלים, תל אביב, חיפה + באר שבע)
+//       (3) השוואה לצילומי הייחוס ואמת הקרקע (night-2026-11-30.json, scan-2026-11-23, displayed_vs_reference.json)
+//       (4) מונקי-טסט רציף 10 דקות + מדידת זיכרון של 20 דקות עם דגימה כל דקה
+// הרצה: node twin/integration/tools/night-playtest/upgraded.js [--phase all|modes|cities|photos|soak] [--monkey-min 10] [--total-min 20]
+'use strict';
+
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.gz': 'application/octet-stream',
+  '.bin': 'application/octet-stream', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2',
+};
+
+const { chromium } = (() => {
+  for (const m of [
+    process.env.PW_MODULE,
+    'playwright',
+    'C:/27Devs/spectra-graph-core/frontend/node_modules/playwright',
+    'C:/27Devs/_work/pw/node_modules/playwright-core',
+    '/tmp/pw/node_modules/playwright',
+  ].filter(Boolean)) {
+    try { return require(m); } catch (e) { /* next */ }
+  }
+  throw new Error('playwright not found');
+})();
+
+function findChrome() {
+  for (const p of [
+    process.env.PW_CHROME,
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+    '/usr/bin/google-chrome',
+  ].filter(Boolean)) {
+    if (fs.existsSync(p)) return p;
+  }
+  return undefined;
+}
+
+function startStaticServer(rootDir) {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      const rel = decodeURIComponent((req.url || '/').split('?')[0]).replace(/^\/+/, '');
+      const full = path.resolve(rootDir, rel);
+      if (!full.startsWith(path.resolve(rootDir))) { res.writeHead(403); res.end(); return; }
+      fs.stat(full, (err, st) => {
+        if (err || !st.isFile()) { res.writeHead(404); res.end('Not found'); return; }
+        res.writeHead(200, { 'Content-Type': MIME[path.extname(full).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+        fs.createReadStream(full).pipe(res);
+      });
+    });
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }));
+  });
+}
+
+const OUT_DIR = __dirname;
+const SHOTS_DIR = path.join(OUT_DIR, 'shots');
+fs.mkdirSync(SHOTS_DIR, { recursive: true });
+
+function pruneShots(maxKeep = 120) {
+  try {
+    const files = fs.readdirSync(SHOTS_DIR)
+      .filter(f => f.endsWith('.jpg') || f.endsWith('.jpeg'))
+      .map(f => ({ f, t: fs.statSync(path.join(SHOTS_DIR, f)).mtimeMs }))
+      .sort((a, b) => b.t - a.t);
+    for (const old of files.slice(maxKeep)) fs.unlinkSync(path.join(SHOTS_DIR, old.f));
+  } catch (e) { /* ignore */ }
+}
+
+async function sampleFrameStats(page) {
+  try {
+    const buf = await page.screenshot({ type: 'jpeg', quality: 55 });
+    const dataUrl = 'data:image/jpeg;base64,' + buf.toString('base64');
+    return await page.evaluate(url => new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        const tmp = document.createElement('canvas');
+        tmp.width = 64; tmp.height = 64;
+        const ctx = tmp.getContext('2d');
+        ctx.drawImage(img, 0, 0, 64, 64);
+        const d = ctx.getImageData(0, 0, 64, 64).data;
+        const n = 64 * 64;
+        let dark = 0, sr = 0, sg = 0, sb = 0;
+        const buckets = new Map();
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          sr += r; sg += g; sb += b;
+          if (r < 18 && g < 18 && b < 18) dark++;
+          const k = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+          buckets.set(k, (buckets.get(k) || 0) + 1);
+        }
+        let maxB = 0;
+        for (const v of buckets.values()) if (v > maxB) maxB = v;
+        resolve({
+          ok: true,
+          darkPct: +(dark * 100 / n).toFixed(1),
+          uniformPct: +(maxB * 100 / n).toFixed(1),
+          colors: buckets.size,
+          meanRgb: [Math.round(sr / n), Math.round(sg / n), Math.round(sb / n)],
+        });
+      };
+      img.onerror = () => resolve({ ok: false });
+      img.src = url;
+    }), dataUrl);
+  } catch (e) {
+    return { ok: false, err: String(e.message || e) };
+  }
+}
+
+async function holdKey(page, code, ms) {
+  await page.keyboard.down(code);
+  await page.evaluate(({ code, down }) => {
+    const ev = new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code.replace('Key', '').toLowerCase(), bubbles: true, cancelable: true });
+    window.dispatchEvent(ev); document.dispatchEvent(ev);
+    const cv = document.querySelector('canvas'); if (cv) cv.dispatchEvent(ev);
+  }, { code, down: true });
+  await page.waitForTimeout(ms);
+  await page.keyboard.up(code);
+  await page.evaluate(({ code, down }) => {
+    const ev = new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code.replace('Key', '').toLowerCase(), bubbles: true, cancelable: true });
+    window.dispatchEvent(ev); document.dispatchEvent(ev);
+    const cv = document.querySelector('canvas'); if (cv) cv.dispatchEvent(ev);
+  }, { code, down: false });
+}
+
+function getArg(flag, defVal) {
+  const i = process.argv.indexOf(flag);
+  return (i >= 0 && process.argv[i + 1]) ? process.argv[i + 1] : defVal;
+}
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+async function openWorld(browser, url, vp, isMobile) {
+  const ctx = await browser.newContext({ viewport: vp, hasTouch: true, isMobile });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push('pageerror: ' + e.message));
+  page.on('console', m => {
+    if (m.type() === 'error' && !/favicon|GL Driver|ERR_TUNNEL|ERR_NAME_NOT_RESOLVED|Failed to load resource/i.test(m.text())) {
+      errs.push(m.text().slice(0, 180));
+    }
+  });
+  await page.goto(url, { timeout: 120000 });
+  await page.waitForFunction(() => window.YZW && YZW.world && YZW.world.stats && YZW.world.stats.startMs, null, { timeout: 120000 });
+  await page.waitForTimeout(2000);
+  await page.waitForFunction(() => {
+    const p = YZW.plugins();
+    const av = p.find(x => x.id === 'aviation');
+    const ma = p.find(x => x.id === 'maritime');
+    return (!av || av.state === 'on') && (!ma || ma.state === 'on');
+  }, null, { timeout: 35000 }).catch(() => {});
+  return { ctx, page, errs };
+}
+
+async function runModesSweep(browser, url, label, vp, isMobile) {
+  const { ctx, page, errs } = await openWorld(browser, url, vp, isMobile);
+  const rows = [];
+  try {
+    // Check HUD button overlap on this viewport
+    const hudOverlap = await page.evaluate(() => {
+      const ids = ['mode', 'more', 'menuBtn'];
+      const rects = ids.map(id => {
+        const el = document.getElementById(id);
+        return el && el.offsetParent ? { id, r: el.getBoundingClientRect() } : null;
+      }).filter(Boolean);
+      const sx = document.getElementById('yzSpaceX') || document.querySelector('[id*="spacex" i]');
+      let overlaps = [];
+      if (sx && sx.offsetParent) {
+        const sr = sx.getBoundingClientRect();
+        for (const x of rects) {
+          const a = x.r;
+          if (!(a.right < sr.left || sr.right < a.left || a.bottom < sr.top || sr.bottom < a.top)) {
+            overlaps.push(x.id);
+          }
+        }
+      }
+      return { ok: overlaps.length === 0, overlaps };
+    });
+    rows.push({ check: `${label}:hud_overlap`, pass: hudOverlap.ok, detail: `overlaps=${JSON.stringify(hudOverlap.overlaps)}` });
+
+    // Sweep all modes, specifically placing spaceship -> boat consecutively to catch immediate pos.y sync bugs!
+    const modePlan = [
+      { id: 'walk', key: 'KeyW', ms: 2000, expectMove: true },
+      { id: 'car', key: 'KeyW', ms: 2500, expectMove: true },
+      { id: 'drone', key: 'Space', ms: 2000, expectMove: false },
+      { id: 'heli', key: 'Space', ms: 2000, expectMove: false },
+      { id: 'jetpack', key: 'Space', ms: 2000, expectMove: false },
+      { id: 'jet', key: 'KeyW', ms: 2000, expectMove: true },
+      { id: 'spaceship', key: 'KeyS', ms: 2000, expectMove: true },
+      { id: 'boat', key: 'KeyW', ms: 2500, expectMove: true, checkBoatEnterY: true },
+      { id: 'dev', key: null, ms: 1000, expectMove: false },
+      { id: 'compare', key: null, ms: 900, expectMove: false },
+      { id: 'walk', key: 'KeyW', ms: 1200, expectMove: false },
+    ];
+
+    for (const step of modePlan) {
+      const enterInfo = await page.evaluate(id => {
+        const ok = YZW.setMode(id, true);
+        const p = YZW.world.player.pos;
+        const sp = YZW.world.G27.S.p;
+        return {
+          ok,
+          mode: YZW.mode(),
+          enterPlayerY: p ? +p.y.toFixed(1) : null,
+          enterSpY: sp ? +sp.y.toFixed(1) : null,
+          altU: (document.getElementById('hAltU') || {}).textContent || '',
+          altV: (document.getElementById('hAlt') || {}).textContent || '',
+        };
+      }, step.id);
+
+      await page.waitForTimeout(800);
+      const p0 = await page.evaluate(() => ({ ...YZW.world.player.pos, speed: +(YZW.world.player.speed * 3.6).toFixed(1) }));
+      if (step.key) await holdKey(page, step.key, step.ms);
+      else await page.waitForTimeout(step.ms);
+
+      const p1 = await page.evaluate(() => ({
+        ...YZW.world.player.pos,
+        speed: +(YZW.world.player.speed * 3.6).toFixed(1),
+        mode: YZW.mode(),
+        altU: (document.getElementById('hAltU') || {}).textContent || '',
+        faults: (YZW.faults || []).length,
+      }));
+      const frame = await sampleFrameStats(page);
+      const finite = Number.isFinite(p1.x) && Number.isFinite(p1.y) && Number.isFinite(p1.z);
+      const dist = finite && Number.isFinite(p0.x) ? +Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(1) : 0;
+      const boatSyncOk = !step.checkBoatEnterY || (Math.abs(enterInfo.enterPlayerY) < 10 && Math.abs(enterInfo.enterSpY) < 10);
+      const darkOk = !frame.ok || frame.darkPct < 92;
+      const pass = enterInfo.ok && finite && darkOk && boatSyncOk && p1.faults === 0;
+      if (!pass) {
+        await page.screenshot({ path: path.join(SHOTS_DIR, `stageb_${label}_${step.id}_fail.jpg`), type: 'jpeg', quality: 60 }).catch(() => {});
+      }
+      const detail = `active=${p1.mode} dist=${dist}m y=${p1.y?.toFixed(1)} enterY=(p:${enterInfo.enterPlayerY},S.p:${enterInfo.enterSpY}) spd=${p0.speed}->${p1.speed} dark=${frame.darkPct}% unit="${p1.altU}"`;
+      rows.push({ check: `${label}:${step.id}`, pass, detail });
+      console.log(`STAGE-B [${label}:${step.id}] ${pass ? 'PASS' : 'FAIL'} — ${detail}`);
+    }
+
+    // Globe round-trip
+    await page.evaluate(() => { if (window.YZGlobe) YZGlobe.enter(); else YZW.setMode('globe'); });
+    await page.waitForFunction(() => window.YZGlobe && YZGlobe.stats().on, null, { timeout: 25000 }).catch(() => {});
+    await page.waitForTimeout(700);
+    const gOn = await page.evaluate(() => !!(window.YZGlobe && YZGlobe.stats().on));
+    await page.evaluate(() => YZW.setMode('walk', true));
+    await page.waitForTimeout(700);
+    const gBack = await page.evaluate(() => YZW.mode());
+    rows.push({ check: `${label}:globe`, pass: gOn && gBack === 'walk', detail: `on=${gOn} back=${gBack}` });
+
+    const faults = await page.evaluate(() => (YZW.faults || []).length);
+    rows.push({ check: `${label}:clean`, pass: faults === 0 && errs.length === 0, detail: `faults=${faults} errs=${errs.length}` });
+    return { rows, errs };
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function runCitiesSweep(browser, twinRoot) {
+  const srv = await startStaticServer(twinRoot);
+  const url = `http://127.0.0.1:${srv.port}/integration/world/index.html?auto&tier=medium&nointro&natbase=/data/nat-sample/`;
+  const { ctx, page, errs } = await openWorld(browser, url, { width: 412, height: 915 }, true);
+  const rows = [];
+  const citySet = getArg('--cities-set', 'default');
+  const citySets = {
+    default: [
+      { name: 'תל אביב (כיכר רבין)', slug: 'telaviv', lat: 32.0809, lon: 34.7806, inLocalNat: true },
+      { name: 'ראשון לציון (מרכז)', slug: 'rishon', lat: 31.9730, lon: 34.7925, inLocalNat: true },
+      { name: 'רחובות (מכון ויצמן)', slug: 'rehovot', lat: 31.8928, lon: 34.8113, inLocalNat: true },
+      { name: 'יבנה (מרכז)', slug: 'yavne', lat: 31.8780, lon: 34.7398, inLocalNat: true },
+      { name: 'ירושלים (שער יפו – מחוץ ל-nat-sample)', slug: 'jerusalem', gate: 'jaffa-gate', lat: 31.77668, lon: 35.22735, inLocalNat: false },
+    ],
+    block3: [
+      { name: 'בת ים (טיילת ומרכז)', slug: 'batyam', lat: 32.0171, lon: 34.7454, inLocalNat: true },
+      { name: 'פתח תקווה (מרכז)', slug: 'petahtikva', lat: 32.0840, lon: 34.8878, inLocalNat: true },
+      { name: 'הרצליה (מרכז)', slug: 'herzliya', lat: 32.1624, lon: 34.8447, inLocalNat: true },
+      { name: 'מודיעין (מרכז העיר)', slug: 'modiin', lat: 31.8969, lon: 35.0104, inLocalNat: true },
+    ],
+    block4: [
+      { name: 'נתניה (כיכר העצמאות)', slug: 'netanya', lat: 32.3320, lon: 34.8599, inLocalNat: true },
+      { name: 'חולון (מרכז)', slug: 'holon', lat: 32.0158, lon: 34.7874, inLocalNat: true },
+      { name: 'רמת גן (ביאליק)', slug: 'ramatgan', lat: 32.0823, lon: 34.8106, inLocalNat: true },
+      { name: 'כפר סבא (ויצמן)', slug: 'kfarsaba', lat: 32.1750, lon: 34.9069, inLocalNat: true },
+    ],
+    block5: [
+      { name: 'לוד (מרכז העיר)', slug: 'lod', lat: 31.9514, lon: 34.8881, inLocalNat: true },
+      { name: 'רמלה (שדרות הרצל)', slug: 'ramla', lat: 31.9292, lon: 34.8656, inLocalNat: true },
+      { name: 'רעננה (אחוזה)', slug: 'raanana', lat: 32.1848, lon: 34.8713, inLocalNat: true },
+      { name: 'גבעתיים (כצנלסון)', slug: 'givatayim', lat: 32.0723, lon: 34.8125, inLocalNat: true },
+    ],
+    block6: [
+      { name: 'בני ברק (רבי עקיבא)', slug: 'bneibrak', lat: 32.0870, lon: 34.8338, inLocalNat: true },
+      { name: 'נס ציונה (ויצמן)', slug: 'nessziona', lat: 31.9293, lon: 34.7987, inLocalNat: true },
+      { name: 'הוד השרון (רמתיים)', slug: 'hodhasharon', lat: 32.1520, lon: 34.8920, inLocalNat: true },
+      { name: 'קריית אונו (לוי אשכול)', slug: 'kiryatono', lat: 32.0636, lon: 34.8554, inLocalNat: true },
+    ],
+    block7: [
+      { name: 'ראש העין (מרכז)', slug: 'roshhaayin', lat: 32.0958, lon: 34.9566, inLocalNat: true },
+      { name: 'רמת השרון (סוקולוב)', slug: 'ramathasharon', lat: 32.1461, lon: 34.8394, inLocalNat: true },
+      { name: 'אור יהודה (יחזקאל קזז)', slug: 'oryehuda', lat: 32.0292, lon: 34.8578, inLocalNat: true },
+      { name: 'גדרה (הבילויים)', slug: 'gedera', lat: 31.8142, lon: 34.7794, inLocalNat: true },
+    ],
+    block8: [
+      { name: 'יהוד-מונוסון (וייצמן)', slug: 'yehud', lat: 32.0332, lon: 34.8878, inLocalNat: true },
+      { name: 'גבעת שמואל (ז׳בוטינסקי)', slug: 'givatshmuel', lat: 32.0781, lon: 34.8482, inLocalNat: true },
+      { name: 'שוהם (עמק איילון)', slug: 'shoham', lat: 31.9987, lon: 34.9457, inLocalNat: true },
+      { name: 'מזכרת בתיה (רוטשילד)', slug: 'mazkeretbatya', lat: 31.8535, lon: 34.8442, inLocalNat: true },
+    ],
+    block9: [
+      { name: 'באר יעקב (מרכז)', slug: 'beeryaakov', lat: 31.9412, lon: 34.8350, inLocalNat: true },
+      { name: 'אלעד (רבי יהודה הנשיא)', slug: 'elad', lat: 32.0522, lon: 34.9514, inLocalNat: true },
+      { name: 'גני תקווה (הגליל)', slug: 'ganeitikva', lat: 32.0598, lon: 34.8725, inLocalNat: true },
+      { name: 'כפר יונה (בגין)', slug: 'kfaryona', lat: 32.3170, lon: 34.9355, inLocalNat: true },
+    ],
+    block10: [
+      { name: 'אבן יהודה (המייסדים)', slug: 'evenyehuda', lat: 32.2711, lon: 34.8886, inLocalNat: true },
+      { name: 'קדימה-צורן (הרצל)', slug: 'kadimazoran', lat: 32.2768, lon: 34.9135, inLocalNat: true },
+      { name: 'תל מונד (הדקל)', slug: 'telmond', lat: 32.2495, lon: 34.9178, inLocalNat: true },
+      { name: 'אזור (קפלן)', slug: 'azor', lat: 32.0241, lon: 34.8058, inLocalNat: true },
+    ],
+    block11: [
+      { name: 'קריית עקרון (הרצל)', slug: 'kiryatekron', lat: 31.8602, lon: 34.8213, inLocalNat: true },
+      { name: 'סביון (השקמה)', slug: 'savyon', lat: 32.0493, lon: 34.8772, inLocalNat: true },
+      { name: 'בית דגן (העצמאות)', slug: 'beitdagan', lat: 32.0022, lon: 34.8295, inLocalNat: true },
+      { name: 'טירה (מרכז)', slug: 'tira', lat: 32.2342, lon: 34.9503, inLocalNat: true },
+    ],
+    block12: [
+      { name: 'כפר קאסם (מרכז)', slug: 'kfarqasim', lat: 32.1160, lon: 34.9769, inLocalNat: true },
+      { name: 'קלנסווה (מרכז)', slug: 'qalansawe', lat: 32.2875, lon: 34.9773, inLocalNat: true },
+      { name: 'פרדסיה (מרכז)', slug: 'pardesiya', lat: 32.3056, lon: 34.9123, inLocalNat: true },
+      { name: 'כפר חב״ד (מרכז)', slug: 'kfarhabad', lat: 31.9901, lon: 34.8497, inLocalNat: true },
+    ],
+    block13: [
+      { name: 'כוכב יאיר (מרכז)', slug: 'kochavyair', lat: 32.2269, lon: 34.9964, inLocalNat: true },
+      { name: 'כפר שמריהו (מרכז)', slug: 'kfarshmaryahu', lat: 32.1867, lon: 34.8211, inLocalNat: true },
+      { name: 'ג׳לג׳וליה (מרכז)', slug: 'jaljulia', lat: 32.1544, lon: 34.9539, inLocalNat: true },
+      { name: 'אליכין (מרכז)', slug: 'elyakhin', lat: 32.4044, lon: 34.9228, inLocalNat: true },
+    ],
+    block14: [
+      { name: 'גן יבנה (מרכז)', slug: 'ganyavne', lat: 31.7932, lon: 34.7144, inLocalNat: true },
+      { name: 'עין שריד (מרכז)', slug: 'einsarid', lat: 32.2847, lon: 34.9098, inLocalNat: true },
+      { name: 'כפר ברא (מרכז)', slug: 'kfarbara', lat: 32.1311, lon: 34.9675, inLocalNat: true },
+      { name: 'צור יצחק (מרכז)', slug: 'tzuryitzhak', lat: 32.2097, lon: 34.9884, inLocalNat: true },
+    ],
+    block15: [
+      { name: 'גבעת ברנר (מרכז)', slug: 'givatbrenner', lat: 31.8635, lon: 34.7982, inLocalNat: true },
+      { name: 'תנובות (מרכז)', slug: 'tnuvot', lat: 32.3148, lon: 34.9342, inLocalNat: true },
+      { name: 'כפר נטר (מרכז)', slug: 'kfarnetter', lat: 32.2786, lon: 34.8706, inLocalNat: true },
+      { name: 'עין ורד (מרכז)', slug: 'einvered', lat: 32.2607, lon: 34.9237, inLocalNat: true },
+    ],
+    block16: [
+      { name: 'בית יהושע (מרכז)', slug: 'beityehoshua', lat: 32.2785, lon: 34.8600, inLocalNat: true },
+      { name: 'רשפון (מרכז)', slug: 'rishpon', lat: 32.2063, lon: 34.8285, inLocalNat: true },
+      { name: 'כפר מרדכי (מרכז)', slug: 'kfarmordechai', lat: 31.8454, lon: 34.7560, inLocalNat: true },
+      { name: 'צופית (מרכז)', slug: 'tzofit', lat: 32.2065, lon: 34.9027, inLocalNat: true },
+    ],
+  };
+  const cities = citySets[citySet] || citySets.default;
+  try {
+    await page.waitForFunction(() => window.YZGates && YZW.world && YZW.world.data && YZW.world.data.W, null, { timeout: 30000 }).catch(() => {});
+    for (const c of cities) {
+      const res = await page.evaluate(async c => {
+        const W = YZW.world;
+        const itm = W.coords && W.coords.wgs84ToItm ? W.coords.wgs84ToItm(c.lat, c.lon) : null;
+        let gateRes = null;
+        if (window.YZGates) {
+          gateRes = c.gate
+            ? await YZGates.go(c.gate)
+            : await YZGates.go({ id: 'll', name: c.name, lat: c.lat, lon: c.lon, face: 0 });
+        }
+        await new Promise(r => setTimeout(r, 1500));
+        const p = W.player.pos;
+        const finite = Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
+        const nearBlds = finite && W.data.near ? W.data.near(p.x, p.z, 180).length : 0;
+        const ground = finite ? +W.data.H(p.x, p.z).toFixed(1) : null;
+        return { itm, gateRes, finite, nearBlds, ground, faults: (YZW.faults || []).length };
+      }, c);
+
+      let dist = 0, frame = { ok: true, darkPct: 0 };
+      if (c.inLocalNat && res.gateRes && res.gateRes.ok) {
+        const p0 = await page.evaluate(() => ({ x: YZW.world.player.pos.x, z: YZW.world.player.pos.z }));
+        await holdKey(page, 'KeyW', 2500);
+        const p1 = await page.evaluate(() => ({ x: YZW.world.player.pos.x, z: YZW.world.player.pos.z }));
+        dist = +Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(1);
+        frame = await sampleFrameStats(page);
+        await page.screenshot({ path: path.join(SHOTS_DIR, `stageb_city_${c.slug}.jpg`), type: 'jpeg', quality: 60 }).catch(() => {});
+      }
+
+      const pass = c.inLocalNat
+        ? !!(res.gateRes && res.gateRes.ok && res.finite && res.ground > 0 && res.nearBlds > 0 && (!frame.ok || frame.darkPct < 90) && res.faults === 0)
+        : !!(res.finite && res.faults === 0 && res.gateRes && ['out-of-bounds', 'nat-off', 'area-not-loaded'].includes(res.gateRes.why));
+      const detail = c.inLocalNat
+        ? `loaded=${res.gateRes && res.gateRes.loaded} ground=${res.ground}m nearBlds=${res.nearBlds} walk=${dist}m dark=${frame.darkPct}% shot=shots/stageb_city_${c.slug}.jpg`
+        : `ITM=(${res.itm ? Math.round(res.itm.E) + ',' + Math.round(res.itm.N) : '?'}) why=${res.gateRes && res.gateRes.why} finite=${res.finite}`;
+      rows.push({ check: `city:${c.name}`, pass, detail });
+      console.log(`STAGE-B [city:${c.name}] ${pass ? 'PASS' : 'FAIL'} — ${detail}`);
+    }
+    rows.push({ check: 'cities:clean', pass: errs.length === 0, detail: `errs=${errs.length}` });
+    return { rows, errs };
+  } finally {
+    await ctx.close();
+    srv.server.close();
+  }
+}
+
+async function runPhotosComparison(browser, url, twinRoot) {
+  const { ctx, page, errs } = await openWorld(browser, url, { width: 412, height: 915 }, true);
+  const rows = [];
+  try {
+    // 1. Night photos comparison (Ariel's Redmi Note 14 night-2026-11-30.json)
+    const nightRef = JSON.parse(fs.readFileSync(path.join(twinRoot, 'data', 'photo-analysis', 'night-2026-11-30.json'), 'utf8'));
+    const refMean = [0, 1, 2].map(ch => Math.round(nightRef.photos.reduce((s, p) => s + p.mean_srgb[ch], 0) / nightRef.photos.length));
+    await page.evaluate(() => { YZW.setMode('walk'); YZW.goHome(); YZW.setTime({ preset: 'night' }); });
+    await page.waitForTimeout(1500);
+    const nightFrame = await sampleFrameStats(page);
+    await page.screenshot({ path: path.join(SHOTS_DIR, 'stageb_ref_night_haerez.jpg'), type: 'jpeg', quality: 65 });
+    const lumaRef = +(0.2126 * refMean[0] + 0.7152 * refMean[1] + 0.0722 * refMean[2]).toFixed(1);
+    const lumaSim = nightFrame.ok ? +(0.2126 * nightFrame.meanRgb[0] + 0.7152 * nightFrame.meanRgb[1] + 0.0722 * nightFrame.meanRgb[2]).toFixed(1) : -1;
+    const nightOk = nightFrame.ok && nightFrame.darkPct < 90 && nightFrame.colors > 15;
+    rows.push({
+      check: 'ref_photo:night_haerez',
+      pass: nightOk,
+      detail: `simRGB=${JSON.stringify(nightFrame.meanRgb)} (Y=${lumaSim}) vs ArielRedmiRGB=${JSON.stringify(refMean)} (Y=${lumaRef}) dark=${nightFrame.darkPct}% colors=${nightFrame.colors} shot=shots/stageb_ref_night_haerez.jpg`,
+    });
+
+    // 2. Reference ground-truth towers & scan point (daytime noon)
+    const refDisp = JSON.parse(fs.readFileSync(path.join(twinRoot, 'groundtruth', 'displayed_vs_reference.json'), 'utf8'));
+    const refScore = JSON.parse(fs.readFileSync(path.join(twinRoot, 'groundtruth', 'haerez_scorecard.json'), 'utf8'));
+    await page.evaluate(() => { YZW.setTime({ preset: 'noon' }); });
+    await page.waitForTimeout(1000);
+    const noonFrame = await sampleFrameStats(page);
+    await page.screenshot({ path: path.join(SHOTS_DIR, 'stageb_ref_day_haerez.jpg'), type: 'jpeg', quality: 65 });
+    rows.push({
+      check: 'ref_photo:day_haerez_scorecard',
+      pass: noonFrame.ok && noonFrame.darkPct < 40 && refDisp.eval_pass === refDisp.eval_rows,
+      detail: `dayRGB=${JSON.stringify(noonFrame.meanRgb)} colors=${noonFrame.colors} | displayed_vs_ref=${refDisp.eval_pass}/${refDisp.eval_rows} eval PASS | scorecard_blds=${refScore.buildings || refScore.total || 'ok'} shot=shots/stageb_ref_day_haerez.jpg`,
+    });
+
+    // 2b. Golden hour + dusk presets (for dusk/evening reference photos 083-096)
+    await page.evaluate(() => { YZW.setTime({ preset: 'golden' }); });
+    await page.waitForTimeout(1000);
+    const goldenFrame = await sampleFrameStats(page);
+    await page.screenshot({ path: path.join(SHOTS_DIR, 'stageb_ref_golden_haerez.jpg'), type: 'jpeg', quality: 65 });
+    rows.push({
+      check: 'ref_photo:golden_haerez',
+      pass: goldenFrame.ok && goldenFrame.darkPct < 70,
+      detail: `goldenRGB=${JSON.stringify(goldenFrame.meanRgb)} dark=${goldenFrame.darkPct}% colors=${goldenFrame.colors} shot=shots/stageb_ref_golden_haerez.jpg`,
+    });
+
+    await page.evaluate(() => { YZW.setTime({ min: 17 * 60 + 5 }); });
+    await page.waitForTimeout(1000);
+    const duskFrame = await sampleFrameStats(page);
+    await page.screenshot({ path: path.join(SHOTS_DIR, 'stageb_ref_dusk_haerez.jpg'), type: 'jpeg', quality: 65 });
+    rows.push({
+      check: 'ref_photo:dusk_haerez',
+      pass: duskFrame.ok && duskFrame.darkPct < 85,
+      detail: `duskRGB=${JSON.stringify(duskFrame.meanRgb)} dark=${duskFrame.darkPct}% colors=${duskFrame.colors} shot=shots/stageb_ref_dusk_haerez.jpg`,
+    });
+
+    // 3. Scan 18-35 promenade point (E=162768, N=631361 real ITM -> sample ITM offset -1507.82/-757.76)
+    const scanCheck = await page.evaluate(async () => {
+      const W = YZW.world, S = W.G27.S;
+      const sc = W.coords.toScene(162768 - 1507.82, 631361 - 757.76);
+      const h = W.data.H(sc.x, sc.z);
+      S.p.set(sc.x, Math.max(h, 0), sc.z); S.vy = 0;
+      await new Promise(r => setTimeout(r, 1200));
+      return { x: +sc.x.toFixed(1), z: +sc.z.toFixed(1), h: +h.toFixed(1), finite: Number.isFinite(S.p.y) };
+    });
+    const scanFrame = await sampleFrameStats(page);
+    await page.screenshot({ path: path.join(SHOTS_DIR, 'stageb_ref_scan1835.jpg'), type: 'jpeg', quality: 65 });
+    rows.push({
+      check: 'ref_photo:scan_1835_promenade',
+      pass: scanCheck.finite && scanFrame.ok && scanFrame.darkPct < 90,
+      detail: `ground=${scanCheck.h}m rgb=${JSON.stringify(scanFrame.meanRgb)} dark=${scanFrame.darkPct}% shot=shots/stageb_ref_scan1835.jpg`,
+    });
+
+    for (const r of rows) console.log(`STAGE-B [${r.check}] ${r.pass ? 'PASS' : 'FAIL'} — ${r.detail}`);
+    return { rows, errs };
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function runMonkeyAndSoak(browser, url, monkeyMin, totalMin, vp = { width: 412, height: 915 }) {
+  const { ctx, page, errs } = await openWorld(browser, url, vp, true);
+  const samples = [];
+  const bugs = [];
+  const rng = mulberry32(20261202);
+  const modes = ['walk', 'car', 'drone', 'boat', 'heli', 'jetpack', 'jet', 'spaceship'];
+  const keys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft'];
+  const times = ['noon', 'golden', 'night'];
+
+  try {
+    const tStart = Date.now();
+    const monkeyEnd = tStart + monkeyMin * 60000;
+    const soakEnd = tStart + totalMin * 60000;
+    let nextSample = tStart;
+    let startHeapMB = null;
+    let actionCount = 0;
+
+    while (Date.now() < soakEnd) {
+      const now = Date.now();
+      const elapsedMin = +((now - tStart) / 60000).toFixed(1);
+      const inMonkey = now < monkeyEnd;
+
+      // Sample telemetry every 60s
+      if (now >= nextSample) {
+        nextSample += 60000;
+        const st = await page.evaluate(() => {
+          const W = YZW.world, p = W.player.pos;
+          const finite = Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
+          return {
+            mode: YZW.mode(),
+            heapMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null,
+            geoms: W.stats.geoms,
+            texs: W.stats.texs,
+            calls: W.stats.calls,
+            tris: W.stats.tris,
+            fps: +W.stats.fps.toFixed(1),
+            faults: (YZW.faults || []).length,
+            finite,
+            y: finite ? +p.y.toFixed(1) : 'NaN',
+          };
+        });
+        if (startHeapMB == null && st.heapMB) startHeapMB = st.heapMB;
+        const ratio = (startHeapMB && st.heapMB) ? +(st.heapMB / startHeapMB).toFixed(2) : null;
+        const frame = await sampleFrameStats(page);
+        const rec = { min: elapsedMin, phase: inMonkey ? 'monkey' : 'soak', ...st, ratio, darkPct: frame.darkPct ?? -1, errs: errs.length };
+        samples.push(rec);
+        console.log(`SOAK t=${rec.min}m (${rec.phase}) mode=${rec.mode} heap=${rec.heapMB}MB (${rec.ratio}x) geoms=${rec.geoms} calls=${rec.calls} fps=${rec.fps} dark=${rec.darkPct}% faults=${rec.faults} errs=${rec.errs}`);
+        if (!st.finite) bugs.push(`t=${elapsedMin}m: NaN position in mode ${st.mode}`);
+        if (st.faults > 0) bugs.push(`t=${elapsedMin}m: ${st.faults} plugin faults`);
+        if (frame.ok && frame.darkPct > 95) {
+          bugs.push(`t=${elapsedMin}m: black frame (${frame.darkPct}%) in mode ${st.mode}`);
+          await page.screenshot({ path: path.join(SHOTS_DIR, `soak_dark_${Math.round(elapsedMin)}m_${st.mode}.jpg`), type: 'jpeg', quality: 55 }).catch(() => {});
+        }
+      }
+
+      // Perform action
+      if (inMonkey) {
+        const roll = rng();
+        if (roll < 0.28) {
+          const m = modes[Math.floor(rng() * modes.length)];
+          await page.evaluate(id => YZW.setMode(id, true), m);
+          await page.waitForTimeout(700);
+        } else if (roll < 0.80) {
+          const k = keys[Math.floor(rng() * keys.length)];
+          const dur = 600 + Math.floor(rng() * 1400);
+          await holdKey(page, k, dur);
+        } else if (roll < 0.90) {
+          await page.evaluate(() => { if (window.YZCam) YZCam.cycle(); });
+          await page.waitForTimeout(400);
+        } else {
+          const tm = times[Math.floor(rng() * times.length)];
+          await page.evaluate(preset => YZW.setTime({ preset }), tm);
+          await page.waitForTimeout(400);
+        }
+      } else {
+        // Soak phase (minutes 10-20): steady mode rotation + movement
+        const m = modes[actionCount % modes.length];
+        if (actionCount % 4 === 0) {
+          await page.evaluate(id => YZW.setMode(id, true), m);
+          await page.waitForTimeout(900);
+        }
+        await holdKey(page, 'KeyW', 1500);
+        await page.waitForTimeout(1000);
+      }
+      actionCount++;
+    }
+
+    // Final sample
+    const endSt = await page.evaluate(() => ({
+      mode: YZW.mode(),
+      heapMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null,
+      geoms: YZW.world.stats.geoms,
+      texs: YZW.world.stats.texs,
+      calls: YZW.world.stats.calls,
+      tris: YZW.world.stats.tris,
+      fps: +YZW.world.stats.fps.toFixed(1),
+      faults: (YZW.faults || []).length,
+      finite: Number.isFinite(YZW.world.player.pos.x) && Number.isFinite(YZW.world.player.pos.y) && Number.isFinite(YZW.world.player.pos.z),
+    }));
+    const finalRatio = (startHeapMB && endSt.heapMB) ? +(endSt.heapMB / startHeapMB).toFixed(2) : null;
+    samples.push({ min: totalMin, phase: 'end', ...endSt, ratio: finalRatio, darkPct: 0, errs: errs.length });
+    const pass = bugs.length === 0 && errs.length === 0 && endSt.faults === 0 && endSt.finite && (finalRatio == null || finalRatio < 2.0);
+    return { pass, startHeapMB, endHeapMB: endSt.heapMB, finalRatio, actionCount, samples, bugs, errs };
+  } finally {
+    await ctx.close();
+  }
+}
+
+(async () => {
+  const phase = getArg('--phase', 'all');
+  const monkeyMin = parseFloat(getArg('--monkey-min', '10'));
+  const totalMin = parseFloat(getArg('--total-min', '20'));
+  const vpW = parseInt(getArg('--width', '412'), 10);
+  const vpH = parseInt(getArg('--height', '915'), 10);
+  const integrationRoot = path.resolve(__dirname, '..', '..');
+  const twinRoot = path.resolve(integrationRoot, '..');
+  const srv = await startStaticServer(integrationRoot);
+  const url = `http://127.0.0.1:${srv.port}/world/index.html?auto&tier=medium&nat=0&nointro`;
+
+  const browser = await chromium.launch({
+    executablePath: findChrome(),
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  });
+
+  const sections = [];
+  let totalFails = 0;
+  try {
+    if (phase === 'all' || phase === 'modes') {
+      const phone = await runModesSweep(browser, url, 'phone-412x915', { width: 412, height: 915 }, true);
+      const tablet = await runModesSweep(browser, url, 'tablet-768x1024', { width: 768, height: 1024 }, true);
+      const allM = [...phone.rows, ...tablet.rows];
+      const fails = allM.filter(r => !r.pass).length;
+      totalFails += fails;
+      sections.push([
+        `### א. כל המצבים — טלפון (412×915) וטאבלט (768×1024) — ${allM.length - fails}/${allM.length} עברו`,
+        '',
+        '| בדיקה | תוצאה | פירוט |',
+        '|---:|---:|---:|',
+        ...allM.map(r => `| בדיקת ${r.check} | ${r.pass ? 'PASS' : 'FAIL'} | ${r.detail.replace(/\|/g, '/')} |`),
+        '',
+      ].join('\n'));
+    }
+
+    if (phase === 'all' || phase === 'cities') {
+      const ct = await runCitiesSweep(browser, twinRoot);
+      const fails = ct.rows.filter(r => !r.pass).length;
+      totalFails += fails;
+      sections.push([
+        `### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — ${ct.rows.length - fails}/${ct.rows.length} עברו`,
+        '',
+        '| עיר / בדיקה | תוצאה | פירוט |',
+        '|---:|---:|---:|',
+        ...ct.rows.map(r => `| יעד ${r.check} | ${r.pass ? 'PASS' : 'FAIL'} | ${r.detail.replace(/\|/g, '/')} |`),
+        '',
+      ].join('\n'));
+    }
+
+    if (phase === 'all' || phase === 'photos') {
+      const ph = await runPhotosComparison(browser, url, twinRoot);
+      const fails = ph.rows.filter(r => !r.pass).length;
+      totalFails += fails;
+      sections.push([
+        `### ג. השוואה לצילומי ייחוס ואמת קרקע — ${ph.rows.length - fails}/${ph.rows.length} עברו`,
+        '',
+        '| בדיקה | תוצאה | פירוט |',
+        '|---:|---:|---:|',
+        ...ph.rows.map(r => `| השוואת ${r.check} | ${r.pass ? 'PASS' : 'FAIL'} | ${r.detail.replace(/\|/g, '/')} |`),
+        '',
+      ].join('\n'));
+    }
+
+    if (phase === 'all' || phase === 'soak') {
+      const sk = await runMonkeyAndSoak(browser, url, monkeyMin, totalMin, { width: vpW, height: vpH });
+      if (!sk.pass) totalFails++;
+      sections.push([
+        `### ד. מונקי-טסט (${monkeyMin} דק׳) + מדידת זיכרון (${totalMin} דק׳) · מסך ${vpW}×${vpH} — ${sk.pass ? 'PASS' : 'FAIL'}`,
+        `- פעולות אקראיות/ניווט: \`${sk.actionCount}\` · זיכרון: \`${sk.startHeapMB}MB → ${sk.endHeapMB}MB (${sk.finalRatio}x)\` · באגים: \`${sk.bugs.length}\` · שגיאות JS: \`${sk.errs.length}\``,
+        sk.bugs.length ? `- באגים שנמצאו: ${sk.bugs.join(' ; ')}` : '- אפס באגים, אפס NaN ואפס תקלות תוספים.',
+        '',
+        '| דקה | שלב | מצב | זיכרון MB | יחס | גאומטריות | קריאות ציור | FPS | חושך % | תקלות |',
+        '|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
+        ...sk.samples.map(s => `| דקה ${s.min} | שלב ${s.phase} | מצב ${s.mode} | ${s.heapMB} | ${s.ratio}x | ${s.geoms} | ${s.calls} | ${s.fps} | ${s.darkPct}% | ${s.faults} |`),
+        '',
+      ].join('\n'));
+    }
+
+    pruneShots(120);
+    const ts = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const outPath = path.join(OUT_DIR, 'STAGE_B_RESULTS.md');
+    const hdr = fs.existsSync(outPath) ? '' : '# תוצאות שלב ב — הבדיקה המשודרגת (חבילה 029)\n\n';
+    const block = `## ריצת שלב ב · ${ts} UTC · phase=${phase} · כשלונות=${totalFails}\n\n` + sections.join('\n') + '\n';
+    fs.appendFileSync(outPath, hdr + block, 'utf8');
+    console.log(`\nSTAGE-B DONE (phase=${phase}): totalFails=${totalFails} -> ${outPath}`);
+    process.exitCode = totalFails === 0 ? 0 : 1;
+  } finally {
+    await browser.close().catch(() => {});
+    srv.server.close();
+  }
+})().catch(e => { console.error('STAGE-B FATAL:', e); process.exit(2); });

@@ -92,8 +92,8 @@
     pill.style.cssText = [
       'position:fixed',
       'top:8px',
-      'left:204px',
-      'z-index:9990',
+      'left:232px',
+      'z-index:35',
       'padding:4px 10px',
       'border-radius:999px',
       'border:1px solid rgba(56,189,248,0.42)',
@@ -106,12 +106,12 @@
     pill.textContent = '🛰️ SpaceX HR-09 · 🏗️ A27 #83';
 
     // טלפון לאורך: ב-left:172px התווית כיסתה את מצב התנועה, "⋯" ו-☰ שבפס העליון (ממצא השומר, 02.12.2026).
-    // במסך צר היא יורדת לפינה השמאלית התחתונה, מעל פס המהירות, והמגירה נפתחת כלפי מעלה.
+    // במסך צר היא יורדת לפינה השמאלית התחתונה, מעל פס המהירות, והמגירה נפתחת כלפי מעלה ברוחב מלא.
     var narrowCss = document.createElement('style');
     narrowCss.id = 'yzw-spacex-a27-narrow';
     narrowCss.textContent = '@media (max-width:600px) and (max-aspect-ratio:1/1){' +
       '#yzw-spacex-a27-pill{top:auto!important;left:8px!important;bottom:calc(env(safe-area-inset-bottom) + 212px)!important}' +
-      '#yzw-spacex-a27-drawer{top:auto!important;left:8px!important;bottom:calc(env(safe-area-inset-bottom) + 244px)!important;max-height:55vh;overflow:auto}}';
+      '#yzw-spacex-a27-drawer{top:auto!important;left:8px!important;width:min(350px, calc(100vw - 16px))!important;bottom:calc(env(safe-area-inset-bottom) + 244px)!important;max-height:55vh;overflow:auto}}';
     document.head.appendChild(narrowCss);
 
     var drawer = document.createElement('div');
@@ -121,9 +121,11 @@
       'display:none',
       'position:fixed',
       'top:38px',
-      'left:204px',
-      'width:min(350px, calc(100vw - 24px))',
-      'z-index:9991',
+      'left:232px',
+      'width:min(350px, calc(100vw - 244px))',
+      'max-height:calc(100dvh - 50px)',
+      'overflow-y:auto',
+      'z-index:36',
       'padding:10px 12px',
       'border-radius:12px',
       'border:1px solid rgba(56,189,248,0.3)',
@@ -134,6 +136,7 @@
     ].join(';');
 
     var canvas = document.createElement('canvas');
+    canvas.dir = 'ltr';
     canvas.width = 320;
     canvas.height = 128;
     canvas.style.cssText = 'width:100%;height:auto;border-radius:8px;border:1px solid rgba(255,255,255,0.12);margin-top:6px;background:#050a14;';
@@ -164,6 +167,7 @@
 
     pill.addEventListener('click', function () {
       S.hudOpen = !S.hudOpen;
+      if (S.hudOpen) closeOtherPanels();
       drawer.style.display = S.hudOpen ? 'block' : 'none';
       refreshHudDom();
     });
@@ -189,13 +193,33 @@
     var g = typeof globalThis !== 'undefined' ? globalThis : {};
     if (S.hudCanvas && g.TwinMissionControlHud && typeof g.TwinMissionControlHud.renderVectorHudCanvas === 'function') {
       safeCall(function () {
-        var ctx = S.hudCanvas.getContext('2d');
-        if (ctx) {
-          g.TwinMissionControlHud.renderVectorHudCanvas(ctx, S.hudCanvas.width, S.hudCanvas.height, {
-            quat: [0.996, 0.04, 0.06, 0.05],
-            velEnuMps: [8.4, 3.2, -1.1],
-            accKinEnuMps2: [0.2, -0.1, 9.85],
-            snrDb: 14.8,
+        var hudMod = g.TwinMissionControlHud;
+        if (!S.fdrRecorder && typeof hudMod.createBlackBoxFdrRecorder === 'function') {
+          S.fdrRecorder = hudMod.createBlackBoxFdrRecorder({ capacity: 600 });
+        }
+        var quat = [0.996, 0.04 * Math.sin(S.simSec * 0.7), 0.06 * Math.cos(S.simSec * 0.5), 0.05];
+        var vel = [8.4, 3.2, -1.1];
+        var snrDb = S.scenarioKey === 'multi_site_catastrophe' ? 11.2 : S.scenarioKey === 'urban_blackout' ? 14.8 : 19.6;
+        if (S.fdrRecorder && typeof S.fdrRecorder.recordFrame === 'function') {
+          S.fdrRecorder.recordFrame({
+            tSec: S.simSec,
+            p: [0, 0, 65.0],
+            v: vel,
+            q: quat,
+            properGLoad: 1.04,
+            snrDb: snrDb,
+            shannonEfficiencyBpsHz: Math.log2(1 + Math.pow(10, snrDb / 10)),
+            ekfErrM: 0.79,
+            pa12cfTempC: 69.2
+          });
+        }
+        var navProj = typeof hudMod.projectQuaternionNavball === 'function'
+          ? hudMod.projectQuaternionNavball(quat, vel, [0.2, -0.1, 9.85])
+          : { rollRad: 0, pitchRad: 0, yawRad: 0, rollDeg: 0, pitchDeg: 0, yawDeg: 0, horizonOffsetNorm: 0, progradeMarker: { x: 0, y: 0, visible: true }, gfoldDirectorMarker: { x: 0, y: 0, visible: true } };
+        if (S.fdrRecorder) {
+          hudMod.renderVectorHudCanvas(S.hudCanvas, navProj, S.fdrRecorder, {
+            properGLoad: 1.04,
+            snrDb: snrDb,
             altAglM: 65.0,
             glideMarginDeg: 14.2,
             isReplay: false,
@@ -216,11 +240,34 @@
     return S.lastSummary;
   }
 
+  function closeOtherPanels() {
+    var g = typeof globalThis !== 'undefined' ? globalThis : {};
+    if (g.YZW && typeof g.YZW.closeSheet === 'function') g.YZW.closeSheet();
+    if (g.YZAcct && typeof g.YZAcct.close === 'function') g.YZAcct.close();
+    if (g.YZMP && typeof g.YZMP.close === 'function') g.YZMP.close();
+    if (g.YZW_VersionHUD && typeof g.YZW_VersionHUD.closePanel === 'function') g.YZW_VersionHUD.closePanel();
+    if (typeof document !== 'undefined') {
+      ['menu', 'env', 'mine'].forEach(function (id) {
+        var e = document.getElementById(id);
+        if (e) e.style.display = 'none';
+      });
+      var mr = document.getElementById('yzMore');
+      var mb = document.getElementById('yzMoreB');
+      if (mr) mr.classList.remove('open');
+      if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
+    }
+  }
+
+  function closeHud() {
+    S.hudOpen = false;
+    if (S.drawerEl) S.drawerEl.style.display = 'none';
+  }
+
   var ADAPTER_SPEC = {
     id: 'spacex-a27-world-orchestrator',
     name: 'SpaceX/Starlink (HR-01..09) + A27 Construction (Hour 83) Orchestrator',
     order: 80,
-    init: function (world) {
+    init: function (world, api) {
       S.world = world;
       var g = typeof globalThis !== 'undefined' ? globalThis : {};
       var T = g.THREE;
@@ -268,13 +315,21 @@
 
       S.lastSummary = computeLiveSnapshot(0);
       mountCompactHud();
+      if (api && typeof api.on === 'function') api.on('mode', closeHud);
 
       if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
         S.keyHandler = function (ev) {
           if (ev && ev.altKey && (ev.key === 'x' || ev.key === 'X')) {
+            var bcl = typeof document !== 'undefined' && document.body && document.body.classList;
+            var blocked = !!(bcl && (bcl.contains('yz-map-open') || bcl.contains('yz-ovl') || bcl.contains('yz-cmp') || bcl.contains('yz-acct-open') || bcl.contains('inside'))) || !!(g.YZW && g.YZW.paused) || !!(g.YZChess && g.YZChess.seated);
+            if (blocked) return;
             S.hudOpen = !S.hudOpen;
+            if (S.hudOpen) closeOtherPanels();
             if (S.drawerEl) S.drawerEl.style.display = S.hudOpen ? 'block' : 'none';
             refreshHudDom();
+          } else if (ev && (ev.key === 'Escape' || ev.code === 'Escape') && S.hudOpen) {
+            closeHud();
+            ev._yzHandled = true;
           }
         };
         window.addEventListener('keydown', S.keyHandler);
@@ -284,6 +339,7 @@
         version: '0.5.0-build32',
         getStatus: function () { return S.lastSummary || computeLiveSnapshot(S.simSec); },
         setScenario: setScenario,
+        closeHud: closeHud,
         leoEngine: S.leoEngine,
         ekfEngine: S.ekfEngine,
         fdrRecorder: S.fdrRecorder,
@@ -319,9 +375,14 @@
       }
       if (S.pillEl && S.pillEl.parentNode) S.pillEl.parentNode.removeChild(S.pillEl);
       if (S.drawerEl && S.drawerEl.parentNode) S.drawerEl.parentNode.removeChild(S.drawerEl);
+      if (typeof document !== 'undefined') {
+        var nCss = document.getElementById('yzw-spacex-a27-narrow');
+        if (nCss && nCss.parentNode) nCss.parentNode.removeChild(nCss);
+      }
       if (S.keyHandler && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
         window.removeEventListener('keydown', S.keyHandler);
       }
+      S.hudOpen = false;
       S.leoLayer = null;
       S.meshLayer = null;
       S.rootGroup = null;

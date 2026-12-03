@@ -166,13 +166,20 @@ async function getAtParam(page) {
 async function snap(page, tag) {
   const file = `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}_${tag}.jpg`;
   const full = path.join(SHOTS_DIR, file);
-  await page.screenshot({ path: full, type: 'jpeg', quality: 65 });
-  return `shots/${file}`;
+  try {
+    const buf = await page.screenshot({ type: 'jpeg', quality: 65 });
+    fs.writeFileSync(full, buf);
+    return `shots/${file}`;
+  } catch (e) {
+    return `(shot-skip:${e.code || 'err'})`;
+  }
 }
 
 (async () => {
+  const args = process.argv.slice(2);
+  const settleGc = args.includes('--settle-gc');
   let srv = null;
-  let url = process.argv[2];
+  let url = args.find(a => !a.startsWith('--'));
   if (!url) {
     const integrationRoot = path.resolve(__dirname, '..', '..');
     srv = await startStaticServer(integrationRoot);
@@ -186,6 +193,11 @@ async function snap(page, tag) {
   try {
   const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
+  const cdp = settleGc ? await ctx.newCDPSession(page) : null;
+  async function forceGC() {
+    if (!cdp) return;
+    try { await cdp.send('HeapProfiler.enable'); await cdp.send('HeapProfiler.collectGarbage'); } catch (e) {}
+  }
 
   const consoleErrors = [];
   page.on('pageerror', e => consoleErrors.push('pageerror: ' + e.message));
@@ -206,9 +218,10 @@ async function snap(page, tag) {
   await page.goto(url, { timeout: 120000 });
   await page.waitForFunction(() => window.YZW && YZW.world && YZW.world.stats && YZW.world.stats.startMs, null, { timeout: 120000 });
   const loadSec = +((Date.now() - t0) / 1000).toFixed(2);
-  await page.waitForTimeout(2000);
+  if (settleGc) { await page.waitForTimeout(10000); await forceGC(); await page.waitForTimeout(400); }
+  else await page.waitForTimeout(2000);
   const startHeapMB = await page.evaluate(() => performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null);
-  rec('load', loadSec < 20, `${loadSec}s`, `limit < 20s (startHeap=${startHeapMB}MB)`);
+  rec('load', loadSec < 20, `${loadSec}s`, `limit < 20s (startHeap=${startHeapMB}MB${settleGc ? ', gc-settled 10s' : ''})`);
 
   // 2. Walk 10s = position changed
   const p0 = await page.evaluate(() => { const p = YZW.world.player.pos; return { x: p.x, y: p.y, z: p.z }; });
@@ -250,21 +263,35 @@ async function snap(page, tag) {
     const W = YZW.world, sleep = ms => new Promise(r => setTimeout(r, ms));
     const agl = () => W.player.pos.y - Math.max(0, W.data.H(W.player.pos.x, W.player.pos.z));
     let maxA = agl();
+    const sim0 = W.clock.t, wall0 = Date.now();
     W.G27.input.up = true;
-    for (let i = 0; i < 65 && maxA < 32; i++) { await sleep(150); maxA = Math.max(maxA, agl()); }
+    while (maxA < 30 && (W.clock.t - sim0) < 6.5 && (Date.now() - wall0) < 35000) {
+      await sleep(150);
+      maxA = Math.max(maxA, agl());
+    }
     W.G27.input.up = false;
     await sleep(300);
-    const peak = agl();
+    maxA = Math.max(maxA, agl());
+    const sim1 = W.clock.t, wall1 = Date.now();
     W.G27.input.down = true;
-    let endA = peak;
-    for (let i = 0; i < 65 && endA > 3; i++) { await sleep(150); endA = agl(); }
+    let endA = agl();
+    while (endA > Math.max(2.5, maxA - 12) && (W.clock.t - sim1) < 5.0 && (Date.now() - wall1) < 35000) {
+      await sleep(150);
+      endA = agl();
+      if (endA > maxA) maxA = endA;
+    }
     W.G27.input.down = false;
-    return { peak: +maxA.toFixed(1), end: +endA.toFixed(1) };
+    return {
+      peak: +maxA.toFixed(1),
+      end: +endA.toFixed(1),
+      simUp: +(sim1 - sim0).toFixed(1),
+      simDn: +(W.clock.t - sim1).toFixed(1),
+    };
   });
-  const droneOk = droneAlt.peak >= 2.5 && droneAlt.end < droneAlt.peak - 1;
+  const droneOk = droneAlt.peak >= 5 && droneAlt.end < droneAlt.peak - 1.5;
   const altUnitOk = /מעל הקרקע/.test(droneStartHud.unit || '') && /מעל הים/.test(walkAltHud.unit || '');
   shot = !droneOk ? await snap(page, 'drone-fail') : '';
-  rec('drone_30m', droneOk, `peak=${droneAlt.peak}m -> end=${droneAlt.end}m`, `walkHud="${walkAltHud.val} ${walkAltHud.unit}" vs droneStart="${droneStartHud.val} ${droneStartHud.unit}"`, shot, await getAtParam(page));
+  rec('drone_30m', droneOk, `peak=${droneAlt.peak}m -> end=${droneAlt.end}m (sim ${droneAlt.simUp}s/${droneAlt.simDn}s)`, `walkHud="${walkAltHud.val} ${walkAltHud.unit}" vs droneStart="${droneStartHud.val} ${droneStartHud.unit}"`, shot, await getAtParam(page));
   rec('alt_unit_f10', altUnitOk, `walk="${walkAltHud.unit}" / drone="${droneStartHud.unit}"`, 'Finding 10 check: drone shows AGL unit');
 
   // 5. Day & Night
@@ -395,6 +422,7 @@ async function snap(page, tag) {
   rec('compare', cmpRes.ok, `opened=${cmpRes.opened} active=${cmpRes.active} closed=${cmpRes.closed}`);
 
   // 12. Faults 0 & Console errors 0 & Heap growth
+  if (settleGc) { await forceGC(); await page.waitForTimeout(400); }
   const finalDiag = await page.evaluate(() => {
     const d = YZW.diag ? YZW.diag() : {};
     const heapMB = performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null;

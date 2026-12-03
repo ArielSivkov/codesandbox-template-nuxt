@@ -83,6 +83,8 @@
       S.disposables = [];
       S.beacons = null;
       S.group = null;
+      S.time = 0;
+      if (world) world.ecosystemRegistry = null;
     }
   });
 })();
