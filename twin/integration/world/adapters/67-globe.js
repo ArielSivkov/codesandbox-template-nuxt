@@ -80,7 +80,7 @@
     const t0 = performance.now(), T = THREE;
     const cv = document.createElement('canvas'); cv.id = 'yzGlobeCv'; cv.setAttribute('aria-label', 'כדור הארץ'); document.body.appendChild(cv);
     const R = new T.WebGLRenderer({ canvas: cv, antialias: false, alpha: false, powerPreference: 'high-performance' });
-    R.setPixelRatio(S.W.renderer.getPixelRatio()); R.setSize(innerWidth, innerHeight, false); R.outputColorSpace = T.SRGBColorSpace; R.toneMapping = T.NoToneMapping;
+    R.setPixelRatio(Math.min(S.W.renderer.getPixelRatio(), lowTier ? 1 : 1.15)); R.setSize(innerWidth, innerHeight, false); R.outputColorSpace = T.SRGBColorSpace; R.toneMapping = T.NoToneMapping;
     cv.addEventListener('pointerdown', onDown); cv.addEventListener('wheel', onWheel, { passive: true }); S.R = R; S.cv = cv;
     const scene = new T.Scene(); scene.background = new T.Color(0x02040a);
     const cam = new T.PerspectiveCamera(42, 1, 10, 200000);
@@ -166,9 +166,9 @@
     S.C.dist = Math.exp(la + (lb - la) * e); S.C.lat = F.a.lat + (F.b.lat - F.a.lat) * ep; S.C.lon = ((F.a.lon + (F.b.lon - F.a.lon) * ep + 540) % 360) - 180;
     if (F.t >= 1) { S.fly = null; F.cb && F.cb(); }
   }
-  function fadeTo(b, dur, cb) { const el = S.ui.fade; S.fade = { a: el ? +el.style.opacity || 0 : 0, b, t: 0, dur, cb }; }
-  function clearFade() { S.fade = { a: 0, b: 0, t: 1, dur: 0.3, cb: null }; S.busy = false; if (S.ui.fade) { S.ui.fade.style.opacity = '0'; S.ui.fade.style.display = 'none'; } }
-  function stepFade(dt) { const F = S.fade; if (F.t >= 1) return; F.t = Math.min(1, F.t + dt / F.dur); const v = F.a + (F.b - F.a) * F.t; if (S.ui.fade) { S.ui.fade.style.opacity = v.toFixed(3); S.ui.fade.style.display = v > 0.002 ? 'block' : 'none'; } if (F.t >= 1 && F.cb) { const cb = F.cb; F.cb = null; cb(); } }
+  function fadeTo(b, dur, cb) { const el = S.ui.fade; S.fade = { a: el ? +el.style.opacity || 0 : 0, b, t: 0, t0: performance.now(), dur, cb }; }
+  function clearFade() { S.fade = { a: 0, b: 0, t: 1, t0: 0, dur: 0.3, cb: null }; S.busy = false; if (S.ui.fade) { S.ui.fade.style.opacity = '0'; S.ui.fade.style.display = 'none'; } }
+  function stepFade(dt) { const F = S.fade; if (F.t >= 1) return; F.t = Math.min(1, F.t0 ? (performance.now() - F.t0) / Math.max(1, F.dur * 1000) : F.t + dt / F.dur); const v = F.a + (F.b - F.a) * F.t; if (S.ui.fade) { S.ui.fade.style.opacity = v.toFixed(3); S.ui.fade.style.display = v > 0.002 ? 'block' : 'none'; } if (F.t >= 1 && F.cb) { const cb = F.cb; F.cb = null; cb(); } }
   function draw() {
     const W = S.W, r = S.R, t0 = performance.now();
     const ss = MATH.subsolar(W.clock.date || new Date(), W.G27.SIM); S.U.sunDir.value.fromArray(MATH.ll2v(ss.lat, ss.lon, 1)); S.sub = ss;
@@ -269,7 +269,7 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
       S.W = world; ui();
       const cv = world.renderer.domElement;
       addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp);
-      S.keyFn = e => { if (e.code === 'Escape' && S.on && !S.busy) backToCity(); }; addEventListener('keydown', S.keyFn);
+      S.keyFn = e => { if (e.code === 'Escape' && S.on && !S.busy) { e._yzHandled = true; e.stopImmediatePropagation(); backToCity(); } }; addEventListener('keydown', S.keyFn, true);
       cv.addEventListener('wheel', onWheel, { passive: true }); cv.addEventListener('touchmove', onTouchMove, { passive: true }); cv.addEventListener('touchend', onTouchEnd, { passive: true });
       if (YZW.bus && YZW.bus.on) S.unMode = YZW.bus.on('mode', e => { const next = e && (e.id || e.to); if (next && next !== 'globe' && next !== 'dev' && (S.busy || S.fade.t < 1)) clearFade(); });
       if (qs.get('globe') === '1') { const t0 = performance.now(), iv = setInterval(() => { if (world.stats.startMs && YZW.mode && YZW.ready) { clearInterval(iv); setTimeout(() => { if (YZW.mode() !== 'dev') YZW.setMode('dev'); setTimeout(enterGlobe, 300); }, 400); } else if (performance.now() - t0 > 30000) clearInterval(iv); }, 100); }
@@ -282,7 +282,7 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
     },
     dispose(world) {
       const cv = world.renderer.domElement; removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp);
-      if (S.keyFn) { removeEventListener('keydown', S.keyFn); S.keyFn = null; }
+      if (S.keyFn) { removeEventListener('keydown', S.keyFn, true); S.keyFn = null; }
       cv.removeEventListener('wheel', onWheel); cv.removeEventListener('touchmove', onTouchMove); cv.removeEventListener('touchend', onTouchEnd);
       if (S.unMode) { S.unMode(); S.unMode = null; }
       clearFade(); S.on = false; teardown(); for (const k of ['btn', 'fade', 'info', 'zoom', 'style']) if (S.ui[k]) S.ui[k].remove(); S.ui = {};
