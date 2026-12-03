@@ -18,5 +18,5 @@
       const W = window.W27; if (!W) return;
       for (let i = G.length - 1; i >= 0; i--) { const o = G[i]; if (tileReady(W, o.position.x, o.position.z)) { o.position.y = Math.max(W.H(o.position.x, o.position.z) || 0, 0); G.splice(i, 1); } }
     },
-    dispose() {} });
+    dispose() { scene = null; Q.length = 0; G.length = 0; } });
 })();

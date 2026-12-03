@@ -819,7 +819,23 @@
       }
     },
     dispose() {
-      if (ST.model && ST.car) ST.car.remove(ST.model);
+      if (ST.model) {
+        if (ST.car) ST.car.remove(ST.model);
+        const geos = new Set(), mats = new Set();
+        ST.model.traverse(n => {
+          if (n.geometry && typeof n.geometry.dispose === 'function') geos.add(n.geometry);
+          if (n.material) {
+            if (Array.isArray(n.material)) n.material.forEach(m => m && typeof m.dispose === 'function' && mats.add(m));
+            else if (typeof n.material.dispose === 'function') mats.add(n.material);
+          }
+        });
+        if (ST.model.userData && ST.model.userData.mats) {
+          for (const m of Object.values(ST.model.userData.mats)) if (m && typeof m.dispose === 'function') mats.add(m);
+        }
+        geos.forEach(g => g.dispose());
+        mats.forEach(m => m.dispose());
+      }
+      if (ST.paintStd && typeof ST.paintStd.dispose === 'function') ST.paintStd.dispose();
       if (ST.beam && ST.car) { ST.car.remove(ST.beam); ST.beam.geometry.dispose(); ST.beam.material.dispose(); }
       if (ST.car && ST.wheelsOrig) ST.car.userData.wheels = ST.wheelsOrig;
       for (const c of ST.hidden) c.visible = true;

@@ -747,3 +747,15 @@
 | יעד city:גבעת השלושה (מרכז) | PASS | loaded=true ground=1m nearBlds=92 walk=5.3m dark=0% shot=shots/stageb_city_givathashlosha.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 08:43:38 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:צור משה (מרכז) | PASS | loaded=true ground=1m nearBlds=23 walk=4.5m dark=0.1% shot=shots/stageb_city_tzurmoshe.jpg |
+| יעד city:עדנים (מרכז) | PASS | loaded=true ground=1m nearBlds=121 walk=1.4m dark=0% shot=shots/stageb_city_adanim.jpg |
+| יעד city:גני עם (מרכז) | PASS | loaded=true ground=1m nearBlds=66 walk=5.5m dark=0% shot=shots/stageb_city_ganeyam.jpg |
+| יעד city:בן שמן (מרכז) | PASS | loaded=true ground=1m nearBlds=21 walk=7.6m dark=0% shot=shots/stageb_city_benshemen.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

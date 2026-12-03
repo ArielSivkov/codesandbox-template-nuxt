@@ -124,6 +124,8 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     let drag = null; el.addEventListener('pointerdown', e => { if (!C.raw && !e.target.closest('button,input,.set,.note')) drag = { x: e.clientX, y: e.clientY }; });
     el.addEventListener('pointermove', e => { if (!drag || C.raw) return; C.h = P.norm360(C.h - (e.clientX - drag.x) * 0.25); C.p = Math.max(-80, Math.min(80, C.p + (e.clientY - drag.y) * 0.25)); drag = { x: e.clientX, y: e.clientY }; });
     const up = () => { drag = null; }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    C.clearDrag = up;
+    addEventListener('blur', up); document.addEventListener('visibilitychange', up);
     if (!API.store.get('seenNote', false)) { const n = document.createElement('div'); n.className = 'note'; n.id = 'yzCmpNote';
       n.innerHTML = '<b>GPS ומצפן של טלפון טועים במטרים ובמעלות, ולכן שני החצאים לא יתיישרו בדיוק. זה כלי השוואה גס, לא מדידה. <span class="mut">התמונות נשמרות רק במכשיר הזה.</span></b><button id="yzCmpNoteX">הבנתי</button>';
       el.appendChild(n); API.store.set('seenNote', true); $('yzCmpNoteX').onclick = () => n.remove(); }
@@ -314,8 +316,10 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     C.saved = { css: cv.style.cssText, w: sz.x, h: sz.y, fov: cam.fov, aspect: cam.aspect, near: cam.near, order: cam.rotation.order, camPitch: S.cam.pitch, camDist: S.cam.dist };
     C.on = true; C.raw = null; C.sawAbs = false; C.p = 0; C.r = 0; C.last = null; C.busy = false; C.inB = null; C.camErr = ''; C.target = null; C.badges = [];
     C.pos = { x: pos.x, z: pos.z }; C.h = P.headingFromGameYaw(S.cam.yaw);
-    C.fovLong = +API.store.get('fov', P.DEFAULT_FOV_LONG) || P.DEFAULT_FOV_LONG; C.fovSrc = API.store.get('fov', null) == null ? `ברירת מחדל ${P.DEFAULT_FOV_LONG}° (משוער: עדשה שקולה ל-26 מ"מ)` : 'מחוון ידני (משוער)';
-    C.offset = +API.store.get('offset', 0) || 0; C.auto = API.store.get('auto', true) !== false; C.roll = API.store.get('roll', true) !== false;
+    const rawFov = +API.store.get('fov', P.DEFAULT_FOV_LONG);
+    C.fovLong = Number.isFinite(rawFov) ? Math.max(40, Math.min(110, rawFov)) : P.DEFAULT_FOV_LONG; C.fovSrc = API.store.get('fov', null) == null ? `ברירת מחדל ${P.DEFAULT_FOV_LONG}° (משוער: עדשה שקולה ל-26 מ"מ)` : 'מחוון ידני (משוער)';
+    const rawOff = +API.store.get('offset', 0);
+    C.offset = Number.isFinite(rawOff) ? Math.max(-45, Math.min(45, rawOff)) : 0; C.auto = API.store.get('auto', true) !== false; C.roll = API.store.get('roll', true) !== false;
     const ll = toLatLon(pos.x, pos.z); C.conv = ll && world.coords.wgs84ToItm ? P.gridConvergence(world.coords.wgs84ToItm, ll.lat, ll.lon) : 0;
     C.h = P.norm360(C.h - C.conv - C.offset);   // עד שהמצפן מדווח: ממשיכים מהכיוון שהדמות הביטה אליו
     C.player = world.scene.getObjectByName('player') || null;
@@ -337,6 +341,7 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
   function exit(world) {
     if (!C.on) return; C.on = false;
     camStop(); gpsStop(); oriStop(); removeEventListener('resize', onResize); removeEventListener('orientationchange', onResize); removeEventListener('keydown', onKey, true);
+    if (C.clearDrag) { removeEventListener('blur', C.clearDrag); document.removeEventListener('visibilitychange', C.clearDrag); C.clearDrag = null; }
     const el = $('yzCmp'); if (el) el.remove(); C.video = null; document.body.classList.remove('yz-cmp');
     if (C.player) C.player.visible = true;
     const s = C.saved, cam = world.camera, S = world.G27.S;
@@ -362,10 +367,10 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
       const st = document.createElement('style'); st.id = 'yzCmpCss'; st.textContent = CSS; document.head.appendChild(st);
       // "כבוי כברירת מחדל": המצב לא נשמר כמצב הפתיחה של הביקור הבא
       api.on('mode', m => { if (m && m.id === 'compare') { try { localStorage.setItem('yzw.mode', JSON.stringify(C.from || 'walk')); } catch (e) { /* */ } } });
-      if (qs.get('compare') === '1') { const go = () => setTimeout(() => { if (YZW.mode() !== 'compare') YZW.setMode('compare'); }, 300); if (world.stats.startMs) go(); else api.on('started', go); }
+      if (qs.get('compare') === '1') { const go = () => { if (C.bootT) clearTimeout(C.bootT); C.bootT = setTimeout(() => { C.bootT = null; if (W0 && YZW.mode() !== 'compare') YZW.setMode('compare'); }, 300); }; if (world.stats.startMs) go(); else api.on('started', go); }
     },
     update() { if (C.on) applyCamera(); },   // late: אחרי כל מי שנוגע במצלמה (המשחק, תוסף המצלמה)
-    dispose(world) { if (C.on) exit(world); const st = $('yzCmpCss'); if (st) st.remove(); },
+    dispose(world) { if (C.bootT) { clearTimeout(C.bootT); C.bootT = null; } if (C.on) exit(world); const st = $('yzCmpCss'); if (st) st.remove(); W0 = null; API = null; },
     modes: [{ id: 'compare', name: 'השוואה למציאות', icon: '📷', sub: 'מצלמה מול העולם', kind: 'plugin', enter, exit, update: modeUpdate }],
   });
   window.YZCompare = {

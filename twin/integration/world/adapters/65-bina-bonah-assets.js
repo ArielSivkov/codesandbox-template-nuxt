@@ -641,7 +641,7 @@
           var item = this.getAsset(id) || CATALOG[0];
           if (!active || !window.THREE || !world || !world.scene) return item;
           var mesh = buildLowPolyUnit(window.THREE, item);
-          mesh.position.set(x || 0, y || 0, z || 0);
+          mesh.position.set(Number.isFinite(x) ? x : 0, Number.isFinite(y) ? y : 0, Number.isFinite(z) ? z : 0);
           world.scene.add(mesh);
           spawned.push(mesh);
           return mesh;
@@ -668,6 +668,7 @@
         if (world && world.scene) world.scene.remove(m);
       });
       spawned.length = 0;
+      if (typeof window !== "undefined") window.ESHBinaBonah = null;
     }
   });
 })();

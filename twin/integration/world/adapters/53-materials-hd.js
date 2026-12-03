@@ -343,7 +343,7 @@ float eshRough = 0.95;`;
   }
   function maxAniso() { try { return S.world.renderer.capabilities.getMaxAnisotropy(); } catch (e) { return 1; } }
   async function loadTier(tier) {
-    const tc = TIERS[tier], gen = ++S.gen; S.want = tier; const out = {}, res = {};
+    const tc = TIERS[tier] || TIERS.medium, gen = ++S.gen; S.want = TIERS[tier] ? tier : 'medium'; const out = {}, res = {};
     if (S.pend) { for (const it of S.pend) it.t.dispose(); S.pend = null; }   // העלאה ישנה שלא הסתיימה
     const jobs = Object.entries(GROUPS).map(async ([g, keys]) => {
       if ((g === 'ground' && !tc.ground) || (g === 'facade' && !tc.facade)) { res[g] = 'skip'; return; }
@@ -408,14 +408,17 @@ float eshRough = 0.95;`;
     if (!on && S.beautySaved) { B.day.road = S.beautySaved.road; B.day.walk = S.beautySaved.walk; S.beautySaved = null; }
   }
   function restoreAll() {
-    const W = S.world && S.world.data && S.world.data.W; if (!W) return;
-    if (S.orig) { for (const t of W.tiles.values()) eachRoadMesh(t, m => { if (m.material === S.mat.road) m.material = S.orig.road; else if (m.material === S.mat.walk) m.material = S.orig.walk; if (m.geometry && m.geometry.attributes.aEsh) m.geometry.deleteAttribute('aEsh'); });
+    const W = S.world && S.world.data && S.world.data.W;
+    if (W && S.orig) { for (const t of W.tiles.values()) eachRoadMesh(t, m => { if (m.material === S.mat.road) m.material = S.orig.road; else if (m.material === S.mat.walk) m.material = S.orig.walk; if (m.geometry && m.geometry.attributes.aEsh) m.geometry.deleteAttribute('aEsh'); });
       W.MAT.road = S.orig.road; W.MAT.walk = S.orig.walk; }
     for (const m of [...S.patched]) unpatchGround(m);
+    if (POOLT.length) poolSplit(window.YZAtmoLite, BI, LW, 0, POOLT);
     unpatchPools(); facadeRestore(); beautyNeutral(false);
     if (S.mat.road) S.mat.road.dispose(); if (S.mat.walk) S.mat.walk.dispose(); S.mat = {};
-    for (const t of Object.values(S.tex)) if (t) t.dispose(); S.tex = {}; S.tier = null; S.groups = {};
-    if (S.pend) for (const it of S.pend) it.t.dispose(); S.pend = null; S.gen++;
+    for (const t of Object.values(S.tex)) if (t) t.dispose(); S.tex = {}; S.tier = null; S.want = null; S.groups = {};
+    if (S.pend) for (const it of S.pend) it.t.dispose(); S.pend = null; S.tmp = null; S.orig = null; S.lastL = null;
+    S.started = false; S.startAt = 0; S.qT = 0; S.lampT = 0; S.scanT = 0; S.lampsUsed = 0;
+    S.world = null; S.api = null; S.gen++;
   }
 
   // ------------------------------------------------------------------ פנסים: K הקרובים לנקודה שלפני המצלמה

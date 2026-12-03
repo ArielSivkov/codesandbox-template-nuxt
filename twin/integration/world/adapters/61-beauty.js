@@ -119,13 +119,14 @@ void main(){
       env(world); shadows(world); aniso(world);
     },
     update(dt, world) {
+      if (!Z.dome || !Z.mat) return;
       if (world.providers.atmosphere && Z.dome.visible) Z.dome.visible = false;
       Z.dome.position.copy(world.camera.position); Z.mat.uniforms.uTime.value += dt;
       if (Z.glow && Z.glow.visible) { const sd = world.sun.dir, h = Math.hypot(sd.x, sd.z) || 1, cp = world.camera.position; Z.glow.position.set(cp.x + sd.x / h * 1200, cp.y + 300, cp.z + sd.z / h * 1200); }   // תחתית הספרייט (החלק הבהיר) על קו האופק
       const L = world.sunLight, t = world.quality.tier, E = B.shadow.extent[t] || 85;
       if (L && world.player.mode !== 'dev') { const sc = L.shadow.camera; if (sc.right !== E) { sc.left = sc.bottom = -E; sc.right = sc.top = E; sc.updateProjectionMatrix(); } }
     },
-    dispose(world) { const r = world.renderer; r.toneMappingExposure = 1.05; if (Z.glow) { Z.glow.material.map.dispose(); Z.glow.material.dispose(); Z.glow = null; } if (Z.road0 && world.data.MAT && world.data.MAT.road) world.data.MAT.road.color.copy(Z.road0); if (Z.walk0 && world.data.MAT && world.data.MAT.walk) world.data.MAT.walk.color.copy(Z.walk0); const u = world.sky && world.sky.material.uniforms; if (u) u.cloud.value = world.weather.cloud;
+    dispose(world) { const r = world.renderer; r.toneMappingExposure = 1.05; if (Z.glow) { if (Z.glow.material.map) Z.glow.material.map.dispose(); Z.glow.material.dispose(); Z.glow = null; } if (Z.dome) { if (Z.dome.geometry) Z.dome.geometry.dispose(); Z.dome = null; } if (Z.mat) { Z.mat.dispose(); Z.mat = null; } if (Z.road0 && world.data.MAT && world.data.MAT.road) world.data.MAT.road.color.copy(Z.road0); if (Z.walk0 && world.data.MAT && world.data.MAT.walk) world.data.MAT.walk.color.copy(Z.walk0); Z.road0 = null; Z.walk0 = null; const u = world.sky && world.sky.material.uniforms; if (u) u.cloud.value = world.weather.cloud;
       const L = world.sunLight; if (L) { const sc = L.shadow.camera; sc.left = sc.bottom = -85; sc.right = sc.top = 85; sc.updateProjectionMatrix(); } },
   });
 })();

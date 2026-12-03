@@ -6,7 +6,7 @@
   'use strict';
   const qs = new URLSearchParams(location.search);
   if (qs.get('agents') === '0') return;
-  const S = { run: null, mesh: null, n: 0, ticks: 0, tickS: 10, cols: null, ready: false };
+  const S = { run: null, mesh: null, n: 0, ticks: 0, tickS: 10, cols: null, ready: false, gen: 0 };
   const M = new (window.THREE ? THREE.Matrix4 : function () {})();
 
   function posAt(track, tick) {
@@ -23,9 +23,13 @@
   YZW.register({
     id: 'lab-agents', name: 'סוכני העיר (מעבדה)', dept: 'world-lab', order: 59, timeoutMs: 30000,
     async init(world, api) {
+      const gen = ++S.gen;
       const r = await fetch('mods/agents/run.json'); if (!r.ok) throw new Error('run.json HTTP ' + r.status);
-      const run = S.run = await r.json();
-      S.n = run.agents_tracks.length; S.ticks = run.ticks; S.tickS = run.tick_s || 10;
+      const run = await r.json();
+      if (gen !== S.gen) return;
+      S.run = run;
+      S.n = Array.isArray(run.agents_tracks) ? run.agents_tracks.length : 0; S.ticks = run.ticks > 0 ? run.ticks : 1; S.tickS = run.tick_s > 0 ? run.tick_s : 10;
+      if (!S.n) { S.ready = true; window.YZW_AGENTS = S; return; }
       const T = THREE, geo = new T.CylinderGeometry(0.35, 0.35, 1.7, 8).translate(0, 0.85, 0);
       const mat = new T.MeshStandardMaterial({ roughness: 0.6 });
       S.mesh = new T.InstancedMesh(geo, mat, S.n); S.mesh.castShadow = true; S.mesh.frustumCulled = false;
@@ -35,7 +39,7 @@
       S.ready = true; window.YZW_AGENTS = S;
     },
     update(dt, world) {
-      if (!S.ready) return;
+      if (!S.ready || !S.mesh || !(S.ticks > 0) || !S.run) return;
       const W = window.W27; if (!W || !W.toScene) return;
       const d = (world.clock && world.clock.date) || new Date();
       const tick = ((d.getTime() / 1000 / S.tickS) % S.ticks + S.ticks) % S.ticks;
@@ -54,6 +58,6 @@
       if (!S.run) { el.textContent = 'סוכנים: נטען…'; return; }
       el.textContent = `🤖 ${S.n} סוכנים · ${S.run.crd_total} CRD · פנקס ${S.run.ledger_ok ? '✓' : '✗'} · מוח: ${S.run.brain}`;
     } }],
-    dispose() { if (S.mesh) { S.mesh.parent && S.mesh.parent.remove(S.mesh); S.mesh.geometry.dispose(); S.mesh.material.dispose(); S.mesh = null; } S.run = null; S.n = 0; S.ready = false; if (typeof window !== 'undefined' && window.YZW_AGENTS === S) window.YZW_AGENTS = null; },
+    dispose() { S.gen++; if (S.mesh) { S.mesh.parent && S.mesh.parent.remove(S.mesh); S.mesh.geometry.dispose(); S.mesh.material.dispose(); S.mesh = null; } S.run = null; S.n = 0; S.ready = false; if (typeof window !== 'undefined' && window.YZW_AGENTS === S) window.YZW_AGENTS = null; },
   });
 })();

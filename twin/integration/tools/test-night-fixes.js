@@ -1348,6 +1348,67 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 19 / F114 (ה): 30-atmo-lite.js מגן מפני קריאה ל-rebuildLamps() כשהתוסף כבוי');
   }
 
+  // 87) ציד עומק סבב 20 (F115–F118 — גידור אחסון ו-blur ב-69-compare, הגנת תאריך ו-dispose ב-70-present, ניקוי GPU והפניות ב-53-materials-hd/61-beauty/15-sky/57-ariel-car, הגנת מהירות רחפן ב-05-safety, ותיקון דליפות הסצנה ו-frustumCulled ב-68-step-ecosystem-bridge/65-bina-bonah/59-agents/60-kav/69-place-itm):
+  {
+    const cmp20 = fs.readFileSync(path.join(WORLD, 'adapters', '69-compare.js'), 'utf8');
+    const pres20 = fs.readFileSync(path.join(WORLD, 'adapters', '70-present.js'), 'utf8');
+    const hd20 = fs.readFileSync(path.join(WORLD, 'adapters', '53-materials-hd.js'), 'utf8');
+    const bty20 = fs.readFileSync(path.join(WORLD, 'adapters', '61-beauty.js'), 'utf8');
+    const sky20 = fs.readFileSync(path.join(WORLD, 'adapters', '15-sky.js'), 'utf8');
+    const car20 = fs.readFileSync(path.join(WORLD, 'adapters', '57-ariel-car.js'), 'utf8');
+    const saf20 = fs.readFileSync(path.join(WORLD, 'adapters', '05-safety.js'), 'utf8');
+    const eco20 = fs.readFileSync(path.join(WORLD, 'adapters', '68-step-ecosystem-bridge.js'), 'utf8');
+    const bina20 = fs.readFileSync(path.join(WORLD, 'adapters', '65-bina-bonah-assets.js'), 'utf8');
+    const ag20 = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '59-agents.js'), 'utf8');
+    const kav20 = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '60-kav.js'), 'utf8');
+    const pitm20 = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '69-place-itm.js'), 'utf8');
+
+    // F115: 69-compare + 70-present
+    const cmpEnter20 = cmp20.slice(cmp20.indexOf('function enter0'), cmp20.indexOf('function exit'));
+    ok(/Math\.max\(40,\s*Math\.min\(110/.test(cmpEnter20) && /Math\.max\(-45,\s*Math\.min\(45/.test(cmpEnter20),
+      'סבב 20 / F115 (א): 69-compare.js גודר fov לטווח [40,110] ו-offset לטווח [-45,45] מול אחסון פגום');
+    ok(/addEventListener\(['"]blur['"]/.test(cmp20) && /removeEventListener\(['"]blur['"]/.test(cmp20) && /clearTimeout\(C\.bootT\)/.test(cmp20),
+      'סבב 20 / F115 (ב): 69-compare.js מנקה גרירת מצביע ב-blur/visibilitychange ומבטל טיימר bootT ב-dispose()');
+    ok(/Number\.isFinite\(\+/.test(pres20) && /delete\s+world\.presentFrom|presentFrom\s*=\s*null/.test(pres20),
+      'סבב 20 / F115 (ג): 70-present.js מגן מפני תאריך לא תקין ב-enter() ומנקה presentFrom ב-dispose()');
+
+    // F116: 53-materials-hd + 61-beauty + 15-sky
+    const hdRest20 = hd20.slice(hd20.indexOf('function restoreAll'), hd20.indexOf('// ----'));
+    const hdRestAll20 = hd20.slice(hd20.indexOf('function restoreAll'), hd20.indexOf('const _f ='));
+    ok(/S\.world\s*=\s*null/.test(hdRestAll20) && /S\.api\s*=\s*null/.test(hdRestAll20) && /S\.started\s*=\s*false/.test(hdRestAll20) && /poolSplit\(window\.YZAtmoLite/.test(hdRestAll20) && /TIERS\[tier\]\s*\|\|\s*TIERS\.medium/.test(hd20),
+      'סבב 20 / F116 (א): 53-materials-hd.js מאפס S.world/S.api/S.started ומשחזר כתמי פנסים ב-restoreAll() וגודר tier לא תקין ב-loadTier()');
+    const btyDisp20 = bty20.slice(bty20.indexOf('dispose(world)'));
+    ok(/Z\.dome\.geometry\.dispose/.test(btyDisp20) && /Z\.mat\.dispose/.test(btyDisp20) && /Z\.dome\s*=\s*null/.test(btyDisp20) && /Z\.mat\s*=\s*null/.test(btyDisp20) && /Z\.road0\s*=\s*null/.test(btyDisp20),
+      'סבב 20 / F116 (ב): 61-beauty.js משחרר גאומטריה וחומר של Z.dome ומאפס הפניות Z.dome/Z.mat/Z.road0 ב-dispose()');
+    const skyDisp20 = sky20.slice(sky20.indexOf('dispose(world)'));
+    ok(/geometry\.dispose/.test(skyDisp20) && /material\.dispose/.test(skyDisp20) && /K\.S\s*=\s*null/.test(skyDisp20),
+      'סבב 20 / F116 (ג): 15-sky.js משחרר גאומטריות וחומרים של כוכבים/שביל החלב/ירח/כוכבי לכת ב-dispose()');
+
+    // F117: 57-ariel-car + 05-safety
+    const carDisp20 = car20.slice(car20.indexOf('dispose()'));
+    ok(/ST\.model\.traverse/.test(carDisp20) && /geometry\.dispose/.test(carDisp20) && /ST\.paintStd\.dispose/.test(carDisp20),
+      'סבב 20 / F117 (א): 57-ariel-car.js משחרר את כל הגאומטריות והחומרים של ST.model ו-ST.paintStd ב-dispose() בלי לפגוע בטקסטורות המטמון');
+    const safDisp20 = saf20.slice(saf20.indexOf('dispose()'));
+    ok(/isFinite\(q\.vx\)/.test(saf20) && /isFinite\(q\.vy\)/.test(saf20) && /isFinite\(q\.vz\)/.test(saf20) && /isFinite\(q\.yaw\)/.test(saf20),
+      'סבב 20 / F117 (ב): 05-safety.js מנקה NaN/Infinity גם ב-S.drone.vx/vy/vz/yaw ב-update()');
+    ok(/good\.p\s*=\s*good\.car\s*=\s*good\.heli\s*=\s*null/.test(safDisp20) && /this\._on\s*=\s*null/.test(safDisp20) && /this\._mo\s*=\s*null/.test(safDisp20),
+      'סבב 20 / F117 (ג): 05-safety.js מאפס good ו-_on/_mo ב-dispose()');
+
+    // F118: 68-step-ecosystem-bridge + 65-bina-bonah-assets + lab/59-agents + lab/60-kav + lab/69-place-itm
+    ok(/inst\.frustumCulled\s*=\s*false/.test(eco20) && !/YZW_placeITM\s*\(\s*anchor/.test(eco20),
+      'סבב 20 / F118 (א): 68-step-ecosystem-bridge.js מכבה frustumCulled ואינו מדליף 7 קבוצות anchor ריקות אל world.scene');
+    const binaDisp20 = bina20.slice(bina20.indexOf('dispose: function'));
+    ok(/Number\.isFinite\(x\)/.test(bina20) && /ESHBinaBonah\s*=\s*null/.test(binaDisp20),
+      'סבב 20 / F118 (ב): 65-bina-bonah-assets.js מגן מ-Infinity ב-spawnInScene ומנקה window.ESHBinaBonah ב-dispose()');
+    ok(/S\.gen/.test(ag20) && /S\.ticks\s*>\s*0/.test(ag20),
+      'סבב 20 / F118 (ג): lab/59-agents.js מגן במונה דור S.gen מול השבתה בזמן טעינה אסינכרונית ובודק S.ticks > 0');
+    ok(/S\.gen/.test(kav20) && /Array\.isArray\(s\.open_jobs\)/.test(kav20),
+      'סבב 20 / F118 (ד): lab/60-kav.js מגן במונה דור S.gen מול השבתה בזמן משיכת מצב ובודק Array.isArray ב-HUD');
+    const pitmDisp20 = pitm20.slice(pitm20.indexOf('dispose()'));
+    ok(/scene\s*=\s*null/.test(pitmDisp20) && /Q\.length\s*=\s*0/.test(pitmDisp20) && /G\.length\s*=\s*0/.test(pitmDisp20),
+      'סבב 20 / F118 (ה): lab/69-place-itm.js מנקה scene/Q/G ב-dispose()');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

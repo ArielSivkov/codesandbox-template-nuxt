@@ -12,12 +12,13 @@
     scripts: ['mods/present/js/geo.js'],
     requires: () => !!window.PGEO,
     init(world) { if (!world.coords.itmToWgs84) { world.coords.itmToWgs84 = PGEO.itmToWgs84; world.coords.wgs84ToItm = PGEO.wgs84ToItm; } },
-    dispose() { closeOvl(); },
+    dispose(world) { closeOvl(); if (world && 'presentFrom' in world) delete world.presentFrom; },
     modes: [{
       id: 'present', name: 'מצגת יזם', icon: '🎬', sub: 'פרויקט מוצע', kind: 'overlay',
       enter(world, from, pos) {
-        const sel = world.player.selected || world.data.buildingAt(pos.x, pos.z, 30);
-        const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(world.clock.date);
+        const sel = world.player.selected || (pos ? world.data.buildingAt(pos.x, pos.z, 30) : null);
+        const dtVal = world.clock && world.clock.date && Number.isFinite(+world.clock.date) ? world.clock.date : new Date();
+        const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(dtVal);
         const g = k => (p.find(x => x.type === k) || {}).value; const hour = (+g('hour') % 24) + (+g('minute')) / 60;
         const sc = { date: `${g('year')}-${g('month')}-${g('day')}`, hour: +hour.toFixed(2) }; if (sel) sc.site = sel.id;
         let hash = ''; try { hash = window.PGEO && PGEO.encodeScenario ? PGEO.encodeScenario(sc) : ''; } catch (e) { hash = ''; }

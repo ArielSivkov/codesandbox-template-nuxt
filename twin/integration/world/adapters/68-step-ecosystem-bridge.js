@@ -38,19 +38,21 @@
 
       var inst = new T.InstancedMesh(pinGeo, pinMat, ECOSYSTEM_NODES.length);
       inst.name = 'ecosystem-pins-instanced';
+      inst.frustumCulled = false;
       var dummy = new T.Object3D();
       var col = new T.Color();
+      var W = (world.data && world.data.W) || window.W27;
 
       for (var i = 0; i < ECOSYSTEM_NODES.length; i++) {
         var n = ECOSYSTEM_NODES[i];
-        var anchor = new T.Group();
-        if (typeof window.YZW_placeITM === 'function') {
-          window.YZW_placeITM(anchor, n.E, n.N);
-        } else {
-          anchor.position.set(n.E - 166263.8, 0, -(n.N - 634919.8));
+        var px = n.E - 166263.8, py = 0, pz = -(n.N - 634919.8);
+        if (W && typeof W.toScene === 'function' && window.ITM && typeof window.ITM.itmToSample === 'function') {
+          var smp = window.ITM.itmToSample(n.E, n.N);
+          var sc = W.toScene(smp.E, smp.N);
+          px = sc.x; pz = sc.z;
+          py = typeof W.H === 'function' ? Math.max(W.H(px, pz) || 0, 0) : 0;
         }
-        dummy.position.copy(anchor.position);
-        dummy.position.y += n.h + 3.0;
+        dummy.position.set(px, py + n.h + 3.0, pz);
         dummy.updateMatrix();
         inst.setMatrixAt(i, dummy.matrix);
         if (typeof inst.setColorAt === 'function') {
