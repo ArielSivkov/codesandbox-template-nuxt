@@ -284,11 +284,15 @@ const gTmp = {};
 /** אורך הקנה של ASHRAE (Wilson 1979): R = Bs^0.67·BL^0.33, Bs/BL = הקטן/הגדול מבין גובה ורוחב החזית – זהה ל-ashraeR הקנוני. */
 SIM.ashraeR = function (h, w) { const bs = Math.min(h, w), bl = Math.max(h, w); return Math.pow(bs, 0.67) * Math.pow(bl, 0.33); };
 SIM.LEE_R = 150;
+SIM.LEE_LR = 1.4;   // אורך חלל ההיפוך ביחידות R – מכויל מול מדידת קובייה (ראו leeFactor); ASHRAE: 1.0
 /** H2 – מקדם מהירות בצל הרוח של בניין b (מצולע p,n; top,base) בנקודה (x,y,z), זרימה לכיוון flowAz (רדיאנים).
- *  חלל ההיפוך 0<s<R מאחורי החזית האחורית ומתחת לגג: ×0.15; התאוששות ליניארית ל-×1 ב-s = 5R; שוליים רכים לרוחב ובגובה.
- *  זהה ל-H2 ב-physics/src/wind.js (נבדק בבדיקה מול המודול). מקורב: 0.15 ו-5R הם מספרים עגולים מונחים (לא הותאמו למדידה);
+ *  חלל ההיפוך 0<s<Lr מאחורי החזית האחורית ומתחת לגג: ×0.15; התאוששות ליניארית ל-×1 ב-s = Lr+4R; שוליים רכים לרוחב ובגובה.
+ *  Lr = 1.4R – מכויל (03.12.2026) מול מדידה ולא 1.0R של ASHRAE: נקודת ההיצמדות מחדש 1.4h מאחורי הפאה האחורית של קובייה
+ *  בשכבת גבול טורבולנטית (Hearst, Gomit & Ganapathisubramani 2016, J. Fluid Mech. 804, doi:10.1017/jfm.2016.565, טבלה 2:
+ *  x_R/h = 1.87–1.90 ממרכז הקובייה, 4 מקרים, לא תלוי בטורבולנציה). מדידה אחת (n=1, קובייה); צורות אחרות – לפי קנה R (מקורב).
+ *  זהה ל-H2 ב-physics/src/wind.js (נבדק בבדיקה מול המודול). מקורב: 0.15 ו-4R (אורך ההתאוששות) מספרים עגולים מונחים (לא הותאמו למדידה);
  *  ASHRAE מציין שמערבולות במעלה הזרם יכולות לקצר את האזורים עד חצי. מצולע → היטל מלבני לאורך הרוח ולרוחבה (כמו הקופסה הקנונית). */
-SIM.leeFactor = function (x, y, z, b, flowAz, o) {   // o (רשות): o.cav = true אם הנקודה בחלל ההיפוך (s < R)
+SIM.leeFactor = function (x, y, z, b, flowAz, o) {   // o (רשות): o.cav = true אם הנקודה בחלל ההיפוך (s < Lr)
   const h = b.top - (b.base || 0), yy = y - (b.base || 0); if (!(h > 0) || yy >= h) return 1;
   const ux = Math.sin(flowAz), uz = -Math.cos(flowAz), px = -uz, pz = ux, p = b.p, n = b.n;
   const cx = b.cx, cz = b.cz; let aMin = 1e9, aMax = -1e9, cMin = 1e9, cMax = -1e9;
@@ -298,10 +302,51 @@ SIM.leeFactor = function (x, y, z, b, flowAz, o) {   // o (רשות): o.cav = tr
   const sLee = along - aMax; if (!(sLee > 0)) return 1;
   const R = SIM.ashraeR(h, 2 * hw), latFade = Math.max(0, Math.min(1, (hw + 0.25 * R - Math.abs(cross)) / (0.5 * R)));
   if (latFade <= 0) return 1;
-  const Lr = R, Lrec = 5 * R; let k;
+  const Lr = SIM.LEE_LR * R, Lrec = Lr + 4 * R; let k;
   if (sLee < Lr) k = 0.15; else if (sLee < Lrec) k = 0.15 + 0.85 * (sLee - Lr) / (Lrec - Lr); else return 1;
   if (o) o.cav = sLee < Lr;
   return 1 - (1 - k) * latFade * Math.min(1, (h - yy) / (0.2 * h));
+};
+/** H3 – חזית הרוח של בניין b: בנקודה שלפני החזית הפונה לרוח (s < 0.5R, מתחת לגג) המהירות יורדת עד ×0.5 על פני החזית,
+ *  ונוצרת זרימה אנכית: מעל 0.6h עולה (+0.3·U), מתחת יורדת (−0.15·U) – "המערבולת העומדת" שמורידה את רוח הגגות אל הרחוב
+ *  (ASHRAE Handbook Fundamentals, Airflow around buildings; Wilson 1979). זהה ל-H3 ב-physics/src/wind.js (נבדק מול המודול).
+ *  מקורב: 0.5, 0.6, 0.3, 0.15 הם מספרים עגולים מונחים (לא הותאמו למדידה); מצולע → היטל מלבני כמו ב-H2.
+ *  מחזיר את מקדם המהירות (1 = אין השפעה); o.vy = הרכיב האנכי ביחידות של U (0 אם מחוץ לאזור). */
+SIM.windwardFactor = function (x, y, z, b, flowAz, o) {
+  if (o) o.vy = 0;
+  const h = b.top - (b.base || 0), yy = y - (b.base || 0); if (!(h > 0) || yy >= h) return 1;
+  const ux = Math.sin(flowAz), uz = -Math.cos(flowAz), px = -uz, pz = ux, p = b.p, n = b.n;
+  const cx = b.cx, cz = b.cz; let aMin = 1e9, cMin = 1e9, cMax = -1e9;
+  for (let i = 0; i < n; i++) { const dx = p[i * 2] - cx, dz = p[i * 2 + 1] - cz, a = dx * ux + dz * uz, c = dx * px + dz * pz;
+    if (a < aMin) aMin = a; if (c < cMin) cMin = c; if (c > cMax) cMax = c; }
+  const dx = x - cx, dz = z - cz, along = dx * ux + dz * uz, cross = dx * px + dz * pz - (cMin + cMax) / 2, hw = (cMax - cMin) / 2;
+  const sUp = aMin - along; if (!(sUp > 0)) return 1;
+  const R = SIM.ashraeR(h, 2 * hw); if (!(sUp < 0.5 * R)) return 1;
+  const latFade = Math.max(0, Math.min(1, (hw + 0.25 * R - Math.abs(cross)) / (0.5 * R))); if (latFade <= 0) return 1;
+  const prox = (1 - sUp / (0.5 * R)) * latFade;
+  if (o) o.vy = (yy > 0.6 * h ? 0.3 : -0.15) * prox;
+  return 1 - 0.5 * prox;
+};
+/** H4 – מעל הגג של בניין b (הנקודה בתוך מצולע הטביעה ומעל הגג): ליד שפת הגג הפונה לרוח (עד 0.9R ממנה) ובגובה עד Hc = 0.22R מעל הגג –
+ *  בועת היפרדות, מהירות ×0.3; מעליה (עד 3R) שכבת האצה ×(1 + 0.25·e^(−Δz/0.3R)). Hc, Lc = 0.9R ו-R מ-ASHRAE Handbook Fundamentals
+ *  (Airflow around buildings; Wilson 1979). זהה ל-H4 ב-physics/src/wind.js (נבדק מול המודול). מקורב: 0.3 ו-0.25 מספרים עגולים מונחים
+ *  (לא הותאמו למדידה); ASHRAE: מערבולות במעלה הזרם יכולות לקצר את האזורים עד חצי; מצולע → היטל מלבני כמו ב-H2.
+ *  מחזיר את מקדם המהירות (1 = לא מעל הגג); o.roof = 0 (לא), 1 (בועת היפרדות), 2 (שכבת האצה). */
+SIM.roofFactor = function (x, y, z, b, flowAz, o) {
+  if (o) o.roof = 0;
+  const h = b.top - (b.base || 0), yy = y - (b.base || 0); if (!(h > 0) || !(yy > h)) return 1;
+  if (b.minx !== undefined && (x < b.minx || x > b.maxx || z < b.minz || z > b.maxz)) return 1;
+  const p = b.p, n = b.n; let inside = false;
+  for (let i = 0, j = n - 1; i < n; j = i++) { const xi = p[i * 2], zi = p[i * 2 + 1], xj = p[j * 2], zj = p[j * 2 + 1];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside; }
+  if (!inside) return 1;
+  const ux = Math.sin(flowAz), uz = -Math.cos(flowAz), px = -uz, pz = ux, cx = b.cx, cz = b.cz; let aMin = 1e9, cMin = 1e9, cMax = -1e9;
+  for (let i = 0; i < n; i++) { const dx = p[i * 2] - cx, dz = p[i * 2 + 1] - cz, a = dx * ux + dz * uz, c = dx * px + dz * pz;
+    if (a < aMin) aMin = a; if (c < cMin) cMin = c; if (c > cMax) cMax = c; }
+  const R = SIM.ashraeR(h, cMax - cMin), dzRoof = yy - h, fromUpwind = (x - cx) * ux + (z - cz) * uz - aMin;
+  if (dzRoof < 0.22 * R && fromUpwind < 0.9 * R) { if (o) o.roof = 1; return 0.3; }
+  if (dzRoof < 3 * R) { if (o) o.roof = 2; return 1 + 0.25 * Math.exp(-dzRoof / (0.3 * R)); }
+  return 1;
 };
 /** H5 – תיעול ברחוב ("קניון"): קרן דו־ממדית מהנקודה לרוחב הרוח, עד 60 מ', אל צלעות מצולעי בניינים גבוהים מהנקודה. זהה לקרן של physics/src/wind.js.
  *  מחזיר את הבניין הקרוב (או null); SIM._ray = {t, ex, ez} – מרחק וכיוון הצלע (יחידה). */
@@ -354,12 +399,23 @@ SIM.windAt = function (x, y, z, t, world, out) {
   const hm = n ? hs / n : 0;
   const sea = !n && world.isSea ? world.isSea(x, z) : false;               // מעל הים (בלי בניינים סביב): חספוס צ'רנוק
   let U = SIM.meanWind(w.windSpeed, zag, hm, sea);                              // פרופיל ממוצע – זהה למודול הקנוני physics/src/wind.js
-  // צל רוח מאחורי בניינים (H2 של המודול הקנוני physics/src/wind.js, ASHRAE/Wilson 1979): מחפשים עד 150 מ' (5R של מגדל 30×100 מ' ≈ 220 – נחתך; מקורב)
-  let lee = 1, cav = false; const far = world.near(x, z, SIM.LEE_R);
-  for (const b of far) { LEEO.cav = false; const k = SIM.leeFactor(x, y, z, b, flowAz, LEEO); if (k < lee) { lee = k; cav = LEEO.cav; } }
-  // תיעול ברחוב (H5, Oke 1988) – כמו במודול הקנוני: לא בחלל ההיפוך. מקורב (ראו SIM.canyonAt)
-  let can = 1; out.canyon = 1;
-  if (!cav && SIM.canyonAt(x, y, z, flowAz, far, g, CAN)) { ux = CAN.x; uz = CAN.z; can = CAN.f; U *= can; out.canyon = can; }
+  // צל רוח מאחורי בניינים (H2 של המודול הקנוני physics/src/wind.js, ASHRAE/Wilson 1979): מחפשים עד 150 מ' (סוף ההתאוששות Lr+4R = 5.4R; במגדל 30×100 מ' ≈ 240 – נחתך; מקורב)
+  // + חזית הרוח (H3): המקדם הקטן מכל הבניינים קובע (כמו במודול הקנוני), והזרימה האנכית של H3 מצטברת מכל החזיתות
+  let lee = 1, cav = false, ww = false, vy = 0, rsep = 1, rup = 1, roof = 0; const far = world.near(x, z, SIM.LEE_R);
+  for (const b of far) {
+    LEEO.cav = false; const k = SIM.leeFactor(x, y, z, b, flowAz, LEEO); if (k < lee) { lee = k; cav = LEEO.cav; ww = false; }
+    const kw = SIM.windwardFactor(x, y, z, b, flowAz, LEEO); vy += LEEO.vy; if (kw < lee) { lee = kw; cav = false; ww = true; }
+    const kr = SIM.roofFactor(x, y, z, b, flowAz, LEEO); if (LEEO.roof === 1) { if (kr < rsep) rsep = kr; } else if (LEEO.roof === 2 && kr > rup) rup = kr;
+  }
+  // מעל גג (H4): בועת ההיפרדות מקטינה (min); שכבת ההאצה רק כשאין הקטנה אחרת (צל/חזית של בניין גבוה יותר) – כלל דטרמיניסטי;
+  // במודול הקנוני התוצאה במקרה נדיר כזה תלויה בסדר הבניינים ברשימה (מקורב)
+  if (rsep < 1) { roof = 1; if (rsep < lee) { lee = rsep; cav = false; ww = false; } } else if (rup > 1 && lee === 1) { roof = 2; lee = rup; }
+  // תיעול ברחוב (H5, Oke 1988) – כמו במודול הקנוני: לא בחלל ההיפוך, לא מול חזית הרוח ולא מעל גג. מקורב (ראו SIM.canyonAt)
+  let can = 1; out.canyon = 1; out.windward = ww; out.roof = roof;
+  if (!cav && !ww && !roof && SIM.canyonAt(x, y, z, flowAz, far, g, CAN)) { ux = CAN.x; uz = CAN.z; can = CAN.f; U *= can; out.canyon = can; }
+  // H3: זרימה אנכית (אחרי המקדם, לפני שכבת הקיר – אי־חדירה מגבילה רק את הרכיב הניצב לקיר). ליד הקרקע ×min(1, z/3) – אין זרימה דרך הקרקע
+  // (אותו כלל שהמודול הקנוני מחיל על המשב האנכי; ב-H3 הקנוני אין דעיכה כזו – כאן הוספה, מקורבת: הזרם היורד הופך בפועל לזרימה אופקית לאורך הקרקע)
+  const wv = vy * U * lee * Math.min(1, zag / 3);
   let canopy = 0, wk = 0, wnx = 0, wnz = 0;                                // wk: משקל שכבת הקיר (1 על הקיר, 0 ב-14 מ'), wn: נורמל מהקיר
   if (n && zag < hmax) {                                                   // בתוך חופת הבניינים (ההאטה כבר בפרופיל החופה)
     canopy = 1;
@@ -381,7 +437,7 @@ SIM.windAt = function (x, y, z, t, world, out) {
   const px = -uz, pz = ux;                                                // u' לאורך הזרימה המקומית, v' רוחבי לה
   let gx = ux * gTmp.u + px * gTmp.v, gz = uz * gTmp.u + pz * gTmp.v; const vert = gTmp.w;
   if (wk > 0) { const gn = gx * wnx + gz * wnz; gx -= gn * wk * wnx; gz -= gn * wk * wnz; }   // גם המשב לא חודר לקיר: רכיבו הניצב ×(1−k) ("חסימה" – Hunt & Graham 1978, JFM 84:209; דעיכה ליניארית מקורבת)
-  out.x = ux * U + gx; out.z = uz * U + gz; out.y = vert; out.mean = U; out.gu = gTmp.u; out.gv = gTmp.v; out.gw = gTmp.w; out.speed = Math.hypot(out.x, out.y, out.z); out.canopy = canopy; out.hm = hm; out.sea = sea;
+  out.x = ux * U + gx; out.z = uz * U + gz; out.y = vert + wv; out.vy = wv; out.mean = U; out.gu = gTmp.u; out.gv = gTmp.v; out.gw = gTmp.w; out.speed = Math.hypot(out.x, out.y, out.z); out.canopy = canopy; out.hm = hm; out.sea = sea;
   return out;
 };
 

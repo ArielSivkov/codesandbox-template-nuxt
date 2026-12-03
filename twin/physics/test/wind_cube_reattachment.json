@@ -1,0 +1,11 @@
+{
+  "what": "נקודת ההיצמדות מחדש הממוצעת מאחורי קובייה על הקרקע בשכבת גבול טורבולנטית (סוף חלל ההיפוך, H2)",
+  "source": "Hearst R.J., Gomit G., Ganapathisubramani B. (2016) Effect of turbulence on the wake of a wall-mounted cube. J. Fluid Mech. 804:513–530, doi:10.1017/jfm.2016.565; עותק המחבר: https://eprints.soton.ac.uk/400432/",
+  "where_in_source": "טבלה 2 וסעיף 4: x_R/h = 1.90, 1.87, 1.90, 1.88 (מקרים A–D, ממרכז הקובייה); 'this is 1.4h downstream of the rear face of the cube'",
+  "conditions": "h/δ ≈ 0.47, Re_x ≈ 1.83e6, U∞ ≈ 10 m/s; x_R לא תלוי בעוצמת הטורבולנציה של הזרם החופשי",
+  "xr_from_centre_over_h": [1.90, 1.87, 1.90, 1.88],
+  "xr_from_rear_face_over_h": 1.4,
+  "tolerance_over_h": 0.1,
+  "tolerance_note": "פיזור 4 המקרים 0.03h + רזולוציית הקריאה מקו הזרם (מסברא); מדידה אחת בלבד (n=1)",
+  "license_note": "מספרים בודדים מתוך מאמר מדעי (ציטוט עובדות), לא נתונים גולמיים"
+}
