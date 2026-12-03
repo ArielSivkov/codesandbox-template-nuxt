@@ -46,16 +46,16 @@
 
   function computeFlatPillowVsSphere(params) {
     var opts = params || {};
-    var tempC = typeof opts.tempC === 'number' ? opts.tempC : 40.0;
-    var powerKw = typeof opts.powerKw === 'number' ? opts.powerKw : 1000.0;
-    var altKm = typeof opts.altKm === 'number' ? opts.altKm : 550.0;
-    var eps = typeof opts.eps === 'number' ? opts.eps : 0.90;
-    var alpha = typeof opts.alpha === 'number' ? opts.alpha : 0.10;
-    var numCells = typeof opts.numCells === 'number' ? opts.numCells : 10000;
+    var tempC = typeof opts.tempC === 'number' && Number.isFinite(opts.tempC) ? Math.max(-270.0, opts.tempC) : 40.0;
+    var powerKw = typeof opts.powerKw === 'number' && Number.isFinite(opts.powerKw) && opts.powerKw >= 0 ? opts.powerKw : 1000.0;
+    var altKm = typeof opts.altKm === 'number' && Number.isFinite(opts.altKm) ? Math.max(100.0, opts.altKm) : 550.0;
+    var eps = typeof opts.eps === 'number' && Number.isFinite(opts.eps) ? Math.max(0.01, Math.min(1.0, opts.eps)) : 0.90;
+    var alpha = typeof opts.alpha === 'number' && Number.isFinite(opts.alpha) ? Math.max(0.0, Math.min(1.0, opts.alpha)) : 0.10;
+    var numCells = typeof opts.numCells === 'number' && Number.isFinite(opts.numCells) ? Math.max(1, opts.numCells) : 10000;
 
-    var T = tempC + 273.15;
+    var T = Math.max(3.0, tempC + 273.15);
     var rOrb = R_EARTH_M + altKm * 1000.0;
-    var sinRho = R_EARTH_M / rOrb;
+    var sinRho = Math.max(0.0, Math.min(1.0, R_EARTH_M / rOrb));
     var fSphereEarth = 0.5 * (1.0 - Math.sqrt(Math.max(0.0, 1.0 - sinRho * sinRho)));
     var thetaM = Math.asin(sinRho);
     var fPlateEarth = (thetaM - Math.sin(thetaM) * Math.cos(thetaM)) / Math.PI;
@@ -89,9 +89,9 @@
   }
 
   function computeAsteroidRendezvousTradeoff(asteroidMassTonnes, shieldMassTonnes, ispSec) {
-    var mAst = typeof asteroidMassTonnes === 'number' ? asteroidMassTonnes : 500.0;
-    var mShd = typeof shieldMassTonnes === 'number' ? shieldMassTonnes : 200.0;
-    var isp = typeof ispSec === 'number' ? ispSec : 3150.0;
+    var mAst = typeof asteroidMassTonnes === 'number' && Number.isFinite(asteroidMassTonnes) && asteroidMassTonnes > 0 ? asteroidMassTonnes : 500.0;
+    var mShd = typeof shieldMassTonnes === 'number' && Number.isFinite(shieldMassTonnes) && shieldMassTonnes >= 0 ? shieldMassTonnes : 200.0;
+    var isp = typeof ispSec === 'number' && Number.isFinite(ispSec) && ispSec > 0 ? Math.max(100.0, ispSec) : 3150.0;
     var ve = isp * G0;
     var mDryTug = 5.0;
 
@@ -115,7 +115,8 @@
 
   function createOrbitalDataCenterLayer(THREE, scene, options) {
     var opts = options || {};
-    var stationCount = typeof opts.stationCount === 'number' ? opts.stationCount : 12;
+    var rawCount = typeof opts.stationCount === 'number' && Number.isFinite(opts.stationCount) ? Math.floor(opts.stationCount) : 12;
+    var stationCount = rawCount >= 1 ? rawCount : 1;
     var group = new THREE.Group();
     group.name = 'ESH27_Task12_OrbitalDataCenters';
 
@@ -128,6 +129,7 @@
     });
     var instMesh = new THREE.InstancedMesh(boxGeo, boxMat, stationCount);
     instMesh.name = 'T12_FlatPillowRadiator_Instanced';
+    instMesh.frustumCulled = false;
 
     var dummy = new THREE.Object3D();
     var linePositions = new Float32Array(stationCount * 2 * 3);

@@ -3,8 +3,20 @@
   'use strict';
   const E = 168132, N = 632713;
   let g = null;
+  function free(root) {
+    if (!root) return;
+    if (root.parent) root.parent.remove(root);
+    const seen = new Set();
+    root.traverse(o => {
+      if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+      const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      for (const m of ms) if (m && !seen.has(m)) { seen.add(m); m.dispose(); }
+      if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
+    });
+  }
   YZW.register({ id: 'lab-street-gate', order: 78,
     init(world) {
+      free(g);
       const T = THREE; g = new T.Group(); g.name = 'lab-street-gate';
       const pillarGeo = new T.BoxGeometry(0.4, 2.0, 0.4), pillarMat = new T.MeshStandardMaterial({ color: 0xefe4cc, roughness: 0.9 });
       for (const x of [-2.2, 2.2]) { const p = new T.Mesh(pillarGeo, pillarMat); p.position.set(x, 1.0, 0); p.castShadow = p.receiveShadow = true; g.add(p); }
@@ -13,11 +25,11 @@
       for (const y of [0.1, 1.8]) { const r = new T.Mesh(railGeo, metal); r.position.set(0, y, 0); r.castShadow = true; g.add(r); }
       const bars = new T.InstancedMesh(new T.BoxGeometry(0.04, 1.7, 0.04), metal, 33), m = new T.Matrix4();
       for (let i = 0; i < 33; i++) { m.makeTranslation(-1.94 + i * 0.12, 0.95, 0); bars.setMatrixAt(i, m); }
-      bars.castShadow = true; g.add(bars);
+      bars.castShadow = true; bars.frustumCulled = false; g.add(bars);
       const pav = new T.Mesh(new T.PlaneGeometry(6, 4), new T.MeshStandardMaterial({ color: 0x786c3b, roughness: 0.95 }));
       pav.rotation.x = -Math.PI / 2; pav.position.set(0, 0.02, 2.2); pav.receiveShadow = true; g.add(pav);
       if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
     update() {},
-    dispose() { if (g && g.parent) g.parent.remove(g); } });
+    dispose() { free(g); g = null; } });
 })();

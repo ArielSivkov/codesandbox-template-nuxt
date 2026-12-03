@@ -7,7 +7,7 @@
  */
 (function () {
   'use strict';
-  const Z = { atmo: null, lampT: 0, lp: null, liteWasOn: false, rs: null };
+  const Z = { atmo: null, lampT: 0, lp: null, liteWasOn: false, rs: null, gen: 0, restoreT: 0 };
   const TIER = { low: 'low', medium: 'mid', high: 'high' };
   const KIND = { wall: { kind: 0, floorHeight: 3.1 }, ind: { kind: 0, floorHeight: 4.5 }, lo: { kind: 0, floorHeight: 3.1 }, roof: { kind: 0 }, tile: { kind: 0 }, terrain: { kind: 1 }, road: { kind: 1 }, walk: { kind: 1 } };
   function lamps(world) {
@@ -27,24 +27,28 @@
   YZW.register({
     id: 'atmosphere', name: 'אווירה וכיוון אמנותי (מחלקת האווירה)', dept: 'atmosphere', order: 31, timeoutMs: 40000, defaultOff: true,   // שער האיכות 03:40: עם האווירה הציון 0.502 (שמיים חומים בלילה) מול 0.422 בלעדיה — כבוי עד כיול
     async init(world, api) {
+      if (Z.restoreT) { clearTimeout(Z.restoreT); Z.restoreT = 0; }
+      const myGen = ++Z.gen;
       const mod = await import(new URL('mods/atmosphere/esh27-atmosphere.mjs', location.href).href);
+      if (myGen !== Z.gen) return;
       if (YZW.plugins().find(p => p.id === 'atmo-lite' && p.state === 'on')) { YZW.enable('atmo-lite', false, true); Z.liteWasOn = true; }
       Z.atmo = mod.createAtmosphere({ THREE, renderer: world.renderer, scene: world.scene, camera: world.camera, tier: TIER[world.quality.tier] || 'mid', profile: 'phone' });
       if (world.sky) world.sky.visible = false;
       patchAll(world); world.providers.atmosphere = Z.atmo;
-      const sync = () => { const w = world.weather; Z.atmo.setTime(world.clock.date); Z.atmo.setWeather({ cloud: w.cloud, rain: Math.min(1, (w.rain || 0) / 10), visibility_m: w.visibility });
+      const sync = () => { if (!Z.atmo) return; const w = world.weather; Z.atmo.setTime(world.clock.date); Z.atmo.setWeather({ cloud: w.cloud, rain: Math.min(1, (w.rain || 0) / 10), visibility_m: w.visibility });
         const a = w.aqi || 0; Z.atmo.setAirQuality(a > 150 ? 'sharav' : a > 90 ? 'smog' : 'clean'); };
-      api.on('env', sync); api.on('quality', q => Z.atmo.setQualityTier(TIER[q.tier] || 'mid')); api.on('tile', () => patchAll(world));
+      api.on('env', sync); api.on('quality', q => Z.atmo && Z.atmo.setQualityTier(TIER[q.tier] || 'mid')); api.on('tile', () => Z.atmo && patchAll(world));
       api.on('lamps', () => { Z.lampT = 0; Z.lp = null; }); sync();
       Z.atmo.nightLights.setLamps(lamps(world)); Z.lp = { ...world.player.pos };
       Z.rs = () => Z.atmo && Z.atmo.setSize(innerWidth, innerHeight); addEventListener('resize', Z.rs); Z.rs();
     },
-    update(dt, world) { const P = world.player.pos; Z.atmo.setFocus(new THREE.Vector3(P.x, P.y, P.z), 120);
+    update(dt, world) { if (!Z.atmo) return; const P = world.player.pos; Z.atmo.setFocus(new THREE.Vector3(P.x, P.y, P.z), 120);
       Z.lampT -= dt; if (Z.lampT <= 0 && (!Z.lp || Math.hypot(P.x - Z.lp.x, P.z - Z.lp.z) > 250)) { Z.lampT = 3; Z.lp = { ...P }; Z.atmo.nightLights.setLamps(lamps(world)); }
       Z.atmo.update(dt); },
-    render(world) { Z.atmo.render(); },
-    dispose(world) { removeEventListener('resize', Z.rs); if (Z.atmo) { try { Z.atmo.dispose(); } catch (e) { /* */ } }
-      world.scene.traverse(o => { if (o.isLight && !o.userData.esh27atmo) o.visible = true; }); if (world.sky) world.sky.visible = true; Z.atmo = null; world.providers.atmosphere = null;
-      if (Z.liteWasOn) { Z.liteWasOn = false; setTimeout(() => YZW.enable('atmo-lite', true, true), 0); } },
+    render(world) { if (!Z.atmo) return; Z.atmo.render(); },
+    dispose(world) { Z.gen++; if (Z.rs) { removeEventListener('resize', Z.rs); Z.rs = null; } if (Z.atmo) { try { Z.atmo.dispose(); } catch (e) { /* */ } }
+      world.scene.traverse(o => { if (o.isLight && !o.userData.esh27atmo) o.visible = true; }); if (world.sky) world.sky.visible = true; Z.atmo = null; Z.lp = null; Z.lampT = 0; world.providers.atmosphere = null;
+      if (Z.restoreT) { clearTimeout(Z.restoreT); Z.restoreT = 0; }
+      if (Z.liteWasOn) { Z.liteWasOn = false; Z.restoreT = setTimeout(() => { Z.restoreT = 0; if (!Z.atmo) YZW.enable('atmo-lite', true, true); }, 0); } },
   });
 })();

@@ -3,8 +3,20 @@
   'use strict';
   const E = 166420, N = 636150, POSTS = 21;
   let g = null;
+  function free(root) {
+    if (!root) return;
+    if (root.parent) root.parent.remove(root);
+    const seen = new Set();
+    root.traverse(o => {
+      if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+      const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      for (const m of ms) if (m && !seen.has(m)) { seen.add(m); m.dispose(); }
+      if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
+    });
+  }
   YZW.register({ id: 'lab-lido-railing', order: 81,
     init(world) {
+      free(g);
       const T = THREE; g = new T.Group(); g.name = 'lab-lido-railing';
       const inner = new T.Group(); inner.position.z = -1; g.add(inner); // מטר אחד לכיוון הים משורת העמודונים
       const mat = new T.MeshStandardMaterial({ color: 0xf2f2ee, metalness: 0.3, roughness: 0.5 });
@@ -12,10 +24,10 @@
       for (let i = 0; i < POSTS; i++) { m.makeTranslation(-20 + i * 2, 0.5, 0); posts.setMatrixAt(i, m); }
       const top = new T.Mesh(new T.BoxGeometry(40, 0.06, 0.08), mat); top.position.y = 1.0;
       const mid = new T.Mesh(new T.BoxGeometry(40, 0.04, 0.04), mat); mid.position.y = 0.5;
-      posts.castShadow = top.castShadow = mid.castShadow = true;
+      posts.castShadow = top.castShadow = mid.castShadow = true; posts.frustumCulled = false;
       inner.add(posts, top, mid);
       if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
     update() {},
-    dispose() { if (g && g.parent) g.parent.remove(g); } });
+    dispose() { free(g); g = null; } });
 })();

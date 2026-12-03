@@ -4,9 +4,22 @@
   const L = 1.8, D = 0.45, SH = 0.45, BR = 0.4, SL = 0.06, LEG = 0.05; // עובי מושב ורגליים משוער
   const E = 166560, N = 635790;
   const SPOTS = []; for (const x of [-4, 0, 4]) { SPOTS.push([x, 3, 1]); SPOTS.push([x, -3, -1]); } // s=+1: גב בצד +z, פונה ל־-z
+  let grp = null;
+  function free(root) {
+    if (!root) return;
+    if (root.parent) root.parent.remove(root);
+    const seen = new Set();
+    root.traverse(o => {
+      if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+      const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      for (const m of ms) if (m && !seen.has(m)) { seen.add(m); m.dispose(); }
+      if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
+    });
+  }
   YZW.register({ id: 'lab-givat-yona-benches', order: 76,
     init(world) {
-      const T = THREE, g = new T.Group(); g.name = 'lab-givat-yona-benches';
+      free(grp);
+      const T = THREE, g = new T.Group(); g.name = 'lab-givat-yona-benches'; grp = g;
       const wood = new T.MeshStandardMaterial({ color: 0x9a6b3f, roughness: 0.85 });
       const steel = new T.MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.5, metalness: 0.6 });
       const seat = new T.InstancedMesh(new T.BoxGeometry(L, SL, D), wood, 6);
@@ -23,8 +36,8 @@
           m.makeTranslation(x + dx * (L / 2 - 0.1), SH + BR / 2, bz - s * SL); post.setMatrixAt(pi++, m);
         }
       });
-      for (const o of [seat, back, leg, post]) { o.castShadow = true; o.receiveShadow = true; g.add(o); }
+      for (const o of [seat, back, leg, post]) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; g.add(o); }
       if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
-    update() {}, dispose() {} });
+    update() {}, dispose() { free(grp); grp = null; } });
 })();

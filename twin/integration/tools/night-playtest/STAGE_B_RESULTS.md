@@ -759,3 +759,27 @@
 | יעד city:בן שמן (מרכז) | PASS | loaded=true ground=1m nearBlds=21 walk=7.6m dark=0% shot=shots/stageb_city_benshemen.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 09:15:35 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כפר אז״ר (מרכז) | PASS | loaded=true ground=1m nearBlds=100 walk=3.5m dark=0% shot=shots/stageb_city_kfarazar.jpg |
+| יעד city:בצרה (מרכז) | FAIL | loaded=true ground=1m nearBlds=0 walk=6m dark=0% shot=shots/stageb_city_batzra.jpg |
+| יעד city:נחשונים (מרכז) | PASS | loaded=true ground=1m nearBlds=3 walk=5.5m dark=0% shot=shots/stageb_city_nahshonim.jpg |
+| יעד city:משמר השבעה (מרכז) | PASS | loaded=true ground=1m nearBlds=52 walk=4.9m dark=0% shot=shots/stageb_city_mishmarhashiva.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 09:16:49 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כפר אז״ר (מרכז) | PASS | loaded=true ground=1m nearBlds=100 walk=1.7m dark=0% shot=shots/stageb_city_kfarazar.jpg |
+| יעד city:בצרה (מרכז) | PASS | loaded=true ground=1m nearBlds=50 walk=2.2m dark=0.8% shot=shots/stageb_city_batzra.jpg |
+| יעד city:נחשונים (מרכז) | PASS | loaded=true ground=1m nearBlds=56 walk=3.8m dark=0% shot=shots/stageb_city_nahshonim.jpg |
+| יעד city:משמר השבעה (מרכז) | PASS | loaded=true ground=1m nearBlds=52 walk=6m dark=0% shot=shots/stageb_city_mishmarhashiva.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

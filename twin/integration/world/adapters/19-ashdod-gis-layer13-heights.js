@@ -104,10 +104,12 @@
   }
 
   function computeSolarVector(dayOfYear, solarHourLocal) {
-    var gamma = (2.0 * Math.PI * (dayOfYear - 1)) / 365.0;
+    var doy = Number.isFinite(Number(dayOfYear)) ? Number(dayOfYear) : 172;
+    var hr = Number.isFinite(Number(solarHourLocal)) ? Number(solarHourLocal) : 12.0;
+    var gamma = (2.0 * Math.PI * (doy - 1)) / 365.0;
     var decl = 0.006918 - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma)
              - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma);
-    var trueSolarHour = solarHourLocal + (34.641 - 30.0) / 15.0;
+    var trueSolarHour = hr + (34.641 - 30.0) / 15.0;
     var ha = ((trueSolarHour - 12.0) * 15.0 * Math.PI) / 180.0;
 
     var sinEl = Math.sin(ASHDOD_LAT_RAD) * Math.sin(decl)
@@ -137,7 +139,10 @@
     var recs = Array.isArray(customRecords) ? customRecords : activeRecords;
     var rx = Number(itmE);
     var ry = Number(itmN);
-    var rzAgl = typeof receiverAglM === 'number' ? receiverAglM : 2.0;
+    if (!Number.isFinite(rx) || !Number.isFinite(ry)) {
+      return { sunHoursDec21: 0, possibleHoursDec21: 0, passesSi5281FourHourGate: false, blockerCount: 0, dominantBlockerIds: [] };
+    }
+    var rzAgl = typeof receiverAglM === 'number' && Number.isFinite(receiverAglM) ? receiverAglM : 2.0;
     var baseQuery = queryNearest(rx, ry, 25.0);
     var rxGround = baseQuery ? baseQuery.groundDtmAslM : 12.5;
     var zAbs = rxGround + rzAgl;
@@ -242,6 +247,7 @@
     S.instMesh.name = 'gis-layer13-survey-pins-instanced';
     S.instMesh.castShadow = false;
     S.instMesh.receiveShadow = false;
+    S.instMesh.frustumCulled = false;
 
     var dummy = new THREE.Object3D();
     var col = new THREE.Color();
@@ -265,15 +271,18 @@
     S.group.add(S.instMesh);
     if (typeof root.YZW_placeITM === 'function') {
       root.YZW_placeITM(S.group, anchorE, anchorN);
+    } else {
+      world.scene.add(S.group);
     }
-    world.scene.add(S.group);
     world.ashdodGisHeights = api;
   }
 
   function update(dt, world) {}
 
   function dispose(world) {
-    if (S.group && world && world.scene) {
+    if (S.group && S.group.parent) {
+      S.group.parent.remove(S.group);
+    } else if (S.group && world && world.scene) {
       world.scene.remove(S.group);
     }
     if (S.instMesh && typeof S.instMesh.dispose === 'function') {
@@ -289,6 +298,7 @@
     }
     S.instMesh = null;
     S.group = null;
+    if (world && world.ashdodGisHeights) delete world.ashdodGisHeights;
   }
 
   var api = {

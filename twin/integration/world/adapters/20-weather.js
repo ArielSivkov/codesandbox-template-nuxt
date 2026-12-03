@@ -5,7 +5,7 @@
  */
 (function (root) {
   'use strict';
-  let WX = null, data = null, lastSampleT = 0, fetching = false, savedFog = null;
+  let WX = null, data = null, lastSampleT = 0, fetching = false, savedFog = null, gen = 0;
   function restoreFog(world) {
     if (!savedFog) { if (world && world.weather) world.weather._baseFog = null; return; }
     const f = world && world.scene && world.scene.fog;
@@ -34,18 +34,21 @@
   if (!root.YZW) return;
   const LAT = 31.8014, LON = 34.6435;
   async function pull(world) {
-    if (fetching) return; fetching = true;
+    if (fetching || !WX) return; fetching = true;
+    const myGen = gen;
     try {
       const r = await WX.getWeather({ lat: LAT, lon: LON, timeoutMs: 8000 });
+      if (myGen !== gen || !WX) return;
       data = r.data; const HE = { live: 'חי', cache: 'מטמון', 'stale-cache': 'מטמון ישן', preset: 'ערכה (אין רשת)' };
       world.weather.status = HE[r.status] || r.status; world.weather.liveStatus = r.status;
       if (r.status === 'preset') YZW.notice('מזג אוויר חי לא זמין כרגע — מוצגת ערכה' + (r.error ? ' (' + r.error.code + ')' : ''), { kind: 'info', ms: 3000 });
       apply(world, true);
-    } finally { fetching = false; }
+    } finally { if (myGen === gen) fetching = false; }
   }
   function apply(world, force) {
-    if (!data || world.weather.mode !== 'live') return;
-    const t = +world.clock.date; if (!force && Math.abs(t - lastSampleT) < 20 * 60000) return; lastSampleT = t;
+    if (!WX || !data || world.weather.mode !== 'live') return;
+    const t = +world.clock.date; if (!Number.isFinite(t)) return;
+    if (!force && Math.abs(t - lastSampleT) < 20 * 60000) return; lastSampleT = t;
     const s = WX.sampleAt(data.hourly, t) || data.current; if (!s) return;
     YZW.setWeather({ windSpeed: +(s.wind_10m_ms || 0).toFixed(1), windFrom: Math.round(s.wind_dir_deg || 0), gust: s.wind_10m_ms > 0.5 && s.gust_ms ? Math.min(2.5, s.gust_ms / s.wind_10m_ms) : 1.3,
       cloud: (s.cloud_cover || 0) / 100, rain: s.precip_mm || 0, tempC: s.temp_c, pressureHpa: Number.isFinite(s.pressure_hpa) ? s.pressure_hpa : null, elevM: Number.isFinite(data.elevation_m) ? data.elevation_m : 0, visibility: s.visibility_m || 20000, source: 'Open-Meteo · ' + world.weather.status });
@@ -53,7 +56,10 @@
   YZW.register({
     id: 'weather', name: 'מזג אוויר (Open-Meteo, חי/ידני)', dept: 'weather', order: 12,
     async init(world, api) {
-      WX = await import(new URL('mods/weather/weather.js', location.href).href);
+      const myGen = ++gen;
+      const mod = await import(new URL('mods/weather/weather.js', location.href).href);
+      if (myGen !== gen) return;
+      WX = mod;
       api.on('weather-mode', m => { if (m === 'live') pull(world); });
       api.on('env', () => { apply(world, false); syncFog(world); });
       if (/[?&]live=1/.test(location.search)) { world.weather.mode = 'live'; pull(world); }
@@ -63,6 +69,6 @@
       // ראות → ערפל. המשחק קובע fog.far לפי גובה המצלמה; כאן מקטינים כשהראות נמוכה ומשחזרים כשהיא חוזרת לתקינה
       syncFog(world);
     },
-    dispose(world) { restoreFog(world); WX = null; data = null; },
+    dispose(world) { gen++; fetching = false; lastSampleT = 0; restoreFog(world); WX = null; data = null; if (world && world.weather) world.weather.attribution = null; },
   });
 })(typeof window !== 'undefined' ? window : globalThis);

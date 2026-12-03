@@ -8,12 +8,18 @@
   const self = { id: 'look-pro', name: 'מראה מקצועי (look-pro, מחלקת הרינדור)', dept: 'shaders', order: 33, defaultOff: true, timeoutMs: 45000,
     scripts: ['mods/shaders/look-pro.js'], requires: () => !!(window.LookPro || (window.ESH27 && window.ESH27.LookPro)),
     async init(world, api) {
+      if (self._restoreT) { clearTimeout(self._restoreT); self._restoreT = 0; }
       const LP = window.LookPro || window.ESH27.LookPro, def = LP.plugin({ order: 33 });
       if (YZW.plugins().find(p => p.id === 'atmosphere' && p.state === 'on')) { YZW.enable('atmosphere', false, true); self._atmoWasOn = true; }
       self.update = def.update; self.render = def.render; self.settings = def.settings; self._dispose = def.dispose;
       return def.init(world, api);
     },
-    dispose(world) { if (self._dispose) try { self._dispose(world); } catch (e) { /* */ } if (self._atmoWasOn) { self._atmoWasOn = false; setTimeout(() => YZW.enable('atmosphere', true, true), 0); } },
+    dispose(world) {
+      if (self._dispose) try { self._dispose(world); } catch (e) { /* */ }
+      self.update = null; self.render = null; self._dispose = null;
+      if (self._restoreT) { clearTimeout(self._restoreT); self._restoreT = 0; }
+      if (self._atmoWasOn) { self._atmoWasOn = false; self._restoreT = setTimeout(() => { self._restoreT = 0; if (!self._dispose) YZW.enable('atmosphere', true, true); }, 0); }
+    },
   };
   YZW.register(self);
 })();

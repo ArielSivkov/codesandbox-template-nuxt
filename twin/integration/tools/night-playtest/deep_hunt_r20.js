@@ -236,7 +236,7 @@ const tag = process.argv.includes('--after') ? 'after' : 'before';
       S.drone.vy = Infinity;
       S.drone.vz = NaN;
       S.drone.yaw = NaN;
-      await new Promise(r => setTimeout(r, 120));
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
       const droneFixed = Number.isFinite(S.drone.vx) && Number.isFinite(S.drone.vy) && Number.isFinite(S.drone.vz) && Number.isFinite(S.drone.yaw);
       Object.assign(S.drone, prevDrone);
 

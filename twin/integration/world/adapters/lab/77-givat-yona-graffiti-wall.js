@@ -13,11 +13,25 @@
     for (let i = 0; i < 25; i++) { x.beginPath(); x.moveTo(r() * 1024, r() * 128); x.quadraticCurveTo(r() * 1024, r() * 128, r() * 1024, r() * 128); x.lineWidth = 3 + r() * 9; x.strokeStyle = COLORS[(r() * 5) | 0]; x.stroke(); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace || t.colorSpace; t.anisotropy = 4; return t;
   }
+  let grp = null, tex = null;
+  function free(root) {
+    if (tex) { tex.dispose(); tex = null; }
+    if (!root) return;
+    if (root.parent) root.parent.remove(root);
+    const seen = new Set();
+    root.traverse(o => {
+      if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+      const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      for (const m of ms) if (m && !seen.has(m)) { seen.add(m); if (m.map && !seen.has(m.map)) { seen.add(m.map); m.map.dispose(); } m.dispose(); }
+    });
+  }
   YZW.register({ id: 'lab-givat-yona-graffiti-wall', order: 77,
     init(world) {
-      const T = THREE, g = new T.Group(); g.name = 'lab-givat-yona-graffiti-wall';
+      free(grp);
+      const T = THREE, g = new T.Group(); g.name = 'lab-givat-yona-graffiti-wall'; grp = g;
       const plain = new T.MeshStandardMaterial({ color: 0xbdb6a8, roughness: 0.95 });
-      const painted = new T.MeshStandardMaterial({ map: mural(), roughness: 0.9 });
+      tex = mural();
+      const painted = new T.MeshStandardMaterial({ map: tex, roughness: 0.9 });
       const geo = new T.BoxGeometry(LEN, H, TH); geo.translate(0, H / 2, 0);
       const wall = new T.Mesh(geo, [plain, plain, plain, plain, painted, plain]); // פאה 4 = ‎+z
       wall.castShadow = wall.receiveShadow = true; g.add(wall);
@@ -25,5 +39,5 @@
       path.rotation.x = -Math.PI / 2; path.position.set(0, 0.03, TH / 2 + PATH_W / 2); path.receiveShadow = true; g.add(path);
       if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
-    update() {}, dispose() {} });
+    update() {}, dispose() { free(grp); grp = null; } });
 })();

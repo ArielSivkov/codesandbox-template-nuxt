@@ -5,7 +5,7 @@
   'use strict';
   const E = 165802.21, N = 633399.9;            // עוגן ב-ITM אמיתי (משוער), זהה ל-E0/N0 שבקובץ הנתונים
   const SRC = 'data/scans/iriya-2026-12-02.json';
-  let g = null, pts = null, alive = false;
+  let g = null, pts = null, alive = false, gen = 0;
 
   function bytes(b64) {
     const s = window.atob(b64), u = new Uint8Array(s.length);
@@ -14,6 +14,8 @@
   }
 
   function build(d) {
+    if (!(d && d.n > 0 && typeof d.xyz === 'string' && typeof d.rgb === 'string')) return;
+    if (pts) { if (pts.parent) pts.parent.remove(pts); pts.geometry.dispose(); pts.material.dispose(); pts = null; }
     const T = THREE, n = d.n | 0;
     const q = new Int16Array(bytes(d.xyz).buffer, 0, n * 3), rgb = bytes(d.rgb);
     // אם העוגן בקובץ זז מעט מהקבוע – מזיזים את הנקודות (ס"מ → מ')
@@ -30,17 +32,21 @@
 
   YZW.register({ id: 'lab-iriya-scan-cloud', order: 93,
     init(world) {
+      const myGen = ++gen;
+      if (pts) { if (pts.parent) pts.parent.remove(pts); pts.geometry.dispose(); pts.material.dispose(); pts = null; }
+      if (g) { if (g.parent) g.parent.remove(g); g = null; }
       g = new THREE.Group(); g.name = 'lab-iriya-scan-cloud (משוער)'; alive = true;
       if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else world.scene.add(g);
       const f = window.fetch;
       if (typeof f !== 'function') return;
       f.call(window, SRC).then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))
-        .then(d => { if (alive && g) build(d); })
+        .then(d => { if (alive && g && myGen === gen) build(d); })
         .catch(e => console.warn('iriya scan cloud:', e.message));
     },
     dispose() {
+      gen++;
       alive = false;
-      if (pts) { pts.geometry.dispose(); pts.material.dispose(); pts = null; }
+      if (pts) { if (pts.parent) pts.parent.remove(pts); pts.geometry.dispose(); pts.material.dispose(); pts = null; }
       if (g) { if (g.parent) g.parent.remove(g); g = null; }
     } });
 })();

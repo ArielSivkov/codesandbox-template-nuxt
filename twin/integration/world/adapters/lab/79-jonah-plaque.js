@@ -11,15 +11,29 @@
     x.fillText('גבעת יונה', 256, 160);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace || t.colorSpace; return t;
   }
+  let grp = null, tex = null;
+  function free(root) {
+    if (tex) { tex.dispose(); tex = null; }
+    if (!root) return;
+    if (root.parent) root.parent.remove(root);
+    const seen = new Set();
+    root.traverse(o => {
+      if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+      const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      for (const m of ms) if (m && !seen.has(m)) { seen.add(m); if (m.map && !seen.has(m.map)) { seen.add(m.map); m.map.dispose(); } m.dispose(); }
+    });
+  }
   YZW.register({ id: 'lab-jonah-plaque', order: 79,
     init(world) {
-      const T = THREE, g = new T.Group(); g.name = 'lab-jonah-plaque';
+      free(grp);
+      const T = THREE, g = new T.Group(); g.name = 'lab-jonah-plaque'; grp = g;
       const base = new T.Mesh(new T.BoxGeometry(PW, PH, PD), new T.MeshStandardMaterial({ color: 0xcfc6b2, roughness: 0.95 }));
       base.position.y = PH / 2; base.castShadow = base.receiveShadow = true; g.add(base);
-      const plate = new T.Mesh(new T.BoxGeometry(SW, SHh, 0.02), new T.MeshStandardMaterial({ map: plaqueTex(), metalness: 0.6, roughness: 0.45 }));
+      tex = plaqueTex();
+      const plate = new T.Mesh(new T.BoxGeometry(SW, SHh, 0.02), new T.MeshStandardMaterial({ map: tex, metalness: 0.6, roughness: 0.45 }));
       plate.rotation.x = -(Math.PI / 2 - TILT); // משופע 30° מהאופק, פונה למעלה ול־+z
       plate.position.y = PH + Math.sin(TILT) * SHh / 2 + 0.01; plate.castShadow = true; g.add(plate);
       if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
-    update() {}, dispose() {} });
+    update() {}, dispose() { free(grp); grp = null; } });
 })();

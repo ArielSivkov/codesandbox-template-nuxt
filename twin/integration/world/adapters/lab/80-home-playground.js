@@ -4,8 +4,19 @@
   'use strict';
   const E = 167983, N = 632578, TILT = 35 * Math.PI / 180, CH = 2.6;
   let g = null;
+  function free(root) {
+    if (!root) return;
+    if (root.parent) root.parent.remove(root);
+    const seen = new Set();
+    root.traverse(o => {
+      if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+      const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      for (const m of ms) if (m && !seen.has(m)) { seen.add(m); m.dispose(); }
+    });
+  }
   YZW.register({ id: 'lab-home-playground', order: 80,
     init(world) {
+      free(g);
       const T = THREE; g = new T.Group(); g.name = 'lab-home-playground';
       const green = new T.MeshStandardMaterial({ color: 0x2e8b3a, roughness: 0.6 }), yellow = new T.MeshStandardMaterial({ color: 0xf2c200, roughness: 0.5 });
       const ladderG = new T.BoxGeometry(0.6, 1.5, 0.4), platG = new T.BoxGeometry(1.2, 0.1, 1.2), chuteG = new T.BoxGeometry(0.6, 0.05, CH);
@@ -42,5 +53,5 @@
       if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
     update() {},
-    dispose() { if (g && g.parent) g.parent.remove(g); } });
+    dispose() { free(g); g = null; } });
 })();

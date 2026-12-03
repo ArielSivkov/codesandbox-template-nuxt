@@ -226,10 +226,10 @@ function buildFoundationSkirt(params) {
     throw new TypeError('sampleTerrain must be a function (eastingM, northingM) => elevationAslM');
   }
 
-  const maxSegmentLengthM = Number.isFinite(options.maxSegmentLengthM) ? options.maxSegmentLengthM : 4.0;
-  const bedrockEmbedDepthM = Number.isFinite(options.bedrockEmbedDepthM) ? options.bedrockEmbedDepthM : 1.5;
-  const batterTan = Number.isFinite(options.batterTan) ? options.batterTan : 0.04;
-  const maxSingleSkirtDropM = Number.isFinite(options.maxSingleSkirtDropM) ? options.maxSingleSkirtDropM : 9.0;
+  const maxSegmentLengthM = Number.isFinite(options.maxSegmentLengthM) && options.maxSegmentLengthM > 0 ? options.maxSegmentLengthM : 4.0;
+  const bedrockEmbedDepthM = Number.isFinite(options.bedrockEmbedDepthM) && options.bedrockEmbedDepthM >= 0 ? options.bedrockEmbedDepthM : 1.5;
+  const batterTan = Number.isFinite(options.batterTan) && options.batterTan >= 0 ? options.batterTan : 0.04;
+  const maxSingleSkirtDropM = Number.isFinite(options.maxSingleSkirtDropM) && options.maxSingleSkirtDropM > 0 ? options.maxSingleSkirtDropM : 9.0;
   const materialPreset = options.materialPreset || 'carmel_limestone_concrete';
 
   const ccwRing = normalizeFootprintCCW(footprintItm);

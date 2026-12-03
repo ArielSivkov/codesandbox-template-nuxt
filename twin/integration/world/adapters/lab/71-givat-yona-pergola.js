@@ -34,10 +34,22 @@
       m4.makeScale(1, h, 1).setPosition(-L / 2 - (STEPS - i - 0.5) * TREAD, h / 2, 0); steps.setMatrixAt(i, m4);
     }
     g.add(steps);
-    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.isInstancedMesh) o.frustumCulled = false; } });
     return g;
   }
+  let grp = null;
+  function free(root) {
+    if (!root) return;
+    if (root.parent) root.parent.remove(root);
+    const seen = new Set();
+    root.traverse(o => {
+      if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+      const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      for (const m of ms) if (m && !seen.has(m)) { seen.add(m); if (m.map && !seen.has(m.map)) { seen.add(m.map); m.map.dispose(); } m.dispose(); }
+      if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
+    });
+  }
   YZW.register({ id: 'lab-givat-yona-pergola', order: 71,
-    init(world) { const g = build(); if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else world.scene.add(g); },
-    update() {}, dispose() {} });
+    init(world) { free(grp); grp = build(); if (window.YZW_placeITM) window.YZW_placeITM(grp, E, N); else world.scene.add(grp); },
+    update() {}, dispose() { free(grp); grp = null; } });
 })();

@@ -32,7 +32,7 @@
       get(slot) { const r = S.get(slot); return r ? cur(r) : null; },
       meta(slot) { const r = S.get(slot); return r ? r.meta : null; },
       on(slot, fn) { const r = rec(slot); r.subs.add(fn); return () => r.subs.delete(fn); },
-      withdraw(slot) { const r = S.get(slot); if (!r) return; r.def = null; },
+      withdraw(slot) { const r = S.get(slot); if (!r) return; const old = cur(r); r.def = null; if (!r.ovr) fire(r, cur(r), old); },
       slots() { return [...S.entries()].map(([k, r]) => ({ slot: k, owner: r.meta.owner || '', overridden: !!r.ovr, has: !!cur(r), note: r.meta.note || '' })); },
     };
   }

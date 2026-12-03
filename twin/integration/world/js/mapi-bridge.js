@@ -26,6 +26,9 @@
             world.coords.sampleOffset = { dE: api.SAMPLE_TO_ITM_OFFSET.dE, dN: api.SAMPLE_TO_ITM_OFFSET.dN };
             world.mapiBridge = api;
           }
+        },
+        dispose: function (world) {
+          if (world && world.mapiBridge) delete world.mapiBridge;
         }
       });
     }
@@ -48,6 +51,9 @@
 
   // המרה ממסגרת המשחק המקומית (sample) ל-ITM EPSG:2039 (עם אופציה לתיקון סיבוב התכנסות המרידיאנים)
   function sampleToItm(sampleE, sampleN, applyConvergence) {
+    if (!Number.isFinite(sampleE) || !Number.isFinite(sampleN)) {
+      return { easting: 0, northing: 0 };
+    }
     var dE = SAMPLE_TO_ITM_OFFSET.dE;
     var dN = SAMPLE_TO_ITM_OFFSET.dN;
     if (applyConvergence) {
@@ -65,6 +71,9 @@
   }
 
   function itmToSample(itmE, itmN, applyConvergence) {
+    if (!Number.isFinite(itmE) || !Number.isFinite(itmN)) {
+      return { sampleE: 0, sampleN: 0 };
+    }
     var dE = SAMPLE_TO_ITM_OFFSET.dE;
     var dN = SAMPLE_TO_ITM_OFFSET.dN;
     if (applyConvergence) {
@@ -109,6 +118,9 @@
   var M0 = meridianArc(ITM.lat0);
 
   function wgs84ToItm(latDeg, lonDeg) {
+    if (!Number.isFinite(latDeg) || !Number.isFinite(lonDeg)) {
+      return { easting: 0, northing: 0 };
+    }
     var lat = latDeg * DEG2RAD, lon = lonDeg * DEG2RAD;
     var sLat = Math.sin(lat), cLat = Math.cos(lat);
     var N_w = WGS84.a / Math.sqrt(1 - WGS84.e2 * sLat * sLat);
@@ -149,6 +161,7 @@
 
   // תבליט גבעת יונה ללא חיתוך (משמר 49.0 מ' בפסגת מפ"י ו-53.0 מ' בתל המגדלור)
   function evalGivatYonaUnclippedASL(itmE, itmN) {
+    if (!Number.isFinite(itmE) || !Number.isFinite(itmN)) return 0.0;
     var coastE = 165960.0 + 0.16 * (itmN - 635250.0);
     if (itmE <= coastE) return 0.0;
     var distBeach = Math.max(0.0, itmE - coastE);
@@ -169,6 +182,7 @@
   // מיזוג כל DEM גס (כגון Open-Meteo 90m שחותך ב-34.8 מ' או SRTM 30m) עם פסגות הבקרה של מפ"י (גבעת יונה + גבעת קוזלובסקי)
   function fuseCoarseDemWithMapiPeaks(itmE, itmN, coarseDemMeters) {
     var z = Number.isFinite(coarseDemMeters) ? coarseDemMeters : 0.0;
+    if (!Number.isFinite(itmE) || !Number.isFinite(itmN)) return z;
     // גבעת יונה באשדוד (E=165950..167300, N=635250..636350)
     if (itmE >= 165950 && itmE <= 167300 && itmN >= 635250 && itmN <= 636350) {
       var gy = evalGivatYonaUnclippedASL(itmE, itmN);
@@ -185,6 +199,7 @@
 
   // פענוח פיקסל RGB מאריח גובה חינמי של AWS Terrain Tiles (Terrarium PNG)
   function decodeTerrariumRGB(r, g, b) {
+    if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return 0.0;
     return (r * 256.0 + g + b / 256.0) - 32768.0;
   }
 

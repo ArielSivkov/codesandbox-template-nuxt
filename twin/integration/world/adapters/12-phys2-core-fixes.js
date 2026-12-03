@@ -180,6 +180,7 @@
    * כולל חישוב רגע פגיעה תת-צעדי מדויק בקרקע או בפני הים.
    */
   function stepFootVerticalSubstep(state, dt, env = {}) {
+    if (!state || !isFiniteNum(dt) || dt <= 0) return state;
     const g = isFiniteNum(env.gravity) ? env.gravity : G_FOOT;
     const seaLevel = isFiniteNum(env.seaLevel) ? env.seaLevel : SEA_LEVEL;
     const groundY = isFiniteNum(env.groundY)
@@ -1078,6 +1079,7 @@
     const prev = {
       G_FOOT: world.G_FOOT,
       collide: world.collide,
+      driverCamera: world.driverCamera,
       gameGFoot: world.game ? world.game.G_FOOT : undefined,
     };
 
@@ -1145,6 +1147,8 @@
       restore() {
         world.G_FOOT = prev.G_FOOT;
         world.collide = prev.collide;
+        if (prev.driverCamera === undefined) delete world.driverCamera;
+        else world.driverCamera = prev.driverCamera;
         if (world.game && prev.gameGFoot !== undefined) {
           world.game.G_FOOT = prev.gameGFoot;
         }
@@ -1152,6 +1156,7 @@
           world.game.moveFoot = world.game.__origMoveFoot;
           delete world.game.__origMoveFoot;
           delete world.game.__eshMoveFootPatched;
+          delete world.game.__eshWasInverted;
         }
         delete world.phys2;
       },
@@ -1167,6 +1172,10 @@
       order: 12,
       scripts: [],
       init(world, hostApi) {
+        if (handle && typeof handle.restore === 'function') {
+          handle.restore();
+          handle = null;
+        }
         handle = applyAllFixesToWorld(world);
         if (hostApi && typeof hostApi.emit === 'function') {
           hostApi.emit('phys2:ready', {

@@ -4,9 +4,23 @@
 (function () {
   'use strict';
   const S = { groups: [], t: 0, lights: null };
+  function freeAll() {
+    const seen = new Set();
+    for (const g of S.groups) {
+      if (g.parent) g.parent.remove(g);
+      g.traverse(o => {
+        if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+        const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+        for (const m of ms) if (m && !seen.has(m)) { seen.add(m); m.dispose(); }
+        if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
+      });
+    }
+    S.groups = []; S.lights = null; S.t = 0;
+  }
   YZW.register({
     id: 'lab-haerez-construction', order: 82,
     init(world) {
+      freeAll();
       const T = THREE;
       const concrete = new T.MeshStandardMaterial({ color: 0x9a968e, roughness: 0.9 });
       const red = new T.MeshStandardMaterial({ color: 0xc8372d, roughness: 0.5 });
@@ -22,8 +36,8 @@
       for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) cols.push([-W / 2 + 0.4 + a * (W - 0.8) / (nx - 1), -D / 2 + 0.4 + b * (D - 0.8) / (nz - 1)]);
       const col = new T.InstancedMesh(new T.BoxGeometry(0.5, FL * FH, 0.5).translate(0, FL * FH / 2, 0), concrete, cols.length);
       cols.forEach(([x, z], i) => col.setMatrixAt(i, m.makeTranslation(x, 0, z)));
-      slab.castShadow = col.castShadow = true; sk.add(slab, col);
-      window.YZW_placeITM(sk, 166175.0, 635072.0); S.groups.push(sk);
+      slab.castShadow = col.castShadow = true; slab.frustumCulled = col.frustumCulled = false; sk.add(slab, col);
+      if (window.YZW_placeITM) window.YZW_placeITM(sk, 166175.0, 635072.0); else world.scene.add(sk); S.groups.push(sk);
 
       // פודיום 3 קומות 38×28 מ' + 3 עגורני צריח (68/56/44 מ', משוער)
       const site = new T.Group();
@@ -37,9 +51,9 @@
         const lamp = new T.Mesh(new T.SphereGeometry(0.5, 8, 6).translate(0, h + 0.6, 0), S.lights);
         mast.castShadow = jib.castShadow = true; c.add(mast, jib, cab, cw, lamp); site.add(c);
       });
-      window.YZW_placeITM(site, 166003.09, 635006.19); S.groups.push(site);
+      if (window.YZW_placeITM) window.YZW_placeITM(site, 166003.09, 635006.19); else world.scene.add(site); S.groups.push(site);
     },
     update(dt) { S.t += dt; if (S.lights) S.lights.emissiveIntensity = (S.t % 2) < 1 ? 1 : 0.05; },   // נורות אזהרה מהבהבות
-    dispose() { for (const g of S.groups) if (g.parent) g.parent.remove(g); S.groups = []; },
+    dispose() { freeAll(); },
   });
 })();

@@ -25,6 +25,7 @@
     },
     /** הערכת מיקום מהקריאות הטריות: ממוצע משוקלל (1/acc²) של הקריאות שקרובות בדיוקן לטובה ביותר. */
     estimate(st, now) {
+      if (!st || !Array.isArray(st.fixes) || typeof now !== 'number' || !Number.isFinite(now)) return null;
       const w = st.fixes.filter(f => now - f.t <= core.WINDOW_S && f.acc <= core.MAX_ACC); if (!w.length) return null;
       const best = Math.min(...w.map(f => f.acc)), used = w.filter(f => f.acc <= Math.max(best * 2, best + 3));
       let sw = 0, lat = 0, lon = 0; for (const f of used) { const k = 1 / (f.acc * f.acc); sw += k; lat += f.lat * k; lon += f.lon * k; }
@@ -34,6 +35,7 @@
     },
     /** {done, reason: 'locked'|'timeout'|'nofix'|null, e} */
     status(st, now) {
+      if (!st || typeof now !== 'number' || !Number.isFinite(now)) return { done: false, reason: null, e: null };
       const e = core.estimate(st, now);
       if (st.tFirst === null) return now - st.t0 >= core.NOFIX_S ? { done: true, reason: 'nofix', e: null } : { done: false, reason: null, e: null };
       const el = now - st.tFirst;
@@ -42,7 +44,7 @@
       return { done: false, reason: null, e };
     },
     label(s) {
-      if (!s.e) return '🛰 מחפש לוויינים…';
+      if (!s || !s.e) return '🛰 מחפש לוויינים…';
       return `🛰 ננעל על המיקום… ±${Math.round(s.e.acc)} מ' לפי הטלפון (${s.e.n} קריאות)`;
     },
   };

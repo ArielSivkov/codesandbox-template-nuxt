@@ -1409,6 +1409,136 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 20 / F118 (ה): lab/69-place-itm.js מנקה scene/Q/G ב-dispose()');
   }
 
+  // 88) ציד עומק סבב 21 (F119–F122 — שחרור GPU ו-frustumCulled ב-lab/71-82 + מונה דור ב-93-iriya-scan-cloud, תיקוני 12-phys2/18-skirts/83-orbital, מרוץ 20-weather/32-atmosphere/33-lookpro/19-gis-layer13, ו-mapi-bridge/gpslock/mathooks/00-pres):
+  {
+    const { makeTHREE } = require('./lab-fake-three');
+    const labDir = path.join(WORLD, 'adapters', 'lab');
+    const lab7182 = [
+      '71-givat-yona-pergola.js', '72-givat-yona-water-towers.js', '75-promenade-bollards.js',
+      '76-givat-yona-benches.js', '77-givat-yona-graffiti-wall.js', '78-street-gate.js',
+      '79-jonah-plaque.js', '80-home-playground.js', '81-lido-railing.js', '82-haerez-construction.js'
+    ];
+    let labAllDisposed = true, labInstCulledOk = true, labErr = '';
+    const fakeDoc = { createElement: () => ({ width: 0, height: 0, getContext: () => ({ fillStyle: '', strokeStyle: '', lineWidth: 1, lineCap: '', font: '', textAlign: '', textBaseline: '', direction: '', globalAlpha: 1, fillRect() {}, strokeRect() {}, fillText() {}, beginPath() {}, ellipse() {}, fill() {}, moveTo() {}, quadraticCurveTo() {}, stroke() {} }) }) };
+    for (const file of lab7182) {
+      try {
+        const created = [];
+        const THREE = makeTHREE(created);
+        const defs = [];
+        const win = {};
+        new Function('THREE', 'YZW', 'window', 'document', fs.readFileSync(path.join(labDir, file), 'utf8'))(THREE, { register(d) { defs.push(d); } }, win, fakeDoc);
+        const scene = new THREE.Group();
+        for (const d of defs) {
+          d.init({ scene });
+          scene.traverse(o => { if (o && o.isInstancedMesh && o.frustumCulled !== false) labInstCulledOk = false; });
+          d.dispose({ scene });
+          if (scene.children.length !== 0) { labAllDisposed = false; labErr += file + ':scene '; }
+        }
+        const leaked = created.filter(c => !c.obj.disposed);
+        if (leaked.length) { labAllDisposed = false; labErr += file + ':' + leaked.map(c => c.name).join(',') + ' '; }
+      } catch (e) { labAllDisposed = false; labErr += file + ':' + e.message + ' '; }
+    }
+    ok(labAllDisposed, 'סבב 21 / F119 (א): כל 10 מתאמי lab/71–82 מסירים מהסצנה ומשחררים את כל הגאומטריות, החומרים והטקסטורות ב-dispose()' + (labErr ? ' [' + labErr.trim() + ']' : ''));
+    ok(labInstCulledOk, 'סבב 21 / F119 (ב): כל InstancedMesh ב-lab/71–82 מגדיר frustumCulled = false');
+
+    const iriyaSrc = fs.readFileSync(path.join(labDir, '93-iriya-scan-cloud.js'), 'utf8');
+    ok(/\bgen\b/.test(iriyaSrc) && /myGen\s*===\s*gen|myGen\s*!==\s*gen|gen\s*===\s*myGen/.test(iriyaSrc) && /d\s*&&\s*d\.n\s*>\s*0/.test(iriyaSrc),
+      'סבב 21 / F119 (ג): lab/93-iriya-scan-cloud.js מגן במונה דור gen מפני מרוץ fetch ומאמת d.n > 0');
+
+    // F120: 12-phys2-core-fixes + 18-carmel-judea-terrain-skirts + lab/83-sean-orbital-datacenter
+    const phys2 = require(path.join(WORLD, 'adapters', '12-phys2-core-fixes.js'));
+    const origCol = () => ({ ok: true });
+    const fakeW = { G_FOOT: 22, collide: origCol, game: { G_FOOT: 22 } };
+    const desc21 = phys2.createHostDescriptor();
+    desc21.init(fakeW);
+    desc21.init(fakeW); // double-init must not clobber origCol
+    desc21.dispose();
+    const st21 = { x: 0, y: 5, z: 0, vy: 0, elapsedTime: 2 };
+    phys2.stepFootVerticalSubstep(st21, NaN, { groundY: 0 });
+    ok(fakeW.driverCamera === undefined && fakeW.phys2 === undefined && fakeW.collide === origCol && Number.isFinite(st21.elapsedTime) && Number.isFinite(st21.y),
+      'סבב 21 / F120 (א): 12-phys2-core-fixes.js מנקה driverCamera, שומר על collide המקורי גם באתחול כפול ומונע NaN ב-stepFootVerticalSubstep');
+
+    const skirtsSrc = fs.readFileSync(path.join(WORLD, 'adapters', '18-carmel-judea-terrain-skirts.js'), 'utf8');
+    const skirts = require(path.join(WORLD, 'adapters', '18-carmel-judea-terrain-skirts.js'));
+    const skRes = skirts.buildFoundationSkirt({
+      buildingId: 't21', footprintItm: [[0, 0], [10, 0], [10, 10], [0, 10]], buildingHeightM: 10,
+      sampleTerrain: () => 50, options: { maxSegmentLengthM: -5, bedrockEmbedDepthM: -2 },
+    });
+    const skHasPosGuard = /options\.maxSegmentLengthM\s*>\s*0/.test(skirtsSrc);
+    const skZeroRes = skHasPosGuard ? skirts.buildFoundationSkirt({
+      buildingId: 't21z', footprintItm: [[0, 0], [10, 0], [10, 10], [0, 10]], buildingHeightM: 10,
+      sampleTerrain: () => 50, options: { maxSegmentLengthM: 0, bedrockEmbedDepthM: -2 },
+    }) : null;
+    ok(skHasPosGuard && skRes.elevationSummary.isWatertightBelowGrade === true && skRes.elevationSummary.bedrockEmbedDepthM >= 0 && skZeroRes && skZeroRes.mesh.vertexCount > 0 && skZeroRes.mesh.vertexCount < 5000,
+      'סבב 21 / F120 (ב): 18-carmel-judea-terrain-skirts.js גודר maxSegmentLengthM<=0 ו-bedrockEmbedDepthM<0');
+
+    const orb = require(path.join(WORLD, 'adapters', 'lab', '83-sean-orbital-datacenter.js'));
+    const pOrb = orb.computeFlatPillowVsSphere({ tempC: -300, altKm: -7000, powerKw: 1000 });
+    const aOrb = orb.computeAsteroidRendezvousTradeoff(500, 200, 0);
+    const orbThree = Object.assign(makeTHREE([]), {
+      Object3D: class { constructor() { this.position = { set() {} }; this.rotation = { set() {} }; this.matrix = {}; } updateMatrix() {} },
+      BufferGeometry: class { setAttribute() {} dispose() { this.disposed = true; } },
+      BufferAttribute: class {},
+      LineBasicMaterial: class { dispose() { this.disposed = true; } },
+      LineSegments: class { constructor(g, m) { this.geometry = g; this.material = m; } },
+    });
+    const oLayer = orb.createOrbitalDataCenterLayer(orbThree, null, { stationCount: 0 });
+    let oInstFC = false;
+    oLayer.group.traverse(o => { if (o && o.isInstancedMesh) oInstFC = o.frustumCulled === false; });
+    oLayer.dispose();
+    ok(Object.values(pOrb).every(Number.isFinite) && Object.values(aOrb).every(Number.isFinite) && oLayer.stationCount >= 1 && oInstFC,
+      'סבב 21 / F120 (ג): lab/83-sean-orbital-datacenter.js מונע NaN בקלט קיצוני ומגדיר frustumCulled=false');
+
+    // F121: 20-weather + 32-atmosphere + 33-lookpro + 19-ashdod-gis-layer13-heights
+    const wx21 = fs.readFileSync(path.join(WORLD, 'adapters', '20-weather.js'), 'utf8');
+    const wxDisp21 = wx21.slice(wx21.indexOf('dispose(world)'));
+    ok(/\bgen\b/.test(wx21) && /if\s*\(\s*!WX\s*\|\|\s*!data/.test(wx21) && /lastSampleT\s*=\s*0/.test(wxDisp21) && /attribution\s*=\s*null/.test(wxDisp21),
+      'סבב 21 / F121 (א): 20-weather.js מגן במונה דור gen מול מרוץ pull/dispose ובודק !WX ומאפס lastSampleT ו-attribution ב-dispose()');
+
+    const atmo21 = fs.readFileSync(path.join(WORLD, 'adapters', '32-atmosphere.js'), 'utf8');
+    const atmoDisp21 = atmo21.slice(atmo21.indexOf('dispose(world)'));
+    ok(/Z\.gen/.test(atmo21) && /if\s*\(\s*!Z\.atmo\s*\)\s*return/.test(atmo21) && /Z\.rs\s*=\s*null/.test(atmoDisp21) && /clearTimeout/.test(atmo21),
+      'סבב 21 / F121 (ב): 32-atmosphere.js מגן במונה דור Z.gen, שומר על update/render מול Z.atmo=null ומנקה Z.rs וטיימר השחזור ב-dispose()');
+
+    const lp21 = fs.readFileSync(path.join(WORLD, 'adapters', '33-lookpro.js'), 'utf8');
+    const lpDisp21 = lp21.slice(lp21.indexOf('dispose(world)'));
+    ok(/self\.update\s*=\s*null/.test(lpDisp21) && /self\.render\s*=\s*null/.test(lpDisp21) && /self\._dispose\s*=\s*null/.test(lpDisp21) && /clearTimeout/.test(lp21),
+      'סבב 21 / F121 (ג): 33-lookpro.js מאפס self.update/render/_dispose ומבטל טיימר שחזור ב-dispose()');
+
+    const gis19 = fs.readFileSync(path.join(WORLD, 'adapters', '19-ashdod-gis-layer13-heights.js'), 'utf8');
+    const gis19Disp = gis19.slice(gis19.indexOf('function dispose'));
+    ok(/S\.instMesh\.frustumCulled\s*=\s*false/.test(gis19) && /else\s*\{\s*world\.scene\.add\(S\.group\)|else\s+world\.scene\.add\(S\.group\)/.test(gis19) && /delete\s+world\.ashdodGisHeights/.test(gis19Disp) && /Number\.isFinite\(rx\)/.test(gis19),
+      'סבב 21 / F121 (ד): 19-ashdod-gis-layer13-heights.js מכבה frustumCulled, מונע הוספה כפולה לסצנה, מוחק world.ashdodGisHeights ומגן מ-NaN');
+
+    // F122: js/mapi-bridge + js/gpslock + mods/plugins/_common/mathooks + adapters/00-pres
+    const mb21 = require(path.join(WORLD, 'js', 'mapi-bridge.js'));
+    const mbSrc21 = fs.readFileSync(path.join(WORLD, 'js', 'mapi-bridge.js'), 'utf8');
+    ok(Number.isFinite(mb21.sampleToItm(NaN, NaN).easting) && Number.isFinite(mb21.wgs84ToItm(NaN, NaN).easting) && Number.isFinite(mb21.evalGivatYonaUnclippedASL(NaN, NaN)) && Number.isFinite(mb21.fuseCoarseDemWithMapiPeaks(NaN, NaN, NaN)) && Number.isFinite(mb21.decodeTerrariumRGB(NaN, 0, 0)),
+      'סבב 21 / F122 (א): js/mapi-bridge.js מחזיר ערכים סופיים מול קלט NaN בכל פונקציות ההמרה והגובה');
+    ok(/dispose\s*:\s*function/.test(mbSrc21) && /delete\s+world\.mapiBridge/.test(mbSrc21),
+      'סבב 21 / F122 (ב): js/mapi-bridge.js מגדיר dispose() המנקה את world.mapiBridge');
+
+    const gps21 = require(path.join(WORLD, 'js', 'gpslock.js'));
+    let gpsThrew = false, gpsLbl = '';
+    try { gpsLbl = gps21.label(null); } catch (e) { gpsThrew = true; }
+    const gpsSt = gps21.create(100);
+    gps21.push(gpsSt, { lat: 31.8, lon: 34.65, acc: 4, t: 101 });
+    ok(!gpsThrew && typeof gpsLbl === 'string' && gpsLbl.length > 0 && gps21.estimate(gpsSt, NaN) === null && gps21.status(gpsSt, NaN).done === false,
+      'סבב 21 / F122 (ג): js/gpslock.js מגן מ-null ב-label() ומ-NaN ב-estimate()/status()');
+
+    const mhCtx = { window: {}, console };
+    require('vm').runInNewContext(fs.readFileSync(path.join(WORLD, 'mods', 'plugins', '_common', 'mathooks.js'), 'utf8'), mhCtx);
+    let mhNotified = false;
+    mhCtx.window.YZMAT.on('s1', nw => { if (nw === null) mhNotified = true; });
+    mhCtx.window.YZMAT.provide('s1', { id: 1 }, { owner: 't' });
+    mhCtx.window.YZMAT.withdraw('s1');
+    ok(mhNotified, 'סבב 21 / F122 (ד): mathooks.js withdraw(slot) מעדכן מאזינים כשהחומר הפעיל מתאפס ל-null');
+
+    const pres00 = fs.readFileSync(path.join(WORLD, 'adapters', '00-pres.js'), 'utf8');
+    ok(/querySelector\(['"]\.yzPresPts['"]\)/.test(pres00) && /YZW\.world\s*&&\s*YZW\.world\.home/.test(pres00),
+      'סבב 21 / F122 (ה): 00-pres.js מונע שכפול yzPresPts ומגן על YZW.world.home');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

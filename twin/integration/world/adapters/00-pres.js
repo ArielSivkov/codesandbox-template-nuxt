@@ -34,12 +34,14 @@
     if (p) {
       p.className = 'yzPresSub';
       p.textContent = 'תאום דיגיטלי תלת־ממדי של אשדוד. אב־טיפוס עובד, נבנה מנתונים פתוחים, ורץ בדפדפן ובטלפון בלי התקנה.';
-      var ul = document.createElement('ul'); ul.className = 'yzPresPts';
-      ul.innerHTML = '<li>כ־7,400 בניינים עם גובה, טווח שגיאה (±) ומקור בכרטיס של כל בניין</li>' +
-        '<li>שמש וצל לפי תאריך ושעה, ושעות שמש בכל חזית</li>' +
-        '<li>אומדן כמויות למעטפת בניין, ושרטוט מגרש על המפה</li>' +
-        '<li>מה שמשוער – מסומן "משוער" על המסך</li>';
-      p.after(ul);
+      if (!L.querySelector('.yzPresPts')) {
+        var ul = document.createElement('ul'); ul.className = 'yzPresPts';
+        ul.innerHTML = '<li>כ־7,400 בניינים עם גובה, טווח שגיאה (±) ומקור בכרטיס של כל בניין</li>' +
+          '<li>שמש וצל לפי תאריך ושעה, ושעות שמש בכל חזית</li>' +
+          '<li>אומדן כמויות למעטפת בניין, ושרטוט מגרש על המפה</li>' +
+          '<li>מה שמשוער – מסומן "משוער" על המסך</li>';
+        p.after(ul);
+      }
     }
     var foot = L.querySelector('p[style]');
     if (foot) { foot.className = 'yzPresCred'; foot.removeAttribute('style');
@@ -59,7 +61,7 @@
   function street() {
     if (!window.YZW || !YZW.bus) return false;
     YZW.bus.on('started', function (e) {
-      if (!e || e.mode !== 'walk' || qs.has('at')) return;
+      if (!e || e.mode !== 'walk' || qs.has('at') || !(YZW.world && YZW.world.home)) return;
       var A = [164765.1, 634196.2], B = [164737.0, 634132.0], t = 0.15;
       try { YZW.placeAt(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, YZW.world.home.yaw, true); } catch (err) { /* נשארים בנקודה הרגילה */ }
     });
