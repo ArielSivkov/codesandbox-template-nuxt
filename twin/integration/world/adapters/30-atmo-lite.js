@@ -76,7 +76,12 @@
       world.hemi.intensity = Math.max(world.hemi.intensity, NIGHT.amb * A.night + 0.18);   // אור עירוני מוחזר בלילה (לפי תמונות השטח: קירות טיח מוארים)
       if (A.night > 0.3) { world.hemi.color.lerp(C(NIGHT.sky), A.night * 0.8); world.hemi.groundColor.lerp(C(NIGHT.gnd), A.night * 0.8); } }
     // זיהום אוויר → אובך: גוון חום-אפור + הגבלת טווח
+    const prevHaze = A.haze || 0;
     const aqi = world.weather.aqi || 0, hz = clamp((aqi - 25) / 200, 0, 0.8); A.haze = hz;
+    if (prevHaze > 0 && hz === 0 && world.scene.fog && world.player.mode !== 'dev' && !(world.weather.visibility < 15000)) {
+      const base = Math.min(3000, 1150 + Math.max(0, world.camera.position.y - 30) * 7);
+      if (world.scene.fog.far < base) { world.scene.fog.far = base; world.scene.fog.near = base * 0.2; }
+    }
     if (world.scene.fog && hz > 0) { const hc = A.night > 0.5 ? C(0x3a3640) : C(0xb8a58c); world.scene.fog.color.lerp(hc, hz * 0.6); world.scene.background && world.scene.background.lerp && world.scene.background.lerp(hc, hz * 0.4);
       const u = world.sky && world.sky.material.uniforms; if (u && u.hor) u.hor.value.lerp(hc, hz * 0.5); }
     // חלונות דולקים

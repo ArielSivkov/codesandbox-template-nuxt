@@ -99,7 +99,7 @@
       pa.needsUpdate = ps.needsUpdate = true; K.planets.material.uniforms.uOpacity.value = clamp(dark * 1.5, 0, 1) * clear; K.planets.visible = dark > 0.02;
       const sc = world.renderer ? world.renderer.getPixelRatio() : 1; K.stars.material.uniforms.uScale.value = K.mw.material.uniforms.uScale.value = K.planets.material.uniforms.uScale.value = sc;
     },
-    dispose(world) { for (const k of ['sky', 'moon', 'skyAt', 'zmanim', 'hebrewDate', 'starsReal']) world.providers[k] = null; K.st = null; K.g = null; },
+    dispose(world) { for (const k of ['sky', 'moon', 'skyAt', 'zmanim', 'hebrewDate', 'starsReal']) world.providers[k] = null; K.st = null; K.g = null; K.lastStars = null; K.zmKey = ''; K.stars = null; K.mw = null; K.moon = null; K.planets = null; },
     hudPanels: [{ id: 'sky', render(el, world) {
       if (!K.st || !K.S) { el.textContent = '—'; return; }
       const S = K.S, d = world.clock.date, [y, m, dd] = ilYMD(world, d), key = y + '-' + m + '-' + dd;

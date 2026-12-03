@@ -369,3 +369,37 @@
 
 - **אימות ויזואלי של ארבע ערי `block15`:** `גבעת ברנר` (`46` מבנים + דמויות NPC הולכות, מרפסות ומזגנים), `תנובות` (`68` מבנים + קו אופק ודקלים) ו־`עין ורד` (`64` מבנים עם גגות רעפים אדומים והודעת `"4 קומות · 343 מ״ר"`) מציגות סצנות תלת־ממד נקיות באפס חפיפת HUD; ב־`כפר נטר` (`70` מבנים וגדרות ירוקות) נצפתה פינת גג חתוכה בקצה השמאלי העליון סמוך למצלמה (`0%` חושך, `0` שגיאות). סה״כ **`56` ערים ויישובים ישראליים אמיתיים** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
 - **בדיקה תקנית (`02:20–02:24`, `standard.js --settle-gc`):** `14/16 (88%)`, **`heap 78.0→96.7MB (1.24x <= 1.3x)`**, `faults=0`, `errors=0`, `walk=7.16m`, `car=4.08m (dark 11.5%)`, `drone 32.2→20m`, `globe_back=PASS`, `spaceship_brake_f11 1418.4→1342.8`, `compare=PASS`; שני הכשלונות (`load=29.3s`, `chess sit-timeout`) נגרמו מחפיפה ישירה של `250` שניות עם אימון `Kav gym` ב־`Ollama` (`02:20:40–02:24:50` לפי `gym/ledger.jsonl`).
+
+
+---
+
+## בלוק 8 (`03.12.2026 02:35–03:02`, נתיב `l029`, ענף `ag/night-playtest`) — אימות `deep_hunt_r10` + סבב ציד עומק 11 (`deep_hunt_r11.js`)
+
+- **צעד 1 — אימות חוזר `deep_hunt_r10.js --after` על HEAD (`829c337` + שחזור ערפל AQI מיידי ב־`30-atmo-lite.js`):** **`0 findings`**, `0` תקלות תוספים (`faults=0`) ו־`0` שגיאות קונסול (`consoleErrs=0`).
+- **צעד 2 — חמישה ממצאים חדשים (`70–74`) שאותרו ב־`deep_hunt_r11.js` (`10` כשלים חיים + קריסת אודיו `AudioParam NaN` -> `0`), תוקנו ב־`TDD` (`144/144` ב־`test-night-fixes.js`) ואומתו חיים וויזואלית:**
+  1. **ממצא `70` (`adapters/80-spacex-a27-world-orchestrator.js` — קנבס Vector HUD ריק, מגירה מחוצה ל־`116px`/`168px` בפורטרייט, בלעדיות פאנלים ו־`Escape`):** `refreshHudDom()` קרא ל־`renderVectorHudCanvas(ctx, w, h, obj)` במקום `(S.hudCanvas, navProj, S.fdrRecorder, liveMetrics)` ולכן הקנבס היה ריק (`nonZeroPx: 0/40960`); בפורטרייט המגירה נמחצה ל־`116px` (`360×800`) ו־`168px` (`412×915`) כי חסר `width:min(350px,calc(100vw - 16px))!important`; לחיצה לא סגרה `#yzSheet` ו־`Escape` לא סימן `ev._yzHandled=true`. תוקן כולל `canvas.dir='ltr'`, גלילת לרוחב (`max-height:calc(100dvh - 50px)`), סגירת פאנלים מתחרים וציור Navball+Waterfall אמיתי — אומת חי וויזואלית (`shots/dh11_spacex_412_after.jpg`: `nonZeroPx: 40960`, `uniqueColors: 64`, `width412: 350px`, `width360: 344px`, `sheetStillOpen: false`).
+  2. **ממצא `71` (`adapters/01-version-hud.js` — פאנל גרסה ריק בלחיצה מיידית, היערמות ו־`Escape`):** לחיצה על `#yzw-version-badge` פתחה תיבה ריקה (`immediateHtmlLen: 0`) עד טיק העדכון הבא ולא סגרה את מגירת SpaceX (`spacexClosedByVer: false`). תוקן עם `renderNow()` מיידי בלחיצה, `closeOtherPanels()`, גלילה אנכית ללרוחב ו־`e._yzHandled=true` ב־`Escape` — אומת חי (`immediateHtmlLen: 1049`, `spacexClosedByVer: true`, `verBottomLand: 328 <= 390`).
+  3. **ממצא `72` (`host/host.js` + `adapters/52-procgen.js` + `adapters/50-life-lite.js` + `sky/plugin/15-sky.js` מסונכרן `48/48` — הזרקת `<script>` כפולה ואיפוס מצב ב־`dispose()`):** הפעלה מחדש של תוספים עם `scripts` הזריקה `4` תגיות `<script>` כפולות ל־`<head>`, ו־`dispose()` ב־`procgen`/`life-lite`/`sky` לא איפס שדות מצב/רשת (`G.lp`/`G.dirty`/`L.roadT`/`K.lastStars`) ולא שחרר גאומטריות ביניים ב־`curvedPole()`. תוקן במטמון `LOADED_SCRIPTS` (ללא מרוץ מול תגיות בטעינה) ואיפוס מלא ב־`dispose()` — אומת חי (`scriptsAdded: 0`, `geomsLeakPerCycle: 0`, `0` תקלות).
+  4. **ממצא `73` (`adapters/65-bina-bonah-assets.js` + `adapters/68-step-ecosystem-bridge.js` + `adapters/05-safety.js` + `adapters/60-audio.js`):** `spawnInScene()` הוסיף אובייקטים יתומים גם כשהמודול כבוי ויצר `matD` מיותר ל־`site`; `68-step-ecosystem-bridge` השאיר `world.ecosystemRegistry` אחרי `dispose()`; `05-safety.js` לא הגן על `S.cam.pitch`/`S.cam.dist`/`camera.position` מפני `NaN`, ו־`60-audio.js` קרס עם `AudioParam non-finite` בפריים `NaN`. תוקן בכל ארבעת הקבצים — אומת חי (`orphanAddedWhileDisabled: false`, `regClearedOnDisable: true`, `pitchRecovered: true`, `faults: 0`).
+  5. **ממצא `74` (`adapters/10-physics.js` + `host/host.js` + `adapters/64-map.js` + `adapters/30-atmo-lite.js`):** כניסה לרחפן השאירה את הרשת במרחק `1,528.59m` בפריים 0; `YZW.setMode('car')` השאיר `#yzMap` פתוחה; `64-map.js` לא ניקה מאזיני חלון ב־`dispose()` ולא סימן `e._yzHandled=true`; ו־`30-atmo-lite.js` המתין ל־lerp איטי כש־`AQI` ירד ל־`0`. תוקן — אומת חי (`enterPosDist: 0`, `mapOpenAfterSetMode: false`, `0` ממצאים ו־`0` תקלות ב־`deep_hunt_r11.js --after` וב־`deep_hunt_r10.js --after`).
+
+### סריקת `4` ערים חדשות נוספות עם אריחי תלת־ממד אמיתיים (`03:07`, `upgraded.js --phase cities --cities-set block16`) — `5/5 PASS`, `0` שגיאות JS
+| עיר חדשה | תוצאה | פירוט |
+|---:|---:|---:|
+| בית יהושע (מרכז, אריח `185_686`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `35`, הליכה `3.9m`, חושך `0%`, צילום `shots/stageb_city_beityehoshua.jpg` שמור |
+| רשפון (מרכז, אריח `182_678`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `15`, הליכה `6.5m`, חושך `0%`, צילום `shots/stageb_city_rishpon.jpg` שמור |
+| כפר מרדכי (מרכז, אריח `175_638`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `45`, הליכה `8.2m`, חושך `0%`, צילום `shots/stageb_city_kfarmordechai.jpg` שמור |
+| צופית (מרכז, אריח `189_678`) | עבר (`PASS`) | טעינה מלאה `loaded=true`, גובה `1m`, מבנים קרובים `4`, הליכה `8.2m`, חושך `0%`, צילום `shots/stageb_city_tzofit.jpg` שמור |
+| תקינות קונסול ושגיאות | עבר (`PASS`) | אפס שגיאות קונסול ואפס כשלונות בסריקה (`errs=0`, `totalFails=0`) מאומת |
+
+- **אימות ויזואלי של ארבע ערי `block16`:** כל ארבעת הצילומים אומתו ויזואלית (`0%` חושך, `0` חפיפות HUD, `0` שגיאות JS): `בית יהושע` (`35` מבנים, חזית ומרפסות), `רשפון` (`15` מבנים עם גג רעפים אדום ופנסי רחוב), `כפר מרדכי` (`45` מבנים ופנסי אופק), ו־`צופית` (`4` מבנים קרובים, דקלים ופנס רחוב). סה״כ **`60` ערים ויישובים ישראליים אמיתיים** מעבר לאשדוד אומתו עד כה ב־`HUNT_LOG.md`.
+- **בדיקה תקנית (`03:03–03:05`, `standard.js --settle-gc`, חלון נקי ללא `Kav gym`, `RAM=3299MB`):** **`16/16 (100%)`** — `load=14.76s < 20s`, זיכרון **`82.2→103.0MB (1.25x <= 1.3x)`**, `faults=0`, `errors=0`.
+
+### מונקי־טסט `3×10` דקות אחרי שינויי סבב `11` (`03.12.2026 03:08–03:41`) — `0` שגיאות JS, `0` תקלות, `0` NaN
+| רזולוציית מסך | תוצאה | פעולות | זיכרון התחלה → סיום (יחס) | תקלות ושגיאות JS |
+|---:|---:|---:|---:|---:|
+| מסך טלפון צר `360×800` | אפס שגיאות (`0` באגים · שן־מסור לפני GC `2.63x` במצב `jet`) | `393` פעולות | זיכרון `79.7MB → 209.9MB (2.63x)` (דקה `9` אחרי GC: `107.1MB = 1.34x`, ממצא `7`) | אפס (`faults=0`, `errs=0`, `dark <= 13.3%`) |
+| מסך טלפון רגיל `412×915` | עבר (`PASS`) | `305` פעולות | זיכרון `147.3MB → 127.7MB (0.87x)` | אפס (`faults=0`, `errs=0`, `dark <= 2.6%`) |
+| מסך לרוחב `844×390` | עבר (`PASS`) | `389` פעולות | זיכרון `102.6MB → 158.3MB (1.54x)` | אפס (`faults=0`, `errs=0`, `dark <= 10.9%`) |
+
+- **סיכום מונקי־טסט בלוק 8:** סה״כ **`1,087` פעולות אקראיות** (`393` + `305` + `389`) במשך `30` דקות בשלושת המסכים לאחר תיקוני `r11` (`F70–F74`): **`0` שגיאות JS, `0` תקלות תוספים, `0` NaN ו־`0` מסכים שחורים**.

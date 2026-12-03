@@ -41,7 +41,8 @@
       const S = world.G27.S;
       for (const k of ['p', 'car', 'heli']) { const o = S[k]; if (fin(o) && (k !== 'car' || isFinite(o.h) && isFinite(o.v)) && (k !== 'heli' || isFinite(o.h) && isFinite(o.v) && isFinite(o.vy))) good[k] = snap(o);
         else if (good[k]) { Object.assign(o, good[k]); if ('v' in o) o.v = 0; if ('vy' in o) o.vy = 0; if (k === 'car') { if (!isFinite(o.h)) o.h = 0; o.steer = 0; o.pitch = o.roll = 0; } if (k === 'heli') { if (!isFinite(o.h)) o.h = 0; o.tilt = o.bank = 0; } nanFix++; world.stats.nanFix = nanFix; } }
-      if (!isFinite(S.vy)) S.vy = 0; if (!isFinite(S.heading)) S.heading = 0; if (!isFinite(S.cam.yaw)) S.cam.yaw = 0; if (!isFinite(S.speed)) S.speed = 0;
+      if (!isFinite(S.vy)) S.vy = 0; if (!isFinite(S.heading)) S.heading = 0; if (!isFinite(S.cam.yaw)) S.cam.yaw = 0; if (!isFinite(S.cam.pitch)) S.cam.pitch = 0.25; if (!isFinite(S.cam.dist) || S.cam.dist <= 0) S.cam.dist = 6; if (!isFinite(S.speed)) S.speed = 0;
+      if (world.camera && !fin(world.camera.position)) { world.camera.position.set(S.p.x, S.p.y + 3, S.p.z); world.camera.quaternion.set(0, 0, 0, 1); world.camera.updateMatrixWorld(true); }
       const q = S.drone; if (q && !(isFinite(q.x) && isFinite(q.y) && isFinite(q.z))) { Object.assign(q, { x: S.p.x, y: S.p.y + 1, z: S.p.z, vx: 0, vy: 0, vz: 0 }); nanFix++; }
     },
     dispose() { removeEventListener('online', this._on); if (this._mo) this._mo.disconnect(); },

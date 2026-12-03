@@ -55,7 +55,8 @@
         const x = pos.x + Math.sin(yaw) * 2, z = pos.z + Math.cos(yaw) * 2, gy = Math.max(W.floorAt(x, z, pos.y + 0.5), 0);
         D.drone = PH.createDrone({ position: [x, gy + 0.2, z], yaw: Math.PI - yaw, mode: 'gps', groundY: gy });
         buildWind(world, x, z); D.stepper = PH.createStepper(D.drone, { wind: D.wind, collide: D.collide });
-        D.mesh = G.drone; D.mesh.visible = true; G.S.cam.yaw = yaw; D.camD = 3.4;
+        D.mesh = G.drone; D.mesh.position.set(x, gy + 0.2, z); D.mesh.visible = true; G.S.cam.yaw = yaw; D.camD = 3.4;
+        world.player.pos = { x, y: gy + 0.2, z };
         YZW.notice('🛸 רחפן פיזיקלי (DJI Phantom 4): ▲ המראה · ג׳ויסטיק תנועה · גרירה לסיבוב · רוח אמיתית עם משבים', { kind: 'info', ms: 3500 });
       },
       exit(world) { if (D.mesh) D.mesh.visible = false; D.drone = null; D.stepper = null; },

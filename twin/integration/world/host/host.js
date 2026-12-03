@@ -57,7 +57,13 @@ function register(def) {
   if (READY) initPlugin(rec);
   return rec;
 }
-function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.async = false; s.onload = ok; s.onerror = () => no(new Error('לא נטען: ' + src)); document.head.appendChild(s); }); }
+const LOADED_SCRIPTS = new Map();
+function loadScript(src) {
+  if (LOADED_SCRIPTS.has(src)) return LOADED_SCRIPTS.get(src);
+  const p = new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.async = false; s.onload = ok; s.onerror = () => { LOADED_SCRIPTS.delete(src); no(new Error('לא נטען: ' + src)); }; document.head.appendChild(s); });
+  LOADED_SCRIPTS.set(src, p);
+  return p;
+}
 const withTimeout = (p, ms, what) => Promise.race([Promise.resolve(p), new Promise((_, no) => setTimeout(() => no(new Error(what + ': חריגת זמן ' + ms / 1000 + ' ש׳')), ms))]);
 const TIER_N = { low: 0, medium: 1, high: 2 };
 async function initPlugin(rec) {
@@ -300,6 +306,7 @@ function setMode(id, force, at) {
   const G = world.G27; if (!G || (!force && id === curId)) return true;
   const m = MODES.get(id); if (!m || !m.available) { notice((m ? m.name + ': ' + m.why : 'מצב לא ידוע: ' + id), { kind: 'info' }); return false; }
   INTRO.on = false; INTRO.arc = null;
+  if (window.YZMap && YZMap.open && YZMap.close) YZMap.close();
   if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave();
   if (G.S.inside) G.exitInterior();
   const from = curId, pos = at || (cur && cur.lastPos ? cur.lastPos : playerPos());

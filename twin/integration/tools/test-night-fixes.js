@@ -752,6 +752,83 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'ממצא 69 (ב): host.css מסתיר את תג הבדיקה #w27tel במצב נקי, במפה דו-ממדית, בפנים מבנה ובשכבות מסך מלא');
   }
 
+  // 61) ממצא חדש 70 (80-spacex-a27-world-orchestrator.js: ציור קנבס Navball/SNR בחתימה הנכונה, רוחב מגירה בטלפון צר, גלילה לרוחב, בלעדיות פאנלים ו-Escape _yzHandled):
+  {
+    const spSrc = fs.readFileSync(path.join(WORLD, 'adapters', '80-spacex-a27-world-orchestrator.js'), 'utf8');
+    const spRef = spSrc.slice(spSrc.indexOf('function refreshHudDom('), spSrc.indexOf('function setScenario('));
+    const spMount = spSrc.slice(spSrc.indexOf('function mountCompactHud('), spSrc.indexOf('function refreshHudDom('));
+    const spKey = spSrc.slice(spSrc.indexOf('S.keyHandler ='), spSrc.indexOf('g.ESH27UnifiedSuite ='));
+    ok(/renderVectorHudCanvas\(\s*S\.hudCanvas\s*,/.test(spRef) && /projectQuaternionNavball/.test(spRef) && /S\.fdrRecorder/.test(spRef),
+      'ממצא 70 (א): refreshHudDom() מעביר ל-renderVectorHudCanvas את אלמנט הקנבס, היטל Navball ו-fdrRecorder (במקום ctx/width/height ששבר את הציור)');
+    ok(/#yzw-spacex-a27-drawer\{[^}]*width:\s*min\(350px,\s*calc\(100vw\s*-\s*16px\)\)!important/.test(spMount) && /max-height:calc\(100dvh - 50px\)/.test(spMount),
+      'ממצא 70 (ב): #yzw-spacex-a27-drawer מקבל רוחב מלא בטלפון לאורך (לא נמחץ ל-116px) וגלילה אנכית במסך לרוחב');
+    ok(/closeOtherPanels/.test(spMount) && /closeOtherPanels/.test(spKey) && /ev\._yzHandled\s*=\s*true/.test(spKey),
+      'ממצא 70 (ג): פתיחת מגירת SpaceX סוגרת פאנלים מתחרים (yzSheet/menu/version/acct/mp) ו-Escape מסמן ev._yzHandled=true');
+  }
+
+  // 62) ממצא חדש 71 (01-version-hud.js: רינדור מיידי בלחיצה, בלעדיות פאנלים, גלילה לרוחב ו-Escape _yzHandled):
+  {
+    const vhSrc = fs.readFileSync(path.join(WORLD, 'adapters', '01-version-hud.js'), 'utf8');
+    const vhClick = vhSrc.slice(vhSrc.indexOf("badge.addEventListener('click'"), vhSrc.indexOf('document.body.appendChild(badge)'));
+    const vhKey = vhSrc.slice(vhSrc.indexOf('S.keyFn ='), vhSrc.indexOf('window.YZW_VersionHUD ='));
+    ok(/renderNow\(\)/.test(vhClick) && /closeOtherPanels/.test(vhClick),
+      'ממצא 71 (א): לחיצה על #yzw-version-badge מציירת מיד את תוכן #yzw-version-panel וסוגרת פאנלים מתחרים');
+    ok(/max-height:calc\(100dvh - 50px\)/.test(vhSrc) && /overflow-y:auto/.test(vhSrc),
+      'ממצא 71 (ב): #yzw-version-panel תומך בגלילה אנכית במסך לרוחב 844×390 ללא חיתוך');
+    ok(/e\._yzHandled\s*=\s*true/.test(vhKey),
+      'ממצא 71 (ג): Escape שסוגר את #yzw-version-panel מסמן e._yzHandled=true למניעת מחיקת שרטוט או יציאה מפנים');
+  }
+
+  // 63) ממצא חדש 72 (host.js + 52-procgen.js + 50-life-lite.js + 15-sky.js: מניעת כפילות loadScript ואיפוס מצב/גאומטריה ב-dispose):
+  {
+    const loadScriptBlock = hostSrc.slice(hostSrc.indexOf('function loadScript('), hostSrc.indexOf('const withTimeout'));
+    const pgSrc = fs.readFileSync(path.join(WORLD, 'adapters', '52-procgen.js'), 'utf8');
+    const pgDisp = pgSrc.slice(pgSrc.indexOf('dispose(world)'));
+    const lfSrc = fs.readFileSync(path.join(WORLD, 'adapters', '50-life-lite.js'), 'utf8');
+    const lfDisp = lfSrc.slice(lfSrc.indexOf('dispose()'));
+    const skSrc = fs.readFileSync(path.join(WORLD, 'adapters', '15-sky.js'), 'utf8');
+    const skDisp = skSrc.slice(skSrc.indexOf('dispose(world)'));
+    ok(/LOADED_SCRIPTS/.test(hostSrc) && /LOADED_SCRIPTS\.has\(src\)/.test(loadScriptBlock),
+      'ממצא 72 (א): loadScript() ב-host.js שומר מטמון סקריפטים טעונים ומונע הזרקת תגיות <script> כפולות בהפעלה מחדש');
+    ok(/G\.lp\s*=\s*null/.test(pgDisp) && /G\.dirty\s*=\s*true/.test(pgDisp) && /G\.pole\s*=\s*null/.test(pgDisp),
+      'ממצא 72 (ב): dispose() ב-52-procgen.js מאפס G.lp/G.dirty/G.T ומנקה הפניות רשת לבנייה נקייה בהפעלה מחדש');
+    ok(/L\.roadT\s*=\s*0/.test(lfDisp) && /L\.pg\s*=\s*null/.test(lfDisp) && /K\.lastStars\s*=\s*null/.test(skDisp) && /K\.zmKey\s*=\s*''/.test(skDisp),
+      'ממצא 72 (ג): dispose() ב-50-life-lite.js וב-15-sky.js מאפס שדות מצב מזהים למחזור כיבוי/הפעלה נקי');
+  }
+
+  // 64) ממצא חדש 73 (65-bina-bonah-assets.js + 68-step-ecosystem-bridge.js + 05-safety.js: חסימת spawn כשהמודול כבוי, ניקוי ecosystemRegistry והגנת NaN ל-cam.pitch):
+  {
+    const bbSrc = fs.readFileSync(path.join(WORLD, 'adapters', '65-bina-bonah-assets.js'), 'utf8');
+    const ecoSrc = fs.readFileSync(path.join(WORLD, 'adapters', '68-step-ecosystem-bridge.js'), 'utf8');
+    const safSrc = fs.readFileSync(path.join(WORLD, 'adapters', '05-safety.js'), 'utf8');
+    ok(/active\s*=\s*false/.test(bbSrc.slice(bbSrc.indexOf('dispose:'))) && /if\s*\(!active\s*\|\|/.test(bbSrc),
+      'ממצא 73 (א): 65-bina-bonah-assets.js חוסם הוספת אובייקטים יתומים לסצנה כשהמודול כבוי ואינו יוצר matD מיותר עבור site');
+    ok(/world\.ecosystemRegistry\s*=\s*null/.test(ecoSrc.slice(ecoSrc.indexOf('dispose:'))),
+      'ממצא 73 (ב): 68-step-ecosystem-bridge.js מנקה world.ecosystemRegistry ומאפס S.time ב-dispose()');
+    ok(/isFinite\(S\.cam\.pitch\)/.test(safSrc) && /isFinite\(S\.cam\.dist\)/.test(safSrc) && /fin\(world\.camera\.position\)/.test(safSrc),
+      'ממצא 73 (ג): 05-safety.js מגן על S.cam.pitch, S.cam.dist ו-world.camera.position מפני NaN כדי למנוע קיפאון מצלמה');
+    const auSrc73 = fs.readFileSync(path.join(WORLD, 'adapters', '60-audio.js'), 'utf8');
+    ok(/isFinite\(cp\.x\)\s*&&\s*isFinite\(cp\.y\)\s*&&\s*isFinite\(cp\.z\)/.test(auSrc73),
+      'ממצא 73 (ד): 60-audio.js מגן על setListenerFromCamera מפני קואורדינטות מצלמה לא סופיות (AudioParam NaN)');
+  }
+
+  // 65) ממצא חדש 74 (10-physics.js + host.js + 64-map.js: סנכרון מיידי של מיקום רחפן בכניסה, סגירת #yzMap ב-setMode וניקוי מאזיני מפה ב-dispose):
+  {
+    const phSrc = fs.readFileSync(path.join(WORLD, 'adapters', '10-physics.js'), 'utf8');
+    const drEnter = phSrc.slice(phSrc.indexOf('enter(world, from, pos)'), phSrc.indexOf('exit(world)'));
+    const setModeBlock = hostSrc.slice(hostSrc.indexOf('function setMode('), hostSrc.indexOf('function enterTakeover('));
+    const mapSrc = fs.readFileSync(path.join(WORLD, 'adapters', '64-map.js'), 'utf8');
+    ok(/D\.mesh\.position\.set\(x,\s*gy\s*\+\s*0\.2,\s*z\)/.test(drEnter) && /world\.player\.pos\s*=\s*\{/.test(drEnter),
+      'ממצא 74 (א): drone.enter() ב-10-physics.js ממקם מיד את רשת הרחפן ומסנכרן את world.player.pos בפריים 0 (במקום קפיצת 1.5 ק"מ)');
+    ok(/YZMap\s*&&\s*YZMap\.open\s*&&\s*YZMap\.close/.test(setModeBlock),
+      'ממצא 74 (ב): setMode() ב-host.js סוגר את #yzMap אם פתוחה כדי שלא תישאר תקועה מעל מצב חדש');
+    ok(/removeEventListener\(['"]keydown['"]/.test(mapSrc.slice(mapSrc.indexOf('dispose()'))) && /e\._yzHandled\s*=\s*true/.test(mapSrc),
+      'ממצא 74 (ג): 64-map.js מנקה מאזיני חלון ב-dispose() ומסמן e._yzHandled=true בסגירת המפה ב-Escape');
+    const atmoSrc74 = fs.readFileSync(path.join(WORLD, 'adapters', '30-atmo-lite.js'), 'utf8');
+    ok(/prevHaze\s*>\s*0\s*&&\s*hz\s*===\s*0/.test(atmoSrc74),
+      'ממצא 74 (ד): 30-atmo-lite.js משחזר מיד את טווח הערפל הבסיסי כשזיהום האוויר יורד ל-0 (במקום לחכות ל-lerp איטי)');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

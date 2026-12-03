@@ -49,6 +49,7 @@
   }
 
   var S = {
+    world: null,
     badgeEl: null,
     panelEl: null,
     panelOpen: false,
@@ -58,6 +59,37 @@
     fps: 60,
     info: DEFAULT_VERSION_INFO
   };
+
+  function closeOtherPanels() {
+    if (typeof window !== 'undefined') {
+      if (window.YZW && typeof window.YZW.closeSheet === 'function') window.YZW.closeSheet();
+      if (window.YZAcct && typeof window.YZAcct.close === 'function') window.YZAcct.close();
+      if (window.YZMP && typeof window.YZMP.close === 'function') window.YZMP.close();
+      if (window.ESH27UnifiedSuite && typeof window.ESH27UnifiedSuite.closeHud === 'function') window.ESH27UnifiedSuite.closeHud();
+    }
+    if (typeof document !== 'undefined') {
+      ['menu', 'env', 'mine'].forEach(function (id) {
+        var e = document.getElementById(id);
+        if (e) e.style.display = 'none';
+      });
+      var mr = document.getElementById('yzMore');
+      var mb = document.getElementById('yzMoreB');
+      if (mr) mr.classList.remove('open');
+      if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
+    }
+  }
+
+  function renderNow() {
+    if (!S.panelEl) return;
+    var renderInfo = S.world && S.world.renderer && S.world.renderer.info && S.world.renderer.info.render;
+    var metrics = {
+      fps: S.fps || 60,
+      triangles: renderInfo ? Number(renderInfo.triangles || 0) : 0,
+      drawCalls: renderInfo ? Number(renderInfo.calls || 0) : 0
+    };
+    var health = evaluateTelemetryHealth(metrics, S.info.budgets);
+    S.panelEl.innerHTML = renderPanelHtml(S.info, metrics, health);
+  }
 
   function closePanel() {
     S.panelOpen = false;
@@ -98,6 +130,8 @@
       'top:38px',
       'left:8px',
       'width:min(310px, calc(100vw - 16px))',
+      'max-height:calc(100dvh - 50px)',
+      'overflow-y:auto',
       'z-index:9991',
       'padding:12px',
       'border-radius:12px',
@@ -110,6 +144,10 @@
 
     badge.addEventListener('click', function () {
       S.panelOpen = !S.panelOpen;
+      if (S.panelOpen) {
+        closeOtherPanels();
+        renderNow();
+      }
       panel.style.display = S.panelOpen ? 'block' : 'none';
     });
 
@@ -146,12 +184,13 @@
     id: 'studio-version-hud',
     order: 1,
     init: function (world, api) {
+      S.world = world || null;
       var custom = (typeof window !== 'undefined' && window.YZW_VERSION) ? window.YZW_VERSION : null;
       S.info = Object.assign({}, DEFAULT_VERSION_INFO, custom || {});
       createDomHud(S.info);
       if (api && typeof api.on === 'function') api.on('mode', closePanel);
       if (typeof window !== 'undefined') {
-        S.keyFn = function (e) { if (e && (e.code === 'Escape' || e.key === 'Escape') && S.panelOpen) closePanel(); };
+        S.keyFn = function (e) { if (e && (e.code === 'Escape' || e.key === 'Escape') && S.panelOpen) { closePanel(); e._yzHandled = true; } };
         window.addEventListener('keydown', S.keyFn);
         window.YZW_VersionHUD = {
           getVersionInfo: function () { return S.info; },

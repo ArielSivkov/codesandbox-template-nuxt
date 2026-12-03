@@ -20,6 +20,7 @@
     const g2 = new THREE.TubeGeometry(curve, 6, 0.04 / 8, 5, false);
     const m = (a, b) => { const A = a.toNonIndexed(), B = b.toNonIndexed(); const n = A.attributes.position.count + B.attributes.position.count, p = new Float32Array(n * 3), q = new Float32Array(n * 3);
       p.set(A.attributes.position.array); p.set(B.attributes.position.array, A.attributes.position.count * 3); q.set(A.attributes.normal.array); q.set(B.attributes.normal.array, A.attributes.normal.count * 3);
+      a.dispose(); b.dispose(); A.dispose(); B.dispose();
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q, 3)); return g; };
     return m(g1, g2);
   }
@@ -68,7 +69,7 @@
       api.on('quality', () => { G.dirty = true; });
     },
     update(dt, world) { G.T -= dt; const P = world.player.pos; if (G.T <= 0 && (G.dirty || !G.lp || Math.hypot(P.x - G.lp.x, P.z - G.lp.z) > 120)) { G.T = 1.5; G.dirty = false; rebuild(world); } },
-    dispose(world) { G.per.clear(); world.providers.lamps = null; },
+    dispose(world) { G.per.clear(); G.lp = null; G.dirty = true; G.T = 0; G.pole = null; G.head = null; G.cw = null; world.providers.lamps = null; },
     hudPanels: [{ id: 'pg', render(el, world) { if (world.player.mode === 'dev' && G.pole && G.pole.count) el.textContent = `🏮 ${G.pole.count} פנסים · ${G.cw.count} פסי חצייה — נגזר מסגנון השכונה (לא נמדד)`; } }],
   });
 })();

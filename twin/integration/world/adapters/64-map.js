@@ -147,9 +147,11 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
           if (!(M.onTap && M.onTap(ll, e.offsetX, e.offsetY, dbl))) { if (dbl) zoomAt(M.z + 1, e.offsetX, e.offsetY); else choose(ll); } lastTap = now; }   // וו הקשה (68-map-layers)
         M.drag = null; } };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-    addEventListener('resize', () => { M.dirty = true; });
-    addEventListener('orientationchange', () => { M.dirty = true; });
-    addEventListener('keydown', e => { if (M.open && e.code === 'Escape') M.close(); });
+    M._onResize = () => { M.dirty = true; };
+    M._onKey = e => { if (M.open && e.code === 'Escape') { M.close(); e._yzHandled = true; } };
+    addEventListener('resize', M._onResize);
+    addEventListener('orientationchange', M._onResize);
+    addEventListener('keydown', M._onKey);
   }
 
   YZW.register({
@@ -160,6 +162,6 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
       M.mmClick = open;
     },
     update(dt) { if (M.open && (M.acc = (M.acc || 0) + dt) > 0.5) { M.acc = 0; M.dirty = true; } },
-    dispose() { const mm = document.getElementById('mm'); if (mm) mm.removeEventListener('click', open); close(); if (el) el.remove(); }
+    dispose() { const mm = document.getElementById('mm'); if (mm) mm.removeEventListener('click', open); if (M._onResize) { removeEventListener('resize', M._onResize); removeEventListener('orientationchange', M._onResize); M._onResize = null; } if (M._onKey) { removeEventListener('keydown', M._onKey); M._onKey = null; } close(); if (el) el.remove(); }
   });
 })();

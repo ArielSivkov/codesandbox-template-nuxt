@@ -604,17 +604,18 @@
   }
 ];
   var spawned = [];
+  var active = false;
 
   function buildLowPolyUnit(THREE, item) {
     var g = new THREE.Group();
     var matP = new THREE.MeshStandardMaterial({ color: item.colorPrimary || 0xf59e0b, roughness: 0.4, metalness: 0.4 });
-    var matD = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.5 });
     if (item.category === "site") {
       var h = Math.max(2.5, Math.min(18, (item.heightM || 10) * 0.25));
       var b = new THREE.Mesh(new THREE.BoxGeometry(4.0, h, 3.2), matP);
       b.position.y = h * 0.5;
       g.add(b);
     } else {
+      var matD = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.5 });
       var base = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.9, 0.45), matD);
       base.position.y = 0.45;
       var top = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.65, 0.36), matP);
@@ -631,13 +632,14 @@
     dept: "bina-bonah",
     order: 65,
     init: function (world) {
+      active = true;
       window.ESHBinaBonah = {
         version: "1.2.0-hour83", hour: 83, globalSfMin: 2.1643, serialBomIls: 197800, coreUnitSerialIls: 53850, stepGlbAssemblies: 204,
         catalog: CATALOG,
         getAsset: function (id) { return CATALOG.find(function (a) { return a.id === id; }); },
         spawnInScene: function (id, x, y, z) {
           var item = this.getAsset(id) || CATALOG[0];
-          if (!window.THREE || !world || !world.scene) return item;
+          if (!active || !window.THREE || !world || !world.scene) return item;
           var mesh = buildLowPolyUnit(window.THREE, item);
           mesh.position.set(x || 0, y || 0, z || 0);
           world.scene.add(mesh);
@@ -647,6 +649,7 @@
       };
     },
     dispose: function (world) {
+      active = false;
       spawned.forEach(function (m) {
         if (m && typeof m.traverse === "function") {
           m.traverse(function (node) {

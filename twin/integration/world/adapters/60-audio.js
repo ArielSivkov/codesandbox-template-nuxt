@@ -35,7 +35,9 @@
         b.onclick = () => { A.vol = ((A.vol || 0) + 1) % 3; A.muted = A.vol === 2; A.au.setMuted(A.muted); if (!A.muted) A.au.setVolume(A.vol === 1 ? 0.25 : 0.55); b.textContent = ['🔊', '🔉', '🔇'][A.vol]; }; top.insertBefore(b, document.getElementById('bMenu')); A.btn = b; }
     },
     update(dt, world) {
-      if (!A.au) return; A.au.setListenerFromCamera(world.camera, dt);
+      if (!A.au) return;
+      const cp = world.camera && world.camera.position;
+      if (cp && isFinite(cp.x) && isFinite(cp.y) && isFinite(cp.z)) A.au.setListenerFromCamera(world.camera, dt);
       A.envT -= dt; if (A.envT <= 0) { A.envT = 1; if (A.pushEnv) A.pushEnv(); const p = world.player.pos, road = world.data.onRoad(p.x, p.z);
         A.au.setEnvironment({ shoreDist: shoreDist(world, p.x, p.z), areaDist: { mainRoad: road ? 10 : 60, park: 300, port: Math.hypot(p.x - 600, p.z + 2600) } }); }
       A.au.update(dt);
