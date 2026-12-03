@@ -49,12 +49,48 @@ function notice(msg, o = {}) {
 // ---------------------------------------------------------------- רישום תוספים + בידוד כשלים
 const P = new Map(), faults = [];
 let OFF = new Set(LS.get('off', []));
+// דחיית מודולים כבדים לאחר המשחקיות הראשונה (שלב ליטוש 1 / F80) כדי לקצר משמעותית את זמן הטעינה והציור הראשון בטלפון
+const DEFER_BOOT = new Set([
+  'npc', 'buildings', 'aviation', 'maritime', 'assets', 'procgen', 'audio',
+  'compare', 'present', 'vegetation', 'lab-agents', 'lab-kav', 'studio-version-hud',
+  'multiplayer', 'chess-station', 'iriya-scan-cloud', 'sean-orbital', 'ariel-car',
+  'missions-avatar', 'livestreet',
+]);
+const MODE_PLUGIN_HINT = { plane: 'aviation', jet: 'aviation', heli: 'aviation', drone: 'aviation', boat: 'maritime', spaceship: 'sean-orbital' };
+let deferredQ = [], deferredStarted = false;
+function shouldDeferBoot(rec) {
+  if (deferredStarted || world.stats.startMs) return false;
+  const d = rec.def;
+  if (d.core) return false;
+  const reqMode = qs.get('mode');
+  if (reqMode && ((d.modes || []).some(m => m.id === reqMode) || MODE_PLUGIN_HINT[reqMode] === rec.id)) return false;
+  if (qs.has('compare') && rec.id === 'compare') return false;
+  if (qs.has('pres') && rec.id === 'present') return false;
+  if (DEFER_BOOT.has(rec.id) || d.deferBoot) return true;
+  if (d.scripts && d.scripts.length && rec.id !== 'physics' && rec.id !== 'sky' && rec.id !== 'weather') return true;
+  return false;
+}
+function flushDeferred() {
+  if (deferredStarted) return;
+  deferredStarted = true;
+  const list = deferredQ.slice(); deferredQ = [];
+  let i = 0;
+  const pump = () => {
+    const batch = list.slice(i, i + 3); i += 3;
+    batch.forEach(r => { if (r.state === 'deferred') { r.state = 'registered'; initPlugin(r); } });
+    if (i < list.length) setTimeout(pump, 32);
+  };
+  if (list.length) setTimeout(pump, 16);
+}
 function register(def) {
   if (!def || !def.id) { console.warn('[yzw] register without id'); return; }
   if (P.has(def.id)) { console.warn('[yzw] duplicate plugin', def.id); return; }
   const rec = { id: def.id, def, state: 'registered', err: null, ms: 0, initMs: 0, unsub: [], group: null, modes: [] };
   P.set(def.id, rec);
-  if (READY) initPlugin(rec);
+  if (READY) {
+    if (shouldDeferBoot(rec)) { rec.state = 'deferred'; deferredQ.push(rec); }
+    else initPlugin(rec);
+  }
   return rec;
 }
 const LOADED_SCRIPTS = new Map();
@@ -577,7 +613,10 @@ function onWorldReady() {
   setTier(qs.get('tier') || LS.get('tier', 'auto'), true);
   if (world.gfx.requested === 'webgpu') notice('WebGPU עדיין במעבדה — העולם רץ ברנדרר הקלאסי (' + (world.gfx.webgpuAvailable ? 'הדפדפן תומך ב-WebGPU' : 'אין WebGPU בדפדפן') + ')', { kind: 'info', ms: 4000 });
   READY = true; refreshModes();
-  [...P.values()].sort((a, b) => (a.def.order || 50) - (b.def.order || 50)).forEach(r => initPlugin(r));
+  for (const r of [...P.values()].sort((a, b) => (a.def.order || 50) - (b.def.order || 50))) {
+    if (shouldDeferBoot(r)) { r.state = 'deferred'; deferredQ.push(r); }
+    else initPlugin(r);
+  }
   bus.emit('ready', world);
   // ?auto – המשחק מתחיל לבד: מחכים לו
   const ws = setInterval(() => { if (G.S.started) { clearInterval(ws); if (!world.stats.startMs) onStarted(qs.get('view') === 'eye' ? 'dev' : qs.get('mode') || (qs.get('view') === 'char' ? 'walk' : LS.get('mode', 'walk'))); } }, 50);
@@ -630,6 +669,7 @@ function goHome() {
 }
 function onStarted(mode) {
   const G = world.G27; if (world.stats.startMs) return; world.stats.startMs = performance.now() - T0;
+  flushDeferred();
   const at = qs.get('at'); let placed = false;
   if (at) { const [E, N] = at.split(',').map(Number); if (E && N) { placeAt(E, N, G.S.heading); placed = true; } }
   if (!placed && !qs.has('spawn') && !(G.gps && G.gps())) placeAt(HOME.E, HOME.N, HOME.yaw, true);   // נכנסנו במיקום ה-GPS (ננעל במסך הטעינה) → לא מחזירים לשכונה

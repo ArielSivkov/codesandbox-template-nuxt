@@ -960,13 +960,26 @@ async function boot() {
   try {
     msg.textContent = 'טוען מפת אשדוד…'; bar.style.width = '10%';
     await W.init(scene, { base: 'data/' }); applyEnv();
-    const sp = W.toScene(SPAWN_ITM.E, SPAWN_ITM.N); S.p.set(sp.x, 30, sp.z);
+    const atQ = new URLSearchParams(location.search);
+    const bootAt = (() => {
+      const at = atQ.get('at');
+      if (at) { const [E, N] = at.split(',').map(Number); if (E && N) return { E, N }; }
+      if (!atQ.has('spawn')) return { E: 164751, N: 634164 };
+      return SPAWN_ITM;
+    })();
+    const sp = W.toScene(bootAt.E, bootAt.N); S.p.set(sp.x, 30, sp.z);
     camera.position.set(sp.x - 40, 60, sp.z + 40); camera.lookAt(sp.x, 0, sp.z);
     loadCharacter(); loadCarModel();
-    // מחכים לאריחים הקרובים
+    // מחכים לאריח הראשי + מינימום אריחים קרובים — שאר האריחים ממשיכים להגיע ברקע
+    const primaryKey = Math.floor(bootAt.E / 1000) + '_' + Math.floor(bootAt.N / 1000);
     const t0 = performance.now();
-    await new Promise(res => { const tick = () => { W.update(sp.x, sp.z, 40); const near = [...W.tiles.values()].filter(t => t.blds).length; bar.style.width = Math.min(95, 15 + near * 6) + '%'; msg.textContent = `טוען אריחים… ${near}`;
-      if ((W.tiles.get(Math.floor(SPAWN_ITM.E / 1000) + '_' + Math.floor(SPAWN_ITM.N / 1000)) || {}).blds && W.pending() === 0 || performance.now() - t0 > 20000) res(); else setTimeout(tick, 60); }; tick(); });
+    await new Promise(res => { const tick = () => {
+      W.update(sp.x, sp.z, 40);
+      const near = [...W.tiles.values()].filter(t => t.blds).length; bar.style.width = Math.min(95, 15 + near * 12) + '%'; msg.textContent = `טוען אריחים… ${near}`;
+      const hasPrimary = !!(W.tiles.get(primaryKey) || {}).blds;
+      if ((hasPrimary && (near >= 2 || W.pending() === 0)) || W.pending() === 0 || performance.now() - t0 > 12000) res();
+      else setTimeout(tick, 25);
+    }; tick(); });
     spawn(); S.mode = 'jet'; setMode('foot'); bar.style.width = '100%';
     if (gpsOn()) { gpsAtBoot = true; await gpsSpawn(t => { msg.textContent = t; }); }   // נועלים על המיקום עוד במסך הטעינה, ואז נכנסים
     msg.textContent = 'מוכן';

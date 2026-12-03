@@ -898,6 +898,20 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'ממצא 79 (ג): lab/60-kav.js dispose() משחרר גאומטריות/חומרים ומאפס S.marks/S.kav/S.home לבנייה מחדש נקייה');
   }
 
+  // 71) שלב ליטוש 1 (F80 — טעינה וציור ראשון: דחיית מודולים כבדים לאחר onStarted, חימום אריח היעד ב-boot בלי לחכות לכל 12 האריחים):
+  {
+    const idxSrc = fs.readFileSync(path.join(WORLD, 'index.html'), 'utf8');
+    const bootBlk = gameSrc.slice(gameSrc.indexOf('async function boot()'), gameSrc.indexOf('let gpsAtBoot'));
+    ok(/DEFER_BOOT/.test(hostSrc) && /function shouldDeferBoot\(/.test(hostSrc) && /function flushDeferred\(/.test(hostSrc),
+      'ליטוש 1 / F80 (א): host.js מגדיר דחיית מודולים כבדים (DEFER_BOOT/shouldDeferBoot/flushDeferred) כדי לא לחסום כניסה ראשונה');
+    ok(/flushDeferred\(\)/.test(hostSrc.slice(hostSrc.indexOf('function onStarted('), hostSrc.indexOf('const wait ='))),
+      'ליטוש 1 / F80 (ב): onStarted() מפעיל את תור המודולים הדחויים בהדרגה מיד לאחר המשחקיות הראשונה');
+    ok(/164751/.test(bootBlk) && /hasPrimary/.test(bootBlk) && !/performance\.now\(\) - t0 > 20000/.test(bootBlk),
+      'ליטוש 1 / F80 (ג): boot() ב-game.js מחמם את אריח היעד (HOME/at) ומסיים ברגע שהאריח הראשי בנוי בלי לחכות לכל 12 האריחים');
+    ok(/<script defer src="adapters\/58-npc\.js"/.test(idxSrc),
+      'ליטוש 1 / F80 (ד): index.html טוען מתאמים כבדים עם defer כדי לא לחסום את הציור הראשון של מסך הטעינה');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
