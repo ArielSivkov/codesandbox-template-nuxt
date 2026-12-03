@@ -27,6 +27,7 @@
   ]);
 
   function hermite01(t) {
+    if (!Number.isFinite(t)) return 0.0;
     var u = Math.max(0.0, Math.min(1.0, t));
     return u * u * (3.0 - 2.0 * u);
   }
@@ -102,12 +103,16 @@
   });
 
   var prevSampler = null;
+  var prevInstalled = false;
   var ADAPTER_SPEC = {
     id: '05-mapi-itm-and-dem-bridge-v2',
     order: 5,
     init: function (world) {
       if (!world) return;
-      prevSampler = world.sampleBareEarthDtm || null;
+      if (!prevInstalled && world.sampleBareEarthDtm !== sampleAshdodBareEarthDtm) {
+        prevSampler = world.sampleBareEarthDtm || null;
+      }
+      prevInstalled = true;
       world.sampleBareEarthDtm = sampleAshdodBareEarthDtm;
       world.getOsmShorelineEastItm = getOsmShorelineEastItm;
       world.dtmProvenance = DTM_PROVENANCE;
@@ -117,6 +122,7 @@
       if (prevSampler) world.sampleBareEarthDtm = prevSampler;
       else delete world.sampleBareEarthDtm;
       prevSampler = null;
+      prevInstalled = false;
       delete world.getOsmShorelineEastItm;
       delete world.dtmProvenance;
     }

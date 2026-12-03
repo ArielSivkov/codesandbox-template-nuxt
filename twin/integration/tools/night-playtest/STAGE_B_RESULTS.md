@@ -1167,3 +1167,27 @@
 | יעד city:ברקת (חבל מודיעין) | PASS | loaded=true ground=1m nearBlds=4 walk=4.4m dark=0% shot=shots/stageb_city_bareket.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 21:17:23 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:אלישיב (עמק חפר) | FAIL | loaded=true ground=1m nearBlds=0 walk=4.4m dark=0% shot=shots/stageb_city_elyashiv.jpg |
+| יעד city:עזריאל (שרון) | PASS | loaded=true ground=1m nearBlds=69 walk=3.8m dark=0% shot=shots/stageb_city_azriel.jpg |
+| יעד city:בית חרות (עמק חפר) | PASS | loaded=true ground=1m nearBlds=1 walk=5.5m dark=0% shot=shots/stageb_city_beitherut.jpg |
+| יעד city:שער אפרים (שרון) | PASS | loaded=true ground=1m nearBlds=55 walk=5.5m dark=0% shot=shots/stageb_city_shaarefraim.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 21:18:50 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:אלישיב (עמק חפר) | PASS | loaded=true ground=1m nearBlds=3 walk=4m dark=0% shot=shots/stageb_city_elyashiv.jpg |
+| יעד city:עזריאל (שרון) | PASS | loaded=true ground=1m nearBlds=69 walk=3.4m dark=0% shot=shots/stageb_city_azriel.jpg |
+| יעד city:בית חרות (עמק חפר) | PASS | loaded=true ground=1m nearBlds=11 walk=5.5m dark=0% shot=shots/stageb_city_beitherut.jpg |
+| יעד city:שער אפרים (שרון) | PASS | loaded=true ground=1m nearBlds=55 walk=4.9m dark=0% shot=shots/stageb_city_shaarefraim.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

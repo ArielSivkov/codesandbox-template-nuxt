@@ -56,9 +56,11 @@
 
   // N5 XSS FIX: Sanitize building popup fields (f, fl, fh, id, color)
   function formatBuildingPopupSafe(b) {
-    const obj = b || {};
-    const floors = Number.isFinite(Number(obj.fl)) ? Math.max(0, Math.round(Number(obj.fl))) : null;
-    const height = Number.isFinite(Number(obj.fh)) ? Math.max(0, Math.round(Number(obj.fh) * 10) / 10) : null;
+    const obj = (b && typeof b === 'object') ? b : {};
+    const hasFl = obj.fl !== null && obj.fl !== undefined && obj.fl !== '';
+    const hasFh = obj.fh !== null && obj.fh !== undefined && obj.fh !== '';
+    const floors = hasFl && Number.isFinite(Number(obj.fl)) ? Math.max(0, Math.round(Number(obj.fl))) : null;
+    const height = hasFh && Number.isFinite(Number(obj.fh)) ? Math.max(0, Math.round(Number(obj.fh) * 10) / 10) : null;
     const func = escHtml(obj.f || 'מבנה');
     const idSafe = escHtml(obj.id || '');
     const parts = [`<strong data-id="${idSafe}">${func}</strong>`];
@@ -99,15 +101,18 @@
   // N8 FIX: Ensure toast notifications never cover open HUD drawer
   function computeToastOffsetTopPx(drawerOpen, drawerHeightPx) {
     if (!drawerOpen) return 12;
-    return Math.max(12, Math.min(280, Number(drawerHeightPx || 180) + 12));
+    const raw = Number(drawerHeightPx);
+    const h = Number.isFinite(raw) && raw > 0 ? raw : 180;
+    return Math.max(12, Math.min(280, h + 12));
   }
 
   // C1 Client Storage Key Isolation: prevent raw.githack.com shared-origin collision
   function getIsolatedAccountStorageKey(pageLoc) {
-    if (!pageLoc) return 'w27.acct.isolated';
-    if (pageLoc.hostname === 'world.esh27.com') return 'w27.acct';
+    if (!pageLoc || typeof pageLoc.hostname !== 'string' || !pageLoc.hostname.trim()) return 'w27.acct.isolated';
+    const host = pageLoc.hostname.trim();
+    if (host === 'world.esh27.com') return 'w27.acct';
     const pathHash = String(pageLoc.pathname || '/').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
-    return `w27.sandbox.${pageLoc.hostname}.${pathHash}`;
+    return `w27.sandbox.${host}.${pathHash}`;
   }
 
   // Tel-Aviv / National Tiles GPS Jump Guard for legacy game engine
@@ -123,7 +128,8 @@
 
   // Live "טוען..." Unhang Watchdog (Diagnosed on world.esh27.com in headless/slow-tile/no-WebGL environments)
   function installLoadingWatchdog(doc, opts) {
-    const timeoutMs = (typeof opts === 'number' && Number.isFinite(opts) && opts > 0) ? opts : ((opts && opts.timeoutMs) || 4500);
+    const rawMs = (typeof opts === 'number') ? opts : (opts && typeof opts === 'object' ? Number(opts.timeoutMs) : NaN);
+    const timeoutMs = (Number.isFinite(rawMs) && rawMs > 0) ? rawMs : 4500;
     const state = { cleared: false, reason: null };
     function clearSplash(reason) {
       if (state.cleared) return state;

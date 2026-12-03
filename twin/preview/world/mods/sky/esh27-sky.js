@@ -960,15 +960,21 @@ function monthLength(m, y) {
 }
 /** Hebrew (y, m, d) → R.D. fixed day. Months: 1 = Nisan … 7 = Tishrei … 12 = Adar (I), 13 = Adar II. */
 function rdFromHebrew(y, m, d) {
-  let rd = newYear(y) + d - 1;
-  if (m < 7) { for (let k = 7; k <= lastMonth(y); k++) rd += monthLength(k, y); for (let k = 1; k < m; k++) rd += monthLength(k, y); }
-  else for (let k = 7; k < m; k++) rd += monthLength(k, y);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return newYear(5760);
+  const yi = Math.max(-100000, Math.min(100000, floor(y)));
+  const lm = lastMonth(yi);
+  const mi = Math.max(1, Math.min(lm, floor(m)));
+  const di = Math.max(1, Math.min(31, floor(d)));
+  let rd = newYear(yi) + di - 1;
+  if (mi < 7) { for (let k = 7; k <= lm; k++) rd += monthLength(k, yi); for (let k = 1; k < mi; k++) rd += monthLength(k, yi); }
+  else for (let k = 7; k < mi; k++) rd += monthLength(k, yi);
   return rd;
 }
 function hebrewFromRd(rd) {
-  if (!Number.isFinite(rd)) return { y: 5760, m: 10, d: 23 };
+  if (!Number.isFinite(rd) || Math.abs(rd) > 1e8) return { y: 5760, m: 10, d: 23 };
   const approx = floor((rd - EPOCH) / (35975351 / 98496)) + 1;
-  let y = approx - 1; while (newYear(y + 1) <= rd) y++;          // R-D: MAX y ≥ approx−1 with new-year(y) ≤ date
+  let y = approx - 1;
+  for (let guard = 0; newYear(y + 1) <= rd && guard < 16; guard++) y++;          // R-D: MAX y ≥ approx−1 with new-year(y) ≤ date
   let m = rd < rdFromHebrew(y, 1, 1) ? 7 : 1;
   for (let g = 0; rd > rdFromHebrew(y, m, monthLength(m, y)); g++) { if (g > 13) throw new Error('hebrewFromRd: no month for ' + rd); m = m === lastMonth(y) ? 1 : m + 1; }
   return { y, m, d: rd - rdFromHebrew(y, m, 1) + 1 };
@@ -1033,7 +1039,10 @@ function gematria(n, withThousands = false) {
   }
   return s;
 }
-function formatHebrew(h) { return `${gematria(h.d)} ב${monthName(h.m, h.y)} ${gematria(h.y, true)}`; }
+function formatHebrew(h) {
+  if (!h || typeof h !== 'object') return '';
+  return `${gematria(h.d)} ב${monthName(h.m, h.y)} ${gematria(h.y, true)}`;
+}
 
 return { MONTHS_HE, DAYS_HE, isLeap, lastMonth, newYear, daysInYear, monthLength, rdFromHebrew, hebrewFromRd, rdFromJd, jdFromRd, hebrewDate, monthName, molad, gematria, formatHebrew };
 })();
@@ -1106,16 +1115,25 @@ const ZMAN_ORDER = ['alos16_1', 'alos72', 'misheyakir11_5', 'misheyakir11', 'mis
  * @returns {{times: {key: jdUT|null}, local: {key: 'HH:MM:SS'}, shaahZmanitGRA (min), shaahZmanitMGA72 (min), tz, transit, list:[{key, he, jd, local}]}}
  */
 function zmanim(y, m, d, lat, lon, o = {}) {
-  const tz = o.tz ?? (y >= 1918 ? 'Asia/Jerusalem' : 'lmt');
+  const opt = (o && typeof o === 'object') ? o : {};
+  const tz = opt.tz ?? (y >= 1918 ? 'Asia/Jerusalem' : 'lmt');
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d) || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+    const emptyT = {}, emptyLocal = {}, emptyList = [];
+    for (const k of ZMAN_ORDER) { emptyT[k] = null; emptyLocal[k] = '—'; emptyList.push({ key: k, he: ZMAN_LABELS[k], jd: null, local: '—' }); }
+    return { times: emptyT, local: emptyLocal, list: emptyList, tz, utcOffsetHours: 0, transit: null,
+      shaahZmanitGRA: null, shaahZmanitMGA72: null,
+      params: { elev: 0, useElevation: false, dip: 0, horizonDeg: 0, sunriseAltitude: -50 / 60 } };
+  }
   const obs = observer(lat, lon, 0);
-  const jd0 = jdFromCalendar(y, m, d, o.calendar || 'auto');             // 00:00 UT of that calendar day
+  const jd0 = jdFromCalendar(y, m, d, opt.calendar || 'auto');             // 00:00 UT of that calendar day
   const off = tzOffsetHours(jd0 + 0.5 - lon / 360, tz, lon) / 24;
   // meridian transit near local noon (Newton on the hour angle)
   let tr = jd0 + 0.5 - lon / 360;
   for (let i = 0; i < 4; i++) tr -= sunHA(tr, obs) / 360 * 0.99727;
   const alt = jd => sunAlt(jd, obs);
   const am = h => solve(alt, tr - 0.5, tr, h), pm = h => solve(alt, tr, tr + 0.5, h);
-  const dip = o.useElevation ? elevationDip(o.elev || 0) : 0, hz = o.horizonDeg || 0;
+  const elev = Number.isFinite(opt.elev) ? opt.elev : 0;
+  const dip = opt.useElevation ? elevationDip(elev) : 0, hz = Number.isFinite(opt.horizonDeg) ? opt.horizonDeg : 0;
   const h0 = -50 / 60 - dip + hz;
   const T = {}, MIN = 1 / 1440, add = (t, min) => (t == null ? null : t + min * MIN);
   T.sunrise = am(h0); T.sunset = pm(h0);
@@ -1136,7 +1154,7 @@ function zmanim(y, m, d, lat, lon, o = {}) {
   return { times: T, local, list, tz, utcOffsetHours: off * 24, transit: tr,
     shaahZmanitGRA: (T.sunrise != null && T.sunset != null) ? (T.sunset - T.sunrise) * 1440 / 12 : null,
     shaahZmanitMGA72: (T.alos72 != null && T.tzeisRT72 != null) ? (T.tzeisRT72 - T.alos72) * 1440 / 12 : null,
-    params: { elev: o.elev || 0, useElevation: !!o.useElevation, dip, horizonDeg: hz, sunriseAltitude: h0 } };
+    params: { elev, useElevation: !!opt.useElevation, dip, horizonDeg: hz, sunriseAltitude: h0 } };
 }
 function fmtLocal(jd, tz, lon) {
   if (jd == null || !Number.isFinite(jd)) return '—';
@@ -1185,8 +1203,13 @@ const enu = (az, alt) => [Math.cos(alt * D2R) * Math.sin(az * D2R), Math.cos(alt
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** Forward model: az/alt (deg) → pixel {u, v, front}. */
 function project(az, alt, cam) {
-  if (!cam || !Number.isFinite(az) || !Number.isFinite(alt)) return { u: 0, v: 0, front: false };
-  const w = enu(az, alt), B = basis(cam.yaw * D2R, cam.pitch * D2R, (cam.roll || 0) * D2R);
+  if (!cam || !Number.isFinite(az) || !Number.isFinite(alt) ||
+      !Number.isFinite(cam.yaw) || !Number.isFinite(cam.pitch) ||
+      !Number.isFinite(cam.W) || !Number.isFinite(cam.H) || !Number.isFinite(cam.f)) {
+    return { u: 0, v: 0, front: false };
+  }
+  const roll = Number.isFinite(cam.roll) ? cam.roll : 0;
+  const w = enu(az, alt), B = basis(cam.yaw * D2R, cam.pitch * D2R, roll * D2R);
   const z = dot(w, B.F), x = dot(w, B.R), y = dot(w, B.U);
   if (Math.abs(z) < 1e-9) return { u: cam.W / 2, v: cam.H / 2, front: false };
   return { u: cam.W / 2 + cam.f * x / z, v: cam.H / 2 - cam.f * y / z, front: z > 0 };
@@ -1217,15 +1240,21 @@ function solveOne(az, alt, u, v, W, H, f, rollDeg = 0) {
  */
 function solveCamera(obs, o) {
   if (!Array.isArray(obs) || !obs.length || !o) return null;
-  const W = o.W, H = o.H; let f = o.f || focalPx(W, o.fovDeg || 66);
-  const first = solveOne(obs[0].az, obs[0].alt, obs[0].u, obs[0].v, W, H, f, o.roll || 0);
-  let p = [first.yaw, first.pitch, o.roll || 0, f];
-  const free = [true, true, !!o.solveRoll && obs.length >= 2, !!o.solveFocal && obs.length >= 2];
-  const resid = q => { const out = []; for (const b of obs) { const pr = project(b.az, b.alt, { yaw: q[0], pitch: q[1], roll: q[2], f: q[3], W, H }); out.push(pr.u - b.u, pr.v - b.v); } return out; };
+  const validObs = obs.filter(b => b && Number.isFinite(b.az) && Number.isFinite(b.alt) && Number.isFinite(b.u) && Number.isFinite(b.v));
+  if (!validObs.length) return null;
+  const W = Number.isFinite(o.W) ? o.W : 0, H = Number.isFinite(o.H) ? o.H : 0;
+  const fRaw = (Number.isFinite(o.f) && o.f > 0) ? o.f : focalPx(W, o.fovDeg || 66);
+  if (!(Number.isFinite(fRaw) && fRaw > 0)) return null;
+  let f = fRaw;
+  const roll0 = Number.isFinite(o.roll) ? o.roll : 0;
+  const first = solveOne(validObs[0].az, validObs[0].alt, validObs[0].u, validObs[0].v, W, H, f, roll0);
+  let p = [first.yaw, first.pitch, roll0, f];
+  const free = [true, true, !!o.solveRoll && validObs.length >= 2, !!o.solveFocal && validObs.length >= 2];
+  const resid = q => { const out = []; for (const b of validObs) { const pr = project(b.az, b.alt, { yaw: q[0], pitch: q[1], roll: q[2], f: q[3], W, H }); out.push(pr.u - b.u, pr.v - b.v); } return out; };
   let lam = 1e-3, r = resid(p), cost = r.reduce((s, x) => s + x * x, 0), it = 0;
   for (; it < 60; it++) {
     const idx = [0, 1, 2, 3].filter(i => free[i]), J = [];
-    for (const i of idx) { const h = i === 3 ? 1e-3 * p[3] : 1e-5, q = p.slice(); q[i] += h; const rq = resid(q); J.push(rq.map((x, k) => (x - r[k]) / h)); }
+    for (const i of idx) { const h = i === 3 ? Math.max(1e-5, 1e-3 * Math.abs(p[3])) : 1e-5, q = p.slice(); q[i] += h; const rq = resid(q); J.push(rq.map((x, k) => (x - r[k]) / h)); }
     const n = idx.length, A = Array.from({ length: n }, () => new Array(n).fill(0)), g = new Array(n).fill(0);
     for (let a = 0; a < n; a++) { for (let b = 0; b < n; b++) for (let k = 0; k < r.length; k++) A[a][b] += J[a][k] * J[b][k]; for (let k = 0; k < r.length; k++) g[a] += J[a][k] * r[k]; }
     for (let a = 0; a < n; a++) A[a][a] *= 1 + lam;
@@ -1234,7 +1263,7 @@ function solveCamera(obs, o) {
     const rq = resid(q), cq = rq.reduce((s, x) => s + x * x, 0);
     if (cq < cost) { p = q; r = rq; const done = cost - cq < 1e-10 * (1 + cost); cost = cq; lam *= 0.3; if (done) break; } else lam *= 10;
   }
-  return { yaw: mod(p[0], 360), pitch: p[1], roll: p[2], f: p[3], rmsPx: Math.sqrt(cost / (2 * obs.length)), iterations: it };
+  return { yaw: mod(p[0], 360), pitch: p[1], roll: p[2], f: p[3], rmsPx: Math.sqrt(cost / (2 * validObs.length)), iterations: it };
 }
 function solveLin(A, b) {   // Gaussian elimination, small n
   const n = b.length, M = A.map((row, i) => [...row, b[i]]);
@@ -1250,14 +1279,17 @@ function solveLin(A, b) {   // Gaussian elimination, small n
  */
 function calibrateFromPhoto(a) {
   if (!a || !Array.isArray(a.marks) || !a.marks.length) return null;
+  const validMarks = a.marks.filter(m => m && typeof m.body === 'string' && Number.isFinite(m.u) && Number.isFinite(m.v));
+  if (!validMarks.length) return null;
   const c = time(a.date), ob = observer(a.lat, a.lon, a.elev || 0), opt = { refraction: true };
-  const bodies = a.marks.map(m => {
+  const bodies = validMarks.map(m => {
     const b = m.body === 'Moon' ? moon(c, ob, opt) : ['Sun', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn'].includes(m.body) ? body(m.body, c, ob, opt) : star(m.body, c, ob, opt);
     if (!b) throw new Error('גוף לא מוכר: ' + m.body);
     return { body: m.body, az: b.az, alt: b.altApparent, u: m.u, v: m.v };
   });
   const f = a.f || focalPx(a.W, a.fovDeg || 66);
   const s = solveCamera(bodies, { W: a.W, H: a.H, f, roll: a.roll || 0, solveRoll: bodies.length >= 2, solveFocal: bodies.length >= 3 || (bodies.length >= 2 && a.solveFocal) });
+  if (!s || !(s.f > 0)) return null;
   const sig = (a.pixelSigma ?? 3) / s.f * R2D;
   return { heading: s.yaw, headingGrid: mod(s.yaw - (a.gammaDeg || 0), 360), pitch: s.pitch, roll: s.roll, f: s.f, rmsPx: s.rmsPx,
     sigmaHeading: sig, bodies: bodies.map(b => ({ body: b.body, az: b.az, alt: b.alt })) };

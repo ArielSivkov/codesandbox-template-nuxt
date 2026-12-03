@@ -43,9 +43,26 @@
     ])
   });
 
+  function safeNum(v, fb) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fb;
+  }
+
+  function safeVec3(v, fb) {
+    if (!v || typeof v.length !== 'number' || v.length < 3) return fb.slice();
+    return [safeNum(v[0], fb[0]), safeNum(v[1], fb[1]), safeNum(v[2], fb[2])];
+  }
+
+  function safeQuat(q) {
+    if (!q || typeof q.length !== 'number' || q.length < 4) return [1, 0, 0, 0];
+    const w = Number(q[0]), x = Number(q[1]), y = Number(q[2]), z = Number(q[3]);
+    if (!Number.isFinite(w) || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return [1, 0, 0, 0];
+    return [w, x, y, z];
+  }
+
   function quatMul(q1, q2) {
-    const [w1, x1, y1, z1] = q1;
-    const [w2, x2, y2, z2] = q2;
+    const [w1, x1, y1, z1] = safeQuat(q1);
+    const [w2, x2, y2, z2] = safeQuat(q2);
     return [
       w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
       w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
@@ -55,9 +72,10 @@
   }
 
   function quatNormalize(q) {
-    const n = Math.hypot(q[0], q[1], q[2], q[3]);
-    if (n < 1e-15) return [1, 0, 0, 0];
-    return [q[0] / n, q[1] / n, q[2] / n, q[3] / n];
+    const [w, x, y, z] = safeQuat(q);
+    const n = Math.hypot(w, x, y, z);
+    if (!Number.isFinite(n) || n < 1e-15) return [1, 0, 0, 0];
+    return [w / n, x / n, y / n, z / n];
   }
 
   function quatToRotMat(q) {
@@ -107,13 +125,15 @@
   }
 
   function evaluateAshdodWindField(posEnu, tSec, baseWindMps = 14.0) {
-    const [x, y, z] = posEnu;
+    const [x, y, z] = safeVec3(posEnu, [0.0, 0.0, 10.0]);
+    const tSafe = safeNum(tSec, 0.0);
+    const wBase = Math.max(0.0, safeNum(baseWindMps, 14.0));
     const zEff = Math.max(2.0, z);
     const ablFactor = Math.pow(zEff / HR04_6DOF_CONSTANTS.ABL_Z_REF_M, HR04_6DOF_CONSTANTS.ABL_ALPHA_URBAN);
     const azRad = (HR04_6DOF_CONSTANTS.COASTAL_WIND_FLOW_AZIMUTH_DEG * Math.PI) / 180.0;
 
-    let wx = baseWindMps * ablFactor * Math.sin(azRad);
-    let wy = baseWindMps * ablFactor * Math.cos(azRad);
+    let wx = wBase * ablFactor * Math.sin(azRad);
+    let wy = wBase * ablFactor * Math.cos(azRad);
     let wz = 0.0;
     let tx = 0.0, ty = 0.0, tz = 0.0;
     let dominantTower = 'שכבת גבול ימית פתוחה';
@@ -131,10 +151,10 @@
             maxInfluence = influence;
             dominantTower = tw.name;
           }
-          const fShed = (HR04_6DOF_CONSTANTS.STROUHAL_NUMBER * Math.max(baseWindMps, 0.1)) / Math.max(tw.w, 10.0);
-          const phase = 2.0 * Math.PI * fShed * tSec + (dx - dy) * 0.12;
-          const shearGust = 0.42 * baseWindMps * influence * Math.sin(phase);
-          const downdraft = -0.28 * baseWindMps * influence * (1.0 - zEff / (tw.h * 1.2));
+          const fShed = (HR04_6DOF_CONSTANTS.STROUHAL_NUMBER * Math.max(wBase, 0.1)) / Math.max(tw.w, 10.0);
+          const phase = 2.0 * Math.PI * fShed * tSafe + (dx - dy) * 0.12;
+          const shearGust = 0.42 * wBase * influence * Math.sin(phase);
+          const downdraft = -0.28 * wBase * influence * (1.0 - zEff / (tw.h * 1.2));
           wx += shearGust * (-Math.cos(azRad));
           wy += shearGust * Math.sin(azRad);
           wz += downdraft;
@@ -158,39 +178,44 @@
   }
 
   function evaluateReferenceCorridor(tSec) {
+    const t = safeNum(tSec, 0.0);
     const wPath = 0.11;
     const pRef = [
-      45.0 * Math.sin(wPath * tSec),
-      38.0 * Math.cos(wPath * tSec),
-      42.0 + 12.0 * Math.sin(0.07 * tSec)
+      45.0 * Math.sin(wPath * t),
+      38.0 * Math.cos(wPath * t),
+      42.0 + 12.0 * Math.sin(0.07 * t)
     ];
     const vRef = [
-      45.0 * wPath * Math.cos(wPath * tSec),
-      -38.0 * wPath * Math.sin(wPath * tSec),
-      12.0 * 0.07 * Math.cos(0.07 * tSec)
+      45.0 * wPath * Math.cos(wPath * t),
+      -38.0 * wPath * Math.sin(wPath * t),
+      12.0 * 0.07 * Math.cos(0.07 * t)
     ];
     const aRef = [
-      -45.0 * (wPath * wPath) * Math.sin(wPath * tSec),
-      -38.0 * (wPath * wPath) * Math.cos(wPath * tSec),
-      -12.0 * (0.07 * 0.07) * Math.sin(0.07 * tSec)
+      -45.0 * (wPath * wPath) * Math.sin(wPath * t),
+      -38.0 * (wPath * wPath) * Math.cos(wPath * t),
+      -12.0 * (0.07 * 0.07) * Math.sin(0.07 * t)
     ];
     return { pRef, vRef, aRef };
   }
 
   function evaluateDa38ccHybridPowerplant(thrustN, airspeedMps, soc = 0.82, dt = 0.05) {
-    const hoverPowerW = 740.0 * Math.pow(Math.max(thrustN, 10.0) / (HR04_6DOF_CONSTANTS.UAV_MASS_KG * 9.80665), 1.5);
-    const parasiticPowerW = 0.42 * Math.pow(Math.max(airspeedMps, 0.0), 2.4);
+    const tN = safeNum(thrustN, HR04_6DOF_CONSTANTS.UAV_MASS_KG * 9.80665);
+    const vAir = Math.max(0.0, safeNum(airspeedMps, 0.0));
+    const socSafe = Math.max(0.0, Math.min(1.0, safeNum(soc, 0.82)));
+    const dtSafe = Math.max(0.0, Math.min(10.0, safeNum(dt, 0.05)));
+    const hoverPowerW = 740.0 * Math.pow(Math.max(tN, 10.0) / (HR04_6DOF_CONSTANTS.UAV_MASS_KG * 9.80665), 1.5);
+    const parasiticPowerW = 0.42 * Math.pow(vAir, 2.4);
     const reqElectricalPowerW = Math.min(2450.0, Math.max(620.0, hoverPowerW + parasiticPowerW));
 
     const genPowerW = Math.min(HR04_6DOF_CONSTANTS.DA38CC_MAX_CONT_POWER_W, Math.max(950.0, reqElectricalPowerW * 1.04));
     const netBatteryPowerW = reqElectricalPowerW - genPowerW;
     const batteryCapacityWh = 333.0;
-    const nextSoc = Math.max(0.15, Math.min(0.98, soc - (netBatteryPowerW * (dt / 3600.0)) / batteryCapacityWh));
+    const nextSoc = Math.max(0.15, Math.min(0.98, socSafe - (netBatteryPowerW * (dtSafe / 3600.0)) / batteryCapacityWh));
 
     const tAmbC = 28.0;
     const loadFrac = genPowerW / 1280.0;
     const qCombWasteW = 1150.0 * (0.78 + 0.22 * loadFrac);
-    const rCuAir = 0.245 / (0.88 + 0.12 * (Math.max(airspeedMps, 5.0) / 18.0));
+    const rCuAir = 0.245 / (0.88 + 0.12 * (Math.max(vAir, 5.0) / 18.0));
     const zoneACuSleeveC = tAmbC + qCombWasteW * rCuAir;
 
     const rBaseNeck = 5.40;
@@ -221,14 +246,24 @@
   }
 
   function stepUav6DofRk4(state, dt, tSec, options = {}) {
-    const baseWindMps = options.baseWindMps ?? 14.0;
-    const useSo3WindComp = options.useSo3WindComp ?? true;
+    const opts = (options && typeof options === 'object') ? options : {};
+    const stIn = (state && typeof state === 'object') ? state : {};
+    const dtSafe = Math.max(0.0, Math.min(0.1, safeNum(dt, 0.05)));
+    const tSafe = safeNum(tSec, 0.0);
+    const baseWindMps = Math.max(0.0, safeNum(opts.baseWindMps, 14.0));
+    const useSo3WindComp = opts.useSo3WindComp ?? true;
     const m = HR04_6DOF_CONSTANTS.UAV_MASS_KG;
     const gVec = [0.0, 0.0, -HR04_6DOF_CONSTANTS.GRAVITY_MPS2];
     const [Jxx, Jyy, Jzz] = HR04_6DOF_CONSTANTS.INERTIA_DIAG_KGM2;
 
-    const { pRef, vRef, aRef } = evaluateReferenceCorridor(tSec);
-    const windInfo = evaluateAshdodWindField(state.p, tSec, baseWindMps);
+    const p0 = safeVec3(stIn.p, [0.0, 38.0, 42.0]);
+    const v0 = safeVec3(stIn.v, [0.0, 0.0, 0.0]);
+    const q0 = quatNormalize(stIn.q);
+    const w0 = safeVec3(stIn.omega, [0.0, 0.0, 0.0]);
+    const soc0 = Math.max(0.15, Math.min(0.98, safeNum(stIn.soc, 0.82)));
+
+    const { pRef, vRef, aRef } = evaluateReferenceCorridor(tSafe);
+    const windInfo = evaluateAshdodWindField(p0, tSafe, baseWindMps);
     const windVec = windInfo.windVec;
     const vortexTau = windInfo.vortexTorque;
 
@@ -334,55 +369,50 @@
       return { dp, dv, dq, domega, thrustMag, speedRel, attErrRad: norm3(eR) };
     }
 
-    const p0 = state.p;
-    const v0 = state.v;
-    const q0 = state.q;
-    const w0 = state.omega;
-
     const k1 = evaluateDerivatives(p0, v0, q0, w0);
     const k2 = evaluateDerivatives(
-      [p0[0] + 0.5 * dt * k1.dp[0], p0[1] + 0.5 * dt * k1.dp[1], p0[2] + 0.5 * dt * k1.dp[2]],
-      [v0[0] + 0.5 * dt * k1.dv[0], v0[1] + 0.5 * dt * k1.dv[1], v0[2] + 0.5 * dt * k1.dv[2]],
-      [q0[0] + 0.5 * dt * k1.dq[0], q0[1] + 0.5 * dt * k1.dq[1], q0[2] + 0.5 * dt * k1.dq[2], q0[3] + 0.5 * dt * k1.dq[3]],
-      [w0[0] + 0.5 * dt * k1.domega[0], w0[1] + 0.5 * dt * k1.domega[1], w0[2] + 0.5 * dt * k1.domega[2]]
+      [p0[0] + 0.5 * dtSafe * k1.dp[0], p0[1] + 0.5 * dtSafe * k1.dp[1], p0[2] + 0.5 * dtSafe * k1.dp[2]],
+      [v0[0] + 0.5 * dtSafe * k1.dv[0], v0[1] + 0.5 * dtSafe * k1.dv[1], v0[2] + 0.5 * dtSafe * k1.dv[2]],
+      [q0[0] + 0.5 * dtSafe * k1.dq[0], q0[1] + 0.5 * dtSafe * k1.dq[1], q0[2] + 0.5 * dtSafe * k1.dq[2], q0[3] + 0.5 * dtSafe * k1.dq[3]],
+      [w0[0] + 0.5 * dtSafe * k1.domega[0], w0[1] + 0.5 * dtSafe * k1.domega[1], w0[2] + 0.5 * dtSafe * k1.domega[2]]
     );
     const k3 = evaluateDerivatives(
-      [p0[0] + 0.5 * dt * k2.dp[0], p0[1] + 0.5 * dt * k2.dp[1], p0[2] + 0.5 * dt * k2.dp[2]],
-      [v0[0] + 0.5 * dt * k2.dv[0], v0[1] + 0.5 * dt * k2.dv[1], v0[2] + 0.5 * dt * k2.dv[2]],
-      [q0[0] + 0.5 * dt * k2.dq[0], q0[1] + 0.5 * dt * k2.dq[1], q0[2] + 0.5 * dt * k2.dq[2], q0[3] + 0.5 * dt * k2.dq[3]],
-      [w0[0] + 0.5 * dt * k2.domega[0], w0[1] + 0.5 * dt * k2.domega[1], w0[2] + 0.5 * dt * k2.domega[2]]
+      [p0[0] + 0.5 * dtSafe * k2.dp[0], p0[1] + 0.5 * dtSafe * k2.dp[1], p0[2] + 0.5 * dtSafe * k2.dp[2]],
+      [v0[0] + 0.5 * dtSafe * k2.dv[0], v0[1] + 0.5 * dtSafe * k2.dv[1], v0[2] + 0.5 * dtSafe * k2.dv[2]],
+      [q0[0] + 0.5 * dtSafe * k2.dq[0], q0[1] + 0.5 * dtSafe * k2.dq[1], q0[2] + 0.5 * dtSafe * k2.dq[2], q0[3] + 0.5 * dtSafe * k2.dq[3]],
+      [w0[0] + 0.5 * dtSafe * k2.domega[0], w0[1] + 0.5 * dtSafe * k2.domega[1], w0[2] + 0.5 * dtSafe * k2.domega[2]]
     );
     const k4 = evaluateDerivatives(
-      [p0[0] + dt * k3.dp[0], p0[1] + dt * k3.dp[1], p0[2] + dt * k3.dp[2]],
-      [v0[0] + dt * k3.dv[0], v0[1] + dt * k3.dv[1], v0[2] + dt * k3.dv[2]],
-      [q0[0] + dt * k3.dq[0], q0[1] + dt * k3.dq[1], q0[2] + dt * k3.dq[2], q0[3] + dt * k3.dq[3]],
-      [w0[0] + dt * k3.domega[0], w0[1] + dt * k3.domega[1], w0[2] + dt * k3.domega[2]]
+      [p0[0] + dtSafe * k3.dp[0], p0[1] + dtSafe * k3.dp[1], p0[2] + dtSafe * k3.dp[2]],
+      [v0[0] + dtSafe * k3.dv[0], v0[1] + dtSafe * k3.dv[1], v0[2] + dtSafe * k3.dv[2]],
+      [q0[0] + dtSafe * k3.dq[0], q0[1] + dtSafe * k3.dq[1], q0[2] + dtSafe * k3.dq[2], q0[3] + dtSafe * k3.dq[3]],
+      [w0[0] + dtSafe * k3.domega[0], w0[1] + dtSafe * k3.domega[1], w0[2] + dtSafe * k3.domega[2]]
     );
 
     const pNext = [
-      p0[0] + (dt / 6.0) * (k1.dp[0] + 2 * k2.dp[0] + 2 * k3.dp[0] + k4.dp[0]),
-      p0[1] + (dt / 6.0) * (k1.dp[1] + 2 * k2.dp[1] + 2 * k3.dp[1] + k4.dp[1]),
-      p0[2] + (dt / 6.0) * (k1.dp[2] + 2 * k2.dp[2] + 2 * k3.dp[2] + k4.dp[2])
+      p0[0] + (dtSafe / 6.0) * (k1.dp[0] + 2 * k2.dp[0] + 2 * k3.dp[0] + k4.dp[0]),
+      p0[1] + (dtSafe / 6.0) * (k1.dp[1] + 2 * k2.dp[1] + 2 * k3.dp[1] + k4.dp[1]),
+      p0[2] + (dtSafe / 6.0) * (k1.dp[2] + 2 * k2.dp[2] + 2 * k3.dp[2] + k4.dp[2])
     ];
     const vNext = [
-      v0[0] + (dt / 6.0) * (k1.dv[0] + 2 * k2.dv[0] + 2 * k3.dv[0] + k4.dv[0]),
-      v0[1] + (dt / 6.0) * (k1.dv[1] + 2 * k2.dv[1] + 2 * k3.dv[1] + k4.dv[1]),
-      v0[2] + (dt / 6.0) * (k1.dv[2] + 2 * k2.dv[2] + 2 * k3.dv[2] + k4.dv[2])
+      v0[0] + (dtSafe / 6.0) * (k1.dv[0] + 2 * k2.dv[0] + 2 * k3.dv[0] + k4.dv[0]),
+      v0[1] + (dtSafe / 6.0) * (k1.dv[1] + 2 * k2.dv[1] + 2 * k3.dv[1] + k4.dv[1]),
+      v0[2] + (dtSafe / 6.0) * (k1.dv[2] + 2 * k2.dv[2] + 2 * k3.dv[2] + k4.dv[2])
     ];
     const qNext = quatNormalize([
-      q0[0] + (dt / 6.0) * (k1.dq[0] + 2 * k2.dq[0] + 2 * k3.dq[0] + k4.dq[0]),
-      q0[1] + (dt / 6.0) * (k1.dq[1] + 2 * k2.dq[1] + 2 * k3.dq[1] + k4.dq[1]),
-      q0[2] + (dt / 6.0) * (k1.dq[2] + 2 * k2.dq[2] + 2 * k3.dq[2] + k4.dq[2]),
-      q0[3] + (dt / 6.0) * (k1.dq[3] + 2 * k2.dq[3] + 2 * k3.dq[3] + k4.dq[3])
+      q0[0] + (dtSafe / 6.0) * (k1.dq[0] + 2 * k2.dq[0] + 2 * k3.dq[0] + k4.dq[0]),
+      q0[1] + (dtSafe / 6.0) * (k1.dq[1] + 2 * k2.dq[1] + 2 * k3.dq[1] + k4.dq[1]),
+      q0[2] + (dtSafe / 6.0) * (k1.dq[2] + 2 * k2.dq[2] + 2 * k3.dq[2] + k4.dq[2]),
+      q0[3] + (dtSafe / 6.0) * (k1.dq[3] + 2 * k2.dq[3] + 2 * k3.dq[3] + k4.dq[3])
     ]);
     const wNext = [
-      w0[0] + (dt / 6.0) * (k1.domega[0] + 2 * k2.domega[0] + 2 * k3.domega[0] + k4.domega[0]),
-      w0[1] + (dt / 6.0) * (k1.domega[1] + 2 * k2.domega[1] + 2 * k3.domega[1] + k4.domega[1]),
-      w0[2] + (dt / 6.0) * (k1.domega[2] + 2 * k2.domega[2] + 2 * k3.domega[2] + k4.domega[2])
+      w0[0] + (dtSafe / 6.0) * (k1.domega[0] + 2 * k2.domega[0] + 2 * k3.domega[0] + k4.domega[0]),
+      w0[1] + (dtSafe / 6.0) * (k1.domega[1] + 2 * k2.domega[1] + 2 * k3.domega[1] + k4.domega[1]),
+      w0[2] + (dtSafe / 6.0) * (k1.domega[2] + 2 * k2.domega[2] + 2 * k3.domega[2] + k4.domega[2])
     ];
 
     const posErrM = norm3([pNext[0] - pRef[0], pNext[1] - pRef[1], pNext[2] - pRef[2]]);
-    const hybridTelemetry = evaluateDa38ccHybridPowerplant(k1.thrustMag, k1.speedRel, state.soc ?? 0.82, dt);
+    const hybridTelemetry = evaluateDa38ccHybridPowerplant(k1.thrustMag, k1.speedRel, soc0, dtSafe);
 
     return {
       p: pNext,
@@ -403,9 +433,12 @@
   }
 
   function runAshdod6DofWindBenchmark(options = {}) {
-    const dt = options.dt ?? 0.05;
-    const steps = options.steps ?? 1200;
-    const baseWindMps = options.baseWindMps ?? 14.0;
+    const opts = (options && typeof options === 'object') ? options : {};
+    const dtRaw = safeNum(opts.dt, 0.05);
+    const dt = (dtRaw > 0 && dtRaw <= 0.1) ? dtRaw : 0.05;
+    const stepsRaw = Math.floor(safeNum(opts.steps, 1200));
+    const steps = Math.max(1, Math.min(20000, stepsRaw > 0 ? stepsRaw : 1));
+    const baseWindMps = Math.max(0.0, safeNum(opts.baseWindMps, 14.0));
 
     let stSo3 = {
       p: [0.0, 38.0, 42.0],
@@ -471,6 +504,8 @@
   }
 
   function createThreeUav6DofLayer(THREE, options = {}) {
+    if (!THREE) return null;
+    const opts = (options && typeof options === 'object') ? options : {};
     const group = new THREE.Group();
     group.name = 'HR04_UAV_6DOF_Aerospace_Layer';
 
@@ -536,9 +571,10 @@
     }
 
     function updateUavPose(state6Dof) {
-      const [e, n, u] = state6Dof.p;
+      if (!state6Dof || typeof state6Dof !== 'object') return;
+      const [e, n, u] = safeVec3(state6Dof.p, [0, 38, 42]);
       uavMesh.position.set(e, u, -n);
-      const [qw, qx, qy, qz] = state6Dof.q;
+      const [qw, qx, qy, qz] = quatNormalize(state6Dof.q);
       uavMesh.quaternion.set(qx, qz, -qy, qw).normalize();
     }
 
@@ -550,7 +586,7 @@
       windMat.dispose();
     }
 
-    updateWindVectors(0, options.baseWindMps ?? 14.0);
+    updateWindVectors(0, Math.max(0.0, safeNum(opts.baseWindMps, 14.0)));
 
     return {
       group,

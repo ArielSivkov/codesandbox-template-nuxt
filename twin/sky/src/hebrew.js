@@ -31,15 +31,21 @@ export function monthLength(m, y) {
 }
 /** Hebrew (y, m, d) → R.D. fixed day. Months: 1 = Nisan … 7 = Tishrei … 12 = Adar (I), 13 = Adar II. */
 export function rdFromHebrew(y, m, d) {
-  let rd = newYear(y) + d - 1;
-  if (m < 7) { for (let k = 7; k <= lastMonth(y); k++) rd += monthLength(k, y); for (let k = 1; k < m; k++) rd += monthLength(k, y); }
-  else for (let k = 7; k < m; k++) rd += monthLength(k, y);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return newYear(5760);
+  const yi = Math.max(-100000, Math.min(100000, floor(y)));
+  const lm = lastMonth(yi);
+  const mi = Math.max(1, Math.min(lm, floor(m)));
+  const di = Math.max(1, Math.min(31, floor(d)));
+  let rd = newYear(yi) + di - 1;
+  if (mi < 7) { for (let k = 7; k <= lm; k++) rd += monthLength(k, yi); for (let k = 1; k < mi; k++) rd += monthLength(k, yi); }
+  else for (let k = 7; k < mi; k++) rd += monthLength(k, yi);
   return rd;
 }
 export function hebrewFromRd(rd) {
-  if (!Number.isFinite(rd)) return { y: 5760, m: 10, d: 23 };
+  if (!Number.isFinite(rd) || Math.abs(rd) > 1e8) return { y: 5760, m: 10, d: 23 };
   const approx = floor((rd - EPOCH) / (35975351 / 98496)) + 1;
-  let y = approx - 1; while (newYear(y + 1) <= rd) y++;          // R-D: MAX y ≥ approx−1 with new-year(y) ≤ date
+  let y = approx - 1;
+  for (let guard = 0; newYear(y + 1) <= rd && guard < 16; guard++) y++;          // R-D: MAX y ≥ approx−1 with new-year(y) ≤ date
   let m = rd < rdFromHebrew(y, 1, 1) ? 7 : 1;
   for (let g = 0; rd > rdFromHebrew(y, m, monthLength(m, y)); g++) { if (g > 13) throw new Error('hebrewFromRd: no month for ' + rd); m = m === lastMonth(y) ? 1 : m + 1; }
   return { y, m, d: rd - rdFromHebrew(y, m, 1) + 1 };
@@ -104,4 +110,7 @@ export function gematria(n, withThousands = false) {
   }
   return s;
 }
-export function formatHebrew(h) { return `${gematria(h.d)} ב${monthName(h.m, h.y)} ${gematria(h.y, true)}`; }
+export function formatHebrew(h) {
+  if (!h || typeof h !== 'object') return '';
+  return `${gematria(h.d)} ב${monthName(h.m, h.y)} ${gematria(h.y, true)}`;
+}

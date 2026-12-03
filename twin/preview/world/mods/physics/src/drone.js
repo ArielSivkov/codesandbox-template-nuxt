@@ -63,10 +63,12 @@ const clamp = (x, a, b) => (!Number.isFinite(x) ? a : Math.max(a, Math.min(b, x)
 const fin0 = (x) => (Number.isFinite(x) ? x : 0);
 
 export function qMul(a, b) {
+  if (!a || !b) return { w: 1, x: 0, y: 0, z: 0 };
   return { w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z, x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
            y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w };
 }
 export function qRotate(q, v) { // body → world
+  if (!q || !v) return v3();
   const { w, x, y, z } = q;
   const tx = 2 * (y * v.z - z * v.y), ty = 2 * (z * v.x - x * v.z), tz = 2 * (x * v.y - y * v.x);
   return v3(v.x + w * tx + (y * tz - z * ty), v.y + w * ty + (z * tx - x * tz), v.z + w * tz + (x * ty - y * tx));
@@ -74,7 +76,11 @@ export function qRotate(q, v) { // body → world
 const qConj = (q) => ({ w: q.w, x: -q.x, y: -q.y, z: -q.z });
 const qRotateInv = (q, v) => qRotate(qConj(q), v);
 function qNorm(q) { const l = Math.hypot(q.w, q.x, q.y, q.z); return l > 1e-12 ? { w: q.w / l, x: q.x / l, y: q.y / l, z: q.z / l } : { w: 1, x: 0, y: 0, z: 0 }; }
-export function qFromAxisAngle(ax, ang) { const s = Math.sin(ang / 2), a = norm(ax); return { w: Math.cos(ang / 2), x: a.x * s, y: a.y * s, z: a.z * s }; }
+export function qFromAxisAngle(ax, ang) {
+  if (!ax || !Number.isFinite(ang)) return { w: 1, x: 0, y: 0, z: 0 };
+  const s = Math.sin(ang / 2), a = norm(ax);
+  return { w: Math.cos(ang / 2), x: a.x * s, y: a.y * s, z: a.z * s };
+}
 /** Rotation matrix columns (body axes in world) → quaternion. */
 function qFromBasis(bx, by, bz) {
   const m00 = bx.x, m01 = by.x, m02 = bz.x, m10 = bx.y, m11 = by.y, m12 = bz.y, m20 = bx.z, m21 = by.z, m22 = bz.z;
@@ -99,7 +105,24 @@ function invert4(M) {
 
 // ------------------------------------------------------------------ model
 export function createDrone(opts = {}) {
-  const P = { ...PRESETS.phantom4pro, ...(opts.params || {}) };
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  const P = { ...PRESETS.phantom4pro, ...(o.params && typeof o.params === 'object' ? o.params : {}) };
+  const posNum = (v, fb) => (Number.isFinite(v) && v > 0 ? v : fb);
+  P.mass = posNum(P.mass, PRESETS.phantom4pro.mass);
+  P.arm = posNum(P.arm, PRESETS.phantom4pro.arm);
+  P.rho = posNum(P.rho, PRESETS.phantom4pro.rho);
+  P.thrustToWeight = posNum(P.thrustToWeight, PRESETS.phantom4pro.thrustToWeight);
+  P.omegaMax = posNum(P.omegaMax, PRESETS.phantom4pro.omegaMax);
+  P.kQoverkT = posNum(P.kQoverkT, PRESETS.phantom4pro.kQoverkT);
+  P.motorTau = posNum(P.motorTau, PRESETS.phantom4pro.motorTau);
+  P.propRadius = posNum(P.propRadius, PRESETS.phantom4pro.propRadius);
+  P.figureOfMerit = posNum(P.figureOfMerit, PRESETS.phantom4pro.figureOfMerit);
+  P.etaElec = posNum(P.etaElec, PRESETS.phantom4pro.etaElec);
+  P.batteryWh = posNum(P.batteryWh, PRESETS.phantom4pro.batteryWh);
+  P.vFull = posNum(P.vFull, PRESETS.phantom4pro.vFull);
+  if (!Array.isArray(P.inertia) || P.inertia.length < 3 || P.inertia.some(x => !(Number.isFinite(x) && x > 0))) {
+    P.inertia = PRESETS.phantom4pro.inertia.slice();
+  }
   const tMaxRotor = (P.thrustToWeight * P.mass * G) / 4;
   P.kT = tMaxRotor / (P.omegaMax * P.omegaMax);
   P.kQ = P.kQoverkT * P.kT;
@@ -113,17 +136,19 @@ export function createDrone(opts = {}) {
   const M = [rotors.map(() => P.kT), rotors.map((r) => -r.z * P.kT), rotors.map((r) => r.yaw * P.kQ), rotors.map((r) => r.x * P.kT)];
   const Minv = invert4(M);
 
+  const initPos = Array.isArray(o.position) ? o.position : [0, 0, 0];
+  const initYaw = Number.isFinite(o.yaw) ? o.yaw : 0;
   const s = {
-    p: v3(...(opts.position || [0, 0, 0])), v: v3(), q: { w: 1, x: 0, y: 0, z: 0 }, w: v3(),
+    p: v3(fin0(initPos[0]), fin0(initPos[1]), fin0(initPos[2])), v: v3(), q: { w: 1, x: 0, y: 0, z: 0 }, w: v3(),
     omega: [0, 0, 0, 0], energyWh: 0, t: 0, landed: true, collided: 0,
     // controller memory
-    iv: v3(), yawDes: opts.yaw || 0,
+    iv: v3(), yawDes: initYaw,
   };
-  if (opts.yaw) s.q = qFromAxisAngle(v3(0, 1, 0), -opts.yaw); // opts.yaw = heading (rad, clockwise from north)
+  if (initYaw) s.q = qFromAxisAngle(v3(0, 1, 0), -initYaw); // opts.yaw = heading (rad, clockwise from north)
   const I = P.inertia;
 
   const D = {
-    P, s, rotors, mode: opts.mode || 'gps', groundY: opts.groundY ?? 0, motorsEnabled: true,
+    P, s, rotors, mode: o.mode || 'gps', groundY: Number.isFinite(o.groundY) ? o.groundY : 0, motorsEnabled: true,
     lastThrust: 0, lastPower: 0, lastWind: v3(), lastCmd: null,
   };
 
@@ -287,7 +312,13 @@ export function createDrone(opts = {}) {
  * physics step sequence is identical for any frame rate. maxFrame clamps long frames (tab in background)
  * — the ONLY case where determinism across frame rates is given up.
  */
-export function createStepper(drone, { h = 1 / 250, wind = null, collide = null, maxFrame = 0.25, input = null } = {}) {
+export function createStepper(drone, opts) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  const h = (Number.isFinite(o.h) && o.h > 1e-6) ? o.h : (1 / 250);
+  const wind = o.wind ?? null;
+  const collide = o.collide ?? null;
+  const maxFrame = (Number.isFinite(o.maxFrame) && o.maxFrame > 0) ? o.maxFrame : 0.25;
+  const input = o.input ?? null;
   let simTime = 0, steps = 0;
   const prev = { p: { ...drone.s.p }, q: { ...drone.s.q } };
   const S = {
@@ -321,12 +352,14 @@ export function createStepper(drone, { h = 1 / 250, wind = null, collide = null,
 /** Axis-aligned/rotated box collision for buildings [{x,z,sx,sz,h,rot}] (sphere radius r). Simple push-out
  *  + 30 % restitution [approximation, for demos]. */
 export function boxCollider(buildings, groundY = 0) {
-  const list = Array.isArray(buildings) ? buildings : [];
+  const list = Array.isArray(buildings) ? buildings.filter(b => b && Number.isFinite(b.x) && Number.isFinite(b.z) && Number.isFinite(b.sx) && Number.isFinite(b.sz) && Number.isFinite(b.h)) : [];
+  const gY = Number.isFinite(groundY) ? groundY : 0;
   return (p, r, v) => {
+    if (!p || !v || !Number.isFinite(r)) return null;
     for (const b of list) {
       const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0);
       const dx = p.x - b.x, dz = p.z - b.z;
-      const lx = dx * c + dz * s, lz = -dx * s + dz * c, ly = p.y - groundY;
+      const lx = dx * c + dz * s, lz = -dx * s + dz * c, ly = p.y - gY;
       const qx = clamp(lx, -b.sx / 2, b.sx / 2), qz = clamp(lz, -b.sz / 2, b.sz / 2), qy = clamp(ly, 0, b.h);
       const ex = lx - qx, ey = ly - qy, ez = lz - qz, d = Math.hypot(ex, ey, ez);
       if (d < r) {

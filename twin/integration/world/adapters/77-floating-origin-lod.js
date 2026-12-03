@@ -111,20 +111,27 @@
   ]);
 
   const f32Scratch = new Float32Array(1);
+  function safeFinite(v, fb) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fb;
+  }
+
   function toFloat32(val) {
-    f32Scratch[0] = val;
+    f32Scratch[0] = safeFinite(val, 0.0);
     return f32Scratch[0];
   }
 
   function splitDoubleToTwoFloat32(val64) {
-    const hi = toFloat32(val64);
-    const lo = toFloat32(val64 - hi);
+    const v = safeFinite(val64, 0.0);
+    const hi = toFloat32(v);
+    const lo = toFloat32(v - hi);
     return { hi, lo };
   }
 
   function splitVec3Double(vec64, outHi = new Float32Array(3), outLo = new Float32Array(3)) {
+    const arr = (vec64 && typeof vec64.length === 'number') ? vec64 : [0.0, 0.0, 0.0];
     for (let i = 0; i < 3; i++) {
-      const v = Number(vec64[i]) || 0.0;
+      const v = safeFinite(arr[i], 0.0);
       const hi = toFloat32(v);
       const lo = toFloat32(v - hi);
       outHi[i] = hi;
@@ -146,17 +153,23 @@
   }
 
   function computeDepthBufferPrecision(zMeters, zNear = 0.005, zFar = 1.0e7, depthBits = 24, logC = 1.0) {
-    const z = Math.max(zNear, Math.min(zFar, Number(zMeters) || zNear));
-    const levels = Math.pow(2, depthBits);
-    const dzNdcDz = (zFar * zNear) / ((zFar - zNear) * z * z);
+    const zn = Math.max(1e-6, safeFinite(zNear, 0.005));
+    const zfRaw = safeFinite(zFar, 1.0e7);
+    const zf = zfRaw > zn * 1.01 ? zfRaw : Math.max(zn * 2.0, zn + 1.0);
+    const bits = Math.max(8, Math.min(32, Math.floor(safeFinite(depthBits, 24) || 24)));
+    const cLogRaw = safeFinite(logC, 1.0);
+    const cLog = cLogRaw > 1e-6 ? cLogRaw : 1.0;
+    const z = Math.max(zn, Math.min(zf, safeFinite(zMeters, zn)));
+    const levels = Math.pow(2, bits);
+    const dzNdcDz = (zf * zn) / ((zf - zn) * z * z);
     const stdMinDeltaM = (1.0 / levels) / dzNdcDz;
 
-    const logDenom = Math.log(logC * zFar + 1.0);
-    const dzLogDz = logC / ((logC * z + 1.0) * logDenom);
+    const logDenom = Math.log(cLog * zf + 1.0);
+    const dzLogDz = cLog / ((cLog * z + 1.0) * logDenom);
     const logMinDeltaM = (1.0 / levels) / dzLogDz;
 
     const precisionGainFactor = stdMinDeltaM / Math.max(logMinDeltaM, 1e-18);
-    const logNdcValue = Math.log(logC * z + 1.0) / logDenom;
+    const logNdcValue = Math.log(cLog * z + 1.0) / logDenom;
 
     return {
       zMeters: z,
@@ -186,9 +199,10 @@
       };
     }
 
-    const zenithClamped = Math.max(0.0, Math.min(82.0, Number(viewZenithDeg) || 35.0));
+    const zenithClamped = Math.max(0.0, Math.min(82.0, safeFinite(viewZenithDeg, 35.0)));
+    const sunZenithSafe = Math.max(0.0, Math.min(180.0, safeFinite(sunZenithDeg, 42.0)));
     const secTheta = 1.0 / Math.cos((zenithClamped * Math.PI) / 180.0);
-    const steps = Math.max(8, Math.min(512, nSteps | 0));
+    const steps = Math.max(8, Math.min(512, Math.floor(safeFinite(nSteps, 64)) || 64));
     const dh = (H_TOP - hStart) / steps;
 
     const tau = [0.0, 0.0, 0.0];
@@ -215,7 +229,7 @@
       Math.exp(-tau[2])
     ];
 
-    const cosAngle = Math.cos(((zenithClamped - sunZenithDeg) * Math.PI) / 180.0);
+    const cosAngle = Math.cos(((zenithClamped - sunZenithSafe) * Math.PI) / 180.0);
     const phaseR = (3.0 / (16.0 * Math.PI)) * (1.0 + cosAngle * cosAngle);
     const g = 0.76;
     const phaseM = ((3.0 * (1.0 - g * g)) / (8.0 * Math.PI * (2.0 + g * g))) *
@@ -240,12 +254,17 @@
   }
 
   function computeScreenSpaceErrorPx(distMeters, geomErrorMeters, viewportHeightPx = 800, fovYDeg = 50.0) {
-    const d = Math.max(0.001, Number(distMeters) || 0.01);
-    const halfTan = Math.tan(((fovYDeg * 0.5) * Math.PI) / 180.0);
-    return (geomErrorMeters * viewportHeightPx) / (2.0 * d * halfTan);
+    const d = Math.max(0.001, safeFinite(distMeters, 0.01));
+    const err = Math.max(0.0, safeFinite(geomErrorMeters, 0.0));
+    const vh = Math.max(1.0, safeFinite(viewportHeightPx, 800));
+    const fov = Math.max(1.0, Math.min(175.0, safeFinite(fovYDeg, 50.0)));
+    const halfTan = Math.tan(((fov * 0.5) * Math.PI) / 180.0);
+    return (err * vh) / (2.0 * d * halfTan);
   }
 
   function runCurbstoneJitterBenchmark(nSteps = 200) {
+    const stepsRaw = Math.floor(safeFinite(nSteps, 200));
+    nSteps = Math.max(1, Math.min(20000, stepsRaw > 0 ? stepsRaw : 1));
     const rEcef = [
       HAEREZ4_ANCHOR_WGS84.ecefX,
       HAEREZ4_ANCHOR_WGS84.ecefY,
@@ -340,8 +359,11 @@
 
   class FloatingOriginScaleController {
     constructor(options = {}) {
-      this.rebaseThresholdM = options.rebaseThresholdM || 512.0;
-      this.hysteresisRatio = options.hysteresisRatio || 0.08;
+      const opts = (options && typeof options === 'object') ? options : {};
+      const rb = safeFinite(opts.rebaseThresholdM, 512.0);
+      this.rebaseThresholdM = rb > 0 ? rb : 512.0;
+      const hy = safeFinite(opts.hysteresisRatio, 0.08);
+      this.hysteresisRatio = (hy >= 0 && hy < 0.5) ? hy : 0.08;
       this.anchorEnu64 = new Float64Array([0.0, 0.0, 0.0]);
       this.cameraEnu64 = new Float64Array([0.0, 120.0, 180.0]);
       this.targetEnu64 = new Float64Array([0.0, 0.15, 0.0]);
@@ -368,22 +390,23 @@
     }
 
     selectTierWithHysteresis(distM) {
+      const dSafe = Math.max(0.005, Math.min(600000.0, safeFinite(distM, this.zoomDistanceM)));
       const cur = SCALE_TIERS_7[this.currentTierIndex];
       if (cur) {
         const lowBound = cur.minDistM * (1.0 - this.hysteresisRatio);
         const highBound = cur.maxDistM * (1.0 + this.hysteresisRatio);
-        if (distM >= lowBound && distM <= highBound) {
+        if (dSafe >= lowBound && dSafe <= highBound) {
           return cur;
         }
       }
       for (let i = SCALE_TIERS_7.length - 1; i >= 0; i--) {
         const t = SCALE_TIERS_7[i];
-        if (distM >= t.minDistM && distM <= t.maxDistM) {
+        if (dSafe >= t.minDistM && dSafe <= t.maxDistM) {
           this.currentTierIndex = i;
           return t;
         }
       }
-      if (distM < SCALE_TIERS_7[6].minDistM) {
+      if (dSafe < SCALE_TIERS_7[6].minDistM) {
         this.currentTierIndex = 6;
         return SCALE_TIERS_7[6];
       }
@@ -392,11 +415,14 @@
     }
 
     updateAtDistance(distMeters, azimuthDeg = 38.0, elevationDeg = 42.0, viewportHeightPx = 800) {
-      const d = Math.max(0.01, Math.min(550000.0, Number(distMeters) || 0.01));
+      const d = Math.max(0.01, Math.min(550000.0, safeFinite(distMeters, 0.01)));
+      const azDeg = safeFinite(azimuthDeg, 38.0);
+      const elDeg = Math.max(-89.0, Math.min(89.0, safeFinite(elevationDeg, 42.0)));
+      const vhPx = Math.max(1.0, safeFinite(viewportHeightPx, 800));
       this.zoomDistanceM = d;
 
-      const az = (azimuthDeg * Math.PI) / 180.0;
-      const el = (elevationDeg * Math.PI) / 180.0;
+      const az = (azDeg * Math.PI) / 180.0;
+      const el = (elDeg * Math.PI) / 180.0;
       const horiz = d * Math.cos(el);
 
       this.cameraEnu64[0] = this.targetEnu64[0] + horiz * Math.sin(az);
@@ -416,9 +442,9 @@
       }
 
       const tier = this.selectTierWithHysteresis(d);
-      const ssePx = computeScreenSpaceErrorPx(d, tier.geomErrorM, viewportHeightPx, 50.0);
+      const ssePx = computeScreenSpaceErrorPx(d, tier.geomErrorM, vhPx, 50.0);
       const depthInfo = computeDepthBufferPrecision(d, 0.005, 1.0e7, 24, 1.0);
-      const atmInfo = computeAtmosphericScattering(HAEREZ4_ANCHOR_WGS84.altAslM + this.cameraEnu64[1], 90.0 - elevationDeg, 38.0, 48);
+      const atmInfo = computeAtmosphericScattering(HAEREZ4_ANCHOR_WGS84.altAslM + this.cameraEnu64[1], 90.0 - elDeg, 38.0, 48);
 
       const trueRel = [
         this.targetEnu64[0] - this.cameraEnu64[0],
@@ -486,8 +512,9 @@
    * drainage grate slots, and Ackerstein paving stones, plus a Brass Survey Nail mesh (BM-2039-A4).
    */
   function createThreeCurbstoneMicroLayer(THREE, parentGroup) {
+    if (!THREE) return null;
     const group = new THREE.Group();
-    parentGroup.add(group);
+    if (parentGroup && typeof parentGroup.add === 'function') parentGroup.add(group);
 
     // 1. Single InstancedMesh (1 Draw Call) for TI-19 Curbstone segments, Ackerstein pavers & drainage grate bars
     const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -543,14 +570,15 @@
     group.add(nailMesh);
 
     function applyJitterSimulation(floatingOriginEnabled, timeSec) {
+      const tSafe = safeFinite(timeSec, 0.0);
       if (floatingOriginEnabled) {
         group.position.set(0, 0, 0);
       } else {
         // Simulates real WGS84 ECEF Float32 quantization snapping (25-50 cm grid steps scaled to visible micro-view)
         const qStep = 0.045;
-        const jx = Math.round(Math.sin(timeSec * 19.0) * 2.0) * qStep;
-        const jy = Math.round(Math.cos(timeSec * 23.0) * 1.5) * (qStep * 0.5);
-        const jz = Math.round(Math.sin(timeSec * 17.0 + 1.1) * 2.0) * qStep;
+        const jx = Math.round(Math.sin(tSafe * 19.0) * 2.0) * qStep;
+        const jy = Math.round(Math.cos(tSafe * 23.0) * 1.5) * (qStep * 0.5);
+        const jz = Math.round(Math.sin(tSafe * 17.0 + 1.1) * 2.0) * qStep;
         group.position.set(jx, jy, jz);
       }
     }

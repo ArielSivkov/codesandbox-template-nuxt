@@ -29,17 +29,24 @@
         order: 34,
         init: function (world) {
           if (world) {
+            if (world._negevBiomeActive) {
+              root.ESHNegevBiome.disposeNegevLookFromWorld(world);
+              world._negevBiomeActive = false;
+            }
             world.negevBiome = root.ESHNegevBiome;
             world._negevBiomeActive = false;
           }
         },
         update: function (_dt, world) {
-          if (!world || !world.camera) return;
+          if (!world || !world.camera || !world.camera.position) return;
           var toItm = typeof root.YZW_worldToITM === 'function'
             ? root.YZW_worldToITM
             : (world.coords && (world.coords.toRealITM || world.coords.toITM));
           if (typeof toItm !== 'function') return;
-          var itm = toItm(world.camera.position.x, world.camera.position.z);
+          var cx = world.camera.position.x, cz = world.camera.position.z;
+          if (!Number.isFinite(cx) || !Number.isFinite(cz)) return;
+          var itm;
+          try { itm = toItm(cx, cz); } catch (_) { return; }
           var inNegev = !!(itm && Number.isFinite(itm.N) && itm.N < 605000);
           if (inNegev && !world._negevBiomeActive) {
             var sunDeg = world.sun && Number.isFinite(world.sun.elevation) ? world.sun.elevation : 35;
@@ -146,8 +153,8 @@
   }
 
   function hexToRgbLinear(hex) {
-    var clean = String(hex || '#D4BA8E').replace('#', '');
-    if (clean.length !== 6) clean = 'D4BA8E';
+    var clean = String(hex == null ? '#D4BA8E' : hex).trim().replace(/^#/, '');
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) clean = 'D4BA8E';
     var r = parseInt(clean.slice(0, 2), 16) / 255;
     var g = parseInt(clean.slice(2, 4), 16) / 255;
     var b = parseInt(clean.slice(4, 6), 16) / 255;
@@ -292,11 +299,18 @@
    * @param {number} [tileOpts.maxInstances=48] תקרת שיחים/עצים לאריח לשמירת תקציב טלפון
    */
   function generateWadiFloraPlacements(tileOpts) {
-    var opts = tileOpts || {};
-    var tileE = Math.floor(Number(opts.tileE_km ?? 180));
-    var tileN = Math.floor(Number(opts.tileN_km ?? 572));
-    var maxCount = clamp(Math.floor(Number(opts.maxInstances ?? 48)), 0, 250);
-    var wadiLine = Array.isArray(opts.wadiPolylineItm) ? opts.wadiPolylineItm : [];
+    var opts = (tileOpts && typeof tileOpts === 'object') ? tileOpts : {};
+    var rawE = Number(opts.tileE_km ?? 180);
+    var rawN = Number(opts.tileN_km ?? 572);
+    var tileE = Math.floor(Number.isFinite(rawE) ? rawE : 180);
+    var tileN = Math.floor(Number.isFinite(rawN) ? rawN : 572);
+    var rawMax = Number(opts.maxInstances ?? 48);
+    var maxCount = clamp(Math.floor(Number.isFinite(rawMax) ? rawMax : 48), 0, 250);
+    var wadiLine = Array.isArray(opts.wadiPolylineItm)
+      ? opts.wadiPolylineItm.filter(function (pt) {
+          return Array.isArray(pt) && pt.length >= 2 && Number.isFinite(Number(pt[0])) && Number.isFinite(Number(pt[1]));
+        }).map(function (pt) { return [Number(pt[0]), Number(pt[1])]; })
+      : [];
 
     var seed = ((tileE * 73856093) ^ (tileN * 19349663)) >>> 0;
     var rand = mulberry32(seed);
@@ -362,7 +376,7 @@
   function applyNegevLookToWorld(world, opts) {
     var state = computeNegevBiomeState(opts || {});
     if (world && typeof world === 'object') {
-      world.biome = world.biome || {};
+      if (!world.biome || typeof world.biome !== 'object') world.biome = {};
       if (world._prevCoastalBiome === undefined) {
         world._prevCoastalBiome = world.biome.active || 'coastal_ashdod';
         world._prevFogDensity = (world.fog && typeof world.fog === 'object') ? world.fog.density : null;

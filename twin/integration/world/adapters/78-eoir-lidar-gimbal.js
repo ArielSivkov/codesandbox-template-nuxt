@@ -100,18 +100,31 @@
     }
   });
 
+  function safeFinite(v, fb) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fb;
+  }
+
+  function resolvePermitTarget(targetKey) {
+    if (typeof targetKey === 'string' && Object.prototype.hasOwnProperty.call(PERMIT_TARGETS_ASHDOD, targetKey)) {
+      return PERMIT_TARGETS_ASHDOD[targetKey];
+    }
+    return PERMIT_TARGETS_ASHDOD.hadekel_skeleton;
+  }
+
   /**
    * Computes exact Ground Sample Distance (GSD_x, GSD_y), Rayleigh Airy diffraction footprint,
    * and 3-axis gyro-stabilized residual LOS jitter for both EO 4K and LWIR Thermal channels.
    */
   function computeGimbalOpticsAndGsd(altitudeAglM = 65.0, nadirAngleDeg = 25.0, zoomFactor = 3.0, bodyVibrationMrad = 18.5) {
-    const h = Math.max(1.0, Number(altitudeAglM) || 65.0);
-    const nadirClamped = Math.max(0.0, Math.min(70.0, Number(nadirAngleDeg) || 25.0));
+    const h = Math.max(1.0, safeFinite(altitudeAglM, 65.0));
+    const nadirClamped = Math.max(0.0, Math.min(70.0, safeFinite(nadirAngleDeg, 25.0)));
     const thetaRad = (nadirClamped * Math.PI) / 180.0;
     const cosTheta = Math.cos(thetaRad);
     const slantRangeM = h / cosTheta;
 
-    const zoom = Math.max(1.0, Math.min(5.0, Number(zoomFactor) || 3.0));
+    const zoom = Math.max(1.0, Math.min(5.0, safeFinite(zoomFactor, 3.0)));
+    const vibMrad = Math.max(0.0, safeFinite(bodyVibrationMrad, 18.5));
     const fEo = SENSOR_SPECS.eo4k.focalLengthMinM * zoom;
     const pEo = SENSOR_SPECS.eo4k.pixelPitchM;
     const dEo = SENSOR_SPECS.eo4k.apertureDiameterM;
@@ -131,7 +144,7 @@
 
     // 3-Axis gimbal + piezo FSM closed-loop rejection (-52.4 dB at 4 Hz tower vortex frequency)
     const rejectionDb = -52.4;
-    const residualLosUrad = (bodyVibrationMrad * 1000.0) * Math.pow(10.0, rejectionDb / 20.0);
+    const residualLosUrad = (vibMrad * 1000.0) * Math.pow(10.0, rejectionDb / 20.0);
     const ifovEoUrad = (pEo / fEo) * 1e6;
     const losBlurRatioPx = residualLosUrad / ifovEoUrad;
 
@@ -159,30 +172,42 @@
    * Evaluates Planck spectral radiance L_lambda(lambda, T, eps) in W / (m^2 * sr * m).
    */
   function planckSpectralRadiance(lambdaM, tempKelvin, emissivity = 1.0) {
+    const lam = safeFinite(lambdaM, 0);
+    const temp = safeFinite(tempKelvin, 0);
+    const eps = Math.max(0.0, Math.min(1.0, safeFinite(emissivity, 1.0)));
+    if (lam <= 1e-12 || temp <= 1e-3 || eps <= 0) return 0.0;
     const h = CODATA_CONSTANTS.hPlanck;
     const c = CODATA_CONSTANTS.cLight;
     const k = CODATA_CONSTANTS.kBoltzmann;
     const c1 = 2.0 * h * c * c;
-    const c2 = (h * c) / (k * tempKelvin);
-    return emissivity * (c1 / Math.pow(lambdaM, 5)) / (Math.exp(c2 / lambdaM) - 1.0);
+    const c2 = (h * c) / (k * temp);
+    const exponent = c2 / lam;
+    if (exponent > 700) return 0.0;
+    const denom = Math.exp(exponent) - 1.0;
+    if (!(denom > 0)) return 0.0;
+    const val = eps * (c1 / Math.pow(lam, 5)) / denom;
+    return Number.isFinite(val) ? val : 0.0;
   }
 
   /**
    * Integrates in-band LWIR (8-14 um) Planck radiance via 4th-order Runge-Kutta (RK4) quadrature.
    */
   function integrateLwirBandRadianceRk4(tempKelvin, emissivity = 0.92, nSteps = 64) {
+    const temp = safeFinite(tempKelvin, 0);
+    if (temp <= 1e-3) return 0.0;
+    const eps = Math.max(0.0, Math.min(1.0, safeFinite(emissivity, 0.92)));
     const lamMin = SENSOR_SPECS.lwir.lambdaMinM;
     const lamMax = SENSOR_SPECS.lwir.lambdaMaxM;
-    const steps = Math.max(8, Math.min(512, nSteps | 0));
+    const steps = Math.max(8, Math.min(512, Math.floor(safeFinite(nSteps, 64)) || 64));
     const dlam = (lamMax - lamMin) / steps;
     let total = 0.0;
     for (let i = 0; i < steps; i++) {
       const l0 = lamMin + i * dlam;
       const lMid = l0 + 0.5 * dlam;
       const l1 = l0 + dlam;
-      const k1 = planckSpectralRadiance(l0, tempKelvin, emissivity);
-      const k23 = planckSpectralRadiance(lMid, tempKelvin, emissivity);
-      const k4 = planckSpectralRadiance(l1, tempKelvin, emissivity);
+      const k1 = planckSpectralRadiance(l0, temp, eps);
+      const k23 = planckSpectralRadiance(lMid, temp, eps);
+      const k4 = planckSpectralRadiance(l1, temp, eps);
       total += (dlam / 6.0) * (k1 + 4.0 * k23 + k4);
     }
     return total;
@@ -192,22 +217,25 @@
    * Computes thermal contrast signature for curing concrete pour vs thermal bridge vs ambient facade.
    */
   function evaluateThermalInspectionSignature(slantRangeM = 71.72, curingTempC = 46.0, ambientTempC = 22.0) {
-    const tCureK = curingTempC + 273.15;
-    const tVoidK = (0.25 * curingTempC + 0.75 * ambientTempC) + 273.15;
-    const tAmbK = ambientTempC + 273.15;
+    const rangeSafe = Math.max(1.0, safeFinite(slantRangeM, 71.72));
+    const cureC = Math.max(-270.0, safeFinite(curingTempC, 46.0));
+    const ambC = Math.max(-270.0, safeFinite(ambientTempC, 22.0));
+    const tCureK = cureC + 273.15;
+    const tVoidK = (0.25 * cureC + 0.75 * ambC) + 273.15;
+    const tAmbK = ambC + 273.15;
 
     const lCure = integrateLwirBandRadianceRk4(tCureK, 0.92, 64);
     const lVoid = integrateLwirBandRadianceRk4(tVoidK, 0.88, 64);
     const lAmb = integrateLwirBandRadianceRk4(tAmbK, 0.91, 64);
 
-    const tauLwir = Math.exp(-SENSOR_SPECS.lwir.atmAttenuationPerM * Math.max(1.0, slantRangeM));
+    const tauLwir = Math.exp(-SENSOR_SPECS.lwir.atmAttenuationPerM * rangeSafe);
     const deltaRadianceCureAmb = (lCure - lAmb) * tauLwir;
-    const thermalSnr = (curingTempC - ambientTempC) / SENSOR_SPECS.lwir.netdKelvin;
+    const thermalSnr = (cureC - ambC) / SENSOR_SPECS.lwir.netdKelvin;
 
     return {
-      curingTempC,
+      curingTempC: cureC,
       voidTempC: tVoidK - 273.15,
-      ambientTempC,
+      ambientTempC: ambC,
       radianceCureWM2Sr: lCure,
       radianceVoidWM2Sr: lVoid,
       radianceAmbWM2Sr: lAmb,
@@ -221,18 +249,20 @@
    * Computes 905 nm ToF LiDAR single-shot range uncertainty via GUM Jacobian propagation.
    */
   function computeLidarRangeUncertainty(slantRangeM = 71.72, incidenceAngleDeg = 22.0) {
+    const rangeSafe = Math.max(0.1, safeFinite(slantRangeM, 71.72));
+    const incSafe = Math.max(0.0, Math.min(85.0, Math.abs(safeFinite(incidenceAngleDeg, 22.0))));
     const c = CODATA_CONSTANTS.cLight;
     const sigT = SENSOR_SPECS.lidar905.timingJitterSec;
     const sigPhi = SENSOR_SPECS.lidar905.beamDivergenceRad;
-    const tanInc = Math.tan((incidenceAngleDeg * Math.PI) / 180.0);
+    const tanInc = Math.tan((incSafe * Math.PI) / 180.0);
 
     const dRdt = 0.5 * c;
-    const dRdphi = slantRangeM * tanInc;
+    const dRdphi = rangeSafe * tanInc;
     const sigmaRangeM = Math.sqrt(Math.pow(dRdt * sigT, 2) + Math.pow(dRdphi * sigPhi, 2));
 
     return {
-      slantRangeM,
-      incidenceAngleDeg,
+      slantRangeM: rangeSafe,
+      incidenceAngleDeg: incSafe,
       sigmaRangeM,
       sigmaRangeCm: sigmaRangeM * 100.0,
       sigmaRangeMm: sigmaRangeM * 1000.0
@@ -244,7 +274,9 @@
    * and classifies every point against the Approved BIM Building Permit (היתר בנייה).
    */
   function runLidarPermitComparisonScan(targetKey = 'hadekel_skeleton', toleranceCm = 3.0, violationThresholdCm = 12.0) {
-    const target = PERMIT_TARGETS_ASHDOD[targetKey] || PERMIT_TARGETS_ASHDOD.hadekel_skeleton;
+    const target = resolvePermitTarget(targetKey);
+    const tolCm = Math.max(0.0, safeFinite(toleranceCm, 3.0));
+    const violCm = Math.max(tolCm, safeFinite(violationThresholdCm, 12.0));
     const nPts = SENSOR_SPECS.lidar905.pointsPerSweep;
     const points = new Array(nPts);
 
@@ -296,10 +328,10 @@
 
       let statusClass = 'COMPLIANT';
       let colorHex = 0x10b981; // Emerald green
-      if (absDev <= toleranceCm) {
+      if (absDev <= tolCm) {
         compliantCount++;
         sumSqCompliant += devCm * devCm;
-      } else if (absDev <= violationThresholdCm) {
+      } else if (absDev <= violCm) {
         warningCount++;
         statusClass = 'WARNING';
         colorHex = 0xf59e0b; // Amber
@@ -357,8 +389,10 @@
    * Color-Coded Synthetic LiDAR As-Built vs. Permit Point Cloud.
    */
   function createThreeEoirLidarLayer(THREE, parentGroup, options = {}) {
+    if (!THREE) return null;
+    const opts = (options && typeof options === 'object') ? options : {};
     const group = new THREE.Group();
-    parentGroup.add(group);
+    if (parentGroup && typeof parentGroup.add === 'function') parentGroup.add(group);
 
     const nPts = SENSOR_SPECS.lidar905.pointsPerSweep;
     const ptGeo = new THREE.BoxGeometry(0.75, 0.75, 0.75);
@@ -382,8 +416,8 @@
 
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
-    let currentSpectrumMode = options.spectrumMode || 'LIDAR_PERMIT'; // 'EO_RGB' | 'LWIR_THERMAL' | 'LIDAR_PERMIT'
-    let currentScanReport = runLidarPermitComparisonScan(options.targetKey || 'hadekel_skeleton');
+    let currentSpectrumMode = opts.spectrumMode || 'LIDAR_PERMIT'; // 'EO_RGB' | 'LWIR_THERMAL' | 'LIDAR_PERMIT'
+    let currentScanReport = runLidarPermitComparisonScan(opts.targetKey || 'hadekel_skeleton');
 
     function thermalColorHex(tempC) {
       if (tempC >= 40.0) return 0xfef08a; // Bright white-yellow curing concrete (46C)
@@ -392,12 +426,15 @@
     }
 
     function applyPointCloud(scanReport, spectrumMode = currentSpectrumMode) {
+      if (!scanReport || !Array.isArray(scanReport.points)) return;
       currentScanReport = scanReport;
       currentSpectrumMode = spectrumMode;
       const pts = scanReport.points;
-      for (let i = 0; i < pts.length; i++) {
+      const limit = Math.min(pts.length, nPts);
+      for (let i = 0; i < limit; i++) {
         const pt = pts[i];
-        dummy.position.set(pt.x, pt.y, pt.z);
+        if (!pt) continue;
+        dummy.position.set(safeFinite(pt.x, 0), safeFinite(pt.y, 0), safeFinite(pt.z, 0));
         const s = pt.statusClass === 'VIOLATION' ? 1.45 : (pt.statusClass === 'WARNING' ? 1.2 : 0.85);
         dummy.scale.set(s, s, s);
         dummy.updateMatrix();
@@ -421,8 +458,11 @@
     }
 
     function updateGimbalFrustum(uavScenePos, timeSec) {
-      const target = PERMIT_TARGETS_ASHDOD[currentScanReport.targetKey] || PERMIT_TARGETS_ASHDOD.hadekel_skeleton;
-      const scanY = target.baseY + (0.5 + 0.45 * Math.sin(timeSec * 1.4)) * target.permitHeightM;
+      if (!uavScenePos || typeof uavScenePos !== 'object') return;
+      const ux = safeFinite(uavScenePos.x, 0), uy = safeFinite(uavScenePos.y, 0), uz = safeFinite(uavScenePos.z, 0);
+      const tSafe = safeFinite(timeSec, 0.0);
+      const target = resolvePermitTarget(currentScanReport && currentScanReport.targetKey);
+      const scanY = target.baseY + (0.5 + 0.45 * Math.sin(tSafe * 1.4)) * target.permitHeightM;
       const tx = target.centerX;
       const tz = target.centerZ;
       const hw = target.permitWidthM * 0.55;
@@ -438,7 +478,7 @@
 
       const posAttr = frustumGeo.attributes.position;
       for (let c = 0; c < 5; c++) {
-        posAttr.setXYZ(c * 2, uavScenePos.x, uavScenePos.y, uavScenePos.z);
+        posAttr.setXYZ(c * 2, ux, uy, uz);
         posAttr.setXYZ(c * 2 + 1, corners[c][0], corners[c][1], corners[c][2]);
       }
       posAttr.needsUpdate = true;
@@ -538,7 +578,8 @@
     ctx.setLineDash([]);
 
     // Active laser scan horizontal sweep line
-    const sweepY = 14 + (0.5 - 0.45 * Math.sin(timeSec * 1.4)) * barAreaH;
+    const tSafe = safeFinite(timeSec, 0.0);
+    const sweepY = 14 + (0.5 - 0.45 * Math.sin(tSafe * 1.4)) * barAreaH;
     ctx.strokeStyle = spectrumMode === 'LWIR_THERMAL' ? '#F97316' : '#10B981';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
@@ -565,12 +606,16 @@
     ctx.lineTo(cx, cy + 24);
     ctx.stroke();
 
+    const gsdMm = opticsReport && Number.isFinite(opticsReport.gsdEoMmPx) ? opticsReport.gsdEoMmPx : 0;
+    const losUrad = opticsReport && Number.isFinite(opticsReport.residualLosUrad) ? opticsReport.residualLosUrad : 0;
+    const maxDevCm = scanReport && Number.isFinite(scanReport.maxAbsDeviationCm) ? scanReport.maxAbsDeviationCm : 0;
+
     ctx.fillStyle = '#38BDF8';
-    ctx.fillText(`GSD: ${opticsReport.gsdEoMmPx.toFixed(2)}mm`, rx, 12);
+    ctx.fillText(`GSD: ${gsdMm.toFixed(2)}mm`, rx, 12);
     ctx.fillStyle = '#10B981';
-    ctx.fillText(`LOS: ${opticsReport.residualLosUrad.toFixed(1)}µrad`, rx, h - 16);
+    ctx.fillText(`LOS: ${losUrad.toFixed(1)}µrad`, rx, h - 16);
     ctx.fillStyle = '#EF4444';
-    ctx.fillText(`MAX DEV: +${scanReport.maxAbsDeviationCm.toFixed(1)}cm`, rx, h - 5);
+    ctx.fillText(`MAX DEV: +${maxDevCm.toFixed(1)}cm`, rx, h - 5);
   }
 
   return {

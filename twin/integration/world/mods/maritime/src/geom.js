@@ -4,6 +4,7 @@
  */
 
 export function makeKit(T) {
+  if (!T) return null;
   const tmpM = new T.Matrix4(), tmpQ = new T.Quaternion(), tmpE = new T.Euler(), tmpS = new T.Vector3(), tmpP = new T.Vector3();
 
   function part(geo, color, { pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1], tint = 0 } = {}) {
@@ -15,11 +16,12 @@ export function makeKit(T) {
   }
 
   function merge(parts) {
-    let n = 0; for (const p of parts) n += p.g.attributes.position.count;
+    const valid = Array.isArray(parts) ? parts.filter(p => p && p.g && p.g.attributes && p.g.attributes.position && p.g.attributes.normal) : [];
+    let n = 0; for (const p of valid) n += p.g.attributes.position.count;
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), tin = new Float32Array(n);
     let o = 0;
-    for (const p of parts) {
-      const P = p.g.attributes.position, N = p.g.attributes.normal, c = p.count || P.count;
+    for (const p of valid) {
+      const P = p.g.attributes.position, N = p.g.attributes.normal;
       pos.set(P.array.subarray(0, P.count * 3), o * 3); nor.set(N.array.subarray(0, P.count * 3), o * 3);
       for (let i = 0; i < P.count; i++) { col[(o + i) * 3] = p.color.r; col[(o + i) * 3 + 1] = p.color.g; col[(o + i) * 3 + 2] = p.color.b; tin[o + i] = p.tint; }
       o += P.count; p.g.dispose();
@@ -35,24 +37,29 @@ export function makeKit(T) {
 
   /** hull from a plan-view outline (half-breadths along length) extruded with deadrise; L along +z (bow at +z) */
   function hullGeo(L, B, D, bowFrac = 0.22, sternB = 0.92, keel = 0.5, N = 10) {
+    const sL = (Number.isFinite(L) && L > 0) ? L : 10;
+    const sB = (Number.isFinite(B) && B > 0) ? B : 3;
+    const sD = (Number.isFinite(D) && D > 0) ? D : 1.5;
+    const bf = (Number.isFinite(bowFrac) && bowFrac > 1e-4 && bowFrac <= 1) ? bowFrac : 0.22;
+    const nSt = Math.max(2, Math.min(200, Math.floor(Number.isFinite(N) ? N : 10) || 10));
     // stations along z: stern .. bow ; each station: deck (±b, D), chine (±b*0.9, D*0.35), keel (0, 0)
     const st = [];
-    for (let i = 0; i <= N; i++) {
-      const s = i / N, z = -L / 2 + s * L;
-      let b = B / 2; if (s < 0.05) b *= sternB; if (s > 1 - bowFrac) { const q = (s - (1 - bowFrac)) / bowFrac; b *= Math.sqrt(Math.max(0, 1 - q * q)) * 0.98 + 0.02; }
-      const kz = s > 1 - bowFrac ? D * keel * ((s - (1 - bowFrac)) / bowFrac) : 0;   // bow keel rises
-      st.push([[-b, D, z], [-b * 0.92, D * 0.4 + kz * 0.4, z], [0, kz, z], [b * 0.92, D * 0.4 + kz * 0.4, z], [b, D, z]]);
+    for (let i = 0; i <= nSt; i++) {
+      const s = i / nSt, z = -sL / 2 + s * sL;
+      let b = sB / 2; if (s < 0.05) b *= sternB; if (s > 1 - bf) { const q = (s - (1 - bf)) / bf; b *= Math.sqrt(Math.max(0, 1 - q * q)) * 0.98 + 0.02; }
+      const kz = s > 1 - bf ? sD * keel * ((s - (1 - bf)) / bf) : 0;   // bow keel rises
+      st.push([[-b, sD, z], [-b * 0.92, sD * 0.4 + kz * 0.4, z], [0, kz, z], [b * 0.92, sD * 0.4 + kz * 0.4, z], [b, sD, z]]);
     }
     const pos = [];
     const tri = (a, b, c) => pos.push(...a, ...b, ...c);
-    for (let i = 0; i < N; i++) for (let k = 0; k < 4; k++) {
+    for (let i = 0; i < nSt; i++) for (let k = 0; k < 4; k++) {
       const a = st[i][k], b = st[i][k + 1], c = st[i + 1][k + 1], d = st[i + 1][k];
       tri(a, c, b); tri(a, d, c);
     }
     // transom
     const s0 = st[0]; tri(s0[0], s0[1], s0[4]); tri(s0[1], s0[3], s0[4]); tri(s0[1], s0[2], s0[3]);
     // deck
-    for (let i = 0; i < N; i++) { const a = st[i][0], b = st[i][4], c = st[i + 1][4], d = st[i + 1][0]; tri(a, b, c); tri(a, c, d); }
+    for (let i = 0; i < nSt; i++) { const a = st[i][0], b = st[i][4], c = st[i + 1][4], d = st[i + 1][0]; tri(a, b, c); tri(a, c, d); }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
     return g;
   }
@@ -178,16 +185,17 @@ export function tintMaterial(T, extra = {}) {
 
 /** InstancedMesh with an aCol attribute (default white) */
 export function instanced(T, geo, mat, count) {
+  if (!T || !geo) return null;
+  count = Math.max(0, Math.floor(Number.isFinite(count) ? count : 0));
   const g = geo.clone();
-  const col = new Float32Array(count * 3).fill(1);
+  const col = new Float32Array(Math.max(1, count) * 3).fill(1);
   g.setAttribute('aCol', new T.InstancedBufferAttribute(col, 3));
   const m = new T.InstancedMesh(g, mat, count);
   m.frustumCulled = false;
   m.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  const tmpC = new T.Color();
   m.setCol = (i, c) => {
-    if (i < 0 || i >= count) return;
-    const C = (c && c.isColor) ? c : tmpC.set(c);
+    if (!Number.isInteger(i) || i < 0 || i >= count || c == null) return;
+    const C = (typeof c === 'object' && c.isColor) ? c : new T.Color(c);
     col[i * 3] = C.r; col[i * 3 + 1] = C.g; col[i * 3 + 2] = C.b;
     g.attributes.aCol.needsUpdate = true;
   };

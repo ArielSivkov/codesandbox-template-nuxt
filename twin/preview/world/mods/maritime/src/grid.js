@@ -19,8 +19,8 @@ export const BATHY_PROFILE = [[0, 0], [60, 1.2], [150, 2.8], [300, 4.5], [600, 7
 export const BATHY_LABEL = 'עומק משוער (פרופיל לפי מרחק מהחוף) – לא נתוני מדידה; להחליף ב-GEBCO/EMODnet דרך הצינור';
 
 export function profileDepth(d, P = BATHY_PROFILE) {
-  if (d <= 0) return 0;
-  for (let i = 1; i < P.length; i++) if (d <= P[i][0]) { const [d0, h0] = P[i - 1], [d1, h1] = P[i]; return h0 + (h1 - h0) * (d - d0) / (d1 - d0); }
+  if (!Number.isFinite(d) || d <= 0 || !Array.isArray(P) || !P.length) return 0;
+  for (let i = 1; i < P.length; i++) if (d <= P[i][0]) { const [d0, h0] = P[i - 1], [d1, h1] = P[i]; return d1 === d0 ? h1 : h0 + (h1 - h0) * (d - d0) / (d1 - d0); }
   return P[P.length - 1][1];
 }
 
@@ -28,10 +28,12 @@ export function profileDepth(d, P = BATHY_PROFILE) {
 const SEA = -32768, OUT = -32767;
 /** decode tiles/t/<k>.bin.gz (already gunzipped) → {tx,ty,nt,step,z:Int16Array} — layout from pipeline/yazam/tiles.py */
 export function decodeTerrainBin(buf) {
+  if (!buf || (buf.byteLength != null ? buf.byteLength : 0) < 20) throw new Error('invalid or short YZT1 terrain tile');
   const dv = new DataView(buf.buffer ? buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) : buf);
   const magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
   if (magic !== 'YZT1') throw new Error('not a YZT1 terrain tile');
   const tx = dv.getInt32(6, true), ty = dv.getInt32(10, true), nt = dv.getUint16(14, true), step = dv.getUint16(18, true);
+  if (20 + nt * nt * 2 > dv.byteLength) throw new Error('truncated YZT1 terrain tile');
   const z = new Int16Array(nt * nt); for (let i = 0; i < nt * nt; i++) z[i] = dv.getInt16(20 + i * 2, true);
   return { tx, ty, nt, step, z };
 }
@@ -41,9 +43,12 @@ export function decodeTerrainBin(buf) {
  * Nearest node (tiles are on the 25 m lattice, so on-lattice queries are exact).
  * Unknown (no tile / outside study area) → coast line fit E = A + B·N (same as world.js fallbackH).
  */
-export function terrainSampler(tiles, { tile = 1000, A = -125006.9, B = 0.45566 } = {}) {
-  const map = new Map(); for (const t of tiles) map.set(t.tx + '_' + t.ty, t);
+export function terrainSampler(tiles, opts) {
+  const { tile = 1000, A = -125006.9, B = 0.45566 } = (opts && typeof opts === 'object') ? opts : {};
+  const map = new Map();
+  if (Array.isArray(tiles)) for (const t of tiles) if (t && t.z && t.nt > 0 && t.step > 0) map.set(t.tx + '_' + t.ty, t);
   return function (E, N) {
+    if (!Number.isFinite(E) || !Number.isFinite(N) || !(tile > 0)) return { state: 'unknown-sea', h: 0 };
     const tx = Math.floor(E / tile), ty = Math.floor(N / tile), t = map.get(tx + '_' + ty);
     if (t) {
       const k = Math.round((E - tx * tile) / t.step), r = Math.round(((ty + 1) * tile - N) / t.step);
@@ -60,9 +65,13 @@ export function terrainSampler(tiles, { tile = 1000, A = -125006.9, B = 0.45566 
  * Grid node (i, j) ↔ ITM (E0 + i·cs, N1 − j·cs) in the TILE frame; cs must equal the tile step (25 m).
  * Nodes without a tile, or OUTSIDE: the fitted coast line E > A + B·N + 300 → land (as world.js).
  */
-export function fillFromTiles(tiles, { E0, N1, nx, nz, cs = 25, A = -125006.9, B = 0.45566, tile = 1000 }) {
+export function fillFromTiles(tiles, opts) {
+  if (!opts || typeof opts !== 'object') return null;
+  const { E0, N1, nx, nz, cs = 25, A = -125006.9, B = 0.45566, tile = 1000 } = opts;
+  if (!(nx > 0) || !(nz > 0) || !(cs > 0)) return null;
   const N = nx * nz, land = new Uint8Array(N), hgt = new Float32Array(N), known = new Uint8Array(N);
-  for (const t of tiles) {
+  if (Array.isArray(tiles)) for (const t of tiles) {
+    if (!t) continue;
     if (t.step !== cs) throw new Error('grid cs must equal tile step');
     for (let r = 0; r < t.nt; r++) {
       const j = Math.round((N1 - ((t.ty + 1) * tile - r * t.step)) / cs); if (j < 0 || j >= nz) continue;
@@ -80,6 +89,7 @@ export function fillFromTiles(tiles, { E0, N1, nx, nz, cs = 25, A = -125006.9, B
 
 // ------------------------------------------------------------------ geometry helpers
 export function pointInPoly(poly, x, z) {   // poly: [[x,z],...]
+  if (!Array.isArray(poly) || poly.length < 3 || !Number.isFinite(x) || !Number.isFinite(z)) return false;
   let c = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [xi, zi] = poly[i], [xj, zj] = poly[j];
@@ -87,7 +97,12 @@ export function pointInPoly(poly, x, z) {   // poly: [[x,z],...]
   }
   return c;
 }
-export function polyBounds(p) { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [x, z] of p) { if (x < a) a = x; if (z < b) b = z; if (x > c) c = x; if (z > d) d = z; } return [a, b, c, d]; }
+export function polyBounds(p) {
+  if (!Array.isArray(p) || !p.length) return [0, 0, 0, 0];
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (const [x, z] of p) { if (x < a) a = x; if (z < b) b = z; if (x > c) c = x; if (z > d) d = z; }
+  return [a, b, c, d];
+}
 
 /**
  * Build the grid in SCENE coordinates.
@@ -95,7 +110,11 @@ export function polyBounds(p) { let a = Infinity, b = Infinity, c = -Infinity, d
  *         depthFn?(x,z,distFromShore) → depth (real bathymetry), profile? }
  */
 export function buildGrid(opts) {
+  if (!opts || typeof opts !== 'object') return null;
   const { x0, z0, nx, nz, cs = 25, classify, prefill = null, basins = [], depthFn = null, profile = BATHY_PROFILE } = opts;
+  if (!(nx > 0) || !(nz > 0) || !(cs > 0) || (!prefill && typeof classify !== 'function')) return null;
+  const safeProfile = (Array.isArray(profile) && profile.length) ? profile : BATHY_PROFILE;
+  const safeBasins = Array.isArray(basins) ? basins.filter(b => b && Array.isArray(b.poly) && b.poly.length >= 3) : [];
   const N = nx * nz;
   let land, hgt;
   if (prefill) ({ land, hgt } = prefill);
@@ -107,7 +126,7 @@ export function buildGrid(opts) {
     }
   }
   // basins (port / marina water inside breakwaters) are water even if a coarse mask says otherwise
-  for (const b of basins) {
+  for (const b of safeBasins) {
     const [bx0, bz0, bx1, bz1] = polyBounds(b.poly);
     for (let j = Math.max(0, Math.floor((bz0 - z0) / cs)); j <= Math.min(nz - 1, Math.ceil((bz1 - z0) / cs)); j++)
       for (let i = Math.max(0, Math.floor((bx0 - x0) / cs)); i <= Math.min(nx - 1, Math.ceil((bx1 - x0) / cs)); i++)
@@ -130,9 +149,9 @@ export function buildGrid(opts) {
     dist[k] = v;
   }
   const depth = new Float32Array(N), shelter = new Float32Array(N).fill(1);
-  const LMAX = profile[profile.length - 1][0], lut = new Float32Array(Math.ceil(LMAX) + 1);   // 1 m lookup table
-  for (let d = 0; d < lut.length; d++) lut[d] = profileDepth(d, profile);
-  const deepest = profile[profile.length - 1][1];
+  const LMAX = safeProfile[safeProfile.length - 1][0], lut = new Float32Array(Math.ceil(LMAX) + 1);   // 1 m lookup table
+  for (let d = 0; d < lut.length; d++) lut[d] = profileDepth(d, safeProfile);
+  const deepest = safeProfile[safeProfile.length - 1][1];
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i;
     if (land[k]) { depth[k] = -hgt[k]; continue; }
@@ -142,7 +161,7 @@ export function buildGrid(opts) {
     else depth[k] = ds >= LMAX ? deepest : lut[ds | 0] + (lut[Math.min(lut.length - 1, (ds | 0) + 1)] - lut[ds | 0]) * (ds - (ds | 0));
     if (dist[k] >= INF / 2) depth[k] = deepest;
   }
-  for (const b of basins) {
+  for (const b of safeBasins) {
     const [bx0, bz0, bx1, bz1] = polyBounds(b.poly);
     for (let j = Math.max(0, Math.floor((bz0 - z0) / cs)); j <= Math.min(nz - 1, Math.ceil((bz1 - z0) / cs)); j++)
       for (let i = Math.max(0, Math.floor((bx0 - x0) / cs)); i <= Math.min(nx - 1, Math.ceil((bx1 - x0) / cs)); i++) {
@@ -169,8 +188,9 @@ export function buildGrid(opts) {
  * (texelFetch of 4 nodes, clamp, mix). Outside the grid: open deep sea {depth:250, shelter:1}.
  */
 export function sampleGrid(g, x, z, out = {}) {
+  if (!g || !Number.isFinite(x) || !Number.isFinite(z) || g.nx < 2 || g.nz < 2 || !(g.cs > 0)) { out.depth = 250; out.shelter = 1; return out; }
   const fx = (x - g.x0) / g.cs, fz = (z - g.z0) / g.cs;
-  if (fx < 0 || fz < 0 || fx > g.nx - 1 || fz > g.nz - 1) { out.depth = 250; out.shelter = 1; return out; }
+  if (!(fx >= 0 && fz >= 0 && fx <= g.nx - 1 && fz <= g.nz - 1)) { out.depth = 250; out.shelter = 1; return out; }
   const i = Math.min(g.nx - 2, Math.floor(fx)), j = Math.min(g.nz - 2, Math.floor(fz));
   const u = fx - i, v = fz - j, k = j * g.nx + i;
   const D = g.depth, S = g.shelter;
@@ -179,17 +199,23 @@ export function sampleGrid(g, x, z, out = {}) {
   out.depth = d0 + (d1 - d0) * v; out.shelter = s0 + (s1 - s0) * v; return out;
 }
 
-export const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const smoothstep = (a, b, x) => {
+  if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(x)) return 0;
+  if (b === a) return x < a ? 0 : 1;
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 
 /** wave amplitude factor — same formula in GLSL (ocean.js `atten`). hb = depth where breaking-limited damping ends */
 export function attenuation(g, hb) {
   const s = {};
   return (x, z) => { sampleGrid(g, x, z, s); return s.shelter * smoothstep(0.0, hb, s.depth); };
 }
-export const breakDepth = HsTotal => Math.max(0.8, 1.6 * HsTotal);   // H/h ≈ 0.78 breaking criterion → h ≈ 1.3 H (labelled approx)
+export const breakDepth = HsTotal => Math.max(0.8, 1.6 * (Number.isFinite(HsTotal) ? HsTotal : 0));   // H/h ≈ 0.78 breaking criterion → h ≈ 1.3 H (labelled approx)
 
 // ------------------------------------------------------------------ coastline (marching squares on depth = iso)
 export function contour(g, iso = 0) {
+  if (!g || !g.depth || !(g.nx >= 2) || !(g.nz >= 2) || !Number.isFinite(iso)) return [];
   const { nx, nz, x0, z0, cs, depth } = g, segs = [];
   const P = (i, j) => depth[j * nx + i] - iso;
   const lerp = (ax, az, av, bx, bz, bv) => { const t = av / (av - bv); return [ax + (bx - ax) * t, az + (bz - az) * t]; };
@@ -227,8 +253,10 @@ export function contour(g, iso = 0) {
 
 /** Chaikin smoothing + resampling every `step` m */
 export function smoothLine(line, iters = 2) {
+  if (!Array.isArray(line) || line.length < 2) return Array.isArray(line) ? line.slice() : [];
   let p = line;
-  for (let k = 0; k < iters; k++) {
+  const nIt = Math.max(0, Math.min(8, Math.floor(Number.isFinite(iters) ? iters : 2)));
+  for (let k = 0; k < nIt; k++) {
     const q = [p[0]];
     for (let i = 0; i < p.length - 1; i++) { const [ax, az] = p[i], [bx, bz] = p[i + 1]; q.push([ax * 0.75 + bx * 0.25, az * 0.75 + bz * 0.25], [ax * 0.25 + bx * 0.75, az * 0.25 + bz * 0.75]); }
     q.push(p[p.length - 1]); p = q;
@@ -236,13 +264,17 @@ export function smoothLine(line, iters = 2) {
   return p;
 }
 export function resample(line, step) {
+  if (!Array.isArray(line) || !line.length) return [];
+  if (line.length < 2 || !Number.isFinite(step) || step <= 0) return line.slice();
+  const MAX_PTS = 50000;
   const out = [line[0]]; let carry = 0;
-  for (let i = 0; i < line.length - 1; i++) {
+  for (let i = 0; i < line.length - 1 && out.length < MAX_PTS; i++) {
     const [ax, az] = line[i], [bx, bz] = line[i + 1], L = Math.hypot(bx - ax, bz - az);
+    if (!(L > 1e-9)) continue;
     let s = step - carry;
-    while (s <= L) { out.push([ax + (bx - ax) * s / L, az + (bz - az) * s / L]); s += step; }
+    while (s <= L && out.length < MAX_PTS) { out.push([ax + (bx - ax) * s / L, az + (bz - az) * s / L]); s += step; }
     carry = L - (s - step);
   }
   return out;
 }
-export const lineLength = l => { let s = 0; for (let i = 1; i < l.length; i++) s += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); return s; };
+export const lineLength = l => { if (!Array.isArray(l) || l.length < 2) return 0; let s = 0; for (let i = 1; i < l.length; i++) s += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); return s; };

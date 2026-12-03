@@ -4473,6 +4473,240 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 37 / F186 (ב): audio/test/render.mjs תומך ב-Windows ו-offline.html חוסם prototype lookup, חלוקה ב-0 ומשחרר audio.dispose()');
   }
 
+  // =========================================================================
+  // סבב 38 (F187–F190): מתאמי הנגב/אבטחה/DTM (`34`, `02`, `05`),
+  // אירוספייס `74-uav-6dof`, סקאלה/ג׳ימבל `77`/`78`,
+  // ומודולי מחלקות ליבה `sky/src/{hebrew,zmanim,calib}`, `maritime/src/{grid,geom}`, `physics/src/drone`
+  // =========================================================================
+  {
+    const { pathToFileURL } = require('url');
+    const TWIN38 = path.resolve(WORLD, '../..');
+
+    // F187 (א): 34-negev-desert-biome.js — hexToRgbLinear, generateWadiFloraPlacements, applyNegevLookToWorld
+    let f187aOk = false;
+    try {
+      const p = path.join(WORLD, 'adapters', '34-negev-desert-biome.js');
+      delete require.cache[require.resolve(p)];
+      const ng = require(p);
+      const bad = ng.hexToRgbLinear('#ZZZZZZ');
+      const def = ng.hexToRgbLinear('#D4BA8E');
+      const fl = ng.generateWadiFloraPlacements({ tileE_km: NaN, tileN_km: NaN, maxInstances: 10, wadiPolylineItm: [null, [NaN, 1], [180500, 572500]] });
+      const w = { biome: 'corrupted', fog: { density: 0.001 } };
+      ng.applyNegevLookToWorld(w, null);
+      f187aOk = Math.abs(bad[0] - def[0]) < 1e-5 &&
+        Array.isArray(fl) && fl.every(x => Number.isFinite(x.itmE) && Number.isFinite(x.itmN) && Number.isFinite(x.wadiDistanceM)) &&
+        w.biome && typeof w.biome === 'object' && w.biome.active === 'negev_desert_v1';
+    } catch (_e) {}
+    ok(f187aOk,
+      'סבב 38 / F187 (א): 34-negev-desert-biome.js מגדר hex שגוי, wadiPolyline פגום, tile NaN ו-world.biome לא-אובייקט');
+
+    // F187 (ב): 02-security-and-unhang-fixes.js — formatBuildingPopupSafe, computeToastOffsetTopPx, storageKey, watchdog
+    let f187bOk = false;
+    try {
+      const p = path.join(WORLD, 'adapters', '02-security-and-unhang-fixes.js');
+      delete require.cache[require.resolve(p)];
+      const sec = require(p);
+      const pop = sec.formatBuildingPopupSafe({ f: 'בית', fl: null, fh: '' });
+      const off = sec.computeToastOffsetTopPx(true, 'abc');
+      const key = sec.getIsolatedAccountStorageKey({ hostname: null, pathname: null });
+      const wd1 = sec.installLoadingWatchdog(null, { timeoutMs: -5 });
+      const wd2 = sec.installLoadingWatchdog(null, { timeoutMs: NaN });
+      f187bOk = !/0 קומות|0 מ'/.test(pop) && Number.isFinite(off) && !key.includes('.null.') &&
+        wd1.timeoutMs === 4500 && wd2.timeoutMs === 4500;
+    } catch (_e) {}
+    ok(f187bOk,
+      'סבב 38 / F187 (ב): 02-security-and-unhang-fixes.js מגדר fl/fh ריקים/null, offset לא-מספרי, hostname חסר ו-timeoutMs לא תקין');
+
+    // F187 (ג): 05-mapi-itm-and-dem-bridge-v2.js — hermite01(NaN) + אתחול כפול משמר prevSampler
+    let f187cOk = false;
+    try {
+      const p = path.join(WORLD, 'adapters', '05-mapi-itm-and-dem-bridge-v2.js');
+      delete require.cache[require.resolve(p)];
+      const dtm = require(p);
+      const orig = () => 42;
+      const fw = { sampleBareEarthDtm: orig };
+      dtm.ADAPTER_SPEC.init(fw);
+      dtm.ADAPTER_SPEC.init(fw);
+      dtm.ADAPTER_SPEC.dispose(fw);
+      f187cOk = Number.isFinite(dtm.hermite01(NaN)) && fw.sampleBareEarthDtm === orig;
+    } catch (_e) {}
+    ok(f187cOk,
+      'סבב 38 / F187 (ג): 05-mapi-itm-and-dem-bridge-v2.js מגדר hermite01(NaN) ומשמר prevSampler באתחול כפול');
+
+    // F188 (א): 74-uav-6dof-aerospace.js — קווטרניונים, רוח, מסלול ומנוע היברידי מול null/NaN
+    let f188aOk = false;
+    try {
+      const p = path.join(WORLD, 'adapters', '74-uav-6dof-aerospace.js');
+      delete require.cache[require.resolve(p)];
+      const uav = require(p);
+      const qn = uav.quatNormalize([NaN, 0, 0, 0]);
+      const qm = uav.quatMul(null, [1, 0, 0, 0]);
+      const eu = uav.quatToEulerDeg(null);
+      const wf = uav.evaluateAshdodWindField([0, 0, NaN], NaN, NaN);
+      const wf0 = uav.evaluateAshdodWindField(null, 0, 14);
+      const ref = uav.evaluateReferenceCorridor(NaN);
+      const pp = uav.evaluateDa38ccHybridPowerplant(NaN, NaN, NaN, NaN);
+      f188aOk = qn.every(Number.isFinite) && qm.every(Number.isFinite) &&
+        Number.isFinite(eu.rollDeg) && wf.windVec.every(Number.isFinite) && wf0.windVec.every(Number.isFinite) &&
+        ref.pRef.every(Number.isFinite) && Number.isFinite(pp.reqElectricalPowerW) && Number.isFinite(pp.soc);
+    } catch (_e) {}
+    ok(f188aOk,
+      'סבב 38 / F188 (א): 74-uav-6dof-aerospace.js מגדר קווטרניונים, שדה רוח, מסלול ומערכת כוח מול null/NaN');
+
+    // F188 (ב): 74-uav-6dof-aerospace.js — stepUav6DofRk4, benchmark ו-createThreeUav6DofLayer
+    let f188bOk = false;
+    try {
+      const p = path.join(WORLD, 'adapters', '74-uav-6dof-aerospace.js');
+      delete require.cache[require.resolve(p)];
+      const uav = require(p);
+      const st0 = { p: [0, 38, 42], v: [5, 0, 0], q: [1, 0, 0, 0], omega: [0, 0, 0], soc: 0.82 };
+      const st1 = uav.stepUav6DofRk4(st0, NaN, NaN, null);
+      const st2 = uav.stepUav6DofRk4(st0, 10, 0, {});
+      const st3 = uav.stepUav6DofRk4(null, 0.05, 0, {});
+      const bm0 = uav.runAshdod6DofWindBenchmark({ steps: 0, dt: NaN });
+      const bmNull = uav.runAshdod6DofWindBenchmark(null);
+      f188bOk = st1.p.every(Number.isFinite) && st2.p.every(Number.isFinite) && st3.p.every(Number.isFinite) &&
+        Number.isFinite(bm0.rmseSo3M) && Number.isFinite(bmNull.rmseSo3M);
+    } catch (_e) {}
+    ok(f188bOk,
+      'סבב 38 / F188 (ב): 74-uav-6dof-aerospace.js מגדר stepUav6DofRk4 (dt NaN/גדול/null) ו-benchmark (steps=0/null)');
+
+    // F189 (א): 77-floating-origin-lod.js — split, depth, zenith=0, SSE, benchmark, controller
+    let f189aOk = false;
+    try {
+      const p = path.join(WORLD, 'adapters', '77-floating-origin-lod.js');
+      delete require.cache[require.resolve(p)];
+      const fo = require(p);
+      const sp = fo.splitDoubleToTwoFloat32(Infinity);
+      const rel = fo.computeTwoFloatRelativeVec3(null, null);
+      const dp = fo.computeDepthBufferPrecision(100, 10, 10, 0, 0);
+      const a0 = fo.computeAtmosphericScattering(100, 0, 42, 32);
+      const a35 = fo.computeAtmosphericScattering(100, 35, 42, 32);
+      const aNan = fo.computeAtmosphericScattering(100, 20, NaN, 32);
+      const sse = fo.computeScreenSpaceErrorPx(100, 1, 800, 0);
+      const jb = fo.runCurbstoneJitterBenchmark(0);
+      const ctrl = new fo.FloatingOriginScaleController(null);
+      const m = ctrl.updateAtDistance(100, NaN, NaN, NaN);
+      f189aOk = Number.isFinite(sp.hi) && Number.isFinite(sp.lo) && Array.from(rel).every(Number.isFinite) &&
+        Number.isFinite(dp.stdMinDeltaM) && Number.isFinite(dp.logMinDeltaM) &&
+        Math.abs(a0.opticalDepthRGB[2] - a35.opticalDepthRGB[2]) > 1e-6 &&
+        aNan.skyColorRGB.every(Number.isFinite) && Number.isFinite(sse) &&
+        Number.isFinite(jb.rmseEcefCm) && Number.isFinite(m.ssePx);
+    } catch (_e) {}
+    ok(f189aOk,
+      'סבב 38 / F189 (א): 77-floating-origin-lod.js משמר viewZenithDeg=0 ומגדר Infinity/NaN/div-by-0/null');
+
+    // F189 (ב): 78-eoir-lidar-gimbal.js — nadir=0, Planck/LWIR, LiDAR 90°, prototype lookup, null canvas/layer
+    let f189bOk = false;
+    try {
+      const p = path.join(WORLD, 'adapters', '78-eoir-lidar-gimbal.js');
+      delete require.cache[require.resolve(p)];
+      const eo = require(p);
+      const opt0 = eo.computeGimbalOpticsAndGsd(65, 0, 3, NaN);
+      const pl0 = eo.planckSpectralRadiance(0, 0, NaN);
+      const lw0 = eo.integrateLwirBandRadianceRk4(0, 0.92, 16);
+      const th0 = eo.evaluateThermalInspectionSignature(NaN, -300, -300);
+      const lu90 = eo.computeLidarRangeUncertainty(NaN, 90);
+      const proto = eo.runLidarPermitComparisonScan('toString');
+      const fakeC = { width: 280, height: 92, getContext: () => ({ clearRect() {}, fillRect() {}, strokeRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, stroke() {}, setLineDash() {}, fillText() {} }) };
+      eo.renderEoirLidarPipCanvas(fakeC, null, null, null, 'LIDAR_PERMIT', NaN);
+      f189bOk = opt0.nadirAngleDeg === 0 && Number.isFinite(opt0.residualLosUrad) &&
+        Number.isFinite(pl0) && Number.isFinite(lw0) && Number.isFinite(th0.deltaRadianceCureAmb) &&
+        Number.isFinite(lu90.sigmaRangeM) && lu90.sigmaRangeM < 1e6 &&
+        proto && Number.isFinite(proto.boqCompletionPct) && proto.points.every(x => Number.isFinite(x.x) && Number.isFinite(x.y));
+    } catch (_e) {}
+    ok(f189bOk,
+      'סבב 38 / F189 (ב): 78-eoir-lidar-gimbal.js משמר nadir=0, חוסם prototype lookup ב-PERMIT_TARGETS ומגדר Planck/LiDAR/PiP');
+
+    // F190 (א): sky/src/hebrew.js — rdFromHebrew, formatHebrew(null), hebrewFromRd(1e18)
+    let f190aOk = false;
+    try {
+      const heb = await import(pathToFileURL(path.join(TWIN38, 'sky', 'src', 'hebrew.js')).href + '?t38=' + Date.now());
+      const hebSrc = fs.readFileSync(path.join(TWIN38, 'sky', 'src', 'hebrew.js'), 'utf8');
+      const rdNan = heb.rdFromHebrew(NaN, 7, 1);
+      const rdBig = heb.rdFromHebrew(5785, 50000, 1);
+      const fmtNull = heb.formatHebrew(null);
+      const hasRangeGuard = /Math\.abs\(rd\)\s*>\s*1e[789]/.test(hebSrc);
+      const farH = hasRangeGuard ? heb.hebrewFromRd(1e18) : null;
+      f190aOk = Number.isFinite(rdNan) && Number.isFinite(rdBig) && Math.abs(rdBig - heb.rdFromHebrew(5785, 7, 1)) < 500 &&
+        fmtNull === '' && hasRangeGuard && farH && Number.isFinite(farH.y);
+    } catch (_e) {}
+    ok(f190aOk,
+      'סבב 38 / F190 (א): sky/src/hebrew.js מגדר rdFromHebrew(NaN/חודש חריג), formatHebrew(null) ו-hebrewFromRd(1e18)');
+
+    // F190 (ב): sky/src/zmanim.js + sky/src/calib.js
+    let f190bOk = false;
+    try {
+      const zm = await import(pathToFileURL(path.join(TWIN38, 'sky', 'src', 'zmanim.js')).href + '?t38=' + Date.now());
+      const cal = await import(pathToFileURL(path.join(TWIN38, 'sky', 'src', 'calib.js')).href + '?t38=' + Date.now());
+      const zNull = zm.zmanim(2026, 12, 3, 31.8, 34.65, null);
+      const zNan = zm.zmanim(NaN, NaN, NaN, NaN, NaN);
+      const pr = cal.project(180, 30, { yaw: NaN, pitch: 0, W: 100, H: 100, f: 100 });
+      const sc0 = cal.solveCamera([null], { W: 100, H: 100 });
+      const scF0 = cal.solveCamera([{ az: 180, alt: 30, u: 50, v: 50 }], { W: 0, H: 0, f: 0 });
+      const cp0 = cal.calibrateFromPhoto({ date: new Date(), lat: 31.8, lon: 34.65, W: 100, H: 100, marks: [null] });
+      f190bOk = Boolean(zNull && zNull.times && zNull.times.sunrise && zNan && zNan.transit === null &&
+        Number.isFinite(pr.u) && Number.isFinite(pr.v) && sc0 === null &&
+        (!scF0 || (Number.isFinite(scF0.yaw) && Number.isFinite(scF0.rmsPx))) && cp0 === null);
+    } catch (_e) {}
+    ok(f190bOk,
+      'סבב 38 / F190 (ב): sky/src/zmanim.js ו-calib.js מגדרים options=null, NaN, marks=[null] ו-f=0');
+
+    // F190 (ג): maritime/src/grid.js — null guards, breakDepth(NaN), resample DoS cap
+    let f190cOk = false;
+    try {
+      const mg = await import(pathToFileURL(path.join(TWIN38, 'maritime', 'src', 'grid.js')).href + '?t38=' + Date.now());
+      const samp = mg.terrainSampler(null);
+      const sr = samp(166000, 635000);
+      const bg0 = mg.buildGrid(null);
+      const ct0 = mg.contour(null);
+      const bd = mg.breakDepth(NaN);
+      const rs = mg.resample([[0, 0], [1000, 0]], 0.01);
+      f190cOk = Boolean(sr && sr.state && bg0 === null && Array.isArray(ct0) && ct0.length === 0 &&
+        Number.isFinite(bd) && rs.length <= 50000);
+    } catch (_e) {}
+    ok(f190cOk,
+      'סבב 38 / F190 (ג): maritime/src/grid.js מגדר terrainSampler/buildGrid/contour(null), breakDepth(NaN) וחסם DoS ב-resample');
+
+    // F190 (ד): maritime/src/geom.js — makeKit(null), hullGeo(0, N=0), merge([null]), instanced setCol OOB/null
+    let f190dOk = false;
+    try {
+      const gm = await import(pathToFileURL(path.join(TWIN38, 'maritime', 'src', 'geom.js')).href + '?t38=' + Date.now());
+      const nullKit = gm.makeKit(null);
+      class V { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set() { return this; } }
+      class C { constructor() { this.isColor = true; this.r = 1; this.g = 1; this.b = 1; } }
+      class BA { constructor(a, s) { this.array = a; this.itemSize = s; this.count = Math.floor(a.length / s); this.needsUpdate = false; } }
+      class FBA extends BA { constructor(a, s) { super(new Float32Array(a), s); } }
+      class BG { constructor() { this.attributes = {}; } setAttribute(k, v) { this.attributes[k] = v; } clone() { const g = new BG(); for (const k in this.attributes) g.setAttribute(k, new BA(new Float32Array(this.attributes[k].array), this.attributes[k].itemSize)); return g; } computeVertexNormals() { const p = this.attributes.position; if (p) this.attributes.normal = new BA(new Float32Array(p.array.length), 3); } computeBoundingSphere() {} computeBoundingBox() {} dispose() {} }
+      const T = { Matrix4: class { compose() {} }, Quaternion: class { setFromEuler() {} }, Euler: class { set() {} }, Vector3: V, Color: C, BufferGeometry: BG, BufferAttribute: BA, Float32BufferAttribute: FBA, InstancedBufferAttribute: BA, InstancedMesh: class { constructor(g, m, c) { this.geometry = g; this.count = c; this.instanceMatrix = { setUsage() {} }; } }, DynamicDrawUsage: 1 };
+      const kit = gm.makeKit(T);
+      const hg = kit.hullGeo(10, 3, 1.5, 0, 0.9, 0.5, 0);
+      const mg = kit.merge([null]);
+      const im = gm.instanced(T, hg, {}, 2);
+      im.setCol(-1, 0xff0000); im.setCol(99, 0xff0000); im.setCol(0, null);
+      f190dOk = nullKit === null && Array.from(hg.attributes.position.array).every(Number.isFinite) && !!mg;
+    } catch (_e) {}
+    ok(f190dOk,
+      'סבב 38 / F190 (ד): maritime/src/geom.js מגדר makeKit(null), hullGeo(bowFrac=0/N=0), merge([null]) ו-setCol OOB/null');
+
+    // F190 (ה): physics/src/drone.js — createDrone(null/0), quat null, createStepper(h<=0), boxCollider(null)
+    let f190eOk = false;
+    try {
+      const dm = await import(pathToFileURL(path.join(TWIN38, 'physics', 'src', 'drone.js')).href + '?t38=' + Date.now());
+      const d0 = dm.createDrone(null);
+      const dz = dm.createDrone({ params: { mass: 0, omegaMax: 0, arm: 0, propRadius: 0 } });
+      dz.step(0.004, { throttle: 0.5 });
+      const qm = dm.qMul(null, null), qr = dm.qRotate(null, null), qa = dm.qFromAxisAngle(null, NaN);
+      const st = dm.createStepper(d0, { h: 0 });
+      const stOk = Number.isFinite(st.h) && st.h > 0 && Number.isFinite(st.advance(0.016, {}));
+      const col = dm.boxCollider([null]);
+      f190eOk = Number.isFinite(d0.s.p.y) && Number.isFinite(dz.s.p.y) && Number.isFinite(dz.hoverOmega()) &&
+        Number.isFinite(qm.w) && Number.isFinite(qr.x) && Number.isFinite(qa.w) && stOk && col(null, 0.3, null) === null;
+    } catch (_e) {}
+    ok(f190eOk,
+      'סבב 38 / F190 (ה): physics/src/drone.js מגדר createDrone(null/0), קווטרניונים, createStepper(h<=0) ו-boxCollider(null)');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

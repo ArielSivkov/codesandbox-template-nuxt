@@ -65,16 +65,25 @@ export const ZMAN_ORDER = ['alos16_1', 'alos72', 'misheyakir11_5', 'misheyakir11
  * @returns {{times: {key: jdUT|null}, local: {key: 'HH:MM:SS'}, shaahZmanitGRA (min), shaahZmanitMGA72 (min), tz, transit, list:[{key, he, jd, local}]}}
  */
 export function zmanim(y, m, d, lat, lon, o = {}) {
-  const tz = o.tz ?? (y >= 1918 ? 'Asia/Jerusalem' : 'lmt');
+  const opt = (o && typeof o === 'object') ? o : {};
+  const tz = opt.tz ?? (y >= 1918 ? 'Asia/Jerusalem' : 'lmt');
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d) || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+    const emptyT = {}, emptyLocal = {}, emptyList = [];
+    for (const k of ZMAN_ORDER) { emptyT[k] = null; emptyLocal[k] = '—'; emptyList.push({ key: k, he: ZMAN_LABELS[k], jd: null, local: '—' }); }
+    return { times: emptyT, local: emptyLocal, list: emptyList, tz, utcOffsetHours: 0, transit: null,
+      shaahZmanitGRA: null, shaahZmanitMGA72: null,
+      params: { elev: 0, useElevation: false, dip: 0, horizonDeg: 0, sunriseAltitude: -50 / 60 } };
+  }
   const obs = observer(lat, lon, 0);
-  const jd0 = jdFromCalendar(y, m, d, o.calendar || 'auto');             // 00:00 UT of that calendar day
+  const jd0 = jdFromCalendar(y, m, d, opt.calendar || 'auto');             // 00:00 UT of that calendar day
   const off = tzOffsetHours(jd0 + 0.5 - lon / 360, tz, lon) / 24;
   // meridian transit near local noon (Newton on the hour angle)
   let tr = jd0 + 0.5 - lon / 360;
   for (let i = 0; i < 4; i++) tr -= sunHA(tr, obs) / 360 * 0.99727;
   const alt = jd => sunAlt(jd, obs);
   const am = h => solve(alt, tr - 0.5, tr, h), pm = h => solve(alt, tr, tr + 0.5, h);
-  const dip = o.useElevation ? elevationDip(o.elev || 0) : 0, hz = o.horizonDeg || 0;
+  const elev = Number.isFinite(opt.elev) ? opt.elev : 0;
+  const dip = opt.useElevation ? elevationDip(elev) : 0, hz = Number.isFinite(opt.horizonDeg) ? opt.horizonDeg : 0;
   const h0 = -50 / 60 - dip + hz;
   const T = {}, MIN = 1 / 1440, add = (t, min) => (t == null ? null : t + min * MIN);
   T.sunrise = am(h0); T.sunset = pm(h0);
@@ -95,7 +104,7 @@ export function zmanim(y, m, d, lat, lon, o = {}) {
   return { times: T, local, list, tz, utcOffsetHours: off * 24, transit: tr,
     shaahZmanitGRA: (T.sunrise != null && T.sunset != null) ? (T.sunset - T.sunrise) * 1440 / 12 : null,
     shaahZmanitMGA72: (T.alos72 != null && T.tzeisRT72 != null) ? (T.tzeisRT72 - T.alos72) * 1440 / 12 : null,
-    params: { elev: o.elev || 0, useElevation: !!o.useElevation, dip, horizonDeg: hz, sunriseAltitude: h0 } };
+    params: { elev, useElevation: !!opt.useElevation, dip, horizonDeg: hz, sunriseAltitude: h0 } };
 }
 export function fmtLocal(jd, tz, lon) {
   if (jd == null || !Number.isFinite(jd)) return '—';
