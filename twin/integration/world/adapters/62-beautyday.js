@@ -12,11 +12,12 @@
   'use strict';
   const qs = new URLSearchParams(location.search);
   const OFF = qs.get('beautyday') === '0';
-  const D = window.YZDay = Object.assign({ club: !OFF && qs.get('club') !== '0', treeNight: OFF ? 0 : qs.has('bd_tree') ? +qs.get('bd_tree') : 0.035 }, window.YZDay || {});
+  const _rawBdTree = qs.has('bd_tree') ? +qs.get('bd_tree') : 0.035;
+  const D = window.YZDay = Object.assign({ club: !OFF && qs.get('club') !== '0', treeNight: OFF ? 0 : (Number.isFinite(_rawBdTree) ? Math.max(0, Math.min(2, _rawBdTree)) : 0.035) }, window.YZDay || {});
   const CLUB_ID = 'w543568895', STREET_END = { x: -1500, z: 210 };   // קצה הארז (סצנה) — הצד של המועדון שפונה אליו = החזית
   if (D.club) window.YZ_BOVR = Object.assign(window.YZ_BOVR || {}, { [CLUB_ID]: { h: 4.6, f: 1, ty: 'block', note: 'מועדון שחמט אשדוד — קומה אחת (נגזר מתמונות היום 061/063; הזיהוי לא אומת בשטח)' } });
-  const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
-  const S = { world: null, api: null, root: null, club: null, mats: [], hinted: false, gen: 0 };
+  const clamp = (x, a, b) => !Number.isFinite(x) ? a : x < a ? a : x > b ? b : x;
+  const S = { world: null, api: null, root: null, club: null, mats: [], timers: new Set(), hinted: false, gen: 0 };
   // רמז לתוסף הבניינים (world.providers.buildingHints): מבנה ציבור, קומה אחת, טיח, גג שטוח — בלי גג רעפים/גינה/מרפסות של "וילה"
   const CLUB_HINT = { ty: 'public', floors: 1, h: 4.6, m: 'plaster', rs: 'flat', gf: 0, src: 'beautyday (תמונות 061/063)', conf: 0.5 };
   function hookHints(world) {
@@ -31,7 +32,9 @@
   // ---------- מרקם אחד (אטלס 2048×640): חזית קדמית, חזית אחורית, צד, שלט
   const PPM = 40;   // פיקסלים למטר בחזית
   function atlas(L, D_, H) {
-    const c = document.createElement('canvas'); c.width = 2048; c.height = 640; const g = c.getContext('2d'); const R = rng(895);
+    const c = document.createElement('canvas'); c.width = 2048; c.height = 640; const g = c.getContext && c.getContext('2d');
+    if (!g) { const t = new THREE.CanvasTexture(c); return { tex: t, fu: 1, bu: 1 }; }
+    const R = rng(895);
     // טיח מחוספס: אריח רעש 128² אחד (נוצר פעם אחת) שנמרח כתבנית — זול בטעינה
     const nz = document.createElement('canvas'); nz.width = nz.height = 128; { const q = nz.getContext('2d'); q.fillStyle = '#ECE8DE'; q.fillRect(0, 0, 128, 128);
       for (let i = 0; i < 700; i++) { const a = (R() - 0.5) * 0.16; q.fillStyle = a > 0 ? `rgba(255,255,255,${a.toFixed(3)})` : `rgba(90,80,65,${(-a).toFixed(3)})`; const s = 1 + R() * 2.5; q.fillRect(R() * 128, R() * 128, s, s); } }
@@ -83,6 +86,7 @@
   function obb(b) {
     const p = b.p, n = b.n; let best = 0, bi = 0;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n, l = Math.hypot(p[j * 2] - p[i * 2], p[j * 2 + 1] - p[i * 2 + 1]); if (l > best) { best = l; bi = i; } }
+    if (!(best > 1e-6)) return null;
     const j = (bi + 1) % n, ux = (p[j * 2] - p[bi * 2]) / best, uz = (p[j * 2 + 1] - p[bi * 2 + 1]) / best, vx = -uz, vz = ux;
     let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
     for (let i = 0; i < n; i++) { const a = p[i * 2] * ux + p[i * 2 + 1] * uz, c = p[i * 2] * vx + p[i * 2 + 1] * vz; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, c); b1 = Math.max(b1, c); }
@@ -90,7 +94,8 @@
   }
 
   function buildClub(b) {
-    const o = obb(b), pad = 0.18, L = o.L + 2 * pad, Dd = o.D + 2 * pad, H = 4.75, TH = 0.45, TD = 1.6;
+    const o = obb(b); if (!o) return null;
+    const pad = 0.18, L = o.L + 2 * pad, Dd = o.D + 2 * pad, H = 4.75, TH = 0.45, TD = 1.6;
     // החזית = הצד הארוך שפונה לקצה הרחוב
     const s = ((STREET_END.x - o.cx) * o.vx + (STREET_END.z - o.cz) * o.vz) >= 0 ? 1 : -1;
     const nx = o.vx * s, nz = o.vz * s, rx = nz, rz = -nx;   // ימין של מי שעומד מול החזית
@@ -136,27 +141,38 @@
     g.userData = { prov: 'בהשראת תמונות היום 061/063 + מידות מו"פ — דמיון אמנותי, לא מדידה; זיהוי הבניין לא אומת', building: b.id, L: +L.toFixed(1), D: +Dd.toFixed(1) };
     return g;
   }
+  function clearTimers() { for (const id of S.timers) clearTimeout(id); S.timers.clear(); }
   function tryClub(g) {
     if ((g != null && g !== S.gen) || !D.club || S.club || !S.world || !S.root) return; const b = S.world.data.buildingById(CLUB_ID); if (!b) return;
-    try { S.club = buildClub(b); S.root.add(S.club); S.api.emit && S.api.emit('beautyday-club', S.club.userData); } catch (e) { console.warn('[beautyday] club', e); }
+    try { S.club = buildClub(b); if (S.club) { S.root.add(S.club); S.api.emit && S.api.emit('beautyday-club', S.club.userData); } } catch (e) { console.warn('[beautyday] club', e); }
   }
 
   // ---------- עצי תוסף הקרקע בלילה
   function treeLift(world) {
-    if (!window.YZMAT || !D.treeNight) return; const el = world.sun.elevation, night = clamp((2 - el) / 8, 0, 1);
+    if (!window.YZMAT || !D.treeNight || !world || !world.sun) return; const el = world.sun.elevation; if (!Number.isFinite(el)) return; const night = clamp((2 - el) / 8, 0, 1);
     for (const slot of ['ground.trees', 'ground.impostors']) { const m = YZMAT.get(slot); if (m && m.emissive) m.emissive.setRGB(0.16, 0.15, 0.10).multiplyScalar(D.treeNight * night * 3.0); }
   }
 
   YZW.register({
     id: 'beautyday', name: 'עדכון היופי ביום: מועדון השחמט, עצים בלילה', dept: 'integration', order: 62,
     init(world, api) {
+      freeClub(); clearTimers();
       S.gen++; const g = S.gen;
       S.world = world; S.api = api; S.root = api.group('beautyday'); if (hookHints(world)) api.emit('buildingHints', { src: 'beautyday' });
       api.on('env', () => treeLift(world)); treeLift(world);
-      if (D.club) { const later = () => setTimeout(() => tryClub(g), 0); later(); api.eachTile((t, kind) => { if (kind === 'add' && !S.club) later(); if (kind === 'remove' && S.club && !world.data.buildingById(CLUB_ID)) { S.root.remove(S.club); S.club = null; } }); }
+      if (D.club) { const later = () => { const tid = setTimeout(() => { S.timers.delete(tid); tryClub(g); }, 0); S.timers.add(tid); }; later(); api.eachTile((t, kind) => { if (kind === 'add' && !S.club) later(); if (kind === 'remove' && S.club && !world.data.buildingById(CLUB_ID)) freeClub(); }); }
       window.YZBeautyDay = S;
     },
-    update(dt, world) { if (S._t === undefined) S._t = 0; S._t += dt; if (S._t > 2) { S._t = 0; treeLift(world); } },
-    dispose() { S.gen++; if (S.club) { S.club.traverse(o => { if (o.geometry && o.geometry.dispose) o.geometry.dispose(); }); if (S.root) S.root.remove(S.club); } S.club = null; for (const m of S.mats) { if (m.map) m.map.dispose(); m.dispose(); } S.mats = []; S.world = null; S.api = null; S.root = null; S._t = 0; if (window.YZMAT) for (const slot of ['ground.trees', 'ground.impostors']) { const m = YZMAT.get(slot); if (m && m.emissive) m.emissive.setRGB(0, 0, 0); } },
+    update(dt, world) { if (!Number.isFinite(dt) || dt <= 0) return; if (S._t === undefined || !Number.isFinite(S._t)) S._t = 0; S._t += dt; if (S._t > 2) { S._t = 0; treeLift(world); } },
+    dispose() { S.gen++; clearTimers(); freeClub(); S.world = null; S.api = null; S.root = null; S._t = 0; if (window.YZMAT) for (const slot of ['ground.trees', 'ground.impostors']) { const m = YZMAT.get(slot); if (m && m.emissive) m.emissive.setRGB(0, 0, 0); } },
   });
+  function freeClub() {
+    if (S.club) {
+      S.club.traverse(o => { if (o.geometry && o.geometry.dispose) o.geometry.dispose(); });
+      if (S.root) S.root.remove(S.club);
+      S.club = null;
+    }
+    for (const m of S.mats) { if (m.map && m.map.dispose) m.map.dispose(); if (m.dispose) m.dispose(); }
+    S.mats = [];
+  }
 })();

@@ -1107,3 +1107,15 @@
 | יעד city:כפר מונש (שרון) | PASS | loaded=true ground=1m nearBlds=7 walk=6.8m dark=0% shot=shots/stageb_city_kfarmonash.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 19:45:28 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כפר הרא״ה (עמק חפר) | PASS | loaded=true ground=1m nearBlds=10 walk=4.1m dark=0% shot=shots/stageb_city_kfarharoe.jpg |
+| יעד city:בית חלקיה (שפלה) | PASS | loaded=true ground=1m nearBlds=47 walk=3.4m dark=0% shot=shots/stageb_city_beithelkia.jpg |
+| יעד city:יציץ (שפלה) | PASS | loaded=true ground=1m nearBlds=2 walk=6.5m dark=0% shot=shots/stageb_city_yatzitz.jpg |
+| יעד city:חרות (שרון) | PASS | loaded=true ground=1m nearBlds=61 walk=4.9m dark=0% shot=shots/stageb_city_herut.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

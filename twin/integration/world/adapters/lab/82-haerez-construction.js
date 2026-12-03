@@ -21,6 +21,7 @@
     id: 'lab-haerez-construction', order: 82,
     init(world) {
       freeAll();
+      if (!world || (!window.YZW_placeITM && !world.scene)) return;
       const T = THREE;
       const concrete = new T.MeshStandardMaterial({ color: 0x9a968e, roughness: 0.9 });
       const red = new T.MeshStandardMaterial({ color: 0xc8372d, roughness: 0.5 });
@@ -53,7 +54,7 @@
       });
       if (window.YZW_placeITM) window.YZW_placeITM(site, 166003.09, 635006.19); else world.scene.add(site); S.groups.push(site);
     },
-    update(dt) { S.t += dt; if (S.lights) S.lights.emissiveIntensity = (S.t % 2) < 1 ? 1 : 0.05; },   // נורות אזהרה מהבהבות
+    update(dt) { if (!Number.isFinite(dt) || dt <= 0) return; S.t += dt; if (S.lights) S.lights.emissiveIntensity = (S.t % 2) < 1 ? 1 : 0.05; },   // נורות אזהרה מהבהבות
     dispose() { freeAll(); },
   });
 })();

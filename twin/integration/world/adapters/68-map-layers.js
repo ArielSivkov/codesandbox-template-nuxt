@@ -17,41 +17,45 @@
 
   // ---------- חלק טהור (נבדק ב-node)
   const L = {};
-  L.merc = (lat, lon) => { const s = Math.sin(lat * Math.PI / 180); return { X: (lon + 180) / 360, Y: 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI) }; };
-  L.unmerc = (X, Y) => ({ lat: 180 / Math.PI * Math.atan(Math.sinh(Math.PI - 2 * Math.PI * Y)), lon: X * 360 - 180 });
-  L.shoelace = pts => { let a = 0; const n = pts.length; for (let i = 0; i < n; i++) { const q = pts[i], r = pts[(i + 1) % n]; a += q.x * r.z - r.x * q.z; } return Math.abs(a / 2); };
-  L.perimeter = (pts, closed = true) => { let p = 0; const n = pts.length; for (let i = 0; i < (closed ? n : n - 1); i++) { const q = pts[i], r = pts[(i + 1) % n]; p += Math.hypot(r.x - q.x, r.z - q.z); } return n > 1 ? p : 0; };
-  L.centroid = pts => { const n = pts.length; return n ? { x: pts.reduce((s, q) => s + q.x, 0) / n, z: pts.reduce((s, q) => s + q.z, 0) / n } : null; };
+  const MAX_LAT = 85.05112878;
+  L.merc = (lat, lon) => { const la = Number.isFinite(lat) ? Math.max(-MAX_LAT, Math.min(MAX_LAT, lat)) : 0, lo = Number.isFinite(lon) ? lon : 0; const s = Math.sin(la * Math.PI / 180); return { X: (lo + 180) / 360, Y: 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI) }; };
+  L.unmerc = (X, Y) => { const x = Number.isFinite(X) ? X : 0.5, y = Number.isFinite(Y) ? Math.max(0, Math.min(1, Y)) : 0.5; return { lat: 180 / Math.PI * Math.atan(Math.sinh(Math.PI - 2 * Math.PI * y)), lon: x * 360 - 180 }; };
+  L.shoelace = pts => { if (!Array.isArray(pts) || pts.length < 3) return 0; let a = 0; const n = pts.length; for (let i = 0; i < n; i++) { const q = pts[i], r = pts[(i + 1) % n]; if (!q || !r) continue; a += (q.x || 0) * (r.z || 0) - (r.x || 0) * (q.z || 0); } return Math.abs(a / 2); };
+  L.perimeter = (pts, closed = true) => { if (!Array.isArray(pts) || pts.length < 2) return 0; let p = 0; const n = pts.length; for (let i = 0; i < (closed ? n : n - 1); i++) { const q = pts[i], r = pts[(i + 1) % n]; if (!q || !r) continue; p += Math.hypot((r.x || 0) - (q.x || 0), (r.z || 0) - (q.z || 0)); } return p; };
+  L.centroid = pts => { if (!Array.isArray(pts) || !pts.length) return null; const n = pts.length; let sx = 0, sz = 0; for (const q of pts) if (q) { sx += q.x || 0; sz += q.z || 0; } return { x: sx / n, z: sz / n }; };
   /** העתקה אפינית סצנה(x,z) → מרקטור מנורמל [0..1], מ-3 נקודות סביב (x0,z0). toLL = (x,z) → {lat,lon} */
   L.affine = (toLL, x0, z0, d = 200) => {   // נגזרות מרכזיות (±d/2) – משיק במרכז האריח
+    if (typeof toLL !== 'function' || !Number.isFinite(x0) || !Number.isFinite(z0) || !Number.isFinite(d) || d <= 0) return null;
     const h = d / 2, m = (x, z) => { const ll = toLL(x, z); return ll ? L.merc(ll.lat, ll.lon) : null; };
     const P = m(x0, z0), xa = m(x0 - h, z0), xb = m(x0 + h, z0), za = m(x0, z0 - h), zb = m(x0, z0 + h); if (!P || !xa || !xb || !za || !zb) return null;
     return { x0, z0, X0: P.X, Y0: P.Y, Xx: (xb.X - xa.X) / d, Yx: (xb.Y - xa.Y) / d, Xz: (zb.X - za.X) / d, Yz: (zb.Y - za.Y) / d };
   };
-  L.apply = (A, x, z) => { const dx = x - A.x0, dz = z - A.z0; return { X: A.X0 + dx * A.Xx + dz * A.Xz, Y: A.Y0 + dx * A.Yx + dz * A.Yz }; };
+  L.apply = (A, x, z) => { if (!A) return { X: 0.5, Y: 0.5 }; const dx = (Number.isFinite(x) ? x : 0) - A.x0, dz = (Number.isFinite(z) ? z : 0) - A.z0; return { X: A.X0 + dx * A.Xx + dz * A.Xz, Y: A.Y0 + dx * A.Yx + dz * A.Yz }; };
   /** מטרים לפיקסל במרקטור בזום z */
-  L.mpp = (lat, z) => 156543.03392 * Math.cos(lat * Math.PI / 180) / 2 ** z;
+  L.mpp = (lat, z) => { const la = Number.isFinite(lat) ? Math.max(-MAX_LAT, Math.min(MAX_LAT, lat)) : 0, zz = Number.isFinite(z) ? z : 0; return 156543.03392 * Math.cos(la * Math.PI / 180) / 2 ** zz; };
   // מדרג גובה – זהה ל-ramp של 40-dev.js (שכבת "גובה", 0–60 מ'), ב-8 דליים כדי לצייר מעט מסלולים
   const STOPS = [[0.18, 0.42, 0.85], [0.2, 0.75, 0.6], [0.98, 0.83, 0.3], [0.93, 0.36, 0.25]], NB = 8, HMAX = 60;
-  L.bucket = h => Math.max(0, Math.min(NB - 1, Math.floor((h > 0 ? h : 0) / HMAX * NB)));
-  L.bucketColor = i => { const t = (i + 0.5) / NB, f = t * 3, k = Math.min(2, Math.floor(f)), u = f - k, c = [0, 1, 2].map(j => Math.round(255 * (STOPS[k][j] + (STOPS[k + 1][j] - STOPS[k][j]) * u))); return `rgb(${c[0]},${c[1]},${c[2]})`; };
+  L.bucket = h => { const v = Number.isFinite(h) && h > 0 ? h : 0; return Math.max(0, Math.min(NB - 1, Math.floor(v / HMAX * NB))); };
+  L.bucketColor = i => { const ii = Number.isFinite(i) ? Math.max(0, Math.min(NB - 1, i)) : 0; const t = (ii + 0.5) / NB, f = t * 3, k = Math.max(0, Math.min(2, Math.floor(f))), u = f - k, c = [0, 1, 2].map(j => Math.round(255 * (STOPS[k][j] + (STOPS[k + 1][j] - STOPS[k][j]) * u))); return `rgb(${c[0]},${c[1]},${c[2]})`; };
   L.norm = s => String(s || '').replace(/[֑-ׇ]/g, '').replace(/["'`״׳]/g, '').replace(/[-–־_.,()]/g, ' ').replace(/^(רח|רחוב|שד|שדרות)\s+/, '').replace(/\s+/g, ' ').trim().toLowerCase();
-  L.pip = (p, n, x, z) => { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1]; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; } return c; };
+  L.pip = (p, n, x, z) => { if (!p || !Number.isFinite(n) || n < 3 || !Number.isFinite(x) || !Number.isFinite(z)) return false; let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1]; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; } return c; };
   /** אינדקס חיפוש מאריחים: רחובות (נקודה על הרחוב הקרובה למרכז) + בניינים עם שם */
   L.buildIndex = tiles => {
     const S = new Map(), out = [];
+    if (!tiles) return out;
     for (const t of tiles) {
-      for (const r of t.roads || []) { if (!r.name || !r.p) continue; const o = S.get(r.name) || { sx: 0, sz: 0, w: 0, pts: [] };
+      if (!t) continue;
+      for (const r of t.roads || []) { if (!r || !r.name || !r.p) continue; const o = S.get(r.name) || { sx: 0, sz: 0, w: 0, pts: [] };
         for (let i = 0; i + 1 < r.p.length; i += 2) { o.sx += r.p[i]; o.sz += r.p[i + 1]; o.w++; o.pts.push(r.p[i], r.p[i + 1]); } S.set(r.name, o); }
-      for (const b of t.blds || []) if (b.name) out.push({ kind: 'bld', name: b.name, key: L.norm(b.name), x: b.cx, z: b.cz, id: b.id });
+      for (const b of t.blds || []) if (b && b.name) out.push({ kind: 'bld', name: b.name, key: L.norm(b.name), x: b.cx, z: b.cz, id: b.id });
     }
     for (const [nm, o] of S) { if (!o.w) continue; const cx = o.sx / o.w, cz = o.sz / o.w; let bx = cx, bz = cz, bd = Infinity;
       for (let i = 0; i < o.pts.length; i += 2) { const d = (o.pts[i] - cx) ** 2 + (o.pts[i + 1] - cz) ** 2; if (d < bd) { bd = d; bx = o.pts[i]; bz = o.pts[i + 1]; } }
       out.push({ kind: 'street', name: nm, key: L.norm(nm), x: bx, z: bz }); }
     return out;
   };
-  L.search = (idx, q, max = 8) => { const nq = L.norm(q); if (nq.length < 2) return []; const w = nq.split(' '), r = [];
-    for (const e of idx) if (w.every(x => e.key.includes(x))) r.push([e.key === nq ? 0 : e.key.startsWith(nq) ? 1 : 2, e.kind === 'street' ? 0 : 1, e.name.length, e]);
+  L.search = (idx, q, max = 8) => { if (!Array.isArray(idx)) return []; const nq = L.norm(q); if (nq.length < 2) return []; const w = nq.split(' '), r = [];
+    for (const e of idx) if (e && typeof e.key === 'string' && w.every(x => e.key.includes(x))) r.push([e.key === nq ? 0 : e.key.startsWith(nq) ? 1 : 2, e.kind === 'street' ? 0 : 1, e.name.length, e]);
     r.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]); return r.slice(0, max).map(x => x[3]); };
   L.inIL = s => !!s && s.trueE > IL.E0 && s.trueE < IL.E1 && s.trueN > IL.N0 && s.trueN < IL.N1;
 
@@ -65,6 +69,8 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const TYPE_HE = { apartments: 'בניין דירות', residential: 'מגורים', house: 'בית', detached: 'בית צמוד קרקע', semidetached_house: 'דו־משפחתי', commercial: 'מסחרי', retail: 'קמעונאות', industrial: 'תעשייה', warehouse: 'מחסן', school: 'בית ספר', kindergarten: 'גן ילדים', university: 'אקדמיה', public: 'ציבורי', synagogue: 'בית כנסת', hospital: 'בית חולים', office: 'משרדים', construction: 'בבנייה', hotel: 'מלון' };
   let W = null, M = null, ui = null, origClose = null;
+  const timers = new Set();
+  function later(fn, ms) { const id = setTimeout(() => { timers.delete(id); if (W && M) fn(); }, ms); timers.add(id); return id; }
   const S = { heights: (() => { try { return localStorage.getItem('yz.map.heights') !== '0'; } catch (e) { return true; } })(), sel: null, street: null, idx: null, idxN: -1, panel: '', drawSig: '' };
   const proj = new WeakMap();   // אריח → { A, polys }
   const dev = () => window.YZDev && window.YZDev.D ? window.YZDev : null;
@@ -114,7 +120,7 @@
     if (D && D.pts.length) { const px = D.pts.map(q => { const ll = M.sceneToLL(q.x, q.z); return ll ? V.toPx(ll.lat, ll.lon) : null; }).filter(Boolean);
       cx.lineWidth = 3; cx.strokeStyle = '#ff3d7f'; cx.fillStyle = '#ff3d7f40'; cx.beginPath(); px.forEach((p, i) => i ? cx.lineTo(p.x, p.y) : cx.moveTo(p.x, p.y)); if (px.length > 2) { cx.closePath(); cx.fill(); } cx.stroke();
       for (const p of px) { cx.fillStyle = '#fff'; cx.strokeStyle = '#ff3d7f'; cx.lineWidth = 3; cx.beginPath(); cx.arc(p.x, p.y, 6, 0, 7); cx.fill(); cx.stroke(); }
-      if (D.pts.length > 2) { const c = L.centroid(px.map(p => ({ x: p.x, z: p.y }))), ly = Math.max(...px.map(p => p.y)) + 20, a = L.shoelace(D.pts), tx = fmt(a) + ' מ"ר';   // תווית מתחת למגרש – לא מתחת לסיכות
+      if (px.length > 2) { const c = L.centroid(px.map(p => ({ x: p.x, z: p.y }))), ly = Math.max(...px.map(p => p.y)) + 20, a = L.shoelace(D.pts), tx = fmt(a) + ' מ"ר';   // תווית מתחת למגרש – לא מתחת לסיכות
         cx.font = 'bold 13px system-ui'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; const tw = cx.measureText(tx).width + 12;
         cx.fillStyle = '#0c1420e6'; cx.fillRect(c.x - tw / 2, ly - 11, tw, 22); cx.fillStyle = '#fff'; cx.fillText(tx, c.x, ly); } }
     // מקרא + סנכרון סרגל השרטוט (אם השרטוט שונה בתלת־ממד)
@@ -131,7 +137,8 @@
   function buildingCard(b, ll) {
     S.sel = b; S.street = null; const g = G(), own = g && g.mine && g.mine.has(b.id), hgt = b.h != null ? b.h : b.top - b.base;
     const st = W.data.nearestStreet ? W.data.nearestStreet(b.cx, b.cz, 250) : '', est = b.conf == null || b.conf >= 2 || /[RNB]/.test(b.src || '');
-    show('card', `<div class="yzH">🏢 ${esc(b.name || TYPE_HE[b.type] || 'בניין')}</div>
+    const typeLbl = Object.prototype.hasOwnProperty.call(TYPE_HE, b.type) ? TYPE_HE[b.type] : '';
+    show('card', `<div class="yzH">🏢 ${esc(b.name || typeLbl || 'בניין')}</div>
       <div class="yzK">${b.floors || '?'} קומות · גובה <b>${fmt(hgt, 0)}</b>${b.sigma ? ' ± ' + fmt(b.sigma, 0) : ''} מ' · טביעה ${fmt(b.area || 0)} מ"ר${est ? ' <span class="yzTag">משוער</span>' : ''}</div>
       ${st ? `<div class="yzK">ליד רחוב ${esc(st)}</div>` : ''}
       <div class="r"><button class="btn ${own ? 'on' : 'pri'}" id="yzLMine">${own ? '★ שלי ✓' : '⭐ סמן כשלי'}</button><button class="btn" id="yzL3d">👁 בתלת־ממד</button><button class="btn" id="yzLPt" aria-label="נקודה רגילה">📍</button><button class="btn" id="yzLX" aria-label="סגירה">✕</button></div>`);
@@ -139,7 +146,7 @@
     $('yzLPt').onclick = () => { hideCard(); M.choose(ll); };
     $('yzLMine').onclick = () => { if (g && g.toggleMine) { g.toggleMine(b); buildingCard(b, ll); } };
     $('yzL3d').onclick = () => { M.close(); if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave(); if (g && g.S && g.S.inside) g.exitInterior(); W.player.selected = b; YZW.setMode('dev');
-      setTimeout(() => { const d = dev(); if (d) { d.D.tx = b.cx; d.D.tz = b.cz; d.D.dist = Math.max(140, Math.min(400, Math.sqrt(b.area || 400) * 6)); } if (g && g.showCard) g.showCard(b); }, 60); };
+      later(() => { const d = dev(); if (d) { d.D.tx = b.cx; d.D.tz = b.cz; d.D.dist = Math.max(140, Math.min(400, Math.sqrt(b.area || 400) * 6)); } if (g && g.showCard) g.showCard(b); }, 60); };
   }
   const $ = id => document.getElementById(id);
 
@@ -163,7 +170,7 @@
       <div class="yzK">מבנים בתוך המגרש: ${s.nb}${s.nb ? ` · טביעה ${fmt(s.foot)} מ"ר` : ''}<br><span class="yzTag">שרטוט ידני – לא חלקה רשומה</span></div>
       <div class="r"><button class="btn pri" id="yzLP3">👁 בתלת־ממד</button><button class="btn" id="yzLPX" aria-label="סגירה">✕</button></div>`);
     $('yzLPX').onclick = () => show('');
-    $('yzLP3').onclick = () => { M.close(); if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave(); const g = G(); if (g && g.S && g.S.inside) g.exitInterior(); YZW.setMode('dev'); setTimeout(() => { const d2 = dev(); if (!d2 || !d2.D || !d2.D.pts.length || !c) return; const D = d2.D, ext = Math.max(...D.pts.map(q => Math.hypot(q.x - c.x, q.z - c.z))); D.tx = c.x; D.tz = c.z; D.dist = Math.max(160, Math.min(1500, ext * 3.2)); d2.finish(); }, 60); };
+    $('yzLP3').onclick = () => { M.close(); if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave(); const g = G(); if (g && g.S && g.S.inside) g.exitInterior(); YZW.setMode('dev'); later(() => { const d2 = dev(); if (!d2 || !d2.D || !d2.D.pts.length || !c) return; const D = d2.D, ext = Math.max(...D.pts.map(q => Math.hypot(q.x - c.x, q.z - c.z))); D.tx = c.x; D.tz = c.z; D.dist = Math.max(160, Math.min(1500, ext * 3.2)); d2.finish(); }, 60); };
   }
   function tapDraw(ll) {
     const d = dev(); if (!d) return;
@@ -192,7 +199,7 @@
       if (r.kind === 'street') { S.sel = null; S.street = r.name; goTo(r.x, r.z, 16.5); show(''); }
       else { S.street = null; const ll = goTo(r.x, r.z, 18), bb = W.data.buildingById ? W.data.buildingById(r.id) : null; if (bb && ll) buildingCard(bb, ll); } });
   }
-  function closeSearch() { ui.srch.style.display = 'none'; ui.tools.querySelector('[data-t=srch]').classList.remove('on'); ui.q.blur(); }
+  function closeSearch() { if (!ui) return; ui.srch.style.display = 'none'; const sb = ui.tools.querySelector('[data-t=srch]'); if (sb) sb.classList.remove('on'); ui.q.blur(); }
 
   // ---------- הנכסים שלי
   function mineList() {
@@ -253,15 +260,18 @@
     id: 'map-layers', name: 'מפה דו־ממדית: בניינים, מגרש, חיפוש, נכסים', dept: 'integration (ממפת היזם)', order: 68,
     requires: () => !!window.YZMap,
     init(world) {
+      if (ui) this.dispose();
       W = world; M = window.YZMap; if (!M || !M.layers || !M.el) throw new Error('64-map.js בלי ווים (layers/onTap) – צריך את הגרסה המעודכנת');
       build(); M.layers.push(layer); M.onTap = onTap; M.onEsc = onEsc;
       origClose = M.close;
       M.close = () => { if (ui) { closeSearch(); hideCard(); } if (origClose) origClose(); };
     },
-    dispose() { if (!M) return; if (origClose) { M.close = origClose; origClose = null; } const i = M.layers.indexOf(layer); if (i >= 0) M.layers.splice(i, 1); if (M.onTap === onTap) M.onTap = null; if (M.onEsc === onEsc) M.onEsc = null;
-      if (M.el) M.el.classList.remove('yzPanel');
+    dispose() { for (const id of timers) clearTimeout(id); timers.clear();
+      if (M) { if (origClose) { M.close = origClose; origClose = null; } const i = M.layers.indexOf(layer); if (i >= 0) M.layers.splice(i, 1); if (M.onTap === onTap) M.onTap = null; if (M.onEsc === onEsc) M.onEsc = null;
+        if (M.el) M.el.classList.remove('yzPanel'); M.dirty = true; }
       S.panel = ''; S.sel = null; S.street = null; S.drawSig = ''; S.idx = null; S.idxN = -1;
-      if (ui) { ['tools', 'srch', 'card', 'draw', 'leg', 'css'].forEach(k => ui[k].remove()); ui = null; } M.dirty = true; },
+      if (ui) { ['tools', 'srch', 'card', 'draw', 'leg', 'css'].forEach(k => ui[k].remove()); ui = null; }
+      W = null; M = null; },
   });
   window.YZMapLayers.S = S;
 })();

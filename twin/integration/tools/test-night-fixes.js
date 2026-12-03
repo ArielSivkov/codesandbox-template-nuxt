@@ -3589,6 +3589,232 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 34 / F174 (ג): aviation/demo.html ו-maritime/demo.html מסירים document.write ומאמתים ?cityBase/?twin לנתיב יחסי בטוח');
   }
 
+  // =========================================================================
+  // סבב 35 (F175–F178): 48-vegetation + 82-haerez-construction,
+  // 62-beautyday + 62-telemetry + 63-hud-clean + 00-pres,
+  // 68-map-layers, 76-mission-control-hud + car-test.html + frustum_jobs.mjs
+  // =========================================================================
+  {
+    const vm = require('vm');
+    const TWIN35 = path.resolve(WORLD, '../..');
+
+    // F175 (א): adapters/48-vegetation.js (מסונכרן אל preview/) — מרוץ init/dispose, update(NaN), farLight ו-fetchJSON
+    const vegInt35 = path.join(WORLD, 'adapters', '48-vegetation.js');
+    const vegPrev35 = path.join(TWIN35, 'preview', 'world', 'adapters', '48-vegetation.js');
+    const vegSrc35 = fs.readFileSync(vegInt35, 'utf8');
+    let vegOk35 = false;
+    try {
+      let vegDef = null, lightCalls = 0, lastL = null;
+      const wV = { YZW: { register(d) { vegDef = d; } } }; wV.window = wV;
+      vm.runInContext(vegSrc35, vm.createContext({
+        window: wV, YZW: wV.YZW, location: { search: '', href: 'http://127.0.0.1/' },
+        URLSearchParams, URL, Float64Array, Float32Array, Uint8Array, Set,
+        THREE: { Color: class { constructor() { this.r = 1; this.g = 1; this.b = 1; } } },
+      }));
+      vegDef.update(0.016, { camera: {} });
+      wV.YZVeg.veg = { update() {}, setLight(v) { lightCalls++; lastL = v; }, dispose() {} };
+      wV.YZVeg.F = { update() {} };
+      wV.YZVeg.lightT = 0.5;
+      vegDef.update(NaN, { camera: {}, hemi: { intensity: 1, color: { r: 1, g: 1, b: 1 }, groundColor: { r: 0.5, g: 0.5, b: 0.5 } } });
+      const lightTValid = Number.isFinite(wV.YZVeg.lightT);
+      vegDef.update(2.0, { camera: {}, hemi: { intensity: 1, color: { r: 1, g: 1, b: 1 }, groundColor: { r: 0.5, g: 0.5, b: 0.5 } } });
+      vegDef.dispose({});
+      const synced = Buffer.compare(fs.readFileSync(vegInt35), fs.readFileSync(vegPrev35)) === 0;
+      vegOk35 = synced && lightTValid && lightCalls > 0 && Number.isFinite(lastL) && wV.YZVeg.F === null &&
+        /const\s+gen\s*=\s*\+\+V\.gen/.test(vegSrc35) &&
+        /b\.byteLength\s*>=\s*2|b\.byteLength\s*<\s*2/.test(vegSrc35);
+    } catch (_e) {}
+    ok(vegOk35,
+      'סבב 35 / F175 (א): adapters/48-vegetation.js (מסונכרן 48/48) מונע מרוץ async init/dispose, מגדר update(NaN)/farLight/fetchJSON ומנקה V.F');
+
+    // F175 (ב): adapters/lab/82-haerez-construction.js — init(null) + update(NaN/-1)
+    const c82Src35 = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '82-haerez-construction.js'), 'utf8');
+    let c82Ok35 = false;
+    try {
+      let d82 = null;
+      class DO { constructor() { this.children = []; this.position = { set() {} }; this.rotation = {}; } add(...a) { this.children.push(...a); } traverse(fn) { fn(this); this.children.forEach(c => c.traverse && c.traverse(fn)); } }
+      class DM { constructor(o) { Object.assign(this, o); } dispose() {} }
+      class DG { translate() { return this; } dispose() {} }
+      class DI extends DO { constructor(g, m) { super(); this.geometry = g; this.material = m; this.isInstancedMesh = true; } setMatrixAt() {} dispose() {} }
+      class DMe extends DO { constructor(g, m) { super(); this.geometry = g; this.material = m; } }
+      const T82 = { Group: DO, MeshStandardMaterial: DM, BoxGeometry: DG, SphereGeometry: DG, InstancedMesh: DI, Mesh: DMe, Matrix4: class { makeTranslation() { return this; } } };
+      const w82 = { YZW: { register(d) { d82 = d; } } }; w82.window = w82;
+      vm.runInContext(c82Src35, vm.createContext({ window: w82, YZW: w82.YZW, THREE: T82 }));
+      d82.init(null);
+      const sc82 = new DO();
+      d82.init({ scene: sc82 });
+      d82.update(NaN);
+      d82.update(-5);
+      d82.update(0.5);
+      let lm = null; sc82.traverse(o => { if (o.material && o.material.emissive === 0xff2200) lm = o.material; });
+      d82.dispose();
+      c82Ok35 = !!(lm && lm.emissiveIntensity === 1);
+    } catch (_e) {}
+    ok(c82Ok35,
+      'סבב 35 / F175 (ב): adapters/lab/82-haerez-construction.js מגדר init(null) ומונע תקיעת נורות אזהרה על dt=NaN או שלילי');
+
+    // F176 (א): adapters/62-beautyday.js — שחרור GPU+טקסטורה בהסרת אריח, גידור ?bd_tree=bogus, update(NaN) וניקוי טיימרים
+    const bdSrc35 = fs.readFileSync(path.join(WORLD, 'adapters', '62-beautyday.js'), 'utf8');
+    let bdOk35 = false;
+    try {
+      let bdDef = null, texD = 0, matD = 0, geoD = 0, tms = [];
+      const wBd = { YZW: { register(d) { bdDef = d; } }, YZMAT: { get() { return { emissive: { setRGB() { return this; }, multiplyScalar() { return this; } } }; } } };
+      wBd.window = wBd;
+      class BO { constructor() { this.children = []; this.matrix = { copy() {} }; } add(c) { this.children.push(c); } remove(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); } traverse(fn) { fn(this); this.children.forEach(c => c.traverse && c.traverse(fn)); } }
+      const c2 = { fillRect() {}, strokeRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, fill() {}, fillText() {}, createPattern() { return '#fff'; }, createLinearGradient() { return { addColorStop() {} }; } };
+      const TBd = {
+        CanvasTexture: class { dispose() { texD++; } }, SRGBColorSpace: 'srgb',
+        BufferGeometry: class { setAttribute() {} computeBoundingSphere() {} dispose() { geoD++; } }, Float32BufferAttribute: class {},
+        Mesh: class extends BO { constructor(g, m) { super(); this.geometry = g; this.material = m; } },
+        MeshLambertMaterial: class { constructor(o) { Object.assign(this, o); } dispose() { matD++; } },
+        Color: class { constructor() { this.r = 0.5; this.g = 0.5; this.b = 0.5; } }, Group: BO, Vector3: class {},
+        Matrix4: class { makeBasis() { return this; } setPosition() {} },
+      };
+      vm.runInContext(bdSrc35, vm.createContext({
+        window: wBd, YZMAT: wBd.YZMAT, YZW: wBd.YZW, THREE: TBd,
+        document: { createElement: () => ({ width: 0, height: 0, getContext: () => c2 }) },
+        location: { search: '?bd_tree=bogus' }, URLSearchParams, console,
+        setTimeout(fn) { const id = tms.length + 1; tms.push({ id, fn, cleared: false }); return id; },
+        clearTimeout(id) { const t = tms.find(x => x.id === id); if (t) t.cleared = true; },
+      }));
+      let tcb = null, hasC = true;
+      const bld = { id: 'w543568895', n: 4, p: [0, 0, 26, 0, 26, 12, 0, 12], base: 0 };
+      const fw = { sun: { elevation: -5 }, data: { buildingById: () => hasC ? bld : null }, providers: {} };
+      bdDef.init(fw, { group: () => new BO(), on() {}, emit() {}, eachTile(cb) { tcb = cb; } });
+      tms.filter(t => !t.cleared).forEach(t => t.fn());
+      hasC = false;
+      tcb({ key: 't1' }, 'remove');
+      wBd.YZBeautyDay._t = 0;
+      bdDef.update(NaN, fw);
+      const tValid = Number.isFinite(wBd.YZBeautyDay._t);
+      bdDef.update(3, null);
+      tms = []; hasC = true; tcb({ key: 't1' }, 'add');
+      bdDef.dispose();
+      bdOk35 = Number.isFinite(wBd.YZDay.treeNight) && texD >= 1 && matD >= 2 && geoD >= 3 && tValid && tms.every(t => t.cleared);
+    } catch (_e) {}
+    ok(bdOk35,
+      'סבב 35 / F176 (א): adapters/62-beautyday.js משחרר GPU+טקסטורה 2048x640 בהסרת אריח, מגדר ?bd_tree/NaN ומנקה טיימרים ב-dispose()');
+
+    // F176 (ב): adapters/62-telemetry.js — sample() בלי S.car, סניטציית r1(NaN) וניקוי intervals ב-pagehide
+    const telSrc35 = fs.readFileSync(path.join(WORLD, 'adapters', '62-telemetry.js'), 'utf8');
+    let telOk35 = false;
+    try {
+      const ivs = [], hs = {};
+      const wT = { G27: { S: { mode: 'car', car: null, heli: null, p: null }, fps: () => 60 }, addEventListener(k, fn) { (hs[k] = hs[k] || []).push(fn); } };
+      wT.window = wT;
+      vm.runInContext(telSrc35, vm.createContext({
+        window: wT, location: { search: '?p=test', hostname: '127.0.0.1' }, URLSearchParams,
+        document: { hidden: false, body: { appendChild() {} }, getElementById: () => null, createElement: () => ({ style: {} }), querySelector: () => null, addEventListener() {} },
+        navigator: { sendBeacon: () => true }, Blob: class {}, fetch: () => Promise.resolve(),
+        innerWidth: 360, innerHeight: 800, devicePixelRatio: 1, addEventListener: wT.addEventListener,
+        setInterval(fn) { const o = { id: ivs.length + 1, fn, cleared: false }; ivs.push(o); return o.id; },
+        clearInterval(id) { const o = ivs.find(x => x.id === id); if (o) o.cleared = true; },
+      }));
+      ivs[0].fn();
+      wT.G27.S = { mode: 'walk', p: { x: NaN, y: Infinity, z: 0 }, speed: NaN };
+      ivs[0].fn();
+      const ev = wT.__w27tel.ev[wT.__w27tel.ev.length - 1];
+      (hs.pagehide || []).forEach(fn => fn());
+      telOk35 = !!ev && Number.isFinite(ev.x) && Number.isFinite(ev.y) && Number.isFinite(ev.v) && ivs.length >= 2 && ivs.every(x => x.cleared);
+    } catch (_e) {}
+    ok(telOk35,
+      'סבב 35 / F176 (ב): adapters/62-telemetry.js מגדר S.car/S.p חסר, מנקה NaN ב-r1 ומפסיק setInterval ב-pagehide');
+
+    // F176 (ג): adapters/63-hud-clean.js + adapters/00-pres.js
+    const hudSrc35 = fs.readFileSync(path.join(WORLD, 'adapters', '63-hud-clean.js'), 'utf8');
+    const presSrc35 = fs.readFileSync(path.join(WORLD, 'adapters', '00-pres.js'), 'utf8');
+    ok(/hasOwnProperty\.call\s*\(\s*NAMES/.test(hudSrc35) &&
+      /e\.target\s*&&\s*e\.target\.closest/.test(hudSrc35) &&
+      /pagehide/.test(hudSrc35) &&
+      /pagehide/.test(presSrc35) && /hasOwnProperty\.call\s*\(\s*off/.test(presSrc35),
+      'סבב 35 / F176 (ג): adapters/63-hud-clean.js ו-00-pres.js חוסמים prototype lookup, מגדרים e.target ומנקים צופים וטיימרים ב-pagehide');
+
+    // F177 (א): adapters/68-map-layers.js — עזרי גאוגרפיה ודליים (merc/unmerc/mpp/bucket/bucketColor)
+    const mlPath35 = path.join(WORLD, 'adapters', '68-map-layers.js');
+    delete require.cache[require.resolve(mlPath35)];
+    const prevYzw35 = global.YZW, prevDoc35 = global.document;
+    global.YZW = undefined; global.document = undefined;
+    const L35 = require(mlPath35);
+    global.YZW = prevYzw35; global.document = prevDoc35;
+    let mlMathOk35 = false;
+    try {
+      const mP = L35.merc(90, 0), mN = L35.merc(NaN, NaN), uN = L35.unmerc(NaN, NaN);
+      const bN = L35.bucket(NaN);
+      const c1 = L35.bucketColor(-1), c2 = L35.bucketColor(99), c3 = L35.bucketColor(NaN);
+      mlMathOk35 = Number.isFinite(mP.Y) && Number.isFinite(mN.X) && Number.isFinite(mN.Y) &&
+        Number.isFinite(uN.lat) && Number.isFinite(uN.lon) && Number.isFinite(L35.mpp(NaN, NaN)) &&
+        bN === 0 && /^rgb\(\d+,\d+,\d+\)$/.test(c1) && /^rgb\(\d+,\d+,\d+\)$/.test(c2) && /^rgb\(\d+,\d+,\d+\)$/.test(c3);
+    } catch (_e) {}
+    ok(mlMathOk35,
+      'סבב 35 / F177 (א): adapters/68-map-layers.js מגדר merc(±90/NaN), unmerc/mpp(NaN), bucket(NaN)->0 ו-bucketColor מחוץ לטווח');
+
+    // F177 (ב): adapters/68-map-layers.js — shoelace/perimeter/centroid/pip/buildIndex/search/affine(null|d=0)
+    let mlColOk35 = false;
+    try {
+      mlColOk35 = L35.shoelace(null) === 0 && L35.perimeter(null) === 0 && L35.centroid(null) === null &&
+        L35.pip(null, 4, 0, 0) === false && Array.isArray(L35.buildIndex(null)) &&
+        Array.isArray(L35.search(null, 'אשדוד')) && L35.affine(() => ({ lat: 31.8, lon: 34.65 }), 0, 0, 0) === null;
+    } catch (_e) {}
+    ok(mlColOk35,
+      'סבב 35 / F177 (ב): adapters/68-map-layers.js מגדר shoelace/perimeter/centroid/pip/buildIndex/search(null) ו-affine(d=0)');
+
+    // F177 (ג): adapters/68-map-layers.js — TYPE_HE prototype, px.length>2 centroid, אתחול כפול וניקוי מלא ב-dispose()
+    const mlSrc35 = fs.readFileSync(mlPath35, 'utf8');
+    ok(/hasOwnProperty\.call\s*\(\s*TYPE_HE/.test(mlSrc35) &&
+      /if\s*\(\s*px\.length\s*>\s*2\s*\)\s*\{\s*const\s+c\s*=\s*L\.centroid/.test(mlSrc35) &&
+      /if\s*\(\s*ui\s*\)\s*dispose\(\)|this\.dispose\(\)/.test(mlSrc35) &&
+      /W\s*=\s*null;\s*M\s*=\s*null/.test(mlSrc35),
+      'סבב 35 / F177 (ג): adapters/68-map-layers.js חוסם prototype ב-TYPE_HE, מגדר centroid על px ריק, ומונע דליפת אתחול כפול ב-dispose()');
+
+    // F178 (א): adapters/76-mission-control-hud.js — computeCrc32 + projectQuaternionNavball
+    const m76Path35 = path.join(WORLD, 'adapters', '76-mission-control-hud.js');
+    delete require.cache[require.resolve(m76Path35)];
+    const m76_35 = require(m76Path35);
+    let m76NavOk = false;
+    try {
+      const c0 = m76_35.computeCrc32(null);
+      const n1 = m76_35.projectQuaternionNavball(null, null, null);
+      const n2 = m76_35.projectQuaternionNavball([NaN, 0, 0, 0], [NaN, 0, 0], [0, NaN, 0]);
+      m76NavOk = typeof c0 === 'number' && Number.isFinite(n1.rollDeg) && Number.isFinite(n2.rollDeg) &&
+        Number.isFinite(n2.progradeMarker.x) && Number.isFinite(n2.gfoldDirectorMarker.y);
+    } catch (_e) {}
+    ok(m76NavOk,
+      'סבב 35 / F178 (א): adapters/76-mission-control-hud.js מגדר computeCrc32(null) ו-projectQuaternionNavball(null/NaN)');
+
+    // F178 (ב): adapters/76-mission-control-hud.js — FDR capacity/recordFrame + renderVectorHudCanvas 0x0/null
+    let m76FdrOk = false;
+    try {
+      const rNull = m76_35.createBlackBoxFdrRecorder(null);
+      const rZero = m76_35.createBlackBoxFdrRecorder({ capacity: 0 });
+      const rNeg = m76_35.createBlackBoxFdrRecorder({ capacity: -5 });
+      const rFrac = m76_35.createBlackBoxFdrRecorder({ capacity: 3.7 });
+      const rec1 = rNull.recordFrame(null);
+      const rec2 = rNull.recordFrame({ tSec: NaN, snrDb: NaN, p: [NaN, 0, 0] });
+      const rd = rNull.readFrameByNormalizedScrub(1);
+      const fakeCtx = {
+        clearRect() {}, fillRect() {}, strokeRect() {}, fillText() {}, beginPath() {}, moveTo() {}, lineTo() {},
+        stroke() {}, save() {}, restore() {}, clip() {}, translate() {}, rotate() {},
+        arc(x, y, r) { if (!(r >= 0)) throw new RangeError('IndexSizeError'); },
+      };
+      m76_35.renderVectorHudCanvas({ width: 0, height: 0, getContext: () => fakeCtx }, null, null, null);
+      m76_35.renderVectorHudCanvas({ width: 320, height: 180, getContext: () => fakeCtx }, null, null, null);
+      m76FdrOk = rZero.capacity >= 1 && rNeg.capacity >= 1 && Number.isInteger(rFrac.capacity) &&
+        !!rec1 && !!rec2 && !!rd && Number.isFinite(rd.tSec) && Number.isFinite(rd.snrDb);
+    } catch (_e) {}
+    ok(m76FdrOk,
+      'סבב 35 / F178 (ב): adapters/76-mission-control-hud.js מגדר קיבולת FDR/recordFrame(null/NaN) ומונע IndexSizeError ב-renderVectorHudCanvas');
+
+    // F178 (ג): integration/world/car-test.html + integration/tools/photomatch/frustum_jobs.mjs
+    const carTest35 = fs.readFileSync(path.join(WORLD, 'car-test.html'), 'utf8');
+    const fjSrc35 = fs.readFileSync(path.join(TWIN35, 'integration', 'tools', 'photomatch', 'frustum_jobs.mjs'), 'utf8');
+    ok(/Number\.isFinite/.test(carTest35) && /pagehide/.test(carTest35) && /rel="icon"/.test(carTest35),
+      'סבב 35 / F178 (ג): integration/world/car-test.html מגדר view(NaN), מסיר 404 של favicon ומוסיף שחרור ב-pagehide');
+
+    ok(!/new URL\(import\.meta\.url\)\.pathname/.test(fjSrc35) && /fileURLToPath/.test(fjSrc35) &&
+      /if\s*\(\s*!P\.length\s*\)\s*continue/.test(fjSrc35) && /step\s*<=\s*0|!\(hfov\s*>\s*0\)/.test(fjSrc35),
+      'סבב 35 / F178 (ד): integration/tools/photomatch/frustum_jobs.mjs מתקן נתיב Windows עם fileURLToPath ומגדר טבעת ריקה ו-hfov/step<=0');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

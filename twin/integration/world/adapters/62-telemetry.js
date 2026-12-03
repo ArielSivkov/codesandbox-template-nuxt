@@ -13,16 +13,16 @@
   const T = { ev: [], lastMode: null, t0: Date.now(), sent: 0 };
   window.__w27tel = T;
   const push = (k, o) => { T.ev.push(Object.assign({ t: Date.now() - T.t0, k }, o || {})); if (T.ev.length > 600) T.ev.splice(0, T.ev.length - 600); };
-  const r1 = v => Math.round(v * 10) / 10;
+  const r1 = v => Number.isFinite(v) ? Math.round(v * 10) / 10 : 0;
   function sample() {
     if (document.hidden) return;
     const G = window.G27; if (!G || !G.S) return; const S = G.S, yzw = window.YZW;
     const m = (yzw && typeof yzw.mode === 'function' && yzw.mode()) || S.mode;
     const wp = yzw && yzw.world && yzw.world.player;
-    const p = (wp && wp.pos && m !== 'walk' && m !== 'foot' && m !== 'car' && m !== 'heli') ? wp.pos : (m === 'car' ? S.car : (m === 'heli' ? S.heli : S.p));
+    const p = ((wp && wp.pos && m !== 'walk' && m !== 'foot' && m !== 'car' && m !== 'heli') ? wp.pos : (m === 'car' ? S.car : (m === 'heli' ? S.heli : S.p))) || { x: 0, y: 0, z: 0 };
     if (m !== T.lastMode) { push('mode', { m, from: T.lastMode }); T.lastMode = m; }
-    let fps = null; try { fps = Math.round(G.fps()); } catch (e) { }
-    const spd = (wp && m !== 'walk' && m !== 'foot' && m !== 'car' && m !== 'heli') ? wp.speed : (m === 'car' ? S.car.v : m === 'heli' ? S.heli.v : S.speed);
+    let fps = null; try { const f = G.fps(); fps = Number.isFinite(f) ? Math.round(f) : null; } catch (e) { }
+    const spd = (wp && m !== 'walk' && m !== 'foot' && m !== 'car' && m !== 'heli') ? wp.speed : (m === 'car' ? (S.car && S.car.v) : (m === 'heli' ? (S.heli && S.heli.v) : S.speed));
     push('s', { m, x: r1(p.x || 0), y: r1(p.y || 0), z: r1(p.z || 0), v: r1(Math.abs(spd || 0)), fps, in: S.inside ? 1 : 0 });
   }
   function flush(beacon) {
@@ -33,9 +33,9 @@
   window.addEventListener('error', e => push('err', { msg: String(e.message || '').slice(0, 200), src: String(e.filename || '').split('/').pop(), line: e.lineno }));
   window.addEventListener('unhandledrejection', e => push('err', { msg: String((e.reason && e.reason.message) || e.reason || '').slice(0, 200) }));
   document.addEventListener('visibilitychange', () => { push(document.hidden ? 'hide' : 'show'); if (document.hidden) flush(true); });
-  window.addEventListener('pagehide', () => flush(true));
+  const sampleIv = setInterval(sample, 2000), flushIv = setInterval(() => { if (!document.hidden) flush(false); }, 15000);
+  window.addEventListener('pagehide', () => { clearInterval(sampleIv); clearInterval(flushIv); flush(true); });
   push('start', { w: innerWidth, h: innerHeight, dpr: devicePixelRatio, touch: 'ontouchstart' in window ? 1 : 0 });
-  setInterval(sample, 2000); setInterval(() => { if (!document.hidden) flush(false); }, 15000);
   const tag = () => { if (document.getElementById('w27tel')) return; const d = document.createElement('div'); d.id = 'w27tel'; d.textContent = '🧪 בדיקה: ' + name;
     d.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:9999;font:12px sans-serif;background:#0008;color:#fff;padding:2px 6px;border-radius:8px;pointer-events:none'; document.body.appendChild(d); };
   if (document.body) tag(); else addEventListener('DOMContentLoaded', tag);

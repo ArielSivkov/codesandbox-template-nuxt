@@ -10,7 +10,7 @@
   // מתאמי מעבדה שלא שייכים להצגה: סוכני המעבדה (59), קַו (60, פונה לשרת חיצוני), מתזמר SpaceX/A27 (80)
   var off = { agents: '0', kav: '0', 'spacex-a27-world-orchestrator': '0', nointro: '' };
   var changed = false;
-  for (var k in off) if (!qs.has(k)) { qs.set(k, off[k]); changed = true; }
+  for (var k in off) if (Object.prototype.hasOwnProperty.call(off, k) && !qs.has(k)) { qs.set(k, off[k]); changed = true; }
   if (!qs.has('view')) { qs.set('view', 'eye'); changed = true; }
   if (changed) history.replaceState(null, '', location.pathname + '?' + qs.toString().replace(/=(?=&|$)/g, '') + location.hash);
   window.YZ_PRES = true;
@@ -68,6 +68,7 @@
     return true;
   }
   function boot() { splash(); var n = 0, t = setInterval(function () { if (buttons() || ++n > 400) clearInterval(t); }, 50);
-    var m = 0, u = setInterval(function () { if (street() || ++m > 400) clearInterval(u); }, 20); }
+    var m = 0, u = setInterval(function () { if (street() || ++m > 400) clearInterval(u); }, 20);
+    if (window.addEventListener) window.addEventListener('pagehide', function () { clearInterval(t); clearInterval(u); }); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

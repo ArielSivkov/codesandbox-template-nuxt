@@ -41,9 +41,10 @@
    * Computes IEEE 802.3 CRC-32 checksum over a Float64Array or Uint8Array buffer view.
    */
   function computeCrc32(floatArraySlice) {
+    if (!floatArraySlice || !floatArraySlice.buffer || !(floatArraySlice.byteLength >= 0)) return 0;
     const bytes = new Uint8Array(
       floatArraySlice.buffer,
-      floatArraySlice.byteOffset,
+      floatArraySlice.byteOffset || 0,
       floatArraySlice.byteLength
     );
     let crc = 0xffffffff;
@@ -93,8 +94,11 @@
    * and G-FOLD command vector uCmd onto 2D orthographic FDAI Navball coordinates in [-1, +1]^2.
    */
   function projectQuaternionNavball(quat, vRel = [5, 0, 0], uCmd = [0, 0, 9.81]) {
-    const nq = Math.hypot(quat[0], quat[1], quat[2], quat[3]) || 1.0;
-    const qw = quat[0] / nq, qx = quat[1] / nq, qy = quat[2] / nq, qz = quat[3] / nq;
+    const fin = (v, fb = 0.0) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
+    const qIn = Array.isArray(quat) ? quat : [1, 0, 0, 0];
+    const q0 = fin(qIn[0], 1.0), q1 = fin(qIn[1], 0.0), q2 = fin(qIn[2], 0.0), q3 = fin(qIn[3], 0.0);
+    const nq = Math.hypot(q0, q1, q2, q3) || 1.0;
+    const qw = q0 / nq, qx = q1 / nq, qy = q2 / nq, qz = q3 / nq;
 
     // Exact Euler extraction for horizon line & pitch ladder rendering, while markers use full rotation matrix R^T
     const sinr_cosp = 2 * (qw * qx + qy * qz);
@@ -120,9 +124,11 @@
     const R22 = 1 - 2 * (qx * qx + qy * qy);
 
     function projectEnuVecToNavball(vec) {
-      const nv = Math.hypot(vec[0], vec[1], vec[2]);
+      if (!Array.isArray(vec)) return { x: 0.0, y: 0.0, visible: true };
+      const vx = fin(vec[0], 0.0), vy = fin(vec[1], 0.0), vz = fin(vec[2], 0.0);
+      const nv = Math.hypot(vx, vy, vz);
       if (nv < 1e-6) return { x: 0.0, y: 0.0, visible: true };
-      const ux = vec[0] / nv, uy = vec[1] / nv, uz = vec[2] / nv;
+      const ux = vx / nv, uy = vy / nv, uz = vz / nv;
       // Transform into body frame: v_B = R^T * u_ENU
       const bx = R00 * ux + R10 * uy + R20 * uz;
       const by = R01 * ux + R11 * uy + R21 * uz;
@@ -152,7 +158,9 @@
    * with per-frame CRC-32 integrity hashing and instant time-scrubbing replay.
    */
   function createBlackBoxFdrRecorder(options = {}) {
-    const capacity = options.capacity ?? HR06_HUD_CONSTANTS.FDR_CAPACITY_FRAMES;
+    const opts = options && typeof options === 'object' ? options : {};
+    const rawCap = opts.capacity ?? HR06_HUD_CONSTANTS.FDR_CAPACITY_FRAMES;
+    const capacity = Number.isFinite(rawCap) ? Math.max(1, Math.min(100000, Math.floor(rawCap))) : HR06_HUD_CONSTANTS.FDR_CAPACITY_FRAMES;
     const stride = HR06_HUD_CONSTANTS.FDR_CHANNELS_PER_FRAME;
     const dataBuffer = new Float64Array(capacity * stride);
     const crcBuffer = new Uint32Array(capacity);
@@ -170,23 +178,28 @@
     let wfHead = 0;
 
     function recordFrame(telemetry) {
+      const tel = telemetry && typeof telemetry === 'object' ? telemetry : {};
+      const fin = (v, fb) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
       const base = writeHead * stride;
-      dataBuffer[base + 0] = telemetry.tSec ?? 0.0;
-      dataBuffer[base + 1] = telemetry.p?.[0] ?? 0.0;
-      dataBuffer[base + 2] = telemetry.p?.[1] ?? 0.0;
-      dataBuffer[base + 3] = telemetry.p?.[2] ?? 0.0;
-      dataBuffer[base + 4] = telemetry.v?.[0] ?? 0.0;
-      dataBuffer[base + 5] = telemetry.v?.[1] ?? 0.0;
-      dataBuffer[base + 6] = telemetry.v?.[2] ?? 0.0;
-      dataBuffer[base + 7] = telemetry.q?.[0] ?? 1.0;
-      dataBuffer[base + 8] = telemetry.q?.[1] ?? 0.0;
-      dataBuffer[base + 9] = telemetry.q?.[2] ?? 0.0;
-      dataBuffer[base + 10] = telemetry.q?.[3] ?? 0.0;
-      dataBuffer[base + 11] = telemetry.properGLoad ?? 1.0;
-      dataBuffer[base + 12] = telemetry.snrDb ?? 18.4;
-      dataBuffer[base + 13] = telemetry.shannonEfficiencyBpsHz ?? 6.12;
-      dataBuffer[base + 14] = telemetry.ekfErrM ?? 0.79;
-      dataBuffer[base + 15] = telemetry.pa12cfTempC ?? 69.2;
+      const snrDb = fin(tel.snrDb, 18.4);
+      const shannonEff = fin(tel.shannonEfficiencyBpsHz, 6.12);
+      const ekfErrM = fin(tel.ekfErrM, 0.79);
+      dataBuffer[base + 0] = fin(tel.tSec, 0.0);
+      dataBuffer[base + 1] = fin(tel.p?.[0], 0.0);
+      dataBuffer[base + 2] = fin(tel.p?.[1], 0.0);
+      dataBuffer[base + 3] = fin(tel.p?.[2], 0.0);
+      dataBuffer[base + 4] = fin(tel.v?.[0], 0.0);
+      dataBuffer[base + 5] = fin(tel.v?.[1], 0.0);
+      dataBuffer[base + 6] = fin(tel.v?.[2], 0.0);
+      dataBuffer[base + 7] = fin(tel.q?.[0], 1.0);
+      dataBuffer[base + 8] = fin(tel.q?.[1], 0.0);
+      dataBuffer[base + 9] = fin(tel.q?.[2], 0.0);
+      dataBuffer[base + 10] = fin(tel.q?.[3], 0.0);
+      dataBuffer[base + 11] = fin(tel.properGLoad, 1.0);
+      dataBuffer[base + 12] = snrDb;
+      dataBuffer[base + 13] = shannonEff;
+      dataBuffer[base + 14] = ekfErrM;
+      dataBuffer[base + 15] = fin(tel.pa12cfTempC, 69.2);
 
       const slice = dataBuffer.subarray(base, base + stride);
       const crc = computeCrc32(slice);
@@ -196,9 +209,9 @@
       if (frameCount < capacity) frameCount++;
 
       // Push into waterfall ring
-      wfSnrDb[wfHead] = telemetry.snrDb ?? 18.4;
-      wfShannonEff[wfHead] = telemetry.shannonEfficiencyBpsHz ?? 6.12;
-      wfEkfErrM[wfHead] = telemetry.ekfErrM ?? 0.79;
+      wfSnrDb[wfHead] = snrDb;
+      wfShannonEff[wfHead] = shannonEff;
+      wfEkfErrM[wfHead] = ekfErrM;
       wfHead = (wfHead + 1) % wfLen;
 
       return {
@@ -269,11 +282,14 @@
    */
   function renderVectorHudCanvas(canvasEl, navballProj, fdrRecorder, liveMetrics = {}) {
     if (!canvasEl || typeof canvasEl.getContext !== 'function') return;
+    const w = canvasEl.width;
+    const h = canvasEl.height;
+    if (!(w > 32 && h > 32)) return;
+    if (!navballProj || !fdrRecorder || !fdrRecorder.wfSnrDb || typeof fdrRecorder.getWfHead !== 'function') return;
+    const metrics = liveMetrics && typeof liveMetrics === 'object' ? liveMetrics : {};
     const ctx = canvasEl.getContext('2d');
     if (!ctx) return;
 
-    const w = canvasEl.width;
-    const h = canvasEl.height;
     ctx.clearRect(0, 0, w, h);
 
     // Background grid
@@ -283,8 +299,8 @@
     // --- Left Half: Ku-Band SNR & Shannon Spectral Efficiency Waterfall ---
     const wfX = 8;
     const wfY = 16;
-    const wfW = Math.floor(w * 0.54) - 14;
-    const wfH = h - 24;
+    const wfW = Math.max(8, Math.floor(w * 0.54) - 14);
+    const wfH = Math.max(8, h - 24);
 
     ctx.strokeStyle = '#1E293B';
     ctx.lineWidth = 1;
@@ -302,7 +318,7 @@
     ctx.beginPath();
     for (let i = 0; i < wfLen; i++) {
       const idx = (head + i) % wfLen;
-      const snr = snrBuf[idx];
+      const snr = Number.isFinite(snrBuf[idx]) ? snrBuf[idx] : 0;
       const norm = Math.max(0.05, Math.min(1.0, (snr + 5.0) / 30.0));
       const bx = wfX + i * barW;
       const bh = norm * (wfH - 6);
@@ -321,7 +337,7 @@
     // --- Right Half: Dragon/Starship Vector FDAI Navball ---
     const cx = Math.floor(w * 0.77);
     const cy = Math.floor(h * 0.52);
-    const r = Math.min(Math.floor(h * 0.40), Math.floor(w * 0.20));
+    const r = Math.max(4, Math.min(Math.floor(h * 0.40), Math.floor(w * 0.20)));
 
     ctx.save();
     ctx.beginPath();
@@ -330,8 +346,8 @@
 
     // Rotate artificial horizon by -rollRad and shift by horizonOffsetNorm
     ctx.translate(cx, cy);
-    ctx.rotate(-navballProj.rollRad);
-    const pitchPx = navballProj.horizonOffsetNorm * r * 0.85;
+    ctx.rotate(-(Number.isFinite(navballProj.rollRad) ? navballProj.rollRad : 0));
+    const pitchPx = (Number.isFinite(navballProj.horizonOffsetNorm) ? navballProj.horizonOffsetNorm : 0) * r * 0.85;
 
     // Sky hemisphere
     ctx.fillStyle = '#0C4A6E';
@@ -361,17 +377,17 @@
     ctx.restore();
 
     // Prograde Velocity Marker (emerald circle)
-    const pm = navballProj.progradeMarker;
+    const pm = navballProj.progradeMarker || { x: 0, y: 0 };
     ctx.strokeStyle = '#10B981';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(cx + pm.x * r * 0.72, cy - pm.y * r * 0.72, 4.2, 0, Math.PI * 2);
+    ctx.arc(cx + (Number.isFinite(pm.x) ? pm.x : 0) * r * 0.72, cy - (Number.isFinite(pm.y) ? pm.y : 0) * r * 0.72, 4.2, 0, Math.PI * 2);
     ctx.stroke();
 
     // G-FOLD Flight Director Reticle (amber crosshair)
-    const dm = navballProj.gfoldDirectorMarker;
-    const dx = cx + dm.x * r * 0.72;
-    const dy = cy - dm.y * r * 0.72;
+    const dm = navballProj.gfoldDirectorMarker || { x: 0, y: 0 };
+    const dx = cx + (Number.isFinite(dm.x) ? dm.x : 0) * r * 0.72;
+    const dy = cy - (Number.isFinite(dm.y) ? dm.y : 0) * r * 0.72;
     ctx.strokeStyle = '#F59E0B';
     ctx.beginPath();
     ctx.moveTo(dx - 5, dy);
@@ -390,7 +406,7 @@
     ctx.lineTo(cx + 10, cy);
     ctx.stroke();
 
-    ctx.strokeStyle = liveMetrics.isReplay ? '#F59E0B' : '#38BDF8';
+    ctx.strokeStyle = metrics.isReplay ? '#F59E0B' : '#38BDF8';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);

@@ -2,10 +2,10 @@
 // לכל פרוסת כיוון של 0.25° – זווית הגג הגבוהה ביותר מעל עין המצלמה (עם גובה קרקע הבניין b.z ומיקום המצלמה האמיתי מהרינדור).
 // node frustum_jobs.mjs [--out DIR] [--size 360x800] [--range 3000]
 // פלט: <out>/frustum/<size>/<id>.json – compare/fixes משתמשים בו כדי לייחס הפרש בקו הרקיע לבניין מסוים (תיקון גובה).
-import fs from 'fs'; import path from 'path'; import zlib from 'zlib'; import { createRequire } from 'module';
+import fs from 'fs'; import path from 'path'; import zlib from 'zlib'; import { createRequire } from 'module'; import { fileURLToPath } from 'url';
 import { visible } from '../../../lab/cloud/frustum.js';
 const require = createRequire(import.meta.url);
-const HERE = path.dirname(new URL(import.meta.url).pathname), TWIN = path.resolve(HERE, '../../..');
+const HERE = path.dirname(fileURLToPath(import.meta.url)), TWIN = path.resolve(HERE, '../../..');
 globalThis.ITM = require(path.join(TWIN, 'integration/world/js/itm.js'));
 const OFF = [1507.82, 757.76], D2R = Math.PI / 180;
 const A = process.argv.slice(2), opt = k => { const i = A.indexOf('--' + k); return i >= 0 ? A[i + 1] : null; };
@@ -17,9 +17,10 @@ function tilesAround(E, N, R) { const m = new Map(); for (let x = Math.floor((E 
 function ring(r, o) { const rr = Array.isArray(r[0]) ? r[0] : r, out = []; let x = o[0], y = o[1]; for (let i = 0; i + 1 < rr.length; i += 2) { x += rr[i] / 10; y += rr[i + 1] / 10; out.push([x, y]); } return out; }
 
 function skylineByBuildings(tiles, cam, hfov, step = 0.25) {
+  if (!(hfov > 0) || !(step > 0)) return { slices: [], bins_1deg: [] };
   const nb = Math.ceil(hfov / step), half = hfov / 2, best = new Array(nb).fill(null), nb1 = Math.ceil(hfov), cands = Array.from({ length: nb1 }, () => new Map());
   for (const t of tiles.values()) for (const b of t.b || []) {
-    const P = ring(b.r, t.o); let cx = 0, cy = 0; for (const p of P) { cx += p[0]; cy += p[1]; } cx /= P.length; cy /= P.length;
+    const P = ring(b.r, t.o); if (!P.length) continue; let cx = 0, cy = 0; for (const p of P) { cx += p[0]; cy += p[1]; } cx /= P.length; cy /= P.length;
     const dc = Math.hypot(cx - cam.E, cy - cam.N); if (dc > RANGE + 80 || dc < 1) continue;
     const top = b.z / 10 + Math.max(3, b.h / 10);
     for (let i = 0; i < P.length; i++) {

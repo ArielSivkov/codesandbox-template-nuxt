@@ -54,25 +54,27 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
       const mine = document.createElement('button'); mine.className = 'btn'; mine.id = 'yzMineP';
       const syncMine = () => { const n = document.getElementById('nMine'); mine.textContent = '⭐ הנכסים שלי ' + (n ? n.textContent : ''); };
       mine.onclick = () => { const b0 = document.getElementById('bMine'); if (b0) b0.click(); }; syncMine();
-      const nm = document.getElementById('nMine'); if (nm) new MutationObserver(syncMine).observe(nm, { childList: true, characterData: true, subtree: true });
+      const nm = document.getElementById('nMine'); if (nm) { obsNm = new MutationObserver(syncMine); obsNm.observe(nm, { childList: true, characterData: true, subtree: true }); }
       more.appendChild(mine);
       // לחיצה על כפתור במגירה סוגרת אותה (חוץ מ-ℹ וקול, שמחליפים מצב)
-      more.addEventListener('click', e => { const t = e.target.closest('button'); if (t && t.id !== 'yzInfoB' && t.id !== 'yzSnd') shut(); });
+      more.addEventListener('click', e => { const t = e.target && e.target.closest ? e.target.closest('button') : null; if (t && t.id !== 'yzInfoB' && t.id !== 'yzSnd') shut(); });
       addEventListener('keydown', e => { if (e.code === 'Escape' && more.classList.contains('open')) { shut(); e._yzHandled = true; e.stopImmediatePropagation(); } }, true);
       document.addEventListener('pointerdown', e => { if (more.classList.contains('open') && !more.contains(e.target) && e.target !== b) { shut(); e._yzDismissed = true; } }, true);
     }
     for (const el of [...top.children]) {
       if (KEEP.has(el.id) || el.tagName !== 'BUTTON') continue;
-      if (NAMES[el.id] && !el.querySelector('.lbl')) el.dataset.name = NAMES[el.id];
+      if (Object.prototype.hasOwnProperty.call(NAMES, el.id) && !el.querySelector('.lbl')) el.dataset.name = NAMES[el.id];
       more.appendChild(el);
     }
     return true;
   }
 
+  let obsNm = null, obsTop = null;
   const t = setInterval(() => {
     if (!build()) return; clearInterval(t);
     const top = document.getElementById('top');
-    new MutationObserver(() => build()).observe(top, { childList: true });
+    if (top) { obsTop = new MutationObserver(() => build()); obsTop.observe(top, { childList: true }); }
   }, 50);
-  setTimeout(() => clearInterval(t), 20000);
+  const tEnd = setTimeout(() => clearInterval(t), 20000);
+  addEventListener('pagehide', () => { clearInterval(t); clearTimeout(tEnd); if (obsNm) { obsNm.disconnect(); obsNm = null; } if (obsTop) { obsTop.disconnect(); obsTop = null; } });
 })();
