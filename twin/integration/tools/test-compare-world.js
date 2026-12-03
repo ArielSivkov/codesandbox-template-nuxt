@@ -29,7 +29,7 @@ const ITM = require('../world/js/itm.js'), POSE = require('../world/js/comparepo
   const sleep = ms => p.waitForTimeout(ms), st = () => p.evaluate(() => YZCompare.state());
   const until = async (fn, arg, ms) => { try { await p.waitForFunction(fn, arg, { timeout: ms || 60000, polling: 200 }); return true; } catch (e) { return false; } };
   const camDir = () => p.evaluate(() => { const d = YZW.world.camera.getWorldDirection(new THREE.Vector3()), c = YZW.world.camera; return { h: ((Math.atan2(d.x, -d.z) * 180 / Math.PI) + 360) % 360, pitch: Math.asin(d.y) * 180 / Math.PI, x: c.position.x, y: c.position.y, z: c.position.z, fov: c.fov, aspect: c.aspect }; });
-  const snap = () => p.evaluate(() => { const cv = YZW.world.renderer.domElement, c = YZW.world.camera, r = cv.getBoundingClientRect(); return { w: cv.width, h: cv.height, css: cv.style.cssText, rect: [r.left, r.top, r.width, r.height].map(Math.round).join(), fov: c.fov, aspect: +c.aspect.toFixed(4), near: c.near, order: c.rotation.order, mode: YZW.mode(), paused: YZW.paused, cls: document.body.className, top: getComputedStyle(document.getElementById('top')).display }; });
+  const snap = () => p.evaluate(() => { const cv = YZW.world.renderer.domElement, c = YZW.world.camera, r = cv.getBoundingClientRect(); return { w: cv.width, h: cv.height, pr: YZW.world.renderer.getPixelRatio(), css: cv.style.cssText, rect: [r.left, r.top, r.width, r.height].map(Math.round).join(), fov: c.fov, aspect: +c.aspect.toFixed(4), near: c.near, order: c.rotation.order, mode: YZW.mode(), paused: YZW.paused, cls: document.body.className, top: getComputedStyle(document.getElementById('top')).display }; });
   const aDiff = (a, c) => Math.abs(POSE.angDiff(a, c));
 
   await p.goto(base + '&auto&gps=1', { timeout: 120000 }); await p.waitForFunction(() => window.YZW && YZW.world.stats.startMs && window.YZCompare, null, { timeout: 180000 });
@@ -114,8 +114,10 @@ const ITM = require('../world/js/itm.js'), POSE = require('../world/js/comparepo
   const after = await snap(), gone = await p.evaluate(async () => { const R = YZW.world.renderer, f0 = R.info.render.frame; await new Promise(r => { let n = 0; requestAnimationFrame(function t() { if (++n >= 4) r(); else requestAnimationFrame(t); }); });
     const W = G27.W, S = G27.S; return { track: __tr && __tr.readyState, on: YZCompare.on, ui: !!document.getElementById('yzCmp'), video: !!document.querySelector('video'), frames: R.info.render.frame - f0, E: S.p.x + W.OX, N: W.OY - S.p.z, override: G27.input.override, player: (YZW.world.scene.getObjectByName('player') || {}).visible, lsMode: localStorage.getItem('yzw.mode') }; });
   ok(gone.track === 'ended' && !gone.on && !gone.ui && !gone.video, `יציאה: מסלול המצלמה ${gone.track}, הממשק והווידאו הוסרו`);
-  ok(after.w === before.w && after.h === before.h && after.css === before.css && after.rect === before.rect && after.fov === before.fov && after.aspect === before.aspect && after.near === before.near && after.order === before.order,
-    `העולם חזר בדיוק: קנבס ${after.w}×${after.h} (${after.rect}), שדה ראייה ${after.fov}°, יחס ${after.aspect} – כמו לפני (${before.w}×${before.h}, ${before.fov}°, ${before.aspect})`);
+  // מאגר הציור = מלבן המסך × יחס הפיקסלים הנוכחי: הרזולוציה הדינמית (js/drs.js, 02.12) רשאית לשנות את היחס באמצע הבדיקה (ב-Actions: 306×680 מול 360×800 – אדום מ-02.12 21:48)
+  const fullBuf = q => q.rect === '0,0,360,800' && Math.abs(q.w - 360 * q.pr) < 1 && Math.abs(q.h - 800 * q.pr) < 1;
+  ok(fullBuf(after) && fullBuf(before) && after.css === before.css && after.rect === before.rect && after.fov === before.fov && after.aspect === before.aspect && after.near === before.near && after.order === before.order,
+    `העולם חזר בדיוק: קנבס ${after.w}×${after.h} (${after.rect}, יחס פיקסלים ${after.pr}), שדה ראייה ${after.fov}°, יחס ${after.aspect} – כמו לפני (${before.w}×${before.h}, ${before.fov}°, ${before.aspect})`);
   ok(after.mode === before.mode && !after.paused && after.cls === before.cls && after.top === before.top && gone.frames >= 3 && gone.override === null && gone.lsMode !== '"compare"', `מצב ${after.mode} כמו לפני, לא מושהה, ה-HUD חזר, העולם ממשיך לצייר (${gone.frames}/4), הקלט שוחרר; המצב לא נשמר כמצב פתיחה`);
   ok(Math.hypot(gone.E - T.E, gone.N - (T.N + 10)) < 6, `הדמות נשארת במיקום ה-GPS האחרון (${Math.hypot(gone.E - T.E, gone.N - (T.N + 10)).toFixed(1)} מ' ממנו)`);
   ok(posts.length === 0, 'בזמן המצב לא יצאה אף בקשת רשת מחוץ לדף עצמו (שום דבר לא הועלה)' + (posts.length ? ': ' + JSON.stringify(posts.slice(0, 3)) : ''));
@@ -128,7 +130,7 @@ const ITM = require('../world/js/itm.js'), POSE = require('../world/js/comparepo
   const wiped = await p.evaluate(async () => ({ n: YZCompare.state().count, r: await YZCompare.read(1), ring: YZCompare.state().ring.filter(v => v > 0).length }));
   ok(wiped.n === 0 && !wiped.r.meta && !wiped.r.cam, `"מחיקה" מוחקת הכול מהמכשיר (מונה ${wiped.n}, זוג 1 ${wiped.r.meta ? 'עדיין קיים' : 'לא קיים'})`);
   await p.evaluate(() => YZCompare.leave()); await sleep(1500);
-  const end = await snap(); ok(end.mode === before.mode && end.w === before.w && end.h === before.h && end.fov === before.fov, `יציאה שנייה: שוב ${end.mode}, ${end.w}×${end.h}, ${end.fov}°`);
+  const end = await snap(); ok(end.mode === before.mode && fullBuf(end) && end.fov === before.fov, `יציאה שנייה: שוב ${end.mode}, ${end.w}×${end.h}, ${end.fov}°`);
   ok(errs.length === 0, 'אין שגיאות JS' + (errs.length ? ': ' + errs.slice(0, 4).join(' | ') : ''));
   stop = true; await feeder; await b.close(); console.log(fail ? `${fail} נכשלו` : 'הכול עבר'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
