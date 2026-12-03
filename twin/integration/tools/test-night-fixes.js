@@ -3045,6 +3045,226 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 31 / F162 (ד): assets/pack/LOADER-snippet.js מגדר ESH_ASSETS חסר, מנרמל "/" בסוף נתיב ומשחרר RenderTarget של PMREM');
   }
 
+  // =========================================================================
+  // סבב 32 (F163–F166): 15-sea-lod-governor + 67-globe (release gate),
+  // tools/studio-release-gate + wire_adapters_into_index,
+  // adapters/lab/{84,93-electric,19-sean-heights,71..81} + 90-pending,
+  // scan/walk-src.html + scan/scan-site.html
+  // =========================================================================
+  {
+    const { pathToFileURL } = require('url');
+    const os = require('os');
+    const vm = require('vm');
+    const TWIN32 = path.resolve(WORLD, '../..');
+
+    // F163 (א): 67-globe.js ללא backdrop-filter + studio-release-gate עובר מלא
+    const globeSrc32 = fs.readFileSync(path.join(WORLD, 'adapters', '67-globe.js'), 'utf8');
+    const gateMod32 = require(path.join(TWIN32, 'tools', 'studio-release-gate.js'));
+    const uRes32 = gateMod32.auditUnifiedAdaptersAndIpSafety(TWIN32);
+    ok(!/backdrop-filter\s*:/i.test(globeSrc32) && uRes32.ok === true,
+      'סבב 32 / F163 (א): adapters/67-globe.js מסיר backdrop-filter האסור ו-studio-release-gate עובר 100%');
+
+    // F163 (ב): 15-sea-lod-governor.js — prototype lookup, null options/stats, bad ringSpec, negative stats
+    const gov32 = require(path.join(WORLD, 'adapters', '15-sea-lod-governor.js'));
+    let govApiOk32 = false;
+    try {
+      const mProto = gov32.buildSeaLodMeshSet('toString');
+      const gProto = gov32.governSceneBudget({ tier: 'constructor' });
+      const rNull = gov32.buildSingleRingGeometry(gov32.TIER_PROFILES.low.rings[0], null, null);
+      const mNull = gov32.buildSeaLodMeshSet('low', null);
+      const gNull = gov32.governSceneBudget(null, null);
+      const b1 = gov32.buildSingleRingGeometry(null);
+      const b2 = gov32.buildSingleRingGeometry({ id: 'z', cells: 0, halfExtentM: 100 });
+      const b3 = gov32.buildSingleRingGeometry({ id: 'neg', cells: -4, halfExtentM: -50 });
+      const b4 = gov32.buildSingleRingGeometry({ id: 'hole', cells: 8, innerHoleCells: 16, halfExtentM: 100 });
+      const gNeg = gov32.governSceneBudget({ nonSeaTriangles: -50000, nonSeaDrawCalls: -10 });
+      govApiOk32 = mProto.tier === 'low' && gProto.appliedSeaTier === 'low' &&
+        !rNull.boundingSphere.hasNaN && !!mNull && !!gNull &&
+        [b1, b2, b3, b4].every(r => r && Number.isFinite(r.cellSizeM) && r.cellSizeM > 0 && !r.boundingSphere.hasNaN && r.triangleCount >= 0) &&
+        gNeg.nonSeaTriangles >= 0 && gNeg.drawCallsAfter >= gNeg.seaMeshSet.drawCalls;
+    } catch (_e) {}
+    ok(govApiOk32,
+      'סבב 32 / F163 (ב): adapters/15-sea-lod-governor.js מגדר prototype lookup, null options/stats, ringSpec פגום וסטטיסטיקה שלילית');
+
+    // F163 (ג): 15-sea-lod-governor.js — createHostDescriptor אתחול כפול + שחרור מאזין quality:tier + update(null,null)
+    let govLifeOk32 = false;
+    try {
+      const desc = gov32.createHostDescriptor();
+      const listeners = new Set();
+      const hostApi = {
+        on(_ev, fn) { listeners.add(fn); return () => listeners.delete(fn); },
+        off(_ev, fn) { listeners.delete(fn); },
+        emit() {},
+      };
+      const w1 = {}, w2 = {};
+      desc.init(w1, hostApi);
+      const ctrl2 = desc.init(w2, hostApi);
+      const u2 = ctrl2.update(null, null);
+      const midListeners = listeners.size;
+      const w1Clean = !('seaLodGovernor' in w1);
+      desc.dispose();
+      govLifeOk32 = !!u2 && midListeners === 1 && w1Clean && listeners.size === 0 && !('seaLodGovernor' in w2);
+    } catch (_e) {}
+    ok(govLifeOk32,
+      'סבב 32 / F163 (ג): adapters/15-sea-lod-governor.js מנקה מופע קודם ומאזין quality:tier באתחול כפול וב-dispose() ומגדר update(null,null)');
+
+    // F164 (א): tools/studio-release-gate.js — JSON חסר/null ו-NaN בהיסטוריית גרסאות
+    const tmpDir32 = fs.mkdtempSync(path.join(os.tmpdir(), 'tnf32-'));
+    let gateVerOk32 = false;
+    try {
+      const rMiss = gateMod32.auditVersionManifest(path.join(tmpDir32, 'missing.json'));
+      const nullP = path.join(tmpDir32, 'null.json');
+      fs.writeFileSync(nullP, 'null', 'utf8');
+      const rNull = gateMod32.auditVersionManifest(nullP);
+      const vP = path.join(tmpDir32, 'ver.json');
+      fs.writeFileSync(vP, JSON.stringify({
+        semver: '0.5.0', build_number: 32, commit: 'abcdef1',
+        history: [{ version: '0.5.0', build: 32 }, { version: '0.4.9' }, { version: '0.4.8', build: 99 }],
+      }), 'utf8');
+      const rHist = gateMod32.auditVersionManifest(vP);
+      gateVerOk32 = rMiss.ok === false && rNull.ok === false && rHist.ok === false && rHist.errors.length >= 2;
+    } catch (_e) {}
+    ok(gateVerOk32,
+      'סבב 32 / F164 (א): tools/studio-release-gate.js מגדר קובץ/JSON חסר או null ודוחה build חסר/NaN בהיסטוריית גרסאות');
+
+    // F164 (ב): tools/studio-release-gate.js — דחיית 6 שדות undefined/NaN ב-auditHaerezPilotGroundTruth
+    let gatePilotOk32 = false;
+    try {
+      const nullP = path.join(tmpDir32, 'null.json');
+      const rNullP = gateMod32.auditHaerezPilotGroundTruth(nullP, nullP);
+      const pP = path.join(tmpDir32, 'pilot.json');
+      const dP = path.join(tmpDir32, 'dtm.json');
+      fs.writeFileSync(pP, JSON.stringify({
+        buildings: [{
+          pilot_id: 'ASH-PLT-01', extrusion_datum: 'AGL', height_agl_m: 12,
+          sigma_height_m: 0.5, ground_dtm_asl_m: 10,
+          primary_source_url: 'https://example.com/1', secondary_source_url: 'https://example.com/2',
+          approved_for_tile_injection: true, truth_tier: 1, floors_canonical: 4,
+        }],
+      }), 'utf8');
+      fs.writeFileSync(dP, JSON.stringify({ uncertainty: {} }), 'utf8');
+      const rp = gateMod32.auditHaerezPilotGroundTruth(pP, dP);
+      const et = (rp.errors || []).join(' | ');
+      gatePilotOk32 = rNullP.ok === false && rp.ok === false &&
+        /roof_asl_m/.test(et) && /n_independent_sources|n>=2/.test(et) &&
+        /sigma_floors/.test(et) && /sigma_pos_m/.test(et) && /sigma_ground_m/.test(et) && /DTM sigma/i.test(et);
+    } catch (_e) {}
+    fs.rmSync(tmpDir32, { recursive: true, force: true });
+    ok(gatePilotOk32,
+      'סבב 32 / F164 (ב): tools/studio-release-gate.js חוסם מעקף undefined/NaN בכל 6 שערי הפיילוט וה-DTM');
+
+    // F164 (ג): tools/wire_adapters_into_index.mjs — Windows pathToFileURL, null, הערות HTML, ושמירת 14-drawcall-coalescer אחרון
+    const wirePath32 = path.join(TWIN32, 'tools', 'wire_adapters_into_index.mjs');
+    const wireSrc32 = fs.readFileSync(wirePath32, 'utf8');
+    const wireMod32 = await import(pathToFileURL(wirePath32).href);
+    let wireOk32 = false;
+    try {
+      const rN = wireMod32.wireHtmlString(null);
+      const rC = wireMod32.wireHtmlString('<body><!-- <script src="adapters/15-sea-lod-governor.js"></script> --></body>');
+      const rL = wireMod32.wireHtmlString('<body>\n  <script src="adapters/14-drawcall-coalescer-120gate.js"></script>\n</body>');
+      const coalIdx = rL.html.lastIndexOf('adapters/14-drawcall-coalescer-120gate.js');
+      const otherIdx = rL.html.lastIndexOf('adapters/81-lido-railing-itm-fix.js');
+      wireOk32 = /pathToFileURL/.test(wireSrc32) &&
+        typeof rN.html === 'string' && Array.isArray(rN.added) &&
+        rC.added.includes('adapters/15-sea-lod-governor.js') &&
+        coalIdx > otherIdx && otherIdx >= 0;
+    } catch (_e) {}
+    ok(wireOk32,
+      'סבב 32 / F164 (ג): tools/wire_adapters_into_index.mjs מתקן CLI ב-Windows, מגדר null והערות HTML ושומר 14-drawcall-coalescer אחרון');
+
+    // F165 (א): adapters/lab/84-haerez-bins.js — שחרור 3/3 InstancedMesh + null world
+    const binsStats32 = { imTotal: 0, imDisposed: 0 };
+    class Obj32 {
+      constructor() { this.children = []; this.position = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } }; this.rotation = { x: 0, y: 0, z: 0 }; this.parent = null; }
+      add(...xs) { for (const x of xs) if (x) { x.parent = this; this.children.push(x); } return this; }
+      remove(x) { const i = this.children.indexOf(x); if (i >= 0) { this.children.splice(i, 1); x.parent = null; } }
+      traverse(fn) { fn(this); for (const c of this.children.slice()) c.traverse(fn); }
+    }
+    class Geo32 { translate() { return this; } rotateZ() { return this; } dispose() {} }
+    class Mat32 { dispose() {} }
+    class Mesh32 extends Obj32 { constructor(g, m) { super(); this.isMesh = true; this.geometry = g; this.material = m; } }
+    class InstancedMesh32 extends Mesh32 {
+      constructor(g, m, n) { super(g, m); this.isInstancedMesh = true; this.count = n; binsStats32.imTotal++; }
+      setMatrixAt() {}
+      dispose() { if (!this._d) { this._d = true; binsStats32.imDisposed++; } }
+    }
+    class Mat432 { makeTranslation() { return this; } makeScale() { return this; } setPosition() { return this; } }
+    const FakeT32 = { Group: Obj32, BoxGeometry: Geo32, CylinderGeometry: Geo32, SphereGeometry: Geo32, PlaneGeometry: Geo32, MeshStandardMaterial: Mat32, Mesh: Mesh32, InstancedMesh: InstancedMesh32, Matrix4: Mat432 };
+    let binsOk32 = false;
+    try {
+      let reg = null;
+      vm.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '84-haerez-bins.js'), 'utf8'), { THREE: FakeT32, window: {}, YZW: { register(d) { reg = d; } } });
+      reg.init({ scene: new Obj32() });
+      reg.dispose();
+      reg.init(null);
+      reg.dispose();
+      binsOk32 = binsStats32.imTotal === 6 && binsStats32.imDisposed === 6;
+    } catch (_e) {}
+    ok(binsOk32,
+      'סבב 32 / F165 (א): adapters/lab/84-haerez-bins.js משחרר את כל 3 ה-InstancedMesh ב-dispose() ומגדר init(null)');
+
+    // F165 (ב): 8 תוספי מעבדה נוספים (71,72,75,76,78,80,81,93-electric) — הגנת init(null) ללא YZW_placeITM
+    const lab8List32 = [
+      '71-givat-yona-pergola.js', '72-givat-yona-water-towers.js', '75-promenade-bollards.js',
+      '76-givat-yona-benches.js', '78-street-gate.js', '80-home-playground.js',
+      '81-lido-railing.js', '93-haerez-electric-cabinet.js',
+    ];
+    let lab8Ok32 = true;
+    for (const lf of lab8List32) {
+      let reg = null;
+      vm.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters', 'lab', lf), 'utf8'), { THREE: FakeT32, window: {}, YZW: { register(d) { reg = d; } } });
+      try { reg.init(null); reg.dispose(); } catch (_e) { lab8Ok32 = false; }
+    }
+    ok(lab8Ok32,
+      'סבב 32 / F165 (ב): 8 תוספי מעבדה (71/72/75/76/78/80/81/93-haerez-electric-cabinet) מגדרים world/scene חסר ב-init()');
+
+    // F165 (ג): adapters/lab/19-sean-heights.js + adapters/90-pending.js — הגנת location/YZW חסרים ו-hasOwnProperty
+    let seanPendingOk32 = false;
+    try {
+      const wObj = { YZ_BOVR: {} };
+      vm.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '19-sean-heights.js'), 'utf8'), { window: wObj, URLSearchParams });
+      vm.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters', '90-pending.js'), 'utf8'), {});
+      const s19 = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '19-sean-heights.js'), 'utf8');
+      seanPendingOk32 = !!(wObj.YZ_SEAN_HEIGHTS && wObj.YZ_SEAN_HEIGHTS.count > 4000 && /hasOwnProperty\.call/.test(s19));
+    } catch (_e) {}
+    ok(seanPendingOk32,
+      'סבב 32 / F165 (ג): 19-sean-heights.js מגדר location חסר ו-hasOwnProperty, ו-90-pending.js מגדר YZW חסר');
+
+    // F166 (א): scan/walk-src.html + scan/scan-site.html — מניעת קריסת shoot/advance לפני GPS, כפילות sensors() וכפילות track
+    const walkHtml32 = fs.readFileSync(path.join(TWIN32, 'scan', 'walk-src.html'), 'utf8');
+    const siteHtml32 = fs.readFileSync(path.join(TWIN32, 'scan', 'scan-site.html'), 'utf8');
+    const checkWalk32 = h => (
+      !/track:null,[\s\S]{0,120}track:\[\]/.test(h) &&
+      /function sensors\(\)\{if\(S\._sens\)/.test(h) &&
+      /function autoShoot\(h\)\{if\(!h\|\|!S\.pos\)/.test(h) &&
+      /function shoot\(kind,why\)\{if\(!S\.pos\)return;/.test(h) &&
+      /function advance\(np\)\{var last=S\.track\[S\.track\.length-1\];if\(!last\)/.test(h) &&
+      /Math\.max\(1e-6,Math\.cos/.test(h) &&
+      /function dirName\(h\)\{if\(h==null\|\|!isFinite\(h\)\)return''/.test(h)
+    );
+    ok(checkWalk32(walkHtml32) && checkWalk32(siteHtml32) &&
+      walkHtml32.split('/*MEASURE*/')[0] === siteHtml32.slice(0, walkHtml32.split('/*MEASURE*/')[0].length),
+      'סבב 32 / F166 (א): scan/walk-src.html ו-scan-site.html מסונכרנים ומונעים קריסת shoot/advance לפני GPS, כפילות sensors() וכפילות track');
+
+    // F166 (ב): scan/walk-src.html + scan/scan-site.html — הגנת drawHud/drawMap/still/demo
+    const checkHud32 = h => (
+      /function drawHud\(h\)\{var c=\$\('hud'\),W=c\.clientWidth,H=c\.clientHeight;if\(!\(W>0\)\|\|!\(H>0\)\)return;if\(c\.width!==W\|\|c\.height!==H\)/.test(h) &&
+      /var g=c\.getContext\('2d'\);if\(!g\)return;/.test(h) &&
+      /if\(S\._demoIv\)clearInterval\(S\._demoIv\)/.test(h)
+    );
+    ok(checkHud32(walkHtml32) && checkHud32(siteHtml32),
+      'סבב 32 / F166 (ב): scan/walk-src.html ו-scan-site.html מגדרים drawHud/drawMap/still בקנבס 0/ctx=null ומונעים דליפת טיימר ב-demo');
+
+    // F166 (ג): scan/scan-site.html מסנכרן את מודול המדידה המוקשח (measure-site.js) עם סגירת ImageBitmap והגנות w=0/stats/קנבס מוסתר
+    ok(/Math\.abs\(w\)\s*<\s*1e-9/.test(siteHtml32) &&
+      /Array\.isArray\(a\)/.test(siteHtml32) &&
+      /Math\.max\(0\.1,\s*1\s*\+\s*c\.b\)/.test(siteHtml32) &&
+      /M\.img\.close/.test(siteHtml32) &&
+      /!\(W\s*>\s*0\)/.test(siteHtml32) &&
+      /Array\.isArray\(o\.plane\)/.test(siteHtml32),
+      'סבב 32 / F166 (ג): scan/scan-site.html מסונכרן עם measure-site.js המוקשח (apply w=0, stats, קנבס מוסתר וסגירת ImageBitmap)');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

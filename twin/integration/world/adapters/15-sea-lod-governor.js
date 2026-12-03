@@ -81,21 +81,30 @@
     return Math.round(value / step) * step;
   }
 
+  function getTierProfile(tier) {
+    return typeof tier === 'string' && Object.prototype.hasOwnProperty.call(TIER_PROFILES, tier)
+      ? TIER_PROFILES[tier]
+      : TIER_PROFILES.low;
+  }
+
   /**
    * בניית באפרים גאומטריים (positions, normals, uvs, indices) לטבעת אחת ברשת ה-LOD של הים,
    * כולל הצמדת קודקודי שפה למניעת סדקי T-Junction וחישוב כדור תוחם נקי מ-NaN.
    */
   function buildSingleRingGeometry(ringSpec, center, options = {}) {
-    const N = ringSpec.cells;
-    const hole = ringSpec.innerHoleCells || 0;
-    const halfExt = ringSpec.halfExtentM;
+    const spec = ringSpec && typeof ringSpec === 'object' ? ringSpec : TIER_PROFILES.low.rings[0];
+    const opts = options && typeof options === 'object' ? options : {};
+    const N = isFiniteNum(spec.cells) ? Math.max(1, Math.min(256, Math.floor(spec.cells))) : 4;
+    const rawHole = isFiniteNum(spec.innerHoleCells) ? Math.max(0, Math.floor(spec.innerHoleCells)) : 0;
+    const hole = rawHole < N ? rawHole : 0;
+    const halfExt = isFiniteNum(spec.halfExtentM) && spec.halfExtentM > 0 ? spec.halfExtentM : 100;
     const cellSize = (2 * halfExt) / N;
-    const snapGrid = Math.max(cellSize, options.minSnapM || cellSize);
+    const snapGrid = Math.max(cellSize, isFiniteNum(opts.minSnapM) && opts.minSnapM > 0 ? opts.minSnapM : cellSize);
 
     const cx = snapToStep(isFiniteNum(center?.x) ? center.x : 0, snapGrid);
     const cz = snapToStep(isFiniteNum(center?.z) ? center.z : 0, snapGrid);
-    const seaY = isFiniteNum(options.seaLevel) ? options.seaLevel : 0.0;
-    const coastEastX = isFiniteNum(options.coastEastX) ? options.coastEastX : Infinity;
+    const seaY = isFiniteNum(opts.seaLevel) ? opts.seaLevel : 0.0;
+    const coastEastX = isFiniteNum(opts.coastEastX) ? opts.coastEastX : Infinity;
 
     const vertsPerSide = N + 1;
     const vertexCount = vertsPerSide * vertsPerSide;
@@ -111,7 +120,7 @@
         // תפירת קצוות חיצוניים לקואורדינטת הטבעת הבאה הכפולה כדי למנוע סדקי T-Junction
         let gx = ix;
         let gz = iz;
-        if (options.stitchOuterBoundary && (ix === 0 || ix === N || iz === 0 || iz === N)) {
+        if (opts.stitchOuterBoundary && (ix === 0 || ix === N || iz === 0 || iz === N)) {
           if ((ix === 0 || ix === N) && iz % 2 === 1) {
             // ממוצע לינארי זהה לקודקוד הטבעת החיצונית הגסה פי 2
             gz = iz;
@@ -170,7 +179,7 @@
     const boundingSphere = computeBoundingSphereSafe(positions);
 
     return {
-      id: ringSpec.id,
+      id: typeof spec.id === 'string' && spec.id ? spec.id : 'ring',
       cells: N,
       innerHoleCells: hole,
       halfExtentM: halfExt,
@@ -241,9 +250,10 @@
    * בניית מערך טבעות ה-LOD המלא של הים עבור שכבת איכות נתונה ('low' | 'medium' | 'high').
    */
   function buildSeaLodMeshSet(tier = 'low', options = {}) {
-    const profile = TIER_PROFILES[tier] || TIER_PROFILES.low;
-    const maxRings = isFiniteNum(options.activeRingCount)
-      ? Math.max(1, Math.min(profile.rings.length, Math.floor(options.activeRingCount)))
+    const opts = options && typeof options === 'object' ? options : {};
+    const profile = getTierProfile(tier);
+    const maxRings = isFiniteNum(opts.activeRingCount)
+      ? Math.max(1, Math.min(profile.rings.length, Math.floor(opts.activeRingCount)))
       : profile.rings.length;
 
     const rings = [];
@@ -252,8 +262,8 @@
     let anyNaN = false;
 
     for (let i = 0; i < maxRings; i++) {
-      const ringGeom = buildSingleRingGeometry(profile.rings[i], options.cameraPos || { x: 0, z: 0 }, {
-        ...options,
+      const ringGeom = buildSingleRingGeometry(profile.rings[i], opts.cameraPos || { x: 0, z: 0 }, {
+        ...opts,
         stitchOuterBoundary: i < maxRings - 1,
       });
       rings.push(ringGeom);
@@ -284,11 +294,13 @@
    * אם תוספים אחרים (בניינים/תחבורה/צמחייה) מתקרבים לתקרה, המווסת מוריד שכבת ים או קוצץ טבעת אופק רחוקה.
    */
   function governSceneBudget(sceneStats = {}, options = {}) {
-    const budgetTris = isFiniteNum(options.maxTriangles) ? options.maxTriangles : SCENE_TRIANGLE_BUDGET;
-    const budgetDraws = isFiniteNum(options.maxDrawCalls) ? options.maxDrawCalls : SCENE_DRAW_CALL_BUDGET;
-    const requestedTier = sceneStats.tier || 'low';
-    const nonSeaTriangles = isFiniteNum(sceneStats.nonSeaTriangles) ? sceneStats.nonSeaTriangles : 220000;
-    const nonSeaDrawCalls = isFiniteNum(sceneStats.nonSeaDrawCalls) ? sceneStats.nonSeaDrawCalls : 94;
+    const stats = sceneStats && typeof sceneStats === 'object' ? sceneStats : {};
+    const opts = options && typeof options === 'object' ? options : {};
+    const budgetTris = isFiniteNum(opts.maxTriangles) && opts.maxTriangles > 0 ? opts.maxTriangles : SCENE_TRIANGLE_BUDGET;
+    const budgetDraws = isFiniteNum(opts.maxDrawCalls) && opts.maxDrawCalls > 0 ? opts.maxDrawCalls : SCENE_DRAW_CALL_BUDGET;
+    const requestedTier = getTierProfile(stats.tier).tier;
+    const nonSeaTriangles = isFiniteNum(stats.nonSeaTriangles) ? Math.max(0, stats.nonSeaTriangles) : 220000;
+    const nonSeaDrawCalls = isFiniteNum(stats.nonSeaDrawCalls) ? Math.max(0, stats.nonSeaDrawCalls) : 94;
 
     const legacyTotalTriangles = nonSeaTriangles + LEGACY_SEA_TRIANGLES;
 
@@ -303,7 +315,7 @@
     let chosenSea = null;
     for (const cfg of candidateConfigs) {
       const meshSet = buildSeaLodMeshSet(cfg.tier, {
-        ...options,
+        ...opts,
         activeRingCount: cfg.activeRingCount,
       });
       if (nonSeaTriangles + meshSet.totalTriangles < budgetTris) {
@@ -356,13 +368,14 @@
 
     const controller = {
       update(cameraPos, runtimeStats = {}) {
-        const tier = runtimeStats.tier || world.qualityTier || state.currentTier;
+        const rs = runtimeStats && typeof runtimeStats === 'object' ? runtimeStats : {};
+        const tier = getTierProfile(rs.tier || world.qualityTier || state.currentTier).tier;
         state.currentTier = tier;
         state.lastReport = governSceneBudget(
           {
             tier,
-            nonSeaTriangles: runtimeStats.nonSeaTriangles ?? world.nonSeaTriangles ?? 220000,
-            nonSeaDrawCalls: runtimeStats.nonSeaDrawCalls ?? world.nonSeaDrawCalls ?? 94,
+            nonSeaTriangles: rs.nonSeaTriangles ?? world.nonSeaTriangles ?? 220000,
+            nonSeaDrawCalls: rs.nonSeaDrawCalls ?? world.nonSeaDrawCalls ?? 94,
           },
           { cameraPos: cameraPos || world.cameraPos || { x: 0, z: 0 }, coastEastX: world.coastEastX }
         );
@@ -388,6 +401,23 @@
 
   function createHostDescriptor() {
     let instance = null;
+    let unsubTier = null;
+    let boundHost = null;
+    let tierHandler = null;
+    function cleanup() {
+      if (typeof unsubTier === 'function') {
+        try { unsubTier(); } catch (_) {}
+      } else if (boundHost && typeof boundHost.off === 'function' && tierHandler) {
+        try { boundHost.off('quality:tier', tierHandler); } catch (_) {}
+      }
+      unsubTier = null;
+      boundHost = null;
+      tierHandler = null;
+      if (instance) {
+        instance.dispose();
+        instance = null;
+      }
+    }
     return {
       id: 'sea-lod-governor',
       name: 'מווסת LOD מדורג לים ותקציב משולשים (<250k לרדמי)',
@@ -395,11 +425,15 @@
       order: 15,
       scripts: [],
       init(world, hostApi) {
+        cleanup();
         instance = attachGovernorToWorld(world);
         if (hostApi && typeof hostApi.on === 'function') {
-          hostApi.on('quality:tier', (tier) => {
+          boundHost = hostApi;
+          tierHandler = (tier) => {
             if (instance) instance.setTier(tier);
-          });
+          };
+          const ret = hostApi.on('quality:tier', tierHandler);
+          if (typeof ret === 'function') unsubTier = ret;
         }
         if (hostApi && typeof hostApi.emit === 'function') {
           hostApi.emit('sea-lod:ready', instance.getReport());
@@ -410,10 +444,7 @@
         if (instance) instance.setTier(tier);
       },
       dispose() {
-        if (instance) {
-          instance.dispose();
-          instance = null;
-        }
+        cleanup();
       },
       get modes() {
         return [];

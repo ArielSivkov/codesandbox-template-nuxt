@@ -26,7 +26,7 @@
       const mid = new T.Mesh(new T.BoxGeometry(40, 0.04, 0.04), mat); mid.position.y = 0.5;
       posts.castShadow = top.castShadow = mid.castShadow = true; posts.frustumCulled = false;
       inner.add(posts, top, mid);
-      if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else world.scene.add(g);
+      if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else if (world && world.scene) world.scene.add(g);
     },
     update() {},
     dispose() { free(g); g = null; } });

@@ -27,7 +27,7 @@
       const x0 = -(COUNT - 1) * GAP / 2;
       for (let i = 0; i < COUNT; i++) { m.makeTranslation(x0 + i * GAP, 0, 0); a.setMatrixAt(i, m); b.setMatrixAt(i, m); }
       a.castShadow = b.castShadow = true; a.receiveShadow = true; a.frustumCulled = b.frustumCulled = false; g.add(a, b);
-      if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else world.scene.add(g);
+      if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else if (world && world.scene) world.scene.add(g);
     },
     update() {}, dispose() { free(grp); grp = null; } });
 })();

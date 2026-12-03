@@ -1023,3 +1023,27 @@
 | יעד city:משגב דב (שפלה) | PASS | loaded=true ground=1m nearBlds=54 walk=2.8m dark=0% shot=shots/stageb_city_misgavdov.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 17:25:28 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:מישר (שפלה) | FAIL | loaded=true ground=1m nearBlds=0 walk=3.9m dark=0% shot=shots/stageb_city_meishar.jpg |
+| יעד city:כפר אביב (שפלה) | PASS | loaded=true ground=1.1m nearBlds=41 walk=3.3m dark=0.1% shot=shots/stageb_city_kfaraviv.jpg |
+| יעד city:יגל (שפלה) | PASS | loaded=true ground=1m nearBlds=8 walk=5.7m dark=0% shot=shots/stageb_city_yagel.jpg |
+| יעד city:שדה ורבורג (שרון) | PASS | loaded=true ground=1m nearBlds=12 walk=4.9m dark=0.2% shot=shots/stageb_city_sdewarburg.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 17:28:10 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:מישר (שפלה) | PASS | loaded=true ground=1m nearBlds=51 walk=1.9m dark=0% shot=shots/stageb_city_meishar.jpg |
+| יעד city:כפר אביב (שפלה) | PASS | loaded=true ground=1.1m nearBlds=41 walk=3.3m dark=0% shot=shots/stageb_city_kfaraviv.jpg |
+| יעד city:יגל (שפלה) | PASS | loaded=true ground=1m nearBlds=8 walk=4.9m dark=0% shot=shots/stageb_city_yagel.jpg |
+| יעד city:שדה ורבורג (שרון) | PASS | loaded=true ground=1m nearBlds=12 walk=6.5m dark=0.1% shot=shots/stageb_city_sdewarburg.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

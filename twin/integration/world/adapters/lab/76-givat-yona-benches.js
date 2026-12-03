@@ -37,7 +37,7 @@
         }
       });
       for (const o of [seat, back, leg, post]) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; g.add(o); }
-      if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else world.scene.add(g);
+      if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else if (world && world.scene) world.scene.add(g);
     },
     update() {}, dispose() { free(grp); grp = null; } });
 })();

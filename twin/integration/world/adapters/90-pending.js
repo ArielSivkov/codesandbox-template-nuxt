@@ -7,5 +7,6 @@
     ['transport', 'תחבורה: נתיבים, צמתים, תמרורים, רמזורים', 'transport', 'צינור נתונים בבנייה; גרסת גישור "life-lite" פעילה', []],
     ['engine-b6', 'מנוע אריחים לנייד (גדוד 6, window.YZ.engine)', 'b6/map', 'אפליקציה עם רנדרר וממשק משלה; תכונות היזם הועברו למצב יזם, המנוע עצמו ממתין לגרסת ספרייה', []],
   ];
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   for (const [id, name, dept, why, provides] of P) YZW.register({ id, name, dept, pending: why, provides, order: 95 });
 })();

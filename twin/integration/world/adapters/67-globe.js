@@ -242,7 +242,7 @@
 body[data-yz-mode=dev] #yzGlobeB,body[data-yz-mode=globe] #yzGlobeB{display:block}
 #yzGlobeCv{position:fixed;inset:0;width:100vw;height:100vh;z-index:10;display:block;touch-action:none}
 #yzGlobeFade{position:fixed;inset:0;z-index:11;background:#02040a;opacity:0;display:none;pointer-events:none}
-#yzGlobeInfo{position:fixed;z-index:12;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 10px);max-width:440px;margin:0 auto;background:rgba(10,14,24,.72);border:1px solid #ffffff1f;border-radius:14px;padding:7px 11px;color:#eef3f8;font-size:12px;direction:rtl;display:none;backdrop-filter:blur(8px)}
+#yzGlobeInfo{position:fixed;z-index:12;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 10px);max-width:440px;margin:0 auto;background:rgba(10,14,24,.88);border:1px solid #ffffff1f;border-radius:14px;padding:7px 11px;color:#eef3f8;font-size:12px;direction:rtl;display:none}
 body[data-yz-mode=globe] #yzGlobeInfo{display:block}
 #yzGlobeInfo b{font-size:14px}#yzGlobeInfo .m{color:#9aa6b6;font-size:11px;margin-top:2px}#yzGlobeInfo .a{color:#7d8a9a;font-size:10px;margin-top:3px}
 #yzGlobeZ{position:fixed;z-index:12;left:8px;top:calc(env(safe-area-inset-top) + 224px);display:none;flex-direction:column;gap:6px}

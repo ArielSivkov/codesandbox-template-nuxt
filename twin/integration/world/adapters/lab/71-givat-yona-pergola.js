@@ -50,6 +50,6 @@
     });
   }
   YZW.register({ id: 'lab-givat-yona-pergola', order: 71,
-    init(world) { free(grp); grp = build(); if (window.YZW_placeITM) window.YZW_placeITM(grp, E, N); else world.scene.add(grp); },
+    init(world) { free(grp); grp = build(); if (window.YZW_placeITM) window.YZW_placeITM(grp, E, N); else if (world && world.scene) world.scene.add(grp); },
     update() {}, dispose() { free(grp); grp = null; } });
 })();

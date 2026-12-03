@@ -28,7 +28,7 @@
       bars.castShadow = true; bars.frustumCulled = false; g.add(bars);
       const pav = new T.Mesh(new T.PlaneGeometry(6, 4), new T.MeshStandardMaterial({ color: 0x786c3b, roughness: 0.95 }));
       pav.rotation.x = -Math.PI / 2; pav.position.set(0, 0.02, 2.2); pav.receiveShadow = true; g.add(pav);
-      if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else world.scene.add(g);
+      if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else if (world && world.scene) world.scene.add(g);
     },
     update() {},
     dispose() { free(g); g = null; } });

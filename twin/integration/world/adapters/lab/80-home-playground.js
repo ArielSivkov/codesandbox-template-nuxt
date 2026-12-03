@@ -50,7 +50,7 @@
       }
       const floor = new T.Mesh(new T.PlaneGeometry(14, 10), new T.MeshStandardMaterial({ color: 0x7a3b2e, roughness: 0.95 }));
       floor.rotation.x = -Math.PI / 2; floor.position.y = 0.02; floor.receiveShadow = true; g.add(floor);
-      if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else world.scene.add(g);
+      if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else if (world && world.scene) world.scene.add(g);
     },
     update() {},
     dispose() { free(g); g = null; } });

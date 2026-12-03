@@ -6,6 +6,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export const ADAPTER_SCRIPTS = [
   'adapters/01-version-hud.js',
@@ -32,33 +33,47 @@ export const ADAPTER_SCRIPTS = [
   'adapters/14-drawcall-coalescer-120gate.js'
 ];
 
+const LAST_ADAPTER = 'adapters/14-drawcall-coalescer-120gate.js';
+
 export function wireHtmlString(html) {
-  const missing = ADAPTER_SCRIPTS.filter((src) => !html.includes(src));
+  const text = typeof html === 'string' ? html : '';
+  const activeHtml = text.replace(/<!--[\s\S]*?-->/g, '');
+  const hasScript = (src) => {
+    const esc = src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`<script\\b[^>]*\\bsrc=["'][^"']*${esc}["'][^>]*>`, 'i').test(activeHtml);
+  };
+  const missing = ADAPTER_SCRIPTS.filter((src) => !hasScript(src));
   if (missing.length === 0) {
-    return { html, added: [] };
+    return { html: text, added: [] };
   }
   const tagsBlock = missing.map((src) => `  <script src="${src}"></script>`).join('\n');
+
+  const coalescerRe = /([ \t]*<script\b[^>]*\bsrc=["'][^"']*adapters\/14-drawcall-coalescer-120gate\.js["'][^>]*><\/script>)/i;
+  const coalescerMatch = !missing.includes(LAST_ADAPTER) ? coalescerRe.exec(text) : null;
 
   const adapterTagRe = /([ \t]*<script[^>]+src=["'][^"']*adapters\/[^"']+["'][^>]*><\/script>)/gi;
   let lastMatch = null;
   let m;
-  while ((m = adapterTagRe.exec(html)) !== null) {
+  while ((m = adapterTagRe.exec(text)) !== null) {
     lastMatch = m;
   }
 
   let updated;
-  if (lastMatch) {
+  if (coalescerMatch) {
+    const insertPos = coalescerMatch.index;
+    updated = text.slice(0, insertPos) + tagsBlock + '\n' + text.slice(insertPos);
+  } else if (lastMatch) {
     const insertPos = lastMatch.index + lastMatch[0].length;
-    updated = html.slice(0, insertPos) + '\n' + tagsBlock + html.slice(insertPos);
-  } else if (/<\/body>/i.test(html)) {
-    updated = html.replace(/<\/body>/i, tagsBlock + '\n</body>');
+    updated = text.slice(0, insertPos) + '\n' + tagsBlock + text.slice(insertPos);
+  } else if (/<\/body>/i.test(text)) {
+    updated = text.replace(/<\/body>/i, tagsBlock + '\n</body>');
   } else {
-    updated = html + '\n' + tagsBlock + '\n';
+    updated = text + (text ? '\n' : '') + tagsBlock + '\n';
   }
   return { html: updated, added: missing };
 }
 
-if (import.meta.url === 'file://' + process.argv[1]) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const repoRoot = process.argv[2] ? path.resolve(process.argv[2]) : process.cwd();
   const candidates = [
     path.join(repoRoot, 'twin/integration/world/index.html'),

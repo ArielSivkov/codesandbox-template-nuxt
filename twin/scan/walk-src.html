@@ -110,10 +110,10 @@ table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}td,th{bo
 (function(){'use strict';
 var $=function(i){return document.getElementById(i);};
 var R=Math.PI/180;
-var S={key:'',session:new Date().toISOString().slice(0,16).replace(/[:T]/g,'-'),on:false,stream:null,track:null,
+var S={key:'',session:new Date().toISOString().slice(0,16).replace(/[:T]/g,'-'),on:false,stream:null,
   gps:null,gpsT:0,head:null,headAbs:false,ori:{},grav:null,gyro:0,
   pos:null,track:[],dist:0,course:null,speed:0,steps:0,lastStepT:0,accHist:[],
-  shots:0,up:0,queue:[],busy:false,inflight:0,car:false,carT:0,lastShotPos:null,lastShotT:0,lastShotHead:null,lastShot:null,demo:false,logs:[]};
+  shots:0,up:0,queue:[],busy:false,inflight:0,car:false,carT:0,lastShotPos:null,lastShotT:0,lastShotHead:null,lastShot:null,demo:false,logs:[],_sens:false,_demoIv:0};
 function log(m){S.logs.push(new Date().toTimeString().slice(0,8)+' '+m);if(S.logs.length>80)S.logs.shift();$('log').textContent=S.logs.slice().reverse().join('\n');}
 try{S.key=new URLSearchParams(location.search).get('k')||localStorage.getItem('esh27key')||'';if(S.key)localStorage.setItem('esh27key',S.key);}catch(e){}
 if(!S.key)$('keyrow').hidden=false;
@@ -123,8 +123,8 @@ function guide(t){var g=$('guide');g.textContent=t||'';g.style.opacity=t?1:0;}
 // ---------- גאומטריה ----------
 var EARTH=6371008.8;
 function enu(a,b){return{x:(b.lon-a.lon)*R*EARTH*Math.cos(a.lat*R),y:(b.lat-a.lat)*R*EARTH};}   // מטרים מזרח/צפון
-function moveLL(p,dx,dy){return{lat:p.lat+dy/EARTH/R,lon:p.lon+dx/(EARTH*Math.cos(p.lat*R))/R};}
-function dirName(h){if(h==null)return'';return['צפונה','צפון-מזרחה','מזרחה','דרום-מזרחה','דרומה','דרום-מערבה','מערבה','צפון-מערבה'][Math.round(((h%360)+360)%360/45)%8];}
+function moveLL(p,dx,dy){return{lat:p.lat+dy/EARTH/R,lon:p.lon+dx/(EARTH*Math.max(1e-6,Math.cos(p.lat*R)))/R};}
+function dirName(h){if(h==null||!isFinite(h))return'';return['צפונה','צפון-מזרחה','מזרחה','דרום-מזרחה','דרומה','דרום-מערבה','מערבה','צפון-מערבה'][Math.round(((h%360)+360)%360/45)%8];}
 
 // ---------- אחיזה: הטיה וגלגול מכוח הכבידה ----------
 function hold(){var g0=S.grav;if(!g0)return null;var an=((screen.orientation&&screen.orientation.angle)||window.orientation||0)*R;
@@ -145,7 +145,7 @@ function onGps(c,t){
   advance(np);
   if(c.speed!=null&&c.speed>0.4&&c.heading!=null&&!isNaN(c.heading)){S.course=c.heading;S.speed=c.speed;}
 }
-function advance(np){var last=S.track[S.track.length-1];var d=enu(last,np),m=Math.hypot(d.x,d.y);
+function advance(np){var last=S.track[S.track.length-1];if(!last){S.pos=np;S.track=[{lat:np.lat,lon:np.lon}];return;}var d=enu(last,np),m=Math.hypot(d.x,d.y);
   S.pos=np;var now=Date.now();if(!S.on){S.track=[{lat:np.lat,lon:np.lon}];return;}S.mv=(S.mv||[]).concat([[now,m]]).filter(function(x){return now-x[0]<4000;});S.trk=(S.trk||[]).concat([[now,np.lat,np.lon]]).filter(function(x){return now-x[0]<5000;});if(!S.gps||S.gps.speed==null||isNaN(S.gps.speed)){var f0=S.trk[0],dsp=enu({lat:f0[1],lon:f0[2]},np),dt=Math.max(1,(now-f0[0])/1000),dm=Math.hypot(dsp.x,dsp.y);S.speed=dm>Math.max(2,np.acc*0.8)?dm/dt:0;}   // מהירות מהתזוזה נטו (לא מסכום הקפיצות של ה-GPS), ורק מעל רעש הדיוק
 if(m>=0.8){S.track.push({lat:np.lat,lon:np.lon});if(S.walking||S.speed>0.4)S.dist+=m;if(m>1.5&&!S.course)S.course=(Math.atan2(d.x,d.y)/R+360)%360;if(S.track.length>2000)S.track.shift();}}
 function onStep(){S.steps++;if(!S.pos||S.head==null)return;var L=0.72;   // אורך צעד משוער
@@ -162,7 +162,7 @@ function stepDetect(a){var m=Math.hypot(a.x,a.y,a.z);S.accHist.push(m);if(S.accH
       if(mu>300&&mu<1000&&sd/mu<0.3){S.walking=true;for(var k=0;k<cand.length;k++)onStep();}}}}
 
 // ---------- חיישנים ----------
-function sensors(){
+function sensors(){if(S._sens)return;S._sens=true;
   if(navigator.geolocation)navigator.geolocation.watchPosition(function(p){if(!S.demo)onGps(p.coords,p.timestamp);},function(e){dot('dGps','GPS: '+(e.code===1?'אין הרשאה':'אין קליטה'),'bad');log('gps error '+e.code);},{enableHighAccuracy:true,maximumAge:0,timeout:30000});
   function ori(e){if(S.demo)return;var h=e.webkitCompassHeading!=null?e.webkitCompassHeading:(e.absolute&&e.alpha!=null?(360-e.alpha)%360:null);
     S.ori={alpha:e.alpha,beta:e.beta,gamma:e.gamma};if(h!=null){S.head=h;S.headAbs=true;}else if(!S.headAbs&&e.alpha!=null){S.head=(360-e.alpha)%360;}}
@@ -196,9 +196,9 @@ function frame(){
   drawHud(h);if((S.fr=(S.fr||0)+1)%4===0)drawMap();
   if(S.on&&S.mode==='photo')autoShoot(h);else if(S.on&&S.mode==='video'&&h){guide(Math.abs(h.pitch)>25?(h.pitch>0?'⬇️ הורד קצת':'⬆️ הרם מול הרחוב'):(S.gyro>60?'לאט… ✋':''));}
 }
-function drawHud(h){var c=$('hud'),W=c.clientWidth,H=c.clientHeight;if(c.width!==W){c.width=W;c.height=H;}var g=c.getContext('2d');g.clearRect(0,0,W,H);
+function drawHud(h){var c=$('hud'),W=c.clientWidth,H=c.clientHeight;if(!(W>0)||!(H>0))return;if(c.width!==W||c.height!==H){c.width=W;c.height=H;}var g=c.getContext('2d');if(!g)return;g.clearRect(0,0,W,H);
   if(!h)return;var v=$('vid'),vw=v.videoWidth||W,vh=v.videoHeight||H,cover=Math.max(W/vw,H/vh);
-  var f=(+$('mF').value||24)/43.27*Math.hypot(vw,vh)*cover,cx=W/2,cy=H/2,dy=f*Math.tan(h.pitch*R);
+  var f=(+$('mF').value||24)/43.27*Math.hypot(vw,vh)*cover,cx=W/2,cy=H/2,dy=f*Math.tan(Math.max(-85,Math.min(85,h.pitch))*R);
   if(Math.abs(dy)>H*0.45){g.fillStyle='#f5b342';g.font='bold 16px sans-serif';g.textAlign='center';var up=dy<0;
     g.fillText(up?'⬆ האופק מעליך – הרם את הטלפון ('+Math.round(-h.pitch)+'°)':'⬇ האופק מתחתיך – הורד את הטלפון ('+Math.round(h.pitch)+'°)',cx,up?H*0.3:H*0.72);g.textAlign='start';}
   g.save();g.translate(cx,cy+dy);g.rotate(-h.roll*R);var good=Math.abs(h.roll)<2&&Math.abs(h.pitch)<10;
@@ -209,7 +209,7 @@ function drawHud(h){var c=$('hud'),W=c.clientWidth,H=c.clientHeight;if(c.width!=
   if(S.head!=null){var y=H*0.2;g.fillStyle='#0006';g.fillRect(cx-150,y-16,300,30);g.fillStyle='#fff';g.font='bold 13px sans-serif';g.textAlign='center';
     for(var d=-60;d<=60;d+=15){var a=Math.round((S.head+d)/15)*15,x=cx+(a-S.head)*2.4;if(x<cx-145||x>cx+145)continue;var lab={0:'צ',90:'מז',180:'ד',270:'מע'}[(a%360+360)%360];g.fillText(lab||String((a%360+360)%360),x,y+5);}
     g.fillStyle='#ff8a3d';g.beginPath();g.moveTo(cx,y+16);g.lineTo(cx-6,y+24);g.lineTo(cx+6,y+24);g.fill();g.textAlign='start';}}
-function drawMap(){var c=$('mapc'),g=c.getContext('2d'),W=c.width,s=W/2;g.fillStyle='#14191c';g.fillRect(0,0,W,W);if(!S.pos)return;
+function drawMap(){var c=$('mapc'),g=c&&c.getContext('2d');if(!g)return;var W=c.width,s=W/2;g.fillStyle='#14191c';g.fillRect(0,0,W,W);if(!S.pos)return;
   var sc=s/40;   // 40 מטר לרדיוס
   g.strokeStyle='#ffffff22';for(var r=10;r<=40;r+=10){g.beginPath();g.arc(s,s,r*sc,0,7);g.stroke();}
   g.strokeStyle='#5ab0ff';g.lineWidth=4;g.beginPath();S.track.forEach(function(p,i){var d=enu(S.pos,p);var x=s+d.x*sc,y=s-d.y*sc;i?g.lineTo(x,y):g.moveTo(x,y);});g.stroke();
@@ -231,8 +231,7 @@ var POI=[{n:'מגדלור אשדוד, גבעת יונה',lat:31.813906,lon:34.64
 function nearest(p){var b=null;POI.forEach(function(q){var d=enu(p,q),m=Math.hypot(d.x,d.y);if(!b||m<b.d)b={n:q.n,d:m,b:(Math.atan2(d.x,d.y)/R+360)%360};});return b&&b.d<3000?b:null;}
 
 // ---------- צילום אוטומטי ----------
-function autoShoot(h){
-  if(!h){guide('');return;}
+function autoShoot(h){if(!h||!S.pos){guide('');return;}
   if(Math.abs(h.pitch)>25){guide(h.pitch>0?'⬇️ הורד קצת את הטלפון':'⬆️ הרם את הטלפון מול הרחוב');return;}
   if(Math.abs(h.roll)>15){guide('↔️ ישר את הטלפון');return;}
   if(S.gyro>(S.car?90:40)){guide('לאט… ✋');return;}
@@ -248,12 +247,12 @@ function meta(kind,why){return{kind:kind,why:why,when:new Date().toISOString(),w
   car:S.car,heading_best:S.car&&S.course!=null?S.course:S.head,heading_src:S.car&&S.course!=null?'gps':'compass',
   hold:hold(),gyro:S.gyro,steps:S.steps,dist:S.dist,orientation:S.ori,video:S.track_?null:(S.vt?S.vt.getSettings():null),demo:S.demo};}
 function grab(){return still();}   // צילום מתוך הווידאו: בלי להקפיא את המצלמה (takePhoto עוצר את התצוגה ב-Android)
-function still(){return new Promise(function(res){var v=$('vid'),c=document.createElement('canvas');c.width=v.videoWidth||1280;c.height=v.videoHeight||720;var g=c.getContext('2d');
+function still(){return new Promise(function(res){var v=$('vid'),c=document.createElement('canvas');c.width=v.videoWidth||1280;c.height=v.videoHeight||720;var g=c.getContext('2d');if(!g){res(null);return;}
   if(v.videoWidth)g.drawImage(v,0,0);else{g.fillStyle='#456';g.fillRect(0,0,c.width,c.height);g.fillStyle='#fff';g.font='60px sans-serif';g.fillText('DEMO '+S.shots,80,200);}
   c.toBlob(res,'image/jpeg',0.85);});}
-function shoot(kind,why){var m=meta(kind,why);S.lastShotPos={lat:S.pos.lat,lon:S.pos.lon};S.lastShotT=Date.now();S.lastShotHead=S.head;var hb=S.car&&S.course!=null?S.course:S.head;S.shotPts=(S.shotPts||[]).concat([{lat:S.lastShotPos.lat,lon:S.lastShotPos.lon,h:hb}]).slice(-300);
+function shoot(kind,why){if(!S.pos)return;var m=meta(kind,why);S.lastShotPos={lat:S.pos.lat,lon:S.pos.lon};S.lastShotT=Date.now();S.lastShotHead=S.head;var hb=S.car&&S.course!=null?S.course:S.head;S.shotPts=(S.shotPts||[]).concat([{lat:S.lastShotPos.lat,lon:S.lastShotPos.lon,h:hb}]).slice(-300);
   S.shots++;var f=$('flash');f.style.opacity=.35;setTimeout(function(){f.style.opacity=0;},120);if(navigator.vibrate)navigator.vibrate(25);
-  grab().then(function(b){S.lastShot={blob:b,meta:{tilt:m.hold,pitch:m.hold&&m.hold.pitch}};enqueue(('000'+S.shots).slice(-4)+'_'+kind+'.jpg',b,m);log('צילום '+S.shots+' ('+why+')');});}
+  grab().then(function(b){if(!b)return;S.lastShot={blob:b,meta:{tilt:m.hold,pitch:m.hold&&m.hold.pitch}};enqueue(('000'+S.shots).slice(-4)+'_'+kind+'.jpg',b,m);log('צילום '+S.shots+' ('+why+')');});}
 
 // ---------- מצב וידאו: הקלטה רציפה במקטעים של 15 ש' + יומן חיישנים 10 פעמים בשנייה ----------
 S.mode='photo';S.rec=null;S.vlog=[];S.seg=0;
@@ -321,10 +320,10 @@ $('runTest').onclick=function(){var r=[],h=hold();
   r.push('👣 צעדים: '+S.steps+(S.walking?' (הליכה מזוהה)':' (לא הולך)'));r.push('⬆️ עלו '+S.up+' · ממתינים '+pending()+' (שמורים בטלפון)');r.push(S.car?'🚗 מצב רכב (כיוון לפי GPS, בלי צעדים)':'🚶 מצב הליכה');
   $('selftest').innerHTML=r.join('<br>');log('בדיקה: '+r.join(' | '));};
 // הדגמה: הליכה מדומה לאורך רחוב, לבדיקה בלי לזוז
-$('demo').onclick=function(){S.demo=true;var p={latitude:31.7905,longitude:34.6402,accuracy:5},hd=20,t=0;S.head=hd;S.headAbs=true;S.grav={x:0.2,y:9.7,z:-0.5};S.gyro=2;
+$('demo').onclick=function(){if(S._demoIv)clearInterval(S._demoIv);S.demo=true;var p={latitude:31.7905,longitude:34.6402,accuracy:5},hd=20,t=0;S.head=hd;S.headAbs=true;S.grav={x:0.2,y:9.7,z:-0.5};S.gyro=2;
   $('tools').className='';if(!S.on)$('go').click();
-  var iv=setInterval(function(){t++;var np=moveLL({lat:p.latitude,lon:p.longitude},Math.sin(hd*R)*1.3,Math.cos(hd*R)*1.3);p={latitude:np.lat,longitude:np.lon,accuracy:4+Math.random()*3,heading:hd,speed:1.3};
-    onGps(p,Date.now());if(t%3===0)onStep();if(t===12)hd=110;S.head=hd;if(t>=24){clearInterval(iv);$('go').click();S.demo=false;log('הדגמה הסתיימה: '+S.shots+' צילומים, '+Math.round(S.dist)+' מ\'');}},1000);};
+  S._demoIv=setInterval(function(){t++;var np=moveLL({lat:p.latitude,lon:p.longitude},Math.sin(hd*R)*1.3,Math.cos(hd*R)*1.3);p={latitude:np.lat,longitude:np.lon,accuracy:4+Math.random()*3,heading:hd,speed:1.3};
+    onGps(p,Date.now());if(t%3===0)onStep();if(t===12)hd=110;S.head=hd;if(t>=24){clearInterval(S._demoIv);S._demoIv=0;$('go').click();S.demo=false;log('הדגמה הסתיימה: '+S.shots+' צילומים, '+Math.round(S.dist)+' מ\'');}},1000);};
 window.__esh27test={S:S,onGps:onGps,onStep:onStep,hold:hold,enu:enu,idbDo:idbDo};
 })();
 </script>

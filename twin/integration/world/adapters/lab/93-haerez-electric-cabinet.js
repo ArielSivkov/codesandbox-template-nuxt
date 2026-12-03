@@ -8,19 +8,25 @@
     init(world) {
       if (g) this.dispose();
       // כל המידות משוער
-      const T = THREE, m = new T.Matrix4();
+      const T = THREE;
       const plinth = new T.Mesh(new T.BoxGeometry(1.3, 0.15, 0.5), new T.MeshStandardMaterial({ color: 0xa8a39a, roughness: 0.7 }));
       plinth.position.y = 0.075;
       const body = new T.Mesh(new T.BoxGeometry(1.2, 1.4, 0.4), new T.MeshStandardMaterial({ color: 0x9ea3a1, roughness: 0.7 }));
       body.position.y = 0.15 + 0.7;
       g = new T.Group(); g.name = 'lab-haerez-electric-cabinet'; g.add(plinth, body);
-      if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else world.scene.add(g);
+      if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else if (world && world.scene) world.scene.add(g);
     },
     dispose() {
       if (!g) return;
       if (g.parent) g.parent.remove(g);
       const gs = new Set(), ms = new Set();
-      g.traverse(c => { if (c.isMesh) { if (c.geometry) gs.add(c.geometry); if (c.material) ms.add(c.material); } });
+      g.traverse(c => {
+        if (c.isMesh) {
+          if (c.geometry) gs.add(c.geometry);
+          const mats = Array.isArray(c.material) ? c.material : (c.material ? [c.material] : []);
+          for (const m of mats) if (m) ms.add(m);
+        }
+      });
       gs.forEach(x => x.dispose && x.dispose());
       ms.forEach(x => x.dispose && x.dispose());
       g = null;

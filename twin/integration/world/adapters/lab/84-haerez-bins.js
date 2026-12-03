@@ -25,13 +25,20 @@
       const inner = new T.Group(); inner.add(bodies, lids, wheels);
       g = new T.Group(); g.name = 'lab-haerez-bins'; g.add(inner);
       g.traverse(c => { if (c.isInstancedMesh) c.frustumCulled = false; });
-      if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else world.scene.add(g);
+      if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else if (world && world.scene) world.scene.add(g);
     },
     dispose() {
       if (!g) return;
       if (g.parent) g.parent.remove(g);
       const gs = new Set(), ms = new Set();
-      g.traverse(c => { if (c.isMesh) { if (c.geometry) gs.add(c.geometry); if (c.material) ms.add(c.material); } });
+      g.traverse(c => {
+        if (c.isMesh) {
+          if (c.geometry) gs.add(c.geometry);
+          const mats = Array.isArray(c.material) ? c.material : (c.material ? [c.material] : []);
+          for (const m of mats) if (m) ms.add(m);
+        }
+        if (c.isInstancedMesh && typeof c.dispose === 'function') c.dispose();
+      });
       gs.forEach(x => x.dispose && x.dispose());
       ms.forEach(x => x.dispose && x.dispose());
       g = null;
