@@ -28,10 +28,13 @@ export const VERSION = '0.1.0';
 export const MAR_KINDS = ['breakwater', 'groyne', 'pier', 'quay_line', 'port_area', 'basin', 'marina', 'crane', 'buoy', 'beacon', 'light', 'lighthouse', 'river', 'beach', 'anchorage', 'fairway'];
 export function decodeMarLayer(vt) {
   const out = [];
-  for (const r of vt.mar || []) {
+  if (!vt || !Array.isArray(vt.mar) || !Array.isArray(vt.o) || vt.o.length < 2) return out;
+  for (const r of vt.mar) {
+    if (!r) continue;
     let x = vt.o[0], y = vt.o[1]; const pts = [];
     const ring = r.g === 'p' ? r.p : r.r;
-    for (let i = 0; i < ring.length; i += 2) { x += ring[i] / 10; y += ring[i + 1] / 10; pts.push([x, y]); }
+    if (!Array.isArray(ring) || ring.length < 2) continue;
+    for (let i = 0; i + 1 < ring.length; i += 2) { x += ring[i] / 10; y += ring[i + 1] / 10; pts.push([x, y]); }
     out.push({ id: r.i, kind: MAR_KINDS[r.k] || 'other', geom: r.g === 'a' ? 'area' : r.g === 'l' ? 'line' : 'point', coords: r.g === 'p' ? pts[0] : pts, tags: r.t || {}, src: 'osm', ...(r.w ? { width: r.w } : {}) });
   }
   return out;
@@ -81,11 +84,12 @@ export function createMaritime(T, o) {
   { const c = tileFrame.toITM(0, 0); ocean.uniforms.uCoast.value.set(1, coastB, coastA + coastB * c.N - c.E + 300); }
   scene.add(ocean.mesh);
 
-  function setWind(windVec, opts = {}) {
+  function setWind(windVec, opts) {
+    const o2 = (opts && typeof opts === 'object') ? opts : {};
     const wv = windVec || {};
     st.wind = { x: Number.isFinite(wv.x) ? wv.x : 0, y: 0, z: Number.isFinite(wv.z) ? wv.z : 0 };
-    st.sea = seaStateFromWind(st.wind, { coastB, ...opts });
-    st.set = buildWaveSet({ wind: st.sea.wind, swell: st.sea.swell, seed: opts.seed || 27 });
+    st.sea = seaStateFromWind(st.wind, { coastB, ...o2 });
+    st.set = buildWaveSet({ wind: st.sea.wind, swell: st.sea.swell, seed: o2.seed || 27 });
     st.hb = breakDepth(st.sea.HsTotal);
     st.surf = createSurface(st.set, att0);
     const u = ocean.uniforms; u.uHb.value = st.hb; u.uWhite.value = st.sea.whitecaps;
@@ -110,7 +114,7 @@ export function createMaritime(T, o) {
 
   // ---------------------------------------------------------------- AIS
   let ais = null;
-  function useAIS(adapter) { if (ais) ais.stop(); ais = adapter; adapter.on((list, status) => traffic.setAIS(list, status)); adapter.start(); return adapter; }
+  function useAIS(adapter) { if (ais) ais.stop(); ais = adapter || null; if (!ais) return null; ais.on((list, status) => traffic.setAIS(list, status)); ais.start(); return ais; }
 
   // ---------------------------------------------------------------- boat (physics + mesh)
   const kit = makeKit(T);
@@ -126,8 +130,9 @@ export function createMaritime(T, o) {
   }
 
   // ---------------------------------------------------------------- environment
-  function setSun(v, { color = null, visibility = null } = {}) {
+  function setSun(v, opts) {
     if (!v) return;
+    const { color = null, visibility = null } = (opts && typeof opts === 'object') ? opts : {};
     const vx = Number.isFinite(v.x) ? v.x : 0, vy = Number.isFinite(v.y) ? v.y : 1, vz = Number.isFinite(v.z) ? v.z : 0;
     const u = ocean.uniforms;
     if (Math.hypot(vx, vy, vz) > 1e-6) u.uSun.value.set(vx, vy, vz).normalize();
@@ -135,21 +140,23 @@ export function createMaritime(T, o) {
     if (color) u.uSunCol.value.set(color);
     u.uSunVis.value = (visibility != null && Number.isFinite(visibility)) ? visibility : Math.max(0, Math.min(1, (u.uSun.value.y + 0.02) * 12));
   }
-  function setSky({ top, hor, fogColor, fogNear, fogFar } = {}) {
+  function setSky(opts) {
+    const { top, hor, fogColor, fogNear, fogFar } = (opts && typeof opts === 'object') ? opts : {};
     const u = ocean.uniforms;
     if (top) u.uSkyTop.value.set(top); if (hor) u.uSkyHor.value.set(hor);
     if (fogColor) u.uFogCol.value.set(fogColor); if (fogNear != null && Number.isFinite(fogNear) && Number.isFinite(fogFar)) u.uFog.value.set(fogNear, fogFar);
   }
 
   const extra = [];
-  function update(dt, camera, { boats = [] } = {}) {
+  function update(dt, camera, opts) {
+    const { boats = [] } = (opts && typeof opts === 'object') ? opts : {};
     const d = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0;
     st.time += d;
     const t = st.time, u = ocean.uniforms;
-    u.uCam.value.copy(camera.position); u.uTime.value = t;
+    if (camera && camera.position) u.uCam.value.copy(camera.position); u.uTime.value = t;
     ocean.setWaves(st.set, t);
     port.update(t);
-    extra.length = 0; for (const b of boats) extra.push({ x: b.state.x, z: b.state.z, h: b.state.h, speed: Math.abs(b.state.u), len: b.params.L });
+    extra.length = 0; for (const b of Array.isArray(boats) ? boats : []) if (b && b.state && b.params) extra.push({ x: b.state.x, z: b.state.z, h: b.state.h, speed: Math.abs(b.state.u), len: b.params.L });
     traffic.update(t, st.wind, extra);
     beach.update(t, { swash: Math.min(1, 0.3 + st.sea.HsTotal * 0.5), lit: 0.35 + 0.65 * Math.max(0, Math.min(1, u.uSun.value.y * 3)) });
   }

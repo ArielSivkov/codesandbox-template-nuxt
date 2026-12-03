@@ -1191,3 +1191,51 @@
 | יעד city:שער אפרים (שרון) | PASS | loaded=true ground=1m nearBlds=55 walk=4.9m dark=0% shot=shots/stageb_city_shaarefraim.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 21:52:56 UTC · phase=cities · כשלונות=2
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 3/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כפר יעבץ (שרון) | FAIL | loaded=true ground=1m nearBlds=0 walk=4m dark=0% shot=shots/stageb_city_kfaryavetz.jpg |
+| יעד city:שתולים (באר טוביה) | FAIL | loaded=true ground=1m nearBlds=0 walk=7.1m dark=0% shot=shots/stageb_city_shtulim.jpg |
+| יעד city:גנות הדר (לב השרון) | PASS | loaded=true ground=1m nearBlds=4 walk=6.5m dark=0% shot=shots/stageb_city_ganothadar.jpg |
+| יעד city:גן שורק (גן רווה) | PASS | loaded=true ground=1m nearBlds=6 walk=6m dark=0% shot=shots/stageb_city_gansorek.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 21:54:50 UTC · phase=cities · כשלונות=2
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 3/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:נווה מבטח (באר טוביה) | FAIL | loaded=true ground=1m nearBlds=0 walk=4.5m dark=0% shot=shots/stageb_city_nevemivtah.jpg |
+| יעד city:חצב (באר טוביה) | FAIL | loaded=true ground=1m nearBlds=0 walk=6m dark=0% shot=shots/stageb_city_hatzav.jpg |
+| יעד city:גנות הדר (לב השרון) | PASS | loaded=true ground=1m nearBlds=4 walk=7.1m dark=0% shot=shots/stageb_city_ganothadar.jpg |
+| יעד city:גן שורק (גן רווה) | PASS | loaded=true ground=1m nearBlds=6 walk=7.1m dark=0% shot=shots/stageb_city_gansorek.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 21:56:52 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:עולש (עמק חפר) | PASS | loaded=true ground=1m nearBlds=51 walk=2.2m dark=0% shot=shots/stageb_city_olesh.jpg |
+| יעד city:תנובות (לב השרון) | PASS | loaded=true ground=1m nearBlds=21 walk=6m dark=0% shot=shots/stageb_city_tnuvot.jpg |
+| יעד city:גנות הדר (לב השרון) | PASS | loaded=true ground=1m nearBlds=4 walk=6.5m dark=0% shot=shots/stageb_city_ganothadar.jpg |
+| יעד city:גן שורק (גן רווה) | PASS | loaded=true ground=1m nearBlds=6 walk=6m dark=0% shot=shots/stageb_city_gansorek.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 21:58:15 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:עולש (עמק חפר) | PASS | loaded=true ground=1m nearBlds=51 walk=2.9m dark=0% shot=shots/stageb_city_olesh.jpg |
+| יעד city:גבעת ח״ן (שרון) | PASS | loaded=true ground=1m nearBlds=27 walk=3.3m dark=0% shot=shots/stageb_city_givathen.jpg |
+| יעד city:גנות הדר (לב השרון) | PASS | loaded=true ground=1m nearBlds=4 walk=6m dark=0% shot=shots/stageb_city_ganothadar.jpg |
+| יעד city:גן שורק (גן רווה) | PASS | loaded=true ground=1m nearBlds=6 walk=7.1m dark=0% shot=shots/stageb_city_gansorek.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

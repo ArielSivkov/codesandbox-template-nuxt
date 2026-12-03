@@ -4707,6 +4707,263 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 38 / F190 (ה): physics/src/drone.js מגדר createDrone(null/0), קווטרניונים, createStepper(h<=0) ו-boxCollider(null)');
   }
 
+  // ---- סבב 39 (F191–F194): 52-procgen, 65-multiplayer+test-mp, 79-starlink-mesh, comparepose/comparecov/mapi-bridge+test-compare-cov, maritime 3x sync+hardening
+  {
+    const { pathToFileURL } = require('url');
+    const cp = require('child_process');
+    const vm = require('vm');
+    const TWIN39 = path.resolve(WORLD, '..', '..');
+
+    // F191 (א): 52-procgen.js — GPU dispose, generation guard, update(NaN/null), prototype lookup
+    let f191aOk = false;
+    try {
+      const disposed = { im: 0, mat: 0, geo: 0 };
+      class V3 { constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z;} set(x,y,z){this.x=x;this.y=y;this.z=z;return this;} }
+      class Q { setFromAxisAngle(){return this;} }
+      class M4 { compose(){return this;} }
+      class Col { setHex(){return this;} }
+      class BA { constructor(a,s){this.array=a;this.itemSize=s;this.count=Math.floor(a.length/s);} }
+      class BG { constructor(){this.attributes={position:new BA(new Float32Array(9),3),normal:new BA(new Float32Array(9),3)};} setAttribute(k,v){this.attributes[k]=v;} translate(){return this;} rotateX(){return this;} toNonIndexed(){return new BG();} dispose(){disposed.geo++;} }
+      class Mat { dispose(){disposed.mat++;} }
+      class Grp { constructor(){this.children=[];} add(o){this.children.push(o);} remove(o){const i=this.children.indexOf(o);if(i>=0)this.children.splice(i,1);} }
+      class IM { constructor(g,m,c){this.geometry=g;this.material=m;this.count=c;this.instanceMatrix={needsUpdate:false};this.instanceColor={needsUpdate:false};} setMatrixAt(){} setColorAt(){} computeBoundingSphere(){} dispose(){disposed.im++;} }
+      const T = { Vector3:V3, Quaternion:Q, Matrix4:M4, Color:Col, BufferAttribute:BA, BufferGeometry:BG, CylinderGeometry:BG, TubeGeometry:BG, BoxGeometry:BG, PlaneGeometry:BG, QuadraticBezierCurve3:class{}, MeshLambertMaterial:Mat, MeshBasicMaterial:Mat, InstancedMesh:IM };
+      let reg = null; const emitted = [];
+      const src = fs.readFileSync(path.join(WORLD, 'adapters', '52-procgen.js'), 'utf8');
+      const ctx = vm.createContext({ THREE: T, YZW: { register(p){reg=p;}, bus:{emit(k,v){emitted.push([k,v]);}} }, ESH_PROCGEN:{generateTile:()=>({origin:[0,0],kinds:{}})}, fetch: async ()=>({ok:true,json:async()=>({}),arrayBuffer:async()=>new ArrayBuffer(0)}), document:{createElement:()=>({width:4,height:4,getContext:()=>null})}, Math, Number, Map, Set, Float32Array, Uint8Array, Promise, TextDecoder, Blob, Response, console });
+      ctx.window = ctx; ctx.globalThis = ctx;
+      vm.runInContext(src, ctx);
+      const grp = new Grp();
+      const w = { player:{pos:{x:0,y:0,z:0},mode:'walk'}, quality:{tier:'toString'}, data:{tiles:new Map(),H:()=>0,onRoad:()=>false,W:{toScene:(x,y)=>({x,z:-y})}}, providers:{} };
+      await reg.init(w, { group:()=>grp, eachTile(){}, on(){} });
+      reg.update(NaN, w);
+      emitted.length = 0;
+      w.player.pos.x = 200;
+      for (let i = 0; i < 8; i++) reg.update(0.25, w);
+      const unlocked = emitted.length > 0;
+      reg.update(0.1, null);
+      reg.dispose(w);
+      reg.dispose(null);
+      f191aOk = unlocked && disposed.im >= 3 && disposed.mat >= 3 && disposed.geo >= 3;
+    } catch (_e) {}
+    ok(f191aOk,
+      'סבב 39 / F191 (א): 52-procgen.js משחרר GPU ב-dispose, מונע נעילת G.T=NaN וחוסם prototype lookup ו-null');
+
+    // F191 (ב): 65-multiplayer.js — label prototype lookup, shareUrl/wrap/lerpAngle/backoff/push/sample/prune/shouldSend null/NaN
+    let f191bOk = false;
+    try {
+      const p = path.join(WORLD, 'adapters', '65-multiplayer.js');
+      delete require.cache[require.resolve(p)];
+      const mp = require(p);
+      const lblOk = mp.label('toString', 0, false) === 'toString';
+      const urlOk = typeof mp.shareUrl('not-a-valid-url', 'room1') === 'string';
+      const numOk = Number.isFinite(mp.wrap(NaN)) && Number.isFinite(mp.lerpAngle(NaN, 1, 0.5)) && Number.isFinite(mp.backoff(NaN, NaN));
+      mp.push(null, 1, { E: 164751, N: 634164, y: 0 });
+      const b = []; mp.push(b, NaN, { E: 164751, N: 634164, y: 0, h: 0, m: 'walk', v: 0, w: 0, nm: '' });
+      const b2 = [{ t: 1, E: 164751, N: 634164, y: 0, h: 0, m: 'walk', v: 0, w: 0, nm: '' }, { t: 2, E: 164761, N: 634164, y: 0, h: 0, m: 'walk', v: 0, w: 0, nm: '' }];
+      const sn = mp.sample(b2, NaN);
+      const bufOk = b.length === 0 && mp.sample(null, 1) === null && (!sn || Number.isFinite(sn.E)) &&
+        Array.isArray(mp.prune(null, 1)) && mp.shouldSend({ E: 1, N: 1, y: 0, h: 0, m: 'walk', w: 0 }, null, 5) === false &&
+        mp.shouldSend({ E: 1, N: 1, y: 0, h: 0, m: 'walk', w: 0 }, { E: 1, N: 1, y: 0, h: 0, m: 'walk', w: 0 }, NaN) === false;
+      f191bOk = lblOk && urlOk && numOk && bufOk;
+    } catch (_e) {}
+    ok(f191bOk,
+      'סבב 39 / F191 (ב): 65-multiplayer.js חוסם prototype lookup ב-label ומגדר shareUrl/wrap/backoff/push/sample/prune/shouldSend');
+
+    // F191 (ג): test-mp.js תאימות Windows (pathToFileURL)
+    let f191cOk = false;
+    try {
+      const r = cp.spawnSync(process.execPath, [path.join(TWIN39, 'integration', 'tools', 'test-mp.js')], { encoding: 'utf8' });
+      f191cOk = r.status === 0;
+    } catch (_e) {}
+    ok(f191cOk,
+      'סבב 39 / F191 (ג): integration/tools/test-mp.js עובר ב-Windows עם pathToFileURL');
+
+    // F192 (א): 79-starlink-mesh-resilience.js — evaluateMeshLink, evaluateEmergencyMeshScenario('toString'), Fiedler(null/NaN/jagged)
+    let f192aOk = false;
+    try {
+      const p = path.join(WORLD, 'adapters', '79-starlink-mesh-resilience.js');
+      delete require.cache[require.resolve(p)];
+      const sm = require(p);
+      const l1 = sm.evaluateMeshLink(999, 0), l2 = sm.evaluateMeshLink(-1, 0);
+      sm.evaluateMeshLink(0, 1, null);
+      const sc = sm.evaluateEmergencyMeshScenario('toString');
+      const f0 = sm.computeLaplacianFiedlerLambda2(null);
+      const f1 = sm.computeLaplacianFiedlerLambda2([[0, NaN], [NaN, 0]]);
+      const f2 = sm.computeLaplacianFiedlerLambda2([[0, 1], []]);
+      f192aOk = l1 === null && l2 === null && Boolean(sc && sc.scenarioId === 'BLACKOUT_AND_FIBER_CUT') &&
+        f0 === 0 && Number.isFinite(f1) && Number.isFinite(f2);
+    } catch (_e) {}
+    ok(f192aOk,
+      'סבב 39 / F192 (א): 79-starlink-mesh-resilience.js חוסם prototype lookup ב-EMERGENCY_SCENARIOS ומגדר evaluateMeshLink ו-Fiedler');
+
+    // F192 (ב): 79-starlink-mesh-resilience.js — simulateSolarMicrogrid72h(-5/NaN/200000) + createThreeMeshResilienceLayer(null, null) + updatePulse(NaN)
+    let f192bOk = false;
+    try {
+      const p = path.join(WORLD, 'adapters', '79-starlink-mesh-resilience.js');
+      delete require.cache[require.resolve(p)];
+      const sm = require(p);
+      const gNeg = sm.simulateSolarMicrogrid72h(-5);
+      const gNan = sm.simulateSolarMicrogrid72h(NaN);
+      const gBig = sm.simulateSolarMicrogrid72h(200000);
+      class V3 { constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z;} set(x,y,z){this.x=x;this.y=y;this.z=z;return this;} }
+      class M4 { constructor(){this.elements=new Float32Array(16);} }
+      class O3 { constructor(){this.children=[];this.position=new V3();this.scale=new V3(1,1,1);this.matrix=new M4();this.parent=null;} add(o){this.children.push(o);o.parent=this;} remove(){} updateMatrix(){this.matrix.elements[13]=this.position.y;} }
+      class BA { constructor(a,s){this.array=a;this.itemSize=s;this.needsUpdate=false;} }
+      class BG { constructor(){this.attributes={};} setAttribute(k,v){this.attributes[k]=v;} dispose(){} }
+      class Mat { dispose(){} }
+      class IM extends O3 { constructor(g,m,c){super();this.matrices=Array.from({length:c},()=>new Float32Array(16));this.instanceMatrix={needsUpdate:false};this.instanceColor={needsUpdate:false};} setMatrixAt(i,m){this.matrices[i]=new Float32Array(m.elements);} setColorAt(){} dispose(){} }
+      const T = { Group:O3, Object3D:O3, Color:class{setHex(){}}, BufferAttribute:BA, BufferGeometry:BG, OctahedronGeometry:BG, MeshBasicMaterial:Mat, LineBasicMaterial:Mat, LineSegments:O3, InstancedMesh:IM };
+      const layer = sm.createThreeMeshResilienceLayer(T, null, null);
+      layer.updatePulse(NaN);
+      const allFinite = layer.nodeInst.matrices.every(arr => Array.from(arr).every(Number.isFinite));
+      layer.dispose();
+      f192bOk = gNeg.socSeries.length === 11 && gNan.socSeries.length === 721 && gBig.socSeries.length <= 100001 &&
+        Number.isFinite(gNeg.minSoc72hPct) && allFinite;
+    } catch (_e) {}
+    ok(f192bOk,
+      'סבב 39 / F192 (ב): 79-starlink-mesh-resilience.js מגדר simulateSolarMicrogrid72h(-5/NaN/DoS) ו-createThreeMeshResilienceLayer/updatePulse(NaN)');
+
+    // F193 (א): comparepose.js — NaN/null guards across norm360/angDiff/pose/forward/euler/gameYaw/gridConvergence/panes
+    let f193aOk = false;
+    try {
+      const p = path.join(WORLD, 'js', 'comparepose.js');
+      delete require.cache[require.resolve(p)];
+      const cpMod = require(p);
+      const po = cpMod.pose(NaN, NaN, NaN, NaN);
+      const fw = cpMod.forward(NaN, NaN);
+      const eu = cpMod.euler(NaN, NaN, NaN);
+      const gc = cpMod.gridConvergence(null, 31.8, 34.6);
+      const pn = cpMod.panes(-10, NaN);
+      f193aOk = Number.isFinite(cpMod.norm360(NaN)) && Number.isFinite(cpMod.angDiff(NaN, 10)) &&
+        Number.isFinite(po.heading) && Number.isFinite(po.pitch) && Number.isFinite(po.roll) &&
+        Number.isFinite(fw.x) && Number.isFinite(fw.z) && Number.isFinite(eu.y) &&
+        Number.isFinite(cpMod.gameYaw(NaN)) && Number.isFinite(cpMod.headingFromGameYaw(NaN)) &&
+        Number.isFinite(gc) && pn.cam.w >= 0 && pn.cam.h >= 0 && Number.isFinite(pn.world.h);
+    } catch (_e) {}
+    ok(f193aOk,
+      'סבב 39 / F193 (א): comparepose.js מגדר NaN ו-null ב-norm360/angDiff/pose/forward/euler/gridConvergence/panes');
+
+    // F193 (ב): comparecov.js — bearing/bin NaN, ring binDeg cap, area/edges/blocked/accumulate/status/rayHit/diffGrid/crc32/zip null/odd
+    let f193bOk = false;
+    try {
+      const p = path.join(WORLD, 'js', 'comparecov.js');
+      delete require.cache[require.resolve(p)];
+      const cc = require(p);
+      const rSmall = cc.ring([], { x: 0, z: 0 }, { binDeg: 0.01 });
+      const dg = cc.diffGrid(null, null, -3, NaN);
+      const zp = cc.zip(null);
+      f193bOk = Number.isFinite(cc.bearing(NaN, 0, 1, 1)) && Number.isFinite(cc.bin(NaN, 0)) &&
+        rSmall.length <= 360 && cc.area(null) === 0 && Number.isFinite(cc.area([0, 0, 1])) &&
+        cc.edges(null).length === 0 && cc.blocked(0, 0, 10, 10, null) === false &&
+        cc.accumulate(null, [{ id: 'a', edges: null }]) === null && cc.status(null, null).status === 'missing' &&
+        cc.rayHit(null, null) === null && Number.isFinite(dg.mean) && cc.crc32(null) === 0 && zp instanceof Uint8Array;
+    } catch (_e) {}
+    ok(f193bOk,
+      'סבב 39 / F193 (ב): comparecov.js מגדר ring binDeg נגד OOM וכל פונקציות הגאומטריה/zip/diffGrid נגד null ו-NaN');
+
+    // F193 (ג): mapi-bridge.js + test-compare-cov.js (Windows python fallback)
+    let f193cOk = false;
+    try {
+      const p = path.join(WORLD, 'js', 'mapi-bridge.js');
+      delete require.cache[require.resolve(p)];
+      const mb = require(p);
+      const pole = mb.wgs84ToItm(90, 35);
+      const oob = mb.wgs84ToItm(200, 35);
+      let reg = null;
+      const src = fs.readFileSync(p, 'utf8');
+      const ctx = vm.createContext({ YZW: { register(x){reg=x;} }, Math, Number, console });
+      ctx.globalThis = ctx;
+      vm.runInContext(src, ctx);
+      const w = { coords: { sampleOffset: { dE: 1, dN: 2 } } };
+      reg.init(w); reg.init(w); reg.dispose(w);
+      const rCov = cp.spawnSync(process.execPath, [path.join(TWIN39, 'integration', 'tools', 'test-compare-cov.js')], { encoding: 'utf8' });
+      f193cOk = Number.isFinite(pole.easting) && Math.abs(pole.easting) < 1e8 && oob.easting === 0 && oob.northing === 0 &&
+        Boolean(w.coords.sampleOffset && w.coords.sampleOffset.dE === 1) && rCov.status === 0;
+    } catch (_e) {}
+    ok(f193cOk,
+      'סבב 39 / F193 (ג): mapi-bridge.js מגדר קוטב/טווח ומשחזר sampleOffset ב-dispose, ו-test-compare-cov.js עובר ב-Windows');
+
+    // F194 (א): סנכרון מלא של 8 קובצי maritime בין canonical, integration/world ו-preview
+    let f194aOk = false;
+    try {
+      const files = ['maritime.js', 'src/ais.js', 'src/boat.js', 'src/seastate.js', 'src/traffic.js', 'src/waves.js', 'src/beach.js', 'src/port.js'];
+      f194aOk = files.every(f => {
+        const a = fs.readFileSync(path.join(TWIN39, 'maritime', f), 'utf8').replace(/\r\n/g, '\n');
+        const b = fs.readFileSync(path.join(WORLD, 'mods', 'maritime', f), 'utf8').replace(/\r\n/g, '\n');
+        const c = fs.readFileSync(path.join(TWIN39, 'preview', 'world', 'mods', 'maritime', f), 'utf8').replace(/\r\n/g, '\n');
+        return a === b && a === c;
+      });
+    } catch (_e) {}
+    ok(f194aOk,
+      'סבב 39 / F194 (א): כל 8 קובצי המחלקה הימית (maritime) מסונכרנים זהה בין canonical, integration/world ו-preview');
+
+    // F194 (ב): maritime/src/ais.js + seastate.js — prototype lookup, null guards, NaN swell
+    let f194bOk = false;
+    try {
+      const ais = await import(pathToFileURL(path.join(TWIN39, 'maritime', 'src', 'ais.js')).href + '?t39=' + Date.now());
+      const sea = await import(pathToFileURL(path.join(TWIN39, 'maritime', 'src', 'seastate.js')).href + '?t39=' + Date.now());
+      const a1 = new ais.AISAdapter(); a1.status = 'toString';
+      const protoLbl = a1.label;
+      a1._emit(null, 'offline'); a1._emit([null], 'offline');
+      new ais.FixtureAIS(null).start();
+      new ais.ServerProxyAIS(null, null).start();
+      const cf = sea.coastFrame(NaN);
+      const ss = sea.seaStateFromWind(null, { swell: { Hs: 1, Tp: NaN, fromDeg: NaN } });
+      f194bOk = protoLbl === 'toString' && Number.isFinite(ais.deadReckon(null, NaN).lat) &&
+        Number.isFinite(cf.alongX) && Number.isFinite(ss.HsTotal) && (!ss.swell || Number.isFinite(ss.swell.dirX)) &&
+        Number.isFinite(sea.deepWavelength(NaN));
+    } catch (_e) {}
+    ok(f194bOk,
+      'סבב 39 / F194 (ב): maritime/src/{ais,seastate}.js חוסמים prototype lookup ומגדרים null/NaN');
+
+    // F194 (ג): maritime/src/boat.js + waves.js — O(1) wrap(1e9), bad params, null wave set
+    let f194cOk = false;
+    try {
+      const boat = await import(pathToFileURL(path.join(TWIN39, 'maritime', 'src', 'boat.js')).href + '?t39=' + Date.now());
+      const waves = await import(pathToFileURL(path.join(TWIN39, 'maritime', 'src', 'waves.js')).href + '?t39=' + Date.now());
+      const b0 = boat.createBoat(null);
+      b0.place(0, 0, 1e9, 0);
+      const t0 = Date.now();
+      b0.step(0.05, { throttle: 1, steer: 0.2 });
+      const fast = Date.now() - t0 < 200;
+      const bBad = boat.createBoat({ params: { m: 0, L: 0, B: 0, addedMass: -1 } });
+      bBad.step(0.05, { throttle: 1 });
+      const ws = waves.buildWaveSet(null);
+      const ph = waves.phasesAt(null, NaN);
+      const sf = waves.createSurface(null);
+      const pk = waves.packUniforms(null, NaN, -1);
+      f194cOk = fast && Number.isFinite(b0.state.h) && Math.abs(b0.state.h) <= Math.PI + 1e-6 &&
+        Number.isFinite(bBad.state.y) && Number.isFinite(boat.knots(NaN)) &&
+        Array.isArray(ws.waves) && ph instanceof Float64Array && Number.isFinite(sf.height(NaN, NaN, NaN)) && Boolean(pk);
+    } catch (_e) {}
+    ok(f194cOk,
+      'סבב 39 / F194 (ג): maritime/src/{boat,waves}.js מגדרים null/פרמטרים שגויים ומחליפים while-wrap ב-O(1)');
+
+    // F194 (ד): maritime/maritime.js + traffic.js — decodeMarLayer(null), empty marina/ais/wind/extra null guards
+    let f194dOk = false;
+    try {
+      const mar = await import(pathToFileURL(path.join(TWIN39, 'maritime', 'maritime.js')).href + '?t39=' + Date.now());
+      const traf = await import(pathToFileURL(path.join(TWIN39, 'maritime', 'src', 'traffic.js')).href + '?t39=' + Date.now());
+      const d1 = mar.decodeMarLayer(null);
+      const d2 = mar.decodeMarLayer({ mar: [null, { g: 'a', r: null }], o: null });
+      class V3 { constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z;} set(){return this;} }
+      class O3 { constructor(){this.children=[];this.position=new V3();this.rotation={set(){}};this.scale=new V3(1,1,1);this.matrix={};} add(o){this.children.push(o);} rotateX(){} rotateY(){} rotateZ(){} updateMatrix(){} }
+      class BA { constructor(a,s){this.array=a;this.itemSize=s;this.count=Math.floor(a.length/s);this.needsUpdate=false;} }
+      class BG { constructor(){this.attributes={position:new BA(new Float32Array(9),3),normal:new BA(new Float32Array(9),3),color:new BA(new Float32Array(9),3)};} setAttribute(k,v){this.attributes[k]=v;} rotateX(){return this;} translate(){return this;} applyMatrix4(){return this;} clone(){return new BG();} computeVertexNormals(){} computeBoundingSphere(){} computeBoundingBox(){} dispose(){} }
+      class Mat { dispose(){} }
+      class IM extends O3 { constructor(g,m,c){super();this.geometry=g;this.material=m;this.count=c;this.instanceMatrix={count:c,needsUpdate:false,setUsage(){}}; } setMatrixAt(){} setCol(){} dispose(){} }
+      const T = { Vector3:V3, Color:class{constructor(){this.isColor=true;this.r=1;this.g=1;this.b=1;}setHex(){return this;}}, Matrix4:class{compose(){}}, Quaternion:class{setFromEuler(){}}, Euler:class{set(){}}, Object3D:O3, Group:O3, BufferAttribute:BA, Float32BufferAttribute:class extends BA{constructor(a,s){super(new Float32Array(a),s);}}, InstancedBufferAttribute:BA, BufferGeometry:BG, PlaneGeometry:BG, BoxGeometry:BG, CylinderGeometry:BG, MeshLambertMaterial:Mat, ShaderMaterial:Mat, InstancedMesh:IM, DynamicDrawUsage:1 };
+      const tr = traf.createTraffic(T, { features: [{ kind: 'marina', pts: [] }], seaHeight: () => 0, oceanUniforms: { uTime: { value: 0 } } });
+      tr.setAIS([null], 'live');
+      tr.update(NaN, null, null);
+      tr.dispose();
+      f194dOk = d1.length === 0 && d2.length === 0 && typeof tr.dispose === 'function';
+    } catch (_e) {}
+    ok(f194dOk,
+      'סבב 39 / F194 (ד): maritime/{maritime,src/traffic}.js מגדרים decodeMarLayer(null), marina ריקה ו-update(NaN,null,null)');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

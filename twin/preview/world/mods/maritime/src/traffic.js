@@ -48,9 +48,11 @@ void main(){
   #include <colorspace_fragment>
 }` });
   const m = new T.InstancedMesh(g, mat, max); m.frustumCulled = false; m.count = 0; m.renderOrder = 3; m.name = 'wakes';
+  const d = new T.Object3D();
   m.setWake = (i, x, z, h, len, strength) => {
+    if (i < 0 || i >= max) return;
     const w = 2 * Math.tan(KELVIN) * len;
-    const d = new T.Object3D(); d.position.set(x, 0, z); d.rotation.set(0, h, 0); d.scale.set(w, 1, len); d.updateMatrix();
+    d.position.set(x, 0, z); d.rotation.set(0, h, 0); d.scale.set(w, 1, len); d.updateMatrix();
     m.setMatrixAt(i, d.matrix); str[i] = strength; dim[i * 2] = w / 2; dim[i * 2 + 1] = len; g.attributes.aStr.needsUpdate = true; g.attributes.aDim.needsUpdate = true;
   };
   return m;
@@ -59,14 +61,16 @@ void main(){
 /**
  * opts: { features (scene coords), seaHeight(x,z,t), windDir: {x,z} (air moves to), oceanUniforms, llToScene?(lat,lon) }
  */
-export function createTraffic(T, { features, seaHeight, oceanUniforms, llToScene = null, nAnchored = 7, nYachts = 5 }) {
+export function createTraffic(T, opts) {
+  const { features = [], seaHeight = () => 0, oceanUniforms = { uTime: { value: 0 } }, llToScene = null, nAnchored = 7, nYachts = 5 } = (opts && typeof opts === 'object') ? opts : {};
+  const featList = Array.isArray(features) ? features : [];
   const kit = makeKit(T), group = new T.Group(); group.name = 'maritime-traffic';
-  const byKind = k => features.filter(f => f.kind === k);
+  const byKind = k => featList.filter(f => f && f.kind === k);
   const R = rng(2711);
   const ships = [];        // {type:'cont'|'tank', x,z,h, L, mode:'anchor'|'path'|'ais', ...}
   const anch = byKind('anchorage')[0], fair = byKind('fairway')[0], marina = byKind('marina')[0];
   const hullCols = [0x1f2e44, 0x7a1f1f, 0x23402e, 0x2b2b2b, 0x2f5a8a, 0x5a3b1f];
-  if (anch) {
+  if (anch && Array.isArray(anch.pts) && anch.pts.length >= 3) {
     const [x0, z0, x1, z1] = polyBounds(anch.pts);
     for (let tries = 0; ships.length < nAnchored && tries < 500; tries++) {
       const x = x0 + R() * (x1 - x0), z = z0 + R() * (z1 - z0);
@@ -74,12 +78,14 @@ export function createTraffic(T, { features, seaHeight, oceanUniforms, llToScene
       ships.push({ type: R() < 0.65 ? 'cont' : 'tank', x, z, h: 0, hOff: (R() - 0.5) * 0.5, L: 0, scale: 0.75 + R() * 0.5, mode: 'anchor', col: hullCols[ships.length % hullCols.length], speed: 0 });
     }
   }
-  if (fair) {
+  if (fair && Array.isArray(fair.pts) && fair.pts.length >= 2) {
     const p = resample(fair.pts, 20), cum = pathLen(p);
-    for (let k = 0; k < 2; k++) ships.push({ type: 'cont', mode: 'path', path: p, cum, off: k * cum[cum.length - 1] * 0.9, v: 4.2, x: 0, z: 0, h: 0, scale: 0.8 + 0.2 * k, col: hullCols[(k + 3) % hullCols.length], speed: 4.2 });
+    if (cum[cum.length - 1] > 1) {
+      for (let k = 0; k < 2; k++) ships.push({ type: 'cont', mode: 'path', path: p, cum, off: k * cum[cum.length - 1] * 0.9, v: 4.2, x: 0, z: 0, h: 0, scale: 0.8 + 0.2 * k, col: hullCols[(k + 3) % hullCols.length], speed: 4.2 });
+    }
   }
   const yachts = [];
-  if (marina) {
+  if (marina && Array.isArray(marina.pts) && marina.pts.length > 0) {
     let cx = 0, cz = 0; for (const q of marina.pts) { cx += q[0]; cz += q[1]; } cx /= marina.pts.length; cz /= marina.pts.length;
     for (let i = 0; i < nYachts; i++) yachts.push({ cx: cx - 650 - R() * 500, cz: cz + (R() - 0.5) * 1400, rx: 220 + R() * 260, rz: 140 + R() * 200, ph: R() * 6.28, w: (R() < 0.5 ? 1 : -1) * (0.008 + R() * 0.008), len: 10 + R() * 8, sail: R() < 0.6, x: 0, z: 0, h: 0, col: [0xffffff, 0xf2efe6, 0x1f3550][i % 3] });
   }
@@ -96,7 +102,7 @@ export function createTraffic(T, { features, seaHeight, oceanUniforms, llToScene
 
   function setAIS(list, status) {
     aisStatus = status;
-    ais = (llToScene ? list : []).map(v => ({ ...v, p: llToScene(v.lat, v.lon) }));
+    ais = (llToScene && Array.isArray(list) ? list.filter(v => v && Number.isFinite(v.lat) && Number.isFinite(v.lon)) : []).map(v => ({ ...v, p: llToScene(v.lat, v.lon) })).filter(v => v.p && Number.isFinite(v.p.x) && Number.isFinite(v.p.z));
   }
 
   const draft = L => L > 60 ? 0.045 * L : 0.25;      // laden draught ≈ L/22 (approx)
@@ -110,7 +116,9 @@ export function createTraffic(T, { features, seaHeight, oceanUniforms, llToScene
 
   /** extra: [{x,z,h,speed,len}] e.g. the player's boat, gets a wake */
   function update(t, wind, extra = []) {
-    const wl = Math.hypot(wind.x, wind.z) || 1, windH = Math.atan2(-wind.x / wl, -wind.z / wl);   // bow into the wind
+    const tt = Number.isFinite(t) ? t : 0;
+    const wx = (wind && Number.isFinite(wind.x)) ? wind.x : 1, wz = (wind && Number.isFinite(wind.z)) ? wind.z : 0;
+    const wl = Math.hypot(wx, wz) || 1, windH = Math.atan2(-wx / wl, -wz / wl);   // bow into the wind
     let ic = 0, it = 0, iy = 0, iw = 0;
     const useAIS = ais.length > 0;
     const place = (mesh, i, x, z, h, s, L, col, t2) => {
@@ -123,35 +131,43 @@ export function createTraffic(T, { features, seaHeight, oceanUniforms, llToScene
       const L = (s.type === 'cont' ? 200 : 180) * s.scale;
       if (s.mode === 'anchor') { s.h = windH + s.hOff; }
       else {
-        const Lp = s.cum[s.cum.length - 1], u = ((t * s.v + s.off) % (2 * Lp) + 2 * Lp) % (2 * Lp), back = u > Lp;
+        const Lp = s.cum[s.cum.length - 1], u = ((tt * s.v + s.off) % (2 * Lp) + 2 * Lp) % (2 * Lp), back = u > Lp;
         const [x, z, h] = along(s.path, s.cum, back ? 2 * Lp - u : u);
         s.x = x; s.z = z; s.h = back ? h + Math.PI : h;
       }
-      if (s.type === 'cont') place(contMesh, ic++, s.x, s.z, s.h, s.scale, L, s.col, t); else place(tankMesh, it++, s.x, s.z, s.h, s.scale, L, s.col, t);
-      if (s.mode === 'path') wakes.setWake(iw++, s.x - Math.sin(s.h) * L * 0.5, s.z - Math.cos(s.h) * L * 0.5, s.h, 260, 0.9);
+      if (s.type === 'cont') { if (ic < contMesh.instanceMatrix.count) place(contMesh, ic++, s.x, s.z, s.h, s.scale, L, s.col, tt); }
+      else { if (it < tankMesh.instanceMatrix.count) place(tankMesh, it++, s.x, s.z, s.h, s.scale, L, s.col, tt); }
+      if (s.mode === 'path' && iw < wakes.instanceMatrix.count) wakes.setWake(iw++, s.x - Math.sin(s.h) * L * 0.5, s.z - Math.cos(s.h) * L * 0.5, s.h, 260, 0.9);
     }
     for (const v of ais) {
       const L = v.length || (v.type === 'pleasure' ? 12 : v.type === 'tug' ? 30 : 180);
-      const sp = (v.sog || 0) * 0.514444, cog = (v.cog || 0) * Math.PI / 180, dt = Math.min(600, Math.max(0, (Date.now() - v.ts) / 1000));
+      const sp = (v.sog || 0) * 0.514444, cog = (v.cog || 0) * Math.PI / 180, dt = Number.isFinite(v.ts) ? Math.min(600, Math.max(0, (Date.now() - v.ts) / 1000)) : 0;
       // dead reckoning in the scene frame (x east, z south)
       const x = v.p.x + Math.sin(cog) * sp * dt, z = v.p.z - Math.cos(cog) * sp * dt;
       const hdg = v.heading != null ? v.heading : (sp > 0.5 ? v.cog : null);
       const h = hdg != null ? Math.atan2(Math.sin(hdg * Math.PI / 180), -Math.cos(hdg * Math.PI / 180)) : windH;
-      if (v.type === 'pleasure' || v.type === 'tug') { if (iy < yachtMesh.instanceMatrix.count) place(yachtMesh, iy++, x, z, h, L / 12, L, v.type === 'tug' ? 0x2b2b2b : 0xffffff, t); }
-      else if (v.type === 'tanker') place(tankMesh, it++, x, z, h, L / 180, L, 0x7a1f1f, t);
-      else place(contMesh, ic++, x, z, h, L / 200, L, 0x1f2e44, t);
-      if (sp > 0.8) wakes.setWake(iw++, x - Math.sin(h) * L * 0.5, z - Math.cos(h) * L * 0.5, h, Math.min(300, 40 + sp * 30), Math.min(1, sp / 5));
+      if (v.type === 'pleasure' || v.type === 'tug') { if (iy < yachtMesh.instanceMatrix.count) place(yachtMesh, iy++, x, z, h, L / 12, L, v.type === 'tug' ? 0x2b2b2b : 0xffffff, tt); }
+      else if (v.type === 'tanker') { if (it < tankMesh.instanceMatrix.count) place(tankMesh, it++, x, z, h, L / 180, L, 0x7a1f1f, tt); }
+      else { if (ic < contMesh.instanceMatrix.count) place(contMesh, ic++, x, z, h, L / 200, L, 0x1f2e44, tt); }
+      if (sp > 0.8 && iw < wakes.instanceMatrix.count) wakes.setWake(iw++, x - Math.sin(h) * L * 0.5, z - Math.cos(h) * L * 0.5, h, Math.min(300, 40 + sp * 30), Math.min(1, sp / 5));
     }
     for (const y of yachts) {
-      const a = y.ph + t * y.w, x = y.cx + Math.cos(a) * y.rx, z = y.cz + Math.sin(a) * y.rz;
+      const a = y.ph + tt * y.w, x = y.cx + Math.cos(a) * y.rx, z = y.cz + Math.sin(a) * y.rz;
       const h = Math.atan2(-Math.sin(a) * y.rx * y.w, Math.cos(a) * y.rz * y.w);
       y.x = x; y.z = z; y.h = h;
-      place(yachtMesh, iy++, x, z, h, y.len / 12, y.len, y.col, t);
-      wakes.setWake(iw++, x - Math.sin(h) * y.len * 0.45, z - Math.cos(h) * y.len * 0.45, h, 60, 0.7);
+      if (iy < yachtMesh.instanceMatrix.count) place(yachtMesh, iy++, x, z, h, y.len / 12, y.len, y.col, tt);
+      if (iw < wakes.instanceMatrix.count) wakes.setWake(iw++, x - Math.sin(h) * y.len * 0.45, z - Math.cos(h) * y.len * 0.45, h, 60, 0.7);
     }
-    for (const e of extra) if (e.speed > 1) wakes.setWake(iw++, e.x - Math.sin(e.h) * e.len * 0.45, e.z - Math.cos(e.h) * e.len * 0.45, e.h, Math.min(140, 15 + e.speed * 5), Math.min(1, e.speed / 8));
+    for (const e of Array.isArray(extra) ? extra : []) if (e && e.speed > 1 && iw < wakes.instanceMatrix.count) wakes.setWake(iw++, e.x - Math.sin(e.h) * e.len * 0.45, e.z - Math.cos(e.h) * e.len * 0.45, e.h, Math.min(140, 15 + e.speed * 5), Math.min(1, e.speed / 8));
     contMesh.count = ic; tankMesh.count = it; yachtMesh.count = iy; wakes.count = iw;
     for (const m of [contMesh, tankMesh, yachtMesh, wakes]) m.instanceMatrix.needsUpdate = true;
   }
-  return { group, update, setAIS, ships, yachts, get aisStatus() { return aisStatus; }, wakes };
+  function dispose() {
+    for (const m of [contMesh, tankMesh, yachtMesh, wakes]) {
+      if (m.geometry) m.geometry.dispose();
+      if (m.material) m.material.dispose();
+      if (typeof m.dispose === 'function') m.dispose();
+    }
+  }
+  return { group, update, setAIS, ships, yachts, get aisStatus() { return aisStatus; }, wakes, dispose };
 }

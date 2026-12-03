@@ -38,10 +38,11 @@ export function fetchLimited(U10, X) {
 
 /** unit vector (twin frame) of the coast direction and the seaward normal. Default: Ashdod fit E = A + 0.45566·N */
 export function coastFrame(B = 0.45566) {
+  const b = Number.isFinite(B) ? B : 0.45566;
   // along-coast (E,N) = (B,1) → twin (x=E, z=−N)
-  const l = Math.hypot(B, 1), ax = B / l, az = -1 / l;
+  const l = Math.hypot(b, 1), ax = b / l, az = -1 / l;
   // seaward = WNW: rotate along-coast by +90° in the EN plane → (−1, B)/l → twin (−1/l, −B/l)
-  return { alongX: ax, alongZ: az, seaX: -1 / l, seaZ: -B / l };
+  return { alongX: ax, alongZ: az, seaX: -1 / l, seaZ: -b / l };
 }
 
 /**
@@ -61,10 +62,12 @@ export function seaStateFromWind(windVec, opts = {}) {
   const fetch = onshore > 0.05 ? openFetchM : offshoreRefM;
   const ws = fetchLimited(U, fetch);
   let swell = null;
-  if (swellOpt && swellOpt.Hs > 0) {
+  if (swellOpt && Number.isFinite(swellOpt.Hs) && swellOpt.Hs > 0) {
     // meteorological "from" bearing → travel direction in twin frame: from 285° → travels toward 105°
-    const to = (swellOpt.fromDeg + 180) * Math.PI / 180;
-    swell = { Hs: swellOpt.Hs, Tp: swellOpt.Tp, dirX: Math.sin(to), dirZ: -Math.cos(to) };
+    const fromDeg = Number.isFinite(swellOpt.fromDeg) ? swellOpt.fromDeg : 285;
+    const tp = (Number.isFinite(swellOpt.Tp) && swellOpt.Tp > 0) ? swellOpt.Tp : 7;
+    const to = (fromDeg + 180) * Math.PI / 180;
+    swell = { Hs: swellOpt.Hs, Tp: tp, dirX: Math.sin(to), dirZ: -Math.cos(to) };
   }
   return {
     U10: U, fetchM: fetch, onshore: onshore > 0.05,
@@ -82,4 +85,4 @@ export function beaufort(U) {
   let b = 0; while (b < lim.length && U >= lim[b]) b++; return b;
 }
 
-export const deepWavelength = T => G * T * T / TAU;
+export const deepWavelength = T => (Number.isFinite(T) && T > 0) ? G * T * T / TAU : 0;

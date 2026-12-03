@@ -71,33 +71,38 @@ export function rng(seed) { let s = seed >>> 0; return () => (s = (Math.imul(s, 
  *   swell:    ratios 1, .82; energy .7 .3; spread 0, +7 deg
  * Hs = 4·σ, σ² = Σ Ai²/2 (sum of independent sinusoids) → Ai = sqrt(2·m0·wi), m0 = (Hs/4)².
  */
-export function buildWaveSet({ wind, swell = null, seed = 27, choppy = 0.62, maxWaves = 8, minLambda = 8 } = {}) {
+export function buildWaveSet(opts) {
+  const { wind, swell = null, seed = 27, choppy = 0.62, maxWaves = 8, minLambda = 8 } = (opts && typeof opts === 'object') ? opts : {};
+  const maxW = (Number.isFinite(maxWaves) && maxWaves > 0) ? Math.min(64, Math.floor(maxWaves)) : 8;
+  const minL = (Number.isFinite(minLambda) && minLambda > 0.1) ? minLambda : 8;
+  const chop = (Number.isFinite(choppy) && choppy >= 0) ? Math.min(0.99, choppy) : 0.62;
   const R = rng(seed), waves = [];
   const add = (hs, tp, dx, dz, ratios, energy, spreadDeg, kind) => {
-    if (!(hs > 0.005) || !(tp > 0.3)) return;
+    if (!(Number.isFinite(hs) && hs > 0.005) || !(Number.isFinite(tp) && tp > 0.3)) return;
     const m0 = (hs / 4) ** 2, kp = kFromOmega(TAU / tp);
-    const base = Math.atan2(dz, dx);
+    if (!(kp > 0)) return;
+    const base = Math.atan2(Number.isFinite(dz) ? dz : 0, Number.isFinite(dx) ? dx : 1);
     for (let i = 0; i < ratios.length; i++) {
       // wavelength ≥ minLambda (8 m): resolvable by the 2.5 m mesh; shorter ripples live in the normal map
-      const lam = Math.max(minLambda, TAU / kp * ratios[i]), k = TAU / lam, a = base + spreadDeg[i] * Math.PI / 180;
+      const lam = Math.max(minL, TAU / kp * ratios[i]), k = TAU / lam, a = base + spreadDeg[i] * Math.PI / 180;
       waves.push({ kind, k, w: omegaFromK(k), A: Math.sqrt(2 * m0 * energy[i]), dx: Math.cos(a), dz: Math.sin(a), phi: R() * TAU, Q: 0 });
     }
   };
   if (swell) add(swell.Hs, swell.Tp, swell.dirX, swell.dirZ, [1, 0.82], [0.7, 0.3], [0, 7], 'swell');
   if (wind) add(wind.Hs, wind.Tp, wind.dirX, wind.dirZ, [1, 0.72, 0.52, 0.37, 0.26], [0.42, 0.26, 0.16, 0.10, 0.06], [0, 18, -24, 36, -42], 'wind');
-  waves.splice(maxWaves);
+  waves.splice(maxW);
   // steepness: Σ Qi·ki·Ai = choppy (< 1 keeps the surface free of loops; GPU Gems eq. 9 / Tessendorf)
   const n = waves.length || 1;
-  for (const w of waves) w.Q = Math.min(1, choppy / (w.k * w.A * n + 1e-9));
+  for (const w of waves) w.Q = Math.min(1, chop / (w.k * w.A * n + 1e-9));
   let s = 0; for (const w of waves) s += w.Q * w.k * w.A;
-  if (s > choppy) for (const w of waves) w.Q *= choppy / s;
+  if (s > chop) for (const w of waves) w.Q *= chop / s;
   const m0 = waves.reduce((a, w) => a + w.A * w.A / 2, 0);
   return { waves, Hs: 4 * Math.sqrt(m0), steep: waves.reduce((a, w) => a + w.Q * w.k * w.A, 0) };
 }
 
 /** phases ψi(t) = φi − ωi·t wrapped to [0, 2π) — computed in double precision, uploaded as uniforms */
 export function phasesAt(set, t, out) {
-  const ws = set.waves; out = out || new Float64Array(ws.length);
+  const ws = (set && Array.isArray(set.waves)) ? set.waves : []; out = out || new Float64Array(ws.length);
   const tt = Number.isFinite(t) ? t : 0;
   for (let i = 0; i < ws.length; i++) { let p = (ws[i].phi - ws[i].w * tt) % TAU; if (p < 0) p += TAU; out[i] = p; }
   return out;
@@ -108,10 +113,11 @@ export function phasesAt(set, t, out) {
  * All functions are deterministic given (x, z, t).
  */
 export function createSurface(set, atten = null) {
-  const ws = set.waves, n = ws.length;
+  const safeSet = (set && Array.isArray(set.waves)) ? set : { waves: [] };
+  const ws = safeSet.waves, n = ws.length;
   const ph = new Float64Array(n);
   let tCached = NaN;
-  const phases = t => { const tt = Number.isFinite(t) ? t : 0; if (tt !== tCached) { phasesAt(set, tt, ph); tCached = tt; } return ph; };
+  const phases = t => { const tt = Number.isFinite(t) ? t : 0; if (tt !== tCached) { phasesAt(safeSet, tt, ph); tCached = tt; } return ph; };
 
   /** forward map: grid point (x0,z0) → displaced point; out = {x,y,z, jac} */
   function displace(x0, z0, t, out = {}) {
@@ -174,11 +180,12 @@ export function createSurface(set, atten = null) {
  * Pack a wave set for GPU uniforms (ocean.js): per wave vec4(dirX, dirZ, k, A) and vec2(Q, phase(t)).
  */
 export function packUniforms(set, t, maxWaves = 8) {
-  const ws = set.waves, A = new Float32Array(maxWaves * 4), B = new Float32Array(maxWaves * 2);
+  const mw = (Number.isFinite(maxWaves) && maxWaves > 0) ? Math.min(64, Math.floor(maxWaves)) : 8;
+  const ws = (set && Array.isArray(set.waves)) ? set.waves : [], A = new Float32Array(mw * 4), B = new Float32Array(mw * 2);
   const p = phasesAt(set, t);
-  for (let i = 0; i < Math.min(ws.length, maxWaves); i++) {
+  for (let i = 0; i < Math.min(ws.length, mw); i++) {
     const w = ws[i];
     A.set([w.dx, w.dz, w.k, w.A], i * 4); B.set([w.Q, p[i]], i * 2);
   }
-  return { A, B, n: Math.min(ws.length, maxWaves) };
+  return { A, B, n: Math.min(ws.length, mw) };
 }

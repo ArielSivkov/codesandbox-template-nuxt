@@ -25,16 +25,28 @@
     cleanNick(s) { return Array.from(String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb<>"'&]/g, '').replace(/\s+/g, ' ').trim()).slice(0, 24).join('').trim(); },
     // הטקסט הקצר בתג: מצב החיבור + כמה בחדר
     label(st, peers, muted) {
-      const t = st === 'open' ? (peers > 0 ? (peers + 1) + ' בחדר' : 'לבד בחדר') : ({ off: 'כבוי', none: 'אין תמיכה בדפדפן', connecting: 'מתחבר…', down: 'מתחבר מחדש…', full: 'החדר מלא', bad: 'קישור לא תקין' }[st] || st);
+      const MAP = { off: 'כבוי', none: 'אין תמיכה בדפדפן', connecting: 'מתחבר…', down: 'מתחבר מחדש…', full: 'החדר מלא', bad: 'קישור לא תקין' };
+      const np = Number.isFinite(peers) ? Math.max(0, Math.floor(peers)) : 0;
+      const t = st === 'open' ? (np > 0 ? (np + 1) + ' בחדר' : 'לבד בחדר') : (Object.prototype.hasOwnProperty.call(MAP, st) ? MAP[st] : String(st == null ? '' : st));
       return t + (muted && st === 'open' ? ' · לא משדר (GPS)' : '');
     },
     // קישור לשיתוף: רק החדר (ושרת, אם הוחלף). בלי מיקום, בלי כינוי, בלי שאר הפרמטרים של הדף.
-    shareUrl(href, room, srv) { const u = new URL(href); u.search = ''; u.hash = ''; u.searchParams.set('mp', room); if (srv && srv !== core.DEFAULT_SRV) u.searchParams.set('mpsrv', srv); return u.toString(); },
+    shareUrl(href, room, srv) {
+      try {
+        const u = new URL(href); u.search = ''; u.hash = '';
+        if (room != null && String(room)) u.searchParams.set('mp', String(room));
+        if (srv && srv !== core.DEFAULT_SRV) u.searchParams.set('mpsrv', srv);
+        return u.toString();
+      } catch (e) { return ''; }
+    },
     // חיבור "מת": נשלח ping ולא חזר שום דבר DEAD_S שניות (טלפון שעבר רשת – onclose לא תמיד מגיע)
-    linkDead(quiet) { return quiet >= core.DEAD_S; },
+    linkDead(quiet) { return Number.isFinite(quiet) && quiet >= core.DEAD_S; },
     MODES: ['walk', 'car', 'heli', 'jetpack', 'drone', 'jet', 'spaceship', 'boat', 'dev', 'present'],
-    wrap(a) { return ((a + Math.PI) % TAU + TAU) % TAU - Math.PI; },
-    lerpAngle(a, b, k) { return a + core.wrap(b - a) * k; },
+    wrap(a) { return Number.isFinite(a) ? ((a + Math.PI) % TAU + TAU) % TAU - Math.PI : 0; },
+    lerpAngle(a, b, k) {
+      const aa = Number.isFinite(a) ? a : 0, bb = Number.isFinite(b) ? b : aa, kk = Number.isFinite(k) ? k : 0;
+      return aa + core.wrap(bb - aa) * kk;
+    },
     kind(m) { return m === 'car' ? 'car' : (m === 'heli' || m === 'drone' || m === 'jet' || m === 'spaceship') ? 'air' : m === 'boat' ? 'boat' : (m === 'dev' || m === 'present') ? 'eye' : 'foot'; },
     // ניקוי מצב שהגיע משחקן אחר (לא סומכים על השרת שיעשה את זה בשבילנו)
     clean(o) {
@@ -44,12 +56,15 @@
         w: Number.isInteger(o.w) && o.w >= 0 && o.w <= 5 ? o.w : 0, nm: core.cleanNick(o.nm) };
     },
     push(buf, t, s) {   // s = מצב נקי; t = זמן הגעה (ש')
+      if (!Array.isArray(buf)) return [];
+      if (!s || typeof s !== 'object' || !Number.isFinite(t)) return buf;
       const last = buf[buf.length - 1]; if (last && t <= last.t) t = last.t + 1e-3;
       buf.push(Object.assign({ t }, s)); if (buf.length > core.MAXBUF) buf.splice(0, buf.length - core.MAXBUF); return buf;
     },
     // מיקום מוחלק לזמן ההצגה rt (= עכשיו − DELAY). מחזיר {E,N,y,h,m,v,w,ext} או null.
     sample(buf, rt) {
-      const n = buf.length; if (!n) return null;
+      if (!Array.isArray(buf) || !buf.length || !Number.isFinite(rt)) return null;
+      const n = buf.length;
       if (rt <= buf[0].t || n === 1) { const a = buf[0], o = Object.assign({}, a, { ext: 0 }); if (n === 1 && rt > a.t) o.ext = Math.min(rt - a.t, core.EXTRAP); return o; }
       const L = buf[n - 1];
       if (rt >= L.t) {   // אין עדיין חבילה חדשה – ממשיכים קצת בכיוון התנועה האחרון, ואז עוצרים
@@ -62,10 +77,16 @@
       if (Math.hypot(b.E - a.E, b.N - a.N) > 200) return Object.assign({}, k < 0.5 ? a : b, { ext: 0 });   // קפיצה – בלי "מעוף" באמצע
       return { E: a.E + (b.E - a.E) * k, N: a.N + (b.N - a.N) * k, y: a.y + (b.y - a.y) * k, h: core.lerpAngle(a.h, b.h, k), m: k < 0.5 ? a.m : b.m, v: a.v + (b.v - a.v) * k, w: b.w, nm: b.nm, ext: 0 };
     },
-    prune(buf, rt) { while (buf.length > 2 && buf[1].t < rt) buf.shift(); return buf; },
-    backoff(n, r) { const base = Math.min(30000, 1000 * Math.pow(2, Math.max(0, n))); return Math.round(base * (0.75 + 0.5 * (r == null ? 0.5 : r))); },
+    prune(buf, rt) { if (!Array.isArray(buf)) return []; if (!Number.isFinite(rt)) return buf; while (buf.length > 2 && buf[1].t < rt) buf.shift(); return buf; },
+    backoff(n, r) {
+      const nn = Number.isFinite(n) ? Math.max(0, Math.min(30, n)) : 0;
+      const rr = Number.isFinite(r) ? Math.max(0, Math.min(1, r)) : 0.5;
+      const base = Math.min(30000, 1000 * Math.pow(2, nn));
+      return Math.round(base * (0.75 + 0.5 * rr));
+    },
     // האם לשלוח עכשיו: כל 1/RATE ש' אם זז/הסתובב/החליף מצב, אחרת פעם ב-2 ש' (סימן חיים)
     shouldSend(last, s, since) {
+      if (!s || typeof s !== 'object' || !Number.isFinite(since)) return false;
       if (since < 1 / core.RATE_HZ - 1e-3) return false; if (!last) return true; if (since >= 2) return true;
       return Math.hypot(s.E - last.E, s.N - last.N) > 0.05 || Math.abs(s.y - last.y) > 0.05 || Math.abs(core.wrap(s.h - last.h)) > 0.01 || s.m !== last.m || s.w !== last.w;
     },
@@ -133,8 +154,10 @@
   function colorOf(id) { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return 'hsl(' + (h % 360) + ',70%,55%)'; }
   function labelSprite(T, text) {
     const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
-    g.fillStyle = 'rgba(12,20,32,.75)'; g.beginPath(); if (g.roundRect) g.roundRect(4, 8, 248, 48, 20); else g.rect(4, 8, 248, 48); g.fill();
-    g.fillStyle = '#fff'; g.font = 'bold 28px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl'; g.fillText(text, 128, 33);
+    if (g) {
+      g.fillStyle = 'rgba(12,20,32,.75)'; g.beginPath(); if (g.roundRect) g.roundRect(4, 8, 248, 48, 20); else g.rect(4, 8, 248, 48); g.fill();
+      g.fillStyle = '#fff'; g.font = 'bold 28px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl'; g.fillText(text, 128, 33);
+    }
     const tex = new T.CanvasTexture(c); const sp = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
     sp.scale.set(2.4, 0.6, 1); sp.name = 'label'; return sp;
   }
@@ -200,6 +223,7 @@
   YZW.register({
     id: 'multiplayer', name: 'מרובה משתתפים (?mp=חדר)', dept: 'integration', order: 65,
     init(world, api) {
+      if (MP.chip || MP.panel || MP.vis || MP.key) this.dispose();
       MP.W = world; MP.grp = api.group('mp-ghosts'); MP.dead = false; MP.userOff = false; MP.tries = 0;
       const css = document.createElement('style'); css.id = 'yzMpCss'; css.textContent = CSS; document.head.appendChild(css);
       const el = document.createElement('button'); el.type = 'button'; el.id = 'yzMp'; el.setAttribute('aria-haspopup', 'dialog'); el.title = 'משחקים יחד – מצב, כינוי וקישור לחדר'; document.body.appendChild(el); MP.chip = el;
@@ -249,7 +273,8 @@
         if (k === 'foot' || k === 'car') { const g = Math.max(0, world.data.H(q.x, q.z)); if (Math.abs(y - g) > 6) y = g; }   // קרקע מקומית אם הגובה שנשלח רחוק מדי ממנה
         p.obj.position.set(q.x, y, q.z); p.obj.rotation.y = s.h;
         p.obj.visible = Math.hypot(q.x - me.x, q.z - me.z) < core.HIDE_DIST;
-        const r = p.obj.getObjectByName('rotor'); if (r) r.rotation.y += dt * 25; const sp = p.obj.getObjectByName('spin'); if (sp) sp.rotation.y += dt * 1.5;
+        const safeDt = (Number.isFinite(dt) && dt > 0) ? Math.min(dt, 0.25) : 0;
+        const r = p.obj.getObjectByName('rotor'); if (r) r.rotation.y += safeDt * 25; const sp = p.obj.getObjectByName('spin'); if (sp) sp.rotation.y += safeDt * 1.5;
       }
     },
     hudPanels: [{ id: 'mp', render(el) { el.innerHTML = '👥 <b>' + esc(ROOM) + '</b> · ' + esc(core.label(MP.status, MP.peers.size, MP.muted)) + ' <small>נשלחו ' + MP.sent + ' · התקבלו ' + MP.recv + '</small>'; } }],

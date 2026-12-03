@@ -8,10 +8,11 @@
 (function (root) {
   'use strict';
   const D2R = Math.PI / 180, R2D = 180 / Math.PI;
-  const norm360 = a => ((a % 360) + 360) % 360;
+  const fin = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v)) ? v : d;
+  const norm360 = a => Number.isFinite(a) ? ((a % 360) + 360) % 360 : 0;
   /** ההפרש הקצר מ-a אל b, בתחום (−180, 180] */
-  const angDiff = (a, b) => { let d = norm360(b - a); if (d > 180) d -= 360; return d; };
-  const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+  const angDiff = (a, b) => { if (!Number.isFinite(a) || !Number.isFinite(b)) return 0; let d = norm360(b - a); if (d > 180) d -= 360; return d; };
+  const clamp = (x, a, b) => !Number.isFinite(x) ? a : x < a ? a : x > b ? b : x;
 
   const core = {
     norm360, angDiff,
@@ -23,7 +24,7 @@
     EYE_M: 1.5,
     /** צירי המכשיר במסגרת העולם (מזרח, צפון, מעלה): X = ימין המכשיר, Y = ראש המכשיר, Z = יוצא מהמסך */
     axes(alpha, beta, gamma) {
-      const a = (alpha || 0) * D2R, b = (beta || 0) * D2R, g = (gamma || 0) * D2R;
+      const a = fin(alpha) * D2R, b = fin(beta) * D2R, g = fin(gamma) * D2R;
       const cA = Math.cos(a), sA = Math.sin(a), cB = Math.cos(b), sB = Math.sin(b), cG = Math.cos(g), sG = Math.sin(g);
       return {
         X: [cA * cG - sA * sB * sG, sA * cG + cA * sB * sG, -cB * sG],
@@ -35,7 +36,7 @@
      *  gimbal=true כשמביטים כמעט ישר למעלה/למטה: אז הכיוון נלקח מראש המסך (אין כיוון אופקי למצלמה עצמה). */
     pose(alpha, beta, gamma, screenAngle) {
       const { X, Y, Z } = core.axes(alpha, beta, gamma), F = [-Z[0], -Z[1], -Z[2]];
-      const t = (norm360(Math.round((screenAngle || 0) / 90) * 90)) * D2R, c = Math.cos(t), s = Math.sin(t);
+      const t = (norm360(Math.round(fin(screenAngle) / 90) * 90)) * D2R, c = Math.cos(t), s = Math.sin(t);
       // ימין ומעלה של *המסך* בצירי המכשיר: (cosθ, −sinθ, 0) ו-(sinθ, cosθ, 0)
       const Rt = [c * X[0] - s * Y[0], c * X[1] - s * Y[1], c * X[2] - s * Y[2]];
       const Up = [s * X[0] + c * Y[0], s * X[1] + c * Y[1], s * X[2] + c * Y[2]];
@@ -85,18 +86,24 @@
       return prev + (target - prev) * (1 - Math.exp(-Math.max(0, dt) / t0));
     },
     /** התכנסות הרשת במעלות: כיוון רשת = כיוון אמיתי + c. מחושב מספרית מההמרה עצמה (itm.js), בלי קבוע. */
-    gridConvergence(wgs84ToItm, lat, lon) { const a = wgs84ToItm(lat, lon), b = wgs84ToItm(lat + 0.001, lon); return Math.atan2(b.E - a.E, b.N - a.N) * R2D; },
+    gridConvergence(wgs84ToItm, lat, lon) {
+      if (typeof wgs84ToItm !== 'function' || !Number.isFinite(lat) || !Number.isFinite(lon)) return 0;
+      const a = wgs84ToItm(lat, lon), b = wgs84ToItm(lat + 0.001, lon);
+      if (!a || !b || !Number.isFinite(a.E) || !Number.isFinite(a.N) || !Number.isFinite(b.E) || !Number.isFinite(b.N)) return 0;
+      return Math.atan2(b.E - a.E, b.N - a.N) * R2D;
+    },
     /** וקטור המבט בסצנה (x מזרח, y מעלה, z דרום) לכיוון ועלרוד נתונים */
-    forward(heading, pitch) { const h = heading * D2R, p = pitch * D2R; return { x: Math.sin(h) * Math.cos(p), y: Math.sin(p), z: -Math.cos(h) * Math.cos(p) }; },
+    forward(heading, pitch) { const h = fin(heading) * D2R, p = fin(pitch) * D2R; return { x: Math.sin(h) * Math.cos(p), y: Math.sin(p), z: -Math.cos(h) * Math.cos(p) }; },
     /** זוויות אוילר (רדיאנים, סדר YXZ) למצלמת three שמביטה ל-−z: y = −כיוון, x = עלרוד, z = −גלגול */
-    euler(heading, pitch, roll) { return { y: -heading * D2R, x: clamp(pitch, -89, 89) * D2R, z: -(roll || 0) * D2R }; },
+    euler(heading, pitch, roll) { return { y: -fin(heading) * D2R, x: clamp(fin(pitch), -89, 89) * D2R, z: -fin(roll) * D2R }; },
     /** כיוון מצפן → yaw של המשחק (שם קדימה = (sin, cos) במישור x,z) */
-    gameYaw(heading) { return Math.PI - heading * D2R; },
-    headingFromGameYaw(yaw) { return norm360(180 - yaw * R2D); },
+    gameYaw(heading) { return Math.PI - fin(heading) * D2R; },
+    headingFromGameYaw(yaw) { return norm360(180 - fin(yaw) * R2D); },
     /** חלוקת המסך: לאורך – מצלמה למעלה, עולם למטה; לרוחב – מצלמה משמאל, עולם מימין. */
     panes(w, h) {
-      if (w <= h) { const t = Math.floor(h / 2); return { portrait: true, cam: { x: 0, y: 0, w, h: t }, world: { x: 0, y: t, w, h: h - t } }; }
-      const l = Math.floor(w / 2); return { portrait: false, cam: { x: 0, y: 0, w: l, h }, world: { x: l, y: 0, w: w - l, h } };
+      const W = (Number.isFinite(w) && w > 0) ? w : 0, H = (Number.isFinite(h) && h > 0) ? h : 0;
+      if (W <= H) { const t = Math.floor(H / 2); return { portrait: true, cam: { x: 0, y: 0, w: W, h: t }, world: { x: 0, y: t, w: W, h: H - t } }; }
+      const l = Math.floor(W / 2); return { portrait: false, cam: { x: 0, y: 0, w: l, h: H }, world: { x: l, y: 0, w: W - l, h: H } };
     },
     /** החלק של תמונת הווידאו שנראה בחלון (object-fit: cover), בפיקסלים של הווידאו */
     cropRect(vw, vh, pw, ph) {

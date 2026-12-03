@@ -85,7 +85,8 @@ ok(MP.kind('car') === 'car' && MP.kind('heli') === 'air' && MP.kind('drone') ===
 
 // ---------------------------------------------------------------- שרת esh27-mp (Durable Object) עם שקעים מדומים
 (async () => {
-  const srv = await import(path.join(__dirname, '..', '..', 'servers', 'esh27-mp', 'worker.js'));
+  const { pathToFileURL } = require('url');
+  const srv = await import(pathToFileURL(path.join(__dirname, '..', '..', 'servers', 'esh27-mp', 'worker.js')).href);
   const { Room, cleanState, cleanName, LIMITS } = srv;
   ok(LIMITS.MAX_PLAYERS === 24 && LIMITS.MAX_MSG === 512 && LIMITS.MIN_GAP_MS === 120 && LIMITS.RATE_HZ === 5 && LIMITS.FLOOD_PER_S === 30 && LIMITS.RATE_HZ === MP.RATE_HZ && 1000 / MP.RATE_HZ > LIMITS.MIN_GAP_MS,
     'שרת: המגבלות כמו במסמך (24 שחקנים, 512 תווים, 120 מ"ש, 30 הודעות בשנייה) וקצב הלקוח (5 בשנייה) עובר אותן');

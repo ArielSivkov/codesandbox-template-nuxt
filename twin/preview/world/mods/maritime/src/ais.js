@@ -31,10 +31,13 @@ export function shipClass(code) {
 
 /** dead reckoning on a flat local frame (fine for minutes and a few km) */
 export function deadReckon(v, tMs) {
-  const dt = Math.max(0, Math.min(600, (tMs - v.ts) / 1000));
-  const sp = (v.sog || 0) * 0.514444, c = (v.cog || 0) * Math.PI / 180;
+  if (!v || !Number.isFinite(v.lat) || !Number.isFinite(v.lon)) return { lat: 0, lon: 0 };
+  const rawDt = (Number.isFinite(tMs) && Number.isFinite(v.ts)) ? (tMs - v.ts) / 1000 : 0;
+  const dt = Math.max(0, Math.min(600, rawDt));
+  const sp = (Number.isFinite(v.sog) ? v.sog : 0) * 0.514444, c = (Number.isFinite(v.cog) ? v.cog : 0) * Math.PI / 180;
   const dN = Math.cos(c) * sp * dt, dE = Math.sin(c) * sp * dt;
-  return { lat: v.lat + dN / 111320, lon: v.lon + dE / (111320 * Math.cos(v.lat * Math.PI / 180)) };
+  const cosLat = Math.max(1e-4, Math.cos(Math.max(-89.9, Math.min(89.9, v.lat)) * Math.PI / 180));
+  return { lat: v.lat + dN / 111320, lon: v.lon + dE / (111320 * cosLat) };
 }
 
 /** base class: subclasses call this._emit(list) */
@@ -42,21 +45,22 @@ export class AISAdapter {
   constructor() { this.status = 'offline'; this.listeners = new Set(); this.vessels = new Map(); this.lastUpdate = 0; }
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   _emit(list, status) {
-    for (const v of list) this.vessels.set(v.mmsi, v);
+    if (Array.isArray(list)) for (const v of list) if (v && v.mmsi != null) this.vessels.set(v.mmsi, v);
     if (status) this.status = status; this.lastUpdate = Date.now();
     for (const fn of this.listeners) fn([...this.vessels.values()], this.status);
   }
-  get label() { return AIS_STATUS_HE[this.status] || this.status; }
+  get label() { return Object.prototype.hasOwnProperty.call(AIS_STATUS_HE, this.status) ? AIS_STATUS_HE[this.status] : String(this.status == null ? '' : this.status); }
   get isLive() { return this.status === 'live'; }
   start() {} stop() {}
 }
 
 /** Replays a fixture file. Timestamps are re-based to "now" so dead reckoning moves the ships; always status 'fixture'. */
 export class FixtureAIS extends AISAdapter {
-  constructor(fixture, { now = () => Date.now() } = {}) { super(); this.fixture = fixture; this.now = now; this.status = 'fixture'; }
+  constructor(fixture, opts) { super(); this.fixture = fixture || { t0: 0, vessels: [] }; this.now = (opts && typeof opts.now === 'function') ? opts.now : () => Date.now(); this.status = 'fixture'; }
   start() {
-    const t0 = this.now(), base = this.fixture.t0 || 0;
-    const list = this.fixture.vessels.map(v => ({ ...v, ts: t0 + ((v.ts || base) - base), src: 'fixture' }));
+    const t0 = this.now(), fx = this.fixture || {}, base = Number.isFinite(fx.t0) ? fx.t0 : 0;
+    const raw = Array.isArray(fx.vessels) ? fx.vessels : [];
+    const list = raw.filter(Boolean).map(v => ({ ...v, ts: t0 + ((Number.isFinite(v.ts) ? v.ts : base) - base), src: 'fixture' }));
     this._emit(list, 'fixture');
   }
 }
@@ -70,17 +74,27 @@ export class FixtureAIS extends AISAdapter {
  * Our server → browser message: { "t": <ms>, "vessels": [ <normalised records> ] } every ≤ 10 s.
  */
 export class ServerProxyAIS extends AISAdapter {
-  constructor(url, { WebSocketImpl = globalThis.WebSocket, staleMs = 120e3 } = {}) { super(); this.url = url; this.WS = WebSocketImpl; this.staleMs = staleMs; }
+  constructor(url, opts) {
+    super();
+    const o = (opts && typeof opts === 'object') ? opts : {};
+    this.url = url;
+    this.WS = o.WebSocketImpl !== undefined ? o.WebSocketImpl : globalThis.WebSocket;
+    this.staleMs = (Number.isFinite(o.staleMs) && o.staleMs > 0) ? o.staleMs : 120e3;
+  }
   start() {
+    this.stop();
     if (!this.url || !this.WS) { this.status = 'offline'; this._emit([], 'offline'); return; }
     this.status = 'connecting';
     try {
       const ws = this.ws = new this.WS(this.url);
-      ws.onmessage = ev => { try { const m = JSON.parse(ev.data); if (Array.isArray(m.vessels)) this._emit(m.vessels.map(v => ({ ...v, src: 'live' })), 'live'); } catch { /* ignore bad frame */ } };
+      ws.onmessage = ev => { try { const m = JSON.parse(ev.data); if (m && Array.isArray(m.vessels)) this._emit(m.vessels.filter(Boolean).map(v => ({ ...v, src: 'live' })), 'live'); } catch { /* ignore bad frame */ } };
       ws.onerror = () => { this._emit([], 'error'); };
       ws.onclose = () => { if (this.status !== 'error') this._emit([], 'offline'); };
       this.timer = setInterval(() => { if (this.status === 'live' && Date.now() - this.lastUpdate > this.staleMs) this._emit([], 'stale'); }, 5000);
     } catch { this._emit([], 'error'); }
   }
-  stop() { if (this.ws) this.ws.close(); clearInterval(this.timer); }
+  stop() {
+    if (this.ws) { try { this.ws.close(); } catch {} this.ws = null; }
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+  }
 }

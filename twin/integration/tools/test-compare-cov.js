@@ -65,8 +65,14 @@ ok(C.bin(0) === 0 && C.bin(9.99) === 0 && C.bin(10) === 1 && C.bin(359.9) === 35
   const bin = new Uint8Array(70000); for (let i = 0; i < bin.length; i++) bin[i] = (i * 31 + 7) & 255;
   const z = C.zip([{ name: 'captures.json', data: enc('{"a":1}'), date: new Date(2026, 11, 1, 12, 34, 56) }, { name: '000001_cam.jpg', data: bin }, { name: 'empty.txt', data: new Uint8Array(0) }]);
   const f = path.join(os.tmpdir(), 'yz-compare-' + process.pid + '.zip'); fs.writeFileSync(f, z);
-  const py = cp.spawnSync('python3', ['-c', 'import zipfile,sys,json\nz=zipfile.ZipFile(sys.argv[1])\nbad=z.testzip()\ni=z.getinfo("captures.json")\nprint(json.dumps({"bad":bad,"names":z.namelist(),"json":z.read("captures.json").decode(),"n":len(z.read("000001_cam.jpg")),"sum":sum(z.read("000001_cam.jpg"))%65521,"dt":list(i.date_time)}))', f], { encoding: 'utf8' });
-  fs.unlinkSync(f); let r = null; try { r = JSON.parse(py.stdout); } catch (e) { console.log(py.stderr || py.error); }
+  const pyScript = 'import zipfile,sys,json\nz=zipfile.ZipFile(sys.argv[1])\nbad=z.testzip()\ni=z.getinfo("captures.json")\nprint(json.dumps({"bad":bad,"names":z.namelist(),"json":z.read("captures.json").decode(),"n":len(z.read("000001_cam.jpg")),"sum":sum(z.read("000001_cam.jpg"))%65521,"dt":list(i.date_time)}))';
+  let py = null;
+  for (const [cmd, pre] of [['python3', ['-c']], ['py', ['-I', '-X', 'utf8', '-c']], ['python', ['-c']]]) {
+    const res = cp.spawnSync(cmd, [...pre, pyScript, f], { encoding: 'utf8' });
+    if (res && res.status === 0 && res.stdout && res.stdout.trim()) { py = res; break; }
+    if (!py) py = res;
+  }
+  fs.unlinkSync(f); let r = null; try { r = JSON.parse(py.stdout); } catch (e) { console.log(py && (py.stderr || py.error)); }
   let sum = 0; for (const v of bin) sum += v;
   ok(r && r.bad === null && r.names.join() === 'captures.json,000001_cam.jpg,empty.txt' && r.json === '{"a":1}' && r.n === 70000 && r.sum === sum % 65521 && r.dt.join() === '2026,12,1,12,34,56',
     `zipfile של פייתון קורא את ה-zip: 3 קבצים, CRC תקין, תוכן זהה, תאריך ${r && r.dt.join('-')}`); }

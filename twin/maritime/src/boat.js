@@ -31,34 +31,44 @@ export const SPEEDBOAT = {
 // resistance / weight vs volumetric Froude number — shape only (labelled)
 const RW = [[0, 0], [0.5, 0.012], [1.0, 0.05], [1.6, 0.14], [2.2, 0.13], [3.0, 0.11], [4.0, 0.12], [5.0, 0.155], [6.0, 0.2], [7.0, 0.26], [9, 0.4]];
 export function resistanceRatio(Fv) {
+  if (!Number.isFinite(Fv)) return 0;
   Fv = Math.abs(Fv);
   for (let i = 1; i < RW.length; i++) if (Fv <= RW[i][0]) { const [a, ra] = RW[i - 1], [b, rb] = RW[i]; return ra + (rb - ra) * (Fv - a) / (b - a); }
   return RW[RW.length - 1][1];
 }
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+const TAU = 2 * Math.PI;
+const wrap = a => Number.isFinite(a) ? ((a + Math.PI) % TAU + TAU) % TAU - Math.PI : 0;
 
 /**
  * createBoat({ heightAt(x,z,t), solid?(x,z) → bool, depthAt?(x,z) → m, params, x, z, h, t })
  * heightAt must be the SAME function the ocean draws (maritime.seaHeight).
  */
 export function createBoat(o) {
+  o = (o && typeof o === 'object') ? o : {};
+  const heightAt = typeof o.heightAt === 'function' ? o.heightAt : () => 0;
   const p = Object.assign({}, SPEEDBOAT, o.params || {});
+  p.m = (Number.isFinite(p.m) && p.m > 1) ? p.m : SPEEDBOAT.m;
+  p.L = (Number.isFinite(p.L) && p.L > 0.5) ? p.L : SPEEDBOAT.L;
+  p.B = (Number.isFinite(p.B) && p.B > 0.3) ? p.B : SPEEDBOAT.B;
+  p.Cwp = (Number.isFinite(p.Cwp) && p.Cwp > 0.05) ? p.Cwp : SPEEDBOAT.Cwp;
+  p.addedMass = (Number.isFinite(p.addedMass) && p.addedMass >= 0) ? p.addedMass : SPEEDBOAT.addedMass;
   const vol = p.m / RHO, Lv = Math.cbrt(vol), Awp = p.Cwp * p.L * p.B;
   const w2 = RHO * G * Awp / (p.m * (1 + p.addedMass)), wH = Math.sqrt(w2), d0 = G / w2;
   const s = {
-    x: o.x || 0, z: o.z || 0, y: 0, vy: 0, h: o.h || 0, u: 0, v: 0, r: 0,
-    pitch: 0, pr: 0, roll: 0, rr: 0, time: o.t || 0, ticks: 0, t0: o.t || 0,
+    x: Number.isFinite(o.x) ? o.x : 0, z: Number.isFinite(o.z) ? o.z : 0, y: 0, vy: 0, h: wrap(Number.isFinite(o.h) ? o.h : 0), u: 0, v: 0, r: 0,
+    pitch: 0, pr: 0, roll: 0, rr: 0, time: Number.isFinite(o.t) ? o.t : 0, ticks: 0, t0: Number.isFinite(o.t) ? o.t : 0,
     Fv: 0, planing: 0, wet: 1, thrust: 0, resist: 0, airborne: false, bumped: 0, grounded: false,
   };
   s.ticks = Math.floor(s.time * HZ + 1e-6);
-  s.y = o.heightAt(s.x, s.z, s.time);
+  const y0 = heightAt(s.x, s.z, s.time);
+  s.y = Number.isFinite(y0) ? y0 : 0;
   const inp = { throttle: 0, steer: 0, boost: false };
   const pts = [[p.L * 0.38, 0], [-p.L * 0.38, 0], [0, p.B * 0.42], [0, -p.B * 0.42]];   // bow, stern, port(left), starboard
 
   function hullSample(t) {
     const fx = Math.sin(s.h), fz = Math.cos(s.h), lx = fz, lz = -fx;    // left = forward rotated +90° (seen from above)
-    const hs = pts.map(([a, b]) => o.heightAt(s.x + fx * a + lx * b, s.z + fz * a + lz * b, t));
+    const hs = pts.map(([a, b]) => { const v = heightAt(s.x + fx * a + lx * b, s.z + fz * a + lz * b, t); return Number.isFinite(v) ? v : 0; });
     return { bow: hs[0], stern: hs[1], port: hs[2], stbd: hs[3], mean: (hs[0] + hs[1] + hs[2] + hs[3]) / 4 };
   }
 
@@ -116,8 +126,13 @@ export function createBoat(o) {
 
   /** advance to the frame time; dt clamped at 0.1 s (tab switch) */
   function step(dt, input) {
-    if (input) Object.assign(inp, input);
-    s.time += Math.min(Math.max(dt, 0), 0.1);
+    if (input && typeof input === 'object') {
+      if (Number.isFinite(input.throttle)) inp.throttle = Math.max(-1, Math.min(1, input.throttle));
+      if (Number.isFinite(input.steer)) inp.steer = Math.max(-1, Math.min(1, input.steer));
+      if ('boost' in input) inp.boost = !!input.boost;
+    }
+    const d = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0;
+    s.time += d;
     const target = Math.floor(s.time * HZ + 1e-6);
     let n = 0;
     while (s.ticks < target && n < 24) { s.ticks++; tick(1 / HZ, s.ticks / HZ); n++; }
@@ -125,9 +140,17 @@ export function createBoat(o) {
     return s;
   }
 
-  function place(x, z, h, t) { s.x = x; s.z = z; s.h = h || 0; s.u = s.v = s.r = s.vy = s.pr = s.rr = s.pitch = s.roll = 0; if (t != null) { s.time = t; s.ticks = Math.floor(t * HZ + 1e-6); } s.y = o.heightAt(x, z, s.time); }
+  function place(x, z, h, t) {
+    if (Number.isFinite(x)) s.x = x;
+    if (Number.isFinite(z)) s.z = z;
+    s.h = wrap(Number.isFinite(h) ? h : 0);
+    s.u = s.v = s.r = s.vy = s.pr = s.rr = s.pitch = s.roll = 0;
+    if (t != null && Number.isFinite(t)) { s.time = t; s.ticks = Math.floor(t * HZ + 1e-6); }
+    const yh = heightAt(s.x, s.z, s.time);
+    s.y = Number.isFinite(yh) ? yh : 0;
+  }
 
   return { state: s, params: p, step, place, input: inp, derived: { omegaHeave: wH, periodHeave: 2 * Math.PI / wH, d0, Awp, Lv }, hullSample };
 }
 
-export const knots = ms => ms * 1.943844;
+export const knots = ms => Number.isFinite(ms) ? ms * 1.943844 : 0;

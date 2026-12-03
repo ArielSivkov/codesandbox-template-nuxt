@@ -23,12 +23,26 @@
         init: function (world) {
           if (world) {
             world.coords = world.coords || {};
+            if (!world._mapiBridgeInit) {
+              world._mapiBridgePrevOffset = world.coords.sampleOffset;
+              world._mapiBridgeHasPrevOffset = Object.prototype.hasOwnProperty.call(world.coords, 'sampleOffset');
+              world._mapiBridgeInit = true;
+            }
             world.coords.sampleOffset = { dE: api.SAMPLE_TO_ITM_OFFSET.dE, dN: api.SAMPLE_TO_ITM_OFFSET.dN };
             world.mapiBridge = api;
           }
         },
         dispose: function (world) {
-          if (world && world.mapiBridge) delete world.mapiBridge;
+          if (world) {
+            if (world._mapiBridgeInit && world.coords) {
+              if (world._mapiBridgeHasPrevOffset) world.coords.sampleOffset = world._mapiBridgePrevOffset;
+              else delete world.coords.sampleOffset;
+              delete world._mapiBridgePrevOffset;
+              delete world._mapiBridgeHasPrevOffset;
+              delete world._mapiBridgeInit;
+            }
+            if (world.mapiBridge) delete world.mapiBridge;
+          }
         }
       });
     }
@@ -118,10 +132,11 @@
   var M0 = meridianArc(ITM.lat0);
 
   function wgs84ToItm(latDeg, lonDeg) {
-    if (!Number.isFinite(latDeg) || !Number.isFinite(lonDeg)) {
+    if (!Number.isFinite(latDeg) || !Number.isFinite(lonDeg) || Math.abs(latDeg) > 90 || Math.abs(lonDeg) > 180) {
       return { easting: 0, northing: 0 };
     }
-    var lat = latDeg * DEG2RAD, lon = lonDeg * DEG2RAD;
+    var clampedLat = Math.max(-89.999, Math.min(89.999, latDeg));
+    var lat = clampedLat * DEG2RAD, lon = lonDeg * DEG2RAD;
     var sLat = Math.sin(lat), cLat = Math.cos(lat);
     var N_w = WGS84.a / Math.sqrt(1 - WGS84.e2 * sLat * sLat);
     var X = N_w * cLat * Math.cos(lon);

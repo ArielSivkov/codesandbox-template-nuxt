@@ -528,6 +528,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'בית חרות (עמק חפר)', slug: 'beitherut', lat: 32.38525, lon: 34.88220, inLocalNat: true },
       { name: 'שער אפרים (שרון)', slug: 'shaarefraim', lat: 32.29759, lon: 34.98992, inLocalNat: true },
     ],
+    block44: [
+      { name: 'עולש (עמק חפר)', slug: 'olesh', lat: 32.37168, lon: 34.99573, inLocalNat: true },
+      { name: 'גבעת ח״ן (שרון)', slug: 'givathen', lat: 32.16321, lon: 34.87672, inLocalNat: true },
+      { name: 'גנות הדר (לב השרון)', slug: 'ganothadar', lat: 32.31350, lon: 34.91850, inLocalNat: true },
+      { name: 'גן שורק (גן רווה)', slug: 'gansorek', lat: 31.94650, lon: 34.75650, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

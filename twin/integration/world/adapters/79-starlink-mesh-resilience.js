@@ -80,7 +80,10 @@
   });
 
   function evaluateMeshLink(uIdx, vIdx, failedSet = new Set()) {
-    if (uIdx === vIdx || failedSet.has(uIdx) || failedSet.has(vIdx)) return null;
+    const fset = failedSet instanceof Set ? failedSet : new Set();
+    if (!Number.isInteger(uIdx) || !Number.isInteger(vIdx) || uIdx === vIdx ||
+        uIdx < 0 || vIdx < 0 || uIdx >= ASHDOD_MESH_NODES.length || vIdx >= ASHDOD_MESH_NODES.length ||
+        fset.has(uIdx) || fset.has(vIdx)) return null;
     const nu = ASHDOD_MESH_NODES[uIdx];
     const nv = ASHDOD_MESH_NODES[vIdx];
     const dx = nu.enu[0] - nv.enu[0];
@@ -121,17 +124,20 @@
   }
 
   function computeLaplacianFiedlerLambda2(adjMatrix) {
+    if (!Array.isArray(adjMatrix)) return 0.0;
     const m = adjMatrix.length;
     if (m <= 1) return 0.0;
 
     const a = new Array(m);
     for (let i = 0; i < m; i++) {
       a[i] = new Float64Array(m);
+      const row = adjMatrix[i];
       let deg = 0.0;
       for (let j = 0; j < m; j++) {
         if (i !== j) {
-          a[i][j] = -adjMatrix[i][j];
-          deg += adjMatrix[i][j];
+          const w = (row && j < row.length && Number.isFinite(row[j])) ? row[j] : 0.0;
+          a[i][j] = -w;
+          deg += w;
         }
       }
       a[i][i] = deg;
@@ -175,13 +181,15 @@
     }
 
     const eigs = new Array(m);
-    for (let i = 0; i < m; i++) eigs[i] = a[i][i];
+    for (let i = 0; i < m; i++) eigs[i] = Number.isFinite(a[i][i]) ? a[i][i] : 0.0;
     eigs.sort((x, y) => x - y);
-    return Math.max(0.0, eigs[1]);
+    return Number.isFinite(eigs[1]) ? Math.max(0.0, eigs[1]) : 0.0;
   }
 
   function evaluateEmergencyMeshScenario(scenarioKey = 'BLACKOUT_AND_FIBER_CUT', customFailedIds = null) {
-    const sc = EMERGENCY_SCENARIOS[scenarioKey] || EMERGENCY_SCENARIOS.BLACKOUT_AND_FIBER_CUT;
+    const sc = Object.prototype.hasOwnProperty.call(EMERGENCY_SCENARIOS, scenarioKey)
+      ? EMERGENCY_SCENARIOS[scenarioKey]
+      : EMERGENCY_SCENARIOS.BLACKOUT_AND_FIBER_CUT;
     const failedSet = new Set(Array.isArray(customFailedIds) ? customFailedIds : sc.failedNodes);
     const n = ASHDOD_MESH_NODES.length;
 
@@ -294,10 +302,11 @@
   }
 
   function simulateSolarMicrogrid72h(nSteps = 720) {
+    const steps = Number.isFinite(nSteps) ? Math.min(100000, Math.max(10, Math.floor(nSteps))) : 720;
     const capWh = MICROGRID_CONFIG.batteryCapacityWh;
     let energyWh = MICROGRID_CONFIG.initialEnergyWh;
     let minSocPct = (energyWh / capWh) * 100.0;
-    const dtHr = 72.0 / Math.max(10, nSteps | 0);
+    const dtHr = 72.0 / steps;
     const omega = (2.0 * Math.PI) / 24.0;
 
     function solarPowerW(tHours) {
@@ -311,10 +320,10 @@
         (MICROGRID_CONFIG.continuousLoadW / MICROGRID_CONFIG.inverterEfficiency);
     }
 
-    const socSeries = new Float32Array(nSteps + 1);
+    const socSeries = new Float32Array(steps + 1);
     socSeries[0] = minSocPct;
 
-    for (let s = 0; s < nSteps; s++) {
+    for (let s = 0; s < steps; s++) {
       const t = s * dtHr;
       const k1 = dEdt(t);
       const k23 = dEdt(t + 0.5 * dtHr);
@@ -340,8 +349,10 @@
   }
 
   function createThreeMeshResilienceLayer(THREE, parentGroup, options = {}) {
+    if (!THREE) return null;
+    const opts = (options && typeof options === 'object') ? options : {};
     const group = new THREE.Group();
-    parentGroup.add(group);
+    if (parentGroup && typeof parentGroup.add === 'function') parentGroup.add(group);
 
     const nodeGeo = new THREE.OctahedronGeometry(1.55, 0);
     const nodeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -366,7 +377,7 @@
 
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
-    let currentReport = evaluateEmergencyMeshScenario(options.scenarioKey || 'BLACKOUT_AND_FIBER_CUT');
+    let currentReport = evaluateEmergencyMeshScenario(opts.scenarioKey || 'BLACKOUT_AND_FIBER_CUT');
 
     function applyScenario(scenarioKey) {
       currentReport = evaluateEmergencyMeshScenario(scenarioKey);
@@ -429,10 +440,11 @@
     }
 
     function updatePulse(timeSec) {
+      const t = Number.isFinite(timeSec) ? timeSec : 0;
       for (let i = 0; i < ASHDOD_MESH_NODES.length; i++) {
         const nd = ASHDOD_MESH_NODES[i];
         if (nd.role === 'UAV' && !currentReport.failedSet.has(i)) {
-          const hoverY = nd.scene[1] + 1.2 * Math.sin(timeSec * 2.1 + i);
+          const hoverY = nd.scene[1] + 1.2 * Math.sin(t * 2.1 + i);
           dummy.position.set(nd.scene[0], hoverY, nd.scene[2]);
           dummy.scale.set(1.25, 1.25, 1.25);
           dummy.updateMatrix();
@@ -442,7 +454,7 @@
       nodeInst.instanceMatrix.needsUpdate = true;
     }
 
-    applyScenario(options.scenarioKey || 'BLACKOUT_AND_FIBER_CUT');
+    applyScenario(opts.scenarioKey || 'BLACKOUT_AND_FIBER_CUT');
 
     function dispose() {
       if (group.parent) group.parent.remove(group);
