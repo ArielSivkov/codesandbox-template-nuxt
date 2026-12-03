@@ -59,7 +59,7 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
       // לחיצה על כפתור במגירה סוגרת אותה (חוץ מ-ℹ וקול, שמחליפים מצב)
       more.addEventListener('click', e => { const t = e.target.closest('button'); if (t && t.id !== 'yzInfoB' && t.id !== 'yzSnd') shut(); });
       addEventListener('keydown', e => { if (e.code === 'Escape' && more.classList.contains('open')) { shut(); e._yzHandled = true; e.stopImmediatePropagation(); } }, true);
-      document.addEventListener('pointerdown', e => { if (more.classList.contains('open') && !more.contains(e.target) && e.target !== b) shut(); }, true);
+      document.addEventListener('pointerdown', e => { if (more.classList.contains('open') && !more.contains(e.target) && e.target !== b) { shut(); e._yzDismissed = true; } }, true);
     }
     for (const el of [...top.children]) {
       if (KEEP.has(el.id) || el.tagName !== 'BUTTON') continue;

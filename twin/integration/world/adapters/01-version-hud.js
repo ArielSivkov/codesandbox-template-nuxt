@@ -66,12 +66,14 @@
       if (window.YZAcct && typeof window.YZAcct.close === 'function') window.YZAcct.close();
       if (window.YZMP && typeof window.YZMP.close === 'function') window.YZMP.close();
       if (window.ESH27UnifiedSuite && typeof window.ESH27UnifiedSuite.closeHud === 'function') window.ESH27UnifiedSuite.closeHud();
+      if (window.G27NPC && window.G27NPC.ui && typeof window.G27NPC.ui.close === 'function') window.G27NPC.ui.close();
     }
     if (typeof document !== 'undefined') {
-      ['menu', 'env', 'mine'].forEach(function (id) {
+      ['menu', 'env', 'mine', 'card'].forEach(function (id) {
         var e = document.getElementById(id);
         if (e) e.style.display = 'none';
       });
+      if (document.body) document.body.classList.remove('yz-card-open');
       var mr = document.getElementById('yzMore');
       var mb = document.getElementById('yzMoreB');
       if (mr) mr.classList.remove('open');
@@ -194,8 +196,8 @@
       createDomHud(S.info);
       if (api && typeof api.on === 'function') api.on('mode', closePanel);
       if (typeof window !== 'undefined') {
-        S.keyFn = function (e) { if (e && (e.code === 'Escape' || e.key === 'Escape') && S.panelOpen) { closePanel(); e._yzHandled = true; } };
-        window.addEventListener('keydown', S.keyFn);
+        S.keyFn = function (e) { if (e && (e.code === 'Escape' || e.key === 'Escape') && S.panelOpen) { closePanel(); e._yzHandled = true; e.stopImmediatePropagation(); } };
+        window.addEventListener('keydown', S.keyFn, true);
         window.YZW_VersionHUD = {
           getVersionInfo: function () { return S.info; },
           formatBadgeLabel: function () { return formatBadgeLabel(S.info); },
@@ -231,7 +233,7 @@
     dispose: function () {
       closePanel();
       if (S.keyFn && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
-        window.removeEventListener('keydown', S.keyFn);
+        window.removeEventListener('keydown', S.keyFn, true);
         S.keyFn = null;
       }
       if (S.badgeEl && S.badgeEl.parentNode) S.badgeEl.parentNode.removeChild(S.badgeEl);
@@ -239,6 +241,8 @@
       S.badgeEl = null;
       S.panelEl = null;
       S.panelOpen = false;
+      S.world = null;
+      if (typeof window !== 'undefined' && window.YZW_VersionHUD) window.YZW_VersionHUD = null;
     }
   };
 

@@ -711,3 +711,27 @@
 | יעד city:בני ציון (מרכז) | PASS | loaded=true ground=1m nearBlds=67 walk=6m dark=0% shot=shots/stageb_city_bneizion.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 07:42:26 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:אחיסמך (מרכז) | PASS | loaded=true ground=1m nearBlds=60 walk=4m dark=0% shot=shots/stageb_city_ahisamakh.jpg |
+| יעד city:נחלים (מרכז) | PASS | loaded=true ground=1m nearBlds=26 walk=3.6m dark=0% shot=shots/stageb_city_nehalim.jpg |
+| יעד city:גבעת כ״ח (מרכז) | FAIL | loaded=true ground=1m nearBlds=0 walk=8.7m dark=0% shot=shots/stageb_city_givatkoah.jpg |
+| יעד city:רינתיה (מרכז) | PASS | loaded=true ground=1m nearBlds=1 walk=6.5m dark=0% shot=shots/stageb_city_rinatya.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 07:44:39 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:אחיסמך (מרכז) | PASS | loaded=true ground=1m nearBlds=77 walk=4.6m dark=0% shot=shots/stageb_city_ahisamakh.jpg |
+| יעד city:נחלים (מרכז) | PASS | loaded=true ground=1m nearBlds=57 walk=4.9m dark=0% shot=shots/stageb_city_nehalim.jpg |
+| יעד city:גבעת כ״ח (מרכז) | PASS | loaded=true ground=1m nearBlds=42 walk=7.1m dark=0% shot=shots/stageb_city_givatkoah.jpg |
+| יעד city:רינתיה (מרכז) | PASS | loaded=true ground=1m nearBlds=64 walk=4.9m dark=0% shot=shots/stageb_city_rinatya.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

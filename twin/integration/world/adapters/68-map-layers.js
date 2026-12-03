@@ -144,29 +144,31 @@
   const $ = id => document.getElementById(id);
 
   // ---------- שרטוט מגרש מהמפה (דרך YZDev – אותו אימות, אותו מצב, מסונכרן לתלת־ממד)
-  function setPts(pts) { const d = dev(); d.startDraw(); for (const p of pts) d.addPoint(p.x, p.z); }
+  function setPts(pts) { const d = dev(); if (!d) return; d.startDraw(); for (const p of pts) d.addPoint(p.x, p.z); }
   function refreshDevBar() { const d = dev(); if (d) d.setLayer(d.D.layer); }   // מרענן את סרגל העין הגדולה (renderBar) בלי לשנות שכבה
   function renderDraw() {
-    const d = dev(); if (!d) return; ui.tools.querySelector('[data-t=draw]').classList.toggle('on', !!d.D.draw);
+    const d = dev(); if (!d) return;
+    const btn = ui.tools.querySelector('[data-t=draw]'); if (btn) btn.classList.toggle('on', !!d.D.draw);
     if (!d.D.draw) { if (S.panel === 'draw') show(''); return; }
     const p = d.D.pts, n = p.length, a = n > 2 ? L.shoelace(p) : 0;
     show('draw', `<div class="yzK">${n === 0 ? '✏ הקישו על פינות המגרש במפה (לפחות 3)' : n < 3 ? `✏ ${n} פינות · צריך לפחות 3` : `✏ ${n} פינות · שטח <b>${fmt(a)}</b> מ"ר (${fmt(a / 1000, 2)} דונם) · היקף ${fmt(L.perimeter(p))} מ'`}</div>
       <div class="r"><button class="btn pri" id="yzLDOk" ${n < 3 ? 'disabled' : ''}>✔ סיום</button><button class="btn" id="yzLDU" ${n ? '' : 'disabled'} aria-label="ביטול פינה אחרונה">↶</button><button class="btn" id="yzLDX" aria-label="ביטול השרטוט">✕</button></div>`);
-    $('yzLDU').onclick = () => { setPts(d.D.pts.slice(0, -1)); M.dirty = true; };
-    $('yzLDX').onclick = () => { d.startDraw(); d.D.draw = false; refreshDevBar(); S.drawSig = ''; renderDraw(); M.dirty = true; };
-    $('yzLDOk').onclick = () => { if (d.finish()) plotDone(); };
+    $('yzLDU').onclick = () => { const d2 = dev(); if (!d2) return; setPts(d2.D.pts.slice(0, -1)); M.dirty = true; };
+    $('yzLDX').onclick = () => { const d2 = dev(); if (!d2) { show(''); return; } d2.startDraw(); d2.D.draw = false; refreshDevBar(); S.drawSig = ''; renderDraw(); M.dirty = true; };
+    $('yzLDOk').onclick = () => { const d2 = dev(); if (d2 && d2.finish()) plotDone(); };
   }
   function plotDone() {
-    const d = dev(), s = d.stats(), c = L.centroid(d.D.pts);
+    const d = dev(); if (!d) return; const s = d.stats(), c = L.centroid(d.D.pts);
     show('card', `<div class="yzH">📐 מגרש משורטט</div><div class="yzK">שטח <b>${fmt(s.area)}</b> מ"ר (${fmt(s.area / 1000, 2)} דונם) · היקף ${fmt(s.per)} מ' · ${d.D.pts.length} פינות</div>
       <div class="yzK">מבנים בתוך המגרש: ${s.nb}${s.nb ? ` · טביעה ${fmt(s.foot)} מ"ר` : ''}<br><span class="yzTag">שרטוט ידני – לא חלקה רשומה</span></div>
       <div class="r"><button class="btn pri" id="yzLP3">👁 בתלת־ממד</button><button class="btn" id="yzLPX" aria-label="סגירה">✕</button></div>`);
     $('yzLPX').onclick = () => show('');
-    $('yzLP3').onclick = () => { M.close(); if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave(); const g = G(); if (g && g.S && g.S.inside) g.exitInterior(); YZW.setMode('dev'); setTimeout(() => { const D = dev().D, ext = Math.max(...D.pts.map(q => Math.hypot(q.x - c.x, q.z - c.z))); D.tx = c.x; D.tz = c.z; D.dist = Math.max(160, Math.min(1500, ext * 3.2)); dev().finish(); }, 60); };
+    $('yzLP3').onclick = () => { M.close(); if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave(); const g = G(); if (g && g.S && g.S.inside) g.exitInterior(); YZW.setMode('dev'); setTimeout(() => { const d2 = dev(); if (!d2 || !d2.D || !d2.D.pts.length || !c) return; const D = d2.D, ext = Math.max(...D.pts.map(q => Math.hypot(q.x - c.x, q.z - c.z))); D.tx = c.x; D.tz = c.z; D.dist = Math.max(160, Math.min(1500, ext * 3.2)); d2.finish(); }, 60); };
   }
   function tapDraw(ll) {
+    const d = dev(); if (!d) return;
     const s = M.llToSample(ll.lat, ll.lon); if (!L.inIL(s)) { YZW.notice('✏ שרטוט מגרש זמין רק בתחום ישראל (שם יש עולם תלת־ממד)', { kind: 'info', ms: 2200 }); return; }
-    const p = W.coords.toScene(s.E, s.N); dev().addPoint(p.x, p.z); M.dirty = true;
+    const p = W.coords.toScene(s.E, s.N); d.addPoint(p.x, p.z); M.dirty = true;
   }
 
   // ---------- הקשה
@@ -241,16 +243,22 @@
     ui.q.addEventListener('keydown', e => { if (e.key === 'Enter') { const b = ui.res.querySelector('[data-i]'); if (b) b.click(); } if (e.key === 'Escape') { e.stopPropagation(); closeSearch(); } });
   }
 
+  function onEsc() {
+    if (ui && ui.srch && ui.srch.style.display === 'block') { closeSearch(); return true; }
+    if (S.panel === 'card') { hideCard(); return true; }
+    return false;
+  }
+
   YZW.register({
     id: 'map-layers', name: 'מפה דו־ממדית: בניינים, מגרש, חיפוש, נכסים', dept: 'integration (ממפת היזם)', order: 68,
     requires: () => !!window.YZMap,
     init(world) {
       W = world; M = window.YZMap; if (!M || !M.layers || !M.el) throw new Error('64-map.js בלי ווים (layers/onTap) – צריך את הגרסה המעודכנת');
-      build(); M.layers.push(layer); M.onTap = onTap;
+      build(); M.layers.push(layer); M.onTap = onTap; M.onEsc = onEsc;
       origClose = M.close;
       M.close = () => { if (ui) { closeSearch(); hideCard(); } if (origClose) origClose(); };
     },
-    dispose() { if (!M) return; if (origClose) { M.close = origClose; origClose = null; } const i = M.layers.indexOf(layer); if (i >= 0) M.layers.splice(i, 1); if (M.onTap === onTap) M.onTap = null;
+    dispose() { if (!M) return; if (origClose) { M.close = origClose; origClose = null; } const i = M.layers.indexOf(layer); if (i >= 0) M.layers.splice(i, 1); if (M.onTap === onTap) M.onTap = null; if (M.onEsc === onEsc) M.onEsc = null;
       if (M.el) M.el.classList.remove('yzPanel');
       S.panel = ''; S.sel = null; S.street = null; S.drawSig = ''; S.idx = null; S.idxN = -1;
       if (ui) { ['tools', 'srch', 'card', 'draw', 'leg', 'css'].forEach(k => ui[k].remove()); ui = null; } M.dirty = true; },

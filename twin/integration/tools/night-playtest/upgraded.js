@@ -402,6 +402,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'נווה ירק (מרכז)', slug: 'neveyarak', lat: 32.13448, lon: 34.92162, inLocalNat: true },
       { name: 'בני ציון (מרכז)', slug: 'bneizion', lat: 32.22768, lon: 34.86372, inLocalNat: true },
     ],
+    block23: [
+      { name: 'אחיסמך (מרכז)', slug: 'ahisamakh', lat: 31.93593, lon: 34.91122, inLocalNat: true },
+      { name: 'נחלים (מרכז)', slug: 'nehalim', lat: 32.06183, lon: 34.91307, inLocalNat: true },
+      { name: 'גבעת כ״ח (מרכז)', slug: 'givatkoah', lat: 32.01548, lon: 34.93787, inLocalNat: true },
+      { name: 'רינתיה (מרכז)', slug: 'rinatya', lat: 32.04465, lon: 34.92749, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

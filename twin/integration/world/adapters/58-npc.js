@@ -23,10 +23,15 @@
         const m = world.player.mode;
         if (m === 'dev' || m === 'globe' || m === 'compare' || m === 'present') return false;
         const cl = document.body && document.body.classList;
-        return !(cl && (cl.contains('yz-ovl') || cl.contains('yz-map-open') || cl.contains('yz-cmp') || cl.contains('yz-acct-open') || cl.contains('yz-card-open')));
+        if (cl && (cl.contains('yz-ovl') || cl.contains('yz-map-open') || cl.contains('yz-cmp') || cl.contains('yz-acct-open') || cl.contains('yz-card-open') || cl.contains('yz-chess'))) return false;
+        const vis = id => { const el = document.getElementById(id); return !!(el && getComputedStyle(el).display !== 'none'); };
+        if (vis('menu') || vis('env') || vis('mine') || vis('yzSheet') || vis('yzw-version-panel') || vis('yzw-spacex-a27-drawer')) return false;
+        const more = document.getElementById('yzMore'); if (more && more.classList.contains('open')) return false;
+        const mp = document.getElementById('yzMpP'); if (mp && !mp.hidden) return false;
+        return true;
       };
       const closeDlg = () => { if (N.npc && N.npc.talking && N.npc.ui) N.npc.ui.close(); };
-      N.pd = e => { down = { x: e.clientX, y: e.clientY }; }; N.pu = e => { if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8 || !canTap()) return; try { if (N.npc.tap(e.clientX, e.clientY)) { e.stopImmediatePropagation(); e.preventDefault(); } } catch (er) { /* */ } };
+      N.pd = e => { down = (!e._yzDismissed && canTap()) ? { x: e.clientX, y: e.clientY } : null; }; N.pu = e => { const d0 = down; down = null; if (!d0 || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 8 || !canTap()) return; try { if (N.npc.tap(e.clientX, e.clientY)) { e.stopImmediatePropagation(); e.preventDefault(); } } catch (er) { /* */ } };
       N.kd = e => { if (e.code === 'Escape' && N.npc && N.npc.talking && N.npc.ui) { N.npc.ui.close(); e._yzHandled = true; e.stopImmediatePropagation(); } };
       N.cv.addEventListener('pointerdown', N.pd, true); N.cv.addEventListener('pointerup', N.pu, true);
       addEventListener('keydown', N.kd, true);

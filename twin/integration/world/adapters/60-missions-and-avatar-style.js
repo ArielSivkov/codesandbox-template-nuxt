@@ -159,6 +159,7 @@
       if (ASHDOD_YAZAM_MISSIONS[i].id === missionId) { m = ASHDOD_YAZAM_MISSIONS[i]; break; }
     }
     if (!m) return { ok: false, reason: 'unknown_mission' };
+    if (!telemetry || typeof telemetry !== 'object') return { ok: false, reason: 'missing_telemetry', missionId: m.id, xpAwarded: 0 };
     var dx = (telemetry.e || 0) - m.targetE;
     var dn = (telemetry.n || 0) - m.targetN;
     var distM = Math.sqrt(dx * dx + dn * dn);
@@ -178,6 +179,9 @@
   // Propagates metric height & uncertainty from a reference object of known height (never raw VLM guessing!)
   // H_obj = H_ref * (px_obj / px_ref) * cos(tilt_rad)
   function estimateHeightFromReference(params) {
+    if (!params || typeof params !== 'object') {
+      return { valid: false, reason: 'missing_params' };
+    }
     var hRefM = params.refHeightM;
     var sigmaRefM = params.refSigmaM || 0.01;
     var pxObj = params.objectPixelsRectified;
@@ -280,6 +284,7 @@
       });
       var inst = new THREE.InstancedMesh(beaconGeo, beaconMat, ASHDOD_YAZAM_MISSIONS.length);
       inst.castShadow = true;
+      inst.frustumCulled = false;
       S.beaconsMesh = inst;
       S.group.add(inst);
 
@@ -343,6 +348,7 @@
       S.group = null;
       S.beaconsMesh = null;
       S.previewAvatar = null;
+      if (typeof window !== 'undefined' && window.ESH27_MissionB) window.ESH27_MissionB = null;
     }
   };
 

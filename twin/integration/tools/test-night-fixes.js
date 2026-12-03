@@ -1225,6 +1225,69 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'ליטוש 5 / F106 (ב): mods/chess/ui.js מתאים מין דקדוקי ב-aria-label למלכה ("מלכה לבנה"/"מלכה שחורה") ו-host.css מסתיר .npcTag בשחמט');
   }
 
+  // 85) ציד עומק סבב 18 (F107–F110 — הסתרת #yzMp/#yzWanted/#yzw-version-badge בשחמט, לכידת Escape ובלעדיות פאנלים, מפה דו-ממדית, חסימת הקשות NPC ומצופי משימות):
+  {
+    const mp18 = fs.readFileSync(path.join(WORLD, 'adapters', '65-multiplayer.js'), 'utf8');
+    const wanted18 = fs.readFileSync(path.join(WORLD, 'adapters', '66-wanted.js'), 'utf8');
+    const ver18 = fs.readFileSync(path.join(WORLD, 'adapters', '01-version-hud.js'), 'utf8');
+    const hostCss18 = fs.readFileSync(path.join(WORLD, 'host', 'host.css'), 'utf8');
+    const map18 = fs.readFileSync(path.join(WORLD, 'adapters', '64-map.js'), 'utf8');
+    const mapL18 = fs.readFileSync(path.join(WORLD, 'adapters', '68-map-layers.js'), 'utf8');
+    const npc18 = fs.readFileSync(path.join(WORLD, 'adapters', '58-npc.js'), 'utf8');
+    const miss18 = fs.readFileSync(path.join(WORLD, 'adapters', '60-missions-and-avatar-style.js'), 'utf8');
+
+    // F107: multiplayer + wanted
+    ok(/body\.yz-chess\s+#yzMp/.test(mp18) && /body\.yz-chess\s+#yzMpP/.test(mp18) && /body\.yz-chess\s+#yzWanted/.test(wanted18),
+      'סבב 18 / F107 (א): 65-multiplayer.js ו-66-wanted.js מסתירים את #yzMp/#yzMpP ו-#yzWanted בזמן ישיבה בשחמט (body.yz-chess)');
+    ok(/addEventListener\(['"]keydown['"],\s*MP\.key,\s*true\)/.test(mp18) && /removeEventListener\(['"]keydown['"],\s*MP\.key,\s*true\)/.test(mp18) && /MP\.key[\s\S]*?stopImmediatePropagation\(\)/.test(mp18),
+      'סבב 18 / F107 (ב): 65-multiplayer.js מאזין ל-Escape בשלב לכידה (capture) ועוצר פעפוע עם ניקוי תואם ב-dispose()');
+    const mpClick18 = mp18.slice(mp18.indexOf('el.onclick ='), mp18.indexOf('if (api && api.on)'));
+    ok(/card/.test(mpClick18) && /yz-card-open/.test(mpClick18) && /G27NPC/.test(mpClick18),
+      'סבב 18 / F107 (ג): פתיחת #yzMpP סוגרת גם כרטיס בניין (#card) ושיח דמות (#npcDlg)');
+    const wantedCore = require(path.join(WORLD, 'adapters', '66-wanted.js'));
+    const wNano = wantedCore.create();
+    wantedCore.add(wNano, 120, 't');
+    wantedCore.tick(wNano, NaN, false);
+    wantedCore.tick(wNano, -5, false);
+    ok(Number.isFinite(wNano.t) && Number.isFinite(wNano.since) && Number.isFinite(wNano.heat) && wNano.t === 0 && wNano.heat === 120,
+      'סבב 18 / F107 (ד): 66-wanted.js core.tick() בולם dt לא תקין (NaN או שלילי) בלי להרעיל את המצב');
+
+    // F108: version-hud + host.css
+    ok(/body\.yz-chess\s+#yzw-version-badge/.test(hostCss18) && /body\.yz-chess\s+#yzw-version-panel/.test(hostCss18),
+      'סבב 18 / F108 (א): host.css מסתיר את #yzw-version-badge ו-#yzw-version-panel בזמן ישיבה בשחמט (body.yz-chess)');
+    const verClose18 = ver18.slice(ver18.indexOf('function closeOtherPanels()'), ver18.indexOf('function renderNow()'));
+    ok(/card/.test(verClose18) && /yz-card-open/.test(verClose18) && /G27NPC/.test(verClose18),
+      'סבב 18 / F108 (ב): 01-version-hud.js closeOtherPanels() סוגר גם כרטיס בניין (#card) ושיח דמות (#npcDlg)');
+    ok(/addEventListener\(['"]keydown['"],\s*S\.keyFn,\s*true\)/.test(ver18) && /removeEventListener\(['"]keydown['"],\s*S\.keyFn,\s*true\)/.test(ver18) && /S\.keyFn[\s\S]*?stopImmediatePropagation\(\)/.test(ver18),
+      'סבב 18 / F108 (ג): 01-version-hud.js לוכד Escape בשלב לכידה (capture) ועוצר פעפוע עם ניקוי תואם ב-dispose()');
+    const verDisp18 = ver18.slice(ver18.indexOf('dispose: function'));
+    ok(/YZW_VersionHUD\s*=\s*null/.test(verDisp18) && /S\.world\s*=\s*null/.test(verDisp18),
+      'סבב 18 / F108 (ד): 01-version-hud.js מאפס את window.YZW_VersionHUD ו-S.world ב-dispose()');
+
+    // F109: 64-map.js + 68-map-layers.js
+    ok(/addEventListener\(['"]keydown['"],\s*M\._onKey,\s*true\)/.test(map18) && /removeEventListener\(['"]keydown['"],\s*M\._onKey,\s*true\)/.test(map18) && /M\.onEsc/.test(map18) && /stopImmediatePropagation\(\)/.test(map18),
+      'סבב 18 / F109 (א): 64-map.js לוכד Escape בשלב לכידה, עוצר פעפוע ומכבד וו M.onEsc לסגירת חיפוש/כרטיס לפני סגירת המפה');
+    ok(/M\.onEsc\s*=/.test(mapL18) && /M\.onEsc\s*===\s*onEsc/.test(mapL18),
+      'סבב 18 / F109 (ב): 68-map-layers.js רושם ומנקה M.onEsc כך ש-Escape סוגר קודם חיפוש או כרטיס בתוך המפה');
+    const renderDraw18 = mapL18.slice(mapL18.indexOf('function renderDraw()'), mapL18.indexOf('function plotDone()'));
+    const plotDone18 = mapL18.slice(mapL18.indexOf('function plotDone()'), mapL18.indexOf('function tapDraw('));
+    ok(/const btn\s*=\s*ui\.tools\.querySelector\(['"]\[data-t=draw\]['"]\);\s*if\s*\(btn\)/.test(renderDraw18) && /if\s*\(!d\)\s*return/.test(plotDone18),
+      'סבב 18 / F109 (ג): 68-map-layers.js מגן מפני היעדר כפתור draw או כיבוי תוסף dev ב-renderDraw/plotDone/tapDraw');
+
+    // F110: 58-npc.js + 60-missions-and-avatar-style.js
+    const npcCanTap18 = npc18.slice(npc18.indexOf('const canTap ='), npc18.indexOf('const closeDlg ='));
+    const hudClean18 = fs.readFileSync(path.join(WORLD, 'adapters', '63-hud-clean.js'), 'utf8');
+    ok(/yz-chess/.test(npcCanTap18) && /yzMore/.test(npcCanTap18) && /yzSheet/.test(npcCanTap18) && /yzw-version-panel/.test(npcCanTap18) && /_yzDismissed/.test(npc18) && /_yzDismissed/.test(hudClean18),
+      'סבב 18 / F110 (א): 58-npc.js canTap() ו-63-hud-clean.js חוסמים הקשה על קנבס מאחורי שחמט/פאנלים פתוחים וגם בהקשת סגירה של #yzMore');
+    const missMod18 = require(path.join(WORLD, 'adapters', '60-missions-and-avatar-style.js'));
+    const evalNull = missMod18.evaluateMissionStep('M01', null);
+    const estNull = missMod18.estimateHeightFromReference(null);
+    ok(evalNull && evalNull.ok === false && estNull && estNull.valid === false,
+      'סבב 18 / F110 (ב): 60-missions-and-avatar-style.js מגן מפני קלט null ב-evaluateMissionStep וב-estimateHeightFromReference');
+    ok(/frustumCulled\s*=\s*false/.test(miss18) && /ESH27_MissionB\s*=\s*null/.test(miss18.slice(miss18.indexOf('dispose: function'))),
+      'סבב 18 / F110 (ג): 60-missions-and-avatar-style.js מכבה frustumCulled למצופי InstancedMesh המרוחקים ומנקה window.ESH27_MissionB ב-dispose()');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

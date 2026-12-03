@@ -21,6 +21,7 @@
       w.level = core.levelOf(w.heat); return { from, to: w.level };
     },
     tick(w, dt, onFoot) {
+      if (!Number.isFinite(dt) || dt <= 0) return { from: w.level, to: w.level };
       w.t += dt; w.since += dt; const from = w.level;
       if (w.heat > 0 && w.since > core.COOLDOWN) { const e = Math.min(dt, w.since - core.COOLDOWN); w.heat = Math.max(0, w.heat - core.DECAY * (onFoot ? core.FOOT_MULT : 1) * e); w.level = core.levelOf(w.heat); }   // רק החלק שאחרי ההמתנה
       return { from, to: w.level };
@@ -52,7 +53,7 @@
     init(world, api) {
       WD.active = true;
       const css = document.createElement('style'); css.id = 'yzWantedCss';
-      css.textContent = '#yzWanted{position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 206px);z-index:11;font:13px system-ui,sans-serif;letter-spacing:1px;background:rgba(12,20,32,.78);border:1px solid #f2b84b;border-radius:9px;padding:1px 7px;color:#f6cf7f;pointer-events:none}body[data-yz-mode=dev] #yzWanted{top:calc(env(safe-area-inset-top) + 224px)}@media (max-height:520px){#yzWanted,body[data-yz-mode=dev] #yzWanted{top:calc(env(safe-area-inset-top) + 186px)}}body[data-yz-mode=globe] #yzWanted{display:none}body.yz-map-open #yzWanted,body.yz-cmp #yzWanted,body.inside #yzWanted,body.yz-ovl #yzWanted,body.yz-clean #yzWanted,body.yz-acct-open #yzWanted{display:none}#yzWanted[hidden]{display:none}#yzWanted.fl{animation:yzWfl .45s ease-in-out 3}@keyframes yzWfl{50%{background:#f2b84b;color:#1b0d03}}@media (prefers-reduced-motion:reduce){#yzWanted.fl{animation:none}}';
+      css.textContent = '#yzWanted{position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 206px);z-index:11;font:13px system-ui,sans-serif;letter-spacing:1px;background:rgba(12,20,32,.78);border:1px solid #f2b84b;border-radius:9px;padding:1px 7px;color:#f6cf7f;pointer-events:none}body[data-yz-mode=dev] #yzWanted{top:calc(env(safe-area-inset-top) + 224px)}@media (max-height:520px){#yzWanted,body[data-yz-mode=dev] #yzWanted{top:calc(env(safe-area-inset-top) + 186px)}}body[data-yz-mode=globe] #yzWanted{display:none}body.yz-map-open #yzWanted,body.yz-cmp #yzWanted,body.inside #yzWanted,body.yz-ovl #yzWanted,body.yz-clean #yzWanted,body.yz-acct-open #yzWanted,body.yz-chess #yzWanted{display:none}#yzWanted[hidden]{display:none}#yzWanted.fl{animation:yzWfl .45s ease-in-out 3}@keyframes yzWfl{50%{background:#f2b84b;color:#1b0d03}}@media (prefers-reduced-motion:reduce){#yzWanted.fl{animation:none}}';
       document.head.appendChild(css); const el = document.createElement('div'); el.id = 'yzWanted'; el.hidden = true; el.setAttribute('role', 'status'); document.body.appendChild(el); WD.el = el;
       show(false);
       api.on('offense', o => { if (o && o.heat > 0) offense(+o.heat, String(o.reason || '').slice(0, 40)); });
