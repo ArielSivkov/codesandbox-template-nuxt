@@ -37,7 +37,9 @@ export { SPECIES_DB };
 const MDAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 /** monthly value table (12) sampled at a date, linear between mid-months */
 export function monthly(arr, date) {
-  const d = date instanceof Date ? date : new Date(date);
+  if (!Array.isArray(arr) || !arr.length) return 0;
+  let d = date instanceof Date ? date : new Date(date);
+  if (!Number.isFinite(d.getTime())) d = new Date(Date.UTC(2026, 5, 15));
   const m = d.getUTCMonth(), day = d.getUTCDate();
   const f = m + (day - 0.5) / MDAYS[m] - 0.5;           // 0 = mid-January
   const i0 = Math.floor(f), t = f - i0;
@@ -46,8 +48,9 @@ export function monthly(arr, date) {
 }
 /** season state of one species at a date: leaf 0..1, flower 0..1, autumn 0..1 (leaf colouring before drop) */
 export function phenology(sp, date) {
-  const leaf = monthly(sp.leaf, date), flower = monthly(sp.flower, date);
-  const d = date instanceof Date ? date : new Date(date);
+  let d = date instanceof Date ? date : new Date(date);
+  if (!Number.isFinite(d.getTime())) d = new Date(Date.UTC(2026, 5, 15));
+  const leaf = monthly(sp.leaf, d), flower = monthly(sp.flower, d);
   const next = monthly(sp.leaf, new Date(d.getTime() + 30 * 864e5));
   const autumn = sp.autumn_c ? Math.min(1, Math.max(0, (leaf - next) * 2.5)) : 0;
   return { leaf, flower, autumn };
@@ -56,12 +59,18 @@ export function lawnGreen(date) { return monthly(SPECIES_DB.ground.lawn.green, d
 
 // ------------------------------------------------------------------ green tile decoding (pure)
 function b64bytes(s) {
-  if (typeof atob === 'function') { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
-  return new Uint8Array(Buffer.from(s, 'base64'));
+  if (typeof s !== 'string' || !s) return new Uint8Array(10000);
+  try {
+    if (typeof atob === 'function') { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+    return new Uint8Array(Buffer.from(s, 'base64'));
+  } catch (_e) { return new Uint8Array(10000); }
 }
 /** tiles/g JSON -> { key, ox, oy, lc: Uint8Array(100*100, row0=north), n, E,N (Float64), code[], h, src } */
 export function decodeGreenTile(g) {
-  const t = g.t || [], n = (t.length / 5) | 0;
+  if (!g || typeof g !== 'object' || !Array.isArray(g.o) || g.o.length < 2) {
+    return { key: (g && g.k) || '', ox: 0, oy: 0, step: 10, lc: new Uint8Array(10000), n: 0, E: new Float64Array(0), N: new Float64Array(0), h: new Float32Array(0), sp: new Uint8Array(0), src: new Uint8Array(0), codes: [], stats: {} };
+  }
+  const t = Array.isArray(g.t) ? g.t : [], n = (t.length / 5) | 0;
   const E = new Float64Array(n), N = new Float64Array(n), h = new Float32Array(n), sp = new Uint8Array(n), src = new Uint8Array(n);
   for (let i = 0; i < n; i++) { E[i] = g.o[0] + t[i * 5] / 10; N[i] = g.o[1] + t[i * 5 + 1] / 10; sp[i] = t[i * 5 + 2]; h[i] = t[i * 5 + 3] / 10; src[i] = t[i * 5 + 4]; }
   return { key: g.k, ox: g.o[0], oy: g.o[1], step: g.lc_step || 10, lc: g.lc ? b64bytes(g.lc) : g.lc === null ? null : new Uint8Array(10000), n, E, N, h, sp, src, codes: g.sp || [], stats: g.stats || {} };
@@ -70,8 +79,11 @@ export function decodeGreenTile(g) {
 export function hash32(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function hashXY(x, y, salt) { let h = Math.imul((x | 0) ^ 0x27d4eb2d, 0x165667b1) ^ Math.imul((y | 0) + salt * 374761393, 0x27d4eb2f); h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; return (h >>> 0) / 4294967296; }
 export function pickWeighted(pal, u) {
-  const ks = Object.keys(pal).filter(k => k[0] !== '_'); let tot = 0; for (const k of ks) tot += pal[k];
-  let acc = 0; for (const k of ks) { acc += pal[k] / tot; if (u < acc) return k; } return ks[ks.length - 1];
+  if (!pal || typeof pal !== 'object') return null;
+  const ks = Object.keys(pal).filter(k => k[0] !== '_'); if (!ks.length) return null;
+  let tot = 0; for (const k of ks) { const w = +pal[k]; if (Number.isFinite(w) && w > 0) tot += w; }
+  if (!(tot > 0)) return ks[0];
+  let acc = 0; for (const k of ks) { const w = +pal[k]; if (Number.isFinite(w) && w > 0) acc += w / tot; if (u < acc) return k; } return ks[ks.length - 1];
 }
 export function slotSpecies(slot) {
   const key = 'street_c' + Math.max(1, Math.min(3, slot.cls | 0 || 1)), pal = SPECIES_DB.palettes[key];
@@ -417,7 +429,8 @@ export function createVegetation(THREE, opts = {}) {
   // ---- season
   let lawnTint = 1, bakeKey = '';
   function setDate(d) {
-    date = new Date(d); let key = '';
+    const nd = new Date(d); if (!Number.isFinite(nd.getTime())) return;
+    date = nd; let key = '';
     for (let i = 0; i < SP.length; i++) { const p = phenology(SP[i], date); uniforms[i].uLeafAmt.value = p.leaf; uniforms[i].uFlowerAmt.value = p.flower; uniforms[i].uAutumnAmt.value = p.autumn; key += p.leaf.toFixed(2) + p.flower.toFixed(2) + p.autumn.toFixed(2); }
     lawnTint = lawnGreen(date);
     const L = SPECIES_DB.ground.lawn; groundU.uGrassC.value.copy(col(L.c_dormant)).lerp(col(L.c), lawnTint);
@@ -447,7 +460,8 @@ export function createVegetation(THREE, opts = {}) {
     const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
   }
   function applyGroundCover(mesh, key) {
-    const T = tiles.get(key); if (!T) return false;
+    const T = tiles.get(key); if (!T || !T.splat || !mesh || !mesh.material) return false;
+    if (T.groundMeshes.some(x => x.mesh === mesh)) return true;
     const base = mesh.material;
     const mat = base.clone();
     const u = Object.assign({ uSplat: { value: T.splat }, uTileRect: { value: new THREE.Vector4(T.ox - OX, -(T.oy + 1000 - OY), 1000, 1000) } }, groundU);
@@ -617,7 +631,9 @@ export function createVegetation(THREE, opts = {}) {
   }
   const camDir = new THREE.Vector3();
   function update(camera, dt = 1 / 60) {
-    time.value += dt; since += dt;
+    if (!camera) return;
+    const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 0;
+    time.value += step; since += step;
     camera.getWorldDirection(camDir);
     // impostor tilt: world-up cards when looking level, camera-facing when looking down (helicopter / drone)
     const tilt = Math.min(1, Math.max(0, (-camDir.y - 0.35) / 0.45));
@@ -625,8 +641,8 @@ export function createVegetation(THREE, opts = {}) {
     const moved = camera.position.distanceToSquared(lastPos), turned = 1 - camDir.dot(lastDir);
     if (dirty || moved > 16 || turned > 0.002 || since > 0.5) { select(camera); lastPos.copy(camera.position); lastDir.copy(camDir); dirty = false; since = 0; }
   }
-  function setWind(v, gust) { if (v) wind.value.set(v.x || 0, 0, v.z || 0); }
-  function setLight(k) { for (const f of farUni) f.uLight.value.setScalar(k); }
+  function setWind(v, gust) { if (v) wind.value.set(Number.isFinite(v.x) ? v.x : 0, 0, Number.isFinite(v.z) ? v.z : 0); }
+  function setLight(k) { if (!Number.isFinite(k)) return; const kk = Math.max(0, k); for (const f of farUni) f.uLight.value.setScalar(kk); }
   function dispose() {
     for (const T of [...tiles.keys()]) removeTile(T);
     for (const m of nearMeshes) { m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial.dispose(); m.dispose(); }
@@ -642,7 +658,7 @@ export function createVegetation(THREE, opts = {}) {
     /** צמחים ברדיוס r סביב (x,z) בצירי הסצנה — לבדיקות ולכרטיסי ממשק: [{code, x, z, h}] */
     plantsNear(x, z, r) { const out = []; for (const T of tiles.values()) for (let i = 0; i < T.n; i++) { const d2 = (T.X[i] - x) ** 2 + (T.Z[i] - z) ** 2; if (d2 < r * r) out.push({ code: SP[T.SPI[i]].code, x: T.X[i], z: T.Z[i], h: +(T.S[i] * models[T.SPI[i]].H).toFixed(1) }); } return out; },
     /** what grows at a point (for UI cards): land-cover class and whether it's estimated */
-    coverAt(x, z) { const E = x + OX, N = OY - z, key = Math.floor(E / 1000) + '_' + Math.floor(N / 1000), T = tiles.get(key); if (!T || !T.lc) return null;
-      const c = Math.min(99, Math.floor((E - T.ox) / 10)), r = Math.min(99, Math.floor((T.oy + 1000 - N) / 10)), v = T.lc[r * 100 + c]; return { cls: v & 0x7f, estimated: (v & EST) !== 0 }; },
+    coverAt(x, z) { if (!Number.isFinite(x) || !Number.isFinite(z)) return null; const E = x + OX, N = OY - z, key = Math.floor(E / 1000) + '_' + Math.floor(N / 1000), T = tiles.get(key); if (!T || !T.lc) return null;
+      const c = Math.max(0, Math.min(99, Math.floor((E - T.ox) / 10))), r = Math.max(0, Math.min(99, Math.floor((T.oy + 1000 - N) / 10))), v = T.lc[r * 100 + c]; return { cls: v & 0x7f, estimated: (v & EST) !== 0 }; },
   };
 }

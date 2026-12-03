@@ -66,21 +66,26 @@ const normDeg = d => ((d % 360) + 360) % 360;
 // ---------- וקטור רוח ----------
 /** מהירות (מ/ש) + כיוון מטאורולוגי "מאיפה" → וקטור תנועת האוויר במוסכמת התאום {x: מזרח, y: למעלה, z: דרום}. */
 export function windToVector(speedMs, fromDeg) {
-  const s = Math.max(0, +speedMs || 0), d = (+fromDeg || 0) * DEG;
+  const s = Number.isFinite(+speedMs) ? Math.max(0, +speedMs) : 0;
+  const d = (Number.isFinite(+fromDeg) ? +fromDeg : 0) * DEG;
   // האוויר נע לכיוון fromDeg+180: רכיב מזרח = -s·sin(d), רכיב צפון = -s·cos(d), z = -צפון
   const x = -s * Math.sin(d), z = s * Math.cos(d);
   return { x: Math.abs(x) < 1e-12 ? 0 : x, y: 0, z: Math.abs(z) < 1e-12 ? 0 : z };
 }
 /** פעולה הפוכה: וקטור תאום → {speed_ms, from_deg}. */
-export function vectorToWind({ x = 0, z = 0 }) {
+export function vectorToWind(v) {
+  if (!v || typeof v !== 'object') return { speed_ms: 0, from_deg: 0 };
+  const x = Number.isFinite(+v.x) ? +v.x : 0, z = Number.isFinite(+v.z) ? +v.z : 0;
   const s = Math.hypot(x, z);
   if (s < 1e-9) return { speed_ms: 0, from_deg: 0 };
   return { speed_ms: s, from_deg: normDeg(Math.atan2(-x, z) / DEG) };
 }
 /** רוח בגובה h (מ') לפי חוק חזקה מרוח ב-10 מ'. alpha≈0.14 שטח פתוח/ים, ≈0.25–0.3 עיר. קירוב בלבד — לא מחליף מודל זרימה בין בניינים. */
 export function windAtHeight(v10, h, alpha = 0.25) {
-  if (!(v10 > 0)) return 0;
-  return v10 * Math.pow(Math.max(h, 1) / 10, alpha);
+  if (!Number.isFinite(v10) || !(v10 > 0)) return 0;
+  const hh = Number.isFinite(h) ? Math.max(h, 1) : 10;
+  const al = Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 0.25;
+  return v10 * Math.pow(hh / 10, al);
 }
 
 // ---------- נרמול תשובת Open-Meteo ----------
@@ -93,13 +98,14 @@ function parseTime(t, offsetSec) {
 }
 function rec(get, units, time, offset) {
   const u = k => (units && units[k]) || undefined;
+  const wdRaw = get('wind_direction_10m'), ccRaw = get('cloud_cover');
   const r = {
     time: parseTime(time, offset),
     temp_c: tempToC(get('temperature_2m'), u('temperature_2m') || '°C'),
     wind_10m_ms: speedToMs(get('wind_speed_10m'), u('wind_speed_10m') || 'km/h'),
-    wind_dir_deg: get('wind_direction_10m') == null ? null : normDeg(+get('wind_direction_10m')),
+    wind_dir_deg: wdRaw == null || !Number.isFinite(+wdRaw) ? null : normDeg(+wdRaw),
     gust_ms: speedToMs(get('wind_gusts_10m'), u('wind_gusts_10m') || 'km/h'),
-    cloud_cover: get('cloud_cover') == null ? null : Math.min(100, Math.max(0, +get('cloud_cover'))),
+    cloud_cover: ccRaw == null || !Number.isFinite(+ccRaw) ? null : Math.min(100, Math.max(0, +ccRaw)),
     precip_mm: lengthToMm(get('precipitation'), u('precipitation') || 'mm'),
     visibility_m: distToM(get('visibility'), u('visibility') || 'm'),
     pressure_hpa: pressureToHpa(get('pressure_msl') ?? get('surface_pressure'), u('pressure_msl') || u('surface_pressure') || 'hPa'),
@@ -136,12 +142,13 @@ function nearest(list, t) { let b = null, bd = Infinity; for (const r of list) {
 
 /** אינטרפולציה בזמן t (ms) בין רשומות שעתיות. כיוון רוח מאונטרפל דרך רכיבי הווקטור (לא דרך מעלות, כדי לא לעבור דרך 180 בין 350 ל-10). */
 export function sampleAt(hourly, t) {
-  if (!hourly || !hourly.length) return null;
+  if (!hourly || !hourly.length || !Number.isFinite(t)) return null;
   if (t <= hourly[0].time) return { ...hourly[0], time: t };
   const last = hourly[hourly.length - 1];
   if (t >= last.time) return { ...last, time: t };
-  let i = 1; while (hourly[i].time < t) i++;
-  const a = hourly[i - 1], b = hourly[i], f = (t - a.time) / (b.time - a.time);
+  let i = 1; while (i < hourly.length - 1 && hourly[i].time < t) i++;
+  const a = hourly[i - 1], b = hourly[i], span = b.time - a.time;
+  const f = span > 0 ? Math.max(0, Math.min(1, (t - a.time) / span)) : 0;
   const L = k => (a[k] == null || b[k] == null ? (f < 0.5 ? a[k] : b[k]) : a[k] + (b[k] - a[k]) * f);
   const r = { time: t, temp_c: L('temp_c'), wind_10m_ms: L('wind_10m_ms'), gust_ms: L('gust_ms'), cloud_cover: L('cloud_cover'),
     precip_mm: L('precip_mm'), visibility_m: L('visibility_m'), pressure_hpa: L('pressure_hpa'), is_day: f < 0.5 ? a.is_day : b.is_day, wind_dir_deg: null, wind_vec: null };
@@ -219,10 +226,12 @@ export const PRESETS = {
 };
 export function presetWeather(name = 'calm-clear', { now = Date.now(), hours = 48, lat = null, lon = null } = {}) {
   const p = PRESETS[name] || PRESETS['calm-clear'];
-  const t0 = Math.floor(now / HOUR) * HOUR;
+  const nowMs = Number.isFinite(now) ? now : Date.now();
+  const hrs = Number.isFinite(hours) && hours >= 1 ? Math.min(720, Math.floor(hours)) : 1;
+  const t0 = Math.floor(nowMs / HOUR) * HOUR;
   const mk = t => { const { label, ...v } = p; return { time: t, ...v, is_day: isDayApprox(t, lat ?? 31.8, lon ?? 34.65), wind_vec: windToVector(p.wind_10m_ms, p.wind_dir_deg) }; };
-  const hourly = []; for (let i = 0; i < hours; i++) hourly.push(mk(t0 + i * HOUR));
-  return { source: 'preset:' + (PRESETS[name] ? name : 'calm-clear'), lat, lon, elevation_m: null, timezone: 'GMT', current: mk(now), hourly };
+  const hourly = []; for (let i = 0; i < hrs; i++) hourly.push(mk(t0 + i * HOUR));
+  return { source: 'preset:' + (PRESETS[name] ? name : 'calm-clear'), lat, lon, elevation_m: null, timezone: 'GMT', current: mk(nowMs), hourly };
 }
 /** קירוב יום/לילה לפי גובה שמש (מספיק לערכה ידנית; Open-Meteo מחזיר is_day אמיתי). */
 export function isDayApprox(t, lat, lon) {
@@ -300,8 +309,11 @@ export async function getHistoricalDay({ lat, lon, date, ttlMs = 30 * 24 * HOUR,
 // ---------- מיפוי לתצוגה ----------
 /** רשומה מנורמלת → פרמטרים לרינדור (ערכים 0..1 ופקטורים). פונקציה טהורה, ניתנת לבדיקה. */
 export function weatherToVisual(r) {
-  const cc = (r.cloud_cover ?? 0) / 100, mm = Math.max(0, r.precip_mm ?? 0);
-  const vis = Math.max(50, r.visibility_m ?? 30000);
+  r = r && typeof r === 'object' ? r : {};
+  const ccRaw = Number.isFinite(r.cloud_cover) ? r.cloud_cover : 0;
+  const cc = Math.max(0, Math.min(1, ccRaw / 100));
+  const mm = Number.isFinite(r.precip_mm) ? Math.max(0, r.precip_mm) : 0;
+  const vis = Number.isFinite(r.visibility_m) ? Math.max(50, r.visibility_m) : 30000;
   // עוצמת גשם: 0 ב-0 מ"מ/ש, ~0.5 ב-2 מ"מ/ש (גשם בינוני), רוויה ~1 ב-10+ מ"מ/ש
   const rain = mm <= 0.05 ? 0 : Math.min(1, Math.log1p(mm) / Math.log1p(10));
   // שמש ישירה מתעמעמת עם עננות; צל נשאר מורגש עד ~70% ואז נעלם כמעט (אור מפוזר)
@@ -311,6 +323,9 @@ export function weatherToVisual(r) {
   // (ρ·V)² = 3.912 → ρ = √3.912 / V ≈ 1.978/V
   const fogDensity = FOG_K / vis;
   const wet = Math.min(1, rain * 1.4 + (mm > 0 ? 0.15 : 0));
+  const w10 = Number.isFinite(r.wind_10m_ms) ? Math.max(0, r.wind_10m_ms) : 0;
+  const wdir = Number.isFinite(r.wind_dir_deg) ? r.wind_dir_deg : 0;
+  const gust = Number.isFinite(r.gust_ms) ? Math.max(0, r.gust_ms) : w10;
   return { rain, sun, shadow, fogDensity, wet, cloud: cc, day: r.is_day !== false,
-    wind: r.wind_vec || windToVector(r.wind_10m_ms || 0, r.wind_dir_deg || 0), gust_ms: r.gust_ms ?? r.wind_10m_ms ?? 0 };
+    wind: (r.wind_vec && Number.isFinite(r.wind_vec.x) && Number.isFinite(r.wind_vec.z)) ? r.wind_vec : windToVector(w10, wdir), gust_ms: gust };
 }

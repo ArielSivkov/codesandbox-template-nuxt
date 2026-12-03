@@ -65,6 +65,10 @@
   function generateTile(tile, rules, opts) {
     opts = opts || {};
     const t0 = (typeof performance !== 'undefined' ? performance : Date).now();
+    if (!tile || !Array.isArray(tile.o) || tile.o.length < 2 || !rules || !rules.params) {
+      const kinds = {}; for (const k of KINDS) kinds[k] = { n: 0, data: new Float32Array(0) };
+      return { key: (tile && tile.k) || '', origin: (tile && Array.isArray(tile.o) ? tile.o : [0, 0]), prov: PROV, roads: [], kinds, total: 0, ms: 0 };
+    }
     const key = tile.k, ox = tile.o[0], oy = tile.o[1];
     const roads = (tile.rd || []).map(r => ({ n: r.n || '', c: r.c, p: decode(r.r) }));
     const occ = occupancy(tile), J = junctionSet(roads);
@@ -74,7 +78,7 @@
       let u = ((x - ax) * dx + (y - ay) * dy) / l2; u = u < 0 ? 0 : u > 1 ? 1 : u; const qx = ax + dx * u - x, qy = ay + dy * u - y; if (qx * qx + qy * qy < hw * hw) return true; } } return false; };
     const out = { key, origin: [ox, oy], prov: PROV, roads: [], kinds: {} };
     const buf = {}; KINDS.forEach(k => buf[k] = []);
-    const push = (k, x, y, rot, sc, ri, extra) => { if (x < -20 || y < -20 || x > 1020 || y > 1020) return; buf[k].push(x, y, rot, sc, ri, extra || 0); };
+    const push = (k, x, y, rot, sc, ri, extra) => { if (!k || !buf[k]) return; if (x < -20 || y < -20 || x > 1020 || y > 1020) return; buf[k].push(x, y, rot, sc, ri, extra || 0); };
     roads.forEach((r, ri) => {
       const n = r.p.length / 2; if (n < 2) return;
       const seedKey = key + '|' + r.n + '|' + Math.round(r.p[0]) + ',' + Math.round(r.p[1]) + '|' + Math.round(r.p[2 * n - 2]) + ',' + Math.round(r.p[2 * n - 1]);
@@ -91,7 +95,7 @@
       const nearJ = s => (jStart && s < 10) || (jEnd && L - s < 10);
       // פנסים
       if (L > 12) {
-        const spc = P.lamp_spacing_m.v * (r.c === 1 ? 1.3 : 1);
+        const spc = Math.max(1, Number(P.lamp_spacing_m && P.lamp_spacing_m.v) || 20) * (r.c === 1 ? 1.3 : 1);
         let k = 0;
         for (let s = rng() * spc * 0.6 + 4; s < L - 3; s += spc * (0.9 + 0.2 * rng()), k++) {
           const pt = at(s);
@@ -108,7 +112,7 @@
       if (pri && L > 10) {
         const td = {}; for (const kk in pri.tree) { const m = TREE_MAP[kk]; if (m) td[m] = (td[m] || 0) + pri.tree[kk].p; }
         const pTree = Math.min(0.85, 0.25 + pri.tree._n_total / Math.max(1, rules.classes[style].n_photos) * 0.3);
-        const spc = P.tree_spacing_m.v;
+        const spc = Math.max(1, Number(P.tree_spacing_m && P.tree_spacing_m.v) || 12);
         for (let s = rng() * spc + 3; s < L - 3; s += spc * (0.8 + 0.4 * rng())) {
           if (rng() > pTree || nearJ(s)) continue;
           const pt = at(s), sd = rng() < 0.5 ? 1 : -1, q = side(pt, sd * (hw + 2.2));
@@ -195,7 +199,8 @@
   }
 
   function digest(res) {   // טביעת אצבע לבדיקת דטרמיניזם
-    let h = 0x811c9dc5; for (const k of KINDS) { const d = res.kinds[k].data; for (let i = 0; i < d.length; i++) { h ^= Math.round(d[i] * 100) & 0xffffffff; h = Math.imul(h, 0x01000193); } }
+    if (!res || !res.kinds) return '0';
+    let h = 0x811c9dc5; for (const k of KINDS) { const d = (res.kinds[k] && res.kinds[k].data) || []; for (let i = 0; i < d.length; i++) { h ^= Math.round(d[i] * 100) & 0xffffffff; h = Math.imul(h, 0x01000193); } }
     return (h >>> 0).toString(16);
   }
 

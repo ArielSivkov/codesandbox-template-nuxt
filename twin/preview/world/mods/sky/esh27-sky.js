@@ -503,14 +503,16 @@ const PLANET_HE = { Sun: 'שמש', Moon: 'ירח', Mercury: 'כוכב (חמה)',
  * @returns {{jdUT, jdTT, T, deltaT, deltaTSigma, year, eps0, eps, dpsi, deps, gast}}  angles in degrees
  */
 function time(input, o = {}) {
-  if (input && input._ctx) return input;
+  if (input && input._ctx && Number.isFinite(input.jdUT) && Number.isFinite(input.jdTT)) return input;
   let jdUT, jdTT;
   if (input && typeof input === 'object' && !(input instanceof Date)) {
-    if (input.jdUT != null) jdUT = input.jdUT;
-    else if (input.jdTT != null) { jdTT = input.jdTT; jdUT = jdTT - (o.deltaT ?? deltaT(decimalYear(jdTT))) / 86400; }
+    if (input.jdUT != null && Number.isFinite(input.jdUT)) jdUT = input.jdUT;
+    else if (input.jdTT != null && Number.isFinite(input.jdTT)) { jdTT = input.jdTT; jdUT = jdTT - (o.deltaT ?? deltaT(decimalYear(jdTT))) / 86400; }
+    else jdUT = jdFromDate(Date.now());
   } else jdUT = jdFromDate(input == null ? Date.now() : input);
-  const year = decimalYear(jdUT), dT = o.deltaT ?? deltaT(year);
-  if (jdTT == null) jdTT = jdUT + dT / 86400;
+  if (!Number.isFinite(jdUT)) jdUT = jdFromDate(Date.now());
+  const year = decimalYear(jdUT), dT = Number.isFinite(o.deltaT) ? o.deltaT : deltaT(year);
+  if (jdTT == null || !Number.isFinite(jdTT)) jdTT = jdUT + dT / 86400;
   const T = (jdTT - J2000) / 36525;
   const n = nutationCached(jdTT), eps0 = meanObliquity(T), eps = eps0 + n.deps;
   const gast = mod(gmst(jdUT) + n.dpsi * cosD(eps), 360);
@@ -521,6 +523,7 @@ function time(input, o = {}) {
 // 0.2" with period 5.6 d, curves by < 1e-4" within an hour) — saves 63 sin+cos per call.
 const NUTC = { k: NaN, a: null, b: null };
 function nutationCached(jdTT) {
+  if (!Number.isFinite(jdTT)) return { dpsi: 0, deps: 0 };
   const h = jdTT * 24, k = Math.floor(h), f = h - k;
   if (k !== NUTC.k) { NUTC.k = k; NUTC.a = nutation((k / 24 - J2000) / 36525); NUTC.b = nutation(((k + 1) / 24 - J2000) / 36525); }
   return { dpsi: NUTC.a.dpsi + (NUTC.b.dpsi - NUTC.a.dpsi) * f, deps: NUTC.a.deps + (NUTC.b.deps - NUTC.a.deps) * f };
@@ -576,6 +579,7 @@ function vsopSeriesRate(ser, tau) {   // value and d/dτ in one pass
 }
 const earthCache = { jd: NaN, p: null, v: null };
 function earthState(jdTT) {
+  if (!Number.isFinite(jdTT)) jdTT = J2000;
   if (earthCache.jd === jdTT) return earthCache;
   const m = VSOP.Earth, tau = (jdTT - J2000) / 365250;
   const [L, dL] = vsopSeriesRate(m.L, tau), [B, dB] = vsopSeriesRate(m.B, tau), [R, dR] = vsopSeriesRate(m.R, tau);
@@ -651,16 +655,21 @@ function moonGeocentric(t) {
 // ---------------------------------------------------------------- observer / topocentric
 /** Observer on the WGS-84 ellipsoid. elev in metres above the ellipsoid (≈ above sea level, ±30 m geoid in Israel). */
 function observer(lat, lon, elev = 0) {
-  const u = Math.atan((1 - EARTH_F) * Math.tan(lat * D2R)), h = elev / 1000 / EARTH_A;
-  return { lat, lon, elev, rs: (1 - EARTH_F) * Math.sin(u) + h * Math.sin(lat * D2R), rc: Math.cos(u) + h * Math.cos(lat * D2R) };
+  const la = Number.isFinite(lat) ? Math.max(-90, Math.min(90, lat)) : 0;
+  const lo = Number.isFinite(lon) ? lon : 0;
+  const el = Number.isFinite(elev) ? elev : 0;
+  const u = Math.atan((1 - EARTH_F) * Math.tan(la * D2R)), h = el / 1000 / EARTH_A;
+  return { lat: la, lon: lo, elev: el, rs: (1 - EARTH_F) * Math.sin(u) + h * Math.sin(la * D2R), rc: Math.cos(u) + h * Math.cos(la * D2R) };
 }
 /** Refraction (deg) to add to a true altitude (Saemundsson, Meeus 16.4). */
 function refraction(altDeg, pressure = 1010, tempC = 10) {
-  if (altDeg < -5) return 0;                                   // far below the horizon: not observable, no refraction
+  if (!Number.isFinite(altDeg) || altDeg < -5) return 0;      // far below the horizon or invalid: no refraction
+  const P = Number.isFinite(pressure) && pressure > 0 ? pressure : 1010;
+  const T = Number.isFinite(tempC) ? Math.max(-100, tempC) : 10;
   const h = Math.max(altDeg, -1.9);
   let R = 1.02 / Math.tan((h + 10.3 / (h + 5.11)) * D2R) / 60;
   if (altDeg < -1.9) R *= (altDeg + 5) / 3.1;                  // taper to 0 between −1.9° and −5° (continuity only)
-  return Math.max(0, R) * (pressure / 1010) * (283 / (273 + tempC));
+  return Math.max(0, R) * (P / 1010) * (283 / (273 + T));
 }
 /**
  * Geocentric apparent RA/Dec (+ distance km) → topocentric, horizontal and twin vector.
@@ -737,7 +746,7 @@ function moon(t, obs, o = {}) {
   });
 }
 const PHASE_HE = ['מולד (ירח חדש)', 'סהר מתמלא', 'רבע ראשון', 'ירח מתמלא', 'ירח מלא', 'ירח מתמעט', 'רבע אחרון', 'סהר מתמעט'];
-function moonPhaseNameHe(elongEclDeg) { return PHASE_HE[Math.round(mod(elongEclDeg, 360) / 45) % 8]; }
+function moonPhaseNameHe(elongEclDeg) { return PHASE_HE[Number.isFinite(elongEclDeg) ? Math.round(mod(elongEclDeg, 360) / 45) % 8 : 0]; }
 function angSep(ra1, dec1, ra2, dec2) {
   const c = sinD(dec1) * sinD(dec2) + cosD(dec1) * cosD(dec2) * cosD(ra1 - ra2);
   return Math.acos(Math.max(-1, Math.min(1, c))) * R2D;
@@ -878,11 +887,13 @@ function skyAt(t, lat, lon, o = {}) {
  * @returns {{rise: number|null, set: number|null, transit: number|null, transitAlt}}  JD (UT)
  */
 function riseSet(name, jdUT0, lat, lon, o = {}) {
+  const out = { rise: null, set: null, transit: null, transitAlt: null };
+  if (!Number.isFinite(jdUT0) || !Number.isFinite(lat) || !Number.isFinite(lon)) return out;
   const obs = observer(lat, lon, o.elev || 0), opt = { refraction: false };
   const pos = jd => (name === 'Moon' ? moon({ jdUT: jd }, obs, opt) : body(name, { jdUT: jd }, obs, opt));
   const h0 = p => (o.h0 != null ? o.h0 : name === 'Sun' ? -0.8333 : name === 'Moon' ? -34 / 60 - p.semidiameter : -34 / 60) - (o.dip || 0);
   const f = jd => { const p = pos(jd); return p.alt - h0(p); };
-  const step = 1 / 48, out = { rise: null, set: null, transit: null, transitAlt: null };
+  const step = 1 / 48;
   let ja = jdUT0, fa = f(ja), pa = pos(ja).hourAngle;
   for (let k = 1; k <= 48; k++) {
     const jb = jdUT0 + k * step, pb = pos(jb), fb = pb.alt - h0(pb), hb = pb.hourAngle;
@@ -900,6 +911,7 @@ function bisect(f, a, b) {
 }
 /** Instant (JD UT) of the next astronomical new moon (geocentric conjunction in ecliptic longitude) after jdUT. phase 0/90/180/270 → new/first/full/last. */
 function nextMoonPhase(jdUT, phaseDeg = 0) {
+  if (!Number.isFinite(jdUT) || !Number.isFinite(phaseDeg)) return null;
   const g = jd => { const c = time({ jdUT: jd }); return mod(moonGeocentric(c).lam - geocentric('Sun', c).lam - phaseDeg + 180, 360) - 180; };
   let a = jdUT, ga = g(a);
   for (let k = 1; k <= 64; k++) {

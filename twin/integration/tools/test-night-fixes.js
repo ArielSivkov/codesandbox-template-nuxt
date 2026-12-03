@@ -2129,6 +2129,128 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 25 / F138 (ג): mods/present/js/app.js מתקן hhmm 12:60/NaN, מגן מ-site חסר ב-siteInfo, מנקה גרירת swipe ב-pointercancel ומונע חלוקה באפס ב-bar()');
   }
 
+  // 93) ציד עומק סבב 26 (F139–F142 — vegetation.js, weather.js, sky/src/sky.js + maritime/src/ocean.js, audio.js + npc.js + procgen.js + aviation/src/ui.js):
+  {
+    const { pathToFileURL } = require('url');
+    // F139: vegetation/vegetation.js (מסונכרן 48/48)
+    const VEG26 = await import(pathToFileURL(path.join(WORLD, 'mods', 'vegetation', 'vegetation.js')).href);
+    const mBad26 = VEG26.monthly([1,1,1,1,1,1,1,1,1,1,1,1], new Date('invalid'));
+    let decNullOk26 = false, decB64Ok26 = false;
+    try { const r = VEG26.decodeGreenTile(null); decNullOk26 = !!r && r.n === 0; } catch (_e) {}
+    try { const r = VEG26.decodeGreenTile({ k: '0_0', o: [0, 0], t: [], lc: '!!!NOT_BASE64!!!' }); decB64Ok26 = !!r && r.lc instanceof Uint8Array; } catch (_e) {}
+    ok(Number.isFinite(mBad26) && decNullOk26 && decB64Ok26,
+      'סבב 26 / F139 (א): vegetation.js מגן מ-InvalidDate ב-monthly() ומ-null/base64 פגום ב-decodeGreenTile()');
+
+    const vegSrc26 = fs.readFileSync(path.join(WORLD, 'mods', 'vegetation', 'vegetation.js'), 'utf8');
+    ok(/function setDate[\s\S]{0,140}Number\.isFinite/.test(vegSrc26) &&
+      /function setWind[\s\S]{0,200}Number\.isFinite/.test(vegSrc26) &&
+      /function setLight[\s\S]{0,160}Number\.isFinite/.test(vegSrc26) &&
+      /function update\([\s\S]{0,200}Number\.isFinite/.test(vegSrc26),
+      'סבב 26 / F139 (ב): vegetation.js מגדר InvalidDate/NaN ב-setDate(), setWind(), setLight() ו-update()');
+
+    ok(/if\s*\(\s*!T\s*\|\|\s*!T\.splat/.test(vegSrc26) &&
+      /Math\.max\(0,\s*Math\.min\(99/.test(vegSrc26),
+      'סבב 26 / F139 (ג): vegetation.js מונע applyGroundCover בלי splat (ומונע דליפת חומר) ותוחם coverAt ל-[0,99]');
+
+    // F140: weather/weather.js (מסונכרן 48/48)
+    const WX26 = await import(pathToFileURL(path.join(WORLD, 'mods', 'weather', 'weather.js')).href);
+    let v2wOk26 = false;
+    try {
+      const a = WX26.vectorToWind(null), b = WX26.vectorToWind({ x: NaN, z: 0 }), h = WX26.windAtHeight(10, NaN, NaN);
+      v2wOk26 = a.speed_ms === 0 && Number.isFinite(b.speed_ms) && Number.isFinite(b.from_deg) && Number.isFinite(h) && h >= 0;
+    } catch (_e) {}
+    ok(v2wOk26,
+      'סבב 26 / F140 (א): weather.js מגן מ-null/NaN ב-vectorToWind() ו-windAtHeight()');
+
+    let wxSampleVisOk26 = false;
+    try {
+      const pr = WX26.presetWeather('calm-clear', { now: 1700000000000, hours: 3 });
+      const sNan = WX26.sampleAt(pr.hourly, NaN);
+      const sDup = WX26.sampleAt([pr.hourly[0], { ...pr.hourly[0] }, pr.hourly[2]], pr.hourly[0].time + 1);
+      const v0 = WX26.weatherToVisual(null);
+      const vNeg = WX26.weatherToVisual({ cloud_cover: -20, precip_mm: NaN, visibility_m: NaN, wind_10m_ms: NaN });
+      const vOver = WX26.weatherToVisual({ cloud_cover: 150, precip_mm: -5, visibility_m: 0 });
+      wxSampleVisOk26 = (sNan === null || Number.isFinite(sNan.temp_c)) && sDup && Number.isFinite(sDup.temp_c) &&
+        v0 && Number.isFinite(v0.sun) && Number.isFinite(vNeg.sun) && Number.isFinite(vNeg.shadow) &&
+        Number.isFinite(vNeg.fogDensity) && vNeg.cloud >= 0 && vOver.cloud <= 1;
+    } catch (_e) {}
+    ok(wxSampleVisOk26,
+      'סבב 26 / F140 (ב): weather.js מגן מ-NaN/כפילויות ב-sampleAt() ומ-null/עננות שלילית/NaN ב-weatherToVisual()');
+
+    let wxNormOk26 = false;
+    try {
+      const pb = WX26.presetWeather('calm-clear', { now: NaN, hours: -5 });
+      const nb = WX26.normalizeOpenMeteo({
+        latitude: 31.8, longitude: 34.65,
+        current: { time: 1700000000, temperature_2m: 20, wind_speed_10m: 5, wind_direction_10m: 'bad', cloud_cover: 'bad' },
+      });
+      wxNormOk26 = Number.isFinite(pb.current.time) && pb.hourly.length >= 1 &&
+        nb.current.wind_dir_deg === null && nb.current.cloud_cover === null;
+    } catch (_e) {}
+    ok(wxNormOk26,
+      'סבב 26 / F140 (ג): weather.js מגדר NaN ב-presetWeather() ובפענוח שדות wind_direction_10m/cloud_cover ב-rec()');
+
+    // F141: sky/src/sky.js (נבנה אל dist/esh27-sky.js) + maritime/src/ocean.js
+    const SKY26 = require(path.join(WORLD, 'mods', 'sky', 'esh27-sky.js'));
+    let skyOk26 = false;
+    try {
+      const rN = SKY26.refraction(NaN), rZ = SKY26.refraction(10, 1010, -273), rP = SKY26.refraction(10, NaN, 10);
+      const ph = SKY26.moonPhaseNameHe(NaN);
+      const cBad = SKY26.time({ jdUT: NaN });
+      const cGood = SKY26.time(new Date('2026-12-03T12:00:00Z'));
+      const obsB = SKY26.observer(NaN, NaN);
+      const sfB = SKY26.starField(NaN), sfG = SKY26.starField(cGood);
+      const rsB = SKY26.riseSet('Sun', NaN, 31.8, 34.65), nmB = SKY26.nextMoonPhase(NaN);
+      skyOk26 = Number.isFinite(rN) && Number.isFinite(rZ) && Number.isFinite(rP) &&
+        typeof ph === 'string' && ph.length > 0 && Number.isFinite(cBad.jdUT) && Number.isFinite(cGood.dpsi) &&
+        Number.isFinite(obsB.lat) && Number.isFinite(sfB.eq[0]) && Number.isFinite(sfG.eq[0]) &&
+        rsB && rsB.rise === null && nmB === null;
+    } catch (_e) {}
+    ok(skyOk26,
+      'סבב 26 / F141 (א): sky/src/sky.js מגן מ-tempC=-273/NaN ב-refraction, מונע הרעלת מטמוני NUTC/earthCache/STAR_CACHE ב-NaN ומגדר moonPhaseNameHe/observer/riseSet');
+
+    const oceanSrc26 = fs.readFileSync(path.join(WORLD, 'mods', 'maritime', 'src', 'ocean.js'), 'utf8');
+    ok(/function\s+dispose\s*\(/.test(oceanSrc26) && /uniforms\.uNorm\.value\.dispose\(\)/.test(oceanSrc26) &&
+      /if\s*\(\s*!g\s*\|\|\s*!g\.depth/.test(oceanSrc26) && /if\s*\(\s*!set\s*\|\|\s*!Array\.isArray\(set\.waves\)\s*\)/.test(oceanSrc26),
+      'סבב 26 / F141 (ב): maritime/src/ocean.js מוסיף dispose() מלא (geo/mat/uGrid/uNorm) ומגן מ-null/NaN ב-setGrid() ו-setWaves()');
+
+    // F142: audio.js + npc.js + procgen.js + aviation/src/ui.js
+    const audioSrc26 = fs.readFileSync(path.join(WORLD, 'mods', 'audio', 'audio.js'), 'utf8');
+    ok(/dispose\s*\(\)/.test(audioSrc26) && /removeEventListener\(\s*'visibilitychange'/.test(audioSrc26) &&
+      /function setPos[\s\S]{0,180}Number\.isFinite/.test(audioSrc26) &&
+      /setBusGain[\s\S]{0,140}Number\.isFinite/.test(audioSrc26) &&
+      /if\s*\(\s*!cam\s*\|\|\s*!cam\.matrixWorld/.test(audioSrc26),
+      'סבב 26 / F142 (א): mods/audio/audio.js מוסיף dispose() עם הסרת visibilitychange ומגדר NaN/null ב-setPos/setBusGain/setListenerFromCamera/_oneShot');
+
+    const npcSrc26 = fs.readFileSync(path.join(WORLD, 'mods', 'npc', 'js', 'npc.js'), 'utf8');
+    ok(/npc\.pick\s*=\s*function[\s\S]{0,160}!npc\.sim/.test(npcSrc26) &&
+      /npc\.ctx\s*=\s*function[\s\S]{0,260}npc\.sim\s*&&\s*npc\.sim\.weather/.test(npcSrc26) &&
+      /npc\.warmup\s*=\s*function[\s\S]{0,200}if\s*\(\s*!sim/.test(npcSrc26) &&
+      /Math\.max\(0\.1/.test(npcSrc26) && /\^https\?:/.test(npcSrc26),
+      'סבב 26 / F142 (ב): mods/npc/js/npc.js מגן מ-!npc.sim ב-pick/ctx/warmup, מונע לולאה אינסופית ב-step<=0 וחוסם כתובות לא-HTTP ב-action()');
+
+    const PG26 = require(path.join(WORLD, 'mods', 'procgen', 'js', 'procgen.js'));
+    const pgSrc26 = fs.readFileSync(path.join(WORLD, 'mods', 'procgen', 'js', 'procgen.js'), 'utf8');
+    let pgOk26 = false;
+    try {
+      const rNull = PG26.generateTile(null, null);
+      const dNull = PG26.digest(null);
+      pgOk26 = !!rNull && !!rNull.kinds && typeof dNull === 'string' &&
+        /Math\.max\(\s*1\s*,\s*.*lamp_spacing_m/.test(pgSrc26) &&
+        /Math\.max\(\s*1\s*,\s*.*tree_spacing_m/.test(pgSrc26) &&
+        /if\s*\(\s*!k\s*\|\|\s*!buf\[k\]\s*\)/.test(pgSrc26);
+    } catch (_e) {}
+    ok(pgOk26,
+      'סבב 26 / F142 (ג): mods/procgen/js/procgen.js מגן מ-null ב-generateTile/digest, מונע לולאה אינסופית ב-spacing<=0 וקריסת pick ריק');
+
+    const avUiSrc26 = fs.readFileSync(path.join(WORLD, 'mods', 'aviation', 'src', 'ui.js'), 'utf8');
+    ok(/cv\.removeEventListener/.test(avUiSrc26) &&
+      /function poll\([\s\S]{0,160}Number\.isFinite\(dt\)/.test(avUiSrc26) &&
+      /Number\.isFinite\(e\.beta\)/.test(avUiSrc26) &&
+      /update\(d\)\s*\{\s*if\s*\(\s*!d\s*\)\s*return/.test(avUiSrc26),
+      'סבב 26 / F142 (ד): aviation/src/ui.js מסיר מאזיני canvas ב-destroy(), מגדר NaN ב-poll()/onOri() ומגן מ-null/NaN ב-createHUD().update()');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

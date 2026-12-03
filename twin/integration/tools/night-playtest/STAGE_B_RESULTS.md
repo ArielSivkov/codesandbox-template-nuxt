@@ -891,3 +891,27 @@
 | יעד city:עזריה (מרכז) | PASS | loaded=true ground=1m nearBlds=8 walk=6.5m dark=0% shot=shots/stageb_city_azaria.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 11:45:40 UTC · phase=cities · כשלונות=2
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 3/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כפר ויתקין (שרון) | PASS | loaded=true ground=1m nearBlds=1 walk=4.7m dark=0% shot=shots/stageb_city_kfarvitkin.jpg |
+| יעד city:בית יצחק (שרון) | FAIL | loaded=true ground=1m nearBlds=0 walk=7.1m dark=0% shot=shots/stageb_city_beityitzhak.jpg |
+| יעד city:יד רמב״ם (שפלה) | FAIL | loaded=true ground=1m nearBlds=0 walk=7.1m dark=0% shot=shots/stageb_city_yadrambam.jpg |
+| יעד city:בית חשמונאי (שפלה) | PASS | loaded=true ground=1m nearBlds=72 walk=3.3m dark=0% shot=shots/stageb_city_beithashmonai.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 11:47:45 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כפר ויתקין (שרון) | PASS | loaded=true ground=1m nearBlds=130 walk=3.3m dark=0% shot=shots/stageb_city_kfarvitkin.jpg |
+| יעד city:בית יצחק (שרון) | PASS | loaded=true ground=1m nearBlds=86 walk=0.7m dark=0% shot=shots/stageb_city_beityitzhak.jpg |
+| יעד city:יד רמב״ם (שפלה) | PASS | loaded=true ground=1m nearBlds=56 walk=1.1m dark=0% shot=shots/stageb_city_yadrambam.jpg |
+| יעד city:בית חשמונאי (שפלה) | PASS | loaded=true ground=1m nearBlds=130 walk=3.2m dark=0% shot=shots/stageb_city_beithashmonai.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

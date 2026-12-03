@@ -85,7 +85,7 @@ export function createControls(root = document.body, opts = {}) {
     draw();
   }
   // device tilt as the stick (optional; calibrates the current pose as neutral)
-  function onOri(e) { if (e.beta == null) return; const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+  function onOri(e) { if (!e || !Number.isFinite(e.beta) || !Number.isFinite(e.gamma)) return; const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
     let p = e.beta, r = e.gamma; if (ang === 90) { p = -e.gamma; r = e.beta; } else if (ang === -90 || ang === 270) { p = e.gamma; r = -e.beta; }
     if (!st.tilt0) st.tilt0 = { p, r }; st.tiltV = { x: Math.max(-1, Math.min(1, (r - st.tilt0.r) / 25)), y: Math.max(-1, Math.min(1, -(p - st.tilt0.p) / 25)) }; }
   async function toggleTilt() {
@@ -99,11 +99,15 @@ export function createControls(root = document.body, opts = {}) {
   addEventListener('keydown', kd); addEventListener('keyup', ku); addEventListener('blur', bl);
   // drag on the free screen area = look around (camera), released → springs back
   let drag = null; const cv = opts.canvas;
-  if (cv) { cv.addEventListener('pointerdown', e => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; }); cv.addEventListener('pointermove', e => { if (drag && e.pointerId === drag.id) { I.look.dx += e.clientX - drag.x; I.look.dy += e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; } });
-    const de = () => { drag = null; }; cv.addEventListener('pointerup', de); cv.addEventListener('pointercancel', de); }
+  const cvDown = e => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; };
+  const cvMove = e => { if (drag && e.pointerId === drag.id) { I.look.dx += e.clientX - drag.x; I.look.dy += e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; } };
+  const cvEnd = () => { drag = null; };
+  if (cv) { cv.addEventListener('pointerdown', cvDown); cv.addEventListener('pointermove', cvMove);
+    cv.addEventListener('pointerup', cvEnd); cv.addEventListener('pointercancel', cvEnd); }
   const ks = { p: 0, r: 0 };
   /** Returns the input object for JetSim.update / ShipSim.update for this frame (keyboard is ramped). */
   function poll(dt) {
+    dt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 0;
     const k = I.keys, kp = (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0), kr = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
     ks.p += (kp - ks.p) * Math.min(1, dt * (kp ? 3 : 8)); ks.r += (kr - ks.r) * Math.min(1, dt * (kr ? 4 : 10));
     const up = k.has('ShiftLeft') || k.has('ShiftRight') || k.has('Space'), dn = k.has('ControlLeft') || k.has('ControlRight') || k.has('KeyC');
@@ -125,11 +129,12 @@ export function createControls(root = document.body, opts = {}) {
     setMode(m) { st.mode = m; I.throttle = m === 'jet' ? I.throttle : 0; layout(); },
     setThrottle: setT, get throttle() { return I.throttle; },
     sync(state) { if (B.gear) B.gear.classList.toggle('on', !!state.gear); if (B.fbw) B.fbw.classList.toggle('on', !!state.fbw); if (B.dam) B.dam.classList.toggle('on', !!state.dampers); if (B.newt) B.newt.classList.toggle('on', !!state.newtonian); if (B.warp && state.warp) B.warp.innerHTML = '⏩×' + state.warp; if (B.view && state.view) B.view.classList.toggle('on', state.view === 'cockpit'); },
-    destroy() { removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('blur', bl); if (st.tilt) removeEventListener('deviceorientation', onOri); ui.remove(); },
+    destroy() { removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('blur', bl); if (st.tilt) removeEventListener('deviceorientation', onOri); if (cv) { cv.removeEventListener('pointerdown', cvDown); cv.removeEventListener('pointermove', cvMove); cv.removeEventListener('pointerup', cvEnd); cv.removeEventListener('pointercancel', cvEnd); } ui.remove(); },
   };
 }
 
-const f0 = n => Math.round(n).toLocaleString('en-US');
+const f0 = n => Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '0';
+const fx = (n, k) => Number.isFinite(n) ? n.toFixed(k) : (0).toFixed(k);
 export function createHUD(root = document.body) {
   if (!document.getElementById('av-css')) { const s = el('style', null, document.head); s.id = 'av-css'; s.textContent = CSS; }
   const h = el('div', 'av-ui av-hud', root);
@@ -154,18 +159,21 @@ export function createHUD(root = document.body) {
     root: h,
     /** d: JetSim.hud() or ShipSim.hud() plus {mode, layer, view, fov, fpm} */
     update(d) {
-      frame++; heading(d.heading || 0);
+      if (!d) return;
+      frame++; heading(Number.isFinite(d.heading) ? d.heading : 0);
       if (d.mode === 'jet') {
+        const thrPct = Number.isFinite(d.throttle) ? Math.round(Math.min(1, Math.max(0, d.throttle)) * 100) : 0;
+        const fuelPct = Number.isFinite(d.fuelFrac) ? Math.round(Math.min(1, Math.max(0, d.fuelFrac)) * 100) : 0;
         spd.innerHTML = `IAS<b>${f0(d.kt)}</b>kt · ${f0(d.kmh)} km/h`; alt.innerHTML = `ALT<b>${f0(d.alt)}</b>m · ${f0(d.altFt)} ft`;
-        mid.innerHTML = `<span>G ${d.g.toFixed(1)}</span><span>α ${d.aoa.toFixed(1)}°</span><span>M ${d.mach.toFixed(2)}</span><span>VS ${f0(d.vs)} m/s</span><span>HDG ${f0(d.heading)}°</span>`;
-        bot.innerHTML = `<span>${d.ab ? '<b style="color:#ff8a3a">AB</b>' : 'THR'} ${Math.round(Math.min(1, d.throttle) * 100)}%</span><span class="av-bar"><i style="width:${Math.round(d.fuelFrac * 100)}%"></i></span><span>${f0(d.fuel)} kg</span><span>${d.gear ? 'GEAR ▼' : 'GEAR ▲'}</span>${d.fbw ? '' : '<span style="color:#ff8a65">FBW OFF</span>'}`;
+        mid.innerHTML = `<span>G ${fx(d.g, 1)}</span><span>α ${fx(d.aoa, 1)}°</span><span>M ${fx(d.mach, 2)}</span><span>VS ${f0(d.vs)} m/s</span><span>HDG ${f0(d.heading)}°</span>`;
+        bot.innerHTML = `<span>${d.ab ? '<b style="color:#ff8a3a">AB</b>' : 'THR'} ${thrPct}%</span><span class="av-bar"><i style="width:${fuelPct}%"></i></span><span>${f0(d.fuel)} kg</span><span>${d.gear ? 'GEAR ▼' : 'GEAR ▲'}</span>${d.fbw ? '' : '<span style="color:#ff8a65">FBW OFF</span>'}`;
         let w = ''; if (d.crashed) w = '💥 ' + d.crashed + ' — ↺ התחלה'; else if (d.stalled) w = 'הזדקרות! הורד אף'; else if (d.stallWarn) w = 'זווית התקפה גבוהה'; else if (!d.onGround && d.agl < 150 && d.vs < -15) w = 'משוך! קרקע'; else if (!d.onGround && d.agl < 60 && !d.gear && d.kt < 200) w = 'גלגלים!'; else if (d.tailStrike) w = 'פגיעת זנב';
         warn.style.display = w ? 'block' : 'none'; warn.textContent = w; warn.classList.toggle('blink', !!(d.stalled || (d.vs < -15 && d.agl < 150)));
       } else {
-        const o = d.orbit; spd.innerHTML = `SPD<b>${d.speed > 2000 ? (d.speed / 1000).toFixed(2) + ' km/s' : f0(d.speed) + ' m/s'}</b>${f0(d.kmh)} km/h`;
+        const o = d.orbit || { apo: 0, peri: 0, vCirc: 0 }; spd.innerHTML = `SPD<b>${d.speed > 2000 ? fx(d.speed / 1000, 2) + ' km/s' : f0(d.speed) + ' m/s'}</b>${f0(d.kmh)} km/h`;
         alt.innerHTML = `ALT<b>${d.alt > 100000 ? f0(d.alt / 1000) + ' km' : f0(d.alt) + ' m'}</b>VS ${f0(d.vs)} m/s`;
-        mid.innerHTML = `<span>${d.newtonian ? 'NEWTON' : 'ASSIST'}</span><span>Ap ${isFinite(o.apo) ? f0(o.apo / 1000) + ' km' : '∞'}</span><span>Pe ${f0(o.peri / 1000)} km</span><span>v_orb ${(o.vCirc / 1000).toFixed(2)} km/s</span><span>HDG ${f0(d.heading)}°</span>`;
-        const hk = d.heatKW; bot.innerHTML = `<span>חום</span><span class="av-bar"><i style="width:${Math.min(100, hk / 20)}%"></i></span><span>${hk > 1 ? f0(hk) + ' kW/m²' : '—'}</span><span>${d.inOrbit ? 'במסלול ✓' : ''}</span>${d.warp > 1 ? `<span>⏩×${d.warp}</span>` : ''}`;
+        mid.innerHTML = `<span>${d.newtonian ? 'NEWTON' : 'ASSIST'}</span><span>Ap ${Number.isFinite(o.apo) ? f0(o.apo / 1000) + ' km' : '∞'}</span><span>Pe ${f0(o.peri / 1000)} km</span><span>v_orb ${fx(o.vCirc / 1000, 2)} km/s</span><span>HDG ${f0(d.heading)}°</span>`;
+        const hk = Number.isFinite(d.heatKW) ? d.heatKW : 0; bot.innerHTML = `<span>חום</span><span class="av-bar"><i style="width:${Math.min(100, Math.max(0, hk / 20))}%"></i></span><span>${hk > 1 ? f0(hk) + ' kW/m²' : '—'}</span><span>${d.inOrbit ? 'במסלול ✓' : ''}</span>${d.warp > 1 ? `<span>⏩×${d.warp}</span>` : ''}`;
         let w = ''; if (d.crashed) w = '💥 ' + d.crashed; else if (hk > 800) w = 'חימום כניסה לאטמוספרה'; warn.style.display = w ? 'block' : 'none'; warn.textContent = w; warn.classList.toggle('blink', hk > 1500);
       }
       const L = { city: 'עיר: <b>אשדוד</b> (פרט מלא)', israel: '<b>ישראל</b>: קו חוף + תבליט מקורב', globe: '<b>כדור הארץ</b>: Natural Earth 1:50m' }[d.layer] || '';

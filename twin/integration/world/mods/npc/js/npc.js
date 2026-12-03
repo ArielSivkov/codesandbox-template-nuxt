@@ -106,7 +106,9 @@ NPC.create = async function (o) {
   npc.isShabbat = () => L.shabbat(npc.clock()).active;
   npc.warmup = function (minutes, step) {
     // הרצה מהירה כדי שהעיר "חיה" כבר בפתיחה (כל הסוכנים במצב רחוק = מעקב מסלול מדויק)
-    step = step || 4; const sim = npc.sim, now = o.clock ? o.clock() : new Date(), t0 = performance.now(); const keep = sim.opts.tier0R, keep1 = sim.opts.tier1R;
+    const sim = npc.sim; if (!sim || !Number.isFinite(minutes) || minutes <= 0) return 0;
+    step = Number.isFinite(step) && step > 0 ? Math.max(0.1, step) : 4;
+    const now = o.clock ? o.clock() : new Date(), t0 = performance.now(); const keep = sim.opts.tier0R, keep1 = sim.opts.tier1R;
     sim.settle(L.clock(new Date(now.getTime() - minutes * 60000)));   // מתחילים ממצב מיושב בתחילת החלון
     const pm = sim.opts.pathMs; sim.opts.pathMs = 40; sim.opts.pathsPerFrame = 200;
     sim.opts.tier0R = 0; sim.opts.tier1R = 0; sim.setPlayer({ x: 1e7, z: 1e7, speed: 0, mode: 'foot', vx: 0, vz: 0 });
@@ -146,6 +148,7 @@ NPC.create = async function (o) {
 
   // ---------- הקשה: מוצאים דמות קרובה על המסך
   npc.pick = function (cx, cy, maxPx) {
+    if (!npc.sim) return null;
     maxPx = maxPx || 38; const cam = o.camera, el = o.renderer.domElement, r = el.getBoundingClientRect();
     let best = null, bd = maxPx * maxPx;
     const test = (a) => { const h = (a.look && a.look.height) || 1.7; for (const k of [0.55, 0.9]) { ndc.set(a.x, (a.y || 0) + h * k, a.z).project(cam); if (ndc.z > 1) return;
@@ -162,9 +165,11 @@ NPC.create = async function (o) {
   npc.ctx = function (a) {
     const c = npc.clock(), sh = L.shabbat(c);
     const street = (W.nearestStreet && W.nearestStreet(a.x, a.z, 250)) || 'הרחוב';
-    return { greet: D.greeting(c, sh.active ? 'shabbat' : sh.phase), street, name: a.name || '', flags: { shabbat: sh.active, rain: npc.sim.weather.rain > 0.2, evening: c.min > 17 * 60, llm: npc.llm.enabled(), summer: c.doy > 120 && c.doy < 290 } };
+    const rain = npc.sim && npc.sim.weather ? npc.sim.weather.rain : 0;
+    return { greet: D.greeting(c, sh.active ? 'shabbat' : sh.phase), street, name: a.name || '', flags: { shabbat: sh.active, rain: rain > 0.2, evening: c.min > 17 * 60, llm: npc.llm.enabled(), summer: c.doy > 120 && c.doy < 290 } };
   };
   npc.ambientLine = function (a) {
+    if (!a || !npc.sim) return '';
     const ctx = npc.ctx(a), A = data.ambient; let pool = A.default;
     if (a.child) pool = A.kid; else if (ctx.flags.shabbat) pool = A.shabbat; else if (ctx.flags.rain) pool = A.rain; else if (ctx.flags.evening) pool = A.evening;
     const line = D.fill(pool[(a.seed >>> 4) % pool.length], ctx);
@@ -183,14 +188,16 @@ NPC.create = async function (o) {
     if (!act) return null;
     if (act.type === 'pre') { const b = n.building || (act.target === 'site' ? npc.named.contractor && npc.named.contractor.building : null); if (!b) return null;
       const url = NPC.preLink(W, b, (trees[n.tree].npc.name + ', ' + trees[n.tree].npc.role)); if (o.openLink) o.openLink(url); else window.open(url, '_blank', 'noopener'); return url; }
-    if (act.type === 'link' && act.url) { window.open(act.url, '_blank', 'noopener'); return act.url; }
+    if (act.type === 'link' && act.url && /^https?:\/\//i.test(String(act.url))) { window.open(act.url, '_blank', 'noopener'); return act.url; }
     return null;
   };
   npc.endTalk = function () { if (npc.talking) npc.talking.n.talking = false; npc.talking = null; };
   if (o.ui !== false) npc.ui = NPC.makeUI(npc, o);
   npc.dispose = function () {
+    npc.talking = null; npc._job = null;
     if (npc.ui && npc.ui.dispose) npc.ui.dispose();
     if (crowd && crowd.dispose) crowd.dispose();
+    npc.sim = null;
   };
   return npc;
 };

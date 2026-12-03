@@ -212,10 +212,22 @@ export function createOcean(T, { grid, levels, fadeNear = 380, fadeFar = 950 } =
   mesh.frustumCulled = false; mesh.name = 'maritime-ocean'; mesh.renderOrder = 1;
 
   function setWaves(set, t) {
-    const u = packUniforms(set, t, MAXW);
+    if (!set || !Array.isArray(set.waves)) return;
+    const tt = Number.isFinite(t) ? t : 0;
+    const u = packUniforms(set, tt, MAXW);
     for (let i = 0; i < MAXW; i++) { uniforms.uWA.value[i].fromArray(u.A, i * 4); uniforms.uWB.value[i].fromArray(u.B, i * 2); }
     uniforms.uN.value = u.n;
   }
-  function setGrid(g) { uniforms.uGrid.value.dispose(); uniforms.uGrid.value = gridTexture(T, g); uniforms.uGridInfo.value.set(g.x0, g.z0, g.cs, 0); uniforms.uGridN.value.set(g.nx, g.nz); }
-  return { mesh, uniforms, setWaves, setGrid, triangles: geo.index.count / 3, vertices: geo.attributes.position.count };
+  function setGrid(g) {
+    if (!g || !g.depth || !g.shelter || !(g.nx > 0) || !(g.nz > 0)) return;
+    if (uniforms.uGrid.value) uniforms.uGrid.value.dispose();
+    uniforms.uGrid.value = gridTexture(T, g); uniforms.uGridInfo.value.set(g.x0, g.z0, g.cs, 0); uniforms.uGridN.value.set(g.nx, g.nz);
+  }
+  function dispose() {
+    if (mesh.parent) mesh.parent.remove(mesh);
+    geo.dispose(); mat.dispose();
+    if (uniforms.uGrid.value) { uniforms.uGrid.value.dispose(); uniforms.uGrid.value = null; }
+    if (uniforms.uNorm.value) { uniforms.uNorm.value.dispose(); uniforms.uNorm.value = null; }
+  }
+  return { mesh, uniforms, setWaves, setGrid, dispose, triangles: geo.index.count / 3, vertices: geo.attributes.position.count };
 }

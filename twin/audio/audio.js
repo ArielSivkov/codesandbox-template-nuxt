@@ -374,10 +374,11 @@ export function createAudio(opts = {}) {
     }
     for (const k of ['wind', 'rain', 'waves', 'traffic', 'birds', 'port']) eng.amb[k] = new Voice(eng, k, 'ambience', { positional: false, spatial: { ref: 30, max: 5000 } });
     if (O.autoVisibility && !isOffline(ctx) && typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', () => {
+      eng._visHandler = () => {
         if (document.hidden) ctx.suspend?.();
         else if (eng.unlocked && !eng.userMuted) ctx.resume?.();
-      });
+      };
+      document.addEventListener('visibilitychange', eng._visHandler);
     }
   }
   if (O.ctx) setupCtx(O.ctx);
@@ -393,17 +394,18 @@ export function createAudio(opts = {}) {
   function normState(e, raw, dt) {
     const s = raw || {};
     const p = s.position || s.pos || s;
-    const x = +p.x || 0, y = +p.y || 0, z = +p.z || 0;
+    const x = Number.isFinite(+p.x) ? +p.x : 0, y = Number.isFinite(+p.y) ? +p.y : 0, z = Number.isFinite(+p.z) ? +p.z : 0;
     let vx = s.vx, vy = s.vy, vz = s.vz;
     if (s.velocity || s.vel) { const q = s.velocity || s.vel; vx = q.x; vy = q.y; vz = q.z; }
     if (vx == null) { // נגזרת מספרית
       if (e.prev && dt > 0) { vx = (x - e.prev.x) / dt; vy = (y - e.prev.y) / dt; vz = (z - e.prev.z) / dt; } else { vx = vy = vz = 0; }
     }
+    vx = Number.isFinite(+vx) ? +vx : 0; vy = Number.isFinite(+vy) ? +vy : 0; vz = Number.isFinite(+vz) ? +vz : 0;
     e.prev = { x, y, z };
-    const speed = s.speed != null ? Math.abs(+s.speed) : Math.hypot(vx, vy, vz);
+    const speed = s.speed != null && Number.isFinite(+s.speed) ? Math.abs(+s.speed) : Math.hypot(vx, vy, vz);
     const throttle = C.clamp(s.throttle ?? s.collective ?? s.thrust ?? Math.min(1, speed / 30), 0, 1);
     return {
-      x, y, z, vx: +vx || 0, vy: +vy || 0, vz: +vz || 0, speed, throttle,
+      x, y, z, vx, vy, vz, speed, throttle,
       collective: C.clamp(s.collective ?? throttle, 0, 1), thrust: C.clamp(s.thrust ?? throttle, 0, 1), motors: s.motors,
       afterburner: !!s.afterburner, running: s.running, surface: s.surface, onGround: s.onGround !== false, sprint: !!s.running && e.mode === 'walk',
     };
@@ -423,10 +425,12 @@ export function createAudio(opts = {}) {
   eng._oneShot = (bufName, bus, { pos = null, gain = 1, ref = 2, max = 500, priority = 1, rate = 1, pan = null } = {}) => {
     const ctx = eng.ctx; if (!ctx || !eng.unlocked) return false;
     if (!C.busAllowed(bus, eng.shabbat, O.shabbatAllowed)) return false;
+    rate = Number.isFinite(rate) && rate > 0 ? rate : 1;
+    gain = Number.isFinite(gain) ? Math.max(0, gain) : 1;
     const now = ctx.currentTime; eng.oneShots = eng.oneShots.filter(o => o.end > now);
     const L = eng.listener; let score = priority * gain;
-    if (pos) { const d = Math.hypot(pos.x - L.x, pos.y - L.y, pos.z - L.z); score *= C.distanceGain(d, { ref, max }); }
-    if (score < 1e-3) return false;
+    if (pos) { const px = Number.isFinite(pos.x) ? pos.x : 0, py = Number.isFinite(pos.y) ? pos.y : 0, pz = Number.isFinite(pos.z) ? pos.z : 0; const d = Math.hypot(px - L.x, py - L.y, pz - L.z); score *= C.distanceGain(d, { ref, max }); }
+    if (!Number.isFinite(score) || score < 1e-3) return false;
     const built = activeVoices();
     if (built.length + eng.oneShots.length >= O.maxVoices) { // תקציב מלא: גונבים את הקול החלש ביותר אם הוא חלש יותר
       const weakest = built.sort((a, b) => a.score - b.score)[0];
@@ -437,7 +441,7 @@ export function createAudio(opts = {}) {
     const g = ctx.createGain(); g.gain.value = gain; s.connect(g);
     let last = g;
     if (pos) { const p = ctx.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = ref; p.maxDistance = max; setPos(p, pos); g.connect(p); last = p; }
-    else if (pan != null && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); last = p; }
+    else if (pan != null && Number.isFinite(pan) && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = C.clamp(pan, -1, 1); g.connect(p); last = p; }
     last.connect(eng.buses[bus].in);
     s.start(now); const end = now + b.duration / rate;
     s.onended = () => { try { last.disconnect(); g.disconnect(); } catch (e) {} };
@@ -445,7 +449,9 @@ export function createAudio(opts = {}) {
     return { end };
   };
   function setPos(p, q) {
-    if (p.positionX) { p.positionX.value = q.x; p.positionY.value = q.y; p.positionZ.value = q.z; } else p.setPosition(q.x, q.y, q.z);
+    if (!p || !q) return;
+    const x = Number.isFinite(q.x) ? q.x : 0, y = Number.isFinite(q.y) ? q.y : 0, z = Number.isFinite(q.z) ? q.z : 0;
+    if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z);
   }
   const activeVoices = () => [...eng.entries.map(e => e.voice).filter(Boolean), ...Object.values(eng.amb)].filter(v => v.built);
 
@@ -579,16 +585,19 @@ export function createAudio(opts = {}) {
     installUnlock(target = typeof document !== 'undefined' ? document : null) {
       if (!target) return;
       const evs = ['pointerdown', 'touchend', 'keydown', 'click'];
-      const h = () => { api.unlock(); evs.forEach(ev => target.removeEventListener(ev, h, true)); };
+      const off = () => evs.forEach(ev => target.removeEventListener(ev, h, true));
+      const h = () => { api.unlock(); off(); };
       evs.forEach(ev => target.addEventListener(ev, h, true));
+      eng._unlockOff = off;
+      return off;
     },
     setMuted(m) {
       eng.userMuted = !!m; const ctx = eng.ctx; if (!ctx) return;
       eng.master.gain.setTargetAtTime(m || !eng.unlocked ? 0 : O.volume, ctx.currentTime, 0.05);
       if (!isOffline(ctx)) { if (m) setTimeout(() => eng.userMuted && ctx.suspend(), 120); else if (eng.unlocked) ctx.resume(); } // מושתק = AudioContext מושהה = אפס CPU
     },
-    setVolume(v) { O.volume = C.clamp(v, 0, 1); if (eng.ctx && eng.unlocked && !eng.userMuted) eng.master.gain.setTargetAtTime(O.volume, eng.ctx.currentTime, 0.05); },
-    setBusGain(bus, g) { const B = eng.buses[bus]; if (B) B.in.gain.setTargetAtTime(g, eng.ctx.currentTime, 0.05); },
+    setVolume(v) { if (!Number.isFinite(v)) return; O.volume = C.clamp(v, 0, 1); if (eng.ctx && eng.unlocked && !eng.userMuted) eng.master.gain.setTargetAtTime(O.volume, eng.ctx.currentTime, 0.05); },
+    setBusGain(bus, g) { if (!Number.isFinite(g) || !eng.ctx) return; const B = eng.buses[bus]; if (B) B.in.gain.setTargetAtTime(Math.max(0, g), eng.ctx.currentTime, 0.05); },
     /** מצב שבת: רק אווירה. מנועים/ממשק/התראות/קול/מוזיקה מושתקים ולא נבנים בכלל (גם לא צורכים CPU). */
     setShabbat(on) {
       eng.shabbat = !!on; if (!eng.ctx) return;
@@ -629,12 +638,30 @@ export function createAudio(opts = {}) {
       for (const k of ['shoreDist', 'portPoint', 'surface', 'buildings', 'occlusion']) if (k in o) env[k] = o[k];
       if (o.listener) api.setListener(o.listener);
     },
-    setListener(l) { Object.assign(eng.listener, l); eng.listenerSet = true; },
+    setListener(l) {
+      if (!l || typeof l !== 'object') return;
+      for (const k of ['x', 'y', 'z', 'fx', 'fy', 'fz', 'ux', 'uy', 'uz', 'vx', 'vy', 'vz']) {
+        if (k in l && Number.isFinite(+l[k])) eng.listener[k] = +l[k];
+      }
+      eng.listenerSet = true;
+    },
     /** מצלמת three.js (או כל אובייקט עם matrixWorld). מהירות נגזרת מהפריים הקודם. */
     setListenerFromCamera(cam, dt = 1 / 60) {
+      if (!cam || !cam.matrixWorld || !cam.matrixWorld.elements) return;
       const e = cam.matrixWorld.elements, L = eng.listener, x = e[12], y = e[13], z = e[14];
-      const v = eng.listenerSet && dt > 0 ? { vx: (x - L.x) / dt, vy: (y - L.y) / dt, vz: (z - L.z) / dt } : { vx: 0, vy: 0, vz: 0 };
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+      const d = Number.isFinite(dt) && dt > 0 ? dt : 0;
+      const v = eng.listenerSet && d > 0 ? { vx: (x - L.x) / d, vy: (y - L.y) / d, vz: (z - L.z) / d } : { vx: 0, vy: 0, vz: 0 };
       api.setListener({ x, y, z, fx: -e[8], fy: -e[9], fz: -e[10], ux: e[4], uy: e[5], uz: e[6], ...v });
+    },
+    dispose() {
+      if (eng._unlockOff) { try { eng._unlockOff(); } catch (_e) {} eng._unlockOff = null; }
+      if (eng._visHandler && typeof document !== 'undefined') { document.removeEventListener('visibilitychange', eng._visHandler); eng._visHandler = null; }
+      for (const e of eng.entries) if (e.voice) e.voice.teardown();
+      for (const v of Object.values(eng.amb)) if (v) v.teardown();
+      eng.entries.length = 0; eng.oneShots.length = 0; eng.prevActive.clear(); eng._bufs = {};
+      if (eng.ctx && !isOffline(eng.ctx) && !O.ctx) { try { eng.ctx.close?.(); } catch (_e) {} }
+      eng.unlocked = false;
     },
     update,
     /** צלילי ממשק/התראות — נחסמים במצב שבת (מחזיר false). name: click|notify|confirm */
