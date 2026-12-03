@@ -238,7 +238,8 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
         a.getContext('2d').drawImage(v, cr.x, cr.y, cr.w, cr.h, 0, 0, ow, oh); b.getContext('2d').drawImage(gl, 0, 0, gl.width, gl.height, 0, 0, ow, oh);
         const sa = small(a, 0, 0, ow, oh), sb = small(b, 0, 0, ow, oh), diff = V.diffGrid(sa, sb, 48, 48);
         let lum = 0, lmin = 255, lmax = 0; for (let i = 0; i < sb.length; i += 4) { const l = (sb[i] + sb[i + 1] + sb[i + 2]) / 3; lum += l; if (l < lmin) lmin = l; if (l > lmax) lmax = l; }
-        const wh = worldHeading(), gi = gpsInfo(), cs = P.compassState(C.raw), ll = toLatLon(C.pos.x, C.pos.z) || {}, smp = W0.coords.toITM(C.pos.x, C.pos.z), so = screen.orientation || {}, t = new Date();
+        const wh = worldHeading(); C.last.heading = wh;   // הצילום האוטומטי הבא נמדד מהכיוון של התמונה עצמה (בפריים איטי הכיוון זז בין ההחלטה לפריים: 127°→130°, 3° בלבד בין שני צילומים)
+        const gi = gpsInfo(), cs = P.compassState(C.raw), ll = toLatLon(C.pos.x, C.pos.z) || {}, smp = W0.coords.toITM(C.pos.x, C.pos.z), so = screen.orientation || {}, t = new Date();
         const vis = V.visible({ x: C.pos.x, z: C.pos.z, heading: wh, hfov: C.hfov }, nearBlds(V.PART_M + 30));
         const [ba, bb] = await Promise.all([blob(a, 0.85), blob(b, 0.85)]), [ua, ub] = await Promise.all([ba.arrayBuffer(), bb.arrayBuffer()]);
         meta = { id: ++C.seq, v: 1, time: t.toISOString(), reason,

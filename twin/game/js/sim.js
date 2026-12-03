@@ -55,10 +55,17 @@ SIM.itmConvergence = (latDeg, lonDeg) => (lonDeg - 35.2045169444) * Math.sin(lat
 /** קרינה ישירה יחסית לפי כיסוי עננים (Kasten & Czeplak 1980): G = G0·(1 − 0.75·N^3.4) */
 SIM.cloudFactor = cover => 1 - 0.75 * Math.pow(Math.max(0, Math.min(1, cover)), 3.4);
 /** הפרש שעון ישראל (דקות) לתאריך נתון – מהדפדפן (Intl), כולל שעון קיץ */
+// ביצועים (02.12.2026): נקרא כמה פעמים בכל פריים (שמיים, מבנים, עדשה, host). יצירת Intl.DateTimeFormat בכל קריאה עלתה ~1% מזמן ה-CPU.
+// עכשיו המעצב נוצר פעם אחת, והתוצאה נשמרת לכל שעה עגולה ב-UTC (בישראל המעבר לשעון קיץ/חורף קורה בדיוק על שעה עגולה ב-UTC, 23:00/00:00).
+let _ilFmt = null; const _ilCache = new Map();
 SIM.israelOffsetMin = function (date) {
-  try { const f = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-    const p = Object.fromEntries(f.formatToParts(date).map(x => [x.type, x.value]));
-    const asUTC = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute); return Math.round((asUTC - date.getTime()) / 60000); } catch (e) { return 120; }
+  const ms = date.getTime(); if (!Number.isFinite(ms)) return 120;
+  const hk = Math.floor(ms / 3600000), c = _ilCache.get(hk); if (c !== undefined) return c;
+  let off = 120;
+  try { if (!_ilFmt) _ilFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const h0 = new Date(hk * 3600000), p = {}; for (const x of _ilFmt.formatToParts(h0)) p[x.type] = x.value;
+    const asUTC = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute); off = Math.round((asUTC - h0.getTime()) / 60000); } catch (e) { off = 120; }
+  if (_ilCache.size > 512) _ilCache.clear(); _ilCache.set(hk, off); return off;
 };
 
 // ---------------- 1ב. שעות שמש ישירה בנקודה (חזית / קרקע) – הצללה מבניינים שכנים, עם טווח מאי־ודאות הגובה
@@ -274,6 +281,65 @@ SIM.gustAt = function (xi, eta, y, zag, t, u10, scale, out) {
   return out;
 };
 const gTmp = {};
+/** אורך הקנה של ASHRAE (Wilson 1979): R = Bs^0.67·BL^0.33, Bs/BL = הקטן/הגדול מבין גובה ורוחב החזית – זהה ל-ashraeR הקנוני. */
+SIM.ashraeR = function (h, w) { const bs = Math.min(h, w), bl = Math.max(h, w); return Math.pow(bs, 0.67) * Math.pow(bl, 0.33); };
+SIM.LEE_R = 150;
+/** H2 – מקדם מהירות בצל הרוח של בניין b (מצולע p,n; top,base) בנקודה (x,y,z), זרימה לכיוון flowAz (רדיאנים).
+ *  חלל ההיפוך 0<s<R מאחורי החזית האחורית ומתחת לגג: ×0.15; התאוששות ליניארית ל-×1 ב-s = 5R; שוליים רכים לרוחב ובגובה.
+ *  זהה ל-H2 ב-physics/src/wind.js (נבדק בבדיקה מול המודול). מקורב: 0.15 ו-5R הם מספרים עגולים מונחים (לא הותאמו למדידה);
+ *  ASHRAE מציין שמערבולות במעלה הזרם יכולות לקצר את האזורים עד חצי. מצולע → היטל מלבני לאורך הרוח ולרוחבה (כמו הקופסה הקנונית). */
+SIM.leeFactor = function (x, y, z, b, flowAz, o) {   // o (רשות): o.cav = true אם הנקודה בחלל ההיפוך (s < R)
+  const h = b.top - (b.base || 0), yy = y - (b.base || 0); if (!(h > 0) || yy >= h) return 1;
+  const ux = Math.sin(flowAz), uz = -Math.cos(flowAz), px = -uz, pz = ux, p = b.p, n = b.n;
+  const cx = b.cx, cz = b.cz; let aMin = 1e9, aMax = -1e9, cMin = 1e9, cMax = -1e9;
+  for (let i = 0; i < n; i++) { const dx = p[i * 2] - cx, dz = p[i * 2 + 1] - cz, a = dx * ux + dz * uz, c = dx * px + dz * pz;
+    if (a < aMin) aMin = a; if (a > aMax) aMax = a; if (c < cMin) cMin = c; if (c > cMax) cMax = c; }
+  const dx = x - cx, dz = z - cz, along = dx * ux + dz * uz, cross = dx * px + dz * pz - (cMin + cMax) / 2, hw = (cMax - cMin) / 2;
+  const sLee = along - aMax; if (!(sLee > 0)) return 1;
+  const R = SIM.ashraeR(h, 2 * hw), latFade = Math.max(0, Math.min(1, (hw + 0.25 * R - Math.abs(cross)) / (0.5 * R)));
+  if (latFade <= 0) return 1;
+  const Lr = R, Lrec = 5 * R; let k;
+  if (sLee < Lr) k = 0.15; else if (sLee < Lrec) k = 0.15 + 0.85 * (sLee - Lr) / (Lrec - Lr); else return 1;
+  if (o) o.cav = sLee < Lr;
+  return 1 - (1 - k) * latFade * Math.min(1, (h - yy) / (0.2 * h));
+};
+/** H5 – תיעול ברחוב ("קניון"): קרן דו־ממדית מהנקודה לרוחב הרוח, עד 60 מ', אל צלעות מצולעי בניינים גבוהים מהנקודה. זהה לקרן של physics/src/wind.js.
+ *  מחזיר את הבניין הקרוב (או null); SIM._ray = {t, ex, ez} – מרחק וכיוון הצלע (יחידה). */
+SIM.CANYON_R = 60;
+const RAY = { t: 0, ex: 0, ez: 0 };
+SIM.canyonRay = function (x, z, y, dx, dz, list) {
+  let bt = SIM.CANYON_R, best = null, bex = 0, bez = 0;
+  for (const b of list) {
+    if (!(b.top > y)) continue;
+    if (b.minx - x > bt || x - b.maxx > bt || b.minz - z > bt || z - b.maxz > bt) continue;
+    const p = b.p, n = b.n;
+    for (let i = 0; i < n; i++) {
+      const j = i + 1 < n ? i + 1 : 0, ax = p[i * 2], az = p[i * 2 + 1], ex = p[j * 2] - ax, ez = p[j * 2 + 1] - az;
+      const den = dx * ez - dz * ex; if (Math.abs(den) < 1e-12) continue;
+      const wx = ax - x, wz = az - z, t = (wx * ez - wz * ex) / den, s = (wx * dz - wz * dx) / den;   // P + t·d = A + s·e
+      if (s < 0 || s > 1 || !(t > 0) || t >= bt) continue;
+      bt = t; best = b; bex = ex; bez = ez;
+    }
+  }
+  if (best) { const l = Math.hypot(bex, bez) || 1; RAY.t = bt; RAY.ex = bex / l; RAY.ez = bez / l; }
+  return best;
+};
+/** H5 של המודול הקנוני (Oke 1988, Energy & Buildings 11:103): קירות משני צידי הרוח (≤60 מ' כל צד) וציר הרחוב קרוב לכיוון הרוח (|cos|>0.7) →
+ *  מהירות ×(1 + 0.3·k·min(1, H/W)), k = (|cos|−0.7)/0.3, והכיוון מוסט אל ציר הרחוב במשקל k. H = הנמוך משני הקירות (מעל הקרקע g), W = רוחב הרחוב.
+ *  מקורב: 0.3 ו-0.7 מספרים עגולים מונחים (לא הותאמו למדידה); ציר הרחוב = כיוון הצלע הקרובה בצד אחד. מחזיר null אם אין תיעול, אחרת out = {f, x, z, k, w, h}. */
+SIM.canyonAt = function (x, y, z, flowAz, list, g, out) {
+  const ux = Math.sin(flowAz), uz = -Math.cos(flowAz), px = -uz, pz = ux;
+  const bL = SIM.canyonRay(x, z, y, px, pz, list); if (!bL) return null;
+  const tL = RAY.t, tx = RAY.ex, tz = RAY.ez;
+  const bR = SIM.canyonRay(x, z, y, -px, -pz, list); if (!bR) return null;
+  const Wd = tL + RAY.t, g0 = Math.max(g || 0, 0), H = Math.min(bL.top, bR.top) - g0;
+  const al = tx * ux + tz * uz, a = Math.abs(al); if (!(a > 0.7)) return null;
+  const k = (a - 0.7) / 0.3, sg = al >= 0 ? 1 : -1;
+  let dX = ux * (1 - k) + tx * sg * k, dZ = uz * (1 - k) + tz * sg * k; const nn = Math.hypot(dX, dZ) || 1;
+  out = out || {}; out.f = 1 + 0.3 * k * Math.min(1, H / Wd); out.x = dX / nn; out.z = dZ / nn; out.k = k; out.w = Wd; out.h = H;
+  return out;
+};
+const CAN = {}, LEEO = {};
 /** רוח מקומית (מ'/ש') בנקודה. world = { H(x,z), near(x,z,r) → בניינים {top,base,p,n,cx,cz,minx..}, edge(b,x,z) → {d,px,pz} }.
  *  מחזיר out = {x,y,z, speed, canopy, info} */
 SIM.windAt = function (x, y, z, t, world, out) {
@@ -288,6 +354,12 @@ SIM.windAt = function (x, y, z, t, world, out) {
   const hm = n ? hs / n : 0;
   const sea = !n && world.isSea ? world.isSea(x, z) : false;               // מעל הים (בלי בניינים סביב): חספוס צ'רנוק
   let U = SIM.meanWind(w.windSpeed, zag, hm, sea);                              // פרופיל ממוצע – זהה למודול הקנוני physics/src/wind.js
+  // צל רוח מאחורי בניינים (H2 של המודול הקנוני physics/src/wind.js, ASHRAE/Wilson 1979): מחפשים עד 150 מ' (5R של מגדל 30×100 מ' ≈ 220 – נחתך; מקורב)
+  let lee = 1, cav = false; const far = world.near(x, z, SIM.LEE_R);
+  for (const b of far) { LEEO.cav = false; const k = SIM.leeFactor(x, y, z, b, flowAz, LEEO); if (k < lee) { lee = k; cav = LEEO.cav; } }
+  // תיעול ברחוב (H5, Oke 1988) – כמו במודול הקנוני: לא בחלל ההיפוך. מקורב (ראו SIM.canyonAt)
+  let can = 1; out.canyon = 1;
+  if (!cav && SIM.canyonAt(x, y, z, flowAz, far, g, CAN)) { ux = CAN.x; uz = CAN.z; can = CAN.f; U *= can; out.canyon = can; }
   let canopy = 0, wk = 0, wnx = 0, wnz = 0;                                // wk: משקל שכבת הקיר (1 על הקיר, 0 ב-14 מ'), wn: נורמל מהקיר
   if (n && zag < hmax) {                                                   // בתוך חופת הבניינים (ההאטה כבר בפרופיל החופה)
     canopy = 1;
@@ -298,10 +370,12 @@ SIM.windAt = function (x, y, z, t, world, out) {
       let tx = x - nearB.px, tz = z - nearB.pz; const l = Math.hypot(tx, tz) || 1; const nx = tx / l, nz = tz / l;   // נורמל מהקיר
       const ex = -nz, ez = nx; const par = ux * ex + uz * ez, perp = ux * nx + uz * nz; const k = 1 - nearD / 14;
       wk = k; wnx = nx; wnz = nz;
-      const fx = ex * par * (1 + 0.3 * k) + nx * perp * (1 - k), fz = ez * par * (1 + 0.3 * k) + nz * perp * (1 - k);
-      const fl = Math.hypot(fx, fz), mag = Math.hypot(par * (1 + 0.3 * k), perp * (1 - k)); if (fl > 1e-12) { ux = fx / fl; uz = fz / fl; } U *= mag;
+      const pf = Math.max(1, (1 + 0.3 * k) / can);                       // בתוך רחוב מתועל: ההאצה לאורך הקיר = max(תיעול, קיר) – לא מכפלה (אותה הנחת Oke פעמיים)
+      const fx = ex * par * pf + nx * perp * (1 - k), fz = ez * par * pf + nz * perp * (1 - k);
+      const fl = Math.hypot(fx, fz), mag = Math.hypot(par * pf, perp * (1 - k)); if (fl > 1e-12) { ux = fx / fl; uz = fz / fl; } U *= mag;
     }
   }
+  U *= lee; out.lee = lee;
   const fx0 = Math.sin(flowAz), fz0 = -Math.cos(flowAz);                     // ξ, η לפי כיוון הרוח הכללי (לא המתועל) – השדה הקפוא לא זז עם הקיר
   SIM.gustAt(x * fx0 + z * fz0, -x * fz0 + z * fx0, y, zag, t, w.windSpeed, SIM.turbScale(w.gust, w.windSpeed), gTmp);
   const px = -uz, pz = ux;                                                // u' לאורך הזרימה המקומית, v' רוחבי לה

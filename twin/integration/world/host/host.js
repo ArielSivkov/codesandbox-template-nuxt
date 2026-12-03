@@ -167,13 +167,15 @@ function autoTier() {
 }
 // יחס פיקסלים לפי שכבה (קצוות הדמות היו מפוקסלים ב-0.8–1.25): נמוכה 1.0, בינונית 1.5, גבוהה 2.0 — לא מעל יחס המסך
 const DPR = { low: 1.0, medium: 1.5, high: 2.0 };
+// רזולוציה דינמית (js/drs.js): לפני ירידת שכבה מקטינים קודם את יחס הפיקסלים בצעדים; ?drs=0 מכבה
+const drsS = (typeof window !== 'undefined' && window.YZDRS && !/[?&]drs=0\b/.test(location.search)) ? window.YZDRS.create() : null;
 function setTier(setting, silent) {
   const q = world.quality; q.setting = setting; LS.set('tier', setting);
   let t = setting; if (setting === 'auto') { const a = autoTier(); t = a.t; q.reason = 'אוטומטי: ' + a.why; } else q.reason = 'ידני';
   q.auto = setting === 'auto'; applyTier(t, silent);
 }
 function applyTier(t, silent) {
-  const q = world.quality; q.tier = t; q.budget = TIERS[t];
+  const q = world.quality; q.tier = t; q.budget = TIERS[t]; if (drsS) { Object.assign(drsS, window.YZDRS.create()); q.drs = 1; }
   const G = world.G27; G.Q.auto = false; G.setQuality(TIERS[t].lvl);
   const pr = Math.min(window.devicePixelRatio || 1, DPR[t]); if (Math.abs(world.renderer.getPixelRatio() - pr) > 0.01) { world.renderer.setPixelRatio(pr); G.Q.pr = pr; dispatchEvent(new Event('resize')); }
   bus.emit('quality', { tier: t, budget: TIERS[t] });
@@ -186,11 +188,14 @@ function autoQuality(dt) {
   const b = q.budget, over = st.calls > b.calls * 1.15 || st.tris > b.tris * 1.15;
   overT = over ? overT + dt : Math.max(0, overT - dt);
   if (overT > 5) { overT = 0; bus.emit('budget', { tier: q.tier, calls: st.calls, tris: st.tris, budget: b }); }
+  const lp = P.get('look-pro');   // look-pro ומצב העין (dev) מנהלים יחס פיקסלים בעצמם
+  if (drsS && !(lp && lp.state === 'on') && world.player.mode !== 'dev') { const base = Math.min(window.devicePixelRatio || 1, DPR[q.tier]), pr = window.YZDRS.step(drsS, dt * 1000, dt, base);
+    if (pr) { world.renderer.setPixelRatio(pr); world.G27.Q.pr = pr; dispatchEvent(new Event('resize')); } q.drs = drsS.scale; }
   if (!q.auto) return;
   if (st.fps < 36) lowT += dt; else lowT = Math.max(0, lowT - dt * 0.5);
   if (st.fps > 50) highT += dt; else highT = 0;
   if (lowT > 5 && q.tier !== 'low') { lowT = 0; downgraded = true; applyTier(q.tier === 'high' ? 'medium' : 'low', true); notice('האיכות הותאמה לביצועי המכשיר', { kind: 'info', ms: 1800 }); }
-  if (highT > 8 && !downgraded && q.tier !== 'high') { highT = 0; applyTier(q.tier === 'low' ? 'medium' : 'high', true); }
+  if (highT > 8 && !downgraded && q.tier !== 'high' && (!drsS || drsS.scale >= 1)) { highT = 0; applyTier(q.tier === 'low' ? 'medium' : 'high', true); }
 }
 
 // ---------------------------------------------------------------- זמן, שמש, מזג אוויר, שבת = מקור אמת יחיד
@@ -497,7 +502,7 @@ function countTris() {
 }
 function diagText() {
   const s = world.stats, q = world.quality, b = q.budget, G = world.G27;
-  const lines = [`fps ${s.fps.toFixed(0)}  tier ${q.tier} (${q.setting})  pr ${world.renderer.getPixelRatio().toFixed(2)}`,
+  const lines = [`fps ${s.fps.toFixed(0)}  tier ${q.tier} (${q.setting})  pr ${world.renderer.getPixelRatio().toFixed(2)}${q.drs && q.drs < 1 ? `  drs ${Math.round(q.drs * 100)}%` : ""}`,
     `draw calls ${s.calls} / budget ${b.calls}   tris ${(s.tris / 1000).toFixed(0)}k / ${(b.tris / 1000).toFixed(0)}k`,
     `geometries ${s.geoms}  textures ${s.texs}  heap ${s.heapMB ? s.heapMB.toFixed(0) + ' MB' : 'n/a'}`,
     `tiles ${G.W.tiles.size}  load→start ${s.startMs ? (s.startMs / 1000).toFixed(1) + ' s' : '—'}  plugins ${s.pluginMs.toFixed(2)} ms/frame`,
