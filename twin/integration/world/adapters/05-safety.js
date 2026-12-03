@@ -8,22 +8,25 @@
 (function () {
   'use strict';
   const good = { p: null, car: null, heli: null };
-  const fin = o => o && isFinite(o.x) && isFinite(o.y) && isFinite(o.z);
+  const finNum = v => typeof v === 'number' && Number.isFinite(v);
+  const fin = o => !!(o && finNum(o.x) && finNum(o.y) && finNum(o.z));
   const snap = o => ({ x: o.x, y: o.y, z: o.z });
   let nanFix = 0;
   YZW.register({
     id: 'safety', name: 'עמידות: NaN, קרקע, רשת, נכסים ב-ITM', dept: 'integration (צוות אדום)', order: 5, core: true,
     init(world, api) {
+      this.dispose();
+      if (!world || !world.G27 || !world.data || !api) return;
       const G = world.G27, W = world.data;
       // 6: אריח נטען מתחת לשחקן → מרימים לקרקע
-      api.on('tile', ({ tile, kind }) => { if (kind !== 'add' || !tile.blds) return; const S = G.S;
-        const lift = (o, r) => { const g = W.floorAt(o.x, o.z, o.y + 60); const h = Math.max(W.H(o.x, o.z), 0); if (o.y < h - 0.3) { o.y = Math.max(h, Math.min(g, h + 3)); if (r) S.vy = 0; return true; } return false; };
-        if (lift(S.p, true)) world.stats.lifted = (world.stats.lifted || 0) + 1; lift(S.car); if (S.heli.y < Math.max(W.H(S.heli.x, S.heli.z), 0)) S.heli.y = Math.max(W.H(S.heli.x, S.heli.z), 0); });
+      api.on('tile', ev => { if (!ev || ev.kind !== 'add' || !ev.tile || !ev.tile.blds || !G.S) return; const S = G.S;
+        const lift = (o, r) => { if (!fin(o)) return false; const g = W.floorAt(o.x, o.z, o.y + 60); const h = Math.max(W.H(o.x, o.z), 0); if (o.y < h - 0.3) { o.y = Math.max(h, Math.min(g, h + 3)); if (r) S.vy = 0; return true; } return false; };
+        if (lift(S.p, true) && world.stats) world.stats.lifted = (world.stats.lifted || 0) + 1; lift(S.car); if (fin(S.heli) && S.heli.y < Math.max(W.H(S.heli.x, S.heli.z), 0)) S.heli.y = Math.max(W.H(S.heli.x, S.heli.z), 0); });
       // 7: הרשת חזרה
       this._on = () => { let n = 0; for (const [k, t] of W.tiles) if (t.failed && !t.bad) { W.tiles.delete(k); n++; } if (n) YZW.notice('הרשת חזרה — טוען מחדש ' + n + ' אריחים', { kind: 'info', ms: 2000 }); };
       addEventListener('online', this._on);
       // 14: הגירת נכסים ל-ITM
-      let mig = 0; for (const o of G.mine.values()) { if (!o) continue; if (o.E == null || !isFinite(o.E) || !isFinite(o.N)) { if (isFinite(o.cx) && isFinite(o.cz)) { const it = W.W.toITM(o.cx, o.cz); o.E = Math.round(it.E); o.N = Math.round(it.N); mig++; } else continue; } const s = W.W.toScene(o.E, o.N); if (isFinite(s.x) && isFinite(s.z)) { o.cx = Math.round(s.x); o.cz = Math.round(s.z); } }
+      let mig = 0; if (G.mine && typeof G.mine.values === 'function') for (const o of G.mine.values()) { if (!o) continue; if (!finNum(o.E) || !finNum(o.N)) { if (finNum(o.cx) && finNum(o.cz)) { const it = W.W.toITM(o.cx, o.cz); o.E = Math.round(it.E); o.N = Math.round(it.N); mig++; } else continue; } const s = W.W.toScene(o.E, o.N); if (finNum(s.x) && finNum(s.z)) { o.cx = Math.round(s.x); o.cz = Math.round(s.z); } }
       if (mig) try { localStorage.setItem('w27.mine', JSON.stringify([...G.mine.values()])); } catch (e) { /* */ }
       // 10: בחירת העסק מתוך הכרטיס
       const card = document.getElementById('card');
@@ -40,21 +43,32 @@
       }
     },
     update(dt, world) {
-      const S = world.G27.S;
-      for (const k of ['p', 'car', 'heli']) { const o = S[k]; if (fin(o) && (k !== 'car' || isFinite(o.h) && isFinite(o.v)) && (k !== 'heli' || isFinite(o.h) && isFinite(o.v) && isFinite(o.vy))) good[k] = snap(o);
-        else if (good[k]) { Object.assign(o, good[k]); if ('v' in o) o.v = 0; if ('vy' in o) o.vy = 0; if (k === 'car') { if (!isFinite(o.h)) o.h = 0; o.steer = 0; o.pitch = o.roll = 0; } if (k === 'heli') { if (!isFinite(o.h)) o.h = 0; o.tilt = o.bank = 0; } nanFix++; world.stats.nanFix = nanFix; } }
-      if (!isFinite(S.vy)) S.vy = 0; if (!isFinite(S.heading)) S.heading = 0; if (!isFinite(S.cam.yaw)) S.cam.yaw = 0; if (!isFinite(S.cam.pitch)) S.cam.pitch = 0.25; if (!isFinite(S.cam.dist) || S.cam.dist <= 0) S.cam.dist = 6; if (!isFinite(S.speed)) S.speed = 0;
-      if (world.camera && !fin(world.camera.position)) { world.camera.position.set(S.p.x, S.p.y + 3, S.p.z); world.camera.quaternion.set(0, 0, 0, 1); world.camera.updateMatrixWorld(true); }
+      if (!world || !world.G27 || !world.G27.S) return;
+      const S = world.G27.S, stats = world.stats || {};
+      for (const k of ['p', 'car', 'heli']) {
+        const o = S[k]; if (!o) continue;
+        if (fin(o) && (k !== 'car' || finNum(o.h) && finNum(o.v)) && (k !== 'heli' || finNum(o.h) && finNum(o.v) && finNum(o.vy))) good[k] = snap(o);
+        else {
+          Object.assign(o, good[k] || { x: 0, y: 0, z: 0 });
+          if ('v' in o) o.v = 0; if ('vy' in o) o.vy = 0;
+          if (k === 'car') { if (!finNum(o.h)) o.h = 0; o.steer = 0; o.pitch = o.roll = 0; }
+          if (k === 'heli') { if (!finNum(o.h)) o.h = 0; o.tilt = o.bank = 0; }
+          nanFix++; stats.nanFix = nanFix;
+        }
+      }
+      if (!Number.isFinite(S.vy)) S.vy = 0; if (!Number.isFinite(S.heading)) S.heading = 0; if (!Number.isFinite(S.speed)) S.speed = 0;
+      if (S.cam) { if (!Number.isFinite(S.cam.yaw)) S.cam.yaw = 0; if (!Number.isFinite(S.cam.pitch)) S.cam.pitch = 0.25; if (!Number.isFinite(S.cam.dist) || S.cam.dist <= 0) S.cam.dist = 6; }
+      if (world.camera && !fin(world.camera.position)) { const bp = fin(S.p) ? S.p : { x: 0, y: 0, z: 0 }; world.camera.position.set(bp.x, bp.y + 3, bp.z); if (world.camera.quaternion) world.camera.quaternion.set(0, 0, 0, 1); if (world.camera.updateMatrixWorld) world.camera.updateMatrixWorld(true); }
       const q = S.drone;
       if (q) {
-        if (!(isFinite(q.x) && isFinite(q.y) && isFinite(q.z))) { Object.assign(q, { x: S.p.x, y: S.p.y + 1, z: S.p.z, vx: 0, vy: 0, vz: 0 }); nanFix++; world.stats.nanFix = nanFix; }
+        if (!fin(q)) { const bp = fin(S.p) ? S.p : { x: 0, y: 0, z: 0 }; Object.assign(q, { x: bp.x, y: bp.y + 1, z: bp.z, vx: 0, vy: 0, vz: 0 }); nanFix++; stats.nanFix = nanFix; }
         let dFix = false;
-        if ('vx' in q && !isFinite(q.vx)) { q.vx = 0; dFix = true; }
-        if ('vy' in q && !isFinite(q.vy)) { q.vy = 0; dFix = true; }
-        if ('vz' in q && !isFinite(q.vz)) { q.vz = 0; dFix = true; }
-        if ('yaw' in q && !isFinite(q.yaw)) { q.yaw = 0; dFix = true; }
-        if ('pitch' in q && !isFinite(q.pitch)) { q.pitch = 0; dFix = true; }
-        if (dFix) { nanFix++; world.stats.nanFix = nanFix; }
+        if ('vx' in q && !Number.isFinite(q.vx)) { q.vx = 0; dFix = true; }
+        if ('vy' in q && !Number.isFinite(q.vy)) { q.vy = 0; dFix = true; }
+        if ('vz' in q && !Number.isFinite(q.vz)) { q.vz = 0; dFix = true; }
+        if ('yaw' in q && !Number.isFinite(q.yaw)) { q.yaw = 0; dFix = true; }
+        if ('pitch' in q && !Number.isFinite(q.pitch)) { q.pitch = 0; dFix = true; }
+        if (dFix) { nanFix++; stats.nanFix = nanFix; }
       }
     },
     dispose() { if (this._on) { removeEventListener('online', this._on); this._on = null; } if (this._mo) { this._mo.disconnect(); this._mo = null; } good.p = good.car = good.heli = null; },

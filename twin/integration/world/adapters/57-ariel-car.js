@@ -768,7 +768,7 @@
   }
   const driving = world => !!(world && world.player && world.player.mode === 'car');   // פנסים דולקים רק כשנוהגים
   function daylight(world) {                  // אותו חישוב כמו המשחק: יום מלא מעל 10°, לילה מתחת ל־4°−
-    const el = world && world.sun && isFinite(world.sun.elevation) ? world.sun.elevation : 30;
+    const el = world && world.sun && typeof world.sun.elevation === 'number' && Number.isFinite(world.sun.elevation) ? world.sun.elevation : 30;
     return clamp((el + 4) / 14, 0, 1);
   }
   function applyLight(day, lightsOn) {        // יום/לילה: עוצמת השתקפויות, פנסים (בנהיגה בלבד), כתם אור על הכביש
@@ -788,8 +788,9 @@
     dept: 'assets',
     order: 57,
     init(world, api) {
-      if (off()) return;
-      ST.world = world || null;
+      if (off() || !world || !world.scene) return;
+      adapter.dispose();
+      ST.world = world;
       world.scene.traverse(o => { if (!ST.car && o.userData && o.userData.wheels && o.isGroup) ST.car = o; });
       if (!ST.car) throw new Error('רכב המשחק לא נמצא');
       const m = build({ roofBlack: qp('ariel-roof') === 'black' });
@@ -805,38 +806,55 @@
       if (!ST.car || !ST.model) return; if (!ST.model.visible) ST.model.visible = true;
       for (const c of ST.car.children) if (c !== ST.model && c !== ST.beam && c.visible) { c.visible = false; if (!ST.hidden.includes(c)) ST.hidden.push(c); }
       const w = world || ST.world; applyLight(daylight(w), driving(w));
+      const safeDt = typeof dt === 'number' && Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.5) : 0;
       // כבישי העולם מורמים 10–16 ס"מ מעל פני הקרקע (world.js: ribbon lift) והמשחק מציב את הרכב על הקרקע – בכביש הגלגלים "שוקעים".
       // מרימים את הדגם שלנו בגובה הכביש (4 בדיקות בשנייה, מעבר רך); הפנים נשאר במקומו כדי שמבט הנהג לא ישתנה.
       const S = w && w.G27 && w.G27.S, dd = w && w.data;
       if (S && S.car && dd && typeof dd.onRoad === 'function') {
-        ST.roadT -= dt || 0; if (ST.roadT <= 0) { ST.roadT = 0.25; let r = false; try { r = dd.onRoad(S.car.x, S.car.z); } catch (e) { r = false; } ST.lift = r ? 0.10 + (r.c || 0) * 0.015 : 0; }
-        ST.liftCur += (ST.lift - ST.liftCur) * Math.min(1, (dt || 0.016) * 8);
+        ST.roadT -= safeDt; if (ST.roadT <= 0) { ST.roadT = 0.25; let r = false; try { r = dd.onRoad(S.car.x, S.car.z); } catch (e) { r = false; } ST.lift = r ? 0.10 + (r.c || 0) * 0.015 : 0; }
+        ST.liftCur += (ST.lift - ST.liftCur) * Math.min(1, safeDt * 8);
         ST.model.position.y = ST.liftCur; const im = ST.model.userData.interior; if (im) im.position.y = -ST.liftCur;
         if (ST.beam) ST.beam.position.y = 0.03 + ST.liftCur;
       }
       for (const wh of ST.model.userData.ownWheels) {   // המשחק מסובב לפי רדיוס 0.36; לצמיג A1 (0.30) מוסיפים את ההפרש כדי שהגלגל לא "יחליק"
-        const r = wh.rotation.x; if (wh.userData.prevRot !== undefined) wh.rotation.x += (r - wh.userData.prevRot) * (0.36 / R - 1); wh.userData.prevRot = wh.rotation.x;
+        const r = wh.rotation.x; if (!Number.isFinite(r)) continue; if (Number.isFinite(wh.userData.prevRot)) wh.rotation.x += (r - wh.userData.prevRot) * (0.36 / R - 1); wh.userData.prevRot = wh.rotation.x;
       }
     },
     dispose() {
+      const texs = new Set();
+      const collectTex = m => {
+        if (!m) return;
+        for (const k of ['map', 'emissiveMap', 'alphaMap', 'envMap', 'roughnessMap', 'metalnessMap', 'normalMap']) {
+          if (m[k] && typeof m[k].dispose === 'function') texs.add(m[k]);
+        }
+      };
       if (ST.model) {
         if (ST.car) ST.car.remove(ST.model);
         const geos = new Set(), mats = new Set();
         ST.model.traverse(n => {
           if (n.geometry && typeof n.geometry.dispose === 'function') geos.add(n.geometry);
           if (n.material) {
-            if (Array.isArray(n.material)) n.material.forEach(m => m && typeof m.dispose === 'function' && mats.add(m));
-            else if (typeof n.material.dispose === 'function') mats.add(n.material);
+            if (Array.isArray(n.material)) n.material.forEach(m => { if (m) { collectTex(m); if (typeof m.dispose === 'function') mats.add(m); } });
+            else { collectTex(n.material); if (typeof n.material.dispose === 'function') mats.add(n.material); }
           }
         });
         if (ST.model.userData && ST.model.userData.mats) {
-          for (const m of Object.values(ST.model.userData.mats)) if (m && typeof m.dispose === 'function') mats.add(m);
+          for (const m of Object.values(ST.model.userData.mats)) if (m) { collectTex(m); if (typeof m.dispose === 'function') mats.add(m); }
         }
         geos.forEach(g => g.dispose());
         mats.forEach(m => m.dispose());
       }
-      if (ST.paintStd && typeof ST.paintStd.dispose === 'function') ST.paintStd.dispose();
-      if (ST.beam && ST.car) { ST.car.remove(ST.beam); ST.beam.geometry.dispose(); ST.beam.material.dispose(); }
+      if (ST.paintStd) { collectTex(ST.paintStd); if (typeof ST.paintStd.dispose === 'function') ST.paintStd.dispose(); }
+      if (ST.beam) {
+        if (ST.car) ST.car.remove(ST.beam);
+        if (ST.beam.geometry && typeof ST.beam.geometry.dispose === 'function') ST.beam.geometry.dispose();
+        if (ST.beam.material) { collectTex(ST.beam.material); if (typeof ST.beam.material.dispose === 'function') ST.beam.material.dispose(); }
+      }
+      for (const t of [texPlateCache, texRimCache, texEnvCache, texShadowCache, texBeamCache]) {
+        if (t && typeof t.dispose === 'function') texs.add(t);
+      }
+      texs.forEach(t => t.dispose());
+      texPlateCache = null; texRimCache = null; texEnvCache = null; texShadowCache = null; texBeamCache = null;
       if (ST.car && ST.wheelsOrig) ST.car.userData.wheels = ST.wheelsOrig;
       for (const c of ST.hidden) c.visible = true;
       if (ST.world && ST.world.arielCar) delete ST.world.arielCar;

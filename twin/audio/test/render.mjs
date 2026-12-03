@@ -1,23 +1,43 @@
 // בדיקת רינדור Playwright: OfflineAudioContext → רמות (ללא קליפינג, טווחי RMS), דטרמיניזם, דופלר, הסתרה, תקציב ערוצים,
 // ובנוסף בדיקות זמן-אמת ב-demo.html: מושתק עד נגיעה, השהיית AudioContext בטאב מוסתר, מצב שבת.
-// הרצה:  node test/render.mjs     (Chrome: /usr/bin/google-chrome, playwright מ-/tmp/pw/node_modules)
+// הרצה:  node test/render.mjs     (חוצה-פלטפורמות: Windows / Linux, ללא תלות ב-python3 או נתיבי Linux קשיחים)
 import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import http from 'node:http';
+import { writeFileSync, mkdirSync, existsSync, statSync, createReadStream } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 const require = createRequire(import.meta.url);
-const { chromium } = require('/tmp/pw/node_modules/playwright');
+const { chromium } = (() => {
+  for (const m of [process.env.PW_MODULE, 'playwright', 'C:/27Devs/spectra-graph-core/frontend/node_modules/playwright', 'C:/27Devs/_work/pw/node_modules/playwright-core', '/tmp/pw/node_modules/playwright'].filter(Boolean)) {
+    try { return require(m); } catch (_) {}
+  }
+  throw new Error('playwright not found (set PW_MODULE or install playwright)');
+})();
+const findChrome = () => {
+  for (const p of [process.env.PW_CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].filter(Boolean)) {
+    if (existsSync(p)) return p;
+  }
+  return undefined;
+};
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.mjs': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, '../..');
-const PORT = 8977 + Math.floor(Math.random() * 400);
-const srv = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1', '--directory', root], { stdio: 'ignore' });
-await new Promise(r => setTimeout(r, 700));
+const srv = http.createServer((req, res) => {
+  let rel;
+  try { rel = decodeURIComponent((req.url || '/').split('?')[0]).replace(/^\/+/, ''); } catch (_) { res.writeHead(400); res.end(); return; }
+  const full = path.resolve(root, rel);
+  if (!full.startsWith(root)) { res.writeHead(403); res.end(); return; }
+  if (!existsSync(full) || !statSync(full).isFile()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(full).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+  createReadStream(full).pipe(res);
+});
+await new Promise((ok, no) => { srv.on('error', no); srv.listen(0, '127.0.0.1', ok); });
+const PORT = srv.address().port;
 
 const fails = [], log = [];
 const check = (ok, msg) => { (ok ? log : fails).push((ok ? 'PASS ' : 'FAIL ') + msg); };
 let browser;
 try {
-  browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--autoplay-policy=user-gesture-required'] });
+  browser = await chromium.launch({ executablePath: findChrome(), args: ['--autoplay-policy=user-gesture-required'] });
   const page = await browser.newPage();
   page.on('pageerror', e => fails.push('pageerror ' + e.message));
   await page.goto(`http://127.0.0.1:${PORT}/audio/test/offline.html`);
@@ -85,7 +105,7 @@ try {
 
   writeFileSync(path.join(here, 'render-results.json'), JSON.stringify(R, null, 1));
 } catch (e) { fails.push('runner error ' + (e.stack || e)); }
-finally { if (browser) await browser.close(); srv.kill(); }
+finally { if (browser) await browser.close(); srv.close(); }
 console.log(log.join('\n')); if (fails.length) console.log(fails.join('\n'));
 console.log(`\n${log.length} passed, ${fails.length} failed`);
 process.exit(fails.length ? 1 : 0);

@@ -1143,3 +1143,27 @@
 | יעד city:חיבת ציון (עמק חפר) | PASS | loaded=true ground=1m nearBlds=1 walk=6.5m dark=0% shot=shots/stageb_city_hibatzion.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 20:50:08 UTC · phase=cities · כשלונות=2
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 3/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:פורת (שרון) | FAIL | loaded=true ground=1m nearBlds=0 walk=4.9m dark=0% shot=shots/stageb_city_porat.jpg |
+| יעד city:בורגתה (עמק חפר) | PASS | loaded=true ground=1m nearBlds=8 walk=6m dark=0.6% shot=shots/stageb_city_burgata.jpg |
+| יעד city:שדמה (גדרות) | PASS | loaded=true ground=1m nearBlds=2 walk=7.1m dark=0% shot=shots/stageb_city_shedema.jpg |
+| יעד city:ברקת (חבל מודיעין) | FAIL | loaded=true ground=1m nearBlds=0 walk=6m dark=0% shot=shots/stageb_city_bareket.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 20:52:39 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:פורת (שרון) | PASS | loaded=true ground=1m nearBlds=19 walk=3.4m dark=0% shot=shots/stageb_city_porat.jpg |
+| יעד city:בורגתה (עמק חפר) | PASS | loaded=true ground=1m nearBlds=43 walk=2.5m dark=0% shot=shots/stageb_city_burgata.jpg |
+| יעד city:שדמה (גדרות) | PASS | loaded=true ground=1m nearBlds=34 walk=0.1m dark=0% shot=shots/stageb_city_shedema.jpg |
+| יעד city:ברקת (חבל מודיעין) | PASS | loaded=true ground=1m nearBlds=4 walk=4.4m dark=0% shot=shots/stageb_city_bareket.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

@@ -4111,6 +4111,368 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 36 / F182 (ב): photomatch/render.js ו-probe_map.js מוסיפים require.main guard, parseShard/parseSize בטוחים, גידור 0x0 ו-finally browser.close()');
   }
 
+  // ===== סבב 37 (F183–F186): מתאמי ליבה פעילים (61-beauty, 05-safety, 53-materials-hd, 57-ariel-car, 19-gis-layer13, 18-skirts) + audio/test =====
+  {
+    const TWIN37 = path.resolve(WORLD, '..', '..');
+    const vm37 = require('vm');
+
+    function mkThree37() {
+      const st = { texC: 0, texD: 0, geoD: 0, matD: 0 };
+      class V2 { constructor(x = 0, y = 0) { this.x = x; this.y = y; } set(x, y) { this.x = x; this.y = y; return this; } }
+      class V3 {
+        constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+        set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+        setScalar(s) { this.x = this.y = this.z = s; return this; }
+        copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; }
+        lengthSq() { return this.x * this.x + this.y * this.y + this.z * this.z; }
+        normalize() { const l = Math.hypot(this.x, this.y, this.z) || 1; this.x /= l; this.y /= l; this.z /= l; return this; }
+        clone() { return new V3(this.x, this.y, this.z); }
+        sub(v) { this.x -= v.x; this.y -= v.y; this.z -= v.z; return this; }
+        add(v) { this.x += v.x; this.y += v.y; this.z += v.z; return this; }
+        multiplyScalar(s) { this.x *= s; this.y *= s; this.z *= s; return this; }
+        crossVectors(a, b) { this.x = a.y * b.z - a.z * b.y; this.y = a.z * b.x - a.x * b.z; this.z = a.x * b.y - a.y * b.x; return this; }
+        length() { return Math.hypot(this.x, this.y, this.z); }
+      }
+      class Col {
+        constructor(r = 1, g, b) { if (typeof r === 'number' && g === undefined) { this.r = ((r >> 16) & 255) / 255; this.g = ((r >> 8) & 255) / 255; this.b = (r & 255) / 255; } else { this.r = r; this.g = g ?? r; this.b = b ?? r; } }
+        setHex(h) { this.r = ((h >> 16) & 255) / 255; this.g = ((h >> 8) & 255) / 255; this.b = (h & 255) / 255; return this; }
+        setRGB(r, g, b) { this.r = r; this.g = g; this.b = b; return this; }
+        setScalar(s) { this.r = this.g = this.b = s; return this; }
+        copy(c) { this.r = c.r; this.g = c.g; this.b = c.b; return this; }
+        clone() { return new Col(this.r, this.g, this.b); }
+        lerp(c, t) { this.r += (c.r - this.r) * t; this.g += (c.g - this.g) * t; this.b += (c.b - this.b) * t; return this; }
+        multiply(c) { this.r *= c.r; this.g *= c.g; this.b *= c.b; return this; }
+      }
+      class Tex { constructor(img) { this.image = img; this.userData = {}; this.disposed = false; st.texC++; } dispose() { if (!this.disposed) { this.disposed = true; st.texD++; } } }
+      class CTex extends Tex {}
+      class DTex extends Tex { constructor(d, w, h) { super({ data: d, width: w, height: h }); } }
+      class BA { constructor(a, n) { this.array = a; this.itemSize = n; this.count = Math.floor(a.length / n); } getX(i) { return this.array[i * this.itemSize]; } getY(i) { return this.array[i * this.itemSize + 1]; } getZ(i) { return this.array[i * this.itemSize + 2]; } }
+      class FBA extends BA { constructor(a, n) { super(a instanceof Float32Array ? a : new Float32Array(a), n); } }
+      class BG {
+        constructor() { this.attributes = {}; this.index = null; this.disposed = false; }
+        setAttribute(k, v) { this.attributes[k] = v; return this; }
+        getAttribute(k) { return this.attributes[k]; }
+        deleteAttribute(k) { delete this.attributes[k]; return this; }
+        setIndex(v) { this.index = Array.isArray(v) ? { array: v, count: v.length } : v; return this; }
+        rotateX() { return this; } rotateY() { return this; } rotateZ() { return this; } translate() { return this; } scale() { return this; }
+        computeVertexNormals() { if (this.attributes.position && !this.attributes.normal) this.attributes.normal = new BA(new Float32Array(this.attributes.position.array.length), 3); return this; }
+        computeBoundingSphere() { return this; } applyMatrix4() { return this; }
+        clone() { const g = new BG(); for (const k of Object.keys(this.attributes)) g.attributes[k] = this.attributes[k]; g.index = this.index; return g; }
+        dispose() { if (!this.disposed) { this.disposed = true; st.geoD++; } }
+      }
+      class PG extends BG { constructor() { super(); this.setAttribute('position', new FBA([0, 0, 0, 1, 0, 0, 0, 1, 0], 3)); this.setAttribute('normal', new FBA([0, 0, 1, 0, 0, 1, 0, 0, 1], 3)); } }
+      class Mat { constructor(o = {}) { Object.assign(this, o); this.userData = {}; this.disposed = false; } dispose() { if (!this.disposed) { this.disposed = true; st.matD++; } } }
+      class LM extends Mat { constructor(o) { super(o); this.isMeshLambertMaterial = true; } }
+      class O3 {
+        constructor() { this.children = []; this.visible = true; this.parent = null; this.name = ''; this.userData = {}; this.position = new V3(); this.rotation = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }; this.scale = new V3(1, 1, 1); this.quaternion = { x: 0, y: 0, z: 0, w: 1, set(x, y, z, w) { this.x = x; this.y = y; this.z = z; this.w = w; } }; this.matrix = {}; }
+        add(c) { if (!c) return this; c.parent = this; this.children.push(c); return this; }
+        remove(c) { const i = this.children.indexOf(c); if (i >= 0) { this.children.splice(i, 1); c.parent = null; } return this; }
+        traverse(fn) { fn(this); for (const c of this.children.slice()) if (c && c.traverse) c.traverse(fn); else if (c) fn(c); }
+        getObjectByName(nm) { let o = null; this.traverse(n => { if (!o && n.name === nm) o = n; }); return o; }
+        updateMatrix() {} updateMatrixWorld() {} getWorldDirection(v) { return v.set(0, 0, -1); }
+      }
+      class Grp extends O3 { constructor() { super(); this.isGroup = true; } }
+      class Msh extends O3 { constructor(g, m) { super(); this.isMesh = true; this.geometry = g; this.material = m; } }
+      class Spr extends O3 { constructor(m) { super(); this.isSprite = true; this.material = m; } }
+      class IMsh extends Msh { constructor(g, m, n) { super(g, m); this.isInstancedMesh = true; this.count = n; this.instanceMatrix = { needsUpdate: false }; this.instanceColor = { needsUpdate: false }; } setMatrixAt() {} setColorAt() {} dispose() {} }
+      class M4 { compose() { return this; } determinant() { return 1; } }
+      class Q4 { setFromEuler() { return this; } setFromUnitVectors() { return this; } }
+      class Eu { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } }
+      class Shp { moveTo() {} lineTo() {} quadraticCurveTo() {} bezierCurveTo() {} absarc() {} closePath() {} }
+      return {
+        st,
+        THREE: {
+          Vector2: V2, Vector3: V3, Color: Col, Texture: Tex, CanvasTexture: CTex, DataTexture: DTex,
+          Matrix4: M4, Quaternion: Q4, Euler: Eu, Shape: Shp, BufferAttribute: BA, Float32BufferAttribute: FBA, BufferGeometry: BG,
+          SphereGeometry: PG, PlaneGeometry: PG, BoxGeometry: PG, CylinderGeometry: PG, TorusGeometry: PG,
+          CircleGeometry: PG, RingGeometry: PG, CapsuleGeometry: PG, LatheGeometry: PG, ExtrudeGeometry: PG,
+          ShaderMaterial: Mat, SpriteMaterial: Mat, MeshBasicMaterial: Mat, MeshStandardMaterial: Mat,
+          MeshPhysicalMaterial: Mat, MeshLambertMaterial: LM, Object3D: O3, Group: Grp, Mesh: Msh, Sprite: Spr, InstancedMesh: IMsh,
+          SRGBColorSpace: 'srgb', NoColorSpace: '', ACESFilmicToneMapping: 4, PCFSoftShadowMap: 2,
+          BackSide: 1, DoubleSide: 2, AdditiveBlending: 2, EquirectangularReflectionMapping: 303,
+          RepeatWrapping: 1000, ClampToEdgeWrapping: 1001, LinearMipmapLinearFilter: 1008, LinearFilter: 1006,
+          ShaderLib: { lambert: { vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <map_fragment>\n#include <alphamap_fragment>\n#include <normal_fragment_maps>\n#include <lights_fragment_begin>\n#include <lights_fragment_end>' } },
+          ImageLoader: class { load(_u, ok) { setTimeout(() => ok({ width: 64, height: 64 }), 0); } },
+        },
+      };
+    }
+
+    // F183 (א): adapters/61-beauty.js — ?bd_* שגוי, clamp(NaN), prototype tier, dt=NaN/-5
+    let f183aOk = false;
+    try {
+      const bSrc = fs.readFileSync(path.join(WORLD, 'adapters', '61-beauty.js'), 'utf8');
+      const { THREE } = mkThree37();
+      let bReg = null;
+      const bCtx = {
+        THREE, URLSearchParams, console,
+        location: { search: '?bd_exposure=bogus&bd_hemi=NaN&bd_sun=-5&bd_clearCloud=abc' },
+        document: { createElement: () => ({ width: 0, height: 0, getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }) }) },
+        YZW: { register(d) { bReg = d; } },
+      };
+      bCtx.window = bCtx;
+      vm37.runInNewContext(bSrc, bCtx, { filename: '61-beauty.js' });
+      const B = bCtx.window.YZBeauty;
+      const evs = {};
+      const grp = new THREE.Group();
+      const w = {
+        renderer: { outputColorSpace: '', toneMapping: 0, toneMappingExposure: 1, shadowMap: { type: 0, needsUpdate: false }, capabilities: { getMaxAnisotropy: () => 8 } },
+        providers: {}, quality: { tier: 'medium' }, sun: { elevation: NaN, dir: new THREE.Vector3(0.3, 0.7, 0.4) },
+        weather: { cloud: NaN, wind: { x: 1, z: 0 } },
+        sky: { material: { uniforms: { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, cloud: { value: 0.2 } } } },
+        scene: { fog: { color: new THREE.Color() }, background: new THREE.Color() },
+        sunLight: { intensity: 1, color: new THREE.Color(), shadow: { mapSize: { x: 512, set(a) { this.x = a; } }, map: null, camera: { left: -85, right: 85, top: 85, bottom: -85, updateProjectionMatrix() {} } } },
+        hemi: { intensity: 1 }, data: { MAT: { road: { color: new THREE.Color() }, walk: { color: new THREE.Color() } } },
+        camera: { position: new THREE.Vector3() }, player: { mode: 'walk' }, G27: {},
+      };
+      bReg.init(w, { group: () => grp, on: (k, f) => { (evs[k] = evs[k] || []).push(f); } });
+      w.quality.tier = 'toString';
+      evs.quality[0]();
+      bReg.update(NaN, w);
+      bReg.update(-5, w);
+      const dome = grp.children.find(c => c && c.material && c.material.uniforms && c.material.uniforms.uTime);
+      f183aOk = Number.isFinite(B.day.exposure) && B.day.exposure > 0 && Number.isFinite(B.day.sun) && B.day.sun > 0 &&
+        Number.isFinite(w.renderer.toneMappingExposure) && Number.isFinite(w.sunLight.shadow.camera.left) &&
+        Boolean(dome && Number.isFinite(dome.material.uniforms.uTime.value) && dome.material.uniforms.uTime.value >= 0);
+    } catch (_e) {}
+    ok(f183aOk,
+      'סבב 37 / F183 (א): 61-beauty.js מגדר ?bd_* לא תקינים, clamp(NaN), tier prototype lookup ו-dt שלילי/NaN');
+
+    // F183 (ב): adapters/61-beauty.js — getContext(2d)===null, אתחול כפול משחרר GPU, dispose(null)
+    let f183bOk = false;
+    try {
+      const bSrc = fs.readFileSync(path.join(WORLD, 'adapters', '61-beauty.js'), 'utf8');
+      const { THREE, st } = mkThree37();
+      let bReg = null, nullCtx = true;
+      const bCtx = {
+        THREE, URLSearchParams, console, location: { search: '' },
+        document: { createElement: () => ({ width: 0, height: 0, getContext: () => nullCtx ? null : { createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} } }) },
+        YZW: { register(d) { bReg = d; } },
+      };
+      bCtx.window = bCtx;
+      vm37.runInNewContext(bSrc, bCtx, { filename: '61-beauty.js' });
+      const grp = new THREE.Group();
+      const api = { group: () => grp, on() {} };
+      const w = {
+        renderer: { outputColorSpace: '', toneMapping: 0, toneMappingExposure: 1, shadowMap: { type: 0, needsUpdate: false }, capabilities: { getMaxAnisotropy: () => 8 } },
+        providers: {}, quality: { tier: 'medium' }, sun: { elevation: 30, dir: new THREE.Vector3(0.3, 0.7, 0.4) },
+        weather: { cloud: 0.2, wind: { x: 1, z: 0 } }, sky: null, scene: {}, sunLight: null, hemi: null,
+        data: { MAT: {} }, camera: { position: new THREE.Vector3() }, player: { mode: 'walk' }, G27: {},
+      };
+      bReg.init(w, api);
+      nullCtx = false;
+      bReg.dispose(w);
+      const t0 = st.texD, g0 = st.geoD, m0 = st.matD;
+      bReg.init(w, api);
+      bReg.init(w, api);
+      const leakedDouble = (st.texD <= t0 || st.geoD <= g0 || st.matD <= m0);
+      bReg.dispose(null);
+      f183bOk = !leakedDouble;
+    } catch (_e) {}
+    ok(f183bOk,
+      'סבב 37 / F183 (ב): 61-beauty.js עמיד ל-getContext(2d)===null, משחרר GPU באתחול כפול ואינו קורס ב-dispose(null)');
+
+    // F183 (ג): adapters/05-safety.js — isFinite(null), אתחול כפול, NaN בפריים 0, גידור null
+    let f183cOk = false;
+    try {
+      const sSrc = fs.readFileSync(path.join(WORLD, 'adapters', '05-safety.js'), 'utf8');
+      const { THREE } = mkThree37();
+      let sReg = null, onNet = 0, moAlive = 0;
+      const evs = {};
+      const sCtx = {
+        addEventListener(e) { if (e === 'online') onNet++; },
+        removeEventListener(e) { if (e === 'online') onNet--; },
+        MutationObserver: class { constructor() { this.on = false; } observe() { this.on = true; moAlive++; } disconnect() { if (this.on) { this.on = false; moAlive--; } } },
+        document: { getElementById: () => ({ querySelector: () => null }) },
+        localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+        YZW: { register(d) { sReg = d; }, notice() {} }, console,
+      };
+      sCtx.window = sCtx;
+      vm37.runInNewContext(sSrc, sCtx, { filename: '05-safety.js' });
+      const sw = {
+        G27: { S: { p: { x: 10, y: 2, z: 20 }, car: { x: 0, y: 0, z: 0, h: 0, v: 0 }, heli: { x: 0, y: 5, z: 0, h: 0, v: 0, vy: 0 }, cam: { yaw: 0, pitch: 0.25, dist: 6 }, vy: 0, heading: 0, speed: 0 }, mine: new Map() },
+        data: { tiles: new Map(), floorAt: () => 0, H: () => 0, W: { toITM: () => ({ E: 0, N: 0 }), toScene: () => ({ x: 0, z: 0 }) }, buildingById: () => null },
+        stats: {}, player: {}, camera: { position: new THREE.Vector3(), quaternion: { set() {} }, updateMatrixWorld() {} },
+      };
+      const api = { on: (k, f) => { (evs[k] = evs[k] || []).push(f); } };
+      sReg.init(sw, api); sReg.init(sw, api);
+      sReg.update(0.016, sw);
+      sw.G27.S.p.x = null; sw.G27.S.p.y = null; sw.G27.S.p.z = null;
+      sReg.update(0.016, sw);
+      const nullRecovered = sw.G27.S.p.x === 10 && sw.G27.S.p.z === 20;
+      sReg.dispose(); sReg.init(sw, api);
+      sw.G27.S.p.x = NaN; sw.G27.S.p.y = NaN; sw.G27.S.p.z = NaN;
+      sw.camera.position.set(NaN, NaN, NaN);
+      sReg.update(0.016, sw);
+      const f0Recovered = Number.isFinite(sw.G27.S.p.x) && Number.isFinite(sw.camera.position.x);
+      sReg.update(0.016, null);
+      evs.tile[evs.tile.length - 1](null);
+      sw.G27.S.heli = null;
+      evs.tile[evs.tile.length - 1]({ tile: { blds: [] }, kind: 'add' });
+      f183cOk = onNet === 1 && moAlive === 1 && nullRecovered && f0Recovered;
+    } catch (_e) {}
+    ok(f183cOk,
+      'סבב 37 / F183 (ג): 05-safety.js מתקן isFinite(null), מונע דליפה באתחול כפול, משחזר NaN בפריים 0 ומגדר world/tile/heli null');
+
+    // F184 (א): adapters/53-materials-hd.js — lampWeights/poolSplit נגד null/שלילי/NaN
+    let f184aOk = false;
+    try {
+      const hSrc = fs.readFileSync(path.join(WORLD, 'adapters', '53-materials-hd.js'), 'utf8');
+      const { THREE } = mkThree37();
+      const hCtx = { THREE, performance: { now: () => 1000 }, YZW: { register() {}, plugins: () => [] }, setTimeout, clearTimeout, console };
+      hCtx.window = hCtx;
+      vm37.runInNewContext(hSrc, hCtx, { filename: '53-materials-hd.js' });
+      const H = hCtx.window.YZHd;
+      const o1 = H.lampWeights(null, 3, 100, []);
+      const o2 = H.lampWeights([-4, NaN, 25], 3, 100, [0, 0, 0]);
+      let badS = false;
+      const mockA = { cnt: 2, pools: { setColorAt: (_j, c) => { if (!Number.isFinite(c.r)) badS = true; }, instanceColor: { needsUpdate: false } }, lamps: { geometry: { attributes: { color: { array: [1, 1, 1, 1, 1, 1] } } } } };
+      H.poolSplit(mockA, null, null, 2, null);
+      H.poolSplit(mockA, [0], [NaN], 1, []);
+      f184aOk = Array.isArray(o1) && o2.every(v => Number.isFinite(v) && v >= 0 && v <= 1) && !badS;
+    } catch (_e) {}
+    ok(f184aOk,
+      'סבב 37 / F184 (א): 53-materials-hd.js מגדר lampWeights(null/neg/NaN) ו-poolSplit(null/NaN)');
+
+    // F184 (ב): adapters/53-materials-hd.js — חסימת TIERS['toString'], restoreAll באתחול כפול וגידור dt
+    let f184bOk = false;
+    try {
+      const hSrc = fs.readFileSync(path.join(WORLD, 'adapters', '53-materials-hd.js'), 'utf8');
+      const { THREE } = mkThree37();
+      let hReg = null;
+      const hCtx = { THREE, performance: { now: () => 1000 }, YZW: { register(d) { hReg = d; }, plugins: () => [] }, setTimeout, clearTimeout, console };
+      hCtx.window = hCtx;
+      vm37.runInNewContext(hSrc, hCtx, { filename: '53-materials-hd.js' });
+      const H = hCtx.window.YZHd;
+      const w = { quality: { tier: 'toString' }, stats: { startMs: 100 }, sun: { elevation: -10 }, camera: { position: new THREE.Vector3(), getWorldDirection: v => v.set(0, 0, -1) }, providers: {}, renderer: { initTexture() {}, capabilities: { getMaxAnisotropy: () => 4 } }, data: { H: () => 0, W: { tiles: new Map(), MAT: { road: new THREE.MeshLambertMaterial(), walk: new THREE.MeshLambertMaterial(), terrain: new THREE.MeshLambertMaterial() } } } };
+      hReg.init(w, { eachTile() {}, on() {}, emit() {} });
+      H.reload();
+      f184bOk = H.stats().want === 'medium' &&
+        /init\s*\([^)]*\)\s*\{[\s\S]{0,160}restoreAll\s*\(\)/.test(hSrc) &&
+        /Number\.isFinite\s*\(\s*dt\s*\)/.test(hSrc);
+      hReg.dispose();
+    } catch (_e) {}
+    ok(f184bOk,
+      'סבב 37 / F184 (ב): 53-materials-hd.js חוסם prototype lookup ב-TIERS, מנקה באתחול כפול ומגדר dt ב-update()');
+
+    // F185 (א): adapters/57-ariel-car.js — שחרור טקסטורות GPU ב-dispose, אתחול כפול, init(null)
+    let f185aOk = false;
+    try {
+      const cSrc = fs.readFileSync(path.join(WORLD, 'adapters', '57-ariel-car.js'), 'utf8');
+      const { THREE, st } = mkThree37();
+      let cReg = null, unsubs = 0;
+      const cCtx = {
+        THREE, URLSearchParams, console, location: { search: '' }, module: { exports: {} },
+        document: { createElement: () => ({ width: 0, height: 0, getContext: () => ({ fillRect() {}, clearRect() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {}, closePath() {}, save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, fillText() {}, ellipse() {}, rect() {}, createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }) }) }) },
+        YZW: { register(d) { cReg = d; } },
+      };
+      cCtx.window = cCtx;
+      vm37.runInNewContext(cSrc, cCtx, { filename: '57-ariel-car.js' });
+      cReg.init(null);
+      const origW = [new THREE.Object3D()];
+      const car = new THREE.Group(); car.userData.wheels = origW; car.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
+      const scene = new THREE.Group(); scene.add(car);
+      const cw = { scene, quality: { tier: 'medium' }, player: { mode: 'car' }, sun: { elevation: 30 }, G27: { S: { car: { x: 0, z: 0 } } }, data: { onRoad: () => ({ c: 1 }) } };
+      const cApi = { on: () => () => { unsubs++; } };
+      cReg.init(cw, cApi);
+      const cTex = st.texC;
+      cReg.dispose();
+      const texOk = st.texD >= cTex && st.texD >= 4;
+      unsubs = 0;
+      cReg.init(cw, cApi); cReg.init(cw, cApi); cReg.dispose();
+      f185aOk = texOk && car.userData.wheels === origW && unsubs >= 2;
+    } catch (_e) {}
+    ok(f185aOk,
+      'סבב 37 / F185 (א): 57-ariel-car.js משחרר את כל טקסטורות ה-GPU ב-dispose(), משמר wheelsOrig באתחול כפול ועמיד ל-init(null)');
+
+    // F185 (ב): adapters/57-ariel-car.js — גידור dt=NaN/-5 ו-wheel NaN rotation ב-update()
+    let f185bOk = false;
+    try {
+      const cSrc = fs.readFileSync(path.join(WORLD, 'adapters', '57-ariel-car.js'), 'utf8');
+      const { THREE } = mkThree37();
+      let cReg = null;
+      const cCtx = {
+        THREE, URLSearchParams, console, location: { search: '' }, module: { exports: {} },
+        document: { createElement: () => ({ width: 0, height: 0, getContext: () => null }) },
+        YZW: { register(d) { cReg = d; } },
+      };
+      cCtx.window = cCtx;
+      vm37.runInNewContext(cSrc, cCtx, { filename: '57-ariel-car.js' });
+      const car = new THREE.Group(); car.userData.wheels = []; car.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
+      const scene = new THREE.Group(); scene.add(car);
+      const cw = { scene, quality: { tier: 'medium' }, player: { mode: 'car' }, sun: { elevation: 30 }, G27: { S: { car: { x: 0, z: 0 } } }, data: { onRoad: () => ({ c: 1 }) } };
+      cReg.init(cw, { on: () => () => {} });
+      cReg.update(NaN, cw);
+      cReg.update(-5, cw);
+      const mdl = car.children.find(c => c && c.userData && c.userData.ownWheels);
+      if (mdl && mdl.userData.ownWheels[0]) mdl.userData.ownWheels[0].rotation.x = NaN;
+      cReg.update(0.016, cw);
+      f185bOk = Boolean(mdl && Number.isFinite(mdl.position.y) && mdl.position.y >= -0.05 && mdl.position.y <= 0.5 &&
+        (!mdl.userData.ownWheels[0] || Number.isFinite(mdl.userData.ownWheels[0].userData.prevRot)));
+      cReg.dispose();
+    } catch (_e) {}
+    ok(f185bOk,
+      'סבב 37 / F185 (ב): 57-ariel-car.js מגדר dt שלילי/NaN ו-NaN בסיבוב גלגל ב-update()');
+
+    // F185 (ג): adapters/19-ashdod-gis-layer13-heights.js — חסם maxRadiusM, סינון NaN ב-ingestCityRecords ו-insolation(null)
+    let f185cOk = false;
+    try {
+      const gSrc = fs.readFileSync(path.join(WORLD, 'adapters', '19-ashdod-gis-layer13-heights.js'), 'utf8');
+      if (/Math\.min\s*\(\s*\d+\s*,\s*maxRadiusM|radius\s*=\s*Math\.min/.test(gSrc)) {
+        const gCtx = { console, Math, Number, Array, Object }; gCtx.window = gCtx;
+        vm37.runInNewContext(gSrc, gCtx, { filename: '19-ashdod-gis-layer13-heights.js' });
+        const G = gCtx.window.TwinAshdodGisHeights;
+        const t0 = Date.now();
+        G.queryNearest(166200, 634800, Infinity);
+        G.queryNearest(166200, 634800, 1e9);
+        const fast = Date.now() - t0 < 500;
+        const n0 = G.getStats().indexedCount;
+        G.ingestCityRecords([[NaN, NaN, NaN, 1, 100, 99999991, 1, 0.5], [166200, 634800, -5, 1, 100, null, 1, 0.5]]);
+        const rejBad = G.getStats().indexedCount === n0;
+        const sol = G.computeWinterSolsticeInsolation(166200, 634800, 2, [null, [NaN, NaN, NaN, 1, 100, 1, 1, 0.5]]);
+        f185cOk = fast && rejBad && Boolean(sol && Number.isFinite(sol.sunHoursDec21));
+      }
+    } catch (_e) {}
+    ok(f185cOk,
+      'סבב 37 / F185 (ג): 19-ashdod-gis-layer13-heights.js חוסם DoS ברדיוס אינסופי, דוחה שורות NaN ב-ingestCityRecords ועמיד ל-null ב-insolation');
+
+    // F186 (א): adapters/18-carmel-judea-terrain-skirts.js — options:null, densifyPerimeter, controlPoints, toTileLocal, batch
+    let f186aOk = false;
+    try {
+      const skPath = path.join(WORLD, 'adapters', '18-carmel-judea-terrain-skirts.js');
+      const skSrc = fs.readFileSync(skPath, 'utf8');
+      if (/function densifyPerimeter[\s\S]{0,400}(isFinite|maxSegmentLengthM\s*<=|Math\.max\s*\(\s*0\.25|MAX_STEPS)/.test(skSrc)) {
+        delete require.cache[require.resolve(skPath)];
+        const SK = require(skPath);
+        const sq = [[199585, 745485], [199615, 745485], [199615, 745510], [199585, 745510]];
+        const rNullOpt = SK.buildFoundationSkirt({ buildingId: 't', footprintItm: sq, buildingHeightM: 10, sampleTerrain: () => 50, options: null });
+        const d0 = SK.densifyPerimeter(sq, 0);
+        const dTiny = SK.densifyPerimeter(sq, 1e-9);
+        let cpErr = '', tlErr = '', btErr = '';
+        try { SK.createTerrainSampler({ controlPoints: [null], idwPower: -1 }); } catch (e) { cpErr = e.message; }
+        try { SK.toTileLocalFloat32Positions(null, null); } catch (e) { tlErr = e.message; }
+        try { SK.generateBatchFoundationSkirts([null], () => 50); } catch (e) { btErr = e.message; }
+        f186aOk = Boolean(rNullOpt && rNullOpt.mesh && d0.length >= 4 && dTiny.length <= 5000 &&
+          cpErr && !/Cannot read properties of null/.test(cpErr) &&
+          /positionsItm64|tileOriginItm|array/i.test(tlErr) &&
+          btErr && !/Cannot read properties of null/.test(btErr));
+      }
+    } catch (_e) {}
+    ok(f186aOk,
+      'סבב 37 / F186 (א): 18-carmel-judea-terrain-skirts.js מגדר options:null, densifyPerimeter(<=0/tiny), controlPoints, toTileLocal ו-batch');
+
+    // F186 (ב): audio/test/render.mjs + audio/test/offline.html — תאימות Windows + prototype/div0/dispose
+    const arSrc37 = fs.readFileSync(path.join(TWIN37, 'audio', 'test', 'render.mjs'), 'utf8');
+    const aoSrc37 = fs.readFileSync(path.join(TWIN37, 'audio', 'test', 'offline.html'), 'utf8');
+    const f186bOk = !/require\(['"]\/tmp\/pw\/node_modules\/playwright['"]\)/.test(arSrc37) &&
+      !/executablePath:\s*['"]\/usr\/bin\/google-chrome['"]/.test(arSrc37) &&
+      !/spawn\(['"]python3['"]/.test(arSrc37) &&
+      /hasOwnProperty\.call\s*\(\s*S\s*,/.test(aoSrc37) &&
+      /audio\.dispose/.test(aoSrc37) &&
+      /t1\s*<=\s*t0|b\s*<=\s*a/.test(aoSrc37);
+    ok(f186bOk,
+      'סבב 37 / F186 (ב): audio/test/render.mjs תומך ב-Windows ו-offline.html חוסם prototype lookup, חלוקה ב-0 ומשחרר audio.dispose()');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

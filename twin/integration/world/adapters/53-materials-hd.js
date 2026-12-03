@@ -60,7 +60,9 @@
 
   const S = { world: null, api: null, tier: null, want: null, gen: 0, tex: {}, pend: [], groups: {}, orig: null, mat: {}, patched: new Set(), fac: null,
     pool: null, beautySaved: null, scanT: 0, lampT: 0, startAt: 0, started: false, qT: 0, errors: [], timings: {}, lampsUsed: 0 };
-  const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+  const clamp = (x, a, b) => (!Number.isFinite(x) ? a : x < a ? a : x > b ? b : x);
+  const tierOf = t => (typeof t === 'string' && Object.prototype.hasOwnProperty.call(TIERS, t) ? t : 'medium');
+  const pushErr = msg => { S.errors.push(String(msg)); if (S.errors.length > 50) S.errors.splice(0, S.errors.length - 50); };
 
   // ------------------------------------------------------------------ uniforms משותפים (עדכון אחד לכל החומרים)
   const KMAX = 12;
@@ -343,12 +345,13 @@ float eshRough = 0.95;`;
   }
   function maxAniso() { try { return S.world.renderer.capabilities.getMaxAnisotropy(); } catch (e) { return 1; } }
   async function loadTier(tier) {
-    const tc = TIERS[tier] || TIERS.medium, gen = ++S.gen; S.want = TIERS[tier] ? tier : 'medium'; const out = {}, res = {};
+    tier = tierOf(tier);
+    const tc = TIERS[tier] || TIERS.medium, gen = ++S.gen; S.want = tier; const out = {}, res = {};
     if (S.pend) { for (const it of S.pend) it.t.dispose(); S.pend = null; }   // העלאה ישנה שלא הסתיימה
     const jobs = Object.entries(GROUPS).map(async ([g, keys]) => {
       if ((g === 'ground' && !tc.ground) || (g === 'facade' && !tc.facade)) { res[g] = 'skip'; return; }
       try { const ts = await Promise.all(keys.map(k => loadTex(k, tc.f[k], tc, gen))); keys.forEach((k, i) => { out[k] = ts[i]; }); res[g] = 'ok'; }
-      catch (e) { res[g] = 'failed'; S.errors.push(g + ': ' + e.message); keys.forEach(k => { if (out[k]) { out[k].dispose(); delete out[k]; } }); }
+      catch (e) { res[g] = 'failed'; pushErr(g + ': ' + e.message); keys.forEach(k => { if (out[k]) { out[k].dispose(); delete out[k]; } }); }
     });
     await Promise.all(jobs);
     if (gen !== S.gen) { for (const t of Object.values(out)) t.dispose(); return; }
@@ -416,7 +419,9 @@ float eshRough = 0.95;`;
     unpatchPools(); facadeRestore(); beautyNeutral(false);
     if (S.mat.road) S.mat.road.dispose(); if (S.mat.walk) S.mat.walk.dispose(); S.mat = {};
     for (const t of Object.values(S.tex)) if (t) t.dispose(); S.tex = {}; S.tier = null; S.want = null; S.groups = {};
-    if (S.pend) for (const it of S.pend) it.t.dispose(); S.pend = null; S.tmp = null; S.orig = null; S.lastL = null;
+    if (S.pend) for (const it of S.pend) it.t.dispose();
+    if (S.tmp) for (const t of Object.values(S.tmp)) if (t) t.dispose();
+    S.pend = null; S.tmp = null; S.orig = null; S.lastL = null;
     S.started = false; S.startAt = 0; S.qT = 0; S.lampT = 0; S.scanT = 0; S.lampsUsed = 0;
     S.world = null; S.api = null; S.gen++;
   }
@@ -434,19 +439,28 @@ float eshRough = 0.95;`;
   }
   // משקלי השיידר: d2 = מדד הבחירה (ריבוע מרחק) של K הנבחרים, edge2 = של המועמד ה-K+1 (Infinity אם אין). אותה דעיכה כמו atmo-lite (75%→100%).
   function lampWeights(d2, n, edge2, out) {
-    const e = Math.sqrt(edge2), a = 0.75 * e;
-    for (let i = 0; i < n; i++) { if (!isFinite(e)) { out[i] = 1; continue; } const t = clamp((Math.sqrt(d2[i]) - a) / Math.max(1e-6, e - a), 0, 1); out[i] = 1 - t * t * (3 - 2 * t); }
+    if (!out || typeof out !== 'object') out = [];
+    if (!d2 || !Number.isFinite(n) || n <= 0) return out;
+    const e = Number.isFinite(edge2) && edge2 >= 0 ? Math.sqrt(edge2) : Infinity, a = 0.75 * e;
+    for (let i = 0; i < n; i++) {
+      const dv = d2[i];
+      if (!Number.isFinite(dv) || dv < 0 || !Number.isFinite(e)) { out[i] = 1; continue; }
+      const t = clamp((Math.sqrt(dv) - a) / Math.max(1e-6, e - a), 0, 1); out[i] = 1 - t * t * (3 - 2 * t);
+    }
     return out;
   }
   H.lampWeights = lampWeights;
   // כתמי atmo-lite: פנס מואר בשיידר במשקל w → כתם במשקל בסיס×(1−w). touched = אינדקסים ששונו בסבב הקודם (מוחזרים לבסיס).
   const _pc = new THREE.Color();
   function poolSplit(A, idx, w, n, touched) {
-    const pl = A && A.pools, base = A && A.lamps && A.lamps.geometry.attributes.color; if (!pl || !pl.setColorAt || !base) { touched.length = 0; return 0; }
+    const pl = A && A.pools, base = A && A.lamps && A.lamps.geometry && A.lamps.geometry.attributes && A.lamps.geometry.attributes.color;
+    if (!Array.isArray(touched)) touched = [];
+    if (!pl || !pl.setColorAt || !base) { touched.length = 0; return 0; }
     const setS = v => _pc.setScalar(v), b = base.array; let ch = 0;
-    for (const j of touched) if (j < A.cnt) { pl.setColorAt(j, setS(b[j * 3])); ch++; }
+    for (const j of touched) if (j >= 0 && j < A.cnt) { pl.setColorAt(j, setS(b[j * 3])); ch++; }
     touched.length = 0;
-    for (let i = 0; i < n; i++) { const j = idx[i]; if (j < 0 || j >= A.cnt) continue; pl.setColorAt(j, setS(b[j * 3] * (1 - w[i]))); touched.push(j); ch++; }
+    const cnt = idx && w && Number.isFinite(n) && n > 0 ? Math.min(n, idx.length, w.length) : 0;
+    for (let i = 0; i < cnt; i++) { const j = idx[i]; if (!Number.isFinite(j) || j < 0 || j >= A.cnt) continue; const wi = clamp(w[i], 0, 1); pl.setColorAt(j, setS(b[j * 3] * (1 - wi))); touched.push(j); ch++; }
     if (ch && pl.instanceColor) pl.instanceColor.needsUpdate = true;
     return ch;
   }
@@ -488,24 +502,29 @@ float eshRough = 0.95;`;
   YZW.register({
     id: 'hd', name: 'חומרים חדים: כביש, סימונים, מדרכות, אבני שפה, קרקע, חזיתות (גדוד טקסטורות)', dept: 'textures', order: 53,
     init(world, api) {
+      restoreAll();
+      if (!world || !api) return;
       S.world = world; S.api = api; S.started = false; S.startAt = 0;
       const miss = selfTest(); if (miss.length) throw new Error('תבנית השיידר של three השתנתה: ' + miss.join(','));
-      api.eachTile((t, kind) => { if (kind === 'add' && S.mat.road) { eachRoadMesh(t, m => { tagGeo(m.geometry); if (S.orig && m.material === S.orig.road) m.material = S.mat.road; else if (S.orig && m.material === S.orig.walk) m.material = S.mat.walk; }); if (t.terrain && (TIERS[S.tier].k > 0 || S.tex.ground)) patchGround(t.terrain.material, TIERS[S.tier]); } });
+      api.eachTile((t, kind) => { if (kind === 'add' && S.mat.road && S.tier) { const tc = TIERS[tierOf(S.tier)]; eachRoadMesh(t, m => { tagGeo(m.geometry); if (S.orig && m.material === S.orig.road) m.material = S.mat.road; else if (S.orig && m.material === S.orig.walk) m.material = S.mat.walk; }); if (t.terrain && (tc.k > 0 || S.tex.ground)) patchGround(t.terrain.material, tc); } });
       api.on('quality', () => { S.qT = 1.2; });
     },
     update(dt, world) {
-      if (!S.started) { if (!world.stats.startMs) return; if (!S.startAt) S.startAt = performance.now() + 1200; if (performance.now() < S.startAt) return;
-        S.started = true; S.t0 = performance.now(); loadTier(world.quality.tier).catch(e => S.errors.push(String(e))); return; }
+      if (!world) return;
+      const safeDt = typeof dt === 'number' && Number.isFinite(dt) && dt > 0 ? Math.min(dt, 1) : 0;
+      if (!S.started) { if (!world.stats || !world.stats.startMs) return; if (!S.startAt) S.startAt = performance.now() + 1200; if (performance.now() < S.startAt) return;
+        S.started = true; S.t0 = performance.now(); loadTier(world.quality && world.quality.tier).catch(e => pushErr(e)); return; }
       uploadStep();
-      if (S.qT > 0) { S.qT -= dt; if (S.qT <= 0 && world.quality.tier !== S.want) loadTier(world.quality.tier).catch(e => S.errors.push(String(e))); }
+      if (S.qT > 0) { S.qT -= safeDt; if (S.qT <= 0 && tierOf(world.quality && world.quality.tier) !== S.want) loadTier(world.quality && world.quality.tier).catch(e => pushErr(e)); }
+      const tc = S.tier ? TIERS[tierOf(S.tier)] : null;
       const cam = world.camera.position; SH.uEshOrigin.value.set(Math.round(cam.x / 64) * 64, Math.round(-cam.z / 64) * 64);
-      SH.uEshSpecK.value = P.specK; SH.uEshCone.value.set(P.cone[0], P.cone[1]); SH.uEshEmisK.value = P.emisK; SH.uEshNrmK.value = P.nrmK; { const pn = P.poolNear || (S.tier ? TIERS[S.tier].pool : [0, 0]); PU.uEshPoolNear.value.set(pn[0], pn[1]); } GU.uEshGroundK.value = P.groundK;
+      SH.uEshSpecK.value = P.specK; SH.uEshCone.value.set(P.cone[0], P.cone[1]); SH.uEshEmisK.value = P.emisK; SH.uEshNrmK.value = P.nrmK; { const pn = P.poolNear || (tc ? tc.pool : [0, 0]); PU.uEshPoolNear.value.set(pn[0], pn[1]); } GU.uEshGroundK.value = P.groundK;
       if (S.mat.road) { const a = P.roadK, b = P.walkK, c = P.paint; S.mat.road.userData.uniforms.uEshK.value.set(a[0], a[1], a[2]); S.mat.walk.userData.uniforms.uEshK.value.set(b[0], b[1], b[2]); S.mat.road.userData.uniforms.uEshPaint.value.set(c[0], c[1], c[2]); }
-      if (!S.tier) return;
-      S.lampT -= dt; if (S.lampT <= 0) { S.lampT = 0.25; const c = world.camera.position, L = S.lastL;   // מחשבים מחדש רק אם המצלמה זזה 3 מ' / הסתובבה, או כל 2 ש'
+      if (!tc) return;
+      S.lampT -= safeDt; if (S.lampT <= 0) { S.lampT = 0.25; const c = world.camera.position, L = S.lastL;   // מחשבים מחדש רק אם המצלמה זזה 3 מ' / הסתובבה, או כל 2 ש'
         world.camera.getWorldDirection(_f); const moved = !L || (c.x - L.x) ** 2 + (c.z - L.z) ** 2 > 9 || _f.x * L.fx + _f.z * L.fz < 0.995 || performance.now() - L.t > 2000;
-        if (moved) { S.lastL = { x: c.x, z: c.z, fx: _f.x, fz: _f.z, t: performance.now() }; updateLamps(world, TIERS[S.tier].k); } }
-      S.scanT -= dt; if (S.scanT <= 0) { S.scanT = 1.5; if (S.mat.road && (TIERS[S.tier].k > 0 || S.tex.ground)) { scanGround(); if (TIERS[S.tier].k > 0) patchPools(); } if (S.groups.facade === 'waiting' || S.groups.facade === 'on') S.groups.facade = facadeApply() ? 'on' : 'waiting'; }
+        if (moved) { S.lastL = { x: c.x, z: c.z, fx: _f.x, fz: _f.z, t: performance.now() }; updateLamps(world, tc.k); } }
+      S.scanT -= safeDt; if (S.scanT <= 0) { S.scanT = 1.5; if (S.mat.road && (tc.k > 0 || S.tex.ground)) { scanGround(); if (tc.k > 0) patchPools(); } if (S.groups.facade === 'waiting' || S.groups.facade === 'on') S.groups.facade = facadeApply() ? 'on' : 'waiting'; }
     },
     dispose() { restoreAll(); },
   });

@@ -49,9 +49,12 @@
     for (var j = 0; j < compactRows.length; j++) {
       var c = compactRows[j];
       if (!Array.isArray(c) || c.length < 8) continue;
+      if (!Number.isFinite(c[0]) || !Number.isFinite(c[1]) || !Number.isFinite(c[2]) || c[2] <= 0) continue;
+      if (c[5] == null || (typeof c[5] === 'number' && !Number.isFinite(c[5]))) continue;
       if (seen[c[5]]) continue;
       seen[c[5]] = true;
-      merged.push([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], 12.5]);
+      var dtm = c[8] !== undefined && Number.isFinite(c[8]) ? c[8] : 12.5;
+      merged.push([c[0], c[1], c[2], Number.isFinite(c[3]) ? c[3] : 1, Number.isFinite(c[4]) ? c[4] : 100, c[5], c[6], Number.isFinite(c[7]) ? c[7] : 0.55, dtm]);
     }
     activeRecords = merged;
     spatialHash = buildSpatialHash(activeRecords);
@@ -59,7 +62,8 @@
   }
 
   function queryNearest(itmE, itmN, maxRadiusM) {
-    var radius = typeof maxRadiusM === 'number' && maxRadiusM > 0 ? maxRadiusM : 16.0;
+    var rawR = typeof maxRadiusM === 'number' && maxRadiusM > 0 ? maxRadiusM : 16.0;
+    var radius = Math.min(2000, Number.isFinite(rawR) ? rawR : 2000);
     var e = Number(itmE);
     var n = Number(itmN);
     if (!Number.isFinite(e) || !Number.isFinite(n)) return null;
@@ -150,14 +154,16 @@
     var blockers = [];
     for (var i = 0; i < recs.length; i++) {
       var b = recs[i];
+      if (!Array.isArray(b) || b.length < 6 || !Number.isFinite(b[0]) || !Number.isFinite(b[1]) || !Number.isFinite(b[2])) continue;
       var dx = b[0] - rx;
       var dy = b[1] - ry;
       var dist = Math.hypot(dx, dy);
       if (dist < 5.5 || dist > 320.0) continue;
-      var bGround = b[8] !== undefined ? b[8] : 12.5;
+      var bGround = b[8] !== undefined && Number.isFinite(b[8]) ? b[8] : 12.5;
       var bTop = bGround + b[2];
       if (bTop <= zAbs + 0.5) continue;
-      var eqRadius = Math.max(4.5, Math.min(18.0, Math.sqrt(Math.max(25.0, b[4])) * 0.52));
+      var bArea = Number.isFinite(b[4]) ? b[4] : 25.0;
+      var eqRadius = Math.max(4.5, Math.min(18.0, Math.sqrt(Math.max(25.0, bArea)) * 0.52));
       blockers.push({ dx: dx, dy: dy, topAsl: bTop, r: eqRadius, uniqId: b[5], hAgl: b[2] });
     }
 
@@ -218,7 +224,7 @@
     S.group.name = 'ashdod-gis-layer13-heights-b33';
 
     S.patchedMeshCount = 0;
-    world.scene.traverse(function (obj) {
+    if (typeof world.scene.traverse === 'function') world.scene.traverse(function (obj) {
       if (!obj || !obj.isMesh || !obj.userData) return;
       var ud = obj.userData;
       if (ud.pilotId || ud.towerId || ud.lockedHud) return;

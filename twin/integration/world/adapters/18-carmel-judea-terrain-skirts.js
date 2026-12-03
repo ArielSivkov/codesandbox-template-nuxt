@@ -103,6 +103,18 @@ function createTerrainSampler(demConfig) {
 
   if (Array.isArray(demConfig.controlPoints) && demConfig.controlPoints.length > 0) {
     const pts = demConfig.controlPoints;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (!p || typeof p !== 'object') {
+        throw new TypeError(`Invalid controlPoint at index ${i}`);
+      }
+      assertFinite(p.e, `controlPoints[${i}].e`);
+      assertFinite(p.n, `controlPoints[${i}].n`);
+      assertFinite(p.z, `controlPoints[${i}].z`);
+    }
+    if (demConfig.idwPower !== undefined && (!Number.isFinite(demConfig.idwPower) || demConfig.idwPower <= 0)) {
+      throw new RangeError(`idwPower must be a finite positive number, got ${demConfig.idwPower}`);
+    }
     const power = Number.isFinite(demConfig.idwPower) ? demConfig.idwPower : 2.0;
 
     return function sampleIdw(e, n) {
@@ -181,6 +193,11 @@ function normalizeFootprintCCW(rawFootprintItm) {
 }
 
 function densifyPerimeter(ccwRing, maxSegmentLengthM) {
+  if (!Array.isArray(ccwRing) || ccwRing.length < 3) {
+    throw new TypeError('ccwRing must be an array of at least 3 vertices.');
+  }
+  const safeSegM = Number.isFinite(maxSegmentLengthM) && maxSegmentLengthM > 0 ? Math.max(0.25, maxSegmentLengthM) : 4.0;
+  const MAX_STEPS = 500;
   const densified = [];
   let cumulativePerimeterM = 0.0;
 
@@ -188,7 +205,7 @@ function densifyPerimeter(ccwRing, maxSegmentLengthM) {
     const [e0, n0] = ccwRing[i];
     const [e1, n1] = ccwRing[(i + 1) % ccwRing.length];
     const segLen = Math.hypot(e1 - e0, n1 - n0);
-    const steps = Math.max(1, Math.ceil(segLen / maxSegmentLengthM));
+    const steps = Math.max(1, Math.min(MAX_STEPS, Math.ceil(segLen / safeSegM)));
 
     for (let s = 0; s < steps; s++) {
       const t = s / steps;
@@ -215,8 +232,8 @@ function buildFoundationSkirt(params) {
     footprintItm,
     buildingHeightM,
     sampleTerrain,
-    options = {},
   } = params;
+  const options = params.options && typeof params.options === 'object' ? params.options : {};
 
   assertFinite(buildingHeightM, 'buildingHeightM');
   if (buildingHeightM <= 0) {
@@ -385,6 +402,12 @@ function buildFoundationSkirt(params) {
 }
 
 function toTileLocalFloat32Positions(positionsItm64, tileOriginItm) {
+  if (!positionsItm64 || typeof positionsItm64.length !== 'number') {
+    throw new TypeError('positionsItm64 must be a numeric array or TypedArray.');
+  }
+  if (!Array.isArray(tileOriginItm) || tileOriginItm.length < 3) {
+    throw new TypeError('tileOriginItm must be a [e, n, z] array.');
+  }
   const [ox, oy, oz] = tileOriginItm;
   assertFinite(ox, 'tileOriginE');
   assertFinite(oy, 'tileOriginN');
@@ -403,15 +426,19 @@ function generateBatchFoundationSkirts(buildingSpecs, sampleTerrain, options = {
   if (!Array.isArray(buildingSpecs)) {
     throw new TypeError('buildingSpecs must be an array.');
   }
-  return buildingSpecs.map((spec) =>
-    buildFoundationSkirt({
+  const baseOpts = options && typeof options === 'object' ? options : {};
+  return buildingSpecs.map((spec, idx) => {
+    if (!spec || typeof spec !== 'object') {
+      throw new TypeError(`buildingSpecs[${idx}] must be an object.`);
+    }
+    return buildFoundationSkirt({
       buildingId: spec.buildingId,
       footprintItm: spec.footprintItm,
       buildingHeightM: spec.buildingHeightM,
       sampleTerrain,
-      options: Object.assign({}, options, spec.options || {}),
-    })
-  );
+      options: Object.assign({}, baseOpts, spec.options && typeof spec.options === 'object' ? spec.options : {}),
+    });
+  });
 }
 
 function runSelfTests() {
