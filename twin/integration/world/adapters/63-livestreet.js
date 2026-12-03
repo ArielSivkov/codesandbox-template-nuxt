@@ -20,7 +20,7 @@
   const DEF = { walk: true, walls: true, poles: true, bins: true, cars: true, trees: true, bovr: true, facade: true, typo: false, people: true };
   const P = {}; for (const k in DEF) P[k] = !OFF && (qs.has('ls_' + k) ? qs.get('ls_' + k) !== '0' : DEF[k]);
   const DATA = window.YZ_LIVESTREET || { buildings: {}, trees: [], center: { E: 164750, N: 634161, r: 125 } };
-  const S = { world: null, api: null, root: null, built: false, fleet: null, mats: [], geos: [], stats: {}, vegDone: false, t: 0 };
+  const S = { world: null, api: null, root: null, built: false, fleet: null, mats: [], geos: [], stats: {}, vegDone: false, t: 0, gen: 0 };
   window.YZLiveStreet = S;
 
   // ---------- עקיפות בניינים (לפני פענוח האריחים): הסתרה / גובה / קומות דרך YZ_BOVR (תיקון BD1–BD3 ב-world.js)
@@ -245,11 +245,14 @@
     const ca = (a0 + a1) / 2, cb = (b0 + b1) / 2; return { cx: ca * ux + cb * vx, cz: ca * uz + cb * vz, ux, uz, vx, vz, L: a1 - a0, D: b1 - b0 };
   }
   // ---------- רכבים חונים (מחלקת כלי הרכב)
-  async function cars(world, api) {
-    if (!S.cars || !S.cars.length) return;
+  async function cars(world, api, gen) {
+    if ((gen != null && gen !== S.gen) || !S.cars || !S.cars.length || !S.root) return;
     if (!window.ESH_GLTF) await api.loadScript('vendor/loaders.js');
+    if (gen != null && gen !== S.gen) return;
     if (!window.ESH_VEHICLES) await api.loadScript('mods/vehicles/vehicles.js');
+    if (gen != null && gen !== S.gen) return;
     const V = window.ESH_VEHICLES; await V.init({ base: 'mods/vehicles/models/', renderer: world.renderer, tier: world.quality.tier });
+    if ((gen != null && gen !== S.gen) || !S.cars || !S.root) return;
     const H = (x, z) => Math.max(0, world.data.H(x, z)), R = rng(77);
     const PAL = [[42, '#e9ebec'], [20, '#a9adb1'], [14, '#8b9096'], [14, '#26282c'], [6, '#4a4e53'], [4, '#1f355e']];   // לבן/כסוף/אפור/שחור — לפי 055/059/060/061/063
     const pick = () => { let u = R() * 100; for (const [w, c] of PAL) { if ((u -= w) <= 0) return c; } return '#e9ebec'; };
@@ -258,8 +261,16 @@
     const low = world.quality.tier === 'low';
     const opt = { seed: 24, shadows: !low, blobs: true, lod: low ? [9, 45] : [22, 90], cull: low ? 60 : 160 };
     const sN = slots.filter((q, i) => !S.cars[i].day), sD = slots.filter((q, i) => S.cars[i].day);
-    if (sN.length) { S.fleet = await V.parked(sN, opt); if (low) S.fleet.o.lod = [9, 45]; S.root.add(S.fleet.object); }   // חסכונית: LOD0 רק עד 9 מ', ומעבר ל-60 מ' לא מציירים
-    if (sD.length) { S.fleetDay = await V.parked(sD, Object.assign({}, opt, { seed: 25 })); if (low) S.fleetDay.o.lod = [9, 45]; S.dayGroup.add(S.fleetDay.object); }   // רכבים בנקודות צלם הלילה — רק ביום
+    if (sN.length) {
+      const fl = await V.parked(sN, opt);
+      if ((gen != null && gen !== S.gen) || !S.root) { try { fl.dispose(); } catch (e) { /* */ } return; }
+      S.fleet = fl; if (low) S.fleet.o.lod = [9, 45]; S.root.add(S.fleet.object);
+    }   // חסכונית: LOD0 רק עד 9 מ', ומעבר ל-60 מ' לא מציירים
+    if (sD.length) {
+      const fld = await V.parked(sD, Object.assign({}, opt, { seed: 25 }));
+      if ((gen != null && gen !== S.gen) || !S.dayGroup) { try { fld.dispose(); } catch (e) { /* */ } return; }
+      S.fleetDay = fld; if (low) S.fleetDay.o.lod = [9, 45]; S.dayGroup.add(S.fleetDay.object);
+    }   // רכבים בנקודות צלם הלילה — רק ביום
   }
   // ---------- עצים לפי מין (מודול הצמחייה)
   function plantTrees(world) {
@@ -295,10 +306,11 @@
   YZW.register({
     id: 'livestreet', name: 'רחוב חי ביום: מדרכות, קירות, שיחים, עמודים, רכבים, עצים', dept: 'integration', order: 63,
     init(world, api) {
+      S.gen++; const g = S.gen;
       S.world = world; S.api = api; S.root = api.group('livestreet'); if (OFF) return;
       if (hookHints(world)) api.emit('buildingHints', { src: 'livestreet' });
       S.t0 = performance.now();   // הבנייה (וטעינת הרכבים) נדחית ל-6 ש' אחרי העלייה — לא לגזול פריימים בהפעלה (בדיקת העשן: "העולם ממשיך לצייר")
-      const tryBuild = () => { if (S.built || performance.now() - S.t0 < 6000) return; try { if (build(world)) { S.built = true; if (P.cars) cars(world, api).catch(e => console.warn('[livestreet] cars', e)); api.emit('livestreet', S.stats); } } catch (e) { console.warn('[livestreet] build', e); S.built = true; } };
+      const tryBuild = () => { if (g !== S.gen || !S.root || S.built || performance.now() - S.t0 < 6000) return; try { if (build(world)) { S.built = true; if (P.cars) cars(world, api, g).catch(e => console.warn('[livestreet] cars', e)); api.emit('livestreet', S.stats); } } catch (e) { console.warn('[livestreet] build', e); S.built = true; } };
       S.tryBuild = tryBuild; api.eachTile((t, kind) => { if (kind === 'add' && !S.built) setTimeout(tryBuild, 0); });
       window.YZLiveStreet = S;
     },
@@ -306,11 +318,11 @@
       if (OFF) return;
       // יום/לילה נפרדים: קבוצת "יום בלבד" מוצגת כשהשמש מעל 5°, ונעלמת מתחת ל-3° (היסטרזיס; בין לבין — המצב הקודם נשמר)
       if (S.dayGroup) { const el = world.sun.elevation; if (el > 5 && !S.dayGroup.visible) S.dayGroup.visible = true; else if (el < 3 && S.dayGroup.visible) S.dayGroup.visible = false; }
-      if (S.fleet) S.fleet.update(dt, world.camera); if (S.fleetDay && S.dayGroup.visible) S.fleetDay.update(dt, world.camera);
+      if (S.fleet) S.fleet.update(dt, world.camera); if (S.fleetDay && S.dayGroup && S.dayGroup.visible) S.fleetDay.update(dt, world.camera);
       if ((S.fleet || S.fleetDay) && window.ESH_VEHICLES) ESH_VEHICLES.tick(dt, clamp((2 - world.sun.elevation) / 8, 0, 1), world.camera);
       S.tp = (S.tp || 0) + dt; if (S.tp > 6) { S.tp = 0; if (P.people) try { people(world); } catch (e) { /* */ } }
       S.t += dt; if (S.t > 1) { S.t = 0; if (!S.built && S.tryBuild) S.tryBuild(); if (S.built && P.trees && !S.vegDone) plantTrees(world); }
     },
-    dispose() { for (const k of ['fleet', 'fleetDay']) if (S[k]) { try { S[k].dispose(); } catch (e) { /* */ } S[k] = null; } for (const m of S.mats) { if (m.map) m.map.dispose(); m.dispose(); } for (const g of S.geos) g.dispose(); S.mats = []; S.geos = []; S.built = false; S.vegDone = false; S.dayGroup = null; S.root = null; },
+    dispose() { S.gen++; for (const k of ['fleet', 'fleetDay']) if (S[k]) { try { S[k].dispose(); } catch (e) { /* */ } S[k] = null; } for (const m of S.mats) { if (m.map) m.map.dispose(); m.dispose(); } for (const g of S.geos) g.dispose(); S.mats = []; S.geos = []; S.built = false; S.vegDone = false; S.dayGroup = null; S.root = null; S.world = null; S.api = null; S.tryBuild = null; S.cars = null; S.trees = null; S.walkPts = null; S.t = 0; S.tp = 0; },
   });
 })();

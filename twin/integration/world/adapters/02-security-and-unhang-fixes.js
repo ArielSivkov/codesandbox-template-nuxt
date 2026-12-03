@@ -123,14 +123,14 @@
 
   // Live "טוען..." Unhang Watchdog (Diagnosed on world.esh27.com in headless/slow-tile/no-WebGL environments)
   function installLoadingWatchdog(doc, opts) {
-    const timeoutMs = (opts && opts.timeoutMs) || 4500;
+    const timeoutMs = (typeof opts === 'number' && Number.isFinite(opts) && opts > 0) ? opts : ((opts && opts.timeoutMs) || 4500);
     const state = { cleared: false, reason: null };
     function clearSplash(reason) {
       if (state.cleared) return state;
       state.cleared = true;
       state.reason = reason;
       if (doc && typeof doc.getElementById === 'function') {
-        const loader = doc.getElementById('loading') || doc.getElementById('loader') || doc.getElementById('splash');
+        const loader = doc.getElementById('load') || doc.getElementById('loading') || doc.getElementById('loader') || doc.getElementById('splash');
         if (loader && loader.style) {
           loader.style.opacity = '0';
           loader.style.pointerEvents = 'none';
@@ -175,6 +175,7 @@
     },
     dispose: function () {
       watchdogRef = null;
+      window.__yzwSanitizedParams = null;
     }
   };
   if (window.YZW && typeof window.YZW.register === 'function') {

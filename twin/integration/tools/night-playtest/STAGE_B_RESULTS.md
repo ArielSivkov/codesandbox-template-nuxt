@@ -735,3 +735,15 @@
 | יעד city:רינתיה (מרכז) | PASS | loaded=true ground=1m nearBlds=64 walk=4.9m dark=0% shot=shots/stageb_city_rinatya.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 08:18:27 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:בני דרור (מרכז) | PASS | loaded=true ground=1m nearBlds=138 walk=3.9m dark=0% shot=shots/stageb_city_bneidror.jpg |
+| יעד city:כפר סירקין (מרכז) | PASS | loaded=true ground=1m nearBlds=67 walk=6.5m dark=0.1% shot=shots/stageb_city_kfarsirkin.jpg |
+| יעד city:אלישמע (מרכז) | PASS | loaded=true ground=1m nearBlds=89 walk=4.9m dark=0% shot=shots/stageb_city_elishama.jpg |
+| יעד city:גבעת השלושה (מרכז) | PASS | loaded=true ground=1m nearBlds=92 walk=5.3m dark=0% shot=shots/stageb_city_givathashlosha.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

@@ -323,7 +323,7 @@
         S.keyHandler = function (ev) {
           if (ev && ev.altKey && (ev.key === 'x' || ev.key === 'X')) {
             var bcl = typeof document !== 'undefined' && document.body && document.body.classList;
-            var blocked = !!(bcl && (bcl.contains('yz-map-open') || bcl.contains('yz-ovl') || bcl.contains('yz-cmp') || bcl.contains('yz-acct-open') || bcl.contains('inside'))) || !!(g.YZW && g.YZW.paused) || !!(g.YZChess && g.YZChess.seated);
+            var blocked = !!(bcl && (bcl.contains('yz-map-open') || bcl.contains('yz-ovl') || bcl.contains('yz-cmp') || bcl.contains('yz-acct-open') || bcl.contains('inside') || bcl.contains('yz-clean') || bcl.contains('yz-chess'))) || !!(g.YZW && g.YZW.paused) || !!(g.YZChess && g.YZChess.seated);
             if (blocked) return;
             S.hudOpen = !S.hudOpen;
             if (S.hudOpen) closeOtherPanels();
@@ -332,9 +332,10 @@
           } else if (ev && (ev.key === 'Escape' || ev.code === 'Escape') && S.hudOpen) {
             closeHud();
             ev._yzHandled = true;
+            if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
           }
         };
-        window.addEventListener('keydown', S.keyHandler);
+        window.addEventListener('keydown', S.keyHandler, true);
       }
 
       g.ESH27UnifiedSuite = {
@@ -382,9 +383,17 @@
         if (nCss && nCss.parentNode) nCss.parentNode.removeChild(nCss);
       }
       if (S.keyHandler && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
-        window.removeEventListener('keydown', S.keyHandler);
+        window.removeEventListener('keydown', S.keyHandler, true);
       }
+      var g = typeof globalThis !== 'undefined' ? globalThis : {};
+      if (g.ESH27UnifiedSuite) g.ESH27UnifiedSuite = null;
       S.hudOpen = false;
+      S.world = null;
+      S.leoEngine = null;
+      S.ekfEngine = null;
+      S.fdrRecorder = null;
+      S.scaleCtrl = null;
+      S.lastSummary = null;
       S.leoLayer = null;
       S.meshLayer = null;
       S.rootGroup = null;

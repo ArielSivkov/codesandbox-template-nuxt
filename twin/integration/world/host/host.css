@@ -58,7 +58,7 @@ body.yz-card-open #toast{top:calc(env(safe-area-inset-top) + 64px)!important}
 body.yz-toast-open #prompt,#prompt:has(+ #toast[style*="block"]){visibility:hidden;opacity:0;pointer-events:none}
 body.yz-toast-open #yzHUDp{opacity:0!important;pointer-events:none!important}
 body:has(#yzNotices:not(:empty)) #toast{opacity:0!important;pointer-events:none!important}
-body.yz-chess #yzw-spacex-a27-pill,body.yz-chess #yzw-spacex-a27-drawer,body.yz-chess #yzw-version-badge,body.yz-chess #yzw-version-panel{display:none!important}
+body.yz-chess #yzw-spacex-a27-pill,body.yz-chess #yzw-spacex-a27-drawer,body.yz-chess #yzw-version-badge,body.yz-chess #yzw-version-panel,body.yz-chess #w27tel{display:none!important}
 @media (max-width:480px) and (orientation:portrait){#toast{left:auto!important;right:8px!important;transform:none!important;max-width:calc(100vw - 148px)!important;font-size:13px}}
 #fps{top:calc(env(safe-area-inset-top) + 228px)!important}
 #yzHUDp{pointer-events:none}#yzHUDp>div{pointer-events:auto;cursor:pointer;max-height:60vh;overflow:auto}

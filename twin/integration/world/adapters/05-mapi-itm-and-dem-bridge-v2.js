@@ -32,6 +32,7 @@
   }
 
   function getOsmShorelineEastItm(itmN) {
+    if (!Number.isFinite(itmN)) return 165678.0;
     var pts = SHORELINE_TIE_POINTS_ITM;
     if (itmN <= pts[0][0]) return pts[0][1];
     if (itmN >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
@@ -47,6 +48,7 @@
   }
 
   function sampleAshdodBareEarthDtm(itmE, itmN) {
+    if (!Number.isFinite(itmE) || !Number.isFinite(itmN)) return 0.0;
     var shoreE = getOsmShorelineEastItm(itmN);
     var distSea = itmE - shoreE;
     if (distSea <= 0.0) return 0.0;
@@ -114,6 +116,7 @@
       if (!world) return;
       if (prevSampler) world.sampleBareEarthDtm = prevSampler;
       else delete world.sampleBareEarthDtm;
+      prevSampler = null;
       delete world.getOsmShorelineEastItm;
       delete world.dtmProvenance;
     }

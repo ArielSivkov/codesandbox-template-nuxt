@@ -55,6 +55,7 @@
   function lampFade(d, edge) { const a = 0.75 * edge, t = clamp((d - a) / Math.max(1e-6, edge - a), 0, 1); return 1 - t * t * (3 - 2 * t); }
   A.lampFade = lampFade;
   function rebuildLamps(world) {
+    if (!A.pools || !A.lamps) return;
     const max = { low: 220, medium: 420, high: 700 }[world.quality.tier] || 300;
     const pos = lampPositions(world, max), n = pos.length / 2, H = world.data.H;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), s = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
@@ -90,7 +91,9 @@
         MAT.wall.needsUpdate = true; } }
     // קרקע מוארת בלילה (אספלט ומדרכות בהירים בתמונות — פנסים צפופים); לא אור אמיתי, הארה עצמית חלשה
     for (const k of ['road', 'walk', 'terrain']) { const m = MAT && MAT[k]; if (!m || !m.emissive) continue; m.emissive.setHex(NIGHT.ground).multiplyScalar(A.night * (k === 'terrain' ? 0.6 : 1)); }
-    const vis = A.night > 0.05; A.lamps.visible = A.pools.visible = vis; A.stars.visible = !world.providers.starsReal && A.night > 0.5 && world.weather.cloud < 0.8;   // מחלקת השמיים מציירת כוכבים אמיתיים
+    const vis = A.night > 0.05;
+    if (!A.lamps || !A.pools || !A.stars) return;
+    A.lamps.visible = A.pools.visible = vis; A.stars.visible = !world.providers.starsReal && A.night > 0.5 && world.weather.cloud < 0.8;   // מחלקת השמיים מציירת כוכבים אמיתיים
     A.pools.material.opacity = NIGHT.poolOp * A.night; A.lamps.material.opacity = A.night; A.stars.material.opacity = (1 - world.weather.cloud) * A.night * (1 - hz);
     if (vis && !A.cnt) rebuildLamps(world);
   }
@@ -121,7 +124,7 @@
       if (A.haze > 0 && world.scene.fog && world.player.mode !== 'dev') { const f = world.scene.fog; // תקרה (אידמפוטנטית – לא מצטברת מול הריכוך של המשחק)
         const cap = Math.min(3000, 1150 + Math.max(0, world.camera.position.y - 30) * 7) / (1 + A.haze * 1.6); if (f.far > cap) { f.far = cap; f.near = cap * 0.2; } }
     },
-    dispose(world) { const MAT = world.data.MAT; if (MAT && MAT.wall) { MAT.wall.emissiveMap = null; MAT.wall.emissive.set(0); MAT.wall.needsUpdate = true; } for (const k of ['road', 'walk', 'terrain']) { const m = MAT && MAT[k]; if (m && m.emissive) m.emissive.setHex(0); } if (A.mask) A.mask.dispose(); A.mask = null; world.renderer.toneMappingExposure = 1.05; A.cnt = 0; },
+    dispose(world) { const MAT = world.data.MAT; if (MAT && MAT.wall) { MAT.wall.emissiveMap = null; MAT.wall.emissive.set(0); MAT.wall.needsUpdate = true; } for (const k of ['road', 'walk', 'terrain']) { const m = MAT && MAT[k]; if (m && m.emissive) m.emissive.setHex(0); } if (A.mask) A.mask.dispose(); A.mask = null; if (A.pools && A.pools.material && A.pools.material.map) A.pools.material.map.dispose(); if (A.lamps && A.lamps.material && A.lamps.material.map) A.lamps.material.map.dispose(); A.pools = null; A.lamps = null; A.stars = null; A.lp = null; A.lampT = 0; A.lampDirty = false; A.haze = 0; world.renderer.toneMappingExposure = 1.05; A.cnt = 0; },
     hudPanels: [{ id: 'aqi', render(el, world) { const a = world.weather.aqi; if (a > 100) el.textContent = `😷 איכות אוויר ${Math.round(a)} — אובך`; } }],
   });
 })();

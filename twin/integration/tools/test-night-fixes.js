@@ -1288,6 +1288,66 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 18 / F110 (ג): 60-missions-and-avatar-style.js מכבה frustumCulled למצופי InstancedMesh המרוחקים ומנקה window.ESH27_MissionB ב-dispose()');
   }
 
+  // 86) ציד עומק סבב 19 (F111–F114 — לכידת Escape וניקוי ב-80-spacex, הסתרת #w27tel בשחמט, הפעלת ביומת הנגב עם world.coords, ניקוי ודורות ב-62-beautyday/63-livestreet, ותיקוני 02-security/05-mapi-dtm-v2/30-atmo-lite):
+  {
+    const sx19 = fs.readFileSync(path.join(WORLD, 'adapters', '80-spacex-a27-world-orchestrator.js'), 'utf8');
+    const hostCss19 = fs.readFileSync(path.join(WORLD, 'host', 'host.css'), 'utf8');
+    const negev19 = fs.readFileSync(path.join(WORLD, 'adapters', '34-negev-desert-biome.js'), 'utf8');
+    const bd19 = fs.readFileSync(path.join(WORLD, 'adapters', '62-beautyday.js'), 'utf8');
+    const ls19 = fs.readFileSync(path.join(WORLD, 'adapters', '63-livestreet.js'), 'utf8');
+    const sec19 = fs.readFileSync(path.join(WORLD, 'adapters', '02-security-and-unhang-fixes.js'), 'utf8');
+    const dtm19 = fs.readFileSync(path.join(WORLD, 'adapters', '05-mapi-itm-and-dem-bridge-v2.js'), 'utf8');
+    const atmo19 = fs.readFileSync(path.join(WORLD, 'adapters', '30-atmo-lite.js'), 'utf8');
+
+    // F111: 80-spacex-a27-world-orchestrator + host.css (#w27tel in yz-chess)
+    ok(/addEventListener\(['"]keydown['"],\s*S\.keyHandler,\s*true\)/.test(sx19) && /removeEventListener\(['"]keydown['"],\s*S\.keyHandler,\s*true\)/.test(sx19) && /ev\.stopImmediatePropagation\(\)/.test(sx19),
+      'סבב 19 / F111 (א): 80-spacex-a27-world-orchestrator.js לוכד Escape בשלב לכידה (capture) ועוצר פעפוע עם ניקוי תואם ב-dispose()');
+    ok(/bcl\.contains\(['"]yz-clean['"]\)/.test(sx19) && /bcl\.contains\(['"]yz-chess['"]\)/.test(sx19),
+      'סבב 19 / F111 (ב): 80-spacex-a27-world-orchestrator.js חוסם Alt+X גם במצב צילום נקי (yz-clean) ובשחמט (yz-chess)');
+    const sxDisp19 = sx19.slice(sx19.indexOf('dispose: function'));
+    ok(/ESH27UnifiedSuite\s*=\s*null/.test(sxDisp19) && /S\.world\s*=\s*null/.test(sxDisp19) && /S\.leoEngine\s*=\s*null/.test(sxDisp19),
+      'סבב 19 / F111 (ג): 80-spacex-a27-world-orchestrator.js מאפס ESH27UnifiedSuite, S.world ומנועים ב-dispose()');
+    ok(/body\.yz-chess[^}]*#w27tel/.test(hostCss19),
+      'סבב 19 / F111 (ד): host.css מסתיר את תג הטלמטריה #w27tel בזמן ישיבה בשחמט (body.yz-chess)');
+
+    // F112: 34-negev-desert-biome
+    ok(/world\.coords/.test(negev19) && /toRealITM|toITM/.test(negev19),
+      'סבב 19 / F112 (א): 34-negev-desert-biome.js משתמש ב-world.coords.toRealITM/toITM כשהעזר YZW_worldToITM חסר');
+    const negDisp19 = negev19.slice(negev19.indexOf('dispose: function'), negev19.indexOf('var DEFAULT_LOOK'));
+    ok(/delete\s+world\.negevBiome/.test(negDisp19),
+      'סבב 19 / F112 (ב): 34-negev-desert-biome.js מנקה את world.negevBiome ב-dispose()');
+
+    // F113: 62-beautyday + 63-livestreet
+    const bdDisp19 = bd19.slice(bd19.indexOf('dispose()'));
+    ok(/S\.gen\+\+/.test(bd19) && /S\.world\s*=\s*null/.test(bdDisp19) && /S\.root\s*=\s*null/.test(bdDisp19) && /geometry\.dispose/.test(bdDisp19),
+      'סבב 19 / F113 (א): 62-beautyday.js מגן במונה דור S.gen, משחרר גאומטריות ומאפס S.world/S.root ב-dispose()');
+    const bdHint19 = bd19.slice(bd19.indexOf('function hookHints'), bd19.indexOf('function rng'));
+    ok(/S\.world\s*&&\s*id\s*===\s*CLUB_ID/.test(bdHint19),
+      'סבב 19 / F113 (ב): 62-beautyday.js מחזיר CLUB_HINT רק כשהתוסף פעיל (S.world != null)');
+    const lsDisp19 = ls19.slice(ls19.indexOf('dispose()'));
+    ok(/S\.gen\+\+/.test(ls19) && /S\.world\s*=\s*null/.test(lsDisp19) && /S\.api\s*=\s*null/.test(lsDisp19) && /S\.tryBuild\s*=\s*null/.test(lsDisp19) && /S\.cars\s*=\s*null/.test(lsDisp19),
+      'סבב 19 / F113 (ג): 63-livestreet.js מגן במונה דור S.gen מול טעינת רכבים אסינכרונית ומאפס הפניות ב-dispose()');
+
+    // F114: 02-security-and-unhang-fixes + 05-mapi-itm-and-dem-bridge-v2 + 30-atmo-lite
+    const secMod19 = require(path.join(WORLD, 'adapters', '02-security-and-unhang-fixes.js'));
+    const fakeLoad19 = { style: { opacity: '1', pointerEvents: 'auto', display: 'flex' } };
+    const wd19 = secMod19.installLoadingWatchdog({ getElementById: id => (id === 'load' ? fakeLoad19 : null) }, 8000);
+    wd19.clearSplash('t');
+    ok(wd19.timeoutMs === 8000 && fakeLoad19.style.display === 'none',
+      'סבב 19 / F114 (א): 02-security-and-unhang-fixes.js תומך במספר timeoutMs ומסתיר את #load האמיתי ב-clearSplash()');
+    ok(/__yzwSanitizedParams\s*=\s*null/.test(sec19.slice(sec19.indexOf('dispose: function'))),
+      'סבב 19 / F114 (ב): 02-security-and-unhang-fixes.js מנקה window.__yzwSanitizedParams ב-dispose()');
+    const dtmMod19 = require(path.join(WORLD, 'adapters', '05-mapi-itm-and-dem-bridge-v2.js'));
+    ok(Number.isFinite(dtmMod19.sampleAshdodBareEarthDtm(NaN, NaN)) && Number.isFinite(dtmMod19.getOsmShorelineEastItm(NaN)),
+      'סבב 19 / F114 (ג): 05-mapi-itm-and-dem-bridge-v2.js מגן מפני NaN/Infinity ומחזיר גובה סופי');
+    const atmoDisp19 = atmo19.slice(atmo19.indexOf('dispose(world)'));
+    const atmoReb19 = atmo19.slice(atmo19.indexOf('function rebuildLamps'), atmo19.indexOf('function grade'));
+    ok(/A\.pools\s*=\s*null/.test(atmoDisp19) && /A\.lamps\s*=\s*null/.test(atmoDisp19) && /A\.stars\s*=\s*null/.test(atmoDisp19) && /A\.lp\s*=\s*null/.test(atmoDisp19) && /A\.haze\s*=\s*0/.test(atmoDisp19),
+      'סבב 19 / F114 (ד): 30-atmo-lite.js מאפס pools/lamps/stars/lp/haze ומשחרר טקסטורות glowTex ב-dispose()');
+    ok(/if\s*\(!A\.pools\s*\|\|\s*!A\.lamps\)\s*return/.test(atmoReb19),
+      'סבב 19 / F114 (ה): 30-atmo-lite.js מגן מפני קריאה ל-rebuildLamps() כשהתוסף כבוי');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

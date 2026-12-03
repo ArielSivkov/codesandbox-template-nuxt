@@ -16,12 +16,12 @@
   const CLUB_ID = 'w543568895', STREET_END = { x: -1500, z: 210 };   // קצה הארז (סצנה) — הצד של המועדון שפונה אליו = החזית
   if (D.club) window.YZ_BOVR = Object.assign(window.YZ_BOVR || {}, { [CLUB_ID]: { h: 4.6, f: 1, ty: 'block', note: 'מועדון שחמט אשדוד — קומה אחת (נגזר מתמונות היום 061/063; הזיהוי לא אומת בשטח)' } });
   const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
-  const S = { world: null, api: null, root: null, club: null, mats: [], hinted: false };
+  const S = { world: null, api: null, root: null, club: null, mats: [], hinted: false, gen: 0 };
   // רמז לתוסף הבניינים (world.providers.buildingHints): מבנה ציבור, קומה אחת, טיח, גג שטוח — בלי גג רעפים/גינה/מרפסות של "וילה"
   const CLUB_HINT = { ty: 'public', floors: 1, h: 4.6, m: 'plaster', rs: 'flat', gf: 0, src: 'beautyday (תמונות 061/063)', conf: 0.5 };
   function hookHints(world) {
     if (!D.club || !world || !world.providers || S.hinted) return false; const prev = world.providers.buildingHints; S.hinted = true;
-    world.providers.buildingHints = (id, b, tk) => id === CLUB_ID ? CLUB_HINT : !prev ? null : typeof prev === 'function' ? prev(id, b, tk) : prev instanceof Map || typeof prev.get === 'function' ? prev.get(id) : prev[id];
+    world.providers.buildingHints = (id, b, tk) => S.world && id === CLUB_ID ? CLUB_HINT : !prev ? null : typeof prev === 'function' ? prev(id, b, tk) : prev instanceof Map || typeof prev.get === 'function' ? prev.get(id) : prev[id];
     return true;
   }
   try { hookHints(window.YZW && YZW.world); } catch (e) { /* */ }
@@ -136,8 +136,8 @@
     g.userData = { prov: 'בהשראת תמונות היום 061/063 + מידות מו"פ — דמיון אמנותי, לא מדידה; זיהוי הבניין לא אומת', building: b.id, L: +L.toFixed(1), D: +Dd.toFixed(1) };
     return g;
   }
-  function tryClub() {
-    if (!D.club || S.club) return; const b = S.world.data.buildingById(CLUB_ID); if (!b) return;
+  function tryClub(g) {
+    if ((g != null && g !== S.gen) || !D.club || S.club || !S.world || !S.root) return; const b = S.world.data.buildingById(CLUB_ID); if (!b) return;
     try { S.club = buildClub(b); S.root.add(S.club); S.api.emit && S.api.emit('beautyday-club', S.club.userData); } catch (e) { console.warn('[beautyday] club', e); }
   }
 
@@ -150,12 +150,13 @@
   YZW.register({
     id: 'beautyday', name: 'עדכון היופי ביום: מועדון השחמט, עצים בלילה', dept: 'integration', order: 62,
     init(world, api) {
+      S.gen++; const g = S.gen;
       S.world = world; S.api = api; S.root = api.group('beautyday'); if (hookHints(world)) api.emit('buildingHints', { src: 'beautyday' });
       api.on('env', () => treeLift(world)); treeLift(world);
-      if (D.club) { const later = () => setTimeout(tryClub, 0); later(); api.eachTile((t, kind) => { if (kind === 'add' && !S.club) later(); if (kind === 'remove' && S.club && !world.data.buildingById(CLUB_ID)) { S.root.remove(S.club); S.club = null; } }); }
+      if (D.club) { const later = () => setTimeout(() => tryClub(g), 0); later(); api.eachTile((t, kind) => { if (kind === 'add' && !S.club) later(); if (kind === 'remove' && S.club && !world.data.buildingById(CLUB_ID)) { S.root.remove(S.club); S.club = null; } }); }
       window.YZBeautyDay = S;
     },
     update(dt, world) { if (S._t === undefined) S._t = 0; S._t += dt; if (S._t > 2) { S._t = 0; treeLift(world); } },
-    dispose() { if (S.club && S.root) S.root.remove(S.club); S.club = null; for (const m of S.mats) { if (m.map) m.map.dispose(); m.dispose(); } S.mats = []; if (window.YZMAT) for (const slot of ['ground.trees', 'ground.impostors']) { const m = YZMAT.get(slot); if (m && m.emissive) m.emissive.setRGB(0, 0, 0); } },
+    dispose() { S.gen++; if (S.club) { S.club.traverse(o => { if (o.geometry && o.geometry.dispose) o.geometry.dispose(); }); if (S.root) S.root.remove(S.club); } S.club = null; for (const m of S.mats) { if (m.map) m.map.dispose(); m.dispose(); } S.mats = []; S.world = null; S.api = null; S.root = null; S._t = 0; if (window.YZMAT) for (const slot of ['ground.trees', 'ground.impostors']) { const m = YZMAT.get(slot); if (m && m.emissive) m.emissive.setRGB(0, 0, 0); } },
   });
 })();

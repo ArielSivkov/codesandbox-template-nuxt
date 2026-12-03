@@ -34,11 +34,16 @@
           }
         },
         update: function (_dt, world) {
-          if (!world || !world.camera || typeof root.YZW_worldToITM !== 'function') return;
-          var itm = root.YZW_worldToITM(world.camera.position.x, world.camera.position.z);
-          var inNegev = itm && Number.isFinite(itm.N) && itm.N < 605000;
+          if (!world || !world.camera) return;
+          var toItm = typeof root.YZW_worldToITM === 'function'
+            ? root.YZW_worldToITM
+            : (world.coords && (world.coords.toRealITM || world.coords.toITM));
+          if (typeof toItm !== 'function') return;
+          var itm = toItm(world.camera.position.x, world.camera.position.z);
+          var inNegev = !!(itm && Number.isFinite(itm.N) && itm.N < 605000);
           if (inNegev && !world._negevBiomeActive) {
-            root.ESHNegevBiome.applyNegevLookToWorld(world);
+            var sunDeg = world.sun && Number.isFinite(world.sun.elevation) ? world.sun.elevation : 35;
+            root.ESHNegevBiome.applyNegevLookToWorld(world, { solarElevationDeg: sunDeg });
             world._negevBiomeActive = true;
           } else if (!inNegev && world._negevBiomeActive) {
             root.ESHNegevBiome.disposeNegevLookFromWorld(world);
@@ -46,9 +51,12 @@
           }
         },
         dispose: function (world) {
-          if (world && world._negevBiomeActive) {
-            root.ESHNegevBiome.disposeNegevLookFromWorld(world);
-            world._negevBiomeActive = false;
+          if (world) {
+            if (world._negevBiomeActive) {
+              root.ESHNegevBiome.disposeNegevLookFromWorld(world);
+              world._negevBiomeActive = false;
+            }
+            delete world.negevBiome;
           }
         }
       });
