@@ -228,6 +228,34 @@ const a = SIM.windAt(0, 2, 0, 0, flat).speed, b = SIM.windAt(0, 60, 0, 0, flat).
     const g = SIM.windAt(-13, 1.5, 0, 0, Wd);
     ok(Math.abs(g.y / lo.y - (1.5 / 3) * (SIM.meanWind(6, 1.5, 30) / SIM.meanWind(6, 6, 30))) < 1e-9, `ליד הקרקע הזרם היורד דועך (×min(1,z/3)): ב-1.5 מ' ${g.y.toFixed(3)} מ'/ש' – אין זרימה דרך הקרקע (מקורב)`);
     Object.assign(SIM.weather, sv); }
+  // גג (H4, ASHRAE/Wilson 1979): המשחק = המודול הקנוני physics/src/wind.js – בועת ההיפרדות ושכבת ההאצה מעל הגג, גם בקופסה מסובבת ובשני בניינים
+  { const { createWind: cw } = await import('../../physics/src/wind.js');
+    const box = (x, z, sx, sz, h, rot) => { const c = Math.cos(rot), s = Math.sin(rot), p = [];
+      for (const [a, d] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const lx = a * sx / 2, lz = d * sz / 2; p.push(x + lx * c - lz * s, z + lx * s + lz * c); }
+      const xs = p.filter((_, i) => i % 2 === 0), zs = p.filter((_, i) => i % 2 === 1);
+      return { top: h, base: 0, p, n: 4, cx: x, cz: z, minx: Math.min(...xs), maxx: Math.max(...xs), minz: Math.min(...zs), maxz: Math.max(...zs) }; };
+    let mxF = 0, nS = 0, nU = 0, nMis = 0; const O = {};
+    for (const [bs, from] of [[[[0, 0, 40, 20, 30, 0]], 270], [[[0, 0, 20, 60, 12, 0.5]], 250], [[[0, 0, 30, 30, 80, 1.1]], 300], [[[0, -40, 60, 20, 25, 0], [-60, 30, 20, 20, 40, 0.3]], 235]]) {
+      const B = bs.map(([x, z, sx, sz, h, rot]) => ({ x, z, sx, sz, h, rot })), G = B.map(b => box(b.x, b.z, b.sx, b.sz, b.h, b.rot));
+      const C = cw({ speed10: 6, fromDeg: from, gusts: false, buildings: B }), fa = ((from + 180) % 360) * D2R_;
+      for (let x = -100; x <= 100; x += 1.7) for (let z = -100; z <= 100; z += 1.7) for (const dy of [0.4, 1.5, 3, 6, 12, 25, 60]) for (const b0 of B) {
+        const y = b0.h + dy, o = C.at(x, y, z);
+        let f = 1, sep = 1, up = 1; for (const b of G) { const k = SIM.leeFactor(x, y, z, b, fa); if (k < f) f = k; const kw = SIM.windwardFactor(x, y, z, b, fa, O); if (kw < f) f = kw;
+          const kr = SIM.roofFactor(x, y, z, b, fa, O); if (O.roof === 1) sep = Math.min(sep, kr); else if (O.roof === 2 && kr > up) up = kr; }
+        const roof = sep < 1 || (up > 1 && f === 1); if (sep < 1) f = Math.min(f, sep); else if (roof) f = up;
+        const isRoof = o.zone === 'roof-separation' || o.zone === 'roof-speedup';
+        if (isRoof !== roof) { nMis++; continue; } if (!isRoof) continue;
+        if (o.zone === 'roof-separation') nS++; else nU++;
+        mxF = Math.max(mxF, Math.abs(f - o.mean / C.meanSpeed(y))); } }
+    ok(nS > 300 && nU > 1000 && nMis === 0 && mxF < 1e-9, `גג (H4) במשחק = המודול הקנוני: ${nS} נקודות בבועת ההיפרדות, ${nU} בשכבת ההאצה (4 מקרים, מסובבים, שני בניינים), אזור שגוי ב-${nMis}, סטייה מרבית ${mxF.toExponential(1)}`);
+    // windAt: בניין 20×40×30 מ' (R≈33 מ'), רוח מערבית 6 מ'/ש': 1 מ' מעל הגג, 5 מ' משפת הגג הפונה לרוח → ×0.3 (בועת היפרדות; היה ×1); 15 מ' מעל הגג → האצה
+    const bw = box(0, 0, 20, 40, 30, 0), sv = Object.assign({}, SIM.weather); Object.assign(SIM.weather, { windSpeed: 6, windFrom: 270, gust: 1 });
+    const Wd = { H: () => 0, near: () => [bw], edge: (b, x, z) => ({ d: 1e9, px: x, pz: z }) }, R = SIM.ashraeR(30, 40);
+    const sepP = SIM.windAt(-5, 31, 0, 0, Wd), upP = SIM.windAt(-5, 45, 0, 0, Wd), kUp = 1 + 0.25 * Math.exp(-15 / (0.3 * R));
+    const rS = sepP.mean / SIM.meanWind(6, 31, 30), rU = upP.mean / SIM.meanWind(6, 45, 30);
+    ok(Math.abs(rS - 0.3) < 1e-9 && sepP.roof === 1 && Math.abs(rU - kUp) < 1e-9 && upP.roof === 2 && sepP.canyon === 1,
+      `גג בניין 30 מ' (R=${R.toFixed(1)} מ'), רוח 6 מ'/ש': 1 מ' מעל הגג ליד השפה ${sepP.mean.toFixed(2)} מ'/ש' = ×${rS.toFixed(2)} (בועת היפרדות; היה ×1.00), 15 מ' מעל הגג ×${rU.toFixed(3)} (האצה)`);
+    Object.assign(SIM.weather, sv); }
   // ים: חספוס צ'רנוק (Charnock 1955; Smith 1988) מול מקדם הגרר הנמדד של Smith 1980: CD10 = (0.61 + 0.063·U10)·10⁻³ (6–22 מ'/ש')
   { let worst = 0, rep = '';
     for (let U = 6; U <= 22; U += 2) { const us = SIM.seaUstar(U, 10), cd = (us / U) ** 2, ref = (0.61 + 0.063 * U) * 1e-3, e = Math.abs(cd - ref) / ref;

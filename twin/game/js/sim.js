@@ -323,6 +323,27 @@ SIM.windwardFactor = function (x, y, z, b, flowAz, o) {
   if (o) o.vy = (yy > 0.6 * h ? 0.3 : -0.15) * prox;
   return 1 - 0.5 * prox;
 };
+/** H4 – מעל הגג של בניין b (הנקודה בתוך מצולע הטביעה ומעל הגג): ליד שפת הגג הפונה לרוח (עד 0.9R ממנה) ובגובה עד Hc = 0.22R מעל הגג –
+ *  בועת היפרדות, מהירות ×0.3; מעליה (עד 3R) שכבת האצה ×(1 + 0.25·e^(−Δz/0.3R)). Hc, Lc = 0.9R ו-R מ-ASHRAE Handbook Fundamentals
+ *  (Airflow around buildings; Wilson 1979). זהה ל-H4 ב-physics/src/wind.js (נבדק מול המודול). מקורב: 0.3 ו-0.25 מספרים עגולים מונחים
+ *  (לא הותאמו למדידה); ASHRAE: מערבולות במעלה הזרם יכולות לקצר את האזורים עד חצי; מצולע → היטל מלבני כמו ב-H2.
+ *  מחזיר את מקדם המהירות (1 = לא מעל הגג); o.roof = 0 (לא), 1 (בועת היפרדות), 2 (שכבת האצה). */
+SIM.roofFactor = function (x, y, z, b, flowAz, o) {
+  if (o) o.roof = 0;
+  const h = b.top - (b.base || 0), yy = y - (b.base || 0); if (!(h > 0) || !(yy > h)) return 1;
+  if (b.minx !== undefined && (x < b.minx || x > b.maxx || z < b.minz || z > b.maxz)) return 1;
+  const p = b.p, n = b.n; let inside = false;
+  for (let i = 0, j = n - 1; i < n; j = i++) { const xi = p[i * 2], zi = p[i * 2 + 1], xj = p[j * 2], zj = p[j * 2 + 1];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside; }
+  if (!inside) return 1;
+  const ux = Math.sin(flowAz), uz = -Math.cos(flowAz), px = -uz, pz = ux, cx = b.cx, cz = b.cz; let aMin = 1e9, cMin = 1e9, cMax = -1e9;
+  for (let i = 0; i < n; i++) { const dx = p[i * 2] - cx, dz = p[i * 2 + 1] - cz, a = dx * ux + dz * uz, c = dx * px + dz * pz;
+    if (a < aMin) aMin = a; if (c < cMin) cMin = c; if (c > cMax) cMax = c; }
+  const R = SIM.ashraeR(h, cMax - cMin), dzRoof = yy - h, fromUpwind = (x - cx) * ux + (z - cz) * uz - aMin;
+  if (dzRoof < 0.22 * R && fromUpwind < 0.9 * R) { if (o) o.roof = 1; return 0.3; }
+  if (dzRoof < 3 * R) { if (o) o.roof = 2; return 1 + 0.25 * Math.exp(-dzRoof / (0.3 * R)); }
+  return 1;
+};
 /** H5 – תיעול ברחוב ("קניון"): קרן דו־ממדית מהנקודה לרוחב הרוח, עד 60 מ', אל צלעות מצולעי בניינים גבוהים מהנקודה. זהה לקרן של physics/src/wind.js.
  *  מחזיר את הבניין הקרוב (או null); SIM._ray = {t, ex, ez} – מרחק וכיוון הצלע (יחידה). */
 SIM.CANYON_R = 60;
@@ -376,14 +397,18 @@ SIM.windAt = function (x, y, z, t, world, out) {
   let U = SIM.meanWind(w.windSpeed, zag, hm, sea);                              // פרופיל ממוצע – זהה למודול הקנוני physics/src/wind.js
   // צל רוח מאחורי בניינים (H2 של המודול הקנוני physics/src/wind.js, ASHRAE/Wilson 1979): מחפשים עד 150 מ' (5R של מגדל 30×100 מ' ≈ 220 – נחתך; מקורב)
   // + חזית הרוח (H3): המקדם הקטן מכל הבניינים קובע (כמו במודול הקנוני), והזרימה האנכית של H3 מצטברת מכל החזיתות
-  let lee = 1, cav = false, ww = false, vy = 0; const far = world.near(x, z, SIM.LEE_R);
+  let lee = 1, cav = false, ww = false, vy = 0, rsep = 1, rup = 1, roof = 0; const far = world.near(x, z, SIM.LEE_R);
   for (const b of far) {
     LEEO.cav = false; const k = SIM.leeFactor(x, y, z, b, flowAz, LEEO); if (k < lee) { lee = k; cav = LEEO.cav; ww = false; }
     const kw = SIM.windwardFactor(x, y, z, b, flowAz, LEEO); vy += LEEO.vy; if (kw < lee) { lee = kw; cav = false; ww = true; }
+    const kr = SIM.roofFactor(x, y, z, b, flowAz, LEEO); if (LEEO.roof === 1) { if (kr < rsep) rsep = kr; } else if (LEEO.roof === 2 && kr > rup) rup = kr;
   }
-  // תיעול ברחוב (H5, Oke 1988) – כמו במודול הקנוני: לא בחלל ההיפוך ולא מול חזית הרוח. מקורב (ראו SIM.canyonAt)
-  let can = 1; out.canyon = 1; out.windward = ww;
-  if (!cav && !ww && SIM.canyonAt(x, y, z, flowAz, far, g, CAN)) { ux = CAN.x; uz = CAN.z; can = CAN.f; U *= can; out.canyon = can; }
+  // מעל גג (H4): בועת ההיפרדות מקטינה (min); שכבת ההאצה רק כשאין הקטנה אחרת (צל/חזית של בניין גבוה יותר) – כלל דטרמיניסטי;
+  // במודול הקנוני התוצאה במקרה נדיר כזה תלויה בסדר הבניינים ברשימה (מקורב)
+  if (rsep < 1) { roof = 1; if (rsep < lee) { lee = rsep; cav = false; ww = false; } } else if (rup > 1 && lee === 1) { roof = 2; lee = rup; }
+  // תיעול ברחוב (H5, Oke 1988) – כמו במודול הקנוני: לא בחלל ההיפוך, לא מול חזית הרוח ולא מעל גג. מקורב (ראו SIM.canyonAt)
+  let can = 1; out.canyon = 1; out.windward = ww; out.roof = roof;
+  if (!cav && !ww && !roof && SIM.canyonAt(x, y, z, flowAz, far, g, CAN)) { ux = CAN.x; uz = CAN.z; can = CAN.f; U *= can; out.canyon = can; }
   // H3: זרימה אנכית (אחרי המקדם, לפני שכבת הקיר – אי־חדירה מגבילה רק את הרכיב הניצב לקיר). ליד הקרקע ×min(1, z/3) – אין זרימה דרך הקרקע
   // (אותו כלל שהמודול הקנוני מחיל על המשב האנכי; ב-H3 הקנוני אין דעיכה כזו – כאן הוספה, מקורבת: הזרם היורד הופך בפועל לזרימה אופקית לאורך הקרקע)
   const wv = vy * U * lee * Math.min(1, zag / 3);
