@@ -88,6 +88,10 @@
       if (YZW.closeSheet) YZW.closeSheet();
       if (root.YZChess && root.YZChess.seated && root.YZChess.leave) root.YZChess.leave();
       if (root.YZAcct && root.YZAcct.close) root.YZAcct.close();
+      if (root.YZMP && root.YZMP.close) root.YZMP.close();
+      if (root.YZW_VersionHUD && root.YZW_VersionHUD.closePanel) root.YZW_VersionHUD.closePanel();
+      if (root.ESH27UnifiedSuite && root.ESH27UnifiedSuite.closeHud) root.ESH27UnifiedSuite.closeHud();
+      if (root.G27NPC && root.G27NPC.ui) root.G27NPC.ui.close();
       ['menu', 'env', 'mine', 'card', 'npcDlg'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
       document.body.classList.remove('yz-card-open');
       const mr = document.getElementById('yzMore'), mb = document.getElementById('yzMoreB');

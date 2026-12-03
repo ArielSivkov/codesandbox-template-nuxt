@@ -925,6 +925,14 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'ליטוש 2 / F81 (ג): host.js אוכף בסוף כל פריים שמיקום המצלמה יישאר מחוץ לכל טביעת בניין (pad=0 + גיבוי גג) בכל 8 מצבי התנועה');
   }
 
+  // 73) שלב ליטוש 3 (F82 — שערי ערים 69-gates.js: סגירת פאנלי MP/גרסה/SpaceX/NPC במעבר לשער):
+  {
+    const gSrc = fs.readFileSync(path.join(WORLD, 'adapters', '69-gates.js'), 'utf8');
+    const goBlk = gSrc.slice(gSrc.indexOf('async function go('), gSrc.indexOf('function menuRow('));
+    ok(/YZMP\s*&&\s*root\.YZMP\.close/.test(goBlk) && /YZW_VersionHUD\s*&&\s*root\.YZW_VersionHUD\.closePanel/.test(goBlk) && /ESH27UnifiedSuite\s*&&\s*root\.ESH27UnifiedSuite\.closeHud/.test(goBlk),
+      'ליטוש 3 / F82: 69-gates.js סוגר פאנלי מרובה משתתפים, גרסה, SpaceX ושיח NPC לפני קפיצה לשער עיר');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
