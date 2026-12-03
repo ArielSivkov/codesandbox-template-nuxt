@@ -91,6 +91,9 @@
     if (top && !document.getElementById('yzAcct')) { const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzAcct'; b.textContent = '👤'; b.setAttribute('aria-label', 'חשבון ודמות'); b.onclick = () => {
       if (window.YZW && YZW.closeSheet) YZW.closeSheet();
       if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave();
+      if (window.YZMP && YZMP.close) YZMP.close();
+      if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
+      if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
       ['menu', 'env', 'mine', 'card'].forEach(id => { const x = document.getElementById(id); if (x) x.style.display = 'none'; });
       document.body.classList.remove('yz-card-open');
       const mr = document.getElementById('yzMore'), mb = document.getElementById('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }

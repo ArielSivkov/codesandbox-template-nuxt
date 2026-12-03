@@ -354,6 +354,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'כפר ברא (מרכז)', slug: 'kfarbara', lat: 32.1311, lon: 34.9675, inLocalNat: true },
       { name: 'צור יצחק (מרכז)', slug: 'tzuryitzhak', lat: 32.2097, lon: 34.9884, inLocalNat: true },
     ],
+    block15: [
+      { name: 'גבעת ברנר (מרכז)', slug: 'givatbrenner', lat: 31.8635, lon: 34.7982, inLocalNat: true },
+      { name: 'תנובות (מרכז)', slug: 'tnuvot', lat: 32.3148, lon: 34.9342, inLocalNat: true },
+      { name: 'כפר נטר (מרכז)', slug: 'kfarnetter', lat: 32.2786, lon: 34.8706, inLocalNat: true },
+      { name: 'עין ורד (מרכז)', slug: 'einvered', lat: 32.2607, lon: 34.9237, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

@@ -543,3 +543,15 @@
 | דקה 9 | שלב monkey | מצב jet | 193.3 | 1.75x | 327 | 37 | 4.1 | 0.3% | 0 |
 | דקה 10 | שלב end | מצב spaceship | 165.4 | 1.5x | 336 | 151 | 2.3 | 0% | 0 |
 
+## ריצת שלב ב · 2026-12-03 00:19:26 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:גבעת ברנר (מרכז) | PASS | loaded=true ground=1m nearBlds=46 walk=2.5m dark=0% shot=shots/stageb_city_givatbrenner.jpg |
+| יעד city:תנובות (מרכז) | PASS | loaded=true ground=1m nearBlds=68 walk=6m dark=0% shot=shots/stageb_city_tnuvot.jpg |
+| יעד city:כפר נטר (מרכז) | PASS | loaded=true ground=1m nearBlds=70 walk=6m dark=0% shot=shots/stageb_city_kfarnetter.jpg |
+| יעד city:עין ורד (מרכז) | PASS | loaded=true ground=1m nearBlds=64 walk=2.5m dark=0% shot=shots/stageb_city_einvered.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

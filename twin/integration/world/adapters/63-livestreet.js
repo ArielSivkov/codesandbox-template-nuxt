@@ -311,6 +311,6 @@
       S.tp = (S.tp || 0) + dt; if (S.tp > 6) { S.tp = 0; if (P.people) try { people(world); } catch (e) { /* */ } }
       S.t += dt; if (S.t > 1) { S.t = 0; if (!S.built && S.tryBuild) S.tryBuild(); if (S.built && P.trees && !S.vegDone) plantTrees(world); }
     },
-    dispose() { for (const k of ['fleet', 'fleetDay']) if (S[k]) { try { S[k].dispose(); } catch (e) { /* */ } S[k] = null; } for (const m of S.mats) { if (m.map) m.map.dispose(); m.dispose(); } for (const g of S.geos) g.dispose(); S.mats = []; S.geos = []; },
+    dispose() { for (const k of ['fleet', 'fleetDay']) if (S[k]) { try { S[k].dispose(); } catch (e) { /* */ } S[k] = null; } for (const m of S.mats) { if (m.map) m.map.dispose(); m.dispose(); } for (const g of S.geos) g.dispose(); S.mats = []; S.geos = []; S.built = false; S.vegDone = false; S.dayGroup = null; S.root = null; },
   });
 })();

@@ -15,11 +15,14 @@
   const push = (k, o) => { T.ev.push(Object.assign({ t: Date.now() - T.t0, k }, o || {})); if (T.ev.length > 600) T.ev.splice(0, T.ev.length - 600); };
   const r1 = v => Math.round(v * 10) / 10;
   function sample() {
-    const G = window.G27; if (!G || !G.S) return; const S = G.S, m = S.mode;
-    const p = m === 'car' ? S.car : (m === 'heli' ? S.heli : S.p);
+    const G = window.G27; if (!G || !G.S) return; const S = G.S, yzw = window.YZW;
+    const m = (yzw && typeof yzw.mode === 'function' && yzw.mode()) || S.mode;
+    const wp = yzw && yzw.world && yzw.world.player;
+    const p = (wp && wp.pos && m !== 'walk' && m !== 'foot' && m !== 'car' && m !== 'heli') ? wp.pos : (m === 'car' ? S.car : (m === 'heli' ? S.heli : S.p));
     if (m !== T.lastMode) { push('mode', { m, from: T.lastMode }); T.lastMode = m; }
     let fps = null; try { fps = Math.round(G.fps()); } catch (e) { }
-    push('s', { m, x: r1(p.x || 0), y: r1(p.y || 0), z: r1(p.z || 0), v: r1(Math.abs((m === 'car' ? S.car.v : m === 'heli' ? S.heli.v : S.speed) || 0)), fps, in: S.inside ? 1 : 0 });
+    const spd = (wp && m !== 'walk' && m !== 'foot' && m !== 'car' && m !== 'heli') ? wp.speed : (m === 'car' ? S.car.v : m === 'heli' ? S.heli.v : S.speed);
+    push('s', { m, x: r1(p.x || 0), y: r1(p.y || 0), z: r1(p.z || 0), v: r1(Math.abs(spd || 0)), fps, in: S.inside ? 1 : 0 });
   }
   function flush(beacon) {
     if (!T.ev.length) return; const body = JSON.stringify({ name, sid, ver: (document.querySelector('meta[name=w27-ver]') || {}).content || '', ev: T.ev.splice(0) });

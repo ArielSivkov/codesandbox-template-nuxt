@@ -681,6 +681,77 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'ממצא 64 (ב): 70-present.js מבטיח סגירת #yzSheet בכניסה למצגת יזם');
   }
 
+  // 56) ממצא חדש 65 (65-multiplayer.js + 40-dev.js + host.js + game.js: מניעת חפיפה #yzMp/#yzWanted, הסתרה בפנים/השוואה/חשבון, סגירה הדדית ו-e._yzHandled ב-Escape):
+  {
+    const mpSrc = fs.readFileSync(path.join(WORLD, 'adapters', '65-multiplayer.js'), 'utf8');
+    const devSrc = fs.readFileSync(path.join(WORLD, 'adapters', '40-dev.js'), 'utf8');
+    const devKey = devSrc.slice(devSrc.indexOf('D.key ='), devSrc.indexOf('// מתג קבוע על המסך'));
+    const gameEscBlock = gameSrc.slice(gameSrc.indexOf("if (e.code === 'Escape')"), gameSrc.indexOf('if (fullOvl) return;'));
+    ok(/body\[data-yz-mode=dev\]\s+#yzMp/.test(mpSrc) && /top:calc\(env\(safe-area-inset-top\)\s*\+\s*212px\)/.test(mpSrc),
+      'ממצא 65 (א): 65-multiplayer.js מפריד את #yzMp מ-#yzWanted במצב dev ובמסך לרוחב (max-height:520px)');
+    ok(/body\.inside\s+#yzMp/.test(mpSrc) && /body\.yz-cmp\s+#yzMp/.test(mpSrc) && /body\.yz-acct-open\s+#yzMp/.test(mpSrc),
+      'ממצא 65 (ב): 65-multiplayer.js מסתיר את #yzMp ו-#yzMpP בתוך מבנה, במצב השוואה ובחלון החשבון');
+    ok(/MP\.close\s*=/.test(mpSrc) && /api\.on\(['"]mode['"]/.test(mpSrc) && /e\._yzHandled\s*=\s*true/.test(mpSrc),
+      'ממצא 65 (ג): 65-multiplayer.js חושף MP.close(), סוגר במעבר מצב ומסמן e._yzHandled=true ב-Escape');
+    ok(/yzMpP/.test(devKey) && /yzMpP/.test(gameEscBlock),
+      'ממצא 65 (ד): 40-dev.js ו-game.js מכירים ב-#yzMpP כשכבה פתוחה ב-Escape למניעת מחיקת שרטוט או יציאה מפנים');
+  }
+
+  // 57) ממצא חדש 66 (66-wanted.js: חסימת offense כשהמודול כבוי, הצגת תג מיד בהפעלה מחדש, ומניעת חפיפה לרוחב):
+  {
+    const wSrc = fs.readFileSync(path.join(WORLD, 'adapters', '66-wanted.js'), 'utf8');
+    const wInit = wSrc.slice(wSrc.indexOf('init(world, api)'), wSrc.indexOf('update(dt, world)'));
+    const wDisp = wSrc.slice(wSrc.indexOf('dispose()'));
+    ok(/WD\.active\s*=\s*true/.test(wInit) && /WD\.active\s*=\s*false/.test(wDisp) && /if\s*\(!WD\.active\)\s*return/.test(wSrc),
+      'ממצא 66 (א): 66-wanted.js עוקב אחר WD.active וחוסם offense()/YZWanted.add() כשהמודול כבוי');
+    ok(/show\(false\)/.test(wInit) && /max-height:520px/.test(wInit),
+      'ממצא 66 (ב): init() ב-66-wanted.js משחזר את תצוגת #yzWanted בהפעלה מחדש ומפריד מיקום במסך לרוחב');
+  }
+
+  // 58) ממצא חדש 67 (63-livestreet.js + 30-atmo-lite.js + 62-beautyday.js: ניקוי מלא ב-dispose להפעלה חוזרת נקייה ואיפוס emissive):
+  {
+    const lsSrc = fs.readFileSync(path.join(WORLD, 'adapters', '63-livestreet.js'), 'utf8');
+    const lsDisp = lsSrc.slice(lsSrc.indexOf('dispose()'));
+    const atmoSrc = fs.readFileSync(path.join(WORLD, 'adapters', '30-atmo-lite.js'), 'utf8');
+    const atmoDisp = atmoSrc.slice(atmoSrc.indexOf('dispose(world)'));
+    const bdSrc = fs.readFileSync(path.join(WORLD, 'adapters', '62-beautyday.js'), 'utf8');
+    const bdDisp = bdSrc.slice(bdSrc.indexOf('dispose()'));
+    ok(/S\.built\s*=\s*false/.test(lsDisp) && /S\.vegDone\s*=\s*false/.test(lsDisp) && /S\.dayGroup\s*=\s*null/.test(lsDisp),
+      'ממצא 67 (א): dispose() ב-63-livestreet.js מאפס S.built/S.vegDone/S.dayGroup כדי שהפעלה מחדש תבנה את הרחוב מחדש');
+    ok(/['"]road['"],\s*['"]walk['"],\s*['"]terrain['"]/.test(atmoDisp) && /emissive\.setHex\(0\)|emissive\.set\(0\)/.test(atmoDisp),
+      'ממצא 67 (ב): dispose() ב-30-atmo-lite.js מאפס את emissive של road/walk/terrain בנוסף ל-wall');
+    ok(/ground\.trees/.test(bdDisp) && /setRGB\(0,\s*0,\s*0\)/.test(bdDisp),
+      'ממצא 67 (ג): dispose() ב-62-beautyday.js מאפס את emissive של עצי הקרקע בלילה');
+  }
+
+  // 59) ממצא חדש 68 (host.js + game.js + 63-hud-clean.js + 60-account.js: בלעדיות פאנלים מלאה בפתיחת #yzSheet/#menu/#mine/#yzMore/#yzAcctP):
+  {
+    const openSheetBlock = hostSrc.slice(hostSrc.indexOf('function openSheet('), hostSrc.indexOf('function closeSheet('));
+    const goHomeBlock = hostSrc.slice(hostSrc.indexOf('function goHome('), hostSrc.indexOf('function onStarted('));
+    const bMenuBlock = gameSrc.slice(gameSrc.indexOf("$('bMenu').onclick"), gameSrc.indexOf("$('bMenu').onclick") + 600);
+    const bMineBlock = gameSrc.slice(gameSrc.indexOf("$('bMine').onclick"), gameSrc.indexOf("$('bMine').onclick") + 600);
+    const cleanSrc = fs.readFileSync(path.join(WORLD, 'adapters', '63-hud-clean.js'), 'utf8');
+    const acctSrc = fs.readFileSync(path.join(WORLD, 'adapters', '60-account.js'), 'utf8');
+    ok(/YZAcct\.close/.test(openSheetBlock) && /YZW_VersionHUD\.closePanel/.test(openSheetBlock) && /ESH27UnifiedSuite\.closeHud/.test(openSheetBlock) && /YZMP\.close/.test(openSheetBlock),
+      'ממצא 68 (א): openSheet() ב-host.js סוגר פאנלי חשבון, גרסה, SpaceX ומרובה משתתפים');
+    ok(/YZMP\s*&&\s*YZMP\.close/.test(goHomeBlock),
+      'ממצא 68 (ב): goHome() ב-host.js סוגר את חלונית מרובה המשתתפים #yzMpP');
+    ok(/YZAcct\.close/.test(bMenuBlock) && /YZMP\.close/.test(bMenuBlock) && /YZAcct\.close/.test(bMineBlock) && /YZMP\.close/.test(bMineBlock),
+      'ממצא 68 (ג): #bMenu ו-#bMine ב-game.js סוגרים פאנלי חשבון/גרסה/SpaceX/MP למניעת היערמות');
+    ok(/YZMP\.close/.test(cleanSrc) && /YZMP\.close/.test(acctSrc),
+      'ממצא 68 (ד): 63-hud-clean.js ו-60-account.js סוגרים את #yzMpP בפתיחת #yzMore או #yzAcctP');
+  }
+
+  // 60) ממצא חדש 69 (62-telemetry.js + host.css: תיעוד מצב תוסף אמיתי בטלמטריה והסתרת תג #w27tel במפה/צילום נקי/פנים/שכבות):
+  {
+    const telSrc = fs.readFileSync(path.join(WORLD, 'adapters', '62-telemetry.js'), 'utf8');
+    const hostCss = fs.readFileSync(path.join(WORLD, 'host', 'host.css'), 'utf8');
+    ok(/(?:YZW|yzw)\.mode\(\)/.test(telSrc) && /(?:YZW|yzw)\.world\.player/.test(telSrc),
+      'ממצא 69 (א): 62-telemetry.js מתעד את המצב והמיקום האמיתיים של YZW (כולל מצבי תוסף כמו drone/boat/dev)');
+    ok(/body\.yz-clean\s+#w27tel/.test(hostCss) && /body\.yz-map-open\s+#w27tel/.test(hostCss) && /body\.inside\s+#w27tel/.test(hostCss),
+      'ממצא 69 (ב): host.css מסתיר את תג הבדיקה #w27tel במצב נקי, במפה דו-ממדית, בפנים מבנה ובשכבות מסך מלא');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

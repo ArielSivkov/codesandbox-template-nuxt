@@ -325,6 +325,7 @@ function enterTakeover(m) {
     paused = true; document.body.classList.add('yz-ovl');
     closeSheet();
     if (window.YZAcct && YZAcct.close) YZAcct.close();
+    if (window.YZMP && YZMP.close) YZMP.close();
     if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
     if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
     ['menu', 'env', 'mine', 'card'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; });
@@ -405,7 +406,7 @@ function intro(dt) {
 
 // ---------------------------------------------------------------- ממשק: גיליון תחתון (מצבים / הגדרות / מודולים / ביצועים)
 let sheetTab = null;
-function openSheet(tab) { sheetTab = tab; let el = $('yzSheet'); if (!el) return; ['menu', 'env', 'mine'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; }); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } el.style.display = 'block'; renderSheet(); }
+function openSheet(tab) { sheetTab = tab; let el = $('yzSheet'); if (!el) return; ['menu', 'env', 'mine'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; }); if (window.YZAcct && YZAcct.close) YZAcct.close(); if (window.YZMP && YZMP.close) YZMP.close(); if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } el.style.display = 'block'; renderSheet(); }
 function closeSheet() { sheetTab = null; const el = $('yzSheet'); if (el) el.style.display = 'none'; }
 let softT = 0; function renderSheetSoft() { clearTimeout(softT); softT = setTimeout(() => { if (sheetTab && sheetTab !== 'settings') renderSheet(); }, 60); }
 const seg = (name, opts, curV) => `<div class="seg" data-seg="${name}">${opts.map(o => Array.isArray(o) ? o : [o, String(o)]).map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(curV) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -603,6 +604,7 @@ function goHome() {
   if (window.YZMap && YZMap.open && YZMap.close) YZMap.close();
   if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave();
   if (window.YZAcct && YZAcct.close) YZAcct.close();
+  if (window.YZMP && YZMP.close) YZMP.close();
   if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
   if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
   closeSheet();

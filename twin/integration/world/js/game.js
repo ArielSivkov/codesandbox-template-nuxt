@@ -301,7 +301,7 @@ addEventListener('keydown', e => { const t = e.target; if (t && (/^(INPUT|TEXTAR
   const fullOvl = !!(bcl && (bcl.contains('yz-map-open') || bcl.contains('yz-ovl') || bcl.contains('yz-cmp') || bcl.contains('yz-acct-open'))) || !!(window.YZW && YZW.paused) || !!(window.YZChess && YZChess.seated);
   if (e.code === 'Escape') {
     const vis = id => { const el = $(id); return !!(el && getComputedStyle(el).display !== 'none'); };
-    const hadOvl = fullOvl || vis('card') || vis('mine') || vis('menu') || vis('env') || vis('yzSheet') || vis('yzw-version-panel') || vis('yzw-spacex-a27-drawer') || !!($('yzMore') && $('yzMore').classList.contains('open'));
+    const hadOvl = fullOvl || vis('card') || vis('mine') || vis('menu') || vis('env') || vis('yzSheet') || vis('yzw-version-panel') || vis('yzw-spacex-a27-drawer') || !!($('yzMpP') && !$('yzMpP').hidden) || !!($('yzMore') && $('yzMore').classList.contains('open'));
     if (hadOvl) e._yzHandled = true;
     closeCard(); $('mine').style.display = $('menu').style.display = $('env').style.display = 'none';
     if (!hadOvl && S.inside) exitInterior();
@@ -463,7 +463,7 @@ function renderMine() {
   el.querySelectorAll('[data-go]').forEach(bt => bt.onclick = () => { const o = mine.get(bt.dataset.go); el.style.display = 'none'; flyTo(o.cx, o.cz, o.top); });
   $('mClose').onclick = () => el.style.display = 'none';
 }
-$('bMine').onclick = () => { const el = $('mine'); $('menu').style.display = $('env').style.display = 'none'; if (window.YZW && YZW.closeSheet) YZW.closeSheet(); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } if (el.style.display === 'block') { el.style.display = 'none'; return; } renderMine(); el.style.display = 'block'; };
+$('bMine').onclick = () => { const el = $('mine'); $('menu').style.display = $('env').style.display = 'none'; if (window.YZW && YZW.closeSheet) YZW.closeSheet(); if (window.YZAcct && YZAcct.close) YZAcct.close(); if (window.YZMP && YZMP.close) YZMP.close(); if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } if (el.style.display === 'block') { el.style.display = 'none'; return; } renderMine(); el.style.display = 'block'; };
 function flyTo(x, z, top) {
   if (window.YZMap && YZMap.open && YZMap.close) YZMap.close();
   if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave();
@@ -802,7 +802,7 @@ function renderMenu() {
 }
 function statsText() { const s = $('stats'); if (!s) return; const mem = performance.memory ? (performance.memory.usedJSHeapSize / 1048576).toFixed(0) + ' MB' : 'n/a'; const i = renderer.info;
   s.textContent = `fps ${fpsAvg.toFixed(0)} · pr ${renderer.getPixelRatio().toFixed(2)} · draw ${i.render.calls} · tris ${(i.render.triangles / 1000).toFixed(0)}k\ntiles ${W.tiles.size} · heap ${mem} · build ${W.stats.buildMs.toFixed(0)}ms/${W.stats.builds}`; }
-$('bMenu').onclick = () => { const el = $('menu'); $('mine').style.display = $('env').style.display = 'none'; if (window.YZW && YZW.closeSheet) YZW.closeSheet(); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } if (el.style.display === 'block') { el.style.display = 'none'; return; } renderMenu(); el.style.display = 'block'; };
+$('bMenu').onclick = () => { const el = $('menu'); $('mine').style.display = $('env').style.display = 'none'; if (window.YZW && YZW.closeSheet) YZW.closeSheet(); if (window.YZAcct && YZAcct.close) YZAcct.close(); if (window.YZMP && YZMP.close) YZMP.close(); if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } if (el.style.display === 'block') { el.style.display = 'none'; return; } renderMenu(); el.style.display = 'block'; };
 function setQuality(l) {
   Q.level = l; const base = Math.min(window.devicePixelRatio || 1, TOUCH ? 1.25 : 1.5);
   Q.pr = [base, Math.min(base, 1.0), Math.min(base, 0.8)][l]; renderer.setPixelRatio(Q.pr); resize();

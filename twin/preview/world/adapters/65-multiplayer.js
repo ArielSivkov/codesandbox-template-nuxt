@@ -190,9 +190,10 @@
   }
   const CSS = '#yzMp{position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 230px);z-index:11;font:12px system-ui,sans-serif;background:rgba(12,20,32,.8);border:1px solid rgba(255,255,255,.25);border-radius:11px;padding:4px 9px;min-height:26px;color:#eef3f8;direction:rtl;max-width:60vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;-webkit-tap-highlight-color:transparent}'
     + '#yzMp[data-st=open]{border-color:#5fd38d}#yzMp[data-st=down],#yzMp[data-st=connecting]{border-color:#e6b84d}#yzMp[data-st=full],#yzMp[data-st=bad]{border-color:#e07a6a}#yzMp[data-st=off]{color:#a9b4bc}'
-    + '#yzMpP{position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 262px);max-width:340px;max-height:calc(100vh - 270px);overflow-y:auto;box-sizing:border-box;z-index:32;background:rgba(14,22,34,.96);border:1px solid rgba(255,255,255,.22);border-radius:12px;padding:10px 12px;color:#eef3f8;font:14px system-ui,sans-serif;direction:rtl;text-align:right;display:grid;gap:8px}'
-    + '@media (max-height:520px){#yzMp{top:calc(env(safe-area-inset-top) + 188px)}#yzMpP{top:calc(env(safe-area-inset-top) + 48px);max-height:calc(100vh - 56px)}}'
-    + 'body.yz-ovl #yzMp,body.yz-ovl #yzMpP,body.yz-clean #yzMp,body.yz-clean #yzMpP,body.yz-map-open #yzMp,body.yz-map-open #yzMpP{display:none!important}'
+    + '#yzMpP{position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 266px);max-width:340px;max-height:calc(100vh - 274px);overflow-y:auto;box-sizing:border-box;z-index:32;background:rgba(14,22,34,.96);border:1px solid rgba(255,255,255,.22);border-radius:12px;padding:10px 12px;color:#eef3f8;font:14px system-ui,sans-serif;direction:rtl;text-align:right;display:grid;gap:8px}'
+    + 'body[data-yz-mode=dev] #yzMp{top:calc(env(safe-area-inset-top) + 252px)}body[data-yz-mode=dev] #yzMpP{top:calc(env(safe-area-inset-top) + 284px);max-height:calc(100vh - 292px)}'
+    + '@media (max-height:520px){#yzMp,body[data-yz-mode=dev] #yzMp{top:calc(env(safe-area-inset-top) + 212px)}#yzMpP,body[data-yz-mode=dev] #yzMpP{top:calc(env(safe-area-inset-top) + 48px);max-height:calc(100vh - 56px)}}'
+    + 'body.yz-ovl #yzMp,body.yz-ovl #yzMpP,body.yz-clean #yzMp,body.yz-clean #yzMpP,body.yz-map-open #yzMp,body.yz-map-open #yzMpP,body.inside #yzMp,body.inside #yzMpP,body.yz-cmp #yzMp,body.yz-cmp #yzMpP,body.yz-acct-open #yzMp,body.yz-acct-open #yzMpP{display:none!important}'
     + '#yzMpP[hidden]{display:none}#yzMpP .h{display:flex;justify-content:space-between;align-items:center;gap:8px}#yzMpP .r{display:flex;gap:8px}#yzMpP .r>*{flex:1;min-width:0}'
     + '#yzMpP button,#yzMpP input{font:inherit;min-height:40px;border-radius:9px;border:1px solid rgba(255,255,255,.25);background:#1d2a3d;color:#eef3f8;padding:0 10px}#yzMpP #yzMpX{flex:0 0 40px;min-width:40px}#yzMpP #yzMpNS{flex:0 0 76px}'
     + '#yzMpP input{background:#0c1420;width:100%;box-sizing:border-box}#yzMpP small{color:#a9b4bc;font-size:11.5px;line-height:1.35}#yzMpP .w{background:rgba(230,184,77,.14);border:1px solid #e6b84d;border-radius:9px;padding:6px 8px;font-size:12.5px}#yzMpP label{font-size:12px;color:#a9b4bc;margin-bottom:-4px}#yzMpMsg:empty{display:none}#yzMpMsg{color:#5fd38d;font-size:12.5px}';
@@ -203,9 +204,24 @@
       const css = document.createElement('style'); css.id = 'yzMpCss'; css.textContent = CSS; document.head.appendChild(css);
       const el = document.createElement('button'); el.type = 'button'; el.id = 'yzMp'; el.setAttribute('aria-haspopup', 'dialog'); el.title = 'משחקים יחד – מצב, כינוי וקישור לחדר'; document.body.appendChild(el); MP.chip = el;
       const pn = document.createElement('div'); pn.id = 'yzMpP'; pn.hidden = true; pn.setAttribute('role', 'dialog'); pn.setAttribute('aria-label', 'משחקים יחד'); document.body.appendChild(pn); MP.panel = pn;
-      for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'keydown', 'keyup']) pn.addEventListener(ev, e => { if (ev === 'keydown' && (e.code === 'Escape' || e.key === 'Escape')) pn.hidden = true; e.stopPropagation(); });   // הקלדת כינוי לא מזיזה את השחקן
-      MP.key = e => { if ((e.code === 'Escape' || e.key === 'Escape') && MP.panel && !MP.panel.hidden) MP.panel.hidden = true; }; addEventListener('keydown', MP.key);
-      el.onclick = () => { pn.hidden = !pn.hidden; panel(); };
+      for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'keydown', 'keyup']) pn.addEventListener(ev, e => { if (ev === 'keydown' && (e.code === 'Escape' || e.key === 'Escape')) { pn.hidden = true; e._yzHandled = true; } e.stopPropagation(); });   // הקלדת כינוי לא מזיזה את השחקן
+      MP.close = () => { if (MP.panel) MP.panel.hidden = true; };
+      MP.key = e => { if ((e.code === 'Escape' || e.key === 'Escape') && MP.panel && !MP.panel.hidden) { MP.panel.hidden = true; e._yzHandled = true; } }; addEventListener('keydown', MP.key);
+      el.onclick = () => {
+        const opening = pn.hidden;
+        if (opening) {
+          if (root.YZW && root.YZW.closeSheet) root.YZW.closeSheet();
+          if (root.YZAcct && root.YZAcct.close) root.YZAcct.close();
+          if (root.YZW_VersionHUD && root.YZW_VersionHUD.closePanel) root.YZW_VersionHUD.closePanel();
+          if (root.ESH27UnifiedSuite && root.ESH27UnifiedSuite.closeHud) root.ESH27UnifiedSuite.closeHud();
+          ['menu', 'env', 'mine'].forEach(id => { const x = document.getElementById(id); if (x) x.style.display = 'none'; });
+          const mr = document.getElementById('yzMore'), mb = document.getElementById('yzMoreB');
+          if (mr) mr.classList.remove('open');
+          if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
+        }
+        pn.hidden = !pn.hidden; panel();
+      };
+      if (api && api.on) api.on('mode', () => MP.close());
       MP.vis = () => { if (document.hidden) return; MP.recvT = MP.pingT = now(); if (!MP.ws && MP.status === 'down') { MP.tries = 0; connect(); } };   // חזרה ללשונית – לא מחכים לסוף ההמתנה
       document.addEventListener('visibilitychange', MP.vis);
       gpsCheck(); connect();

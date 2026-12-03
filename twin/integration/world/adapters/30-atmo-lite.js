@@ -116,7 +116,7 @@
       if (A.haze > 0 && world.scene.fog && world.player.mode !== 'dev') { const f = world.scene.fog; // תקרה (אידמפוטנטית – לא מצטברת מול הריכוך של המשחק)
         const cap = Math.min(3000, 1150 + Math.max(0, world.camera.position.y - 30) * 7) / (1 + A.haze * 1.6); if (f.far > cap) { f.far = cap; f.near = cap * 0.2; } }
     },
-    dispose(world) { const MAT = world.data.MAT; if (MAT && MAT.wall) { MAT.wall.emissiveMap = null; MAT.wall.emissive.set(0); MAT.wall.needsUpdate = true; } if (A.mask) A.mask.dispose(); A.mask = null; world.renderer.toneMappingExposure = 1.05; A.cnt = 0; },
+    dispose(world) { const MAT = world.data.MAT; if (MAT && MAT.wall) { MAT.wall.emissiveMap = null; MAT.wall.emissive.set(0); MAT.wall.needsUpdate = true; } for (const k of ['road', 'walk', 'terrain']) { const m = MAT && MAT[k]; if (m && m.emissive) m.emissive.setHex(0); } if (A.mask) A.mask.dispose(); A.mask = null; world.renderer.toneMappingExposure = 1.05; A.cnt = 0; },
     hudPanels: [{ id: 'aqi', render(el, world) { const a = world.weather.aqi; if (a > 100) el.textContent = `😷 איכות אוויר ${Math.round(a)} — אובך`; } }],
   });
 })();

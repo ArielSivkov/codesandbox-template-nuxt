@@ -309,7 +309,7 @@
       D.key = e => {
         if (!D.on || e.code !== 'Escape' || e._yzHandled) return;
         const vis = id => { const el = $(id); return !!(el && getComputedStyle(el).display !== 'none'); };
-        const ovl = vis('yzSheet') || vis('card') || vis('menu') || vis('env') || vis('mine') || vis('yzw-version-panel') || vis('yzw-spacex-a27-drawer') || !!($('yzMore') && $('yzMore').classList.contains('open')) || !!($('yzAcctP') && !$('yzAcctP').hidden) || document.body.classList.contains('yz-map-open');
+        const ovl = vis('yzSheet') || vis('card') || vis('menu') || vis('env') || vis('mine') || vis('yzw-version-panel') || vis('yzw-spacex-a27-drawer') || !!($('yzMore') && $('yzMore').classList.contains('open')) || !!($('yzAcctP') && !$('yzAcctP').hidden) || !!($('yzMpP') && !$('yzMpP').hidden) || document.body.classList.contains('yz-map-open');
         if (ovl) return;
         if (D.srchOpen) { D.srchOpen = false; renderBar(); } else if (D.draw) { D.draw = false; D.pts = []; drawPlot(); renderBar(); }
       }; addEventListener('keydown', D.key, true);
