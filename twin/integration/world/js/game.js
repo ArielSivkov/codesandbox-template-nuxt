@@ -105,8 +105,14 @@ const S = {
   near: null, nearBiz: false, nearOwned: null,
 };
 const input = { x: 0, y: 0, up: false, down: false, sprint: false, act: false, keys: new Set(), joy: false, override: null };
-const mine = new Map(JSON.parse(localStorage.getItem('w27.mine') || '[]').map(o => [o.id, o]));
-function saveMine() { localStorage.setItem('w27.mine', JSON.stringify([...mine.values()])); $('nMine').textContent = mine.size; }
+const mine = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem('w27.mine') || '[]');
+    if (Array.isArray(raw)) return new Map(raw.filter(o => o && o.id).map(o => [o.id, o]));
+  } catch (e) { /* אחסון פגום או חסום */ }
+  return new Map();
+})();
+function saveMine() { try { localStorage.setItem('w27.mine', JSON.stringify([...mine.values()])); } catch (e) { /* אין אחסון */ } $('nMine').textContent = mine.size; }
 $('nMine').textContent = mine.size;
 
 const SIMW = { H: (x, z) => W.H(x, z), isSea: (x, z) => W.isSea(x, z), near: (x, z, r) => W.near(x, z, r), edge: (b, x, z) => W.edgeDist(b, x, z), collide: (x, z, r, a, b) => W.collide(x, z, r, a, b), floor: (x, z, y) => W.floorAt(x, z, y) };
@@ -356,7 +362,9 @@ const ray = new T.Raycaster(), ndc = new T.Vector2();
 function tap(cx, cy) {
   if (S.inside) return;
   const bcl = document.body && document.body.classList;
-  if (bcl && (bcl.contains('yz-acct-open') || bcl.contains('yz-map-open') || bcl.contains('yz-ovl') || bcl.contains('yz-cmp'))) return;
+  if (bcl && (bcl.contains('yz-acct-open') || bcl.contains('yz-map-open') || bcl.contains('yz-ovl') || bcl.contains('yz-cmp') || bcl.contains('yz-chess'))) return;
+  const vis = id => { const el = $(id); return !!(el && getComputedStyle(el).display !== 'none'); };
+  if (vis('yzSheet') || vis('menu') || vis('env') || vis('mine') || vis('npcDlg') || vis('yzw-version-panel') || vis('yzw-spacex-a27-drawer') || !!($('yzMore') && $('yzMore').classList.contains('open'))) return;
   ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); ray.far = 900;
   const objs = []; for (const t of W.tiles.values()) { if (t.hi && t.hi.parent) objs.push(t.hi); if (t.lo && t.lo.parent) objs.push(t.lo); }
   for (const g of glows.values()) objs.push(g.shell);
@@ -397,6 +405,14 @@ function preLink(b) {
 }
 const row = (a, b) => `<tr><td>${a}</td><td>${b}</td></tr>`;
 function showCard(b) {
+  if (window.YZW && YZW.closeSheet) YZW.closeSheet();
+  if (window.YZAcct && YZAcct.close) YZAcct.close();
+  if (window.YZMP && YZMP.close) YZMP.close();
+  if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
+  if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
+  if (window.G27NPC && G27NPC.ui && G27NPC.ui.close) G27NPC.ui.close();
+  ['menu', 'env', 'mine', 'npcDlg'].forEach(id => { const x = $(id); if (x) x.style.display = 'none'; });
+  const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
   cardB = b; const q = qty(b), st = W.nearestStreet(b.cx, b.cz, 250), own = mine.has(b.id), biz = b.id === BIZ.id;
   const cf = CONF_HE[b.conf] || ['—', ''];
   const ovr = (typeof window !== 'undefined' && window.YZ_BOVR && window.YZ_BOVR[b.id]) || null;
@@ -481,7 +497,7 @@ function renderMine() {
   el.querySelectorAll('[data-go]').forEach(bt => bt.onclick = () => { const o = mine.get(bt.dataset.go); el.style.display = 'none'; flyTo(o.cx, o.cz, o.top); });
   $('mClose').onclick = () => el.style.display = 'none';
 }
-$('bMine').onclick = () => { const el = $('mine'); $('menu').style.display = $('env').style.display = 'none'; if (window.YZW && YZW.closeSheet) YZW.closeSheet(); if (window.YZAcct && YZAcct.close) YZAcct.close(); if (window.YZMP && YZMP.close) YZMP.close(); if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } if (el.style.display === 'block') { el.style.display = 'none'; return; } renderMine(); el.style.display = 'block'; };
+$('bMine').onclick = () => { const el = $('mine'); closeCard(); $('menu').style.display = $('env').style.display = 'none'; if (window.YZW && YZW.closeSheet) YZW.closeSheet(); if (window.YZAcct && YZAcct.close) YZAcct.close(); if (window.YZMP && YZMP.close) YZMP.close(); if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); if (window.G27NPC && G27NPC.ui && G27NPC.ui.close) G27NPC.ui.close(); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } if (el.style.display === 'block') { el.style.display = 'none'; return; } renderMine(); el.style.display = 'block'; };
 function flyTo(x, z, top) {
   if (window.YZMap && YZMap.open && YZMap.close) YZMap.close();
   if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave();
@@ -832,7 +848,7 @@ function renderMenu() {
 }
 function statsText() { const s = $('stats'); if (!s) return; const mem = performance.memory ? (performance.memory.usedJSHeapSize / 1048576).toFixed(0) + ' MB' : 'n/a'; const i = renderer.info;
   s.textContent = `fps ${fpsAvg.toFixed(0)} · pr ${renderer.getPixelRatio().toFixed(2)} · draw ${i.render.calls} · tris ${(i.render.triangles / 1000).toFixed(0)}k\ntiles ${W.tiles.size} · heap ${mem} · build ${W.stats.buildMs.toFixed(0)}ms/${W.stats.builds}`; }
-$('bMenu').onclick = () => { const el = $('menu'); $('mine').style.display = $('env').style.display = 'none'; if (window.YZW && YZW.closeSheet) YZW.closeSheet(); if (window.YZAcct && YZAcct.close) YZAcct.close(); if (window.YZMP && YZMP.close) YZMP.close(); if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } if (el.style.display === 'block') { el.style.display = 'none'; return; } renderMenu(); el.style.display = 'block'; };
+$('bMenu').onclick = () => { const el = $('menu'); closeCard(); $('mine').style.display = $('env').style.display = 'none'; if (window.YZW && YZW.closeSheet) YZW.closeSheet(); if (window.YZAcct && YZAcct.close) YZAcct.close(); if (window.YZMP && YZMP.close) YZMP.close(); if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); if (window.G27NPC && G27NPC.ui && G27NPC.ui.close) G27NPC.ui.close(); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } if (el.style.display === 'block') { el.style.display = 'none'; return; } renderMenu(); el.style.display = 'block'; };
 function setQuality(l) {
   Q.level = l; const base = Math.min(window.devicePixelRatio || 1, TOUCH ? 1.25 : 1.5);
   Q.pr = [base, Math.min(base, 1.0), Math.min(base, 0.8)][l]; renderer.setPixelRatio(Q.pr); resize();
@@ -897,7 +913,7 @@ function renderEnvSoft() { clearTimeout(envSoftT); envSoftT = setTimeout(() => {
   const h3 = el.querySelector('h3'); if (h3) h3.firstChild.textContent = `☀ שמש · ${hh} `; const ro = el.querySelector('.ro'); if (ro) ro.firstChild.textContent = `אזימוט ${sp.azimuth.toFixed(1)}° · גובה ${sp.elevation.toFixed(1)}° ${sp.elevation < 0 ? '(לילה)' : ''}`;
   const L = el.querySelectorAll('label'); const tx = [null, null, `רוח ${w.windSpeed.toFixed(1)} מ'/ש' (${Math.round(w.windSpeed * 3.6)} קמ"ש) `, `נושבת מ${dirName(w.windFrom)} (${Math.round(w.windFrom)}°) `, `משבים ×${w.gust.toFixed(1)} `, `עננות ${Math.round(w.cloud * 100)}% `, `גשם ${w.rain.toFixed(1)} מ"מ/שעה `];
   L.forEach((l, i) => { const t = tx[i + 1]; if (t && l.firstChild.nodeType === 3) l.firstChild.textContent = t; }); }, 30); }
-$('bEnv').onclick = () => { const el = $('env'); $('menu').style.display = $('mine').style.display = 'none'; if (window.YZW && YZW.closeSheet) YZW.closeSheet(); if (window.YZAcct && YZAcct.close) YZAcct.close(); if (window.YZMP && YZMP.close) YZMP.close(); if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); if (window.G27NPC && G27NPC.ui) G27NPC.ui.close(); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } if (el.style.display === 'block') { el.style.display = 'none'; return; } renderEnv(); el.style.display = 'block'; };
+$('bEnv').onclick = () => { const el = $('env'); closeCard(); $('menu').style.display = $('mine').style.display = 'none'; if (window.YZW && YZW.closeSheet) YZW.closeSheet(); if (window.YZAcct && YZAcct.close) YZAcct.close(); if (window.YZMP && YZMP.close) YZMP.close(); if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); if (window.G27NPC && G27NPC.ui) G27NPC.ui.close(); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } if (el.style.display === 'block') { el.style.display = 'none'; return; } renderEnv(); el.style.display = 'block'; };
 
 // ---------- לולאה
 let fpsAvg = 60, fpsLow = 0, last = performance.now(), mmT = 0;
@@ -964,11 +980,13 @@ addEventListener('resize', resize); addEventListener('orientationchange', resize
 
 function spawn() {
   if (S.inside) exitInterior();
+  if (window.YZW && YZW.intro) { YZW.intro.on = false; YZW.intro.arc = null; }
   if (window.YZW && YZW.mode && YZW.mode() !== 'walk') YZW.setMode('walk', true);
   const sp = W.toScene(SPAWN_ITM.E, SPAWN_ITM.N);
   if (bizObj.door) { const d = bizObj.door, w = bizObj.wall; S.p.set(d.x + w.nx * 9, d.y, d.z + w.nz * 9); S.heading = Math.atan2(-w.nx, -w.nz); }
   else { S.p.set(sp.x, W.H(sp.x, sp.z), sp.z); }
   S.p.y = W.floorAt(S.p.x, S.p.z, S.p.y + 1); S.cam.yaw = S.heading; S.vy = 0; S.grounded = true;
+  if (window.YZW && YZW.world && YZW.world.player) { YZW.world.player.pos = { x: S.p.x, y: S.p.y, z: S.p.z }; YZW.world.player.heading = S.heading; }
   // רכב ומסוק חונים ליד
   S.car.x = S.p.x + Math.cos(S.heading) * 4; S.car.z = S.p.z - Math.sin(S.heading) * 4; S.car.h = S.heading + Math.PI / 2; S.car.y = W.H(S.car.x, S.car.z); car.visible = true; const r = W.collide(S.car.x, S.car.z, 1.6, S.car.y, S.car.y + 1.5); S.car.x = r.x; S.car.z = r.z;
 }
@@ -982,7 +1000,7 @@ async function boot() {
     const atQ = new URLSearchParams(location.search);
     const bootAt = (() => {
       const at = atQ.get('at');
-      if (at) { const [E, N] = at.split(',').map(Number); if (E && N) return { E, N }; }
+      if (at) { const [E, N] = at.split(',').map(Number); if (Number.isFinite(E) && Number.isFinite(N) && E && N) return { E, N }; }
       if (!atQ.has('spawn')) return { E: 164751, N: 634164 };
       return SPAWN_ITM;
     })();

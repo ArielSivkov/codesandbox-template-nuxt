@@ -675,3 +675,15 @@
 | יעד city:בני עי״ש (מרכז) | PASS | loaded=true ground=1m nearBlds=85 walk=4.9m dark=0.2% shot=shots/stageb_city_bneiayish.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 06:12:44 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:חגור (מרכז) | PASS | loaded=true ground=1m nearBlds=76 walk=3.8m dark=0% shot=shots/stageb_city_hagor.jpg |
+| יעד city:בני עטרות (מרכז) | PASS | loaded=true ground=1m nearBlds=68 walk=4.6m dark=0% shot=shots/stageb_city_bneiatarot.jpg |
+| יעד city:כפר ביל״ו (מרכז) | PASS | loaded=true ground=1m nearBlds=26 walk=6.5m dark=0% shot=shots/stageb_city_kfarbilu.jpg |
+| יעד city:מגשימים (מרכז) | PASS | loaded=true ground=1m nearBlds=1 walk=8.7m dark=0% shot=shots/stageb_city_magshimim.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

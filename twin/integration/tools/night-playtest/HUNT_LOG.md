@@ -546,3 +546,25 @@
 | בני עי״ש (מרכז) | `176_632` (`96` מבנים) | `85` | `4.9m` | `0.2%` | `PASS` (`shots/stageb_city_bneiayish.jpg`) |
 
 - **בדיקה תקנית נקייה (`standard.js --settle-gc`, `07:55`, `RAM 3422MB`, `Kav gym` במצב `idle_ready`):** **`16/16 (100%)`** — טעינה **`8.64s < 20s`**, זיכרון **`77MB -> 104MB (1.35x < 1.5x)`**, הליכה `9.32m`, רכב `9.11m` (`dark 2.4%`), רחפן `32.5m -> 20.3m`, העין הגדולה (`dark 0.7%, uniform 7.4%`), כדור הארץ וחזרה (`israelVis=true`), בלימת חללית (`1407.6 -> 1342.8 km/h`), שחמט (`PASS`), השוואה (`PASS`), אפס תקלות תוספים (`faults=0`) ואפס שגיאות קונסול (`errors=0`).
+
+
+## סבב ציד עומק 15 (`03.12.2026 08:03–08:16`, נתיב `l029`, ענף `ag/night-playtest` · `F95–F97` + `block20` -> `76` יישובים + `standard.js` `16/16`)
+
+- **ציד עומק סבב `15` (`deep_hunt_r15.js` — העין הגדולה `40-dev.js`, חפיפת עמודת שמאל במצב `dev`, בלעדיות `#card`/`#npcDlg`, תקינות `setTime({ ymd })` ו־`spawn()`, אחסון `w27.mine` פגום ו־`?at=Infinity`):**
+  - **לפני תיקון (`before`):** אותרו **`9` ממצאים חיים** (כולל קריסת אתחול מלאה `PAGEERROR` כאשר `localStorage['w27.mine']` פגום) וכן חפיפה חזותית בצילומי `dh15_dev_leg_360_before.jpg` ו־`dh15_dev_leg_844_before.jpg` בין `#yzGlobeB` לבין `#yzBadge` (`15:57`) ו־`#yzw-version-badge` (במסך רוחב `844×390` כפתור `🌍 כדור` הוסתר לגמרי מתחת לתג הגרסה).
+  - **תיקוני שורש ב־`TDD` (`RED 9 -> GREEN 200/200 PASS` ב־`test-night-fixes.js`):**
+    1. **ממצא `95` (`adapters/40-dev.js`, `host/host.css`):** בדיקת `e.target !== cv` במאזין גלגלת העכבר `D.wh` (מנע חטיפת גלילה בתוך `#card`/`#menu`/`#yzSheet`: `dist 260->260`, `prevented=false`); הוספת `D.blurFn`/`D.visFn`/`D.resFn` (ניקוי `GS.ptr` ב־`blur`/`visibilitychange`: `1->0`, והסרת מאזינים + שחזור `W.root.visible`/`pr0`/`D.rcap`/`D.draw`/`D.srchOpen` ב־`dispose()`); מיקום דינמי `syncLegPos()` ל־`#yzLeg` מעל `#yzDevBar` גם כשחיפוש `#yzSrch` נכרך לגובה `175px` (`legBottom 611 < barTop 617`); סגירת פאנלים מתחרים ב־`showPlotCard()`; והפרדה אנכית נקייה ב־`host.css` ל־`#yzGlobeB`, `#yzBadge` ו־`#yzw-version-badge` במצב `body[data-yz-mode=dev]` גם בפורטרייט (`360×800`) וגם ברוחב (`844×390`, `max-height:420px`).
+    2. **ממצא `96` (`js/game.js`, `host/host.js`, `adapters/60-account.js`):** סגירת כרטיס הבניין (`closeCard()` / `yz-card-open`) בפתיחת `#menu`, `#bMine`, `#bEnv` ו־`openSheet()`; סגירת פאנלים מתחרים ב־`showCard()` וחסימת `tap()` כשפתוחים `#menu`/`#env`/`#mine`/`#yzSheet`/`#yzMore`/`#npcDlg`/`version`/`spacex`/שחמט; וסגירת `G27NPC.ui` (`#npcDlg`) בפתיחת `#yzAcct` + ניקוי `A.iv` ב־`dispose()` ב־`60-account.js`.
+    3. **ממצא `97` (`host/host.js`, `js/game.js`):** אימות `Number.isFinite(y/mo/d)` וטווחים חוקיים ב־`setTime({ ymd })` ו־`o.date` ב־`host.js` (מנע הפיכת השעון ל־`Invalid Date` והשמש ל־`NaN`); איפוס `YZW.intro.on=false` וסנכרון מיידי של `YZW.world.player.pos`/`heading` ב־`spawn()` (`distSync: 636.19m -> 0m`); עטיפת קריאת ושמירת `localStorage['w27.mine']` ב־`try/catch` + `Array.isArray` (מנע קריסת אתחול `PAGEERROR`); ואימות `Number.isFinite(E) && Number.isFinite(N)` לפרמטר `?at=` בשני הקבצים.
+  - **אחרי תיקון (`deep_hunt_r15.js --after`):** **`0 findings`**, `0` תקלות תוספים (`faults=0`), `0` שגיאות קונסול (`errs=0`) כולל אתחול נקי עם `w27.mine` פגום ו־`?at=Infinity,Infinity` (`bootedB=true, mineSize=0, posFinite=true`); אומת ויזואלית ב־`shots/dh15_dev_leg_360_after.jpg` ו־`shots/dh15_dev_leg_844_after.jpg` (עמודת שמאל מלאה ומופרדת ללא חפיפה אחת).
+
+- **סריקת `4` יישובים חדשים צפופים עם אריחי תלת־ממד אמיתיים (`upgraded.js --phase cities --cities-set block20`):** **`5/5 PASS`, `0` שגיאות JS** (אומתו ויזואלית — סה״כ **`76` ערים ויישובים ישראליים אמיתיים** מעבר לאשדוד):
+
+| יישוב (`block20`) | אריח `nat-sample` | מבנים קרובים (`180` מ׳) | הליכה | אחוז חושך | תוצאה וצילום |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| חגור (מרכז) | `195_672` (`124` מבנים) | `76` | `3.8m` | `0%` | `PASS` (`shots/stageb_city_hagor.jpg`) |
+| בני עטרות (מרכז) | `192_658` (`82` מבנים) | `68` | `4.6m` | `0%` | `PASS` (`shots/stageb_city_bneiatarot.jpg`) |
+| כפר ביל״ו (מרכז) | `183_642` (`56` מבנים) | `26` | `6.5m` | `0%` | `PASS` (`shots/stageb_city_kfarbilu.jpg`) |
+| מגשימים (מרכז) | `189_660` (`32` מבנים) | `1` | `8.7m` | `0%` | `PASS` (`shots/stageb_city_magshimim.jpg`) |
+
+- **בדיקה תקנית נקייה (`standard.js --settle-gc`, `08:15`, `RAM 3407MB`, `Kav gym` במצב `idle_ready`):** **`16/16 (100%)`** — טעינה **`8.26s < 20s`**, זיכרון **`75.3MB -> 104MB (1.38x < 1.5x)`**, הליכה `6.89m`, רכב `7.15m` (`dark 13.4%`), רחפן `32.5m -> 20.4m`, העין הגדולה (`dark 1.9%, uniform 8.3%`), כדור הארץ וחזרה (`israelVis=true`), בלימת חללית (`1418.4 -> 1353.6 km/h`), שחמט (`PASS`), השוואה (`PASS`), אפס תקלות תוספים (`faults=0`) ואפס שגיאות קונסול (`errors=0`).

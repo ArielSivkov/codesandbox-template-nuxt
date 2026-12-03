@@ -31,9 +31,16 @@
   function clearOverlay() { for (const m of D.ov.values()) { D.grp.remove(m); m.geometry.dispose(); m.material.dispose(); } D.ov.clear(); }
   function setLayer(l) { D.layer = l; clearOverlay(); if (l !== 'none') for (const t of WLD.data.tiles.values()) addTileOv(t); renderBar(); legend(); }
   function addTileOv(t) { if (D.layer === 'none' || D.ov.has(t.key)) return; const m = buildOverlay(t); if (m) { D.grp.add(m); D.ov.set(t.key, m); } }
+  function syncLegPos() {
+    const el = $('yzLeg'), bar = D.ui;
+    if (!el || !D.on || D.layer === 'none') return;
+    const bh = bar ? Math.ceil(bar.getBoundingClientRect().height) : 48;
+    el.style.bottom = `calc(env(safe-area-inset-bottom) + ${Math.max(60, bh + 14)}px)`;
+  }
   function legend() { const el = $('yzLeg'); if (!el) return; el.style.display = D.layer === 'none' || !D.on ? 'none' : 'block';
     el.innerHTML = D.layer === 'height' ? '<b>גובה בניין</b><div class="lg" style="background:linear-gradient(90deg,#2e6bd9,#33bf99,#fad44d,#ed5c40)"></div><span>0</span><span style="float:left">60+ מ׳</span>'
-      : '<b>ודאות הגובה</b><div>🟩 נמדד · 🟨 מקור חיצוני · 🟥 משוער, לא נמדד (כלל אצבע)</div><div style="color:#ffb39a">כרגע כל הגבהים בנתונים משוערים — אין עדיין עוגני מדידה</div>'; }
+      : '<b>ודאות הגובה</b><div>🟩 נמדד · 🟨 מקור חיצוני · 🟥 משוער, לא נמדד (כלל אצבע)</div><div style="color:#ffb39a">כרגע כל הגבהים בנתונים משוערים — אין עדיין עוגני מדידה</div>';
+    syncLegPos(); }
 
   // ---------- שרטוט מגרש
   function groundHit(cx, cy) {
@@ -62,6 +69,15 @@
   }
   function showPlotCard() {
     const s = plotStats(), card = $('card'); if (!card) return; const it = D.pts.map(q => WLD.coords.toITM(q.x, q.z));
+    if (window.YZW && YZW.closeSheet) YZW.closeSheet();
+    if (window.YZAcct && YZAcct.close) YZAcct.close();
+    if (window.YZMP && YZMP.close) YZMP.close();
+    if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
+    if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
+    if (window.G27NPC && G27NPC.ui && G27NPC.ui.close) G27NPC.ui.close();
+    ['menu', 'env', 'mine', 'npcDlg'].forEach(id => { const x = $(id); if (x) x.style.display = 'none'; });
+    const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
+    if (D.srchOpen) { D.srchOpen = false; renderBar(); }
     const basis = `מגרש משורטט במפת לוח היזם: שטח ${fmt(s.area)} מ"ר, היקף ${fmt(s.per)} מ', ${s.nb} מבנים בתוך המגרש (טביעה ${fmt(s.foot)} מ"ר). שרטוט ידני – לאימות מול מדידה.`;
     const pre = { lines: [{ id: 'P001', qty: 1 }], basis: basis.slice(0, 400), hint: 'מגרש' };
     card.innerHTML = `<h2>📐 מגרש משורטט <button class="btn x" id="yzPlX" aria-label="סגירה">✕</button></h2><table>
@@ -142,6 +158,7 @@
       const u = location.origin + location.pathname + `?mode=dev&at=${Math.round(it.E)},${Math.round(it.N)},${Math.round(D.dist)}` + (sel ? '&b=' + encodeURIComponent(sel.id) : '');
       history.replaceState(null, '', u); (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => YZW.notice('🔗 הקישור הועתק', { kind: 'info', ms: 1500 }), () => YZW.notice(u, { kind: 'info', ms: 6000 })); };
     $('yzPres').onclick = () => YZW.setMode('present'); $('yzPlay').onclick = () => YZW.setMode('walk');
+    syncLegPos();
   }
 
   // ---------- מצלמת "גוגל ארת'" (eyecam, 24.11): רצף זום מ-15 מ' עד 22,000 ק"מ, הטיה מלמעלה-למטה עד קרוב לאופק, מחוות מגע מלאות.
@@ -303,8 +320,14 @@
       D.h = { down: onDown, move: onMove, up: onUp, cancel: onCancel };
       addEventListener('pointerdown', onDown, true); addEventListener('pointermove', onMove, true); addEventListener('pointerup', onUp, true); addEventListener('pointercancel', onCancel, true);
       const cv = world.renderer.domElement;
-      D.wh = e => { if (!D.on) return; e.stopPropagation(); e.preventDefault(); kill(); zoomAt(e.clientX, e.clientY, Math.pow(1.0015, e.deltaY)); };
+      D.wh = e => { if (!D.on || e.target !== cv) return; e.stopPropagation(); e.preventDefault(); kill(); zoomAt(e.clientX, e.clientY, Math.pow(1.0015, e.deltaY)); };
       addEventListener('wheel', D.wh, { capture: true, passive: false });
+      D.blurFn = () => { GS.ptr.clear(); GS.mode = null; GS.grab = null; GS.multi = false; clearTimeout(GS.lpT); clearTimeout(GS.tapT); };
+      D.visFn = () => { if (document.hidden) D.blurFn(); };
+      D.resFn = () => syncLegPos();
+      addEventListener('blur', D.blurFn);
+      document.addEventListener('visibilitychange', D.visFn);
+      addEventListener('resize', D.resFn);
       D.ctx = e => { if (D.on && e.target === cv) e.preventDefault(); }; addEventListener('contextmenu', D.ctx, true);
       D.key = e => {
         if (!D.on || e.code !== 'Escape' || e._yzHandled) return;
@@ -325,7 +348,13 @@
     },
     dispose(world) { if (D.tg) D.tg.remove(); removeEventListener('pointerdown', onDown, true); removeEventListener('pointermove', onMove, true); removeEventListener('pointerup', onUp, true); removeEventListener('pointercancel', onCancel, true);
       removeEventListener('wheel', D.wh, true); removeEventListener('contextmenu', D.ctx, true); if (D.key) removeEventListener('keydown', D.key, true);
-      clearTimeout(GS.tapT); clearTimeout(GS.lpT); if (world && world.data && world.data.W) aerialRestore(world);
+      if (D.blurFn) { removeEventListener('blur', D.blurFn); D.blurFn = null; }
+      if (D.visFn) { document.removeEventListener('visibilitychange', D.visFn); D.visFn = null; }
+      if (D.resFn) { removeEventListener('resize', D.resFn); D.resFn = null; }
+      GS.ptr.clear(); GS.mode = null; GS.grab = null; kill();
+      clearTimeout(GS.tapT); clearTimeout(GS.lpT); if (world && world.data && world.data.W) { world.data.W.root.visible = true; aerialRestore(world); }
+      if (D.prLow && D.pr0 && world && world.renderer) { world.renderer.setPixelRatio(D.pr0); D.prLow = false; }
+      D.rcap = D.hcap = null; D.draw = false; D.srchOpen = false;
       if (D.plotObj) { if (D.grp) D.grp.remove(D.plotObj); D.plotObj.traverse(n => { if (n.geometry) n.geometry.dispose(); if (n.material) n.material.dispose(); }); D.plotObj = null; }
       clearOverlay(); if (D.ui) D.ui.remove(); const lg = $('yzLeg'); if (lg) lg.remove(); if (D.style) D.style.remove(); D.on = false; },
     // ציור לפי דרישה: מצלמה עומדת + אין אריחים בדרך → 5 פריימים בשנייה במקום 60 (סוללה וחום); תזוזה מחזירה מיד

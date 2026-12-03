@@ -1094,6 +1094,45 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 14 / F94 (ב): jlm/01-kotel.js מאפס S.tried=0 ב-dispose() ובהתרחקות מעבר ל-FAR_M כדי לא להינעל לצמיתות');
   }
 
+  // 82) ציד עומק סבב 15 (F95–F97 — גלילה ומצביעים בעין הגדולה + חפיפת עמודת שמאל, בלעדיות #card/#npcDlg, אימות תאריך/קואורדינטות ו-localStorage פגום):
+  {
+    const devSrc15 = fs.readFileSync(path.join(WORLD, 'adapters', '40-dev.js'), 'utf8');
+    const hostCss15 = fs.readFileSync(path.join(WORLD, 'host', 'host.css'), 'utf8');
+    const acctSrc15 = fs.readFileSync(path.join(WORLD, 'adapters', '60-account.js'), 'utf8');
+
+    ok(/if\s*\(!D\.on\s*\|\|\s*e\.target\s*!==\s*cv\)\s*return/.test(devSrc15),
+      'סבב 15 / F95 (א): 40-dev.js בודק e.target === cv בגלגלת העכבר כדי לא לחטוף גלילה בתוך פאנלים פתוחים (#card/#menu/#yzSheet)');
+    ok(/D\.blurFn/.test(devSrc15) && /removeEventListener\(['"]blur['"],\s*D\.blurFn\)/.test(devSrc15) && /syncLegPos/.test(devSrc15),
+      'סבב 15 / F95 (ב): 40-dev.js מנקה את GS.ptr ב-blur/visibilitychange (עם הסרת מאזין ב-dispose) וממקם דינמית את #yzLeg מעל #yzDevBar');
+    ok(/body\[data-yz-mode=dev\]\s+#yzBadge/.test(hostCss15) && /body\[data-yz-mode=dev\]\s+#yzw-version-badge/.test(hostCss15) && /body\[data-yz-mode=dev\]\s+#yzGlobeB/.test(hostCss15),
+      'סבב 15 / F95 (ג): host.css מפריד אנכית את #yzGlobeB, #yzBadge ו-#yzw-version-badge במצב dev גם בפורטרייט וגם ברוחב (max-height:420px)');
+    const plotCardBlk15 = devSrc15.slice(devSrc15.indexOf('function showPlotCard()'), devSrc15.indexOf('// אימות מצולע'));
+    ok(/yzMore/.test(plotCardBlk15) && /YZAcct/.test(plotCardBlk15) && /menu/.test(plotCardBlk15),
+      'סבב 15 / F95 (ד): showPlotCard() ב-40-dev.js סוגר פאנלים מתחרים (#menu/#yzMore/#yzAcct/#yzSheet) לפני פתיחת כרטיס המגרש');
+
+    const bMineBlk15 = gameSrc.slice(gameSrc.indexOf("$('bMine').onclick"), gameSrc.indexOf('function flyTo('));
+    const bMenuBlk15 = gameSrc.slice(gameSrc.indexOf("$('bMenu').onclick"), gameSrc.indexOf('function setQuality('));
+    const bEnvBlk15 = gameSrc.slice(gameSrc.indexOf("$('bEnv').onclick"), gameSrc.indexOf('// ---------- לולאה'));
+    const showCardBlk15 = gameSrc.slice(gameSrc.indexOf('function showCard('), gameSrc.indexOf('function sunCard('));
+    const openSheetBlk15 = hostSrc.slice(hostSrc.indexOf('function openSheet('), hostSrc.indexOf('function closeSheet('));
+    ok(/closeCard\(\)/.test(bMineBlk15) && /closeCard\(\)/.test(bMenuBlk15) && /closeCard\(\)/.test(bEnvBlk15) && /yz-card-open/.test(openSheetBlk15),
+      'סבב 15 / F96 (א): פתיחת #menu, #mine, #env או #yzSheet סוגרת גם את כרטיס הבניין (#card / yz-card-open)');
+    ok(/yzMore/.test(showCardBlk15) && /menu/.test(showCardBlk15) && /G27NPC/.test(acctSrc15.slice(acctSrc15.indexOf("b.id = 'yzAcct'"), acctSrc15.indexOf('top.appendChild(b)'))),
+      'סבב 15 / F96 (ב): showCard() ב-game.js סוגר פאנלים פתוחים, ו-#yzAcct ב-60-account.js סוגר גם את שיח ה-NPC (#npcDlg)');
+
+    const setTimeBlk15 = hostSrc.slice(hostSrc.indexOf('function setTime('), hostSrc.indexOf('function airToSim('));
+    const spawnBlk15 = gameSrc.slice(gameSrc.indexOf('function spawn()'), gameSrc.indexOf('// ---------- אתחול'));
+    ok(/Number\.isFinite\(y\)\s*&&\s*Number\.isFinite\(mo\)\s*&&\s*Number\.isFinite\(d\)/.test(setTimeBlk15),
+      'סבב 15 / F97 (א): setTime({ ymd }) ב-host.js מאמת תאריך חוקי וסופי כדי לא לשבש את השעון והשמש ל-NaN');
+    ok(/YZW\.intro\.on\s*=\s*false/.test(spawnBlk15) && /YZW\.world\.player\.pos\s*=/.test(spawnBlk15),
+      'סבב 15 / F97 (ב): spawn() ב-game.js מבטל מעוף פתיחה (YZW.intro.on=false) ומסנכרן מיד את YZW.world.player.pos');
+    const mineInitBlk15 = gameSrc.slice(gameSrc.indexOf('const mine ='), gameSrc.indexOf('const SIMW ='));
+    const bootAtBlk15 = gameSrc.slice(gameSrc.indexOf('const bootAt ='), gameSrc.indexOf('const sp = W.toScene(bootAt'));
+    const hostAtBlk15 = hostSrc.slice(hostSrc.indexOf('const at = qs.get'), hostSrc.indexOf('if (!placed'));
+    ok(/try\s*\{[\s\S]*?w27\.mine[\s\S]*?Array\.isArray/.test(mineInitBlk15) && /Number\.isFinite\(E\)\s*&&\s*Number\.isFinite\(N\)/.test(bootAtBlk15) && /Number\.isFinite\(E\)\s*&&\s*Number\.isFinite\(N\)/.test(hostAtBlk15),
+      'סבב 15 / F97 (ג): קריאה/שמירה בטוחה של w27.mine ב-localStorage (try/catch + Array.isArray) ואימות Number.isFinite לפרמטר ?at=');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -94,7 +94,8 @@
       if (window.YZMP && YZMP.close) YZMP.close();
       if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
       if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
-      ['menu', 'env', 'mine', 'card'].forEach(id => { const x = document.getElementById(id); if (x) x.style.display = 'none'; });
+      if (window.G27NPC && G27NPC.ui && G27NPC.ui.close) G27NPC.ui.close();
+      ['menu', 'env', 'mine', 'card', 'npcDlg'].forEach(id => { const x = document.getElementById(id); if (x) x.style.display = 'none'; });
       document.body.classList.remove('yz-card-open');
       const mr = document.getElementById('yzMore'), mb = document.getElementById('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
       if (window.YZCam && A.cam0 == null) A.cam0 = YZCam.view;
@@ -110,8 +111,8 @@
       fetch(API + '/api/health').then(r => r.json()).then(j => { A.google = !!j.google; }).catch(() => { /* אין שרת – מצב אורח */ });
       if (A.token) call('GET', '/api/me').then(gotMe).catch(() => { A.token = null; store.set({ token: null }); deviceLogin().catch(() => { /* אין שרת – אורח */ }); });
       else deviceLogin().catch(() => { /* אין שרת – מצב אורח בטלפון */ });
-      let tries = 0; const iv = setInterval(() => { tries++; const G = window.G27; if (G && G.applyAvatar && G.applyAvatar(avatar())) clearInterval(iv); else if (tries > 120) clearInterval(iv); }, 500);
+      let tries = 0; A.iv = setInterval(() => { tries++; const G = window.G27; if (G && G.applyAvatar && G.applyAvatar(avatar())) { clearInterval(A.iv); A.iv = null; } else if (tries > 120) { clearInterval(A.iv); A.iv = null; } }, 500);
     },
-    update() {}, dispose() { closePanel(); if (A.keyFn) { removeEventListener('keydown', A.keyFn); A.keyFn = null; } if (A.el) { A.el.remove(); A.el = null; } const c = document.getElementById('yzAcctCss'); if (c) c.remove(); const b = document.getElementById('yzAcct'); if (b) b.remove(); } });
+    update() {}, dispose() { closePanel(); if (A.iv) { clearInterval(A.iv); A.iv = null; } if (A.keyFn) { removeEventListener('keydown', A.keyFn); A.keyFn = null; } if (A.el) { A.el.remove(); A.el = null; } const c = document.getElementById('yzAcctCss'); if (c) c.remove(); const b = document.getElementById('yzAcct'); if (b) b.remove(); } });
   window.YZAcct = A;
 })();
