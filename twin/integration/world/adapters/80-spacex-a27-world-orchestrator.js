@@ -93,7 +93,7 @@
       'position:fixed',
       'top:8px',
       'left:232px',
-      'z-index:35',
+      'z-index:15',
       'padding:4px 10px',
       'border-radius:999px',
       'border:1px solid rgba(56,189,248,0.42)',

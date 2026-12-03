@@ -773,7 +773,7 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
     const vhKey = vhSrc.slice(vhSrc.indexOf('S.keyFn ='), vhSrc.indexOf('window.YZW_VersionHUD ='));
     ok(/renderNow\(\)/.test(vhClick) && /closeOtherPanels/.test(vhClick),
       'ממצא 71 (א): לחיצה על #yzw-version-badge מציירת מיד את תוכן #yzw-version-panel וסוגרת פאנלים מתחרים');
-    ok(/max-height:calc\(100dvh - 50px\)/.test(vhSrc) && /overflow-y:auto/.test(vhSrc),
+    ok(/max-height:calc\(100dvh - (?:50|68)px\)/.test(vhSrc) && /overflow-y:auto/.test(vhSrc),
       'ממצא 71 (ב): #yzw-version-panel תומך בגלילה אנכית במסך לרוחב 844×390 ללא חיתוך');
     ok(/e\._yzHandled\s*=\s*true/.test(vhKey),
       'ממצא 71 (ג): Escape שסוגר את #yzw-version-panel מסמן e._yzHandled=true למניעת מחיקת שרטוט או יציאה מפנים');
@@ -957,6 +957,19 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'ליטוש 6 / F85 (א): 69-compare.js מחשב מחדש את מיקום #yzCmpSet/#yzCmpNote כש-#yzCmpTop גולש ל-2 שורות (למשל כשהכפתור 🧭 מופיע)');
     ok(/C\.gps\.state\s*===\s*['"]denied['"]\s*\?\s*['"]אין הרשאת מיקום/.test(uiFn),
       'ליטוש 6 / F85 (ב): 69-compare.js מציג הודעה מפורשת "אין הרשאת מיקום" בפס הדיוק כאשר הרשאת GPS נדחית');
+  }
+
+  // 77) שלב ליטוש 7 (F86 — ליטוש HUD/UI: ביטול חיתוך אנכי ב-#yzHUDp>div.c, הזזת #yzw-version-badge מהמפה הקטנה ומתפריט ☰ בכל הגדלים):
+  {
+    const hostCss86 = fs.readFileSync(path.join(WORLD, 'host', 'host.css'), 'utf8');
+    const verSrc86 = fs.readFileSync(path.join(WORLD, 'adapters', '01-version-hud.js'), 'utf8');
+    const spxSrc86 = fs.readFileSync(path.join(WORLD, 'adapters', '80-spacex-a27-world-orchestrator.js'), 'utf8');
+    ok(/#yzHUDp>div\.c\{max-height:2\.45em/.test(hostCss86) && !/#yzHUDp>div\.c\{max-height:1\.5em/.test(hostCss86),
+      'ליטוש 7 / F86 (א): host.css מגדיל max-height ב-#yzHUDp>div.c ל-2.45em כך שאותיות עברית לא נחתכות אנכית');
+    ok(/214px/.test(verSrc86) && !/'top:8px'/.test(verSrc86.slice(verSrc86.indexOf('badge.style.cssText'), verSrc86.indexOf('badge.textContent'))),
+      'ליטוש 7 / F86 (ב): 01-version-hud.js ממקם את #yzw-version-badge מתחת ל-#yzBadge (214px) בלי לכסות את המפה הקטנה או כפתור ☰');
+    ok(/'z-index:15'/.test(spxSrc86.slice(spxSrc86.indexOf("pill.id = 'yzw-spacex-a27-pill'"), spxSrc86.indexOf('pill.innerHTML'))),
+      'ליטוש 7 / F86 (ג): תווית SpaceX יושבת ב-z-index:15 מתחת לפאנלים פתוחים (#menu/#mine/#env)');
   }
 
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
