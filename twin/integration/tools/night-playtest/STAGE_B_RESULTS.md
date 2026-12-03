@@ -687,3 +687,15 @@
 | יעד city:מגשימים (מרכז) | PASS | loaded=true ground=1m nearBlds=1 walk=8.7m dark=0% shot=shots/stageb_city_magshimim.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 06:34:54 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:רמות השבים (מרכז) | PASS | loaded=true ground=1m nearBlds=85 walk=4m dark=2.6% shot=shots/stageb_city_ramothashavim.jpg |
+| יעד city:בית עובד (מרכז) | PASS | loaded=true ground=1m nearBlds=118 walk=1m dark=1.2% shot=shots/stageb_city_beitoved.jpg |
+| יעד city:כפר הס (מרכז) | PASS | loaded=true ground=1m nearBlds=146 walk=4.4m dark=0% shot=shots/stageb_city_kfarhess.jpg |
+| יעד city:גני הדר (מרכז) | PASS | loaded=true ground=1m nearBlds=125 walk=4.9m dark=0% shot=shots/stageb_city_ganeyhadar.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

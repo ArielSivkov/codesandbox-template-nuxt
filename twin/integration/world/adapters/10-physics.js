@@ -52,7 +52,11 @@
       id: 'drone', name: 'רחפן', icon: '🛸', sub: 'DJI פיזיקלי',
       enter(world, from, pos) {
         const G = world.G27, W = world.data; const yaw = G.S.heading;
-        const x = pos.x + Math.sin(yaw) * 2, z = pos.z + Math.cos(yaw) * 2, gy = Math.max(W.floorAt(x, z, pos.y + 0.5), 0);
+        let x = pos.x + Math.sin(yaw) * 2, z = pos.z + Math.cos(yaw) * 2;
+        const gTry = Math.max(W.H(x, z), 0);
+        if (W.collide) { const col = W.collide(x, z, 0.55, gTry + 0.1, gTry + 1.2); if (col) { x = col.x; z = col.z; } }
+        if (W.buildingAt && W.buildingAt(x, z, 0)) { x = pos.x; z = pos.z; }
+        const gy = Math.max(W.floorAt(x, z, pos.y + 0.5), 0);
         D.drone = PH.createDrone({ position: [x, gy + 0.2, z], yaw: Math.PI - yaw, mode: 'gps', groundY: gy });
         buildWind(world, x, z); D.stepper = PH.createStepper(D.drone, { wind: D.wind, collide: D.collide });
         D.mesh = G.drone; D.mesh.position.set(x, gy + 0.2, z); D.mesh.visible = true; G.S.cam.yaw = yaw; D.camD = 3.4;

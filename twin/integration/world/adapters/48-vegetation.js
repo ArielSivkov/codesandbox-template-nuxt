@@ -7,7 +7,7 @@
  */
 (function () {
   'use strict';
-  const V = window.YZVeg = { veg: null, keys: new Set(), pending: new Set(), fed: new Set(), F: null, lightT: 0, slots: 0 };
+  const V = window.YZVeg = { veg: null, keys: new Set(), pending: new Set(), fed: new Set(), F: null, lightT: 0, slots: 0, gen: 0 };
   const qs = new URLSearchParams(location.search);
   async function fetchJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(r.status + ' ' + url); let b = await r.arrayBuffer(); const u = new Uint8Array(b, 0, 2);
     if (u[0] === 0x1f && u[1] === 0x8b) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); return JSON.parse(new TextDecoder().decode(b)); }
@@ -25,12 +25,12 @@
     const ok = offRoad(world); V.fed.add(t.key); if (ok) for (let i = slots.length - 1; i >= 0; i--) if (!ok(slots[i].x, slots[i].z)) slots.splice(i, 1);
     if (slots.length) V.slots += V.veg.fillSlots(t.key, slots, { dedupe: 6 });
   }
-  async function add(world, t) { const key = t.key; if (!t.blds || V.keys.has(key) || V.pending.has(key)) return; V.pending.add(key);
+  async function add(world, t) { const key = t.key; if (!t.blds || V.keys.has(key) || V.pending.has(key)) return; const gen = V.gen; V.pending.add(key);
     try {
       if (window.W27 && W27.isExtra && W27.isExtra(key)) {   // לאריחי הכיסוי הארצי אין שכבת צמחייה — אריח ריק שמקבל את עצי world.js
-        if (owns(world.data.W) && V.veg && world.data.tiles.has(key)) { V.veg.addTile(key, emptyTile(key)); V.keys.add(key); feed(world, t); } return; }
-      const g = await fetchJSON('mods/vegetation/data/tiles/g/' + key + '.json.gz'); if (!V.veg || !world.data.tiles.has(key)) return; V.veg.addTile(key, g, { keep: offRoad(world) }); if (t.terrain) V.veg.applyGroundCover(t.terrain, key); V.keys.add(key); feed(world, t); }
-    catch (e) { /* אריח בלי צמחייה — לא שגיאה */ if (V.veg && owns(world.data.W) && !V.keys.has(key) && world.data.tiles.has(key)) { V.veg.addTile(key, emptyTile(key)); V.keys.add(key); feed(world, t); } }
+        if (V.gen === gen && owns(world.data.W) && V.veg && world.data.tiles.has(key)) { V.veg.addTile(key, emptyTile(key)); V.keys.add(key); feed(world, t); } return; }
+      const g = await fetchJSON('mods/vegetation/data/tiles/g/' + key + '.json.gz'); if (V.gen !== gen || !V.veg || !world.data.tiles.has(key)) return; V.veg.addTile(key, g, { keep: offRoad(world) }); if (t.terrain) V.veg.applyGroundCover(t.terrain, key); V.keys.add(key); feed(world, t); }
+    catch (e) { /* אריח בלי צמחייה — לא שגיאה */ if (V.gen === gen && V.veg && owns(world.data.W) && !V.keys.has(key) && world.data.tiles.has(key)) { V.veg.addTile(key, emptyTile(key)); V.keys.add(key); feed(world, t); } }
     finally { V.pending.delete(key); } }
   // בהירות הכרטיסים הרחוקים (נאפו באור יום) = יחס התאורה עכשיו לתאורת האפייה → בלילה הם לא "זוהרים"
   const lum = c => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
@@ -55,7 +55,7 @@
       api.eachTile((t, kind) => { if (kind === 'remove') { V.fed.delete(t.key); if (V.keys.delete(t.key)) V.veg.removeTile(t.key); } else if (kind === 'add') add(world, t); else if (kind === 'lod') feed(world, t); });
     },
     update(dt, world) { V.veg.update(world.camera, dt); if (V.F) V.F.update(world); V.lightT -= dt; if (V.lightT <= 0) { V.lightT = 1; farLight(world); } },
-    dispose(world) { if (V.veg) try { V.veg.dispose(); } catch (e) { /* */ } V.veg = null; V.keys.clear(); V.fed.clear(); const W = world && world.data && world.data.W; if (owns(W)) W.setTreesExternal(false); },
+    dispose(world) { V.gen++; if (V.veg) try { V.veg.dispose(); } catch (e) { /* */ } V.veg = null; V.keys.clear(); V.pending.clear(); V.fed.clear(); V.slots = 0; V.lightT = 0; const W = world && world.data && world.data.W; if (owns(W)) W.setTreesExternal(false); },
     hudPanels: [{ id: 'veg', render(el, world) { if (world.player.mode === 'dev' && V.keys.size) el.textContent = '🌳 צמחייה משוערת — אין עדיין נתוני עצים מ-OSM באשדוד'; } }],
   });
 })();

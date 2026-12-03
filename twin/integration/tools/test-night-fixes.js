@@ -1133,6 +1133,45 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 15 / F97 (ג): קריאה/שמירה בטוחה של w27.mine ב-localStorage (try/catch + Array.isArray) ואימות Number.isFinite לפרמטר ?at=');
   }
 
+  // 83) ציד עומק סבב 16 (F98–F100 — אתחול בטוח מול localStorage/URL פגומים ואימות API במארח, מרוץ initPlugin אסינכרוני, ומחזורי חיי צמחייה/ריהוט/נכסים/רחפן):
+  {
+    const vegSrc16 = fs.readFileSync(path.join(WORLD, 'adapters', '48-vegetation.js'), 'utf8');
+    const pgSrc16 = fs.readFileSync(path.join(WORLD, 'adapters', '52-procgen.js'), 'utf8');
+    const astSrc16 = fs.readFileSync(path.join(WORLD, 'adapters', '56-assets.js'), 'utf8');
+    const physSrc16 = fs.readFileSync(path.join(WORLD, 'adapters', '10-physics.js'), 'utf8');
+
+    const offInitBlk16 = hostSrc.slice(hostSrc.indexOf('const P = new Map()'), hostSrc.indexOf('const DEFER_BOOT ='));
+    const setTierBlk16 = hostSrc.slice(hostSrc.indexOf('function setTier('), hostSrc.indexOf('let lowT = 0'));
+    const setTimeBlk16 = hostSrc.slice(hostSrc.indexOf('function setTime('), hostSrc.indexOf('function airToSim('));
+    const setWeatherBlk16 = hostSrc.slice(hostSrc.indexOf('function setWeather('), hostSrc.indexOf('function setShabbat('));
+    const initPluginBlk16 = hostSrc.slice(hostSrc.indexOf('async function initPlugin('), hostSrc.indexOf('function api('));
+    const modeHintBlk16 = hostSrc.slice(hostSrc.indexOf('const MODE_PLUGIN_HINT'), hostSrc.indexOf('let deferredQ'));
+
+    ok(/lsArr\(['"]off['"]\)/.test(offInitBlk16) && /lsArr\(['"]on['"]\)/.test(initPluginBlk16) && /Array\.isArray/.test(hostSrc.slice(hostSrc.indexOf('const LS ='), hostSrc.indexOf('const LAT ='))),
+      'סבב 16 / F98 (א): host.js מאמת מערכי localStorage (yzw.off / yzw.on) בעזרת lsArr כדי שערך פגום לא יקריס את האתחול');
+    ok(/setting\s*!==\s*['"]auto['"]\s*&&\s*!TIERS\[setting\]/.test(setTierBlk16) && /!TIERS\[t\]/.test(setTierBlk16),
+      'סבב 16 / F98 (ב): setTier() ו-applyTier() ב-host.js בולמים שכבת איכות שגויה (?tier=bogus או yzw.tier פגום) בלי לקרוס');
+    ok(/Number\.isFinite\(\+o\.rate\)/.test(setTimeBlk16) && /Number\.isFinite\(\+o\.min\)/.test(setTimeBlk16) && /spaceship:\s*['"]aviation['"]/.test(modeHintBlk16),
+      'סבב 16 / F98 (ג): setTime() מאמת min/rate סופיים ו-MODE_PLUGIN_HINT משייך spaceship ל-aviation ו-drone ל-physics');
+    ok(/Number\.isFinite\(\+o\[k\]\)/.test(setWeatherBlk16) && /clamp\([\s\S]*?0,\s*1\)/.test(setWeatherBlk16) && /clamp\([\s\S]*?50,\s*50000\)/.test(setWeatherBlk16),
+      'סבב 16 / F98 (ד): setWeather() ב-host.js מסנן NaN ותוחם טווחים פיזיקליים (עננות, גשם, רוח, ראות, AQI)');
+
+    ok(/rec\._gen\s*=/.test(initPluginBlk16) && /rec\._gen\s*!==\s*gen/.test(initPluginBlk16) && /stopPlugin\(rec,\s*rec\.state\)/.test(initPluginBlk16),
+      'סבב 16 / F99: initPlugin() ב-host.js סוגר מרוץ השבתה בזמן טעינה אסינכרונית עם מונה דור _gen וניקוי מלא ב-stopPlugin');
+
+    const vegDisp16 = vegSrc16.slice(vegSrc16.indexOf('dispose(world)'), vegSrc16.indexOf('hudPanels:'));
+    ok(/V\.slots\s*=\s*0/.test(vegDisp16) && /V\.pending\.clear\(\)/.test(vegDisp16) && /V\.gen/.test(vegSrc16),
+      'סבב 16 / F100 (א): 48-vegetation.js מאפס V.slots=0, מנקה V.pending ומשתמש במונה דור V.gen נגד טעינות אריח מיושנות');
+    const pgDisp16 = pgSrc16.slice(pgSrc16.indexOf('dispose(world)'), pgSrc16.indexOf('hudPanels:'));
+    ok(/YZW\.bus\.emit\(['"]lamps['"],\s*\[\]\)/.test(pgDisp16) && /G\.gen/.test(pgSrc16),
+      'סבב 16 / F100 (ב): 52-procgen.js מודיע על ניקוי פנסים (bus.emit("lamps", [])) ב-dispose ומשתמש במונה דור G.gen');
+    ok(/ariel-a1/.test(astSrc16) && /S\.car\s*=\s*null/.test(astSrc16) && /geometry\.dispose/.test(astSrc16),
+      'סבב 16 / F100 (ג): 56-assets.js לא דורס את ariel-a1 בהפעלה חוזרת, משחרר גאומטריה/חומרים ומאפס S.car ב-dispose');
+    const droneEnter16 = physSrc16.slice(physSrc16.indexOf('enter(world, from, pos)'), physSrc16.indexOf('exit(world)'));
+    ok(/W\.collide\(/.test(droneEnter16) && /W\.buildingAt\(/.test(droneEnter16),
+      'סבב 16 / F100 (ד): 10-physics.js מונע השקת רחפן בתוך קיר בניין בעזרת W.collide ו-W.buildingAt');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

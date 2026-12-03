@@ -26,6 +26,7 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem('yzw.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('yzw.' + k, JSON.stringify(v)); } catch (e) { /* אין אחסון */ } },
 };
+const lsArr = k => { const v = LS.get(k, []); return Array.isArray(v) ? v : []; };
 const LAT = 31.8014, LON = 34.6435;
 
 // ---------------------------------------------------------------- אפיק אירועים
@@ -48,7 +49,7 @@ function notice(msg, o = {}) {
 
 // ---------------------------------------------------------------- רישום תוספים + בידוד כשלים
 const P = new Map(), faults = [];
-let OFF = new Set(LS.get('off', []));
+let OFF = new Set(lsArr('off'));
 // דחיית מודולים כבדים לאחר המשחקיות הראשונה (שלב ליטוש 1 / F80) כדי לקצר משמעותית את זמן הטעינה והציור הראשון בטלפון
 const DEFER_BOOT = new Set([
   'npc', 'buildings', 'aviation', 'maritime', 'assets', 'procgen', 'audio',
@@ -56,7 +57,7 @@ const DEFER_BOOT = new Set([
   'multiplayer', 'chess-station', 'iriya-scan-cloud', 'sean-orbital', 'ariel-car',
   'missions-avatar', 'livestreet',
 ]);
-const MODE_PLUGIN_HINT = { plane: 'aviation', jet: 'aviation', heli: 'aviation', drone: 'aviation', boat: 'maritime', spaceship: 'sean-orbital' };
+const MODE_PLUGIN_HINT = { plane: 'aviation', jet: 'aviation', spaceship: 'aviation', heli: 'aviation', drone: 'physics', boat: 'maritime' };
 let deferredQ = [], deferredStarted = false;
 function shouldDeferBoot(rec) {
   if (deferredStarted || world.stats.startMs) return false;
@@ -105,19 +106,25 @@ const TIER_N = { low: 0, medium: 1, high: 2 };
 async function initPlugin(rec) {
   const d = rec.def;
   if (d.pending) { rec.state = 'pending'; rec.err = d.pending; refreshModes(); return; }
-  if (OFF.has(rec.id) || qs.get(rec.id) === '0' || (qs.has('bare') && !d.core) || (d.defaultOff && !LS.get('on', []).includes(rec.id) && !qs.has(rec.id))) { rec.state = 'off'; refreshModes(); return; }
+  if (OFF.has(rec.id) || qs.get(rec.id) === '0' || (qs.has('bare') && !d.core) || (d.defaultOff && !lsArr('on').includes(rec.id) && !qs.has(rec.id))) { rec.state = 'off'; refreshModes(); return; }
   if (d.minTier && TIER_N[world.quality.tier] < TIER_N[d.minTier]) { rec.state = 'off'; rec.err = 'כבוי באיכות ' + TIER_HE[world.quality.tier]; refreshModes(); return; }
+  const gen = (rec._gen = (rec._gen || 0) + 1);
   rec.state = 'loading'; rec.err = null; const t0 = performance.now();
   try {
     for (const s of d.scripts || []) await loadScript(s);
+    if (rec.state !== 'loading' || rec._gen !== gen) return;
     if (d.requires && !d.requires(world)) throw new Error('תלות חסרה');
     const ir = await withTimeout(d.init ? d.init(world, api(rec)) : null, d.timeoutMs || 25000, 'אתחול');
-    if (rec.state !== 'loading') return;            // הושבת בזמן האתחול
+    if (rec.state !== 'loading' || rec._gen !== gen) {
+      // הושבת או הוחלף בזמן אתחול אסינכרוני — מנקים קבוצות ומאזינים שנוצרו אחרי stopPlugin
+      if (rec.state !== 'loading') stopPlugin(rec, rec.state);
+      return;
+    }
     if (typeof ir === 'string' && ir.startsWith('off:')) { rec.state = 'off'; rec.err = ir.slice(4); refreshModes(); return; }   // מודול שהוחלף במודול מלא יותר
     rec.state = 'on'; rec.initMs = performance.now() - t0;
     rec.modes = (d.modes || []).map(m => Object.assign({ kind: 'plugin' }, m, { owner: rec }));
     refreshModes(); bus.emit('plugin', { id: rec.id, state: 'on' }); if (world.providers.zmanim && rec.id === 'sky') computeShabbat();
-  } catch (e) { fault(rec, 'אתחול', e); }
+  } catch (e) { if (rec._gen === gen) fault(rec, 'אתחול', e); }
 }
 function api(rec) {
   return {
@@ -136,6 +143,7 @@ function disposeObj(o) {
     for (const m of ms) { for (const k in m) { const v = m[k]; if (v && v.isTexture) v.dispose(); } m.dispose(); } });
 }
 function stopPlugin(rec, state) {
+  rec._gen = (rec._gen || 0) + 1;
   if (cur && cur.owner === rec) setMode('walk', true);
   try { rec.def.dispose && rec.def.dispose(world); } catch (e) { console.warn('[yzw] dispose', rec.id, e); }
   rec.unsub.forEach(u => u()); rec.unsub = [];
@@ -155,8 +163,8 @@ function fault(rec, phase, e) {
 function enable(id, on, temp) {
   const rec = P.get(id); if (!rec || rec.def.pending) return;
   if (temp) { if (on) { if (rec.state === 'off' && !OFF.has(id)) { rec.state = 'registered'; initPlugin(rec); } else if (rec.state === 'off') { OFF.delete(id); rec.state = 'registered'; initPlugin(rec).then(() => { OFF.add(id); }); } } else if (rec.state === 'on') stopPlugin(rec, 'off'); renderSheetSoft(); return; }
-  if (on) { OFF.delete(id); LS.set('off', [...OFF]); if (rec.def.defaultOff) LS.set('on', [...new Set(LS.get('on', []).concat(id))]); if (rec.state !== 'on' && rec.state !== 'loading') { rec.state = 'registered'; initPlugin(rec).then(renderSheetSoft); } }
-  else { OFF.add(id); LS.set('off', [...OFF]); if (rec.def.defaultOff) LS.set('on', LS.get('on', []).filter(x => x !== id)); if (rec.state === 'on' || rec.state === 'loading') stopPlugin(rec, 'off'); }
+  if (on) { OFF.delete(id); LS.set('off', [...OFF]); if (rec.def.defaultOff) LS.set('on', [...new Set(lsArr('on').concat(id))]); if (rec.state !== 'on' && rec.state !== 'loading') { rec.state = 'registered'; initPlugin(rec).then(renderSheetSoft); } }
+  else { OFF.add(id); LS.set('off', [...OFF]); if (rec.def.defaultOff) LS.set('on', lsArr('on').filter(x => x !== id)); if (rec.state === 'on' || rec.state === 'loading') stopPlugin(rec, 'off'); }
   renderSheetSoft();
 }
 // שגיאות אסינכרוניות שנזרקו מקובץ של מודול (setTimeout / promise) – משויכות לפי שם הקובץ
@@ -204,11 +212,13 @@ function autoTier() {
 // יחס פיקסלים לפי שכבה (קצוות הדמות היו מפוקסלים ב-0.8–1.25): נמוכה 1.0, בינונית 1.5, גבוהה 2.0 — לא מעל יחס המסך
 const DPR = { low: 1.0, medium: 1.5, high: 2.0 };
 function setTier(setting, silent) {
+  if (setting !== 'auto' && !TIERS[setting]) setting = 'auto';
   const q = world.quality; q.setting = setting; LS.set('tier', setting);
   let t = setting; if (setting === 'auto') { const a = autoTier(); t = a.t; q.reason = 'אוטומטי: ' + a.why; } else q.reason = 'ידני';
   q.auto = setting === 'auto'; applyTier(t, silent);
 }
 function applyTier(t, silent) {
+  if (!TIERS[t]) t = 'medium';
   const q = world.quality; q.tier = t; q.budget = TIERS[t];
   const G = world.G27; G.Q.auto = false; G.setQuality(TIERS[t].lvl);
   const pr = Math.min(window.devicePixelRatio || 1, DPR[t]); if (Math.abs(world.renderer.getPixelRatio() - pr) > 0.01) { world.renderer.setPixelRatio(pr); G.Q.pr = pr; dispatchEvent(new Event('resize')); }
@@ -280,13 +290,13 @@ function applyEnvAll() {
 function keyOf() { const G = world.G27, w = G.SIM.weather; return +G.ENV.date + '|' + w.windSpeed + '|' + w.windFrom + '|' + w.gust + '|' + w.cloud + '|' + w.rain; }
 function setTime(o) {   // {date?:Date, min?:minutes IL, ymd?:'YYYY-MM-DD', preset?:'now'|'golden'|'noon'|'night', rate?}
   const c = world.clock; c.real = false;
-  if (o.rate != null) c.rate = o.rate;
+  if (o.rate != null && Number.isFinite(+o.rate) && +o.rate >= 0) c.rate = +o.rate;
   if (o.preset === 'now') { c.date = new Date(); c.real = true; c.rate = 1; }
   else if (o.preset) { const p = ilParts(c.date); const ss = sunsetUTC(p.y, p.mo, p.d);
     c.date = o.preset === 'golden' ? new Date(ss - 40 * 60000) : o.preset === 'noon' ? fromIL(p.y, p.mo, p.d, 12 * 60 + 30) : new Date(ss + 150 * 60000); }
   if (o.date) { const nd = new Date(o.date); if (Number.isFinite(+nd)) c.date = nd; }
   if (o.ymd) { const [y, mo, d] = String(o.ymd).split('-').map(Number); if (Number.isFinite(y) && Number.isFinite(mo) && Number.isFinite(d) && y >= 1900 && y <= 2200 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) c.date = fromIL(y, mo - 1, d, ilParts(c.date).min); }
-  if (o.min != null) { const p = ilParts(c.date); c.date = fromIL(p.y, p.mo, p.d, o.min); }
+  if (o.min != null && Number.isFinite(+o.min)) { const p = ilParts(c.date); c.date = fromIL(p.y, p.mo, p.d, clamp(+o.min, 0, 1439)); }
   applyEnvAll();
 }
 // צפיפות האוויר של הרחפן (SIM.airDensity): טמפרטורה ולחץ רק כשיש לחץ אמיתי (חי/ערכה) – כמו שבירת האור ב-atmo(); אחרת ISA תקני.
@@ -297,8 +307,21 @@ function airHtml() { const S = world.G27 && world.G27.SIM; if (!S || !S.airDensi
 function setWeather(o) {
   const w = world.weather, sw = world.G27.SIM.weather;
   if (o.mode) w.mode = o.mode;
-  for (const k of ['windSpeed', 'windFrom', 'gust', 'cloud', 'rain']) if (o[k] != null) sw[k] = +o[k];
-  for (const k of ['tempC', 'pressureHpa', 'elevM', 'visibility', 'aqi', 'source', 'status']) if (o[k] != null) w[k] = o[k];
+  const clampW = {
+    windSpeed: v => clamp(v, 0, 60),
+    windFrom: v => ((v % 360) + 360) % 360,
+    gust: v => clamp(v, 0.5, 5),
+    cloud: v => clamp(v, 0, 1),
+    rain: v => clamp(v, 0, 100),
+    tempC: v => clamp(v, -40, 65),
+    pressureHpa: v => clamp(v, 850, 1100),
+    elevM: v => clamp(v, -450, 3000),
+    visibility: v => clamp(v, 50, 50000),
+    aqi: v => clamp(v, 0, 500),
+  };
+  for (const k of ['windSpeed', 'windFrom', 'gust', 'cloud', 'rain']) if (o[k] != null && Number.isFinite(+o[k])) sw[k] = clampW[k](+o[k]);
+  for (const k of ['tempC', 'pressureHpa', 'elevM', 'visibility', 'aqi']) if (o[k] != null && Number.isFinite(+o[k])) w[k] = clampW[k](+o[k]);
+  for (const k of ['source', 'status']) if (o[k] != null) w[k] = o[k];
   airToSim();
   if (o.source) sw.source = o.source; else if (w.mode === 'manual') { sw.source = 'ידני'; w.source = 'ידני'; }
   applyEnvAll();
@@ -626,7 +649,7 @@ function onWorldReady() {
   const t = qs.get('t'), d = qs.get('d');
   world.shabbat.setting = LS.get('shabbat', 'auto');
   if (d) setTime({ ymd: d });
-  if (t === 'now') setTime({ preset: 'now' }); else if (t && /^\d{1,2}:\d{2}$/.test(t)) { const [a, b] = t.split(':').map(Number); setTime({ min: a * 60 + b }); } else setTime({ preset: qs.has('auto') ? 'golden' : 'now' });   // שעון אמיתי כברירת מחדל (משוב: "צריך לכוון כמו שעון"); ?t=17:30 לשעה קבועה, ?auto לבדיקות
+  if (t === 'now') setTime({ preset: 'now' }); else if (t && /^\d{1,2}:\d{2}$/.test(t)) { const [a, b] = t.split(':').map(Number); if (a >= 0 && a <= 23 && b >= 0 && b <= 59) setTime({ min: a * 60 + b }); else setTime({ preset: qs.has('auto') ? 'golden' : 'now' }); } else setTime({ preset: qs.has('auto') ? 'golden' : 'now' });   // שעון אמיתי כברירת מחדל (משוב: "צריך לכוון כמו שעון"); ?t=17:30 לשעה קבועה, ?auto לבדיקות
   // מזג אוויר פתיחה: בריזת ים, מעט עננים, אובך קל
   setWeather({ windSpeed: 4.5, windFrom: 285, gust: 1.4, cloud: 0.22, rain: 0, aqi: 45 });
   setTier(qs.get('tier') || LS.get('tier', 'auto'), true);
@@ -638,7 +661,8 @@ function onWorldReady() {
   }
   bus.emit('ready', world);
   // ?auto – המשחק מתחיל לבד: מחכים לו
-  const ws = setInterval(() => { if (G.S.started) { clearInterval(ws); if (!world.stats.startMs) onStarted(qs.get('view') === 'eye' ? 'dev' : qs.get('mode') || (qs.get('view') === 'char' ? 'walk' : LS.get('mode', 'walk'))); } }, 50);
+  const savedMode = (() => { const m = LS.get('mode', 'walk'); return typeof m === 'string' && (GAME_MODES[m] || PLACEHOLDER[m]) ? m : 'walk'; })();
+  const ws = setInterval(() => { if (G.S.started) { clearInterval(ws); if (!world.stats.startMs) onStarted(qs.get('view') === 'eye' ? 'dev' : qs.get('mode') || (qs.get('view') === 'char' ? 'walk' : savedMode)); } }, 50);
 }
 // ---------------------------------------------------------------- השכונה שלי: רחוב הארז, אשדוד (מסגרת האריחים של גדוד 5!)
 // אמצע מקטע הרחוב (164765.1,634196.2)→(164737.0,634132.0). ITM אמיתי = מסגרת הדגימה + (1507.82 מז׳, 757.76 צפ׳) – לא מערבבים.

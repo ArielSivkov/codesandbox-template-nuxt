@@ -15,9 +15,20 @@
       const m = gltf.scene; const box = new THREE.Box3().setFromObject(m), sz = box.getSize(new THREE.Vector3());
       const k = 4.3 / Math.max(sz.x, sz.z); m.scale.setScalar(k); if (sz.x > sz.z) m.rotation.y = Math.PI / 2;
       box.setFromObject(m); m.position.y -= box.min.y; m.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
-      for (const c of S.car.children) { if (c.visible) { c.visible = false; S.hidden.push(c); } }
+      const isAriel = c => c && (c.name === 'ariel-a1' || c.name === 'ariel-a1-beam');
+      const hasAriel = !!(world.arielCar || S.car.children.some(isAriel));
+      for (const c of S.car.children) { if (c.visible && !isAriel(c)) { c.visible = false; S.hidden.push(c); } }
+      if (hasAriel) m.visible = false;
       S.car.add(m); S.model = m;
     },
-    dispose() { if (S.model && S.car) S.car.remove(S.model); for (const c of S.hidden) c.visible = true; S.hidden = []; S.model = null; },
+    dispose() {
+      if (S.model) {
+        if (S.car) S.car.remove(S.model);
+        S.model.traverse(o => { if (o.geometry) o.geometry.dispose(); const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; ms.forEach(mm => mm && mm.dispose && mm.dispose()); });
+      }
+      const hasAriel = !!(S.car && S.car.children.some(c => c && c.name === 'ariel-a1'));
+      if (!hasAriel) for (const c of S.hidden) c.visible = true;
+      S.hidden = []; S.model = null; S.car = null;
+    },
   });
 })();

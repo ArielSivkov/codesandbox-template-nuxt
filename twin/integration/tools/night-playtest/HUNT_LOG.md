@@ -568,3 +568,25 @@
 | מגשימים (מרכז) | `189_660` (`32` מבנים) | `1` | `8.7m` | `0%` | `PASS` (`shots/stageb_city_magshimim.jpg`) |
 
 - **בדיקה תקנית נקייה (`standard.js --settle-gc`, `08:15`, `RAM 3407MB`, `Kav gym` במצב `idle_ready`):** **`16/16 (100%)`** — טעינה **`8.26s < 20s`**, זיכרון **`75.3MB -> 104MB (1.38x < 1.5x)`**, הליכה `6.89m`, רכב `7.15m` (`dark 13.4%`), רחפן `32.5m -> 20.4m`, העין הגדולה (`dark 1.9%, uniform 8.3%`), כדור הארץ וחזרה (`israelVis=true`), בלימת חללית (`1418.4 -> 1353.6 km/h`), שחמט (`PASS`), השוואה (`PASS`), אפס תקלות תוספים (`faults=0`) ואפס שגיאות קונסול (`errors=0`).
+
+
+## סבב ציד עומק 16 (`03.12.2026 08:20–08:39`, נתיב `l029`, ענף `ag/night-playtest` · `F98–F100` + `block21` -> `80` יישובים + `standard.js` `16/16`)
+
+- **ציד עומק סבב `16` (`deep_hunt_r16.js` — עמידות אתחול מול `localStorage` ופרמטרי `URL` פגומים, אימות `API` של המארח, מרוץ `initPlugin` אסינכרוני, ומחזורי חיי `maritime`/`aviation`/`physics`/`vegetation`/`procgen`/`life-lite`/`assets` וגיליון `#yzSheet`):**
+  - **לפני תיקון (`before`):** אותרו **`7` ממצאים חיים** + דריסת `ariel-a1` בהפעלה חוזרת של `assets`: (א) `localStorage['yzw.off'] = '123'` הקריס את `host.js` בטעינת הקובץ (`PAGEERROR: number 123 is not iterable`) וחיסל את `window.YZW`; (ב) `YZW.setTier('bogus')` / `?tier=bogus` הקריס עם `Cannot read properties of undefined (reading 'lvl')`; (ג) `setTime({ min: NaN, rate: NaN })` ו־`setWeather({ windSpeed: NaN, cloud: 9, rain: -5, visibility: -10 })` הזריקו `NaN` וערכים מחוץ לטווח לשעון, לשמש ולמזג האוויר; (ד) השבתת תוסף אסינכרוני בזמן `state === 'loading'` הדליפה קבוצת `THREE.Group` יתומה בסצנה ומאזין `env` פעיל; (ה) `48-vegetation.js` השאיר `V.slots=1753` ו־`V.pending` ב־`dispose()`; (ו) `52-procgen.js` לא פלט `bus.emit('lamps', [])` ב־`dispose()`; (ז) הפעלה חוזרת של `56-assets.js` הסתירה את `ariel-a1` והציגה את `car_sedan` במקומה.
+  - **תיקוני שורש ב־`TDD` (`RED 9 -> GREEN 209/209 PASS` ב־`test-night-fixes.js`):**
+    1. **ממצא `98` (`host/host.js`):** עזר `lsArr()` לאימות מערכי `localStorage` (`yzw.off` / `yzw.on`) ומצב שמור `savedMode`; אימות `setting`/`t` ב־`setTier()`/`applyTier()` עם נפילה בטוחה ל־`auto`/`medium`; אימות `Number.isFinite` וגבולות ב־`setTime()`, ב־`?t=HH:MM` וב־`setWeather()`; ותיקון טעות שיוך ב־`MODE_PLUGIN_HINT` (`spaceship: 'aviation'`, `drone: 'physics'`).
+    2. **ממצא `99` (`host/host.js`):** הוספת מונה דור `rec._gen` ב־`initPlugin()` וב־`stopPlugin()` כך שתוסף אסינכרוני שהושבת או הוחלף בזמן טעינה מתנקה במלואו (אפס קבוצות יתומות, אפס מאזינים דולפים, אפס תקלות).
+    3. **ממצא `100` (`adapters/48-vegetation.js` + `preview/` מסונכרן `48/48`, `adapters/52-procgen.js`, `adapters/56-assets.js`, `adapters/10-physics.js`):** איפוס `V.slots=0`, `V.lightT=0`, `V.pending.clear()` ומונה דור `V.gen` ב־`48-vegetation.js`; פליטת `YZW.bus.emit('lamps', [])` ומונה דור `G.gen` ב־`52-procgen.js`; הגנה מפני הסתרת `ariel-a1`/`ariel-a1-beam`, שחרור גאומטריה/חומרים ואיפוס `S.car=null` ב־`56-assets.js`; ובדיקת `W.collide` + `W.buildingAt` בכניסה לרחפן ב־`10-physics.js` למניעת השקה בתוך קיר בניין.
+  - **אחרי תיקון (`deep_hunt_r16.js --after`):** **`0 findings`**, `0` תקלות תוספים (`faults=0`), `0` שגיאות קונסול (`errs=0`), כולל אתחול נקי מלא עם `yzw.off=123`, `yzw.on={}`, `yzw.tier="bogus"`, `yzw.mode=999` ו־`?tier=bogus&t=99:99` (`bootedB=true, hasYZW=true, tier=medium, dateValid=true, sunFinite=true`); אימות ויזואלי מלא של `#yzSheet` ב־`shots/dh16_sheet_360_after.jpg` ו־`shots/dh16_sheet_844_after.jpg` (`overflowX=0`, `#yzX` גלוי).
+
+- **סריקת `4` יישובים חדשים צפופים עם אריחי תלת־ממד אמיתיים (`upgraded.js --phase cities --cities-set block21`):** **`5/5 PASS`, `0` שגיאות JS** (אומתו ויזואלית — סה״כ **`80` ערים ויישובים ישראליים אמיתיים** מעבר לאשדוד):
+
+| יישוב (`block21`) | אריח `nat-sample` | מבנים קרובים (`180` מ׳) | הליכה | אחוז חושך | תוצאה וצילום |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| רמות השבים (מרכז) | `188_674` (`365` מבנים) | `85` | `4.0m` | `2.6%` | `PASS` (`shots/stageb_city_ramothashavim.jpg`) |
+| בית עובד (מרכז) | `178_647` (`361` מבנים) | `118` | `1.0m` | `1.2%` | `PASS` (`shots/stageb_city_beitoved.jpg`) |
+| כפר הס (מרכז) | `192_682` (`360` מבנים) | `146` | `4.4m` | `0%` | `PASS` (`shots/stageb_city_kfarhess.jpg`) |
+| גני הדר (מרכז) | `184_643` (`271` מבנים) | `125` | `4.9m` | `0%` | `PASS` (`shots/stageb_city_ganeyhadar.jpg`) |
+
+- **בדיקה תקנית נקייה (`standard.js --settle-gc`, `08:36`, `RAM 3386MB`, ללא `Kav gym`):** **`16/16 (100%)`** — טעינה **`8.18s < 20s`**, זיכרון **`82.4MB -> 99.8MB (1.21x <= 1.3x)`**, הליכה `7.16m`, רכב `7.15m` (`dark 13.4%`), רחפן `32.5m -> 20.4m`, העין הגדולה (`dark 1.7%, uniform 8.3%`), כדור הארץ וחזרה (`israelVis=true`), בלימת חללית (`1407.6 -> 1342.8 km/h`), שחמט (`PASS`), השוואה (`PASS`), אפס תקלות תוספים (`faults=0`) ואפס שגיאות קונסול (`errors=0`).

@@ -7,7 +7,7 @@
  */
 (function () {
   'use strict';
-  const G = { rules: null, per: new Map(), pole: null, head: null, cw: null, T: 0, dirty: true, lp: null };
+  const G = { rules: null, per: new Map(), pole: null, head: null, cw: null, T: 0, dirty: true, lp: null, gen: 0 };
   const LAMPS = ['lamp_curved_led', 'lamp_led_white', 'lamp_ornate_red_double'];
   const COL = { lamp_curved_led: 0x5c6168, lamp_led_white: 0x8d939a, lamp_ornate_red_double: 0x7a2a24 };
   const MAXL = { low: 220, medium: 400, high: 700 }, MAXC = { low: 300, medium: 600, high: 1000 };
@@ -26,14 +26,14 @@
   }
   function stripeTex() { const c = document.createElement('canvas'); c.width = 4; c.height = 4; const x = c.getContext('2d'); x.fillStyle = '#f2f2ee'; x.fillRect(0, 0, 4, 4); const t = new THREE.CanvasTexture(c); return t; }
   async function addTile(world, t) {
-    if (!t.blds || G.per.has(t.key)) return; G.per.set(t.key, null);
-    try { const v = await fetchJSON((window.W27 && W27.tileBase ? W27.tileBase(t.key) : 'data/') + 'tiles/v/' + t.key + '.json.gz'); if (!world.data.tiles.has(t.key)) { G.per.delete(t.key); return; }
+    if (!t.blds || G.per.has(t.key)) return; const gen = G.gen; G.per.set(t.key, null);
+    try { const v = await fetchJSON((window.W27 && W27.tileBase ? W27.tileBase(t.key) : 'data/') + 'tiles/v/' + t.key + '.json.gz'); if (G.gen !== gen || !world.data.tiles.has(t.key)) { G.per.delete(t.key); return; }
       const res = window.ESH_PROCGEN.generateTile(v, G.rules, {}); const W = world.data.W, out = { lamps: [], cw: [] };
       for (const k of LAMPS) { const d = res.kinds[k] && res.kinds[k].data; if (!d) continue;
         for (let i = 0; i < d.length; i += 6) { const s = W.toScene(res.origin[0] + d[i], res.origin[1] + d[i + 1]); out.lamps.push({ x: s.x, z: s.z, a: d[i + 2], h: 8 * (d[i + 3] || 1), kind: k }); } }
       const c = res.kinds.crosswalk && res.kinds.crosswalk.data; if (c) for (let i = 0; i < c.length; i += 6) { const s = W.toScene(res.origin[0] + c[i], res.origin[1] + c[i + 1]); out.cw.push({ x: s.x, z: s.z, a: c[i + 2] }); }
-      G.per.set(t.key, out); G.dirty = true;
-    } catch (e) { G.per.delete(t.key); }
+      if (G.gen === gen) { G.per.set(t.key, out); G.dirty = true; }
+    } catch (e) { if (G.gen === gen) G.per.delete(t.key); }
   }
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), C = new THREE.Color();
   function rebuild(world) {
@@ -69,7 +69,7 @@
       api.on('quality', () => { G.dirty = true; });
     },
     update(dt, world) { G.T -= dt; const P = world.player.pos; if (G.T <= 0 && (G.dirty || !G.lp || Math.hypot(P.x - G.lp.x, P.z - G.lp.z) > 120)) { G.T = 1.5; G.dirty = false; rebuild(world); } },
-    dispose(world) { G.per.clear(); G.lp = null; G.dirty = true; G.T = 0; G.pole = null; G.head = null; G.cw = null; world.providers.lamps = null; },
+    dispose(world) { G.gen++; G.per.clear(); G.lp = null; G.dirty = true; G.T = 0; G.pole = null; G.head = null; G.cw = null; world.providers.lamps = null; YZW.bus.emit('lamps', []); },
     hudPanels: [{ id: 'pg', render(el, world) { if (world.player.mode === 'dev' && G.pole && G.pole.count) el.textContent = `🏮 ${G.pole.count} פנסים · ${G.cw.count} פסי חצייה — נגזר מסגנון השכונה (לא נמדד)`; } }],
   });
 })();
