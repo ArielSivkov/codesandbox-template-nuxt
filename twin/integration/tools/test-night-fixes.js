@@ -1057,6 +1057,43 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       `מעקב סבב ב בצלאל (3, 6, 7, 8): הופקו 4 בדיקות אימות מול HEAD (${betzalelRows.map(r => `F${r.id}:${r.status}`).join(', ')})`);
   }
 
+  // 81) ציד עומק סבב 14 (F91–F94 — בלעדיות ומיקום עמדת שחמט, חפיפת toast/yzHUDp, מצלמה ו-dispose, ומחזורי חיי audio/kotel):
+  {
+    const chessStSrc14 = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '93-chess-station.js'), 'utf8');
+    const hostCss14 = fs.readFileSync(path.join(WORLD, 'host', 'host.css'), 'utf8');
+    const hudCleanSrc14 = fs.readFileSync(path.join(WORLD, 'adapters', '63-hud-clean.js'), 'utf8');
+    const spacexSrc14 = fs.readFileSync(path.join(WORLD, 'adapters', '80-spacex-a27-world-orchestrator.js'), 'utf8');
+    const camSrc14 = fs.readFileSync(path.join(WORLD, 'adapters', '35-camera.js'), 'utf8');
+    const audioSrc14 = fs.readFileSync(path.join(WORLD, 'adapters', '60-audio.js'), 'utf8');
+    const kotelSrc14 = fs.readFileSync(path.join(WORLD, 'adapters', 'jlm', '01-kotel.js'), 'utf8');
+
+    const chessOvlBlk = chessStSrc14.slice(chessStSrc14.indexOf('function overlayOpen()'), chessStSrc14.indexOf('function showPrompt('));
+    const chessSitBlk = chessStSrc14.slice(chessStSrc14.indexOf('function closePanelsForChess()'), chessStSrc14.indexOf('function leave()'));
+    ok(/yz-acct-open/.test(chessOvlBlk) && /yz-card-open/.test(chessOvlBlk) && /yzw-spacex-a27-drawer/.test(chessOvlBlk) && /yzMore/.test(chessOvlBlk),
+      'סבב 14 / F91 (א): 93-chess-station.js overlayOpen() חוסם את כפתור השחמט ומקש G כשפתוחים חשבון/כרטיס/מגירה/SpaceX/גרסה/NPC');
+    ok(/closePanelsForChess\(\)/.test(chessSitBlk) && /ESH27UnifiedSuite/.test(chessSitBlk) && /yz-card-open/.test(chessSitBlk) && /max-height:\s*480px/.test(chessStSrc14),
+      'סבב 14 / F91 (ב): YZChess.sit() סוגר פאנלים פתוחים ו-#yzChessSit ממוקם נמוך ובטוח במסכי רוחב (max-height:480px)');
+
+    ok(/body\.yz-toast-open\s+#yzHUDp/.test(hostCss14) && /body:has\(#yzNotices:not\(:empty\)\)\s+#toast/.test(hostCss14) && /body\.yz-chess\s+#yzw-spacex-a27-pill/.test(hostCss14),
+      'סבב 14 / F92 (א): host.css מסתיר את #yzHUDp בזמן #toast, את #toast בזמן #yzNotices, ואת תווית SpaceX בזמן ישיבה בשחמט');
+    ok(/yz-card-open/.test(hudCleanSrc14) && /card/.test(hudCleanSrc14.slice(hudCleanSrc14.indexOf('b.onclick'), hudCleanSrc14.indexOf('top.insertBefore'))) &&
+       /yz-card-open/.test(spacexSrc14.slice(spacexSrc14.indexOf('function closeOtherPanels()'), spacexSrc14.indexOf('function closeHud()'))),
+      'סבב 14 / F92 (ב): פתיחת #yzMore או SpaceX סוגרת גם כרטיס בניין (#card / yz-card-open) ושיח NPC');
+
+    const camOvlBlk = camSrc14.slice(camSrc14.indexOf('function overlayBlocked('), camSrc14.indexOf('function cycle()'));
+    const camDispBlk = camSrc14.slice(camSrc14.indexOf('dispose(world)'), camSrc14.indexOf('settings:'));
+    ok(/yz-card-open/.test(camOvlBlk) && /yzw-spacex-a27-drawer/.test(camOvlBlk) && /yzw-version-panel/.test(camOvlBlk),
+      'סבב 14 / F93 (א): 35-camera.js חוסם KeyV/F5 כשפתוחים כרטיס בניין (#card), פאנל גרסה או מגירת SpaceX');
+    ok(/restoreNearFov\(/.test(camDispBlk) && /C\.pos\s*=\s*null/.test(camDispBlk),
+      'סבב 14 / F93 (ב): 35-camera.js dispose() משחזר גם fov וגם near (restoreNearFov) ומנקה C.pos');
+
+    ok(/if\s*\(!A\.au\)\s*return\s+null/.test(audioSrc14) && /A\.pushEnv\s*=\s*null/.test(audioSrc14.slice(audioSrc14.indexOf('dispose('))),
+      'סבב 14 / F94 (א): 60-audio.js מונע קריסה בקריאת world.audio.env() אחרי dispose() ומנקה את A.pushEnv');
+    const kotelDispBlk = kotelSrc14.slice(kotelSrc14.indexOf('function dispose()'), kotelSrc14.indexOf('root.YZKotel'));
+    ok(/S\.tried\s*=\s*0/.test(kotelDispBlk) && /d\s*>\s*core\.FAR_M/.test(kotelSrc14.slice(kotelSrc14.indexOf('update()'))),
+      'סבב 14 / F94 (ב): jlm/01-kotel.js מאפס S.tried=0 ב-dispose() ובהתרחקות מעבר ל-FAR_M כדי לא להינעל לצמיתות');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

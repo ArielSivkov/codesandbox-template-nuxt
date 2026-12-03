@@ -246,11 +246,13 @@
     if (g.YZAcct && typeof g.YZAcct.close === 'function') g.YZAcct.close();
     if (g.YZMP && typeof g.YZMP.close === 'function') g.YZMP.close();
     if (g.YZW_VersionHUD && typeof g.YZW_VersionHUD.closePanel === 'function') g.YZW_VersionHUD.closePanel();
+    if (g.G27NPC && g.G27NPC.ui && typeof g.G27NPC.ui.close === 'function') g.G27NPC.ui.close();
     if (typeof document !== 'undefined') {
-      ['menu', 'env', 'mine'].forEach(function (id) {
+      ['menu', 'env', 'mine', 'card', 'npcDlg'].forEach(function (id) {
         var e = document.getElementById(id);
         if (e) e.style.display = 'none';
       });
+      if (document.body) document.body.classList.remove('yz-card-open');
       var mr = document.getElementById('yzMore');
       var mb = document.getElementById('yzMoreB');
       if (mr) mr.classList.remove('open');

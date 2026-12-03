@@ -523,3 +523,26 @@
 
 ### בדיקה תקנית נקייה (`07:17–07:19`, `standard.js --settle-gc`, `RAM=4293MB`, ללא `Kav gym`) — `16/16 (100%)`
 - **תוצאות:** **`16/16 (100%)`** — טעינה **`7.55s < 20s`**, זיכרון **`87.2MB -> 104.9MB` (`1.20x <= 1.30x`)**, הליכה `6.35m`, רכב `8.2m` (`dark 11.3%`), רחפן `32.5m -> 20.4m`, העין הגדולה (`dark 2.2%, uniform 8.8%`), כדור הארץ וחזרה (`israelVis=true`), בלימת חללית (`1418.4 -> 1342.8 km/h`), שחמט (`PASS`), השוואה (`PASS`), אפס תקלות תוספים (`faults=0`) ואפס שגיאות קונסול (`errors=0`).
+
+
+## סבב ציד עומק 14 (`03.12.2026 07:35–07:56`, נתיב `l029`, ענף `ag/night-playtest` · `F91–F94` + `block19` -> `72` יישובים + `standard.js` `16/16`)
+
+- **ציד עומק סבב `14` (`deep_hunt_r14.js` — עמדת שחמט, מתאם מצלמה, חפיפות `HUD`/`toast`/`yzNotices`, ומחזורי חיי `audio`/`kotel`/`life-lite`/`spacex`/`weather`):**
+  - **לפני תיקון (`before`):** אותרו **`17` ממצאים חיים** (`0` תקלות תוספים, `0` שגיאות קונסול) וכן חפיפה חזותית שאומתה בצילום `dh14_tab_768_after.jpg` בין `#yzNotices` לבין `#toast`.
+  - **תיקוני שורש ב־`TDD` (`RED 8 -> GREEN 191/191 PASS` ב־`test-night-fixes.js`):**
+    1. **ממצא `91` (`adapters/lab/93-chess-station.js`):** הרחבת `overlayOpen()` לחסימת `#yzChessSit` ומקש `G` כשפתוחים חשבון (`yz-acct-open`/`#yzAcctP`), כרטיס בניין (`yz-card-open`/`#card`), מגירת `⋯` (`#yzMore.open`), שיח דמויות (`#npcDlg`), פאנל גרסה (`#yzw-version-panel`) או מגירת `SpaceX` (`#yzw-spacex-a27-drawer`); סגירת כל הפאנלים הפתוחים ב־`sit()` (`closePanelsForChess()`) ושחזור `cam.near`/`cam.fov` ב־`leave()`; הוספת `#yzChessSitCss` (הסתרה מיידית ב־`CSS` + מיקום נמוך ובטוח במסכי רוחב `max-height:480px`: `top: 110px -> 288px` ב־`844×390`), עם ניקוי ב־`dispose()`.
+    2. **ממצא `92` (`host/host.css`, `adapters/63-hud-clean.js`, `adapters/80-spacex-a27-world-orchestrator.js`):** הסתרת `#yzHUDp` בזמן `body.yz-toast-open` (פתר חפיפה חזותית ב־`844×390` וב־`768×1024`), הסתרת `#toast` בזמן ש־`#yzNotices` פעיל (`body:has(#yzNotices:not(:empty)) #toast`), הסתרת תווית ומגירת `SpaceX` בזמן ישיבה בשחמט (`body.yz-chess`), וסגירת `#card`/`yz-card-open`/`#npcDlg` בפתיחת `#yzMore` או מגירת `SpaceX`.
+    3. **ממצא `93` (`adapters/35-camera.js`):** חסימת מקשי `KeyV`/`F5` כשפתוחים `#card` (`yz-card-open`), `#yzw-version-panel` או `#yzw-spacex-a27-drawer`; תיקון `dispose(world)` לשחזור גם `fov` (`68 -> 72` בפורטרייט) וגם `near` (`0.3`) דרך `restoreNearFov()` וניקוי `C.pos`/`C.look`.
+    4. **ממצא `94` (`adapters/60-audio.js`, `adapters/jlm/01-kotel.js`):** הגנת `if (!A.au) return null;` ב־`pushEnv`, הגנת מרוץ `gen` ב־`init()`, וניקוי `A.pushEnv`/`A.world.audio` ב־`dispose()` (מנע קריסת `TypeError` בקריאת `world.audio.env()` אחרי השבתת `audio`); איפוס `S.tried = 0; S.tick = 0;` ב־`dispose()`, ב־`init()` ובהתרחקות מעבר ל־`FAR_M` ב־`01-kotel.js` (מנע נעילה צמיתה אחרי `400` ניסיונות).
+  - **אחרי תיקון (`deep_hunt_r14.js --after`):** **`0 findings`**, `0` תקלות תוספים (`faults=0`), `0` שגיאות קונסול (`consoleErrs=0`); אומת ויזואלית ב־`shots/dh14_land_844_after.jpg` ו־`shots/dh14_tab_768_after.jpg`.
+
+- **סריקת `4` יישובים חדשים צפופים עם אריחי תלת־ממד אמיתיים (`upgraded.js --phase cities --cities-set block19`):** **`5/5 PASS`, `0` שגיאות JS** (אומתו ויזואלית — סה״כ **`72` ערים ויישובים ישראליים אמיתיים** מעבר לאשדוד):
+
+| יישוב (`block19`) | אריח `nat-sample` | מבנים קרובים (`180` מ׳) | הליכה | אחוז חושך | תוצאה וצילום |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| נווה ימין (מרכז) | `192_676` (`482` מבנים) | `131` | `0.9m` | `2.8%` | `PASS` (`shots/stageb_city_neveyamin.jpg`) |
+| כפר שמואל (מרכז) | `190_643` (`272` מבנים) | `74` | `0.2m` | `0%` | `PASS` (`shots/stageb_city_kfarshmuel.jpg`) |
+| בית עריף (מרכז) | `193_655` (`584` מבנים) | `174` | `4.4m` | `0%` | `PASS` (`shots/stageb_city_beitarif.jpg`) |
+| בני עי״ש (מרכז) | `176_632` (`96` מבנים) | `85` | `4.9m` | `0.2%` | `PASS` (`shots/stageb_city_bneiayish.jpg`) |
+
+- **בדיקה תקנית נקייה (`standard.js --settle-gc`, `07:55`, `RAM 3422MB`, `Kav gym` במצב `idle_ready`):** **`16/16 (100%)`** — טעינה **`8.64s < 20s`**, זיכרון **`77MB -> 104MB (1.35x < 1.5x)`**, הליכה `9.32m`, רכב `9.11m` (`dark 2.4%`), רחפן `32.5m -> 20.3m`, העין הגדולה (`dark 0.7%, uniform 7.4%`), כדור הארץ וחזרה (`israelVis=true`), בלימת חללית (`1407.6 -> 1342.8 km/h`), שחמט (`PASS`), השוואה (`PASS`), אפס תקלות תוספים (`faults=0`) ואפס שגיאות קונסול (`errors=0`).

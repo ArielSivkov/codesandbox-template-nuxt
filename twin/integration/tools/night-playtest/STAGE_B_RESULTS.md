@@ -651,3 +651,27 @@
 | יעד city:מתן (מרכז) | PASS | loaded=true ground=1m nearBlds=102 walk=6m dark=0% shot=shots/stageb_city_matan.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 05:49:26 UTC · phase=cities · כשלונות=2
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 3/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:נווה ימין (מרכז) | PASS | loaded=true ground=1m nearBlds=91 walk=2.5m dark=0.7% shot=shots/stageb_city_neveyamin.jpg |
+| יעד city:כפר שמואל (מרכז) | FAIL | loaded=true ground=1m nearBlds=0 walk=8.7m dark=0% shot=shots/stageb_city_kfarshmuel.jpg |
+| יעד city:בית עריף (מרכז) | PASS | loaded=true ground=1m nearBlds=12 walk=8.2m dark=0% shot=shots/stageb_city_beitarif.jpg |
+| יעד city:בני עי״ש (מרכז) | FAIL | loaded=true ground=1m nearBlds=0 walk=8.7m dark=0% shot=shots/stageb_city_bneiayish.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 05:51:47 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:נווה ימין (מרכז) | PASS | loaded=true ground=1m nearBlds=131 walk=0.9m dark=2.8% shot=shots/stageb_city_neveyamin.jpg |
+| יעד city:כפר שמואל (מרכז) | PASS | loaded=true ground=1m nearBlds=74 walk=0.2m dark=0% shot=shots/stageb_city_kfarshmuel.jpg |
+| יעד city:בית עריף (מרכז) | PASS | loaded=true ground=1m nearBlds=174 walk=4.4m dark=0% shot=shots/stageb_city_beitarif.jpg |
+| יעד city:בני עי״ש (מרכז) | PASS | loaded=true ground=1m nearBlds=85 walk=4.9m dark=0.2% shot=shots/stageb_city_bneiayish.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

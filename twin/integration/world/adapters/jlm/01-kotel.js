@@ -221,19 +221,20 @@
    *  התיקון הנכון לטווח ארוך: בתוסף הבניינים עצמו – סוג "wall" לא מקבל חזית מגורים. */
   function hush(b) { if (!b || b === S.b) return; unhush(); try { const keep = b._yz; Object.defineProperty(b, '_yz', { configurable: true, get() { return null; }, set() {} }); S.b = b; S.keep = keep; } catch (e) { /* */ } }
   function unhush() { if (!S.b) return; try { delete S.b._yz; if (S.keep) S.b._yz = S.keep; } catch (e) { /* */ } S.b = null; S.keep = null; }
-  function dispose() { unhush(); if (!S.group) return; S.group.traverse(o => { if (o.geometry) o.geometry.dispose(); const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; for (const m of ms) { if (m.map) m.map.dispose(); m.dispose(); } });
+  function dispose() { unhush(); S.tried = 0; S.tick = 0; if (!S.group) return; S.group.traverse(o => { if (o.geometry) o.geometry.dispose(); const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; for (const m of ms) { if (m.map) m.map.dispose(); m.dispose(); } });
     W.scene.remove(S.group); S.group = null; S.built = false; S.why = 'שוחרר (רחוק)'; }
 
   root.YZKotel = { core, state: S, rebuild() { dispose(); S.tried = 0; return build(); } };
   YZW.register({
     id: 'jlm-kotel', name: 'ירושלים · סצנה 1: הכותל המערבי', dept: 'integration', order: 71,
-    init(world) { W = world; },
+    init(world) { W = world; S.tried = 0; S.tick = 0; },
     update() {
       if (!W || !W.stats || !W.stats.startMs || !W.coords || !W.coords.wgs84ToItm || !W.G27) return;
       if (S.built && (S.tick++ % 30) !== 0) return;   // לפני הבנייה בודקים כל פריים: המעטפת וההשתקה חייבות להקדים את תוסף הבניינים (נטען אחרינו ב-index.html)
       const a = sampleOf(core.ANCHOR), sc = W.G27.W.toScene(a.E, a.N), p = W.player.pos, d = Math.hypot(p.x - sc.x, p.z - sc.z);
       if (!S.built && d < core.NEAR_M && S.tried < 400) { S.tried++; try { build(); } catch (e) { S.why = 'שגיאה בבנייה: ' + e.message; S.tried = 1e9; console.warn('[kotel]', e); } }
       else if (S.built && d > core.FAR_M) dispose();
+      else if (!S.built && d > core.FAR_M && S.tried > 0) S.tried = 0;
       else if (S.built) { const b = W.G27.W.buildingAt(sc.x, sc.z); if (b && b !== S.b && String(b.id) === core.OSM_ID) hush(b); }   // האריח נטען מחדש → אובייקט בניין חדש
     },
     dispose() { dispose(); },

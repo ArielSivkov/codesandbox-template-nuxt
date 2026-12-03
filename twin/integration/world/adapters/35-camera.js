@@ -23,8 +23,8 @@
     if (window.YZW && YZW.paused) return true;
     if (window.YZChess && YZChess.seated) return true;
     const cl = document.body && document.body.classList;
-    if (cl && (cl.contains('yz-map-open') || cl.contains('yz-ovl') || cl.contains('yz-cmp') || cl.contains('yz-acct-open'))) return true;
-    for (const id of ['menu', 'env', 'mine', 'yzSheet', 'yzMpP', 'npcDlg']) {
+    if (cl && (cl.contains('yz-map-open') || cl.contains('yz-ovl') || cl.contains('yz-cmp') || cl.contains('yz-acct-open') || cl.contains('yz-card-open'))) return true;
+    for (const id of ['menu', 'env', 'mine', 'yzSheet', 'yzMpP', 'npcDlg', 'card', 'yzw-version-panel', 'yzw-spacex-a27-drawer']) {
       const e = document.getElementById(id);
       if (e && getComputedStyle(e).display !== 'none') return true;
     }
@@ -89,7 +89,7 @@
       cam.position.copy(C.pos); cam.lookAt(C.look); cam.updateProjectionMatrix();
       if (world.sky) world.sky.position.copy(cam.position);
     },
-    dispose(world) { removeEventListener('keydown', C.key); const b = document.getElementById('yzCam'); if (b) b.remove(); if (C.hidden) setPlayerVisible(world, true); if (C.fov0 && world && world.camera) { world.camera.near = 0.3; world.camera.updateProjectionMatrix(); C.fov0 = null; } },
+    dispose(world) { removeEventListener('keydown', C.key); const b = document.getElementById('yzCam'); if (b) b.remove(); if (C.hidden) setPlayerVisible(world, true); restoreNearFov(world && world.camera); C.pos = null; C.look = null; },
     settings: [{ id: 'view', label: 'מבט מצלמה', type: 'select', options: [['0', 'גוף ראשון'], ['1', 'מאחור'], ['2', 'מלפנים']], get: () => String(C.view), set: v => { C.view = +v; C.blend = 0; syncIcon(); } }],
   });
   window.YZCam = { cycle, get view() { return C.view; }, set view(v) { C.view = v; C.blend = 0; syncIcon(); } };

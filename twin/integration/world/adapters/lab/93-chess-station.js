@@ -34,13 +34,28 @@
     const c = Math.cos(ROT), s = Math.sin(ROT), lx = 0, lz = SEAT + 0.3, P = g.position;
     cam.position.set(P.x + lx * c + lz * s, P.y + 1.3, P.z - lx * s + lz * c); cam.lookAt(P.x - 0.3 * s, P.y + TOP + 0.1, P.z - 0.3 * c);
   }
+  function closePanelsForChess() {
+    if (!HAS_DOM) return;
+    if (window.YZW && YZW.closeSheet) YZW.closeSheet();
+    if (window.YZAcct && YZAcct.close) YZAcct.close();
+    if (window.YZMP && YZMP.close) YZMP.close();
+    if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
+    if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
+    if (window.G27NPC && G27NPC.ui && G27NPC.ui.close) G27NPC.ui.close();
+    ['menu', 'mine', 'env', 'card', 'npcDlg'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+    document.body.classList.remove('yz-card-open');
+    const mr = document.getElementById('yzMore'), mb = document.getElementById('yzMoreB');
+    if (mr) mr.classList.remove('open');
+    if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
+  }
   function sit() {
     if (seated || !g || !world) return Promise.resolve(false);
     return load().then(() => {
       if (seated) return true;
       const G = world.G27, S = G.S, cam = world.camera, pl = world.scene.getObjectByName('player');
       if (S.mode !== 'foot' || S.inside || (window.YZW && YZW.mode && YZW.mode() !== 'walk')) return false;
-      seated = { override: G.input.override, yaw: S.cam.yaw, pitch: S.cam.pitch, dist: S.cam.dist, p: S.p.clone(), heading: S.heading, camPos: cam.position.clone(), camQuat: cam.quaternion.clone(), pl, plVis: pl ? pl.visible : null };
+      closePanelsForChess();
+      seated = { override: G.input.override, yaw: S.cam.yaw, pitch: S.cam.pitch, dist: S.cam.dist, p: S.p.clone(), heading: S.heading, camPos: cam.position.clone(), camQuat: cam.quaternion.clone(), camNear: cam ? cam.near : null, camFov: cam ? cam.fov : null, pl, plVis: pl ? pl.visible : null };
       G.input.override = ZERO; G.input.keys.clear(); showPrompt(false); document.body.classList.add('yz-chess');
       if (cam && cam.near < 0.2) { cam.near = 0.3; cam.fov = innerWidth < innerHeight ? 72 : 60; cam.updateProjectionMatrix(); }
       ui.open(); return true;
@@ -50,23 +65,35 @@
     if (!seated) return; const st = seated, G = world.G27, S = G.S, cam = world.camera; seated = null;
     if (ui) ui.close(); document.body.classList.remove('yz-chess');
     G.input.override = st.override; S.cam.yaw = st.yaw; S.cam.pitch = st.pitch; S.cam.dist = st.dist; S.p.copy(st.p); S.heading = st.heading; S.vy = 0;
-    cam.position.copy(st.camPos); cam.quaternion.copy(st.camQuat); if (st.pl && st.plVis != null) st.pl.visible = st.plVis;
+    cam.position.copy(st.camPos); cam.quaternion.copy(st.camQuat);
+    if (st.camNear != null && st.camFov != null) { cam.near = st.camNear; cam.fov = st.camFov; cam.updateProjectionMatrix(); }
+    if (st.pl && st.plVis != null) st.pl.visible = st.plVis;
   }
   function overlayOpen() {
     if (!HAS_DOM) return false;
     const cl = document.body && document.body.classList;
-    if (cl && (cl.contains('yz-map-open') || cl.contains('yz-ovl') || cl.contains('yz-clean') || cl.contains('yz-cmp'))) return true;
-    for (const id of ['menu', 'mine', 'env', 'yzSheet', 'yzMpP']) {
+    if (cl && (cl.contains('yz-map-open') || cl.contains('yz-ovl') || cl.contains('yz-clean') || cl.contains('yz-cmp') || cl.contains('yz-acct-open') || cl.contains('yz-card-open') || cl.contains('inside'))) return true;
+    for (const id of ['menu', 'mine', 'env', 'yzSheet', 'yzMpP', 'card', 'npcDlg', 'yzw-version-panel', 'yzw-spacex-a27-drawer']) {
       const e = document.getElementById(id);
-      if (e && e.style.display && e.style.display !== 'none') return true;
+      if (e && getComputedStyle(e).display !== 'none') return true;
     }
+    const mr = document.getElementById('yzMore');
+    if (mr && mr.classList.contains('open')) return true;
+    const ac = document.getElementById('yzAcctP');
+    if (ac && !ac.hidden && getComputedStyle(ac).display !== 'none') return true;
     return false;
   }
   function showPrompt(on) {
     if (!HAS_DOM) return;
     if (on && !prompt) {
+      if (!document.getElementById('yzChessSitCss')) {
+        const st = document.createElement('style'); st.id = 'yzChessSitCss';
+        st.textContent = '#yzChessSit{position:fixed;z-index:25;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 236px);white-space:nowrap;padding:10px 16px;min-height:44px;border-radius:12px;border:1px solid #5b96f0;background:#1d2a3dee;color:#fff;font:600 15px system-ui,Arial,sans-serif;display:none}' +
+          '@media (max-height:480px){#yzChessSit{bottom:calc(env(safe-area-inset-bottom) + 64px)!important;padding:7px 14px;min-height:38px;font-size:13.5px}}' +
+          'body.yz-chess #yzChessSit,body.yz-ovl #yzChessSit,body.yz-clean #yzChessSit,body.yz-map-open #yzChessSit,body.yz-cmp #yzChessSit,body.yz-acct-open #yzChessSit,body.yz-card-open #yzChessSit,body.inside #yzChessSit,body:has(#yzMore.open) #yzChessSit,body:has(#yzAcctP:not([hidden])) #yzChessSit{display:none!important}';
+        document.head.appendChild(st);
+      }
       prompt = document.createElement('button'); prompt.id = 'yzChessSit'; prompt.dir = 'rtl'; prompt.textContent = '♟ לשבת לשחק שחמט';
-      prompt.style.cssText = 'position:fixed;z-index:25;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 236px);white-space:nowrap;padding:10px 16px;min-height:44px;border-radius:12px;border:1px solid #5b96f0;background:#1d2a3dee;color:#fff;font:600 15px system-ui,Arial,sans-serif;display:none';
       prompt.onclick = () => { sit(); }; document.body.appendChild(prompt);
     }
     if (prompt) prompt.style.display = on ? 'block' : 'none';
@@ -115,6 +142,7 @@
       if (seated) leave();
       if (HAS_DOM && keyFn) { removeEventListener('keydown', keyFn, true); keyFn = null; if (window.YZChess) delete window.YZChess; }
       if (prompt) { prompt.remove(); prompt = null; }
+      const css = HAS_DOM && document.getElementById('yzChessSitCss'); if (css) css.remove();
       if (ui) { ui.destroy(); ui = null; } loading = null; near = false;
       if (!g) return;
       if (g.parent) g.parent.remove(g);
