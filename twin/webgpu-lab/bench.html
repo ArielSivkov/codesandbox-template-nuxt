@@ -52,7 +52,9 @@ const $ = id => document.getElementById(id), qs = new URLSearchParams(location.s
 const DEMOS = [['city', 'עיר'], ['crowd', 'אנשים ועצים'], ['rain', 'גשם'], ['all', 'הכול']];
 const MODES = [['webgpu', 'WebGPU'], ['webgl2', 'WebGL2 (אותו קוד)'], ['classic', 'קלאסי (היום)']];
 const DEV = {};
-const DPR = +(qs.get('dpr') || Math.min(devicePixelRatio || 1, 1.5));
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const rawDpr = qs.get('dpr') != null ? Number(qs.get('dpr')) : NaN;
+const DPR = Number.isFinite(rawDpr) && rawDpr > 0 ? Math.min(4, Math.max(0.25, rawDpr)) : Math.min(devicePixelRatio || 1, 1.5);
 // ---------- זיהוי מכשיר ----------
 async function detect() {
   const ua = navigator.userAgent; DEV.chrome = (ua.match(/Chrome\/([\d.]+)/) || [])[1] || '?'; DEV.android = (ua.match(/Android ([\d.]+)/) || [])[1] || '-';
@@ -62,10 +64,10 @@ async function detect() {
   DEV.webgpu = false;
   try { if (navigator.gpu) { const a = await navigator.gpu.requestAdapter(); if (a) { DEV.webgpu = true; const i = a.info || {}; DEV.gpu = { vendor: i.vendor, arch: i.architecture, desc: i.description, fallback: !!i.isFallbackAdapter }; DEV.maxBuf = a.limits.maxStorageBufferBindingSize; DEV.f16 = a.features.has('shader-f16'); } } } catch (e) { DEV.gpuErr = String(e.message || e); }
   DEV.dpr = devicePixelRatio; DEV.screen = `${screen.width}×${screen.height}`; DEV.cores = navigator.hardwareConcurrency; DEV.mem = navigator.deviceMemory;
-  $('dev').innerHTML = `<b>המכשיר:</b> <span class="ltr">${DEV.model || '?'}</span> · אנדרואיד <span class="ltr">${DEV.android}</span> · כרום <span class="ltr">${DEV.chrome}</span><br>
-    <b>מעבד גרפי:</b> <span class="ltr">${DEV.glRenderer || '?'}</span><br>
-    <b>WebGPU:</b> ${DEV.webgpu ? `<span class="ok">זמין ✔</span> <span class="ltr">(${[DEV.gpu.vendor, DEV.gpu.arch].filter(Boolean).join(' / ') || '—'})</span>` : `<span class="bad">לא זמין בדפדפן הזה ✘</span> – הבדיקה תריץ רק את מסלולי ה-WebGL`}<br>
-    מסך <span class="ltr">${DEV.screen}</span> · יחס פיקסלים <span class="ltr">${DEV.dpr}</span> (בבדיקה: <span class="ltr">${DPR}</span>) · ליבות <span class="ltr">${DEV.cores || '?'}</span>`;
+  $('dev').innerHTML = `<b>המכשיר:</b> <span class="ltr">${esc(DEV.model || '?')}</span> · אנדרואיד <span class="ltr">${esc(DEV.android)}</span> · כרום <span class="ltr">${esc(DEV.chrome)}</span><br>
+    <b>מעבד גרפי:</b> <span class="ltr">${esc(DEV.glRenderer || '?')}</span><br>
+    <b>WebGPU:</b> ${DEV.webgpu ? `<span class="ok">זמין ✔</span> <span class="ltr">(${esc([DEV.gpu.vendor, DEV.gpu.arch].filter(Boolean).join(' / ') || '—')})</span>` : `<span class="bad">לא זמין בדפדפן הזה ✘</span> – הבדיקה תריץ רק את מסלולי ה-WebGL`}<br>
+    מסך <span class="ltr">${esc(DEV.screen)}</span> · יחס פיקסלים <span class="ltr">${esc(DEV.dpr)}</span> (בבדיקה: <span class="ltr">${DPR}</span>) · ליבות <span class="ltr">${esc(DEV.cores || '?')}</span>`;
 }
 // ---------- נתוני אשדוד: ליד הדף או מהמאגר הציבורי; אחרת עיר פרוצדורלית ----------
 async function findData() {
@@ -74,17 +76,27 @@ async function findData() {
   return 'none';
 }
 // ---------- ריצה אחת בתוך iframe ----------
-let stopFlag = false, curFrame = null;
+let stopFlag = false, curFrame = null, cancelCur = null;
 function runOne(params, label, timeoutS) {
   return new Promise(res => {
     const id = Math.random().toString(36).slice(2), u = new URLSearchParams({ ...params, run: id, dpr: DPR });
     for (const k of ['walkers', 'trees', 'rain']) if (qs.get(k)) u.set(k, qs.get(k));   // לבדיקות בלבד
     const f = document.createElement('iframe'); f.src = 'run.html?' + u; f.allow = 'fullscreen';
     $('stage').innerHTML = ''; $('stage').appendChild(f); curFrame = f; $('prog').textContent = label;
-    const done = r => { removeEventListener('message', on); clearTimeout(to); $('stage').innerHTML = ''; curFrame = null; setTimeout(() => res(r), 600); };
-    const on = e => { const m = e.data; if (!m || m.run !== id) return;
+    let settled = false;
+    const done = (r, immediate) => {
+      if (settled) return; settled = true;
+      cancelCur = null; removeEventListener('message', on); clearTimeout(to);
+      $('stage').innerHTML = ''; curFrame = null;
+      if (immediate) res(r); else setTimeout(() => res(r), 600);
+    };
+    cancelCur = () => done({ type: 'error', msg: 'stopped' }, true);
+    const on = e => {
+      if (e.source !== f.contentWindow) return;
+      const m = e.data; if (!m || m.run !== id) return;
       if (m.type === 'soak') { $('prog').textContent = `${label} · דקה ${m.minute}: ${m.fps} FPS`; SOAK.push(m); return; }
-      if (m.type === 'result' || m.type === 'soakdone' || m.type === 'error') done(m); };
+      if (m.type === 'result' || m.type === 'soakdone' || m.type === 'error') done(m);
+    };
     addEventListener('message', on);
     const to = setTimeout(() => done({ type: 'error', msg: 'timeout' }), timeoutS * 1000);
   });
@@ -113,11 +125,11 @@ function finish(kind) {
   document.body.style.overflow = ''; $('prog').style.display = 'none'; $('stage').style.display = 'none'; $('stop').style.display = 'none'; ['go', 'quick', 'soak'].forEach(k => $(k).disabled = false);
   render(kind);
 }
-$('stop').onclick = () => { stopFlag = true; if (curFrame) { $('stage').innerHTML = ''; } };
-const f1 = v => v == null || isNaN(v) ? '—' : (+v).toFixed(1);
+$('stop').onclick = () => { stopFlag = true; cancelCur && cancelCur(); };
+const f1 = v => v == null || !Number.isFinite(+v) ? '—' : (+v).toFixed(1);
 function get(m, d) { return R.find(r => r.mode === m && r.demo === d && r.type === 'result' && r.stats && r.stats.n >= 10); }   // פחות מ-10 פריימים = לא מספיק למדידה
 function render(kind) {
-  const lines = [], esc = s => String(s).replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;');
+  const lines = [];
   lines.push(`ESH27 WebGPU bench v1 · ${new Date().toLocaleString('he-IL')}`);
   lines.push(`device: ${DEV.model || '?'} · Android ${DEV.android} · Chrome ${DEV.chrome} · GL: ${DEV.glRenderer || '?'}`);
   lines.push(`WebGPU: ${DEV.webgpu ? 'yes ' + JSON.stringify(DEV.gpu) : 'no'} · dpr ${DPR}/${DEV.dpr} · screen ${DEV.screen} · cores ${DEV.cores} · data ${DEV.data}`);
@@ -128,7 +140,7 @@ function render(kind) {
     const ok = per.length >= 10 && errs === 0;
     html += `<div class="verdict ${ok ? 'ok' : 'bad'}">${ok ? 'יציב ✔ – 10 דקות בלי קריסה' : 'לא יציב / לא הושלם ✘'}</div>
       <div>דקה ראשונה ${f1(first)} FPS · דקה אחרונה ${f1(last)} FPS (${first ? Math.round((last / first - 1) * 100) : 0}% – ירידה = התחממות)</div>
-      <table><tr><th>דקה</th><th>FPS</th><th>p95 מ"ש</th><th>קפיצות</th></tr>${per.map(p => `<tr><td>${p.min}</td><td>${f1(p.fps)}</td><td>${f1(p.p95)}</td><td>${p.long}</td></tr>`).join('')}</table>`;
+      <table><tr><th>דקה</th><th>FPS</th><th>p95 מ"ש</th><th>קפיצות</th></tr>${per.map(p => `<tr><td>${esc(p.min)}</td><td>${f1(p.fps)}</td><td>${f1(p.p95)}</td><td>${esc(p.long)}</td></tr>`).join('')}</table>`;
     lines.push(`SOAK 10min WebGPU all: ${per.map(p => p.fps).join(',')} fps/min · errors ${errs} ${(s.errors || []).join(' | ')} ${s.msg || ''}`);
   } else {
     html += `<table><tr><th>תרחיש</th><th>מסלול</th><th>FPS</th><th>פריים מ"ש</th><th>p95</th><th>קפיצות</th><th>טעינה שנ'</th></tr>`;
@@ -136,19 +148,21 @@ function render(kind) {
     for (const [d, dn] of DEMOS) for (const [m, mn] of MODES) { const r = R.find(x => x.mode === m && x.demo === d); if (!r) continue;
       if (r.type !== 'result') { html += `<tr><td>${dn}</td><td>${mn}</td><td colspan=5 class="bad">שגיאה: ${esc(r.msg || '').slice(0, 60)}</td></tr>`; lines.push(`${d} | ${m} | ERROR ${r.msg}`); continue; }
       const s = r.stats, cls = s.fps >= 50 ? 'ok' : s.fps >= 25 ? 'mid' : 'bad', fell = m === 'webgpu' && r.backend !== 'WebGPU';
-      html += `<tr><td>${dn}</td><td>${mn}${fell ? ' <span class="bad">(נפל ל-WebGL2)</span>' : ''}</td><td class="${cls}">${f1(s.fps)}</td><td>${f1(s.p50)}</td><td>${f1(s.p95)}</td><td>${s.long}</td><td>${(r.firstMs / 1000).toFixed(1)}</td></tr>`;
-      lines.push(`${d} | ${m} | ${r.backend} | ${f1(s.fps)} | ${f1(s.p50)} | ${f1(s.p95)} | ${s.long} | ${s.cpu50.toFixed(2)} | ${(r.loadMs / 1000).toFixed(1)} | ${(r.firstMs / 1000).toFixed(1)} | ${s.calls} | ${(r.errors || []).length}${(r.errors || []).length ? ' ' + r.errors.join(' | ') : ''}`); }
+      const cpuStr = Number.isFinite(s.cpu50) ? s.cpu50.toFixed(2) : '0.00';
+      html += `<tr><td>${dn}</td><td>${mn}${fell ? ' <span class="bad">(נפל ל-WebGL2)</span>' : ''}</td><td class="${cls}">${f1(s.fps)}</td><td>${f1(s.p50)}</td><td>${f1(s.p95)}</td><td>${esc(s.long)}</td><td>${((r.firstMs || 0) / 1000).toFixed(1)}</td></tr>`;
+      lines.push(`${d} | ${m} | ${r.backend} | ${f1(s.fps)} | ${f1(s.p50)} | ${f1(s.p95)} | ${s.long} | ${cpuStr} | ${((r.loadMs || 0) / 1000).toFixed(1)} | ${((r.firstMs || 0) / 1000).toFixed(1)} | ${s.calls} | ${(r.errors || []).length}${(r.errors || []).length ? ' ' + r.errors.join(' | ') : ''}`); }
     html += '</table>';
     // השוואה + החלטה
     const cmp = []; let allRatio = null, sat = false;
-    for (const [d, dn] of DEMOS) { const a = get('webgpu', d), b = get('classic', d), c = get('webgl2', d); if (!a || !b) continue;
-      const ra = b.stats.mean / a.stats.mean; cmp.push(`${dn}: <b class="ltr">${ra.toFixed(2)}×</b>`); lines.push(`ratio classic/webgpu frame time ${d}: ${ra.toFixed(2)}x` + (c ? ` · webgl2/webgpu ${(c.stats.mean / a.stats.mean).toFixed(2)}x` : ''));
+    for (const [d, dn] of DEMOS) { const a = get('webgpu', d), b = get('classic', d), c = get('webgl2', d); if (!a || !b || !(a.stats.mean > 0)) continue;
+      const ra = b.stats.mean / a.stats.mean; if (!Number.isFinite(ra)) continue;
+      cmp.push(`${dn}: <b class="ltr">${ra.toFixed(2)}×</b>`); lines.push(`ratio classic/webgpu frame time ${d}: ${ra.toFixed(2)}x` + (c ? ` · webgl2/webgpu ${(c.stats.mean / a.stats.mean).toFixed(2)}x` : ''));
       if (d === 'all') { allRatio = ra; sat = a.stats.fps > 57 && b.stats.fps > 57; } }
     if (cmp.length) html += `<div style="margin-top:8px">פי כמה WebGPU מהיר מהמנוע של היום (זמן פריים): ${cmp.join(' · ')}</div>`;
     const a = get('webgpu', 'all'), errs = R.reduce((s, r) => s + (r.errors || []).length + (r.type === 'error' ? 1 : 0), 0);
     let v, c;
     if (!DEV.webgpu) { v = 'WebGPU לא זמין במכשיר – נשארים עם WebGL (לא עוברים)'; c = 'bad'; }
-    else if (allRatio == null) { v = 'אין מספיק פריימים להחלטה (המכשיר איטי מדי או שהבדיקה נעצרה)'; c = 'mid'; }
+    else if (allRatio == null || !(allRatio > 0)) { v = 'אין מספיק פריימים להחלטה (המכשיר איטי מדי או שהבדיקה נעצרה)'; c = 'mid'; }
     else if (sat) { v = 'שני המסלולים ב-60 FPS מלאים – המכשיר חזק מדי לבדיקה הזו; צריך תרחיש כבד יותר'; c = 'mid'; }
     else if (allRatio >= 1.5 && errs === 0 && a.backend === 'WebGPU') { v = `עובר ✔ – WebGPU מהיר פי ${allRatio.toFixed(2)} בתרחיש המלא (נדרש 1.5). שלב הבא: מבחן יציבות 10 דקות`; c = 'ok'; }
     else if (allRatio >= 0.95) { v = `לא מספיק עדיין – פי ${allRatio.toFixed(2)} בלבד (נדרש 1.5)${errs ? ', והיו שגיאות' : ''}`; c = 'mid'; }

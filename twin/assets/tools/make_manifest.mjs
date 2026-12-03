@@ -2,6 +2,8 @@
 // Usage: node make_manifest.mjs <packDir>
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
 const PACK = process.argv[2];
+if (!PACK) { console.error('Usage: node make_manifest.mjs <packDir>'); process.exit(1); }
+if (!fs.existsSync(PACK) || !fs.statSync(PACK).isDirectory()) { console.error('Pack directory not found:', PACK); process.exit(1); }
 const CC0 = 'CC0-1.0', OWN = 'נוצר בתוכנה ע"י נחיל ESH27 (tools/gen_*.{py,mjs}) – משוחרר כ-CC0-1.0';
 const KEN = (kit, file) => ({ license: CC0, author: 'Kenney (kenney.nl)', source: `https://github.com/KenneyNL/${kit}/blob/main/${file}`,
   license_evidence: `https://github.com/KenneyNL/${kit}/blob/main/README.md – "Assets included in this package (2D sprites, 3D models and sound effects) are CC0 licensed" (הקוד של הערכה MIT; הנכסים CC0)` });

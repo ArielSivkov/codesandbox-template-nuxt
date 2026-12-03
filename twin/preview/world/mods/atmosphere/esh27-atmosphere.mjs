@@ -4,8 +4,12 @@
 var D2R = Math.PI / 180;
 var R2D = 180 / Math.PI;
 var mod = (a, n) => (a % n + n) % n;
+function _safeMs(date) {
+  const ms = typeof date === "number" ? date : date && typeof date.getTime === "function" ? date.getTime() : NaN;
+  return Number.isFinite(ms) ? ms : Date.now();
+}
 function julianDay(date) {
-  const ms = typeof date === "number" ? date : date.getTime();
+  const ms = _safeMs(date);
   return ms / 864e5 + 24405875e-1;
 }
 function solarCoordinates(date) {
@@ -32,28 +36,36 @@ function solarCoordinates(date) {
   return { jd, T, declination: decl, rightAscension: ra, eqTime, distanceAU: R, apparentLongitude: lambda };
 }
 function refractionNOAA(elevDeg, pressureHPa = 1010, tempC = 10) {
-  const h = elevDeg;
+  const h = Number.isFinite(elevDeg) ? elevDeg : 0;
+  const p = Number.isFinite(pressureHPa) ? Math.max(0, pressureHPa) : 1010;
+  const tc = Number.isFinite(tempC) ? Math.max(-100, tempC) : 10;
   let r;
   if (h > 85) r = 0;
   else if (h > 5) {
     const t = Math.tan(h * D2R);
     r = 58.1 / t - 0.07 / t ** 3 + 86e-6 / t ** 5;
   } else if (h > -0.575) r = 1735 + h * (-518.2 + h * (103.4 + h * (-12.79 + h * 0.711)));
-  else r = -20.774 / Math.tan(h * D2R);
+  else {
+    const th = Math.tan(h * D2R);
+    r = Math.abs(th) > 1e-6 ? -20.774 / th : 0;
+  }
   r /= 3600;
-  return r * (pressureHPa / 1010) * (283 / (273 + tempC));
+  return r * (p / 1010) * (283 / (273 + tc));
 }
 function sunPosition(date, lat, lon, o = {}) {
-  const ms = typeof date === "number" ? date : date.getTime();
+  const opts = o && typeof o === "object" ? o : {};
+  const ms = _safeMs(date);
+  const la = Number.isFinite(lat) ? lat : 31.8014;
+  const lo = Number.isFinite(lon) ? lon : 34.6435;
   const sc = solarCoordinates(ms);
   const utcMin = mod(ms / 6e4, 1440);
-  const tst = mod(utcMin + sc.eqTime + 4 * lon, 1440);
+  const tst = mod(utcMin + sc.eqTime + 4 * lo, 1440);
   const ha = tst / 4 < 0 ? tst / 4 + 180 : tst / 4 - 180;
-  const latr = lat * D2R, dr = sc.declination * D2R, har = ha * D2R;
+  const latr = la * D2R, dr = sc.declination * D2R, har = ha * D2R;
   const cz = Math.min(1, Math.max(-1, Math.sin(latr) * Math.sin(dr) + Math.cos(latr) * Math.cos(dr) * Math.cos(har)));
   let elevGeo = 90 - Math.acos(cz) * R2D;
-  if (o.parallax) elevGeo -= 8.794 / 3600 * Math.cos(elevGeo * D2R) / sc.distanceAU;
-  const refr = o.refraction === false ? 0 : refractionNOAA(elevGeo, o.pressure ?? 1010, o.temperature ?? 10);
+  if (opts.parallax) elevGeo -= 8.794 / 3600 * Math.cos(elevGeo * D2R) / sc.distanceAU;
+  const refr = opts.refraction === false ? 0 : refractionNOAA(elevGeo, opts.pressure ?? 1010, opts.temperature ?? 10);
   const elevation = elevGeo + refr;
   const az = mod(Math.atan2(Math.sin(har), Math.cos(har) * Math.sin(latr) - Math.tan(dr) * Math.cos(latr)) * R2D + 180, 360);
   return {
@@ -77,7 +89,7 @@ function itmConvergence(lat, lon) {
   return R2D * dl * Math.sin(p) * (1 + (dl * Math.cos(p)) ** 2 / 3);
 }
 function tzOffsetMinutes(date, timeZone = "Asia/Jerusalem") {
-  const ms = typeof date === "number" ? date : date.getTime();
+  const ms = _safeMs(date);
   try {
     const f = new Intl.DateTimeFormat("en-US", {
       timeZone,
@@ -115,7 +127,7 @@ function localToUtc(y, m, d, hh = 0, mm = 0, ss = 0, timeZone = "Asia/Jerusalem"
   return new Date(ms);
 }
 function formatLocal(date, timeZone = "Asia/Jerusalem") {
-  const ms = typeof date === "number" ? date : date.getTime();
+  const ms = _safeMs(date);
   const t = new Date(ms + tzOffsetMinutes(ms, timeZone) * 6e4);
   const p = (n) => String(n).padStart(2, "0");
   return `${p(t.getUTCHours())}:${p(t.getUTCMinutes())}:${p(t.getUTCSeconds())}`;
@@ -175,7 +187,9 @@ function equatorialToHorizontal(raDeg, decDeg, ms, lat, lon) {
   return { elevation: el, azimuth: az, hourAngle: H };
 }
 function moonPosition(date, lat, lon) {
-  const ms = typeof date === "number" ? date : date.getTime();
+  const ms = _safeMs(date);
+  const la = Number.isFinite(lat) ? lat : 31.8014;
+  const lo = Number.isFinite(lon) ? lon : 34.6435;
   const jd = julianDay(ms), T = (jd - 2451545) / 36525;
   const Lp = mod2(218.3164477 + 481267.88123421 * T, 360);
   const D = mod2(297.8501921 + 445267.1114034 * T, 360);
@@ -188,7 +202,7 @@ function moonPosition(date, lat, lon) {
   const eps = 23.4392911 - 0.0130042 * T;
   const ra = mod2(Math.atan2(sinD(lonM) * cosD(eps) - Math.tan(latM * D2R) * sinD(eps), cosD(lonM)) * R2D, 360);
   const dec = Math.asin(sinD(latM) * cosD(eps) + cosD(latM) * sinD(eps) * sinD(lonM)) * R2D;
-  const h = equatorialToHorizontal(ra, dec, ms, lat, lon);
+  const h = equatorialToHorizontal(ra, dec, ms, la, lo);
   const elevGeo = h.elevation;
   h.elevation = elevGeo - Math.asin(6378.14 / distanceKm) * R2D * Math.cos(elevGeo * D2R);
   const sunLon = solarCoordinates(ms).apparentLongitude;
@@ -202,7 +216,8 @@ function moonPosition(date, lat, lon) {
 }
 var PHASE_HE = ["\u05DE\u05D5\u05DC\u05D3", "\u05E1\u05D4\u05E8 \u05DE\u05EA\u05DE\u05DC\u05D0", "\u05E8\u05D1\u05E2 \u05E8\u05D0\u05E9\u05D5\u05DF", "\u05D9\u05E8\u05D7 \u05DE\u05EA\u05DE\u05DC\u05D0 (\u05D2\u05D9\u05D1\u05E0\u05D9)", "\u05D9\u05E8\u05D7 \u05DE\u05DC\u05D0", "\u05D9\u05E8\u05D7 \u05DE\u05EA\u05DE\u05E2\u05D8 (\u05D2\u05D9\u05D1\u05E0\u05D9)", "\u05E8\u05D1\u05E2 \u05D0\u05D7\u05E8\u05D5\u05DF", "\u05E1\u05D4\u05E8 \u05DE\u05EA\u05DE\u05E2\u05D8"];
 function moonPhaseNameHe(m) {
-  const i = Math.round(m.ageDays / 29.530589 * 8) % 8;
+  const age = m && Number.isFinite(m.ageDays) ? m.ageDays : 0;
+  const i = ((Math.round(age / 29.530589 * 8) % 8) + 8) % 8;
   return PHASE_HE[i];
 }
 function equatorialToTwinMatrix(ms, lat, lon) {
@@ -253,7 +268,8 @@ function bvToRgb(bv) {
   return kelvinToRgb(T);
 }
 function kelvinToRgb(K) {
-  const t = K / 100;
+  const kSafe = Number.isFinite(K) ? Math.min(4e4, Math.max(1e3, K)) : 6500;
+  const t = kSafe / 100;
   let r, g, b;
   if (t <= 66) {
     r = 255;
@@ -266,7 +282,7 @@ function kelvinToRgb(K) {
   }
   const c = [r, g, b].map((v) => Math.min(255, Math.max(0, v)) / 255);
   const lin = c.map((v) => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
-  const m = Math.max(...lin);
+  const m = Math.max(...lin) || 1;
   return lin.map((v) => v / m);
 }
 function starField(nSynthetic = 1400, seed = 27) {
@@ -288,17 +304,18 @@ function starField(nSynthetic = 1400, seed = 27) {
   return out;
 }
 function skyState(date, site = ASHDOD) {
-  const ms = typeof date === "number" ? date : date.getTime();
-  const sp = sunPosition(ms, site.lat, site.lon);
-  const mp = moonPosition(ms, site.lat, site.lon);
-  const gamma = site.gammaDeg != null ? site.gammaDeg : itmConvergence(site.lat, site.lon);
+  const s = site && typeof site === "object" ? site : ASHDOD;
+  const ms = _safeMs(date);
+  const sp = sunPosition(ms, s.lat, s.lon);
+  const mp = moonPosition(ms, s.lat, s.lon);
+  const gamma = s.gammaDeg != null ? s.gammaDeg : itmConvergence(s.lat, s.lon);
   return {
     ms,
     sun: sp,
     moon: mp,
     sunDir: sunVector(sp.elevation, sp.azimuth, gamma),
     moonDir: sunVector(mp.elevation, mp.azimuth, gamma),
-    starMatrix: equatorialToTwinMatrix(ms, site.lat, site.lon),
+    starMatrix: equatorialToTwinMatrix(ms, s.lat, s.lon),
     gammaDeg: gamma
   };
 }
@@ -462,13 +479,15 @@ function dustExtinction(dust) {
   return 3912 / Vkm;
 }
 function estimateDust(aq) {
-  if (aq.dust != null) return aq.dust;
-  const pm10 = aq.pm10 || 0, pm25 = aq.pm25 != null ? aq.pm25 : pm10 * 0.5;
+  if (!aq || typeof aq !== "object") return 0;
+  if (aq.dust != null && isFinite(aq.dust)) return aq.dust;
+  const pm10 = Number.isFinite(aq.pm10) ? aq.pm10 : 0, pm25 = aq.pm25 != null && isFinite(aq.pm25) ? aq.pm25 : pm10 * 0.5;
   return Math.max(0, pm10 - 1.8 * pm25) * (pm10 / Math.max(1, pm25) > 2.5 ? 1 : 0.4);
 }
 function aqToAtmosphere(aq = AQ_PRESETS.clean) {
-  const pm10 = Math.max(0, aq.pm10 || 0), pm25 = Math.min(Math.max(0, aq.pm25 != null ? aq.pm25 : pm10 * 0.5), Math.max(pm10, aq.pm25 || 0));
-  const dust = Math.max(0, estimateDust(aq)), no2 = Math.max(0, aq.no2 || 0), f = fRH(aq.rh != null ? aq.rh : 60);
+  const a = aq && typeof aq === "object" ? aq : AQ_PRESETS.clean;
+  const pm10 = Math.max(0, Number.isFinite(a.pm10) ? a.pm10 : 0), pm25 = Math.min(Math.max(0, a.pm25 != null && isFinite(a.pm25) ? a.pm25 : pm10 * 0.5), Math.max(pm10, Number.isFinite(a.pm25) ? a.pm25 : 0));
+  const dust = Math.max(0, estimateDust(a)), no2 = Math.max(0, Number.isFinite(a.no2) ? a.no2 : 0), f = fRH(a.rh != null && isFinite(a.rh) ? a.rh : 60);
   const fineDust = Math.min(pm25, 0.22 * dust);
   const fineOther = Math.max(0, pm25 - fineDust);
   const coarseOther = Math.max(0, pm10 - pm25 - Math.max(0, dust - fineDust));
@@ -484,7 +503,7 @@ function aqToAtmosphere(aq = AQ_PRESETS.clean) {
   const visibility_m = 3.912 / (bext * 1e-6);
   const aerExt = bext - parts.rayleigh - parts.no2;
   const tauModel = (parts.fine + parts.coarse) * 1e-6 * 1200 + parts.dust * 1e-6 * 1300 + 0.05;
-  const tau550 = aq.aod != null && isFinite(aq.aod) ? Math.max(aq.aod, 0.02) : tauModel;
+  const tau550 = a.aod != null && isFinite(a.aod) ? Math.max(a.aod, 0.02) : tauModel;
   const wDust = parts.dust / Math.max(1e-6, aerExt), wFine = parts.fine / Math.max(1e-6, aerExt), wCoarse = parts.coarse / Math.max(1e-6, aerExt);
   const alpha = 0.15 * wDust + 1.45 * wFine + 0.35 * wCoarse;
   const absorb = clamp2(0.06 + 0.1 * wDust + 0.1 * wFine * (1 + no2 / 60), 0.04, 0.35);
@@ -515,10 +534,11 @@ var EAQI_BANDS = {
 var EAQI_HE = ["\u05D8\u05D5\u05D1\u05D4", "\u05E1\u05D1\u05D9\u05E8\u05D4", "\u05D1\u05D9\u05E0\u05D5\u05E0\u05D9\u05EA", "\u05D9\u05E8\u05D5\u05D3\u05D4", "\u05D9\u05E8\u05D5\u05D3\u05D4 \u05DE\u05D0\u05D5\u05D3", "\u05D9\u05E8\u05D5\u05D3\u05D4 \u05D1\u05D9\u05D5\u05EA\u05E8"];
 var EAQI_COLOR = ["#50F0E6", "#50CCAA", "#F0E641", "#FF5050", "#960032", "#7D2181"];
 function eaqiLevel(aq) {
+  const a = aq && typeof aq === "object" ? aq : {};
   let worst = 0, by = "pm10";
   for (const k of Object.keys(EAQI_BANDS)) {
-    const v = aq[k];
-    if (v == null) continue;
+    const v = a[k];
+    if (v == null || !isFinite(v)) continue;
     let lvl = EAQI_BANDS[k].findIndex((t) => v <= t);
     if (lvl < 0) lvl = 5;
     if (lvl > worst) {
@@ -537,15 +557,17 @@ function israelIndexCategory(v) {
 }
 var POLL_HE = { pm25: "\u05D7\u05DC\u05E7\u05D9\u05E7\u05D9\u05DD \u05E2\u05D3\u05D9\u05E0\u05D9\u05DD PM2.5", pm10: "\u05D7\u05DC\u05E7\u05D9\u05E7\u05D9\u05DD PM10", no2: "\u05D7\u05E0\u05E7\u05DF \u05D3\u05D5-\u05D7\u05DE\u05E6\u05E0\u05D9", dust: "\u05D0\u05D1\u05E7" };
 var fmtKm = (m) => m >= 1e4 ? Math.round(m / 1e3) + ' \u05E7"\u05DE' : Math.round(m / 100) / 10 + ' \u05E7"\u05DE';
-function aqiChip(aq, atm = aqToAtmosphere(aq)) {
-  const il = israelIndexCategory(aq.ilIndex);
-  const e = eaqiLevel(aq);
+function aqiChip(aq, atm) {
+  const a = aq && typeof aq === "object" ? aq : AQ_PRESETS.clean;
+  const at = atm && typeof atm === "object" ? atm : aqToAtmosphere(a);
+  const il = israelIndexCategory(a.ilIndex);
+  const e = eaqiLevel(a);
   const main = il ? il.label_he : "\u05D0\u05D9\u05DB\u05D5\u05EA \u05D0\u05D5\u05D5\u05D9\u05E8 " + e.label_he;
-  const dusty = atm.dustiness > 0.35;
+  const dusty = at.dustiness > 0.35;
   const parts = [];
-  if (dusty) parts.push("\u05D0\u05D1\u05E7 " + Math.round(estimateDust(aq)) + ' \u05DE\u05E7"\u05D2/\u05DE"\u05E7');
-  else parts.push(POLL_HE[e.by].split(" ").pop() + " " + Math.round(aq[e.by] || 0));
-  parts.push("\u05E8\u05D0\u05D5\u05EA ~" + fmtKm(Math.min(atm.visibility_m, 99e3)));
+  if (dusty) parts.push("\u05D0\u05D1\u05E7 " + Math.round(estimateDust(a)) + ' \u05DE\u05E7"\u05D2/\u05DE"\u05E7');
+  else parts.push(POLL_HE[e.by].split(" ").pop() + " " + Math.round(a[e.by] || 0));
+  parts.push("\u05E8\u05D0\u05D5\u05EA ~" + fmtKm(Math.min(at.visibility_m, 99e3)));
   return {
     text: main + " \xB7 " + parts.join(" \xB7 "),
     main,
@@ -553,7 +575,7 @@ function aqiChip(aq, atm = aqToAtmosphere(aq)) {
     color: il ? il.color : e.color,
     level: e.level,
     scale_he: il ? "\u05DE\u05D3\u05D3 \u05D9\u05E9\u05E8\u05D0\u05DC\u05D9 (100 \u05E2\u05D3 \u2212400)" : "\u05DE\u05D3\u05D3 \u05D0\u05D9\u05E8\u05D5\u05E4\u05D9 (EAQI) \u05DE\u05D7\u05D5\u05E9\u05D1 \u05DE\u05E8\u05D9\u05DB\u05D5\u05D6\u05D9\u05DD",
-    source_he: aq.source === "sviva" ? ATTRIBUTION_AQ.sviva : aq.source === "open-meteo" ? "Open-Meteo / CAMS" : ATTRIBUTION_AQ.preset
+    source_he: a.source === "sviva" ? ATTRIBUTION_AQ.sviva : a.source === "open-meteo" ? "Open-Meteo / CAMS" : ATTRIBUTION_AQ.preset
   };
 }
 function normalizeOpenMeteoAQ(j) {
@@ -562,7 +584,9 @@ function normalizeOpenMeteoAQ(j) {
   const num = (a, i) => a && a[i] != null && isFinite(a[i]) ? +a[i] : null;
   for (let i = 0; i < n; i++) {
     const t = H.time[i];
-    const ms = typeof t === "number" ? t * 1e3 : Date.parse(t + (/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? "" : "Z")) - off;
+    if (t == null) continue;
+    const ms = typeof t === "number" ? t * 1e3 : typeof t === "string" ? Date.parse(t + (/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? "" : "Z")) - off : NaN;
+    if (!isFinite(ms)) continue;
     out.push({ time: ms, pm25: num(H.pm2_5, i), pm10: num(H.pm10, i), dust: num(H.dust, i), no2: num(H.nitrogen_dioxide, i), aod: num(H.aerosol_optical_depth, i), eaqi: num(H.european_aqi, i), source: "open-meteo" });
   }
   return out;
@@ -584,10 +608,12 @@ function normalizeSviva(j, stationName = "") {
   const rows = j && (j.data || j.Data);
   if (!Array.isArray(rows)) throw Object.assign(new Error("bad sviva body"), { code: "BAD_BODY" });
   const map = { "PM10": "pm10", "PM2.5": "pm25", "PM25": "pm25", "NO2": "no2", "AQI": "ilIndex", "\u05DE\u05D3\u05D3": "ilIndex" };
-  return rows.map((r) => {
+  return rows.filter((r) => r && typeof r === "object").map((r) => {
     const rec = { time: Date.parse(r.datetime || r.DateTime), source: "sviva", station: stationName };
     for (const c of r.channels || r.Channels || []) {
-      const k = map[c.name || c.Name];
+      if (!c || typeof c !== "object") continue;
+      const cn = c.name || c.Name;
+      const k = Object.prototype.hasOwnProperty.call(map, cn) ? map[cn] : null;
       if (k && (c.valid !== false && c.Valid !== false) && isFinite(c.value ?? c.Value)) rec[k] = +(c.value ?? c.Value);
     }
     return rec;
@@ -660,7 +686,7 @@ async function getAirQuality({ lat = 31.8, lon = 34.65, preset = "clean", fetchI
     const r = fromRecords(cached.records, "stale-cache", { error });
     if (r) return r;
   }
-  const p = AQ_PRESETS[preset] || AQ_PRESETS.clean;
+  const p = Object.prototype.hasOwnProperty.call(AQ_PRESETS, preset) ? AQ_PRESETS[preset] : AQ_PRESETS.clean;
   return { status: "preset", aq: Object.assign({ source: "preset", time: now }, p), error, attribution: ATTRIBUTION_AQ.preset };
 }
 
@@ -728,11 +754,14 @@ var PALETTE = {
   stormSea: "#3E5560"
 };
 function hexToRgb(h) {
-  const n = parseInt(h.slice(1), 16);
+  if (typeof h !== "string") return [0, 0, 0];
+  const n = parseInt(h.replace(/^#/, ""), 16);
+  if (!Number.isFinite(n)) return [0, 0, 0];
   return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
 }
 function rgbToHex(c) {
-  return "#" + c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, "0")).join("");
+  if (!Array.isArray(c) || c.length < 3) return "#000000";
+  return "#" + c.slice(0, 3).map((v) => Math.round(Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0)) * 255).toString(16).padStart(2, "0")).join("");
 }
 var srgbToLinear = (v) => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
 var linearToSrgb = (v) => v <= 31308e-7 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
@@ -769,7 +798,8 @@ function buildingAlbedo(id, typ = "", h = 10, pitched = false) {
   return { wall: wall.map((v) => Math.min(1, v * j)), roof: roof.map((v) => Math.min(1, v * j)) };
 }
 function grade(rgb) {
-  let [r, g, b] = rgb;
+  if (!Array.isArray(rgb) || rgb.length < 3) return [0, 0, 0];
+  let [r, g, b] = rgb.map((v) => Number.isFinite(v) ? v : 0);
   const L = lum([r, g, b]);
   const sh = Math.max(0, 1 - L / 0.45), hl = Math.max(0, (L - 0.55) / 0.45);
   r += -0.02 * sh + 0.025 * hl;
@@ -793,10 +823,11 @@ function grade(rgb) {
   return [r + toe * 0.6, g + toe * 0.8, b + toe * 1.4].map((v) => Math.min(1, Math.max(0, v)));
 }
 function buildLUT(size = 32) {
-  const out = new Uint8Array(size * size * size * 4);
+  const s = Number.isFinite(size) ? Math.max(2, Math.floor(size)) : 32;
+  const out = new Uint8Array(s * s * s * 4);
   let o = 0;
-  for (let bi = 0; bi < size; bi++) for (let gi = 0; gi < size; gi++) for (let ri = 0; ri < size; ri++) {
-    const c = grade([ri / (size - 1), gi / (size - 1), bi / (size - 1)]);
+  for (let bi = 0; bi < s; bi++) for (let gi = 0; gi < s; gi++) for (let ri = 0; ri < s; ri++) {
+    const c = grade([ri / (s - 1), gi / (s - 1), bi / (s - 1)]);
     out[o++] = Math.round(c[0] * 255);
     out[o++] = Math.round(c[1] * 255);
     out[o++] = Math.round(c[2] * 255);
@@ -805,9 +836,10 @@ function buildLUT(size = 32) {
   return out;
 }
 function buildCube(size = 33, title = "ESH27 Ashdod Mediterranean v1") {
-  const L = [`TITLE "${title}"`, `# ESH27 twin art direction. Display-referred (apply after ACES/AgX tone mapping, sRGB in/out).`, `LUT_3D_SIZE ${size}`, "DOMAIN_MIN 0.0 0.0 0.0", "DOMAIN_MAX 1.0 1.0 1.0"];
-  for (let bi = 0; bi < size; bi++) for (let gi = 0; gi < size; gi++) for (let ri = 0; ri < size; ri++) {
-    const c = grade([ri / (size - 1), gi / (size - 1), bi / (size - 1)]);
+  const s = Number.isFinite(size) ? Math.max(2, Math.floor(size)) : 33;
+  const L = [`TITLE "${title}"`, `# ESH27 twin art direction. Display-referred (apply after ACES/AgX tone mapping, sRGB in/out).`, `LUT_3D_SIZE ${s}`, "DOMAIN_MIN 0.0 0.0 0.0", "DOMAIN_MAX 1.0 1.0 1.0"];
+  for (let bi = 0; bi < s; bi++) for (let gi = 0; gi < s; gi++) for (let ri = 0; ri < s; ri++) {
+    const c = grade([ri / (s - 1), gi / (s - 1), bi / (s - 1)]);
     L.push(c.map((v) => v.toFixed(6)).join(" "));
   }
   return L.join("\n") + "\n";
@@ -884,7 +916,7 @@ var LAMP_TYPES = {
 };
 var LAMP_OBSERVED = { "\u05D4\u05D0\u05E8\u05D6": "led", "\u05E8\u05D5\u05D2\u05D5\u05D6\u05D9\u05DF": "led", "\u05E8\u05D5\u05D2\u05D6\u05D9\u05DF": "led", "\u05D4\u05D0\u05D5\u05E8\u05DF": "led" };
 function lampTypeForStreet(name = "", ledShare = 0.55) {
-  if (LAMP_OBSERVED[name]) return LAMP_OBSERVED[name];
+  if (typeof name === "string" && Object.prototype.hasOwnProperty.call(LAMP_OBSERVED, name)) return LAMP_OBSERVED[name];
   return hash01(hashString(String(name) || "unnamed")) < ledShare ? "led" : "sodium";
 }
 
@@ -1689,8 +1721,8 @@ var AtmoPost = class {
     this.levels = [];
   }
   setSize(w, h) {
-    this.w = w;
-    this.h = h;
+    this.w = Number.isFinite(w) && w > 0 ? w : 1;
+    this.h = Number.isFinite(h) && h > 0 ? h : 1;
     this._alloc();
   }
   setTier(t) {
@@ -1803,6 +1835,7 @@ var AtmoPost = class {
   }
   dispose() {
     this._free();
+    this.quad && this.quad.geometry && this.quad.geometry.dispose();
     this.comp.dispose();
     [this.bright, this.down, this.up, this.copy, this.tensor, this.tblur, this.kuwa, this.paintOut].forEach((m) => m.dispose());
     this.lut && this.lut.dispose();
@@ -1817,8 +1850,12 @@ var TIERS = {
 };
 function createAtmosphere({ THREE, renderer, scene, camera, site = ASHDOD, tier = "mid", profile = "physical", removeLights = true, shadowTarget = null, preExpose = true } = {}) {
   const T = THREE;
+  const hiddenHostLights = [];
   if (removeLights) scene.traverse((o) => {
-    if (o.isLight && !o.userData.esh27atmo) o.visible = false;
+    if (o.isLight && !o.userData.esh27atmo) {
+      hiddenHostLights.push([o, o.visible]);
+      o.visible = false;
+    }
   });
   renderer.outputColorSpace = T.SRGBColorSpace;
   const group = new T.Group();
@@ -1854,7 +1891,7 @@ function createAtmosphere({ THREE, renderer, scene, camera, site = ASHDOD, tier 
     autoClear: renderer.autoClear
   };
   function applyTier() {
-    const c = TIERS[st.tier] || TIERS.mid;
+    const c = Object.prototype.hasOwnProperty.call(TIERS, st.tier) ? TIERS[st.tier] : TIERS.mid;
     post.setTier(c.post);
     renderer.shadowMap.enabled = c.shadows > 0;
     renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -1963,23 +2000,29 @@ function createAtmosphere({ THREE, renderer, scene, camera, site = ASHDOD, tier 
   const nightLights = {
     /** lamps: [{x, y, z, type?: 'sodium'|'led', street?: name, color?: [r,g,b] linear, lux?}] (world coordinates). Bakes the pool light-map too. */
     setLamps(lamps, { box } = {}) {
-      const n = lamps.length, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), size = new Float32Array(n), splat = new Float32Array(n * 6);
+      const list = Array.isArray(lamps) ? lamps : [];
+      const n = list.length, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), size = new Float32Array(n), splat = new Float32Array(n * 6);
       let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-      lamps.forEach((l, i) => {
-        const type = l.type || lampTypeForStreet(l.street || ""), c = l.color || hexToLinear(LAMP_TYPES[type].color), mx = Math.max(...c);
-        pos.set([l.x, (l.y || 0) + LAMP_TYPES[type].height, l.z], i * 3);
-        col.set(c.map((v) => v / mx), i * 3);
+      list.forEach((l, i) => {
+        const rawType = l && l.type ? l.type : lampTypeForStreet(l && l.street || "");
+        const type = Object.prototype.hasOwnProperty.call(LAMP_TYPES, rawType) ? rawType : "led";
+        const c = l && Array.isArray(l.color) && l.color.length >= 3 ? l.color : hexToLinear(LAMP_TYPES[type].color);
+        const mx = Math.max(...c) || 1;
+        const lx = l && Number.isFinite(l.x) ? l.x : 0, ly = l && Number.isFinite(l.y) ? l.y : 0, lz = l && Number.isFinite(l.z) ? l.z : 0;
+        pos.set([lx, ly + LAMP_TYPES[type].height, lz], i * 3);
+        col.set(c.map((v) => (Number.isFinite(v) ? v : 0) / mx), i * 3);
         size[i] = type === "led" ? 0.9 : 1.1;
-        splat.set([l.x, l.z, c[0] / mx, c[1] / mx, c[2] / mx, l.lux || (type === "led" ? 24 : 18)], i * 6);
-        x0 = Math.min(x0, l.x);
-        z0 = Math.min(z0, l.z);
-        x1 = Math.max(x1, l.x);
-        z1 = Math.max(z1, l.z);
+        splat.set([lx, lz, (Number.isFinite(c[0]) ? c[0] : 0) / mx, (Number.isFinite(c[1]) ? c[1] : 0) / mx, (Number.isFinite(c[2]) ? c[2] : 0) / mx, l && Number.isFinite(l.lux) ? l.lux : (type === "led" ? 24 : 18)], i * 6);
+        x0 = Math.min(x0, lx);
+        z0 = Math.min(z0, lz);
+        x1 = Math.max(x1, lx);
+        z1 = Math.max(z1, lz);
       });
       lampSprites.set(pos, col, size);
-      const b = box || { x0: x0 - 60, z0: z0 - 60, w: Math.max(x1 - x0, z1 - z0) + 120, d: Math.max(x1 - x0, z1 - z0) + 120 };
+      const b = box || (n ? { x0: x0 - 60, z0: z0 - 60, w: Math.max(x1 - x0, z1 - z0) + 120, d: Math.max(x1 - x0, z1 - z0) + 120 } : { x0: -60, z0: -60, w: 120, d: 120 });
       if (st.lampMap) st.lampMap.rt.dispose();
-      st.lampMap = n ? bakeLampMap(T, renderer, splat, b, (TIERS[st.tier] || TIERS.mid).lampMap) : null;
+      const tierCfg = Object.prototype.hasOwnProperty.call(TIERS, st.tier) ? TIERS[st.tier] : TIERS.mid;
+      st.lampMap = n ? bakeLampMap(T, renderer, splat, b, tierCfg.lampMap) : null;
       S.uLampMap.value = st.lampMap ? st.lampMap.texture : null;
       if (st.lampMap) S.uLampBox.value.copy(st.lampMap.box);
       st.lamps = { count: n, box: b };
@@ -1987,7 +2030,8 @@ function createAtmosphere({ THREE, renderer, scene, camera, site = ASHDOD, tier 
     },
     /** vehicles: Float32Array [x, y, z, yawRad] per vehicle (yaw 0 = facing −z/north, CCW). Head (white) + tail (red) pairs. */
     setVehicles(f32) {
-      const n = f32.length / 4, pos = new Float32Array(n * 6), col = new Float32Array(n * 6), size = new Float32Array(n * 2);
+      if (!f32 || typeof f32.length !== "number") return;
+      const n = Math.floor(f32.length / 4), pos = new Float32Array(n * 6), col = new Float32Array(n * 6), size = new Float32Array(n * 2);
       for (let i = 0; i < n; i++) {
         const x = f32[i * 4], y = f32[i * 4 + 1] + 0.7, z = f32[i * 4 + 2], a = f32[i * 4 + 3], dx = -Math.sin(a) * 2.2, dz = -Math.cos(a) * 2.2;
         pos.set([x + dx, y, z + dz, x - dx, y, z - dz], i * 6);
@@ -1999,9 +2043,11 @@ function createAtmosphere({ THREE, renderer, scene, camera, site = ASHDOD, tier 
     },
     /** beacons: [{x, y, z, color?: [r,g,b], blink?: true}] — aviation obstruction lights on towers/cranes (red, 1 Hz blink). */
     setBeacons(list) {
+      if (!Array.isArray(list)) return;
       const n = list.length, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), size = new Float32Array(n), ph = new Float32Array(n);
       list.forEach((b, i) => {
-        pos.set([b.x, b.y, b.z], i * 3);
+        if (!b) return;
+        pos.set([b.x || 0, b.y || 0, b.z || 0], i * 3);
         col.set(b.color || [1, 0.05, 0.03], i * 3);
         size[i] = b.size || 0.8;
         ph[i] = b.blink === false ? -1 : i * 0.37 % 1;
@@ -2024,25 +2070,35 @@ function createAtmosphere({ THREE, renderer, scene, camera, site = ASHDOD, tier 
     post,
     nightLights,
     setTime(d) {
-      st.ms = typeof d === "number" ? d : d.getTime();
-      st.dirty = true;
+      const ms = typeof d === "number" ? d : d && typeof d.getTime === "function" ? d.getTime() : NaN;
+      if (Number.isFinite(ms)) {
+        st.ms = ms;
+        st.dirty = true;
+      }
       return api;
     },
     setLocalTime(y, m, d, hh = 12, mm = 0) {
       return api.setTime(localToUtc(y, m, d, hh, mm, 0, site.tz || "Asia/Jerusalem"));
     },
     setAirQuality(aq) {
-      st.aq = typeof aq === "string" ? Object.assign({ source: "preset", preset: aq }, AQ_PRESETS[aq] || AQ_PRESETS.clean) : Object.assign({}, aq);
+      if (typeof aq === "string") {
+        const p = Object.prototype.hasOwnProperty.call(AQ_PRESETS, aq) ? AQ_PRESETS[aq] : AQ_PRESETS.clean;
+        st.aq = Object.assign({ source: "preset", preset: Object.prototype.hasOwnProperty.call(AQ_PRESETS, aq) ? aq : "clean" }, p);
+      } else if (aq && typeof aq === "object") {
+        st.aq = Object.assign({}, aq);
+      } else {
+        st.aq = Object.assign({ source: "preset" }, AQ_PRESETS.clean);
+      }
       st.dirty = true;
       return api;
     },
     setWeather(w = {}) {
-      st.weather = Object.assign({}, w);
+      st.weather = w && typeof w === "object" ? Object.assign({}, w) : {};
       st.dirty = true;
       return api;
     },
     setQualityTier(t) {
-      st.tier = TIERS[t] ? t : "mid";
+      st.tier = typeof t === "string" && Object.prototype.hasOwnProperty.call(TIERS, t) ? t : "mid";
       applyTier();
       return api;
     },
@@ -2059,13 +2115,13 @@ function createAtmosphere({ THREE, renderer, scene, camera, site = ASHDOD, tier 
     },
     /** painterly parameters (impression profile): {radius, alpha, q, zeroCross, amount, vibration, canvas} */
     setPaint(o = {}) {
-      Object.assign(post.paint, o);
+      if (o && typeof o === "object") Object.assign(post.paint, o);
       return api;
     },
     /** Centre of interest (shadow frustum follows it). radius = half-size of the shadow box (m). */
     setFocus(v, radius) {
-      st.focus.copy(v);
-      if (radius) st.shadowRadius = radius;
+      if (v && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)) st.focus.copy(v);
+      if (Number.isFinite(radius) && radius > 0) st.shadowRadius = radius;
       return api;
     },
     /** opts: {kind: 0 building|1 ground/road|2 water, floorHeight: m} — for host geometry without afl/aseed/akind attributes. */
@@ -2076,8 +2132,9 @@ function createAtmosphere({ THREE, renderer, scene, camera, site = ASHDOD, tier 
       post.setSize(w, h);
     },
     update(dt = 0) {
-      st.t += dt;
-      apply(dt);
+      const safeDt = Number.isFinite(dt) && dt >= 0 ? dt : 0;
+      st.t += safeDt;
+      apply(safeDt);
       return st.look;
     },
     render() {
@@ -2100,7 +2157,21 @@ function createAtmosphere({ THREE, renderer, scene, camera, site = ASHDOD, tier 
       post.dispose();
       scene.remove(group);
       st.lampMap && st.lampMap.rt.dispose();
-      sky.material.dispose();
+      st.lampMap = null;
+      if (sunL.shadow && sunL.shadow.map) {
+        sunL.shadow.map.dispose();
+        sunL.shadow.map = null;
+      }
+      sky.mesh && sky.mesh.geometry && sky.mesh.geometry.dispose();
+      sky.material && sky.material.dispose();
+      stars.points && stars.points.geometry && stars.points.geometry.dispose();
+      stars.points && stars.points.material && stars.points.material.dispose();
+      for (const sp of [lampSprites, carSprites, beaconSprites]) {
+        sp.geometry && sp.geometry.dispose();
+        sp.points && sp.points.material && sp.points.material.dispose();
+      }
+      for (const [o, wasVis] of hiddenHostLights) o.visible = wasVis;
+      hiddenHostLights.length = 0;
       renderer.toneMapping = saved.toneMapping;
       renderer.toneMappingExposure = saved.exposure;
       renderer.shadowMap.enabled = saved.shadow;

@@ -3265,6 +3265,185 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 32 / F166 (ג): scan/scan-site.html מסונכרן עם measure-site.js המוקשח (apply w=0, stats, קנבס מוסתר וסגירת ImageBitmap)');
   }
 
+  // ---- סבב 33 (F167–F170): atmosphere, scan/index.html, assets/viewer + make_manifest, webgpu-lab ----
+  {
+    const { pathToFileURL } = require('url');
+    const { spawnSync } = require('child_process');
+    const TWIN33 = path.resolve(WORLD, '..', '..');
+
+    // F167 (א): esh27-atmosphere.mjs — שחרור GPU מלא (sky/stars/sprites/quad/shadowMap) ושחזור תאורת מארח ב-dispose() + סנכרון preview
+    const atmoPath33 = path.join(WORLD, 'mods', 'atmosphere', 'esh27-atmosphere.mjs');
+    const prevAtmoPath33 = path.join(TWIN33, 'preview', 'world', 'mods', 'atmosphere', 'esh27-atmosphere.mjs');
+    const atmo33 = await import(pathToFileURL(atmoPath33).href + '?r33=' + Date.now());
+    function mkAtmoMock33() {
+      class V2 { constructor(x=0,y=0){this.x=x;this.y=y;} set(x,y){this.x=x;this.y=y;return this;} }
+      class V3 { constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z;} set(x,y,z){this.x=x;this.y=y;this.z=z;return this;} copy(v){this.x=v.x;this.y=v.y;this.z=v.z;return this;} setScalar(s){this.x=this.y=this.z=s;return this;} }
+      class V4 { constructor(x=0,y=0,z=0,w=0){this.x=x;this.y=y;this.z=z;this.w=w;} copy(v){this.x=v.x;this.y=v.y;this.z=v.z;this.w=v.w;return this;} }
+      class M3 { constructor(){this.elements=new Array(9).fill(0);} set(...a){this.elements=a;return this;} }
+      class Col { constructor(r=0,g=0,b=0){this.r=r;this.g=g;this.b=b;this.isColor=true;} set(r,g,b){return this.setRGB(r,g,b);} setRGB(r,g,b){this.r=r;this.g=g;this.b=b;return this;} }
+      class Geo { constructor(){this.disposed=false;} setAttribute(){} setDrawRange(){} computeBoundingSphere(){} dispose(){this.disposed=true;} }
+      class Mat { constructor(o={}){Object.assign(this,o);this.disposed=false;} dispose(){this.disposed=true;} }
+      class Tex { constructor(){this.disposed=false;} dispose(){this.disposed=true;} }
+      class RT { constructor(w,h,o={}){this.width=w;this.height=h;this.texture=new Tex();this.depthTexture=o.depthTexture||null;this.disposed=false;} dispose(){this.disposed=true;} }
+      class Obj { constructor(){this.children=[];this.position=new V3();this.scale=new V3(1,1,1);this.userData={};this.visible=true;} add(...a){this.children.push(...a);} remove(o){const i=this.children.indexOf(o);if(i>=0)this.children.splice(i,1);} traverse(fn){fn(this);this.children.forEach(c=>c.traverse&&c.traverse(fn));} updateMatrixWorld(){} }
+      class Mesh extends Obj { constructor(g,m){super();this.geometry=g;this.material=m;} }
+      class Points extends Obj { constructor(g,m){super();this.geometry=g;this.material=m;} }
+      class Light extends Obj { constructor(c,i){super();this.isLight=true;this.color=new Col();this.groundColor=new Col();this.intensity=i||1;this.target=new Obj();this.shadow={mapSize:new V2(),camera:{updateProjectionMatrix(){}},map:null};} }
+      class FogExp2 { constructor(c,d){this.color=new Col();this.density=d;this.isFogExp2=true;} }
+      const T = {
+        Vector2:V2, Vector3:V3, Vector4:V4, Matrix3:M3, Color:Col, BufferGeometry:Geo, SphereGeometry:Geo, PlaneGeometry:Geo,
+        BufferAttribute:class{}, ShaderMaterial:Mat, Data3DTexture:Tex, DepthTexture:Tex, WebGLRenderTarget:RT, Group:Obj,
+        Scene:Obj, Mesh, Points, DirectionalLight:Light, HemisphereLight:Light, OrthographicCamera:class{constructor(){this.near=1;this.far=100;}},
+        FogExp2, BackSide:1, AdditiveBlending:2, SRGBColorSpace:'srgb', RGBAFormat:1, UnsignedByteType:1, LinearFilter:1,
+        ClampToEdgeWrapping:1, HalfFloatType:2, PCFSoftShadowMap:2, NoToneMapping:0, ACESFilmicToneMapping:1, AgXToneMapping:2, NeutralToneMapping:3,
+      };
+      const R = {
+        toneMapping:1, toneMappingExposure:1, autoClear:true, shadowMap:{enabled:false,type:0},
+        getPixelRatio(){return 1;}, getSize(v){return v.set(412,915);}, getRenderTarget(){return null;},
+        setRenderTarget(){}, getClearColor(){}, getClearAlpha(){return 1;}, setClearColor(){}, clear(){}, render(){},
+      };
+      return { T, R };
+    }
+    let atmoDispOk33 = false;
+    try {
+      const { T, R } = mkAtmoMock33();
+      const sc = new T.Scene();
+      const hl = new T.DirectionalLight(0xffffff, 1);
+      sc.add(hl);
+      const rig = atmo33.createAtmosphere({ THREE: T, renderer: R, scene: sc, camera: { near: 0.5, far: 2000, position: new T.Vector3() }, tier: 'mid' });
+      const sm = new T.WebGLRenderTarget(16, 16);
+      rig.sun.shadow.map = sm;
+      const hidden = hl.visible === false;
+      rig.dispose();
+      const spr = rig.group.children.filter(c => c.name && c.name.startsWith('esh27-') && c.geometry && c.material && c !== rig.sky.mesh && c !== rig.stars.points);
+      const prevSync = fs.existsSync(prevAtmoPath33) && Buffer.compare(fs.readFileSync(atmoPath33), fs.readFileSync(prevAtmoPath33)) === 0;
+      atmoDispOk33 = hidden && hl.visible === true && rig.sky.mesh.geometry.disposed && rig.stars.points.geometry.disposed &&
+        rig.stars.points.material.disposed && rig.post.quad.geometry.disposed && sm.disposed &&
+        spr.length === 3 && spr.every(c => c.geometry.disposed && c.material.disposed) && prevSync;
+    } catch (_e) {}
+    ok(atmoDispOk33,
+      'סבב 33 / F167 (א): esh27-atmosphere.mjs משחרר את כל משאבי ה-GPU ב-dispose() (sky/stars/sprites/quad/shadowMap), משחזר תאורת מארח ומסונכרן אל preview');
+
+    // F167 (ב): esh27-atmosphere.mjs — הגנות prototype lookup (toString/constructor) וסוג פנס/מנורות ריקות/NaN dt
+    let atmoProtoOk33 = false;
+    try {
+      const lp = atmo33.lampTypeForStreet('toString');
+      const aqR = await atmo33.getAirQuality({ preset: 'constructor', fetchImpl: null });
+      const { T, R } = mkAtmoMock33();
+      const sc = new T.Scene();
+      const rig = atmo33.createAtmosphere({ THREE: T, renderer: R, scene: sc, camera: { near: 0.5, far: 2000, position: new T.Vector3() } });
+      rig.setQualityTier('toString').setAirQuality('constructor');
+      rig.nightLights.setLamps([{ x: 0, z: 0, type: 'bogus', color: [0, 0, 0] }]);
+      const el = rig.nightLights.setLamps([]);
+      const lk = rig.update(NaN);
+      rig.dispose();
+      atmoProtoOk33 = (lp === 'led' || lp === 'sodium') && Number.isFinite(aqR.aq.pm10) &&
+        rig.tier === 'mid' && Number.isFinite(el.box.x0) && Number.isFinite(el.box.w) && Number.isFinite(lk.exposure);
+    } catch (_e) {}
+    ok(atmoProtoOk33,
+      'סבב 33 / F167 (ב): esh27-atmosphere.mjs חוסם prototype lookup ב-LAMP_OBSERVED/AQ_PRESETS/TIERS ומגדר setLamps/update(NaN)');
+
+    // F167 (ג): esh27-atmosphere.mjs — הגנות מתמטיקה ו-null/InvalidDate/temp=-273/LUT(1)/normalize
+    let atmoMathOk33 = false;
+    try {
+      const sp1 = atmo33.sunPosition(Date.now(), 31.8, 34.6, { temperature: -273 });
+      const sp2 = atmo33.sunPosition(new Date('invalid'), 31.8, 34.6);
+      const mp2 = atmo33.moonPosition(new Date('invalid'), 31.8, 34.6);
+      const sv = atmo33.normalizeSviva({ data: [null, { datetime: '2026-12-03T12:00:00Z', channels: [null, { name: 'PM10', value: 22 }] }] });
+      const om = atmo33.normalizeOpenMeteoAQ({ hourly: { time: [null, '2026-12-03T12:00'], pm10: [10, 20] } });
+      const { T, R } = mkAtmoMock33();
+      const rig = atmo33.createAtmosphere({ THREE: T, renderer: R, scene: new T.Scene(), camera: { near: 0.5, far: 2000, position: new T.Vector3() } });
+      rig.setTime(new Date('invalid')).setWeather(null).setAirQuality(null).setPaint(null).setFocus(null).setSize(0, NaN);
+      rig.nightLights.setVehicles(null); rig.nightLights.setBeacons(null);
+      const lk = rig.update(0.016);
+      rig.dispose();
+      atmoMathOk33 = Number.isFinite(sp1.elevation) && Number.isFinite(sp2.elevation) && Number.isFinite(mp2.elevation) &&
+        typeof atmo33.moonPhaseNameHe(null) === 'string' && typeof atmo33.moonPhaseNameHe({ ageDays: NaN }) === 'string' &&
+        atmo33.kelvinToRgb(0).every(Number.isFinite) && atmo33.kelvinToRgb(NaN).every(Number.isFinite) &&
+        atmo33.buildLUT(1).length >= 32 && !atmo33.buildCube(1).includes('NaN') &&
+        atmo33.hexToRgb(null).every(Number.isFinite) && typeof atmo33.rgbToHex(null) === 'string' &&
+        atmo33.grade(null).every(Number.isFinite) && Number.isFinite(atmo33.aqToAtmosphere(null).visibility_m) &&
+        atmo33.eaqiLevel(null).level === 0 && typeof atmo33.aqiChip(null).text === 'string' &&
+        sv.length === 1 && om.length === 1 && Number.isFinite(lk.exposure);
+    } catch (_e) {}
+    ok(atmoMathOk33,
+      'סבב 33 / F167 (ג): esh27-atmosphere.mjs מגדר temp=-273, Invalid Date, kelvinToRgb(0), buildLUT(1), null inputs ו-normalize');
+
+    // F168 (א): scan/index.html — מודול מדידה (apply w=0, stats n<2, draw מוסתר, corr c.b=-1, loadCal פגום, M.img.close)
+    const scanIdx33 = fs.readFileSync(path.join(TWIN33, 'scan', 'index.html'), 'utf8');
+    ok(/Math\.abs\(w\)\s*<\s*1e-9/.test(scanIdx33) &&
+      /function stats\(a\)\{if\(!Array\.isArray\(a\)\|\|!a\.length\)return\{m:0,s:0\};var n=a\.length/.test(scanIdx33) &&
+      /n<2\?0:Math\.sqrt/.test(scanIdx33) &&
+      /Math\.max\(0\.1,\s*1\+c\.b\)/.test(scanIdx33) &&
+      /M\.img\.close\s*\(/.test(scanIdx33) &&
+      /Array\.isArray\(o\.plane\)/.test(scanIdx33) &&
+      /!\(W>0\)\|\|!\(M\.iw>0\)/.test(scanIdx33),
+      'סבב 33 / F168 (א): scan/index.html מגדר apply w=0, stats n<2, draw מוסתר, corr, loadCal פגום וסגירת ImageBitmap');
+
+    // F168 (ב): scan/index.html — shrink() עם onerror + revokeObjectURL, handle() משחרר URL בשגיאה, ו-claude.use.catch
+    ok(/function shrink[\s\S]{0,600}onerror/.test(scanIdx33) &&
+      /function shrink[\s\S]{0,600}revokeObjectURL/.test(scanIdx33) &&
+      /img\.onerror=function\(\)\{URL\.revokeObjectURL\(url\)/.test(scanIdx33) &&
+      /claude\.use\(['"]mcp['"]\)[\s\S]{0,350}\.catch\s*\(/.test(scanIdx33),
+      'סבב 33 / F168 (ב): scan/index.html מונע דליפת ObjectURL וקיפאון תור ב-shrink(), משחרר URL בשגיאת תמונה ותופס דחיית MCP');
+
+    // F168 (ג): scan/index.html — חסימת DoS ב-parseTiff, הגנת quality() על 0x0/<3px ו-sunset() על תאריך/acos
+    ok(/Math\.min\([^)]*en\.count/.test(scanIdx33) &&
+      /Math\.min\(256,\s*u16\(p\)\)/.test(scanIdx33) &&
+      /function quality\(img\)\{if\(!img\|\|!\(img\.width>0\)\|\|!\(img\.height>0\)\)return\{sharp:0,bright:0\}/.test(scanIdx33) &&
+      /n>0\?/.test(scanIdx33.slice(scanIdx33.indexOf('function quality'), scanIdx33.indexOf('function quality') + 950)) &&
+      /Math\.max\(-1,\s*Math\.min\(1,/.test(scanIdx33.slice(scanIdx33.indexOf('function sunset'), scanIdx33.indexOf('function sunset') + 700)),
+      'סבב 33 / F168 (ג): scan/index.html מגדר עומס EXIF parseTiff, תמונות 0x0/<3px ב-quality() וגבולות sunset()');
+
+    // F169 (א): assets/viewer.html — הסרת XSS ב-st.innerHTML, סינון ?sky= והגנת prototype ב-VIEWS
+    const viewerHtml33 = fs.readFileSync(path.join(TWIN33, 'assets', 'viewer.html'), 'utf8');
+    ok(!/st\.innerHTML\s*=/.test(viewerHtml33) &&
+      /Object\.prototype\.hasOwnProperty\.call\(VIEWS,\s*v\)/.test(viewerHtml33) &&
+      /ALLOWED_SKIES|quarry_01/.test(viewerHtml33) &&
+      /hasOwnProperty\.call\(ALLOWED_SKIES|ALLOWED_SKIES\.includes/.test(viewerHtml33),
+      'סבב 33 / F169 (א): assets/viewer.html מסיר XSS מ-st.innerHTML, חוסם path traversal ב-?sky= ו-prototype lookup ב-?view=');
+
+    // F169 (ב): assets/viewer.html — שחרור pmrem.dispose(), __VIEWER.dispose(), הגנת resize=0 ודילול עדכון HUD
+    ok(/pmrem\.dispose\s*\(\)/.test(viewerHtml33) &&
+      /V\.dispose\s*=/.test(viewerHtml33) &&
+      /innerHeight\s*>\s*0/.test(viewerHtml33) &&
+      /hudTick|fpsT\s*>\s*0\.5/.test(viewerHtml33),
+      'סבב 33 / F169 (ב): assets/viewer.html משחרר PMREM ו-GPU ב-V.dispose(), מגדר resize=0 ומדלל עדכון DOM');
+
+    // F169 (ג): assets/tools/make_manifest.mjs — יציאה נקייה בלי TypeError/stack כשחסר PACK או נתיב לא קיים
+    const mmPath33 = path.join(TWIN33, 'assets', 'tools', 'make_manifest.mjs');
+    const mmMiss33 = spawnSync(process.execPath, [mmPath33], { encoding: 'utf8' });
+    const mmBad33 = spawnSync(process.execPath, [mmPath33, path.join(TWIN33, 'assets', '__missing_pack__')], { encoding: 'utf8' });
+    ok(mmMiss33.status !== 0 && !/TypeError/.test(mmMiss33.stderr || '') &&
+      mmBad33.status !== 0 && !/Error: ENOENT/.test(mmBad33.stderr || ''),
+      'סבב 33 / F169 (ג): assets/tools/make_manifest.mjs מדווח שגיאה נקייה כשחסר ארגומנט PACK או שהתיקייה אינה קיימת');
+
+    // F170 (א): webgpu-lab/bench.html — ESC ב-#dev/#res, ביטול מיידי ב-#stop, בדיקת e.source, גידור DPR ו-a.stats.mean>0
+    const benchHtml33 = fs.readFileSync(path.join(TWIN33, 'webgpu-lab', 'bench.html'), 'utf8');
+    ok(/esc\(DEV\.model/.test(benchHtml33) &&
+      /esc\(DEV\.glRenderer/.test(benchHtml33) &&
+      /cancelCur\s*&&\s*cancelCur\(\)/.test(benchHtml33) &&
+      /e\.source\s*!==\s*f\.contentWindow/.test(benchHtml33) &&
+      /a\.stats\.mean\s*>\s*0/.test(benchHtml33) &&
+      /Number\.isFinite\(rawDpr\)/.test(benchHtml33),
+      'סבב 33 / F170 (א): webgpu-lab/bench.html מונע XSS ב-#dev/#res, עוצר מיידית ב-#stop, בודק e.source ומגדר DPR וחלוקה באפס');
+
+    // F170 (ב): webgpu-lab/run.html — גידור פרמטרי URL מספריים ושחרור lab.stop() ב-pagehide/catch
+    const runHtml33 = fs.readFileSync(path.join(TWIN33, 'webgpu-lab', 'run.html'), 'utf8');
+    ok(/function numParam/.test(runHtml33) &&
+      /addEventListener\(['"]pagehide['"]/.test(runHtml33) &&
+      /if\s*\(lab\)\s*try\s*\{\s*lab\.stop\(\)/.test(runHtml33),
+      'סבב 33 / F170 (ב): webgpu-lab/run.html מגדר פרמטרי URL מספריים ומשחרר lab.stop() ב-pagehide ובשגיאה');
+
+    // F170 (ג): webgpu-lab/lab.html — גידור פרמטרי URL, ניקוי setInterval ב-pagehide והגנת סופיות במדדים
+    const labHtml33 = fs.readFileSync(path.join(TWIN33, 'webgpu-lab', 'lab.html'), 'utf8');
+    ok(/function numParam/.test(labHtml33) &&
+      /addEventListener\(['"]pagehide['"]/.test(labHtml33) &&
+      /clearInterval\(statIv\)/.test(labHtml33) &&
+      /Number\.isFinite\(s\.fps\)/.test(labHtml33),
+      'סבב 33 / F170 (ג): webgpu-lab/lab.html מגדר פרמטרי URL, מנקה setInterval ב-pagehide ומגדר מדדים לא סופיים');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -1047,3 +1047,51 @@
 | יעד city:שדה ורבורג (שרון) | PASS | loaded=true ground=1m nearBlds=12 walk=6.5m dark=0.1% shot=shots/stageb_city_sdewarburg.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 18:28:31 UTC · phase=cities · כשלונות=2
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 3/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:גן שלמה (שפלה) | PASS | loaded=true ground=1m nearBlds=102 walk=1.4m dark=0% shot=shots/stageb_city_ganshlomo.jpg |
+| יעד city:פורת (שרון) | FAIL | loaded=true ground=1m nearBlds=0 walk=7.1m dark=0% shot=shots/stageb_city_porat.jpg |
+| יעד city:ישרש (שפלה) | PASS | loaded=true ground=1m nearBlds=45 walk=3.8m dark=0.1% shot=shots/stageb_city_yashresh.jpg |
+| יעד city:כפר יעבץ (שרון) | FAIL | loaded=true ground=1m nearBlds=0 walk=6.5m dark=0% shot=shots/stageb_city_kfaryabetz.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 18:30:59 UTC · phase=cities · כשלונות=2
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 3/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:גן שלמה (שפלה) | PASS | loaded=true ground=1m nearBlds=102 walk=1.5m dark=0% shot=shots/stageb_city_ganshlomo.jpg |
+| יעד city:פורת (שרון) | FAIL | loaded=true ground=1m nearBlds=0 walk=4.9m dark=0% shot=shots/stageb_city_porat.jpg |
+| יעד city:ישרש (שפלה) | PASS | loaded=true ground=1m nearBlds=45 walk=3.8m dark=0.2% shot=shots/stageb_city_yashresh.jpg |
+| יעד city:כפר יעבץ (שרון) | FAIL | loaded=true ground=1m nearBlds=0 walk=6.5m dark=0% shot=shots/stageb_city_kfaryabetz.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 18:32:52 UTC · phase=cities · כשלונות=2
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 3/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:גן שלמה (שפלה) | PASS | loaded=true ground=1m nearBlds=102 walk=1.4m dark=0% shot=shots/stageb_city_ganshlomo.jpg |
+| יעד city:ישרש (שפלה) | PASS | loaded=true ground=1m nearBlds=45 walk=3.8m dark=0.1% shot=shots/stageb_city_yashresh.jpg |
+| יעד city:נירית (שרון) | FAIL | loaded=true ground=1m nearBlds=0 walk=4.9m dark=0% shot=shots/stageb_city_nirit.jpg |
+| יעד city:בית עוזיאל (שפלה) | FAIL | loaded=true ground=1m nearBlds=0 walk=7.1m dark=0% shot=shots/stageb_city_beituziel.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 18:34:36 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:גן שלמה (שפלה) | PASS | loaded=true ground=1m nearBlds=102 walk=1.8m dark=0% shot=shots/stageb_city_ganshlomo.jpg |
+| יעד city:ישרש (שפלה) | PASS | loaded=true ground=1m nearBlds=45 walk=3.8m dark=0.2% shot=shots/stageb_city_yashresh.jpg |
+| יעד city:נירית (שרון) | PASS | loaded=true ground=1m nearBlds=75 walk=4.4m dark=0% shot=shots/stageb_city_nirit.jpg |
+| יעד city:גני טל (שפלה) | PASS | loaded=true ground=1m nearBlds=39 walk=3.7m dark=0% shot=shots/stageb_city_ganeytal.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

@@ -13,17 +13,21 @@
 // דף ריצה בודד: נטען בתוך iframe של bench.html, מודד ושולח תוצאה להורה. אפשר גם לפתוח ישירות.
 import { startLab } from './js/lab.js';
 const qs = new URLSearchParams(location.search), $ = id => document.getElementById(id);
-const mode = qs.get('mode') || 'webgpu', demo = qs.get('demo') || 'all', warm = +(qs.get('warm') || 3), secs = +(qs.get('secs') || 8), soak = +(qs.get('soak') || 0);
+function numParam(k, def, min, max) { const raw = qs.get(k); if (raw == null || raw === '') return def; const n = Number(raw); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; }
+const rawMode = qs.get('mode') || 'webgpu', mode = ['webgpu', 'webgl2', 'classic'].includes(rawMode) ? rawMode : 'webgpu';
+const rawDemo = qs.get('demo') || 'all', demo = ['city', 'crowd', 'trees', 'rain', 'all'].includes(rawDemo) ? rawDemo : 'all';
+const warm = numParam('warm', 3, 0, 60), secs = numParam('secs', 8, 1, 120), soak = numParam('soak', 0, 0, 3600);
 const post = m => { m.run = qs.get('run') || ''; if (m.type !== 'soak') window.__result = m; (parent !== window ? parent : window).postMessage(m, '*'); if (parent === window) $('msg').textContent = JSON.stringify(m).slice(0, 400); };
 const D = { city: true, crowd: demo === 'crowd' || demo === 'all', trees: demo === 'crowd' || demo === 'all', rain: demo === 'rain' || demo === 'all' };
 const t0 = performance.now();
 let lab;
+addEventListener('pagehide', () => { if (lab) try { lab.stop(); } catch (_) {} });
 addEventListener('error', e => post({ type: 'error', msg: String(e.message || e).slice(0, 300) }));
 addEventListener('unhandledrejection', e => post({ type: 'error', msg: String(e.reason && e.reason.message || e.reason).slice(0, 300) }));
 try {
   const data = qs.get('data') === 'none' ? null : (qs.get('data') || null);
-  lab = await startLab({ canvas: $('cv'), mode, ...D, dpr: +(qs.get('dpr') || 1), cam: 'auto', data, onStatus: s => $('msg').textContent = s,
-    counts: { walkers: +(qs.get('walkers') || 20000), trees: +(qs.get('trees') || 20000), rain: +(qs.get('rain') || 200000) } });
+  lab = await startLab({ canvas: $('cv'), mode, ...D, dpr: numParam('dpr', 1, 0.25, 4), cam: 'auto', data, onStatus: s => $('msg').textContent = s,
+    counts: { walkers: Math.round(numParam('walkers', 20000, 0, 200000)), trees: Math.round(numParam('trees', 20000, 0, 200000)), rain: Math.round(numParam('rain', 200000, 0, 1000000)) } });
   $('tag').textContent = lab.backend === 'WebGL-classic' ? 'WebGL קלאסי' : lab.backend; $('tag').style.background = lab.backend === 'WebGPU' ? '#16a34a' : lab.backend === 'WebGL2' ? '#f59e0b' : '#64748b';
   const loadMs = performance.now() - t0;
   // פריים ראשון אמיתי
@@ -43,7 +47,7 @@ try {
   }
   $('msg').textContent = 'סיום';
   if (parent !== window) lab.stop();
-} catch (e) { post({ type: 'error', mode, demo, msg: String(e && e.message || e).slice(0, 300) }); $('msg').textContent = 'שגיאה: ' + (e && e.message || e); }
+} catch (e) { if (lab) try { lab.stop(); } catch (_) {} post({ type: 'error', mode, demo, msg: String(e && e.message || e).slice(0, 300) }); $('msg').textContent = 'שגיאה: ' + (e && e.message || e); }
 </script>
 </body>
 </html>

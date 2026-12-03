@@ -25,7 +25,9 @@
 <script type="module">
 import { startLab } from './js/lab.js';
 const qs = new URLSearchParams(location.search), $ = id => document.getElementById(id);
-const mode = qs.get('mode') || 'webgpu', demo = qs.get('demo') || 'city';
+function numParam(k, def, min, max) { const raw = qs.get(k); if (raw == null || raw === '') return def; const n = Number(raw); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; }
+const rawMode = qs.get('mode') || 'webgpu', mode = ['webgpu', 'webgl2', 'classic'].includes(rawMode) ? rawMode : 'webgpu';
+const rawDemo = qs.get('demo') || 'city', demo = ['city', 'crowd', 'trees', 'rain', 'all'].includes(rawDemo) ? rawDemo : 'city';
 const D = { city: demo === 'city' || demo === 'all' || demo === 'crowd' || demo === 'rain' || demo === 'trees', crowd: demo === 'crowd' || demo === 'all', trees: demo === 'trees' || demo === 'all' || demo === 'crowd', rain: demo === 'rain' || demo === 'all' };
 if (qs.get('nocity') === '1') D.city = false;
 // בסיס נתונים: פרמטר data, אחרת מחפשים ליד הדף (data/ או ../pipeline/sample-out-ashdod/), אחרת מהמאגר הציבורי, אחרת עיר פרוצדורלית
@@ -39,16 +41,21 @@ const MODES = [['webgpu', 'WebGPU (אוטומטי)'], ['webgl2', 'WebGL2 (אות
 const go = (k, v) => { qs.set(k, v); location.search = qs.toString(); };
 $('bar').innerHTML = MODES.map(([k, t]) => `<button data-m="${k}" class="${k === mode ? 'on' : ''}">${t}</button>`).join('') + '<span style="width:8px"></span>' + DEMOS.map(([k, t]) => `<button data-d="${k}" class="${k === demo ? 'on' : ''}">${t}</button>`).join('');
 $('bar').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.m) go('mode', b.dataset.m); if (b.dataset.d) go('demo', b.dataset.d); };
-let lab;
+let lab, statIv = 0;
+addEventListener('pagehide', () => { if (statIv) { clearInterval(statIv); statIv = 0; } if (lab) try { lab.stop(); } catch (_) {} });
 try {
   const data = await findData();
-  lab = await startLab({ canvas: $('cv'), mode, ...D, dpr: +(qs.get('dpr') || Math.min(devicePixelRatio || 1, 1.5)), cam: qs.get('cam') || 'orbit', data, cull: qs.get('cull') !== '0',
-    camPreset: qs.get('view') || null, counts: { walkers: +(qs.get('walkers') || 20000), trees: +(qs.get('trees') || 20000), rain: +(qs.get('rain') || 200000) }, onStatus: s => $('st').textContent = s });
+  lab = await startLab({ canvas: $('cv'), mode, ...D, dpr: numParam('dpr', Math.min(devicePixelRatio || 1, 1.5), 0.25, 4), cam: qs.get('cam') || 'orbit', data, cull: qs.get('cull') !== '0',
+    camPreset: qs.get('view') || null, counts: { walkers: Math.round(numParam('walkers', 20000, 0, 200000)), trees: Math.round(numParam('trees', 20000, 0, 200000)), rain: Math.round(numParam('rain', 200000, 0, 1000000)) }, onStatus: s => $('st').textContent = s });
   $('st').style.display = 'none';
   const b = $('badge'); b.textContent = lab.backend === 'WebGL-classic' ? 'WebGL (קלאסי)' : lab.backend; b.className = 'badge ' + (lab.backend === 'WebGPU' ? 'b-webgpu' : lab.backend === 'WebGL2' ? 'b-webgl2' : 'b-classic');
   window.__lab = lab;
-  setInterval(() => { const s = lab.stats(1000); const v = lab.visibleWalkers();
-    $('fps').textContent = `${s.fps.toFixed(1)} FPS · ${s.p50.toFixed(1)} מ"ש (p95 ${s.p95.toFixed(1)})\nמעבד לפריים ${s.cpu50.toFixed(2)} מ"ש · קריאות ${s.calls}\nעיר: ${lab.city.tiles} אריחים, ${lab.city.buildings} בניינים (${lab.city.source === 'ashdod' ? 'אשדוד' : 'פרוצדורלית'})` +
+  statIv = setInterval(() => { const s = lab.stats(1000); const v = lab.visibleWalkers();
+    const fps = Number.isFinite(s.fps) ? s.fps.toFixed(1) : '0.0';
+    const p50 = Number.isFinite(s.p50) ? s.p50.toFixed(1) : '0.0';
+    const p95 = Number.isFinite(s.p95) ? s.p95.toFixed(1) : '0.0';
+    const cpu = Number.isFinite(s.cpu50) ? s.cpu50.toFixed(2) : '0.00';
+    $('fps').textContent = `${fps} FPS · ${p50} מ"ש (p95 ${p95})\nמעבד לפריים ${cpu} מ"ש · קריאות ${s.calls}\nעיר: ${lab.city.tiles} אריחים, ${lab.city.buildings} בניינים (${lab.city.source === 'ashdod' ? 'אשדוד' : 'פרוצדורלית'})` +
       (lab.counts.walkers ? `\nהולכי רגל ${lab.counts.walkers.toLocaleString()} · ${lab.counts.crowdSim === 'gpu-compute' ? 'חישוב ב-GPU' : 'חישוב במעבד'}` + (v != null ? ` · נראים ${v}` : '') : '') +
       (lab.counts.trees ? `\nעצים ${lab.counts.trees.toLocaleString()}` : '') + (lab.counts.rain ? `\nגשם ${lab.counts.rain.toLocaleString()} · ${lab.counts.rainSim === 'gpu-compute' ? 'חישוב ב-GPU' : 'חישוב במעבד'}` : '') +
       (lab.errors.length ? `\nשגיאות: ${lab.errors.length}` : ''); }, 1000);
