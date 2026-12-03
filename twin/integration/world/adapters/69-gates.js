@@ -63,7 +63,7 @@
   if (/[?&]gates=0\b/.test(root.location.search)) return;
 
   // ------------------------------------------------------------------ דפדפן
-  let W = null, busy = false, active = false, aborted = false, obs = null;
+  let W = null, busy = false, active = false, aborted = false, obs = null, urlHandled = false;
   const api = { core, GATES, last: null, go };
   function sample(g) { const c = W.coords; if (!c || !c.wgs84ToItm) return null; const t = c.wgs84ToItm(g.lat, g.lon), o = c.sampleOffset || { dE: 0, dN: 0 }; return { E: t.E - o.dE, N: t.N - o.dN }; }
   const done = r => { api.last = r; return r; };
@@ -71,6 +71,10 @@
   async function go(idOrGate) {
     const g = typeof idOrGate === 'string' ? core.find(idOrGate) : idOrGate;
     if (!g) { YZW.notice('🚪 אין שער בשם הזה', { kind: 'info', ms: 2500 }); return done({ ok: false, why: 'unknown-gate' }); }
+    if (!Number.isFinite(g.lat) || !Number.isFinite(g.lon) || Math.abs(g.lat) > 90 || Math.abs(g.lon) > 180) {
+      YZW.notice('🚪 קואורדינטות שער לא תקינות', { kind: 'warn', ms: 3000 });
+      return done({ ok: false, why: 'bad-coords', gate: g.id });
+    }
     if (!active) return done({ ok: false, why: 'disabled', gate: g.id });
     const G = W && W.G27; if (!G || !W.stats || !W.stats.startMs) return done({ ok: false, why: 'not-started' });
     if (busy) return { ok: false, why: 'busy' };
@@ -141,7 +145,9 @@
       W = world; active = true; aborted = false;
       if (plApi && plApi.on) plApi.on('mode', () => { if (busy) aborted = true; });
       if (!hookMenu()) { const t = setInterval(() => { if (!active || hookMenu()) clearInterval(t); }, 500); setTimeout(() => clearInterval(t), 20000); }
+      if (urlHandled) return;
       const want = core.parse(root.location.search); if (!want) return;
+      urlHandled = true;
       const delay = /[?&](auto|nointro)/.test(root.location.search) ? 400 : 3600;   // אחרי מעוף הפתיחה
       const t = setInterval(() => { if (!active) { clearInterval(t); return; } if (!W.stats || !W.stats.startMs) return; clearInterval(t);
         setTimeout(() => { if (!active) return; if (want.gate) go(want.gate); else YZW.notice('🚪 שער לא מוכר: ' + want.value, { kind: 'info', ms: 3500 }); }, delay); }, 200);

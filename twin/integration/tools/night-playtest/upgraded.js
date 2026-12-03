@@ -396,6 +396,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'כפר הס (מרכז)', slug: 'kfarhess', lat: 32.24578, lon: 34.93226, inLocalNat: true },
       { name: 'גני הדר (מרכז)', slug: 'ganeyhadar', lat: 31.89226, lon: 34.84718, inLocalNat: true },
     ],
+    block22: [
+      { name: 'נטעים (מרכז)', slug: 'netaim', lat: 31.93350, lon: 34.77470, inLocalNat: true },
+      { name: 'משמרת (מרכז)', slug: 'mishmeret', lat: 32.24302, lon: 34.92778, inLocalNat: true },
+      { name: 'נווה ירק (מרכז)', slug: 'neveyarak', lat: 32.13448, lon: 34.92162, inLocalNat: true },
+      { name: 'בני ציון (מרכז)', slug: 'bneizion', lat: 32.22768, lon: 34.86372, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

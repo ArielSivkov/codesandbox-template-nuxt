@@ -76,7 +76,7 @@
     function replay() { E.setFen(E.START); G.sans = []; for (const u of G.moves) { const m = E.uciToMove(u); if (!m) break; G.sans.push(E.san(m)); E.make(m); } }
     function save() { store.set('game', { moves: G.moves, level: G.level, color: G.color, records: G.records, over: G.over === 'resign' ? 'resign' : '' }); }
     function load() {
-      const o = store.get('game', null); if (o && Array.isArray(o.moves)) { G.moves = o.moves.filter(u => typeof u === 'string'); G.level = Math.min(LEVELS.length - 1, Math.max(0, o.level | 0)); G.color = o.color ? 1 : 0; G.records = Array.isArray(o.records) ? o.records : []; G.over = o.over || ''; }
+      const o = store.get('game', null); if (o && typeof o === 'object' && Array.isArray(o.moves)) { G.moves = o.moves.filter(u => typeof u === 'string'); G.level = Number.isFinite(+o.level) ? Math.min(LEVELS.length - 1, Math.max(0, o.level | 0)) : 1; G.color = o.color ? 1 : 0; G.records = Array.isArray(o.records) ? o.records : []; G.over = typeof o.over === 'string' ? o.over : ''; }
       replay(); G.moves.length = G.sans.length; G.key = 'g' + Date.now(); if (!G.over) checkOver(true);
     }
     const OVER = { mate: 'מט', stalemate: 'פט – תיקו', fifty: 'תיקו (50 מהלכים)', threefold: 'תיקו (חזרה משולשת)', material: 'תיקו (אין חומר למט)', resign: 'נכנעת' };
@@ -144,7 +144,7 @@
     }
 
     // ------------------------------------------------------------ תרגילים
-    const doneSet = () => new Set(store.get('done', []));
+    const doneSet = () => { const v = store.get('done', []); return new Set(Array.isArray(v) ? v : []); };
     function startEx(ex) { V.ex = ex; V.exDone = false; E.setFen(ex.fen); V.sel = -1; V.targets = []; V.hint = []; V.bad = []; V.fb = { title: ex.title, lines: [ex.task], cat: '' }; changed(); render(); }
     function exMove(uci) {
       const ex = V.ex, c = L.check(X, ex, uci); V.sel = -1; V.targets = [];
@@ -180,7 +180,7 @@
       const last = V.ex ? null : G.moves[G.moves.length - 1];
       for (let i = 0; i < 64; i++) {
         const row = i >> 3, col = i & 7, r = fl ? row : 7 - row, f = fl ? 7 - col : col, sq = r * 16 + f, name = E.sqName(sq), pc = E.piece(sq);
-        const b = h('button', 'sq ' + ((r + f) & 1 ? 'l' : 'd')); b.dataset.sq = name; b.setAttribute('aria-label', name + (pc ? ' ' + M.PIECE[pc & 7] + (pc >> 3 ? ' שחור' : ' לבן') : ''));
+        const b = h('button', 'sq ' + ((r + f) & 1 ? 'l' : 'd')); b.dataset.sq = name; b.setAttribute('aria-label', name + (pc ? ' ' + M.PIECE[pc & 7] + ((pc & 7) === 5 ? (pc >> 3 ? ' שחורה' : ' לבנה') : (pc >> 3 ? ' שחור' : ' לבן')) : ''));
         if (sq === V.sel) b.classList.add('sel'); if (V.targets.includes(sq)) b.classList.add('tg');
         if (last && (last.slice(0, 2) === name || last.slice(2, 4) === name)) b.classList.add('last');
         if (V.hint.includes(name)) b.classList.add('hint'); if (V.bad.includes(name)) b.classList.add('bad');

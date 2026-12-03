@@ -11,13 +11,19 @@
   const HEX = c => (/^#[0-9a-fA-F]{6}$/.test(String(c)) ? c : '#808080');
   const LS = 'w27.acct', DEF = { style: 'real', base: 'm', hairStyle: 'parted', beard: false, skin: '#ffffff', hair: '#3a2a1e', top: '#2f6db5', bottom: '#2b3340', shoes: '#1f1c1a', height: 1.75 };
   const A = { token: null, me: null, active: null, guest: null, google: false, el: null, edit: null };
-  const store = { get() { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { return {}; } }, set(o) { try { localStorage.setItem(LS, JSON.stringify(Object.assign(store.get(), o))); } catch (e) { /* */ } } };
+  const store = { get() { try { const v = JSON.parse(localStorage.getItem(LS) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } }, set(o) { try { localStorage.setItem(LS, JSON.stringify(Object.assign(store.get(), o))); } catch (e) { /* */ } } };
   async function call(method, path, body) {
     const r = await fetch(API + path, { method, headers: Object.assign({ 'content-type': 'application/json' }, A.token ? { authorization: 'Bearer ' + A.token } : {}), body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({ error: 'אין תשובה מהשרת' })); if (!r.ok) throw new Error(j.error || ('שגיאה ' + r.status)); return j;
   }
   const profile = () => A.me && A.me.profiles.find(p => p.id === A.active);
-  function avatar() { return Object.assign({}, DEF, A.edit || (profile() ? profile().avatar : A.guest) || {}); }
+  function avatar() {
+    const src = A.edit || (profile() ? profile().avatar : A.guest);
+    const out = Object.assign({}, DEF, src && typeof src === 'object' && !Array.isArray(src) ? src : {});
+    const h = +out.height;
+    out.height = Number.isFinite(h) ? Math.min(2.05, Math.max(1.45, h)) : DEF.height;
+    return out;
+  }
   function apply() { const G = window.G27; if (G && G.applyAvatar) G.applyAvatar(avatar()); }
   function devSecret() { const s = store.get(); if (s.dev && /^[0-9a-f]{64}$/.test(s.dev)) return s.dev;
     const d = [...crypto.getRandomValues(new Uint8Array(32))].map(x => x.toString(16).padStart(2, '0')).join(''); store.set({ dev: d }); return d; }
@@ -101,18 +107,18 @@
       if (window.YZCam && A.cam0 == null) A.cam0 = YZCam.view;
       el.hidden = false; document.body.classList.add('yz-acct-open'); if (window.YZCam) YZCam.view = 2; render();
     };   /* מצלמה מלפנים כדי לראות את הדמות בזמן העריכה */ top.appendChild(b); }
-    A.keyFn = e => { if (e.code === 'Escape' && A.el && !A.el.hidden) act('close'); };
-    addEventListener('keydown', A.keyFn);
+    A.keyFn = e => { if (e.code === 'Escape' && A.el && !A.el.hidden) { act('close'); e._yzHandled = true; e.stopImmediatePropagation(); } };
+    addEventListener('keydown', A.keyFn, true);
   }
   YZW.register({ id: 'account', name: 'חשבון, פרופילים ודמות', dept: 'integration', order: 60, late: true,
     init(world, api) {
       ui(); if (api && api.on) api.on('mode', () => { if (A.el && !A.el.hidden) closePanel(); });
-      const s = store.get(); A.token = s.token || null; A.active = s.active || null; A.guest = s.guest || null;
+      const s = store.get(); A.token = s.token || null; A.active = s.active || null; A.guest = s.guest && typeof s.guest === 'object' && !Array.isArray(s.guest) ? s.guest : null;
       fetch(API + '/api/health').then(r => r.json()).then(j => { A.google = !!j.google; }).catch(() => { /* אין שרת – מצב אורח */ });
       if (A.token) call('GET', '/api/me').then(gotMe).catch(() => { A.token = null; store.set({ token: null }); deviceLogin().catch(() => { /* אין שרת – אורח */ }); });
       else deviceLogin().catch(() => { /* אין שרת – מצב אורח בטלפון */ });
       let tries = 0; A.iv = setInterval(() => { tries++; const G = window.G27; if (G && G.applyAvatar && G.applyAvatar(avatar())) { clearInterval(A.iv); A.iv = null; } else if (tries > 120) { clearInterval(A.iv); A.iv = null; } }, 500);
     },
-    update() {}, dispose() { closePanel(); if (A.iv) { clearInterval(A.iv); A.iv = null; } if (A.keyFn) { removeEventListener('keydown', A.keyFn); A.keyFn = null; } if (A.el) { A.el.remove(); A.el = null; } const c = document.getElementById('yzAcctCss'); if (c) c.remove(); const b = document.getElementById('yzAcct'); if (b) b.remove(); } });
+    update() {}, dispose() { closePanel(); if (A.iv) { clearInterval(A.iv); A.iv = null; } if (A.keyFn) { removeEventListener('keydown', A.keyFn, true); A.keyFn = null; } if (A.el) { A.el.remove(); A.el = null; } const c = document.getElementById('yzAcctCss'); if (c) c.remove(); const b = document.getElementById('yzAcct'); if (b) b.remove(); } });
   window.YZAcct = A;
 })();

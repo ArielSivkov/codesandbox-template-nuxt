@@ -1172,6 +1172,59 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 16 / F100 (ד): 10-physics.js מונע השקת רחפן בתוך קיר בניין בעזרת W.collide ו-W.buildingAt');
   }
 
+  // 84) ציד עומק סבב 17 (F101–F104 — לכידת Escape והסתרת #yzMore בשחמט, חסינות done פגום בשחמט, הסתרת תוויות #yzBldLbl בשכבות, ואימות קואורדינטות ו-re-enable ב-69-gates.js):
+  {
+    const hudClean17 = fs.readFileSync(path.join(WORLD, 'adapters', '63-hud-clean.js'), 'utf8');
+    const chessUi17 = fs.readFileSync(path.join(WORLD, 'mods', 'chess', 'ui.js'), 'utf8');
+    const bldPlug17 = fs.readFileSync(path.join(WORLD, 'mods', 'plugins', 'buildings', 'plugin.js'), 'utf8');
+    const hostCss17 = fs.readFileSync(path.join(WORLD, 'host', 'host.css'), 'utf8');
+    const gates17 = fs.readFileSync(path.join(WORLD, 'adapters', '69-gates.js'), 'utf8');
+
+    ok(/body\.yz-chess\s+#yzMore/.test(hudClean17),
+      'סבב 17 / F101 (א): 63-hud-clean.js מסתיר את #yzMore ב-CSS גם בזמן ישיבה בשחמט (body.yz-chess)');
+    ok(/if\s*\(e\.code\s*===\s*['"]Escape['"]\s*&&\s*more\.classList\.contains\(['"]open['"]\)\)\s*\{\s*shut\(\);\s*e\._yzHandled\s*=\s*true;\s*e\.stopImmediatePropagation\(\);\s*\}\s*\},\s*true\)/.test(hudClean17),
+      'סבב 17 / F101 (ב): 63-hud-clean.js מאזין ל-Escape בשלב לכידה (capture), מסמן e._yzHandled=true ועוצר פעפוע כדי לא לדלוף לשרטוט מגרש');
+
+    const doneSet17 = chessUi17.slice(chessUi17.indexOf('const doneSet ='), chessUi17.indexOf('function startEx('));
+    const loadBlk17 = chessUi17.slice(chessUi17.indexOf('function load()'), chessUi17.indexOf('const OVER ='));
+    ok(/Array\.isArray/.test(doneSet17),
+      'סבב 17 / F102 (א): mods/chess/ui.js מאמת Array.isArray ב-doneSet() כדי ש-localStorage פגום לא יקריס את לשונית האימון');
+    ok(/Number\.isFinite\(\+o\.level\)/.test(loadBlk17),
+      'סבב 17 / F102 (ב): mods/chess/ui.js מאמת רמת משחק סופית ב-load()');
+
+    const updLbl17 = bldPlug17.slice(bldPlug17.indexOf('function updLabels()'), bldPlug17.indexOf('function cardHook()'));
+    const loadLook17 = bldPlug17.slice(bldPlug17.indexOf('async function loadLook()'), bldPlug17.indexOf('function makeMats('));
+    ok(/yz-map-open/.test(updLbl17) && /yz-chess/.test(updLbl17) && /yz-cmp/.test(updLbl17) && /#yzBldLbl/.test(hostCss17),
+      'סבב 17 / F103 (א): תוויות מגדלי הדקל (#yzBldLbl) מוסתרות מיידית במפה, כדור הארץ, השוואה, פנים ושחמט');
+    ok(/if\s*\(!S\.on\)\s*return/.test(loadLook17) && /const sg\s*=\s*world\.scene\.getObjectByName\(['"]standalone['"]\)/.test(bldPlug17),
+      'סבב 17 / F103 (ב): plugins/buildings/plugin.js בודק !S.on אחרי await ב-loadLook() ושומר מפני null ב-standalone');
+
+    const goBlk17 = gates17.slice(gates17.indexOf('async function go('), gates17.indexOf('// שורת השערים'));
+    const initBlk17 = gates17.slice(gates17.indexOf('init(world, plApi)'), gates17.indexOf('dispose()'));
+    ok(/bad-coords/.test(goBlk17) && /Number\.isFinite\(g\.lat\)/.test(goBlk17),
+      'סבב 17 / F104 (א): 69-gates.js מאמת lat/lon סופיים ובטווח ומחזיר bad-coords בלי להעביר NaN ל-wgs84ToItm');
+    ok(/urlHandled/.test(initBlk17),
+      'סבב 17 / F104 (ב): 69-gates.js מסמן urlHandled כדי שהפעלה חוזרת של המודול לא תבצע טלפורט חוזר מ-?gate=');
+
+    const acct17 = fs.readFileSync(path.join(WORLD, 'adapters', '60-account.js'), 'utf8');
+    const acctStore = acct17.slice(acct17.indexOf('const store ='), acct17.indexOf('async function call('));
+    const acctAv = acct17.slice(acct17.indexOf('function avatar()'), acct17.indexOf('function apply()'));
+    const acctKey = acct17.slice(acct17.indexOf('A.keyFn ='), acct17.indexOf('YZW.register('));
+    const acctDisp = acct17.slice(acct17.indexOf('dispose()'));
+    ok(/typeof\s+\w+\s*===\s*['"]object['"]/.test(acctStore) && /!Array\.isArray/.test(acctStore),
+      'סבב 17 / F105 (א): 60-account.js store.get() מחזיר תמיד אובייקט רגיל גם כש-w27.acct הוא null/מערך/מספר');
+    ok(/Number\.isFinite\(/.test(acctAv) && /DEF\.height/.test(acctAv),
+      'סבב 17 / F105 (ב): 60-account.js avatar() מנרמל גובה סופי ותחום [1.45, 2.05] כדי ש-guest.height פגום לא יקריס את render()');
+    ok(/e\._yzHandled\s*=\s*true/.test(acctKey) && /stopImmediatePropagation\(\)/.test(acctKey) && /addEventListener\(['"]keydown['"],\s*A\.keyFn,\s*true\)/.test(acctKey) && /removeEventListener\(['"]keydown['"],\s*A\.keyFn,\s*true\)/.test(acctDisp),
+      'סבב 17 / F105 (ג): 60-account.js מאזין ל-Escape בשלב לכידה עם e._yzHandled=true ומנקה את המאזין ב-dispose()');
+
+    const mentor17 = fs.readFileSync(path.join(WORLD, 'mods', 'chess', 'mentor.js'), 'utf8');
+    ok(/gn\(B\.type,\s*['"]שלו['"],\s*['"]שלה['"]\)/.test(mentor17) && !/שמשפר את המיקום שלו\./.test(mentor17),
+      'ליטוש 5 / F106 (א): mods/chess/mentor.js מתאים מין דקדוקי ברמז ("שלו"/"שלה" לפי סוג הכלי, כולל מלכה)');
+    ok(/שחורה/.test(chessUi17) && /לבנה/.test(chessUi17) && /body\.yz-chess\s+\.npcTag/.test(hostCss17),
+      'ליטוש 5 / F106 (ב): mods/chess/ui.js מתאים מין דקדוקי ב-aria-label למלכה ("מלכה לבנה"/"מלכה שחורה") ו-host.css מסתיר .npcTag בשחמט');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

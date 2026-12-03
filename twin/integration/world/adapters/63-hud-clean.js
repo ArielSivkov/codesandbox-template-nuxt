@@ -31,7 +31,7 @@ body.yz-info #yzHUDp{top:calc(env(safe-area-inset-top) + 56px)!important}
 #yzDevBar:has(#yzSrch[style*="block"]){flex-wrap:wrap!important}
 #yzDevBar #yzSrch{flex:1 1 100%}
 #mm{cursor:pointer}
-body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzMoreB,body.yz-map-open #yzMore,body.yz-cmp #yzMore{display:none!important}
+body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzMoreB,body.yz-map-open #yzMore,body.yz-cmp #yzMore,body.yz-chess #yzMore{display:none!important}
 `;
   document.head.appendChild(st);
 
@@ -58,7 +58,7 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
       more.appendChild(mine);
       // לחיצה על כפתור במגירה סוגרת אותה (חוץ מ-ℹ וקול, שמחליפים מצב)
       more.addEventListener('click', e => { const t = e.target.closest('button'); if (t && t.id !== 'yzInfoB' && t.id !== 'yzSnd') shut(); });
-      addEventListener('keydown', e => { if (e.code === 'Escape' && more.classList.contains('open')) shut(); });
+      addEventListener('keydown', e => { if (e.code === 'Escape' && more.classList.contains('open')) { shut(); e._yzHandled = true; e.stopImmediatePropagation(); } }, true);
       document.addEventListener('pointerdown', e => { if (more.classList.contains('open') && !more.contains(e.target) && e.target !== b) shut(); }, true);
     }
     for (const el of [...top.children]) {

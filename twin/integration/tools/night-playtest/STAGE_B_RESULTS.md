@@ -699,3 +699,15 @@
 | יעד city:גני הדר (מרכז) | PASS | loaded=true ground=1m nearBlds=125 walk=4.9m dark=0% shot=shots/stageb_city_ganeyhadar.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 06:52:14 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:נטעים (מרכז) | PASS | loaded=true ground=1m nearBlds=89 walk=3m dark=1.5% shot=shots/stageb_city_netaim.jpg |
+| יעד city:משמרת (מרכז) | PASS | loaded=true ground=1m nearBlds=100 walk=4.4m dark=0% shot=shots/stageb_city_mishmeret.jpg |
+| יעד city:נווה ירק (מרכז) | PASS | loaded=true ground=1m nearBlds=62 walk=4.9m dark=0% shot=shots/stageb_city_neveyarak.jpg |
+| יעד city:בני ציון (מרכז) | PASS | loaded=true ground=1m nearBlds=67 walk=6m dark=0% shot=shots/stageb_city_bneizion.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

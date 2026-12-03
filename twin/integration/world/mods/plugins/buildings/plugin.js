@@ -108,8 +108,10 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
   // ספריית מראה (swarm/photolearn → look/look-library.json דרך tools/assemble.sh): פורמט סובלני; מה שלא מזוהה נשאר ברירת מחדל
   async function loadLook() {
     let idx; try { idx = await (await fetch(BASE + 'look/index.json')).json(); } catch (e) { return; }
+    if (!S.on) return;
     if (!idx || !idx.available) { S.look = { source: LOOK.source }; return; }
     let L; try { L = await (await fetch(BASE + 'look/' + (idx.file || 'look-library.json'))).json(); } catch (e) { return; }
+    if (!S.on) return;
     const used = [], TY = S.TY, U = S.U;
     const hex = c => typeof c === 'string' && /^#?[0-9a-f]{6}$/i.test(c) ? [0, 2, 4].map(i => parseInt(c.replace('#', '').substr(i, 2), 16) / 255) : Array.isArray(c) && c.length >= 3 ? c.map(v => v > 1 ? v / 255 : v) : null;
     const lin = c => c.map(v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));   // swatch ב-sRGB → ליניארי
@@ -604,6 +606,10 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
   }
   function updLabels() {   // תוויות DOM למגדלי הדקל (0 קריאות ציור)
     const w = S.world, cam = w.camera, THREE = w.THREE; if (!S.dekel || !S.dekelObjs) return;
+    const cl = document.body && document.body.classList;
+    const hideBox = !!(cl && (cl.contains('inside') || cl.contains('yz-ovl') || cl.contains('yz-map-open') || cl.contains('yz-cmp') || cl.contains('yz-chess') || cl.contains('yz-clean')));
+    if (S.lblBox) S.lblBox.style.display = hideBox ? 'none' : '';
+    if (hideBox) return;
     if (!S.lblBox) { S.lblBox = document.createElement('div'); S.lblBox.id = 'yzBldLbl'; S.lblBox.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:8'; document.body.appendChild(S.lblBox); S._v3 = new THREE.Vector3(); }
     const W = innerWidth, H = innerHeight; let i = 0;
     for (const tw of S.dekel.towers) { const b = tw._b; if (!b) continue; let el = S.labels[i]; if (!el) { el = document.createElement('div'); el.style.cssText = 'position:absolute;transform:translate(-50%,-100%);font:600 11px system-ui,Arial;color:#fff;background:rgba(12,20,32,.72);border:1px dashed #f2b84b;border-radius:8px;padding:2px 6px;white-space:nowrap;direction:rtl'; S.lblBox.appendChild(el); S.labels[i] = el; }
@@ -671,7 +677,7 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
       if (S.U) { S.U.uNight.value = S.TY.nightFactor(world.sun.elevation); if (world.clock.date) S.U.uLit.value = S.TY.litFraction(israelHour(world.clock.date)); }
       S.nearT -= dt; if (S.nearT <= 0) { S.nearT = 0.8; nearBuild(); }
       S.capT += dt; if (S.capT > 12) { S.capT = 0; const st = world.stats, bu = world.quality.budget; if (S.capScale < 1 && st.tris < bu.tris * 0.8 && st.calls < bu.calls * 0.85) { S.capScale = Math.min(1, S.capScale * 1.15); S.nearKey = ''; } }
-      if (S.stand) { const W = world.data.W; let moved = false; for (const s of S.LM.STANDALONE) { const sp = W.toScene(s.itm[0], s.itm[1]), gy = Math.max(0, W.H(sp.x, sp.z)); if (S.standGY[s.key] == null) S.standGY[s.key] = gy; else if (Math.abs(S.standGY[s.key] - gy) > 0.5) moved = true; } if (moved) { world.scene.getObjectByName('standalone').remove(S.stand); S.stand.geometry.dispose(); buildStandalone(); } }
+      if (S.stand) { const W = world.data.W; let moved = false; for (const s of S.LM.STANDALONE) { const sp = W.toScene(s.itm[0], s.itm[1]), gy = Math.max(0, W.H(sp.x, sp.z)); if (S.standGY[s.key] == null) S.standGY[s.key] = gy; else if (Math.abs(S.standGY[s.key] - gy) > 0.5) moved = true; } if (moved) { const sg = world.scene.getObjectByName('standalone'); if (sg) sg.remove(S.stand); S.stand.geometry.dispose(); buildStandalone(); } }
       updLabels();
     },
     dispose(world) {
