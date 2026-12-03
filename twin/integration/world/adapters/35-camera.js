@@ -73,8 +73,9 @@
         // מלפנים: המצלמה מול הדמות ומביטה עליה, עם קיצור מרחק מול קירות
         const cp = Math.cos(S.cam.pitch), sp = Math.sin(S.cam.pitch); let d = Math.min(t.back, S.cam.dist || t.back);
         const ty = t.y + (t.kind === 'foot' ? 1.5 : t.eye);
-        for (let i = 0; i < 8; i++) { const px = t.x + fx * cp * d, pz = t.z + fz * cp * d, py = ty + sp * d; if (clearOf(world, px, py, pz)) break; d *= 0.75; }
-        d = Math.max(d, 1.4);
+        let hitF = false;
+        for (let s = 1; s <= 10; s++) { const sd = d * (s / 10), px = t.x + fx * cp * sd, pz = t.z + fz * cp * sd, py = ty + sp * sd; if (!clearOf(world, px, py, pz)) { d = Math.max(0.45, sd - 0.45); hitF = true; break; } }
+        if (!hitF) d = Math.max(d, 1.2);
         pos = new THREE.Vector3(t.x + fx * cp * d, ty + sp * d, t.z + fz * cp * d); const g = Math.max(world.data.H(pos.x, pos.z), 0) + 0.4; if (pos.y < g) pos.y = g;
         look = new THREE.Vector3(t.x, ty, t.z);
         if (C.hidden) setPlayerVisible(world, true);
@@ -84,6 +85,7 @@
       C.blend = Math.min(1, C.blend + dt / 0.35); const k = C.blend < 1 ? 1 - Math.exp(-dt * 10) : (C.view === 0 ? 1 : 1 - Math.exp(-dt * 16));
       if (!C.pos) { C.pos = cam.position.clone(); C.look = look.clone(); }
       C.pos.lerp(pos, k); C.look.lerp(look, C.view === 0 && C.blend >= 1 ? 1 : k);
+      if (!clearOf(world, C.pos.x, C.pos.y, C.pos.z)) C.pos.copy(pos);
       cam.position.copy(C.pos); cam.lookAt(C.look); cam.updateProjectionMatrix();
       if (world.sky) world.sky.position.copy(cam.position);
     },

@@ -912,6 +912,19 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'ליטוש 1 / F80 (ד): index.html טוען מתאמים כבדים עם defer כדי לא לחסום את הציור הראשון של מסך הטעינה');
   }
 
+  // 72) שלב ליטוש 2 (F81 — כל 8 מצבי התנועה: מצלמה לעולם לא נכנסת לתוך בניין — ray-march ב-game.js, 35-camera.js ושומר סופי ב-host.js):
+  {
+    const camSrc = fs.readFileSync(path.join(WORLD, 'adapters', '35-camera.js'), 'utf8');
+    const updCam = gameSrc.slice(gameSrc.indexOf('function updateCam(dt)'), gameSrc.indexOf('function drawMinimap()'));
+    const hostPre = hostSrc.slice(hostSrc.indexOf('function pre(scene, cam)'), hostSrc.indexOf('function runPlugins('));
+    ok(/for\s*\(let\s+s\s*=\s*1/.test(updCam) && /camera\.position\.copy\(camP\)/.test(updCam) && !/Math\.max\(d,\s*m\s*===\s*'drone'\s*\?\s*0\.8\s*:\s*1\.6\)/.test(updCam),
+      'ליטוש 2 / F81 (א): updateCam() ב-game.js בודק קו ראייה מלא לבניינים, לא דוחף מצלמה חזרה לקיר ב-1.6 מ׳ ומונע מעבר דרך קיר ב-lerp');
+    ok(/clearOf\(world,\s*C\.pos\.x,\s*C\.pos\.y,\s*C\.pos\.z\)/.test(camSrc),
+      'ליטוש 2 / F81 (ב): 35-camera.js מוודא שגם לאחר lerp המצלמה נשארת מחוץ לבניינים בכל מצבי המבט');
+    ok(/world\.data\.buildingAt\(cp\.x,\s*cp\.z,\s*0\)/.test(hostPre) && /world\.data\.edgeDist/.test(hostPre) && /!world\.data\.buildingAt\(nx,\s*nz,\s*0\)/.test(hostPre),
+      'ליטוש 2 / F81 (ג): host.js אוכף בסוף כל פריים שמיקום המצלמה יישאר מחוץ לכל טביעת בניין (pad=0 + גיבוי גג) בכל 8 מצבי התנועה');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

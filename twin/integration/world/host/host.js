@@ -417,6 +417,18 @@ function pre(scene, cam) {
       { const sp = $('hSpd'), al = $('hAlt'); if (sp) sp.textContent = Math.round((res.speed || 0) * 3.6); if (al && res.alt != null) { al.textContent = Math.round(res.alt); syncAltUnit(curId, res.altUnit); } } }
   }
   tot += runPlugins(dt, true);   // late: מצלמה וכד׳ – אחרי מצב התוסף
+  if (!G.S.inside && !paused && world.data && world.data.buildingAt && curId !== 'dev' && curId !== 'globe' && curId !== 'compare') {
+    const cp = world.camera.position;
+    const b = world.data.buildingAt(cp.x, cp.z, 0);
+    if (b && cp.y < b.top + 0.35 && cp.y > (b.base || 0) - 0.5) {
+      if (world.data.edgeDist) {
+        const e = world.data.edgeDist(b, cp.x, cp.z), dx = e.px - cp.x, dz = e.pz - cp.z, l = Math.hypot(dx, dz) || 1;
+        const nx = e.px + (dx / l) * 0.65, nz = e.pz + (dz / l) * 0.65;
+        if (!world.data.buildingAt(nx, nz, 0)) { cp.x = nx; cp.z = nz; }
+        else cp.y = b.top + 0.8;
+      } else cp.y = b.top + 0.8;
+    }
+  }
   world.stats.pluginMs += (tot - world.stats.pluginMs) * 0.05;
   intro(dt);
 }

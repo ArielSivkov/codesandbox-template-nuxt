@@ -695,13 +695,16 @@ function updateCam(dt) {
   camT.set(tx, ty, tz);
   let d = c.dist; const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch);
   const dir = new T.Vector3(-Math.sin(c.yaw) * cp, sp, -Math.cos(c.yaw) * cp);
-  if (!S.inside) { // מצלמה לא נכנסת לבניינים
-    for (let i = 0; i < 6; i++) { const px = tx + dir.x * d, pz = tz + dir.z * d, py = ty + dir.y * d; const b = W.buildingAt(px, pz, 0); if (b && py < b.top + 0.5 && py > b.base - 1) d *= 0.75; else break; }
-    d = Math.max(d, m === 'drone' ? 0.8 : 1.6);
+  if (!S.inside) { // מצלמה לא נכנסת לבניינים: דגימה לאורך כל הקרן מהדמות למצלמה
+    const steps = 10; let hit = false;
+    for (let s = 1; s <= steps; s++) { const sd = d * (s / steps), px = tx + dir.x * sd, pz = tz + dir.z * sd, py = ty + dir.y * sd;
+      const b = W.buildingAt(px, pz, 0.3); if (b && py < b.top + 0.5 && py > b.base - 1) { d = Math.max(0.35, sd - 0.5); hit = true; break; } }
+    if (!hit) d = Math.max(d, m === 'drone' ? 0.8 : 1.2);
   } else d = Math.min(d, 3.6);
   camP.set(tx + dir.x * d, ty + dir.y * d, tz + dir.z * d);
   if (!S.inside) { const g = Math.max(W.H(camP.x, camP.z), 0) + 0.6; if (camP.y < g) camP.y = g; } else { camP.x = clamp(camP.x, -5.7, 5.7); camP.z = clamp(camP.z, -3.8, 3.8); camP.y = clamp(camP.y, 0.4, 3.3); }
   camera.position.lerp(camP, 1 - Math.exp(-dt * 14)); if (camera.position.distanceTo(camP) > 60) camera.position.copy(camP);
+  if (!S.inside) { const cb = W.buildingAt(camera.position.x, camera.position.z, 0.25); if (cb && camera.position.y < cb.top + 0.4 && camera.position.y > cb.base - 1) camera.position.copy(camP); }
   if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 1.5); }
   camera.lookAt(camT);
   // טווח ראייה לפי גובה
