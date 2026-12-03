@@ -192,7 +192,7 @@
     function renderFb(box) {
       const fb = V.fb;
       if (V.promo) { box.appendChild(h('h4', '', 'במה להכתיר?')); const row = h('div', 'row'); for (const u of V.promo) { const b = h('button', '', M.PIECE[' pnbrq'.indexOf(u[4])]); b.dataset.promo = u; b.onclick = () => { V.promo = null; V.ex ? exMove(u) : playerMove(u); }; row.appendChild(b); } box.appendChild(row); return; }
-      if (!fb) { box.appendChild(h('h4', '', V.checking ? 'המנטור בודק את המהלך…' : 'המנטור')); if (!V.checking) box.appendChild(h('p', 'mut', 'שחק מהלך – ואשווה אותו למה מה שהמנוע היה משחק. אסביר רק מה שאפשר לבדוק בעמדה.')); return; }
+      if (!fb) { box.appendChild(h('h4', '', V.checking ? 'המנטור בודק את המהלך…' : 'המנטור')); if (!V.checking) box.appendChild(h('p', 'mut', 'שחק מהלך – ואשווה אותו למה שהמנוע היה משחק. אסביר רק מה שאפשר לבדוק בעמדה.')); return; }
       box.className = 'mn c-' + (fb.cat || 'x'); box.appendChild(h('h4', '', fb.title)); if (fb.witty) box.appendChild(h('p', 'wit', fb.witty)); for (const l of fb.lines || []) if (l) box.appendChild(h('p', '', l));
       if (fb.principle && fb.principle !== 'none') box.appendChild(h('p', 'mut', 'עיקרון: ' + M.PRINCIPLES[fb.principle]));
     }

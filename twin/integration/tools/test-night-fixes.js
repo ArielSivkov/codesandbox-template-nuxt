@@ -667,7 +667,7 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
     const globeDisp = globeSrc.slice(globeSrc.indexOf('dispose(world)'));
     ok(/e\.code\s*===\s*['"]Escape['"]/.test(globeSrc) && /backToCity\(\)/.test(globeSrc),
       'ממצא 63 (א): 67-globe.js מגיב ל-Escape במצב כדור הארץ וחוזר נקי לעיר (backToCity)');
-    ok(/removeEventListener\(['"]keydown['"],\s*S\.keyFn\)/.test(globeDisp),
+    ok(/removeEventListener\(['"]keydown['"],\s*S\.keyFn(?:,\s*true)?\)/.test(globeDisp),
       'ממצא 63 (ב): dispose() ב-67-globe.js מסיר את מאזין ה-keydown של הכדור');
   }
 
@@ -931,6 +931,21 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
     const goBlk = gSrc.slice(gSrc.indexOf('async function go('), gSrc.indexOf('function menuRow('));
     ok(/YZMP\s*&&\s*root\.YZMP\.close/.test(goBlk) && /YZW_VersionHUD\s*&&\s*root\.YZW_VersionHUD\.closePanel/.test(goBlk) && /ESH27UnifiedSuite\s*&&\s*root\.ESH27UnifiedSuite\.closeHud/.test(goBlk),
       'ליטוש 3 / F82: 69-gates.js סוגר פאנלי מרובה משתתפים, גרסה, SpaceX ושיח NPC לפני קפיצה לשער עיר');
+  }
+
+  // 74) שלב ליטוש 4 (F83 — כדור הארץ 67-globe.js: טיפול ב-Escape בשלב הלכידה עם e._yzHandled=true למניעת דליפת אירוע לליבה):
+  {
+    const glSrc = fs.readFileSync(path.join(WORLD, 'adapters', '67-globe.js'), 'utf8');
+    ok(/e\._yzHandled\s*=\s*true/.test(glSrc) && /addEventListener\(['"]keydown['"],\s*S\.keyFn,\s*true\)/.test(glSrc) && /removeEventListener\(['"]keydown['"],\s*S\.keyFn,\s*true\)/.test(glSrc) && /t0:\s*performance\.now\(\)/.test(glSrc),
+      'ליטוש 4 / F83: 67-globe.js לוכד Escape בשלב הלכידה עם e._yzHandled=true ומניע את דעיכת הכדור לפי שעון קיר (t0) ללא מסך כהה תקוע');
+  }
+
+  // 75) שלב ליטוש 5 (F84 — הגהת עברית בשחמט mods/chess/ui.js: תיקון כפילות המילה "מה מה" והבטחה שאין כפילויות בעברית בקובצי השחמט):
+  {
+    const chessFiles = ['ui.js', 'mentor.js', 'lessons.js'].map(f => fs.readFileSync(path.join(WORLD, 'mods', 'chess', f), 'utf8'));
+    const hasDup = chessFiles.some(src => src.split('\n').some(ln => !/^\s*(\/\/|\*)/.test(ln) && /([\u0590-\u05ff]{2,})\s+\1(?![\u0590-\u05ff])/.test(ln)));
+    ok(!hasDup && !chessFiles[0].includes('למה מה שהמנוע'),
+      'ליטוש 5 / F84: תוקנה כפילות המילה "למה מה שהמנוע" ב-mods/chess/ui.js ואין מילים עבריות כפולות בקובצי השחמט');
   }
 
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
