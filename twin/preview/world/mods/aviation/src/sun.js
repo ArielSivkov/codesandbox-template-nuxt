@@ -6,7 +6,8 @@ import { subsolarPoint } from './geo.js';
 /** Sun direction in the local twin frame (unit vector, x east, y up, z south) seen from the frame origin.
  *  The sun is ~1.5e11 m away, so the same vector is valid for the whole globe (terminator from normal·sun). */
 export function sunLocal(date, frame, { refraction = false } = {}) {
-  const ms = typeof date === 'number' ? date : date.getTime();
+  const ms0 = typeof date === 'number' ? date : (date && typeof date.getTime === 'function' ? date.getTime() : NaN);
+  const ms = Number.isFinite(ms0) ? ms0 : Date.UTC(2026, 5, 21, 9, 0, 0);
   const sp = sunPosition(ms, frame.lat0, frame.lon0, { refraction });
   const v = sunVector(sp.elevation, sp.azimuth, frame.gamma);
   const sc = solarCoordinates(ms), ss = subsolarPoint(ms, sc.declination, sc.eqTime);

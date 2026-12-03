@@ -10,7 +10,11 @@ import { body, moon, star, observer, time } from './sky.js';
 const D2R = Math.PI / 180, R2D = 180 / Math.PI;
 const mod = (a, n) => ((a % n) + n) % n;
 
-export function focalPx(W, fovDeg) { return (W / 2) / Math.tan(fovDeg * D2R / 2); }
+export function focalPx(W, fovDeg) {
+  if (!Number.isFinite(W) || W <= 0) return 0;
+  const safeFov = (Number.isFinite(fovDeg) && fovDeg > 0 && fovDeg < 180) ? Math.max(0.1, Math.min(179.9, fovDeg)) : 66;
+  return (W / 2) / Math.tan(safeFov * D2R / 2);
+}
 function basis(yaw, pitch, roll) {
   const sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch), sr = Math.sin(roll), cr = Math.cos(roll);
   const F = [sy * cp, cy * cp, sp], R0 = [cy, -sy, 0], U0 = [-sy * sp, -cy * sp, cp];
@@ -21,17 +25,26 @@ const enu = (az, alt) => [Math.cos(alt * D2R) * Math.sin(az * D2R), Math.cos(alt
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** Forward model: az/alt (deg) → pixel {u, v, front}. */
 export function project(az, alt, cam) {
+  if (!cam || !Number.isFinite(az) || !Number.isFinite(alt)) return { u: 0, v: 0, front: false };
   const w = enu(az, alt), B = basis(cam.yaw * D2R, cam.pitch * D2R, (cam.roll || 0) * D2R);
   const z = dot(w, B.F), x = dot(w, B.R), y = dot(w, B.U);
+  if (Math.abs(z) < 1e-9) return { u: cam.W / 2, v: cam.H / 2, front: false };
   return { u: cam.W / 2 + cam.f * x / z, v: cam.H / 2 - cam.f * y / z, front: z > 0 };
 }
 /** Closed form, one body, known roll (default 0): returns {yaw, pitch} in degrees. */
 export function solveOne(az, alt, u, v, W, H, f, rollDeg = 0) {
+  if (!Number.isFinite(az) || !Number.isFinite(alt) || !Number.isFinite(u) || !Number.isFinite(v) || !Number.isFinite(W) || !Number.isFinite(H) || !Number.isFinite(f)) {
+    return { yaw: Number.isFinite(az) ? mod(az, 360) : 0, pitch: Number.isFinite(alt) ? alt : 0 };
+  }
   // undo roll in the image plane, then normalise the ray
-  const r = rollDeg * D2R, x0 = (u - W / 2), y0 = -(v - H / 2);
+  const r = (Number.isFinite(rollDeg) ? rollDeg : 0) * D2R, x0 = (u - W / 2), y0 = -(v - H / 2);
   const x = x0 * Math.cos(r) + y0 * Math.sin(r), y = -x0 * Math.sin(r) + y0 * Math.cos(r);
-  const n = Math.hypot(x, y, f), a = x / n, b = y / n, c = f / n;
-  const Uw = Math.sin(alt * D2R), Rr = Math.hypot(b, c), del = Math.atan2(c, b);
+  const n = Math.hypot(x, y, f);
+  if (n < 1e-9) return { yaw: mod(az, 360), pitch: alt };
+  const a = x / n, b = y / n, c = f / n;
+  const Uw = Math.sin(alt * D2R), Rr = Math.hypot(b, c);
+  if (Rr < 1e-9) return { yaw: mod(az, 360), pitch: alt };
+  const del = Math.atan2(c, b);
   const k = Math.acos(Math.max(-1, Math.min(1, Uw / Rr)));
   const cands = [del + k, del - k].map(t => mod(t + Math.PI, 2 * Math.PI) - Math.PI).filter(t => Math.abs(t) <= Math.PI / 2 + 1e-9);
   const th = cands.sort((p, q) => Math.abs(p) - Math.abs(q))[0] ?? 0;
@@ -43,6 +56,7 @@ export function solveOne(az, alt, u, v, W, H, f, rollDeg = 0) {
  * @returns {{yaw, pitch, roll, f, rmsPx, iterations}}
  */
 export function solveCamera(obs, o) {
+  if (!Array.isArray(obs) || !obs.length || !o) return null;
   const W = o.W, H = o.H; let f = o.f || focalPx(W, o.fovDeg || 66);
   const first = solveOne(obs[0].az, obs[0].alt, obs[0].u, obs[0].v, W, H, f, o.roll || 0);
   let p = [first.yaw, first.pitch, o.roll || 0, f];
@@ -75,6 +89,7 @@ function solveLin(A, b) {   // Gaussian elimination, small n
  * @returns {{heading, headingGrid, pitch, roll, f, rmsPx, sigmaHeading, bodies:[{body, az, alt}]}}
  */
 export function calibrateFromPhoto(a) {
+  if (!a || !Array.isArray(a.marks) || !a.marks.length) return null;
   const c = time(a.date), ob = observer(a.lat, a.lon, a.elev || 0), opt = { refraction: true };
   const bodies = a.marks.map(m => {
     const b = m.body === 'Moon' ? moon(c, ob, opt) : ['Sun', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn'].includes(m.body) ? body(m.body, c, ob, opt) : star(m.body, c, ob, opt);

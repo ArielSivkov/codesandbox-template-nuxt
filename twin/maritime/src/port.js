@@ -18,7 +18,7 @@ export function createPort(T, { features, grid, groundH = null, isBuilding = nul
 
   // ------------------------------------------------------------ breakwaters (rubble mound, jittered, merged)
   const basins = [...byKind('basin'), ...byKind('marina')];
-  const centroid = p => { let x = 0, z = 0; for (const q of p) { x += q[0]; z += q[1]; } return [x / p.length, z / p.length]; };
+  const centroid = p => { if (!p || !p.length) return [0, 0]; let x = 0, z = 0; for (const q of p) { x += q[0]; z += q[1]; } return [x / p.length, z / p.length]; };
   {
     const pos = [], col = [], R = rng(41);
     const rock = [[0.55, 0.53, 0.5], [0.62, 0.6, 0.56], [0.7, 0.68, 0.63], [0.5, 0.49, 0.47]];
@@ -97,7 +97,9 @@ export function createPort(T, { features, grid, groundH = null, isBuilding = nul
         }
       }
     }
-    const g = kit.merge(P), m = new T.Mesh(g, tintMaterial(T)); m.name = 'piers'; m.receiveShadow = true; group.add(m);
+    if (P.length) {
+      const g = kit.merge(P), m = new T.Mesh(g, tintMaterial(T)); m.name = 'piers'; m.receiveShadow = true; group.add(m);
+    }
   }
 
   // ------------------------------------------------------------ moored boats (instanced, 2 variants)
@@ -220,14 +222,14 @@ float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 4375
   }
 
   // ------------------------------------------------------------ seamarks: buoys (bobbing) and lights (fixed)
-  const buoys = byKind('buoy');
+  const buoys = byKind('buoy').filter(b => Array.isArray(b.pts) && b.pts.length > 0 && Array.isArray(b.pts[0]));
   let buoyMesh = null;
   if (buoys.length) {
     buoyMesh = instanced(T, kit.buoy(), tintMaterial(T), buoys.length);
-    buoys.forEach((b, i) => buoyMesh.setCol(i, KIND_COLORS[(b.tags && (b.tags['seamark:buoy_lateral:colour'] || b.tags['seamark:buoy_cardinal:colour'] || '')).split(';')[0]] || KIND_COLORS.yellow));
+    buoys.forEach((b, i) => buoyMesh.setCol(i, KIND_COLORS[((b.tags && (b.tags['seamark:buoy_lateral:colour'] || b.tags['seamark:buoy_cardinal:colour'])) || '').split(';')[0]] || KIND_COLORS.yellow));
     buoyMesh.name = 'buoys'; group.add(buoyMesh); stats.buoys = buoys.length;
   }
-  const lights = byKind('light').concat(byKind('lighthouse'));
+  const lights = byKind('light').concat(byKind('lighthouse')).filter(l => Array.isArray(l.pts) && l.pts.length > 0 && Array.isArray(l.pts[0]));
   if (lights.length) {
     const im = instanced(T, kit.lighthouse(lights.some(l => l.kind === 'lighthouse') ? 16 : 7), tintMaterial(T), lights.length);
     lights.forEach((l, i) => {
@@ -242,7 +244,9 @@ float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 4375
 
   // ------------------------------------------------------------ river (calm water ribbon)
   for (const f of byKind('river')) {
+    if (!Array.isArray(f.pts) || f.pts.length < 2) continue;
     const line = resample(smoothLine(f.pts, 2), 8), w0 = f.width || 20, pos = [], idx = [];
+    if (line.length < 2) continue;
     for (let i = 0; i < line.length; i++) {
       const p = line[i], q = line[Math.min(i + 1, line.length - 1)], o = line[Math.max(i - 1, 0)];
       let tx = q[0] - o[0], tz = q[1] - o[1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
@@ -273,13 +277,26 @@ float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 4375
   }
 
   function update(t) {
+    if (!Number.isFinite(t)) return;
     if (buoyMesh && seaHeight) {
       buoys.forEach((b, i) => {
-        const [x, z] = b.pts[0], y = seaHeight(x, z, t), yx = seaHeight(x + 1, z, t), yz = seaHeight(x, z + 1, t);
+        const [x, z] = b.pts[0], y0 = seaHeight(x, z, t), yx0 = seaHeight(x + 1, z, t), yz0 = seaHeight(x, z + 1, t);
+        const y = Number.isFinite(y0) ? y0 : 0, yx = Number.isFinite(yx0) ? yx0 : y, yz = Number.isFinite(yz0) ? yz0 : y;
         dummy.position.set(x, y - 0.3, z); dummy.rotation.set((yz - y) * 0.8, 0, -(yx - y) * 0.8); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); buoyMesh.setMatrixAt(i, dummy.matrix);
       });
       buoyMesh.instanceMatrix.needsUpdate = true;
     }
   }
-  return { group, solid, update, stats, cranes, blocks, moored, segs };
+  function dispose() {
+    const geos = new Set(), mats = new Set();
+    group.traverse(o => {
+      if (o.geometry) geos.add(o.geometry);
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => mats.add(m));
+      if (typeof o.dispose === 'function' && o.isInstancedMesh) o.dispose();
+    });
+    geos.forEach(g => g.dispose && g.dispose());
+    mats.forEach(m => m.dispose && m.dispose());
+    if (group.parent) group.parent.remove(group);
+  }
+  return { group, solid, update, dispose, stats, cranes, blocks, moored, segs };
 }

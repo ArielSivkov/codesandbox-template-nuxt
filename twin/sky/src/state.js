@@ -38,7 +38,12 @@ export function createSkyState(o) {
   }
   /** Advance to an instant (Date | ms | {jdUT}). Returns S (positions in S.bodies[name]). */
   S.update = function (t, maxRefresh = o.maxRefreshPerFrame ?? 1) {
-    const c = time(t); S.ctx = c; let budget = maxRefresh; S.stale = 0;
+    if (t == null || (typeof t === 'number' && !Number.isFinite(t)) || (t instanceof Date && !Number.isFinite(t.getTime())) ||
+      (typeof t === 'object' && !(t instanceof Date) && ((t.jdUT !== undefined && !Number.isFinite(t.jdUT)) || (t.jdTT !== undefined && !Number.isFinite(t.jdTT))))) {
+      return S;
+    }
+    const c = time(t); if (!c || !Number.isFinite(c.jdTT) || !Number.isFinite(c.jdUT)) return S;
+    S.ctx = c; let budget = maxRefresh; S.stale = 0;
     for (const n of BODIES) {
       const k = cache[n];
       const need = !k || Math.abs(c.jdTT - k.jd) > WINDOW_D[n];
@@ -57,9 +62,11 @@ export function createSkyState(o) {
     const psi = angSep(mn.raGeo, mn.decGeo, sun.raGeo, sun.decGeo) * Math.PI / 180;
     const i = Math.atan2(Rkm * Math.sin(psi), mn.distKm - Rkm * Math.cos(psi));
     mn.phase = (1 + Math.cos(i)) / 2; mn.phaseAngle = i * 180 / Math.PI; mn.elongEcl = mod(mn.lam - sun.lam, 360); mn.waxing = mn.elongEcl < 180;
-    mn.semidiameter = Math.asin(1737.4 / mn.distKm) * 180 / Math.PI;
+    mn.semidiameter = Math.asin(Math.min(1, 1737.4 / Math.max(1737.4, mn.distKm))) * 180 / Math.PI;
     for (const p of PLANETS) { const b = S.bodies[p], k = cache[p], r = k.r, D = b.distKm / AU_KM, R = k.R;
-      const ci = (r * r + D * D - R * R) / (2 * r * D); b.phase = (1 + ci) / 2; b.phaseAngle = Math.acos(Math.max(-1, Math.min(1, ci))) * 180 / Math.PI; }
+      const denom = 2 * r * D;
+      const ci = denom > 0 ? Math.max(-1, Math.min(1, (r * r + D * D - R * R) / denom)) : 1;
+      b.phase = (1 + ci) / 2; b.phaseAngle = Math.acos(ci) * 180 / Math.PI; }
     S.matrix = equatorialToTwinMatrix(c, o.lat, o.lon, o.gammaDeg || 0);
     if (!S.stars || Math.abs(S.stars.jdTT - c.jdTT) > 0.5) S.stars = starField(c);
     return S;

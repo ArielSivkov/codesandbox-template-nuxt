@@ -29,9 +29,10 @@ export function decodeTerrain(T) {
   const h = new Int16Array(bin.buffer, bin.byteOffset, T.nx * T.ny);
   const [lon0, lat0] = T.bbox, st = T.step;
   return { ...T, h, lon0, lat0, at(lat, lon) { // bilinear, metres; outside the box: 0 (sea)
-    const fx = (lon - lon0) / st, fy = (lat - lat0) / st; if (fx < 0 || fy < 0 || fx > T.nx - 1.001 || fy > T.ny - 1.001) return 0;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return 0;
+    const fx = (lon - lon0) / st, fy = (lat - lat0) / st; if (!(fx >= 0 && fy >= 0 && fx <= T.nx - 1.001 && fy <= T.ny - 1.001)) return 0;
     const i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, k = j * T.nx + i; return (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + T.nx] * (1 - u) + h[k + T.nx + 1] * u) * v; },
-    isWater(lat, lon) { const fx = Math.round((lon - lon0) / st), fy = Math.round((lat - lat0) / st); if (fx < 0 || fy < 0 || fx >= T.nx || fy >= T.ny) return true; const v = h[fy * T.nx + fx]; return v === 0 || v === -430 || v === -209; } };
+    isWater(lat, lon) { if (!Number.isFinite(lat) || !Number.isFinite(lon)) return true; const fx = Math.round((lon - lon0) / st), fy = Math.round((lat - lat0) / st); if (!(fx >= 0 && fy >= 0 && fx < T.nx && fy < T.ny)) return true; const v = h[fy * T.nx + fx]; return v === 0 || v === -430 || v === -209; } };
 }
 
 // ---------------------------------------------------------------- shared GLSL: haze (optical depth of an exponential atmosphere)
@@ -123,8 +124,13 @@ export class FarField {
   }
   // ------------------------------------------------------------ time / sun
   setTime(date) {
-    this.date = date; const s = sunLocal(date, this.frame); this.sunInfo = s; this.sun.set(s.dir.x, s.dir.y, s.dir.z).normalize();
-    for (const m of this._mats) if (m.uniforms.uSun) m.uniforms.uSun.value.copy(this.sun);
+    const ms = typeof date === 'number' ? date : (date && typeof date.getTime === 'function' ? date.getTime() : NaN);
+    if (!Number.isFinite(ms)) return;
+    this.date = date; const s = sunLocal(ms, this.frame); this.sunInfo = s;
+    if (s && s.dir && Number.isFinite(s.dir.x) && Number.isFinite(s.dir.y) && Number.isFinite(s.dir.z)) {
+      this.sun.set(s.dir.x, s.dir.y, s.dir.z).normalize();
+      for (const m of this._mats) if (m.uniforms && m.uniforms.uSun) m.uniforms.uSun.value.copy(this.sun);
+    }
   }
   // ------------------------------------------------------------ sky dome
   _buildSky() {
@@ -240,7 +246,10 @@ void main(){ vec3 d = normalize(vP - uCamRel); float t = -dot(uCamRel, d); vec3 
   // ------------------------------------------------------------ per frame
   /** camPos: local metres (float64). camera: the main PerspectiveCamera (orientation, fov, aspect are copied). */
   update(camPos, camera) {
-    const F = this.frame, c = this.center, dx = camPos.x - c.x, dy = camPos.y - c.y, dz = camPos.z - c.z, r = Math.hypot(dx, dy, dz), alt = r - this.R; this.alt = alt;
+    if (!camPos || !camera || !Number.isFinite(camPos.x) || !Number.isFinite(camPos.y) || !Number.isFinite(camPos.z)) return;
+    const F = this.frame, c = this.center, dx = camPos.x - c.x, dy = camPos.y - c.y, dz = camPos.z - c.z, r = Math.hypot(dx, dy, dz);
+    if (!(r > 1e-6)) return;
+    const alt = r - this.R; this.alt = alt;
     const up = new this.T.Vector3(dx / r, dy / r, dz / r); this.up = up;
     const dip = alt > 0 ? Math.acos(clamp(this.R / (this.R + alt), -1, 1)) : 0;
     this.cam.quaternion.copy(camera.quaternion); this.cam.fov = camera.fov; this.cam.aspect = camera.aspect;
@@ -284,12 +293,34 @@ void main(){ vec3 n = vec3(0.0,1.0,0.0); float ndl = dot(n, uSun); float lit = s
   /** Exponential fog for the near scene that reproduces the far haze for a ray from the camera to a target at
    *  distance distM (m) and height hM (m): out.density = τ/d (use with useExponentialFog(THREE), fogFactor = 1 − e^(−ρ·d)). */
   fog(out, distM = 3000, hM = 0) {
-    const hc = Math.max(0, this.alt) / 1000, ht = Math.max(0, hM) / 1000, d = Math.max(0.05, distM / 1000);
+    const altSafe = Number.isFinite(this.alt) ? this.alt : 0;
+    const dM = Number.isFinite(distM) ? distM : 3000;
+    const hSafe = Number.isFinite(hM) ? hM : 0;
+    const hc = Math.max(0, altSafe) / 1000, ht = Math.max(0, hSafe) / 1000, d = Math.max(0.05, dM / 1000);
     const od = (s0, H) => { const dh = ht - hc, e1 = Math.exp(-hc / H), e2 = Math.exp(-ht / H); return Math.abs(dh) < 0.05 ? s0 * e1 * d : s0 * H * d / Math.abs(dh) * Math.abs(e1 - e2); };
     const r = od(0.0116, 8), a = od(0.05, 1.5), s = r + a + 1e-9, day = 0.08 + 0.62 * this.day; out.density = s / (d * 1000);
     out.r = (0.30 * r + 0.74 * a) / s * day; out.g = (0.50 * r + 0.77 * a) / s * day; out.b = (0.86 * r + 0.82 * a) / s * day; return out; }
   /** Ground for physics outside the city: flat-frame y of the far terrain under (x, z) and its type. */
   surface(x, z) { const F = this.frame, g = F.localToLla(x, 0, z), h = this.terrain.at(g.lat, g.lon), water = this.terrain.isWater(g.lat, g.lon);
     const drop = (x * x + z * z) / (2 * F.R); return { y: (water ? Math.min(h, 0) : h) - drop, type: water ? 'water' : 'ground' }; }
-  dispose() { this.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); if (o.material.uniforms && o.material.uniforms.map) o.material.uniforms.map.value.dispose(); o.material.dispose(); } }); }
+  dispose() {
+    const geos = new Set(), mats = new Set(), texs = new Set();
+    this.scene.traverse(o => {
+      if (o.geometry) geos.add(o.geometry);
+      if (o.material) {
+        const ms = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of ms) {
+          mats.add(m);
+          if (m.map) texs.add(m.map);
+          if (m.uniforms && m.uniforms.map && m.uniforms.map.value) texs.add(m.uniforms.map.value);
+          if (m.uniforms && m.uniforms.gmap && m.uniforms.gmap.value) texs.add(m.uniforms.gmap.value);
+        }
+      }
+    });
+    texs.forEach(t => t.dispose && t.dispose());
+    geos.forEach(g => g.dispose && g.dispose());
+    mats.forEach(m => m.dispose && m.dispose());
+    if (this._nearSea) { this._nearSea.dispose(); this._nearSea = null; }
+    this._mats.length = 0;
+  }
 }

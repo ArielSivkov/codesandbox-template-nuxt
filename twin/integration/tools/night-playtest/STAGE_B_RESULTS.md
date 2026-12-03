@@ -855,3 +855,39 @@
 | יעד city:בארותיים (מרכז) | PASS | loaded=true ground=1m nearBlds=20 walk=1.3m dark=0% shot=shots/stageb_city_beerotayim.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 11:18:06 UTC · phase=cities · כשלונות=2
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 3/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:יד רמב״ם (מרכז) | FAIL | loaded=true ground=1m nearBlds=0 walk=3.3m dark=0.1% shot=shots/stageb_city_yadrambam.jpg |
+| יעד city:מצליח (מרכז) | PASS | loaded=true ground=1m nearBlds=20 walk=4.4m dark=0% shot=shots/stageb_city_matzliah.jpg |
+| יעד city:גאולים (מרכז) | PASS | loaded=true ground=1m nearBlds=130 walk=4.4m dark=0% shot=shots/stageb_city_geulim.jpg |
+| יעד city:גינתון (מרכז) | FAIL | loaded=true ground=1m nearBlds=0 walk=3.3m dark=0.6% shot=shots/stageb_city_ginaton.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 11:19:57 UTC · phase=cities · כשלונות=2
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 3/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:יד רמב״ם (מרכז) | FAIL | loaded=true ground=1m nearBlds=0 walk=4.5m dark=0% shot=shots/stageb_city_yadrambam.jpg |
+| יעד city:מצליח (מרכז) | PASS | loaded=true ground=1m nearBlds=20 walk=4.4m dark=0% shot=shots/stageb_city_matzliah.jpg |
+| יעד city:גאולים (מרכז) | PASS | loaded=true ground=1m nearBlds=130 walk=4.1m dark=0% shot=shots/stageb_city_geulim.jpg |
+| יעד city:גינתון (מרכז) | FAIL | loaded=true ground=1m nearBlds=0 walk=7.1m dark=0% shot=shots/stageb_city_ginaton.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 11:22:42 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:מצליח (מרכז) | PASS | loaded=true ground=1m nearBlds=20 walk=3.3m dark=0% shot=shots/stageb_city_matzliah.jpg |
+| יעד city:גאולים (מרכז) | PASS | loaded=true ground=1m nearBlds=130 walk=2.3m dark=0% shot=shots/stageb_city_geulim.jpg |
+| יעד city:צפריה (מרכז) | PASS | loaded=true ground=1m nearBlds=34 walk=4.9m dark=0% shot=shots/stageb_city_tzafria.jpg |
+| יעד city:עזריה (מרכז) | PASS | loaded=true ground=1m nearBlds=8 walk=6.5m dark=0% shot=shots/stageb_city_azaria.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

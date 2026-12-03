@@ -373,8 +373,12 @@ const J2000 = 2451545.0;
 const mod = (a, n) => ((a % n) + n) % n;
 
 /** JD (UT) from a JS Date or epoch ms (proleptic Gregorian, as JS). */
-function jdFromDate(date) { const ms = typeof date === 'number' ? date : date.getTime(); return ms / 86400000 + 2440587.5; }
-function dateFromJd(jd) { return new Date(Math.round((jd - 2440587.5) * 86400000)); }
+function jdFromDate(date) {
+  if (date == null) return J2000;
+  const ms = typeof date === 'number' ? date : (typeof date.getTime === 'function' ? date.getTime() : NaN);
+  return Number.isFinite(ms) ? ms / 86400000 + 2440587.5 : J2000;
+}
+function dateFromJd(jd) { return new Date(Math.round(((Number.isFinite(jd) ? jd : J2000) - 2440587.5) * 86400000)); }
 
 /** Is (y,m,d) before the Gregorian reform (1582-10-15)? */
 function isJulianDate(y, m, d) { return y < 1582 || (y === 1582 && (m < 10 || (m === 10 && d < 15))); }
@@ -391,6 +395,7 @@ function jdFromCalendar(y, m, d, cal = 'auto') {
 }
 /** JD → {y, m, d, h, mi, s, cal} (Meeus ch.7). cal 'auto' = Julian for JD < 2299160.5. */
 function calendarFromJd(jd, cal = 'auto') {
+  if (!Number.isFinite(jd)) return { y: 2000, m: 1, d: 1, h: 12, mi: 0, s: 0, cal: cal === 'julian' ? 'julian' : 'gregorian', dow: 6 };
   const z = Math.floor(jd + 0.5), f = jd + 0.5 - z;
   const julian = cal === 'julian' || (cal === 'auto' && z < 2299161);
   let A = z; if (!julian) { const al = Math.floor((z - 1867216.25) / 36524.25); A = z + 1 + al - Math.floor(al / 4); }
@@ -414,6 +419,7 @@ const longTerm = y => { const u = (y - 1820) / 100; return -20 + 32 * u * u; };
  * @param {number} y decimal year (e.g. 2026.9). Use decimalYear(jd) to get it.
  */
 function deltaT(y) {
+  if (!Number.isFinite(y)) return DT_MEAS[DT_MEAS.length - 1];
   let t, u;
   if (y < -500) return longTerm(y);
   if (y < 500) { u = y / 100; return 10583.6 + u * (-1014.41 + u * (33.78311 + u * (-5.952053 + u * (-0.1798452 + u * (0.022174192 + u * 0.0090316521))))); }
@@ -946,6 +952,7 @@ function rdFromHebrew(y, m, d) {
   return rd;
 }
 function hebrewFromRd(rd) {
+  if (!Number.isFinite(rd)) return { y: 5760, m: 10, d: 23 };
   const approx = floor((rd - EPOCH) / (35975351 / 98496)) + 1;
   let y = approx - 1; while (newYear(y + 1) <= rd) y++;          // R-D: MAX y ≥ approx−1 with new-year(y) ≤ date
   let m = rd < rdFromHebrew(y, 1, 1) ? 7 : 1;
@@ -961,12 +968,16 @@ const jdFromRd = rd => rd + RD_JD;      // midnight starting that civil day (UT-
  * @param {object} o {lon=35.2354, afterSunset=false, tzHours (overrides lon/15)}
  */
 function hebrewDate(jdUT, o = {}) {
-  const off = o.tzHours != null ? o.tzHours / 24 : (o.lon ?? 35.2354) / 360;
-  const rd = rdFromJd(jdUT + off) + (o.afterSunset ? 1 : 0);
+  const safeJd = Number.isFinite(jdUT) ? jdUT : 2451545.0;
+  const off = (o && Number.isFinite(o.tzHours)) ? o.tzHours / 24 : (Number.isFinite(o && o.lon) ? o.lon : 35.2354) / 360;
+  const rd = rdFromJd(safeJd + off) + (o && o.afterSunset ? 1 : 0);
   const h = hebrewFromRd(rd);
   return Object.assign(h, { rd, dow: mod(rd, 7), monthName: monthName(h.m, h.y), text: formatHebrew(h) });
 }
-function monthName(m, y) { return m === 12 && isLeap(y) ? 'אדר א׳' : MONTHS_HE[m]; }
+function monthName(m, y) {
+  if (!Number.isFinite(m) || m < 1 || m >= MONTHS_HE.length) return '';
+  return m === 12 && isLeap(y) ? 'אדר א׳' : MONTHS_HE[m];
+}
 
 /**
  * Molad of Hebrew month (y, m) — mean conjunction (Rambam KH"Ch 6). Returns the traditional notation
@@ -975,6 +986,11 @@ function monthName(m, y) { return m === 12 && isLeap(y) ? 'אדר א׳' : MONTHS
  * local MEAN time). [the halachic sources do not define a time zone; this convention is KosherJava's]
  */
 function molad(y, m) {
+  if (!Number.isFinite(y) || !Number.isFinite(m)) {
+    const fallbackRd = newYear(5760);
+    return { y: 5760, m: 7, moment: fallbackRd, dow: mod(fallbackRd, 7), hours: 0, chalakim: 0, minutes: 0, chalakimRem: 0,
+      jdUT: fallbackRd + RD_JD - 35.2354 / 360, text: '' };
+  }
   const yy = m < 7 ? y + 1 : y, monthsElapsed = m - 7 + floor((235 * yy - 234) / 19);
   const moment = EPOCH - 876 / 25920 + monthsElapsed * (29 + 12 / 24 + 793 / 25920);
   const t = moment + 0.25;                         // day count starting 18:00 the evening before
@@ -989,12 +1005,19 @@ function molad(y, m) {
 const ONES = ['', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'], TENS = ['', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'], HUND = ['', 'ק', 'ר', 'ש', 'ת'];
 /** Gematria for 1..999 (15 → ט״ו, 16 → ט״ז); thousands → "ה׳" prefix when withThousands. */
 function gematria(n, withThousands = false) {
+  if (!Number.isFinite(n)) return '';
+  n = floor(n);
+  if (n <= 0) return '';
   let s = '', th = floor(n / 1000); n %= 1000;
-  let h = floor(n / 100); while (h > 4) { s += 'ת'; h -= 4; } s += HUND[h];
+  let h = floor(n / 100); while (h > 4) { s += 'ת'; h -= 4; } s += HUND[h] || '';
   let r = n % 100;
-  if (r === 15) s += 'טו'; else if (r === 16) s += 'טז'; else s += TENS[floor(r / 10)] + ONES[r % 10];
-  s = s.length > 1 ? s.slice(0, -1) + '״' + s.slice(-1) : s + '׳';
-  return withThousands && th ? ONES[th] + '׳' + s : s;
+  if (r === 15) s += 'טו'; else if (r === 16) s += 'טז'; else s += (TENS[floor(r / 10)] || '') + (ONES[r % 10] || '');
+  if (s.length > 0) s = s.length > 1 ? s.slice(0, -1) + '״' + s.slice(-1) : s + '׳';
+  if (withThousands && th > 0) {
+    const thStr = th < ONES.length ? ONES[th] + '׳' : String(th) + '׳';
+    return thStr + s;
+  }
+  return s;
 }
 function formatHebrew(h) { return `${gematria(h.d)} ב${monthName(h.m, h.y)} ${gematria(h.y, true)}`; }
 
@@ -1025,9 +1048,9 @@ const mod = (a, n) => ((a % n) + n) % n;
 
 /** Offset (hours) of a zone at an instant. tz: IANA name | number (hours) | 'lmt' (local mean time). */
 function tzOffsetHours(jdUT, tz, lon) {
-  if (typeof tz === 'number') return tz;
-  if (tz === 'lmt') return lon / 15;
-  if (jdUT < 2421403.5) return lon / 15;            // before 1918-01-01: no zone time in the region → local mean time
+  const safeLon = Number.isFinite(lon) ? lon : 0;
+  if (typeof tz === 'number') return Number.isFinite(tz) ? tz : safeLon / 15;
+  if (tz === 'lmt' || !Number.isFinite(jdUT) || jdUT < 2421403.5) return safeLon / 15;            // before 1918-01-01: no zone time in the region → local mean time
   const d = dateFromJd(jdUT);
   try {
     const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -1035,7 +1058,7 @@ function tzOffsetHours(jdUT, tz, lon) {
     const u = new Date(0); u.setUTCFullYear(+p.year, +p.month - 1, +p.day); u.setUTCHours(+p.hour % 24, +p.minute, +p.second, 0);   // no 2-digit-year trap
     const asUTC = u.getTime();
     return Math.round((asUTC - Math.floor(d.getTime() / 1000) * 1000) / 60000) / 60;
-  } catch (e) { return lon / 15; }
+  } catch (e) { return safeLon / 15; }
 }
 function elevationDip(elevM) { return elevM > 0 ? Math.acos(R_KJ / (R_KJ + elevM / 1000)) * 180 / Math.PI : 0; }
 
@@ -1097,20 +1120,22 @@ function zmanim(y, m, d, lat, lon, o = {}) {
   for (const k of Object.keys(T)) local[k] = fmtLocal(T[k], tz, lon);
   for (const k of ZMAN_ORDER) list.push({ key: k, he: ZMAN_LABELS[k], jd: T[k], local: local[k] });
   return { times: T, local, list, tz, utcOffsetHours: off * 24, transit: tr,
-    shaahZmanitGRA: T.sunset != null ? (T.sunset - T.sunrise) * 1440 / 12 : null,
-    shaahZmanitMGA72: T.sunset != null ? (T.tzeisRT72 - T.alos72) * 1440 / 12 : null,
+    shaahZmanitGRA: (T.sunrise != null && T.sunset != null) ? (T.sunset - T.sunrise) * 1440 / 12 : null,
+    shaahZmanitMGA72: (T.alos72 != null && T.tzeisRT72 != null) ? (T.tzeisRT72 - T.alos72) * 1440 / 12 : null,
     params: { elev: o.elev || 0, useElevation: !!o.useElevation, dip, horizonDeg: hz, sunriseAltitude: h0 } };
 }
 function fmtLocal(jd, tz, lon) {
-  if (jd == null) return '—';
+  if (jd == null || !Number.isFinite(jd)) return '—';
   const l = jd + tzOffsetHours(jd, tz, lon) / 24, c = calendarFromJd(l), p = n => String(n).padStart(2, '0');
   return `${p(c.h)}:${p(c.mi)}:${p(c.s)}`;
 }
 /** Seasonal ("zmanit") hour of an instant: {hour 0..12 since sunrise (day) or since sunset (night), isDay} */
 function shaahZmanitOf(jdUT, z) {
-  const T = z.times; if (T.sunrise == null) return null;
+  if (!z || !z.times || !Number.isFinite(jdUT)) return null;
+  const T = z.times; if (T.sunrise == null || T.sunset == null || T.sunset <= T.sunrise) return null;
   if (jdUT >= T.sunrise && jdUT < T.sunset) return { isDay: true, hour: (jdUT - T.sunrise) / (T.sunset - T.sunrise) * 12 };
   const nightLen = 1 - (T.sunset - T.sunrise);
+  if (nightLen <= 1e-9) return null;
   return { isDay: false, hour: mod((jdUT - T.sunset), 1) / nightLen * 12 };
 }
 
@@ -1131,7 +1156,11 @@ const { body, moon, star, observer, time } = __m.sky;
 const D2R = Math.PI / 180, R2D = 180 / Math.PI;
 const mod = (a, n) => ((a % n) + n) % n;
 
-function focalPx(W, fovDeg) { return (W / 2) / Math.tan(fovDeg * D2R / 2); }
+function focalPx(W, fovDeg) {
+  if (!Number.isFinite(W) || W <= 0) return 0;
+  const safeFov = (Number.isFinite(fovDeg) && fovDeg > 0 && fovDeg < 180) ? Math.max(0.1, Math.min(179.9, fovDeg)) : 66;
+  return (W / 2) / Math.tan(safeFov * D2R / 2);
+}
 function basis(yaw, pitch, roll) {
   const sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch), sr = Math.sin(roll), cr = Math.cos(roll);
   const F = [sy * cp, cy * cp, sp], R0 = [cy, -sy, 0], U0 = [-sy * sp, -cy * sp, cp];
@@ -1142,17 +1171,26 @@ const enu = (az, alt) => [Math.cos(alt * D2R) * Math.sin(az * D2R), Math.cos(alt
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** Forward model: az/alt (deg) → pixel {u, v, front}. */
 function project(az, alt, cam) {
+  if (!cam || !Number.isFinite(az) || !Number.isFinite(alt)) return { u: 0, v: 0, front: false };
   const w = enu(az, alt), B = basis(cam.yaw * D2R, cam.pitch * D2R, (cam.roll || 0) * D2R);
   const z = dot(w, B.F), x = dot(w, B.R), y = dot(w, B.U);
+  if (Math.abs(z) < 1e-9) return { u: cam.W / 2, v: cam.H / 2, front: false };
   return { u: cam.W / 2 + cam.f * x / z, v: cam.H / 2 - cam.f * y / z, front: z > 0 };
 }
 /** Closed form, one body, known roll (default 0): returns {yaw, pitch} in degrees. */
 function solveOne(az, alt, u, v, W, H, f, rollDeg = 0) {
+  if (!Number.isFinite(az) || !Number.isFinite(alt) || !Number.isFinite(u) || !Number.isFinite(v) || !Number.isFinite(W) || !Number.isFinite(H) || !Number.isFinite(f)) {
+    return { yaw: Number.isFinite(az) ? mod(az, 360) : 0, pitch: Number.isFinite(alt) ? alt : 0 };
+  }
   // undo roll in the image plane, then normalise the ray
-  const r = rollDeg * D2R, x0 = (u - W / 2), y0 = -(v - H / 2);
+  const r = (Number.isFinite(rollDeg) ? rollDeg : 0) * D2R, x0 = (u - W / 2), y0 = -(v - H / 2);
   const x = x0 * Math.cos(r) + y0 * Math.sin(r), y = -x0 * Math.sin(r) + y0 * Math.cos(r);
-  const n = Math.hypot(x, y, f), a = x / n, b = y / n, c = f / n;
-  const Uw = Math.sin(alt * D2R), Rr = Math.hypot(b, c), del = Math.atan2(c, b);
+  const n = Math.hypot(x, y, f);
+  if (n < 1e-9) return { yaw: mod(az, 360), pitch: alt };
+  const a = x / n, b = y / n, c = f / n;
+  const Uw = Math.sin(alt * D2R), Rr = Math.hypot(b, c);
+  if (Rr < 1e-9) return { yaw: mod(az, 360), pitch: alt };
+  const del = Math.atan2(c, b);
   const k = Math.acos(Math.max(-1, Math.min(1, Uw / Rr)));
   const cands = [del + k, del - k].map(t => mod(t + Math.PI, 2 * Math.PI) - Math.PI).filter(t => Math.abs(t) <= Math.PI / 2 + 1e-9);
   const th = cands.sort((p, q) => Math.abs(p) - Math.abs(q))[0] ?? 0;
@@ -1164,6 +1202,7 @@ function solveOne(az, alt, u, v, W, H, f, rollDeg = 0) {
  * @returns {{yaw, pitch, roll, f, rmsPx, iterations}}
  */
 function solveCamera(obs, o) {
+  if (!Array.isArray(obs) || !obs.length || !o) return null;
   const W = o.W, H = o.H; let f = o.f || focalPx(W, o.fovDeg || 66);
   const first = solveOne(obs[0].az, obs[0].alt, obs[0].u, obs[0].v, W, H, f, o.roll || 0);
   let p = [first.yaw, first.pitch, o.roll || 0, f];
@@ -1196,6 +1235,7 @@ function solveLin(A, b) {   // Gaussian elimination, small n
  * @returns {{heading, headingGrid, pitch, roll, f, rmsPx, sigmaHeading, bodies:[{body, az, alt}]}}
  */
 function calibrateFromPhoto(a) {
+  if (!a || !Array.isArray(a.marks) || !a.marks.length) return null;
   const c = time(a.date), ob = observer(a.lat, a.lon, a.elev || 0), opt = { refraction: true };
   const bodies = a.marks.map(m => {
     const b = m.body === 'Moon' ? moon(c, ob, opt) : ['Sun', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn'].includes(m.body) ? body(m.body, c, ob, opt) : star(m.body, c, ob, opt);
@@ -1254,7 +1294,12 @@ function createSkyState(o) {
   }
   /** Advance to an instant (Date | ms | {jdUT}). Returns S (positions in S.bodies[name]). */
   S.update = function (t, maxRefresh = o.maxRefreshPerFrame ?? 1) {
-    const c = time(t); S.ctx = c; let budget = maxRefresh; S.stale = 0;
+    if (t == null || (typeof t === 'number' && !Number.isFinite(t)) || (t instanceof Date && !Number.isFinite(t.getTime())) ||
+      (typeof t === 'object' && !(t instanceof Date) && ((t.jdUT !== undefined && !Number.isFinite(t.jdUT)) || (t.jdTT !== undefined && !Number.isFinite(t.jdTT))))) {
+      return S;
+    }
+    const c = time(t); if (!c || !Number.isFinite(c.jdTT) || !Number.isFinite(c.jdUT)) return S;
+    S.ctx = c; let budget = maxRefresh; S.stale = 0;
     for (const n of BODIES) {
       const k = cache[n];
       const need = !k || Math.abs(c.jdTT - k.jd) > WINDOW_D[n];
@@ -1273,9 +1318,11 @@ function createSkyState(o) {
     const psi = angSep(mn.raGeo, mn.decGeo, sun.raGeo, sun.decGeo) * Math.PI / 180;
     const i = Math.atan2(Rkm * Math.sin(psi), mn.distKm - Rkm * Math.cos(psi));
     mn.phase = (1 + Math.cos(i)) / 2; mn.phaseAngle = i * 180 / Math.PI; mn.elongEcl = mod(mn.lam - sun.lam, 360); mn.waxing = mn.elongEcl < 180;
-    mn.semidiameter = Math.asin(1737.4 / mn.distKm) * 180 / Math.PI;
+    mn.semidiameter = Math.asin(Math.min(1, 1737.4 / Math.max(1737.4, mn.distKm))) * 180 / Math.PI;
     for (const p of PLANETS) { const b = S.bodies[p], k = cache[p], r = k.r, D = b.distKm / AU_KM, R = k.R;
-      const ci = (r * r + D * D - R * R) / (2 * r * D); b.phase = (1 + ci) / 2; b.phaseAngle = Math.acos(Math.max(-1, Math.min(1, ci))) * 180 / Math.PI; }
+      const denom = 2 * r * D;
+      const ci = denom > 0 ? Math.max(-1, Math.min(1, (r * r + D * D - R * R) / denom)) : 1;
+      b.phase = (1 + ci) / 2; b.phaseAngle = Math.acos(ci) * 180 / Math.PI; }
     S.matrix = equatorialToTwinMatrix(c, o.lat, o.lon, o.gammaDeg || 0);
     if (!S.stars || Math.abs(S.stars.jdTT - c.jdTT) > 0.5) S.stars = starField(c);
     return S;

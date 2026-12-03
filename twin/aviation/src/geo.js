@@ -24,12 +24,15 @@ export const MU_EARTH = 3.986004418e14;          // m³/s² (IERS)
 const e2of = el => el.f * (2 - el.f);
 
 export function llaToEcef(lat, lon, h = 0, el = WGS84) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [el.a, 0, 0];
+  const hh = Number.isFinite(h) ? h : 0;
   const e2 = e2of(el), p = lat * D2R, l = lon * D2R, s = Math.sin(p), c = Math.cos(p);
   const N = el.a / Math.sqrt(1 - e2 * s * s);
-  return [(N + h) * c * Math.cos(l), (N + h) * c * Math.sin(l), (N * (1 - e2) + h) * s];
+  return [(N + hh) * c * Math.cos(l), (N + hh) * c * Math.sin(l), (N * (1 - e2) + hh) * s];
 }
 /** ECEF → geodetic (Bowring start + 3 Newton-like iterations; mm accuracy for |h| < 1e7 m). */
 export function ecefToLla(x, y, z, el = WGS84) {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return { lat: 0, lon: 0, h: 0 };
   const e2 = e2of(el), a = el.a, b = a * (1 - el.f), p = Math.hypot(x, y), lon = Math.atan2(y, x);
   if (p < 1e-6) return { lat: z >= 0 ? 90 : -90, lon: 0, h: Math.abs(z) - b };
   let lat = Math.atan2(z, p * (1 - e2)), h = 0;
@@ -86,9 +89,15 @@ function helmert([x, y, z], dir) { // dir −1: Israel93 → WGS84 ; +1: inverse
   const X = x - H.tx, Y = y - H.ty, Z = z - H.tz; return [s * (X + rz * Y - ry * Z), s * (-rz * X + Y + rx * Z), s * (ry * X - rx * Y + Z)];
 }
 /** WGS84 lat/lon (deg) → ITM {E, N} (m). */
-export function wgsToItm(lat, lon) { const c = helmert(llaToEcef(lat, lon, 0, WGS84), 1); const g = ecefToLla(c[0], c[1], c[2], GRS80); return tmFwd(ITM_TM, g.lat, g.lon); }
+export function wgsToItm(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return { E: ASHDOD_ORIGIN_ITM.E, N: ASHDOD_ORIGIN_ITM.N };
+  const c = helmert(llaToEcef(lat, lon, 0, WGS84), 1); const g = ecefToLla(c[0], c[1], c[2], GRS80); return tmFwd(ITM_TM, g.lat, g.lon);
+}
 /** ITM {E, N} → WGS84 {lat, lon} (deg). */
-export function itmToWgs(E, N) { const g = tmInv(ITM_TM, E, N); const c = helmert(llaToEcef(g.lat, g.lon, 0, GRS80), -1); const w = ecefToLla(c[0], c[1], c[2], WGS84); return { lat: w.lat, lon: w.lon }; }
+export function itmToWgs(E, N) {
+  if (!Number.isFinite(E) || !Number.isFinite(N)) return { lat: 31.8, lon: 34.65 };
+  const g = tmInv(ITM_TM, E, N); const c = helmert(llaToEcef(g.lat, g.lon, 0, GRS80), -1); const w = ecefToLla(c[0], c[1], c[2], WGS84); return { lat: w.lat, lon: w.lon };
+}
 export const ITM_LON0 = 35 + 12 / 60 + 16.261 / 3600;
 /** ITM meridian convergence γ (deg): grid azimuth = true azimuth − γ. Numerical (exact for the projection). */
 export function itmConvergence(lat, lon) { const a = wgsToItm(lat, lon), b = wgsToItm(lat + 0.001, lon); return -Math.atan2(b.E - a.E, b.N - a.N) * R2D; }
@@ -127,13 +136,20 @@ export class LocalFrame {
    *  ellipsoid exact via localToLla when `exact`. */
   height(x, y, z, exact) { if (exact) return this.localToLla(x, y, z).h; const c = this.center; return Math.hypot(x - c.x, y - c.y, z - c.z) - this.R; }
   /** Unit "up" (radial from the sphere centre) at a local point. */
-  up(x, y, z, out = {}) { const c = this.center, dx = x - c.x, dy = y - c.y, dz = z - c.z, l = Math.hypot(dx, dy, dz); out.x = dx / l; out.y = dy / l; out.z = dz / l; return out; }
+  up(x, y, z, out = {}) {
+    const c = this.center, dx = x - c.x, dy = y - c.y, dz = z - c.z, l = Math.hypot(dx, dy, dz);
+    if (!Number.isFinite(l) || l < 1e-9) { out.x = 0; out.y = 1; out.z = 0; return out; }
+    out.x = dx / l; out.y = dy / l; out.z = dz / l; return out;
+  }
 }
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** Geocentric direction to the sun in ECEF from the NOAA solar coordinates (declination δ, equation of time E, deg/min):
  *  subsolar point lat = δ, lon = −15°·(UTC_hours − 12 + E/60). Used to check the local sun vector (terminator). */
 export function subsolarPoint(dateMs, decl, eqTimeMin) {
+  if (!Number.isFinite(dateMs) || !Number.isFinite(decl) || !Number.isFinite(eqTimeMin)) {
+    return { lat: Number.isFinite(decl) ? decl : 0, lon: 0 };
+  }
   const utcH = ((dateMs / 3600000) % 24 + 24) % 24; let lon = -15 * (utcH - 12 + eqTimeMin / 60); lon = ((lon + 540) % 360) - 180;
   return { lat: decl, lon };
 }

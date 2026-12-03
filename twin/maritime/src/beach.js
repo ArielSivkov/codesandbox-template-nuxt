@@ -103,11 +103,29 @@ void main(){
     swimMesh.name = 'swimmers'; group.add(swimMesh);
   }
   function update(t, { swash = 0.5, lit = 1 } = {}) {
-    if (shore) { shore.material.uniforms.uTime.value = t; shore.material.uniforms.uSwash.value = swash; shore.material.uniforms.uLit.value = lit; }
-    if (swimMesh) {
-      swimmers.forEach((s, i) => { const y = seaHeight(s.x, s.z, t); d.position.set(s.x + Math.sin(t * 0.3 + s.ph) * 0.6, y, s.z); d.rotation.set(0, s.ph + t * 0.1, 0); d.updateMatrix(); swimMesh.setMatrixAt(i, d.matrix); });
+    if (!Number.isFinite(t)) return;
+    const sw = Number.isFinite(swash) ? Math.max(0, Math.min(2, swash)) : 0.5;
+    const lt = Number.isFinite(lit) ? Math.max(0, Math.min(2, lit)) : 1;
+    if (shore) { shore.material.uniforms.uTime.value = t; shore.material.uniforms.uSwash.value = sw; shore.material.uniforms.uLit.value = lt; }
+    if (swimMesh && seaHeight) {
+      swimmers.forEach((s, i) => {
+        const rawY = seaHeight(s.x, s.z, t);
+        const y = Number.isFinite(rawY) ? rawY : 0;
+        d.position.set(s.x + Math.sin(t * 0.3 + s.ph) * 0.6, y, s.z); d.rotation.set(0, s.ph + t * 0.1, 0); d.updateMatrix(); swimMesh.setMatrixAt(i, d.matrix);
+      });
       swimMesh.instanceMatrix.needsUpdate = true;
     }
   }
-  return { group, update, towers, umbrellas, swimmers, shore };
+  function dispose() {
+    const geos = new Set(), mats = new Set();
+    group.traverse(o => {
+      if (o.geometry) geos.add(o.geometry);
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => mats.add(m));
+      if (typeof o.dispose === 'function' && o.isInstancedMesh) o.dispose();
+    });
+    geos.forEach(g => g.dispose && g.dispose());
+    mats.forEach(m => m.dispose && m.dispose());
+    if (group.parent) group.parent.remove(group);
+  }
+  return { group, update, dispose, towers, umbrellas, swimmers, shore };
 }

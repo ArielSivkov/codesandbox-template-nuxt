@@ -21,9 +21,9 @@ const mod = (a, n) => ((a % n) + n) % n;
 
 /** Offset (hours) of a zone at an instant. tz: IANA name | number (hours) | 'lmt' (local mean time). */
 export function tzOffsetHours(jdUT, tz, lon) {
-  if (typeof tz === 'number') return tz;
-  if (tz === 'lmt') return lon / 15;
-  if (jdUT < 2421403.5) return lon / 15;            // before 1918-01-01: no zone time in the region → local mean time
+  const safeLon = Number.isFinite(lon) ? lon : 0;
+  if (typeof tz === 'number') return Number.isFinite(tz) ? tz : safeLon / 15;
+  if (tz === 'lmt' || !Number.isFinite(jdUT) || jdUT < 2421403.5) return safeLon / 15;            // before 1918-01-01: no zone time in the region → local mean time
   const d = dateFromJd(jdUT);
   try {
     const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -31,7 +31,7 @@ export function tzOffsetHours(jdUT, tz, lon) {
     const u = new Date(0); u.setUTCFullYear(+p.year, +p.month - 1, +p.day); u.setUTCHours(+p.hour % 24, +p.minute, +p.second, 0);   // no 2-digit-year trap
     const asUTC = u.getTime();
     return Math.round((asUTC - Math.floor(d.getTime() / 1000) * 1000) / 60000) / 60;
-  } catch (e) { return lon / 15; }
+  } catch (e) { return safeLon / 15; }
 }
 export function elevationDip(elevM) { return elevM > 0 ? Math.acos(R_KJ / (R_KJ + elevM / 1000)) * 180 / Math.PI : 0; }
 
@@ -93,19 +93,21 @@ export function zmanim(y, m, d, lat, lon, o = {}) {
   for (const k of Object.keys(T)) local[k] = fmtLocal(T[k], tz, lon);
   for (const k of ZMAN_ORDER) list.push({ key: k, he: ZMAN_LABELS[k], jd: T[k], local: local[k] });
   return { times: T, local, list, tz, utcOffsetHours: off * 24, transit: tr,
-    shaahZmanitGRA: T.sunset != null ? (T.sunset - T.sunrise) * 1440 / 12 : null,
-    shaahZmanitMGA72: T.sunset != null ? (T.tzeisRT72 - T.alos72) * 1440 / 12 : null,
+    shaahZmanitGRA: (T.sunrise != null && T.sunset != null) ? (T.sunset - T.sunrise) * 1440 / 12 : null,
+    shaahZmanitMGA72: (T.alos72 != null && T.tzeisRT72 != null) ? (T.tzeisRT72 - T.alos72) * 1440 / 12 : null,
     params: { elev: o.elev || 0, useElevation: !!o.useElevation, dip, horizonDeg: hz, sunriseAltitude: h0 } };
 }
 export function fmtLocal(jd, tz, lon) {
-  if (jd == null) return '—';
+  if (jd == null || !Number.isFinite(jd)) return '—';
   const l = jd + tzOffsetHours(jd, tz, lon) / 24, c = calendarFromJd(l), p = n => String(n).padStart(2, '0');
   return `${p(c.h)}:${p(c.mi)}:${p(c.s)}`;
 }
 /** Seasonal ("zmanit") hour of an instant: {hour 0..12 since sunrise (day) or since sunset (night), isDay} */
 export function shaahZmanitOf(jdUT, z) {
-  const T = z.times; if (T.sunrise == null) return null;
+  if (!z || !z.times || !Number.isFinite(jdUT)) return null;
+  const T = z.times; if (T.sunrise == null || T.sunset == null || T.sunset <= T.sunrise) return null;
   if (jdUT >= T.sunrise && jdUT < T.sunset) return { isDay: true, hour: (jdUT - T.sunrise) / (T.sunset - T.sunrise) * 12 };
   const nightLen = 1 - (T.sunset - T.sunrise);
+  if (nightLen <= 1e-9) return null;
   return { isDay: false, hour: mod((jdUT - T.sunset), 1) / nightLen * 12 };
 }

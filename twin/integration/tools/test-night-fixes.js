@@ -2007,6 +2007,128 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 24 / F134 (ג): mods/present/js/story.js מגן מ-null ב-nearestStreet/winOf/windowView ומתקן עיגול 12:60 -> 13:00');
   }
 
+  // 92) ציד עומק סבב 25 (F135–F138 — מחלקת השמיים ESH27Sky, תת-מודולי ים grid/beach/port, תעופה geo/sun/farfield/camera/modes, interiors + bridge-game + present/app):
+  {
+    const { pathToFileURL } = require('url');
+    // F135: sky/src (hebrew, zmanim, time, calib, state) + dist/esh27-sky.js
+    const SKY25 = require(path.join(WORLD, 'mods', 'sky', 'esh27-sky.js'));
+    const H25 = SKY25.hebrew;
+    const gOk25 = H25.gematria(0) === '' && H25.gematria(-5) === '' && H25.gematria(NaN) === '' &&
+      !/undefined/.test(H25.gematria(10000, true)) && H25.gematria(15) === 'ט״ו' && H25.gematria(5786, true) === 'ה׳תשפ״ו';
+    let hebOk25 = false;
+    try {
+      const fr = H25.hebrewFromRd(NaN), hd = H25.hebrewDate(NaN), mo = H25.molad(NaN, 7), mn = H25.monthName(0, 5786);
+      hebOk25 = Number.isFinite(fr.y) && Number.isFinite(fr.d) && !/undefined|NaN/.test(hd.text) &&
+        Number.isFinite(mo.jdUT) && !/undefined|NaN/.test(mo.text) && typeof mn === 'string';
+    } catch (_e) {}
+    ok(gOk25 && hebOk25,
+      'סבב 25 / F135 (א): sky/src/hebrew.js מגן מ-0/שלילי/NaN/10000 ב-gematria, hebrewFromRd, hebrewDate, molad ו-monthName');
+
+    let zmTmOk25 = false;
+    try {
+      const fl = SKY25.fmtLocal(NaN, 'Asia/Jerusalem', 34.65);
+      const sz0 = SKY25.shaahZmanitOf(2461000, null);
+      const sz1 = SKY25.shaahZmanitOf(2461001.4, { times: { sunrise: 2461000.2, sunset: 2461001.3 } });
+      const tz = SKY25.tzOffsetHours(NaN, NaN, NaN);
+      const jd0 = SKY25.jdFromDate(null), jd1 = SKY25.jdFromDate(new Date('bad'));
+      const dt0 = SKY25.deltaT(NaN), cal0 = SKY25.calendarFromJd(NaN);
+      zmTmOk25 = fl === '—' && sz0 === null && (sz1 === null || Number.isFinite(sz1.hour)) && Number.isFinite(tz) &&
+        Number.isFinite(jd0) && Number.isFinite(jd1) && Number.isFinite(dt0) && Number.isFinite(cal0.y) && Number.isFinite(cal0.h);
+    } catch (_e) {}
+    ok(zmTmOk25,
+      'סבב 25 / F135 (ב): sky/src/zmanim.js ו-time.js מגנים מ-NaN/null ב-fmtLocal, shaahZmanitOf, tzOffsetHours, jdFromDate, deltaT ו-calendarFromJd');
+
+    let calStOk25 = false;
+    try {
+      const f0 = SKY25.focalPx(1920, 0), f180 = SKY25.focalPx(1920, 180), fN = SKY25.focalPx(1920, NaN);
+      const pr = SKY25.project(0, 0, { yaw: 90, pitch: 0, roll: 0, W: 1000, H: 800, f: 500 });
+      const s1 = SKY25.solveOne(0, 0, 500, 400, 1000, 800, 0);
+      const sc0 = SKY25.solveCamera([], { W: 1000, H: 800 });
+      const cf0 = SKY25.calibrateFromPhoto(null);
+      const st = SKY25.createSkyState({ lat: 31.8, lon: 34.65 });
+      st.update(new Date('2026-12-03T10:00:00Z'));
+      st.update(new Date('bad'));
+      st.update(NaN);
+      calStOk25 = Number.isFinite(f0) && f0 > 0 && Number.isFinite(f180) && f180 > 0 && Number.isFinite(fN) &&
+        Number.isFinite(pr.u) && Number.isFinite(pr.v) && pr.front === false &&
+        Number.isFinite(s1.yaw) && Number.isFinite(s1.pitch) && sc0 === null && cf0 === null &&
+        Number.isFinite(st.bodies.Sun.az) && Number.isFinite(st.bodies.Moon.phase) && Number.isFinite(st.bodies.Moon.semidiameter);
+    } catch (_e) {}
+    ok(calStOk25,
+      'סבב 25 / F135 (ג): sky/src/calib.js ו-state.js מגנים מ-z=0/f=0/[]/null ומונעים הרעלת מטמון Sun/Moon על InvalidDate/NaN');
+
+    // F136: maritime/src (grid, beach, port)
+    const Grid25 = await import(pathToFileURL(path.join(WORLD, 'mods', 'maritime', 'src', 'grid.js')).href);
+    const g25 = Grid25.buildGrid({ x0: -200, z0: -200, nx: 17, nz: 17, cs: 25, classify: x => ({ land: x >= 0, h: x >= 0 ? 2 : 0 }) });
+    let gridOk25 = false;
+    try {
+      const pd = Grid25.profileDepth(NaN), sg = Grid25.sampleGrid(g25, NaN, NaN), ss = Grid25.smoothstep(5, 5, 5);
+      const pip = Grid25.pointInPoly(null, 0, 0);
+      const sl = Grid25.smoothLine([], 2), rs0 = Grid25.resample([], 5);
+      const gridSrc25 = fs.readFileSync(path.join(WORLD, 'mods', 'maritime', 'src', 'grid.js'), 'utf8');
+      const rsZ = /step\s*<=\s*0|!Number\.isFinite\(step\)/.test(gridSrc25) ? Grid25.resample([[0, 0], [10, 0]], 0) : null;
+      gridOk25 = pd === 0 && sg.depth === 250 && sg.shelter === 1 && Number.isFinite(ss) && pip === false &&
+        sl.length === 0 && rs0.length === 0 && Array.isArray(rsZ) && rsZ.length === 2;
+    } catch (_e) {}
+    ok(gridOk25,
+      'סבב 25 / F136 (א): mods/maritime/src/grid.js מגן מ-NaN ב-sampleGrid/profileDepth/smoothstep, מ-null ב-pointInPoly ומלולאה אינסופית ב-resample');
+
+    const beachSrc25 = fs.readFileSync(path.join(WORLD, 'mods', 'maritime', 'src', 'beach.js'), 'utf8');
+    const portSrc25 = fs.readFileSync(path.join(WORLD, 'mods', 'maritime', 'src', 'port.js'), 'utf8');
+    ok(/Number\.isFinite\(t\)/.test(beachSrc25) && /function\s+dispose\s*\(/.test(beachSrc25) && /dispose\b/.test(beachSrc25.slice(-260)),
+      'סבב 25 / F136 (ב): mods/maritime/src/beach.js מגדר NaN ב-update() ומוסיף dispose()');
+    ok(/if\s*\(\s*!p\s*\|\|\s*!p\.length\s*\)/.test(portSrc25) && /P\.length/.test(portSrc25) && /function\s+dispose\s*\(/.test(portSrc25) && /Number\.isFinite\(t\)/.test(portSrc25),
+      'סבב 25 / F136 (ג): mods/maritime/src/port.js מגן מפיצ׳רים ריקים (pier/buoy/light/river), מ-NaN ב-update() ומוסיף dispose()');
+
+    // F137: aviation/src (geo, sun, farfield, camera, modes)
+    const Geo25 = await import(pathToFileURL(path.join(WORLD, 'mods', 'aviation', 'src', 'geo.js')).href);
+    const Sun25 = await import(pathToFileURL(path.join(WORLD, 'mods', 'aviation', 'src', 'sun.js')).href);
+    const FF25 = await import(pathToFileURL(path.join(WORLD, 'mods', 'aviation', 'src', 'farfield.js')).href);
+    const frame25 = new Geo25.LocalFrame();
+    const upCtr25 = frame25.up(frame25.center.x, frame25.center.y, frame25.center.z, {});
+    const ssN25 = Geo25.subsolarPoint(NaN, 0, 0), llaN25 = Geo25.ecefToLla(NaN, NaN, NaN), itmN25 = Geo25.wgsToItm(NaN, NaN);
+    const slB25 = Sun25.sunLocal(new Date('bad'), frame25);
+    const rawT25 = Buffer.from(new Int16Array([10, 20, 30, 40]).buffer).toString('base64');
+    const tr25 = FF25.decodeTerrain({ nx: 2, ny: 2, bbox: [34, 31, 35, 32], step: 1, data: rawT25 });
+    ok(Number.isFinite(upCtr25.y) && Number.isFinite(ssN25.lon) && Number.isFinite(llaN25.lat) && Number.isFinite(itmN25.E) &&
+      Number.isFinite(slB25.dir.x) && Number.isFinite(slB25.elevation) && tr25.at(NaN, NaN) === 0 && tr25.isWater(NaN, NaN) === true,
+      'סבב 25 / F137 (א): aviation/src geo.js, sun.js ו-farfield.decodeTerrain חסינים ל-NaN, center ו-InvalidDate');
+
+    const ffSrc25 = fs.readFileSync(path.join(WORLD, 'mods', 'aviation', 'src', 'farfield.js'), 'utf8');
+    const camSrc25 = fs.readFileSync(path.join(WORLD, 'mods', 'aviation', 'src', 'camera.js'), 'utf8');
+    const modSrc25 = fs.readFileSync(path.join(WORLD, 'mods', 'aviation', 'src', 'modes.js'), 'utf8');
+    ok(/_nearSea\.dispose\(\)/.test(ffSrc25) && /Number\.isFinite\(camPos\.x\)/.test(ffSrc25) && /Number\.isFinite\(distM\)/.test(ffSrc25),
+      'סבב 25 / F137 (ב): aviation/src/farfield.js מגדר NaN/center ב-update/setTime/fog ומשחרר _nearSea ב-dispose()');
+    ok(/Number\.isFinite\(dt\)/.test(camSrc25) && /lengthSq\(\)\s*<\s*1e-8/.test(camSrc25) && /Number\.isFinite\(dt\)/.test(modSrc25) && /dispose\s*\(\)/.test(modSrc25),
+      'סבב 25 / F137 (ג): aviation/src/camera.js ו-modes.js מגנים מ-NaN dt וצלילה אנכית ומוסיפים dispose()');
+
+    // F138: buildings/src/interiors.js + npc/js/bridge-game.js + present/js/app.js
+    const INT25 = require(path.join(WORLD, 'mods', 'buildings', 'src', 'interiors.js'));
+    const pNan25 = INT25.planApartment(NaN), p99_25 = INT25.planApartment(99);
+    const fakeT25 = {
+      BufferGeometry: class { constructor() { this.attributes = {}; this.disposed = false; } setAttribute(k, v) { this.attributes[k] = v; } dispose() { this.disposed = true; } },
+      Float32BufferAttribute: class { constructor(a) { this.array = a; } },
+      MeshLambertMaterial: class { constructor() { this.disposed = false; } dispose() { this.disposed = true; } },
+      Mesh: class { constructor(g, m) { this.geometry = g; this.material = m; } },
+      Group: class { constructor() { this.children = []; } add(c) { this.children.push(c); } },
+    };
+    const prBad25 = INT25.buildProperty(fakeT25, { rooms: 4, floor: NaN, entranceWidth: 10 });
+    const prHuge25 = INT25.buildProperty(fakeT25, { rooms: 4, floor: 500, entranceWidth: -2 });
+    const prHasDisp25 = typeof prBad25.dispose === 'function';
+    if (prHasDisp25) { prBad25.dispose(); prHuge25.dispose(); }
+    ok(pNan25.n === 4 && p99_25.n === 4 && prBad25.group.children[0].geometry.attributes.position.array.every(Number.isFinite) &&
+      prHuge25.tris < 60000 && prHasDisp25 && prBad25.group.children[0].geometry.disposed === true,
+      'סבב 25 / F138 (א): buildings/src/interiors.js מתקן planApartment(NaN/99), גודר floor/entranceWidth ומוסיף dispose()');
+
+    const bgSrc25 = fs.readFileSync(path.join(WORLD, 'mods', 'npc', 'js', 'bridge-game.js'), 'utf8');
+    ok(/!G\s*\|\|\s*!G\.S\s*\|\|\s*!G\.S\.started\s*\|\|\s*!W\s*\|\|\s*!W\.ready/.test(bgSrc25) && /down\s*=\s*null/.test(bgSrc25) && /yz-chess/.test(bgSrc25) && /Math\.max\(0/.test(bgSrc25),
+      'סבב 25 / F138 (ב): mods/npc/js/bridge-game.js מגן מ-!W ב-boot(), מאפס down, חוסם הקשה בשחמט ומגדר dt>=0');
+
+    const appSrc25 = fs.readFileSync(path.join(WORLD, 'mods', 'present', 'js', 'app.js'), 'utf8');
+    ok(/totalMin|min\s*>=\s*60/.test(appSrc25) && /if\s*\(\s*!b\s*\)\s*return/.test(appSrc25) && /pointercancel/.test(appSrc25) && /mx\s*>\s*0|Math\.max\(/.test(appSrc25),
+      'סבב 25 / F138 (ג): mods/present/js/app.js מתקן hhmm 12:60/NaN, מגן מ-site חסר ב-siteInfo, מנקה גרירת swipe ב-pointercancel ומונע חלוקה באפס ב-bar()');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

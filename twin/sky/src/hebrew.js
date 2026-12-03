@@ -37,6 +37,7 @@ export function rdFromHebrew(y, m, d) {
   return rd;
 }
 export function hebrewFromRd(rd) {
+  if (!Number.isFinite(rd)) return { y: 5760, m: 10, d: 23 };
   const approx = floor((rd - EPOCH) / (35975351 / 98496)) + 1;
   let y = approx - 1; while (newYear(y + 1) <= rd) y++;          // R-D: MAX y ≥ approx−1 with new-year(y) ≤ date
   let m = rd < rdFromHebrew(y, 1, 1) ? 7 : 1;
@@ -52,12 +53,16 @@ export const jdFromRd = rd => rd + RD_JD;      // midnight starting that civil d
  * @param {object} o {lon=35.2354, afterSunset=false, tzHours (overrides lon/15)}
  */
 export function hebrewDate(jdUT, o = {}) {
-  const off = o.tzHours != null ? o.tzHours / 24 : (o.lon ?? 35.2354) / 360;
-  const rd = rdFromJd(jdUT + off) + (o.afterSunset ? 1 : 0);
+  const safeJd = Number.isFinite(jdUT) ? jdUT : 2451545.0;
+  const off = (o && Number.isFinite(o.tzHours)) ? o.tzHours / 24 : (Number.isFinite(o && o.lon) ? o.lon : 35.2354) / 360;
+  const rd = rdFromJd(safeJd + off) + (o && o.afterSunset ? 1 : 0);
   const h = hebrewFromRd(rd);
   return Object.assign(h, { rd, dow: mod(rd, 7), monthName: monthName(h.m, h.y), text: formatHebrew(h) });
 }
-export function monthName(m, y) { return m === 12 && isLeap(y) ? 'אדר א׳' : MONTHS_HE[m]; }
+export function monthName(m, y) {
+  if (!Number.isFinite(m) || m < 1 || m >= MONTHS_HE.length) return '';
+  return m === 12 && isLeap(y) ? 'אדר א׳' : MONTHS_HE[m];
+}
 
 /**
  * Molad of Hebrew month (y, m) — mean conjunction (Rambam KH"Ch 6). Returns the traditional notation
@@ -66,6 +71,11 @@ export function monthName(m, y) { return m === 12 && isLeap(y) ? 'אדר א׳' :
  * local MEAN time). [the halachic sources do not define a time zone; this convention is KosherJava's]
  */
 export function molad(y, m) {
+  if (!Number.isFinite(y) || !Number.isFinite(m)) {
+    const fallbackRd = newYear(5760);
+    return { y: 5760, m: 7, moment: fallbackRd, dow: mod(fallbackRd, 7), hours: 0, chalakim: 0, minutes: 0, chalakimRem: 0,
+      jdUT: fallbackRd + RD_JD - 35.2354 / 360, text: '' };
+  }
   const yy = m < 7 ? y + 1 : y, monthsElapsed = m - 7 + floor((235 * yy - 234) / 19);
   const moment = EPOCH - 876 / 25920 + monthsElapsed * (29 + 12 / 24 + 793 / 25920);
   const t = moment + 0.25;                         // day count starting 18:00 the evening before
@@ -80,11 +90,18 @@ export function molad(y, m) {
 const ONES = ['', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'], TENS = ['', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'], HUND = ['', 'ק', 'ר', 'ש', 'ת'];
 /** Gematria for 1..999 (15 → ט״ו, 16 → ט״ז); thousands → "ה׳" prefix when withThousands. */
 export function gematria(n, withThousands = false) {
+  if (!Number.isFinite(n)) return '';
+  n = floor(n);
+  if (n <= 0) return '';
   let s = '', th = floor(n / 1000); n %= 1000;
-  let h = floor(n / 100); while (h > 4) { s += 'ת'; h -= 4; } s += HUND[h];
+  let h = floor(n / 100); while (h > 4) { s += 'ת'; h -= 4; } s += HUND[h] || '';
   let r = n % 100;
-  if (r === 15) s += 'טו'; else if (r === 16) s += 'טז'; else s += TENS[floor(r / 10)] + ONES[r % 10];
-  s = s.length > 1 ? s.slice(0, -1) + '״' + s.slice(-1) : s + '׳';
-  return withThousands && th ? ONES[th] + '׳' + s : s;
+  if (r === 15) s += 'טו'; else if (r === 16) s += 'טז'; else s += (TENS[floor(r / 10)] || '') + (ONES[r % 10] || '');
+  if (s.length > 0) s = s.length > 1 ? s.slice(0, -1) + '״' + s.slice(-1) : s + '׳';
+  if (withThousands && th > 0) {
+    const thStr = th < ONES.length ? ONES[th] + '׳' : String(th) + '׳';
+    return thStr + s;
+  }
+  return s;
 }
 export function formatHebrew(h) { return `${gematria(h.d)} ב${monthName(h.m, h.y)} ${gematria(h.y, true)}`; }

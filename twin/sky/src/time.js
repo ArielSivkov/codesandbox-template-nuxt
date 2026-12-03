@@ -18,8 +18,12 @@ export const J2000 = 2451545.0;
 const mod = (a, n) => ((a % n) + n) % n;
 
 /** JD (UT) from a JS Date or epoch ms (proleptic Gregorian, as JS). */
-export function jdFromDate(date) { const ms = typeof date === 'number' ? date : date.getTime(); return ms / 86400000 + 2440587.5; }
-export function dateFromJd(jd) { return new Date(Math.round((jd - 2440587.5) * 86400000)); }
+export function jdFromDate(date) {
+  if (date == null) return J2000;
+  const ms = typeof date === 'number' ? date : (typeof date.getTime === 'function' ? date.getTime() : NaN);
+  return Number.isFinite(ms) ? ms / 86400000 + 2440587.5 : J2000;
+}
+export function dateFromJd(jd) { return new Date(Math.round(((Number.isFinite(jd) ? jd : J2000) - 2440587.5) * 86400000)); }
 
 /** Is (y,m,d) before the Gregorian reform (1582-10-15)? */
 export function isJulianDate(y, m, d) { return y < 1582 || (y === 1582 && (m < 10 || (m === 10 && d < 15))); }
@@ -36,6 +40,7 @@ export function jdFromCalendar(y, m, d, cal = 'auto') {
 }
 /** JD → {y, m, d, h, mi, s, cal} (Meeus ch.7). cal 'auto' = Julian for JD < 2299160.5. */
 export function calendarFromJd(jd, cal = 'auto') {
+  if (!Number.isFinite(jd)) return { y: 2000, m: 1, d: 1, h: 12, mi: 0, s: 0, cal: cal === 'julian' ? 'julian' : 'gregorian', dow: 6 };
   const z = Math.floor(jd + 0.5), f = jd + 0.5 - z;
   const julian = cal === 'julian' || (cal === 'auto' && z < 2299161);
   let A = z; if (!julian) { const al = Math.floor((z - 1867216.25) / 36524.25); A = z + 1 + al - Math.floor(al / 4); }
@@ -59,6 +64,7 @@ const longTerm = y => { const u = (y - 1820) / 100; return -20 + 32 * u * u; };
  * @param {number} y decimal year (e.g. 2026.9). Use decimalYear(jd) to get it.
  */
 export function deltaT(y) {
+  if (!Number.isFinite(y)) return DT_MEAS[DT_MEAS.length - 1];
   let t, u;
   if (y < -500) return longTerm(y);
   if (y < 500) { u = y / 100; return 10583.6 + u * (-1014.41 + u * (33.78311 + u * (-5.952053 + u * (-0.1798452 + u * (0.022174192 + u * 0.0090316521))))); }

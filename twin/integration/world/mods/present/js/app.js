@@ -6,7 +6,13 @@
   const sc = Object.assign({}, DEF, G.decodeScenario(location.hash));
   const toast = (t, ms = 2200) => { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', ms); };
   const f1 = n => n == null ? '—' : (+n).toFixed(1).replace(/\.0$/, ''), fmt = n => n == null ? '—' : Math.round(n).toLocaleString('he-IL');
-  const hhmm = h => String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.round((h % 1) * 60)).padStart(2, '0');
+  const hhmm = h => {
+    if (!Number.isFinite(h)) return '00:00';
+    const totalMin = Math.round(h * 60);
+    const hh = ((Math.floor(totalMin / 60) % 24) + 24) % 24;
+    const mm = ((totalMin % 60) + 60) % 60;
+    return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+  };
 
   let P;
   try {
@@ -47,8 +53,10 @@
   P.on('view', () => { reflectView(); syncHash(); }); reflectView();
   const kn = document.querySelector('#swipe .kn');
   kn.addEventListener('pointerdown', e => { kn.setPointerCapture(e.pointerId); kn.dragging = true; e.stopPropagation(); if (story) story.pause(); });
-  kn.addEventListener('pointermove', e => { if (kn.dragging) P.setView('swipe', e.clientX / innerWidth); });
+  kn.addEventListener('pointermove', e => { if (kn.dragging) P.setView('swipe', e.clientX / Math.max(1, innerWidth)); });
   kn.addEventListener('pointerup', () => kn.dragging = false);
+  kn.addEventListener('pointercancel', () => kn.dragging = false);
+  addEventListener('blur', () => kn.dragging = false);
   P.on('frame', () => { if (P.state.view === 'swipe') $('swipe').style.left = (P.state.swipe * 100).toFixed(2) + '%'; });
 
   // ---------- לוח: לשוניות ומזעור
@@ -88,7 +96,7 @@
     if (k === 'gltf') { toast('טוען מודל glTF…'); await P.setProposal({ type: 'gltf', url: 'models/tower.gltf', rotation: +$('iRotG').value }); }
     else await P.setProposal({ type: 'massing', footprint: 'site', floors: +$('iFl').value, floorHeight: +$('iFh').value, groundFloorHeight: +$('iGf').value, setbacks: +$('iSbI').value > 0 ? [{ fromFloor: +$('iSbF').value, inset: +$('iSbI').value }] : [], rotation: +$('iRot').value }); });
 
-  function siteInfo() { const b = P.world.byId.get(P.state.site); $('siteInfo').innerHTML = `מזהה OSM <span class="ltr">${b.id}</span> · תכסית ${fmt(b.area)} מ"ר · כ-${b.floors} קומות (${b.floorsRange[0]}–${b.floorsRange[1]}) · גובה ~${f1(b.height)} מ' ±${f1(b.sigma)} <span class="tag">${b.conf}</span>`; }
+  function siteInfo() { const b = P.world.byId.get(P.state.site); if (!b) return; $('siteInfo').innerHTML = `מזהה OSM <span class="ltr">${b.id}</span> · תכסית ${fmt(b.area)} מ"ר · כ-${b.floors} קומות (${b.floorsRange[0]}–${b.floorsRange[1]}) · גובה ~${f1(b.height)} מ' ±${f1(b.sigma)} <span class="tag">${b.conf}</span>`; }
   P.on('site', siteInfo); siteInfo();
 
   // תווית מעל הפרויקט
@@ -104,8 +112,8 @@
       [m.added ? fmt(m.added.gross) : '—', 'תוספת משוערת, מ"ר'], [fmt(m.proposal.footprintArea), 'תכסית מוצעת, מ"ר'], [m.heightRatio ? '×' + m.heightRatio : '—', 'מול חציון השכנים'],
     ].map(([b, s]) => `<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('') +
       (m.added ? `<div class="note" style="grid-column:1/-1">תוספת בטווח ${fmt(m.added.range[0])}–${fmt(m.added.range[1])} מ"ר, לפי טווח הקומות המוערך של הקיים (${m.existing.floorsRange[0]}–${m.existing.floorsRange[1]}). ברוטו גאומטרי – לא "שטח עיקרי" לפי תקנות.</div>` : '<div class="note" style="grid-column:1/-1">למודל glTF בלי נתוני קומות/שטח – השטח לא מחושב (לא מנחשים).</div>');
-    const mx = Math.max(m.proposal.height, m.neighbors.maxH || 0, m.existing.height + m.existing.sigma) * 1.05;
-    const bar = (lbl, h, cls, sig) => `<div class="bar"><span>${lbl}</span><i class="${cls || ''}" style="width:${(h / mx * 62).toFixed(1)}%">${sig ? `<em style="right:${((h - sig) / h * 100).toFixed(1)}%;left:-${(sig / h * 100).toFixed(1)}%"></em>` : ''}</i><b>${f1(h)} מ'${sig ? ' ±' + f1(sig) : ''}</b></div>`;
+    const mx = Math.max(1, m.proposal.height, m.neighbors.maxH || 0, m.existing.height + m.existing.sigma) * 1.05;
+    const bar = (lbl, h, cls, sig) => `<div class="bar"><span>${lbl}</span><i class="${cls || ''}" style="width:${(Math.max(0, h) / mx * 62).toFixed(1)}%">${sig && h > 0 ? `<em style="right:${(Math.max(0, h - sig) / h * 100).toFixed(1)}%;left:-${(sig / h * 100).toFixed(1)}%"></em>` : ''}</i><b>${f1(h)} מ'${sig ? ' ±' + f1(sig) : ''}</b></div>`;
     $('bars').innerHTML = bar('המוצע', m.proposal.height, 'p') + bar('הקיים', m.existing.height, '', m.existing.sigma) + (m.neighbors.medianH != null ? bar('חציון שכנים', m.neighbors.medianH, '', m.neighbors.sigmaTypical) + bar('הגבוה בסביבה', m.neighbors.maxH, '', m.neighbors.sigmaTypical) : '') +
       `<p class="note">${m.neighbors.count} בניינים ברדיוס ${m.neighbors.radius} מ'. גובהי הקיים – הערכה לפי כלל (רמת ביטחון "${m.existing.conf}").</p>`;
   }

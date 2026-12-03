@@ -32,6 +32,22 @@ export function makeWorld({ frame, far, city = null, runway = null }) {
 }
 
 function bodyUp(sim) { return sim._up ? sim._up(sim.pos, {}) : sim.up(sim.pos, {}); }
+function disposeObject(scene, obj) {
+  if (!obj) return;
+  if (scene && obj.parent === scene) scene.remove(obj);
+  else if (obj.parent) obj.parent.remove(obj);
+  const geos = new Set(), mats = new Set(), texs = new Set();
+  obj.traverse(o => {
+    if (o.geometry) geos.add(o.geometry);
+    if (o.material) {
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of ms) { mats.add(m); if (m.map) texs.add(m.map); }
+    }
+  });
+  texs.forEach(t => t.dispose && t.dispose());
+  geos.forEach(g => g.dispose && g.dispose());
+  mats.forEach(m => m.dispose && m.dispose());
+}
 
 export function createJetMode({ THREE: T, scene, world, frame, controls = null, hud = null, params = FIGHTER, onEvent = null }) {
   const sim = new JetSim(params, world), obj = makeJet(T), rig = new CameraRig(T); obj.visible = false; scene.add(obj);
@@ -41,10 +57,11 @@ export function createJetMode({ THREE: T, scene, world, frame, controls = null, 
     enter(o = {}) { start = { ...o }; sim.reset(o); obj.visible = true; rig.ok = false; if (controls) { controls.setMode('jet'); controls.setThrottle(o.throttle != null ? o.throttle : sim.thr); } return api; },
     exit() { obj.visible = false; },
     update(dt, input) {
+      if (!Number.isFinite(dt) || dt < 0) dt = 0;
       const inp = input || (controls ? controls.poll(dt) : {}); lastInp = inp; const e = inp.edges || new Set();
       if (e.has('view')) rig.toggle(); if (e.has('fbw')) sim.fbw = !sim.fbw; if (e.has('reset') && start) api.enter(start);
-      if (inp.look) { rig.look.yaw -= inp.look.dx * 0.006; rig.look.pitch = Math.max(-1.2, Math.min(1.2, rig.look.pitch + inp.look.dy * 0.004)); }
-      if (!inp.look || (!inp.look.dx && !inp.look.dy)) { rig.look.yaw *= Math.exp(-dt * 0.8); rig.look.pitch *= Math.exp(-dt * 0.8); }
+      if (inp.look && Number.isFinite(inp.look.dx) && Number.isFinite(inp.look.dy)) { rig.look.yaw -= inp.look.dx * 0.006; rig.look.pitch = Math.max(-1.2, Math.min(1.2, rig.look.pitch + inp.look.dy * 0.004)); }
+      if ((!inp.look || (!inp.look.dx && !inp.look.dy)) && dt > 0) { rig.look.yaw *= Math.exp(-dt * 0.8); rig.look.pitch *= Math.exp(-dt * 0.8); }
       sim.update(dt, inp);
       for (const ev of sim.events) onEvent && onEvent(ev, api); sim.events.length = 0;
       pose = sim.renderPose(pose || undefined);
@@ -54,12 +71,13 @@ export function createJetMode({ THREE: T, scene, world, frame, controls = null, 
       if (controls) controls.sync({ gear: sim.gear, fbw: sim.fbw, view: rig.view });
       return api;
     },
-    updateCamera(dt, camera) { if (!pose) pose = sim.renderPose(); const up = bodyUp(sim), s = world.surface(pose.pos.x, pose.pos.z);
+    updateCamera(dt, camera) { if (!Number.isFinite(dt) || dt < 0) dt = 0; if (!pose) pose = sim.renderPose(); const up = bodyUp(sim), s = world.surface(pose.pos.x, pose.pos.z);
       rig.update(dt, pose, up, { dist: 26, height: 6.5, eye: obj.userData.eye, ahead: 10, stiff: 4, minY: s.y + 1.5 }); rig.apply(camera); return rig.pos; },
     hudData(extra = {}) { const d = sim.hud(frame ? frame.gamma : 0); d.mode = 'jet'; d.view = rig.view;
       const v = sim.vel, q = new T.Quaternion(sim.q.x, sim.q.y, sim.q.z, sim.q.w).invert(), vb = new T.Vector3(v.x, v.y, v.z).applyQuaternion(q);
       if (-vb.z > 1) d.fpm = { x: Math.atan2(vb.x, -vb.z) * 57.2958, y: Math.atan2(vb.y, -vb.z) * 57.2958 };
       Object.assign(d, extra); if (hud) hud.update(d); return d; },
+    dispose() { disposeObject(scene, obj); },
   };
   return api;
 }
@@ -72,10 +90,11 @@ export function createShipMode({ THREE: T, scene, world, frame, controls = null,
     enter(o = {}) { start = { ...o }; sim.reset(o); if (o.vel) sim.vel = { ...o.vel }; sim.warp = 1; obj.visible = true; rig.ok = false; if (controls) controls.setMode('ship'); return api; },
     exit() { obj.visible = false; },
     update(dt, input) {
+      if (!Number.isFinite(dt) || dt < 0) dt = 0;
       const inp = input || (controls ? controls.poll(dt) : {}); const e = inp.edges || new Set();
       if (e.has('view')) rig.toggle(); if (e.has('reset') && start) api.enter(start);
       if (e.has('warp')) { sim.warp = WARPS[(WARPS.indexOf(sim.warp) + 1) % WARPS.length]; if (!sim.newtonian) sim.warp = 1; }
-      if (inp.look) { rig.look.yaw -= inp.look.dx * 0.006; rig.look.pitch = Math.max(-1.3, Math.min(1.3, rig.look.pitch + inp.look.dy * 0.004)); }
+      if (inp.look && Number.isFinite(inp.look.dx) && Number.isFinite(inp.look.dy)) { rig.look.yaw -= inp.look.dx * 0.006; rig.look.pitch = Math.max(-1.3, Math.min(1.3, rig.look.pitch + inp.look.dy * 0.004)); }
       sim.update(dt, inp); if (!sim.newtonian) sim.warp = 1;
       for (const ev of sim.events) onEvent && onEvent(ev, api); sim.events.length = 0;
       pose = sim.renderPose(pose || undefined);
@@ -85,11 +104,12 @@ export function createShipMode({ THREE: T, scene, world, frame, controls = null,
       if (controls) controls.sync({ dampers: sim.dampers, newtonian: sim.newtonian, warp: sim.warp, view: rig.view });
       return api;
     },
-    updateCamera(dt, camera) { if (!pose) pose = sim.renderPose(); const up = sim.up(sim.pos, {});
+    updateCamera(dt, camera) { if (!Number.isFinite(dt) || dt < 0) dt = 0; if (!pose) pose = sim.renderPose(); const up = sim.up(sim.pos, {});
       const alt = sim.altitude(), s = alt < 30000 ? world.surface(pose.pos.x, pose.pos.z) : null;
       const sp = Math.min(1, Math.max(0, (alt - 30000) / 70000));   // in space: higher, further back, looking past the ship
       rig.update(dt, pose, up, { dist: 34 + 26 * sp, height: 9 + 13 * sp, eye: obj.userData.eye, ahead: 14 + 90 * sp, stiff: 3, minY: s ? s.y + 2 : undefined }); rig.apply(camera); return rig.pos; },
     hudData(extra = {}) { const d = sim.hud(frame ? frame.gamma : 0); d.mode = 'ship'; d.view = rig.view; Object.assign(d, extra); if (hud) hud.update(d); return d; },
+    dispose() { disposeObject(scene, obj); },
   };
   return api;
 }
