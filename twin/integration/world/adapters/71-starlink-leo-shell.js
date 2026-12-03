@@ -128,11 +128,14 @@
    * Solve Kepler's Equation M = E - e*sin(E) via Newton-Raphson to machine precision.
    */
   function solveKeplerRad(M, e) {
+    if (!Number.isFinite(M)) return 0.0;
+    const ecc = Number.isFinite(e) ? Math.max(0.0, Math.min(0.999999, e)) : 0.0;
     const mWrap = wrapTwoPi(M);
-    let E = mWrap + e * Math.sin(mWrap);
+    let E = mWrap + ecc * Math.sin(mWrap);
     for (let iter = 0; iter < 6; iter++) {
-      const f = E - e * Math.sin(E) - mWrap;
-      const fp = 1.0 - e * Math.cos(E);
+      const f = E - ecc * Math.sin(E) - mWrap;
+      const fp = 1.0 - ecc * Math.cos(E);
+      if (Math.abs(fp) < 1e-12) break;
       const delta = f / fp;
       E -= delta;
       if (Math.abs(delta) < 1e-13) break;
@@ -213,21 +216,23 @@
     const epochUnixMs = Date.UTC(2026, 10, 25, 4, 0, 0, 0); // 2026-11-25T06:00:00+02:00
 
     function setObserver(latDeg, lonDeg, altAslM) {
-      obsCfg.latDeg = latDeg;
+      if (!Number.isFinite(latDeg) || !Number.isFinite(lonDeg) || !Number.isFinite(altAslM)) return;
+      obsCfg.latDeg = Math.max(-90.0, Math.min(90.0, latDeg));
       obsCfg.lonDeg = lonDeg;
       obsCfg.altAslM = altAslM;
-      observer = geodeticToEcefAndBasis(latDeg, lonDeg, altAslM);
+      observer = geodeticToEcefAndBasis(obsCfg.latDeg, obsCfg.lonDeg, obsCfg.altAslM);
     }
 
     /**
      * Propagate all 1,584 satellites at unixMs and select optimal serving beam over Ashdod.
      */
     function propagate(unixMs, customMinElDeg) {
-      const dtSec = (unixMs - epochUnixMs) * 0.001;
-      const gmst = computeGmstRad(unixMs);
+      const safeUnixMs = Number.isFinite(unixMs) ? unixMs : epochUnixMs;
+      const dtSec = (safeUnixMs - epochUnixMs) * 0.001;
+      const gmst = computeGmstRad(safeUnixMs);
       const cosGmst = Math.cos(gmst);
       const sinGmst = Math.sin(gmst);
-      const sunEci = computeSunVectorEci(unixMs);
+      const sunEci = computeSunVectorEci(safeUnixMs);
 
       // Sun vector in ECEF -> observer solar elevation for twilight detection
       const sunEcefX = cosGmst * sunEci.x + sinGmst * sunEci.y;
@@ -243,7 +248,7 @@
         solarElevationDeg >= -18.0 && solarElevationDeg <= -0.5;
 
       const minEl =
-        typeof customMinElDeg === 'number'
+        typeof customMinElDeg === 'number' && Number.isFinite(customMinElDeg)
           ? customMinElDeg
           : obsCfg.minElevationDeg;
 
@@ -330,7 +335,7 @@
         const dx = rxEcef - observer.x;
         const dy = ryEcef - observer.y;
         const dz = rzEcef - observer.z;
-        const rho = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        const rho = Math.max(1e-6, Math.sqrt(dx * dx + dy * dy + dz * dz));
         slantRangeM[i] = rho;
 
         const eastM =
@@ -407,7 +412,7 @@
           : null;
 
       return {
-        unixMs,
+        unixMs: safeUnixMs,
         dtSec,
         totalSats,
         solarElevationDeg,

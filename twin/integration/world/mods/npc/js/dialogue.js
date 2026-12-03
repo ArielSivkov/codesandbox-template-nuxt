@@ -7,9 +7,10 @@ const D = {};
 /** בדיקת עץ: כל הצמתים נגישים מההתחלה, אין מבוי סתום (מכל צומת אפשר להגיע לסיום), כל יעד קיים, יש טקסט לכל צומת ולכל אפשרות.
     אפשרויות עם cond נספרות כנגישות (לא מניחים מה התנאי), אבל צומת שכל האפשרויות שלו מותנות – חייב שתהיה לו לפחות אחת בלי תנאי. */
 D.validate = function (tree) {
-  const errors = [], nodes = tree && tree.nodes || {};
+  const errors = [], nodes = (tree && tree.nodes) || {};
   if (!tree || !tree.id) errors.push('חסר id לעץ');
-  if (!nodes[tree.start]) errors.push('צומת ההתחלה חסר: ' + tree.start);
+  const start = tree && tree.start;
+  if (!start || !nodes[start]) errors.push('צומת ההתחלה חסר: ' + start);
   const ids = Object.keys(nodes);
   for (const id of ids) {
     const n = nodes[id];
@@ -25,7 +26,7 @@ D.validate = function (tree) {
     });
   }
   // נגישות מההתחלה
-  const seen = new Set(); const st = [tree.start];
+  const seen = new Set(); const st = start ? [start] : [];
   while (st.length) { const id = st.pop(); if (seen.has(id) || !nodes[id]) continue; seen.add(id); for (const o of nodes[id].options || []) if (o.next) st.push(o.next); }
   const unreachable = ids.filter(id => !seen.has(id));
   for (const u of unreachable) errors.push('צומת לא נגיש: ' + u);
@@ -42,20 +43,38 @@ D.fill = (s, ctx) => String(s).replace(/\{(\w+)\}/g, (m, k) => ctx && ctx[k] != 
 D.greeting = function (clock, shabbatPhase) {
   if (shabbatPhase === 'shabbat') return 'שבת שלום';
   if (shabbatPhase === 'motzash') return 'שבוע טוב';
-  const h = clock ? clock.min / 60 : 12;
+  const h = clock && Number.isFinite(clock.min) ? (((clock.min % 1440) + 1440) % 1440) / 60 : 12;
   return h < 5 ? 'לילה טוב' : h < 12 ? 'בוקר טוב' : h < 17 ? 'צהריים טובים' : 'ערב טוב';
 };
 const condOK = (c, ctx) => { if (!c) return true; const neg = c[0] === '!', k = neg ? c.slice(1) : c; const v = !!(ctx && ctx.flags && ctx.flags[k]); return neg ? !v : v; };
 
 /** מריץ שיח: node() → {text, options:[{i,text}]}, choose(i) → {end, action} */
 D.Runner = function (tree, ctx) {
-  let cur = tree.start; const hist = [];
+  const nodes = (tree && tree.nodes) || {};
+  let cur = tree && tree.start; const hist = [];
   const r = {
     tree, ctx,
-    node() { const n = tree.nodes[cur]; const opts = n.options.map((o, i) => ({ i, o })).filter(x => condOK(x.o.cond, ctx));
-      const text = Array.isArray(n.text) ? n.text[Math.floor((ctx && ctx.rand != null ? ctx.rand : Math.random()) * n.text.length)] : n.text;
-      return { id: cur, text: D.fill(text, ctx), options: opts.map(x => ({ i: x.i, text: D.fill(x.o.text, ctx), action: x.o.action || null })) }; },
-    choose(i) { const o = tree.nodes[cur].options[i]; if (!o) return { end: true }; hist.push([cur, i]); if (o.end) return { end: true, action: o.action || null }; cur = o.next; return { end: false, action: o.action || null }; },
+    node() {
+      const n = nodes[cur];
+      if (!n) return { id: cur, text: '', options: [] };
+      const opts = (n.options || []).map((o, i) => ({ i, o })).filter(x => condOK(x.o.cond, ctx));
+      let text;
+      if (Array.isArray(n.text)) {
+        const rv = ctx && ctx.rand != null && Number.isFinite(ctx.rand) ? ctx.rand : Math.random();
+        const clamped = Math.max(0, Math.min(0.9999999, rv));
+        text = n.text.length ? n.text[Math.floor(clamped * n.text.length)] : '';
+      } else text = n.text || '';
+      return { id: cur, text: D.fill(text, ctx), options: opts.map(x => ({ i: x.i, text: D.fill(x.o.text, ctx), action: x.o.action || null })) };
+    },
+    choose(i) {
+      const n = nodes[cur];
+      const o = n && n.options && n.options[i];
+      if (!o) return { end: true };
+      hist.push([cur, i]);
+      if (o.end || !o.next || !nodes[o.next]) return { end: true, action: o.action || null };
+      cur = o.next;
+      return { end: false, action: o.action || null };
+    },
     history: hist, get current() { return cur; },
   };
   return r;

@@ -1672,6 +1672,170 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 22 / F126 (ב): mods/audio/audio-core.js מחזיר ערכים סופיים ב-carRpm/jetSpool/distanceGain/dopplerFactor מול NaN ואפס');
   }
 
+  // 90) ציד עומק סבב 23 (F127–F130 — js/flora.js, מנועי SpaceX 71/72/73/75, dialogue/life/present-geo, ו-mods/vehicles/vehicles.js):
+  {
+    const vm = require('vm');
+    // F127: js/flora.js (שגיאת ?flora_tex, shadowR.low===0 falsy, bakeDay מקונן, NaN שמש ופנסים)
+    const floraSrc = fs.readFileSync(path.join(WORLD, 'js', 'flora.js'), 'utf8');
+    ok(/Number\.isFinite\(rawS\)|shadowR\[tier\]\s*!=\s*null|shadowR\[tier\]\s*!==\s*undefined/.test(floraSrc) && !/shadowR\[tier\]\s*\|\|\s*45/.test(floraSrc),
+      'סבב 23 / F127 (א): js/flora.js שומר על shadowR.low = 0 ולא נופל אל || 45');
+    // Behavioral test of flora.js in VM with ?flora_tex=bogus
+    const floraWin = {
+      THREE: {
+        Vector2: class { constructor(x, y) { this.x = x; this.y = y; } },
+        Vector3: class { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } },
+        Vector4: class { constructor(x = 0, y = 0, z = 0, w = 0) { this.x = x; this.y = y; this.z = z; this.w = w; } set(x, y, z, w) { this.x = x; this.y = y; this.z = z; this.w = w; return this; } },
+        Color: class { constructor(r = 0, g = 0, b = 0) { this.r = r; this.g = g; this.b = b; } setScalar() { return this; } },
+        CanvasTexture: class { constructor(c) { this.image = c; } },
+        ShaderChunk: { lights_lambert_pars_fragment: '', normal_fragment_begin: '' },
+        SRGBColorSpace: 'srgb', NoColorSpace: '', RepeatWrapping: 1, ClampToEdgeWrapping: 2, LinearMipmapLinearFilter: 3, DoubleSide: 2, RGBADepthPacking: 1,
+      },
+      YZAtmoLite: { lamps: { geometry: null }, cnt: 5 },
+    };
+    const mk2d = () => ({
+      fillStyle: '', strokeStyle: '', lineWidth: 1, lineCap: '', globalCompositeOperation: '',
+      fillRect() {}, setTransform() {}, save() {}, restore() {}, translate() {}, rotate() {},
+      beginPath() {}, moveTo() {}, lineTo() {}, bezierCurveTo() {}, quadraticCurveTo() {}, closePath() {},
+      fill() {}, stroke() {}, clip() {}, ellipse() {}, rect() {},
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      getImageData: (_x, _y, w, h) => { if (!Number.isInteger(w) || w <= 0 || h <= 0) throw new RangeError('bad getImageData'); return { data: new Uint8ClampedArray(w * h * 4) }; },
+      createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+      putImageData() {},
+    });
+    const floraCtx = {
+      window: floraWin,
+      location: { search: '?flora_tex=bogus' },
+      URLSearchParams,
+      navigator: { deviceMemory: 4 },
+      performance: { now: () => 2000 },
+      document: { createElement: () => ({ width: 0, height: 0, getContext: mk2d }) },
+      Math, Number, Object, Array, Float32Array, Uint8ClampedArray, String,
+    };
+    vm.runInNewContext(floraSrc, floraCtx);
+    const F23 = floraWin.ESHFlora;
+    let floraInitOk = false, floraLowR = -1, floraBakeOk = false, floraUpdOk = false;
+    try {
+      F23.init();
+      floraInitOk = !!(F23.ok && F23.tex && F23.tex.size >= 256 && F23.tex.size <= 2048);
+      F23.update({ camera: { position: { x: 0, y: 2, z: 0 } }, renderer: { info: { render: { frame: 1 } } }, sun: { elevation: -20 }, quality: { tier: 'low' }, providers: {} });
+      floraLowR = F23.uniforms.uFloraShadowC.value.w;
+      F23.uniforms.uFloraNight.value = 0.15; F23.uniforms.uFloraLampOn.value = 1;
+      F23.bakeDay(true); F23.bakeDay(true); F23.bakeDay(false);
+      floraBakeOk = F23.uniforms.uFloraNight.value === 0.15 && F23.uniforms.uFloraLampOn.value === 1;
+      F23.update({ camera: { position: { x: 0, y: 2, z: 0 } }, renderer: { info: { render: { frame: 2 } } }, sun: { elevation: NaN }, quality: { tier: 'low' }, providers: {} });
+      floraUpdOk = Number.isFinite(F23.uniforms.uFloraNight.value);
+    } catch (_e) {}
+    ok(floraInitOk && floraLowR === 0 && floraBakeOk && floraUpdOk,
+      `סבב 23 / F127 (ב): js/flora.js חסין ל-?flora_tex=bogus (init=${floraInitOk}), shadowR.low=${floraLowR}, bakeDay מקונן=${floraBakeOk}, ו-NaN שמש/פנסים=${floraUpdOk}`);
+
+    // F128: adapters/71, 72, 73, 75
+    const LEO23 = require(path.join(WORLD, 'adapters', '71-starlink-leo-shell.js'));
+    const eng23 = LEO23.createConstellationEngine({ planes: 4, satsPerPlane: 4 });
+    eng23.setObserver(NaN, NaN, NaN);
+    const p23Ok = eng23.propagate(Date.UTC(2026, 10, 25, 4, 0, 0));
+    const p23Nan = eng23.propagate(NaN);
+    ok(Number.isFinite(LEO23.solveKeplerRad(NaN, 0.001)) && Number.isFinite(LEO23.solveKeplerRad(1, 1.5)) && Number.isFinite(p23Ok.solarElevationDeg) && Number.isFinite(p23Nan.solarElevationDeg) && Number.isFinite(eng23.buffers.slantRangeM[0]),
+      'סבב 23 / F128 (א): 71-starlink-leo-shell.js מגן מ-NaN ב-solveKeplerRad, setObserver ו-propagate');
+
+    const RF23 = require(path.join(WORLD, 'adapters', '72-rf-link-budget.js'));
+    let rfNullThrew = false;
+    try { RF23.evaluateSatelliteLink(null, null); } catch (_e) { rfNullThrew = true; }
+    const rfSky0 = RF23.analyzeAshdodSkyAndSelectBeam(eng23, { x: 0, y: 2, z: 0 }, { azBins: 0, elBins: 0 });
+    const rfSrc = fs.readFileSync(path.join(WORLD, 'adapters', '72-rf-link-budget.js'), 'utf8');
+    ok(Number.isFinite(RF23.computeFsplDb(NaN, -5)) && Number.isFinite(RF23.computeAtmosphericLossDb(NaN, NaN).totalAtmoLossDb) && !rfNullThrew && Number.isFinite(rfSky0.skyClearancePct) && /domeMesh\.frustumCulled\s*=\s*false/.test(rfSrc),
+      'סבב 23 / F128 (ב): 72-rf-link-budget.js מגן מ-NaN/null/azBins=0 ומכבה frustumCulled בכיפת RF');
+
+    const EKF23 = require(path.join(WORLD, 'adapters', '73-gnss-leo-ekf.js'));
+    const P23 = EKF23.createIdentity15(1.0), dx23 = new Float64Array(15), H23 = new Float64Array(15); H23[0] = 1;
+    const uNan23 = EKF23.josephScalarUpdate15(P23, dx23, H23, NaN, 1.0, EKF23.EKF_CONSTANTS.CHI2_1DOF_99PCT);
+    const uNegR23 = EKF23.josephScalarUpdate15(P23, dx23, H23, 1.0, -5.0, EKF23.EKF_CONSTANTS.CHI2_1DOF_99PCT);
+    const nav23 = EKF23.createNavigationEkfEngine({ seed: 7 });
+    const stNav23 = nav23.stepNavigation(1.0, NaN, eng23, RF23);
+    ok(uNan23.accepted === false && uNegR23.accepted === false && Array.from(P23).every(Number.isFinite) && Number.isFinite(stNav23.ekfPosErrorM) && Array.from(nav23.P).every(Number.isFinite),
+      'סבב 23 / F128 (ג): 73-gnss-leo-ekf.js דוחה NaN ו-R שלילי בשער Chi-Square ומונע הרעלת מטריצת P ב-predictImu');
+
+    const GF23 = require(path.join(WORLD, 'adapters', '75-gfold-precision-landing.js'));
+    const gfPad23 = GF23.evaluatePadState('ashdod_port_barge', NaN);
+    const gfZero23 = GF23.solveGfoldConvexGuidance([0, 0, 50], [0, 0, -2], [0, 0, 6], [0, 0, 0], 0, { N: 0 });
+    const gfScene = { add() {}, remove() {} };
+    const gfT = {
+      Group: class { add() {} },
+      ConeGeometry: class { rotateX() {} translate() {} dispose() {} },
+      RingGeometry: class { rotateX() {} dispose() {} },
+      MeshBasicMaterial: class { dispose() {} },
+      Mesh: class { constructor() { this.position = { set() {} }; } },
+      BufferGeometry: class { constructor() { this.attributes = {}; } setAttribute(k, v) { this.attributes[k] = v; } getAttribute(k) { return this.attributes[k]; } dispose() {} },
+      BufferAttribute: class { constructor(a) { this.array = a; } setXYZ(i, x, y, z) { this.array[i * 3] = x; this.array[i * 3 + 1] = y; this.array[i * 3 + 2] = z; } },
+      LineBasicMaterial: class { dispose() {} },
+      Line: class { constructor() { this.frustumCulled = true; } },
+    };
+    const gfLayer23 = GF23.createThreeGfoldLayer(gfT, gfScene, {});
+    let gfThrew = false, gfPosOk = false;
+    try {
+      gfLayer23.updateLandingStep(1.0, -2.5, 14);
+      const r23 = gfLayer23.updateLandingStep(NaN, NaN, NaN);
+      gfPosOk = !!(r23 && r23.vehicleScenePos && Number.isFinite(r23.vehicleScenePos.x) && Number.isFinite(r23.vehicleScenePos.y));
+    } catch (_e) { gfThrew = true; }
+    gfLayer23.dispose();
+    ok(Number.isFinite(gfPad23.pPadEnu[2]) && Number.isFinite(gfZero23.touchdownErrM) && Number.isFinite(gfZero23.minConeMarginM) && !gfThrew && gfPosOk,
+      'סבב 23 / F128 (ד): 75-gfold-precision-landing.js מונע קריסה על dt שלילי/NaN ב-updateLandingStep ומגן מ-N<=0 ו-tfSec<=0');
+
+    // F129: mods/npc/js/dialogue.js, mods/npc/js/life.js, mods/present/js/geo.js
+    const DLG23 = require(path.join(WORLD, 'mods', 'npc', 'js', 'dialogue.js'));
+    let dlgThrew = false, dlgNullOk = true, dlgRandOk = false;
+    try {
+      dlgNullOk = DLG23.validate(null).ok;
+      const run23 = DLG23.Runner({ id: 'x', start: 'a', nodes: { a: { text: ['שלום', 'היי'], options: [{ text: 'הבא', next: 'ghost' }] } } }, { rand: 1.0 });
+      const nd0 = run23.node();
+      dlgRandOk = nd0.text === 'שלום' || nd0.text === 'היי';
+      run23.choose(0);
+      run23.node();
+    } catch (_e) { dlgThrew = true; }
+    ok(!dlgThrew && !dlgNullOk && dlgRandOk && DLG23.greeting({ min: NaN }) === 'צהריים טובים',
+      'סבב 23 / F129 (א): dialogue.js מטפל ב-validate(null), גודר ctx.rand>=1 ויעד next חסר ב-Runner ו-NaN ב-greeting');
+
+    const LIFE23 = require(path.join(WORLD, 'mods', 'npc', 'js', 'life.js'));
+    let lifeThrew = false, lifeAstarRes = 'bad';
+    const lpBad = LIFE23.israelParts(new Date(NaN));
+    let lifeSimOk = false, lifeSpotsOk = false;
+    try {
+      LIFE23.buildGraph(null);
+      const lg = LIFE23.buildGraph([{ p: new Float32Array([0, 0, 10, 0]), w: 6 }]);
+      lifeAstarRes = LIFE23.astar(lg, 999, 0);
+      const lsim = LIFE23.createSim({ buildings: [], roads: [], isSea: () => false });
+      lsim.update(NaN);
+      lifeSimOk = Number.isFinite(lsim.t);
+      const lsSrc = fs.readFileSync(path.join(WORLD, 'mods', 'npc', 'js', 'life.js'), 'utf8');
+      lifeSpotsOk = /Math\.max\(1,\s*Number\(step\)\s*\|\|\s*24\)|step\s*=\s*Number\.isFinite\(step\)\s*&&\s*step\s*>\s*0/.test(lsSrc);
+    } catch (_e) { lifeThrew = true; }
+    ok(!lifeThrew && Number.isFinite(lpBad.y) && Number.isFinite(lpBad.min) && lifeAstarRes === null && lifeSimOk && lifeSpotsOk,
+      'סבב 23 / F129 (ב): life.js מגן ב-israelParts(NaN), buildGraph(null), astar OOB, sim.update(NaN) ו-step<=0');
+
+    const PGEO23 = require(path.join(WORLD, 'mods', 'present', 'js', 'geo.js'));
+    let pgeoThrew = false, pgeoDec = null, pgeoSurfLen = -1;
+    try {
+      pgeoDec = PGEO23.decodeScenario('#site=%E0%A4%A&fl=5');
+      const gSrc = fs.readFileSync(path.join(WORLD, 'mods', 'present', 'js', 'geo.js'), 'utf8');
+      if (/levelStep\s*=\s*Math\.max|levelStep\s*>\s*0/.test(gSrc)) {
+        pgeoSurfLen = PGEO23.surfaceSamples([[0, 0], [10, 0], [10, 10], [0, 10]], 0, 10, 0, 0).length;
+      }
+    } catch (_e) { pgeoThrew = true; }
+    const cEmpty23 = PGEO23.centroid([]);
+    const pZero23 = PGEO23.projectToPlane(10, 20, 5, 0, [0, 0, 0]);
+    ok(!pgeoThrew && pgeoDec && pgeoDec.floors === 5 && Number.isFinite(cEmpty23[0]) && Number.isFinite(pZero23[0]) && pgeoSurfLen > 0,
+      'סבב 23 / F129 (ג): present/js/geo.js תופס URIError ב-decodeScenario, מגן מ-centroid([]), projectToPlane(sv[2]=0) ו-levelStep<=0');
+
+    // F130: mods/vehicles/vehicles.js (שחרור גאומטריית חלקי rig ב-Vehicle.dispose, Fleet.dispose ו-NaN ב-drive/setSpeedo/tick/setNight)
+    const vehSrc = fs.readFileSync(path.join(WORLD, 'mods', 'vehicles', 'vehicles.js'), 'utf8');
+    const vDispMatch = vehSrc.slice(vehSrc.indexOf('dispose() { this.parent'), vehSrc.indexOf('async function create('));
+    const fDispMatch = vehSrc.slice(vehSrc.indexOf('dispose() { this.object.parent'), vehSrc.indexOf('function fleet('));
+    ok(/o\.geometry\s*&&\s*o\.geometry\.dispose/.test(vDispMatch) && /this\.blobs\.dispose/.test(fDispMatch) && /uVehState\.value\s*===\s*this\.stateTex/.test(fDispMatch),
+      'סבב 23 / F130 (א): mods/vehicles/vehicles.js משחרר o.geometry של חלקי rig ב-Vehicle.dispose() ו-blobs.dispose()/uVehState ב-Fleet.dispose()');
+    ok(/Number\.isFinite\(dt\)/.test(vehSrc) && /Number\.isFinite\(kmh\)/.test(vehSrc) && /Number\.isFinite\(n\)/.test(vehSrc),
+      'סבב 23 / F130 (ב): mods/vehicles/vehicles.js מגן מ-NaN ב-drive(), setSpeedo(), tick() ו-setNight()');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -266,13 +266,27 @@ metalnessFactor = vMat.z;
     }
     setColour(c) { this.u.uPaint.value.set(c); return this; }
     setLights(l) { Object.assign(this.lights, l); this._apply(); return this; }
-    setWheels(spin, steer) { this.spin = spin; this.steer = steer; this.u.uState.value.z = spin; this.u.uState.value.w = steer;
+    setWheels(spin, steer) {
+      if (!Number.isFinite(spin)) spin = this.spin || 0;
+      if (!Number.isFinite(steer)) steer = this.steer || 0;
+      this.spin = spin; this.steer = steer; this.u.uState.value.z = spin; this.u.uState.value.w = steer;
       const sw = this.parts.steer; if (sw) { sw.quaternion.copy(sw.userData.q0); sw.rotateZ(-steer * 6); }
-      return this; }
-    drive(dt, speed, steer) { const R = this.meta.wr || 0.32; this.spin = (this.spin + speed * dt / R) % (Math.PI * 2); this.setWheels(this.spin, steer || 0); return this; }
-    setSpeedo(kmh) { const n = this.parts.needle; if (n) { n.quaternion.copy(n.userData.q0); n.rotateZ(2.2 - Math.min(kmh, 240) / 240 * 4.4); } return this; }
+      return this;
+    }
+    drive(dt, speed, steer) {
+      const R = this.meta.wr || 0.32;
+      const d = Number.isFinite(dt) && Number.isFinite(speed) ? speed * dt / R : 0;
+      this.spin = ((this.spin || 0) + d) % (Math.PI * 2);
+      this.setWheels(this.spin, Number.isFinite(steer) ? steer : 0);
+      return this;
+    }
+    setSpeedo(kmh) {
+      const k = Number.isFinite(kmh) ? Math.max(0, Math.min(kmh, 240)) : 0;
+      const n = this.parts.needle; if (n) { n.quaternion.copy(n.userData.q0); n.rotateZ(2.2 - k / 240 * 4.4); }
+      return this;
+    }
     _apply() { const L = this.lights; this.u.uState.value.x = (L.head ? 1 : 0) + (L.brake ? 2 : 0) + (L.reverse ? 4 : 0) + (L.hazard ? 8 : 0) + (L.running ? 16 : 0) + (L.beacon ? 32 : 0); this.u.uState.value.y = L.turn || 0; }
-    dispose() { this.parent && this.parent.remove(this); this.mat.dispose(); S.single.delete(this.mat); for (const k in this.parts) this.parts[k].traverse(o => { if (o.isMesh && o.material !== this.mat) o.material.dispose(); }); }
+    dispose() { this.parent && this.parent.remove(this); this.mat.dispose(); S.single.delete(this.mat); for (const k in this.parts) this.parts[k].traverse(o => { if (o.isMesh) { if (o.geometry && o.geometry.dispose) o.geometry.dispose(); if (o.material && o.material !== this.mat) o.material.dispose(); } }); }
   }
   async function create(type, o = {}) { await (S.ready || init()); const kit = await loadOne(type); return new Vehicle(kit, o); }
   function createSync(type, o = {}) { const kit = S.kits.get(type); if (!kit) throw new Error('vehicle not loaded: ' + type); return new Vehicle(kit, o); }
@@ -350,7 +364,7 @@ metalnessFactor = vMat.z;
     }
     stats() { let tri = 0, n = 0; const by = [0, 0, 0]; for (const it of this.items) { if (!it || !it.live || !it.visible) continue; n++; by[it.lod]++; tri += it.kit.lods[Math.min(it.lod, it.kit.lods.length - 1)].tris; }
       return { vehicles: n, byLod: by, tris: tri, drawCalls: 1 + (this.blobs && this.blobs.count ? 1 : 0) + (this.glow && this.glow.visible ? 1 : 0), types: [...this.kitsUsed] }; }
-    dispose() { this.object.parent && this.object.parent.remove(this.object); this.bm.dispose(); this.stateTex.dispose(); if (this.blobs) { this.blobs.geometry.dispose(); this.blobs.material.map.dispose(); this.blobs.material.dispose(); } if (this.glow) { this.glow.geometry.dispose(); this.glow.material.map.dispose(); this.glow.material.dispose(); } S.fleets.delete(this); }
+    dispose() { this.object.parent && this.object.parent.remove(this.object); this.bm.dispose(); if (this.mat && this.mat.userData && this.mat.userData.u && this.mat.userData.u.uVehState && this.mat.userData.u.uVehState.value === this.stateTex) this.mat.userData.u.uVehState.value = null; this.stateTex.dispose(); if (this.blobs) { this.blobs.geometry.dispose(); if (this.blobs.material.map) this.blobs.material.map.dispose(); this.blobs.material.dispose(); if (typeof this.blobs.dispose === 'function') this.blobs.dispose(); } if (this.glow) { this.glow.geometry.dispose(); if (this.glow.material.map) this.glow.material.map.dispose(); this.glow.material.dispose(); } S.fleets.delete(this); }
   }
   function fleet(o) { return new Fleet(o); }
   async function parked(slots, o = {}) {
@@ -384,12 +398,14 @@ metalnessFactor = vMat.z;
   }
   // ---------------------------------------------------------------- global clock / night
   function tick(dt, night, camera) {
-    S.time += dt; if (night != null) setNight(night); if (camera) S.camera = camera;
+    if (Number.isFinite(dt)) S.time += dt;
+    if (night != null && Number.isFinite(night)) setNight(night);
+    if (camera) S.camera = camera;
     const k = 1 - 0.75 * S.night;
     for (const m of S.mats.values()) { const u = m.userData.u; if (u) { u.uTime.value = S.time; u.uNight.value = S.night; } if (m.envMap) m.envMapIntensity = (m.transparent ? 1.6 : 1.0) * k; }
     for (const m of S.single) { const u = m.userData.u; if (u) { u.uTime.value = S.time; u.uNight.value = S.night; } if (m.envMap) m.envMapIntensity = (m.transparent ? 1.6 : 1.0) * k; }
   }
-  function setNight(n) { S.night = Math.max(0, Math.min(1, n)); envFor(S.night); }
+  function setNight(n) { if (!Number.isFinite(n)) return; S.night = Math.max(0, Math.min(1, n)); envFor(S.night); }
   function budget() {
     const rows = []; if (!S.manifest) return rows;
     for (const t of TYPES) { const m = S.manifest.types[t]; if (!m) continue; rows.push({ type: t, he: HE[t], tris: m.tris, kb: m.kb, kind: m.kind }); }

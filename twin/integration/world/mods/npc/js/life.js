@@ -26,10 +26,13 @@ function wpick(R, pairs) { let s = 0; for (const p of pairs) s += p[1]; let r = 
 let _fmt = null, _offKey = -1, _off = 120;
 L.israelParts = function (date) {
   // היסט שעון ישראל: מחושב פעם בשעה (Intl יקר), השאר חשבון
-  const hk = Math.floor(date.getTime() / 3600000);
-  if (hk !== _offKey) { _offKey = hk; _off = L._offsetMin(date); }
+  const ms = date instanceof Date ? date.getTime() : (typeof date === 'number' ? date : NaN);
+  const safeDate = Number.isFinite(ms) ? new Date(ms) : new Date(Date.UTC(2026, 10, 25, 10, 0, 0));
+  const safeMs = safeDate.getTime();
+  const hk = Math.floor(safeMs / 3600000);
+  if (hk !== _offKey) { _offKey = hk; _off = L._offsetMin(safeDate); }
   const off = _off;
-  const il = new Date(date.getTime() + off * 60000);
+  const il = new Date(safeMs + off * 60000);
   const y = il.getUTCFullYear(), doy = Math.floor((Date.UTC(y, il.getUTCMonth(), il.getUTCDate()) - Date.UTC(y, 0, 1)) / 86400000) + 1;
   return { y, mo: il.getUTCMonth() + 1, d: il.getUTCDate(), dow: il.getUTCDay(), min: il.getUTCHours() * 60 + il.getUTCMinutes() + il.getUTCSeconds() / 60 + il.getUTCMilliseconds() / 60000, doy, off };
 };
@@ -122,10 +125,11 @@ L.buildGraph = function (roads, opts) {
     const k = key(ci, cj); let g = grid.get(k); if (!g) grid.set(k, g = []); g.push(n); return n;
   }
   function link(a, b) { if (a === b) return; for (let i = 0; i < adj[a].length; i += 2) if (adj[a][i] === b) return; const d = Math.hypot(xs[a] - xs[b], zs[a] - zs[b]); adj[a].push(b, d); adj[b].push(a, d); }
-  for (const r of roads) {
-    const p = r.p, n = p.length / 2; if (n < 2) continue; let prev = -1, px = 0, pz = 0;
+  for (const r of (roads || [])) {
+    const p = r && r.p, n = p ? p.length / 2 : 0; if (n < 2) continue; let prev = -1, px = 0, pz = 0;
     for (let i = 0; i < n; i++) {
       const x = p[i * 2], z = p[i * 2 + 1];
+      if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
       if (prev >= 0) { // פיצול מקטעים ארוכים כדי שיהיו צמתים לאורך הרחוב (יציאה מבניין לרחוב קרובה)
         const L2 = Math.hypot(x - px, z - pz), k = Math.max(1, Math.ceil(L2 / 40));
         for (let s = 1; s < k; s++) { const m = nodeAt(px + (x - px) * s / k, pz + (z - pz) * s / k, r.w || 6); link(prev, m); prev = m; }
@@ -151,7 +155,7 @@ L.nearestNode = function (g, x, z, maxR) {
 };
 /** A* בין צמתים. מחזיר מערך צמתים או null */
 L.astar = function (g, s, t, maxIter) {
-  if (s < 0 || t < 0) return null; if (s === t) return [s];
+  if (!g || s < 0 || t < 0 || s >= g.n || t >= g.n) return null; if (s === t) return [s];
   maxIter = maxIter || 20000;
   // מערכים טיפוסיים לשימוש חוזר (חותמת דור במקום איפוס) – בלי Map ובלי זבל
   if (!g._as || g._as.n !== g.n) g._as = { n: g.n, gs: new Float32Array(g.n), came: new Int32Array(g.n), st: new Uint32Array(g.n), closed: new Uint32Array(g.n), gen: 0, hn: new Int32Array(1024), hf: new Float32Array(1024) };
@@ -618,6 +622,7 @@ L.createSim = function (world, opts) {
   const NOW = () => (typeof performance !== 'undefined' ? performance : Date).now();
   const PR = sim.prof = { think: 0, nThink: 0, upd0: 0, upd1: 0, upd2: 0, paths: 0, frames: 0 };
   sim.update = function (dt, clockOrDate) {
+    if (!Number.isFinite(dt) || dt < 0) dt = 0;
     PR.frames++;
     const t0 = (typeof performance !== 'undefined' ? performance : Date).now();
     sim.t += dt;
@@ -718,7 +723,7 @@ L.createSim = function (world, opts) {
 // ---------------- 7. מקומות פתוחים וחוף מהעולם (מקורב)
 /** דגימת רשת: חוף = יבשה שיש ים בטווח 45 מ' מערבה; "פארק" = שטח פתוח בלי בניינים ב-18 מ' ובלי כביש ב-8 מ' (מקורב! אין שכבת פארקים באריחים) */
 L.findSpots = function (world, cx, cz, R, step) {
-  step = step || 24; const open = [], beach = [];
+  step = Number.isFinite(step) && step > 0 ? step : 24; const open = [], beach = [];
   for (let x = cx - R; x <= cx + R; x += step) for (let z = cz - R; z <= cz + R; z += step) {
     if ((x - cx) ** 2 + (z - cz) ** 2 > R * R) continue;
     if (world.isSea(x, z)) continue;
@@ -734,7 +739,7 @@ L.findSpots = function (world, cx, cz, R, step) {
 
 /** חוף לאורך הים (מערבה, כמו באשדוד): בכל שורה צועדים מערבה עד הים; הנקודה = 10–35 מ' לפני קו המים */
 L.findBeach = function (world, cx, cz, R, step) {
-  step = step || 40; const out = [];
+  step = Number.isFinite(step) && step > 0 ? step : 40; const out = [];
   for (let z = cz - R; z <= cz + R; z += step) {
     for (let x = cx, k = 0; k < 400; k++, x -= 12) { if (world.isSea(x, z)) { for (const d of [12, 24, 36]) { const bx = x + d; if (!world.isSea(bx, z) && !world.isSea(bx - 6, z)) { out.push({ x: bx, z, sand: true }); break; } } break; } }
   }

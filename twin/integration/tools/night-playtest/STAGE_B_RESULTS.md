@@ -807,3 +807,27 @@
 | יעד city:אודים (מרכז) | PASS | loaded=true ground=1m nearBlds=23 walk=4.4m dark=0% shot=shots/stageb_city_udim.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 10:12:05 UTC · phase=cities · כשלונות=2
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 3/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:שילת (מרכז) | PASS | loaded=true ground=1m nearBlds=3 walk=5.1m dark=0% shot=shots/stageb_city_shilat.jpg |
+| יעד city:כפר רות (מרכז) | PASS | loaded=true ground=1m nearBlds=72 walk=3.3m dark=0.2% shot=shots/stageb_city_kfarrut.jpg |
+| יעד city:שפיים (מרכז) | FAIL | loaded=true ground=-2.5m nearBlds=0 walk=0m dark=0% shot=shots/stageb_city_shefayim.jpg |
+| יעד city:בית אלעזרי (מרכז) | FAIL | loaded=true ground=1m nearBlds=0 walk=7.1m dark=0% shot=shots/stageb_city_beitelazari.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 10:14:26 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:שילת (מרכז) | PASS | loaded=true ground=1m nearBlds=67 walk=2.3m dark=0% shot=shots/stageb_city_shilat.jpg |
+| יעד city:כפר רות (מרכז) | PASS | loaded=true ground=1m nearBlds=80 walk=2.7m dark=0% shot=shots/stageb_city_kfarrut.jpg |
+| יעד city:שפיים (מרכז) | PASS | loaded=true ground=1m nearBlds=80 walk=4.9m dark=0% shot=shots/stageb_city_shefayim.jpg |
+| יעד city:בית אלעזרי (מרכז) | PASS | loaded=true ground=1m nearBlds=49 walk=4.4m dark=0% shot=shots/stageb_city_beitelazari.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

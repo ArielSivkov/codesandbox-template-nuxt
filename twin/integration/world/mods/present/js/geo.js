@@ -22,6 +22,7 @@
     return o;
   }
   function centroid(p) {
+    if (!Array.isArray(p) || !p.length) return [0, 0];
     let a = 0, cx = 0, cy = 0;
     for (let i = 0, n = p.length; i < n; i++) { const q = p[i], r = p[(i + 1) % n], c = q[0] * r[1] - r[0] * q[1]; a += c; cx += (q[0] + r[0]) * c; cy += (q[1] + r[1]) * c; }
     if (Math.abs(a) < 1e-12) { let sx = 0, sy = 0; for (const q of p) { sx += q[0]; sy += q[1]; } return [sx / p.length, sy / p.length]; }
@@ -171,7 +172,10 @@
 
   // ---------------------------------------------------------------- צל
   /** הטלת נקודה בגובה z לאורך קרני השמש אל מישור zg */
-  function projectToPlane(x, y, z, zg, sv) { const t = (z - zg) / sv[2]; return [x - sv[0] * t, y - sv[1] * t]; }
+  function projectToPlane(x, y, z, zg, sv) {
+    if (!sv || !Number.isFinite(sv[2]) || Math.abs(sv[2]) < 1e-9) return [x, y];
+    const t = (z - zg) / sv[2]; return [x - sv[0] * t, y - sv[1] * t];
+  }
   /** צל של מנסרה (poly, z0..z1) על מישור zg. קמור → מעטפת קמורה (מדויק). קעור → איחוד של בסיס+רביעיות לכל צלע (מדויק כאיחוד).
    *  מחזיר { polys:[...], convex } או null כשהשמש מתחת לאופק */
   function prismShadow(poly, z0, z1, zg, azDeg, elDeg) {
@@ -209,6 +213,8 @@
   }
   /** דגימות על חזיתות ועל הגג של מנסרה: נקודות 5 ס"מ מחוץ לחזית + נורמל חיצוני. step = מרווח אופקי, levels = גבהים יחסיים */
   function surfaceSamples(poly, z0, z1, step = 4, levelStep = 3, roof = true) {
+    step = Number.isFinite(step) && step > 0 ? step : 4;
+    levelStep = Number.isFinite(levelStep) && levelStep > 0 ? levelStep : 3;
     const P = ccw(poly), out = [], H = z1 - z0;
     const levels = []; for (let h = Math.min(1.5, H / 2); h < H - 0.5; h += levelStep) levels.push(z0 + h); if (!levels.length) levels.push(z0 + H / 2);
     for (let i = 0; i < P.length; i++) {
@@ -244,7 +250,7 @@
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   function decodeScenario(str) {
     const s = {}; const h = String(str || '').replace(/^#/, '');
-    const kv = {}; for (const part of h.split('&')) { if (!part) continue; const i = part.indexOf('='); const k = i < 0 ? part : part.slice(0, i); if (SC_KEYS.includes(k)) kv[k] = decodeURIComponent(i < 0 ? '' : part.slice(i + 1)); }
+    const kv = {}; for (const part of h.split('&')) { if (!part) continue; const i = part.indexOf('='); const k = i < 0 ? part : part.slice(0, i); if (SC_KEYS.includes(k)) { try { kv[k] = decodeURIComponent(i < 0 ? '' : part.slice(i + 1)); } catch (_e) { /* malformed percent-encoding */ } } }
     const num = (k, a, b) => { if (kv[k] === undefined) return undefined; const v = parseFloat(kv[k]); return isFinite(v) ? clamp(v, a, b) : undefined; };
     if (kv.site && /^[A-Za-z0-9_\-]{1,40}$/.test(kv.site)) s.site = kv.site;
     if (kv.fp) { const pts = kv.fp.split(';').map(t => t.split(',').map(Number)).filter(p => p.length === 2 && p.every(isFinite)); if (pts.length >= 3 && pts.length <= 64) s.footprint = pts; }

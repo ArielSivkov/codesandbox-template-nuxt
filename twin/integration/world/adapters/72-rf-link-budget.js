@@ -65,8 +65,8 @@
    * Exact Free-Space Path Loss (dB) from Friis Transmission Equation.
    */
   function computeFsplDb(distanceM, freqHz) {
-    const f = freqHz || RF_CONSTANTS.KU_FREQ_HZ;
-    const d = Math.max(1.0, distanceM);
+    const f = Number.isFinite(freqHz) && freqHz > 0 ? freqHz : RF_CONSTANTS.KU_FREQ_HZ;
+    const d = Number.isFinite(distanceM) ? Math.max(1.0, distanceM) : 550000.0;
     const fourPiDFOverC = (4.0 * Math.PI * d * f) / RF_CONSTANTS.C_LIGHT_MPS;
     return 20.0 * Math.log10(fourPiDFOverC);
   }
@@ -75,16 +75,17 @@
    * ITU-R P.676 Gaseous + ITU-R P.838 Rain Slant-Path Attenuation (dB).
    */
   function computeAtmosphericLossDb(elevationDeg, rainRateMmHr, obsAltKm) {
-    const elClamped = Math.max(5.0, Math.min(90.0, elevationDeg));
+    const elRaw = Number.isFinite(elevationDeg) ? elevationDeg : 45.0;
+    const elClamped = Math.max(5.0, Math.min(90.0, elRaw));
     const sinEl = Math.sin(elClamped * RF_CONSTANTS.DEG2RAD);
     const gasLossDb = RF_CONSTANTS.GAS_ZENITH_KU_DB / sinEl;
 
-    const r = Math.max(0.0, rainRateMmHr || 0.0);
+    const r = Number.isFinite(rainRateMmHr) ? Math.max(0.0, rainRateMmHr) : 0.0;
     if (r <= 0.01) {
       return { gasLossDb, rainLossDb: 0.0, totalAtmoLossDb: gasLossDb };
     }
     const gammaR = RF_CONSTANTS.RAIN_K_KU * Math.pow(r, RF_CONSTANTS.RAIN_ALPHA_KU);
-    const h0 = typeof obsAltKm === 'number' ? obsAltKm : 0.015;
+    const h0 = typeof obsAltKm === 'number' && Number.isFinite(obsAltKm) ? obsAltKm : 0.015;
     const slantRainKm = Math.max(0.2, (RF_CONSTANTS.RAIN_FREEZING_HEIGHT_KM - h0) / sinEl);
     // Horizontal path reduction factor per ITU-R P.530/P.618
     const pathReduction = 1.0 / (1.0 + 0.045 * slantRainKm * Math.pow(r, 0.35));
@@ -100,7 +101,8 @@
    * Phased-Array Electronically Steered Antenna (ESA) Cosine Scan Loss (dB).
    */
   function computePhasedArrayScanLossDb(elevationDeg) {
-    const elClamped = Math.max(15.0, Math.min(90.0, elevationDeg));
+    const elRaw = Number.isFinite(elevationDeg) ? elevationDeg : 45.0;
+    const elClamped = Math.max(15.0, Math.min(90.0, elRaw));
     const scanAngleRad = (90.0 - elClamped) * RF_CONSTANTS.DEG2RAD;
     const cosTheta = Math.max(0.2, Math.cos(scanAngleRad));
     return -10.0 * RF_CONSTANTS.ESA_SCAN_EXPONENT * Math.log10(cosTheta);
@@ -239,6 +241,7 @@
    * Full End-to-End Ku-Band Downlink RF Link Budget for a given satellite & Ashdod terminal.
    */
   function evaluateSatelliteLink(satTelemetry, terminalPos, options) {
+    if (!satTelemetry || !terminalPos) return null;
     const opts = Object.assign({ rainRateMmHr: 0.0, obstacles: DEFAULT_ASHDOD_OBSTACLES }, options || {});
     const distM = satTelemetry.slantRangeKm * 1000.0;
     const elDeg = satTelemetry.elevationDeg;
@@ -325,7 +328,11 @@
       options || {}
     );
 
-    const totalDomeCells = opts.azBins * opts.elBins;
+    const azBins = Number.isFinite(opts.azBins) && opts.azBins >= 1 ? Math.floor(opts.azBins) : 1;
+    const elBins = Number.isFinite(opts.elBins) && opts.elBins >= 1 ? Math.floor(opts.elBins) : 1;
+    opts.azBins = azBins;
+    opts.elBins = elBins;
+    const totalDomeCells = azBins * elBins;
     let clearCells = 0;
     let diffractedCells = 0;
     let blockedCells = 0;
@@ -463,6 +470,7 @@
 
     const domeMesh = new THREE.Mesh(geometry, material);
     domeMesh.name = 'AshdodRfObstructionDome_1DrawCall';
+    domeMesh.frustumCulled = false;
     scene.add(domeMesh);
 
     function updateDome(terminalPos, cellStates) {

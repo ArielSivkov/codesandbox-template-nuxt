@@ -62,8 +62,9 @@
 
   function evaluatePadState(padKey, tSec) {
     const pad = HR05_GFOLD_CONSTANTS.ASHDOD_LANDING_PADS[padKey] || HR05_GFOLD_CONSTANTS.ASHDOD_LANDING_PADS.ashdod_port_barge;
-    const heaveZ = pad.heaveAmpM * Math.sin(pad.heaveOmegaRadS * tSec);
-    const heaveVz = pad.heaveAmpM * pad.heaveOmegaRadS * Math.cos(pad.heaveOmegaRadS * tSec);
+    const tSafe = Number.isFinite(tSec) ? tSec : 0.0;
+    const heaveZ = pad.heaveAmpM * Math.sin(pad.heaveOmegaRadS * tSafe);
+    const heaveVz = pad.heaveAmpM * pad.heaveOmegaRadS * Math.cos(pad.heaveOmegaRadS * tSafe);
     return {
       pad,
       pPadEnu: [pad.posEnu[0], pad.posEnu[1], pad.posEnu[2] + heaveZ],
@@ -77,13 +78,17 @@
   }
 
   function solveGfoldConvexGuidance(p0, v0, pPad, vPad, tfSec = 14.0, options = {}) {
-    const N = options.N ?? HR05_GFOLD_CONSTANTS.DEFAULT_HORIZON_NODES;
-    const gammaGsDeg = options.gammaGsDeg ?? HR05_GFOLD_CONSTANTS.GLIDE_SLOPE_GAMMA_DEG;
-    const thetaMaxDeg = options.thetaMaxDeg ?? HR05_GFOLD_CONSTANTS.MAX_TILT_THETA_DEG;
+    const rawN = options.N ?? HR05_GFOLD_CONSTANTS.DEFAULT_HORIZON_NODES;
+    const N = Number.isFinite(rawN) && rawN >= 1 ? Math.floor(rawN) : HR05_GFOLD_CONSTANTS.DEFAULT_HORIZON_NODES;
+    const safeTf = Number.isFinite(tfSec) && tfSec > 0 ? tfSec : HR05_GFOLD_CONSTANTS.DEFAULT_TOF_SEC;
+    const rawGamma = options.gammaGsDeg ?? HR05_GFOLD_CONSTANTS.GLIDE_SLOPE_GAMMA_DEG;
+    const gammaGsDeg = Number.isFinite(rawGamma) ? Math.max(1.0, Math.min(89.0, rawGamma)) : HR05_GFOLD_CONSTANTS.GLIDE_SLOPE_GAMMA_DEG;
+    const rawTheta = options.thetaMaxDeg ?? HR05_GFOLD_CONSTANTS.MAX_TILT_THETA_DEG;
+    const thetaMaxDeg = Number.isFinite(rawTheta) ? Math.max(1.0, Math.min(89.0, rawTheta)) : HR05_GFOLD_CONSTANTS.MAX_TILT_THETA_DEG;
     const windAcc = options.windAcc ?? [1.45, -1.10, -0.35];
-    const turbAmp = options.turbAmp ?? 0.48;
+    const turbAmp = Number.isFinite(options.turbAmp) ? options.turbAmp : 0.48;
 
-    const dt = tfSec / N;
+    const dt = safeTf / N;
     const g = HR05_GFOLD_CONSTANTS.GRAVITY_MPS2;
     const gVec = [0.0, 0.0, -g];
     const uMin = HR05_GFOLD_CONSTANTS.U_MIN_G * g;
@@ -102,7 +107,7 @@
 
     for (let k = 0; k < N; k++) {
       const tCur = k * dt;
-      const tGo = Math.max(dt, tfSec - tCur);
+      const tGo = Math.max(dt, safeTf - tCur);
       const aExt = [gVec[0] + windAcc[0], gVec[1] + windAcc[1], gVec[2] + windAcc[2]];
 
       const zem = [
@@ -349,7 +354,8 @@
 
     function rebuildTrajectories(padKey, windSpeedMps = 14.0) {
       activePadKey = padKey;
-      const windScale = Math.max(0.2, windSpeedMps / 14.0);
+      const safeWind = Number.isFinite(windSpeedMps) ? windSpeedMps : 14.0;
+      const windScale = Math.max(0.2, safeWind / 14.0);
       lastBench = runAshdodGfoldLandingBenchmark({
         padKey,
         N,
@@ -376,8 +382,10 @@
     }
 
     function updateLandingStep(tSec, dtSec, windSpeedMps = 14.0) {
-      cycleSec = (cycleSec + dtSec) % 14.0;
-      const padState = evaluatePadState(activePadKey, tSec);
+      const safeDt = Number.isFinite(dtSec) ? Math.max(0.0, dtSec) : 0.0;
+      const safeT = Number.isFinite(tSec) ? tSec : 0.0;
+      cycleSec = (cycleSec + safeDt) % 14.0;
+      const padState = evaluatePadState(activePadKey, safeT);
       const { x, y, z } = padState.pPadScene;
       glideConeMesh.position.set(x, y, z);
       padRingMesh.position.set(x, y + 0.15, z);
@@ -386,8 +394,8 @@
         rebuildTrajectories(activePadKey, windSpeedMps);
       }
 
-      const frac = cycleSec / 14.0;
-      const idx = Math.min(N, Math.floor(frac * N));
+      const frac = Math.max(0.0, Math.min(1.0, cycleSec / 14.0));
+      const idx = Math.max(0, Math.min(N, Math.floor(frac * N)));
       const gp = lastBench.trajGfold[idx];
       const padAltEnu = padState.pPadEnu[2];
       const vehicleScenePos = {

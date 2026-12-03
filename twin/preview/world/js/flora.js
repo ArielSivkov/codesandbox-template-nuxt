@@ -238,7 +238,9 @@ F.ok = false;
 F.init = function (opts) {
   if (F.ok) return F; opts = opts || {};
   const t0 = performance.now();
-  const S = +(qs.get('flora_tex') || opts.size || (TOUCH || (navigator.deviceMemory && navigator.deviceMemory < 6) ? 1024 : 2048));
+  const defS = (TOUCH || (navigator.deviceMemory && navigator.deviceMemory < 6)) ? 1024 : 2048;
+  const rawS = Number(qs.get('flora_tex') || opts.size);
+  const S = Number.isFinite(rawS) && rawS >= 256 && rawS <= 2048 ? Math.round(rawS) : defS;
   const { col, hgt } = paintAtlas(S);
   const nrm = normalFromHeight(hgt, S, 2.4 * S / 1024);
   const map = new T.CanvasTexture(col); map.colorSpace = T.SRGBColorSpace; map.wrapS = T.RepeatWrapping; map.wrapT = T.ClampToEdgeWrapping;
@@ -543,10 +545,14 @@ F.cfg = { lampI: 6, lampR: 6.5, lampH: 7.2, night: 0.15, shadowR: { low: 0, medi
 F.update = function (world) {
   world = world || (window.YZW && YZW.world); if (!world || !world.camera) return;
   const fr = world.renderer ? world.renderer.info.render.frame : 0; if (fr === lastFrame) return; lastFrame = fr;
-  const now = performance.now(), cam = world.camera.position, el = world.sun ? world.sun.elevation : 30, night = clamp((2 - el) / 8, 0, 1);
+  const now = performance.now(), cam = world.camera.position;
+  const el = world.sun && Number.isFinite(world.sun.elevation) ? world.sun.elevation : 30;
+  const night = clamp((2 - el) / 8, 0, 1);
   U.uFloraTime.value = now / 1000;
   if (world.weather && world.weather.wind) { const w = world.weather.wind, sp = Math.hypot(w.x || 0, w.z || 0); U.uFloraWind.value.set(sp ? w.x / sp : 1, 0, sp ? w.z / sp : 0, Math.min(14, sp || world.weather.windSpeed || 3)); }
-  const tier = world.quality ? world.quality.tier : 'medium'; U.uFloraShadowC.value.set(cam.x, cam.y, cam.z, F.cfg.shadowR[tier] || 45);
+  const tier = world.quality ? world.quality.tier : 'medium';
+  const sr = F.cfg.shadowR[tier];
+  U.uFloraShadowC.value.set(cam.x, cam.y, cam.z, sr != null && Number.isFinite(sr) ? sr : 45);
   if (bake) return;
   U.uFloraNight.value = F.cfg.night * night;
   if (night < 0.05) { U.uFloraLampOn.value = 0; return; }
@@ -555,7 +561,8 @@ F.update = function (world) {
   _lamps.length = 0;
   const L = world.providers && world.providers.lamps;
   if (L && L.length) for (const l of L) { const d2 = (l.x - cam.x) ** 2 + (l.z - cam.z) ** 2; if (d2 < 90 * 90) _lamps.push([d2, l.x, (l.y || 0) + F.cfg.lampH, l.z, l.type === 'sodium' ? 'sodium' : 'led']); }
-  else if (window.YZAtmoLite && YZAtmoLite.lamps) { const p = YZAtmoLite.lamps.geometry.attributes.position, n = YZAtmoLite.cnt || 0;
+  else if (window.YZAtmoLite && window.YZAtmoLite.lamps && window.YZAtmoLite.lamps.geometry && window.YZAtmoLite.lamps.geometry.attributes && window.YZAtmoLite.lamps.geometry.attributes.position) {
+    const p = window.YZAtmoLite.lamps.geometry.attributes.position, n = Math.min(window.YZAtmoLite.cnt || 0, p.count || 0);
     for (let i = 0; i < n; i++) { const x = p.getX(i), z = p.getZ(i), d2 = (x - cam.x) ** 2 + (z - cam.z) ** 2; if (d2 < 90 * 90) _lamps.push([d2, x, p.getY(i) - 0.8, z, 'sodium']); } }
   _lamps.sort((a, b) => a[0] - b[0]);
   for (let i = 0; i < 8; i++) { const l = _lamps[i], P = U.uFloraLP.value[i], C = U.uFloraLC.value[i];
@@ -566,7 +573,7 @@ F.update = function (world) {
 };
 /** אפיית כרטיסים רחוקים: תאורת יום בלי לילה/פנסים */
 F.bakeDay = function (on) {
-  if (on) { bake = { n: U.uFloraNight.value, l: U.uFloraLampOn.value }; U.uFloraNight.value = 0; U.uFloraLampOn.value = 0; }
+  if (on) { if (!bake) bake = { n: U.uFloraNight.value, l: U.uFloraLampOn.value }; U.uFloraNight.value = 0; U.uFloraLampOn.value = 0; }
   else if (bake) { U.uFloraNight.value = bake.n; U.uFloraLampOn.value = bake.l; bake = null; }
 };
 F.stats = () => ({ tex: F.tex ? F.tex.size : 0, texMB: F.texMB(), ms: F.ms || 0, lamps: _lamps.length, night: +U.uFloraNight.value.toFixed(3) });

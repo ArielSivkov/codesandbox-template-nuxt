@@ -120,6 +120,9 @@
    *   P = (I - K*H) * P * (I - K*H)^T + K * R * K^T
    */
   function josephScalarUpdate15(P, stateCorrection, H, innovation, R, nisThreshold) {
+    if (!Number.isFinite(innovation) || !Number.isFinite(R) || R < 0.0) {
+      return { accepted: false, nis: Infinity, innovation, S: NaN };
+    }
     // 1. Compute P * H^T (15x1)
     const PHt = new Float64Array(15);
     for (let i = 0; i < 15; i++) {
@@ -137,10 +140,13 @@
     for (let j = 0; j < 15; j++) {
       if (H[j] !== 0.0) S += H[j] * PHt[j];
     }
+    if (!Number.isFinite(S)) {
+      return { accepted: false, nis: Infinity, innovation, S };
+    }
     S = Math.max(1e-12, S);
 
     const nis = (innovation * innovation) / S;
-    if (typeof nisThreshold === 'number' && nis > nisThreshold) {
+    if (!Number.isFinite(nis) || (typeof nisThreshold === 'number' && nis > nisThreshold)) {
       return { accepted: false, nis, innovation, S };
     }
 
@@ -187,8 +193,9 @@
    * Returns exact ground-truth position, velocity, acceleration, and attitude at time tSec.
    */
   function evaluateCanyonTrajectory(tSec) {
+    const tSafe = Number.isFinite(tSec) ? tSec : 0.0;
     const omega = 0.085; // rad/s (~73.9 sec closed urban canyon reconnaissance loop)
-    const phase = omega * tSec;
+    const phase = omega * tSafe;
     const rx = 38.0;
     const rz = 32.0;
 
@@ -210,7 +217,7 @@
     const rollRad = Math.atan2(ax * Math.cos(yawRad) + az * Math.sin(yawRad), EKF_CONSTANTS.GRAVITY_MPS2) * 0.35;
 
     return {
-      tSec,
+      tSec: tSafe,
       pos: { x, y, z },
       vel: { x: vx, y: vy, z: vz },
       acc: { x: ax, y: ay, z: az },
@@ -274,8 +281,8 @@
      * Propagate 15-State ES-EKF with strapdown IMU measurements over dtSec.
      */
     function predictImu(dtSec, truth, imuNoiseScale) {
-      const dt = Math.max(0.001, Math.min(0.25, dtSec));
-      const nScale = typeof imuNoiseScale === 'number' ? imuNoiseScale : 1.0;
+      const dt = Number.isFinite(dtSec) ? Math.max(0.001, Math.min(0.25, dtSec)) : 0.016;
+      const nScale = typeof imuNoiseScale === 'number' && Number.isFinite(imuNoiseScale) ? Math.max(0.0, imuNoiseScale) : 1.0;
 
       // Simulated raw IMU measurements = true kinematics + true bias + white noise
       const sigmaAcc = 0.035 * nScale;
@@ -647,9 +654,12 @@
       initialized = true;
 
       ellipsoidMesh.position.set(navStep.ekfPos.x, navStep.ekfPos.y, navStep.ekfPos.z);
-      const sx = Math.max(0.9, Math.min(12.0, 3.0 * Math.sqrt(navStep.covDiagPos.x) * 1.4));
-      const sy = Math.max(0.9, Math.min(12.0, 3.0 * Math.sqrt(navStep.covDiagPos.y) * 1.4));
-      const sz = Math.max(0.9, Math.min(12.0, 3.0 * Math.sqrt(navStep.covDiagPos.z) * 1.4));
+      const cx = Number.isFinite(navStep.covDiagPos.x) ? Math.max(0.0, navStep.covDiagPos.x) : 0.0;
+      const cy = Number.isFinite(navStep.covDiagPos.y) ? Math.max(0.0, navStep.covDiagPos.y) : 0.0;
+      const cz = Number.isFinite(navStep.covDiagPos.z) ? Math.max(0.0, navStep.covDiagPos.z) : 0.0;
+      const sx = Math.max(0.9, Math.min(12.0, 3.0 * Math.sqrt(cx) * 1.4));
+      const sy = Math.max(0.9, Math.min(12.0, 3.0 * Math.sqrt(cy) * 1.4));
+      const sz = Math.max(0.9, Math.min(12.0, 3.0 * Math.sqrt(cz) * 1.4));
       ellipsoidMesh.scale.set(sx, sy, sz);
     }
 
