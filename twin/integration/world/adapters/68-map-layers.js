@@ -138,7 +138,7 @@
     $('yzLX').onclick = hideCard;
     $('yzLPt').onclick = () => { hideCard(); M.choose(ll); };
     $('yzLMine').onclick = () => { if (g && g.toggleMine) { g.toggleMine(b); buildingCard(b, ll); } };
-    $('yzL3d').onclick = () => { M.close(); if (g && g.S && g.S.inside) g.exitInterior(); W.player.selected = b; YZW.setMode('dev');
+    $('yzL3d').onclick = () => { M.close(); if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave(); if (g && g.S && g.S.inside) g.exitInterior(); W.player.selected = b; YZW.setMode('dev');
       setTimeout(() => { const d = dev(); if (d) { d.D.tx = b.cx; d.D.tz = b.cz; d.D.dist = Math.max(140, Math.min(400, Math.sqrt(b.area || 400) * 6)); } if (g && g.showCard) g.showCard(b); }, 60); };
   }
   const $ = id => document.getElementById(id);
@@ -153,7 +153,7 @@
     show('draw', `<div class="yzK">${n === 0 ? '✏ הקישו על פינות המגרש במפה (לפחות 3)' : n < 3 ? `✏ ${n} פינות · צריך לפחות 3` : `✏ ${n} פינות · שטח <b>${fmt(a)}</b> מ"ר (${fmt(a / 1000, 2)} דונם) · היקף ${fmt(L.perimeter(p))} מ'`}</div>
       <div class="r"><button class="btn pri" id="yzLDOk" ${n < 3 ? 'disabled' : ''}>✔ סיום</button><button class="btn" id="yzLDU" ${n ? '' : 'disabled'} aria-label="ביטול פינה אחרונה">↶</button><button class="btn" id="yzLDX" aria-label="ביטול השרטוט">✕</button></div>`);
     $('yzLDU').onclick = () => { setPts(d.D.pts.slice(0, -1)); M.dirty = true; };
-    $('yzLDX').onclick = () => { d.startDraw(); d.D.draw = false; refreshDevBar(); S.drawSig = ''; M.dirty = true; };
+    $('yzLDX').onclick = () => { d.startDraw(); d.D.draw = false; refreshDevBar(); S.drawSig = ''; renderDraw(); M.dirty = true; };
     $('yzLDOk').onclick = () => { if (d.finish()) plotDone(); };
   }
   function plotDone() {
@@ -251,6 +251,8 @@
       M.close = () => { if (ui) { closeSearch(); hideCard(); } if (origClose) origClose(); };
     },
     dispose() { if (!M) return; if (origClose) { M.close = origClose; origClose = null; } const i = M.layers.indexOf(layer); if (i >= 0) M.layers.splice(i, 1); if (M.onTap === onTap) M.onTap = null;
+      if (M.el) M.el.classList.remove('yzPanel');
+      S.panel = ''; S.sel = null; S.street = null; S.drawSig = ''; S.idx = null; S.idxN = -1;
       if (ui) { ['tools', 'srch', 'card', 'draw', 'leg', 'css'].forEach(k => ui[k].remove()); ui = null; } M.dirty = true; },
   });
   window.YZMapLayers.S = S;

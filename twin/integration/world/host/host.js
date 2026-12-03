@@ -335,6 +335,7 @@ function enterTakeover(m) {
     if (window.YZMP && YZMP.close) YZMP.close();
     if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
     if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
+    if (window.G27NPC && G27NPC.ui) G27NPC.ui.close();
     ['menu', 'env', 'mine', 'card'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; });
     document.body.classList.remove('yz-card-open');
     const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
@@ -413,7 +414,7 @@ function intro(dt) {
 
 // ---------------------------------------------------------------- ממשק: גיליון תחתון (מצבים / הגדרות / מודולים / ביצועים)
 let sheetTab = null;
-function openSheet(tab) { sheetTab = tab; let el = $('yzSheet'); if (!el) return; ['menu', 'env', 'mine'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; }); if (window.YZAcct && YZAcct.close) YZAcct.close(); if (window.YZMP && YZMP.close) YZMP.close(); if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } el.style.display = 'block'; renderSheet(); }
+function openSheet(tab) { sheetTab = tab; let el = $('yzSheet'); if (!el) return; ['menu', 'env', 'mine'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; }); if (window.YZAcct && YZAcct.close) YZAcct.close(); if (window.YZMP && YZMP.close) YZMP.close(); if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); if (window.G27NPC && G27NPC.ui) G27NPC.ui.close(); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } el.style.display = 'block'; renderSheet(); }
 function closeSheet() { sheetTab = null; const el = $('yzSheet'); if (el) el.style.display = 'none'; }
 let softT = 0; function renderSheetSoft() { clearTimeout(softT); softT = setTimeout(() => { if (sheetTab && sheetTab !== 'settings') renderSheet(); }, 60); }
 const seg = (name, opts, curV) => `<div class="seg" data-seg="${name}">${opts.map(o => Array.isArray(o) ? o : [o, String(o)]).map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(curV) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -527,7 +528,7 @@ function attach() {
   const G = window.G27; world.G27 = G; world.THREE = window.THREE; world.scene = G.scene; world.camera = G.camera; world.renderer = G.renderer;
   const r = G.renderer, orig = r.render.bind(r);
   let inPR = false;
-  r.render = function (sc, cam) { if (inPR) return orig(sc, cam); if (paused) { pre(sc, cam); return; } if (sc !== G.scene) { orig(sc, cam); return; } pre(sc, cam);
+  r.render = function (sc, cam) { if (inPR) return orig(sc, cam); if (paused) { pre(sc, cam); return; } if (sc !== G.scene) { world.player.inside = G.S.inside; orig(sc, cam); return; } pre(sc, cam);
     let done = false; for (const rr of P.values()) if (rr.state === 'on' && rr.def.render) { inPR = true; try { rr.def.render(world, orig); done = true; } catch (e) { inPR = false; fault(rr, 'ציור', e); } inPR = false; break; }
     if (!done) orig(sc, cam); post(); };
   // UI
@@ -614,6 +615,7 @@ function goHome() {
   if (window.YZMP && YZMP.close) YZMP.close();
   if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
   if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
+  if (window.G27NPC && G27NPC.ui) G27NPC.ui.close();
   closeSheet();
   ['menu', 'env', 'mine', 'card'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; });
   document.body.classList.remove('yz-card-open');

@@ -17,19 +17,26 @@
       S.g.add(S.kav, S.home); window.YZW_KAV = S;
     },
     update(dt, world) {
-      const W = window.W27; if (!W || !W.toScene || !S.st) return;
+      const W = window.W27; if (!W || !W.toScene || !S.st || !S.st.kav || !S.kav || !S.home) return;
       S.last += dt; if (S.last > 300) { S.last = 0; pull(); }
       const cam = world.camera, k = cam ? Math.min(12, Math.max(1, (cam.position.y - 20) / 25)) : 1;
       const put = (o, x, y) => { const s = W.toScene(O[0] + x, O[1] + y); o.position.set(s.x, W.H ? Math.max(W.H(s.x, s.z) || 0, 0) : 0, s.z); o.scale.setScalar(k); };
-      put(S.kav, S.st.kav.x, S.st.kav.y); put(S.home, S.st.home.x, S.st.home.y);
-      while (S.marks.length < S.st.children.length) { const m = mk(THREE, 0x3a8fd8, 2.6); S.g.add(m); S.marks.push(m); }
-      S.st.children.forEach((c, i) => put(S.marks[i], c.x, c.y));
+      put(S.kav, S.st.kav.x, S.st.kav.y); if (S.st.home) put(S.home, S.st.home.x, S.st.home.y);
+      const kids = Array.isArray(S.st.children) ? S.st.children : [];
+      while (S.marks.length < kids.length) { const m = mk(THREE, 0x3a8fd8, 2.6); S.g.add(m); S.marks.push(m); }
+      kids.forEach((c, i) => put(S.marks[i], c.x, c.y));
     },
     hudPanels: [{ id: 'kav', render(el) {
       const s = S.st; if (!s) { el.textContent = '📏 קַו: מתחבר…'; return; }
       const last = s.log && s.log.length ? s.log[s.log.length - 1].msg : '';
       el.textContent = `📏 קַו · ${s.open_jobs.length} עבודות מדידה · ${s.children.length} ילדים · ${last.slice(0, 70)}`;
     } }],
-    dispose() { if (S.g && S.g.parent) S.g.parent.remove(S.g); },
+    dispose(world) {
+      const free = m => { if (!m) return; if (m.parent) m.parent.remove(m); if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); };
+      free(S.kav); free(S.home); S.marks.forEach(free);
+      if (S.g && S.g.parent && (!world || S.g !== world.scene)) S.g.parent.remove(S.g);
+      S.marks = []; S.kav = null; S.home = null; S.g = null; S.last = 0;
+      if (typeof window !== 'undefined' && window.YZW_KAV === S) window.YZW_KAV = null;
+    },
   });
 })();

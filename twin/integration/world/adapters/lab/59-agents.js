@@ -54,6 +54,6 @@
       if (!S.run) { el.textContent = 'סוכנים: נטען…'; return; }
       el.textContent = `🤖 ${S.n} סוכנים · ${S.run.crd_total} CRD · פנקס ${S.run.ledger_ok ? '✓' : '✗'} · מוח: ${S.run.brain}`;
     } }],
-    dispose() { if (S.mesh) { S.mesh.parent && S.mesh.parent.remove(S.mesh); S.mesh.geometry.dispose(); S.mesh.material.dispose(); } S.ready = false; },
+    dispose() { if (S.mesh) { S.mesh.parent && S.mesh.parent.remove(S.mesh); S.mesh.geometry.dispose(); S.mesh.material.dispose(); S.mesh = null; } S.run = null; S.n = 0; S.ready = false; if (typeof window !== 'undefined' && window.YZW_AGENTS === S) window.YZW_AGENTS = null; },
   });
 })();

@@ -217,13 +217,43 @@
   }
 
   var S = {
+    active: false,
     group: null,
     beaconsMesh: null,
     previewAvatar: null,
     activeStyle: 'realistic',
     completedMissions: {},
-    clockSec: 0
+    clockSec: 0,
+    worldRef: null,
+    threeRef: null,
+    lastBaseY: null,
+    lastTileCount: -1
   };
+
+  function placeMissionBeacons(THREE, world, originE, originN) {
+    if (!S.beaconsMesh || !S.group) return;
+    var dummy = new THREE.Object3D();
+    var baseY = S.group.position.y || 0;
+    var hasH = !!(world && world.data && typeof world.data.H === 'function');
+    for (var i = 0; i < ASHDOD_YAZAM_MISSIONS.length; i++) {
+      var m = ASHDOD_YAZAM_MISSIONS[i];
+      var lx = m.e - originE;
+      var lz = -(m.n - originN);
+      var ly = 0;
+      if (hasH) {
+        var wx = S.group.position.x + lx;
+        var wz = S.group.position.z + lz;
+        var gy = world.data.H(wx, wz);
+        if (Number.isFinite(gy) && gy > 0) ly = gy - baseY;
+      }
+      dummy.position.set(lx, ly, lz);
+      dummy.updateMatrix();
+      S.beaconsMesh.setMatrixAt(i, dummy.matrix);
+    }
+    S.beaconsMesh.instanceMatrix.needsUpdate = true;
+    S.lastBaseY = baseY;
+    S.lastTileCount = (world && world.data && world.data.tiles) ? world.data.tiles.size : 0;
+  }
 
   var ADAPTER_SPEC = {
     id: 'missions-and-avatar-style',
@@ -250,16 +280,6 @@
       });
       var inst = new THREE.InstancedMesh(beaconGeo, beaconMat, ASHDOD_YAZAM_MISSIONS.length);
       inst.castShadow = true;
-
-      var dummy = new THREE.Object3D();
-      for (var i = 0; i < ASHDOD_YAZAM_MISSIONS.length; i++) {
-        var m = ASHDOD_YAZAM_MISSIONS[i];
-        // Local offset relative to originE/originN so we never bake raw ITM numbers into geometry
-        dummy.position.set(m.e - originE, 0, -(m.n - originN));
-        dummy.updateMatrix();
-        inst.setMatrixAt(i, dummy.matrix);
-      }
-      inst.instanceMatrix.needsUpdate = true;
       S.beaconsMesh = inst;
       S.group.add(inst);
 
@@ -281,14 +301,25 @@
       if (typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function') {
         window.YZW_placeITM(S.group, originE, originN);
       }
+      S.active = true;
+      S.worldRef = world;
+      S.threeRef = THREE;
+      S.lastBaseY = null;
+      S.lastTileCount = -1;
+      placeMissionBeacons(THREE, world, originE, originN);
       world.scene.add(S.group);
 
       if (typeof window !== 'undefined') {
         window.ESH27_MissionB = ADAPTER_PUBLIC_API(THREE);
       }
     },
-    update: function (dt) {
+    update: function (dt, world) {
       if (!S.group) return;
+      var w = world || S.worldRef;
+      var tc = (w && w.data && w.data.tiles) ? w.data.tiles.size : 0;
+      if (S.threeRef && (S.lastBaseY !== S.group.position.y || S.lastTileCount !== tc)) {
+        placeMissionBeacons(S.threeRef, w, ASHDOD_YAZAM_MISSIONS[0].e, ASHDOD_YAZAM_MISSIONS[0].n);
+      }
       S.clockSec += dt || 0.016;
       if (S.beaconsMesh && S.beaconsMesh.material) {
         S.beaconsMesh.material.emissiveIntensity = 0.55 + 0.35 * Math.sin(S.clockSec * 2.5);
@@ -300,6 +331,12 @@
       }
     },
     dispose: function (world) {
+      S.active = false;
+      S.clockSec = 0;
+      S.worldRef = null;
+      S.threeRef = null;
+      S.lastBaseY = null;
+      S.lastTileCount = -1;
       if (!S.group) return;
       if (world && world.scene) world.scene.remove(S.group);
       disposeObject3D(S.group);
@@ -318,6 +355,7 @@
         return buildProceduralStyleAvatar(THREE, styleKey, includeHardHat);
       },
       setCharacterStyle: function (styleKey) {
+        if (!S.active || !S.group) return false;
         if (!AVATAR_STYLE_PROFILES[styleKey]) return false;
         S.activeStyle = styleKey;
         try {

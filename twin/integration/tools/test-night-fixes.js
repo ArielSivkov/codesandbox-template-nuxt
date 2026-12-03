@@ -829,6 +829,75 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'ממצא 74 (ד): 30-atmo-lite.js משחזר מיד את טווח הערפל הבסיסי כשזיהום האוויר יורד ל-0 (במקום לחכות ל-lerp איטי)');
   }
 
+  // 66) ממצא חדש 75 (58-npc.js + mods/npc/js/npc.js + 40-dev.js + game.js: הסתרת .npcTag/.npcBub בפנים ובשכבות, Escape _yzHandled, ניקוי style ו-window.G27NPC):
+  {
+    const npcAd = fs.readFileSync(path.join(WORLD, 'adapters', '58-npc.js'), 'utf8');
+    const npcMod = fs.readFileSync(path.join(WORLD, 'mods', 'npc', 'js', 'npc.js'), 'utf8');
+    const devSrc75 = fs.readFileSync(path.join(WORLD, 'adapters', '40-dev.js'), 'utf8');
+    ok(/body\.inside\s+\.npcTag/.test(npcMod) && /body\.yz-ovl\s+\.npcTag/.test(npcMod) && /npcUiCss/.test(npcMod),
+      'ממצא 75 (א): mods/npc/js/npc.js מסתיר .npcTag/.npcBub ב-body.inside ו-body.yz-ovl ומזהה את תגית ה-<style> לניקוי נקי');
+    ok(/e\._yzHandled\s*=\s*true/.test(npcAd) && /addEventListener\(['"]keydown['"],\s*N\.kd,\s*true\)/.test(npcAd) && /vis\(['"]npcDlg['"]\)/.test(devSrc75),
+      'ממצא 75 (ב): Escape בסגירת #npcDlg רץ בשלב הלכידה ומסמן e._yzHandled=true (וגם 40-dev.js בודק vis(npcDlg)) למניעת מחיקת שרטוט');
+    ok(/window\.G27NPC\s*=\s*null/.test(npcAd.slice(npcAd.indexOf('dispose('))) && /npcUiCss/.test(npcAd) && /yz-acct-open/.test(npcAd),
+      'ממצא 75 (ג): 58-npc.js מנקה window.G27NPC ותגית #npcUiCss ב-dispose() וחוסם הקשה כש-yz-acct-open פעיל');
+  }
+
+  // 67) ממצא חדש 76 (game.js + host.js: סנכרון מיידי של world.player.inside, סגירת פאנלים ושחמט ב-enterInterior, ובלעדיות #bEnv):
+  {
+    const entIn = gameSrc.slice(gameSrc.indexOf('function enterInterior('), gameSrc.indexOf('function exitInterior('));
+    const extIn = gameSrc.slice(gameSrc.indexOf('function exitInterior('), gameSrc.indexOf("function interact("));
+    const bEnvClk = gameSrc.slice(gameSrc.indexOf("$('bEnv').onclick"), gameSrc.indexOf('// ---------- לולאה'));
+    const renderWrap = hostSrc.slice(hostSrc.indexOf('r.render = function'), hostSrc.indexOf('// UI'));
+    ok(/YZW\.world\.player\.inside\s*=\s*kind/.test(entIn) && /YZW\.world\.player\.inside\s*=\s*null/.test(extIn) && /world\.player\.inside\s*=\s*G\.S\.inside/.test(renderWrap),
+      'ממצא 76 (א): world.player.inside מסתנכרן מיד ב-enterInterior/exitInterior וגם כשהרנדרר מצייר את IN.scene');
+    ok(/YZW\.closeSheet/.test(entIn) && /YZChess\.leave/.test(entIn) && /YZAcct\.close/.test(entIn),
+      'ממצא 76 (ב): enterInterior() סוגר #yzSheet/#yzAcctP/שחמט/שכבות מתחרות לפני כניסה לפנים מבנה');
+    ok(/YZW\.closeSheet/.test(bEnvClk) && /YZAcct\.close/.test(bEnvClk) && /ESH27UnifiedSuite\.closeHud/.test(bEnvClk),
+      'ממצא 76 (ג): #bEnv (window.__yzGameEnv) סוגר פאנלים מתחרים בדיוק כמו #bMenu ו-#bMine');
+  }
+
+  // 68) ממצא חדש 77 (64-map.js + 68-map-layers.js: סגירת פאנלים בפתיחת מפה, ניקוי .yzPanel/S.panel ב-dispose, ויציאה משחמט ב-#yzL3d):
+  {
+    const mapSrc77 = fs.readFileSync(path.join(WORLD, 'adapters', '64-map.js'), 'utf8');
+    const mlSrc77 = fs.readFileSync(path.join(WORLD, 'adapters', '68-map-layers.js'), 'utf8');
+    const mapOpen = mapSrc77.slice(mapSrc77.indexOf('function open()'), mapSrc77.indexOf('function close()'));
+    const mlDisp = mlSrc77.slice(mlSrc77.indexOf('dispose()'));
+    const yzL3d = mlSrc77.slice(mlSrc77.indexOf("$('yzL3d').onclick"), mlSrc77.indexOf('const $ = id'));
+    ok(/closeSheet/.test(mapOpen) && /menu/.test(mapOpen) && /YZAcct/.test(mapOpen),
+      'ממצא 77 (א): YZMap.openMap() סוגר פאנלים פתוחים (#menu/#yzSheet/#yzAcctP) כדי שלא יופיעו מחדש בסגירת המפה');
+    ok(/classList\.remove\(['"]yzPanel['"]\)/.test(mlDisp) && /S\.panel\s*=\s*''/.test(mlDisp) && /S\.drawSig\s*=\s*''/.test(mlDisp),
+      'ממצא 77 (ב): 68-map-layers.js dispose() מסיר .yzPanel ומאפס S.panel/S.sel/S.drawSig');
+    ok(/YZChess\s*&&\s*YZChess\.seated\s*&&\s*YZChess\.leave/.test(yzL3d),
+      'ממצא 77 (ג): #yzL3d ("בתלת־ממד") יוצא משחמט לפני מעבר לעין הגדולה');
+  }
+
+  // 69) ממצא חדש 78 (69-compare.js + 70-present.js: סגירת פאנלים בכניסה להשוואה, מיקום דינמי של #yzCmpSet ו-Escape _yzHandled במצגת):
+  {
+    const cmpSrc78 = fs.readFileSync(path.join(WORLD, 'adapters', '69-compare.js'), 'utf8');
+    const presSrc78 = fs.readFileSync(path.join(WORLD, 'adapters', '70-present.js'), 'utf8');
+    const cmpEnter = cmpSrc78.slice(cmpSrc78.indexOf('function enter0('), cmpSrc78.indexOf('function exit('));
+    const cmpLayout = cmpSrc78.slice(cmpSrc78.indexOf('function layout()'), cmpSrc78.indexOf('// ---', cmpSrc78.indexOf('function layout()')));
+    ok(/closeSheet/.test(cmpEnter) && /menu/.test(cmpEnter) && /YZAcct/.test(cmpEnter),
+      'ממצא 78 (א): 69-compare.js enter0() סוגר פאנלים פתוחים כדי שלא יצוצו מחדש ביציאה ממצב השוואה');
+    ok(/getBoundingClientRect\(\)\.bottom/.test(cmpLayout) && /e\._yzHandled\s*=\s*true/.test(cmpSrc78),
+      'ממצא 78 (ב): #yzCmpSet ממוקם דינמית מתחת ל-#yzCmpTop ו-Escape בהשוואה מסמן e._yzHandled=true');
+    ok(/e\._yzHandled\s*=\s*true/.test(presSrc78) && /addEventListener\(['"]keydown['"],\s*onKey,\s*true\)/.test(presSrc78),
+      'ממצא 78 (ג): 70-present.js מטפל ב-Escape בשלב הלכידה ומסמן e._yzHandled=true');
+  }
+
+  // 70) ממצא חדש 79 (60-missions-and-avatar-style.js + lab/59-agents.js + lab/60-kav.js: הצבת משואות משימה בגובה קרקע אמיתי, חסימת API כשכבוי, ו-dispose נקי):
+  {
+    const misSrc = fs.readFileSync(path.join(WORLD, 'adapters', '60-missions-and-avatar-style.js'), 'utf8');
+    const agSrc = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '59-agents.js'), 'utf8');
+    const kavSrc = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', '60-kav.js'), 'utf8');
+    ok(/world\.data\s*&&\s*typeof\s+world\.data\.H\s*===\s*'function'/.test(misSrc) && /S\.active\s*=\s*false/.test(misSrc) && /if\s*\(!S\.active/.test(misSrc),
+      'ממצא 79 (א): 60-missions-and-avatar-style.js ממקם את כל 10 משואות המשימה על גובה הקרקע האמיתי (world.data.H) וחוסם setCharacterStyle כשכבוי');
+    ok(/S\.mesh\s*=\s*null/.test(agSrc.slice(agSrc.indexOf('dispose()'))) && /S\.run\s*=\s*null/.test(agSrc.slice(agSrc.indexOf('dispose()'))),
+      'ממצא 79 (ב): lab/59-agents.js dispose() מאפס S.mesh, S.run ו-window.YZW_AGENTS');
+    ok(/S\.marks\s*=\s*\[\]/.test(kavSrc.slice(kavSrc.indexOf('dispose('))) && /geometry\.dispose/.test(kavSrc.slice(kavSrc.indexOf('dispose('))),
+      'ממצא 79 (ג): lab/60-kav.js dispose() משחרר גאומטריות/חומרים ומאפס S.marks/S.kav/S.home לבנייה מחדש נקייה');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

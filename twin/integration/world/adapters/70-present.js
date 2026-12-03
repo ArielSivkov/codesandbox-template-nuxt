@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   let ovl = null, onKey = null;
-  function closeOvl() { if (onKey) { removeEventListener('keydown', onKey); onKey = null; } if (ovl) { ovl.remove(); ovl = null; } }
+  function closeOvl() { if (onKey) { removeEventListener('keydown', onKey, true); onKey = null; } if (ovl) { ovl.remove(); ovl = null; } }
   YZW.register({
     id: 'present', name: 'מצגת יזם (שתילת פרויקט, צל, סיפור)', dept: 'present', order: 70, provides: ['present'],
     scripts: ['mods/present/js/geo.js'],
@@ -27,7 +27,7 @@
         ovl.innerHTML = `<iframe title="מצגת יזם" src="mods/present/index.html${hash ? '#' + hash : ''}" allow="clipboard-write"></iframe><button class="btn x" id="yzOvX">✕ חזרה לעולם</button>`;
         const back = () => YZW.setMode(from === 'present' || !from ? 'dev' : from);
         document.body.appendChild(ovl); document.getElementById('yzOvX').onclick = back;
-        onKey = e => { if (e.code === 'Escape') back(); }; addEventListener('keydown', onKey);
+        onKey = e => { if (e.code === 'Escape') { e._yzHandled = true; e.stopImmediatePropagation(); back(); } }; addEventListener('keydown', onKey, true);
         YZW.world.presentFrom = from;
       },
       exit() { closeOvl(); },

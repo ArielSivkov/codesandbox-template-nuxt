@@ -301,7 +301,7 @@ addEventListener('keydown', e => { const t = e.target; if (t && (/^(INPUT|TEXTAR
   const fullOvl = !!(bcl && (bcl.contains('yz-map-open') || bcl.contains('yz-ovl') || bcl.contains('yz-cmp') || bcl.contains('yz-acct-open'))) || !!(window.YZW && YZW.paused) || !!(window.YZChess && YZChess.seated);
   if (e.code === 'Escape') {
     const vis = id => { const el = $(id); return !!(el && getComputedStyle(el).display !== 'none'); };
-    const hadOvl = fullOvl || vis('card') || vis('mine') || vis('menu') || vis('env') || vis('yzSheet') || vis('yzw-version-panel') || vis('yzw-spacex-a27-drawer') || !!($('yzMpP') && !$('yzMpP').hidden) || !!($('yzMore') && $('yzMore').classList.contains('open'));
+    const hadOvl = fullOvl || vis('card') || vis('mine') || vis('menu') || vis('env') || vis('npcDlg') || vis('yzSheet') || vis('yzw-version-panel') || vis('yzw-spacex-a27-drawer') || !!($('yzMpP') && !$('yzMpP').hidden) || !!($('yzMore') && $('yzMore').classList.contains('open'));
     if (hadOvl) e._yzHandled = true;
     closeCard(); $('mine').style.display = $('menu').style.display = $('env').style.display = 'none';
     if (!hadOvl && S.inside) exitInterior();
@@ -348,6 +348,8 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 const ray = new T.Raycaster(), ndc = new T.Vector2();
 function tap(cx, cy) {
   if (S.inside) return;
+  const bcl = document.body && document.body.classList;
+  if (bcl && (bcl.contains('yz-acct-open') || bcl.contains('yz-map-open') || bcl.contains('yz-ovl') || bcl.contains('yz-cmp'))) return;
   ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); ray.far = 900;
   const objs = []; for (const t of W.tiles.values()) { if (t.hi && t.hi.parent) objs.push(t.hi); if (t.lo && t.lo.parent) objs.push(t.lo); }
   for (const g of glows.values()) objs.push(g.shell);
@@ -562,6 +564,15 @@ function screenTex(title, lines, footer) {
 }
 function enterInterior(kind, b) {
   if (S.inside) return;
+  if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave();
+  if (window.YZMap && YZMap.open && YZMap.close) YZMap.close();
+  if (window.YZW && YZW.closeSheet) YZW.closeSheet();
+  if (window.YZAcct && YZAcct.close) YZAcct.close();
+  if (window.YZMP && YZMP.close) YZMP.close();
+  if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
+  if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
+  if (window.G27NPC && G27NPC.ui) G27NPC.ui.close();
+  const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
   if (window.YZW && YZW.mode && YZW.mode() !== 'walk') YZW.setMode('walk', true);
   if (S.mode !== 'foot') setMode('foot');
   closeCard(); $('menu').style.display = $('mine').style.display = $('env').style.display = 'none'; IN.ret = { p: S.p.clone(), h: S.heading };
@@ -569,14 +580,14 @@ function enterInterior(kind, b) {
   if (kind === 'biz') { tex = screenTex(BIZ.name + ' · האתר שלך כמקום', ['שיפוצים כלליים · שיפוץ מעטפת · בנייה', 'אשדוד, השפלה, המרכז והדרום', 'כמויות מהמפה → הצעת מחיר בלוח היזם', 'זה דף הדגמה: כל עסק יכול לקבל בניין משלו בעולם'], 'esh27.com ← לחצו "פתח את הדף"'); IN.link = BIZ.url; $('inLink').textContent = '🌐 פתח את דף העסק'; }
   else { const q = qty(b); tex = screenTex('הנכס שלי · ' + (W.nearestStreet(b.cx, b.cz, 250) || b.id), [`${b.floors} קומות · גובה ${fmt(b.h, 1)} מ' ± ${fmt(b.sigma, 1)}`, `חזיתות ${fmt(q.gross)} מ"ר ברוטו · ${fmt(q.net)} נטו`, `גג ${fmt(q.roof)} מ"ר · היקף ${fmt(q.P)} מ'`, 'נתונים משוערים – לאימות במדידה'], 'לוח היזם ← "פתח הצעה"'); IN.link = preLink(b); $('inLink').textContent = '🧾 פתח הצעה בלוח היזם'; }
   if (IN.screen.material.map) IN.screen.material.map.dispose(); IN.screen.material.map = tex; IN.screen.material.needsUpdate = true;
-  S.inside = kind; IN.scene.add(player); player.visible = true; jetpack.visible = false;
+  S.inside = kind; if (window.YZW && YZW.world && YZW.world.player) YZW.world.player.inside = kind; IN.scene.add(player); player.visible = true; jetpack.visible = false;
   S.p.set(0.4, 0, 0.6); S.heading = Math.PI; S.vy = 0; S.cam.yaw = Math.PI; S.cam.pitch = 0.1; S.cam.dist = 3.2; document.body.classList.add('inside');
   if (camera.near < 0.2) { camera.near = 0.3; camera.fov = innerWidth < innerHeight ? 72 : 60; camera.updateProjectionMatrix(); }
   camera.position.set(0.4, 1.8, 3.8); camera.lookAt(0.4, 1.5, 0.6);
   $('inUI').style.display = 'flex'; $('prompt').style.display = 'none'; $('bE').classList.add('hidden');
 }
 function exitInterior() {
-  if (!S.inside) return; S.inside = null; scene.add(player); S.p.copy(IN.ret.p); S.heading = IN.ret.h + Math.PI; S.cam.yaw = S.heading; S.cam.dist = 5.2; $('inUI').style.display = 'none'; document.body.classList.remove('inside');
+  if (!S.inside) return; S.inside = null; if (window.YZW && YZW.world && YZW.world.player) YZW.world.player.inside = null; scene.add(player); S.p.copy(IN.ret.p); S.heading = IN.ret.h + Math.PI; S.cam.yaw = S.heading; S.cam.dist = 5.2; $('inUI').style.display = 'none'; document.body.classList.remove('inside');
 }
 $('inExit').onclick = exitInterior; $('inLink').onclick = () => window.open(IN.link, '_blank', 'noopener');
 
@@ -867,7 +878,7 @@ function renderEnvSoft() { clearTimeout(envSoftT); envSoftT = setTimeout(() => {
   const h3 = el.querySelector('h3'); if (h3) h3.firstChild.textContent = `☀ שמש · ${hh} `; const ro = el.querySelector('.ro'); if (ro) ro.firstChild.textContent = `אזימוט ${sp.azimuth.toFixed(1)}° · גובה ${sp.elevation.toFixed(1)}° ${sp.elevation < 0 ? '(לילה)' : ''}`;
   const L = el.querySelectorAll('label'); const tx = [null, null, `רוח ${w.windSpeed.toFixed(1)} מ'/ש' (${Math.round(w.windSpeed * 3.6)} קמ"ש) `, `נושבת מ${dirName(w.windFrom)} (${Math.round(w.windFrom)}°) `, `משבים ×${w.gust.toFixed(1)} `, `עננות ${Math.round(w.cloud * 100)}% `, `גשם ${w.rain.toFixed(1)} מ"מ/שעה `];
   L.forEach((l, i) => { const t = tx[i + 1]; if (t && l.firstChild.nodeType === 3) l.firstChild.textContent = t; }); }, 30); }
-$('bEnv').onclick = () => { const el = $('env'); $('menu').style.display = $('mine').style.display = 'none'; if (el.style.display === 'block') { el.style.display = 'none'; return; } renderEnv(); el.style.display = 'block'; };
+$('bEnv').onclick = () => { const el = $('env'); $('menu').style.display = $('mine').style.display = 'none'; if (window.YZW && YZW.closeSheet) YZW.closeSheet(); if (window.YZAcct && YZAcct.close) YZAcct.close(); if (window.YZMP && YZMP.close) YZMP.close(); if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); if (window.G27NPC && G27NPC.ui) G27NPC.ui.close(); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } if (el.style.display === 'block') { el.style.display = 'none'; return; } renderEnv(); el.style.display = 'block'; };
 
 // ---------- לולאה
 let fpsAvg = 60, fpsLow = 0, last = performance.now(), mmT = 0;

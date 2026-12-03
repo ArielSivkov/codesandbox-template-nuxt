@@ -23,13 +23,13 @@
         const m = world.player.mode;
         if (m === 'dev' || m === 'globe' || m === 'compare' || m === 'present') return false;
         const cl = document.body && document.body.classList;
-        return !(cl && (cl.contains('yz-ovl') || cl.contains('yz-map-open') || cl.contains('yz-cmp')));
+        return !(cl && (cl.contains('yz-ovl') || cl.contains('yz-map-open') || cl.contains('yz-cmp') || cl.contains('yz-acct-open') || cl.contains('yz-card-open')));
       };
       const closeDlg = () => { if (N.npc && N.npc.talking && N.npc.ui) N.npc.ui.close(); };
       N.pd = e => { down = { x: e.clientX, y: e.clientY }; }; N.pu = e => { if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8 || !canTap()) return; try { if (N.npc.tap(e.clientX, e.clientY)) { e.stopImmediatePropagation(); e.preventDefault(); } } catch (er) { /* */ } };
-      N.kd = e => { if (e.code === 'Escape' && N.npc && N.npc.talking && N.npc.ui) N.npc.ui.close(); };
+      N.kd = e => { if (e.code === 'Escape' && N.npc && N.npc.talking && N.npc.ui) { N.npc.ui.close(); e._yzHandled = true; e.stopImmediatePropagation(); } };
       N.cv.addEventListener('pointerdown', N.pd, true); N.cv.addEventListener('pointerup', N.pu, true);
-      addEventListener('keydown', N.kd);
+      addEventListener('keydown', N.kd, true);
       api.on('mode', closeDlg);
       window.G27NPC = N.npc;
     },
@@ -37,10 +37,12 @@
       if (world.player.inside) { if (N.npc && N.npc.talking && N.npc.ui) N.npc.ui.close(); return; }
       N.npc.update(Math.min(0.05, dt));
     },
-    dispose(world) { if (N.cv) { N.cv.removeEventListener('pointerdown', N.pd, true); N.cv.removeEventListener('pointerup', N.pu, true); }
-      if (N.kd) { removeEventListener('keydown', N.kd); N.kd = null; }
+    dispose(world) { if (N.cv) { N.cv.removeEventListener('pointerdown', N.pd, true); N.cv.removeEventListener('pointerup', N.pu, true); N.cv = null; }
+      if (N.kd) { removeEventListener('keydown', N.kd, true); N.kd = null; }
+      N.pd = null; N.pu = null;
       if (N.npc && N.npc.ui) N.npc.ui.close();
+      const st = document.getElementById('npcUiCss'); if (st) st.remove();
       document.querySelectorAll('.npcTag,.npcBub,#npcDlg').forEach(el => el.remove());
-      world.providers.pedestrians = null; world.providers.density = null; try { N.npc && N.npc.dispose && N.npc.dispose(); } catch (e) { /* */ } N.npc = null; },
+      world.providers.pedestrians = null; world.providers.density = null; try { N.npc && N.npc.dispose && N.npc.dispose(); } catch (e) { /* */ } N.npc = null; if (typeof window !== 'undefined') window.G27NPC = null; },
   });
 })();

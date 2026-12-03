@@ -188,16 +188,22 @@ NPC.create = async function (o) {
   };
   npc.endTalk = function () { if (npc.talking) npc.talking.n.talking = false; npc.talking = null; };
   if (o.ui !== false) npc.ui = NPC.makeUI(npc, o);
+  npc.dispose = function () {
+    if (npc.ui && npc.ui.dispose) npc.ui.dispose();
+    if (crowd && crowd.dispose) crowd.dispose();
+  };
   return npc;
 };
 
 // ---------- ממשק: תגיות שם, בועות, חלון שיח (עברית, מימין לשמאל)
 NPC.makeUI = function (npc, o) {
-  const css = document.createElement('style');
+  const prevCss = document.getElementById('npcUiCss'); if (prevCss) prevCss.remove();
+  const css = document.createElement('style'); css.id = 'npcUiCss';
   css.textContent = `.npcTag{position:fixed;z-index:8;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;background:rgba(12,20,32,.85);color:#fff;border:1px solid #f2b84b;border-radius:10px;padding:2px 8px;font:600 12px system-ui,"Noto Sans Hebrew",sans-serif;white-space:nowrap;direction:rtl}
 .npcTag i{font-style:normal;color:#f2b84b}
 .npcBub{position:fixed;z-index:8;transform:translate(-50%,-100%);pointer-events:none;background:#fff;color:#111;border-radius:12px;padding:4px 10px;font:13px system-ui,"Noto Sans Hebrew",sans-serif;max-width:220px;direction:rtl;box-shadow:0 2px 8px #0005}
 .npcBub:after{content:"";position:absolute;bottom:-6px;left:50%;margin-left:-6px;border:6px solid transparent;border-top-color:#fff;border-bottom:0}
+body.inside .npcTag,body.inside .npcBub,body.yz-ovl .npcTag,body.yz-ovl .npcBub,body.yz-map-open .npcTag,body.yz-map-open .npcBub,body.yz-cmp .npcTag,body.yz-cmp .npcBub,body.yz-clean .npcTag,body.yz-clean .npcBub,body.yz-acct-open .npcTag,body.yz-acct-open .npcBub{display:none!important}
 #npcDlg{position:fixed;z-index:25;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);max-width:460px;margin:0 auto;background:rgba(12,20,32,.94);border:1px solid #f2b84b;border-radius:16px;padding:10px 12px 12px;color:#eef3f8;font:14px/1.45 system-ui,"Noto Sans Hebrew",sans-serif;direction:rtl;display:none;box-shadow:0 10px 30px #000a;max-height:62vh;overflow:auto}
 #npcDlg .who{display:flex;gap:8px;align-items:center;margin-bottom:6px}#npcDlg .who b{font-size:15px;color:#f2b84b}#npcDlg .who span{color:#a3b3c5;font-size:12px}#npcDlg .x{margin-inline-start:auto;background:none;border:0;color:#a3b3c5;font-size:18px;cursor:pointer}
 #npcDlg .say{margin:2px 0 10px}#npcDlg .opts{display:flex;flex-direction:column;gap:6px}
@@ -224,6 +230,7 @@ NPC.makeUI = function (npc, o) {
     bubble(a, text) { const el = document.createElement('div'); el.className = 'npcBub'; el.textContent = text; document.body.appendChild(el); bubs.push({ a, el, until: performance.now() + 2800 }); if (bubs.length > 4) { bubs[0].el.remove(); bubs.shift(); } },
     open(t) { dlg.style.display = 'block'; ui.render(); },
     close() { dlg.style.display = 'none'; npc.endTalk(); },
+    dispose() { ui.close(); css.remove(); dlg.remove(); Object.values(tags).forEach(el => el.remove()); for (const k in tags) delete tags[k]; bubs.forEach(b => b.el.remove()); bubs.length = 0; },
     render(extra, sayText) {
       const t = npc.talking; if (!t) return; const nd = t.run.node(), meta = t.tree.npc;
       dlg.innerHTML = `<div class="who"><b>${esc(meta.name)}</b><span>${esc(meta.role)}</span><button class="x" aria-label="סגירה">✕</button></div><div class="say">${esc(sayText || nd.text)}</div>${extra || ''}<div class="opts"></div>`;

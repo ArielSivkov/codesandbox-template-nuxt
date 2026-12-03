@@ -627,3 +627,15 @@
 | דקה 9 | שלב monkey | מצב walk | 153.8 | 1.5x | 367 | 143 | 2 | 0.9% | 0 |
 | דקה 10 | שלב end | מצב jetpack | 158.3 | 1.54x | 336 | 257 | 2.6 | 0% | 0 |
 
+## ריצת שלב ב · 2026-12-03 02:10:27 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:לפיד (מרכז) | PASS | loaded=true ground=1m nearBlds=131 walk=4.9m dark=0.7% shot=shots/stageb_city_lapid.jpg |
+| יעד city:מכבים (מרכז) | PASS | loaded=true ground=1m nearBlds=103 walk=4.9m dark=0% shot=shots/stageb_city_maccabim.jpg |
+| יעד city:עשרת / גדרות (מרכז) | PASS | loaded=true ground=1m nearBlds=87 walk=3.8m dark=0% shot=shots/stageb_city_aseret.jpg |
+| יעד city:ינוב (מרכז) | PASS | loaded=true ground=1m nearBlds=65 walk=7.6m dark=0% shot=shots/stageb_city_yanuv.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

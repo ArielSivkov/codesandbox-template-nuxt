@@ -18,7 +18,7 @@
   const IL = { E0: 100000, E1: 300000, N0: 350000, N1: 820000 };   // תחום רשת ישראל (גס) – שם יש עולם תלת־ממד
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const css = document.createElement('style'); css.textContent = `
+  const css = document.createElement('style'); css.id = 'yzMapCss'; css.textContent = `
 #yzMap{position:fixed;inset:0;z-index:44;background:#e8e4da;display:none;touch-action:none}
 #yzMap.open{display:block}
 body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-map-open #yzw-spacex-a27-pill,body.yz-map-open #yzw-spacex-a27-drawer{display:none!important}
@@ -116,6 +116,16 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
 
   function open() {
     if (!W || !W.coords || !W.coords.itmToWgs84) { YZW.notice('המפה עוד נטענת…', { kind: 'info', ms: 1500 }); return; }
+    if (window.YZW && YZW.closeSheet) YZW.closeSheet();
+    if (window.YZAcct && YZAcct.close) YZAcct.close();
+    if (window.YZMP && YZMP.close) YZMP.close();
+    if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
+    if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
+    if (window.G27NPC && G27NPC.ui) G27NPC.ui.close();
+    ['menu', 'env', 'mine', 'card'].forEach(id => { const e = document.getElementById(id); if (e) e.style.display = 'none'; });
+    document.body.classList.remove('yz-card-open');
+    const mr = document.getElementById('yzMore'), mb = document.getElementById('yzMoreB');
+    if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
     const me = sceneToLL(W.player.pos.x, W.player.pos.z); if (me) { M.lat = me.lat; M.lon = me.lon; }
     M.open = true; el.classList.add('open'); document.body.classList.add('yz-map-open'); pk.style.display = M.pick ? 'block' : 'none'; M.dirty = true; startLoop();
   }
@@ -123,6 +133,7 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
   M.openMap = open; M.close = close; M.choose = choose; M.sceneToLL = sceneToLL; M.llToSample = llToSample; M.pxToLL = pxToLL; M.zoomAt = zoomAt;
 
   function ui() {
+    if (!css.isConnected) document.head.appendChild(css);
     el = document.createElement('div'); el.id = 'yzMap'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'מפה');
     el.innerHTML = `<canvas></canvas><div class="tb"><button class="btn" id="yzMapX" aria-label="סגירה">✕</button><h2>🗺 מפה · הקישו על נקודה</h2><button class="btn" id="yzMapMe" aria-label="למיקום שלי">◎</button></div>
       <div class="zm"><button class="btn" id="yzMapZi" aria-label="הגדלה">＋</button><button class="btn" id="yzMapZo" aria-label="הקטנה">－</button></div><div class="pk"></div><div class="at">${esc(ATTR)}</div>`;
@@ -162,6 +173,6 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
       M.mmClick = open;
     },
     update(dt) { if (M.open && (M.acc = (M.acc || 0) + dt) > 0.5) { M.acc = 0; M.dirty = true; } },
-    dispose() { const mm = document.getElementById('mm'); if (mm) mm.removeEventListener('click', open); if (M._onResize) { removeEventListener('resize', M._onResize); removeEventListener('orientationchange', M._onResize); M._onResize = null; } if (M._onKey) { removeEventListener('keydown', M._onKey); M._onKey = null; } close(); if (el) el.remove(); }
+    dispose() { const mm = document.getElementById('mm'); if (mm) mm.removeEventListener('click', open); if (M._onResize) { removeEventListener('resize', M._onResize); removeEventListener('orientationchange', M._onResize); M._onResize = null; } if (M._onKey) { removeEventListener('keydown', M._onKey); M._onKey = null; } close(); if (el) { el.remove(); el = null; M.el = null; } if (css.isConnected) css.remove(); }
   });
 })();

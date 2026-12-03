@@ -151,7 +151,8 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     if (pn.portrait) { st(seam, { x: 0, y: b.y - 1, w, h: 2 }); rd.style.left = px(w / 2); rd.style.top = px(b.y); acc.style.left = px(w / 2); acc.style.top = px(b.y + 46); }
     else { st(seam, { x: b.x - 1, y: 0, w: 2, h }); rd.style.left = px(b.x); rd.style.top = px(h / 2); acc.style.left = px(b.x); acc.style.top = px(h / 2 + 46); }
     top.style.cssText = 'top:calc(env(safe-area-inset-top) + 6px);right:6px;left:6px'; bot.style.cssText = `bottom:calc(env(safe-area-inset-bottom) + 10px);left:${px(b.x)};width:${px(b.w)};justify-content:center`;
-    hint.style.bottom = '84px'; set.style.top = '56px'; if (note) note.style.top = pn.portrait ? px(a.h * 0.3) : '56px';
+    const topBottom = Math.ceil(top.getBoundingClientRect().bottom || 48);
+    hint.style.bottom = '84px'; set.style.top = px(Math.max(56, topBottom + 8)); if (note) note.style.top = pn.portrait ? px(Math.max(a.h * 0.3, topBottom + 8)) : px(Math.max(56, topBottom + 8));
     fovUpdate();
   }
 
@@ -293,6 +294,7 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
   function onResize() { if (C.on) layout(); }
   function onKey(e) {
     if (!C.on || e.code !== 'Escape') return;
+    e._yzHandled = true;
     const s = $('yzCmpSet');
     if (s && s.style.display === 'block') { s.style.display = 'none'; e.stopImmediatePropagation(); return; }
     e.stopImmediatePropagation(); leave();
@@ -310,6 +312,15 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     C.h = P.norm360(C.h - C.conv - C.offset);   // עד שהמצפן מדווח: ממשיכים מהכיוון שהדמות הביטה אליו
     C.player = world.scene.getObjectByName('player') || null;
     if (YZW.intro) YZW.intro.on = false;   // מעוף הפתיחה לא ירוץ מעל המבט הזה
+    if (window.YZW && YZW.closeSheet) YZW.closeSheet();
+    if (window.YZAcct && YZAcct.close) YZAcct.close();
+    if (window.YZMP && YZMP.close) YZMP.close();
+    if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
+    if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
+    if (window.G27NPC && G27NPC.ui) G27NPC.ui.close();
+    ['menu', 'env', 'mine', 'card'].forEach(id => { const el = $(id); if (el) el.style.display = 'none'; });
+    document.body.classList.remove('yz-card-open');
+    const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
     document.body.classList.add('yz-cmp'); build(); C.pn = P.panes(innerWidth, innerHeight); layout(); addEventListener('resize', onResize); addEventListener('orientationchange', onResize); addEventListener('keydown', onKey, true);
     oriStart(true); gpsStart(); camStart(); loadStored(); stepPose(0); applyCamera(); ui();
     // קישורי ?mp= (מרובה משתתפים) ו-?p= (יומן בודקים) שולחים את מיקום הדמות לשרת – ובמצב הזה הוא המיקום האמיתי. מודיעים; ההחלטה אצל אריאל.
@@ -319,6 +330,7 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     if (!C.on) return; C.on = false;
     camStop(); gpsStop(); oriStop(); removeEventListener('resize', onResize); removeEventListener('orientationchange', onResize); removeEventListener('keydown', onKey, true);
     const el = $('yzCmp'); if (el) el.remove(); C.video = null; document.body.classList.remove('yz-cmp');
+    if (C.player) C.player.visible = true;
     const s = C.saved, cam = world.camera, S = world.G27.S;
     world.renderer.domElement.style.cssText = s.css; world.renderer.setSize(s.w, s.h, false);
     cam.rotation.order = s.order; cam.fov = s.fov; cam.aspect = s.aspect; cam.near = s.near; cam.updateProjectionMatrix(); S.cam.pitch = s.camPitch; S.cam.dist = s.camDist;
