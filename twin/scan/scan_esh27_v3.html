@@ -1327,30 +1327,33 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     { id: 'site', icon: '🏗️', name: 'אתר בנייה' }, { id: 'factory', icon: '🏭', name: 'מפעל' }, { id: 'field', icon: '🌾', name: 'טבע וחקלאות' }
   ];
   var MOVE_MODES = { street: 'auto', road: 'car', scooter: 'walk', field: 'walk' }; // scooter/field never flip to car mode
-  function isPlaceMode(m) { return !!ROOM_PROFILES[m]; }
+  function isPlaceMode(m) { return typeof m === 'string' && Object.prototype.hasOwnProperty.call(ROOM_PROFILES, m); }
+  function isMoveMode(m) { return typeof m === 'string' && Object.prototype.hasOwnProperty.call(MOVE_MODES, m); }
   function chooseProfile() {
     var p = '';
     try {
       var sp = new URLSearchParams(window.location.search);
       var q = sp.get('p');
       if (q) {
-        p = (ROOM_PROFILES[q] || MOVE_MODES[q]) ? q : 'street';
+        p = (isPlaceMode(q) || isMoveMode(q)) ? q : 'street';
         try { localStorage.setItem('esh27_scan_profile', p); } catch (_) {}
         sp.delete('p');
         var rest = sp.toString();
         window.history.replaceState(null, '', window.location.pathname + (rest ? '?' + rest : '') + window.location.hash);
       } else { try { p = localStorage.getItem('esh27_scan_profile') || ''; } catch (_) {} }
     } catch (_) {}
-    return (ROOM_PROFILES[p] || MOVE_MODES[p]) ? p : 'street';
+    return (isPlaceMode(p) || isMoveMode(p)) ? p : 'street';
   }
   var PROFILE = chooseProfile();
-  var ROOM_STEPS = ROOM_PROFILES[PROFILE] || ROOM_PROFILES.room;
+  var ROOM_STEPS = isPlaceMode(PROFILE) ? ROOM_PROFILES[PROFILE] : ROOM_PROFILES.room;
   function setScanMode(m, quiet) {
+    if (!isPlaceMode(m) && !isMoveMode(m)) m = 'street';
     PROFILE = m;
-    ROOM_STEPS = ROOM_PROFILES[m] || ROOM_PROFILES.room;
+    ROOM_STEPS = isPlaceMode(m) ? ROOM_PROFILES[m] : ROOM_PROFILES.room;
     try { localStorage.setItem('esh27_scan_profile', m); } catch (_) {}
-    if (!quiet && MOVE_MODES[m]) setMotionLock(MOVE_MODES[m]);
+    if (!quiet && isMoveMode(m)) setMotionLock(MOVE_MODES[m]);
     var md = SCAN_MODES.filter(function (x) { return x.id === m; })[0];
+    if (!md) md = SCAN_MODES[0];
     $('modeChip').textContent = md.icon + ' ' + md.name + ' ▾';
     $('roomStartBtn').textContent = 'התחל סריקת ' + ROOM_STEPS.name;
     $('roomProfileTag').textContent = ROOM_STEPS.name;
@@ -1394,6 +1397,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   }
   function roomStart() {
     if (S.running) { showToast('עצור קודם את סריקת ההליכה/נסיעה'); return; }
+    if (roomTimer) { clearInterval(roomTimer); roomTimer = null; }
     S.room = { active: true, kind: PROFILE, id: PROFILE + '_' + S.session, step: 1, sectors: new Array(ROOM_SECTORS).fill(false), bands: { low: 0, mid: 0, high: 0 }, shots: 0, lastShotMs: 0 };
     $('roomPanel').classList.add('on');
     $('modeChip').style.display = 'none';
@@ -1595,6 +1599,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       if (done) { try { bmp.close(); } catch (_) {} return; }
       done = true; clearTimeout(timer);
       var sw = bmp.width, sh = bmp.height;
+      if (!captureCtx || !(sw > 0) || !(sh > 0)) { try { bmp.close(); } catch (_) {} fail('bad-bitmap'); return; }
       var s = Math.min(1, job.eff.capture.photoMaxEdge / Math.max(sw, sh));
       var w = Math.max(1, Math.round(sw * s)), h = Math.max(1, Math.round(sh * s));
       captureCanvas.width = w; captureCanvas.height = h;
@@ -1651,6 +1656,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   // השרת החזיר 413 (גדול מדי): מקטינים את הצילום שבתור ושולחים שוב. מחזיר false אם אי אפשר לפענח את התמונה.
   function shrinkQueuedItem(full, limit) {
     return new Promise(function (resolve) {
+      if (!full || !full.dataUrl || !captureCtx) { resolve(false); return; }
       var img = new Image();
       img.onload = function () {
         try {
@@ -1684,6 +1690,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   }
 
   function itemSession(item) {
+    if (!item || typeof item !== 'object') return S.session;
     if (item.session) return item.session;
     if (item.meta && item.meta.session) return item.meta.session;
     var m = /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})_\d{5}$/.exec(String(item.id || ''));
@@ -1698,6 +1705,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   }
 
   function dataUrlToUint8Array(dataUrl) {
+    if (!dataUrl || typeof dataUrl !== 'string') return new Uint8Array(0);
     var parts = dataUrl.split(',');
     var bin = atob(parts[1] || '');
     var arr = new Uint8Array(bin.length);
@@ -1947,19 +1955,22 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
 
   // ---------- 3-Point GUM Facade Measurement ----------
   function computeCurrentMeasurement() {
-    if (S.measBasePitch === null) return null;
-    var hCam = Math.max(0.4, Number($('camHeightInput').value) || 1.45);
-    var depRad = Math.max(2.0, -S.measBasePitch) * DEG;
+    if (S.measBasePitch === null || !Number.isFinite(S.measBasePitch)) return null;
+    var rawH = Number($('camHeightInput').value);
+    var hCam = Math.max(0.4, Number.isFinite(rawH) && rawH > 0 ? rawH : 1.45);
+    var depDeg = Math.min(85, Math.max(2.0, -S.measBasePitch));
+    var depRad = depDeg * DEG;
     var distM = hCam / Math.tan(depRad);
     var sigmaDist = Math.hypot(0.05 / Math.tan(depRad), (hCam / Math.pow(Math.sin(depRad), 2)) * (1.2 * DEG));
     var heightM = null, sigmaH = null, widthM = null;
-    if (S.measTopPitch !== null) {
-      var topRad = S.measTopPitch * DEG;
+    if (S.measTopPitch !== null && Number.isFinite(S.measTopPitch)) {
+      var topRad = Math.min(85, Math.max(-85, S.measTopPitch)) * DEG;
       heightM = Math.max(0.2, hCam + distM * Math.tan(topRad));
       sigmaH = Math.max(0.15, heightM * 0.06);
     }
-    if (S.measBaseYaw !== null && S.measWidthYaw !== null) {
-      var dYaw = Math.abs((((S.measWidthYaw - S.measBaseYaw + 540) % 360) - 180)) * DEG;
+    if (S.measBaseYaw !== null && S.measWidthYaw !== null && Number.isFinite(S.measBaseYaw) && Number.isFinite(S.measWidthYaw)) {
+      var dYawDeg = Math.min(170, Math.abs((((S.measWidthYaw - S.measBaseYaw + 540) % 360) - 180)));
+      var dYaw = dYawDeg * DEG;
       widthM = Math.max(0.2, 2 * distM * Math.tan(dYaw / 2));
     }
     return {
@@ -2470,13 +2481,13 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   }
 
   // ---------- Simulation Timer for Testing Route 446 & Junctions ----------
-  setInterval(function () {
+  var simIv = setInterval(function () {
     if (S.simActive && S.gps) {
       if (S.simSpeedMps > 0) {
         var stepM = S.simSpeedMps * 1.0;
         var brg = S.trueHeadingDeg * DEG;
         var dLat = (stepM * Math.cos(brg)) / 111320;
-        var dLon = (stepM * Math.sin(brg)) / (111320 * Math.cos(S.gps.lat * DEG));
+        var dLon = (stepM * Math.sin(brg)) / (111320 * Math.max(1e-6, Math.cos(S.gps.lat * DEG)));
         onNewGpsSample({
           lat: S.gps.lat + dLat,
           lon: S.gps.lon + dLon,
@@ -2497,10 +2508,11 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     renderHud();
   }, 1000);
 
+  var animRafId = 0;
   function animLoop() {
     drawHorizonAndSimPreview();
     drawCompassAndRadar();
-    requestAnimationFrame(animLoop);
+    animRafId = requestAnimationFrame(animLoop);
   }
 
   // ---------- Wire All Controls ----------
@@ -2919,7 +2931,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     renderProfileUi();
     startHardwareSensors();
     fetchRemoteProfile();
-    setInterval(profileTick, 200);
+    var profileIv = setInterval(profileTick, 200);
     if (AUTH_KEY) saveKeyForBackground(AUTH_KEY);
     registerBackgroundUploader();
     document.addEventListener('visibilitychange', function () {
@@ -2931,7 +2943,14 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
         queueLoadAll().then(function () { renderHud(); scheduleUploadPump(300); });
       }
     });
-    window.addEventListener('pagehide', requestBackgroundFlush);
+    window.addEventListener('pagehide', function () {
+      requestBackgroundFlush();
+      stopBurst();
+      if (roomTimer) { clearInterval(roomTimer); roomTimer = null; }
+      if (profileIv) { clearInterval(profileIv); profileIv = null; }
+      if (simIv) { clearInterval(simIv); simIv = null; }
+      if (animRafId) { cancelAnimationFrame(animRafId); animRafId = 0; }
+    });
     if (restored.length > 0) {
       addLog('♻️ שוחזרו ' + restored.length + ' צילומים ממתינים מ-IndexedDB במכשיר', 'warn');
       scheduleUploadPump(800);
@@ -2939,7 +2958,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       addLog('✅ סורק אש 27 גרסה ' + APP_VERSION + ' מוכן (מפסק שגיאת 500 + החזקת רכב 60ש׳ פעילים)', 'ok');
     }
     renderHud();
-    requestAnimationFrame(animLoop);
+    animRafId = requestAnimationFrame(animLoop);
   });
 })();
 </script>

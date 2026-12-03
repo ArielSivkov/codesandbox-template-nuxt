@@ -51,16 +51,32 @@ html,body{margin:0;height:100%;background:#0d1420;color:#eef3f8;font-family:syst
 <p style="font-size:11px">© תורמי OpenStreetMap (ODbL) · דמויות ואנימציות: Quaternius (CC0) · three.js (MIT)</p></div>
 <script>
 // נתיב לתיקיית המשחק (three, sim, world, נכסים ונתונים). ברירת מחדל: מבנה התיקיות בשרת הפיתוח
-window.GAME = new URLSearchParams(location.search).get('g') || '../game/';   // כשהתיקייה יושבת ליד twin/game
-for (const s of ['vendor/three.min.js', 'js/sim.js', 'js/world.js']) document.write(`<script src="${GAME}${s}"><\/script>`);
+(function () {
+  'use strict';
+  function safeBase(raw, def) {
+    if (!raw || typeof raw !== 'string') return def;
+    if (!/^[a-zA-Z0-9_./-]+$/.test(raw) || raw.includes('//') || raw.startsWith('/')) return def;
+    return raw.endsWith('/') ? raw : raw + '/';
+  }
+  window.GAME = safeBase(new URLSearchParams(location.search).get('g'), '../game/');
+  window.__loadNpcDeps = function () {
+    const urls = [
+      window.GAME + 'vendor/three.min.js',
+      window.GAME + 'js/sim.js',
+      window.GAME + 'js/world.js',
+      'js/life.js', 'js/dialogue.js', 'js/crowd.js', 'js/npc.js',
+    ];
+    return urls.reduce((p, src) => p.then(() => new Promise((res, rej) => {
+      const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Failed to load ' + src));
+      document.head.appendChild(s);
+    })), Promise.resolve());
+  };
+})();
 </script>
-<script src="js/life.js"></script>
-<script src="js/dialogue.js"></script>
-<script src="js/crowd.js"></script>
-<script src="js/npc.js"></script>
 <script>
 (async function () {
 'use strict';
+await window.__loadNpcDeps();
 const T = THREE, W = W27, Q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
 const TOUCH = matchMedia('(pointer:coarse)').matches;
 const renderer = new T.WebGLRenderer({ canvas: $('cv'), antialias: !TOUCH, powerPreference: 'high-performance' });
@@ -70,7 +86,7 @@ const scene = new T.Scene(); scene.fog = new T.Fog(0xcfe0ec, 260, 1000); scene.b
 const camera = new T.PerspectiveCamera(60, 1, 0.3, 2400);
 const hemi = new T.HemisphereLight(0xdcecff, 0xa08f70, 1.1); scene.add(hemi);
 const sun = new T.DirectionalLight(0xfff1dc, 2.2); scene.add(sun); scene.add(sun.target);
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function resize() { const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 // ---------- תרחישים (שבוע ביוני: אור ערב ועונת רחצה; גשם – נובמבר)
@@ -124,6 +140,7 @@ const loadMs = performance.now() - t0;
 window.NPCDEMO = { npc, P, G, W, camera, renderer, scene, setPreset, jumpTo, cam, loadMs };
 
 function setPreset(name) {
+  if (!Object.prototype.hasOwnProperty.call(PRESET, name)) name = 'morning';
   const p = PRESET[name]; G.preset = name; G.base = Date.parse(p.date); G.t0 = performance.now() / 1000; G.rain = p.rain; rain.visible = !!p.rain;
   npc._weather = { rain: p.rain }; const info = npc.spawnAround(P.x, P.z);
   const wm = npc.warmup(20, 5);
@@ -163,21 +180,22 @@ $('car').onclick = () => { P.car = 4; P.mode = 'car'; };
 
 // ---------- קלט: ג'ויסטיק, גרירה, הקשה
 const inp = { x: 0, y: 0, keys: new Set() };
-addEventListener('keydown', e => inp.keys.add(e.code)); addEventListener('keyup', e => inp.keys.delete(e.code));
+addEventListener('keydown', e => inp.keys.add(e.code)); addEventListener('keyup', e => inp.keys.delete(e.code)); addEventListener('blur', () => { inp.keys.clear(); drag = null; jend(); });
 const joy = $('joy'), knob = joy.querySelector('i'); let jid = null, jc = null;
-joy.addEventListener('pointerdown', e => { jid = e.pointerId; joy.setPointerCapture(jid); const r = joy.getBoundingClientRect(); jc = { x: r.left + r.width / 2, y: r.top + r.height / 2, R: r.width / 2 }; jmove(e); });
-function jmove(e) { if (e.pointerId !== jid) return; let dx = (e.clientX - jc.x) / jc.R, dy = (e.clientY - jc.y) / jc.R; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } inp.x = dx; inp.y = -dy; knob.style.transform = `translate(${dx * 30}px,${dy * 30}px)`; }
+joy.addEventListener('pointerdown', e => { jid = e.pointerId; joy.setPointerCapture(jid); const r = joy.getBoundingClientRect(); jc = { x: r.left + r.width / 2, y: r.top + r.height / 2, R: Math.max(1, r.width / 2) }; jmove(e); });
+function jmove(e) { if (e.pointerId !== jid || !jc) return; let dx = (e.clientX - jc.x) / jc.R, dy = (e.clientY - jc.y) / jc.R; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } inp.x = dx; inp.y = -dy; knob.style.transform = `translate(${dx * 30}px,${dy * 30}px)`; }
 joy.addEventListener('pointermove', jmove); const jend = () => { jid = null; inp.x = inp.y = 0; knob.style.transform = ''; }; joy.addEventListener('pointerup', jend); joy.addEventListener('pointercancel', jend);
 const cv = $('cv'); let drag = null;
 cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY }; cv.setPointerCapture(e.pointerId); });
 cv.addEventListener('pointermove', e => { if (!drag) return; cam.yaw -= (e.clientX - drag.x) * 0.006; cam.pitch = Math.max(0.05, Math.min(1.3, cam.pitch + (e.clientY - drag.y) * 0.004)); drag.x = e.clientX; drag.y = e.clientY; });
 cv.addEventListener('pointerup', e => { if (drag && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8) npc.tap(e.clientX, e.clientY); drag = null; });
+cv.addEventListener('pointercancel', () => { drag = null; });
 cv.addEventListener('wheel', e => { cam.dist = Math.max(3, Math.min(80, cam.dist * (e.deltaY > 0 ? 1.1 : 0.9))); }, { passive: true });
 
 // ---------- לולאה
-let last = performance.now(), fps = 60, frames = 0;
+let last = performance.now(), fps = 60, frames = 0, rafId = 0;
 function frame(now) {
-  requestAnimationFrame(frame);
+  rafId = requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; frames++; fps = fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
   // תנועת השחקן
   let ix = inp.x + (inp.keys.has('KeyD') || inp.keys.has('ArrowRight') ? 1 : 0) - (inp.keys.has('KeyA') || inp.keys.has('ArrowLeft') ? 1 : 0);
@@ -209,7 +227,12 @@ function frame(now) {
 setPreset(Q.get('preset') || 'morning');
 jumpTo(Q.get('at') || 'busy'); await settleAt();
 $('load').style.display = 'none';
-requestAnimationFrame(frame);
+rafId = requestAnimationFrame(frame);
+addEventListener('pagehide', () => {
+  if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  if (npc && typeof npc.dispose === 'function') try { npc.dispose(); } catch (_) {}
+  try { renderer.dispose(); } catch (_) {}
+});
 if (Q.get('talk')) setTimeout(() => npc.talk(Q.get('talk')), 400);
 window.NPCDEMO.ready = true;
 })().catch(e => { document.getElementById('lmsg').textContent = 'שגיאה: ' + e.message; console.error(e); });

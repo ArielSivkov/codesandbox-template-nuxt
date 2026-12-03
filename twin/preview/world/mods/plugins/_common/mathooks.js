@@ -15,29 +15,35 @@
  */
 (function () {
   'use strict';
-  if (window.YZMAT) return;
+  const G = typeof window !== 'undefined' ? window : globalThis;
+  if (G.YZMAT) return;
   function registry(kind) {
     const S = new Map();   // slot → { def, meta, ovr, subs:Set }
     const rec = slot => { let r = S.get(slot); if (!r) S.set(slot, r = { def: null, meta: {}, ovr: null, subs: new Set() }); return r; };
     const cur = r => r.ovr || r.def;
     const fire = (r, nw, old) => { if (nw === old) return; for (const fn of [...r.subs]) { try { fn(nw, old); } catch (e) { console.warn('[yzmat]', kind, e); } } };
     return {
-      provide(slot, obj, meta) { const r = rec(slot), old = cur(r); r.def = obj; r.meta = Object.assign({}, meta || {}); if (!r.ovr) fire(r, obj, old); return obj; },
+      provide(slot, obj, meta) { if (!slot) return obj; const r = rec(slot), old = cur(r); r.def = obj; r.meta = Object.assign({}, meta || {}); if (!r.ovr) fire(r, obj, old); return obj; },
       override(slot, v) {
+        if (!slot) return () => {};
         const r = rec(slot), old = cur(r);
-        let o = v; if (typeof v === 'function') { o = v(r.def, r.meta); }
-        r.ovr = o || null; fire(r, cur(r), old);
-        return () => { if (r.ovr !== o) return; const was = cur(r); r.ovr = null; fire(r, cur(r), was); };
+        let o = v;
+        if (typeof v === 'function') {
+          try { o = v(r.def, r.meta); } catch (e) { console.warn('[yzmat]', kind, 'override factory error', e); return () => {}; }
+        }
+        const norm = o == null ? null : o;
+        r.ovr = norm; fire(r, cur(r), old);
+        return () => { if (norm == null || r.ovr !== norm) return; const was = cur(r); r.ovr = null; fire(r, cur(r), was); };
       },
       get(slot) { const r = S.get(slot); return r ? cur(r) : null; },
       meta(slot) { const r = S.get(slot); return r ? r.meta : null; },
-      on(slot, fn) { const r = rec(slot); r.subs.add(fn); return () => r.subs.delete(fn); },
-      withdraw(slot) { const r = S.get(slot); if (!r) return; r.def = null; },
+      on(slot, fn) { if (!slot || typeof fn !== 'function') return () => {}; const r = rec(slot); r.subs.add(fn); return () => r.subs.delete(fn); },
+      withdraw(slot) { const r = S.get(slot); if (!r) return; const old = cur(r); r.def = null; if (!r.ovr) fire(r, cur(r), old); },
       slots() { return [...S.entries()].map(([k, r]) => ({ slot: k, owner: r.meta.owner || '', overridden: !!r.ovr, has: !!cur(r), note: r.meta.note || '' })); },
     };
   }
   const M = registry('material');
   M.geometry = registry('geometry');
   M.version = '1.0';
-  window.YZMAT = M;
+  G.YZMAT = M;
 })();

@@ -182,8 +182,10 @@ const VIEWS = {
   street: { center: [164500, 633600] }, park: { center: [165300, 633300] }, dune: { center: [162700, 629600] },
   beach: { center: [164300, 634300] }, aerial: { center: [164800, 633800] },
 };
-let view = Q.get('view') || 'street', yaw = 0, pitch = 0, look = null;
+const rawView = Q.get('view');
+let view = (rawView && Object.prototype.hasOwnProperty.call(VIEWS, rawView)) ? rawView : 'street', yaw = 0, pitch = 0, look = null;
 async function goView(name) {
+  if (!Object.prototype.hasOwnProperty.call(VIEWS, name)) name = 'street';
   view = name; document.querySelectorAll('#ui button').forEach(b => b.classList.toggle('on', b.dataset.v === name));
   const [E, N] = VIEWS[name].center, c = { x: E - OX, z: -(N - OY) };
   await ensureTiles(c.x, c.z, name === 'aerial' ? 1 : 1);
@@ -193,15 +195,18 @@ async function goView(name) {
   else if (name === 'dune') { const s = findCell([LC.DUNE], c); if (s) p = s; camera.position.set(p.x, H(p.x, p.z) + 2.2, p.z); yaw = 1.2; pitch = -0.05; }
   else if (name === 'beach') { const s = findCell([LC.BEACH], c); if (s) p = s; camera.position.set(p.x + 6, H(p.x, p.z) + 1.7, p.z); yaw = -0.75; pitch = 0.02; }
   else { camera.position.set(c.x - 260, 240, c.z + 260); yaw = -Math.PI / 4 + Math.PI; pitch = -0.55; }
-  if (Q.get('yaw')) yaw = +Q.get('yaw'); if (Q.get('pitch')) pitch = +Q.get('pitch');
+  { const yv = Number(Q.get('yaw')); if (Q.get('yaw') && Number.isFinite(yv)) yaw = yv;
+    const pv = Number(Q.get('pitch')); if (Q.get('pitch') && Number.isFinite(pv)) pitch = Math.max(-1.4, Math.min(1.2, pv)); }
   await ensureTiles(camera.position.x, camera.position.z, 1);
 }
 // ---------- season + wind UI
 const mSel = $('month'); MONTHS.forEach((m, i) => mSel.add(new Option(m, i)));
-let month = Q.has('month') ? +Q.get('month') - 1 : new Date().getMonth(); mSel.value = month;
-function setMonth(m) { month = m; veg.setDate(new Date(Date.UTC(2026, m, 15))); }
+const _rawM = Q.has('month') ? Math.floor(Number(Q.get('month'))) - 1 : new Date().getMonth();
+let month = Number.isInteger(_rawM) && _rawM >= 0 && _rawM < 12 ? _rawM : new Date().getMonth(); mSel.value = month;
+function setMonth(m) { month = Number.isInteger(m) && m >= 0 && m < 12 ? m : 0; veg.setDate(new Date(Date.UTC(2026, month, 15))); }
 mSel.onchange = () => setMonth(+mSel.value);
-let windSpeed = Q.has('wind') ? +Q.get('wind') : 6, windDir = 290;   // בריזת ים מערבית-צפון-מערבית
+const _rawW = Q.has('wind') ? Number(Q.get('wind')) : 6;
+let windSpeed = Number.isFinite(_rawW) ? Math.max(0, Math.min(20, _rawW)) : 6, windDir = 290;   // בריזת ים מערבית-צפון-מערבית
 $('wind').value = windSpeed; $('wv').textContent = windSpeed;
 function windVec(s, dir) { const r = dir * Math.PI / 180; return { x: -s * Math.sin(r), y: 0, z: s * Math.cos(r) }; }   // = weather.js windToVector
 $('wind').oninput = e => { windSpeed = +e.target.value; $('wv').textContent = windSpeed; veg.setWind(windVec(windSpeed, windDir)); };
@@ -209,10 +214,10 @@ veg.setWind(windVec(windSpeed, windDir));
 document.querySelectorAll('#ui button').forEach(b => b.onclick = () => goView(b.dataset.v));
 // drag to look, double-tap / W to walk forward
 let drag = null; renderer.domElement.addEventListener('pointerdown', e => drag = { x: e.clientX, y: e.clientY });
-addEventListener('pointerup', () => drag = null);
+addEventListener('pointerup', () => drag = null); addEventListener('pointercancel', () => drag = null);
 addEventListener('pointermove', e => { if (!drag) return; yaw += (e.clientX - drag.x) * 0.005; pitch = Math.max(-1.4, Math.min(1.2, pitch - (e.clientY - drag.y) * 0.004)); drag = { x: e.clientX, y: e.clientY }; });
-const keys = new Set(); addEventListener('keydown', e => keys.add(e.key)); addEventListener('keyup', e => keys.delete(e.key));
-addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+const keys = new Set(); addEventListener('keydown', e => keys.add(e.key)); addEventListener('keyup', e => keys.delete(e.key)); addEventListener('blur', () => { keys.clear(); drag = null; });
+addEventListener('resize', () => { const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight); renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); });
 
 // ---------- loop
 setMonth(month); await goView(view);
@@ -235,8 +240,9 @@ function frame() {
   frames++; fpsT += dt; if (fpsT > 1) { fps = frames / fpsT; frames = 0; fpsT = 0; }
   const now = performance.now(); if (now - lastHud > 400) { lastHud = now; hud(); }
   if (SHOT && ++shotFrames >= 3) { hud(); window.__veg.ready = true; return; }
-  requestAnimationFrame(frame);
+  rafId = requestAnimationFrame(frame);
 }
+let rafId = 0;
 function hud() {
   const s = veg.stats(), info = renderer.info.render, mem = performance.memory ? (performance.memory.usedJSHeapSize / 1048576).toFixed(0) + 'MB' : '—';
   const d = new Date(Date.UTC(2026, month, 15)), bloom = SPECIES_DB.species.map(sp => [sp, phenology(sp, d)]).filter(([sp, p]) => p.flower > 0.45 && sp.fcov > 0.3).map(([sp]) => sp.he.split(' (')[0]);
@@ -248,7 +254,12 @@ function hud() {
     `<span class="est">כיסוי קרקע ועצים בדגימה זו – משוערים (אין עדיין נתוני צמחייה מ-OSM לדגימה)${cov ? ' · כאן: ' + ({ 0: 'עירוני', 1: 'מדשאה', 2: 'פארק', 6: 'חוף', 7: 'חולית מיוצבת', 12: 'גינה/חצר', 15: 'חולית נודדת' }[cov.cls] || cov.cls) : ''}</span> · © OSM ODbL`;
 }
 window.__dbg = () => { const c = camera.position; let best = 1e9, info = null; for (const t of tiles.values()) { if (!t.v) continue; for (const r of t.v.rd) { const pts = dec(r.r, t.v.o[0], t.v.o[1]); for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((c.x - a[0]) * dx + (c.z - a[1]) * dz) / l2)), d = Math.hypot(c.x - a[0] - u * dx, c.z - a[1] - u * dz); if (d < best) { best = d; info = { c: r.c, n: r.n, y: H(a[0], a[1]) }; } } } } return { cam: [c.x, c.y, c.z], yaw, best, info }; };
-requestAnimationFrame(frame);
+rafId = requestAnimationFrame(frame);
+addEventListener('pagehide', () => {
+  if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  if (typeof veg.dispose === 'function') try { veg.dispose(); } catch (_) {}
+  try { renderer.dispose(); } catch (_) {}
+});
 </script>
 </body>
 </html>

@@ -1095,3 +1095,15 @@
 | יעד city:גני טל (שפלה) | PASS | loaded=true ground=1m nearBlds=39 walk=3.7m dark=0% shot=shots/stageb_city_ganeytal.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 19:21:15 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:תל יצחק (שרון) | PASS | loaded=true ground=1m nearBlds=12 walk=4m dark=0% shot=shots/stageb_city_telyitzhak.jpg |
+| יעד city:חורשים (שרון) | PASS | loaded=true ground=1m nearBlds=30 walk=4.4m dark=0% shot=shots/stageb_city_horshim.jpg |
+| יעד city:צור יגאל (שרון) | PASS | loaded=true ground=1m nearBlds=79 walk=3.9m dark=0% shot=shots/stageb_city_tzuryigal.jpg |
+| יעד city:כפר מונש (שרון) | PASS | loaded=true ground=1m nearBlds=7 walk=6.8m dark=0% shot=shots/stageb_city_kfarmonash.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

@@ -3,10 +3,14 @@
 // מוסכמת צירים (כמו weather.js / game): x = מזרח, y = למעלה, z = דרום. מרחקים במטרים, מהירות במ/ש.
 
 export const SPEED_OF_SOUND = 343;
+const _hasOwn = Object.prototype.hasOwnProperty;
 export const clamp = (v, a, b) => (!Number.isFinite(v) ? a : v < a ? a : v > b ? b : v);
-export const lerp = (a, b, t) => a + (b - a) * t;
-export const dbToGain = db => Math.pow(10, db / 20);
-export const gainToDb = g => 20 * Math.log10(Math.max(1e-12, g));
+export const lerp = (a, b, t) => {
+  const aS = Number.isFinite(a) ? a : 0, bS = Number.isFinite(b) ? b : aS, tS = Number.isFinite(t) ? t : 0;
+  return aS + (bS - aS) * tS;
+};
+export const dbToGain = db => (!Number.isFinite(db) ? 1 : Math.pow(10, clamp(db, -240, 60) / 20));
+export const gainToDb = g => 20 * Math.log10(Math.max(1e-12, Number.isFinite(g) ? g : 1e-12));
 
 /** PRNG דטרמיניסטי (mulberry32) — כל הרעש והאירועים האקראיים נגזרים ממנו, אין Math.random. */
 export function rng(seed = 27) {
@@ -23,7 +27,7 @@ export function rng(seed = 27) {
 // ---------- מצבי תנועה ----------
 export const MODES = ['walk', 'car', 'helicopter', 'jetpack', 'drone', 'jet', 'spaceship', 'boat'];
 export const MODE_ALIAS = { heli: 'helicopter', chopper: 'helicopter', foot: 'walk', ship: 'spaceship', plane: 'jet', uav: 'drone' };
-export const normMode = m => { const k = String(m || '').toLowerCase(); return MODE_ALIAS[k] || k; };
+export const normMode = m => { const k = String(m || '').toLowerCase(); return _hasOwn.call(MODE_ALIAS, k) ? MODE_ALIAS[k] : k; };
 
 /** פרמטרי מרחב לכל רכב: refDistance (בו העוצמה = 1), maxDistance, עדיפות, עוצמה בסיסית. */
 export const VEHICLE_SPATIAL = {
@@ -44,35 +48,47 @@ export const CAR = {
 };
 /** מחזיר {gear (1..6), rpm}. הילוך אוטומטי עם היסטרזיס (prevGear). מתחת ל-5 מ/ש — מצמד מחליק: הגז מעלה סל"ד. */
 export function carRpm(speed, throttle = 0, prevGear = 1, cfg = CAR) {
+  const C = (cfg && typeof cfg === 'object') ? cfg : CAR;
+  const gears = Array.isArray(C.gears) && C.gears.length ? C.gears : CAR.gears;
+  const wheelR = Number.isFinite(C.wheelR) && C.wheelR > 0 ? C.wheelR : CAR.wheelR;
+  const finalDrive = Number.isFinite(C.finalDrive) && C.finalDrive > 0 ? C.finalDrive : CAR.finalDrive;
+  const idle = Number.isFinite(C.idle) ? C.idle : CAR.idle;
+  const redline = Number.isFinite(C.redline) ? C.redline : CAR.redline;
+  const shiftUp = Number.isFinite(C.shiftUp) ? C.shiftUp : CAR.shiftUp;
+  const shiftDown = Number.isFinite(C.shiftDown) ? C.shiftDown : CAR.shiftDown;
   const v = Number.isFinite(speed) ? Math.abs(speed) : 0, th = clamp(throttle, 0, 1);
-  const wheelRpm = (v / (2 * Math.PI * cfg.wheelR)) * 60;
-  const rpmIn = g => wheelRpm * cfg.gears[g - 1] * cfg.finalDrive;
-  let g = clamp(prevGear | 0 || 1, 1, cfg.gears.length);
-  while (g < cfg.gears.length && rpmIn(g) > cfg.shiftUp) g++;
-  while (g > 1 && rpmIn(g) < cfg.shiftDown && rpmIn(g - 1) < cfg.shiftUp * 0.92) g--;
+  const wheelRpm = (v / (2 * Math.PI * wheelR)) * 60;
+  const rpmIn = g => wheelRpm * (Number.isFinite(gears[g - 1]) ? gears[g - 1] : 1) * finalDrive;
+  let g = clamp((Number.isFinite(prevGear) ? prevGear | 0 : 1) || 1, 1, gears.length);
+  while (g < gears.length && rpmIn(g) > shiftUp) g++;
+  while (g > 1 && rpmIn(g) < shiftDown && rpmIn(g - 1) < shiftUp * 0.92) g--;
   let rpm = rpmIn(g);
-  const slip = cfg.idle + th * 2200 * clamp(1 - v / 5, 0, 1); // זינוק מעמידה
-  rpm = Math.max(rpm, slip, cfg.idle);
-  return { gear: g, rpm: Math.min(rpm, cfg.redline) };
+  const slip = idle + th * 2200 * clamp(1 - v / 5, 0, 1); // זינוק מעמידה
+  rpm = Math.max(rpm, slip, idle);
+  return { gear: g, rpm: Math.min(rpm, redline) };
 }
 /** מנוע 4 פעימות: הצתה כל 2 סיבובים לכל צילינדר → rpm/60 · cyl/2 (4 צילינדרים: 800 סל"ד → 26.7 הרץ). */
-export const firingHz4 = (rpm, cyl = 4) => (rpm / 60) * (cyl / 2);
+export const firingHz4 = (rpm, cyl = 4) => ((Number.isFinite(rpm) ? Math.max(0, rpm) : 0) / 60) * ((Number.isFinite(cyl) && cyl > 0 ? cyl : 4) / 2);
 /** 2 פעימות (מנוע חיצוני): הצתה כל סיבוב → rpm/60 · cyl. */
-export const firingHz2 = (rpm, cyl = 3) => (rpm / 60) * cyl;
+export const firingHz2 = (rpm, cyl = 3) => ((Number.isFinite(rpm) ? Math.max(0, rpm) : 0) / 60) * (Number.isFinite(cyl) && cyl > 0 ? cyl : 3);
 
 // ---------- מסוק ----------
 export const HELI = { rotorRpm: 390, blades: 4, tailRatio: 5.4, tailBlades: 2 };
 /** סל"ד רוטור: במצב פעיל קבוע כמעט (גוברנר), יורד קלות בקולקטיב גבוה. spool 0..1 בזמן הנעה. */
-export const heliRotorRpm = (collective = 0.5, spool = 1, cfg = HELI) => cfg.rotorRpm * clamp(spool, 0, 1) * (1.02 - 0.04 * clamp(collective, 0, 1));
+export const heliRotorRpm = (collective = 0.5, spool = 1, cfg = HELI) => {
+  const C = (cfg && typeof cfg === 'object') ? cfg : HELI;
+  return (Number.isFinite(C.rotorRpm) ? C.rotorRpm : HELI.rotorRpm) * clamp(spool, 0, 1) * (1.02 - 0.04 * clamp(collective, 0, 1));
+};
 /** תדר מעבר להבים (blade-pass) = rpm/60 · מספר להבים (390·4/60 = 26 הרץ). */
-export const bladePassHz = (rotorRpm, blades = HELI.blades) => (rotorRpm / 60) * blades;
+export const bladePassHz = (rotorRpm, blades = HELI.blades) => ((Number.isFinite(rotorRpm) ? Math.max(0, rotorRpm) : 0) / 60) * (Number.isFinite(blades) && blades > 0 ? blades : HELI.blades);
 
 // ---------- רחפן ----------
 export const DRONE = { rpmMax: 14000, blades: 2, idleThrust: 0.06 };
 /** דחף ∝ rpm² ⇒ rpm ∝ √דחף. thrust 0..1 של דחף מקסימלי; מחזיר תדר מעבר להבים. */
 export function droneMotorHz(thrust, cfg = DRONE) {
-  const t = Math.max(cfg.idleThrust, clamp(thrust, 0, 1));
-  return (cfg.rpmMax * Math.sqrt(t) / 60) * cfg.blades;
+  const C = (cfg && typeof cfg === 'object') ? cfg : DRONE;
+  const t = Math.max(Number.isFinite(C.idleThrust) ? C.idleThrust : DRONE.idleThrust, clamp(thrust, 0, 1));
+  return ((Number.isFinite(C.rpmMax) ? C.rpmMax : DRONE.rpmMax) * Math.sqrt(t) / 60) * (Number.isFinite(C.blades) ? C.blades : DRONE.blades);
 }
 
 // ---------- סילון ----------
@@ -95,22 +111,26 @@ export const spaceshipHz = throttle => 48 * (1 + 0.6 * clamp(throttle, 0, 1));
 
 // ---------- מרחק ----------
 /** זהה לנוסחאות מפרט W3C של PannerNode: inverse / linear / exponential. */
-export function distanceGain(d, { model = 'inverse', ref = 1, max = 10000, rolloff = 1 } = {}) {
-  const dSafe = Number.isFinite(d) ? d : ref;
-  const refSafe = Number.isFinite(ref) && ref > 0 ? ref : 1;
+export function distanceGain(d, opts) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  const model = o.model || 'inverse';
+  const refSafe = Number.isFinite(o.ref) && o.ref > 0 ? o.ref : 1;
+  const maxSafe = Number.isFinite(o.max) && o.max >= refSafe ? o.max : Math.max(refSafe, 10000);
+  const rollSafe = Number.isFinite(o.rolloff) && o.rolloff >= 0 ? o.rolloff : 1;
+  const dSafe = Number.isFinite(d) ? d : refSafe;
   if (model === 'linear') {
-    const dd = clamp(dSafe, refSafe, max);
-    return max === refSafe ? 1 : 1 - rolloff * (dd - refSafe) / (max - refSafe);
+    const dd = clamp(dSafe, refSafe, maxSafe);
+    return maxSafe === refSafe ? 1 : clamp(1 - rollSafe * (dd - refSafe) / (maxSafe - refSafe), 0, 1);
   }
   const dd = Math.max(dSafe, refSafe);
-  if (model === 'exponential') return Math.pow(dd / refSafe, -rolloff);
-  return refSafe / (refSafe + rolloff * (dd - refSafe));
+  if (model === 'exponential') return Math.pow(dd / refSafe, -rollSafe);
+  return refSafe / (refSafe + rollSafe * (dd - refSafe));
 }
 /** בליעת אוויר (קירוב): מעל ~100 מ' הגבוהים נחלשים. מחזיר תדר חיתוך למסנן low-pass. */
-export const airAbsorptionCutoff = d => clamp(20000 / (1 + Math.max(0, d) / 350), 900, 20000);
+export const airAbsorptionCutoff = d => (!Number.isFinite(d) ? 20000 : clamp(20000 / (1 + Math.max(0, d) / 350), 900, 20000));
 /** הסתרה: occ = מספר בניינים בקו הראייה (0, 1, 2+). בניין אחד: low-pass ‏1 ק"הרץ ו- −6dB; כל בניין נוסף מוריד עוד. */
-export const occlusionCutoff = occ => (occ <= 0 ? 20000 : clamp(1000 / Math.pow(1.8, occ - 1), 300, 1000));
-export const occlusionGain = occ => (occ <= 0 ? 1 : clamp(dbToGain(-6 * Math.min(occ, 3)), 0.12, 1));
+export const occlusionCutoff = occ => (!Number.isFinite(occ) || occ <= 0 ? 20000 : clamp(1000 / Math.pow(1.8, occ - 1), 300, 1000));
+export const occlusionGain = occ => (!Number.isFinite(occ) || occ <= 0 ? 1 : clamp(dbToGain(-6 * Math.min(occ, 3)), 0.12, 1));
 
 /** דופלר: f' = f·(c + vL·u)/(c + vS·u), u = וקטור יחידה מהמאזין אל המקור. מוגבל ל-[0.5, 2]. */
 export function dopplerFactor(sp, sv, lp, lv, c = SPEED_OF_SOUND) {
@@ -127,28 +147,33 @@ export function dopplerFactor(sp, sv, lp, lv, c = SPEED_OF_SOUND) {
 
 // ---------- מזג אוויר → קול ----------
 /** מקבל רשומה מנורמלת של weather.js (wind_10m_ms, gust_ms, precip_mm) או את הפלט של weatherToVisual (wind{x,z}, rain 0..1). */
-export function weatherToAudio(w = {}) {
+export function weatherToAudio(w) {
+  const rec = (w && typeof w === 'object') ? w : {};
   let wind = 0;
-  if (typeof w.wind_10m_ms === 'number') wind = w.wind_10m_ms;
-  else if (w.wind && typeof w.wind === 'object') wind = Math.hypot(w.wind.x || 0, w.wind.z || 0);
-  else if (typeof w.wind === 'number') wind = w.wind;
-  const gust = Math.max(wind, w.gust_ms ?? wind * 1.4);
+  if (typeof rec.wind_10m_ms === 'number' && Number.isFinite(rec.wind_10m_ms)) wind = Math.max(0, rec.wind_10m_ms);
+  else if (rec.wind && typeof rec.wind === 'object') wind = Math.hypot(Number.isFinite(rec.wind.x) ? rec.wind.x : 0, Number.isFinite(rec.wind.z) ? rec.wind.z : 0);
+  else if (typeof rec.wind === 'number' && Number.isFinite(rec.wind)) wind = Math.max(0, rec.wind);
+  const gustRaw = (typeof rec.gust_ms === 'number' && Number.isFinite(rec.gust_ms)) ? rec.gust_ms : wind * 1.4;
+  const gust = Math.max(wind, gustRaw);
   let rain = 0;
-  if (typeof w.rain === 'number') rain = clamp(w.rain, 0, 1);
-  else if (typeof w.precip_mm === 'number') rain = w.precip_mm <= 0.05 ? 0 : Math.min(1, Math.log1p(w.precip_mm) / Math.log1p(10));
-  const day = w.day ?? w.is_day ?? true;
+  if (typeof rec.rain === 'number' && Number.isFinite(rec.rain)) rain = clamp(rec.rain, 0, 1);
+  else if (typeof rec.precip_mm === 'number' && Number.isFinite(rec.precip_mm)) rain = rec.precip_mm <= 0.05 ? 0 : Math.min(1, Math.log1p(rec.precip_mm) / Math.log1p(10));
+  const day = rec.day ?? rec.is_day ?? true;
   // daylight 0..1: כמה אור יום יש (לציוץ הציפורים). בלי ערך מפורש: 1 ביום, 0 בלילה.
-  const daylight = typeof w.daylight === 'number' && Number.isFinite(w.daylight) ? clamp(w.daylight, 0, 1) : (day !== false ? 1 : 0);
+  const daylight = typeof rec.daylight === 'number' && Number.isFinite(rec.daylight) ? clamp(rec.daylight, 0, 1) : (day !== false ? 1 : 0);
   return { wind, gust, rain, day: day !== false, daylight };
 }
 /** אור יום לפי גובה השמש (מעלות): 0 מתחת ל-−6° (סוף דמדומים אזרחיים), 1 מעל +6°, מעבר חלק ביניהם (מקהלת השחר והשקיעה). */
 export function daylightOf(sunElevationDeg) { return typeof sunElevationDeg === 'number' && Number.isFinite(sunElevationDeg) ? clamp((sunElevationDeg + 6) / 12, 0, 1) : 1; }
 /** רוח: שקט מתחת ל-1 מ/ש, רוויה ~18 מ/ש. מחזיר עוצמה ומרכז מסנן (משב מעלה את הגובה). gustPhase 0..1. */
 export function windParams(windMs, gustMs, gustPhase = 0) {
-  const v = Math.max(0, windMs + (Math.max(gustMs, windMs) - windMs) * clamp(gustPhase, 0, 1));
+  const wS = Number.isFinite(windMs) ? Math.max(0, windMs) : 0;
+  const gS = Number.isFinite(gustMs) ? Math.max(gS_fallback(wS), gustMs) : wS;
+  const v = Math.max(0, wS + (Math.max(gS, wS) - wS) * clamp(gustPhase, 0, 1));
   const gain = clamp(Math.pow(Math.max(0, v - 0.8) / 17, 1.3), 0, 1) * 0.55;
   return { gain, cutoff: 250 + 95 * v, whistle: clamp((v - 9) / 10, 0, 1) * 0.12, v };
 }
+function gS_fallback(w) { return w; }
 export const rainGain = r => 0.38 * Math.pow(clamp(r, 0, 1), 0.7);
 /** גלים: עוצמה ~1 עד 25 מ' מקו המים, ~−20dB ב-300 מ'; הגבוהים נבלעים במרחק. */
 export function waveParams(shoreDist) {
@@ -157,8 +182,10 @@ export function waveParams(shoreDist) {
   return { gain: 0.42 / (1 + Math.max(0, d - 25) / 33), cutoff: clamp(4200 / (1 + d / 120), 300, 4200) };
 }
 /** שכבות עיר לפי מרחק לכביש ראשי / פארק / נמל (מטרים). */
-export function areaMix({ mainRoad = Infinity, park = Infinity, port = Infinity } = {}) {
-  const f = (d, half) => (isFinite(d) ? 1 / (1 + Math.pow(Math.max(0, d) / half, 2)) : 0);
+export function areaMix(opts) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  const mainRoad = o.mainRoad ?? Infinity, park = o.park ?? Infinity, port = o.port ?? Infinity;
+  const f = (d, half) => (typeof d === 'number' && isFinite(d) ? 1 / (1 + Math.pow(Math.max(0, d) / half, 2)) : 0);
   return { traffic: f(mainRoad, 90), park: f(park, 60), port: f(port, 350) };
 }
 
@@ -173,7 +200,7 @@ export const SURFACES = {
   metal:    { lp: 9000, hp: 500, decay: 0.05,  thump: 120, thumpAmt: 0.4, grit: 0.05, ring: 0.6,  gain: 0.75 },
   water:    { lp: 2200, hp: 200, decay: 0.2,   thump: 50,  thumpAmt: 0.2, grit: 0.4,  ring: 0,    gain: 0.6, bubbles: 1 },
 };
-export const surfaceOf = s => (SURFACES[s] ? s : 'asphalt');
+export const surfaceOf = s => (typeof s === 'string' && _hasOwn.call(SURFACES, s) ? s : 'asphalt');
 /** אורך צעד: 0.7 מ' בהליכה → ~1.4 מ' בריצה (6 מ/ש). */
 export const strideLength = speed => clamp(0.55 + 0.15 * Math.abs(speed), 0.6, 1.5);
 
@@ -183,7 +210,8 @@ export const BUSES = ['engines', 'ambience', 'ui', 'voice', 'music'];
 export const SHABBAT_ALLOWED = Object.freeze({ ambience: true, engines: false, ui: false, voice: false, music: false });
 export function busAllowed(bus, shabbat, allowed = SHABBAT_ALLOWED) {
   if (!shabbat) return true;
-  return !!allowed[bus];
+  const tbl = (allowed && typeof allowed === 'object') ? allowed : SHABBAT_ALLOWED;
+  return typeof bus === 'string' && _hasOwn.call(tbl, bus) ? !!tbl[bus] : false;
 }
 
 // ---------- הקצאת ערוצים (Voice limiting) ----------
@@ -192,13 +220,20 @@ export function busAllowed(bus, shabbat, allowed = SHABBAT_ALLOWED) {
  * היסטרזיס: קול שכבר פעיל נשאר אם מועמד חדש לא עולה עליו בפקטור hysteresis.
  * fixed = מספר ערוצים תפוסים (one-shots שמתנגנים עכשיו).
  */
-export function allocateVoices(candidates, { max = 16, prevActive = new Set(), hysteresis = 1.25, minScore = 1e-3, fixed = 0 } = {}) {
-  const slots = Math.max(0, max - fixed);
-  const list = candidates.filter(c => c.score >= minScore)
+export function allocateVoices(candidates, opts) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  const max = Number.isFinite(o.max) ? o.max : 16;
+  const prevActive = o.prevActive instanceof Set ? o.prevActive : new Set();
+  const hysteresis = Number.isFinite(o.hysteresis) && o.hysteresis > 0 ? o.hysteresis : 1.25;
+  const minScore = Number.isFinite(o.minScore) ? o.minScore : 1e-3;
+  const fixed = Number.isFinite(o.fixed) ? o.fixed : 0;
+  const slots = Math.max(0, Math.floor(max - fixed));
+  const clean = Array.isArray(candidates) ? candidates.filter(c => c && typeof c === 'object' && c.id != null) : [];
+  const list = clean.filter(c => Number.isFinite(c.score) && c.score >= minScore)
     .map(c => ({ ...c, eff: prevActive.has(c.id) ? c.score * hysteresis : c.score }))
     .sort((a, b) => b.eff - a.eff || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const active = new Set(list.slice(0, slots).map(c => c.id));
-  const virtual = new Set(candidates.filter(c => !active.has(c.id)).map(c => c.id));
+  const virtual = new Set(clean.filter(c => !active.has(c.id)).map(c => c.id));
   return { active, virtual };
 }
 
@@ -232,8 +267,11 @@ function pip(p, n, x, z) {
  * (אותו מבנה כמו W27 של המשחק). בודק גם גובה: אם הקו עובר מעל הגג — לא חוסם.
  */
 export function countOccluders(a, b, buildings) {
+  if (!a || !b || !Number.isFinite(a.x) || !Number.isFinite(a.y) || !Number.isFinite(a.z) ||
+      !Number.isFinite(b.x) || !Number.isFinite(b.y) || !Number.isFinite(b.z)) return 0;
   let n = 0;
   for (const B of buildings || []) {
+    if (!B || !Number.isFinite(B.minx) || !Number.isFinite(B.maxx) || !Number.isFinite(B.minz) || !Number.isFinite(B.maxz)) continue;
     const t = segAabb2(a.x, a.z, b.x, b.z, B);
     if (!t) continue;
     const top = B.top ?? ((B.base || 0) + (B.h || 10));
@@ -254,7 +292,8 @@ export function countOccluders(a, b, buildings) {
 export function smoothNoise(seed) {
   const r = rng(seed), vals = Array.from({ length: 256 }, r);
   return t => {
-    const i = Math.floor(t), f = t - i, a = vals[((i % 256) + 256) % 256], b = vals[(((i + 1) % 256) + 256) % 256];
+    const tS = Number.isFinite(t) ? t : 0;
+    const i = Math.floor(tS), f = tS - i, a = vals[((i % 256) + 256) % 256], b = vals[(((i + 1) % 256) + 256) % 256];
     const s = f * f * (3 - 2 * f);
     return a + (b - a) * s;
   };

@@ -33,9 +33,17 @@
 (async function () {
 'use strict';
 const qs = new URLSearchParams(location.search), $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function safeRelPath(raw, def) {
+  if (!raw || typeof raw !== 'string') return def;
+  if (!/^[a-zA-Z0-9_./-]+$/.test(raw) || raw.includes('//') || raw.startsWith('/')) return def;
+  return raw;
+}
+const rawDpr = Number(qs.get('dpr'));
+const dprSafe = Number.isFinite(rawDpr) && rawDpr >= 0.5 && rawDpr <= 3 ? rawDpr : 1.5;
 const fr = $('fr');
 // המנוע של גדוד 6 כפי שהוא (בלי שינוי); הנתונים: אריחי הדגימה של אשדוד
-fr.src = (qs.get('engine') || '../b6/map/index.html') + '?dpr=' + (qs.get('dpr') || '1.5') + (qs.has('fps') ? '&fps' : '');
+fr.src = safeRelPath(qs.get('engine'), '../b6/map/index.html') + '?dpr=' + dprSafe + (qs.has('fps') ? '&fps' : '');
 await new Promise(r => fr.onload = r);
 const W = fr.contentWindow;
 for (let i = 0; i < 400 && !(W.YZ && W.YZ.ready && W.YZ.engine); i++) await new Promise(r => setTimeout(r, 50));
@@ -71,7 +79,9 @@ const VIEWS = {
     await E.loadAround(166020, 633160, 500, 2); for (let i = 0; i < 40 && !(api && api.findBuilding(ID)); i++) await new Promise(r => setTimeout(r, 100));
     if (!prop) { prop = new T.Group(); E.scene.add(prop); }
     while (prop.children.length) { const c = prop.children.pop(); c.traverse(o => o.geometry && o.geometry.dispose()); }
-    const host = api && api.findBuilding(ID), P = B.interiors.buildProperty(T, { rooms: +(qs.get('rooms') || 4), state, floor: 2 });
+    const rawRooms = Number(qs.get('rooms'));
+    const roomsSafe = Number.isInteger(rawRooms) && rawRooms >= 1 && rawRooms <= 10 ? rawRooms : 4;
+    const host = api && api.findBuilding(ID), P = B.interiors.buildProperty(T, { rooms: roomsSafe, state, floor: 2 });
     const cx = host ? host.dims.cx : 166020, cn = host ? host.dims.cn : 633160, base = host ? host.base : GH(cx, cn), ang = host ? host.dims.ang : 0;
     const holder = new T.Group(); holder.position.copy(E.toScene(cx, cn, base)); holder.rotation.y = ang;
     P.group.position.set(-(P.plan.W + 5.6) / 2, 0, -P.plan.D / 2); holder.add(P.group); prop.add(holder); prop.updateMatrixWorld(true);
@@ -82,7 +92,10 @@ const VIEWS = {
     E.camera.near = 0.3; E.camera.position.set(c.x - dir.x * 20 + Math.cos(ang) * 6, c.y + 26, c.z - dir.z * 20 - Math.sin(ang) * 6); E.camera.lookAt(c.x, c.y + 4.5, c.z); E.camera.updateProjectionMatrix(); E.requestRender();
   },
 };
-async function go(v) { view = v; document.querySelectorAll('#bar [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); if (prop && v !== 'property') { prop.visible = false; api && api.hideBuilding(null); } else if (prop) prop.visible = true; await VIEWS[v](); applyTime(); }
+async function go(v) {
+  if (!Object.prototype.hasOwnProperty.call(VIEWS, v)) v = 'aerial';
+  view = v; document.querySelectorAll('#bar [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); if (prop && v !== 'property') { prop.visible = false; api && api.hideBuilding(null); } else if (prop) prop.visible = true; await VIEWS[v](); applyTime();
+}
 document.querySelectorAll('#bar [data-v]').forEach(b => b.onclick = () => go(b.dataset.v));
 $('bNight').onclick = () => { night = !night; applyTime(); };
 $('bState').onclick = () => { state = state === 'after' ? 'before' : 'after'; $('bState').textContent = state === 'after' ? 'לפני שיפוץ' : 'אחרי שיפוץ'; if (view === 'property') go('property'); };
@@ -91,17 +104,28 @@ $('bHud').onclick = () => { const h = $('hud'); h.style.display = h.style.displa
 if (qs.has('hud')) $('hud').style.display = 'block';
 $('bFac').classList.add('on');
 // תוויות DOM (0 קריאות ציור) + HUD
+let tickTimer = 0;
 function tick() {
   const L = $('lbl'), w = innerWidth, h = innerHeight; let html = '';
-  if (api && view !== 'property') for (const l of api.labels(w, h).slice(0, 8)) html += `<div class="lb${l.conf === 'label' ? '' : ''}" style="left:${l.x}px;top:${l.y}px">${l.he}${l.h ? ` <small>${l.h} מ'</small>` : ''}</div>`;
-  if (prop && prop.visible && prop.userData.labels) { const v = new T.Vector3(); for (const l of prop.userData.labels) { v.set(l.x, l.y, l.z).project(E.camera); if (v.z > 1) continue; html += `<div class="lb proc" style="left:${(v.x + 1) / 2 * w}px;top:${(1 - v.y) / 2 * h}px">${l.he}</div>`; } }
+  if (api && view !== 'property') for (const l of api.labels(w, h).slice(0, 8)) html += `<div class="lb" style="left:${Number(l.x) || 0}px;top:${Number(l.y) || 0}px">${esc(l.he)}${l.h ? ` <small>${esc(l.h)} מ'</small>` : ''}</div>`;
+  if (prop && prop.visible && prop.userData.labels) { const v = new T.Vector3(); for (const l of prop.userData.labels) { v.set(l.x, l.y, l.z).project(E.camera); if (v.z > 1) continue; html += `<div class="lb proc" style="left:${(v.x + 1) / 2 * w}px;top:${(1 - v.y) / 2 * h}px">${esc(l.he)}</div>`; } }
   L.innerHTML = html;
   if ($('hud').style.display === 'block') { const s = api ? api.stats() : E.info(); $('hud').textContent = `calls ${s.calls} · tris ${s.tris}\nheap ${s.heapMB || s.heap}MB · verts ${s.gpuVerts}\n` + (api ? `bldg ${s.buildings} · inst ${JSON.stringify(s.instances)}` : 'facades off'); }
-  setTimeout(tick, 250);
+  tickTimer = setTimeout(tick, 250);
 }
+addEventListener('pagehide', () => {
+  if (tickTimer) { clearTimeout(tickTimer); tickTimer = 0; }
+  if (api && typeof api.dispose === 'function') try { api.dispose(); } catch (_) {}
+});
 await go(view); tick();
 window.DEMO_READY = true;
-})().catch(e => { document.body.insertAdjacentHTML('beforeend', '<pre style="position:fixed;top:0;color:#f66;z-index:9">' + (e && e.stack || e) + '</pre>'); console.error(e); });
+})().catch(e => {
+  const pre = document.createElement('pre');
+  pre.style.cssText = 'position:fixed;top:0;color:#f66;z-index:9';
+  pre.textContent = String(e && e.stack || e);
+  document.body.appendChild(pre);
+  console.error(e);
+});
 </script>
 </body>
 </html>

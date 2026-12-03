@@ -135,7 +135,10 @@ document.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', a
 }));
 document.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', async () => {
   await audio.unlock();
-  const p = presetWeather({ calm: 'calm-clear', breeze: 'sea-breeze', storm: 'winter-storm', drizzle: 'drizzle' }[b.dataset.a]).current;
+  const mapA = { calm: 'calm-clear', breeze: 'sea-breeze', storm: 'winter-storm', drizzle: 'drizzle' };
+  const key = Object.prototype.hasOwnProperty.call(mapA, b.dataset.a) ? mapA[b.dataset.a] : 'calm-clear';
+  const pw = presetWeather(key); if (!pw || !pw.current) return;
+  const p = pw.current;
   $('wind').value = p.wind_10m_ms; $('wind').dispatchEvent(new Event('input'));
   const rain = p.precip_mm <= 0.05 ? 0 : Math.min(1, Math.log1p(p.precip_mm) / Math.log1p(10));
   $('rain').value = rain; $('rain').dispatchEvent(new Event('input'));
@@ -157,6 +160,7 @@ $('voice').addEventListener('click', () => audio.playVoice());
 const cv = $('map'), g = cv.getContext('2d'), SC = 1.8; // פיקסלים למטר
 const toPx = (x, z) => [cv.width / 2 + x * SC, cv.height * 0.62 + z * SC];
 function draw() {
+  if (!g) return;
   g.clearRect(0, 0, cv.width, cv.height);
   g.strokeStyle = '#33424e'; g.setLineDash([6, 6]); g.beginPath(); let [a, b] = toPx(-400, PATH_Z); g.moveTo(a, b); [a, b] = toPx(400, PATH_Z); g.lineTo(a, b); g.stroke(); g.setLineDash([]);
   const [bx, bz] = toPx(B.minx, B.minz), [bx2, bz2] = toPx(B.maxx, B.maxz); g.fillStyle = '#5b6670'; g.fillRect(bx, bz, bx2 - bx, bz2 - bz);
@@ -171,10 +175,11 @@ function draw() {
   }
 }
 let drag = false;
-cv.addEventListener('pointerdown', ev => { drag = true; move(ev); }); cv.addEventListener('pointermove', ev => drag && move(ev)); addEventListener('pointerup', () => drag = false);
-function move(ev) { const r = cv.getBoundingClientRect(), px = (ev.clientX - r.left) * cv.width / r.width, pz = (ev.clientY - r.top) * cv.height / r.height; L.x = (px - cv.width / 2) / SC; L.z = (pz - cv.height * 0.62) / SC; pushEnv(); }
+cv.addEventListener('pointerdown', ev => { drag = true; move(ev); }); cv.addEventListener('pointermove', ev => drag && move(ev));
+addEventListener('pointerup', () => drag = false); addEventListener('pointercancel', () => drag = false);
+function move(ev) { const r = cv.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return; const px = (ev.clientX - r.left) * cv.width / r.width, pz = (ev.clientY - r.top) * cv.height / r.height; L.x = (px - cv.width / 2) / SC; L.z = (pz - cv.height * 0.62) / SC; pushEnv(); }
 
-let last = performance.now();
+let last = performance.now(), rafId = 0;
 function frame(t) {
   const dt = Math.min(0.1, (t - last) / 1000); last = t;
   if (mover) { mvX += +$('mvSpd').value * dt; if (mvX > 320) mvX = -320; }
@@ -182,9 +187,10 @@ function frame(t) {
   const s = audio.stats();
   $('stats').textContent = `ctx: ${s.ctxState}  unlocked: ${s.unlocked}  shabbat: ${s.shabbat}\nvoices: ${s.voices}/${s.maxVoices} (continuous ${s.continuous}, one-shots ${s.oneShots}, HRTF ${s.hrtf})\nupdate(): avg ${s.updateMsAvg.toFixed(3)} ms, max ${s.updateMsMax.toFixed(2)} ms   stolen ${s.stolen} dropped ${s.dropped}\nlimiter: ${(+s.compressorReductionDb).toFixed(1)} dB\nactive: ${s.active.join(', ')}`;
   if (aud && audMode === 'car') { const r = carRpm(spd(), thr(), 1); $('vinfo').textContent = `סל"ד ${Math.round(aud.rpm || r.rpm)}`; } else if (audMode && audMode !== 'walk') $('vinfo').textContent = '';
-  requestAnimationFrame(frame);
+  rafId = requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+rafId = requestAnimationFrame(frame);
+addEventListener('pagehide', () => { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } if (aud) { aud.detach(); aud = null; } if (mover) { mover.detach(); mover = null; } if (typeof audio.dispose === 'function') audio.dispose(); });
 window.demoReady = true;
 </script>
 </body>

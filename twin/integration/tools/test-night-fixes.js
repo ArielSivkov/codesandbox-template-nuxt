@@ -3444,6 +3444,151 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 33 / F170 (ג): webgpu-lab/lab.html מגדר פרמטרי URL, מנקה setInterval ב-pagehide ומגדר מדדים לא סופיים');
   }
 
+  // =========================================================================
+  // סבב 34 (F171–F174): audio-core + mathooks + procgen/itm,
+  // scan/scan_esh27_v3.html, audio/sky/vegetation demo.html,
+  // buildings/npc/aviation/maritime demo.html
+  // =========================================================================
+  {
+    const { pathToFileURL } = require('url');
+    const vm = require('vm');
+    const TWIN34 = path.resolve(WORLD, '../..');
+
+    // F171 (א): audio-core.js (מסונכרן ב-3 עותקים) — prototype lookup, שבת, NaN/null
+    const acInt34 = path.join(WORLD, 'mods', 'audio', 'audio-core.js');
+    const acRoot34 = path.join(TWIN34, 'audio', 'audio-core.js');
+    const acPrev34 = path.join(TWIN34, 'preview', 'world', 'mods', 'audio', 'audio-core.js');
+    const ac34 = await import(pathToFileURL(acInt34).href);
+    let acOk34 = false;
+    try {
+      const waNull = ac34.weatherToAudio(null);
+      const waNan = ac34.weatherToAudio({ wind_10m_ms: NaN, precip_mm: NaN });
+      const wpNan = ac34.windParams(NaN, NaN, NaN);
+      const amNull = ac34.areaMix(null);
+      const avNull = ac34.allocateVoices([null, { id: 'a', score: NaN }, { id: 'b', score: 1 }], null);
+      const coNull = ac34.countOccluders(null, { x: 1, y: 0, z: 0 }, [null]);
+      const coNan = ac34.countOccluders({ x: NaN, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }, [{ minx: 0, maxx: 5, minz: 0, maxz: 5, top: 20 }]);
+      const sn = ac34.smoothNoise(7);
+      const synced34 = Buffer.compare(fs.readFileSync(acInt34), fs.readFileSync(acRoot34)) === 0 &&
+        Buffer.compare(fs.readFileSync(acInt34), fs.readFileSync(acPrev34)) === 0;
+      acOk34 = synced34 &&
+        ac34.normMode('toString') === 'tostring' &&
+        ac34.surfaceOf('toString') === 'asphalt' &&
+        ac34.busAllowed('toString', true) === false &&
+        Number.isFinite(ac34.dbToGain(NaN)) && Number.isFinite(ac34.gainToDb(NaN)) && Number.isFinite(ac34.lerp(0, 10, NaN)) &&
+        Number.isFinite(ac34.firingHz4(NaN)) && Number.isFinite(ac34.firingHz2(NaN)) && Number.isFinite(ac34.bladePassHz(NaN)) &&
+        Number.isFinite(ac34.carRpm(10, 0.5, 1, null).rpm) &&
+        Number.isFinite(ac34.distanceGain(10, null)) &&
+        Number.isFinite(ac34.distanceGain(10, { model: 'linear', ref: 10, max: 5, rolloff: NaN })) &&
+        ac34.airAbsorptionCutoff(NaN) === 20000 && ac34.occlusionCutoff(NaN) === 20000 && ac34.occlusionGain(NaN) === 1 &&
+        Number.isFinite(waNull.wind) && Number.isFinite(waNan.wind) && Number.isFinite(waNan.rain) &&
+        Number.isFinite(wpNan.gain) && Number.isFinite(wpNan.cutoff) &&
+        Number.isFinite(amNull.traffic) && avNull.active.has('b') &&
+        coNull === 0 && coNan === 0 && Number.isFinite(sn(NaN));
+    } catch (_e) {}
+    ok(acOk34,
+      'סבב 34 / F171 (א): audio-core.js (3 עותקים מסונכרנים) חוסם prototype lookup בשבת/משטח ומגדר NaN/null בכל הפונקציות');
+
+    // F171 (ב): plugins/_common/mathooks.js (מסונכרן ל-preview) — globalThis, factory throw, restore ו-on(null)
+    const mhInt34 = path.join(WORLD, 'mods', 'plugins', '_common', 'mathooks.js');
+    const mhPrev34 = path.join(TWIN34, 'preview', 'world', 'mods', 'plugins', '_common', 'mathooks.js');
+    let mhOk34 = false;
+    try {
+      const code = fs.readFileSync(mhInt34, 'utf8');
+      const sbNoWin = { console: { warn() {} } }; sbNoWin.globalThis = sbNoWin;
+      vm.runInNewContext(code, sbNoWin);
+      let warns = 0;
+      const sb = { window: {}, console: { warn() { warns++; } } }; sb.globalThis = sb;
+      vm.runInNewContext(code, sb);
+      const M = sb.window.YZMAT;
+      M.provide('s1', { id: 'def' }, { owner: 't' });
+      M.override('s1', () => { throw new Error('boom'); });
+      const restUndef = M.override('s1', () => undefined);
+      M.override('s1', { id: 'ovr2' });
+      restUndef();
+      const unsubNull = M.on('s1', null);
+      warns = 0;
+      M.override('s1', { id: 'ovr3' });
+      const synced = Buffer.compare(fs.readFileSync(mhInt34), fs.readFileSync(mhPrev34)) === 0;
+      mhOk34 = synced && !!sbNoWin.YZMAT && M.get('s1').id === 'ovr3' && typeof unsubNull === 'function' && warns === 0;
+    } catch (_e) {}
+    ok(mhOk34,
+      'סבב 34 / F171 (ב): plugins/_common/mathooks.js (מסונכרן) עובד ללא window, תופס שגיאת factory ומסנן on(null)');
+
+    // F171 (ג): procgen/js/itm.js — גידור NaN/קטבים/גלישה ותיקון עטיפת iosAlpha חיובית
+    const itm34 = require(path.join(TWIN34, 'procgen', 'js', 'itm.js'));
+    const itmNan34 = itm34.wgs84ToITM(NaN, 35);
+    const itmPole34 = itm34.wgs84ToITM(90, 35);
+    const itmFar34 = itm34.wgs84ToITM(32, 170);
+    const cpNan34 = itm34.cameraPose(NaN, 0, 0);
+    const ia400 = itm34.iosAlpha(400);
+    ok(Number.isFinite(itmNan34[0]) && Number.isFinite(itmNan34[1]) &&
+      Number.isFinite(itmPole34[0]) && Number.isFinite(itmPole34[1]) &&
+      Number.isFinite(itmFar34[0]) && Number.isFinite(itmFar34[1]) &&
+      Number.isFinite(itm34.magToTrue(NaN)) &&
+      Number.isFinite(cpNan34.heading) && Number.isFinite(cpNan34.pitch) && Number.isFinite(cpNan34.roll) &&
+      ia400 === 320 && Number.isFinite(itm34.iosAlpha(NaN)),
+      'סבב 34 / F171 (ג): procgen/js/itm.js מגדר NaN/קטבים/גלישה ומתקן עטיפה חיובית של iosAlpha(400)===320');
+
+    // F172 (א–ג): scan/scan_esh27_v3.html — חסימת prototype lookup בפרופיל, גידור מדידה וניקוי טיימרים
+    const v3Html34 = fs.readFileSync(path.join(TWIN34, 'scan', 'scan_esh27_v3.html'), 'utf8');
+    ok(/Object\.prototype\.hasOwnProperty\.call\s*\(\s*ROOM_PROFILES/.test(v3Html34) &&
+      /Object\.prototype\.hasOwnProperty\.call\s*\(\s*MOVE_MODES/.test(v3Html34) &&
+      /if\s*\(\s*!md\s*\)/.test(v3Html34),
+      'סבב 34 / F172 (א): scan/scan_esh27_v3.html חוסם prototype lookup ב-?p=toString וב-setScanMode');
+
+    ok(/Math\.min\s*\(\s*85/.test(v3Html34) &&
+      /Math\.max\s*\(\s*1e-6\s*,\s*Math\.cos/.test(v3Html34) &&
+      /if\s*\(\s*!item\s*\|\|\s*typeof item/.test(v3Html34) &&
+      /if\s*\(\s*!dataUrl\s*\|\|\s*typeof dataUrl/.test(v3Html34),
+      'סבב 34 / F172 (ב): scan/scan_esh27_v3.html מגדר סינגולריות טריגו במדידה, dLon קוטבי ו-null ב-itemSession/dataUrl');
+
+    ok(/if\s*\(\s*roomTimer\s*\)\s*\{\s*clearInterval\(roomTimer\)/.test(v3Html34) &&
+      /profileIv/.test(v3Html34) && /simIv/.test(v3Html34) && /cancelAnimationFrame/.test(v3Html34),
+      'סבב 34 / F172 (ג): scan/scan_esh27_v3.html מונע דליפת roomTimer ומנקה intervals ו-RAF ב-pagehide');
+
+    // F173 (א–ג): audio/demo.html (3 עותקים), sky/twin-sky-demo.html, vegetation/demo.html
+    const adRoot34 = fs.readFileSync(path.join(TWIN34, 'audio', 'demo.html'), 'utf8');
+    const adInt34 = fs.readFileSync(path.join(WORLD, 'mods', 'audio', 'demo.html'), 'utf8');
+    const adPrev34 = fs.readFileSync(path.join(TWIN34, 'preview', 'world', 'mods', 'audio', 'demo.html'), 'utf8');
+    ok(adRoot34 === adInt34 && adRoot34 === adPrev34 &&
+      /r\.width\s*<=\s*0/.test(adRoot34) && /pointercancel/.test(adRoot34) && /pagehide/.test(adRoot34),
+      'סבב 34 / F173 (א): audio/demo.html (3 עותקים מסונכרנים) מגדר חלוקה באפס ב-move, מוסיף pointercancel ושחרור ב-pagehide');
+
+    const skyDemo34 = fs.readFileSync(path.join(TWIN34, 'sky', 'twin-sky-demo.html'), 'utf8');
+    ok(!/cOut['"]\)\.innerHTML\s*=\s*`<span class="warn">\$\{e\.message\}/.test(skyDemo34) &&
+      /revokeObjectURL/.test(skyDemo34) && /if\s*\(\s*m\s*\)/.test(skyDemo34) &&
+      /Number\.isInteger\(idx\)\s*&&\s*PRESETS\[idx\]/.test(skyDemo34) && /pagehide/.test(skyDemo34) && /pointercancel/.test(skyDemo34),
+      'סבב 34 / F173 (ב): sky/twin-sky-demo.html מתקן קריסות ?utc/?preset, XSS ב-cOut, דליפת Blob URL וניקוי pagehide');
+
+    const vegDemo34 = fs.readFileSync(path.join(TWIN34, 'vegetation', 'demo.html'), 'utf8');
+    ok(/Object\.prototype\.hasOwnProperty\.call\s*\(\s*VIEWS/.test(vegDemo34) &&
+      /Math\.max\s*\(\s*1\s*,\s*innerHeight/.test(vegDemo34) &&
+      /pointercancel/.test(vegDemo34) && /pagehide/.test(vegDemo34),
+      'סבב 34 / F173 (ג): vegetation/demo.html חוסם prototype lookup ב-?view=, מגדר ?month/?wind/resize=0 ומוסיף ניקוי pagehide');
+
+    // F174 (א–ג): buildings/demo.html, npc/demo.html, aviation/demo.html, maritime/demo.html
+    const bldDemo34 = fs.readFileSync(path.join(TWIN34, 'buildings', 'demo.html'), 'utf8');
+    ok(!/insertAdjacentHTML/.test(bldDemo34) &&
+      /function safeRelPath/.test(bldDemo34) &&
+      /Object\.prototype\.hasOwnProperty\.call\s*\(\s*VIEWS/.test(bldDemo34) &&
+      /pagehide/.test(bldDemo34),
+      'סבב 34 / F174 (א): buildings/demo.html מגביל ?engine= לנתיב יחסי בטוח, מסיר insertAdjacentHTML, חוסם prototype ב-?view= ומנקה ב-pagehide');
+
+    const npcDemo34 = fs.readFileSync(path.join(TWIN34, 'npc', 'demo.html'), 'utf8');
+    ok(!/document\.write/.test(npcDemo34) &&
+      /Object\.prototype\.hasOwnProperty\.call\s*\(\s*PRESET/.test(npcDemo34) &&
+      /Math\.max\s*\(\s*1\s*,\s*innerHeight\s*\)/.test(npcDemo34) &&
+      /pagehide/.test(npcDemo34),
+      'סבב 34 / F174 (ב): npc/demo.html מסיר document.write לא מאובטח, חוסם prototype ב-?preset=, מגדר resize/joy ומוסיף ניקוי pagehide');
+
+    const avDemo34 = fs.readFileSync(path.join(TWIN34, 'aviation', 'demo.html'), 'utf8');
+    const marDemo34 = fs.readFileSync(path.join(TWIN34, 'maritime', 'demo.html'), 'utf8');
+    ok(!/document\.write/.test(avDemo34) && !/document\.write/.test(marDemo34) &&
+      /safeBase/.test(avDemo34) && /safeBase/.test(marDemo34),
+      'סבב 34 / F174 (ג): aviation/demo.html ו-maritime/demo.html מסירים document.write ומאמתים ?cityBase/?twin לנתיב יחסי בטוח');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
