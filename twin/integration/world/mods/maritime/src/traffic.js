@@ -48,9 +48,11 @@ void main(){
   #include <colorspace_fragment>
 }` });
   const m = new T.InstancedMesh(g, mat, max); m.frustumCulled = false; m.count = 0; m.renderOrder = 3; m.name = 'wakes';
+  const d = new T.Object3D();
   m.setWake = (i, x, z, h, len, strength) => {
+    if (i < 0 || i >= max) return;
     const w = 2 * Math.tan(KELVIN) * len;
-    const d = new T.Object3D(); d.position.set(x, 0, z); d.rotation.set(0, h, 0); d.scale.set(w, 1, len); d.updateMatrix();
+    d.position.set(x, 0, z); d.rotation.set(0, h, 0); d.scale.set(w, 1, len); d.updateMatrix();
     m.setMatrixAt(i, d.matrix); str[i] = strength; dim[i * 2] = w / 2; dim[i * 2 + 1] = len; g.attributes.aStr.needsUpdate = true; g.attributes.aDim.needsUpdate = true;
   };
   return m;
@@ -96,7 +98,7 @@ export function createTraffic(T, { features, seaHeight, oceanUniforms, llToScene
 
   function setAIS(list, status) {
     aisStatus = status;
-    ais = (llToScene ? list : []).map(v => ({ ...v, p: llToScene(v.lat, v.lon) }));
+    ais = (llToScene && Array.isArray(list) ? list : []).map(v => ({ ...v, p: llToScene(v.lat, v.lon) }));
   }
 
   const draft = L => L > 60 ? 0.045 * L : 0.25;      // laden draught ≈ L/22 (approx)
@@ -127,8 +129,9 @@ export function createTraffic(T, { features, seaHeight, oceanUniforms, llToScene
         const [x, z, h] = along(s.path, s.cum, back ? 2 * Lp - u : u);
         s.x = x; s.z = z; s.h = back ? h + Math.PI : h;
       }
-      if (s.type === 'cont') place(contMesh, ic++, s.x, s.z, s.h, s.scale, L, s.col, t); else place(tankMesh, it++, s.x, s.z, s.h, s.scale, L, s.col, t);
-      if (s.mode === 'path') wakes.setWake(iw++, s.x - Math.sin(s.h) * L * 0.5, s.z - Math.cos(s.h) * L * 0.5, s.h, 260, 0.9);
+      if (s.type === 'cont') { if (ic < contMesh.instanceMatrix.count) place(contMesh, ic++, s.x, s.z, s.h, s.scale, L, s.col, t); }
+      else { if (it < tankMesh.instanceMatrix.count) place(tankMesh, it++, s.x, s.z, s.h, s.scale, L, s.col, t); }
+      if (s.mode === 'path' && iw < wakes.instanceMatrix.count) wakes.setWake(iw++, s.x - Math.sin(s.h) * L * 0.5, s.z - Math.cos(s.h) * L * 0.5, s.h, 260, 0.9);
     }
     for (const v of ais) {
       const L = v.length || (v.type === 'pleasure' ? 12 : v.type === 'tug' ? 30 : 180);
@@ -138,20 +141,27 @@ export function createTraffic(T, { features, seaHeight, oceanUniforms, llToScene
       const hdg = v.heading != null ? v.heading : (sp > 0.5 ? v.cog : null);
       const h = hdg != null ? Math.atan2(Math.sin(hdg * Math.PI / 180), -Math.cos(hdg * Math.PI / 180)) : windH;
       if (v.type === 'pleasure' || v.type === 'tug') { if (iy < yachtMesh.instanceMatrix.count) place(yachtMesh, iy++, x, z, h, L / 12, L, v.type === 'tug' ? 0x2b2b2b : 0xffffff, t); }
-      else if (v.type === 'tanker') place(tankMesh, it++, x, z, h, L / 180, L, 0x7a1f1f, t);
-      else place(contMesh, ic++, x, z, h, L / 200, L, 0x1f2e44, t);
-      if (sp > 0.8) wakes.setWake(iw++, x - Math.sin(h) * L * 0.5, z - Math.cos(h) * L * 0.5, h, Math.min(300, 40 + sp * 30), Math.min(1, sp / 5));
+      else if (v.type === 'tanker') { if (it < tankMesh.instanceMatrix.count) place(tankMesh, it++, x, z, h, L / 180, L, 0x7a1f1f, t); }
+      else { if (ic < contMesh.instanceMatrix.count) place(contMesh, ic++, x, z, h, L / 200, L, 0x1f2e44, t); }
+      if (sp > 0.8 && iw < wakes.instanceMatrix.count) wakes.setWake(iw++, x - Math.sin(h) * L * 0.5, z - Math.cos(h) * L * 0.5, h, Math.min(300, 40 + sp * 30), Math.min(1, sp / 5));
     }
     for (const y of yachts) {
       const a = y.ph + t * y.w, x = y.cx + Math.cos(a) * y.rx, z = y.cz + Math.sin(a) * y.rz;
       const h = Math.atan2(-Math.sin(a) * y.rx * y.w, Math.cos(a) * y.rz * y.w);
       y.x = x; y.z = z; y.h = h;
-      place(yachtMesh, iy++, x, z, h, y.len / 12, y.len, y.col, t);
-      wakes.setWake(iw++, x - Math.sin(h) * y.len * 0.45, z - Math.cos(h) * y.len * 0.45, h, 60, 0.7);
+      if (iy < yachtMesh.instanceMatrix.count) place(yachtMesh, iy++, x, z, h, y.len / 12, y.len, y.col, t);
+      if (iw < wakes.instanceMatrix.count) wakes.setWake(iw++, x - Math.sin(h) * y.len * 0.45, z - Math.cos(h) * y.len * 0.45, h, 60, 0.7);
     }
-    for (const e of extra) if (e.speed > 1) wakes.setWake(iw++, e.x - Math.sin(e.h) * e.len * 0.45, e.z - Math.cos(e.h) * e.len * 0.45, e.h, Math.min(140, 15 + e.speed * 5), Math.min(1, e.speed / 8));
+    for (const e of extra) if (e.speed > 1 && iw < wakes.instanceMatrix.count) wakes.setWake(iw++, e.x - Math.sin(e.h) * e.len * 0.45, e.z - Math.cos(e.h) * e.len * 0.45, e.h, Math.min(140, 15 + e.speed * 5), Math.min(1, e.speed / 8));
     contMesh.count = ic; tankMesh.count = it; yachtMesh.count = iy; wakes.count = iw;
     for (const m of [contMesh, tankMesh, yachtMesh, wakes]) m.instanceMatrix.needsUpdate = true;
   }
-  return { group, update, setAIS, ships, yachts, get aisStatus() { return aisStatus; }, wakes };
+  function dispose() {
+    for (const m of [contMesh, tankMesh, yachtMesh, wakes]) {
+      if (m.geometry) m.geometry.dispose();
+      if (m.material) m.material.dispose();
+      if (typeof m.dispose === 'function') m.dispose();
+    }
+  }
+  return { group, update, setAIS, ships, yachts, get aisStatus() { return aisStatus; }, wakes, dispose };
 }

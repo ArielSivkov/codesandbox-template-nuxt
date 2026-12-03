@@ -20,14 +20,15 @@ import { sunPosition, D2R } from './sun.js';
 
 /** Shadow of height h (m) for a given sun {elevation, azimuth} (deg). Returns null when sun ≤ 0°. */
 export function shadowFromSun(h, sun, gammaDeg = 0) {
-  if (sun.elevation <= 0) return null;
-  const t = Math.tan(sun.elevation * D2R);
+  if (!sun || !Number.isFinite(h) || h < 0 || !Number.isFinite(sun.elevation) || !Number.isFinite(sun.azimuth) || sun.elevation <= 0) return null;
+  const el = Math.min(89.999, sun.elevation);
+  const t = Math.tan(el * D2R);
   const L = h / t;
   const dirAz = (sun.azimuth + 180) % 360;                // true azimuth of the shadow direction
-  const a = (dirAz - gammaDeg) * D2R;                      // grid azimuth if gamma given
+  const a = (dirAz - (Number.isFinite(gammaDeg) ? gammaDeg : 0)) * D2R;                      // grid azimuth if gamma given
   // ground vector in the twin frame (x east, z south)
   return { length: L, azimuth: dirAz, dx: L * Math.sin(a), dz: -L * Math.cos(a), ratio: 1 / t,
-           penumbra: penumbraWidth(L, sun.elevation) };
+           penumbra: penumbraWidth(L, el) };
 }
 
 /** Shadow of height h at an instant and place (uses sun.js). */
@@ -38,7 +39,9 @@ export function shadowAt(h, date, lat, lon, opts = {}) {
 
 /** Width of the penumbra at the shadow tip (m) [S2]: object-top-to-tip distance × sun angular diameter. */
 export function penumbraWidth(L, elevationDeg, sunDiamDeg = 0.533) {
-  const slant = L / Math.cos(elevationDeg * D2R);
+  if (!Number.isFinite(L) || !Number.isFinite(elevationDeg)) return 0;
+  const c = Math.max(1e-4, Math.cos(Math.max(-89.9, Math.min(89.9, elevationDeg)) * D2R));
+  const slant = L / c;
   return slant * sunDiamDeg * D2R;
 }
 
@@ -54,14 +57,14 @@ export function heightFromShadow(L, date, lat, lon, lenSigma = 0.5, elevSigmaDeg
 
 /** Project a 3D point (x,y,z) along the sun ray onto the plane y = groundY. sunDir = sunVector(...). */
 export function projectToGround(p, sunDir, groundY = 0) {
-  if (sunDir.y <= 0) return null;
+  if (!p || !sunDir || !(sunDir.y > 0)) return null;
   const k = (p.y - groundY) / sunDir.y;
   return { x: p.x - sunDir.x * k, y: groundY, z: p.z - sunDir.z * k };
 }
 
 /** Shadow polygon of a prism building (footprint [[x,z],...], height h above ground) [S3]. */
 export function shadowPolygon(footprint, h, sunDir) {
-  if (sunDir.y <= 0) return null;
+  if (!Array.isArray(footprint) || !footprint.length || !sunDir || !(sunDir.y > 0) || !Number.isFinite(h)) return null;
   const k = h / sunDir.y;
   const pts = footprint.map(([x, z]) => [x, z]);
   for (const [x, z] of footprint) pts.push([x - sunDir.x * k, z - sunDir.z * k]);
@@ -70,6 +73,7 @@ export function shadowPolygon(footprint, h, sunDir) {
 
 /** Point-in-polygon (ray casting), polygon [[x,z],...]. */
 export function pointInPolygon(x, z, poly) {
+  if (!Array.isArray(poly) || poly.length < 3 || !Number.isFinite(x) || !Number.isFinite(z)) return false;
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [xi, zi] = poly[i], [xj, zj] = poly[j];
@@ -80,6 +84,7 @@ export function pointInPolygon(x, z, poly) {
 
 /** Andrew's monotone chain convex hull. */
 export function convexHull(points) {
+  if (!Array.isArray(points) || !points.length) return [];
   const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   if (p.length < 3) return p;
   const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);

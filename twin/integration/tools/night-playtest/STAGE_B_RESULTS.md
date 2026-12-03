@@ -831,3 +831,27 @@
 | יעד city:בית אלעזרי (מרכז) | PASS | loaded=true ground=1m nearBlds=49 walk=4.4m dark=0% shot=shots/stageb_city_beitelazari.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-03 10:47:54 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כפר טרומן (מרכז) | FAIL | loaded=true ground=1m nearBlds=0 walk=4.5m dark=0% shot=shots/stageb_city_kfartruman.jpg |
+| יעד city:חולדה (מרכז) | PASS | loaded=true ground=1m nearBlds=47 walk=5.5m dark=0% shot=shots/stageb_city_hulda.jpg |
+| יעד city:כרמי יוסף (מרכז) | PASS | loaded=true ground=1m nearBlds=40 walk=4.9m dark=0% shot=shots/stageb_city_karmeiyosef.jpg |
+| יעד city:בארותיים (מרכז) | PASS | loaded=true ground=1m nearBlds=7 walk=7.1m dark=0% shot=shots/stageb_city_beerotayim.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-03 10:49:58 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כפר טרומן (מרכז) | PASS | loaded=true ground=1m nearBlds=94 walk=1.5m dark=0% shot=shots/stageb_city_kfartruman.jpg |
+| יעד city:חולדה (מרכז) | PASS | loaded=true ground=1m nearBlds=47 walk=5m dark=0% shot=shots/stageb_city_hulda.jpg |
+| יעד city:כרמי יוסף (מרכז) | PASS | loaded=true ground=1m nearBlds=40 walk=4.9m dark=0% shot=shots/stageb_city_karmeiyosef.jpg |
+| יעד city:בארותיים (מרכז) | PASS | loaded=true ground=1m nearBlds=20 walk=1.3m dark=0% shot=shots/stageb_city_beerotayim.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

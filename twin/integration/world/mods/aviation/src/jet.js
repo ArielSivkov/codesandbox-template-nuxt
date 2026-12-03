@@ -37,7 +37,7 @@
 import { isa, G0, RHO0 } from './atmo.js';
 
 export const D2R = Math.PI / 180, R2D = 180 / Math.PI, KT = 1.943844, KMH = 3.6, FT = 3.28084;
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const clamp = (x, a, b) => (!Number.isFinite(x) ? a : x < a ? a : x > b ? b : x);
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 export const FIGHTER = {
@@ -57,6 +57,7 @@ export const FIGHTER = {
 
 /** Helmbold/DATCOM lift-curve slope (per rad) of a low-aspect-ratio swept wing, with compressibility. */
 export function liftSlope(P, M) {
+  M = Number.isFinite(M) ? Math.max(0, M) : 0;
   const A = (P.b * P.b) / P.S, tl = Math.tan(25 * D2R), eta = 0.95;
   if (M < 0.95) { const B2 = 1 - Math.min(M, 0.9) ** 2; return (2 * Math.PI * A) / (2 + Math.sqrt(4 + (A * A * B2) / (eta * eta) * (1 + (tl * tl) / B2))); }
   const sub = liftSlope(P, 0.94), sup = 4 / Math.sqrt(Math.max(1.44, M * M) - 1) * 0.55; // supersonic thin-wing (Ackeret, ×0.55 for low AR, approx.)
@@ -65,6 +66,7 @@ export function liftSlope(P, M) {
 /** CL(α): linear, then quadratic round-off to CLmax at α_crit (zero slope there), then post-stall decay
  *  blending to a flat plate 1.15·sin2α. Negative side mirrored with an earlier stall. */
 export function liftCoef(P, alpha, M = 0) {
+  if (!Number.isFinite(alpha)) alpha = 0;
   const a = liftSlope(P, M), s = Math.sign(alpha) || 1, x = Math.abs(alpha);
   const a1 = s > 0 ? P.aLin : P.aLin * (P.aNegCrit / -P.aCrit), a2 = s > 0 ? P.aCrit : -P.aNegCrit;
   const d = a2 - a1, clMax = a * a1 + (a * d) / 2;
@@ -76,14 +78,19 @@ export function liftCoef(P, alpha, M = 0) {
 }
 export const clMaxOf = (P, M = 0) => liftCoef(P, P.aCrit, M);
 /** Zero-lift drag with a generic transonic wave-drag rise (approx. shape after Raymer ch.12). */
-export function cd0(P, M) { const rise = 1.25 * sstep(0.82, 1.08, M) - 0.30 * sstep(1.2, 2.2, M); return P.CD0 * (1 + rise); }
+export function cd0(P, M) { M = Number.isFinite(M) ? Math.max(0, M) : 0; const rise = 1.25 * sstep(0.82, 1.08, M) - 0.30 * sstep(1.2, 2.2, M); return P.CD0 * (1 + rise); }
 export function dragCoef(P, alpha, cl, M) {
+  if (!Number.isFinite(alpha)) alpha = 0;
+  if (!Number.isFinite(cl)) cl = 0;
   const AR = (P.b * P.b) / P.S, k = 1 / (Math.PI * P.e * AR), x = Math.abs(alpha);
   const clA = Math.min(Math.abs(cl), clMaxOf(P, M));
   return cd0(P, M) + k * clA * clA + 1.2 * Math.sin(x) ** 2 * sstep(P.aCrit - 4 * D2R, P.aCrit + 10 * D2R, x);
 }
 /** Available thrust (N) for throttle t ∈ [0, 1] (military) and ab ∈ [0, 1] (afterburner stage), approx. lapse. */
 export function thrustAvail(P, t, ab, rho, M) {
+  t = clamp(t, 0, 1); ab = clamp(ab, 0, 1);
+  rho = Number.isFinite(rho) ? Math.max(0, rho) : 0;
+  M = Number.isFinite(M) ? Math.max(0, M) : 0;
   const sig = Math.pow(rho / RHO0, 0.8), inlet = 1 - 0.6 * sstep(1.9, 2.4, M);
   const mil = P.Tmil * sig * (1 + 0.05 * M) * (P.idle + (1 - P.idle) * t);
   const aug = (P.Tab * sig * (1 + 0.45 * M) - P.Tmil * sig * (1 + 0.05 * M)) * ab;
@@ -152,7 +159,8 @@ export class JetSim {
    *    brake: bool (wheel brakes / speed-brake in the air), gearToggle: bool (edge) }
    *  Fixed internal step 1/120 s ⇒ frame-rate independent. Returns this. */
   update(dt, inp = {}) {
-    this.acc += Math.min(Math.max(dt, 0), 0.25);
+    inp = inp || {};
+    this.acc += Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.25) : 0;
     if (inp.gearToggle && !this.onGround) { this.gear = !this.gear; this.events.push(this.gear ? 'gear-down' : 'gear-up'); }
     let n = 0; while (this.acc >= this.h - 1e-9 && n < 40) { this.prev.pos.x = this.pos.x; this.prev.pos.y = this.pos.y; this.prev.pos.z = this.pos.z; this.prev.q.x = this.q.x; this.prev.q.y = this.q.y; this.prev.q.z = this.q.z; this.prev.q.w = this.q.w; this.step(this.h, inp); this.acc -= this.h; n++; }
     if (n === 40) this.acc = 0;
@@ -161,11 +169,13 @@ export class JetSim {
   }
 
   step(h, inp) {
+    inp = inp || {};
+    if (!Number.isFinite(h) || h <= 0) return;
     const P = this.P, W = this.world, pos = this.pos, v = this.vel;
     if (this.crashed) { this.t += h; return; }
     this.t += h;
     // --- controls
-    if (inp.throttle != null) this.thr = clamp(inp.throttle, 0, 1.1); else if (inp.throttleRate) this.thr = clamp(this.thr + inp.throttleRate * 0.5 * h, 0, 1.1);
+    if (inp.throttle != null && Number.isFinite(inp.throttle)) this.thr = clamp(inp.throttle, 0, 1.1); else if (Number.isFinite(inp.throttleRate) && inp.throttleRate) this.thr = clamp(this.thr + inp.throttleRate * 0.5 * h, 0, 1.1);
     const tm = Math.min(this.thr, 1); this.abCmd = this.thr > 1.0001 ? clamp((this.thr - 1) / 0.1, 0, 1) : 0;
     if (this.fuel <= 0 && !this.infiniteFuel) { this.abCmd = 0; }
     this.eng += ((this.fuel > 0 || this.infiniteFuel ? tm : 0) - this.eng) * (1 - Math.exp(-h / P.spool));
@@ -181,7 +191,7 @@ export class JetSim {
     const alpha = V > 1 ? Math.atan2(-vu, vf) : 0, beta = V > 1 ? Math.asin(clamp(vr / V, -1, 1)) : 0;
     const M = V / atm.a, qbar = 0.5 * rho * V * V, m = this.mass;
     // --- flight control laws
-    const stickP = clamp(inp.pitch || 0, -1, 1), stickR = clamp(inp.roll || 0, -1, 1), ped = clamp(inp.yaw || 0, -1, 1);
+    const stickP = clamp(Number.isFinite(inp.pitch) ? inp.pitch : 0, -1, 1), stickR = clamp(Number.isFinite(inp.roll) ? inp.roll : 0, -1, 1), ped = clamp(Number.isFinite(inp.yaw) ? inp.yaw : 0, -1, 1);
     const cla = liftSlope(P, M);
     if (this.fbw && !this.onGround && qbar > 200) {
       const gam = Math.asin(clamp(V > 1 ? (ax * up.x + ay * up.y + az * up.z) / V : 0, -1, 1));

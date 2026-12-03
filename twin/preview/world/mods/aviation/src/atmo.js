@@ -11,7 +11,7 @@ const L = [[0, -0.0065, 288.15, 101325], [11000, 0, 216.65, 22632.06], [20000, 0
 const UP = [[86000, 6.958e-6], [100000, 5.604e-7], [120000, 2.222e-8], [150000, 2.076e-9], [200000, 2.541e-10], [300000, 1.916e-11], [400000, 2.803e-12], [500000, 5.215e-13], [700000, 3.07e-14], [1000000, 3.561e-15]];
 /** @param h geometric altitude (m) @returns {T (K), p (Pa), rho (kg/m³), a (m/s), sigma = ρ/ρ0} */
 export function isa(h, out = {}) {
-  const hh = Math.max(-2000, h);
+  const hh = Number.isFinite(h) ? Math.max(-2000, h) : 0;
   if (hh > 86000) { // log-linear interpolation of the US Standard Atmosphere 1976 density table (approx. T)
     let i = 0; while (i < UP.length - 2 && hh > UP[i + 1][0]) i++;
     const [h0, r0] = UP[i], [h1, r1] = UP[i + 1], t = (hh - h0) / (h1 - h0);

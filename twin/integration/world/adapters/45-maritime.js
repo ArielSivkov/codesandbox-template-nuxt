@@ -25,7 +25,7 @@
     },
     update(dt, world) { if (!X.M) return; if (world.data.W.sea) world.data.W.sea.visible = false; const cam = world.camera; if (cam.far < 4500) { cam.far = 4500; cam.updateProjectionMatrix(); }   // ים עד האופק (המשחק חותך ב-fog+600)
       X.M.update(dt, cam, { boats: X.boat ? [X.boat] : [] }); },
-    dispose(world) { const WW = world.data.W; if (WW.sea) WW.sea.visible = X.seaWas; X.M = null; X.boat = null; },
+    dispose(world) { const WW = world.data.W; if (WW.sea) WW.sea.visible = X.seaWas; if (X.boat && X.boat.mesh) { X.boat.mesh.parent && X.boat.mesh.parent.remove(X.boat.mesh); X.boat.mesh.material && X.boat.mesh.material.dispose(); } if (X.M && X.M.dispose) X.M.dispose(); X.M = null; X.boat = null; },
     modes: [{
       id: 'boat', name: 'סירה', icon: '🚤', sub: 'מהמרינה',
       enter(world, from, pos) {

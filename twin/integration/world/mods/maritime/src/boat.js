@@ -31,6 +31,7 @@ export const SPEEDBOAT = {
 // resistance / weight vs volumetric Froude number — shape only (labelled)
 const RW = [[0, 0], [0.5, 0.012], [1.0, 0.05], [1.6, 0.14], [2.2, 0.13], [3.0, 0.11], [4.0, 0.12], [5.0, 0.155], [6.0, 0.2], [7.0, 0.26], [9, 0.4]];
 export function resistanceRatio(Fv) {
+  if (!Number.isFinite(Fv)) return 0;
   Fv = Math.abs(Fv);
   for (let i = 1; i < RW.length; i++) if (Fv <= RW[i][0]) { const [a, ra] = RW[i - 1], [b, rb] = RW[i]; return ra + (rb - ra) * (Fv - a) / (b - a); }
   return RW[RW.length - 1][1];
@@ -116,8 +117,13 @@ export function createBoat(o) {
 
   /** advance to the frame time; dt clamped at 0.1 s (tab switch) */
   function step(dt, input) {
-    if (input) Object.assign(inp, input);
-    s.time += Math.min(Math.max(dt, 0), 0.1);
+    if (input && typeof input === 'object') {
+      if (Number.isFinite(input.throttle)) inp.throttle = Math.max(-1, Math.min(1, input.throttle));
+      if (Number.isFinite(input.steer)) inp.steer = Math.max(-1, Math.min(1, input.steer));
+      if ('boost' in input) inp.boost = !!input.boost;
+    }
+    const d = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0;
+    s.time += d;
     const target = Math.floor(s.time * HZ + 1e-6);
     let n = 0;
     while (s.ticks < target && n < 24) { s.ticks++; tick(1 / HZ, s.ticks / HZ); n++; }
@@ -125,7 +131,15 @@ export function createBoat(o) {
     return s;
   }
 
-  function place(x, z, h, t) { s.x = x; s.z = z; s.h = h || 0; s.u = s.v = s.r = s.vy = s.pr = s.rr = s.pitch = s.roll = 0; if (t != null) { s.time = t; s.ticks = Math.floor(t * HZ + 1e-6); } s.y = o.heightAt(x, z, s.time); }
+  function place(x, z, h, t) {
+    if (Number.isFinite(x)) s.x = x;
+    if (Number.isFinite(z)) s.z = z;
+    s.h = Number.isFinite(h) ? h : 0;
+    s.u = s.v = s.r = s.vy = s.pr = s.rr = s.pitch = s.roll = 0;
+    if (t != null && Number.isFinite(t)) { s.time = t; s.ticks = Math.floor(t * HZ + 1e-6); }
+    const yh = o.heightAt(s.x, s.z, s.time);
+    s.y = Number.isFinite(yh) ? yh : 0;
+  }
 
   return { state: s, params: p, step, place, input: inp, derived: { omegaHeave: wH, periodHeave: 2 * Math.PI / wH, d0, Awp, Lv }, hullSample };
 }

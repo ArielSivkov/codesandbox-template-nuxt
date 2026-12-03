@@ -59,7 +59,8 @@ const scl = (a, s) => v3(a.x * s, a.y * s, a.z * s);
 const add = (a, b) => v3(a.x + b.x, a.y + b.y, a.z + b.z);
 const sub = (a, b) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
 const norm = (a) => { const l = len(a) || 1; return scl(a, 1 / l); };
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const clamp = (x, a, b) => (!Number.isFinite(x) ? a : Math.max(a, Math.min(b, x)));
+const fin0 = (x) => (Number.isFinite(x) ? x : 0);
 
 export function qMul(a, b) {
   return { w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z, x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
@@ -72,7 +73,7 @@ export function qRotate(q, v) { // body → world
 }
 const qConj = (q) => ({ w: q.w, x: -q.x, y: -q.y, z: -q.z });
 const qRotateInv = (q, v) => qRotate(qConj(q), v);
-function qNorm(q) { const l = Math.hypot(q.w, q.x, q.y, q.z); return { w: q.w / l, x: q.x / l, y: q.y / l, z: q.z / l }; }
+function qNorm(q) { const l = Math.hypot(q.w, q.x, q.y, q.z); return l > 1e-12 ? { w: q.w / l, x: q.x / l, y: q.y / l, z: q.z / l } : { w: 1, x: 0, y: 0, z: 0 }; }
 export function qFromAxisAngle(ax, ang) { const s = Math.sin(ang / 2), a = norm(ax); return { w: Math.cos(ang / 2), x: a.x * s, y: a.y * s, z: a.z * s }; }
 /** Rotation matrix columns (body axes in world) → quaternion. */
 function qFromBasis(bx, by, bz) {
@@ -214,6 +215,9 @@ export function createDrone(opts = {}) {
 
   /** One fixed physics step of length h. wind: createWind() object or null. collide(p, r) optional. */
   D.step = function (h, inp = {}, wind = null, collide = null) {
+    if (!Number.isFinite(h) || h <= 0) return s;
+    const rawIn = inp || {};
+    inp = { throttle: clamp(fin0(rawIn.throttle), -1, 1), pitch: clamp(fin0(rawIn.pitch), -1, 1), roll: clamp(fin0(rawIn.roll), -1, 1), yaw: clamp(fin0(rawIn.yaw), -1, 1) };
     const wv = wind ? wind.at(s.p.x, s.p.y, s.p.z) : v3();
     D.lastWind = wv;
     // ---- controller → motor commands
@@ -290,11 +294,13 @@ export function createStepper(drone, { h = 1 / 250, wind = null, collide = null,
     h, get time() { return steps * h; }, get steps() { return steps; },
     /** advance by a render frame; inp = sticks (held constant during the frame) or a function(t) → sticks */
     advance(frameDt, inp = {}) {
-      simTime += Math.min(frameDt, maxFrame);
+      const dt = Number.isFinite(frameDt) ? Math.max(0, Math.min(frameDt, maxFrame)) : 0;
+      simTime += dt;
       const target = Math.floor(simTime / h + 1e-7);
       while (steps < target) {
         prev.p = { ...drone.s.p }; prev.q = { ...drone.s.q };
-        const sticks = typeof (input || inp) === 'function' ? (input || inp)(steps * h) : inp;
+        const src = input || inp || {};
+        const sticks = typeof src === 'function' ? (src(steps * h) || {}) : src;
         if (wind) wind.step(h, Math.max(drone.s.p.y - drone.groundY, 3));
         drone.step(h, sticks, wind, collide);
         steps++;
@@ -315,8 +321,9 @@ export function createStepper(drone, { h = 1 / 250, wind = null, collide = null,
 /** Axis-aligned/rotated box collision for buildings [{x,z,sx,sz,h,rot}] (sphere radius r). Simple push-out
  *  + 30 % restitution [approximation, for demos]. */
 export function boxCollider(buildings, groundY = 0) {
+  const list = Array.isArray(buildings) ? buildings : [];
   return (p, r, v) => {
-    for (const b of buildings) {
+    for (const b of list) {
       const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0);
       const dx = p.x - b.x, dz = p.z - b.z;
       const lx = dx * c + dz * s, lz = -dx * s + dz * c, ly = p.y - groundY;

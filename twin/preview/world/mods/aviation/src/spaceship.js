@@ -15,7 +15,8 @@
 import { isa } from './atmo.js';
 import { quatFromBasis } from './jet.js';
 export const MU = 3.986004418e14;
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const clamp = (x, a, b) => (!Number.isFinite(x) ? a : x < a ? a : x > b ? b : x);
+const fin0 = x => (Number.isFinite(x) ? x : 0);
 
 export const SHIP = {
   name: 'חללית ניסיונית (בדיונית)', mass: 20000, accMain: 30, accBoost: 120, accRcs: 12, accRev: 15,
@@ -62,20 +63,23 @@ export class ShipSim {
   /** input: { pitch, roll, yaw (−1..1), thrust (−1..1 main engine fwd/reverse), strafeX, strafeY (−1..1), boost: bool,
    *          toggleDampers: bool (edge), toggleNewtonian: bool (edge) } */
   update(dt, inp = {}) {
+    inp = inp || {};
     if (inp.toggleDampers) { this.dampers = !this.dampers; if (this.dampers) this.newtonian = false; this.events.push(this.dampers ? 'dampers-on' : 'dampers-off'); }
     if (inp.toggleNewtonian) { this.newtonian = !this.newtonian; this.dampers = !this.newtonian; this.events.push(this.newtonian ? 'newtonian-on' : 'newtonian-off'); }
     const warp = this.newtonian && !this.thrusting(inp) ? this.warp : 1;
-    this.acc += Math.min(Math.max(dt, 0), 0.25) * warp;
+    this.acc += (Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.25) : 0) * warp;
     let n = 0; const cap = 120 * 0.25 * Math.max(1, warp);
     while (this.acc >= this.h - 1e-9 && n < cap) { const pv = this.prev; pv.pos.x = this.pos.x; pv.pos.y = this.pos.y; pv.pos.z = this.pos.z; pv.q.x = this.q.x; pv.q.y = this.q.y; pv.q.z = this.q.z; pv.q.w = this.q.w; this.step(this.h, inp); this.acc -= this.h; n++; }
     if (n >= cap) this.acc = 0; this.alpha_r = clamp(this.acc / this.h, 0, 1); return this;
   }
-  thrusting(i) { return !!(i.thrust || i.strafeX || i.strafeY || i.boost); }
-  _gravity(p, o) { const c = this.world.center, dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, r2 = dx * dx + dy * dy + dz * dz, r = Math.sqrt(r2), k = -this.mu / (r2 * r); o.x = dx * k; o.y = dy * k; o.z = dz * k; return o; }
+  thrusting(i) { return !!(i && (fin0(i.thrust) || fin0(i.strafeX) || fin0(i.strafeY) || i.boost)); }
+  _gravity(p, o) { const c = this.world.center, dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, r2 = dx * dx + dy * dy + dz * dz, r = Math.sqrt(r2), k = r > 1e-6 ? -this.mu / (r2 * r) : 0; o.x = dx * k; o.y = dy * k; o.z = dz * k; return o; }
   _accel(inp, a) { // non-gravity acceleration (thrust + drag)
+    inp = inp || {};
     const P = this.P, v = this.vel, f = rot(this.q, 0, 0, -1, this._f || (this._f = {})), ub = rot(this.q, 0, 1, 0, this._ub || (this._ub = {})), rb = rot(this.q, 1, 0, 0, this._rb || (this._rb = {}));
-    const th = clamp(inp.thrust || 0, -1, 1), main = th >= 0 ? th * (inp.boost ? P.accBoost : P.accMain) : th * P.accRev;
-    a.x = f.x * main + (rb.x * (inp.strafeX || 0) + ub.x * (inp.strafeY || 0)) * P.accRcs; a.y = f.y * main + (rb.y * (inp.strafeX || 0) + ub.y * (inp.strafeY || 0)) * P.accRcs; a.z = f.z * main + (rb.z * (inp.strafeX || 0) + ub.z * (inp.strafeY || 0)) * P.accRcs;
+    const th = clamp(fin0(inp.thrust), -1, 1), main = th >= 0 ? th * (inp.boost ? P.accBoost : P.accMain) : th * P.accRev;
+    const sX = fin0(inp.strafeX), sY = fin0(inp.strafeY);
+    a.x = f.x * main + (rb.x * sX + ub.x * sY) * P.accRcs; a.y = f.y * main + (rb.y * sX + ub.y * sY) * P.accRcs; a.z = f.z * main + (rb.z * sX + ub.z * sY) * P.accRcs;
     this.thrustOn = Math.abs(main) / P.accBoost;
     const alt = this.altitude(), rho = alt < 1.0e6 ? isa(alt, this._atm || (this._atm = {})).rho : 0, V = Math.hypot(v.x, v.y, v.z);
     this.rho = rho; this.heat = 1.7415e-4 * Math.sqrt(rho / P.noseR) * V * V * V; this.maxHeat = Math.max(this.maxHeat, this.heat);
@@ -83,10 +87,12 @@ export class ShipSim {
     return a;
   }
   step(h, inp) {
+    inp = inp || {};
+    if (!Number.isFinite(h) || h <= 0) return;
     const P = this.P, p = this.pos, v = this.vel; this.t += h;
     if (this.crashed) return;
     // ---- rotation
-    const cmd = { x: clamp(inp.pitch || 0, -1, 1), y: -clamp(inp.yaw || 0, -1, 1), z: -clamp(inp.roll || 0, -1, 1) }; // body three axes
+    const cmd = { x: clamp(fin0(inp.pitch), -1, 1), y: -clamp(fin0(inp.yaw), -1, 1), z: -clamp(fin0(inp.roll), -1, 1) }; // body three axes
     if (this.newtonian) { this.w.x += cmd.x * P.angAcc * h; this.w.y += cmd.y * P.angAcc * h; this.w.z += cmd.z * P.angAcc * h; }
     else { const k = 1 - Math.exp(-h / P.tauRate); this.w.x += (cmd.x * P.rateMax - this.w.x) * k; this.w.y += (cmd.y * P.rateMax * 0.7 - this.w.y) * k; this.w.z += (cmd.z * P.rateMax * 1.3 - this.w.z) * k; }
     if (this.landed) { this.w.x = this.w.y = this.w.z = 0; }
@@ -101,7 +107,7 @@ export class ShipSim {
     } else { // arcade flight-assist: track a commanded velocity; dampers cancel gravity
       const f = rot(this.q, 0, 0, -1, {}), ub = rot(this.q, 0, 1, 0, {}), rb = rot(this.q, 1, 0, 0, {});
       const alt = Math.max(0, this.altitude()), vmax = P.vmaxLow + alt * 0.12 * (inp.boost ? 3 : 1) + (inp.boost ? 600 : 0);
-      const th = clamp(inp.thrust || 0, -1, 1), sx = (inp.strafeX || 0) * 80, sy = (inp.strafeY || 0) * 80;
+      const th = clamp(fin0(inp.thrust), -1, 1), sx = fin0(inp.strafeX) * 80, sy = fin0(inp.strafeY) * 80;
       const tx = f.x * th * vmax + rb.x * sx + ub.x * sy, ty = f.y * th * vmax + rb.y * sx + ub.y * sy, tz = f.z * th * vmax + rb.z * sx + ub.z * sy;
       const amax = inp.boost ? P.accBoost : P.accMain, ex = tx - v.x, ey = ty - v.y, ez = tz - v.z, el = Math.hypot(ex, ey, ez);
       const k = Math.min(el * 1.2, amax) / (el || 1); v.x += ex * k * h; v.y += ey * k * h; v.z += ez * k * h;
@@ -125,14 +131,20 @@ export class ShipSim {
     const a = this.alpha_r || 0, P0 = this.prev.pos, P1 = this.pos; out.pos.x = P0.x + (P1.x - P0.x) * a; out.pos.y = P0.y + (P1.y - P0.y) * a; out.pos.z = P0.z + (P1.z - P0.z) * a;
     const q0 = this.prev.q, q1 = this.q, sg = q0.x * q1.x + q0.y * q1.y + q0.z * q1.z + q0.w * q1.w < 0 ? -1 : 1;
     out.q.x = q0.x + (sg * q1.x - q0.x) * a; out.q.y = q0.y + (sg * q1.y - q0.y) * a; out.q.z = q0.z + (sg * q1.z - q0.z) * a; out.q.w = q0.w + (sg * q1.w - q0.w) * a;
-    const n = Math.hypot(out.q.x, out.q.y, out.q.z, out.q.w); out.q.x /= n; out.q.y /= n; out.q.z /= n; out.q.w /= n; return out;
+    const n = Math.hypot(out.q.x, out.q.y, out.q.z, out.q.w) || 1; out.q.x /= n; out.q.y /= n; out.q.z /= n; out.q.w /= n; return out;
   }
   /** Two-body orbit elements from the state vector. */
   orbit() {
     const c = this.world.center, rx = this.pos.x - c.x, ry = this.pos.y - c.y, rz = this.pos.z - c.z, v = this.vel, r = Math.hypot(rx, ry, rz), V2 = v.x * v.x + v.y * v.y + v.z * v.z, mu = this.mu;
-    const a = 1 / (2 / r - V2 / mu), rv = rx * v.x + ry * v.y + rz * v.z;
+    const R = this.world.R;
+    if (!(r > 1e-6)) return { a: 0, e: 0, apo: -R, peri: -R, period: Infinity, vCirc: 0, vEsc: 0 };
+    const denom = 2 / r - V2 / mu;
+    const a = Math.abs(denom) > 1e-18 ? 1 / denom : Infinity, rv = rx * v.x + ry * v.y + rz * v.z;
     const ex = ((V2 - mu / r) * rx - rv * v.x) / mu, ey = ((V2 - mu / r) * ry - rv * v.y) / mu, ez = ((V2 - mu / r) * rz - rv * v.z) / mu, e = Math.hypot(ex, ey, ez);
-    const R = this.world.R; return { a, e, apo: a > 0 ? a * (1 + e) - R : Infinity, peri: a * (1 - e) - R, period: a > 0 ? 2 * Math.PI * Math.sqrt(a ** 3 / mu) : Infinity, vCirc: Math.sqrt(mu / r), vEsc: Math.sqrt(2 * mu / r) };
+    // Use h^2 / (mu*(1+e)) when parabolic (a === Infinity) so peri is exact instead of Infinity*0 = NaN
+    const hx = ry * v.z - rz * v.y, hy = rz * v.x - rx * v.z, hz = rx * v.y - ry * v.x, h2 = hx * hx + hy * hy + hz * hz;
+    const rp = Number.isFinite(a) ? a * (1 - e) : h2 / (mu * (1 + e));
+    return { a, e, apo: (Number.isFinite(a) && a > 0) ? a * (1 + e) - R : Infinity, peri: rp - R, period: (Number.isFinite(a) && a > 0) ? 2 * Math.PI * Math.sqrt(a ** 3 / mu) : Infinity, vCirc: Math.sqrt(mu / r), vEsc: Math.sqrt(2 * mu / r) };
   }
   hud(gammaDeg = 0) {
     const u = this.up(this.pos, {}), v = this.vel, V = Math.hypot(v.x, v.y, v.z), vs = v.x * u.x + v.y * u.y + v.z * u.z, f = rot(this.q, 0, 0, -1, {});

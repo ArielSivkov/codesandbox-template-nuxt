@@ -31,7 +31,8 @@ const mod = (a, n) => ((a % n) + n) % n;
 
 /** Julian Day from a JS Date / epoch milliseconds (UTC). */
 export function julianDay(date) {
-  const ms = typeof date === 'number' ? date : date.getTime();
+  const raw = typeof date === 'number' ? date : (date && typeof date.getTime === 'function' ? date.getTime() : NaN);
+  const ms = Number.isFinite(raw) ? raw : Date.now();
   return ms / 86400000 + 2440587.5;
 }
 
@@ -65,14 +66,17 @@ export function solarCoordinates(date) {
 
 /** Atmospheric refraction (deg) to ADD to the geometric elevation (deg). NOAA formula [A2]. */
 export function refractionNOAA(elevDeg, pressureHPa = 1010, tempC = 10) {
-  const h = elevDeg;
+  if (!Number.isFinite(elevDeg)) return 0;
+  const h = Math.max(-89, Math.min(90, elevDeg));
+  const p = Number.isFinite(pressureHPa) ? Math.max(0, pressureHPa) : 1010;
+  const tc = Number.isFinite(tempC) ? Math.max(-100, tempC) : 10;
   let r;
   if (h > 85) r = 0;
   else if (h > 5) { const t = Math.tan(h * D2R); r = 58.1 / t - 0.07 / t ** 3 + 0.000086 / t ** 5; }
   else if (h > -0.575) r = 1735 + h * (-518.2 + h * (103.4 + h * (-12.79 + h * 0.711)));
   else r = -20.774 / Math.tan(h * D2R);
   r /= 3600;
-  return r * (pressureHPa / 1010) * (283 / (273 + tempC));
+  return r * (p / 1010) * (283 / (273 + tc));
 }
 
 /**
@@ -121,7 +125,8 @@ export function itmConvergence(lat, lon) {
 // ---------------------------------------------------------------- time zones
 /** UTC offset (minutes) of an IANA zone at an instant, via Intl (full ICU in Node ≥13 and browsers). */
 export function tzOffsetMinutes(date, timeZone = 'Asia/Jerusalem') {
-  const ms = typeof date === 'number' ? date : date.getTime();
+  const raw = typeof date === 'number' ? date : (date && typeof date.getTime === 'function' ? date.getTime() : NaN);
+  const ms = Number.isFinite(raw) ? raw : Date.now();
   try {
     const f = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit',
       day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -170,7 +175,12 @@ export function formatLocal(date, timeZone = 'Asia/Jerusalem') {
  *   null sunrise/sunset → polar day/night (not reachable in Israel).
  */
 export function sunTimes(y, m, d, lat, lon, timeZone = 'Asia/Jerusalem', zenithDeg = 90.833) {
-  const latr = lat * D2R;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) {
+    const fallback = new Date(Date.UTC(Number.isFinite(y) ? y : 2026, (Number.isFinite(m) ? m : 1) - 1, Number.isFinite(d) ? d : 1, 12));
+    const off = tzOffsetMinutes(fallback, timeZone);
+    return { sunrise: null, sunset: null, solarNoon: fallback, dayLengthMin: null, utcOffsetMin: off, local: { sunrise: null, sunset: null, solarNoon: formatLocal(fallback, timeZone) } };
+  }
+  const latr = Math.max(-89.9, Math.min(89.9, lat)) * D2R;
   const event = (kind) => {
     // first guess: solar noon of that calendar date (≈ 12:00 UTC − lon/15 h). Valid while |UTC offset − lon/15| < 12 h.
     let t = Date.UTC(y, m - 1, d, 12) - (lon / 15) * 3600000;

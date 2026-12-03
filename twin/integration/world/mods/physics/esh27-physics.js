@@ -38,7 +38,8 @@ const mod = (a, n) => ((a % n) + n) % n;
 
 /** Julian Day from a JS Date / epoch milliseconds (UTC). */
 function julianDay(date) {
-  const ms = typeof date === 'number' ? date : date.getTime();
+  const raw = typeof date === 'number' ? date : (date && typeof date.getTime === 'function' ? date.getTime() : NaN);
+  const ms = Number.isFinite(raw) ? raw : Date.now();
   return ms / 86400000 + 2440587.5;
 }
 
@@ -72,14 +73,17 @@ function solarCoordinates(date) {
 
 /** Atmospheric refraction (deg) to ADD to the geometric elevation (deg). NOAA formula [A2]. */
 function refractionNOAA(elevDeg, pressureHPa = 1010, tempC = 10) {
-  const h = elevDeg;
+  if (!Number.isFinite(elevDeg)) return 0;
+  const h = Math.max(-89, Math.min(90, elevDeg));
+  const p = Number.isFinite(pressureHPa) ? Math.max(0, pressureHPa) : 1010;
+  const tc = Number.isFinite(tempC) ? Math.max(-100, tempC) : 10;
   let r;
   if (h > 85) r = 0;
   else if (h > 5) { const t = Math.tan(h * D2R); r = 58.1 / t - 0.07 / t ** 3 + 0.000086 / t ** 5; }
   else if (h > -0.575) r = 1735 + h * (-518.2 + h * (103.4 + h * (-12.79 + h * 0.711)));
   else r = -20.774 / Math.tan(h * D2R);
   r /= 3600;
-  return r * (pressureHPa / 1010) * (283 / (273 + tempC));
+  return r * (p / 1010) * (283 / (273 + tc));
 }
 
 /**
@@ -128,7 +132,8 @@ function itmConvergence(lat, lon) {
 // ---------------------------------------------------------------- time zones
 /** UTC offset (minutes) of an IANA zone at an instant, via Intl (full ICU in Node ≥13 and browsers). */
 function tzOffsetMinutes(date, timeZone = 'Asia/Jerusalem') {
-  const ms = typeof date === 'number' ? date : date.getTime();
+  const raw = typeof date === 'number' ? date : (date && typeof date.getTime === 'function' ? date.getTime() : NaN);
+  const ms = Number.isFinite(raw) ? raw : Date.now();
   try {
     const f = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit',
       day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -177,7 +182,12 @@ function formatLocal(date, timeZone = 'Asia/Jerusalem') {
  *   null sunrise/sunset → polar day/night (not reachable in Israel).
  */
 function sunTimes(y, m, d, lat, lon, timeZone = 'Asia/Jerusalem', zenithDeg = 90.833) {
-  const latr = lat * D2R;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) {
+    const fallback = new Date(Date.UTC(Number.isFinite(y) ? y : 2026, (Number.isFinite(m) ? m : 1) - 1, Number.isFinite(d) ? d : 1, 12));
+    const off = tzOffsetMinutes(fallback, timeZone);
+    return { sunrise: null, sunset: null, solarNoon: fallback, dayLengthMin: null, utcOffsetMin: off, local: { sunrise: null, sunset: null, solarNoon: formatLocal(fallback, timeZone) } };
+  }
+  const latr = Math.max(-89.9, Math.min(89.9, lat)) * D2R;
   const event = (kind) => {
     // first guess: solar noon of that calendar date (≈ 12:00 UTC − lon/15 h). Valid while |UTC offset − lon/15| < 12 h.
     let t = Date.UTC(y, m - 1, d, 12) - (lon / 15) * 3600000;
@@ -241,14 +251,15 @@ __m.shadow = (function () {
 const { sunPosition, D2R } = __m.sun;
 /** Shadow of height h (m) for a given sun {elevation, azimuth} (deg). Returns null when sun ≤ 0°. */
 function shadowFromSun(h, sun, gammaDeg = 0) {
-  if (sun.elevation <= 0) return null;
-  const t = Math.tan(sun.elevation * D2R);
+  if (!sun || !Number.isFinite(h) || h < 0 || !Number.isFinite(sun.elevation) || !Number.isFinite(sun.azimuth) || sun.elevation <= 0) return null;
+  const el = Math.min(89.999, sun.elevation);
+  const t = Math.tan(el * D2R);
   const L = h / t;
   const dirAz = (sun.azimuth + 180) % 360;                // true azimuth of the shadow direction
-  const a = (dirAz - gammaDeg) * D2R;                      // grid azimuth if gamma given
+  const a = (dirAz - (Number.isFinite(gammaDeg) ? gammaDeg : 0)) * D2R;                      // grid azimuth if gamma given
   // ground vector in the twin frame (x east, z south)
   return { length: L, azimuth: dirAz, dx: L * Math.sin(a), dz: -L * Math.cos(a), ratio: 1 / t,
-           penumbra: penumbraWidth(L, sun.elevation) };
+           penumbra: penumbraWidth(L, el) };
 }
 
 /** Shadow of height h at an instant and place (uses sun.js). */
@@ -259,7 +270,9 @@ function shadowAt(h, date, lat, lon, opts = {}) {
 
 /** Width of the penumbra at the shadow tip (m) [S2]: object-top-to-tip distance × sun angular diameter. */
 function penumbraWidth(L, elevationDeg, sunDiamDeg = 0.533) {
-  const slant = L / Math.cos(elevationDeg * D2R);
+  if (!Number.isFinite(L) || !Number.isFinite(elevationDeg)) return 0;
+  const c = Math.max(1e-4, Math.cos(Math.max(-89.9, Math.min(89.9, elevationDeg)) * D2R));
+  const slant = L / c;
   return slant * sunDiamDeg * D2R;
 }
 
@@ -275,14 +288,14 @@ function heightFromShadow(L, date, lat, lon, lenSigma = 0.5, elevSigmaDeg = 0.1,
 
 /** Project a 3D point (x,y,z) along the sun ray onto the plane y = groundY. sunDir = sunVector(...). */
 function projectToGround(p, sunDir, groundY = 0) {
-  if (sunDir.y <= 0) return null;
+  if (!p || !sunDir || !(sunDir.y > 0)) return null;
   const k = (p.y - groundY) / sunDir.y;
   return { x: p.x - sunDir.x * k, y: groundY, z: p.z - sunDir.z * k };
 }
 
 /** Shadow polygon of a prism building (footprint [[x,z],...], height h above ground) [S3]. */
 function shadowPolygon(footprint, h, sunDir) {
-  if (sunDir.y <= 0) return null;
+  if (!Array.isArray(footprint) || !footprint.length || !sunDir || !(sunDir.y > 0) || !Number.isFinite(h)) return null;
   const k = h / sunDir.y;
   const pts = footprint.map(([x, z]) => [x, z]);
   for (const [x, z] of footprint) pts.push([x - sunDir.x * k, z - sunDir.z * k]);
@@ -291,6 +304,7 @@ function shadowPolygon(footprint, h, sunDir) {
 
 /** Point-in-polygon (ray casting), polygon [[x,z],...]. */
 function pointInPolygon(x, z, poly) {
+  if (!Array.isArray(poly) || poly.length < 3 || !Number.isFinite(x) || !Number.isFinite(z)) return false;
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [xi, zi] = poly[i], [xj, zj] = poly[j];
@@ -301,6 +315,7 @@ function pointInPolygon(x, z, poly) {
 
 /** Andrew's monotone chain convex hull. */
 function convexHull(points) {
+  if (!Array.isArray(points) || !points.length) return [];
   const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   if (p.length < 3) return p;
   const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
@@ -388,10 +403,31 @@ function logLaw(z, uStar, z0, d = 0) {
   return (uStar / KAPPA) * Math.log(zz / z0);
 }
 
+const CHARNOCK_ALPHA = 0.011, NU_AIR = 1.5e-5, G0 = 9.81;
+function seaZ0(uStar) {
+  const u = Number.isFinite(uStar) ? Math.max(uStar, 1e-3) : 1e-3;
+  return CHARNOCK_ALPHA * u * u / G0 + 0.11 * NU_AIR / u;
+}
+function seaUstar(U, z) {
+  if (!(Number.isFinite(U) && U > 0) || !(Number.isFinite(z) && z > 0)) return 0;
+  let us = Math.max(0.04 * U, 1e-3);
+  for (let i = 0; i < 100; i++) {
+    const z0 = seaZ0(us);
+    if (z <= z0 * 1.0001) return 0;
+    const n = (KAPPA * U) / Math.log(z / z0);
+    if (!Number.isFinite(n)) return 0;
+    if (Math.abs(n - us) < 1e-12) return n;
+    us = n;
+  }
+  return us;
+}
+
 /** Dryden low-altitude intensities and scales (SI in, SI out). h in metres (clamped ≥ 3 m). */
 function drydenParams(hMeters, W20) {
-  const hf = Math.max(10, Math.min(1000, hMeters / FT));            // MIL spec low-alt formulas, ft
-  const sw = 0.1 * W20;
+  const hm = Number.isFinite(hMeters) ? hMeters : 10;
+  const w20 = Number.isFinite(W20) ? Math.max(0, W20) : 0;
+  const hf = Math.max(10, Math.min(1000, hm / FT));            // MIL spec low-alt formulas, ft
+  const sw = 0.1 * w20;
   const k = 0.177 + 0.000823 * hf;
   const su = sw / Math.pow(k, 0.4);
   const Lw = hf * FT, Lu = (hf / Math.pow(k, 1.2)) * FT;
@@ -400,7 +436,10 @@ function drydenParams(hMeters, W20) {
 
 /** ASHRAE / Wilson scaling length R for an upwind face of height h and cross-wind width w. */
 function ashraeR(h, w) {
-  const bs = Math.min(h, w), bl = Math.max(h, w);
+  const hh = Number.isFinite(h) && h > 0 ? h : 0;
+  const ww = Number.isFinite(w) && w > 0 ? w : 0;
+  if (hh === 0 || ww === 0) return 0;
+  const bs = Math.min(hh, ww), bl = Math.max(hh, ww);
   return Math.pow(bs, 0.67) * Math.pow(bl, 0.33);
 }
 
@@ -450,13 +489,15 @@ function createWind(o = {}) {
 
   /** Advance turbulence by dt at reference height h (call once per physics step). [W3][W4][W5] */
   W.step = function (dt, h = 10) {
+    if (!Number.isFinite(dt) || dt < 0) return;
+    const hh = Number.isFinite(h) ? Math.max(h, 3) : 10;
     gs.t += dt;
-    if (!W.gusts || W.speed10 <= 0) { gs.u = gs.v = gs.w = 0; return; }
-    const V = Math.max(1, meanSpeed(h));
-    const p = drydenParams(Math.max(h, 3), W.W20());
+    if (!W.gusts || !(W.speed10 > 0)) { gs.u = gs.v = gs.w = 0; return; }
+    const V = Math.max(1, meanSpeed(hh));
+    const p = drydenParams(hh, W.W20());
     for (const [k, L] of [['u', p.Lu], ['v', p.Lv], ['w', p.Lw]]) {
-      const a = Math.exp(-(V * dt) / L);
-      gs[k] = a * gs[k] + Math.sqrt(1 - a * a) * rng.normal();      // unit-variance process
+      const a = Math.exp(-(V * dt) / Math.max(L, 1e-6));
+      gs[k] = a * gs[k] + Math.sqrt(Math.max(0, 1 - a * a)) * rng.normal();      // unit-variance process
     }
   };
   W.gustState = () => ({ ...gs });
@@ -549,10 +590,11 @@ function createWind(o = {}) {
    * Wind vector (m/s) at a point in the twin frame. out = {x,y,z, speed, mean, zone, gust:{u,v,w}}
    */
   W.at = function (x, y, z, out = {}) {
+    const px0 = Number.isFinite(x) ? x : 0, py0 = Number.isFinite(y) ? y : W.groundY, pz0 = Number.isFinite(z) ? z : 0;
     const fl = flow();
-    const zz = Math.max(0, y - W.groundY);
+    const zz = Math.max(0, py0 - W.groundY);
     let U = meanSpeed(zz);
-    let u = W.urbanEffects && W.buildings.length ? urban(x, y, z, fl) : { f: 1, vy: 0, fx: fl.x, fz: fl.z, zone: 'free' };
+    let u = W.urbanEffects && W.buildings.length ? urban(px0, py0, pz0, fl) : { f: 1, vy: 0, fx: fl.x, fz: fl.z, zone: 'free' };
     U *= u.f;
     let gx = 0, gy = 0, gz = 0;
     if (W.gusts && u.zone !== 'inside') {
@@ -571,7 +613,7 @@ function createWind(o = {}) {
   return W;
 }
 
-return { makeRng, logLaw, drydenParams, ashraeR, createWind };
+return { CHARNOCK_ALPHA, NU_AIR, G0, makeRng, logLaw, seaZ0, seaUstar, drydenParams, ashraeR, createWind };
 })();
 
 // ===== src/drone.js
@@ -637,7 +679,8 @@ const scl = (a, s) => v3(a.x * s, a.y * s, a.z * s);
 const add = (a, b) => v3(a.x + b.x, a.y + b.y, a.z + b.z);
 const sub = (a, b) => v3(a.x - b.x, a.y - b.y, a.z - b.z);
 const norm = (a) => { const l = len(a) || 1; return scl(a, 1 / l); };
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const clamp = (x, a, b) => (!Number.isFinite(x) ? a : Math.max(a, Math.min(b, x)));
+const fin0 = (x) => (Number.isFinite(x) ? x : 0);
 
 function qMul(a, b) {
   return { w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z, x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
@@ -650,7 +693,7 @@ function qRotate(q, v) { // body → world
 }
 const qConj = (q) => ({ w: q.w, x: -q.x, y: -q.y, z: -q.z });
 const qRotateInv = (q, v) => qRotate(qConj(q), v);
-function qNorm(q) { const l = Math.hypot(q.w, q.x, q.y, q.z); return { w: q.w / l, x: q.x / l, y: q.y / l, z: q.z / l }; }
+function qNorm(q) { const l = Math.hypot(q.w, q.x, q.y, q.z); return l > 1e-12 ? { w: q.w / l, x: q.x / l, y: q.y / l, z: q.z / l } : { w: 1, x: 0, y: 0, z: 0 }; }
 function qFromAxisAngle(ax, ang) { const s = Math.sin(ang / 2), a = norm(ax); return { w: Math.cos(ang / 2), x: a.x * s, y: a.y * s, z: a.z * s }; }
 /** Rotation matrix columns (body axes in world) → quaternion. */
 function qFromBasis(bx, by, bz) {
@@ -792,6 +835,9 @@ function createDrone(opts = {}) {
 
   /** One fixed physics step of length h. wind: createWind() object or null. collide(p, r) optional. */
   D.step = function (h, inp = {}, wind = null, collide = null) {
+    if (!Number.isFinite(h) || h <= 0) return s;
+    const rawIn = inp || {};
+    inp = { throttle: clamp(fin0(rawIn.throttle), -1, 1), pitch: clamp(fin0(rawIn.pitch), -1, 1), roll: clamp(fin0(rawIn.roll), -1, 1), yaw: clamp(fin0(rawIn.yaw), -1, 1) };
     const wv = wind ? wind.at(s.p.x, s.p.y, s.p.z) : v3();
     D.lastWind = wv;
     // ---- controller → motor commands
@@ -868,11 +914,13 @@ function createStepper(drone, { h = 1 / 250, wind = null, collide = null, maxFra
     h, get time() { return steps * h; }, get steps() { return steps; },
     /** advance by a render frame; inp = sticks (held constant during the frame) or a function(t) → sticks */
     advance(frameDt, inp = {}) {
-      simTime += Math.min(frameDt, maxFrame);
+      const dt = Number.isFinite(frameDt) ? Math.max(0, Math.min(frameDt, maxFrame)) : 0;
+      simTime += dt;
       const target = Math.floor(simTime / h + 1e-7);
       while (steps < target) {
         prev.p = { ...drone.s.p }; prev.q = { ...drone.s.q };
-        const sticks = typeof (input || inp) === 'function' ? (input || inp)(steps * h) : inp;
+        const src = input || inp || {};
+        const sticks = typeof src === 'function' ? (src(steps * h) || {}) : src;
         if (wind) wind.step(h, Math.max(drone.s.p.y - drone.groundY, 3));
         drone.step(h, sticks, wind, collide);
         steps++;
@@ -893,8 +941,9 @@ function createStepper(drone, { h = 1 / 250, wind = null, collide = null, maxFra
 /** Axis-aligned/rotated box collision for buildings [{x,z,sx,sz,h,rot}] (sphere radius r). Simple push-out
  *  + 30 % restitution [approximation, for demos]. */
 function boxCollider(buildings, groundY = 0) {
+  const list = Array.isArray(buildings) ? buildings : [];
   return (p, r, v) => {
-    for (const b of buildings) {
+    for (const b of list) {
       const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0);
       const dx = p.x - b.x, dz = p.z - b.z;
       const lx = dx * c + dz * s, lz = -dx * s + dz * c, ly = p.y - groundY;

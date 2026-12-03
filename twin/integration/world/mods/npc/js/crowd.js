@@ -93,7 +93,9 @@ C.bake = function (body, anims, VW) {
   let hx = 0, hz = 0, hn = 0, htop = -1e9, hmin = 1e9;
   for (const m of meshes) m.skeleton.update();
   for (const [mi, i, r, part] of src) { if (r !== RG.skin || part) continue; meshes[mi].getVertexPosition(i, v3); v3.applyMatrix4(meshes[mi].matrixWorld); const y = (v3.y - y0) * s; if (y > 0.8) { hx += v3.x * s; hz += v3.z * s; hn++; htop = Math.max(htop, y); hmin = Math.min(hmin, y); } }
-  const hd = { x: hx / hn, z: hz / hn, top: htop, r: (htop - Math.max(hmin, htop - 0.14)) * 0.5 };
+  const hd = hn > 0
+    ? { x: hx / hn, z: hz / hn, top: htop, r: (htop - Math.max(hmin, htop - 0.14)) * 0.5 }
+    : { x: 0, z: 0, top: 0.96, r: 0.07 };
   // --- גובה מושב מתוך אנימציית הישיבה
   let seatY = 0.26;
   { const sit = anims.find(a => a.name === 'Sitting_Idle_Loop'); if (sit) { const act = mixer.clipAction(sit); act.reset().play(); mixer.setTime(0.1); root.updateMatrixWorld(true);
@@ -307,7 +309,8 @@ C.create = async function (opts) {
   /** פריט: {x,y,z,heading,anim,speed,look,seed} (y אופציונלי: גובה הקרקע) */
   cr.push = it => { cr.list.push(it); };
   cr.end = function (camera, dt) {
-    cr.time += dt || 0.016;
+    const d = (Number.isFinite(dt) && dt >= 0) ? Math.min(dt, 0.25) : 0.016;
+    cr.time += d;
     for (const im of cr.mesh) im.material.userData.u.uTime.value = cr.time;
     cr.far.material.uniforms.uTime.value = cr.time;
     camera.updateMatrixWorld(); _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(_pm);
@@ -349,8 +352,14 @@ C.create = async function (opts) {
     cr.stats.near = cnt[0] + cnt[1]; cr.stats.far = nf; cr.stats.culled = culled; cr.stats.drawCalls = (cnt[0] ? 1 : 0) + (cnt[1] ? 1 : 0) + (nf ? 1 : 0);
     cr.drawn = vis;
   };
-  cr.setLight = v => { cr.far.material.uniforms.uLight.value = v; };
-  cr.dispose = () => { opts.scene.remove(group); for (const im of cr.mesh) { im.geometry.dispose(); im.material.dispose(); im.dispose(); } for (const b of bodies) { b.posTex.dispose(); b.nrmTex.dispose(); } cr.far.geometry.dispose(); cr.far.material.dispose(); };
+  cr.setLight = v => { if (Number.isFinite(v)) cr.far.material.uniforms.uLight.value = Math.max(0, v); };
+  cr.dispose = () => {
+    opts.scene.remove(group);
+    cr.list.length = 0; cr.drawn = [];
+    for (const im of cr.mesh) { im.geometry.dispose(); im.material.dispose(); im.dispose(); }
+    for (const b of bodies) { if (b.geo) b.geo.dispose(); b.posTex.dispose(); b.nrmTex.dispose(); }
+    cr.far.geometry.dispose(); cr.far.material.dispose();
+  };
   return cr;
 };
 /** מראה אקראי מתוך זרע (לצוות התחבורה, אם אין להם מראה משלהם) */

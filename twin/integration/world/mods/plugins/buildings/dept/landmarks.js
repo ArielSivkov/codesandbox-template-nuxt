@@ -30,7 +30,7 @@ const ON_TILE = [
 ];
 
 // מודלים עצמאיים (אין טביעה באריח או שהיא לא מתאימה)
-function toSample(itm) { return [itm[0] - GEOREF.dx, itm[1] - GEOREF.dy]; }
+function toSample(itm) { if (!Array.isArray(itm) || itm.length < 2) return [0, 0]; return [(Number.isFinite(itm[0]) ? itm[0] : 0) - GEOREF.dx, (Number.isFinite(itm[1]) ? itm[1] : 0) - GEOREF.dy]; }
 const STANDALONE = [
   { key: 'light', he: 'מגדלור אשדוד – גבעת יונה', h: 42, year: 1966, conf: 'high',
     itm_real: [166617.0, 635816.8],                     // מ-31°48′50″N 34°38′47″E (pyproj, EPSG:2039)
@@ -62,7 +62,7 @@ BY_POINT.forEach(s => { s.itm = toSample(s.itm_real); });
 const byId = new Map(ON_TILE.map(l => [l.id, l]));
 function landmarkOf(id) { return byId.get(String(id).startsWith('w') || String(id).startsWith('r') ? String(id) : 'w' + id) || null; }
 /* גובה יעד לציון דרך: h מצוטט, אחרת קומות × 3.3 (מסומן proc), אחרת null */
-function targetHeight(l) { if (!l) return null; if (l.h) return { h: l.h, basis: 'data' }; if (l.floors) return { h: l.floors * 3.3 + 1, basis: 'proc' }; return null; }
+function targetHeight(l) { if (!l) return null; if (Number.isFinite(l.h) && l.h > 0) return { h: l.h, basis: 'data' }; if (Number.isFinite(l.floors) && l.floors > 0) return { h: l.floors * 3.3 + 1, basis: 'proc' }; return null; }
 
 return { GEOREF, ON_TILE, STANDALONE, BY_POINT, landmarkOf, targetHeight, toSample };
 });

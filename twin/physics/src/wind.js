@@ -80,16 +80,19 @@ export function logLaw(z, uStar, z0, d = 0) {
 
 /** Sea roughness length (m) for friction velocity uStar (Charnock + smooth flow). [W7] */
 export function seaZ0(uStar) {
-  const u = Math.max(uStar, 1e-3);
+  const u = Number.isFinite(uStar) ? Math.max(uStar, 1e-3) : 1e-3;
   return CHARNOCK_ALPHA * u * u / G0 + 0.11 * NU_AIR / u;
 }
 
 /** Friction velocity over the sea such that the log law gives speed U at height z (fixed point, |Δ| < 1e-12). */
 export function seaUstar(U, z) {
-  if (!(U > 0)) return 0;
+  if (!(Number.isFinite(U) && U > 0) || !(Number.isFinite(z) && z > 0)) return 0;
   let us = Math.max(0.04 * U, 1e-3);
   for (let i = 0; i < 100; i++) {
-    const n = (KAPPA * U) / Math.log(z / seaZ0(us));
+    const z0 = seaZ0(us);
+    if (z <= z0 * 1.0001) return 0;
+    const n = (KAPPA * U) / Math.log(z / z0);
+    if (!Number.isFinite(n)) return 0;
     if (Math.abs(n - us) < 1e-12) return n;
     us = n;
   }
@@ -98,8 +101,10 @@ export function seaUstar(U, z) {
 
 /** Dryden low-altitude intensities and scales (SI in, SI out). h in metres (clamped ≥ 3 m). */
 export function drydenParams(hMeters, W20) {
-  const hf = Math.max(10, Math.min(1000, hMeters / FT));            // MIL spec low-alt formulas, ft
-  const sw = 0.1 * W20;
+  const hm = Number.isFinite(hMeters) ? hMeters : 10;
+  const w20 = Number.isFinite(W20) ? Math.max(0, W20) : 0;
+  const hf = Math.max(10, Math.min(1000, hm / FT));            // MIL spec low-alt formulas, ft
+  const sw = 0.1 * w20;
   const k = 0.177 + 0.000823 * hf;
   const su = sw / Math.pow(k, 0.4);
   const Lw = hf * FT, Lu = (hf / Math.pow(k, 1.2)) * FT;
@@ -108,7 +113,10 @@ export function drydenParams(hMeters, W20) {
 
 /** ASHRAE / Wilson scaling length R for an upwind face of height h and cross-wind width w. */
 export function ashraeR(h, w) {
-  const bs = Math.min(h, w), bl = Math.max(h, w);
+  const hh = Number.isFinite(h) && h > 0 ? h : 0;
+  const ww = Number.isFinite(w) && w > 0 ? w : 0;
+  if (hh === 0 || ww === 0) return 0;
+  const bs = Math.min(hh, ww), bl = Math.max(hh, ww);
   return Math.pow(bs, 0.67) * Math.pow(bl, 0.33);
 }
 
@@ -163,13 +171,15 @@ export function createWind(o = {}) {
 
   /** Advance turbulence by dt at reference height h (call once per physics step). [W3][W4][W5] */
   W.step = function (dt, h = 10) {
+    if (!Number.isFinite(dt) || dt < 0) return;
+    const hh = Number.isFinite(h) ? Math.max(h, 3) : 10;
     gs.t += dt;
-    if (!W.gusts || W.speed10 <= 0) { gs.u = gs.v = gs.w = 0; return; }
-    const V = Math.max(1, meanSpeed(h));
-    const p = drydenParams(Math.max(h, 3), W.W20());
+    if (!W.gusts || !(W.speed10 > 0)) { gs.u = gs.v = gs.w = 0; return; }
+    const V = Math.max(1, meanSpeed(hh));
+    const p = drydenParams(hh, W.W20());
     for (const [k, L] of [['u', p.Lu], ['v', p.Lv], ['w', p.Lw]]) {
-      const a = Math.exp(-(V * dt) / L);
-      gs[k] = a * gs[k] + Math.sqrt(1 - a * a) * rng.normal();      // unit-variance process
+      const a = Math.exp(-(V * dt) / Math.max(L, 1e-6));
+      gs[k] = a * gs[k] + Math.sqrt(Math.max(0, 1 - a * a)) * rng.normal();      // unit-variance process
     }
   };
   W.gustState = () => ({ ...gs });
@@ -262,10 +272,11 @@ export function createWind(o = {}) {
    * Wind vector (m/s) at a point in the twin frame. out = {x,y,z, speed, mean, zone, gust:{u,v,w}}
    */
   W.at = function (x, y, z, out = {}) {
+    const px0 = Number.isFinite(x) ? x : 0, py0 = Number.isFinite(y) ? y : W.groundY, pz0 = Number.isFinite(z) ? z : 0;
     const fl = flow();
-    const zz = Math.max(0, y - W.groundY);
+    const zz = Math.max(0, py0 - W.groundY);
     let U = meanSpeed(zz);
-    let u = W.urbanEffects && W.buildings.length ? urban(x, y, z, fl) : { f: 1, vy: 0, fx: fl.x, fz: fl.z, zone: 'free' };
+    let u = W.urbanEffects && W.buildings.length ? urban(px0, py0, pz0, fl) : { f: 1, vy: 0, fx: fl.x, fz: fl.z, zone: 'free' };
     U *= u.f;
     let gx = 0, gy = 0, gz = 0;
     if (W.gusts && u.zone !== 'inside') {

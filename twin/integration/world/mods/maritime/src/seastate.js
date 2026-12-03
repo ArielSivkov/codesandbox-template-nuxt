@@ -19,15 +19,17 @@ import { G, TAU } from './waves.js';
 export const SOURCE = 'CEM EM 1110-2-1100 Part II-2 eq. II-2-36 (fetch-limited), C_D = 0.001(1.1+0.035U10)';
 
 export function frictionVelocity(U10) {
-  const cd = 0.001 * (1.1 + 0.035 * U10);
-  return { ustar: U10 * Math.sqrt(cd), cd };
+  const u = (Number.isFinite(U10) && U10 > 0) ? U10 : 0;
+  const cd = 0.001 * (1.1 + 0.035 * u);
+  return { ustar: u * Math.sqrt(cd), cd };
 }
 
 /** {Hs (m), Tp (s), fullyDeveloped, ustar, cd} for wind speed U10 (m/s) and fetch X (m) */
 export function fetchLimited(U10, X) {
-  if (!(U10 > 0.05)) return { Hs: 0, Tp: 0, fullyDeveloped: false, ustar: 0, cd: 0.0011 };
+  if (!(Number.isFinite(U10) && U10 > 0.05)) return { Hs: 0, Tp: 0, fullyDeveloped: false, ustar: 0, cd: 0.0011 };
   const { ustar, cd } = frictionVelocity(U10), u2 = ustar * ustar;
-  const xi = G * Math.max(X, 1) / u2;
+  const xf = Number.isFinite(X) ? Math.max(X, 1) : 1;
+  const xi = G * xf / u2;
   let h = 4.13e-2 * Math.sqrt(xi), tp = 0.651 * Math.cbrt(xi), fd = false;
   if (h >= 211.5) { h = 211.5; fd = true; }
   if (tp >= 239.8) { tp = 239.8; fd = true; }
@@ -47,11 +49,13 @@ export function coastFrame(B = 0.45566) {
  * opts: { openFetchM = 300e3, offshoreRefM = 2000, swell = {Hs:0.4, Tp:7, fromDeg:285} | null, coastB }
  */
 export function seaStateFromWind(windVec, opts = {}) {
-  const { openFetchM = 300e3, offshoreRefM = 2000, coastB = 0.45566 } = opts;
-  const swellOpt = opts.swell === undefined ? { Hs: 0.4, Tp: 7, fromDeg: 285 } : opts.swell;
-  const U = Math.hypot(windVec.x || 0, windVec.z || 0);
+  const { openFetchM = 300e3, offshoreRefM = 2000, coastB = 0.45566 } = opts || {};
+  const swellOpt = (opts && opts.swell !== undefined) ? opts.swell : { Hs: 0.4, Tp: 7, fromDeg: 285 };
+  const wv = windVec || {};
+  const wx = Number.isFinite(wv.x) ? wv.x : 0, wz = Number.isFinite(wv.z) ? wv.z : 0;
+  const U = Math.hypot(wx, wz);
   const cf = coastFrame(coastB);
-  const dirX = U > 1e-6 ? windVec.x / U : -cf.seaX, dirZ = U > 1e-6 ? windVec.z / U : -cf.seaZ;
+  const dirX = U > 1e-6 ? wx / U : -cf.seaX, dirZ = U > 1e-6 ? wz / U : -cf.seaZ;
   // onshore if the air moves toward land (against the seaward normal)
   const onshore = -(dirX * cf.seaX + dirZ * cf.seaZ);
   const fetch = onshore > 0.05 ? openFetchM : offshoreRefM;

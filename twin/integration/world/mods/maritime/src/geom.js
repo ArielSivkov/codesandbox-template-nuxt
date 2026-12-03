@@ -182,7 +182,14 @@ export function instanced(T, geo, mat, count) {
   const col = new Float32Array(count * 3).fill(1);
   g.setAttribute('aCol', new T.InstancedBufferAttribute(col, 3));
   const m = new T.InstancedMesh(g, mat, count);
+  m.frustumCulled = false;
   m.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  m.setCol = (i, c) => { const C = c.isColor ? c : new T.Color(c); col[i * 3] = C.r; col[i * 3 + 1] = C.g; col[i * 3 + 2] = C.b; g.attributes.aCol.needsUpdate = true; };
+  const tmpC = new T.Color();
+  m.setCol = (i, c) => {
+    if (i < 0 || i >= count) return;
+    const C = (c && c.isColor) ? c : tmpC.set(c);
+    col[i * 3] = C.r; col[i * 3 + 1] = C.g; col[i * 3 + 2] = C.b;
+    g.attributes.aCol.needsUpdate = true;
+  };
   return m;
 }

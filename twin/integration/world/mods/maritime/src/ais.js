@@ -31,10 +31,13 @@ export function shipClass(code) {
 
 /** dead reckoning on a flat local frame (fine for minutes and a few km) */
 export function deadReckon(v, tMs) {
-  const dt = Math.max(0, Math.min(600, (tMs - v.ts) / 1000));
-  const sp = (v.sog || 0) * 0.514444, c = (v.cog || 0) * Math.PI / 180;
+  if (!v || !Number.isFinite(v.lat) || !Number.isFinite(v.lon)) return { lat: 0, lon: 0 };
+  const rawDt = (Number.isFinite(tMs) && Number.isFinite(v.ts)) ? (tMs - v.ts) / 1000 : 0;
+  const dt = Math.max(0, Math.min(600, rawDt));
+  const sp = (Number.isFinite(v.sog) ? v.sog : 0) * 0.514444, c = (Number.isFinite(v.cog) ? v.cog : 0) * Math.PI / 180;
   const dN = Math.cos(c) * sp * dt, dE = Math.sin(c) * sp * dt;
-  return { lat: v.lat + dN / 111320, lon: v.lon + dE / (111320 * Math.cos(v.lat * Math.PI / 180)) };
+  const cosLat = Math.max(1e-4, Math.cos(Math.max(-89.9, Math.min(89.9, v.lat)) * Math.PI / 180));
+  return { lat: v.lat + dN / 111320, lon: v.lon + dE / (111320 * cosLat) };
 }
 
 /** base class: subclasses call this._emit(list) */
@@ -72,6 +75,7 @@ export class FixtureAIS extends AISAdapter {
 export class ServerProxyAIS extends AISAdapter {
   constructor(url, { WebSocketImpl = globalThis.WebSocket, staleMs = 120e3 } = {}) { super(); this.url = url; this.WS = WebSocketImpl; this.staleMs = staleMs; }
   start() {
+    this.stop();
     if (!this.url || !this.WS) { this.status = 'offline'; this._emit([], 'offline'); return; }
     this.status = 'connecting';
     try {
@@ -82,5 +86,8 @@ export class ServerProxyAIS extends AISAdapter {
       this.timer = setInterval(() => { if (this.status === 'live' && Date.now() - this.lastUpdate > this.staleMs) this._emit([], 'stale'); }, 5000);
     } catch { this._emit([], 'error'); }
   }
-  stop() { if (this.ws) this.ws.close(); clearInterval(this.timer); }
+  stop() {
+    if (this.ws) { try { this.ws.close(); } catch {} this.ws = null; }
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+  }
 }

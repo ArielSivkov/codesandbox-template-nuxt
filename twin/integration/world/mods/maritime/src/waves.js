@@ -19,31 +19,44 @@ export const TAU = Math.PI * 2;
 
 /** angular frequency for wavenumber k (rad/m) at depth h (m); h = Infinity → deep water */
 export function omegaFromK(k, h = Infinity) {
+  if (!Number.isFinite(k) || k <= 0) return 0;
+  if (Number.isFinite(h) && h <= 0) return 0;
   const t = Number.isFinite(h) ? Math.tanh(k * h) : 1;
-  return Math.sqrt(G * k * t);
+  return Math.sqrt(Math.max(0, G * k * t));
 }
 
 /** wavenumber for angular frequency ω at depth h — Newton iteration on ω² = g k tanh(kh) */
 export function kFromOmega(w, h = Infinity) {
+  if (!Number.isFinite(w) || w <= 0) return 0;
+  if (Number.isFinite(h) && h <= 0) return 0;
   const k0 = w * w / G;                       // deep-water solution
   if (!Number.isFinite(h)) return k0;
-  let k = k0 / Math.sqrt(Math.tanh(k0 * h)) ;   // Eckart-like start
+  const th0 = Math.tanh(k0 * h);
+  let k = th0 > 1e-12 ? k0 / Math.sqrt(th0) : w / Math.sqrt(G * h);   // Eckart-like start
   for (let i = 0; i < 30; i++) {
     const th = Math.tanh(k * h), f = G * k * th - w * w;
     const df = G * th + G * k * h * (1 - th * th);
+    if (!(df > 1e-12)) break;
     const dk = f / df; k -= dk;
     if (Math.abs(dk) < 1e-12 * k) break;
   }
-  return k;
+  return Number.isFinite(k) && k > 0 ? k : 0;
 }
 
-export const wavelengthFromPeriod = (T, h = Infinity) => TAU / kFromOmega(TAU / T, h);
-export const phaseSpeed = (k, h = Infinity) => omegaFromK(k, h) / k;
+export const wavelengthFromPeriod = (T, h = Infinity) => {
+  if (!Number.isFinite(T) || T <= 0) return 0;
+  const k = kFromOmega(TAU / T, h);
+  return k > 0 ? TAU / k : 0;
+};
+export const phaseSpeed = (k, h = Infinity) => (Number.isFinite(k) && k > 0) ? omegaFromK(k, h) / k : 0;
 /** group speed cg = dω/dk = c/2·(1 + 2kh/sinh 2kh) */
 export function groupSpeed(k, h = Infinity) {
+  if (!Number.isFinite(k) || k <= 0) return 0;
+  if (Number.isFinite(h) && h <= 0) return 0;
   const c = phaseSpeed(k, h);
   if (!Number.isFinite(h) || k * h > 20) return c / 2;
-  return c / 2 * (1 + 2 * k * h / Math.sinh(2 * k * h));
+  const sh = Math.sinh(2 * k * h);
+  return sh > 1e-12 ? c / 2 * (1 + 2 * k * h / sh) : c;
 }
 
 // ------------------------------------------------------------------ deterministic RNG
@@ -85,7 +98,8 @@ export function buildWaveSet({ wind, swell = null, seed = 27, choppy = 0.62, max
 /** phases ψi(t) = φi − ωi·t wrapped to [0, 2π) — computed in double precision, uploaded as uniforms */
 export function phasesAt(set, t, out) {
   const ws = set.waves; out = out || new Float64Array(ws.length);
-  for (let i = 0; i < ws.length; i++) { let p = (ws[i].phi - ws[i].w * t) % TAU; if (p < 0) p += TAU; out[i] = p; }
+  const tt = Number.isFinite(t) ? t : 0;
+  for (let i = 0; i < ws.length; i++) { let p = (ws[i].phi - ws[i].w * tt) % TAU; if (p < 0) p += TAU; out[i] = p; }
   return out;
 }
 
@@ -97,33 +111,35 @@ export function createSurface(set, atten = null) {
   const ws = set.waves, n = ws.length;
   const ph = new Float64Array(n);
   let tCached = NaN;
-  const phases = t => { if (t !== tCached) { phasesAt(set, t, ph); tCached = t; } return ph; };
+  const phases = t => { const tt = Number.isFinite(t) ? t : 0; if (tt !== tCached) { phasesAt(set, tt, ph); tCached = tt; } return ph; };
 
   /** forward map: grid point (x0,z0) → displaced point; out = {x,y,z, jac} */
   function displace(x0, z0, t, out = {}) {
-    const p = phases(t), a = atten ? atten(x0, z0) : 1;
+    const x = Number.isFinite(x0) ? x0 : 0, z = Number.isFinite(z0) ? z0 : 0;
+    const p = phases(t), a = atten ? atten(x, z) : 1;
     let dx = 0, dy = 0, dz = 0, j = 0;
     for (let i = 0; i < n; i++) {
-      const w = ws[i], th = w.k * (w.dx * x0 + w.dz * z0) + p[i];
+      const w = ws[i], th = w.k * (w.dx * x + w.dz * z) + p[i];
       const c = Math.cos(th), s = Math.sin(th), A = w.A * a;
       dx += w.Q * A * w.dx * c; dz += w.Q * A * w.dz * c; dy += A * s; j += w.Q * w.k * A * s;
     }
-    out.x = x0 + dx; out.y = dy; out.z = z0 + dz; out.jac = 1 - j;   // jac < ~0.3 → crest (whitecap foam)
+    out.x = x + dx; out.y = dy; out.z = z + dz; out.jac = 1 - j;   // jac < ~0.3 → crest (whitecap foam)
     return out;
   }
 
   /** inverse map by fixed-point iteration: find p0 with displace(p0).xz = (x,z); returns {x0,z0,y,err,iters} */
   const tmp = {};
   function solve(x, z, t, out = {}, maxIt = 12, tol = 1e-6) {
-    let x0 = x, z0 = z, it = 0, err = Infinity;
+    const tx = Number.isFinite(x) ? x : 0, tz = Number.isFinite(z) ? z : 0;
+    let x0 = tx, z0 = tz, it = 0, err = Infinity;
     for (; it < maxIt; it++) {
       displace(x0, z0, t, tmp);
-      const ex = tmp.x - x, ez = tmp.z - z; err = Math.hypot(ex, ez);
+      const ex = tmp.x - tx, ez = tmp.z - tz; err = Math.hypot(ex, ez);
       if (err < tol) break;
       x0 -= ex; z0 -= ez;        // contraction while Σ Q k A < 1
     }
     displace(x0, z0, t, tmp);
-    out.x0 = x0; out.z0 = z0; out.y = tmp.y; out.jac = tmp.jac; out.err = Math.hypot(tmp.x - x, tmp.z - z); out.iters = it;
+    out.x0 = x0; out.z0 = z0; out.y = tmp.y; out.jac = tmp.jac; out.err = Math.hypot(tmp.x - tx, tmp.z - tz); out.iters = it;
     return out;
   }
 
@@ -133,8 +149,9 @@ export function createSurface(set, atten = null) {
 
   /** surface normal at world (x,z) by central differences of height() (robust, includes attenuation) */
   function normal(x, z, t, e = 0.35, out = {}) {
-    const hx = height(x + e, z, t) - height(x - e, z, t), hz = height(x, z + e, t) - height(x, z - e, t);
-    const nx = -hx / (2 * e), nz = -hz / (2 * e), l = Math.hypot(nx, 1, nz);
+    const eps = (Number.isFinite(e) && e > 1e-6) ? e : 0.35;
+    const hx = height(x + eps, z, t) - height(x - eps, z, t), hz = height(x, z + eps, t) - height(x, z - eps, t);
+    const nx = -hx / (2 * eps), nz = -hz / (2 * eps), l = Math.hypot(nx, 1, nz);
     out.x = nx / l; out.y = 1 / l; out.z = nz / l; return out;
   }
 

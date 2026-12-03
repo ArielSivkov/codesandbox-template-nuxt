@@ -82,7 +82,8 @@ export function createMaritime(T, o) {
   scene.add(ocean.mesh);
 
   function setWind(windVec, opts = {}) {
-    st.wind = { x: windVec.x || 0, y: 0, z: windVec.z || 0 };
+    const wv = windVec || {};
+    st.wind = { x: Number.isFinite(wv.x) ? wv.x : 0, y: 0, z: Number.isFinite(wv.z) ? wv.z : 0 };
     st.sea = seaStateFromWind(st.wind, { coastB, ...opts });
     st.set = buildWaveSet({ wind: st.sea.wind, swell: st.sea.swell, seed: opts.seed || 27 });
     st.hb = breakDepth(st.sea.HsTotal);
@@ -126,19 +127,24 @@ export function createMaritime(T, o) {
 
   // ---------------------------------------------------------------- environment
   function setSun(v, { color = null, visibility = null } = {}) {
-    const u = ocean.uniforms; u.uSun.value.set(v.x, v.y, v.z).normalize();
+    if (!v) return;
+    const vx = Number.isFinite(v.x) ? v.x : 0, vy = Number.isFinite(v.y) ? v.y : 1, vz = Number.isFinite(v.z) ? v.z : 0;
+    const u = ocean.uniforms;
+    if (Math.hypot(vx, vy, vz) > 1e-6) u.uSun.value.set(vx, vy, vz).normalize();
+    else u.uSun.value.set(0, 1, 0);
     if (color) u.uSunCol.value.set(color);
-    u.uSunVis.value = visibility != null ? visibility : Math.max(0, Math.min(1, (v.y + 0.02) * 12));
+    u.uSunVis.value = (visibility != null && Number.isFinite(visibility)) ? visibility : Math.max(0, Math.min(1, (u.uSun.value.y + 0.02) * 12));
   }
   function setSky({ top, hor, fogColor, fogNear, fogFar } = {}) {
     const u = ocean.uniforms;
     if (top) u.uSkyTop.value.set(top); if (hor) u.uSkyHor.value.set(hor);
-    if (fogColor) u.uFogCol.value.set(fogColor); if (fogNear != null) u.uFog.value.set(fogNear, fogFar);
+    if (fogColor) u.uFogCol.value.set(fogColor); if (fogNear != null && Number.isFinite(fogNear) && Number.isFinite(fogFar)) u.uFog.value.set(fogNear, fogFar);
   }
 
   const extra = [];
   function update(dt, camera, { boats = [] } = {}) {
-    st.time += Math.min(Math.max(dt, 0), 0.1);
+    const d = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0;
+    st.time += d;
     const t = st.time, u = ocean.uniforms;
     u.uCam.value.copy(camera.position); u.uTime.value = t;
     ocean.setWaves(st.set, t);
@@ -161,8 +167,32 @@ export function createMaritime(T, o) {
       ships: traffic.ships.length, yachts: traffic.yachts.length, towers: beach.towers.length, umbrellas: beach.umbrellas.length, swimmers: beach.swimmers.length,
       Hs: st.sea.HsTotal, Tp: st.sea.wind.Tp, waves: st.set.waves.length };
   }
+  function dispose() {
+    if (ais) { try { ais.stop(); } catch {} ais = null; }
+    const geos = new Set(), mats = new Set();
+    const collect = obj => {
+      if (!obj) return;
+      if (obj.parent) obj.parent.remove(obj);
+      if (typeof obj.traverse === 'function') {
+        obj.traverse(o => {
+          if (o.geometry) geos.add(o.geometry);
+          if (o.material) { if (Array.isArray(o.material)) o.material.forEach(m => m && mats.add(m)); else mats.add(o.material); }
+          if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
+        });
+      }
+    };
+    collect(ocean.mesh);
+    collect(port.group);
+    collect(traffic.group);
+    collect(beach.group);
+    for (const g of geos) { try { g.dispose(); } catch {} }
+    for (const m of mats) { try { m.dispose(); } catch {} }
+    if (ocean.uniforms.uGrid && ocean.uniforms.uGrid.value) ocean.uniforms.uGrid.value.dispose();
+    if (ocean.uniforms.uNorm && ocean.uniforms.uNorm.value) ocean.uniforms.uNorm.value.dispose();
+    if (boatGeo) { boatGeo.dispose(); boatGeo = null; }
+  }
   return {
-    grid, ocean, port, traffic, beach, features, setWind, setSun, setSky, update, seaHeight, depthAt, isWater, solid, createBoat, useAIS, labels, stats,
-    get time() { return st.time; }, set time(v) { st.time = v; }, get sea() { return st.sea; }, get surface() { return st.surf; },
+    grid, ocean, port, traffic, beach, features, setWind, setSun, setSky, update, seaHeight, depthAt, isWater, solid, createBoat, useAIS, labels, stats, dispose,
+    get time() { return st.time; }, set time(v) { if (Number.isFinite(v)) st.time = v; }, get sea() { return st.sea; }, get surface() { return st.surf; },
   };
 }

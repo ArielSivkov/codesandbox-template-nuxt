@@ -7,11 +7,19 @@
   const G = root.PGEO;
   const fmt = n => n == null ? '—' : Math.round(n).toLocaleString('he-IL');
   const f1 = n => n == null ? '—' : (+n).toFixed(1).replace(/\.0$/, '');
-  const hhmm = h => String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.round((h % 1) * 60)).padStart(2, '0');
-  const AZN = az => ['צפון', 'צפון-מזרח', 'מזרח', 'דרום-מזרח', 'דרום', 'דרום-מערב', 'מערב', 'צפון-מערב'][Math.round(((az % 360) + 360) % 360 / 45) % 8];
+  const hhmm = h => {
+    if (!Number.isFinite(h)) return '00:00';
+    const tot = ((Math.round(h * 60) % 1440) + 1440) % 1440;
+    return String(Math.floor(tot / 60)).padStart(2, '0') + ':' + String(tot % 60).padStart(2, '0');
+  };
+  const AZN = az => {
+    if (!Number.isFinite(az)) return 'צפון';
+    return ['צפון', 'צפון-מזרח', 'מזרח', 'דרום-מזרח', 'דרום', 'דרום-מערב', 'מערב', 'צפון-מערב'][Math.round(((az % 360) + 360) % 360 / 45) % 8];
+  };
   const wait = ms => new Promise(r => setTimeout(r, ms));
 
   function nearestStreet(P, c) {
+    if (!P || !P.world || !Array.isArray(P.world.roads) || !Array.isArray(c) || c.length < 2) return null;
     let best = null;
     for (const r of P.world.roads) { if (!r.name || r.cls < 2) continue;
       for (let i = 0; i + 1 < r.pts.length; i++) { const a = r.pts[i], b = r.pts[i + 1], ex = b[0] - a[0], ey = b[1] - a[1], L2 = ex * ex + ey * ey; if (L2 < 1e-6) continue;
@@ -41,7 +49,8 @@
       const an = x.an; const sc = (P.state.window && P.world.byId.get(P.state.window.building)) ? P.state.window : null;
       if (sc) return sc;
       const worst = an && an.per.find(p => p.lostMaxH > 0);
-      const id = worst ? worst.id : (P.world.near(x.c[0], x.c[1], 80).filter(b => b.id !== x.site.id).sort((a, b) => Math.hypot(a.cx - x.c[0], a.cy - x.c[1]) - Math.hypot(b.cx - x.c[0], b.cy - x.c[1]))[0] || {}).id;
+      const siteId = x.site ? x.site.id : P.state.site;
+      const id = worst ? worst.id : (P.world.near(x.c[0], x.c[1], 80).filter(b => b.id !== siteId).sort((a, b) => Math.hypot(a.cx - x.c[0], a.cy - x.c[1]) - Math.hypot(b.cx - x.c[0], b.cy - x.c[1]))[0] || {}).id;
       return id ? { building: id, floor: 2 } : null;
     };
     const shots = [
@@ -73,10 +82,10 @@
       { id: 'window', title: 'מבט מחלון של שכן', view: 'swipe', swipe: 0.5,
         text: x => { const w = winOf(x); if (!w) return ''; const v = P.windowView(w); if (!v) return '';
           return `מחלון בקומה ${w.floor} בבניין שכן, פונה ל${AZN(v.facingAz)}: החזית המוצעת במרחק ${f1(v.distance)} מ' ומתנשאת עד ${f1(v.topAngleDeg)}° מעל קו האופק (היום: ${f1(v.existingTopAngleDeg)}°). ימין = היום, שמאל = אחרי.`; },
-        run: x => { const w = winOf(x); if (!w) return Promise.resolve(true); const v = P.windowView(w); P.setSun(P.state.date, 12); return P.animate({ to: { pos: v.eye, target: v.target }, dur: 4 }); } },
+        run: x => { const w = winOf(x); if (!w) return Promise.resolve(true); const v = P.windowView(w); if (!v) return Promise.resolve(true); P.setSun(P.state.date, 12); return P.animate({ to: { pos: v.eye, target: v.target }, dur: 4 }); } },
       { id: 'top', title: 'מבט מהדירה העליונה', view: 'after',
         text: x => `מבט מקומה ${x.m.proposal.floors || 'עליונה'} של הפרויקט מערבה, לכיוון הים (גובה עיניים ${f1(x.z0 + x.H - 1.5)} מ' מעל פני הים). קו החוף וגובהי הבניינים בדרך הם הערכה – אם רואים ים או לא, זו עוד לא מסקנה.`,
-        run: x => { const v = P.windowView({ building: 'proposal', floor: x.m.proposal.floors || 1, facing: 270 }); return P.animate({ to: { pos: v.eye, target: v.target }, dur: 4.5 }); } },
+        run: x => { const v = P.windowView({ building: 'proposal', floor: x.m.proposal.floors || 1, facing: 270 }); if (!v) return Promise.resolve(true); return P.animate({ to: { pos: v.eye, target: v.target }, dur: 4.5 }); } },
       { id: 'summary', title: 'סיכום', view: 'after',
         text: x => `${x.m.proposal.floors || '?'} קומות · ${f1(x.m.proposal.height)} מ' · ${x.m.proposal.grossArea ? fmt(x.m.proposal.grossArea) + ' מ"ר ברוטו' : 'שטח לא ידוע'}${P.lastAnalysis ? ` · ${P.lastAnalysis.affected1h} בניינים עם שעת צל נוספת או יותר (21.12)` : ''}. נתוני השכנים – הערכה; לפני הגשה יש להחליף במדידה.`,
         run: x => P.animate({ to: { pos: [x.c[0] - 220, x.c[1] - 300, x.z0 + 260], target: [x.c[0], x.c[1], x.z0 + 10] }, dur: 5 }) },

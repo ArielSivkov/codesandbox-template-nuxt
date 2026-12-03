@@ -1836,6 +1836,177 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 23 / F130 (ב): mods/vehicles/vehicles.js מגן מ-NaN ב-drive(), setSpeedo(), tick() ו-setNight()');
   }
 
+  // 91) ציד עומק סבב 24 (F131–F134 — ליבת הים maritime, ליבת התעופה aviation/src, ליבת הפיזיקה physics/src+bundle, ומחלקת בניינים/crowd/story):
+  {
+    const { pathToFileURL } = require('url');
+    const vm = require('vm');
+
+    // F131 (א): geom.js frustumCulled=false + setCol bounds, ו-maritime.js dispose() + 45-maritime.js
+    const geomSrc24 = fs.readFileSync(path.join(WORLD, 'mods', 'maritime', 'src', 'geom.js'), 'utf8');
+    const marSrc24 = fs.readFileSync(path.join(WORLD, 'mods', 'maritime', 'maritime.js'), 'utf8');
+    const marAdSrc24 = fs.readFileSync(path.join(WORLD, 'adapters', '45-maritime.js'), 'utf8');
+    ok(/m\.frustumCulled\s*=\s*false/.test(geomSrc24) && /i\s*<\s*0\s*\|\|\s*i\s*>=\s*count/.test(geomSrc24),
+      'סבב 24 / F131 (א): mods/maritime/src/geom.js מכבה frustumCulled=false בכל InstancedMesh ומגדר setCol בגבולות המערך');
+    ok(/function\s+dispose\s*\(/.test(marSrc24) && /uGrid\.value\.dispose/.test(marSrc24) && /uNorm\.value\.dispose/.test(marSrc24) && /X\.M\.dispose/.test(marAdSrc24),
+      'סבב 24 / F131 (ב): maritime.js חושף dispose() מלא (טקסטורות ים, גאומטריות, AIS) ו-45-maritime.js קורא לו בסגירה');
+
+    // F131 (ג): waves.js, seastate.js, boat.js, ais.js, traffic.js
+    const waves24 = await import(pathToFileURL(path.join(WORLD, 'mods', 'maritime', 'src', 'waves.js')).href);
+    const sea24 = await import(pathToFileURL(path.join(WORLD, 'mods', 'maritime', 'src', 'seastate.js')).href);
+    const boat24 = await import(pathToFileURL(path.join(WORLD, 'mods', 'maritime', 'src', 'boat.js')).href);
+    const ais24 = await import(pathToFileURL(path.join(WORLD, 'mods', 'maritime', 'src', 'ais.js')).href);
+    const wSet24 = waves24.buildWaveSet({ wind: { Hs: 1, Tp: 6, dirX: 1, dirZ: 0 } });
+    const surf24 = waves24.createSurface(wSet24);
+    ok(Number.isFinite(waves24.omegaFromK(0)) && Number.isFinite(waves24.omegaFromK(-1)) && Number.isFinite(waves24.kFromOmega(0, 10))
+      && Number.isFinite(waves24.kFromOmega(1, 0)) && Number.isFinite(waves24.groupSpeed(0.1, 0))
+      && Number.isFinite(surf24.height(0, 0, NaN)) && Number.isFinite(surf24.normal(0, 0, 1, 0).y),
+      'סבב 24 / F131 (ג): mods/maritime/src/waves.js חסין ל-0, שלילי ו-NaN ב-omegaFromK/kFromOmega/groupSpeed/height/normal');
+
+    let sea24Threw = false, sea24Ok = false;
+    try {
+      const fv = sea24.frictionVelocity(-50);
+      const fl = sea24.fetchLimited(5, NaN);
+      const s0 = sea24.seaStateFromWind(null);
+      const s1 = sea24.seaStateFromWind({ x: NaN, z: NaN });
+      sea24Ok = Number.isFinite(fv.ustar) && Number.isFinite(fl.Hs) && Number.isFinite(s0.HsTotal) && Number.isFinite(s1.HsTotal) && Number.isFinite(s1.whitecaps);
+    } catch (_e) { sea24Threw = true; }
+    const bt24 = boat24.createBoat({ heightAt: () => 0, x: 0, z: 0, h: 0, t: 0 });
+    bt24.step(NaN, { throttle: NaN, steer: NaN });
+    bt24.step(0.016, { throttle: 0.5, steer: 0.1 });
+    const bt24StepOk = Number.isFinite(bt24.state.time) && Number.isFinite(bt24.state.x) && Number.isFinite(bt24.state.u);
+    bt24.place(NaN, NaN, NaN, NaN);
+    const bt24PlaceOk = Number.isFinite(bt24.state.x) && Number.isFinite(bt24.state.h) && Number.isFinite(bt24.state.time);
+    ok(!sea24Threw && sea24Ok && bt24StepOk && bt24PlaceOk,
+      'סבב 24 / F131 (ד): seastate.js ו-boat.js מגנים מ-null/שלילי/NaN ב-seaStateFromWind, step ו-place');
+
+    let ais24Threw = false, ais24Ok = false;
+    try {
+      const dr0 = ais24.deadReckon(null, NaN);
+      const dr1 = ais24.deadReckon({ lat: 90, lon: 34, sog: 10, cog: 90, ts: 0 }, 1000);
+      const dr2 = ais24.deadReckon({ lat: 31.8, lon: 34.6, sog: 10, cog: 90, ts: 0 }, NaN);
+      let closed = 0;
+      class FakeWS24 { close() { closed++; } }
+      const pr24 = new ais24.ServerProxyAIS('ws://127.0.0.1:1/x', { WebSocketImpl: FakeWS24 });
+      pr24.start(); pr24.start();
+      const prevClosed = closed >= 1;
+      pr24.stop();
+      ais24Ok = !!dr0 && Number.isFinite(dr1.lon) && Number.isFinite(dr2.lat) && prevClosed && !pr24.ws && !pr24.timer;
+    } catch (_e) { ais24Threw = true; }
+    const trSrc24 = fs.readFileSync(path.join(WORLD, 'mods', 'maritime', 'src', 'traffic.js'), 'utf8');
+    ok(!ais24Threw && ais24Ok && /Array\.isArray\(list\)/.test(trSrc24) && /ic\s*<\s*contMesh\.instanceMatrix\.count/.test(trSrc24) && /iw\s*<\s*wakes\.instanceMatrix\.count/.test(trSrc24),
+      'סבב 24 / F131 (ה): ais.js ו-traffic.js מונעים דליפת טיימר/WS, חלוקה באפס בקוטב, קריסת setAIS(null) וחריגת מערך AIS');
+
+    // F132: aviation/src (atmo.js, jet.js, spaceship.js)
+    const atmo24 = await import(pathToFileURL(path.join(WORLD, 'mods', 'aviation', 'src', 'atmo.js')).href);
+    const jet24 = await import(pathToFileURL(path.join(WORLD, 'mods', 'aviation', 'src', 'jet.js')).href);
+    const ship24 = await import(pathToFileURL(path.join(WORLD, 'mods', 'aviation', 'src', 'spaceship.js')).href);
+    const aNan24 = atmo24.isa(NaN);
+    const jetSim24 = new jet24.JetSim();
+    jetSim24.reset({ y: 500, speed: 180 });
+    let jet24Threw = false;
+    try {
+      jetSim24.update(NaN, null);
+      jetSim24.update(0.05, { pitch: NaN, roll: NaN, yaw: NaN, throttle: NaN });
+      jetSim24.update(0.05, { pitch: 0, roll: 0, yaw: 0, throttle: 0.7 });
+    } catch (_e) { jet24Threw = true; }
+    ok(Number.isFinite(aNan24.rho) && Number.isFinite(aNan24.T)
+      && Number.isFinite(jet24.liftSlope(jet24.FIGHTER, NaN)) && Number.isFinite(jet24.thrustAvail(jet24.FIGHTER, NaN, NaN, -1, NaN))
+      && !jet24Threw && Number.isFinite(jetSim24.acc) && Number.isFinite(jetSim24.pos.y) && Number.isFinite(jetSim24.q.w),
+      'סבב 24 / F132 (א): aviation/src/atmo.js ו-jet.js מגנים מ-NaN וצפיפות שלילית ב-isa/liftSlope/thrustAvail/JetSim');
+
+    const shW24 = { center: { x: 0, y: -6371000, z: 0 }, R: 6371000, surface: () => ({ y: 0, type: 'ground' }) };
+    const shipSim24 = new ship24.ShipSim(ship24.SHIP, shW24);
+    shipSim24.reset({ y: 200000, vx: 7800, newtonian: true });
+    let ship24Threw = false;
+    try {
+      shipSim24.update(NaN, null);
+      shipSim24.update(0.05, { pitch: NaN, yaw: NaN, roll: NaN, thrust: NaN, strafeX: NaN });
+      shipSim24.update(0.05, {});
+    } catch (_e) { ship24Threw = true; }
+    const vEsc24 = Math.sqrt(2 * shipSim24.mu / shipSim24.r());
+    shipSim24.vel = { x: vEsc24, y: 0, z: 0 };
+    const orb24 = shipSim24.orbit();
+    ok(!ship24Threw && Number.isFinite(shipSim24.acc) && Number.isFinite(shipSim24.pos.x) && Number.isFinite(shipSim24.q.w) && Number.isFinite(orb24.peri),
+      'סבב 24 / F132 (ב): aviation/src/spaceship.js מגן מ-NaN בקלט/dt ובחישוב orbit() פרבולי');
+
+    // F133: physics/src (drone, wind, sun, shadow) + mods/physics/esh27-physics.js
+    const phDrone24 = await import(pathToFileURL(path.join(WORLD, 'mods', 'physics', 'src', 'drone.js')).href);
+    const phWind24 = await import(pathToFileURL(path.join(WORLD, 'mods', 'physics', 'src', 'wind.js')).href);
+    const phSun24 = await import(pathToFileURL(path.join(WORLD, 'mods', 'physics', 'src', 'sun.js')).href);
+    const phSh24 = await import(pathToFileURL(path.join(WORLD, 'mods', 'physics', 'src', 'shadow.js')).href);
+    const phCtx24 = { window: {}, globalThis: {} };
+    vm.runInNewContext(fs.readFileSync(path.join(WORLD, 'mods', 'physics', 'esh27-physics.js'), 'utf8'), phCtx24);
+    const PH24 = phCtx24.ESH27Physics || phCtx24.window.ESH27Physics;
+    const checkPhys24 = (P) => {
+      const dr = P.createDrone({ position: [0, 10, 0] });
+      const st = P.createStepper(dr);
+      st.advance(-5, {}); st.advance(NaN, null); st.advance(0.05, { throttle: NaN, pitch: NaN });
+      const drOk = st.steps > 0 && Number.isFinite(dr.s.p.y) && Number.isFinite(dr.s.q.w);
+      const w = P.createWind({ speed10: 6, gusts: true });
+      w.step(-1, 10); w.step(NaN, 10); w.step(0.05, 10);
+      const gs = w.gustState(), atB = w.at(NaN, NaN, NaN);
+      const wOk = Number.isFinite(gs.u) && Number.isFinite(P.seaUstar(5, 0)) && Number.isFinite(P.ashraeR(-5, 10)) && Number.isFinite(atB.speed);
+      let sOk = false, shOk = false;
+      try {
+        sOk = Number.isFinite(P.refractionNOAA(10, 1010, -273)) && Number.isFinite(P.tzOffsetMinutes(new Date(NaN))) && Number.isFinite(P.sunTimes(2026, 6, 21, 31.8, NaN).utcOffsetMin);
+      } catch (_e) {}
+      try {
+        const s90 = P.shadowFromSun(10, { elevation: 90, azimuth: 180 });
+        shOk = P.shadowFromSun(10, null) === null && (s90 === null || (Number.isFinite(s90.length) && Number.isFinite(s90.penumbra)))
+          && P.shadowPolygon(null, 10, { x: 0, y: 1, z: 0 }) === null && P.pointInPolygon(0, 0, null) === false;
+      } catch (_e) {}
+      return drOk && wOk && sOk && shOk;
+    };
+    ok(checkPhys24({ ...phDrone24, ...phWind24, ...phSun24, ...phSh24 }),
+      'סבב 24 / F133 (א): physics/src (drone, wind, sun, shadow) מגנים מ-dt שלילי/NaN, tempC=-273, InvalidDate ו-elev=90');
+    ok(PH24 && checkPhys24(PH24),
+      'סבב 24 / F133 (ב): mods/physics/esh27-physics.js מסונכרן עם כל הגנות drone/wind/sun/shadow');
+
+    // F134: buildings dept (typology/landmarks/facades) + NPCCrowd + ESHStory
+    const TY24 = require(path.join(WORLD, 'mods', 'plugins', 'buildings', 'dept', 'typology.js'));
+    const LM24 = require(path.join(WORLD, 'mods', 'plugins', 'buildings', 'dept', 'landmarks.js'));
+    let bldDeptOk = false;
+    try {
+      const c0 = TY24.classify(null), nf = TY24.nightFactor(NaN), rk = TY24.roofKit(4, NaN, NaN, NaN, 1), fd = TY24.footprintDims(null), pk = TY24.pack(4, 5, null);
+      const ts = LM24.toSample(null), th1 = LM24.targetHeight({ h: NaN }), th2 = LM24.targetHeight({ floors: -3 });
+      bldDeptOk = !!c0 && Number.isFinite(nf) && Number.isFinite(rk.solar) && !!fd && Number.isFinite(pk) && Array.isArray(ts) && th1 === null && th2 === null;
+    } catch (_e) {}
+    const facSrc24 = fs.readFileSync(path.join(WORLD, 'mods', 'plugins', 'buildings', 'dept', 'facades.js'), 'utf8');
+    ok(bldDeptOk && /inst\[kd\]\.dispose\(\)/.test(facSrc24) && /uTexP\.value\.dispose|for\s*\(const\s+k\s+of\s+\['uTexP'/.test(facSrc24) && /Number\.isFinite\(night\)/.test(facSrc24),
+      'סבב 24 / F134 (א): typology.js, landmarks.js ו-facades.js מגנים מ-null/NaN ומשחררים InstancedMesh וטקסטורות ב-dispose()');
+
+    const crowdSrc24 = fs.readFileSync(path.join(WORLD, 'mods', 'npc', 'js', 'crowd.js'), 'utf8');
+    ok(/b\.geo\.dispose\(\)/.test(crowdSrc24) && /Number\.isFinite\(dt\)/.test(crowdSrc24) && /Number\.isFinite\(v\)/.test(crowdSrc24),
+      'סבב 24 / F134 (ב): mods/npc/js/crowd.js משחרר b.geo ב-dispose() ומגדר dt/setLight מערכים שליליים/NaN');
+
+    const storyCtx24 = { PGEO: {}, Math, Number, String, Promise, setTimeout, console };
+    storyCtx24.self = storyCtx24;
+    vm.runInNewContext(fs.readFileSync(path.join(WORLD, 'mods', 'present', 'js', 'story.js'), 'utf8'), storyCtx24);
+    const ST24 = storyCtx24.ESHStory;
+    let st24Ok = false, st24HhmmOk = false;
+    try {
+      const ns0 = ST24.nearestStreet(null, null);
+      let capTxt = '';
+      const fakeP24 = {
+        state: { site: 'missing', date: '2026-12-21', hour: 12, proposal: { center: [0, 0], baseZ: 0, height: 30, floors: 10 } },
+        camera: { aspect: 1.5, position: { copy() {} }, lookAt() {} },
+        ctl: { target: { copy() {} } },
+        world: { roads: [], byId: new Map(), near: () => [], ground: () => 0 },
+        lastAnalysis: { date: '2026-12-21', h0: 12.999, h1: 15, affected1h: 0, roofAffected: 0, per: [] },
+        S: () => ({}),
+        metrics: () => ({ existing: { floors: 4, floorsRange: [3, 5], height: 12, sigma: 2, footprintArea: 300 }, proposal: { floors: 10, height: 30, grossArea: 3000 }, neighbors: { medianH: 15, maxH: 25, count: 5, radius: 100, sigmaTypical: 3 } }),
+        windowView: () => null, analyzeShadows() {}, animate: () => Promise.resolve(true),
+        stopAnim() {}, setFan() {}, setHeat() {}, setFov() {}, setSun() {}, setView() {}, select() {},
+      };
+      const sInst = ST24.createStory(fakeP24, { onShot(_i, sh, txt) { if (sh.id === 'shadow') capTxt = txt; } });
+      await sInst.go(5); await sInst.go(6); await sInst.go(7);
+      st24Ok = ns0 === null;
+      st24HhmmOk = !capTxt.includes(':60') && capTxt.includes('13:00');
+    } catch (_e) {}
+    ok(st24Ok && st24HhmmOk,
+      'סבב 24 / F134 (ג): mods/present/js/story.js מגן מ-null ב-nearestStreet/winOf/windowView ומתקן עיגול 12:60 -> 13:00');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
