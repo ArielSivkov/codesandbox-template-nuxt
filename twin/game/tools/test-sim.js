@@ -162,6 +162,15 @@ const a = SIM.windAt(0, 2, 0, 0, flat).speed, b = SIM.windAt(0, 60, 0, 0, flat).
         if (o.zone !== 'lee-cavity' && o.zone !== 'lee-wake') continue; nLee++;
         mx = Math.max(mx, Math.abs(SIM.leeFactor(x, y, z, gb, fa) - f)); } }
     ok(nLee > 500 && mx < 1e-9, `צל רוח (H2) במשחק = המודול הקנוני: ${nLee} נקודות בצל של 3 בניינים (אחד מסובב), סטייה מרבית ${mx.toExponential(1)}`);
+    // אורך חלל ההיפוך מול מדידה: קובייה h=20 מ' (R=h), רוח מערבית, 2 מ' מעל הקרקע בציר – עד איפה החלל (במשחק ובמודול) מול 1.4h הנמדד
+    { const ref = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../../physics/test/wind_cube_reattachment.json'), 'utf8'));
+      const h = 20, cube = box(0, 0, h, h, h, 0), C = cw({ speed10: 6, fromDeg: 270, gusts: false, buildings: [{ x: 0, z: 0, sx: h, sz: h, h, rot: 0 }] });
+      let xg = 0, xm = 0; const O = {};
+      for (let s = 0.005; s < 4; s += 0.005) { const x = h / 2 + s * h; O.cav = false; SIM.leeFactor(x, 2, 0, cube, 90 * D2R_, O);
+        if (O.cav) xg = s; if (C.at(x, 2, 0).zone === 'lee-cavity') xm = s; }
+      const e = Math.abs(xg - ref.xr_from_rear_face_over_h);
+      ok(Math.abs(SIM.ashraeR(h, h) - h) < 1e-9 && Math.abs(xg - xm) < 0.011 && e <= ref.tolerance_over_h,
+        `חלל ההיפוך מאחורי קובייה מול מדידה (Hearst ואח' 2016, JFM 804): במשחק ${xg.toFixed(2)}h, במודול ${xm.toFixed(2)}h, נמדד ${ref.xr_from_rear_face_over_h}h – שגיאה ${e.toFixed(2)}h (סף ${ref.tolerance_over_h}h; ASHRAE 1.0h → שגיאה 0.40h)`); }
     // windAt: 20 מ' מאחורי בניין 40×20×30 (R=${'≈'}33 מ' → בתוך חלל ההיפוך), מחוץ לשכבת הקיר (14 מ') → 0.15 מהרוח בלי הבניין
     const bw = box(0, 0, 20, 40, 30, 0), sv = Object.assign({}, SIM.weather); Object.assign(SIM.weather, { windSpeed: 6, windFrom: 270, gust: 1 });
     const edge = (b, x, z) => ({ d: Math.max(0, x - 10), px: 10, pz: z });

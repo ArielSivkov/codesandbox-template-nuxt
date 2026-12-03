@@ -284,11 +284,15 @@ const gTmp = {};
 /** אורך הקנה של ASHRAE (Wilson 1979): R = Bs^0.67·BL^0.33, Bs/BL = הקטן/הגדול מבין גובה ורוחב החזית – זהה ל-ashraeR הקנוני. */
 SIM.ashraeR = function (h, w) { const bs = Math.min(h, w), bl = Math.max(h, w); return Math.pow(bs, 0.67) * Math.pow(bl, 0.33); };
 SIM.LEE_R = 150;
+SIM.LEE_LR = 1.4;   // אורך חלל ההיפוך ביחידות R – מכויל מול מדידת קובייה (ראו leeFactor); ASHRAE: 1.0
 /** H2 – מקדם מהירות בצל הרוח של בניין b (מצולע p,n; top,base) בנקודה (x,y,z), זרימה לכיוון flowAz (רדיאנים).
- *  חלל ההיפוך 0<s<R מאחורי החזית האחורית ומתחת לגג: ×0.15; התאוששות ליניארית ל-×1 ב-s = 5R; שוליים רכים לרוחב ובגובה.
- *  זהה ל-H2 ב-physics/src/wind.js (נבדק בבדיקה מול המודול). מקורב: 0.15 ו-5R הם מספרים עגולים מונחים (לא הותאמו למדידה);
+ *  חלל ההיפוך 0<s<Lr מאחורי החזית האחורית ומתחת לגג: ×0.15; התאוששות ליניארית ל-×1 ב-s = Lr+4R; שוליים רכים לרוחב ובגובה.
+ *  Lr = 1.4R – מכויל (03.12.2026) מול מדידה ולא 1.0R של ASHRAE: נקודת ההיצמדות מחדש 1.4h מאחורי הפאה האחורית של קובייה
+ *  בשכבת גבול טורבולנטית (Hearst, Gomit & Ganapathisubramani 2016, J. Fluid Mech. 804, doi:10.1017/jfm.2016.565, טבלה 2:
+ *  x_R/h = 1.87–1.90 ממרכז הקובייה, 4 מקרים, לא תלוי בטורבולנציה). מדידה אחת (n=1, קובייה); צורות אחרות – לפי קנה R (מקורב).
+ *  זהה ל-H2 ב-physics/src/wind.js (נבדק בבדיקה מול המודול). מקורב: 0.15 ו-4R (אורך ההתאוששות) מספרים עגולים מונחים (לא הותאמו למדידה);
  *  ASHRAE מציין שמערבולות במעלה הזרם יכולות לקצר את האזורים עד חצי. מצולע → היטל מלבני לאורך הרוח ולרוחבה (כמו הקופסה הקנונית). */
-SIM.leeFactor = function (x, y, z, b, flowAz, o) {   // o (רשות): o.cav = true אם הנקודה בחלל ההיפוך (s < R)
+SIM.leeFactor = function (x, y, z, b, flowAz, o) {   // o (רשות): o.cav = true אם הנקודה בחלל ההיפוך (s < Lr)
   const h = b.top - (b.base || 0), yy = y - (b.base || 0); if (!(h > 0) || yy >= h) return 1;
   const ux = Math.sin(flowAz), uz = -Math.cos(flowAz), px = -uz, pz = ux, p = b.p, n = b.n;
   const cx = b.cx, cz = b.cz; let aMin = 1e9, aMax = -1e9, cMin = 1e9, cMax = -1e9;
@@ -298,7 +302,7 @@ SIM.leeFactor = function (x, y, z, b, flowAz, o) {   // o (רשות): o.cav = tr
   const sLee = along - aMax; if (!(sLee > 0)) return 1;
   const R = SIM.ashraeR(h, 2 * hw), latFade = Math.max(0, Math.min(1, (hw + 0.25 * R - Math.abs(cross)) / (0.5 * R)));
   if (latFade <= 0) return 1;
-  const Lr = R, Lrec = 5 * R; let k;
+  const Lr = SIM.LEE_LR * R, Lrec = Lr + 4 * R; let k;
   if (sLee < Lr) k = 0.15; else if (sLee < Lrec) k = 0.15 + 0.85 * (sLee - Lr) / (Lrec - Lr); else return 1;
   if (o) o.cav = sLee < Lr;
   return 1 - (1 - k) * latFade * Math.min(1, (h - yy) / (0.2 * h));
@@ -395,7 +399,7 @@ SIM.windAt = function (x, y, z, t, world, out) {
   const hm = n ? hs / n : 0;
   const sea = !n && world.isSea ? world.isSea(x, z) : false;               // מעל הים (בלי בניינים סביב): חספוס צ'רנוק
   let U = SIM.meanWind(w.windSpeed, zag, hm, sea);                              // פרופיל ממוצע – זהה למודול הקנוני physics/src/wind.js
-  // צל רוח מאחורי בניינים (H2 של המודול הקנוני physics/src/wind.js, ASHRAE/Wilson 1979): מחפשים עד 150 מ' (5R של מגדל 30×100 מ' ≈ 220 – נחתך; מקורב)
+  // צל רוח מאחורי בניינים (H2 של המודול הקנוני physics/src/wind.js, ASHRAE/Wilson 1979): מחפשים עד 150 מ' (סוף ההתאוששות Lr+4R = 5.4R; במגדל 30×100 מ' ≈ 240 – נחתך; מקורב)
   // + חזית הרוח (H3): המקדם הקטן מכל הבניינים קובע (כמו במודול הקנוני), והזרימה האנכית של H3 מצטברת מכל החזיתות
   let lee = 1, cav = false, ww = false, vy = 0, rsep = 1, rup = 1, roof = 0; const far = world.near(x, z, SIM.LEE_R);
   for (const b of far) {

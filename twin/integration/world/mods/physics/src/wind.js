@@ -35,6 +35,11 @@
  *   turbulence may halve the coefficients.
  *   H1 inside a building: 0.
  *   H2 lee cavity (0 < s < Lr, below roof): speed × 0.15; then linear recovery to × 1 at s = Lr + 4R.
+ *      Lr = LEE_LR·R with LEE_LR = 1.4 — CALIBRATED (03.12.2026) to a measurement, not ASHRAE's 1.0: mean
+ *      reattachment 1.4h behind the rear face of a wall-mounted cube (R = h) in a turbulent boundary layer,
+ *      h/δ ≈ 0.47, x_R/h = 1.87–1.90 from the cube centre in 4 cases, independent of free-stream turbulence
+ *      (Hearst, Gomit & Ganapathisubramani 2016, J. Fluid Mech. 804, doi:10.1017/jfm.2016.565, table 2).
+ *      One experiment (n = 1, cube only); other aspect ratios rely on the R scaling (approximation).
  *   H3 windward face (upwind, s < 0.5R): speed reduced to × 0.5 at the face, upwash above 0.6h,
  *      downwash below (the "standing vortex" that brings roof-level wind to the street).
  *   H4 roof: within Hc of the roof near the upwind edge → × 0.3 (separation bubble); above that
@@ -107,6 +112,9 @@ export function drydenParams(hMeters, W20) {
 }
 
 /** ASHRAE / Wilson scaling length R for an upwind face of height h and cross-wind width w. */
+/** H2 cavity length in units of R — calibrated to the cube measurement (see H2 above); ASHRAE gives 1.0. */
+export const LEE_LR = 1.4;
+
 export function ashraeR(h, w) {
   const bs = Math.min(h, w), bl = Math.max(h, w);
   return Math.pow(bs, 0.67) * Math.pow(bl, 0.33);
@@ -202,7 +210,7 @@ export function createWind(o = {}) {
       const sLee = along - hl;     // distance behind leeward face
       const sUp = -along - hl;     // distance in front of windward face
       if (sLee > 0 && yy < b.h) {  // H2
-        const Lr = R, Lrec = R + 4 * R;
+        const Lr = LEE_LR * R, Lrec = Lr + 4 * R;
         let k;
         if (sLee < Lr) k = 0.15; else if (sLee < Lrec) k = 0.15 + 0.85 * (sLee - Lr) / (Lrec - Lr); else k = 1;
         k = 1 - (1 - k) * latFade * Math.min(1, (b.h - yy) / (0.2 * b.h) + 0.0);
