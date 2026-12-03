@@ -36,6 +36,7 @@ unit() {
   run "lab 84+: חומרים – roughness/metalness 0..1, צבע תקין, לכל רשת חומר (בדיקת ענן מתוקנת)" node integration/tools/test-lab-materials.js
   run "lab 84+: E,N סופיים, בלי הצבות קרובות מ-0.5 מ' בין קבצים (בדיקת ענן מתוקנת)" node integration/tools/test-lab-spread.js
   run "lab 84+: אין חפיפת תיבות בין קבצים עם אותו עוגן, יותר מ-0.05 מ׳ (בדיקת ענן, נכתבה מחדש)" node integration/tools/test-lab-overlap.js
+  run "lab 84+: order = קידומת הקובץ, id lab- ייחודי, משוער בכותרת (בדיקת ענן מתוקנת)" node integration/tools/test-lab-order.js
   run "נעילת GPS בכניסה: קריאה גסה/ישנה לא נכנסת, לא ננעלים על קריאה אחת, הדיוק המוצג = הקריאה הטובה" node integration/tools/test-gpslock.js
   run "שערי כניסה (ירושלים): מזהים, כינויים, קישור, כיוון מבט, יציאה מבניין, בתוך הכיסוי הארצי" node integration/tools/test-gates.js
   run "סצנת הכותל: 28 נדבכים (7+4+17) שסכומם גובה הקיר, אבנים בלי תפר, הפאה המערבית מהטביעה האמיתית, מעטפת, מקור לכל עובדה" node integration/tools/test-kotel.js
