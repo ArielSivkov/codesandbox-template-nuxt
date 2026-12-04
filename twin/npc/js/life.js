@@ -48,12 +48,16 @@ L._offsetMin = function (date) {
 };
 /** זריחה/שקיעה בשעון מקומי (דקות מחצות). NOAA מקוצר, דיוק ~1–2 דק'. */
 L.sunTimes = function (doy, offMin, lat, lon) {
-  lat = lat == null ? LAT : lat; lon = lon == null ? LON : lon;
+  doy = Number.isFinite(doy) ? doy : 172;
+  offMin = Number.isFinite(offMin) ? offMin : 120;
+  lat = Number.isFinite(lat) ? Math.max(-89.9, Math.min(89.9, lat)) : LAT;
+  lon = Number.isFinite(lon) ? lon : LON;
   const g = 2 * Math.PI / 365 * (doy - 1);
   const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
   const de = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
-  const c = Math.cos(90.833 * D2R) / (Math.cos(lat * D2R) * Math.cos(de)) - Math.tan(lat * D2R) * Math.tan(de);
-  const ha = Math.acos(Math.max(-1, Math.min(1, c))) / D2R;
+  const denom = Math.cos(lat * D2R) * Math.cos(de);
+  const c = Math.abs(denom) > 1e-9 ? (Math.cos(90.833 * D2R) / denom - Math.tan(lat * D2R) * Math.tan(de)) : 0;
+  const ha = Math.acos(Math.max(-1, Math.min(1, Number.isFinite(c) ? c : 0))) / D2R;
   return { sunrise: 720 - 4 * (lon + ha) - eq + offMin, sunset: 720 - 4 * (lon - ha) - eq + offMin };
 };
 /** שעון משחק מתאריך. אפשר גם לבנות ידנית: {dow, min, doy, off} */
@@ -62,19 +66,30 @@ L.clock = function (date) {
   const p = L.israelParts(date), k = p.doy + ':' + p.off; if (k !== _stKey) { _stKey = k; _st = L.sunTimes(p.doy, p.off); } const st = _st;
   return { dow: p.dow, min: p.min, doy: p.doy, off: p.off, sunrise: st.sunrise, sunset: st.sunset, date };
 };
-L.clockAt = function (dow, min, doy, off) { doy = doy || 327; off = off == null ? 120 : off; const st = L.sunTimes(doy, off); return { dow, min, doy, off, sunrise: st.sunrise, sunset: st.sunset }; };
+L.clockAt = function (dow, min, doy, off) {
+  dow = Number.isFinite(dow) ? ((Math.floor(dow) % 7) + 7) % 7 : 0;
+  min = Number.isFinite(min) ? ((min % 1440) + 1440) % 1440 : 720;
+  doy = Number.isFinite(doy) && doy > 0 ? doy : 327;
+  off = Number.isFinite(off) ? off : 120;
+  const st = L.sunTimes(doy, off); return { dow, min, doy, off, sunrise: st.sunrise, sunset: st.sunset };
+};
 /** מצב שבת: none | erev (שישי אחה"צ, לפני כניסה) | shabbat | motzash (מוצאי שבת) */
 L.shabbat = function (c) {
-  if (c.dow === 5) { const start = c.sunset - L.CANDLE_MIN; if (c.min >= start) return { active: true, phase: 'shabbat', start }; return { active: false, phase: c.min >= 12 * 60 ? 'erev' : 'none', start }; }
-  if (c.dow === 6) { const end = c.sunset + L.TZEIT_MIN; return c.min < end ? { active: true, phase: 'shabbat', end } : { active: false, phase: 'motzash', end }; }
+  if (!c || typeof c !== 'object') return { active: false, phase: 'none' };
+  const sunset = Number.isFinite(c.sunset) ? c.sunset : 1080;
+  const min = Number.isFinite(c.min) ? c.min : 720;
+  if (c.dow === 5) { const start = sunset - L.CANDLE_MIN; if (min >= start) return { active: true, phase: 'shabbat', start }; return { active: false, phase: min >= 12 * 60 ? 'erev' : 'none', start }; }
+  if (c.dow === 6) { const end = sunset + L.TZEIT_MIN; return min < end ? { active: true, phase: 'shabbat', end } : { active: false, phase: 'motzash', end }; }
   return { active: false, phase: 'none' };
 };
 /** סוג יום ללוח הזמנים */
-L.dayType = function (c) { const s = L.shabbat(c); if (s.active) return 'shabbat'; if (s.phase === 'motzash') return 'motzash'; if (c.dow === 5) return 'friday'; return 'weekday'; };
+L.dayType = function (c) { if (!c || typeof c !== 'object') return 'weekday'; const s = L.shabbat(c); if (s.active) return 'shabbat'; if (s.phase === 'motzash') return 'motzash'; if (c.dow === 5) return 'friday'; return 'weekday'; };
 
 /** צפיפות לצוות התחבורה (מכפילים יחסית ליום חול רגיל בצהריים = 1). מקורב, לא מדוד. */
 L.density = function (c, weather) {
-  const h = c.min / 60, dt = L.dayType(c), rain = weather && weather.rain > 0.2;
+  if (!c || typeof c !== 'object') c = L.clockAt(0, 720);
+  const min = Number.isFinite(c.min) ? c.min : 720;
+  const h = min / 60, dt = L.dayType(c), rain = weather && weather.rain > 0.2;
   const bump = (x, m, w) => Math.exp(-((x - m) * (x - m)) / (2 * w * w));
   let ped, car;
   if (dt === 'shabbat') {
@@ -101,9 +116,10 @@ const TAG = { apartments: 'home', residential: 'home', house: 'home', detached: 
   industrial: 'industry', warehouse: 'industry', manufacture: 'industry', construction: 'construction', hospital: 'public', train_station: 'public', sports_centre: 'public', hotel: 'office' };
 /** {kind, inferred}. בניין בלי תיוג – הסקה לפי שטח/גובה (מקורב! מסומן inferred) */
 L.classifyBuilding = function (b, opts) {
-  const t = b.type || '';
-  if (TAG[t]) { let k = TAG[t]; if (k === 'industry' && opts && opts.isPort && opts.isPort(b)) k = 'port'; return { kind: k, inferred: false }; }
-  if (t === 'roof' || t === 'cowshed' || b.area < 50) return { kind: 'none', inferred: false };
+  if (!b || typeof b !== 'object') return { kind: 'none', inferred: false };
+  const t = typeof b.type === 'string' ? b.type : '';
+  if (Object.prototype.hasOwnProperty.call(TAG, t)) { let k = TAG[t]; if (k === 'industry' && opts && opts.isPort && opts.isPort(b)) k = 'port'; return { kind: k, inferred: false }; }
+  if (t === 'roof' || t === 'cowshed' || !(b.area >= 50)) return { kind: 'none', inferred: false };
   let k = 'home';
   if (b.area >= 2500 && (b.floors || 1) <= 3) k = 'industry';
   else if (b.area >= 600 && (b.floors || 1) <= 2) k = 'shop';
@@ -114,7 +130,7 @@ L.classifyBuilding = function (b, opts) {
 // ---------------- 3. גרף רחובות
 /** roads: [{p: Float32Array [x,z,...], w: רוחב}] → גרף. צמתים קרובים (<mergeR) מתמזגים. */
 L.buildGraph = function (roads, opts) {
-  const mergeR = (opts && opts.mergeR) || 3, C = 8;
+  const mergeR = (opts && Number.isFinite(opts.mergeR) && opts.mergeR > 0) ? opts.mergeR : 3, C = 8;
   const xs = [], zs = [], ws = [], adj = [], grid = new Map();
   const key = (i, j) => i * 73856093 ^ j * 19349663;
   function nodeAt(x, z, w) {
@@ -126,12 +142,12 @@ L.buildGraph = function (roads, opts) {
   }
   function link(a, b) { if (a === b) return; for (let i = 0; i < adj[a].length; i += 2) if (adj[a][i] === b) return; const d = Math.hypot(xs[a] - xs[b], zs[a] - zs[b]); adj[a].push(b, d); adj[b].push(a, d); }
   for (const r of (roads || [])) {
-    const p = r && r.p, n = p ? p.length / 2 : 0; if (n < 2) continue; let prev = -1, px = 0, pz = 0;
+    const p = r && r.p, n = p ? Math.floor(p.length / 2) : 0; if (n < 2) continue; let prev = -1, px = 0, pz = 0;
     for (let i = 0; i < n; i++) {
       const x = p[i * 2], z = p[i * 2 + 1];
       if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
       if (prev >= 0) { // פיצול מקטעים ארוכים כדי שיהיו צמתים לאורך הרחוב (יציאה מבניין לרחוב קרובה)
-        const L2 = Math.hypot(x - px, z - pz), k = Math.max(1, Math.ceil(L2 / 40));
+        const L2 = Math.hypot(x - px, z - pz), k = Math.min(200, Math.max(1, Math.ceil(L2 / 40)));
         for (let s = 1; s < k; s++) { const m = nodeAt(px + (x - px) * s / k, pz + (z - pz) * s / k, r.w || 6); link(prev, m); prev = m; }
       }
       const cur = nodeAt(x, z, r.w || 6); if (prev >= 0) link(prev, cur); prev = cur; px = x; pz = z;
@@ -141,8 +157,10 @@ L.buildGraph = function (roads, opts) {
   return g;
 };
 L.nearestNode = function (g, x, z, maxR) {
-  maxR = maxR || 250; const C = g.C; let best = -1, bd = maxR * maxR;
-  const ci = Math.floor(x / C), cj = Math.floor(z / C), R = Math.ceil(maxR / C);
+  if (!g || !g.grid || !Number.isFinite(x) || !Number.isFinite(z)) return -1;
+  maxR = (Number.isFinite(maxR) && maxR > 0) ? Math.min(maxR, 2000) : 250;
+  const C = g.C > 0 ? g.C : 8; let best = -1, bd = maxR * maxR;
+  const ci = Math.floor(x / C), cj = Math.floor(z / C), R = Math.min(250, Math.ceil(maxR / C));
   for (let ring = 0; ring <= R; ring++) {
     for (let a = ci - ring; a <= ci + ring; a++) for (let b = cj - ring; b <= cj + ring; b++) {
       if (Math.max(Math.abs(a - ci), Math.abs(b - cj)) !== ring) continue;

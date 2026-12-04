@@ -14,7 +14,8 @@
   const K = { S: null, st: null, g: null, stars: null, mw: null, moon: null, sun: null, planets: null, labels: [], m4: null, zm: null, zmKey: '', hd: null, opts: { stars: true, mw: true, moonScale: 1 } };
   const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
   function bvColor(bv) {   // B−V → RGB (קירוב Ballesteros + גוף שחור)
-    const T = 4600 * (1 / (0.92 * bv + 1.7) + 1 / (0.92 * bv + 0.62)), t = T / 100;
+    const bvc = Number.isFinite(bv) ? clamp(bv, -0.4, 2.5) : 0.65;
+    const T = 4600 * (1 / (0.92 * bvc + 1.7) + 1 / (0.92 * bvc + 0.62)), t = Math.max(10.01, T / 100);
     let r, g, b; if (t <= 66) { r = 255; g = 99.47 * Math.log(t) - 161.12; b = t <= 19 ? 0 : 138.52 * Math.log(t - 10) - 305.04; } else { r = 329.7 * Math.pow(t - 60, -0.1332); g = 288.12 * Math.pow(t - 60, -0.0755); b = 255; }
     return [clamp(r, 0, 255) / 255, clamp(g, 0, 255) / 255, clamp(b, 0, 255) / 255];
   }
@@ -62,10 +63,12 @@
     scripts: ['mods/sky/esh27-sky.js'],
     requires: () => !!window.ESH27Sky,
     init(world, api) {
+      if (!world || !api || !window.ESH27Sky || !window.THREE) return;
+      if (K.st) this.dispose(world);
       const S = K.S = window.ESH27Sky, THREE = window.THREE, pl = placeOf(world);
-      const gamma = world.providers.gammaDeg != null ? world.providers.gammaDeg : S.itmConvergenceDeg(pl.lat, pl.lon);
+      const gamma = world.providers && world.providers.gammaDeg != null ? world.providers.gammaDeg : S.itmConvergenceDeg(pl.lat, pl.lon);
       K.st = S.createSkyState({ lat: pl.lat, lon: pl.lon, gammaDeg: gamma, maxRefreshPerFrame: 1 });
-      const date = world.clock.date || new Date(); K.st.update(date, 7);
+      const date = (world.clock && world.clock.date) || new Date(); K.st.update(date, 7);
       K.g = api.group(); K.m4 = new THREE.Matrix4();
       K.stars = buildStars(THREE, K.st.stars); K.g.add(K.stars);
       K.mw = buildMilkyWay(THREE, S, date); K.g.add(K.mw);
@@ -79,7 +82,7 @@
       api.on('env', () => { K.zmKey = ''; });
     },
     update(dt, world) {
-      if (!K.st) return;
+      if (!K.st || !world || !world.clock || !world.camera) return;
       const d = world.clock.date; if (!d) return;
       const st = K.st.update(d), cam = world.camera, M = st.matrix;
       // כוכבים + שביל החלב: סיבוב אחד (משווני-של-התאריך → עולם), צמוד למצלמה
@@ -102,27 +105,32 @@
     dispose(world) {
       for (const o of [K.stars, K.mw, K.moon, K.planets]) {
         if (!o) continue;
+        if (o.parent) o.parent.remove(o);
         if (o.geometry && o.geometry.dispose) o.geometry.dispose();
         if (o.material && o.material.dispose) o.material.dispose();
       }
-      for (const k of ['sky', 'moon', 'skyAt', 'zmanim', 'hebrewDate', 'starsReal']) world.providers[k] = null;
+      if (world && world.providers) for (const k of ['sky', 'moon', 'skyAt', 'zmanim', 'hebrewDate', 'starsReal']) world.providers[k] = null;
       K.S = null; K.st = null; K.g = null; K.m4 = null; K.zm = null; K.lastStars = null; K.zmKey = ''; K.stars = null; K.mw = null; K.moon = null; K.planets = null;
     },
     hudPanels: [{ id: 'sky', render(el, world) {
-      if (!K.st || !K.S) { el.textContent = '—'; return; }
-      const S = K.S, d = world.clock.date, [y, m, dd] = ilYMD(world, d), key = y + '-' + m + '-' + dd;
+      if (!el || !K.st || !K.S || !world || !world.clock) { if (el) el.textContent = '—'; return; }
+      const S = K.S, rawD = world.clock.date, d = (rawD instanceof Date && Number.isFinite(rawD.getTime())) ? rawD : new Date();
+      const [y, m, dd] = ilYMD(world, d), key = y + '-' + m + '-' + dd;
       if (key !== K.zmKey) { K.zmKey = key; K.zm = S.zmanim(y, m, dd, K.st.obs.lat, K.st.obs.lon); }
-      const moon = K.st.bodies.Moon, z = K.zm, after = z.times.sunset != null && S.jdFromDate(d) > z.times.sunset;
+      const moon = K.st.bodies && K.st.bodies.Moon, z = K.zm;
+      if (!moon || !z) { el.textContent = '—'; return; }
+      const after = z.times && z.times.sunset != null && S.jdFromDate(d) > z.times.sunset;
       const hd = S.hebrew.hebrewDate(S.jdFromDate(d), { tzHours: z.utcOffsetHours, afterSunset: after });
-      const rows = z.list.filter(r => ['alos16_1', 'misheyakir11_5', 'sunrise', 'sofZmanShmaMGA72', 'sofZmanShmaGRA', 'sofZmanTfilaGRA', 'chatzos', 'minchaGedola', 'minchaKetana', 'plagHamincha', 'sunset', 'tzeis8_5', 'tzeisRT72'].includes(r.key));
-      el.innerHTML = `<div dir="rtl"><b>${hd.text}</b> · ירח: ${moon.phase != null ? Math.round(moon.phase * 100) : '?'}% ${moon.waxing ? 'מתמלא' : 'מתמעט'} · גובה ${moon.altApparent.toFixed(1)}°</div>` +
-        `<table dir="rtl" style="font-size:12px">${rows.map(r => `<tr><td>${r.he}</td><td style="direction:ltr">${r.local.slice(0, 5)}</td></tr>`).join('')}</table>` +
+      const rows = (z.list || []).filter(r => ['alos16_1', 'misheyakir11_5', 'sunrise', 'sofZmanShmaMGA72', 'sofZmanShmaGRA', 'sofZmanTfilaGRA', 'chatzos', 'minchaGedola', 'minchaKetana', 'plagHamincha', 'sunset', 'tzeis8_5', 'tzeisRT72'].includes(r.key));
+      const altTxt = Number.isFinite(moon.altApparent) ? moon.altApparent.toFixed(1) : '?';
+      el.innerHTML = `<div dir="rtl"><b>${hd.text}</b> · ירח: ${moon.phase != null ? Math.round(moon.phase * 100) : '?'}% ${moon.waxing ? 'מתמלא' : 'מתמעט'} · גובה ${altTxt}°</div>` +
+        `<table dir="rtl" style="font-size:12px">${rows.map(r => `<tr><td>${r.he}</td><td style="direction:ltr">${r.local ? String(r.local).slice(0, 5) : '—'}</td></tr>`).join('')}</table>` +
         `<div style="font-size:11px;opacity:.7" dir="rtl">חישוב, לא פסק הלכה. ${p2(dd)}.${p2(m)}.${y}</div>`;
     } }],
     settings: [
       { id: 'sky.stars', label: 'כוכבים אמיתיים (BSC5)', type: 'toggle', get: () => K.opts.stars, set: v => { K.opts.stars = !!v; } },
       { id: 'sky.mw', label: 'שביל החלב (חזותי)', type: 'toggle', get: () => K.opts.mw, set: v => { K.opts.mw = !!v; } },
-      { id: 'sky.moonScale', label: 'הגדלת הירח (1 = גודל אמיתי 0.5°)', type: 'select', options: [1, 2, 4], get: () => K.opts.moonScale, set: v => { K.opts.moonScale = +v || 1; } },
+      { id: 'sky.moonScale', label: 'הגדלת הירח (1 = גודל אמיתי 0.5°)', type: 'select', options: [1, 2, 4], get: () => K.opts.moonScale, set: v => { const n = +v; K.opts.moonScale = (Number.isFinite(n) && n > 0) ? clamp(n, 0.5, 10) : 1; } },
     ],
   });
 })();

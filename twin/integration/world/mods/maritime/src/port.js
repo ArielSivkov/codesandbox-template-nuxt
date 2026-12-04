@@ -9,7 +9,12 @@ import { rng } from './waves.js';
 
 const KIND_COLORS = { red: 0xd23a2a, green: 0x2f9e44, yellow: 0xe8c547, white: 0xf2f2f2 };
 
-export function createPort(T, { features, grid, groundH = null, isBuilding = null, seaHeight = null, coastAlong = [0.415, -0.91] }) {
+const kindColOf = (k, fb) => (typeof k === 'string' && Object.prototype.hasOwnProperty.call(KIND_COLORS, k)) ? KIND_COLORS[k] : fb;
+
+export function createPort(T, opts) {
+  if (!T || !opts || typeof opts !== 'object' || !opts.grid) return null;
+  const { features: rawFeatures, grid, groundH = null, isBuilding = null, seaHeight = null, coastAlong = [0.415, -0.91] } = opts;
+  const features = Array.isArray(rawFeatures) ? rawFeatures : [];
   const kit = makeKit(T), group = new T.Group(); group.name = 'maritime-port';
   const stats = { breakwaterM: 0, containers: 0, cranes: 0, moored: 0, buoys: 0, lights: 0 };
   const byKind = k => features.filter(f => f.kind === k);
@@ -226,7 +231,7 @@ float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 4375
   let buoyMesh = null;
   if (buoys.length) {
     buoyMesh = instanced(T, kit.buoy(), tintMaterial(T), buoys.length);
-    buoys.forEach((b, i) => buoyMesh.setCol(i, KIND_COLORS[((b.tags && (b.tags['seamark:buoy_lateral:colour'] || b.tags['seamark:buoy_cardinal:colour'])) || '').split(';')[0]] || KIND_COLORS.yellow));
+    buoys.forEach((b, i) => buoyMesh.setCol(i, kindColOf(((b.tags && (b.tags['seamark:buoy_lateral:colour'] || b.tags['seamark:buoy_cardinal:colour'])) || '').split(';')[0], KIND_COLORS.yellow)));
     buoyMesh.name = 'buoys'; group.add(buoyMesh); stats.buoys = buoys.length;
   }
   const lights = byKind('light').concat(byKind('lighthouse')).filter(l => Array.isArray(l.pts) && l.pts.length > 0 && Array.isArray(l.pts[0]));
@@ -237,7 +242,7 @@ float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 4375
       let y = Math.max(0, gH(x, z));
       for (const f of byKind('breakwater')) for (let k = 0; k < f.pts.length; k++) if (Math.hypot(f.pts[k][0] - x, f.pts[k][1] - z) < 40) y = Math.max(y, (f.crest || 5));
       dummy.position.set(x, y, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix);
-      im.setCol(i, KIND_COLORS[(l.tags && l.tags['seamark:light:colour']) || 'white'] || KIND_COLORS.white);
+      im.setCol(i, kindColOf((l.tags && l.tags['seamark:light:colour']) || 'white', KIND_COLORS.white));
     });
     im.name = 'lights'; group.add(im); stats.lights = lights.length;
   }

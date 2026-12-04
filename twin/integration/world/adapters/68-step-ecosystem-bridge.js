@@ -27,6 +27,7 @@
     init: function (world) {
       var T = window.THREE;
       if (!T || !world || !world.scene) return;
+      if (S.group) this.dispose(world);
       S.group = new T.Group();
       S.group.name = 'esh27-step-ecosystem-bridge-rev83';
 
@@ -76,6 +77,11 @@
     dispose: function (world) {
       if (S.group && world && world.scene) {
         world.scene.remove(S.group);
+      } else if (S.group && S.group.parent) {
+        S.group.parent.remove(S.group);
+      }
+      if (S.beacons && typeof S.beacons.dispose === 'function') {
+        try { S.beacons.dispose(); } catch (_) {}
       }
       for (var i = 0; i < S.disposables.length; i++) {
         if (S.disposables[i] && typeof S.disposables[i].dispose === 'function') {

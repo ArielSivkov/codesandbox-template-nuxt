@@ -179,6 +179,7 @@ function detailNormalTexture(T, size = 256, seed = 7) {
 }
 
 export function gridTexture(T, g) {
+  if (!T || !g || !g.depth || !g.shelter || !(g.nx > 0) || !(g.nz > 0)) return null;
   const data = new Float32Array(g.nx * g.nz * 2);
   for (let k = 0; k < g.nx * g.nz; k++) { data[k * 2] = g.depth[k]; data[k * 2 + 1] = g.shelter[k]; }
   const t = new T.DataTexture(data, g.nx, g.nz, T.RGFormat, T.FloatType);
@@ -186,8 +187,13 @@ export function gridTexture(T, g) {
   return t;
 }
 
-export function createOcean(T, { grid, levels, fadeNear = 380, fadeFar = 950 } = {}) {
-  levels = levels || [{ s: 2.5, n: 64 }, { s: 10, n: 64 }, { s: 40, n: 48 }, { s: 160, n: 48 }, { s: 640, n: 48 }];
+export function createOcean(T, opts) {
+  if (!T || !opts || typeof opts !== 'object') return null;
+  let { grid, levels, fadeNear = 380, fadeFar = 950 } = opts;
+  if (!grid || !grid.depth || !grid.shelter || !(grid.nx > 0) || !(grid.nz > 0)) return null;
+  fadeNear = Number.isFinite(fadeNear) && fadeNear >= 0 ? fadeNear : 380;
+  fadeFar = Number.isFinite(fadeFar) && fadeFar > fadeNear ? fadeFar : Math.max(fadeNear + 1, 950);
+  levels = (Array.isArray(levels) && levels.length) ? levels : [{ s: 2.5, n: 64 }, { s: 10, n: 64 }, { s: 40, n: 48 }, { s: 160, n: 48 }, { s: 640, n: 48 }];
   const geo = ringGeometry(T, levels);
   const C = c => new T.Color(c);
   const uniforms = {

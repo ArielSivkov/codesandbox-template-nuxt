@@ -21,6 +21,7 @@ export function disposeModel(root) {
   for (const m of mats) try { m.dispose(); } catch (_) {}
 }
 export function makeJet(T) {
+  if (!T || !T.Group) return null;
   const g = new T.Group(); g.name = 'jet';
   const grey = new T.MeshLambertMaterial({ color: 0x8e9aa6 }), dark = new T.MeshLambertMaterial({ color: 0x3a4048 }), glass = new T.MeshLambertMaterial({ color: 0x2c4a63, emissive: 0x0a1622 }), black = new T.MeshLambertMaterial({ color: 0x1b1d20 });
   // fuselage: lathe profile (radius vs length), built along +Y then turned so the nose points −Z
@@ -62,6 +63,7 @@ export function makeJet(T) {
   return g;
 }
 export function makeShip(T) {
+  if (!T || !T.Group) return null;
   const g = new T.Group(); g.name = 'ship';
   const hull = new T.MeshLambertMaterial({ color: 0xe4e8ec }), belly = new T.MeshLambertMaterial({ color: 0x24282e }), dark = new T.MeshLambertMaterial({ color: 0x2a2f36 }), gold = new T.MeshLambertMaterial({ color: 0xf2b84b }), glass = new T.MeshLambertMaterial({ color: 0x0f2233, emissive: 0x06111a });
   const prof = [[0, 0], [0.35, 0.6], [0.8, 2.0], [1.25, 4.5], [1.5, 7.5], [1.55, 12], [1.45, 16.5], [1.2, 18]].map(([r, y]) => new T.Vector2(r, y));
@@ -92,6 +94,7 @@ export function makeShip(T) {
 }
 /** Runway strip (fictional) with markings, as a flat mesh. len/width metres, built along −Z (threshold "27" at +Z end). */
 export function makeRunway(T, len = 2400, wid = 45, label = '27') {
+  if (!T || !T.Group) return null;
   const L = Number.isFinite(len) && len > 0 ? len : 2400;
   const W = Number.isFinite(wid) && wid > 0 ? wid : 45;
   const lbl = label != null ? String(label) : '27';

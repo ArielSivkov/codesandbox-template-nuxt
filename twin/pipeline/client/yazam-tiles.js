@@ -11,10 +11,12 @@
  *      colour mode "confidence" shows it and the quote receives the range.
  * Coordinates: scene x = ITM east - origin.x, z = -(ITM north - origin.y), y = up (metres).
  */
-export function createYazamTiles(THREE, scene, camera, opts = {}) {
+export function createYazamTiles(THREE, scene, camera, opts) {
+  if (!THREE || !scene || !camera) return null;
+  opts = (opts && typeof opts === 'object') ? opts : {};
   const BASE = opts.base || '/map-data/';
   const SEA = -32768, OUT = -32767;
-  const state = { origin: null, manifest: null, tiles: new Map(), loading: new Set(), group: new THREE.Group() };
+  const state = { origin: null, manifest: null, tiles: new Map(), loading: new Set(), group: new THREE.Group(), disposed: false };
   scene.add(state.group);
   const landMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const seaMat = new THREE.MeshPhongMaterial({ color: 0x2f6f9a, shininess: 60, specular: 0x88aacc,
@@ -36,8 +38,10 @@ export function createYazamTiles(THREE, scene, camera, opts = {}) {
   function decodeRing(r, ox, oy) { const a = []; let x = ox, y = oy; for (let i = 0; i < r.length; i += 2) { x += r[i] / 10; y += r[i + 1] / 10; a.push([x, y]); } return a; }
 
   function terrainMesh(buf) {
+    if (!buf || buf.byteLength < 20) return null;
     const dv = new DataView(buf);
     const tx = dv.getInt32(6, true), ty = dv.getInt32(10, true), nt = dv.getUint16(14, true), step = dv.getUint16(18, true);
+    if (nt < 2 || step <= 0 || buf.byteLength < 20 + nt * nt * 2) return null;
     const z = new Int16Array(buf, 20, nt * nt);
     const x0 = tx * 1000, y1 = (ty + 1) * 1000;
     const pos = [], col = [], idx = [], vid = new Int32Array(nt * nt).fill(-1);
@@ -105,12 +109,15 @@ export function createYazamTiles(THREE, scene, camera, opts = {}) {
   }
 
   async function loadTile(key, mode) {
-    if (state.tiles.has(key) || state.loading.has(key)) return;
+    if (state.disposed || state.tiles.has(key) || state.loading.has(key)) return;
     state.loading.add(key);
     try {
       const [v, t] = await Promise.all([getJSON(`tiles/v/${key}.json.gz`), getBin(`tiles/t/${key}.bin.gz`)]);
+      if (state.disposed) return;
       const grp = new THREE.Group(); grp.name = key;
-      grp.add(terrainMesh(t)); const s = seaMesh(v); if (s) grp.add(s); if (v.b.length) grp.add(buildingsMesh(v, mode));
+      const tm = terrainMesh(t); if (tm) grp.add(tm);
+      const s = v && Array.isArray(v.sea) ? seaMesh(v) : null; if (s) grp.add(s);
+      if (v && Array.isArray(v.b) && v.b.length) grp.add(buildingsMesh(v, mode));
       state.group.add(grp); state.tiles.set(key, { grp, v });
     } catch (e) { console.warn('tile', key, e); } finally { state.loading.delete(key); }
   }
@@ -134,15 +141,20 @@ export function createYazamTiles(THREE, scene, camera, opts = {}) {
   function tuneCamera(dist) { if (!Number.isFinite(dist) || dist < 0) return; camera.near = Math.max(1, dist / 400); camera.far = Math.max(20000, dist * 12); camera.updateProjectionMatrix(); }
 
   /** quote basis with uncertainty: facade range instead of a single guessed number */
+  const CONF_HE = ['מאומת', 'גבוה', 'בינוני', 'נמוך'];
   function quoteBasis(b, perimeter) {
     if (!b) return null;
+    if (typeof b !== 'object') return null;
     const per = Number.isFinite(perimeter) && perimeter >= 0 ? perimeter : 0;
-    const h = Number.isFinite(b.h) ? b.h / 10 : 0, s = Number.isFinite(b.s) ? b.s / 10 : 0, conf = ['מאומת', 'גבוה', 'בינוני', 'נמוך'][b.c] || 'נמוך';
+    const h = Number.isFinite(b.h) ? b.h / 10 : 0, s = Number.isFinite(b.s) ? b.s / 10 : 0;
+    const conf = (Number.isInteger(b.c) && b.c >= 0 && b.c < CONF_HE.length) ? CONF_HE[b.c] : 'נמוך';
     return { height_m: h, sigma_m: s, floors: b.f, floors_range: [b.fl, b.fh], confidence: conf, source: b.src,
       facade_gross_m2: Math.round(per * h), facade_range_m2: [Math.round(per * Math.max(0, h - s)), Math.round(per * (h + s))] };
   }
 
   function dispose() {
+    if (state.disposed) return;
+    state.disposed = true;
     for (const t of state.tiles.values()) { state.group.remove(t.grp); t.grp.traverse(o => o.geometry && o.geometry.dispose()); }
     state.tiles.clear(); state.loading.clear();
     if (state.group.parent) state.group.parent.remove(state.group);

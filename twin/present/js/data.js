@@ -10,8 +10,11 @@
   const SEA = -32768, OUT = -32767;
   async function fetchBuf(url) {
     const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url);
-    let buf = await r.arrayBuffer(); const u = new Uint8Array(buf, 0, 2);
-    if (u[0] === 0x1f && u[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    let buf = await r.arrayBuffer();
+    if (buf.byteLength >= 2) {
+      const u = new Uint8Array(buf, 0, 2);
+      if (u[0] === 0x1f && u[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    }
     return buf;
   }
   const td = new TextDecoder();
@@ -21,6 +24,7 @@
 
   /** opts: { base:'data/', city:'ashdod', center:{E,N} | siteId, radius_m (ברירת מחדל 1100) } */
   async function loadWorld(opts) {
+    opts = (opts && typeof opts === 'object') ? opts : {};
     const G = root.PGEO, base = opts.base || 'data/';
     const manifest = await fetchJSON(base + 'cities/' + (opts.city || 'ashdod') + '/manifest.json');
     const tiles = manifest.tiles.slice();
@@ -46,9 +50,11 @@
       }
       for (const poly of v.sea || []) world.sea.push(poly.map(r => decodeRing(r, v.o[0], v.o[1]).map(p => [p[0] - O.E, p[1] - O.N])));
       for (const r of v.rd || []) world.roads.push({ name: r.n, cls: r.c, pts: decodeRing(r.r, v.o[0], v.o[1]).map(p => [p[0] - O.E, p[1] - O.N]) });
-      if (t) {
+      if (t && t.byteLength >= 20) {
         const dv = new DataView(t), tx = dv.getInt32(6, true), ty = dv.getInt32(10, true), nt = dv.getUint16(14, true), step = dv.getUint16(18, true);
-        world.terrain.push({ key: k, x0: tx * 1000 - O.E, y1: (ty + 1) * 1000 - O.N, nt, step, z: new Int16Array(t.slice(20, 20 + nt * nt * 2)) });
+        if (nt >= 2 && step > 0 && t.byteLength >= 20 + nt * nt * 2) {
+          world.terrain.push({ key: k, x0: tx * 1000 - O.E, y1: (ty + 1) * 1000 - O.N, nt, step, z: new Int16Array(t.slice(20, 20 + nt * nt * 2)) });
+        }
       }
     }
     // דגימת קרקע בי-לינארית (גובה במטרים; ים/מחוץ לאזור → null)

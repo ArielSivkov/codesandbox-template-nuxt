@@ -69,7 +69,7 @@
       if (Math.random() < pr) return { r, s }; }
     return null;
   }
-  function vmaxOf(r, c) { const k = VCLS[r.c] || VCLS[2]; return k[0] + (c.vr == null ? (c.vr = Math.random()) : c.vr) * k[1]; }
+  function vmaxOf(r, c) { const k = (r && Object.prototype.hasOwnProperty.call(VCLS, r.c)) ? VCLS[r.c] : VCLS[2]; return k[0] + (c.vr == null ? (c.vr = Math.random()) : c.vr) * k[1]; }
   function spawnCar(world, c, init) { const p = pickRoad(world, true, init); if (!p) { c.r = null; return; }
     Object.assign(c, p, { dir: Math.random() < 0.5 ? 1 : -1, vr: Math.random(), lane: Math.max(1.25, p.r.w * 0.25), cx: 0, cz: 0, rx: null, rz: null, stopT: 0, ghost: 0, q: 0, goP: null, px: null, crash: 0, gen: (c.gen || 0) + 1 });
     c.vmax = vmaxOf(c.r, c); c.v = c.vmax * (0.6 + Math.random() * 0.4); L.stats.respawns++; }
@@ -85,14 +85,14 @@
     if (!seen(world, f.x, f.z)) return false;
     c.dir = -c.dir; c.s = end ? r.len - 0.5 : 0.5; c.v = Math.min(c.v, 2.5); L.stats.uturns++; return true;
   }
-  function counts(world) { const t = TIER[world.quality.tier] || TIER.medium; const sh = world.shabbat.active;
-    let carK = sh ? 0.12 : 1; if (world.providers.density) { try { carK = world.providers.density().cars; } catch (e) { /* */ } }
+  function counts(world) { const tk = world && world.quality ? world.quality.tier : 'medium'; const t = Object.prototype.hasOwnProperty.call(TIER, tk) ? TIER[tk] : TIER.medium; const sh = !!(world && world.shabbat && world.shabbat.active);
+    let carK = sh ? 0.12 : 1; if (world && world.providers && world.providers.density) { try { carK = world.providers.density().cars; } catch (e) { /* */ } }
     if (sh) carK = Math.min(carK, 0.12);   // שבת ידנית (או לפי השעון) גוברת על הצפיפות של מחלקת הדמויות
-    return [Math.round(t[0] * Math.max(0.05, Math.min(1.5, carK))), world.providers.pedestrians === 'npc' ? 0 : t[1]]; }   // הדמויות של מחלקת ה-NPC מחליפות את הקופסאות
-  function recolorPeds(world) { if (!L.pedMesh) return; const sh = world.shabbat.active, c = new THREE.Color();
+    return [Math.round(t[0] * Math.max(0.05, Math.min(1.5, Number.isFinite(carK) ? carK : 1))), (world && world.providers && world.providers.pedestrians === 'npc') ? 0 : t[1]]; }   // הדמויות של מחלקת ה-NPC מחליפות את הקופסאות
+  function recolorPeds(world) { if (!L.pedMesh) return; const sh = !!(world && world.shabbat && world.shabbat.active), c = new THREE.Color();
     for (let i = 0; i < L.pedMesh.count; i++) { c.setHex(sh ? (i % 3 === 0 ? 0x22252a : 0xf4f4f0) : CLOTH[i % CLOTH.length]); L.pedMesh.setColorAt(i, c); } if (L.pedMesh.instanceColor) L.pedMesh.instanceColor.needsUpdate = true; }
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
-  const angD = (a, b) => { let d = b - a; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832; return d; };
+  const angD = (a, b) => { if (!Number.isFinite(a) || !Number.isFinite(b)) return 0; const tau = Math.PI * 2; let d = ((b - a + Math.PI) % tau + tau) % tau - Math.PI; return d; };
   /** מהירות מרבית מותרת עכשיו לרכב (רמזור, רכב לפניי, השחקן). מחזיר {v, why} */
   function limit(world, c, i, nc, a0, fx, fz, x, z) {
     let v = c.vmax, why = '', by = null;
@@ -136,13 +136,15 @@
   YZW.register({
     id: 'life-lite', name: 'חיים ברחוב: תנועה והולכי רגל (גישור)', dept: 'integration → transport + npc', order: 50,
     init(world, api) {
+      if (!world || !api) return;
+      if (L.carMesh || L.pedMesh) this.dispose();
       const g = api.group(); const MAXC = 80, MAXP = 130;
       const cg = merge([box(1.8, 0.75, 4.3, 0.55), box(1.6, 0.6, 2.2, 1.2, 0.25)]);
       L.carMesh = new THREE.InstancedMesh(cg, new THREE.MeshLambertMaterial({ color: 0xffffff }), MAXC); L.carMesh.castShadow = false; L.carMesh.frustumCulled = false; g.add(L.carMesh);
       const pgm = merge([box(0.42, 0.85, 0.26, 1.05), box(0.36, 0.8, 0.22, 0.4), box(0.24, 0.26, 0.24, 1.62)]);
       L.pedMesh = new THREE.InstancedMesh(pgm, new THREE.MeshLambertMaterial({ color: 0xffffff }), MAXP); L.pedMesh.frustumCulled = false; g.add(L.pedMesh);
       const c = new THREE.Color(); for (let i = 0; i < MAXC; i++) { c.setHex(PALETTE[i % PALETTE.length]); L.carMesh.setColorAt(i, c); }
-      const dot = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); const g = x.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, '#fff'); g.addColorStop(0.4, 'rgba(255,255,255,0.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })();
+      const dot = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); if (x) { const gr = x.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, '#fff'); gr.addColorStop(0.4, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 32, 32); } return new THREE.CanvasTexture(c); })();
       L._dotTex = dot;
       const mk = (col, size) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAXC * 2 * 3), 3)); const p = new THREE.Points(geo, new THREE.PointsMaterial({ color: col, size, map: dot, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));   /* נקודות עגולות (לא ריבועים אדומים ליד המצלמה) */ p.frustumCulled = false; g.add(p); return p; };
       L.heads = mk(0xfff4d6, 0.9); L.tails = mk(0xff2a1a, 0.45);
@@ -153,7 +155,7 @@
       L.night = Math.max(0, Math.min(1, (2 - world.sun.elevation) / 8));
     },
     update(dt, world) {
-      if (!Number.isFinite(dt) || dt <= 0 || !L.carMesh || !L.pedMesh) return;
+      if (!Number.isFinite(dt) || dt <= 0 || !world || !world.data || !world.player || !world.G27 || !world.G27.S || !L.carMesh || !L.pedMesh) return;
       const H = world.data.H, P = world.player.pos, [nc, np] = counts(world);
       L.roadT -= dt; if (L.roadT <= 0) { L.roadT = world.G27.S.t < 15 ? 0.7 : 3; collectRoads(world); }   // בהתחלה בתדירות גבוהה: הרמזורים של האריחים נבנים אחרי האתחול
       // רכב שיוצא מהספירה (שבת/צפיפות): נעלם רק מחוץ לטווח הראייה

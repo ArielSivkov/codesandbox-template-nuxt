@@ -1335,3 +1335,15 @@
 | יעד city:אביחיל (עמק חפר) | PASS | loaded=true ground=1m nearBlds=26 walk=6m dark=0% shot=shots/stageb_city_avihayil.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 02:06:25 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:מעברות (עמק חפר) | PASS | loaded=true ground=1m nearBlds=27 walk=5.2m dark=0% shot=shots/stageb_city_maabarot.jpg |
+| יעד city:גן חיים (שרון) | PASS | loaded=true ground=1m nearBlds=2 walk=6m dark=0% shot=shots/stageb_city_ganhaim.jpg |
+| יעד city:כפר אהרון (שפלה) | PASS | loaded=true ground=1m nearBlds=100 walk=4.4m dark=0% shot=shots/stageb_city_kfaraharon.jpg |
+| יעד city:בארות יצחק (מרכז) | PASS | loaded=true ground=1m nearBlds=6 walk=4.9m dark=0% shot=shots/stageb_city_beerotyitzhak.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

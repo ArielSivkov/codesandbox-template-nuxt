@@ -11,9 +11,14 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 /** קישור הצעה ללוח היזם – אותו פורמט #pre כמו במשחק (game.js preLink), עם בסיס שמציין שהגיע מדמות */
 NPC.preLink = function (W, b, who) {
-  const P = b.per, Hb = Math.max(3, b.h), gross = P * Hb, net = gross * 0.8, roof = b.area;
-  const st = W.nearestStreet ? W.nearestStreet(b.cx, b.cz, 250) : '';
-  const basis = `מעטפת בניין מתוך 27wrld (${who}): היקף ${fmt(P)} מ', גובה ${Hb.toFixed(1)} מ' (${b.floors} קומות, ${b.conf >= 2 ? 'משוער' : 'מקור ' + b.src}), חזיתות ${fmt(gross)} מ"ר ברוטו / ${fmt(net)} מ"ר נטו, גג ${fmt(roof)} מ"ר. כמויות משוערות – לאימות במדידה. מזהה OSM ${b.id}.`;
+  if (!b || typeof b !== 'object') return '';
+  const P = Number.isFinite(b.per) && b.per >= 0 ? b.per : 0;
+  const Hb = Math.max(3, Number.isFinite(b.h) ? b.h : 3);
+  const gross = P * Hb, net = gross * 0.8;
+  const roof = Number.isFinite(b.area) && b.area >= 0 ? b.area : 0;
+  const floors = Number.isFinite(b.floors) ? b.floors : 1;
+  const st = (W && W.nearestStreet && Number.isFinite(b.cx) && Number.isFinite(b.cz)) ? W.nearestStreet(b.cx, b.cz, 250) : '';
+  const basis = `מעטפת בניין מתוך 27wrld (${who || ''}): היקף ${fmt(P)} מ', גובה ${Hb.toFixed(1)} מ' (${floors} קומות, ${b.conf >= 2 ? 'משוער' : 'מקור ' + (b.src || '')}), חזיתות ${fmt(gross)} מ"ר ברוטו / ${fmt(net)} מ"ר נטו, גג ${fmt(roof)} מ"ר. כמויות משוערות – לאימות במדידה. מזהה OSM ${b.id || ''}.`;
   const pre = { lines: [{ id: 'P001', qty: 1 }, { id: 'P002', qty: Math.round(gross) }, { id: 'P037', qty: Math.round(net) }, { id: 'P031', qty: Math.round(roof) }, { id: 'P035', qty: 1 }, { id: 'P088', qty: 1 }], basis, hint: st };
   return YAZAM + encodeURIComponent(JSON.stringify(pre));
 };
@@ -120,12 +125,14 @@ NPC.create = async function (o) {
   const ndc = new T.Vector3();
   npc.update = function (dt) {
     const sim = npc.sim; if (!sim) return;
-    const p = o.player(); sim.setPlayer(p);
-    if (o.weather) { const w = o.weather(); npc._weather = w; if ((w.rain > 0.2) !== (sim.weather.rain > 0.2)) sim.setWeather(w); }
+    const safeDt = (Number.isFinite(dt) && dt >= 0) ? Math.min(dt, 0.25) : 0;
+    const p = o.player(); if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
+    sim.setPlayer(p);
+    if (o.weather) { const w = o.weather(); if (w) { npc._weather = w; if ((w.rain > 0.2) !== (sim.weather.rain > 0.2)) sim.setWeather(w); } }
     if (npc._job) { const j = npc._job; npc._job = null; finishSim(j); }   // פריים 2: התיישבות והחלפה
     else if (center && Math.hypot(p.x - center.x, p.z - center.z) > 200 && W.pending && W.pending() === 0) npc._job = buildSim(p.x, p.z);   // פריים 1: בנייה
-    sim.update(dt * o.timeScale, npc.clock());
-    npc.draw(dt);
+    sim.update(safeDt * (Number.isFinite(o.timeScale) && o.timeScale >= 0 ? o.timeScale : 1), npc.clock());
+    npc.draw(safeDt);
   };
   /** רק הכנת ההמון לציור (בלי צעד סימולציה) */
   npc.draw = function (dt) {
@@ -178,7 +185,9 @@ NPC.create = async function (o) {
     return line;
   };
   npc.talk = function (key) {
+    if (typeof key !== 'string' || !Object.prototype.hasOwnProperty.call(npc.named, key)) return null;
     const n = npc.named[key]; if (!n || !n.present) return null;
+    if (!Object.prototype.hasOwnProperty.call(trees, n.tree)) return null;
     const tree = trees[n.tree]; const ctx = npc.ctx(n); const run = D.Runner(tree, ctx);
     npc.talking = { n, run, tree }; n.talking = true; n.name = tree.npc.name;
     if (npc.ui) npc.ui.open(npc.talking);
@@ -186,8 +195,13 @@ NPC.create = async function (o) {
   };
   npc.action = function (act, n) {
     if (!act) return null;
-    if (act.type === 'pre') { const b = n.building || (act.target === 'site' ? npc.named.contractor && npc.named.contractor.building : null); if (!b) return null;
-      const url = NPC.preLink(W, b, (trees[n.tree].npc.name + ', ' + trees[n.tree].npc.role)); if (o.openLink) o.openLink(url); else window.open(url, '_blank', 'noopener'); return url; }
+    if (act.type === 'pre') {
+      const b = (n && n.building) || (act.target === 'site' ? npc.named.contractor && npc.named.contractor.building : null); if (!b) return null;
+      const tr = n && Object.prototype.hasOwnProperty.call(trees, n.tree) ? trees[n.tree] : null;
+      const who = tr && tr.npc ? (tr.npc.name + ', ' + tr.npc.role) : '';
+      const url = NPC.preLink(W, b, who); if (!url) return null;
+      if (o.openLink) o.openLink(url); else window.open(url, '_blank', 'noopener'); return url;
+    }
     if (act.type === 'link' && act.url && /^https?:\/\//i.test(String(act.url))) { window.open(act.url, '_blank', 'noopener'); return act.url; }
     return null;
   };
@@ -227,7 +241,11 @@ body.inside .npcTag,body.inside .npcBub,body.yz-ovl .npcTag,body.yz-ovl .npcBub,
       const sim = npc.sim; if (!sim) return;
       for (const n of sim.named) {
         let el = tags[n.key];
-        if (!el) { el = tags[n.key] = document.createElement('div'); el.className = 'npcTag'; const t = npc.trees[n.tree].npc; el.innerHTML = `<i>💬</i> ${esc(t.name)} · ${esc(t.role)}`; el.onclick = () => npc.talk(n.key); document.body.appendChild(el); }
+        if (!el) {
+          const tr = Object.prototype.hasOwnProperty.call(npc.trees, n.tree) ? npc.trees[n.tree] : null;
+          if (!tr || !tr.npc) continue;
+          el = tags[n.key] = document.createElement('div'); el.className = 'npcTag'; const t = tr.npc; el.innerHTML = `<i>💬</i> ${esc(t.name)} · ${esc(t.role)}`; el.onclick = () => npc.talk(n.key); document.body.appendChild(el);
+        }
         const s = n.present && n.d2 < 55 * 55 && !n.talking ? screen(n, 1.18) : null;
         el.style.display = s ? 'block' : 'none'; if (s) { el.style.left = s.x + 'px'; el.style.top = s.y + 'px'; }
       }

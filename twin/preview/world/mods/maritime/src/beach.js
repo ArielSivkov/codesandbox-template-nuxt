@@ -7,7 +7,9 @@ import { makeKit, tintMaterial, instanced } from './geom.js';
 import { contour, smoothLine, resample, sampleGrid, pointInPoly, lineLength } from './grid.js';
 import { rng } from './waves.js';
 
-export function createBeach(T, { grid, features = [], groundH = null, isBuilding = null, seaHeight, exclude = [], umbrellasPerTower = 26, swimmersPerTower = 3, maxTowers = 14, focus = null }) {
+export function createBeach(T, opts) {
+  if (!T || !opts || typeof opts !== 'object' || !opts.grid) return null;
+  const { grid, features = [], groundH = null, isBuilding = null, seaHeight, exclude = [], umbrellasPerTower = 26, swimmersPerTower = 3, maxTowers = 14, focus = null } = opts;
   const kit = makeKit(T), group = new T.Group(); group.name = 'maritime-beach';
   const R = rng(1948);
   const gH = (x, z) => groundH ? groundH(x, z) : Math.max(0, -sampleGrid(grid, x, z).depth);
@@ -102,8 +104,9 @@ void main(){
     swimmers.forEach((s, i) => swimMesh.setCol(i, skin[Math.floor(s.c * skin.length)]));
     swimMesh.name = 'swimmers'; group.add(swimMesh);
   }
-  function update(t, { swash = 0.5, lit = 1 } = {}) {
+  function update(t, uOpts) {
     if (!Number.isFinite(t)) return;
+    const { swash = 0.5, lit = 1 } = (uOpts && typeof uOpts === 'object') ? uOpts : {};
     const sw = Number.isFinite(swash) ? Math.max(0, Math.min(2, swash)) : 0.5;
     const lt = Number.isFinite(lit) ? Math.max(0, Math.min(2, lit)) : 1;
     if (shore) { shore.material.uniforms.uTime.value = t; shore.material.uniforms.uSwash.value = sw; shore.material.uniforms.uLit.value = lt; }

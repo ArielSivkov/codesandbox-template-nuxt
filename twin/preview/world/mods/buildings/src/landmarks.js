@@ -46,7 +46,7 @@ const STANDALONE = [
 STANDALONE.forEach(s => { s.itm = toSample(s.itm_real); });
 
 const byId = new Map(ON_TILE.map(l => [l.id, l]));
-function landmarkOf(id) { if (id == null || id === '') return null; const s = String(id); return byId.get(s.startsWith('w') || s.startsWith('r') ? s : 'w' + s) || null; }
+function landmarkOf(id) { if ((typeof id !== 'string' && typeof id !== 'number') || id === '') return null; const s = String(id); return byId.get(s.startsWith('w') || s.startsWith('r') ? s : 'w' + s) || null; }
 /* גובה יעד לציון דרך: h מצוטט, אחרת קומות × 3.3 (מסומן proc), אחרת null */
 function targetHeight(l) { if (!l) return null; if (Number.isFinite(l.h) && l.h > 0) return { h: l.h, basis: 'data' }; if (Number.isFinite(l.floors) && l.floors > 0) return { h: l.floors * 3.3 + 1, basis: 'proc' }; return null; }
 

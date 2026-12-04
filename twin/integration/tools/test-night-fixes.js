@@ -5694,6 +5694,214 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 42 / F206 (ג): scan/scan_sw.js מגדר metaB64Url(circular), itemSession(non-string) ו-uploadOne(meta=string)');
   }
 
+  // =========================================================================
+  // סבב 43 (F207–F210): buildings/src (typology, landmarks, facades 3x),
+  // npc/js (life, crowd, npc, bridge-game 3x), aviation/src (farfield, models 3x) +
+  // maritime/src (ocean, beach, port 3x), sky/plugin/15-sky (4x) + 50-life-lite +
+  // 68-step-ecosystem-bridge + present (present, data 3x) + yazam-tiles
+  // =========================================================================
+  {
+    const { pathToFileURL } = require('url');
+    const vm43 = require('vm');
+    const TWIN43 = path.resolve(WORLD, '../..');
+    const sync3Ok = (a, b, c) => {
+      const ba = fs.readFileSync(path.join(TWIN43, a));
+      return Buffer.compare(fs.readFileSync(path.join(TWIN43, b)), ba) === 0
+        && Buffer.compare(fs.readFileSync(path.join(TWIN43, c)), ba) === 0;
+    };
+
+    // --- F207: buildings/src/{typology,landmarks,facades}.js (3x synced) ---
+    let f207aOk = false;
+    try {
+      const tp = path.join(TWIN43, 'buildings/src/typology.js');
+      const lp = path.join(TWIN43, 'buildings/src/landmarks.js');
+      delete require.cache[require.resolve(tp)];
+      delete require.cache[require.resolve(lp)];
+      const TY = require(tp), LM = require(lp);
+      const fl = TY.facadeFlags('toString', 42);
+      const ly = TY.facadeLayout(12, 4, 'toString');
+      const cl = TY.classify({ typ: 123, name: 456, floors: NaN, area: NaN, len: NaN, wid: -5 });
+      const dm = TY.footprintDims([null, [NaN, NaN, NaN, NaN], [0, 0, 10, 0]]);
+      const badLm = LM.landmarkOf({ toString() { throw new Error('boom'); } });
+      f207aOk = fl && typeof fl.mat === 'number' && ly && Number.isFinite(ly.bays) && ly.bays > 0
+        && cl && typeof cl.code === 'number' && dm && Number.isFinite(dm.len) && Number.isFinite(dm.perim)
+        && TY.lodFor(NaN, 2) === 0 && TY.clutterOn(NaN, true) === false && badLm === null;
+    } catch (_) { f207aOk = false; }
+    ok(f207aOk,
+      'סבב 43 / F207 (א): buildings/typology.js ו-landmarks.js חוסמים prototype lookup ב-FACADE ומגדרים קלטים לא תקינים/NaN/null');
+
+    let f207bOk = false;
+    try {
+      const TY = require(path.join(TWIN43, 'buildings/src/typology.js'));
+      const LM = require(path.join(TWIN43, 'buildings/src/landmarks.js'));
+      const facSrc = fs.readFileSync(path.join(TWIN43, 'buildings/src/facades.js'), 'utf8');
+      const ctx = vm43.createContext({ self: {}, console, Math, Number, String, Object, Array, Map, Set, Int16Array, Float32Array, Date, Intl, JSON, isFinite });
+      ctx.self = ctx; ctx.ESHBuildings = { typology: TY, landmarks: LM };
+      vm43.runInContext(facSrc, ctx);
+      const FAC = ctx.ESHBuildings.facades;
+      const mT = {
+        MeshLambertMaterial: class { constructor(o) { Object.assign(this, o || {}); this.userData = {}; this.defines = {}; } dispose() {} },
+        Color: class { constructor() { this.r = 1; this.g = 1; this.b = 1; } setRGB(r, g, b) { this.r = r; this.g = g; this.b = b; return this; } clone() { return Object.assign(new mT.Color(), this); } copy(c) { this.r = c.r; this.g = c.g; this.b = c.b; return this; } lerp() { return this; } },
+        SRGBColorSpace: 'srgb',
+        BufferGeometry: class { constructor() { this.attributes = {}; } setAttribute(k, v) { this.attributes[k] = v; } dispose() {} },
+        Float32BufferAttribute: class { constructor(a, n) { this.array = a; this.itemSize = n; } },
+        Vector3: class { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } subVectors() { return this; } cross() { return this; } normalize() { return this; } },
+        Group: class { constructor() { this.children = []; } add(c) { this.children.push(c); } },
+        InstancedMesh: class { constructor(g, m, n) { this.geometry = g; this.material = m; this.count = n; } dispose() {} },
+      };
+      const mat = FAC.createFacadeMaterial(mT, null);
+      const hemi = { isHemisphereLight: true, intensity: 1.2 };
+      const scene = { children: [], background: new mT.Color(), add(c) { this.children.push(c); }, remove(c) { this.children = this.children.filter(x => x !== c); }, traverse(fn) { fn(hemi); } };
+      const E = { scene, camera: { position: new mT.Vector3() }, VO: { x: 0, n: 0 }, setMaterials() {}, requestRender() {}, groundHeight: () => 0, toScene: () => new mT.Vector3(), setTime: () => ({ altitude: 30 }), info: () => ({}) };
+      const api = FAC.attach(mT, { engine: E }, null);
+      api.setHour(NaN);
+      const nightOnNan = api.uniforms.uNight.value;
+      api.setHour(22); api.dispose(); api.dispose();
+      f207bOk = !!mat && FAC.decorateMesh(mT, null) === null && FAC.roofProps(null, 0, {}) === null
+        && FAC.attach(mT, null) === null && nightOnNan === 0 && Math.abs(hemi.intensity - 1.2) < 1e-6;
+    } catch (_) { f207bOk = false; }
+    ok(f207bOk,
+      'סבב 43 / F207 (ב): buildings/facades.js מגדר null opts/mesh/attach, setHour(NaN), ומשחזר תאורה ב-dispose כפול');
+
+    ok(sync3Ok('buildings/src/typology.js', 'integration/world/mods/buildings/src/typology.js', 'preview/world/mods/buildings/src/typology.js')
+      && sync3Ok('buildings/src/landmarks.js', 'integration/world/mods/buildings/src/landmarks.js', 'preview/world/mods/buildings/src/landmarks.js')
+      && sync3Ok('buildings/src/facades.js', 'integration/world/mods/buildings/src/facades.js', 'preview/world/mods/buildings/src/facades.js'),
+      'סבב 43 / F207 (ג): buildings/src/{typology,landmarks,facades}.js מסונכרנים בייט-לבייט על פני 3 העותקים');
+
+    // --- F208: npc/js/{life,crowd,npc,bridge-game}.js (3x synced) ---
+    let f208aOk = false;
+    try {
+      const lp = path.join(TWIN43, 'npc/js/life.js');
+      delete require.cache[require.resolve(lp)];
+      const L = require(lp);
+      const cb1 = L.classifyBuilding({ type: 'toString', area: 200 });
+      const cb0 = L.classifyBuilding(null);
+      const sh0 = L.shabbat(null), dt0 = L.dayType(null), dn0 = L.density(null);
+      const st = L.sunTimes(NaN, NaN, 90, NaN);
+      const gHuge = L.buildGraph([{ p: [0, 0, 1e8, 0], w: 6 }]);
+      const g1 = L.buildGraph([{ p: [0, 0, 10, 0], w: 6 }]);
+      const t0 = Date.now();
+      const nn = L.nearestNode(g1, 0, 0, 1e9);
+      f208aOk = typeof cb1.kind === 'string' && cb0.kind === 'none'
+        && sh0 && sh0.active === false && typeof dt0 === 'string' && Number.isFinite(dn0.cars)
+        && Number.isFinite(st.sunrise) && Number.isFinite(st.sunset)
+        && L.nearestNode(null, 0, 0) === -1 && gHuge.n <= 1000 && nn >= 0 && (Date.now() - t0) < 500;
+    } catch (_) { f208aOk = false; }
+    ok(f208aOk,
+      'סבב 43 / F208 (א): npc/life.js חוסם prototype lookup ב-classifyBuilding, מגדר null/NaN וחוסם DoS ב-buildGraph/nearestNode');
+
+    let f208bOk = false;
+    try {
+      const L = require(path.join(TWIN43, 'npc/js/life.js'));
+      const crowdSrc = fs.readFileSync(path.join(TWIN43, 'npc/js/crowd.js'), 'utf8');
+      const npcSrc = fs.readFileSync(path.join(TWIN43, 'npc/js/npc.js'), 'utf8');
+      const bgSrc = fs.readFileSync(path.join(TWIN43, 'npc/js/bridge-game.js'), 'utf8');
+      const nCtx = vm43.createContext({ window: {}, navigator: { userAgent: '' }, console, Math, Number, String, Object, Array, Map, Set, Date, JSON, encodeURIComponent, isFinite });
+      nCtx.window = nCtx; nCtx.NPCLife = L; nCtx.NPCDialogue = {};
+      vm43.runInContext(npcSrc, nCtx);
+      const u0 = nCtx.NPC.preLink(null, null, 't');
+      const u1 = nCtx.NPC.preLink({}, { id: 'w1', per: NaN, h: NaN, area: NaN, floors: 3, cx: 0, cz: 0 }, 't');
+      f208bOk = /hasOwnProperty\.call\s*\(\s*bodies\[k\]\.clips/.test(crowdSrc)
+        && !/cr\.push\s*=\s*it\s*=>\s*\{\s*cr\.list\.push\(it\);\s*\}/.test(crowdSrc)
+        && /if\s*\(\s*!camera/.test(crowdSrc) && /if\s*\(\s*!body/.test(crowdSrc)
+        && u0 === '' && !/NaN/.test(u1)
+        && /Number\.isFinite\s*\(\s*dt\s*\)/.test(npcSrc) && /hasOwnProperty\.call\s*\(\s*npc\.named/.test(npcSrc)
+        && !/if\s*\(act\.type\s*===\s*'pre'\)\s*\{\s*const b\s*=\s*n\.building/.test(npcSrc)
+        && /pagehide/.test(bgSrc) && !/S\.mode\s*===\s*'car'\s*\?\s*\{\s*x:\s*S\.car\.x/.test(bgSrc);
+    } catch (_) { f208bOk = false; }
+    ok(f208bOk,
+      'סבב 43 / F208 (ב): npc/{crowd,npc,bridge-game}.js חוסמים prototype lookup, מגדרים null/NaN ומנקים RAF/timer ב-pagehide');
+
+    ok(sync3Ok('npc/js/life.js', 'integration/world/mods/npc/js/life.js', 'preview/world/mods/npc/js/life.js')
+      && sync3Ok('npc/js/crowd.js', 'integration/world/mods/npc/js/crowd.js', 'preview/world/mods/npc/js/crowd.js')
+      && sync3Ok('npc/js/npc.js', 'integration/world/mods/npc/js/npc.js', 'preview/world/mods/npc/js/npc.js')
+      && sync3Ok('npc/js/bridge-game.js', 'integration/world/mods/npc/js/bridge-game.js', 'preview/world/mods/npc/js/bridge-game.js'),
+      'סבב 43 / F208 (ג): npc/js/{life,crowd,npc,bridge-game}.js מסונכרנים בייט-לבייט על פני 3 העותקים');
+
+    // --- F209: aviation/src/{farfield,models}.js + maritime/src/{ocean,beach,port}.js (3x synced) ---
+    let f209aOk = false;
+    try {
+      const ff = await import(pathToFileURL(path.join(TWIN43, 'aviation/src/farfield.js')).href + '?t43=' + Date.now());
+      const md = await import(pathToFileURL(path.join(TWIN43, 'aviation/src/models.js')).href + '?t43=' + Date.now());
+      ff.useExponentialFog(null);
+      const dt0 = ff.decodeTerrain(null);
+      const dt1 = ff.decodeTerrain({ data: 'AAAA', nx: 100, ny: 100, bbox: [30, 27, 39, 36], step: 0 });
+      const ffSrc = fs.readFileSync(path.join(TWIN43, 'aviation/src/farfield.js'), 'utf8');
+      f209aOk = dt0.at(31.8, 34.6) === 0 && dt0.isWater(31.8, 34.6) === true && dt1.at(31.8, 34.6) === 0
+        && !/surface\s*\(x,\s*z\)\s*\{\s*const F/.test(ffSrc)
+        && !/render\s*\(renderer\)\s*\{\s*const ac/.test(ffSrc)
+        && /out\s*=\s*out\s*\|\|\s*\{\}/.test(ffSrc)
+        && md.makeJet(null) === null && md.makeShip(null) === null && md.makeRunway(null) === null;
+    } catch (_) { f209aOk = false; }
+    ok(f209aOk,
+      'סבב 43 / F209 (א): aviation/{farfield,models}.js מגדרים null/step=0/truncated-base64/NaN ב-decodeTerrain, surface, fog, render ו-make*');
+
+    let f209bOk = false;
+    try {
+      const oc = await import(pathToFileURL(path.join(TWIN43, 'maritime/src/ocean.js')).href + '?t43=' + Date.now());
+      const bc = await import(pathToFileURL(path.join(TWIN43, 'maritime/src/beach.js')).href + '?t43=' + Date.now());
+      const pt = await import(pathToFileURL(path.join(TWIN43, 'maritime/src/port.js')).href + '?t43=' + Date.now());
+      const ocSrc = fs.readFileSync(path.join(TWIN43, 'maritime/src/ocean.js'), 'utf8');
+      const bcSrc = fs.readFileSync(path.join(TWIN43, 'maritime/src/beach.js'), 'utf8');
+      const ptSrc = fs.readFileSync(path.join(TWIN43, 'maritime/src/port.js'), 'utf8');
+      f209bOk = oc.gridTexture(null, null) === null && oc.createOcean(null, null) === null
+        && /Number\.isFinite\s*\(\s*fadeNear/.test(ocSrc)
+        && bc.createBeach(null, null) === null && !/function update\s*\(t,\s*\{\s*swash/.test(bcSrc)
+        && pt.createPort(null, null) === null && /hasOwnProperty\.call\s*\(\s*KIND_COLORS/.test(ptSrc);
+    } catch (_) { f209bOk = false; }
+    ok(f209bOk,
+      'סבב 43 / F209 (ב): maritime/{ocean,beach,port}.js מגדרים null opts/grid/update וחוסמים prototype lookup ב-KIND_COLORS');
+
+    ok(sync3Ok('aviation/src/farfield.js', 'integration/world/mods/aviation/src/farfield.js', 'preview/world/mods/aviation/src/farfield.js')
+      && sync3Ok('aviation/src/models.js', 'integration/world/mods/aviation/src/models.js', 'preview/world/mods/aviation/src/models.js')
+      && sync3Ok('maritime/src/ocean.js', 'integration/world/mods/maritime/src/ocean.js', 'preview/world/mods/maritime/src/ocean.js')
+      && sync3Ok('maritime/src/beach.js', 'integration/world/mods/maritime/src/beach.js', 'preview/world/mods/maritime/src/beach.js')
+      && sync3Ok('maritime/src/port.js', 'integration/world/mods/maritime/src/port.js', 'preview/world/mods/maritime/src/port.js'),
+      'סבב 43 / F209 (ג): aviation/{farfield,models} ו-maritime/{ocean,beach,port} מסונכרנים בייט-לבייט על פני 3 העותקים');
+
+    // --- F210: 15-sky (4x) + 50-life-lite + 68-step-ecosystem-bridge + present/{present,data} (3x) + yazam-tiles ---
+    const skySrc43 = fs.readFileSync(path.join(TWIN43, 'sky/plugin/15-sky.js'), 'utf8');
+    const skyBuf43 = fs.readFileSync(path.join(TWIN43, 'sky/plugin/15-sky.js'));
+    const sky4Synced = ['integration/world/adapters/15-sky.js', 'preview/world/adapters/15-sky.js', 'integration/adapters/15-sky.js']
+      .every(r => Buffer.compare(fs.readFileSync(path.join(TWIN43, r)), skyBuf43) === 0);
+    const l50Src43 = fs.readFileSync(path.join(TWIN43, 'integration/world/adapters/50-life-lite.js'), 'utf8');
+    const e68Src43 = fs.readFileSync(path.join(TWIN43, 'integration/world/adapters/68-step-ecosystem-bridge.js'), 'utf8');
+    ok(/Number\.isFinite\s*\(\s*bv\s*\)/.test(skySrc43)
+      && !/init\s*\(world,\s*api\)\s*\{\s*const S = K\.S/.test(skySrc43)
+      && /world\s*&&\s*world\.providers/.test(skySrc43)
+      && !/set:\s*v\s*=>\s*\{\s*K\.opts\.moonScale\s*=\s*\+v\s*\|\|\s*1/.test(skySrc43)
+      && sky4Synced
+      && /hasOwnProperty\.call\s*\(\s*TIER/.test(l50Src43) && /hasOwnProperty\.call\s*\(\s*VCLS/.test(l50Src43)
+      && !/while\s*\(\s*d\s*>\s*Math\.PI\s*\)\s*d\s*-=/.test(l50Src43)
+      && !/init\s*\(world,\s*api\)\s*\{\s*const g = api\.group\(\)/.test(l50Src43)
+      && /S\.beacons\.dispose/.test(e68Src43) && /if\s*\(\s*S\.group\s*\)/.test(e68Src43.split('dispose:')[0]),
+      'סבב 43 / F210 (א): 15-sky (4x מסונכרן), 50-life-lite (prototype + O(1) angD + double-init) ו-68-ecosystem (beacons.dispose)');
+
+    const presSrc43 = fs.readFileSync(path.join(TWIN43, 'present/js/present.js'), 'utf8');
+    const dataSrc43 = fs.readFileSync(path.join(TWIN43, 'present/js/data.js'), 'utf8');
+    ok(!/if\s*\(\s*r\.eg\s*\)\s*epos\.push\(\.\.\.r\.eg\.attributes\.position\.array\)/.test(presSrc43)
+      && !/base\s*\+\s*\(\s*o\.floor\s*-\s*1\s*\)\s*\*\s*fh/.test(presSrc43)
+      && !/while\s*\(\s*d\s*>\s*Math\.PI\s*\)\s*d\s*-=\s*2\s*\*\s*Math\.PI/.test(presSrc43)
+      && !/P\.state\.hour\s*=\s*hour\s*\?\?\s*P\.state\.hour/.test(presSrc43)
+      && !/const dur\s*=\s*\(\s*spec\.dur\s*\|\|\s*2\s*\)\s*\*\s*1000/.test(presSrc43)
+      && /buf\.byteLength\s*>=\s*2/.test(dataSrc43)
+      && !/async function loadWorld\s*\(\s*opts\s*\)\s*\{\s*const G/.test(dataSrc43)
+      && sync3Ok('present/js/present.js', 'integration/world/mods/present/js/present.js', 'preview/world/mods/present/js/present.js')
+      && sync3Ok('present/js/data.js', 'integration/world/mods/present/js/data.js', 'preview/world/mods/present/js/data.js'),
+      'סבב 43 / F210 (ב): present/{present,data}.js (3x מסונכרן) מונע דליפת r.eg, מתקן windowView(flr)/setSun(NaN)/animate/fetchBuf<2');
+
+    let f210cOk = false;
+    try {
+      const yt = await import(pathToFileURL(path.join(TWIN43, 'pipeline/client/yazam-tiles.js')).href + '?t43=' + Date.now());
+      const ytSrc = fs.readFileSync(path.join(TWIN43, 'pipeline/client/yazam-tiles.js'), 'utf8');
+      f210cOk = yt.createYazamTiles(null, null, null, null) === null
+        && !/conf\s*=\s*\['מאומת'[^\]]+\]\[b\.c\]/.test(ytSrc)
+        && /state\.disposed/.test(ytSrc);
+    } catch (_) { f210cOk = false; }
+    ok(f210cOk,
+      'סבב 43 / F210 (ג): pipeline/client/yazam-tiles.js מגדר null, חוסם prototype lookup ב-quoteBasis ומונע דליפת אריח אחרי dispose()');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

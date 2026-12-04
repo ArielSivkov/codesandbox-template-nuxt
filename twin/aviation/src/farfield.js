@@ -22,12 +22,18 @@ import { D2R } from './geo.js';
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
 /** Switch three.js FogExp2 to a plain exponential (Beer–Lambert) fog: fogFactor = 1 − exp(−density·depth). Call once, before compiling. */
-export function useExponentialFog(T) { T.ShaderChunk.fog_fragment = T.ShaderChunk.fog_fragment.replace('exp( - fogDensity * fogDensity * vFogDepth * vFogDepth )', 'exp( - fogDensity * vFogDepth )'); }
+export function useExponentialFog(T) { if (!T || !T.ShaderChunk || typeof T.ShaderChunk.fog_fragment !== 'string') return; T.ShaderChunk.fog_fragment = T.ShaderChunk.fog_fragment.replace('exp( - fogDensity * fogDensity * vFogDepth * vFogDepth )', 'exp( - fogDensity * vFogDepth )'); }
 
 export function decodeTerrain(T) {
-  const bin = typeof Buffer !== 'undefined' ? Buffer.from(T.data, 'base64') : Uint8Array.from(atob(T.data), c => c.charCodeAt(0));
-  const h = new Int16Array(bin.buffer, bin.byteOffset, T.nx * T.ny);
+  const empty = { nx: 0, ny: 0, bbox: [0, 0, 0, 0], step: 1, h: new Int16Array(0), lon0: 0, lat0: 0, at() { return 0; }, isWater() { return true; } };
+  if (!T || typeof T.data !== 'string' || !Array.isArray(T.bbox) || T.bbox.length < 2 || !Number.isFinite(T.step) || !(T.step > 0) || !Number.isFinite(T.nx) || !Number.isFinite(T.ny) || !(T.nx >= 2) || !(T.ny >= 2)) return empty;
+  let bin;
+  try { bin = typeof Buffer !== 'undefined' ? Buffer.from(T.data, 'base64') : Uint8Array.from(atob(T.data), c => c.charCodeAt(0)); } catch (_) { return empty; }
+  const need = T.nx * T.ny;
+  if (bin.byteLength < need * 2) return empty;
+  const h = new Int16Array(bin.buffer, bin.byteOffset, need);
   const [lon0, lat0] = T.bbox, st = T.step;
+  if (!Number.isFinite(lon0) || !Number.isFinite(lat0)) return empty;
   return { ...T, h, lon0, lat0, at(lat, lon) { // bilinear, metres; outside the box: 0 (sea)
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return 0;
     const fx = (lon - lon0) / st, fy = (lat - lat0) / st; if (!(fx >= 0 && fy >= 0 && fx <= T.nx - 1.001 && fy <= T.ny - 1.001)) return 0;
@@ -288,11 +294,12 @@ void main(){ vec3 n = vec3(0.0,1.0,0.0); float ndl = dot(n, uSun); float lit = s
 }` });
     this._mats.push(m); this._nearSea = m; return m;
   }
-  render(renderer) { const ac = renderer.autoClear; renderer.autoClear = true; renderer.render(this.scene, this.cam); renderer.autoClear = ac; }
+  render(renderer) { if (!renderer || typeof renderer.render !== 'function') return; const ac = renderer.autoClear; renderer.autoClear = true; renderer.render(this.scene, this.cam); renderer.autoClear = ac; }
   /** Fog for the near scene that matches the far haze along a horizontal ray at the camera altitude. */
   /** Exponential fog for the near scene that reproduces the far haze for a ray from the camera to a target at
    *  distance distM (m) and height hM (m): out.density = τ/d (use with useExponentialFog(THREE), fogFactor = 1 − e^(−ρ·d)). */
   fog(out, distM = 3000, hM = 0) {
+    out = out || {};
     const altSafe = Number.isFinite(this.alt) ? this.alt : 0;
     const dM = Number.isFinite(distM) ? distM : 3000;
     const hSafe = Number.isFinite(hM) ? hM : 0;
@@ -301,11 +308,15 @@ void main(){ vec3 n = vec3(0.0,1.0,0.0); float ndl = dot(n, uSun); float lit = s
     const r = od(0.0116, 8), a = od(0.05, 1.5), s = r + a + 1e-9, day = 0.08 + 0.62 * this.day; out.density = s / (d * 1000);
     out.r = (0.30 * r + 0.74 * a) / s * day; out.g = (0.50 * r + 0.77 * a) / s * day; out.b = (0.86 * r + 0.82 * a) / s * day; return out; }
   /** Ground for physics outside the city: flat-frame y of the far terrain under (x, z) and its type. */
-  surface(x, z) { const F = this.frame, g = F.localToLla(x, 0, z), h = this.terrain.at(g.lat, g.lon), water = this.terrain.isWater(g.lat, g.lon);
+  surface(x, z) {
+    if (!Number.isFinite(x) || !Number.isFinite(z) || !this.frame || !this.terrain) return { y: 0, type: 'water' };
+    const F = this.frame, g = F.localToLla(x, 0, z), h = this.terrain.at(g.lat, g.lon), water = this.terrain.isWater(g.lat, g.lon);
     const drop = (x * x + z * z) / (2 * F.R); return { y: (water ? Math.min(h, 0) : h) - drop, type: water ? 'water' : 'ground' }; }
   dispose() {
+    if (this._disposed) return;
+    this._disposed = true;
     const geos = new Set(), mats = new Set(), texs = new Set();
-    this.scene.traverse(o => {
+    if (this.scene) this.scene.traverse(o => {
       if (o.geometry) geos.add(o.geometry);
       if (o.material) {
         const ms = Array.isArray(o.material) ? o.material : [o.material];

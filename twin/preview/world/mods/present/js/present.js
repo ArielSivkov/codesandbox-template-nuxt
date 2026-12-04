@@ -116,7 +116,7 @@
         const r = prismGeometry(list, baseColor, 520);
         const mesh = new T.Mesh(r.g, cityMat); mesh.receiveShadow = true; mesh.castShadow = k === 0; mesh.name = 'city' + k; scene.add(mesh);
         city.meshes.push(mesh); city.owners.push(r.triOwner); for (const [id, rg] of r.range) city.range.set(id, [mesh, rg[0], rg[1]]);
-        if (r.eg) epos.push(...r.eg.attributes.position.array);
+        if (r.eg) { const arr = r.eg.attributes.position.array; for (let ei = 0; ei < arr.length; ei++) epos.push(arr[ei]); r.eg.dispose(); }
       });
       if (epos.length) { const eg = new T.BufferGeometry(); eg.setAttribute('position', new T.Float32BufferAttribute(epos, 3)); city.edges = new T.LineSegments(eg, edgeMat); city.edges.raycast = () => {}; scene.add(city.edges); }
       if (P.state.heat && P.lastAnalysis) applyHeat(P.lastAnalysis);
@@ -158,13 +158,15 @@
     // ---- חומרי הפרויקט המוצע
     function facadeTexture() {
       const c = document.createElement('canvas'); c.width = 128; c.height = 128; const x = c.getContext('2d');
-      x.fillStyle = '#f4f2ec'; x.fillRect(0, 0, 128, 128);
-      const g = x.createLinearGradient(0, 22, 0, 128); g.addColorStop(0, '#9fb6c8'); g.addColorStop(0.55, '#6f8ca3'); g.addColorStop(1, '#58748b');
-      x.fillStyle = g; x.fillRect(6, 22, 116, 106);
-      x.fillStyle = 'rgba(255,255,255,.22)'; x.fillRect(6, 22, 116, 3);
-      x.fillStyle = '#e9e6de'; x.fillRect(62, 22, 4, 106); x.fillRect(0, 0, 128, 18);
-      x.fillStyle = 'rgba(0,0,0,.10)'; x.fillRect(0, 18, 128, 4);
-      x.fillStyle = 'rgba(40,40,40,.55)'; x.fillRect(6, 92, 116, 2); for (let s = 8; s < 122; s += 6) x.fillRect(s, 92, 1, 36);   // מעקה
+      if (x) {
+        x.fillStyle = '#f4f2ec'; x.fillRect(0, 0, 128, 128);
+        const g = x.createLinearGradient(0, 22, 0, 128); g.addColorStop(0, '#9fb6c8'); g.addColorStop(0.55, '#6f8ca3'); g.addColorStop(1, '#58748b');
+        x.fillStyle = g; x.fillRect(6, 22, 116, 106);
+        x.fillStyle = 'rgba(255,255,255,.22)'; x.fillRect(6, 22, 116, 3);
+        x.fillStyle = '#e9e6de'; x.fillRect(62, 22, 4, 106); x.fillRect(0, 0, 128, 18);
+        x.fillStyle = 'rgba(0,0,0,.10)'; x.fillRect(0, 18, 128, 4);
+        x.fillStyle = 'rgba(40,40,40,.55)'; x.fillRect(6, 92, 116, 2); for (let s = 8; s < 122; s += 6) x.fillRect(s, 92, 1, 36);   // מעקה
+      }
       const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; return t;
     }
     const propWallMat = new T.MeshLambertMaterial({ map: facadeTexture() });
@@ -242,7 +244,8 @@
     // ---- שמש
     function sunAt(date, hour) { const ms = G.israelToUTC(date, hour); return G.solarPosition(ms, latlon[0], latlon[1]); }
     function setSun(date, hour) {
-      P.state.date = date || P.state.date; P.state.hour = hour ?? P.state.hour;
+      if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) P.state.date = date;
+      if (Number.isFinite(hour)) P.state.hour = ((hour % 24) + 24) % 24;
       const s = sunAt(P.state.date, P.state.hour); P.state.sun = s;
       const sv = G.sunVector(s.azimuth, Math.max(s.apparentElevation, 0.5));
       const site = world.byId.get(P.state.site) || { cx: 0, cy: 0, base: 0 };
@@ -373,31 +376,31 @@
       let mid = [(best.a[0] + best.b[0]) / 2 + best.n[0] * 0.8, (best.a[1] + best.b[1]) / 2 + best.n[1] * 0.8];
       if (o.building !== 'proposal' && pr) {
         // בוחרים חלון על חזית שפונה לפרויקט, שהמבט ממנו לפרויקט הכי פחות חסום (קרן מול המנסרות הסמוכות, כולל הבניין עצמו)
-        const zEye = base + (o.floor - 1) * fh + 1.5, tgtZ = pr.baseZ + pr.height * 0.5;
+        const zEye = base + (flr - 1) * fh + 1.5, tgtZ = pr.baseZ + pr.height * 0.5;
         const near = world.buildings.filter(q => q.id !== P.state.site && Math.hypot(q.cx - ctr[0], q.cy - ctr[1]) < 120);
         let bestScore = -1;
         for (let i = 0; i < P2.length; i++) { const a = P2[i], b = P2[(i + 1) % P2.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 3) continue;
           const n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l];
           for (const u of [0.25, 0.5, 0.75]) { const e = [a[0] + (b[0] - a[0]) * u + n[0] * 0.8, a[1] + (b[1] - a[1]) * u + n[1] * 0.8];
-            const dx = pr.center[0] - e[0], dy = pr.center[1] - e[1], dh = Math.hypot(dx, dy); if ((n[0] * dx + n[1] * dy) / dh < 0.35) continue;
-            const d3 = [dx, dy, tgtZ - zEye], L3 = Math.hypot(...d3); const dir3 = d3.map(v => v / L3);
+            const dx = pr.center[0] - e[0], dy = pr.center[1] - e[1], dh = Math.hypot(dx, dy); if (!(dh > 1e-6) || (n[0] * dx + n[1] * dy) / dh < 0.35) continue;
+            const d3 = [dx, dy, tgtZ - zEye], L3 = Math.hypot(...d3); if (!(L3 > 1e-6)) continue; const dir3 = d3.map(v => v / L3);
             let hit = Infinity; for (const q of near) { const t = G.rayPrism([e[0], e[1], zEye], dir3[2] > 0 ? dir3 : [dir3[0], dir3[1], 1e-6], q.ring, q.base - 0.5, q.base + q.height, q.bb); if (t >= 0 && t < hit && t < dh) hit = t; }
             const score = isFinite(hit) ? hit : 1e4 - Math.abs(dh - 35); /* לא חסום, ובמרחק שבו רואים את הבניין כולו (~35 מ') */ if (score > bestScore) { bestScore = score; mid = e; best = { a, b, n, sc: 0 }; } } }
       }
-      const floorZ = o.building === 'proposal' && pr.kind === 'massing' ? (pr.massing.floors[Math.min(o.floor, pr.massing.floors.length) - 1] || {}).z0 || 0 : (o.floor - 1) * fh;
+      const floorZ = o.building === 'proposal' && pr.kind === 'massing' ? (pr.massing.floors[Math.min(flr, pr.massing.floors.length) - 1] || {}).z0 || 0 : (flr - 1) * fh;
       const eye = [mid[0], mid[1], base + floorZ + 1.5];
       let dir = o.building === 'proposal' ? [best.n[0], best.n[1]] : [pr.center[0] - eye[0], pr.center[1] - eye[1]];
       { // מבט מחלון: לא יותר מ-45° מהניצב לחזית (אחרת רואים בעיקר את הקיר של הבניין עצמו)
-        const a = Math.atan2(dir[1], dir[0]), an = Math.atan2(best.n[1], best.n[0]); let d = a - an; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+        const a = Math.atan2(dir[1], dir[0]), an = Math.atan2(best.n[1], best.n[0]); const tau = 2 * Math.PI; let d = ((a - an + Math.PI) % tau + tau) % tau - Math.PI;
         const lim = 45 * G.D2R, b = an + Math.max(-lim, Math.min(lim, d)); dir = [Math.cos(b), Math.sin(b)]; }
-      const dl = Math.hypot(dir[0], dir[1]); const tgt = [eye[0] + dir[0] / dl * 50, eye[1] + dir[1] / dl * 50, eye[2] + (o.building === 'proposal' ? -2 : 6)];
+      const dl = Math.hypot(dir[0], dir[1]) || 1; const tgt = [eye[0] + dir[0] / dl * 50, eye[1] + dir[1] / dl * 50, eye[2] + (o.building === 'proposal' ? -2 : 6)];
       const out = { eye, target: tgt, facingAz: (Math.atan2(dir[0], dir[1]) * G.R2D + 360) % 360 };
       if (o.building !== 'proposal' && pr) {                       // מספרים לחלון של שכן
         let dmin = Infinity; const fp = pr.kind === 'massing' ? pr.massing.footprint : pr.hull;
-        for (let i = 0; i < fp.length; i++) { const a = fp[i], b = fp[(i + 1) % fp.length], ex = b[0] - a[0], ey = b[1] - a[1], t = Math.max(0, Math.min(1, ((eye[0] - a[0]) * ex + (eye[1] - a[1]) * ey) / (ex * ex + ey * ey)));
+        for (let i = 0; i < fp.length; i++) { const a = fp[i], b = fp[(i + 1) % fp.length], ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey, t = l2 > 0 ? Math.max(0, Math.min(1, ((eye[0] - a[0]) * ex + (eye[1] - a[1]) * ey) / l2)) : 0;
           dmin = Math.min(dmin, Math.hypot(a[0] + ex * t - eye[0], a[1] + ey * t - eye[1])); }
         out.distance = +dmin.toFixed(1); out.topAngleDeg = +(Math.atan2(pr.baseZ + pr.height - eye[2], dmin) * G.R2D).toFixed(1);
-        const exb = site; let dEx = Infinity; for (let i = 0; i < exb.ring.length; i++) { const a = exb.ring[i], b = exb.ring[(i + 1) % exb.ring.length], ex = b[0] - a[0], ey = b[1] - a[1], t = Math.max(0, Math.min(1, ((eye[0] - a[0]) * ex + (eye[1] - a[1]) * ey) / (ex * ex + ey * ey))); dEx = Math.min(dEx, Math.hypot(a[0] + ex * t - eye[0], a[1] + ey * t - eye[1])); }
+        const exb = site; let dEx = Infinity; for (let i = 0; i < exb.ring.length; i++) { const a = exb.ring[i], b = exb.ring[(i + 1) % exb.ring.length], ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey, t = l2 > 0 ? Math.max(0, Math.min(1, ((eye[0] - a[0]) * ex + (eye[1] - a[1]) * ey) / l2)) : 0; dEx = Math.min(dEx, Math.hypot(a[0] + ex * t - eye[0], a[1] + ey * t - eye[1])); }
         out.existingTopAngleDeg = +(Math.atan2(exb.base + exb.height - eye[2], dEx) * G.R2D).toFixed(1);
       }
       return out;
@@ -412,8 +415,9 @@
     const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
     /** תנועת מצלמה: {to:{pos:[x,y,z] מקומי, target:[x,y,z]}, dur} | {orbit:{target, r, az0, az1, pitch}, dur} | {path:{pts:[[x,y,z]..], look:[x,y,z]}, dur} */
     function animate(spec) {
+      if (!spec || typeof spec !== 'object') return Promise.resolve(false);
       return new Promise(res => {
-        const dur = (spec.dur || 2) * 1000, t0 = performance.now();
+        const dur = (Number.isFinite(spec.dur) && spec.dur > 0 ? spec.dur : 2) * 1000, t0 = performance.now();
         const fromPos = camera.position.clone(), fromTgt = ctl.target.clone();
         anim = { spec, done: res, step(now) {
           const u = Math.min(1, (now - t0) / dur);
@@ -536,6 +540,8 @@
       labels.clear();
       if (city) { for (const m of city.meshes) { scene.remove(m); m.geometry.dispose(); } if (city.edges) { scene.remove(city.edges); city.edges.geometry.dispose(); } city = null; }
       for (const g of [groundGroup, existingGroup, ghost, proposalGroup, fanGroup, selGroup]) disposeGroup(g);
+      gltfCache.clear();
+      if (sun.shadow && sun.shadow.map && typeof sun.shadow.map.dispose === 'function') { sun.shadow.map.dispose(); sun.shadow.map = null; }
       if (scene.background && typeof scene.background.dispose === 'function') { scene.background.dispose(); scene.background = null; }
       if (propWallMat.map) propWallMat.map.dispose();
       for (const m of sharedMats) try { m.dispose(); } catch (_) {}

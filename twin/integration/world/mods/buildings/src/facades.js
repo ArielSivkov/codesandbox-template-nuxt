@@ -152,7 +152,9 @@ vec3 eshEmit = vec3(0.0);
 }
 `; }
 
-function createFacadeMaterial(THREE, opts = {}) {
+function createFacadeMaterial(THREE, opts) {
+  if (!THREE) return null;
+  opts = (opts && typeof opts === 'object') ? opts : {};
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const U = { uHide: { value: -1 }, uNight: { value: 0 }, uLit: { value: 0.4 }, uNear: { value: LOD.NEAR }, uFar: { value: LOD.FAR }, uHasTex: { value: 0 }, uDetail: { value: 1 },
     uTexP: { value: null }, uTexS: { value: null }, uTexR: { value: null } };
@@ -180,9 +182,11 @@ function createFacadeMaterial(THREE, opts = {}) {
 
 // ---------- קישוט מש של אריח: תכונת afc + טיפולוגיה לכל בניין ----------
 /* mesh.userData = { t, own, sh, towner, nib } כפי שהמנוע בונה (app.js applyTile). מחזיר מידע לכל בניין. */
-function decorateMesh(THREE, mesh, opts = {}) {
+function decorateMesh(THREE, mesh, opts) {
+  if (!THREE || !mesh || !mesh.geometry || !mesh.userData) return null;
+  opts = (opts && typeof opts === 'object') ? opts : {};
   const g = mesh.geometry, ud = mesh.userData, t = ud.t, M = t && t.meta;
-  if (!M || !ud.own || !g.attributes.afl) return null;
+  if (!M || !ud.own || !g.attributes || !g.attributes.afl || !g.attributes.position || !g.attributes.normal) return null;
   const own = ud.own, nb = own.length, pos = g.attributes.position.array, nrm = g.attributes.normal.array, fl = g.attributes.afl.array, nv = pos.length / 3;
   const afc = new Int16Array(nv * 4), segs = new Array(M.n), quads = [];
   for (let v = 0; v < nb;) {
@@ -211,7 +215,7 @@ function decorateMesh(THREE, mesh, opts = {}) {
     if (F && F.m != null) flags.mat = F.m;
     info[k] = { code: cls.code, he: cls.he, basis: cls.basis, why: cls.why, floors, flags, seed, dims, lm, era: F && F.e || null, quarter: F && F.q || null, packed: TY.pack(cls.code, floors, flags) };
   }
-  for (let v = 0; v < nb; v++) { const I = info[own[v]]; afc[v * 4 + 2] = I.packed; afc[v * 4 + 3] = I.seed; }
+  for (let v = 0; v < nb; v++) { const I = info[own[v]]; if (!I) continue; afc[v * 4 + 2] = I.packed; afc[v * 4 + 3] = I.seed; }
   for (let i = 0; i < quads.length; i += 2) { const v = quads[i], Ld = Math.min(32767, Math.round(quads[i + 1] * 10));
     afc[v * 4 + 1] = afc[(v + 1) * 4 + 1] = afc[(v + 2) * 4 + 1] = afc[(v + 3) * 4 + 1] = Ld;
     afc[(v + 1) * 4] = afc[(v + 2) * 4] = Ld; }   // v0,v3: u=0 · v1,v2: u=L
@@ -265,7 +269,10 @@ function kitGeometry(THREE, kind) {
 
 /* מיקומי ציוד לגג בניין k (מטריצות עולם). משולשי גג = 3 קודקודים עם נורמל מעלה בגובה הגג (בלי כרכוב המעקה). */
 function roofProps(mesh, k, I) {
-  const ud = mesh.userData, g = mesh.geometry, M = ud.t.meta, pos = g.attributes.position.array, nrm = g.attributes.normal.array, idx = g.index.array, tw = ud.towner;
+  if (!mesh || !mesh.userData || !mesh.geometry || !I) return null;
+  const ud = mesh.userData, g = mesh.geometry, M = ud.t && ud.t.meta;
+  if (!M || !ud.esh || !g.attributes || !g.attributes.position || !g.attributes.normal || !g.index || !ud.towner) return null;
+  const pos = g.attributes.position.array, nrm = g.attributes.normal.array, idx = g.index.array, tw = ud.towner;
   if (!ud.esh.roofCache) { // משולשי גג לפי בניין – מעבר אחד על האינדקס
     const rc = new Map(); for (let tri = 0; tri < ud.nib / 3; tri++) { const kk = tw[tri]; if (kk === 65535) continue; const a = idx[tri * 3], b = idx[tri * 3 + 1], c = idx[tri * 3 + 2];
       if (nrm[a * 3 + 1] < 120 || nrm[b * 3 + 1] < 120 || nrm[c * 3 + 1] < 120) continue; (rc.get(kk) || rc.set(kk, []).get(kk)).push(a, b, c); }
@@ -279,7 +286,7 @@ function roofProps(mesh, k, I) {
     if (ar < 0.05) continue; A += ar; T3.push([ax, az, bx, bz, cx, cz, A]); }
   if (!T3.length) return null;
   const kit = TY.roofKit(I.code, I.floors, Math.min(M.area[k], A), M.h[k], I.seed);
-  const inside = (x, z) => T3.some(t => { const d = (t[3] - t[5]) * (t[0] - t[4]) + (t[4] - t[2]) * (t[1] - t[5]), l1 = ((t[3] - t[5]) * (x - t[4]) + (t[4] - t[2]) * (z - t[5])) / d, l2 = ((t[5] - t[1]) * (x - t[4]) + (t[0] - t[4]) * (z - t[5])) / d; return l1 >= 0 && l2 >= 0 && l1 + l2 <= 1; });
+  const inside = (x, z) => T3.some(t => { const d = (t[3] - t[5]) * (t[0] - t[4]) + (t[4] - t[2]) * (t[1] - t[5]); if (Math.abs(d) < 1e-9) return false; const l1 = ((t[3] - t[5]) * (x - t[4]) + (t[4] - t[2]) * (z - t[5])) / d, l2 = ((t[5] - t[1]) * (x - t[4]) + (t[0] - t[4]) * (z - t[5])) / d; return l1 >= 0 && l2 >= 0 && l1 + l2 <= 1; });
   let cx = 0, cz = 0; for (const t of T3) { cx += (t[0] + t[2] + t[4]) / 3; cz += (t[1] + t[3] + t[5]) / 3; } cx /= T3.length; cz /= T3.length;
   const occ = new Set(), out = { solar: [], tank: [], ac: [], stair: [] }, ox = mesh.position.x, oz = mesh.position.z;
   const tryPlace = (kind, n, r, salt) => { let placed = 0;
@@ -333,7 +340,9 @@ function standaloneGeometry(THREE) {
 /* attach(THREE, YZ, opts) — YZ = window.YZ של b6/map (חייב YZ.engine). opts:
      texBase: נתיב לתיקיית הטקסטורות (אופציונלי) · clutter: true · standalone: true · adjustLights: true (לילה: עמעום תאורה ורקע)
    מחזיר API: setTime(date) · setHour(h) · setDetail(0|1) · typologyOf(key,k) · labels(w,h) · stats() · dispose() */
-function attach(THREE, YZ, opts = {}) {
+function attach(THREE, YZ, opts) {
+  if (!THREE || !YZ || !YZ.engine || !YZ.engine.scene) return null;
+  opts = (opts && typeof opts === 'object') ? opts : {};
   const E = YZ.engine, scene = E.scene, camera = E.camera, TILE_M = (YZ.MAN && YZ.MAN.tile_m) || 1000;
   const mat = createFacadeMaterial(THREE, { texBase: opts.lite ? null : opts.texBase, lite: opts.lite, onReady: () => E.requestRender() });
   const U = mat.userData.uniforms;
@@ -406,8 +415,8 @@ function attach(THREE, YZ, opts = {}) {
     }
     E.requestRender();
   }
-  function israelHour(date) { try { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(date); return +p.find(x => x.type === 'hour').value + +p.find(x => x.type === 'minute').value / 60; } catch (e) { return date.getHours() + date.getMinutes() / 60; } }
-  function setTime(date = new Date()) { const s = E.setTime(date); applyNight(TY.nightFactor(s.altitude), israelHour(date)); return Object.assign({ night: U.uNight.value, lit: U.uLit.value }, s); }
+  function israelHour(date) { if (!(date instanceof Date) || !Number.isFinite(date.getTime())) return 12; try { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(date); return +p.find(x => x.type === 'hour').value + +p.find(x => x.type === 'minute').value / 60; } catch (e) { return date.getHours() + date.getMinutes() / 60; } }
+  function setTime(date = new Date()) { const d = (date instanceof Date && Number.isFinite(date.getTime())) ? date : new Date(); const s = E.setTime(d); applyNight(TY.nightFactor(s.altitude), israelHour(d)); return Object.assign({ night: U.uNight.value, lit: U.uLit.value }, s); }
 
   function labels(w, h) {
     const out = [], v = new THREE.Vector3();
@@ -426,17 +435,25 @@ function attach(THREE, YZ, opts = {}) {
   /* hideBuilding(osmId|null): חתך – מסתיר בניין אחד בשיידר (בלי לבנות גאומטריה מחדש) */
   function hideBuilding(id) { U.uHide.value = id ? TY.seedOf(id) : -1; const want = !!id; if (!!mat.defines.ESH_HIDE !== want) { if (want) mat.defines.ESH_HIDE = 1; else delete mat.defines.ESH_HIDE; mat.needsUpdate = true; } clutterKey = ''; E.requestRender(); }
   function stats() { const r = E.info(); return Object.assign({ calls: r.calls, tris: r.tris, heapMB: r.heap, gpuVerts: r.gpuVerts, decoratedMeshes: decorated }, JSON.parse(JSON.stringify(st))); }
+  let disposed = false;
   function dispose() {
+    if (disposed) return;
+    disposed = true;
     scene.onBeforeRender = prevBR || (() => {}); scene.remove(root);
+    active.clear();
+    if (opts.adjustLights !== false) {
+      if (hemi) hemi.intensity = hemiI;
+      if (bg0 && scene.background && scene.background.copy) { scene.background.copy(bg0); if (scene.fog && scene.fog.color && scene.fog.color.copy) scene.fog.color.copy(bg0); }
+    }
     for (const kd of KINDS) { if (inst[kd]) { if (inst[kd].geometry) inst[kd].geometry.dispose(); if (typeof inst[kd].dispose === 'function') inst[kd].dispose(); } }
-    if (standalone) { if (standalone.geo) standalone.geo.dispose(); if (standalone.mat) standalone.mat.dispose(); }
-    if (U.uTexP && U.uTexP.value && U.uTexP.value.dispose) U.uTexP.value.dispose();
-    if (U.uTexS && U.uTexS.value && U.uTexS.value.dispose) U.uTexS.value.dispose();
-    if (U.uTexR && U.uTexR.value && U.uTexR.value.dispose) U.uTexR.value.dispose();
+    if (standalone) { if (standalone.geo) standalone.geo.dispose(); if (standalone.mat) standalone.mat.dispose(); standalone = null; }
+    if (U.uTexP && U.uTexP.value && U.uTexP.value.dispose) { U.uTexP.value.dispose(); U.uTexP.value = null; }
+    if (U.uTexS && U.uTexS.value && U.uTexS.value.dispose) { U.uTexS.value.dispose(); U.uTexS.value = null; }
+    if (U.uTexR && U.uTexR.value && U.uTexR.value.dispose) { U.uTexR.value.dispose(); U.uTexR.value = null; }
     kitMat.dispose(); mat.dispose();
   }
   sync(); E.requestRender();
-  return { material: mat, uniforms: U, setTime, findBuilding, hideBuilding, setHour(h) { applyNight(h >= 6 && h < 17.5 ? 0 : h >= 17.5 && h < 18.6 ? (h - 17.5) / 1.1 : h >= 5 && h < 6 ? 6 - h : 1, h); }, applyNight,
+  return { material: mat, uniforms: U, setTime, findBuilding, hideBuilding, setHour(h) { if (!Number.isFinite(h)) { applyNight(0, 12); return; } const hh = ((h % 24) + 24) % 24; applyNight(hh >= 6 && hh < 17.5 ? 0 : hh >= 17.5 && hh < 18.6 ? (hh - 17.5) / 1.1 : hh >= 5 && hh < 6 ? 6 - hh : 1, hh); }, applyNight,
     setQuality(q) { const lite = q === 'lite'; if (!!mat.defines.ESH_LITE !== lite) { if (lite) mat.defines.ESH_LITE = 1; else delete mat.defines.ESH_LITE; mat.needsUpdate = true; E.requestRender(); } },
     setDetail(on) { U.uDetail.value = on ? 1 : 0; root.visible = !!on; E.requestRender(); }, typologyOf, labels, stats, dispose, sync, root, instances: inst };
 }

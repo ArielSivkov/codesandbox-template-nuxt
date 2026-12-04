@@ -64,7 +64,8 @@ function chairGeo(seatY) {
 // ---------- אפייה
 /** body: gltf.scene של UBC, anims: animations של UAL. מחזיר {geo, posTex, nrmTex, clips, verts} */
 C.bake = function (body, anims, VW) {
-  const t0 = performance.now(); VW = VW || 2048;
+  if (!body || !Array.isArray(anims) || !anims.length) return null;
+  const t0 = performance.now(); VW = (Number.isFinite(VW) && VW > 0) ? Math.min(4096, Math.floor(VW)) : 2048;
   const root = body; root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); root.scale.set(1, 1, 1); root.updateMatrixWorld(true);
   const meshes = []; root.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
   const bones = {}; meshes[0].skeleton.bones.forEach(b => { bones[b.name] = b; });
@@ -266,6 +267,7 @@ void main(){ vec2 p = vec2((vUv.x - 0.5) * 0.42, vUv.y); vec3 col; bool hit = fa
 // ---------- המון: יצירה
 const lin = c => [Math.pow(c[0], 2.2), Math.pow(c[1], 2.2), Math.pow(c[2], 2.2)];
 C.create = async function (opts) {
+  if (!opts || !opts.scene) return null;
   opts = Object.assign({ maxNear: 80, maxFar: 400, nearR: 65, farR: 340, assets: 'assets/', vendor: 'vendor/' }, opts);
   if (!window.ESH_GLTF) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = opts.vendor + 'loaders.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
   const G = window.ESH_GLTF, Ld = new G.GLTFLoader(); Ld.setMeshoptDecoder(G.MeshoptDecoder);
@@ -307,8 +309,9 @@ C.create = async function (opts) {
 
   cr.begin = () => { cr.list.length = 0; };
   /** פריט: {x,y,z,heading,anim,speed,look,seed} (y אופציונלי: גובה הקרקע) */
-  cr.push = it => { cr.list.push(it); };
+  cr.push = it => { if (it && Number.isFinite(it.x) && Number.isFinite(it.z)) cr.list.push(it); };
   cr.end = function (camera, dt) {
+    if (!camera || !camera.position) return;
     const d = (Number.isFinite(dt) && dt >= 0) ? Math.min(dt, 0.25) : 0.016;
     cr.time += d;
     for (const im of cr.mesh) im.material.userData.u.uTime.value = cr.time;
@@ -333,7 +336,7 @@ C.create = async function (opts) {
         const im = cr.mesh[k], A = im.userData.attrs, i = cnt[k]++;
         _p.set(it.x, it.y || 0, it.z); _q.setFromAxisAngle(_up, it.heading || 0); _s.set(h * w, h, h * w);
         _m.compose(_p, _q, _s); im.setMatrixAt(i, _m);
-        const c = bodies[k].clips[it.anim] || bodies[k].clips.idle;
+        const c = (it.anim && Object.prototype.hasOwnProperty.call(bodies[k].clips, it.anim)) ? bodies[k].clips[it.anim] : bodies[k].clips.idle;
         let fps = c.fps; if (c.nom && it.speed > 0.05) fps *= Math.max(0.35, Math.min(1.7, it.speed / (c.nom * h)));   // צוות תנועה: 0.6→0.35 – הליכה איטית בלי החלקת רגליים
         if (it._fk == null || Math.abs(it._fk - fps) > 0.15 * c.fps || it._fa !== it.anim) { it._fk = fps; it._fa = it.anim; }
         A.iAnim.setXYZW(i, c.row, c.frames, -((it.seed || 0) % 997) * 0.173, it._fk);
@@ -353,8 +356,11 @@ C.create = async function (opts) {
     cr.drawn = vis;
   };
   cr.setLight = v => { if (Number.isFinite(v)) cr.far.material.uniforms.uLight.value = Math.max(0, v); };
+  let disposed = false;
   cr.dispose = () => {
-    opts.scene.remove(group);
+    if (disposed) return;
+    disposed = true;
+    if (opts.scene) opts.scene.remove(group);
     cr.list.length = 0; cr.drawn = [];
     for (const im of cr.mesh) { im.geometry.dispose(); im.material.dispose(); im.dispose(); }
     for (const b of bodies) { if (b.geo) b.geo.dispose(); b.posTex.dispose(); b.nrmTex.dispose(); }
