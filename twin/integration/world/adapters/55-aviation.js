@@ -6,7 +6,7 @@
  */
 (function (root) {
   'use strict';
-  const A = { mod: null, geo: null, frame: null, wphys: null, jet: null, ship: null, thr: 0.8, gen: 0 };
+  const A = { mod: null, geo: null, frame: null, wphys: null, root: null, jet: null, ship: null, thr: 0.8, gen: 0 };
   function mapInput(key, state, inp, dt, speedMs) {
     inp = inp || {};
     dt = Number.isFinite(dt) && dt >= 0 ? dt : 0;
@@ -57,7 +57,7 @@
         saveEnv(A, world);
         const px = Number.isFinite(pos.x) ? pos.x : 0, pz = Number.isFinite(pos.z) ? pos.z : 0;
         const yaw = Number.isFinite(G.S && G.S.cam && G.S.cam.yaw) ? G.S.cam.yaw : 0;
-        const hd = (180 - yaw * 180 / Math.PI + 360) % 360, gy = Math.max(0, world.data.H(px, pz));
+        const hd = (180 - yaw * 180 / Math.PI + 360) % 360, gy = Math.max(0, typeof world.data.H === 'function' ? world.data.H(px, pz) : 0);
         const rad = hd * Math.PI / 180, spd = key === 'jet' ? 190 : 400;
         const vel = key === 'ship' ? { vx: Math.sin(rad) * spd, vy: 0, vz: -Math.cos(rad) * spd } : {};
         m.enter(Object.assign({ x: px, y: gy + (key === 'jet' ? 450 : 1500), z: pz, heading: hd, speed: spd, onGround: false, throttle: A.thr }, vel));
@@ -66,7 +66,7 @@
       exit(world) { if (A[key]) A[key].exit(); if (A.radius0 && world && world.data && world.data.W) { world.data.W.hiRadius = A.radius0; A.radius0 = null; } restoreEnv(A, world); },
       update(dt, world, inp) { const m = A[key]; if (!m || !m.sim || !world) return null; dt = Number.isFinite(dt) && dt >= 0 ? dt : 0; const v0 = m.sim.vel || { x: 0, y: 0, z: 0 }; m.update(dt, mapInput(key, A, inp, dt, Math.hypot(v0.x, v0.y, v0.z))); if (world.camera) m.updateCamera(dt, world.camera);
         const cam = world.camera; if (cam && cam.far < 8000) { cam.far = 8000; cam.updateProjectionMatrix(); } const f = world.scene && world.scene.fog; if (f && f.far < 6000) { f.far = 6000; f.near = 2000; }
-        const p = m.sim.pos, v = m.sim.vel || { x: 0, y: 0, z: 0 }; return { x: p.x, y: p.y, z: p.z, speed: Math.hypot(v.x, v.y, v.z), alt: Math.max(0, p.y - Math.max(0, world.data ? world.data.H(p.x, p.z) : 0)) }; } };
+        const p = m.sim.pos, v = m.sim.vel || { x: 0, y: 0, z: 0 }; return { x: p.x, y: p.y, z: p.z, speed: Math.hypot(v.x, v.y, v.z), alt: Math.max(0, p.y - Math.max(0, world.data && typeof world.data.H === 'function' ? world.data.H(p.x, p.z) : 0)) }; } };
   }
   YZW.register({
     id: 'aviation', name: 'תעופה: מטוס סילון וחללית', dept: 'aviation', order: 55, provides: ['jet', 'spaceship'],
@@ -79,7 +79,7 @@
       if (myGen !== A.gen) return;
       const W = world.data.W; A.frame = new A.geo.LocalFrame(W.OX, W.OY);
       A.wphys = A.mod.makeWorld({ frame: A.frame, far: null, city: W, runway: null });
-      const g = api.group();
+      const g = A.root = api.group();
       A.jet = A.mod.createJetMode({ THREE, scene: g, world: A.wphys, frame: A.frame });
       A.ship = A.mod.createShipMode({ THREE, scene: g, world: A.wphys, frame: A.frame });
     },
@@ -87,6 +87,8 @@
       A.gen++;
       if (A.jet && typeof A.jet.dispose === 'function') try { A.jet.dispose(); } catch (e) { /* */ }
       if (A.ship && typeof A.ship.dispose === 'function') try { A.ship.dispose(); } catch (e) { /* */ }
+      if (A.root && A.root.parent) A.root.parent.remove(A.root);
+      A.root = null;
       if (A.radius0 && world && world.data && world.data.W) { world.data.W.hiRadius = A.radius0; A.radius0 = null; }
       restoreEnv(A, world);
       A.jet = A.ship = A.frame = A.wphys = null;

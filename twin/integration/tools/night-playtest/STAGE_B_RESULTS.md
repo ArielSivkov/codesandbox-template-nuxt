@@ -1659,3 +1659,15 @@
 | יעד city:פסגות אפק / ראש העין מזרח | PASS | loaded=true ground=1m nearBlds=90 walk=1.5m dark=0% shot=shots/stageb_city_psgotafekroshhaayin.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 11:07:46 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:הרצליה דרום / נווה ישראל | PASS | loaded=true ground=1m nearBlds=146 walk=2.8m dark=0% shot=shots/stageb_city_neveisraelherzliya.jpg |
+| יעד city:רמלה מערב / קריית האמנים | PASS | loaded=true ground=1m nearBlds=84 walk=4.9m dark=0.1% shot=shots/stageb_city_ramlawest.jpg |
+| יעד city:מודיעין מערב / אבני חן | PASS | loaded=true ground=1m nearBlds=131 walk=0.8m dark=0% shot=shots/stageb_city_avneychenmodiin.jpg |
+| יעד city:הרצליה ב׳ / שדרות נורדאו | PASS | loaded=true ground=1m nearBlds=97 walk=4.9m dark=0% shot=shots/stageb_city_herzliyabnordau.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

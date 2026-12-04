@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const SHIFT = { dE: 1507.82, dN: 757.76 };
-  const X = { M: null, boat: null, mod: null, seaWas: true, gen: 0 };
+  const X = { M: null, root: null, boat: null, mod: null, seaWas: true, gen: 0 };
   const angDiff = (a, b) => { if (!Number.isFinite(a) || !Number.isFinite(b)) return 0; const tau = 2 * Math.PI; return ((b - a + Math.PI) % tau + tau) % tau - Math.PI; };
   function disposeBoatMesh(b) {
     if (!b || !b.mesh) return;
@@ -17,6 +17,7 @@
   function sky(world) { const M = X.M; if (!M || !world) return; const u = world.sky && world.sky.material && world.sky.material.uniforms, f = world.scene && world.scene.fog;
     if (world.weather) M.setWind(world.weather.wind); if (world.sun) M.setSun(world.sun.dir);
     M.setSky({ top: u && u.top && u.top.value, hor: u && u.hor && u.hor.value, fogColor: f && f.color, fogNear: f && f.near, fogFar: f && f.far }); }
+  if (typeof YZW === 'undefined') return;
   YZW.register({
     id: 'maritime', name: 'ים, נמל, מרינה, אוניות, סירה', dept: 'maritime', order: 45, provides: ['boat'], timeoutMs: 40000,
     async init(world, api) {
@@ -32,14 +33,15 @@
       if (myGen !== X.gen) return;
       X.mod = mod;
       const tileFrame = { toITM: (x, z) => WW.toITM(x, z), toScene: (E, N) => WW.toScene(E, N) };
-      X.M = X.mod.createMaritime(THREE, { scene: api.group(), toScene: (E, N) => WW.toScene(E - SHIFT.dE, N - SHIFT.dN), tileFrame, bboxITM: WW.manifest.bbox_itm, features: fx.features,
+      X.root = api.group();
+      X.M = X.mod.createMaritime(THREE, { scene: X.root, toScene: (E, N) => WW.toScene(E - SHIFT.dE, N - SHIFT.dN), tileFrame, bboxITM: WW.manifest.bbox_itm, features: fx.features,
         classify: (x, z) => { const h = W.H(x, z); return { land: h > 0.3, h }; }, isBuilding: (x, z, pad) => !!W.buildingAt(x, z, pad || 0) });
       if (WW.sea) { X.seaWas = WW.sea.visible; WW.sea.visible = false; }
-      api.on('env', () => sky(world)); sky(world);
+      api.on('env', () => { if (myGen !== X.gen) return; sky(world); }); sky(world);
     },
     update(dt, world) { if (!X.M || !world) return; const safeDt = Number.isFinite(dt) && dt >= 0 ? dt : 0; if (world.data && world.data.W && world.data.W.sea) world.data.W.sea.visible = false; const cam = world.camera; if (cam && cam.far < 4500) { cam.far = 4500; cam.updateProjectionMatrix(); }   // ים עד האופק (המשחק חותך ב-fog+600)
       X.M.update(safeDt, cam, { boats: X.boat ? [X.boat] : [] }); },
-    dispose(world) { X.gen++; const WW = world && world.data && world.data.W; if (WW && WW.sea) WW.sea.visible = X.seaWas; if (X.boat) { disposeBoatMesh(X.boat); X.boat = null; } if (X.M && X.M.dispose) X.M.dispose(); X.M = null; },
+    dispose(world) { X.gen++; const WW = world && world.data && world.data.W; if (WW && WW.sea) WW.sea.visible = X.seaWas; if (X.boat) { disposeBoatMesh(X.boat); X.boat = null; } if (X.M && X.M.dispose) X.M.dispose(); if (X.root && X.root.parent) X.root.parent.remove(X.root); X.root = null; X.M = null; },
     modes: [{
       id: 'boat', name: 'סירה', icon: '🚤', sub: 'מהמרינה',
       enter(world, from, pos) {

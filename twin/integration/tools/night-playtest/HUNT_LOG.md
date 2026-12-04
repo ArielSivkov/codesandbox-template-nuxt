@@ -1727,3 +1727,26 @@
 
 - **בדיקה תקנית נקייה (`standard.js --settle-gc`):** **`16/16 (100%)`** (`load=6.61s < 20s`, `heap 77.5→104.6MB = 1.35x < 1.5x`, `faults=0`, `errors=0`) באופן מלא.
 - **אימותי שלמות מלאים:** `test-night-fixes` **`764/764 PASS`**, `19/19` סוויטות אימות ירוקות (כולל `test-lab-{checks,dispose,drawcalls} 15/15`, `npc/tests/life.test 11/11`, `studio-release-gate` = **`RELEASE_GATE_PASSED`** `60` מתאמים), `sky/tools/build.mjs --check` תקין, `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, מרכז בקרה ירוק (`RAM 3893MB`, דיסק `38.1GB`, `4/4` שרתים, `0` התראות), ספירת צילומים `shots/` = **`121`** (`< 200`), `2.0` שעות עד שבת `15:00` במערכת.
+
+
+
+## ציד עומק סבב `64` (`04.12.2026 13:00–13:11`, ענף `ag/night-playtest` · `776/776` יחידה · `272` יישובים!)
+- **ציד עומק `deep_hunt_r64.js` (`4` אשכולות על `6` מתאמי ליבה חיים כולל סנכרון מלא: `sky/plugin/15-sky.js` המסונכרן `3×`, `adapters/48-vegetation.js` המסונכרן `2×`, `adapters/jlm/01-kotel.js`, `adapters/45-maritime.js`, `adapters/55-aviation.js`, ו־`adapters/10-physics.js`):**
+  - **לפני תיקון (`before`):** אותרו **`12` ממצאים**, כולל קריסות headless ללא `YZW`/`window`/`location`, חוסר בדיקות דור במאזיני `env`/`eachTile` ב־`15-sky`, `48-vegetation` ו־`45-maritime`, חוסר ניתוק `K.g`/`V.root`/`X.root`/`A.root` ב־`dispose()`, חוסר גיבוי `K.world`/`V.world`/`D.world` ל־`dispose()` ללא ארגומנט, רישום חשוף `YZW.register` + חוסר גידורי `W.G27.W`/`W.player.pos` ותחימת `total`/`period` ב־`jlm/01-kotel.js`, וחוסר גידור `typeof world.data.H === 'function'` ב־`55-aviation.js`.
+  - **תיקוני שורש ב־`TDD` (`RED 12 -> GREEN 776/776 PASS` ב־`test-night-fixes.js` + סנכרון `48/48` `0` הבדלים):**
+    1. **ממצא `F291` (`sky/plugin/15-sky.js` מסונכרן `3×` דרך `sync-copies.js`):** גידור headless ללא `YZW`, מונה דור `K.gen` במאזין `env`, שמירת `K.world` לשחרור `world.providers` גם ללא ארגומנט, וניתוק `K.g.parent.remove(K.g)` מלא.
+    2. **ממצא `F292` (`adapters/48-vegetation.js` מסונכרן `2×` אל `preview/world/adapters/48-vegetation.js`):** גידור headless עבור `window`/`location`/`YZW`, בדיקות דור `V.gen !== gen` במאזיני `env` ו־`eachTile`, ושמירת וניתוק `V.root` ו־`V.world` לשחזור `setTreesExternal(false)` (תוך שימור `const lum = c => c ?` ל־`F244`).
+    3. **ממצא `F293` (`adapters/jlm/01-kotel.js`):** מעבר לרישום `root.YZW.register`, תחימת `total <= 1e6` ב־`courses` ו־`period <= 1e5` ב־`blocks`, וגידור `!W.G27.W || !W.player || !W.player.pos` בתוך `update()`.
+    4. **ממצא `F294` (`adapters/{45-maritime,55-aviation,10-physics}.js`):** גידור headless + דור `X.gen` במאזין `env` + ניתוק `X.root` ב־`45-maritime`; ניתוק `A.root` וגידור `typeof world.data.H === 'function'` ב־`55-aviation`; וגידור headless + גיבוי `D.world` ב־`10-physics`.
+  - **אחרי תיקון (`deep_hunt_r64.js --after`):** **`0 findings`** (`PASS=13/13`), אימות דפדפן חי `skyOn=true, vegOn=true, faults=0, errs=0`; אומת ויזואלית ב־`shots/dh64_world_after.jpg` בהצלחה.
+- **סריקת `4` שכונות צפופות חדשות עם אריחי תלת־ממד אמיתיים (`upgraded.js --phase cities --cities-set block69`, `4/4 PASS`, `0` שגיאות JS — סה״כ `272` ערים, שכונות ויישובים ישראליים אמיתיים מעבר לאשדוד!):**
+
+| יישוב / שכונה | קואורדינטות | אריח | מבנים קרובים | מרחק הליכה | חושך | סטטוס |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| הרצליה דרום / נווה ישראל | מיקום `32.16131, 34.86045` במפה | אריח `185_673` (`496`) | כמות `146` מבנים | מרחק `2.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| רמלה מערב / קריית האמנים | מיקום `31.92682, 34.85075` במפה | אריח `184_647` (`484`) | כמות `84` מבנים | מרחק `4.9m` בהליכה | חושך `0.1%` בפריים | תקין — צולם ואומת ויזואלית |
+| מודיעין מערב / אבני חן | מיקום `31.88207, 35.00946` במפה | אריח `199_642` (`469`) | כמות `131` מבנים | מרחק `0.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| הרצליה ב׳ / שדרות נורדאו | מיקום `32.17020, 34.81800` במפה | אריח `181_674` (`468`) | כמות `97` מבנים | מרחק `4.9m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+
+- **בדיקה תקנית נקייה (`standard.js --settle-gc`):** **`16/16 (100%)`** (`load=7.32s < 20s`, `heap 77.1→107.4MB = 1.39x < 1.5x`, `faults=0`, `errors=0`) בצורה חלקה.
+- **אימותי שלמות מלאים:** `test-night-fixes` **`776/776 PASS`**, `19/19` סוויטות אימות ירוקות (`test-kotel`, `test-lab-{checks,dispose,drawcalls} 15/15`, `npc/tests/life.test 11/11`, `studio-release-gate` = **`RELEASE_GATE_PASSED`** `60` מתאמים), `sky/tools/build.mjs --check` תקין, `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, `STEER.md` נבדק (`13:08`), מרכז בקרה ירוק (`RAM 3786MB`, דיסק `38.2GB`, `4/4` שרתים, `0` התראות), `1.9` שעות עד שבת `15:00` במערכת.

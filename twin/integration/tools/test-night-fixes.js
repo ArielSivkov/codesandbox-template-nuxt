@@ -8710,6 +8710,78 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 63 / F290 (ג): lab/69-place-itm.js מגדר גישה ל-window.W27 במצב headless');
   }
 
+  // ---- סבב 64 (F291–F294): sky/plugin/15-sky, 48-vegetation, jlm/01-kotel, 45-maritime, 55-aviation & 10-physics ----
+  {
+    const vm64 = require('vm');
+    // --- F291 (א,ב,ג): sky/plugin/15-sky.js (מסונכרן 3×) ---
+    const sky64Src = fs.readFileSync(path.join(WORLD, 'adapters/15-sky.js'), 'utf8');
+    let skyHeadless = false;
+    try {
+      vm64.runInContext(sky64Src, vm64.createContext({ console, Math, Number, Object, Array, Float32Array, Date }), { filename: '15-sky.js' });
+      skyHeadless = true;
+    } catch (_) {}
+    ok(skyHeadless, 'סבב 64 / F291 (א): 15-sky.js מגדר טעינה במצב headless ללא YZW');
+    const skyInit = sky64Src.slice(sky64Src.indexOf('init(world, api) {'), sky64Src.indexOf('update(dt, world) {'));
+    ok(/K\.gen/.test(skyInit) && /api\.on\('env'[^\n]*K\.gen/.test(skyInit),
+      'סבב 64 / F291 (ב): 15-sky.js מגדר מאזין env במונה דור K.gen');
+    const skyDisp = sky64Src.slice(sky64Src.indexOf('dispose(world)'));
+    ok(/K\.world/.test(skyDisp) && /K\.g\.parent/.test(skyDisp),
+      'סבב 64 / F291 (ג): 15-sky.js שומר K.world לשחרור providers ומנתק K.g מהורהו ב-dispose');
+
+    // --- F292 (א,ב,ג): 48-vegetation.js (מסונכרן 2×) ---
+    const veg64Src = fs.readFileSync(path.join(WORLD, 'adapters/48-vegetation.js'), 'utf8');
+    let vegHeadless = false;
+    try {
+      vm64.runInContext(veg64Src, vm64.createContext({ console, Math, Number, Object, Array, Set, URLSearchParams, Float64Array, Float32Array, Uint8Array }), { filename: '48-vegetation.js' });
+      vegHeadless = true;
+    } catch (_) {}
+    ok(vegHeadless, 'סבב 64 / F292 (א): 48-vegetation.js מגדר טעינה במצב headless ללא window/location/YZW');
+    const vegInit = veg64Src.slice(veg64Src.indexOf('async init(world, api)'), veg64Src.indexOf('update(dt, world)'));
+    ok(/V\.gen\s*!==\s*gen/.test(vegInit.slice(vegInit.indexOf('const sync'))) && /api\.eachTile\([^\n]*V\.gen\s*!==\s*gen/.test(vegInit),
+      'סבב 64 / F292 (ב): 48-vegetation.js מגדר מאזיני env ו-eachTile בבדיקת דור V.gen');
+    const vegDisp = veg64Src.slice(veg64Src.indexOf('dispose(world)'));
+    ok(/V\.root\.parent/.test(vegDisp) && /V\.world/.test(vegDisp),
+      'סבב 64 / F292 (ג): 48-vegetation.js מנתק V.root ושומר V.world לשחזור treesExternal ב-dispose');
+
+    // --- F293 (א,ב,ג): jlm/01-kotel.js ---
+    const kotPath = path.join(WORLD, 'adapters/jlm/01-kotel.js');
+    const kotSrc = fs.readFileSync(kotPath, 'utf8');
+    delete require.cache[require.resolve(kotPath)];
+    const kotCore = require(kotPath);
+    const kCs = kotCore.courses(1e308);
+    const kBs = kotCore.blocks('herod', 1e308);
+    const kCSum = kCs.reduce((a, c) => a + c.h, 0);
+    const kBSum = kBs.reduce((a, b) => a + b, 0);
+    ok(kCs.every(c => Number.isFinite(c.h)) && kCSum <= 1e6 + 1 && kBs.length > 0 && kBs.every(Number.isFinite) && kBSum <= 1e5 + 1,
+      'סבב 64 / F293 (א): jlm/01-kotel.js תוחם total<=1e6 ו-period<=1e5 ב-courses/blocks');
+    ok(/root\.YZW\.register/.test(kotSrc),
+      'סבב 64 / F293 (ב): jlm/01-kotel.js רושם את התוסף דרך root.YZW.register');
+    const kotUpd = kotSrc.slice(kotSrc.indexOf('update() {'));
+    ok(/!W\.G27\.W/.test(kotUpd) && /!W\.player\s*\|\|\s*!W\.player\.pos/.test(kotUpd),
+      'סבב 64 / F293 (ג): jlm/01-kotel.js מגדר W.G27.W ו-W.player.pos בתוך update()');
+
+    // --- F294 (א,ב,ג): 45-maritime.js, 55-aviation.js & 10-physics.js ---
+    const mar64Src = fs.readFileSync(path.join(WORLD, 'adapters/45-maritime.js'), 'utf8');
+    let marHeadless = false;
+    try {
+      vm64.runInContext(mar64Src, vm64.createContext({ console, Math, Number, Object, Array }), { filename: '45-maritime.js' });
+      marHeadless = true;
+    } catch (_) {}
+    ok(marHeadless && /api\.on\('env'[^\n]*X\.gen/.test(mar64Src) && /X\.root\.parent/.test(mar64Src.slice(mar64Src.indexOf('dispose(world)'))),
+      'סבב 64 / F294 (א): 45-maritime.js מגדר headless, בדיקת דור X.gen במאזין env וניתוק X.root ב-dispose');
+    const av64Src = fs.readFileSync(path.join(WORLD, 'adapters/55-aviation.js'), 'utf8');
+    ok(/A\.root\.parent/.test(av64Src.slice(av64Src.indexOf('dispose(world)'))) && /typeof world\.data\.H === 'function'/.test(av64Src),
+      'סבב 64 / F294 (ב): 55-aviation.js מנתק A.root ב-dispose ומגדר typeof world.data.H');
+    const ph64Src = fs.readFileSync(path.join(WORLD, 'adapters/10-physics.js'), 'utf8');
+    let phHeadless = false;
+    try {
+      vm64.runInContext(ph64Src, vm64.createContext({ console, Math, Number, Object, Array }), { filename: '10-physics.js' });
+      phHeadless = true;
+    } catch (_) {}
+    ok(phHeadless && /D\.world/.test(ph64Src.slice(ph64Src.indexOf('dispose(world)'))),
+      'סבב 64 / F294 (ג): 10-physics.js מגדר headless ושומר D.world לשחרור providers ללא ארגומנט');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

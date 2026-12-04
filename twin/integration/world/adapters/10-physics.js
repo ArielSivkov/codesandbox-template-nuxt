@@ -8,7 +8,7 @@
   const LAT = 31.8014, LON = 34.6435;
   let PH = null, GAMMA = 0;
   const angDiff = (a, b) => { if (!Number.isFinite(a) || !Number.isFinite(b)) return 0; const tau = 2 * Math.PI; let d = ((b - a + Math.PI) % tau + tau) % tau - Math.PI; return d; };
-  const D = { drone: null, stepper: null, wind: null, windT: 0, mesh: null, camD: 3.4, hitT: 0 };
+  const D = { drone: null, stepper: null, wind: null, windT: 0, mesh: null, camD: 3.4, hitT: 0, world: null };
 
   function nearBoxes(world, x, z, r) {
     if (!world || !world.data || typeof world.data.near !== 'function' || !Number.isFinite(x) || !Number.isFinite(z)) return [];
@@ -36,12 +36,14 @@
     };
   }
 
+  if (typeof YZW === 'undefined') return;
   YZW.register({
     id: 'physics', name: 'פיזיקה (שמש NOAA, רחפן, רוח)', dept: 'physics', order: 10, provides: [],
     scripts: ['mods/physics/esh27-physics.js'],
     requires: () => !!window.ESH27Physics,
     init(world) {
       if (!world || !world.providers || !window.ESH27Physics) return;
+      D.world = world;
       PH = window.ESH27Physics; GAMMA = PH.itmConvergence(LAT, LON);
       world.providers.sun = (date, lat, lon, o) => PH.sunPosition(date, lat, lon, o);   // o = {pressure, temperature} מהמארח – שבירה לפי מזג האוויר
       world.providers.sunVector = sp => PH.sunVector(sp && Number.isFinite(sp.elevation) ? sp.elevation : 0, sp && Number.isFinite(sp.azimuth) ? sp.azimuth : 0, GAMMA);
@@ -58,9 +60,10 @@
     dispose(world) {
       if (D.mesh) { D.mesh.visible = false; D.mesh = null; }
       D.drone = null; D.stepper = null; D.wind = null; D.collide = null; D.windT = 0; D.hitT = 0;
-      if (!world) return;
-      if (world.providers) { world.providers.sun = null; world.providers.sunVector = null; world.providers.sunTimes = null; }
-      if (world.sun) world.sun.source = 'game/sim.js (NOAA)';
+      const w = world || D.world; D.world = null;
+      if (!w) return;
+      if (w.providers) { w.providers.sun = null; w.providers.sunVector = null; w.providers.sunTimes = null; }
+      if (w.sun) w.sun.source = 'game/sim.js (NOAA)';
     },
     modes: [{
       id: 'drone', name: 'רחפן', icon: '🛸', sub: 'DJI פיזיקלי',

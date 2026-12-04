@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const LAT = 31.8014, LON = 34.6435, R = 1500;                   // רדיוס כיפה (בתוך camera.far ≥ 1520 של המשחק)
-  const K = { S: null, st: null, g: null, stars: null, mw: null, moon: null, sun: null, planets: null, labels: [], m4: null, zm: null, zmKey: '', hd: null, opts: { stars: true, mw: true, moonScale: 1 } };
+  const K = { S: null, st: null, g: null, world: null, gen: 0, stars: null, mw: null, moon: null, sun: null, planets: null, labels: [], m4: null, zm: null, zmKey: '', hd: null, opts: { stars: true, mw: true, moonScale: 1 } };
   const clamp = (x, a, b) => !Number.isFinite(x) ? a : x < a ? a : x > b ? b : x;
   function bvColor(bv) {   // B−V → RGB (קירוב Ballesteros + גוף שחור)
     const bvc = Number.isFinite(bv) ? clamp(bv, -0.4, 2.5) : 0.65;
@@ -58,6 +58,7 @@
   const p2 = n => String(n).padStart(2, '0');
   function ilYMD(world, d) { const off = world.G27 && world.G27.SIM && world.G27.SIM.israelOffsetMin ? world.G27.SIM.israelOffsetMin(d) : 120; const l = new Date(d.getTime() + off * 60000); return [l.getUTCFullYear(), l.getUTCMonth() + 1, l.getUTCDate()]; }
 
+  if (typeof YZW === 'undefined') return;
   YZW.register({
     id: 'sky', name: 'שמיים וזמן: ירח, כוכבי לכת, 300 כוכבים, זמני היום, לוח עברי', dept: 'sky', order: 15,
     scripts: ['mods/sky/esh27-sky.js'],
@@ -65,6 +66,8 @@
     init(world, api) {
       if (!world || !api || typeof api.group !== 'function' || !window.ESH27Sky || !window.THREE) return;
       if (K.st) this.dispose(world);
+      const myGen = ++K.gen;
+      K.world = world;
       const S = K.S = window.ESH27Sky, THREE = window.THREE, pl = placeOf(world);
       const gamma = world.providers && world.providers.gammaDeg != null ? world.providers.gammaDeg : S.itmConvergenceDeg(pl.lat, pl.lon);
       K.st = S.createSkyState({ lat: pl.lat, lon: pl.lon, gammaDeg: gamma, maxRefreshPerFrame: 1 });
@@ -83,7 +86,7 @@
         world.providers.zmanim = (y, m, d, lat = pl.lat, lon = pl.lon, o) => S.zmanim(y, m, d, lat, lon, o);
         world.providers.hebrewDate = (d, o = {}) => S.hebrew.hebrewDate(S.jdFromDate(d), Object.assign({ tzHours: 2 }, o));
       }
-      if (typeof api.on === 'function') api.on('env', () => { K.zmKey = ''; });
+      if (typeof api.on === 'function') api.on('env', () => { if (myGen !== K.gen) return; K.zmKey = ''; });
     },
     update(dt, world) {
       if (!K.st || !world || !world.clock || !world.camera || !world.camera.position) return;
@@ -108,14 +111,17 @@
       const sc = world.renderer && typeof world.renderer.getPixelRatio === 'function' ? world.renderer.getPixelRatio() : 1; K.stars.material.uniforms.uScale.value = K.mw.material.uniforms.uScale.value = K.planets.material.uniforms.uScale.value = sc;
     },
     dispose(world) {
+      K.gen++;
       for (const o of [K.stars, K.mw, K.moon, K.planets]) {
         if (!o) continue;
         if (o.parent) o.parent.remove(o);
         if (o.geometry && o.geometry.dispose) o.geometry.dispose();
         if (o.material && o.material.dispose) o.material.dispose();
       }
+      if (K.g && K.g.parent) K.g.parent.remove(K.g);
+      world = world || K.world;
       if (world && world.providers) for (const k of ['sky', 'moon', 'skyAt', 'zmanim', 'hebrewDate', 'starsReal']) world.providers[k] = null;
-      K.S = null; K.st = null; K.g = null; K.m4 = null; K.zm = null; K.lastStars = null; K.zmKey = ''; K.stars = null; K.mw = null; K.moon = null; K.planets = null;
+      K.S = null; K.st = null; K.g = null; K.world = null; K.m4 = null; K.zm = null; K.lastStars = null; K.zmKey = ''; K.stars = null; K.mw = null; K.moon = null; K.planets = null;
     },
     hudPanels: [{ id: 'sky', render(el, world) {
       if (!el || !K.st || !K.S || !world || !world.clock) { if (el) el.textContent = '—'; return; }

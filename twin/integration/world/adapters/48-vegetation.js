@@ -7,8 +7,9 @@
  */
 (function () {
   'use strict';
-  const V = window.YZVeg = { veg: null, keys: new Set(), pending: new Set(), fed: new Set(), F: null, lightT: 0, slots: 0, gen: 0 };
-  const qs = new URLSearchParams(location.search);
+  if (typeof window === 'undefined' || typeof YZW === 'undefined') return;
+  const V = window.YZVeg = { veg: null, root: null, world: null, keys: new Set(), pending: new Set(), fed: new Set(), F: null, lightT: 0, slots: 0, gen: 0 };
+  const qs = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
   async function fetchJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(r.status + ' ' + url); let b = await r.arrayBuffer(); if (b.byteLength >= 2) { const u = new Uint8Array(b, 0, 2);
     if (u[0] === 0x1f && u[1] === 0x8b) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); } return JSON.parse(new TextDecoder().decode(b)); }
   const owns = W => !!(W && W.setTreesExternal);   // world.js יודע להסתיר את העצים שלו → אפשר למסור אותם כמשבצות
@@ -57,13 +58,15 @@
       const W = world.data.W;
       const isHigh = !!(world.quality && world.quality.tier === 'high');
       V.F = qs.get('flora') !== '0' && window.ESHFlora && ESHFlora.init ? ESHFlora : null;
-      V.veg = mod.createVegetation(THREE, { renderer: world.renderer, scene: api.group(), origin: { OX: W.OX, OY: W.OY }, heightAt: (x, z) => Math.max(0, typeof world.data.H === 'function' ? world.data.H(x, z) : 0), budget: isHigh ? 'desktop' : 'phone', flora: V.F, floraNormal: isHigh });   // מפת נורמל לעלים רק בשכבה הגבוהה: בטלפון היא ~חצי מעלות הציור של העצים הקרובים (נמדד)
+      V.world = world;
+      V.root = api.group();
+      V.veg = mod.createVegetation(THREE, { renderer: world.renderer, scene: V.root, origin: { OX: W.OX, OY: W.OY }, heightAt: (x, z) => Math.max(0, typeof world.data.H === 'function' ? world.data.H(x, z) : 0), budget: isHigh ? 'desktop' : 'phone', flora: V.F, floraNormal: isHigh });   // מפת נורמל לעלים רק בשכבה הגבוהה: בטלפון היא ~חצי מעלות הציור של העצים הקרובים (נמדד)
       if (owns(W) && qs.get('worldtrees') !== '1') W.setTreesExternal(true);   // ?worldtrees=1 — להשוואה: גם העצים של world.js (כפילויות)
-      const sync = () => { if (!V.veg) return; if (world.weather && world.weather.wind) V.veg.setWind(world.weather.wind); if (world.clock && world.clock.date) V.veg.setDate(world.clock.date); }; if (api.on) api.on('env', sync); sync();
-      if (api.eachTile) api.eachTile((t, kind) => { if (!V.veg || !t) return; if (kind === 'remove') { V.fed.delete(t.key); if (V.keys.delete(t.key)) V.veg.removeTile(t.key); } else if (kind === 'add') add(world, t); else if (kind === 'lod') feed(world, t); });
+      const sync = () => { if (V.gen !== gen || !V.veg) return; if (world.weather && world.weather.wind) V.veg.setWind(world.weather.wind); if (world.clock && world.clock.date) V.veg.setDate(world.clock.date); }; if (api.on) api.on('env', sync); sync();
+      if (api.eachTile) api.eachTile((t, kind) => { if (V.gen !== gen || !V.veg || !t) return; if (kind === 'remove') { V.fed.delete(t.key); if (V.keys.delete(t.key)) V.veg.removeTile(t.key); } else if (kind === 'add') add(world, t); else if (kind === 'lod') feed(world, t); });
     },
     update(dt, world) { if (!V.veg || !world) return; const d = Number.isFinite(dt) && dt >= 0 ? dt : 0; V.veg.update(world.camera, d); if (V.F && V.F.update) V.F.update(world); V.lightT = (Number.isFinite(V.lightT) ? V.lightT : 0) - d; if (V.lightT <= 0) { V.lightT = 1; farLight(world); } },
-    dispose(world) { V.gen++; if (V.veg) try { V.veg.dispose(); } catch (e) { /* */ } V.veg = null; V.F = null; V.keys.clear(); V.pending.clear(); V.fed.clear(); V.slots = 0; V.lightT = 0; const W = world && world.data && world.data.W; if (owns(W)) W.setTreesExternal(false); },
+    dispose(world) { V.gen++; if (V.veg) try { V.veg.dispose(); } catch (e) { /* */ } if (V.root && V.root.parent) V.root.parent.remove(V.root); V.root = null; V.veg = null; V.F = null; V.keys.clear(); V.pending.clear(); V.fed.clear(); V.slots = 0; V.lightT = 0; const w = world || V.world; V.world = null; const W = w && w.data && w.data.W; if (owns(W)) W.setTreesExternal(false); },
     hudPanels: [{ id: 'veg', render(el, world) { if (!el || !world || !world.player) return; if (world.player.mode === 'dev' && V.keys.size) el.textContent = '🌳 צמחייה משוערת — אין עדיין נתוני עצים מ-OSM באשדוד'; } }],
   });
 })();

@@ -54,6 +54,7 @@
     buried(drop) { if (!Number.isFinite(drop) || drop <= 0) return 0; return Math.max(0, Math.min(8, Math.ceil(drop / core.BELOW_H))); },
     courses(total) {
       if (!Number.isFinite(total) || total <= 0) total = core.WALL_H;
+      else if (total > 1e6) total = 1e6;
       const H = [1.10, 1.05, 1.12, 1.08, 1.02, 1.10, 1.05], U = [0.85, 0.80, 0.82, 0.78];
       const sH = H.reduce((a, b) => a + b, 0), sU = U.reduce((a, b) => a + b, 0), nL = core.SPLIT[2];
       const k = total / 18.6, out = [];   // קנה מידה אחיד אם הגובה בנתונים ישתנה
@@ -65,6 +66,7 @@
     /** אורכי האבנים בנדבך אחד, סכום = period בדיוק (כדי שהמרקם ייסגר בלי תפר). [משוער] בתוך הממוצעים שמתפרסמים. */
     blocks(kind, period, rnd) {
       if (!Number.isFinite(period) || period <= 0) return [];
+      if (period > 1e5) period = 1e5;
       if (typeof rnd !== 'function') rnd = rng(1967);
       const [lo, hi] = kind === 'herod' ? [2.0, 4.6] : kind === 'umayyad' ? [0.9, 1.9] : [0.45, 0.95];
       const MAX_BLOCKS = 4096;
@@ -274,11 +276,11 @@
   }
 
   root.YZKotel = { core, state: S, rebuild() { dispose(); if (!W) return false; S.tried = 0; return build(); } };
-  YZW.register({
+  root.YZW.register({
     id: 'jlm-kotel', name: 'ירושלים · סצנה 1: הכותל המערבי', dept: 'integration', order: 71,
     init(world) { dispose(); W = world || null; S.tried = 0; S.tick = 0; },
     update() {
-      if (!W || !W.stats || !W.stats.startMs || !W.coords || !W.coords.wgs84ToItm || !W.G27) return;
+      if (!W || !W.stats || !W.stats.startMs || !W.coords || !W.coords.wgs84ToItm || !W.G27 || !W.G27.W || !W.player || !W.player.pos) return;
       if (S.built && (S.tick++ % 30) !== 0) return;   // לפני הבנייה בודקים כל פריים: המעטפת וההשתקה חייבות להקדים את תוסף הבניינים (נטען אחרינו ב-index.html)
       const a = sampleOf(core.ANCHOR), sc = W.G27.W.toScene(a.E, a.N), p = W.player.pos, d = Math.hypot(p.x - sc.x, p.z - sc.z);
       if (!S.built && d < core.NEAR_M && S.tried < 400) { S.tried++; try { build(); } catch (e) { S.why = 'שגיאה בבנייה: ' + e.message; S.tried = 1e9; console.warn('[kotel]', e); } }
