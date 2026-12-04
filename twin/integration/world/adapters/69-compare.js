@@ -54,13 +54,32 @@
       err => { g.state = err.code === 1 ? 'denied' : g.state === 'on' ? 'on' : 'error'; }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });   // אותן הגדרות ואותו סינון כמו נעילת הכניסה (js/gpslock.js)
   }
   function gpsStop() { const g = C.gps; if (g.wid !== null && navigator.geolocation) navigator.geolocation.clearWatch(g.wid); g.wid = null; g.state = 'off'; g.st = null; }
+  // משוב אריאל 04.12 02:20 (אנדרואיד): "המצלמה לא נפתחה (AbortError)". AbortError/NotReadableError = המצלמה תפוסה או נתקעה לרגע
+  // (זרם קודם שלא שוחרר, אפליקציה אחרת, מעבר מהיר). עכשיו: משחררים זרם קודם, ניסיון חוזר אחד אחרי 700 מ"ש עם דרישות מינימליות,
+  // והודעה בעברית עם כפתור "לנסות שוב". C.camGen מבטל תשובות של ניסיון ישן.
+  const CAM_RETRY = { AbortError: 1, NotReadableError: 1, TrackStartError: 1, OverconstrainedError: 1, ConstraintNotSatisfiedError: 1 };
+  function camMsg(e) {
+    const n = e && e.name;
+    if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError') return 'אין הרשאה למצלמה – אפשר לאשר אותה בהגדרות האתר בדפדפן ולנסות שוב';
+    if (n === 'NotFoundError' || n === 'DevicesNotFoundError') return 'לא נמצאה מצלמה במכשיר';
+    if (CAM_RETRY[n]) return 'המצלמה לא נפתחה – אולי היא תפוסה באפליקציה אחרת. סגרו אותה ונסו שוב';
+    return 'המצלמה לא נפתחה' + (n ? ' (' + n + ')' : '');
+  }
   function camStart() {
-    C.camErr = ''; const md = navigator.mediaDevices;
-    if (!md || !md.getUserMedia) { C.camErr = 'אין גישה למצלמה בדפדפן הזה (צריך https)'; ui(); return; }
-    md.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } }).then(s => {
-      if (!C.on) { s.getTracks().forEach(t => t.stop()); return; }   // המצב נסגר בזמן חלון ההרשאה
-      C.stream = s; C.track = s.getVideoTracks()[0] || null; const v = C.video; v.srcObject = s; const pl = v.play(); if (pl && pl.catch) pl.catch(() => { /* ינוגן אחרי מחווה */ }); fovUpdate(); ui();
-    }).catch(e => { C.camErr = e && e.name === 'NotAllowedError' ? 'אין הרשאה למצלמה' : 'המצלמה לא נפתחה' + (e && e.name ? ' (' + e.name + ')' : ''); ui(); });
+    camStop(); C.camErr = ''; const md = navigator.mediaDevices, gen = C.camGen = (C.camGen || 0) + 1;
+    if (!md || !md.getUserMedia) { C.camErr = 'אין גישה למצלמה בדפדפן הזה (צריך https)'; C.camRetry = false; ui(); return; }
+    const full = { audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } }, lite = { audio: false, video: { facingMode: 'environment' } };
+    const got = s => {
+      if (!C.on || gen !== C.camGen) { s.getTracks().forEach(t => t.stop()); return; }   // המצב נסגר (או התחיל ניסיון חדש) בזמן חלון ההרשאה
+      C.stream = s; C.track = s.getVideoTracks()[0] || null; C.camErr = ''; const v = C.video; v.srcObject = s; const pl = v.play(); if (pl && pl.catch) pl.catch(() => { /* ינוגן אחרי מחווה */ }); fovUpdate(); ui();
+    };
+    const fail = e => { if (!C.on || gen !== C.camGen) return; C.camErr = camMsg(e); C.camErrName = e && e.name || ''; C.camRetry = !(e && e.name === 'NotFoundError'); ui(); };
+    md.getUserMedia(full).then(got).catch(e => {
+      if (!C.on || gen !== C.camGen) return;
+      if (!(e && CAM_RETRY[e.name])) { fail(e); return; }
+      C.camErr = 'פותח את המצלמה שוב…'; C.camTries = (C.camTries || 0) + 1; ui();
+      setTimeout(() => { if (!C.on || gen !== C.camGen) return; md.getUserMedia(lite).then(got).catch(fail); }, 700);
+    });
   }
   function camStop() { if (C.stream) C.stream.getTracks().forEach(t => t.stop()); C.stream = null; C.track = null; if (C.video) { try { C.video.pause(); } catch (e) { /* */ } C.video.srcObject = null; } }
   function trackSettings() { const out = {}; try { const s = C.track && C.track.getSettings ? C.track.getSettings() : {}; for (const k of ['width', 'height', 'frameRate', 'facingMode', 'zoom', 'resizeMode']) if (s[k] != null) out[k] = s[k]; } catch (e) { /* */ } return out; }
@@ -76,7 +95,8 @@
 body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(link){display:none!important}
 #yzCmp{position:fixed;inset:0;z-index:30;direction:rtl;color:#eef3f8;font-size:12.5px;touch-action:none;user-select:none;-webkit-user-select:none}
 #yzCmp video{position:absolute;object-fit:cover;background:#05090f}
-#yzCmp .msg{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;color:#ffb39a;font-size:14px;pointer-events:none}
+#yzCmp .msg{position:absolute;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;text-align:center;padding:16px;color:#ffb39a;font-size:14px;pointer-events:none}
+#yzCmp .msg button{pointer-events:auto;background:#f2b84b;color:#111;border:0;border-radius:10px;padding:8px 16px;font:inherit;font-weight:700}
 #yzCmp .wp{position:absolute;overflow:hidden;pointer-events:none}
 #yzCmp .seam{position:absolute;background:#f2b84b;opacity:.9;pointer-events:none}
 #yzCmp .rd{position:absolute;width:84px;height:84px;margin:-42px 0 0 -42px;pointer-events:none}
@@ -106,7 +126,7 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     const el = document.createElement('div'); el.id = 'yzCmp';
     let ring = ''; for (let i = 0; i < 36; i++) { const a0 = (i * 10 + 1) * Math.PI / 180, a1 = (i * 10 + 9) * Math.PI / 180, R = 38, x0 = 42 + R * Math.sin(a0), y0 = 42 - R * Math.cos(a0), x1 = 42 + R * Math.sin(a1), y1 = 42 - R * Math.cos(a1);
       ring += `<path data-bin="${i}" d="M${x0.toFixed(2)} ${y0.toFixed(2)}A${R} ${R} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)}" fill="none" stroke="#ffffff38" stroke-width="6"/>`; }
-    el.innerHTML = `<video id="yzCmpV" playsinline muted autoplay aria-label="מצלמת הטלפון"></video><div class="msg" id="yzCmpMsg"></div>
+    el.innerHTML = `<video id="yzCmpV" playsinline muted autoplay aria-label="מצלמת הטלפון"></video><div class="msg" id="yzCmpMsg"><span id="yzCmpMsgT"></span><button id="yzCmpRetry" style="display:none">לנסות שוב</button></div>
 <div class="wp" id="yzCmpW"><div class="hint" id="yzCmpHint"></div></div>
 <div class="seam" id="yzCmpSeam"></div>
 <div class="acc" id="yzCmpAcc"></div>
@@ -120,6 +140,7 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     $('yzCmpAuto').onclick = () => { C.auto = !C.auto; API.store.set('auto', C.auto); ui(); };
     $('yzCmpSetB').onclick = () => { const s = $('yzCmpSet'); s.style.display = s.style.display === 'block' ? 'none' : 'block'; if (s.style.display === 'block') settings(); };
     $('yzCmpOri').onclick = () => oriStart('button');
+    $('yzCmpRetry').onclick = () => camStart();
     // בלי חיישן כיוון (מחשב, או לפני הרשאה): גרירה על המסך מסובבת את המבט ידנית, כדי שאפשר יהיה לנסות את המצב
     let drag = null; el.addEventListener('pointerdown', e => { if (!C.raw && !e.target.closest('button,input,.set,.note')) drag = { x: e.clientX, y: e.clientY }; });
     el.addEventListener('pointermove', e => { if (!drag || C.raw) return; C.h = P.norm360(C.h - (e.clientX - drag.x) * 0.25); C.p = Math.max(-80, Math.min(80, C.p + (e.clientY - drag.y) * 0.25)); drag = { x: e.clientX, y: e.clientY }; });
@@ -195,7 +216,7 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     $('yzCmpNdl').setAttribute('transform', `rotate(${wh.toFixed(1)} 42 42)`);
     const acc = $('yzCmpAcc'), gtxt = gi.source === 'gps' ? `מיקום ±${Math.round(gi.acc)} מ' לפי הטלפון` : (C.gps.state === 'wait' ? 'מחפש לוויינים…' : 'בלי מיקום חי – עומדים במקום הדמות');
     acc.textContent = gtxt + ' · ' + (!C.raw && C.oriPerm === 'denied' ? 'אין הרשאה לחיישני תנועה' : cs.text); acc.className = 'acc' + (cs.state !== 'ok' || gi.source !== 'gps' ? ' warn' : '');
-    $('yzCmpMsg').textContent = C.camErr; $('yzCmpOri').style.display = !C.raw && (C.oriPerm === 'ask' || C.oriPerm === 'denied') ? '' : 'none';
+    $('yzCmpMsgT').textContent = C.camErr; $('yzCmpRetry').style.display = C.camErr && C.camRetry && !C.stream && !/שוב…$/.test(C.camErr) ? '' : 'none'; $('yzCmpOri').style.display = !C.raw && (C.oriPerm === 'ask' || C.oriPerm === 'denied') ? '' : 'none';
     $('yzCmpN').textContent = `${C.caps.length} זוגות` + (C.bytes ? ` · ${(C.bytes / 1048576).toFixed(1)}MB` : '');
     const au = $('yzCmpAuto'); au.textContent = (C.auto ? '✔' : '○') + ` אוטומטי (${V.AUTO_DEG}° / ${V.AUTO_M} מ')`; au.className = C.auto ? 'on' : '';
     // טבעת: מה צולם מהנקודה הזאת
@@ -353,7 +374,7 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     get on() { return C.on; }, capture: () => capture('manual'), zipBytes, exportZip, wipe: () => wipe(null, true), leave,
     read: id => Promise.all([DB.get('meta', id), DB.get('img', id)]).then(([meta, img]) => ({ meta, cam: img ? new Uint8Array(img.cam) : null, world: img ? new Uint8Array(img.world) : null })),
     state: () => ({ on: C.on, from: C.from, heading: C.h, worldHeading: C.on ? worldHeading() : null, pitch: C.p, roll: C.r, conv: C.conv, offset: C.offset, pos: C.pos && { x: C.pos.x, z: C.pos.z }, eye: Object.assign({}, C.eye),
-      vfov: C.vfov, hfov: C.hfov, fovLong: C.fovLong, fovSrc: C.fovSrc, video: C.vid || null, camErr: C.camErr, live: !!(C.video && C.video.readyState >= 2 && C.video.videoWidth), trackState: C.track ? C.track.readyState : null,
+      vfov: C.vfov, hfov: C.hfov, fovLong: C.fovLong, fovSrc: C.fovSrc, video: C.vid || null, camErr: C.camErr, camTries: C.camTries || 0, camRetryBtn: !!(document.getElementById("yzCmpRetry") && document.getElementById("yzCmpRetry").style.display !== "none"), live: !!(C.video && C.video.readyState >= 2 && C.video.videoWidth), trackState: C.track ? C.track.readyState : null,
       gps: gpsSafe(), compass: P ? P.compassState(C.raw) : null, source: C.raw ? C.raw.source : null, count: C.caps.length, bytes: C.bytes, ring: (C.ring || []).slice(), auto: C.auto, busy: C.busy, badges: (C.badges || []).slice(), target: C.target, panes: C.pn, oriPerm: C.oriPerm }),
     set auto(v) { C.auto = !!v; }, get track() { return C.track; },
   };

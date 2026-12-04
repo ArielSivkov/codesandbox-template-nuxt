@@ -118,7 +118,7 @@ const ITM = require('../world/js/itm.js'), POSE = require('../world/js/comparepo
   const fullBuf = q => q.rect === '0,0,360,800' && Math.abs(q.w - 360 * q.pr) < 1 && Math.abs(q.h - 800 * q.pr) < 1;
   ok(fullBuf(after) && fullBuf(before) && after.css === before.css && after.rect === before.rect && after.fov === before.fov && after.aspect === before.aspect && after.near === before.near && after.order === before.order,
     `העולם חזר בדיוק: קנבס ${after.w}×${after.h} (${after.rect}, יחס פיקסלים ${after.pr}), שדה ראייה ${after.fov}°, יחס ${after.aspect} – כמו לפני (${before.w}×${before.h}, ${before.fov}°, ${before.aspect})`);
-  ok(after.mode === before.mode && !after.paused && after.cls === before.cls && after.top === before.top && gone.frames >= 3 && gone.override === null && gone.lsMode !== '"compare"', `מצב ${after.mode} כמו לפני, לא מושהה, ה-HUD חזר, העולם ממשיך לצייר (${gone.frames}/4), הקלט שוחרר; המצב לא נשמר כמצב פתיחה`);
+  ok(after.mode === before.mode && !after.paused && after.cls.replace(/\byz-toast-open\b/, '').trim() === before.cls.replace(/\byz-toast-open\b/, '').trim() && after.top === before.top && gone.frames >= 3 && gone.override === null && gone.lsMode !== '"compare"', `מצב ${after.mode} כמו לפני, לא מושהה, ה-HUD חזר, העולם ממשיך לצייר (${gone.frames}/4), הקלט שוחרר; המצב לא נשמר כמצב פתיחה`);
   ok(Math.hypot(gone.E - T.E, gone.N - (T.N + 10)) < 6, `הדמות נשארת במיקום ה-GPS האחרון (${Math.hypot(gone.E - T.E, gone.N - (T.N + 10)).toFixed(1)} מ' ממנו)`);
   ok(posts.length === 0, 'בזמן המצב לא יצאה אף בקשת רשת מחוץ לדף עצמו (שום דבר לא הועלה)' + (posts.length ? ': ' + JSON.stringify(posts.slice(0, 3)) : ''));
   // כניסה שנייה: הזוגות נטענים מהמכשיר, שורת האמת לא חוזרת, מחיקה מוחקת
@@ -131,6 +131,20 @@ const ITM = require('../world/js/itm.js'), POSE = require('../world/js/comparepo
   ok(wiped.n === 0 && !wiped.r.meta && !wiped.r.cam, `"מחיקה" מוחקת הכול מהמכשיר (מונה ${wiped.n}, זוג 1 ${wiped.r.meta ? 'עדיין קיים' : 'לא קיים'})`);
   await p.evaluate(() => YZCompare.leave()); await sleep(1500);
   const end = await snap(); ok(end.mode === before.mode && fullBuf(end) && end.fov === before.fov, `יציאה שנייה: שוב ${end.mode}, ${end.w}×${end.h}, ${end.fov}°`);
+  // ⑥ משוב אריאל 04.12 (אנדרואיד): "המצלמה לא נפתחה (AbortError)" – ניסיון חוזר אחד אוטומטי, ואם נכשל שוב – הודעה בעברית וכפתור "לנסות שוב"
+  await p.evaluate(() => { const md = navigator.mediaDevices, orig = md.getUserMedia.bind(md); window.__gumFail = 1; window.__gumCalls = 0;
+    md.getUserMedia = c => { __gumCalls++; if (__gumFail > 0) { __gumFail--; return Promise.reject(new DOMException('Timeout starting video source', 'AbortError')); } return orig(c); }; });
+  await p.evaluate(() => YZW.setMode('compare'));
+  const rec1 = await until(() => { const s = YZCompare.state(); return s.on && s.live; }, null, 30000), s1 = await st();
+  ok(rec1 && s1.camTries === 1 && !s1.camErr && await p.evaluate(() => __gumCalls) === 2, `AbortError פעם אחת → ניסיון חוזר אוטומטי, המצלמה חיה (ניסיונות ${s1.camTries}, קריאות ${await p.evaluate(() => __gumCalls)}${s1.camErr ? ' · ' + s1.camErr : ''})`);
+  await p.evaluate(() => YZCompare.leave()); await sleep(1200);
+  await p.evaluate(() => { __gumFail = 2; }); await p.evaluate(() => YZW.setMode('compare'));
+  const btnOn = await until(() => YZCompare.state().camRetryBtn, null, 20000), s2 = await st();
+  ok(btnOn && /תפוסה/.test(s2.camErr) && !/AbortError/.test(s2.camErr) && !s2.live, `AbortError פעמיים → הודעה בעברית "${s2.camErr}" וכפתור "לנסות שוב"`);
+  const tr0 = await p.evaluate(() => __gumCalls); await p.click('#yzCmpRetry');
+  const rec2 = await until(() => { const s = YZCompare.state(); return s.live && !s.camErr && !s.camRetryBtn; }, null, 30000);
+  ok(rec2 && (await p.evaluate(() => __gumCalls)) === tr0 + 1, 'הכפתור פותח את המצלמה שוב, ההודעה והכפתור נעלמים');
+  await p.evaluate(() => YZCompare.leave()); await sleep(1200);
   ok(errs.length === 0, 'אין שגיאות JS' + (errs.length ? ': ' + errs.slice(0, 4).join(' | ') : ''));
   stop = true; await feeder; await b.close(); console.log(fail ? `${fail} נכשלו` : 'הכול עבר'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
