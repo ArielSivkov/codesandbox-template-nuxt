@@ -7686,6 +7686,133 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
     ok(f242dOk, 'סבב 51 / F242 (ד): 68-step-ecosystem-bridge.js שורד null ב-itmToSample/toScene ומתעלם מ-dt<=0/NaN');
   }
 
+  // ===== 119. סבב ציד עומק 52 (F243–F246): 15-sky (3x), 48-vegetation (2x), 32-atmosphere + 33-lookpro, comparecov + comparepose =====
+  {
+    const vm52 = require('vm');
+    const TWIN52 = path.resolve(WORLD, '../..');
+
+    // --- F243 (א,ב): sky/plugin/15-sky.js + סנכרון 3 עותקים ---
+    const skyP52 = fs.readFileSync(path.join(TWIN52, 'sky/plugin/15-sky.js'), 'utf8');
+    let f243aOk = false;
+    try {
+      class V3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } }
+      class M4 { set() { return this; } setPosition() { return this; } copy() { return this; } }
+      class BA { constructor(arr, sz) { this.array = arr; this.itemSize = sz; } setXYZ() {} setX() {} }
+      class BG { constructor() { this.attributes = { position: new BA(new Float32Array(15), 3), size: new BA(new Float32Array(5), 1) }; } setAttribute(k, v) { this.attributes[k] = v; } dispose() {} }
+      class Mt { constructor(o) { Object.assign(this, o || {}); } dispose() {} }
+      class Ob { constructor(g, m) { this.children = []; this.geometry = g; this.material = m; this.position = new V3(); this.scale = { setScalar() {} }; this.matrix = new M4(); this.visible = true; } add(c) { this.children.push(c); } }
+      const T52 = { Vector3: V3, Matrix4: M4, BufferAttribute: BA, BufferGeometry: BG, SphereGeometry: class extends BG {}, ShaderMaterial: Mt, Points: Ob, Mesh: Ob, Group: Ob, AdditiveBlending: 2 };
+      let r15 = null;
+      const fakeSky = {
+        itmConvergenceDeg: () => -0.3,
+        createSkyState: () => ({
+          obs: { lat: 31.8, lon: 34.6 },
+          stars: { n: 1, eq: new Float32Array([1, 0, 0]), bv: [0.5], mag: [1] },
+          bodies: { Sun: { altApparent: -20, vec: { x: 0, y: -1, z: 0 } }, Moon: { altApparent: 20, semidiameter: NaN, phase: 0.5, waxing: true, vec: { x: 0, y: 1, z: 0 } }, Mercury: { altApparent: 10, vec: { x: 1, y: 0, z: 0 } }, Venus: { altApparent: 10, vec: { x: 1, y: 0, z: 0 } }, Mars: { altApparent: 10, vec: { x: 1, y: 0, z: 0 } }, Jupiter: { altApparent: 10, vec: { x: 1, y: 0, z: 0 } }, Saturn: { altApparent: 10, vec: { x: 1, y: 0, z: 0 } } },
+          matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+          update(d) { if (!(d instanceof Date) || !Number.isFinite(d.getTime())) throw new Error('Invalid Date'); return this; },
+        }),
+        milkyWay: () => [{ v: [1, 0, 0], w: 0.5 }],
+        skyAt: () => ({}), zmanim: () => ({ list: [], times: {}, utcOffsetHours: 2 }), jdFromDate: () => 2461000,
+        hebrew: { hebrewDate: () => null },
+      };
+      const c15 = { window: null, THREE: T52, ESH27Sky: fakeSky, YZW: { register: r => { r15 = r; } }, Math, Number, Date, String, Object, Array, Float32Array, isFinite };
+      c15.window = c15;
+      vm52.runInNewContext(skyP52, c15);
+      const ws = { clock: { date: new Date(NaN) }, renderer: {}, camera: {} };
+      r15.init(ws, { group: () => new T52.Group(), on() {} });
+      r15.update(0.016, ws);
+      r15.hudPanels[0].render({ textContent: '', innerHTML: '' }, ws);
+      r15.dispose(ws);
+      f243aOk = /const\s+clamp\s*=\s*\(x,\s*a,\s*b\)\s*=>\s*!Number\.isFinite\(x\)/.test(skyP52);
+    } catch (_) { f243aOk = false; }
+    ok(f243aOk, 'סבב 52 / F243 (א): sky/plugin/15-sky.js מגדר clamp(NaN), Invalid Date, עולם חלקי ו-hd=null');
+
+    const f243bOk = skyP52 === fs.readFileSync(path.join(TWIN52, 'integration/world/adapters/15-sky.js'), 'utf8')
+      && skyP52 === fs.readFileSync(path.join(TWIN52, 'preview/world/adapters/15-sky.js'), 'utf8')
+      && skyP52 === fs.readFileSync(path.join(TWIN52, 'integration/adapters/15-sky.js'), 'utf8')
+      && /const\s+clamp\s*=\s*\(x,\s*a,\s*b\)\s*=>\s*!Number\.isFinite\(x\)/.test(skyP52);
+    ok(f243bOk, 'סבב 52 / F243 (ב): 15-sky.js מסונכרן בייט-לבייט על פני כל 4 העותקים');
+
+    // --- F244 (א,ב): adapters/48-vegetation.js + סנכרון אל preview ---
+    const src48_52 = fs.readFileSync(path.join(WORLD, 'adapters/48-vegetation.js'), 'utf8');
+    let f244aOk = false;
+    try {
+      let r48 = null;
+      const c48 = { window: null, location: { search: '' }, URLSearchParams, THREE: {}, YZW: { register: r => { r48 = r; } }, Math, Number, Object, Array, Set, Map, Float64Array, Float32Array, Uint8Array };
+      c48.window = c48;
+      vm52.runInNewContext(src48_52, c48);
+      r48.hudPanels[0].render(null, null);
+      r48.hudPanels[0].render({ textContent: '' }, {});
+      f244aOk = /async\s+init\s*\(world,\s*api\)\s*\{[\s\S]{0,220}if\s*\(\s*!world\s*\|\|\s*!api\s*\|\|\s*!world\.data\s*\|\|\s*!world\.data\.W/.test(src48_52)
+        && /world\.quality\s*&&\s*world\.quality\.tier/.test(src48_52)
+        && /world\.weather\s*&&\s*world\.weather\.wind/.test(src48_52)
+        && /const\s+lum\s*=\s*c\s*=>\s*c\s*\?/.test(src48_52);
+    } catch (_) { f244aOk = false; }
+    ok(f244aOk, 'סבב 52 / F244 (א): 48-vegetation.js מגדר init(null)/data.W/quality/weather/clock/lum(null) ו-hudPanels(null)');
+
+    const f244bOk = src48_52 === fs.readFileSync(path.join(TWIN52, 'preview/world/adapters/48-vegetation.js'), 'utf8')
+      && /const\s+lum\s*=\s*c\s*=>\s*c\s*\?/.test(src48_52);
+    ok(f244bOk, 'סבב 52 / F244 (ב): 48-vegetation.js מסונכרן בייט-לבייט אל preview/world/adapters/48-vegetation.js');
+
+    // --- F245 (א,ב): adapters/32-atmosphere.js & 33-lookpro.js ---
+    const src32_52 = fs.readFileSync(path.join(WORLD, 'adapters/32-atmosphere.js'), 'utf8');
+    ok(/async\s+init\s*\(world,\s*api\)\s*\{[^}]*if\s*\(\s*!world\s*\|\|\s*!api/.test(src32_52)
+      && /if\s*\(\s*Z\.atmo\s*\)\s*this\.dispose\(world\)/.test(src32_52)
+      && /function\s+lamps\s*\(world\)\s*\{[\s\S]{0,420}!world\.player\s*\|\|\s*!world\.player\.pos\s*\|\|\s*!world\.data\s*\|\|\s*!world\.data\.tiles/.test(src32_52)
+      && /function\s+patchAll\s*\(world\)\s*\{[^}]*!world\s*\|\|\s*!world\.data\s*\|\|\s*!world\.data\.MAT/.test(src32_52),
+      'סבב 52 / F245 (א): 32-atmosphere.js מגדר init(null), אתחול כפול ו-lamps/patchAll על עולם חלקי');
+
+    let f245bOk = false;
+    try {
+      let r33 = null;
+      const src33_52 = fs.readFileSync(path.join(WORLD, 'adapters/33-lookpro.js'), 'utf8');
+      const c33 = { window: null, setTimeout, clearTimeout, YZW: { register: r => { r33 = r; }, plugins: () => [], enable() {} }, LookPro: { plugin: () => ({ init: async () => { throw new Error('fail'); }, update: () => {}, render: () => {}, settings: [], dispose: () => {} }) } };
+      c33.window = c33;
+      vm52.runInNewContext(src33_52, c33);
+      let threw = false;
+      try { await r33.init({}, {}); } catch (_) { threw = true; }
+      f245bOk = /if\s*\(\s*!world\s*\)\s*return/.test(src33_52) && threw && !r33.update && !r33.render && !r33.settings && !r33._dispose;
+    } catch (_) { f245bOk = false; }
+    ok(f245bOk, 'סבב 52 / F245 (ב): 33-lookpro.js מגדר init(null) ואינו משאיר hooks שבורים כש-def.init נכשל');
+
+    // --- F246 (א,ב,ג,ד,ה,ו): js/comparecov.js & js/comparepose.js ---
+    const pCov52 = path.join(WORLD, 'js/comparecov.js');
+    const pPose52 = path.join(WORLD, 'js/comparepose.js');
+    delete require.cache[require.resolve(pCov52)];
+    delete require.cache[require.resolve(pPose52)];
+    const CC52 = require(pCov52), CP52 = require(pPose52);
+    const covSrc52 = fs.readFileSync(pCov52, 'utf8');
+
+    const rNan52 = CC52.ring([{ x: 1000, z: 1000, heading: 0, hfov: 60 }], { x: 0, z: 0 }, { radius: NaN });
+    const rNeg52 = CC52.ring([{ x: 1000, z: 1000, heading: 0, hfov: 60 }], { x: 0, z: 0 }, { radius: -5 });
+    ok(rNan52.reduce((a, b) => a + b, 0) === 0 && rNeg52.reduce((a, b) => a + b, 0) === 0,
+      'סבב 52 / F246 (א): comparecov.ring דוחה radius=NaN/שלילי ואינו כולל צילומים רחוקים');
+
+    const ar52 = CC52.autoReason({ t: 10, heading: 0, x: 0, z: 0 }, { t: NaN, heading: 90, x: 100, z: 100 });
+    const st52 = CC52.status([0, 0, 10, 0, 10, 10, 0, 10], new Map([[0, { q: 2, d: NaN, f: NaN }]]));
+    ok(ar52 === null && Number.isFinite(st52.good) && Number.isFinite(st52.any),
+      'סבב 52 / F246 (ב): comparecov.autoReason ו-status דוחים NaN ב-t/f/d בלי להרעיל יחסים');
+
+    const t0_52 = Date.now();
+    const dg52 = CC52.diffGrid(new Uint8Array(4), new Uint8Array(4), 6000, 6000);
+    const dt52 = Date.now() - t0_52;
+    ok(/W\s*\*\s*H\s*\*\s*4\s*>\s*Math\.max/.test(covSrc52) && dt52 < 80 && dg52.mean === 0,
+      'סבב 52 / F246 (ג): comparecov.diffGrid חוסם DoS של w*h גדולים מממדי החוצץ');
+
+    const zp52 = CC52.zip([{ name: 'a.txt', data: new Uint8Array([65]), date: new Date('2200-06-15T12:00:00Z') }]);
+    const dosY52 = (((zp52[12] | (zp52[13] << 8)) >> 9) & 0x7f) + 1980;
+    ok(dosY52 === 2107, 'סבב 52 / F246 (ד): comparecov.zip חותם שנת DOS ל-2107 (ללא גלישת סיביות)');
+
+    const cs52 = CP52.compassState({ source: 'webkit', accuracy: NaN });
+    ok(!cs52.text.includes('NaN') && cs52.state === 'unknown',
+      'סבב 52 / F246 (ה): comparepose.compassState מטפל ב-accuracy=NaN כלא מדווח במקום ±NaN°');
+
+    const cr52 = CP52.cropRect(Infinity, 100, 50, 50);
+    ok(Number.isFinite(cr52.w) && Number.isFinite(cr52.h) && cr52.w === 0,
+      'סבב 52 / F246 (ו): comparepose.cropRect(Infinity) מחזיר ממדים סופיים (0) ולא Infinity');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

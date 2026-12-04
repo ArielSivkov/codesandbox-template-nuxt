@@ -65,7 +65,7 @@
     compassState(raw) {
       if (!raw) return { state: 'none', text: 'אין מצפן בדפדפן הזה' };
       if (raw.source === 'relative' || raw.accuracy === -1) return { state: 'uncal', text: 'המצפן לא מכויל' };
-      if (raw.accuracy == null) return { state: 'unknown', text: 'המצפן לא מכויל? הדפדפן לא מדווח דיוק' };
+      if (raw.accuracy == null || !Number.isFinite(raw.accuracy)) return { state: 'unknown', text: 'המצפן לא מכויל? הדפדפן לא מדווח דיוק' };
       return { state: 'ok', text: `מצפן ±${Math.round(raw.accuracy)}° לפי הטלפון` };
     },
     /** מסנן מעגלי: צעד אחד מ-prev אל target (מעלות). קבוע הזמן מתקצר כשההפרש גדל – רעד קטן מוחלק, סיבוב אמיתי לא נגרר.
@@ -107,7 +107,9 @@
     },
     /** החלק של תמונת הווידאו שנראה בחלון (object-fit: cover), בפיקסלים של הווידאו */
     cropRect(vw, vh, pw, ph) {
-      if (!Number.isFinite(vw) || !Number.isFinite(vh) || vw <= 0 || vh <= 0 || !Number.isFinite(pw) || !Number.isFinite(ph) || pw <= 0 || ph <= 0) return { x: 0, y: 0, w: Math.max(0, vw || 0), h: Math.max(0, vh || 0) };
+      if (!Number.isFinite(vw) || !Number.isFinite(vh) || vw <= 0 || vh <= 0 || !Number.isFinite(pw) || !Number.isFinite(ph) || pw <= 0 || ph <= 0) {
+        return { x: 0, y: 0, w: (Number.isFinite(vw) && vw > 0) ? vw : 0, h: (Number.isFinite(vh) && vh > 0) ? vh : 0 };
+      }
       const s = Math.max(pw / vw, ph / vh), w = pw / s, h = ph / s; return { x: (vw - w) / 2, y: (vh - h) / 2, w, h };
     },
     /** שדה הראייה האנכי והאופקי של החלון, כשלצלע הארוכה של הווידאו יש fovLong מעלות (מודל חריר, בלי עיוות עדשה – משוער) */

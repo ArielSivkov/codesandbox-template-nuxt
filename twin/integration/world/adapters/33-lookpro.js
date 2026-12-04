@@ -9,6 +9,7 @@
   const self = { id: 'look-pro', name: 'מראה מקצועי (look-pro, מחלקת הרינדור)', dept: 'shaders', order: 33, defaultOff: true, timeoutMs: 45000, _gen: 0,
     scripts: ['mods/shaders/look-pro.js'], requires: () => !!(window.LookPro || (window.ESH27 && window.ESH27.LookPro)),
     async init(world, api) {
+      if (!world) return;
       if (self._restoreT) { clearTimeout(self._restoreT); self._restoreT = 0; }
       if (self._dispose) {
         const prev = self._dispose;
@@ -21,12 +22,18 @@
       const def = LP.plugin({ order: 33 });
       if (!def || typeof def.init !== 'function') return;
       if (window.YZW && typeof window.YZW.plugins === 'function' && window.YZW.plugins().find(p => p.id === 'atmosphere' && p.state === 'on')) { window.YZW.enable('atmosphere', false, true); self._atmoWasOn = true; }
-      self.update = def.update; self.render = def.render; self.settings = def.settings; self._dispose = def.dispose;
-      const res = await def.init(world, api);
+      let res;
+      try {
+        res = await def.init(world, api);
+      } catch (e) {
+        if (def.dispose) try { def.dispose(world); } catch (_) { /* */ }
+        throw e;
+      }
       if (myGen !== self._gen) {
         if (def.dispose) try { def.dispose(world); } catch (e) { /* */ }
         return;
       }
+      self.update = def.update; self.render = def.render; self.settings = def.settings; self._dispose = def.dispose;
       return res;
     },
     dispose(world) {

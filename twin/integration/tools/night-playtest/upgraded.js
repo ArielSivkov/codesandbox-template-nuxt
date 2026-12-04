@@ -606,6 +606,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'נאות שקמה (ראשון לציון)', slug: 'neotshikma', lat: 31.98352, lon: 34.76302, inLocalNat: true },
       { name: 'פולג (עיר ימים, נתניה)', slug: 'polegiriyamim', lat: 32.29721, lon: 34.85749, inLocalNat: true },
     ],
+    block57: [
+      { name: 'כרם התימנים (תל אביב)', slug: 'keremhateimanim', lat: 32.07030, lon: 34.76756, inLocalNat: true },
+      { name: 'שפירא / פלורנטין (תל אביב)', slug: 'shapiraflorentin', lat: 32.05278, lon: 34.77655, inLocalNat: true },
+      { name: 'נאות שמיר (יבנה הירוקה)', slug: 'neotshamiryavne', lat: 31.87491, lon: 34.72720, inLocalNat: true },
+      { name: 'שכונת התקווה / כפר שלם (תל אביב)', slug: 'hatikvakfarshalem', lat: 32.04593, lon: 34.79480, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

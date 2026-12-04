@@ -1515,3 +1515,15 @@
 | יעד city:פולג (עיר ימים, נתניה) | PASS | loaded=true ground=1m nearBlds=157 walk=3.3m dark=0% shot=shots/stageb_city_polegiriyamim.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 08:33:06 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כרם התימנים (תל אביב) | PASS | loaded=true ground=1m nearBlds=295 walk=3.3m dark=0.5% shot=shots/stageb_city_keremhateimanim.jpg |
+| יעד city:שפירא / פלורנטין (תל אביב) | PASS | loaded=true ground=1m nearBlds=283 walk=0.7m dark=0% shot=shots/stageb_city_shapiraflorentin.jpg |
+| יעד city:נאות שמיר (יבנה הירוקה) | PASS | loaded=true ground=1.1m nearBlds=224 walk=3.8m dark=0% shot=shots/stageb_city_neotshamiryavne.jpg |
+| יעד city:שכונת התקווה / כפר שלם (תל אביב) | PASS | loaded=true ground=1m nearBlds=208 walk=2.8m dark=0% shot=shots/stageb_city_hatikvakfarshalem.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

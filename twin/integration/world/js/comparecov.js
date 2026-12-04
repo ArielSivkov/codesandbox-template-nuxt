@@ -42,9 +42,10 @@
       const bd = Number.isFinite(rawBd) && rawBd > 0 ? Math.max(1, rawBd) : core.BIN_DEG;
       const n = Math.max(1, Math.round(360 / bd)), out = new Array(n).fill(0);
       if (!Array.isArray(caps) || !here || !Number.isFinite(here.x) || !Number.isFinite(here.z)) return out;
-      const R = o.radius == null ? core.SPOT_M : o.radius;
+      const rawR = o.radius == null ? core.SPOT_M : Number(o.radius);
+      const R = Number.isFinite(rawR) && rawR >= 0 ? rawR : core.SPOT_M;
       for (const c of caps) {
-        if (!c || !Number.isFinite(c.heading) || Math.hypot(c.x - here.x, c.z - here.z) > R) continue;
+        if (!c || !Number.isFinite(c.heading) || !Number.isFinite(c.x) || !Number.isFinite(c.z) || Math.hypot(c.x - here.x, c.z - here.z) > R) continue;
         const half = (c.hfov || 0) / 2; let any = false;
         for (let i = 0; i < n; i++) if (Math.abs(angDiff(c.heading, (i + 0.5) * bd)) <= half) { out[i]++; any = true; }
         if (!any) out[core.bin(c.heading, bd)]++;
@@ -67,9 +68,9 @@
     autoReason(last, cur) {
       if (!cur || !Number.isFinite(cur.heading)) return null;
       if (!last) return 'first';
-      if (cur.t - last.t < core.AUTO_MIN_S) return null;
+      if (!Number.isFinite(cur.t) || !Number.isFinite(last.t) || cur.t - last.t < core.AUTO_MIN_S) return null;
       if (Math.abs(angDiff(last.heading, cur.heading)) >= core.AUTO_DEG) return 'heading';
-      if (Math.hypot(cur.x - last.x, cur.z - last.z) >= core.AUTO_M) return 'move';
+      if (Number.isFinite(cur.x) && Number.isFinite(cur.z) && Number.isFinite(last.x) && Number.isFinite(last.z) && Math.hypot(cur.x - last.x, cur.z - last.z) >= core.AUTO_M) return 'move';
       return null;
     },
 
@@ -147,8 +148,11 @@
       let tot = 0, good = 0, any = 0, minD = Infinity, far = 0, obl = 0;
       const getEdge = (m && typeof m.get === 'function') ? i => m.get(i) : () => null;
       for (const e of es) { const s = sec[e.sector], c = getEdge(e.i); tot += e.len; s.len += e.len;
-        if (!c) continue; const l = e.len * c.f; any += l; s.any += l; if (c.d < minD) minD = c.d;
-        if (c.q === 2) { good += l; s.good += l; } else if (c.d > core.GOOD_M) far += l; else obl += l; }
+        if (!c) continue;
+        const cf = Number.isFinite(c.f) ? Math.max(0, Math.min(1, c.f)) : 0;
+        const cd = Number.isFinite(c.d) ? c.d : Infinity;
+        const l = e.len * cf; any += l; s.any += l; if (cd < minD) minD = cd;
+        if (c.q === 2) { good += l; s.good += l; } else if (cd > core.GOOD_M) far += l; else obl += l; }
       if (!tot) return { status: 'missing', label: 'חסר', good: 0, any: 0, minD: null, hint: 'אין קירות למדוד', sectors: sec };
       const gf = good / tot, af = any / tot, st = gf >= core.GOOD_FRAC ? 'good' : af > 0 ? 'partial' : 'missing';
       let hint = '';
@@ -182,6 +186,9 @@
         return { grid: new Array(9).fill(0), mean: 0, max: 441.7, note: 'משוער, לא מדד דיוק' };
       }
       const W = Math.floor(w), H = Math.floor(h);
+      if (W <= 0 || H <= 0 || W * H * 4 > Math.max(a.length || 0, b.length || 0)) {
+        return { grid: new Array(9).fill(0), mean: 0, max: 441.7, note: 'משוער, לא מדד דיוק' };
+      }
       const sum = (px, cx, cy) => { const x0 = Math.floor(cx * W / 3), x1 = Math.floor((cx + 1) * W / 3), y0 = Math.floor(cy * H / 3), y1 = Math.floor((cy + 1) * H / 3); let r = 0, g = 0, bl = 0, n = 0;
         for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const k = (y * W + x) * 4; if (k + 2 >= px.length) continue; r += px[k]; g += px[k + 1]; bl += px[k + 2]; n++; } return n ? [r / n, g / n, bl / n] : [0, 0, 0]; };
       const grid = []; let tot = 0;
@@ -202,7 +209,8 @@
         if (!f) continue;
         const data = f.data instanceof Uint8Array ? f.data : new Uint8Array(0);
         const name = enc(f.name || 'file'), d = f.date instanceof Date && Number.isFinite(f.date.getTime()) ? f.date : new Date(), crc = core.crc32(data);
-        const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date = ((Math.max(1980, d.getFullYear()) - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+        const yr = Math.min(2107, Math.max(1980, d.getFullYear()));
+        const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date = ((yr - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
         recs.push({ name, data, crc, time, date }); size += 30 + name.length + data.length + 46 + name.length;
       }
       const out = new Uint8Array(size), dv = new DataView(out.buffer); let o = 0;

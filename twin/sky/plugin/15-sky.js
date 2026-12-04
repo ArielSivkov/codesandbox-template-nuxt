@@ -12,7 +12,7 @@
   'use strict';
   const LAT = 31.8014, LON = 34.6435, R = 1500;                   // רדיוס כיפה (בתוך camera.far ≥ 1520 של המשחק)
   const K = { S: null, st: null, g: null, stars: null, mw: null, moon: null, sun: null, planets: null, labels: [], m4: null, zm: null, zmKey: '', hd: null, opts: { stars: true, mw: true, moonScale: 1 } };
-  const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+  const clamp = (x, a, b) => !Number.isFinite(x) ? a : x < a ? a : x > b ? b : x;
   function bvColor(bv) {   // B−V → RGB (קירוב Ballesteros + גוף שחור)
     const bvc = Number.isFinite(bv) ? clamp(bv, -0.4, 2.5) : 0.65;
     const T = 4600 * (1 / (0.92 * bvc + 1.7) + 1 / (0.92 * bvc + 0.62)), t = Math.max(10.01, T / 100);
@@ -63,28 +63,33 @@
     scripts: ['mods/sky/esh27-sky.js'],
     requires: () => !!window.ESH27Sky,
     init(world, api) {
-      if (!world || !api || !window.ESH27Sky || !window.THREE) return;
+      if (!world || !api || typeof api.group !== 'function' || !window.ESH27Sky || !window.THREE) return;
       if (K.st) this.dispose(world);
       const S = K.S = window.ESH27Sky, THREE = window.THREE, pl = placeOf(world);
       const gamma = world.providers && world.providers.gammaDeg != null ? world.providers.gammaDeg : S.itmConvergenceDeg(pl.lat, pl.lon);
       K.st = S.createSkyState({ lat: pl.lat, lon: pl.lon, gammaDeg: gamma, maxRefreshPerFrame: 1 });
-      const date = (world.clock && world.clock.date) || new Date(); K.st.update(date, 7);
+      const rawD = world.clock && world.clock.date;
+      const date = (rawD instanceof Date && Number.isFinite(rawD.getTime())) ? rawD : new Date();
+      K.st.update(date, 7);
       K.g = api.group(); K.m4 = new THREE.Matrix4();
       K.stars = buildStars(THREE, K.st.stars); K.g.add(K.stars);
       K.mw = buildMilkyWay(THREE, S, date); K.g.add(K.mw);
       K.moon = buildMoon(THREE); K.g.add(K.moon);
       K.planets = buildPlanets(THREE); K.g.add(K.planets);
-      world.providers.sky = K.st; world.providers.starsReal = 'sky';
-      world.providers.moon = () => K.st.bodies.Moon;
-      world.providers.skyAt = (d, lat = pl.lat, lon = pl.lon) => S.skyAt(d, lat, lon, { gammaDeg: gamma });
-      world.providers.zmanim = (y, m, d, lat = pl.lat, lon = pl.lon, o) => S.zmanim(y, m, d, lat, lon, o);
-      world.providers.hebrewDate = (d, o = {}) => S.hebrew.hebrewDate(S.jdFromDate(d), Object.assign({ tzHours: 2 }, o));
-      api.on('env', () => { K.zmKey = ''; });
+      if (world.providers) {
+        world.providers.sky = K.st; world.providers.starsReal = 'sky';
+        world.providers.moon = () => K.st && K.st.bodies && K.st.bodies.Moon;
+        world.providers.skyAt = (d, lat = pl.lat, lon = pl.lon) => S.skyAt(d, lat, lon, { gammaDeg: gamma });
+        world.providers.zmanim = (y, m, d, lat = pl.lat, lon = pl.lon, o) => S.zmanim(y, m, d, lat, lon, o);
+        world.providers.hebrewDate = (d, o = {}) => S.hebrew.hebrewDate(S.jdFromDate(d), Object.assign({ tzHours: 2 }, o));
+      }
+      if (typeof api.on === 'function') api.on('env', () => { K.zmKey = ''; });
     },
     update(dt, world) {
-      if (!K.st || !world || !world.clock || !world.camera) return;
-      const d = world.clock.date; if (!d) return;
-      const st = K.st.update(d), cam = world.camera, M = st.matrix;
+      if (!K.st || !world || !world.clock || !world.camera || !world.camera.position) return;
+      const d = world.clock.date; if (!(d instanceof Date) || !Number.isFinite(d.getTime())) return;
+      const st = K.st.update(d), cam = world.camera, M = st && st.matrix;
+      if (!M || !st.bodies || !st.bodies.Sun || !st.bodies.Moon) return;
       // כוכבים + שביל החלב: סיבוב אחד (משווני-של-התאריך → עולם), צמוד למצלמה
       K.m4.set(M[0], M[1], M[2], 0, M[3], M[4], M[5], 0, M[6], M[7], M[8], 0, 0, 0, 0, 1); K.m4.setPosition(cam.position);
       if (st.stars !== K.lastStars) { const a = K.stars.geometry.attributes.position; for (let i = 0; i < st.stars.n * 3; i++) a.array[i] = st.stars.eq[i] * R; a.needsUpdate = true; K.lastStars = st.stars; }
@@ -94,13 +99,13 @@
       K.stars.material.uniforms.uOpacity.value = dark * clear * (1 - haze); K.stars.visible = K.opts.stars && dark > 0.02;
       K.mw.material.uniforms.uOpacity.value = clamp((-sun.altApparent - 12) / 6, 0, 1) * clear * (1 - haze * 1.5); K.mw.visible = K.opts.mw && K.mw.material.uniforms.uOpacity.value > 0.02;
       // ירח: גודל זוויתי אמיתי ×1 (0.5°), מופע לפי כיוון השמש
-      const mv = moon.vec, rM = R * 0.97, sd = Math.tan(moon.semidiameter * Math.PI / 180) * rM;
+      const mv = moon.vec, rM = R * 0.97, sdDeg = Number.isFinite(moon.semidiameter) && moon.semidiameter > 0 ? moon.semidiameter : 0.26, sd = Math.tan(sdDeg * Math.PI / 180) * rM;
       K.moon.position.set(cam.position.x + mv.x * rM, cam.position.y + mv.y * rM, cam.position.z + mv.z * rM); K.moon.scale.setScalar(sd * K.opts.moonScale);
       K.moon.material.uniforms.uSun.value.set(sun.vec.x, sun.vec.y, sun.vec.z); K.moon.material.uniforms.uOpacity.value = (0.35 + 0.65 * dark) * clear; K.moon.visible = moon.altApparent > -1;
       const pa = K.planets.geometry.attributes.position, ps = K.planets.geometry.attributes.size, names = ['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn'];
-      for (let i = 0; i < 5; i++) { const b = st.bodies[names[i]], v = b.vec; pa.setXYZ(i, cam.position.x + v.x * R * 0.98, cam.position.y + v.y * R * 0.98, cam.position.z + v.z * R * 0.98); ps.setX(i, b.altApparent > -1 ? 4.5 : 0); }
+      for (let i = 0; i < 5; i++) { const b = st.bodies[names[i]]; if (!b || !b.vec) { ps.setX(i, 0); continue; } const v = b.vec; pa.setXYZ(i, cam.position.x + v.x * R * 0.98, cam.position.y + v.y * R * 0.98, cam.position.z + v.z * R * 0.98); ps.setX(i, b.altApparent > -1 ? 4.5 : 0); }
       pa.needsUpdate = ps.needsUpdate = true; K.planets.material.uniforms.uOpacity.value = clamp(dark * 1.5, 0, 1) * clear; K.planets.visible = dark > 0.02;
-      const sc = world.renderer ? world.renderer.getPixelRatio() : 1; K.stars.material.uniforms.uScale.value = K.mw.material.uniforms.uScale.value = K.planets.material.uniforms.uScale.value = sc;
+      const sc = world.renderer && typeof world.renderer.getPixelRatio === 'function' ? world.renderer.getPixelRatio() : 1; K.stars.material.uniforms.uScale.value = K.mw.material.uniforms.uScale.value = K.planets.material.uniforms.uScale.value = sc;
     },
     dispose(world) {
       for (const o of [K.stars, K.mw, K.moon, K.planets]) {
@@ -120,10 +125,10 @@
       const moon = K.st.bodies && K.st.bodies.Moon, z = K.zm;
       if (!moon || !z) { el.textContent = '—'; return; }
       const after = z.times && z.times.sunset != null && S.jdFromDate(d) > z.times.sunset;
-      const hd = S.hebrew.hebrewDate(S.jdFromDate(d), { tzHours: z.utcOffsetHours, afterSunset: after });
+      const hd = S.hebrew && S.hebrew.hebrewDate ? S.hebrew.hebrewDate(S.jdFromDate(d), { tzHours: z.utcOffsetHours, afterSunset: after }) : null;
       const rows = (z.list || []).filter(r => ['alos16_1', 'misheyakir11_5', 'sunrise', 'sofZmanShmaMGA72', 'sofZmanShmaGRA', 'sofZmanTfilaGRA', 'chatzos', 'minchaGedola', 'minchaKetana', 'plagHamincha', 'sunset', 'tzeis8_5', 'tzeisRT72'].includes(r.key));
       const altTxt = Number.isFinite(moon.altApparent) ? moon.altApparent.toFixed(1) : '?';
-      el.innerHTML = `<div dir="rtl"><b>${hd.text}</b> · ירח: ${moon.phase != null ? Math.round(moon.phase * 100) : '?'}% ${moon.waxing ? 'מתמלא' : 'מתמעט'} · גובה ${altTxt}°</div>` +
+      el.innerHTML = `<div dir="rtl"><b>${(hd && hd.text) || '—'}</b> · ירח: ${moon.phase != null ? Math.round(moon.phase * 100) : '?'}% ${moon.waxing ? 'מתמלא' : 'מתמעט'} · גובה ${altTxt}°</div>` +
         `<table dir="rtl" style="font-size:12px">${rows.map(r => `<tr><td>${r.he}</td><td style="direction:ltr">${r.local ? String(r.local).slice(0, 5) : '—'}</td></tr>`).join('')}</table>` +
         `<div style="font-size:11px;opacity:.7" dir="rtl">חישוב, לא פסק הלכה. ${p2(dd)}.${p2(m)}.${y}</div>`;
     } }],
