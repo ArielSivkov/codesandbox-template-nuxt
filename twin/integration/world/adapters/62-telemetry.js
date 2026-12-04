@@ -4,6 +4,7 @@
  */
 (function () {
   'use strict';
+  if (typeof location === 'undefined' || typeof window === 'undefined' || typeof document === 'undefined') return;
   const q = new URLSearchParams(location.search), name = (q.get('p') || '').trim().slice(0, 40);
   if (!name) return;
   // אבטחה (בדיקת מעבדת הפנים, אותה משפחה כמו C2): ?tel= מתקבל רק בפיתוח מקומי – אחרת קישור זדוני היה שולח שם, מיקום ושגיאות לשרת זר
@@ -26,9 +27,12 @@
     push('s', { m, x: r1(p.x || 0), y: r1(p.y || 0), z: r1(p.z || 0), v: r1(Math.abs(spd || 0)), fps, in: S.inside ? 1 : 0 });
   }
   function flush(beacon) {
-    if (!T.ev.length) return; const body = JSON.stringify({ name, sid, ver: (document.querySelector('meta[name=w27-ver]') || {}).content || '', ev: T.ev.splice(0) });
-    if (beacon && navigator.sendBeacon) { navigator.sendBeacon(API, new Blob([body], { type: 'text/plain' })); T.sent++; return; }
-    if (typeof fetch === 'function') fetch(API, { method: 'POST', body, headers: { 'content-type': 'text/plain' }, keepalive: true }).then(() => { T.sent++; }).catch(() => { });
+    if (!T.ev.length) return;
+    try {
+      const body = JSON.stringify({ name, sid, ver: (document.querySelector('meta[name=w27-ver]') || {}).content || '', ev: T.ev.splice(0) });
+      if (beacon && typeof navigator !== 'undefined' && navigator.sendBeacon) { navigator.sendBeacon(API, new Blob([body], { type: 'text/plain' })); T.sent++; return; }
+      if (typeof fetch === 'function') fetch(API, { method: 'POST', body, headers: { 'content-type': 'text/plain' }, keepalive: true }).then(() => { T.sent++; }).catch(() => { });
+    } catch (_) { /* ignore serialization/beacon errors */ }
   }
   window.addEventListener('error', e => push('err', { msg: String(e.message || '').slice(0, 200), src: String(e.filename || '').split('/').pop(), line: e.lineno }));
   window.addEventListener('unhandledrejection', e => push('err', { msg: String((e.reason && e.reason.message) || e.reason || '').slice(0, 200) }));

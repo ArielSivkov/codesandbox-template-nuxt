@@ -1671,3 +1671,15 @@
 | יעד city:הרצליה ב׳ / שדרות נורדאו | PASS | loaded=true ground=1m nearBlds=97 walk=4.9m dark=0% shot=shots/stageb_city_herzliyabnordau.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 11:16:10 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:קריית צאנז / נתניה צפון | PASS | loaded=true ground=1m nearBlds=123 walk=4.1m dark=0% shot=shots/stageb_city_kiryatsanznetanya.jpg |
+| יעד city:רמת החייל / הדר יוסף (תל אביב) | PASS | loaded=true ground=1m nearBlds=26 walk=3.3m dark=0% shot=shots/stageb_city_hadaryoseftlv.jpg |
+| יעד city:מרכז נתניה / בן אב״י | PASS | loaded=true ground=1m nearBlds=87 walk=2.8m dark=1.3% shot=shots/stageb_city_benavinetanya.jpg |
+| יעד city:רעות / מודיעין מזרח | PASS | loaded=true ground=1m nearBlds=104 walk=3.8m dark=0% shot=shots/stageb_city_reutmodiin.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

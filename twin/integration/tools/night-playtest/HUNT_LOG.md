@@ -1750,3 +1750,26 @@
 
 - **בדיקה תקנית נקייה (`standard.js --settle-gc`):** **`16/16 (100%)`** (`load=7.32s < 20s`, `heap 77.1→107.4MB = 1.39x < 1.5x`, `faults=0`, `errors=0`) בצורה חלקה.
 - **אימותי שלמות מלאים:** `test-night-fixes` **`776/776 PASS`**, `19/19` סוויטות אימות ירוקות (`test-kotel`, `test-lab-{checks,dispose,drawcalls} 15/15`, `npc/tests/life.test 11/11`, `studio-release-gate` = **`RELEASE_GATE_PASSED`** `60` מתאמים), `sky/tools/build.mjs --check` תקין, `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, `STEER.md` נבדק (`13:08`), מרכז בקרה ירוק (`RAM 3786MB`, דיסק `38.2GB`, `4/4` שרתים, `0` התראות), `1.9` שעות עד שבת `15:00` במערכת.
+
+
+
+## ציד עומק סבב `65` (`04.12.2026 13:11–13:19`, ענף `ag/night-playtest` · `788/788` יחידה · `276` יישובים!)
+- **ציד עומק `deep_hunt_r65.js` (`4` אשכולות על `4` מתאמי ליבה חיים: `adapters/32-atmosphere.js`, `adapters/33-lookpro.js`, `adapters/70-present.js`, ו־`adapters/62-telemetry.js`):**
+  - **לפני תיקון (`before`):** אותרו **`12` ממצאים** (לרבות קריסות headless ב־`32-atmosphere`, `70-present` ו־`62-telemetry`, חוסר בדיקות דור `myGen !== Z.gen` בכל `4` מאזיני `env`/`quality`/`tile`/`lamps` וחוסר גיבוי `Z.world` וגידור `removeEventListener` ב־`32-atmosphere`, אי־שחזור `atmosphere` בעת שגיאה או ביטול אתחול מיושן וחוסר דור בטיימר השחזור של `33-lookpro`, חוסר גידור `removeEventListener` ואי־ניקוי `#yzOverlay` יתום ב־`70-present`, וחוסר גידור `navigator` ועטיפת `try/catch` סביב `JSON.stringify`/`sendBeacon` ב־`62-telemetry`).
+  - **תיקוני שורש ב־`TDD` (`RED 12 -> GREEN 788/788 PASS` ב־`test-night-fixes.js`):**
+    1. **ממצא `F295` (`adapters/32-atmosphere.js`):** גידור headless ללא `YZW`/`addEventListener`/`removeEventListener`, בדיקות דור `myGen !== Z.gen` בכל `4` המאזינים (`env`/`quality`/`tile`/`lamps`) ובטיימר השחזור, וגיבוי `Z.world` ל־`dispose()` ללא ארגומנט.
+    2. **ממצא `F296` (`adapters/33-lookpro.js`):** שחזור אוטומטי של `atmosphere` אם `def.init()` נכשל או מתבטל מיושן (`myGen !== self._gen`), ולכידת דור `dispGen = ++self._gen` בתוך טיימר השחזור של `dispose()`.
+    3. **ממצא `F297` (`adapters/70-present.js`):** גידור headless ללא `YZW`/`addEventListener`/`removeEventListener`, גידור `removeEventListener` בתוך `closeOvl()`, וניקוי שכבת `#yzOverlay` יתומה לפני פתיחה חדשה.
+    4. **ממצא `F298` (`adapters/62-telemetry.js`):** גידור headless עבור `location`/`window`/`document`/`navigator` ועטיפת `JSON.stringify` ו־`sendBeacon` ב־`try/catch` בתוך `flush()`.
+  - **אחרי תיקון (`deep_hunt_r65.js --after`):** **`0 findings`** (`PASS=13/13`), אימות דפדפן חי `faults=0, hasAtmo=true, hasPresent=true, hasLookPro=true, errs=0`; אומת ויזואלית ב־`shots/dh65_world_after.jpg` בהצלחה.
+- **סריקת `4` שכונות צפופות חדשות עם אריחי תלת־ממד אמיתיים (`upgraded.js --phase cities --cities-set block70`, `4/4 PASS`, `0` שגיאות JS — סה״כ `276` ערים, שכונות ויישובים ישראליים אמיתיים מעבר לאשדוד!):**
+
+| יישוב / שכונה | קואורדינטות | אריח | מבנים קרובים | מרחק הליכה | חושך | סטטוס |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| קריית צאנז / נתניה צפון | מיקום `32.35068, 34.85973` במפה | אריח `185_694` (`464`) | כמות `123` מבנים | מרחק `4.1m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| רמת החייל / הדר יוסף (תל אביב) | מיקום `32.10711, 34.82887` במפה | אריח `182_667` (`459`) | כמות `26` מבנים | מרחק `3.3m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| מרכז נתניה / בן אב״י | מיקום `32.32360, 34.84921` במפה | אריח `184_691` (`456`) | כמות `87` מבנים | מרחק `2.8m` בהליכה | חושך `1.3%` בפריים | תקין — צולם ואומת ויזואלית |
+| רעות / מודיעין מזרח | מיקום `31.89110, 35.02001` במפה | אריח `200_643` (`453`) | כמות `104` מבנים | מרחק `3.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+
+- **בדיקה תקנית נקייה (`standard.js --settle-gc`):** **`16/16 (100%)`** (`load=7.99s < 20s`, `heap 78.2→106.0MB = 1.36x < 1.5x`, `faults=0`, `errors=0`) בצורה חלקה.
+- **אימותי שלמות מלאים:** `test-night-fixes` **`788/788 PASS`**, `19/19` סוויטות אימות ירוקות (`studio-release-gate` = **`RELEASE_GATE_PASSED`** `60` מתאמים), `sky/tools/build.mjs --check` תקין, `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, מרכז בקרה ירוק (`RAM 3539MB`, דיסק `38.1GB`, `4/4` שרתים, `0` התראות), `1.7` שעות עד שבת `15:00` במערכת.

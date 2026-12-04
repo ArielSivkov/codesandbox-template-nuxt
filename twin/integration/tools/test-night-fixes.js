@@ -8782,6 +8782,67 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 64 / F294 (ג): 10-physics.js מגדר headless ושומר D.world לשחרור providers ללא ארגומנט');
   }
 
+  // ---- סבב 65 (F295–F298): 32-atmosphere, 33-lookpro, 70-present & 62-telemetry ----
+  {
+    const vm65 = require('vm');
+    // --- F295 (א,ב,ג): 32-atmosphere.js ---
+    const atmo65Src = fs.readFileSync(path.join(WORLD, 'adapters/32-atmosphere.js'), 'utf8');
+    let atmoHeadless = false;
+    try {
+      vm65.runInContext(atmo65Src, vm65.createContext({ console, Math, Number, Object, Array }), { filename: '32-atmosphere.js' });
+      atmoHeadless = true;
+    } catch (_) {}
+    ok(atmoHeadless, 'סבב 65 / F295 (א): 32-atmosphere.js מגדר טעינה במצב headless ללא YZW');
+    const atmoInit = atmo65Src.slice(atmo65Src.indexOf('async init(world, api) {'), atmo65Src.indexOf('update(dt, world) {'));
+    ok(/myGen\s*!==\s*Z\.gen/.test(atmoInit.slice(atmoInit.indexOf('const sync')))
+      && /api\.on\('quality'[^\n]*myGen\s*!==\s*Z\.gen/.test(atmoInit)
+      && /api\.on\('tile'[^\n]*myGen\s*!==\s*Z\.gen/.test(atmoInit)
+      && /api\.on\('lamps'[^\n]*myGen\s*!==\s*Z\.gen/.test(atmoInit),
+      'סבב 65 / F295 (ב): 32-atmosphere.js מגדר את כל 4 המאזינים env/quality/tile/lamps במונה דור Z.gen');
+    const atmoDisp = atmo65Src.slice(atmo65Src.indexOf('dispose(world) {'));
+    ok(/Z\.world/.test(atmoDisp) && /typeof removeEventListener === 'function'/.test(atmoDisp),
+      'סבב 65 / F295 (ג): 32-atmosphere.js שומר Z.world לשחרור ומגדר removeEventListener ב-dispose');
+
+    // --- F296 (א,ב,ג): 33-lookpro.js ---
+    const lp65Src = fs.readFileSync(path.join(WORLD, 'adapters/33-lookpro.js'), 'utf8');
+    const lpCatch = lp65Src.slice(lp65Src.indexOf('res = await def.init'), lp65Src.indexOf('if (myGen !== self._gen)'));
+    ok(/_atmoWasOn/.test(lpCatch),
+      'סבב 65 / F296 (א): 33-lookpro.js משחזר את atmosphere אם def.init נכשל');
+    const lpDisp = lp65Src.slice(lp65Src.indexOf('dispose(world) {'));
+    ok(/dispGen\s*===\s*self\._gen|myGen\s*===\s*self\._gen/.test(lpDisp),
+      'סבב 65 / F296 (ב): 33-lookpro.js מגדר טיימר שחזור atmosphere בבדיקת דור self._gen');
+    const lpStale = lp65Src.slice(lp65Src.indexOf('if (myGen !== self._gen)'), lp65Src.indexOf('self.update = def.update'));
+    ok(/_atmoWasOn/.test(lpStale),
+      'סבב 65 / F296 (ג): 33-lookpro.js משחזר atmosphere גם בביטול אתחול מיושן');
+
+    // --- F297 (א,ב,ג): 70-present.js ---
+    const pr65Src = fs.readFileSync(path.join(WORLD, 'adapters/70-present.js'), 'utf8');
+    let prHeadless = false;
+    try {
+      vm65.runInContext(pr65Src, vm65.createContext({ console, Math, Number, Object, Array }), { filename: '70-present.js' });
+      prHeadless = true;
+    } catch (_) {}
+    ok(prHeadless, 'סבב 65 / F297 (א): 70-present.js מגדר טעינה במצב headless ללא YZW');
+    const prClose = pr65Src.slice(pr65Src.indexOf('function closeOvl()'), pr65Src.indexOf('YZW.register'));
+    ok(/typeof removeEventListener === 'function'/.test(prClose),
+      'סבב 65 / F297 (ב): 70-present.js מגדר removeEventListener בתוך closeOvl');
+    ok(/getElementById\('yzOverlay'\)/.test(pr65Src),
+      'סבב 65 / F297 (ג): 70-present.js מנקה שכבת #yzOverlay יתומה לפני פתיחה חדשה');
+
+    // --- F298 (א,ב,ג): 62-telemetry.js ---
+    const tel65Src = fs.readFileSync(path.join(WORLD, 'adapters/62-telemetry.js'), 'utf8');
+    let telHeadless = false;
+    try {
+      vm65.runInContext(tel65Src, vm65.createContext({ console, Math, Number, Object, Array, URLSearchParams, Date }), { filename: '62-telemetry.js' });
+      telHeadless = true;
+    } catch (_) {}
+    ok(telHeadless, 'סבב 65 / F298 (א): 62-telemetry.js מגדר טעינה במצב headless ללא location/window/document');
+    ok(/typeof navigator !== 'undefined'\s*&&\s*navigator\.sendBeacon/.test(tel65Src),
+      'סבב 65 / F298 (ב): 62-telemetry.js מגדר typeof navigator לפני sendBeacon');
+    ok(/function flush\(beacon\)\s*\{[\s\S]*?try\s*\{[\s\S]*?JSON\.stringify/.test(tel65Src),
+      'סבב 65 / F298 (ג): 62-telemetry.js עוטף JSON.stringify ו-sendBeacon ב-try/catch בתוך flush');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

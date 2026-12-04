@@ -684,6 +684,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'מודיעין מערב / אבני חן', slug: 'avneychenmodiin', lat: 31.88207, lon: 35.00946, inLocalNat: true },
       { name: 'הרצליה ב׳ / שדרות נורדאו', slug: 'herzliyabnordau', lat: 32.17020, lon: 34.81800, inLocalNat: true },
     ],
+    block70: [
+      { name: 'קריית צאנז / נתניה צפון', slug: 'kiryatsanznetanya', lat: 32.35068, lon: 34.85973, inLocalNat: true },
+      { name: 'רמת החייל / הדר יוסף (תל אביב)', slug: 'hadaryoseftlv', lat: 32.10711, lon: 34.82887, inLocalNat: true },
+      { name: 'מרכז נתניה / בן אב״י', slug: 'benavinetanya', lat: 32.32360, lon: 34.84921, inLocalNat: true },
+      { name: 'רעות / מודיעין מזרח', slug: 'reutmodiin', lat: 31.89110, lon: 35.02001, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {
