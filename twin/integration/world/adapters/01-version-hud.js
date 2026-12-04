@@ -108,7 +108,7 @@
     var badge = document.createElement('button');
     badge.type = 'button';
     badge.id = 'yzw-version-badge';
-    badge.dir = 'rtl';
+    badge.dir = 'ltr'; // ltr: בטלפון צר החיתוך בנקודות נופל על ה-fps בסוף, לא על הגרסה בהתחלה (היה rtl וחתך את 'v0.6.1')
     badge.setAttribute('aria-label', 'פרטי גרסה ומדדי ביצועים');
     badge.style.cssText = [
       'position:fixed',
@@ -131,7 +131,7 @@
     // תג הגרסה מתרחב ל-186px כשמופיע "60fps" ורק בטלפון צר הוא כיסה את ☰ / "⋯" בפס העליון (לולאת באגים סבב 6):
     // עד 411px רוחב (412 = Pixel 7 נכנס שלם) הוא נחתך בנקודות לפני הפס (הפס מתחיל ב-100vw−230 לכל היותר); הגרסה והמספר נשארים גלויים, ובלחיצה נפתח הפאנל המלא.
     var narrow = document.createElement('style'); narrow.id = 'yzw-version-narrow';
-    narrow.textContent = '@media (max-width:411px){#yzw-version-badge{max-width:calc(100vw - 230px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}';
+    narrow.textContent = '@media (max-width:411px){#yzw-version-badge{display:block;text-align:left;max-width:calc(100vw - 230px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}';
     document.head.appendChild(narrow);
 
     var panel = document.createElement('div');
@@ -232,7 +232,10 @@
       var dot = health.status === 'green' ? '🟢 ' : (health.status === 'amber' ? '🟡 ' : '🔴 ');
 
       if (S.badgeEl) {
-        S.badgeEl.textContent = dot + formatBadgeLabel(S.info) + ' · ' + metrics.fps.toFixed(0) + 'fps';
+        // טלפון צר (≤411px): רק גרסה + קומיט (בלי #בנייה ו-fps, שנשארים בפאנל), כדי ששניהם ייכנסו שלמים ב-130px.
+        var narrowNow = typeof window !== 'undefined' && window.innerWidth <= 411;
+        S.badgeEl.textContent = narrowNow ? dot + 'v' + S.info.semver + (S.info.commit ? ' ' + String(S.info.commit).slice(0, 7) : ' #' + S.info.build_number)
+          : dot + formatBadgeLabel(S.info) + ' · ' + metrics.fps.toFixed(0) + 'fps';
       }
       if (S.panelOpen && S.panelEl) {
         S.panelEl.innerHTML = renderPanelHtml(S.info, metrics, health);
