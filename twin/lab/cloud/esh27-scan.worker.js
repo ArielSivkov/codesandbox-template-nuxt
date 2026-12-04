@@ -7,19 +7,20 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname === '/' || url.pathname === '/index.html') {
-      const cache = caches.default, ck = new Request(SRC);
-      let r = await cache.match(ck);
-      if (!r) { const g = await fetch(SRC, { cf: { cacheTtl: 60 } }); if (!g.ok) return new Response('הדף לא זמין כרגע', { status: 503 }); r = new Response(await g.text(), { headers: { 'cache-control': 'max-age=60' } }); ctx.waitUntil(cache.put(ck, r.clone())); }
-      return new Response(r.body, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
+      const cache = typeof caches !== 'undefined' && caches.default ? caches.default : null, ck = new Request(SRC);
+      let r = cache ? await cache.match(ck) : null;
+      if (!r) { const g = await fetch(SRC, { cf: { cacheTtl: 60 } }); if (!g.ok) return new Response('הדף לא זמין כרגע', { status: 503, headers: { 'x-content-type-options': 'nosniff' } }); r = new Response(await g.text(), { headers: { 'cache-control': 'max-age=60' } }); if (cache && ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(cache.put(ck, r.clone())); }
+      return new Response(r.body, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
         'permissions-policy': 'camera=(self), microphone=(self), geolocation=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self)' } });
     }
     if (url.pathname === '/api/upload' && req.method === 'POST') {
-      if (!okKey(req, env)) return new Response('unauthorized', { status: 401 });
+      if (!okKey(req, env)) return new Response('unauthorized', { status: 401, headers: { 'x-content-type-options': 'nosniff' } });
+      if (!env || !env.SCAN) return new Response('storage unavailable', { status: 503, headers: { 'x-content-type-options': 'nosniff' } });
       const clean = s => { const c = String(s || '').replace(/[^\w.\-]/g, '_').replace(/\.{2,}/g, '_').slice(0, 120); return (c && c !== '.' && c !== '..' && !/^_+$/.test(c)) ? c : ''; };
       const session = clean(url.searchParams.get('session')), name = clean(url.searchParams.get('name'));
-      if (!session || !name) return new Response('bad request', { status: 400 });
+      if (!session || !name) return new Response('bad request', { status: 400, headers: { 'x-content-type-options': 'nosniff' } });
       const body = await req.arrayBuffer();
-      if (body.byteLength < 1000 || body.byteLength > 24000000) return new Response('bad size', { status: 413 });
+      if (body.byteLength < 1000 || body.byteLength > 24000000) return new Response('bad size', { status: 413, headers: { 'x-content-type-options': 'nosniff' } });
       let meta = '{}';
       try {
         const rawH = req.headers.get('X-Meta') || '';
@@ -33,9 +34,9 @@ export default {
       } catch (e) { meta = '{}'; }
       await env.SCAN.put('img/' + session + '/' + name, body, { metadata: { bytes: body.byteLength, at: Date.now() } });
       await env.SCAN.put('meta/' + session + '/' + name + '.json', meta);
-      return Response.json({ ok: true, key: 'img/' + session + '/' + name });
+      return Response.json({ ok: true, key: 'img/' + session + '/' + name }, { headers: { 'x-content-type-options': 'nosniff' } });
     }
-    if (url.pathname === '/api/ping') return Response.json({ ok: true, key_ok: okKey(req, env) });
-    return new Response('not found', { status: 404 });
+    if (url.pathname === '/api/ping') return Response.json({ ok: true, key_ok: okKey(req, env) }, { headers: { 'x-content-type-options': 'nosniff' } });
+    return new Response('not found', { status: 404, headers: { 'x-content-type-options': 'nosniff' } });
   }
 };

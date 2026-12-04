@@ -5311,6 +5311,220 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 40 / F198 (ב): כל 9 קובצי npc ו-buildings מסונכרנים בייט-לבייט על פני canonical, integration/world ו-preview/world');
   }
 
+  // ===== סבב ציד עומק 41: F199 (audio.js 3x), F200 (vegetation+flora), F201 (gpslock+sim 3x), F202 (lab/cloud workers + accounts test) =====
+  {
+    const TWIN41 = path.resolve(__dirname, '../..');
+    const { pathToFileURL } = require('url');
+    const { DatabaseSync } = require('node:sqlite');
+
+    // --- F199: audio/audio.js (3x synced) ---
+    const audioMod = await import(pathToFileURL(path.join(TWIN41, 'audio/audio.js')).href + '?t41=' + Date.now());
+    let f199aOk = false;
+    try {
+      const st = audioMod.synthFootstep(null, 0, 24000, 1);
+      const sn1 = audioMod.synthNoise('white', NaN, 24000, 1);
+      const sn2 = audioMod.synthNoise('white', -2, 24000, 1);
+      const sd = audioMod.synthDust(NaN, 24000, 100, 1);
+      const sr = audioMod.synthRain(-1, 24000, 1);
+      const audioSrc = fs.readFileSync(path.join(TWIN41, 'audio/audio.js'), 'utf8');
+      const hasSrGuard = /function safeSr|clampSr/.test(audioSrc);
+      const sc = hasSrGuard ? audioMod.synthChatter(0, 1) : null;
+      f199aOk = !!(st && st.length > 0 && Number.isFinite(st[0])
+        && sn1 && sn1.length > 0 && Number.isFinite(sn1[0])
+        && sn2 && sn2.length > 0
+        && sd && sd.length > 0
+        && sr && sr.length > 0
+        && sc && sc.length > 0 && Number.isFinite(sc[0]));
+    } catch (_) { f199aOk = false; }
+    ok(f199aOk,
+      'סבב 41 / F199 (א): audio.js מגן על synthFootstep(null), synthNoise/Dust/Rain(NaN/-1) ו-synthChatter(0) מפני קריסה ולולאה אינסופית');
+
+    let f199bOk = false;
+    try {
+      let susp = 0;
+      const pm = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime() {} });
+      const nd = () => ({ connect() { return this; }, disconnect() {}, start() {}, stop() {}, gain: pm(), frequency: pm(), Q: pm(), playbackRate: pm(), pan: pm(), positionX: pm(), positionY: pm(), positionZ: pm(), threshold: pm(), knee: pm(), ratio: pm(), attack: pm(), release: pm(), reduction: 0, setPosition() {} });
+      const mkCtx = () => ({ sampleRate: 24000, currentTime: 0, state: 'running', destination: nd(), listener: { positionX: pm(), positionY: pm(), positionZ: pm(), forwardX: pm(), forwardY: pm(), forwardZ: pm(), upX: pm(), upY: pm(), upZ: pm(), setPosition() {}, setOrientation() {} }, createGain: nd, createOscillator: nd, createBiquadFilter: nd, createDynamicsCompressor: nd, createWaveShaper: nd, createPanner: nd, createStereoPanner: nd, createBufferSource: nd, createBuffer: (c, l, s) => ({ duration: l / s, getChannelData: () => new Float32Array(l) }), suspend: () => { susp++; return Promise.resolve(); }, resume: () => Promise.resolve(), close: () => Promise.resolve() });
+      const eng = audioMod.createAudio({ ctx: mkCtx(), prewarm: false, autoVisibility: false });
+      await eng.unlock();
+      eng.setBusGain('toString', 0.5);
+      let bufBlocked = false;
+      try { eng._eng.buf('toString'); } catch (_) { bufBlocked = true; }
+      eng.setEnvironment(null);
+      eng.playVoice(null, null);
+      eng.prewarm(null);
+      const vh = eng.attachToVehicle('car', () => ({ x: 0, y: 0, z: 0 }), null);
+      eng.update(0.016);
+      vh.detach();
+      eng.setMuted(true);
+      eng.dispose();
+      await new Promise(r => setTimeout(r, 150));
+      f199bOk = bufBlocked && susp === 0;
+    } catch (_) { f199bOk = false; }
+    ok(f199bOk,
+      'סבב 41 / F199 (ב): audio.js חוסם prototype lookup ב-setBusGain/buf, מגן מפני null ב-API ומנקה טיימר suspend ב-dispose()');
+
+    const a0 = fs.readFileSync(path.join(TWIN41, 'audio/audio.js'));
+    const f199cOk = Buffer.compare(fs.readFileSync(path.join(TWIN41, 'integration/world/mods/audio/audio.js')), a0) === 0
+      && Buffer.compare(fs.readFileSync(path.join(TWIN41, 'preview/world/mods/audio/audio.js')), a0) === 0
+      && /function safeSr|clampSr/.test(a0.toString('utf8'));
+    ok(f199cOk,
+      'סבב 41 / F199 (ג): audio/audio.js מוקשח ומסונכרן בייט-לבייט על פני כל 3 העותקים');
+
+    // --- F200: vegetation/vegetation.js (3x) + integration/world/js/flora.js (2x) ---
+    const vegMod = await import(pathToFileURL(path.join(TWIN41, 'vegetation/vegetation.js')).href + '?t41=' + Date.now());
+    class V2 { constructor(x = 0, y = 0) { this.x = x; this.y = y; } }
+    class V3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } setY(y) { this.y = y; return this; } copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } clone() { return new V3(this.x, this.y, this.z); } add(v) { this.x += v.x; this.y += v.y; this.z += v.z; return this; } subVectors(a, b) { this.x = a.x - b.x; this.y = a.y - b.y; this.z = a.z - b.z; return this; } multiply(v) { this.x *= v.x; this.y *= v.y; this.z *= v.z; return this; } multiplyScalar(s) { this.x *= s; this.y *= s; this.z *= s; return this; } addScaledVector(v, s) { this.x += v.x * s; this.y += v.y * s; this.z += v.z * s; return this; } cross(v) { const x = this.y * v.z - this.z * v.y, y = this.z * v.x - this.x * v.z, z = this.x * v.y - this.y * v.x; this.x = x; this.y = y; this.z = z; return this; } crossVectors(a, b) { this.x = a.y * b.z - a.z * b.y; this.y = a.z * b.x - a.x * b.z; this.z = a.x * b.y - a.y * b.x; return this; } length() { return Math.hypot(this.x, this.y, this.z); } normalize() { const l = Math.hypot(this.x, this.y, this.z) || 1; this.x /= l; this.y /= l; this.z /= l; return this; } }
+    class V4 { constructor(x = 0, y = 0, z = 0, w = 0) { this.x = x; this.y = y; this.z = z; this.w = w; } }
+    class Col { copy() { return this; } lerp() { return this; } setScalar() { return this; } }
+    class BA { constructor(arr, sz) { this.array = arr; this.itemSize = sz; this.count = Math.floor(arr.length / sz); } getX(i) { return this.array[i * this.itemSize]; } getY(i) { return this.array[i * this.itemSize + 1]; } getZ(i) { return this.array[i * this.itemSize + 2]; } }
+    class BG { constructor() { this.attributes = {}; } setAttribute(k, v) { this.attributes[k] = v; return this; } getAttribute(k) { return this.attributes[k]; } toNonIndexed() { return this; } computeBoundingBox() { this.boundingBox = { min: new V3(-1, 0, -1), max: new V3(1, 5, 1) }; } computeBoundingSphere() {} dispose() {} }
+    class IG extends BG { constructor() { super(); this.setAttribute('position', new BA(new Float32Array([0, 1, 0, 1, 0, 0, 0, 0, 1]), 3)); } }
+    class Grp { constructor() { this.children = []; } add(c) { this.children.push(c); } remove() {} }
+    class Mt { clone() { return new Mt(); } dispose() {} }
+    class IM { constructor(g, m, c) { this.geometry = g; this.material = m; this.instanceMatrix = new BA(new Float32Array(c * 16), 16); this.count = 0; } dispose() {} }
+    const T41 = { Vector2: V2, Vector3: V3, Vector4: V4, Color: Col, Matrix4: class {}, Frustum: class {}, Sphere: class {}, Box3: class {}, BufferAttribute: BA, Float32BufferAttribute: BA, InstancedBufferAttribute: BA, BufferGeometry: BG, IcosahedronGeometry: IG, PlaneGeometry: BG, Group: Grp, InstancedMesh: IM, DataTexture: class { dispose() {} }, MeshLambertMaterial: Mt, MeshDepthMaterial: Mt, MeshBasicMaterial: Mt, FrontSide: 0, DoubleSide: 2, RGBADepthPacking: 1, RGBAFormat: 1, LinearFilter: 1 };
+    let f200aOk = false;
+    try {
+      const ph = vegMod.phenology(null, new Date());
+      const h32 = vegMod.hash32(null);
+      const sl = vegMod.slotSpecies(null);
+      const gn = vegMod.buildSpeciesGeometry(T41, null);
+      const gp = vegMod.buildSpeciesGeometry(T41, { code: 'x', arch: 'toString', h: [5, 8], crown: [3, 4] });
+      const pos = gp && gp.geo && gp.geo.getAttribute('position');
+      const allFin = pos && Array.from(pos.array).every(Number.isFinite);
+      f200aOk = !!(ph && Number.isFinite(ph.leaf) && Number.isFinite(h32) && sl === null && gn === null && gp && Number.isFinite(gp.H) && allFin);
+    } catch (_) { f200aOk = false; }
+    ok(f200aOk,
+      'סבב 41 / F200 (א): vegetation.js מגן על phenology/hash32/slotSpecies/buildSpeciesGeometry מפני null ו-prototype lookup (arch=toString)');
+
+    let f200bOk = false;
+    try {
+      const v = vegMod.createVegetation(T41, null);
+      const r1 = v.addTile('0_0', null);
+      v.addTile('1_1', { k: '1_1', o: [165000, 634000], t: [], sp: [] });
+      const r2 = v.fillSlots('1_1', null);
+      const r3 = v.fillSlots('1_1', [null]);
+      const nr = v.plantsNear(NaN, NaN, -5);
+      v.dispose();
+      f200bOk = r1.plants === 0 && r2 === 0 && r3 === 0 && Array.isArray(nr) && nr.length === 0;
+    } catch (_) { f200bOk = false; }
+    ok(f200bOk,
+      'סבב 41 / F200 (ב): createVegetation מגן על opts=null, addTile(null), fillSlots(null/[null]) ו-plantsNear(NaN)');
+
+    const flSrc = fs.readFileSync(path.join(TWIN41, 'integration/world/js/flora.js'), 'utf8');
+    const flPrev = fs.readFileSync(path.join(TWIN41, 'preview/world/js/flora.js'), 'utf8');
+    const f200cOk = /if\s*\(\s*!sp\s/.test(flSrc)
+      && /hasOwnProperty\.call\(LOOK/.test(flSrc)
+      && /if\s*\(\s*!l\s/.test(flSrc)
+      && flSrc === flPrev;
+    ok(f200cOk,
+      'סבב 41 / F200 (ג): flora.js מגן על speciesModel(null), חוסם LOOK prototype lookup ומסונכרן בייט-לבייט אל preview/world');
+
+    // --- F201: gpslock.js + sim.js (3x synced) ---
+    const gps41 = require(path.join(TWIN41, 'integration/world/js/gpslock.js'));
+    const sim41 = require(path.join(TWIN41, 'integration/world/js/sim.js'));
+    let f201aOk = false;
+    try {
+      const d = gps41.dist(null, { lat: 31.8, lon: 34.65 });
+      const st = gps41.create(NaN);
+      const p = gps41.push(null, { lat: 31.8, lon: 34.65, acc: 3, t: 1 });
+      const est = gps41.estimate({ fixes: [{ lat: 31.8, lon: 34.65, acc: 0, t: 10 }] }, 10);
+      const lb = gps41.label({ e: { acc: NaN, n: 1 } });
+      f201aOk = Number.isFinite(d) && Number.isFinite(st.t0) && p === false && est === null && !/NaN/.test(lb);
+    } catch (_) { f201aOk = false; }
+    ok(f201aOk,
+      'סבב 41 / F201 (א): gpslock.js מגן על dist(null), create(NaN), push(null), estimate(acc<=0) ו-label(NaN)');
+
+    let f201bOk = false;
+    try {
+      const sv = sim41.sunVector(null);
+      const ic = sim41.itmConvergence(NaN, NaN);
+      const rp = sim41.rayPolyEntry(null, 3, 0, 0, 1, 0);
+      const sh1 = sim41.sunHours(null);
+      const sh2 = sim41.sunHours({ day: 'bad-date', step: 0, x: 0, y: 0, z: 0, lat: 31.8, lon: 34.65, near: () => [] });
+      const srs = sim41.sunRiseSet(null, 31.8, 34.65);
+      const fp = sim41.facadePoints(null);
+      const ad = sim41.airDensity(0, { temperature: -273.15, pressureMSL: 1013 });
+      const om = sim41.openMeteoURL(null, null);
+      const sz = sim41.seaZ0(NaN);
+      const su = sim41.seaUstar(10, 0);
+      const mw = sim41.meanWind(NaN, 10, 0, false);
+      const dp = sim41.drydenParams(NaN, NaN);
+      const wa = sim41.windAt(0, 10, 0, 0, null);
+      const lt = sim41.limitTilt(NaN, 0, 0.5);
+      f201bOk = !!(sv && Number.isFinite(sv.x) && Number.isFinite(ic) && rp === Infinity
+        && sh1 && Number.isFinite(sh1.hours) && sh2 && Number.isFinite(sh2.hours)
+        && srs && 'rise' in srs && fp && typeof fp === 'object'
+        && Number.isFinite(ad.rho) && ad.T > 0 && om && !/NaN/.test(om)
+        && Number.isFinite(sz) && Number.isFinite(su) && Number.isFinite(mw)
+        && Number.isFinite(dp.sigmaU) && wa && Number.isFinite(wa.speed)
+        && Number.isFinite(lt[0]) && Number.isFinite(lt[1]));
+    } catch (_) { f201bOk = false; }
+    ok(f201bOk,
+      'סבב 41 / F201 (ב): sim.js מגן על sunVector/sunHours/sunRiseSet/facadePoints/airDensity(-273.15C)/windAt/limitTilt מפני null/NaN');
+
+    let f201cOk = false;
+    try {
+      sim41.stepDrone(null, null, NaN, 0, null);
+      const dr = sim41.newDrone(0, 10, 0, 0);
+      const mw = { H: () => 0, near: () => [], collide: () => ({ hit: false }), floor: () => 0 };
+      sim41.stepDrone(dr, null, NaN, 0, mw);
+      const s0 = fs.readFileSync(path.join(TWIN41, 'integration/world/js/sim.js'));
+      f201cOk = Number.isFinite(dr.acc) && Number.isFinite(dr.x)
+        && Buffer.compare(fs.readFileSync(path.join(TWIN41, 'game/js/sim.js')), s0) === 0
+        && Buffer.compare(fs.readFileSync(path.join(TWIN41, 'preview/world/js/sim.js')), s0) === 0;
+    } catch (_) { f201cOk = false; }
+    ok(f201cOk,
+      'סבב 41 / F201 (ג): sim.stepDrone מגן מפני null ו-dt=NaN (בלי הרעלת s.acc) ו-sim.js מסונכרן ב-3 עותקים');
+
+    // --- F202: lab/cloud workers + lab/tests/accounts ---
+    const mkD1 = () => {
+      const sql = new DatabaseSync(':memory:');
+      return { prepare(q) { let args = []; const st = { bind(...a) { args = a; return st; }, async run() { sql.prepare(q).run(...args); return {}; }, async first() { return sql.prepare(q).get(...args) || null; }, async all() { return { results: sql.prepare(q).all(...args) }; } }; return st; } };
+    };
+    const accW = (await import(pathToFileURL(path.join(TWIN41, 'lab/cloud/esh27-accounts.worker.js')).href + '?t41=' + Date.now())).default;
+    let f202aOk = false;
+    const origFetch41 = global.fetch;
+    try {
+      const rNoDb = await accW.fetch(new Request('https://x/api/health'), {});
+      const db1 = mkD1(), db2 = mkD1();
+      const r1 = await accW.fetch(new Request('https://x/api/health'), { DB: db1 });
+      const r2 = await accW.fetch(new Request('https://x/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 't41_user', password: 'Password-1234' }) }), { DB: db2 });
+      global.fetch = async () => new Response(JSON.stringify({ aud: 'cid', iss: 'https://evil-accounts.google.com', sub: '1', exp: String(Math.floor(Date.now() / 1000) + 3600) }), { status: 200, headers: { 'content-type': 'application/json' } });
+      const rSpoof = await accW.fetch(new Request('https://x/api/google', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential: 'x' }) }), { DB: db1, GOOGLE_CLIENT_ID: 'cid' });
+      f202aOk = rNoDb.status === 503 && r1.headers.get('x-content-type-options') === 'nosniff' && r2.status === 200 && rSpoof.status === 401;
+    } catch (_) { f202aOk = false; } finally { global.fetch = origFetch41; }
+    ok(f202aOk,
+      'סבב 41 / F202 (א): esh27-accounts.worker.js מחזיר 503 בלי DB, משתמש ב-WeakSet לכל DB, חוסם זיוף iss בגוגל ומוסיף nosniff');
+
+    const scanW = (await import(pathToFileURL(path.join(TWIN41, 'lab/cloud/esh27-scan.worker.js')).href + '?t41=' + Date.now())).default;
+    const visRaw = fs.readFileSync(path.join(TWIN41, 'lab/cloud/esh27-vision.worker.js'), 'utf8')
+      .replace(/from '\.\/radar\.js'/g, `from '${pathToFileURL(path.join(TWIN41, 'lab/cloud/radar.js')).href}'`)
+      .replace(/import '\.\/itm\.js'/g, `import '${pathToFileURL(path.join(TWIN41, 'integration/world/js/itm.js')).href}'`)
+      .replace(/from '\.\/frustum\.js'/g, `from '${pathToFileURL(path.join(TWIN41, 'lab/cloud/frustum.js')).href}'`);
+    const visW = (await import('data:text/javascript;base64,' + Buffer.from(visRaw).toString('base64'))).default;
+    let f202bOk = false;
+    try {
+      const rs = await scanW.fetch(new Request('https://s/api/upload?session=s1&name=a.jpg', { method: 'POST', headers: { 'X-Key': 'k' }, body: new Uint8Array(2000) }), { SCAN_KEY: 'k' });
+      const rvNoKv = await visW.fetch(new Request('https://v/status'), {});
+      const kv = { async list() { return { keys: [{ name: 't:1', metadata: { s: 'toString' } }], list_complete: true }; }, async get(k) { return k === 'img:ok' ? Buffer.from([0xff, 0xd8]).toString('base64') : null; } };
+      const rvSt = await visW.fetch(new Request('https://v/status'), { KV: kv });
+      const jSt = await rvSt.json();
+      const rvImg = await visW.fetch(new Request('https://v/img?id=ok'), { KV: kv });
+      f202bOk = rs.status === 503 && rs.headers.get('x-content-type-options') === 'nosniff'
+        && rvNoKv.status === 503 && jSt.counts && jSt.counts.toString === 1
+        && rvImg.headers.get('x-content-type-options') === 'nosniff';
+    } catch (_) { f202bOk = false; }
+    ok(f202bOk,
+      'סבב 41 / F202 (ב): esh27-scan ו-esh27-vision מחזירים 503 בלי KV/SCAN, חוסמים prototype lookup ב-/status ומוסיפים nosniff');
+
+    const accTestSrc = fs.readFileSync(path.join(TWIN41, 'lab/tests/accounts.test.mjs'), 'utf8');
+    const accSrvSrc = fs.readFileSync(path.join(TWIN41, 'lab/tests/accounts-server.mjs'), 'utf8');
+    ok(!/from ['"]\.\/worker\.mjs['"]/.test(accTestSrc) && !/from ['"]\.\/worker\.mjs['"]/.test(accSrvSrc),
+      'סבב 41 / F202 (ג): lab/tests/accounts.test.mjs ו-accounts-server.mjs מייבאים את ../cloud/esh27-accounts.worker.js במקום ./worker.mjs החסר');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

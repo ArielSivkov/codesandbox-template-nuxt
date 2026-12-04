@@ -11,8 +11,11 @@
 import * as C from './audio-core.js';
 export * from './audio-core.js';
 
-const isOffline = ctx => typeof ctx.startRendering === 'function';
+const isOffline = ctx => !!ctx && typeof ctx.startRendering === 'function';
 const AC = () => (typeof window !== 'undefined' ? window.AudioContext || window.webkitAudioContext : null);
+const HAS_OWN = Object.prototype.hasOwnProperty;
+function safeSr(sr) { return Number.isFinite(sr) && sr > 0 ? Math.max(8000, Math.min(192000, sr)) : 24000; }
+function safeSec(sec, def = 1, max = 30) { return Number.isFinite(sec) && sec > 0 ? Math.max(0.05, Math.min(max, sec)) : def; }
 
 // ======================= יצירת באפרים פרוצדורליים (דטרמיניסטי) =======================
 function onePoleLP(x, f, sr) { const a = Math.exp(-2 * Math.PI * f / sr); let y = 0; for (let i = 0; i < x.length; i++) { y = (1 - a) * x[i] + a * y; x[i] = y; } return x; }
@@ -33,6 +36,7 @@ function fadeLoop(x, n) { // מעבר חלק בתפר הלולאה
 function toBuffer(ctx, data, sr) { const b = ctx.createBuffer(1, data.length, sr); b.getChannelData(0).set(data); return b; }
 
 export function synthNoise(kind, seconds, sr, seed) {
+  sr = safeSr(sr); seconds = safeSec(seconds, 1);
   const r = C.rng(seed), n = Math.round(seconds * sr) + 2048, x = new Float32Array(n);
   if (kind === 'white') { for (let i = 0; i < n; i++) x[i] = r() * 2 - 1; normPeak(x, 0.95); }
   else if (kind === 'pink') { // Paul Kellet
@@ -43,23 +47,28 @@ export function synthNoise(kind, seconds, sr, seed) {
   return fadeLoop(x, 2048);
 }
 export function synthDust(seconds, sr, density, seed) {
-  const r = C.rng(seed), x = new Float32Array(Math.round(seconds * sr)), p = density / sr;
+  sr = safeSr(sr); seconds = safeSec(seconds, 1);
+  const dens = Number.isFinite(density) && density >= 0 ? density : 200;
+  const r = C.rng(seed), x = new Float32Array(Math.round(seconds * sr)), p = dens / sr;
   for (let i = 0; i < x.length; i++) if (r() < p) { const a = (r() * 2 - 1); const L = Math.min(x.length - i, 48); for (let k = 0; k < L; k++) x[i + k] += a * Math.exp(-k / 6); }
   return normPeak(x, 0.9);
 }
 export function synthRain(seconds, sr, seed) {
+  sr = safeSr(sr); seconds = safeSec(seconds, 1);
   const r = C.rng(seed), n = Math.round(seconds * sr) + 4096, x = new Float32Array(n);
   for (let i = 0; i < n; i++) x[i] = (r() * 2 - 1) * 0.3;
   onePoleHP(x, 700, sr); onePoleLP(x, 9000, sr);
   const drops = Math.round(seconds * 160);
   for (let d = 0; d < drops; d++) { // טיפות: טיק קצר + צליל זעיר
-    const at = Math.floor(r() * (n - 600)), a = 0.15 + 0.6 * r() * r(), f = 2500 + 4000 * r(), dec = 0.0015 + 0.004 * r();
-    for (let k = 0; k < 600; k++) { const t = k / sr; x[at + k] += a * Math.exp(-t / dec) * Math.sin(2 * Math.PI * f * t); }
+    const at = Math.floor(r() * Math.max(1, n - 600)), a = 0.15 + 0.6 * r() * r(), f = 2500 + 4000 * r(), dec = 0.0015 + 0.004 * r();
+    for (let k = 0; k < 600 && at + k < n; k++) { const t = k / sr; x[at + k] += a * Math.exp(-t / dec) * Math.sin(2 * Math.PI * f * t); }
   }
   return normPeak(fadeLoop(x, 4096), 0.9);
 }
 export function synthFootstep(surface, variant, sr, seed) {
-  const S = C.SURFACES[C.surfaceOf(surface)], r = C.rng(seed + variant * 101 + surface.length * 7);
+  sr = safeSr(sr);
+  const surf = C.surfaceOf(surface), vNum = Number.isFinite(+variant) ? +variant : 0, sd = Number.isFinite(+seed) ? +seed : 1;
+  const S = C.SURFACES[surf], r = C.rng(sd + vNum * 101 + surf.length * 7);
   const n = Math.round(0.4 * sr), x = new Float32Array(n);
   const burst = (t0, amp) => {
     const i0 = Math.floor(t0 * sr), dec = S.decay * (0.85 + 0.3 * r()), L = Math.min(n - i0, Math.floor(dec * sr * 5));
@@ -96,9 +105,10 @@ function synthUI(name, sr) {
   return normPeak(x, 0.5);
 }
 export function synthChatter(sr, seed) { // "קשר רדיו" סינתטי (לא דיבור אמיתי) — מדגים את אפיק voice וה-ducking
+  sr = safeSr(sr);
   const r = C.rng(seed), n = Math.round(1.8 * sr), src = new Float32Array(n);
   let ph = 0; for (let i = 0; i < n; i++) { const t = i / sr, f = 125 + 18 * Math.sin(2 * Math.PI * 1.3 * t) + 10 * Math.sin(2 * Math.PI * 4.7 * t); ph += f / sr; src[i] = 2 * (ph % 1) - 1; }
-  const out = new Float32Array(n), seg = Math.round(0.19 * sr);
+  const out = new Float32Array(n), seg = Math.max(1, Math.round(0.19 * sr));
   for (let s = 0; s * seg < n; s++) {
     const a = src.slice(s * seg, Math.min(n, (s + 1) * seg + 64)), b = a.slice();
     biquadBP(a, 400 + 500 * r(), 4, sr); biquadBP(b, 1000 + 1200 * r(), 5, sr);
@@ -341,7 +351,8 @@ export function createAudio(opts = {}) {
   const hrtfMax = O.hrtf === false ? 0 : typeof O.hrtf === 'number' ? O.hrtf : isMobile ? 2 : 4;
 
   eng.buf = name => {
-    if (eng._bufs[name]) return eng._bufs[name];
+    if (typeof name !== 'string' || !name) throw new Error('unknown buffer ' + name);
+    if (HAS_OWN.call(eng._bufs, name)) return eng._bufs[name];
     const ctx = eng.ctx, sr = ctx.sampleRate, s = O.seed;
     let b;
     if (name === 'white') b = toBuffer(ctx, synthNoise('white', 3, sr, s + 1), sr);
@@ -458,6 +469,7 @@ export function createAudio(opts = {}) {
   // ---------- ducking ----------
   function duck(targets, untilT, now) {
     for (const [b, db] of Object.entries(targets)) {
+      if (!HAS_OWN.call(eng.buses, b)) continue;
       const B = eng.buses[b]; B.duck.gain.setTargetAtTime(C.dbToGain(db), now, 0.06);
       B.duckUntil = Math.max(B.duckUntil, untilT); B.duck.gain.setTargetAtTime(1, B.duckUntil, 0.35);
     }
@@ -572,18 +584,20 @@ export function createAudio(opts = {}) {
     },
     /** יוצר מראש את כל הבאפרים הפרוצדורליים (כדי שלא תהיה "קפיצה" בפריים הראשון שמשתמש בהם). מחזיר זמן במ"ש. */
     //  async (ברירת מחדל ב-unlock): באפר אחד לכל משימה — אין משימה ארוכה שחוסמת פריימים בטלפון.
-    prewarm({ async = false } = {}) {
-      if (!eng.ctx) return 0; const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    prewarm(opts) {
+      const { async = false } = (opts && typeof opts === 'object') ? opts : {};
+      if (!eng.ctx || eng._disposed) return 0; const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
       const names = ['white', 'pink', 'brown', 'dust', 'rain', 'clank0', 'clank1', 'clank2', 'horn', 'chatter', 'ui:click', 'ui:notify', 'ui:confirm'];
       for (const sf of Object.keys(C.SURFACES)) for (let i = 0; i < 3; i++) names.push(`step:${sf}:${i}`);
       if (!async) { const t0 = now(); for (const n of names) eng.buf(n); return (eng.stat.prewarmMs = now() - t0); }
       let ms = 0, maxTask = 0;
-      return names.reduce((p, n) => p.then(() => new Promise(r => setTimeout(() => { const t0 = now(); eng.buf(n); const d = now() - t0; ms += d; maxTask = Math.max(maxTask, d); r(); }, 0))), Promise.resolve())
+      return names.reduce((p, n) => p.then(() => new Promise(r => setTimeout(() => { if (eng._disposed || !eng.ctx) return r(); const t0 = now(); eng.buf(n); const d = now() - t0; ms += d; maxTask = Math.max(maxTask, d); r(); }, 0))), Promise.resolve())
         .then(() => { eng.stat.prewarmMs = ms; eng.stat.prewarmMaxTaskMs = maxTask; return ms; });
     },
     /** מאזין חד-פעמי לנגיעה הראשונה. */
     installUnlock(target = typeof document !== 'undefined' ? document : null) {
       if (!target) return;
+      if (eng._unlockOff) { try { eng._unlockOff(); } catch (_e) {} eng._unlockOff = null; }
       const evs = ['pointerdown', 'touchend', 'keydown', 'click'];
       const off = () => evs.forEach(ev => target.removeEventListener(ev, h, true));
       const h = () => { api.unlock(); off(); };
@@ -593,11 +607,12 @@ export function createAudio(opts = {}) {
     },
     setMuted(m) {
       eng.userMuted = !!m; const ctx = eng.ctx; if (!ctx) return;
+      if (eng._muteTimer) { clearTimeout(eng._muteTimer); eng._muteTimer = null; }
       eng.master.gain.setTargetAtTime(m || !eng.unlocked ? 0 : O.volume, ctx.currentTime, 0.05);
-      if (!isOffline(ctx)) { if (m) setTimeout(() => eng.userMuted && ctx.suspend(), 120); else if (eng.unlocked) ctx.resume(); } // מושתק = AudioContext מושהה = אפס CPU
+      if (!isOffline(ctx)) { if (m) eng._muteTimer = setTimeout(() => { eng._muteTimer = null; if (!eng._disposed && eng.userMuted && eng.ctx === ctx) ctx.suspend?.(); }, 120); else if (eng.unlocked) ctx.resume?.(); } // מושתק = AudioContext מושהה = אפס CPU
     },
     setVolume(v) { if (!Number.isFinite(v)) return; O.volume = C.clamp(v, 0, 1); if (eng.ctx && eng.unlocked && !eng.userMuted) eng.master.gain.setTargetAtTime(O.volume, eng.ctx.currentTime, 0.05); },
-    setBusGain(bus, g) { if (!Number.isFinite(g) || !eng.ctx) return; const B = eng.buses[bus]; if (B) B.in.gain.setTargetAtTime(Math.max(0, g), eng.ctx.currentTime, 0.05); },
+    setBusGain(bus, g) { if (!Number.isFinite(g) || !eng.ctx || !HAS_OWN.call(eng.buses, bus)) return; const B = eng.buses[bus]; if (B && B.in) B.in.gain.setTargetAtTime(Math.max(0, g), eng.ctx.currentTime, 0.05); },
     /** מצב שבת: רק אווירה. מנועים/ממשק/התראות/קול/מוזיקה מושתקים ולא נבנים בכלל (גם לא צורכים CPU). */
     setShabbat(on) {
       eng.shabbat = !!on; if (!eng.ctx) return;
@@ -609,17 +624,18 @@ export function createAudio(opts = {}) {
      * stateFn() → {x,y,z, vx?,vy?,vz?, speed?, throttle?, collective?, thrust?, motors?[4], afterburner?, running?, surface?, onGround?}
      * opts: {player, gain, priority, doppler:false, spatial:false}
      */
-    attachToVehicle(mode, stateFn, opts = {}) {
+    attachToVehicle(mode, stateFn, opts) {
       const m = C.normMode(mode); if (!C.MODES.includes(m)) throw new Error('unknown mode ' + mode);
       if (typeof stateFn !== 'function') { const o = stateFn; stateFn = () => o; }
-      const e = { mode: m, stateFn, opts, voice: null, occ: 0 };
+      const safeOpts = (opts && typeof opts === 'object') ? opts : {};
+      const e = { mode: m, stateFn, opts: safeOpts, voice: null, occ: 0 };
       if (m !== 'walk') { e.voice = new Voice(eng, m, 'engines', { spatial: C.VEHICLE_SPATIAL[m] }); }
       eng.entries.push(e);
       return {
         mode: m, get id() { return e.voice ? e.voice.id : 'walk'; }, get built() { return !!(e.voice && e.voice.built); },
         get rpm() { return e.voice && e.voice.mem.rpm; },
         setState(fn) { e.stateFn = typeof fn === 'function' ? fn : () => fn; },
-        setOptions(o) { Object.assign(e.opts, o); },
+        setOptions(o) { if (o && typeof o === 'object') Object.assign(e.opts, o); },
         detach() { if (e.voice) e.voice.teardown(); eng.entries = eng.entries.filter(x => x !== e); },
       };
     },
@@ -630,7 +646,8 @@ export function createAudio(opts = {}) {
      * buildings: מערך בניינים או fn(src,lis)→בניינים קרובים (למשל (a,b)=>W27.near((a.x+b.x)/2,(a.z+b.z)/2, d/2+20)),
      * occlusion: fn(src,lis)→מספר חוסמים (עוקף את buildings), listener: {x,y,z,fx,fy,fz,ux,uy,uz,vx,vy,vz}
      */
-    setEnvironment(o = {}) {
+    setEnvironment(o) {
+      if (!o || typeof o !== 'object') return;
       const env = eng.env;
       if (o.weather) env.weather = C.weatherToAudio(o.weather);
       if (o.area) env.area = { traffic: 0, park: 0, port: 0, ...o.area };       // משקלים 0..1
@@ -655,6 +672,8 @@ export function createAudio(opts = {}) {
       api.setListener({ x, y, z, fx: -e[8], fy: -e[9], fz: -e[10], ux: e[4], uy: e[5], uz: e[6], ...v });
     },
     dispose() {
+      eng._disposed = true;
+      if (eng._muteTimer) { clearTimeout(eng._muteTimer); eng._muteTimer = null; }
       if (eng._unlockOff) { try { eng._unlockOff(); } catch (_e) {} eng._unlockOff = null; }
       if (eng._visHandler && typeof document !== 'undefined') { document.removeEventListener('visibilitychange', eng._visHandler); eng._visHandler = null; }
       for (const e of eng.entries) if (e.voice) e.voice.teardown();
@@ -667,7 +686,8 @@ export function createAudio(opts = {}) {
     /** צלילי ממשק/התראות — נחסמים במצב שבת (מחזיר false). name: click|notify|confirm */
     playUI(name = 'click') { return eng._oneShot('ui:' + name, 'ui', { gain: 1, priority: 8 }); },
     /** אפיק קול (דיבור/קשר). buffer אופציונלי (AudioBuffer); אחרת "קשר רדיו" סינתטי. מנמיך מנועים ואווירה בזמן הניגון. */
-    playVoice(buffer = null, { duckEnginesDb = -9, duckAmbienceDb = -6 } = {}) {
+    playVoice(buffer = null, opts) {
+      const { duckEnginesDb = -9, duckAmbienceDb = -6 } = (opts && typeof opts === 'object') ? opts : {};
       if (!eng.ctx || !eng.unlocked || !C.busAllowed('voice', eng.shabbat, O.shabbatAllowed)) return false;
       if (buffer) eng._bufs.__voice = buffer;
       const r = eng._oneShot(buffer ? '__voice' : 'chatter', 'voice', { gain: 1, priority: 9 });

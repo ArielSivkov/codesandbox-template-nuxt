@@ -48,6 +48,7 @@ export function monthly(arr, date) {
 }
 /** season state of one species at a date: leaf 0..1, flower 0..1, autumn 0..1 (leaf colouring before drop) */
 export function phenology(sp, date) {
+  if (!sp || typeof sp !== 'object') return { leaf: 1, flower: 0, autumn: 0 };
   let d = date instanceof Date ? date : new Date(date);
   if (!Number.isFinite(d.getTime())) d = new Date(Date.UTC(2026, 5, 15));
   const leaf = monthly(sp.leaf, d), flower = monthly(sp.flower, d);
@@ -76,7 +77,7 @@ export function decodeGreenTile(g) {
   return { key: g.k, ox: g.o[0], oy: g.o[1], step: g.lc_step || 10, lc: g.lc ? b64bytes(g.lc) : g.lc === null ? null : new Uint8Array(10000), n, E, N, h, sp, src, codes: g.sp || [], stats: g.stats || {} };
 }
 /** street-tree slot -> species code. Deterministic: one species per street (85%), mixed 15%. */
-export function hash32(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+export function hash32(s) { const str = s == null ? '' : String(s); let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function hashXY(x, y, salt) { let h = Math.imul((x | 0) ^ 0x27d4eb2d, 0x165667b1) ^ Math.imul((y | 0) + salt * 374761393, 0x27d4eb2f); h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; return (h >>> 0) / 4294967296; }
 export function pickWeighted(pal, u) {
   if (!pal || typeof pal !== 'object') return null;
@@ -86,10 +87,12 @@ export function pickWeighted(pal, u) {
   let acc = 0; for (const k of ks) { const w = +pal[k]; if (Number.isFinite(w) && w > 0) acc += w / tot; if (u < acc) return k; } return ks[ks.length - 1];
 }
 export function slotSpecies(slot) {
+  if (!slot || typeof slot !== 'object') return null;
+  const E = Number.isFinite(slot.E) ? slot.E : 0, N = Number.isFinite(slot.N) ? slot.N : 0;
   const key = 'street_c' + Math.max(1, Math.min(3, slot.cls | 0 || 1)), pal = SPECIES_DB.palettes[key];
-  const street = slot.street || `${Math.floor(slot.E / 200)}_${Math.floor(slot.N / 200)}`;
-  const mix = hashXY(slot.E * 10, slot.N * 10, 3);
-  return pickWeighted(pal, mix > 0.15 ? (hash32(street + key) % 100000) / 100000 : hashXY(slot.E, slot.N, 4));
+  const street = slot.street || `${Math.floor(E / 200)}_${Math.floor(N / 200)}`;
+  const mix = hashXY(E * 10, N * 10, 3);
+  return pickWeighted(pal, mix > 0.15 ? (hash32(street + key) % 100000) / 100000 : hashXY(E, N, 4));
 }
 
 // ------------------------------------------------------------------ procedural low-poly models
@@ -98,8 +101,9 @@ function rngF(seed) { let s = seed >>> 0; return () => ((s = (Math.imul(s, 16645
 /** builds a species model. Returns { geo, tris, H, box:{w,h,cy} }. Attributes: position, normal, color (AO grey),
     aPart (0 wood, 1 crown, 2 fruit, 3 dry frond), aCenter (collapse point), aBend (0 ground → 1 top), aMask (flower dither) */
 export function buildSpeciesGeometry(THREE, sp) {
-  const R = rngF(hash32(sp.code));
-  const H = (sp.h[0] + sp.h[1]) / 2, CW = (sp.crown[0] + sp.crown[1]) / 2;
+  if (!THREE || !sp || typeof sp !== 'object' || !Array.isArray(sp.h) || !Array.isArray(sp.crown)) return null;
+  const R = rngF(hash32(sp.code || 'sp'));
+  const H = Math.max(0.5, ((+sp.h[0] || 4) + (+sp.h[1] || 6)) / 2), CW = Math.max(0.5, ((+sp.crown[0] || 2) + (+sp.crown[1] || 3)) / 2);
   const P = [], Nn = [], C = [], PART = [], CEN = [], MASK = [];
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const vmask = p => { const q = Math.sin(p.x * 1.9 + p.y * 2.3) * 0.5 + Math.sin(p.z * 2.1 - p.y * 1.3 + p.x * 0.7) * 0.5; return Math.min(1, Math.max(0, 0.5 + q * 0.45 + (hashXY(Math.round(p.x * 3), Math.round(p.z * 3) + Math.round(p.y * 3) * 7919, 21) - 0.5) * 0.3)); };
@@ -208,7 +212,7 @@ export function buildSpeciesGeometry(THREE, sp) {
     }
   } else {
     // broad-leaved trees: trunk height, branches, crown blobs
-    const cfg = {
+    const ARCH_CFG = {
       round_dense: { tr: 0.38, blobs: 5, spread: 0.32, flat: 0.75, br: 3 },
       round_wide: { tr: 0.3, blobs: 6, spread: 0.42, flat: 0.55, br: 4 },
       vase: { tr: 0.38, blobs: 5, spread: 0.38, flat: 0.55, br: 3 },
@@ -218,7 +222,8 @@ export function buildSpeciesGeometry(THREE, sp) {
       eucalyptus: { tr: 0.45, blobs: 5, spread: 0.3, flat: 1.1, br: 2 },
       olive: { tr: 0.32, blobs: 4, spread: 0.36, flat: 0.62, br: 2 },
       pine: { tr: 0.55, blobs: 5, spread: 0.36, flat: 0.45, br: 3 },
-    }[arch] || { tr: 0.4, blobs: 5, spread: 0.35, flat: 0.7, br: 3 };
+    };
+    const cfg = Object.prototype.hasOwnProperty.call(ARCH_CFG, arch) ? ARCH_CFG[arch] : { tr: 0.4, blobs: 5, spread: 0.35, flat: 0.7, br: 3 };
     const tH = H * cfg.tr, r0 = Math.max(0.12, H * (arch === 'bottle' ? 0.06 : 0.028)), cr = CW / 2;
     if (arch === 'bottle') { limb(V(0, 0, 0), V(0, tH * 0.35, 0), r0 * 0.8, r0 * 1.5, 7); limb(V(0, tH * 0.35, 0), V(0, tH, 0), r0 * 1.5, r0 * 0.45, 7); }
     else if (arch === 'olive') { limb(V(0, 0, 0), V(0.3, tH * 0.6, 0.1), r0 * 1.4, r0, 6); limb(V(0.3, tH * 0.6, 0.1), V(-0.2, tH, 0.2), r0, r0 * 0.7, 5); }
@@ -348,7 +353,8 @@ const GROUND_FRAG = `#include <color_fragment>
   } }`;
 
 // ------------------------------------------------------------------ the system
-export function createVegetation(THREE, opts = {}) {
+export function createVegetation(THREE, opts) {
+  opts = (opts && typeof opts === 'object') ? opts : {};
   const FL = opts.flora && opts.flora.init ? opts.flora.init() : null, bk = opts.budget === 'desktop' ? 'desktop' : 'phone';
   const B = Object.assign({}, BUDGETS[bk] || BUDGETS.phone, FL ? FLORA_BUDGETS[bk] : {}, opts.budgetOverride || {});
   const scene = opts.scene, renderer = opts.renderer;
@@ -492,8 +498,9 @@ export function createVegetation(THREE, opts = {}) {
   }
   /** opts.keep(x, z) → false = לא לשתול (למשל: על אספלט; הבדיקה של העולם, המודול לא מכיר כבישים) */
   function addTile(key, g, opts) {
-    const d = g && g.t ? decodeGreenTile(g) : g, keep = opts && opts.keep;
-    const n = d.n, X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n), S = new Float32Array(n), SPI = new Uint8Array(n), ROT = new Float32Array(n), TINT = new Float32Array(n), HUE = new Float32Array(n);
+    if (!g || typeof g !== 'object') return { plants: 0 };
+    const d = g.t ? decodeGreenTile(g) : g, keep = opts && opts.keep;
+    const n = Number.isFinite(d.n) && d.n > 0 ? d.n : 0, X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n), S = new Float32Array(n), SPI = new Uint8Array(n), ROT = new Float32Array(n), TINT = new Float32Array(n), HUE = new Float32Array(n);
     let k = 0;
     for (let i = 0; i < n; i++) {
       const code = d.codes[d.sp[i]], si = IDX.get(code); if (si === undefined) continue;
@@ -509,7 +516,7 @@ export function createVegetation(THREE, opts = {}) {
   /** street-tree slots from the transport team: [{E,N,cls,street}] (ITM) or [{x,z,cls,street}] (scene)
       opts.dedupe = r (מ'): משבצת שיש לידה עץ קיים (או משבצת שכבר נוספה) ברדיוס r — מדולגת (עצי world.js שנמסרים לכאן) */
   function fillSlots(key, slots, opts) {
-    const T = tiles.get(key); if (!T) return 0;
+    const T = tiles.get(key); if (!T || !Array.isArray(slots) || !slots.length) return 0;
     const add = [], dd = opts && opts.dedupe ? opts.dedupe : 0, d2 = dd * dd;
     const taken = (x, z) => {
       for (const a of add) if ((a[0] - x) ** 2 + (a[2] - z) ** 2 < d2) return true;
@@ -518,7 +525,9 @@ export function createVegetation(THREE, opts = {}) {
         const cell = rr * 10 + cc; for (let q = T.cellStart[cell]; q < T.cellStart[cell + 1]; q++) { const i = T.cellIdx[q]; if (kinds[T.SPI[i]] === 'tree' && (T.X[i] - x) ** 2 + (T.Z[i] - z) ** 2 < d2) return true; } }
       return false; };
     for (const s of slots) {
+      if (!s || typeof s !== 'object') continue;
       const E = s.E !== undefined ? s.E : s.x + OX, N = s.N !== undefined ? s.N : OY - s.z;
+      if (!Number.isFinite(E) || !Number.isFinite(N)) continue;
       const code = s.species || slotSpecies({ E, N, cls: s.cls, street: s.street }), si = IDX.get(code); if (si === undefined) continue;
       const sp = SP[si], u = hashXY(E * 3, N * 3, 5), h = sp.h[0] + (sp.h[1] - sp.h[0]) * (0.15 + 0.85 * u) ** 0.9;
       let sc = h / models[si].H; if (s.maxCrown) sc = Math.min(sc, s.maxCrown / Math.max(1, models[si].box.w));
@@ -656,7 +665,7 @@ export function createVegetation(THREE, opts = {}) {
     get date() { return date; }, get atlas() { return atlas; }, models, species: SP, budget: B, flora: !!FL,
     stats: () => ({ ...st }),
     /** צמחים ברדיוס r סביב (x,z) בצירי הסצנה — לבדיקות ולכרטיסי ממשק: [{code, x, z, h}] */
-    plantsNear(x, z, r) { const out = []; for (const T of tiles.values()) for (let i = 0; i < T.n; i++) { const d2 = (T.X[i] - x) ** 2 + (T.Z[i] - z) ** 2; if (d2 < r * r) out.push({ code: SP[T.SPI[i]].code, x: T.X[i], z: T.Z[i], h: +(T.S[i] * models[T.SPI[i]].H).toFixed(1) }); } return out; },
+    plantsNear(x, z, r) { if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(r) || r <= 0) return []; const out = []; for (const T of tiles.values()) for (let i = 0; i < T.n; i++) { const d2 = (T.X[i] - x) ** 2 + (T.Z[i] - z) ** 2; if (d2 < r * r) out.push({ code: SP[T.SPI[i]].code, x: T.X[i], z: T.Z[i], h: +(T.S[i] * models[T.SPI[i]].H).toFixed(1) }); } return out; },
     /** what grows at a point (for UI cards): land-cover class and whether it's estimated */
     coverAt(x, z) { if (!Number.isFinite(x) || !Number.isFinite(z)) return null; const E = x + OX, N = OY - z, key = Math.floor(E / 1000) + '_' + Math.floor(N / 1000), T = tiles.get(key); if (!T || !T.lc) return null;
       const c = Math.max(0, Math.min(99, Math.floor((E - T.ox) / 10))), r = Math.max(0, Math.min(99, Math.floor((T.oy + 1000 - N) / 10))), v = T.lc[r * 100 + c]; return { cls: v & 0x7f, estimated: (v & EST) !== 0 }; },

@@ -24,7 +24,7 @@ Do NOT guess heights in meters; heights come from measurement, not from you.`;
 const CODE_SYS = `You write browser JavaScript for a three.js game (global THREE, plugin host YZW.register({id,order,init(world),update(dt,world),dispose()})).
 world.scene is a THREE.Scene. Coordinates: x east, z south, y up, meters. Output ONLY the complete file content, no markdown fences, no explanations.`;
 
-const json = (o, s = 200) => new Response(JSON.stringify(o, null, 1), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' } });
+const json = (o, s = 200) => new Response(JSON.stringify(o, null, 1), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' } });
 const now = () => new Date().toISOString();
 async function getJ(kv, k, d) { const v = await kv.get(k); if (!v) return d; try { const p = JSON.parse(v); return p == null ? d : p; } catch (e) { return d; } }
 // סטטוס המשימה נשמר ב-metadata של המפתח: list מחזיר אותו בחינם, בלי get לכל משימה (חיסכון במכסת הקריאות)
@@ -170,17 +170,18 @@ async function tick(env) {
 }
 
 export default {
-  async scheduled(ev, env, ctx) { try { await radar(env, M.text); await radarSummary(env, M.text); } catch (e) {} await tick(env); },
+  async scheduled(ev, env, ctx) { if (!env || !env.KV) return; try { await radar(env, M.text); await radarSummary(env, M.text); } catch (e) {} await tick(env); },
   async fetch(req, env) {   // לקריאה בלבד: מצב התור ותוצאות
     const u = new URL(req.url);
+    if (!env || !env.KV) return json({ error: 'storage unavailable' }, 503);
     if (u.pathname === '/status') {
-      const list = await env.KV.list({ prefix: 't:' }); const c = {};
-      for (const k of list.keys) { const x = (k.metadata && k.metadata.s) || 'לא מסומן'; c[x] = (c[x] || 0) + 1; }
+      const list = await env.KV.list({ prefix: 't:' }); const c = Object.create(null);
+      for (const k of list.keys) { const x = String((k.metadata && k.metadata.s) || 'לא מסומן'); c[x] = (c[x] || 0) + 1; }
       return json({ status: await getJ(env.KV, 'status', {}), counts: c });
     }
-    if (u.pathname === '/task') { const id = u.searchParams.get('id') || ''; if (!id || /^scan-/.test(id)) return json({ error: 'not found' }, 404); return json(await getJ(env.KV, 't:' + id, { error: 'not found' })); }
-    if (u.pathname === '/radar') { const d = u.searchParams.get('d') || 'latest'; if (!/^(latest|\d{4}-\d{2}-\d{2})$/.test(d)) return json({ error: 'bad date' }, 400); return new Response((await env.KV.get('radar:' + d)) || '{"error":"not yet"}', { headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' } }); }
-    if (u.pathname === '/img') { const id = u.searchParams.get('id') || ''; if (!id) return json({ error: 'not found' }, 404); const b = await env.KV.get('img:' + id); return b ? new Response(Buffer.from(b, 'base64'), { headers: { 'content-type': 'image/jpeg' } }) : json({ error: 'not found' }, 404); }
+    if (u.pathname === '/task') { const id = u.searchParams.get('id') || ''; if (!id || id.length > 200 || /\.\./.test(id) || /^scan-/.test(id)) return json({ error: 'not found' }, 404); return json(await getJ(env.KV, 't:' + id, { error: 'not found' })); }
+    if (u.pathname === '/radar') { const d = u.searchParams.get('d') || 'latest'; if (!/^(latest|\d{4}-\d{2}-\d{2})$/.test(d)) return json({ error: 'bad date' }, 400); return new Response((await env.KV.get('radar:' + d)) || '{"error":"not yet"}', { headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' } }); }
+    if (u.pathname === '/img') { const id = u.searchParams.get('id') || ''; if (!id || id.length > 200 || /\.\./.test(id)) return json({ error: 'not found' }, 404); const b = await env.KV.get('img:' + id); return b ? new Response(Buffer.from(b, 'base64'), { headers: { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff' } }) : json({ error: 'not found' }, 404); }
     return json({ name: 'esh27-vision', endpoints: ['/status', '/task?id=', '/img?id='] });
   }
 };

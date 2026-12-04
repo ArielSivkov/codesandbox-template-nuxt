@@ -1263,3 +1263,51 @@
 | יעד city:חניאל (עמק חפר) | PASS | loaded=true ground=1m nearBlds=55 walk=3.3m dark=0.6% shot=shots/stageb_city_haniel.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 00:28:10 UTC · phase=cities · כשלונות=2
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 3/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כפר הנגיד (גן רווה) | FAIL | loaded=true ground=1m nearBlds=0 walk=3.9m dark=0% shot=shots/stageb_city_kfarhanagid.jpg |
+| יעד city:תלמי יחיאל (באר טוביה) | FAIL | loaded=true ground=1m nearBlds=0 walk=7.6m dark=0% shot=shots/stageb_city_talmeiyehiel.jpg |
+| יעד city:גבעת וושינגטון (חבל יבנה) | PASS | loaded=true ground=1.1m nearBlds=49 walk=4.9m dark=0% shot=shots/stageb_city_givatwash.jpg |
+| יעד city:קבוצת שילר (ברנר) | PASS | loaded=true ground=1m nearBlds=82 walk=4.4m dark=0% shot=shots/stageb_city_shiller.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-04 00:29:19 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כפר הנגיד (גן רווה) | PASS | loaded=true ground=1m nearBlds=61 walk=4.5m dark=0% shot=shots/stageb_city_kfarhanagid.jpg |
+| יעד city:תלמי יחיאל (באר טוביה) | FAIL | loaded=true ground=1m nearBlds=0 walk=7.1m dark=0% shot=shots/stageb_city_talmeiyehiel.jpg |
+| יעד city:גבעת וושינגטון (חבל יבנה) | PASS | loaded=true ground=1.1m nearBlds=49 walk=4.9m dark=0% shot=shots/stageb_city_givatwash.jpg |
+| יעד city:קבוצת שילר (ברנר) | PASS | loaded=true ground=1m nearBlds=82 walk=4.4m dark=0% shot=shots/stageb_city_shiller.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-04 00:30:57 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כפר הנגיד (גן רווה) | PASS | loaded=true ground=1m nearBlds=61 walk=4.4m dark=0% shot=shots/stageb_city_kfarhanagid.jpg |
+| יעד city:הדר עם (עמק חפר) | FAIL | loaded=true ground=1m nearBlds=0 walk=6.3m dark=0% shot=shots/stageb_city_hadaram.jpg |
+| יעד city:גבעת וושינגטון (חבל יבנה) | PASS | loaded=true ground=1.1m nearBlds=49 walk=4.9m dark=0% shot=shots/stageb_city_givatwash.jpg |
+| יעד city:קבוצת שילר (ברנר) | PASS | loaded=true ground=1m nearBlds=82 walk=3.8m dark=0% shot=shots/stageb_city_shiller.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-04 00:32:36 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:כפר הנגיד (גן רווה) | PASS | loaded=true ground=1m nearBlds=61 walk=4.4m dark=0% shot=shots/stageb_city_kfarhanagid.jpg |
+| יעד city:הדר עם (עמק חפר) | PASS | loaded=true ground=1m nearBlds=77 walk=2.2m dark=0% shot=shots/stageb_city_hadaram.jpg |
+| יעד city:גבעת וושינגטון (חבל יבנה) | PASS | loaded=true ground=1.1m nearBlds=49 walk=4.4m dark=0% shot=shots/stageb_city_givatwash.jpg |
+| יעד city:קבוצת שילר (ברנר) | PASS | loaded=true ground=1m nearBlds=82 walk=3.8m dark=0% shot=shots/stageb_city_shiller.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

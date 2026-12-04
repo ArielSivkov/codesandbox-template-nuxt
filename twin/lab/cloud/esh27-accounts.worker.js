@@ -22,7 +22,7 @@ function cors(req) {
   const o = req.headers.get('origin') || '';
   return ORIGINS.some(r => r.test(o)) ? { 'access-control-allow-origin': o, 'access-control-allow-headers': 'content-type, authorization', 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS', vary: 'origin' } : {};
 }
-const J = (req, o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...cors(req) } });
+const J = (req, o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...cors(req) } });
 const cleanName = s => String(s || '').trim().slice(0, 40);
 const USER_RE = /^[\p{L}\p{N}_.-]{3,24}$/u;
 function cleanAvatar(a) {   // רק שדות מוכרים, ערכים מוגבלים
@@ -32,10 +32,10 @@ function cleanAvatar(a) {   // רק שדות מוכרים, ערכים מוגבל
   return JSON.stringify({ style: pick(a.style, ['real', 'toon']) || 'real', base: pick(a.base, ['m', 'f']) || 'm', skin: col(a.skin), hair: col(a.hair), top: col(a.top), bottom: col(a.bottom), shoes: col(a.shoes),
     hairStyle: pick(a.hairStyle, ['parted', 'buzzed', 'long', 'buns', 'none']) || 'parted', beard: !!a.beard, height: Math.min(2.05, Math.max(1.45, h)) });
 }
-let READY = false;
-async function init(db) { if (READY) return; for (const s of SCHEMA) await db.prepare(s).run();
+const READY = new WeakSet();
+async function init(db) { if (READY.has(db)) return; for (const s of SCHEMA) await db.prepare(s).run();
   try { await db.prepare('ALTER TABLE users ADD COLUMN device_hash TEXT').run(); } catch (e) { /* כבר קיים */ }
-  await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS users_device ON users(device_hash)').run(); READY = true; }
+  await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS users_device ON users(device_hash)').run(); READY.add(db); }
 async function limited(db, k) {   // עד 10 ניסיונות כושלים ב-15 דקות לכל שם משתמש/כתובת
   const r = await db.prepare('SELECT n, t FROM attempts WHERE k=?').bind(k).first(); const now = Date.now();
   return r && now - r.t < 900000 && r.n >= 10;
@@ -67,7 +67,8 @@ async function body(req) { try { const v = await req.json(); return v && typeof 
 export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
-    const url = new URL(req.url), p = url.pathname, db = env.DB;
+    const url = new URL(req.url), p = url.pathname, db = env && env.DB;
+    if (!db) return J(req, { error: 'מסד הנתונים אינו זמין' }, 503);
     try {
       await init(db);
       if (p === '/api/health') return J(req, { ok: true, google: !!env.GOOGLE_CLIENT_ID });
@@ -99,7 +100,8 @@ export default {
         if (!env.GOOGLE_CLIENT_ID) return J(req, { error: 'התחברות עם גוגל עוד לא הוגדרה' }, 501);
         const b = await body(req), r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(b.credential || ''));
         const t = r.ok ? await r.json() : null;
-        if (!t || t.aud !== env.GOOGLE_CLIENT_ID || !/accounts\.google\.com$/.test(t.iss || '') || +t.exp * 1000 < Date.now()) return J(req, { error: 'אסימון גוגל לא תקף' }, 401);
+        const validIss = t && (t.iss === 'accounts.google.com' || t.iss === 'https://accounts.google.com');
+        if (!t || t.aud !== env.GOOGLE_CLIENT_ID || !validIss || typeof t.sub !== 'string' || !t.sub || !Number.isFinite(+t.exp) || +t.exp * 1000 < Date.now()) return J(req, { error: 'אסימון גוגל לא תקף' }, 401);
         let u = await db.prepare('SELECT id FROM users WHERE google_sub=?').bind(t.sub).first();
         if (!u) { const id = rnd(8); await db.prepare('INSERT INTO users (id,username,google_sub,email,created) VALUES (?,?,?,?,?)').bind(id, null, t.sub, t.email || null, Date.now()).run(); await newProfile(db, id, t.given_name || 'פרופיל 1', {}); u = { id }; }
         return J(req, { token: await session(db, u.id), ...(await me(db, u.id)) });
@@ -130,7 +132,7 @@ export default {
           const b = await body(req), sets = [], vals = [];
           if (b.name !== undefined) { const cn = cleanName(b.name); if (!cn) return J(req, { error: 'שם פרופיל ריק' }, 400); sets.push('name=?'); vals.push(cn); }
           if (b.avatar !== undefined) { sets.push('avatar=?'); vals.push(cleanAvatar(b.avatar)); }
-          if (b.state !== undefined) { const s = JSON.stringify(b.state); if (s.length > 20000) return J(req, { error: 'מצב גדול מדי' }, 413); sets.push('state=?'); vals.push(s); }
+          if (b.state !== undefined) { const s = JSON.stringify(b.state); if (typeof s !== 'string' || s.length > 20000) return J(req, { error: 'מצב גדול מדי' }, 413); sets.push('state=?'); vals.push(s); }
           if (sets.length) await db.prepare('UPDATE profiles SET ' + sets.join(',') + ', updated=? WHERE id=?').bind(...vals, Date.now(), m[1]).run();
           return J(req, await me(db, uid));
         }

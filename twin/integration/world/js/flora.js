@@ -23,7 +23,7 @@ const TOUCH = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)
 
 // ------------------------------------------------------------------ עזר
 function rng(seed) { let s = seed >>> 0; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; }
-function hash32(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function hash32(s) { const str = s == null ? '' : String(s); let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 
 // ------------------------------------------------------------------ פריסת האטלס (יחידות של 1024; y למטה כמו בקנבס)
@@ -525,9 +525,10 @@ function buildModel(o) {
 }
 /** מודל למין של מחלקת הצמחייה (אותו חוזה כמו buildSpeciesGeometry: geo/tris/H/box + aPart/aCenter/aMask/aBend). צבע קודקוד = AO אפור; הגוון מה-uniforms של המין */
 F.speciesModel = function (sp, detail) {
+  if (!sp || typeof sp !== 'object' || !Array.isArray(sp.h) || !Array.isArray(sp.crown)) return null;
   if (!F.ok) F.init();
-  const look = LOOK[sp.code] || [sp.arch === 'pine' ? 'needle' : sp.arch === 'olive' ? 'narrow' : 'broad', sp.arch === 'eucalyptus' ? 'smooth' : 'fissured'];
-  const H = (sp.h[0] + sp.h[1]) / 2, CW = (sp.crown[0] + sp.crown[1]) / 2;
+  const look = Object.prototype.hasOwnProperty.call(LOOK, sp.code) ? LOOK[sp.code] : [sp.arch === 'pine' ? 'needle' : sp.arch === 'olive' ? 'narrow' : 'broad', sp.arch === 'eucalyptus' ? 'smooth' : 'fissured'];
+  const H = Math.max(0.5, ((+sp.h[0] || 4) + (+sp.h[1] || 6)) / 2), CW = Math.max(0.5, ((+sp.crown[0] || 2) + (+sp.crown[1] || 3)) / 2);
   return buildModel({ arch: sp.arch, code: sp.code, H, CW, leaf: look[0], bark: look[1], detail: !!detail });
 };
 /** מודלים ל-world.js (כשמחלקת הצמחייה כבויה): צבעים אפויים בקודקודים */
@@ -551,7 +552,7 @@ F.update = function (world) {
   U.uFloraTime.value = now / 1000;
   if (world.weather && world.weather.wind) { const w = world.weather.wind, sp = Math.hypot(w.x || 0, w.z || 0); U.uFloraWind.value.set(sp ? w.x / sp : 1, 0, sp ? w.z / sp : 0, Math.min(14, sp || world.weather.windSpeed || 3)); }
   const tier = world.quality ? world.quality.tier : 'medium';
-  const sr = F.cfg.shadowR[tier];
+  const sr = Object.prototype.hasOwnProperty.call(F.cfg.shadowR, tier) ? F.cfg.shadowR[tier] : 45;
   U.uFloraShadowC.value.set(cam.x, cam.y, cam.z, sr != null && Number.isFinite(sr) ? sr : 45);
   if (bake) return;
   U.uFloraNight.value = F.cfg.night * night;
@@ -560,7 +561,7 @@ F.update = function (world) {
   // פנסים: הריהוט הנגזר (procgen) → אחרת נקודות הפנסים של atmo-lite
   _lamps.length = 0;
   const L = world.providers && world.providers.lamps;
-  if (L && L.length) for (const l of L) { const d2 = (l.x - cam.x) ** 2 + (l.z - cam.z) ** 2; if (d2 < 90 * 90) _lamps.push([d2, l.x, (l.y || 0) + F.cfg.lampH, l.z, l.type === 'sodium' ? 'sodium' : 'led']); }
+  if (L && L.length) for (const l of L) { if (!l || !Number.isFinite(l.x) || !Number.isFinite(l.z)) continue; const d2 = (l.x - cam.x) ** 2 + (l.z - cam.z) ** 2; if (d2 < 90 * 90) _lamps.push([d2, l.x, (Number.isFinite(l.y) ? l.y : 0) + F.cfg.lampH, l.z, l.type === 'sodium' ? 'sodium' : 'led']); }
   else if (window.YZAtmoLite && window.YZAtmoLite.lamps && window.YZAtmoLite.lamps.geometry && window.YZAtmoLite.lamps.geometry.attributes && window.YZAtmoLite.lamps.geometry.attributes.position) {
     const p = window.YZAtmoLite.lamps.geometry.attributes.position, n = Math.min(window.YZAtmoLite.cnt || 0, p.count || 0);
     for (let i = 0; i < n; i++) { const x = p.getX(i), z = p.getZ(i), d2 = (x - cam.x) ** 2 + (z - cam.z) ** 2; if (d2 < 90 * 90) _lamps.push([d2, x, p.getY(i) - 0.8, z, 'sodium']); } }

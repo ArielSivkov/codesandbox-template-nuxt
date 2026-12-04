@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite'; import http from 'node:http'; import W from './worker.mjs';
+import { DatabaseSync } from 'node:sqlite'; import http from 'node:http'; import W from '../cloud/esh27-accounts.worker.js';
 const sql = new DatabaseSync(':memory:');
 const DB = { prepare(q) { let args = []; const st = { bind(...a) { args = a; return st; }, async run() { sql.prepare(q).run(...args); return {}; }, async first() { return sql.prepare(q).get(...args) || null; }, async all() { return { results: sql.prepare(q).all(...args) }; } }; return st; } };
 http.createServer(async (req, res) => { let b = ''; for await (const c of req) b += c;

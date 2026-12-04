@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import W from './worker.mjs';
+import W from '../cloud/esh27-accounts.worker.js';
 const sql = new DatabaseSync(':memory:');
 const DB = { prepare(q) { let args = []; const st = { bind(...a) { args = a; return st; }, async run() { sql.prepare(q).run(...args); return {}; }, async first() { return sql.prepare(q).get(...args) || null; }, async all() { return { results: sql.prepare(q).all(...args) }; } }; return st; } };
 const env = { DB }; let ok = true; const check = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) ok = false; };

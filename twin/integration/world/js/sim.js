@@ -51,11 +51,13 @@ SIM.refraction = function (h, pressureHPa, tempC) {
 };
 /** וקטור יחידה לשמש בצירי העולם. gamma = התכנסות רשת ITM (מעלות): אזימוט רשת = אמיתי − gamma */
 SIM.sunVector = function (sp, gammaDeg) {
-  const az = (sp.azimuth - (gammaDeg || 0)) * D2R, el = sp.elevation * D2R;
+  if (!sp || !Number.isFinite(sp.azimuth) || !Number.isFinite(sp.elevation)) return { x: 0, y: 1, z: 0 };
+  const gam = Number.isFinite(gammaDeg) ? gammaDeg : 0;
+  const az = (sp.azimuth - gam) * D2R, el = sp.elevation * D2R;
   return { x: Math.sin(az) * Math.cos(el), y: Math.sin(el), z: -Math.cos(az) * Math.cos(el) };
 };
 /** התכנסות הרשת ברשת ישראל החדשה (TM, מרידיאן מרכזי 35.2045°): γ ≈ (λ−λ0)·sinφ */
-SIM.itmConvergence = (latDeg, lonDeg) => (lonDeg - 35.2045169444) * Math.sin(latDeg * D2R);
+SIM.itmConvergence = (latDeg, lonDeg) => (Number.isFinite(latDeg) && Number.isFinite(lonDeg)) ? (lonDeg - 35.2045169444) * Math.sin(latDeg * D2R) : 0;
 /** קרינה ישירה יחסית לפי כיסוי עננים (Kasten & Czeplak 1980): G = G0·(1 − 0.75·N^3.4) */
 SIM.cloudFactor = cover => { const c = Number.isFinite(cover) ? Math.max(0, Math.min(1, cover)) : 0; return 1 - 0.75 * Math.pow(c, 3.4); };
 /** הפרש שעון ישראל (דקות) לתאריך נתון – מהדפדפן (Intl), כולל שעון קיץ */
@@ -68,6 +70,7 @@ SIM.israelOffsetMin = function (date) {
 // ---------------- 1ב. שעות שמש ישירה בנקודה (חזית / קרקע) – הצללה מבניינים שכנים, עם טווח מאי־ודאות הגובה
 /** כניסת קרן אופקית (ox,oz)+t·(dx,dz) לפוליגון: t מינימלי > 0, 0 אם הנקודה בפנים, Infinity אם אין חיתוך */
 function rayPolyEntry(p, n, ox, oz, dx, dz) {
+  if (!p || !(n >= 3) || p.length < n * 2 || !Number.isFinite(ox) || !Number.isFinite(oz) || !Number.isFinite(dx) || !Number.isFinite(dz)) return Infinity;
   let tmin = Infinity, inside = false;
   for (let i = 0, j = n - 1; i < n; j = i++) {
     const ax = p[j * 2], az = p[j * 2 + 1], ex = p[i * 2] - ax, ez = p[i * 2 + 1] - az;
@@ -87,10 +90,14 @@ SIM.rayPolyEntry = rayPolyEntry;
  *  מקורב: אין הצללת תבליט/אופק, עצים ומרפסות; הבניינים מנסרות עם גג שטוח; רק אריחים טעונים;
  *  פער שמש בין שני שכנים, וצל קצר של שכן צר, נבדקים בפיצול הצעד עד 12 ש' (קצר מזה – לא נספר); "יום" = מרכז השמש הנראה מעל האופק. */
 SIM.sunHours = function (o) {
-  const step = o.step || 5, lat = o.lat, lon = o.lon, gam = o.gamma || 0, MAXR = 800, MAXTOP = 250, TOL = 0.1 / 60;
-  const [Y, M, Dd] = o.day.split('-').map(Number), mid = new Date(Date.UTC(Y, M - 1, Dd, 12));
+  if (!o || typeof o !== 'object' || typeof o.day !== 'string') return { hours: 0, lo: 0, hi: 0, first: null, last: null, dayHours: 0 };
+  const parts = o.day.split('-').map(Number);
+  if (parts.length < 3 || !parts.every(Number.isFinite)) return { hours: 0, lo: 0, hi: 0, first: null, last: null, dayHours: 0 };
+  const step = Number.isFinite(o.step) && o.step > 0 ? Math.max(0.5, o.step) : 5, lat = o.lat, lon = o.lon, gam = Number.isFinite(o.gamma) ? o.gamma : 0, MAXR = 800, MAXTOP = 250, TOL = 0.1 / 60;
+  const [Y, M, Dd] = parts, mid = new Date(Date.UTC(Y, M - 1, Dd, 12));
   const off = SIM.israelOffsetMin(mid), t0 = Date.UTC(Y, M - 1, Dd) - off * 60000;
-  const cand = o.near(o.x, o.z, MAXR).filter(b => b.id !== o.exclude);   // פעם אחת לכל נקודה
+  const rawCand = typeof o.near === 'function' ? o.near(o.x, o.z, MAXR) : [];
+  const cand = (Array.isArray(rawCand) ? rawCand : []).filter(b => b && b.id !== o.exclude);   // פעם אחת לכל נקודה
   const d = new Date();
   /** מצב בדקה m: ביטים 1=יום, 2=מואר כשהשכנים ב-−σ, 4=מואר בגובה המשוער, 8=מואר כשהשכנים ב-+σ; BL[j] = הבניין שמצל בביט j */
   let BL = [null, null, null, null], SD = null;   // SD[i] = 1/3 = הטביעה של שכן i כולה מימין/משמאל לקרן, 2 = הקרן חוצה אותה בהיטל; 0 = נמוך/רחוק מכדי להצל
@@ -146,7 +153,10 @@ SIM.sunHours = function (o) {
 /** זריחה ושקיעה (דקות מחצות שעון ישראל): השפה העליונה באופק = גובה גאומטרי של המרכז −0.833° (חצי קוטר 0.267° + שבירה תקנית 0.567°, הגדרת NOAA/USNO). חיפוש בינארי. */
 const GEO = { refraction: false };
 SIM.sunRiseSet = function (day, lat, lon) {
-  const [Y, M, D] = day.split('-').map(Number), off = SIM.israelOffsetMin(new Date(Date.UTC(Y, M - 1, D, 12))), t0 = Date.UTC(Y, M - 1, D) - off * 60000;
+  if (typeof day !== 'string') return { rise: null, set: null, noon: 720 };
+  const parts = day.split('-').map(Number);
+  if (parts.length < 3 || !parts.every(Number.isFinite)) return { rise: null, set: null, noon: 720 };
+  const [Y, M, D] = parts, off = SIM.israelOffsetMin(new Date(Date.UTC(Y, M - 1, D, 12))), t0 = Date.UTC(Y, M - 1, D) - off * 60000;
   const f = m => SIM.sunPosition(new Date(t0 + m * 60000), lat, lon, GEO).elevation + 0.833;
   let noon = 0, best = -99; for (let m = 0; m < 1440; m += 10) { const e = f(m); if (e > best) { best = e; noon = m; } }
   if (best < 0) return { rise: null, set: null, noon };
@@ -156,6 +166,7 @@ SIM.sunRiseSet = function (day, lat, lon) {
 /** נקודות מדידה לחזיתות בניין: לכל כיוון (דרום/מזרח/מערב/צפון) הקיר הארוך שהנורמל שלו הכי קרוב, 0.5 מ' מחוץ לקיר */
 SIM.facadePoints = function (b) {
   const dirs = { 'דרום': [0, 1], 'מזרח': [1, 0], 'מערב': [-1, 0], 'צפון': [0, -1] }, out = {};
+  if (!b || !b.p || !(b.n >= 3) || b.p.length < b.n * 2) return out;
   const p = b.p, n = b.n; let area = 0; for (let i = 0, j = n - 1; i < n; j = i++) area += p[j * 2] * p[i * 2 + 1] - p[i * 2] * p[j * 2 + 1];
   const sg = area > 0 ? 1 : -1;
   for (const [name, [ux, uz]] of Object.entries(dirs)) {
@@ -181,15 +192,17 @@ SIM.weather = { windSpeed: 6, windFrom: 270, gust: 1.5, cloud: 0.2, rain: 0, sou
  *  T(h) = T0 − 0.0065·h; אוויר לח: ρ = (p−e)/(Rd·T) + e/(Rv·T), e = RH·6.1078·10^(7.5t/(t+237.3)) hPa (Tetens 1930).
  *  מקורב: שיעור ירידת טמפרטורה תקני (לא סונדה אמיתית), לחץ האדים קבוע עם הגובה, בלי היפוך טמפרטורה. */
 SIM.airDensity = function (h, w) {
-  w = w || SIM.weather; const G0A = 9.80665, RD = 287.05287, RV = 461.5, LR = 0.0065;
-  const hh = Math.max(-500, Math.min(11000, h || 0)), live = isFinite(w.temperature) && isFinite(w.pressureMSL);
-  const T0 = live ? w.temperature + 273.15 + LR * Math.max(0, w.elev || 0) : 288.15, P0 = live ? w.pressureMSL : 1013.25;
-  const T = T0 - LR * hh, p = P0 * Math.pow(T / T0, G0A / (RD * LR));
-  const tc = live ? w.temperature : 15, e = live && isFinite(w.humidity) ? Math.min(p * 0.2, Math.max(0, w.humidity) / 100 * 6.1078 * Math.pow(10, 7.5 * tc / (tc + 237.3))) : 0;
+  w = (w && typeof w === 'object') ? w : SIM.weather; const G0A = 9.80665, RD = 287.05287, RV = 461.5, LR = 0.0065;
+  const hh = Math.max(-500, Math.min(11000, Number.isFinite(h) ? h : 0));
+  const live = Number.isFinite(w.temperature) && Number.isFinite(w.pressureMSL) && w.pressureMSL > 0;
+  const tc = live ? Math.max(-100, Math.min(80, w.temperature)) : 15;
+  const T0 = live ? tc + 273.15 + LR * Math.max(0, Number.isFinite(w.elev) ? w.elev : 0) : 288.15, P0 = live ? w.pressureMSL : 1013.25;
+  const T = Math.max(100, T0 - LR * hh), p = P0 * Math.pow(T / T0, G0A / (RD * LR));
+  const e = live && Number.isFinite(w.humidity) ? Math.min(p * 0.2, Math.max(0, w.humidity) / 100 * 6.1078 * Math.pow(10, 7.5 * tc / (tc + 237.3))) : 0;
   return { rho: ((p - e) / (RD * T) + e / (RV * T)) * 100, T, p, isa: !live };
 };
 /** מתאם ל-Open-Meteo (חינמי, בלי מפתח). כבוי בגרסה הלא-מקוונת: נקרא רק כשמפעילים במפורש (?live=1). */
-SIM.openMeteoURL = (lat, lon) => `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,precipitation,temperature_2m,relative_humidity_2m,pressure_msl&wind_speed_unit=ms&timezone=Asia%2FJerusalem`;
+SIM.openMeteoURL = (lat, lon) => `https://api.open-meteo.com/v1/forecast?latitude=${(Number.isFinite(lat) ? lat : 31.8).toFixed(4)}&longitude=${(Number.isFinite(lon) ? lon : 34.65).toFixed(4)}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,precipitation,temperature_2m,relative_humidity_2m,pressure_msl&wind_speed_unit=ms&timezone=Asia%2FJerusalem`;
 SIM.fromOpenMeteo = function (j) {
   const c = j && j.current; if (!c) throw new Error('תשובה בלי current');
   return { windSpeed: +c.wind_speed_10m, windFrom: +c.wind_direction_10m, gust: c.wind_speed_10m > 0.3 ? Math.min(3, c.wind_gusts_10m / c.wind_speed_10m) : 1.3, cloud: (+c.cloud_cover) / 100, rain: +c.precipitation,
@@ -208,14 +221,16 @@ SIM.fetchWeather = async function (lat, lon) { const r = await fetch(SIM.openMet
 const KAPPA = 0.4, Z0_OPEN = 0.03, ZB = 60, CANOPY_A = 2;
 const lawLog = (z, us, z0, d) => (z - d <= z0 ? 0 : us / KAPPA * Math.log((z - d) / z0));
 const CHARNOCK = 0.011, NU_AIR = 1.5e-5, G0 = 9.81;
-SIM.seaZ0 = (us) => { const u = Math.max(us, 1e-3); return CHARNOCK * u * u / G0 + 0.11 * NU_AIR / u; };
+SIM.seaZ0 = (us) => { const u = Number.isFinite(us) ? Math.max(us, 1e-3) : 1e-3; return CHARNOCK * u * u / G0 + 0.11 * NU_AIR / u; };
 SIM.seaUstar = function (U, z) {   // u* מעל ים כך שהחוק הלוגריתמי נותן U בגובה z (נקודת שבת)
-  if (!(U > 0)) return 0; let us = Math.max(0.04 * U, 1e-3);
-  for (let i = 0; i < 100; i++) { const n = KAPPA * U / Math.log(z / SIM.seaZ0(us)); if (Math.abs(n - us) < 1e-12) return n; us = n; }
+  if (!(U > 0) || !Number.isFinite(U) || !(z > 0) || !Number.isFinite(z)) return 0; let us = Math.max(0.04 * U, 1e-3);
+  for (let i = 0; i < 100; i++) { const lg = Math.log(z / SIM.seaZ0(us)); if (!(lg > 1e-6)) return 0; const n = KAPPA * U / lg; if (Math.abs(n - us) < 1e-12) return n; us = n; }
   return us;
 };
 let seaCache = { ub: -1, us: 0, z0: 0 };
 SIM.meanWind = function (u10, z, hm, sea) {
+  if (!Number.isFinite(u10) || !(u10 > 0)) return 0;
+  z = Number.isFinite(z) ? z : 0; hm = Number.isFinite(hm) ? hm : 0;
   const usO = u10 * KAPPA / Math.log(10 / Z0_OPEN);
   if (sea && !(hm > 0)) {                                                       // ים פתוח: חספוס צ'רנוק
     const ub = lawLog(ZB, usO, Z0_OPEN, 0);
@@ -239,7 +254,8 @@ SIM.meanWind = function (u10, z, hm, sea) {
 // אין מערבולות שבניינים משילים (כמו [W5][W6] במודול הקנוני), עוצמה אחידה גם בתוך חופת הבניינים.
 const FT = 0.3048;
 SIM.drydenParams = function (hMeters, W20) {
-  const hf = Math.max(10, Math.min(1000, hMeters / FT)), sw = 0.1 * W20, k = 0.177 + 0.000823 * hf, su = sw / Math.pow(k, 0.4);
+  const hSafe = Number.isFinite(hMeters) ? hMeters : 10, wSafe = Number.isFinite(W20) ? Math.max(0, W20) : 0;
+  const hf = Math.max(10, Math.min(1000, hSafe / FT)), sw = 0.1 * wSafe, k = 0.177 + 0.000823 * hf, su = sw / Math.pow(k, 0.4);
   const Lw = hf * FT, Lu = (hf / Math.pow(k, 1.2)) * FT;
   return { sigmaU: su, sigmaV: su, sigmaW: sw, Lu, Lv: Lu, Lw };
 };
@@ -282,15 +298,16 @@ const gTmp = {};
  *  מחזיר out = {x,y,z, speed, canopy, info} */
 SIM.windAt = function (x, y, z, t, world, out) {
   out = out || {}; const w = SIM.weather;
+  x = Number.isFinite(x) ? x : 0; y = Number.isFinite(y) ? y : 0; z = Number.isFinite(z) ? z : 0; t = Number.isFinite(t) ? t : 0;
   const flowAz = ((w.windFrom + 180) % 360) * D2R;                     // כיוון זרימה (לאן)
   let ux = Math.sin(flowAz), uz = -Math.cos(flowAz);
-  const g = world.H(x, z), zag = Math.max(0.3, y - Math.max(g, 0));
+  const g = (world && typeof world.H === 'function') ? world.H(x, z) : 0, zag = Math.max(0.3, y - Math.max(Number.isFinite(g) ? g : 0, 0));
   // בניינים סביב (רדיוס 40 מ'): גובה ממוצע/מקסימלי → הסטת גובה אפס d ≈ 0.7·H̄
   let hs = 0, n = 0, hmax = 0, nearB = null, nearD = 1e9;
-  const list = world.near(x, z, 40);
+  const list = (world && typeof world.near === 'function') ? (world.near(x, z, 40) || []) : [];
   for (const b of list) { const h = b.top - Math.max(g, 0); hs += h; n++; if (h > hmax) hmax = h; }
   const hm = n ? hs / n : 0;
-  const sea = !n && world.isSea ? world.isSea(x, z) : false;               // מעל הים (בלי בניינים סביב): חספוס צ'רנוק
+  const sea = !n && world && typeof world.isSea === 'function' ? world.isSea(x, z) : false;               // מעל הים (בלי בניינים סביב): חספוס צ'רנוק
   let U = SIM.meanWind(w.windSpeed, zag, hm, sea);                              // פרופיל ממוצע – זהה למודול הקנוני physics/src/wind.js
   let canopy = 0;
   if (n && zag < hmax) {                                                   // בתוך חופת הבניינים (ההאטה כבר בפרופיל החופה)
@@ -320,22 +337,29 @@ SIM.DRONE = { mass: 0.9, tw: 2.2, cdaH: 0.018, cdaV: 0.035, rho: 1.225, maxTilt:
 SIM.tiltUp = (p, r) => ({ f: -Math.sin(p) * Math.cos(r), r: Math.sin(r), y: Math.cos(p) * Math.cos(r) });
 /** הגבלת הטיה כוללת: θ = acos(cos p · cos r) ≤ max, באותו כיוון (כמו בבקרי טיסה – מגבלה על הזווית הכוללת, לא לכל ציר בנפרד). */
 SIM.limitTilt = function (p, r, max) {
+  p = Number.isFinite(p) ? p : 0; r = Number.isFinite(r) ? r : 0; max = Number.isFinite(max) && max >= 0 ? Math.min(Math.PI / 2 - 1e-4, max) : 0;
   const u = SIM.tiltUp(p, r); if (u.y >= Math.cos(max)) return [p, r];
-  const hl = Math.hypot(u.f, u.r) || 1, k = Math.sin(max) / hl, uf = u.f * k, ur = u.r * k, uy = Math.cos(max);
+  const hl = Math.hypot(u.f, u.r) || 1, k = Math.sin(max) / hl, uf = u.f * k, ur = Math.max(-1, Math.min(1, u.r * k)), uy = Math.cos(max);
   return [Math.atan2(-uf, uy), Math.asin(ur)];
 };
 /** ATTI: הטיה כוללת = |מקל|·max בכיוון המקל (ix ימינה, iy קדימה) → [pitch, roll]. */
 SIM.tiltFromStick = function (ix, iy, max) {
+  ix = Number.isFinite(ix) ? ix : 0; iy = Number.isFinite(iy) ? iy : 0; max = Number.isFinite(max) && max >= 0 ? Math.min(Math.PI / 2 - 1e-4, max) : 0;
   const m = Math.hypot(ix, iy); if (m < 1e-9) return [0, 0];
-  const th = Math.min(1, m) * max, uf = Math.sin(th) * iy / m, ur = Math.sin(th) * ix / m;
+  const th = Math.min(1, m) * max, uf = Math.sin(th) * iy / m, ur = Math.max(-1, Math.min(1, Math.sin(th) * ix / m));
   return [Math.atan2(-uf, Math.cos(th)), Math.asin(ur)];
 };
 SIM.newDrone = (x, y, z, yaw) => ({ x, y, z, vx: 0, vy: 0, vz: 0, yaw: yaw || 0, pitch: 0, roll: 0, thrust: 0, landed: true, gps: true, wind: { x: 0, y: 0, z: 0, speed: 0 }, air: 0, hit: 0, acc: 0 });
 /** צעד רחפן. inp: {x,y (−1..1 מקל), up, down, yawIn}. world כמו ב-windAt + collide(x,z,r,y0,y1), floor(x,z,y) */
 SIM.stepDrone = function (s, inp, dt, t, world) {
+  if (!s || typeof s !== 'object') return null;
+  inp = (inp && typeof inp === 'object') ? inp : {};
+  const dtSafe = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
+  t = Number.isFinite(t) ? t : 0;
   const P = SIM.DRONE, g = 9.81, h = 1 / 120;
   const rho = SIM.airDensity(s.y).rho, sg = rho / P.rho; s.rho = rho;   // פעם אחת לקריאה (הגובה משתנה בס"מ בין צעדים)
-  s.acc += Math.min(dt, 0.1);
+  if (!Number.isFinite(s.acc)) s.acc = 0;
+  s.acc += dtSafe;
   while (s.acc >= h) { s.acc -= h; t += h;
     SIM.windAt(s.x, s.y, s.z, t, world, s.wind);
     // מקל עגול: עוצמה ≤ 1 (אלכסון במקלדת לא נותן √2)
@@ -372,9 +396,9 @@ SIM.stepDrone = function (s, inp, dt, t, world) {
       s.landed = false;
     }
     let nx = s.x + s.vx * h, ny = s.y + s.vy * h, nz = s.z + s.vz * h;
-    const c = world.collide(nx, nz, P.r, ny - 0.1, ny + 0.15);
-    if (c.hit) { const vn = s.vx * c.nx + s.vz * c.nz; if (vn < 0) { s.hit = Math.max(s.hit, -vn); s.vx -= 1.4 * vn * c.nx; s.vz -= 1.4 * vn * c.nz; } nx = c.x; nz = c.z; }
-    const fl = Math.max(world.floor(nx, nz, ny + 0.3), 0);
+    const c = (world && typeof world.collide === 'function') ? world.collide(nx, nz, P.r, ny - 0.1, ny + 0.15) : { hit: false };
+    if (c && c.hit) { const vn = s.vx * c.nx + s.vz * c.nz; if (vn < 0) { s.hit = Math.max(s.hit, -vn); s.vx -= 1.4 * vn * c.nx; s.vz -= 1.4 * vn * c.nz; } nx = c.x; nz = c.z; }
+    const fl = Math.max((world && typeof world.floor === 'function') ? world.floor(nx, nz, ny + 0.3) : 0, 0);
     if (ny <= fl) { ny = fl; if (s.vy < 0) { if (s.vy < -4) s.hit = Math.max(s.hit, -s.vy); s.vy = 0; } if (T < P.mass * g * 1.02) { s.landed = true; s.vx *= 0.8; s.vz *= 0.8; s.pitch *= 0.8; s.roll *= 0.8; } }
     s.x = nx; s.y = ny; s.z = nz;
   }
