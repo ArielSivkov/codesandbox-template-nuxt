@@ -39,9 +39,15 @@
       if (G.gen === gen) { G.per.set(t.key, out); G.dirty = true; }
     } catch (e) { if (G.gen === gen) G.per.delete(t.key); }
   }
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), C = new THREE.Color();
+  let M = null, Q = null, V = null, S = null, UP = null, C = null;
+  function ensureScratch() {
+    if (!M && typeof THREE !== 'undefined') {
+      M = new THREE.Matrix4(); Q = new THREE.Quaternion(); V = new THREE.Vector3(); S = new THREE.Vector3(); UP = new THREE.Vector3(0, 1, 0); C = new THREE.Color();
+    }
+    return !!M;
+  }
   function rebuild(world) {
-    if (!world || !world.player || !world.player.pos || !world.data || !G.pole || !G.head || !G.cw) return;
+    if (!world || !world.player || !world.player.pos || !world.data || !G.pole || !G.head || !G.cw || !ensureScratch()) return;
     const P = world.player.pos, tier = world.quality && world.quality.tier, H = world.data.H || (() => 0), onRoad = world.data.onRoad || (() => false);
     const L = [], CW = []; for (const o of G.per.values()) if (o) { for (const l of o.lamps) L.push(l); for (const c of o.cw) CW.push(c); }
     const d2 = o => (o.x - P.x) ** 2 + (o.z - P.z) ** 2; L.sort((a, b) => d2(a) - d2(b)); CW.sort((a, b) => d2(a) - d2(b));
@@ -59,7 +65,7 @@
     for (let i = 0; i < nC; i++) { const c = CW[i], y = Math.max(0, H(c.x, c.z)) + 0.2; Q.setFromAxisAngle(UP, c.a); V.set(c.x, y, c.z); S.set(1, 1, 1); M.compose(V, Q, S); G.cw.setMatrixAt(i, M); }
     G.cw.count = nC; G.cw.instanceMatrix.needsUpdate = true;
     [G.pole, G.head, G.cw].forEach(m => m.computeBoundingSphere());
-    if (world.providers) world.providers.lamps = lampsOut; if (YZW.bus && YZW.bus.emit) YZW.bus.emit('lamps', lampsOut); G.lp = { x: P.x, z: P.z };
+    if (world.providers) world.providers.lamps = lampsOut; if (typeof YZW !== 'undefined' && YZW.bus && YZW.bus.emit) YZW.bus.emit('lamps', lampsOut); G.lp = { x: P.x, z: P.z };
   }
   function disposeMeshes() {
     for (const m of [G.pole, G.head, G.cw]) {
@@ -71,11 +77,13 @@
     }
     G.pole = null; G.head = null; G.cw = null;
   }
+  if (typeof YZW === 'undefined' || !YZW.register) return;
   YZW.register({
     id: 'procgen', name: 'ריהוט רחוב נגזר: פנסים מעוקלים, מעברי חצייה', dept: 'procgen', order: 52,
-    scripts: ['mods/procgen/js/procgen.js'], requires: () => !!window.ESH_PROCGEN,
+    scripts: ['mods/procgen/js/procgen.js'], requires: () => typeof window !== 'undefined' && !!window.ESH_PROCGEN,
     async init(world, api) {
       if (!world || !api) return;
+      if (typeof THREE === 'undefined' || typeof fetch !== 'function') return;
       disposeMeshes(); G.per.clear(); G.lp = null; G.dirty = true; G.T = 0;
       const gen = ++G.gen;
       const resp = await fetch('mods/procgen/data/style_rules.json');
@@ -84,12 +92,12 @@
       if (G.gen !== gen) return;
       G.rules = rules;
       const g = api.group(); const MX = 700;
-      G.pole = new THREE.InstancedMesh(curvedPole(), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x2a2a2a }), MX); G.pole.count = 0; g.add(G.pole);
-      G.head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 0.12, 0.25), new THREE.MeshBasicMaterial({ color: 0xfff2d8 }), MX); G.head.count = 0; g.add(G.head);
+      G.pole = new THREE.InstancedMesh(curvedPole(), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x2a2a2a }), MX); G.pole.count = 0; G.pole.frustumCulled = false; g.add(G.pole);
+      G.head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 0.12, 0.25), new THREE.MeshBasicMaterial({ color: 0xfff2d8 }), MX); G.head.count = 0; G.head.frustumCulled = false; g.add(G.head);
       const sg = new THREE.PlaneGeometry(2.6, 0.5); sg.rotateX(-Math.PI / 2);
-      G.cw = new THREE.InstancedMesh(sg, new THREE.MeshLambertMaterial({ color: 0xf0f0ea, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }), 1000); G.cw.count = 0; g.add(G.cw);
-      api.eachTile((t, kind) => { if (!t) return; if (kind === 'remove') { if (G.per.delete(t.key)) G.dirty = true; } else if (kind === 'add') addTile(world, t); });
-      api.on('quality', () => { G.dirty = true; });
+      G.cw = new THREE.InstancedMesh(sg, new THREE.MeshLambertMaterial({ color: 0xf0f0ea, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }), 1000); G.cw.count = 0; G.cw.frustumCulled = false; g.add(G.cw);
+      api.eachTile((t, kind) => { if (G.gen !== gen || !t) return; if (kind === 'remove') { if (G.per.delete(t.key)) G.dirty = true; } else if (kind === 'add') addTile(world, t); });
+      api.on('quality', () => { if (G.gen !== gen) return; G.dirty = true; });
     },
     update(dt, world) {
       if (!world || !world.player || !world.player.pos || !G.pole) return;
@@ -98,7 +106,7 @@
       const P = world.player.pos;
       if (G.T <= 0 && (G.dirty || !G.lp || Math.hypot(P.x - G.lp.x, P.z - G.lp.z) > 120)) { G.T = 1.5; G.dirty = false; rebuild(world); }
     },
-    dispose(world) { G.gen++; G.per.clear(); G.lp = null; G.dirty = true; G.T = 0; disposeMeshes(); G.pole = null; G.head = null; G.cw = null; if (world && world.providers) world.providers.lamps = null; if (YZW.bus && YZW.bus.emit) YZW.bus.emit('lamps', []); },
+    dispose(world) { G.gen++; G.per.clear(); G.lp = null; G.dirty = true; G.T = 0; disposeMeshes(); G.pole = null; G.head = null; G.cw = null; if (world && world.providers) world.providers.lamps = null; if (typeof YZW !== 'undefined' && YZW.bus && YZW.bus.emit) YZW.bus.emit('lamps', []); },
     hudPanels: [{ id: 'pg', render(el, world) { if (!el || !world || !world.player || world.player.mode !== 'dev' || !G.pole || !G.pole.count) return; el.textContent = `🏮 ${G.pole.count} פנסים · ${G.cw ? G.cw.count : 0} פסי חצייה — נגזר מסגנון השכונה (לא נמדד)`; } }],
   });
 })();

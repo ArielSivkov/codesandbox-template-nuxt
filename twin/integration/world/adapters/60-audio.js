@@ -12,7 +12,7 @@
     return () => { const G = world && world.G27, S = G && G.S, m = world && world.player && world.player.mode, p = (world && world.player && world.player.pos) || { x: 0, y: 0, z: 0 };
       const o = (m === 'car' && S && S.car) ? S.car : (m === 'heli' && S && S.heli) ? S.heli : p; const sp = (world && world.player && world.player.speed) || 0;
       const inp = (G && G.input) || {};
-      return { x: o.x || 0, y: o.y || 0, z: o.z || 0, speed: sp, throttle: inp.y > 0.1 || inp.up ? 1 : 0.15, collective: inp.up ? 1 : inp.down ? -0.5 : 0.2, thrust: inp.up ? 1 : 0.2, running: true, onGround: S ? S.grounded : true, surface: 'asphalt' }; };
+      return { x: Number.isFinite(o.x) ? o.x : 0, y: Number.isFinite(o.y) ? o.y : 0, z: Number.isFinite(o.z) ? o.z : 0, speed: Number.isFinite(sp) ? sp : 0, throttle: inp.y > 0.1 || inp.up ? 1 : 0.15, collective: inp.up ? 1 : inp.down ? -0.5 : 0.2, thrust: inp.up ? 1 : 0.2, running: true, onGround: S ? S.grounded : true, surface: 'asphalt' }; };
   }
   function bindVehicle(world) {
     if (!A.au || !world || !world.player) return;
@@ -29,23 +29,25 @@
     if (stray) stray.remove();
     A.vehMode = null; A.pushEnv = null; A.vol = 0; A.muted = false; A.envT = 0;
   }
+  if (typeof YZW === 'undefined' || !YZW.register) return;
   YZW.register({
     id: 'audio', name: 'קול: עיר, ים, רוח, מנועים', dept: 'audio', order: 60,
     async init(world, api) {
       cleanup();
-      if (!world || !api || typeof api.on !== 'function') return;
+      if (!world || !api || typeof api.on !== 'function' || typeof location === 'undefined') return;
       const gen = ++A.gen; A.world = world;
       const mod = await import(new URL('mods/audio/audio.js', location.href).href);
       if (gen !== A.gen) return;
-      A.au = mod.createAudio({ shabbat: !!(world && world.shabbat && world.shabbat.active) }); A.au.installUnlock(document);
-      api.on('user-gesture', () => { try { A.au && A.au.unlock && A.au.unlock(); } catch (e) { /* */ } });
-      api.on('mode', () => bindVehicle(world)); api.on('shabbat', s => { if (A.au && s) A.au.setShabbat(!!s.active); });
+      A.au = mod.createAudio({ shabbat: !!(world && world.shabbat && world.shabbat.active) });
+      if (typeof document !== 'undefined' && A.au && typeof A.au.installUnlock === 'function') A.au.installUnlock(document);
+      api.on('user-gesture', () => { if (gen !== A.gen) return; try { A.au && A.au.unlock && A.au.unlock(); } catch (e) { /* */ } });
+      api.on('mode', () => { if (gen !== A.gen) return; bindVehicle(world); }); api.on('shabbat', s => { if (gen !== A.gen) return; if (A.au && s) A.au.setShabbat(!!s.active); });
       // יום/לילה לפי גובה השמש בעולם: בלי זה מנוע הקול הניח תמיד "יום" והציפורים צייצו גם בלילה (עד 01.12.2026)
-      const pushEnv = () => { if (!A.au) return null; if (!world || !world.weather) return null; const w = world.weather, rawEl = world.sun && world.sun.elevation, el = Number.isFinite(rawEl) ? rawEl : 30; const ws = Number.isFinite(w.windSpeed) ? w.windSpeed : 0; const wg = Number.isFinite(w.gust) ? w.gust : 1; const wx = { wind_10m_ms: ws, gust_ms: ws * wg, precip_mm: Number.isFinite(w.rain) ? w.rain : 0, day: !(el < 0), daylight: mod.daylightOf ? mod.daylightOf(el) : (el < 0 ? 0 : 1) }; A.au.setEnvironment({ weather: wx }); return wx; };
-      A.pushEnv = pushEnv; api.on('env', pushEnv); pushEnv(); world.audio = { env: () => pushEnv() };   // לבדיקות: מה שנמסר למנוע הקול
+      const pushEnv = () => { if (!A.au) return null; if (gen !== A.gen) return null; if (!world || !world.weather) return null; const w = world.weather, rawEl = world.sun && world.sun.elevation, el = Number.isFinite(rawEl) ? rawEl : 30; const ws = Number.isFinite(w.windSpeed) ? w.windSpeed : 0; const wg = Number.isFinite(w.gust) ? w.gust : 1; const wx = { wind_10m_ms: ws, gust_ms: ws * wg, precip_mm: Number.isFinite(w.rain) ? w.rain : 0, day: !(el < 0), daylight: mod.daylightOf ? mod.daylightOf(el) : (el < 0 ? 0 : 1) }; A.au.setEnvironment({ weather: wx }); return wx; };
+      A.pushEnv = pushEnv; api.on('env', () => { if (gen !== A.gen) return; pushEnv(); }); pushEnv(); world.audio = { env: () => pushEnv() };   // לבדיקות: מה שנמסר למנוע הקול
       bindVehicle(world);
       A.vol = 0; A.muted = false;
-      const top = document.getElementById('top'); if (top) { const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzSnd'; b.setAttribute('aria-label', 'קול'); b.textContent = '🔊';
+      const top = typeof document !== 'undefined' ? document.getElementById('top') : null; if (top) { const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzSnd'; b.setAttribute('aria-label', 'קול'); b.textContent = '🔊';
         // שלושה מצבים: רגיל → שקט → מושתק
         b.onclick = () => { if (!A.au) return; A.vol = ((A.vol || 0) + 1) % 3; A.muted = A.vol === 2; A.au.setMuted(A.muted); if (!A.muted) A.au.setVolume(A.vol === 1 ? 0.25 : 0.55); b.textContent = ['🔊', '🔉', '🔇'][A.vol]; };
         const bm = document.getElementById('bMenu');
@@ -55,7 +57,7 @@
       if (!A.au || !world) return;
       const safeDt = Number.isFinite(dt) && dt >= 0 ? Math.min(dt, 0.25) : 0;
       const cp = world.camera && world.camera.position;
-      if (cp && typeof cp.x === 'number' && typeof cp.y === 'number' && typeof cp.z === 'number' && isFinite(cp.x) && isFinite(cp.y) && isFinite(cp.z)) A.au.setListenerFromCamera(world.camera, safeDt || 1 / 60);
+      if (cp && typeof A.au.setListenerFromCamera === 'function' && typeof cp.x === 'number' && typeof cp.y === 'number' && typeof cp.z === 'number' && isFinite(cp.x) && isFinite(cp.y) && isFinite(cp.z)) A.au.setListenerFromCamera(world.camera, safeDt || 1 / 60);
       A.envT -= safeDt; if (A.envT <= 0) { A.envT = 1; if (A.pushEnv) A.pushEnv(); const p = world.player && world.player.pos;
         if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) {
           const road = world.data && typeof world.data.onRoad === 'function' ? world.data.onRoad(p.x, p.z) : false;

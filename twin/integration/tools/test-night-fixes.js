@@ -8452,6 +8452,68 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 59 / F274 (ג): 62-beautyday.js שומר מונה דור S.gen במאזיני env/eachTile ומנתק S.root ב-dispose()');
   }
 
+  // ---- סבב 60 (F275–F278): 20-weather, 30-atmo-lite, 52-procgen & 60-audio ----
+  {
+    const vm60 = require('vm');
+    // --- F275 (א,ב,ג): 20-weather.js ---
+    const wx60Src = fs.readFileSync(path.join(WORLD, 'adapters/20-weather.js'), 'utf8');
+    const wx60OnMode = (/api\.on\('weather-mode'[^\n]+/.exec(wx60Src) || [''])[0];
+    const wx60OnEnv = (/api\.on\('env'[^\n]+/.exec(wx60Src) || [''])[0];
+    ok(/myGen\s*!==\s*gen|myGen\s*===\s*gen/.test(wx60OnMode) && /myGen\s*!==\s*gen|myGen\s*===\s*gen/.test(wx60OnEnv),
+      'סבב 60 / F275 (א): 20-weather.js שומר בדיקת דור myGen===gen במאזיני weather-mode ו-env');
+    ok(/if\s*\(\s*world\.weather\s*\)\s*world\.weather\.attribution/.test(wx60Src) && /if\s*\(\s*world\.weather\s*&&\s*\/\[\?&\]live=1\//.test(wx60Src),
+      'סבב 60 / F275 (ב): 20-weather.js מגדר world.weather ב-init לפני כתיבת mode ו-attribution');
+    ok(/Math\.max\s*\(\s*1(?:\.0)?\s*,\s*Math\.min\s*\(\s*2\.5/.test(wx60Src) && /Number\.isFinite\(s\.visibility_m\)\s*&&\s*s\.visibility_m\s*>\s*0/.test(wx60Src),
+      'סבב 60 / F275 (ג): 20-weather.js תוחם gust>=1.0 ומגדר visibility_m ו-temp_c סופיים ב-apply()');
+
+    // --- F276 (א,ב,ג): 30-atmo-lite.js ---
+    const atmo60Src = fs.readFileSync(path.join(WORLD, 'adapters/30-atmo-lite.js'), 'utf8');
+    let atmoHeadless = false;
+    try {
+      vm60.runInContext(atmo60Src, vm60.createContext({ console, Math, Number, Object, Array, Float32Array }), { filename: '30-atmo-lite.js' });
+      atmoHeadless = true;
+    } catch (_) {}
+    ok(atmoHeadless, 'סבב 60 / F276 (א): 30-atmo-lite.js מגדר טעינה במצב headless ללא window/THREE/YZW');
+    const atmoInit = atmo60Src.slice(atmo60Src.indexOf('init(world, api)'), atmo60Src.indexOf('update(dt, world)'));
+    ok(/A\.gen/.test(atmoInit) && /api\.on\('env'[^\n]*A\.gen/.test(atmoInit) && /api\.on\('quality'[^\n]*A\.gen/.test(atmoInit),
+      'סבב 60 / F276 (ב): 30-atmo-lite.js מגדר מאזיני env/quality/tile/lamps בבדיקת דור A.gen למניעת דליפת mask לאחר dispose');
+    ok(/if\s*\(\s*!world\s*\|\|\s*!world\.player\s*\|\|\s*!world\.player\.pos\s*\|\|\s*!world\.data\s*\|\|\s*!world\.data\.tiles\s*\)\s*return\s*\[\]/.test(atmo60Src)
+      && /A\.root\.parent/.test(atmo60Src.slice(atmo60Src.indexOf('dispose(world)'))),
+      'סבב 60 / F276 (ג): 30-atmo-lite.js מגדר lampPositions מול world.data.tiles חסר ומנתק A.root ב-dispose');
+
+    // --- F277 (א,ב,ג): 52-procgen.js ---
+    const pg60Src = fs.readFileSync(path.join(WORLD, 'adapters/52-procgen.js'), 'utf8');
+    let pgHeadless = false;
+    try {
+      vm60.runInContext(pg60Src, vm60.createContext({ console, Math, Number, Object, Array, Map, Float32Array }), { filename: '52-procgen.js' });
+      pgHeadless = true;
+    } catch (_) {}
+    ok(pgHeadless, 'סבב 60 / F277 (א): 52-procgen.js מגדר טעינה במצב headless ללא THREE/YZW');
+    ok((pg60Src.match(/frustumCulled\s*=\s*false/g) || []).length >= 3,
+      'סבב 60 / F277 (ב): 52-procgen.js מגדיר frustumCulled=false לכל 3 שכבות InstancedMesh (פנסים, ראשים ומעברי חצייה)');
+    const pgTile = (/api\.eachTile\([^\n]+/.exec(pg60Src) || [''])[0];
+    const pgQual = (/api\.on\('quality'[^\n]+/.exec(pg60Src) || [''])[0];
+    ok(/G\.gen\s*!==\s*gen/.test(pgTile) && /G\.gen\s*!==\s*gen/.test(pgQual) && /typeof YZW !== 'undefined'/.test(pg60Src),
+      'סבב 60 / F277 (ג): 52-procgen.js מגדר מאזיני eachTile/quality בבדיקת דור G.gen ו-YZW.bus אופציונלי');
+
+    // --- F278 (א,ב,ג): 60-audio.js ---
+    const au60Src = fs.readFileSync(path.join(WORLD, 'adapters/60-audio.js'), 'utf8');
+    let auHeadless = false;
+    try {
+      vm60.runInContext(au60Src, vm60.createContext({ console, Math, Number, Object, Array }), { filename: '60-audio.js' });
+      auHeadless = true;
+    } catch (_) {}
+    ok(auHeadless, 'סבב 60 / F278 (א): 60-audio.js מגדר טעינה במצב headless ללא YZW/document/location');
+    ok(/api\.on\('user-gesture'[^\n]*gen\s*!==\s*A\.gen/.test(au60Src)
+      && /api\.on\('mode'[^\n]*gen\s*!==\s*A\.gen/.test(au60Src)
+      && /api\.on\('shabbat'[^\n]*gen\s*!==\s*A\.gen/.test(au60Src)
+      && /if\s*\(\s*gen\s*!==\s*A\.gen\s*\)\s*return\s+null/.test(au60Src),
+      'סבב 60 / F278 (ב): 60-audio.js מגדר את כל מאזיני האירועים (user-gesture/mode/shabbat/env) בבדיקת דור gen===A.gen');
+    ok(/Number\.isFinite\(o\.x\)/.test(au60Src) && /Number\.isFinite\(sp\)/.test(au60Src)
+      && /typeof\s+A\.au\.setListenerFromCamera\s*===\s*'function'/.test(au60Src),
+      'סבב 60 / F278 (ג): 60-audio.js מגדר קואורדינטות ומהירות NaN ב-stateFn ו-setListenerFromCamera ב-update()');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

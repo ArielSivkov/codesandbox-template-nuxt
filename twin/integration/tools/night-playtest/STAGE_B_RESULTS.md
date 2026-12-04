@@ -1611,3 +1611,15 @@
 | יעד city:נמל תל אביב / הצפון הישן | PASS | loaded=true ground=1m nearBlds=71 walk=4.4m dark=0% shot=shots/stageb_city_telavivport.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 10:23:23 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:רמת גן מזרח / מרום נווה | PASS | loaded=true ground=1m nearBlds=127 walk=2.8m dark=0% shot=shots/stageb_city_maromnevehramatgan.jpg |
+| יעד city:חולון מערב / נאות רחל | PASS | loaded=true ground=1m nearBlds=146 walk=1m dark=0% shot=shots/stageb_city_neotrahelholon.jpg |
+| יעד city:כפר שלם מזרח / נווה חן (תל אביב) | PASS | loaded=true ground=1m nearBlds=105 walk=2.8m dark=0% shot=shots/stageb_city_nevehentlv.jpg |
+| יעד city:ראש העין הוותיקה / שבזי | PASS | loaded=true ground=1m nearBlds=56 walk=3.5m dark=0% shot=shots/stageb_city_shabaziroshhaayin.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

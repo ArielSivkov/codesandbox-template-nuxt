@@ -9,7 +9,8 @@
 (function () {
   'use strict';
   // פרמטרי לילה – מכוילים מול תמונות השטח של אריאל (סבבי שימור-שיפור, rounds/*.json)
-  const NIGHT = window.YZNight = Object.assign({ amb: 0.95, sky: 0x8c8678, gnd: 0x6e5c48, ev: 0.25, pool: 26, poolOp: 0.85, win: 0.9, lamp: 4.5, lampY: 8, ground: 0x3a3022 }, window.YZNight || {});
+  const WIN = typeof window !== 'undefined' ? window : globalThis;
+  const NIGHT = WIN.YZNight = Object.assign({ amb: 0.95, sky: 0x8c8678, gnd: 0x6e5c48, ev: 0.25, pool: 26, poolOp: 0.85, win: 0.9, lamp: 4.5, lampY: 8, ground: 0x3a3022 }, WIN.YZNight || {});
   // זוהר ראש הפנס (01.12, משימה 8 ②): נמדד בצילומי הלילה של אריאל (data/photo-analysis/night-2026-11-30.json → lamp_core,
   // tools/night_halo.py): טבעת 40–80 פיקס' ממוצע 1/0.949/0.838, טבעת 80–120 ‏1/0.905/0.756 (ליניארי, כולל איזון לבן של המצלמה –
   // משוער, 2 צילומים). היה 255,245,220 → 255,190,110 (כתום, ΔE 51 בטבעת החיצונית). הטבעת החיצונית מוקטנת לבהירות הקודמת (Y 0.575).
@@ -18,16 +19,18 @@
   // לכן הכתמים נשארים כתומים (1.8/1.4/1.0 × טקסטורה) – פער ידוע: גוון הכתם הרחוק ≠ גוון אור השיידר הקרוב; תיקון דורש כיול עוצמה מול צילום.
   const HALO = { inner: [255, 249, 236], outer: [207, 199, 184] };   // sRGB 0–255
   const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
-  const A = { night: 0, golden: 0, lamps: null, pools: null, stars: null, lampT: 0, mask: null, wallE: null, cnt: 0 };
+  const A = { night: 0, golden: 0, lamps: null, pools: null, stars: null, lampT: 0, mask: null, wallE: null, cnt: 0, gen: 0, root: null };
   const clamp = (x, a, b) => !Number.isFinite(x) ? a : x < a ? a : x > b ? b : x;
   const C = (h) => new THREE.Color(h);
   function glowTex(inner, outer) {
+    if (typeof document === 'undefined' || typeof THREE === 'undefined') return null;
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
     if (x) { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
       g.addColorStop(0, inner); g.addColorStop(0.35, outer); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   }
   function windowMask(map) {
+    if (typeof document === 'undefined' || typeof THREE === 'undefined') return null;
     const img = map && map.image; if (!img || !img.width) return null;
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); if (!x) return null; x.drawImage(img, 0, 0);
     const d = x.getImageData(0, 0, c.width, c.height), p = d.data, w = c.width, h = c.height;
@@ -39,6 +42,7 @@
     x.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = map.wrapS; t.wrapT = map.wrapT; t.repeat.copy(map.repeat); t.offset.copy(map.offset); return t;
   }
   function lampPositions(world, max) {
+    if (!world || !world.player || !world.player.pos || !world.data || !world.data.tiles) return [];
     const P = world.player.pos, cand = [], R2 = 520 * 520;
     if (world.providers && world.providers.lamps && world.providers.lamps.length) {   // פנסים אמיתיים-בסגנון מהריהוט הנגזר (procgen)
       const L = world.providers.lamps.filter(l => l && Number.isFinite(l.x) && Number.isFinite(l.z)).map(l => [(l.x - P.x) ** 2 + (l.z - P.z) ** 2, l.x, l.z]).filter(a => a[0] < R2).sort((a, b) => a[0] - b[0]);
@@ -106,13 +110,15 @@
   }
   A.rebuild = rebuildLamps;   // לבדיקה (integration/tools/test-night-fade.js)
   A.HALO = HALO;              // לבדיקה (integration/tools/test-night-color.js)
-  window.YZAtmoLite = A;
+  WIN.YZAtmoLite = A;
+  if (typeof YZW === 'undefined' || !YZW.register) return;
   YZW.register({
     id: 'atmo-lite', name: 'אווירה: יום/לילה, אורות עיר, אובך (גישור)', dept: 'integration → atmosphere', order: 30,
     init(world, api) {
-      if (!world || !api) return;
+      if (!world || !api || typeof THREE === 'undefined') return;
       this.dispose(world);
-      const g = api.group(); const MAX = 700;
+      const gen = ++A.gen;
+      const g = api.group(); A.root = g; const MAX = 700;
       const pg = new THREE.PlaneGeometry(NIGHT.pool, NIGHT.pool);
       A.pools = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.4, 1.0), map: glowTex('rgba(255,214,150,1)', 'rgba(255,186,110,0.5)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true }), MAX);
       { const w = new THREE.Color(1, 1, 1); for (let i = 0; i < MAX; i++) A.pools.setColorAt(i, w); }   // משקל דעיכה לכל כתם (instanceColor × צבע החומר)
@@ -123,7 +129,7 @@
       const sp = new Float32Array(900 * 3); for (let i = 0; i < 900; i++) { const u = Math.random(), v = Math.random() * 0.9 + 0.1, th = u * Math.PI * 2, y = v, r = Math.sqrt(1 - y * y); sp[i * 3] = Math.cos(th) * r * 1800; sp[i * 3 + 1] = y * 1800; sp[i * 3 + 2] = Math.sin(th) * r * 1800; }
       const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
       A.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, depthWrite: false, fog: false })); A.stars.frustumCulled = false; A.stars.renderOrder = -1; g.add(A.stars);
-      api.on('env', () => grade(world)); api.on('quality', () => { A.cnt = 0; }); api.on('tile', () => { A.lampDirty = true; }); api.on('lamps', () => { A.lampDirty = true; A.lampT = 0; });
+      api.on('env', () => { if (gen !== A.gen) return; grade(world); }); api.on('quality', () => { if (gen !== A.gen) return; A.cnt = 0; }); api.on('tile', () => { if (gen !== A.gen) return; A.lampDirty = true; }); api.on('lamps', () => { if (gen !== A.gen) return; A.lampDirty = true; A.lampT = 0; });
       grade(world);
     },
     update(dt, world) {
@@ -136,6 +142,7 @@
         const cap = Math.min(3000, 1150 + Math.max(0, world.camera.position.y - 30) * 7) / (1 + A.haze * 1.6); if (f.far > cap) { f.far = cap; f.near = cap * 0.2; } }
     },
     dispose(world) {
+      A.gen++;
       const MAT = world && world.data && world.data.MAT;
       if (MAT && MAT.wall) { MAT.wall.emissiveMap = null; MAT.wall.emissive.set(0); MAT.wall.needsUpdate = true; }
       for (const k of ['road', 'walk', 'terrain']) { const m = MAT && MAT[k]; if (m && m.emissive) m.emissive.setHex(0); }
@@ -156,7 +163,8 @@
         if (A.stars.geometry && A.stars.geometry.dispose) A.stars.geometry.dispose();
         if (A.stars.material && A.stars.material.dispose) A.stars.material.dispose();
       }
-      A.pools = null; A.lamps = null; A.stars = null; A.lp = null; A.lampT = 0; A.lampDirty = false; A.haze = 0;
+      if (A.root && A.root.parent && A.root.parent.remove) A.root.parent.remove(A.root);
+      A.root = null; A.pools = null; A.lamps = null; A.stars = null; A.lp = null; A.lampT = 0; A.lampDirty = false; A.haze = 0;
       if (world && world.renderer) world.renderer.toneMappingExposure = 1.05;
       A.cnt = 0;
     },

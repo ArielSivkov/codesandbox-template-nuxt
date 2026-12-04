@@ -53,8 +53,8 @@
     const t = +world.clock.date; if (!Number.isFinite(t)) return;
     if (!force && Math.abs(t - lastSampleT) < 20 * 60000) return; lastSampleT = t;
     const s = WX.sampleAt(data.hourly, t) || data.current; if (!s) return;
-    if (YZW && YZW.setWeather) YZW.setWeather({ windSpeed: +(s.wind_10m_ms || 0).toFixed(1), windFrom: Math.round(s.wind_dir_deg || 0), gust: s.wind_10m_ms > 0.5 && s.gust_ms ? Math.min(2.5, s.gust_ms / s.wind_10m_ms) : 1.3,
-      cloud: (s.cloud_cover || 0) / 100, rain: s.precip_mm || 0, tempC: s.temp_c, pressureHpa: Number.isFinite(s.pressure_hpa) ? s.pressure_hpa : null, elevM: Number.isFinite(data.elevation_m) ? data.elevation_m : 0, visibility: s.visibility_m || 20000, source: 'Open-Meteo · ' + world.weather.status });
+    if (YZW && YZW.setWeather) YZW.setWeather({ windSpeed: +(s.wind_10m_ms || 0).toFixed(1), windFrom: Math.round(s.wind_dir_deg || 0), gust: Number.isFinite(s.wind_10m_ms) && s.wind_10m_ms > 0.5 && Number.isFinite(s.gust_ms) && s.gust_ms > 0 ? Math.max(1.0, Math.min(2.5, s.gust_ms / s.wind_10m_ms)) : 1.3,
+      cloud: (s.cloud_cover || 0) / 100, rain: Number.isFinite(s.precip_mm) && s.precip_mm >= 0 ? s.precip_mm : 0, tempC: Number.isFinite(s.temp_c) ? s.temp_c : null, pressureHpa: Number.isFinite(s.pressure_hpa) ? s.pressure_hpa : null, elevM: Number.isFinite(data.elevation_m) ? data.elevation_m : 0, visibility: Number.isFinite(s.visibility_m) && s.visibility_m > 0 ? s.visibility_m : 20000, source: 'Open-Meteo · ' + world.weather.status });
   }
   YZW.register({
     id: 'weather', name: 'מזג אוויר (Open-Meteo, חי/ידני)', dept: 'weather', order: 12,
@@ -64,10 +64,10 @@
       const mod = await import(new URL('mods/weather/weather.js', location.href).href);
       if (myGen !== gen) return;
       WX = mod;
-      api.on('weather-mode', m => { if (m === 'live') pull(world); });
-      api.on('env', () => { apply(world, false); syncFog(world); });
-      if (/[?&]live=1/.test(location.search)) { world.weather.mode = 'live'; pull(world); }
-      world.weather.attribution = WX.ATTRIBUTION;
+      api.on('weather-mode', m => { if (myGen !== gen) return; if (m === 'live') pull(world); });
+      api.on('env', () => { if (myGen !== gen) return; apply(world, false); syncFog(world); });
+      if (world.weather && /[?&]live=1/.test(location.search)) { world.weather.mode = 'live'; pull(world); }
+      if (world.weather) world.weather.attribution = WX.ATTRIBUTION;
     },
     update(dt, world) {
       // ראות → ערפל. המשחק קובע fog.far לפי גובה המצלמה; כאן מקטינים כשהראות נמוכה ומשחזרים כשהיא חוזרת לתקינה

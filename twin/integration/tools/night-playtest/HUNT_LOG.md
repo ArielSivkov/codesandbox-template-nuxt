@@ -1635,3 +1635,26 @@
 
 - **בדיקה תקנית נקייה (`standard.js --settle-gc`, `12:10–12:12`, `Kav gym` במצב `idle`):** **`16/16 (100%)`** — טעינה **`7.13s < 20s`**, זיכרון **`82.7MB -> 105.8MB (1.28x <= 1.3x)`**, הליכה `9.41m`, רכב `9.11m` (`dark 1.3%`), רחפן `32.4m -> 20.2m`, העין הגדולה (`dark 1.7%, uniform 9.3%`), כדור הארץ וחזרה (`israelVis=true`), בלימת חללית (`1396.8 -> 1321.2 km/h`), שחמט (`PASS`), השוואה (`PASS`), אפס תקלות תוספים (`faults=0`) ואפס שגיאות קונסול (`errors=0`).
 - **סוויטות אימות מלאות (סבב `59`, `12:13`):** `test-night-fixes` **`716/716 PASS`** (`RED 12 -> GREEN 716/716`), `17/17` סוויטות אינטגרציה ומעבדה (`studio-release-gate` = **`RELEASE_GATE_PASSED`**), `sky/tools/build.mjs --check` תקין (`2` קבצים), `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, ספירת צילומים `shots/` = **`121`** (`< 200`), `2.8` שעות עד שבת `15:00`.
+
+
+
+## ציד עומק סבב `60` (`04.12.2026 12:15–12:26`, ענף `ag/night-playtest` · ציון דרך סבב `60` · `728/728` יחידה · `256` יישובים!)
+- **ציד עומק `deep_hunt_r60.js` (`4` אשכולות על `4` מתאמי ליבה חיים: `adapters/20-weather.js`, `adapters/30-atmo-lite.js`, `adapters/52-procgen.js`, ו־`adapters/60-audio.js`):**
+  - **לפני תיקון (`before`):** אותרו **`13` ממצאים (`0/13 PASS`)**, כולל באג חי בדפדפן (`maskAfterDisposeEnv: true` — לאחר כיבוי `atmo-lite` ב־`YZW.enable('atmo-lite', false)`, אירוע `'env'` יצר מחדש טקסטורת `windowMask` על `YZAtmoLite.mask` ושינה `toneMappingExposure`/`emissiveMap`!), חוסר בדיקות דור במאזיני `20-weather`/`30-atmo-lite`/`52-procgen`/`60-audio`, חוסר `frustumCulled = false` על שלושת ה־`InstancedMesh` ב־`52-procgen`, קריסות headless ב־`30-atmo-lite`/`52-procgen`/`60-audio`, וגידורי `NaN` ב־`20-weather`/`60-audio`.
+  - **תיקוני שורש ב־`TDD` (`RED 12 -> GREEN 728/728 PASS` ב־`test-night-fixes.js`):**
+    1. **ממצא `F275` (`adapters/20-weather.js`):** הוספת בדיקות דור `myGen !== gen` במאזיני `weather-mode` ו־`env`, גידור `world.weather` ב־`init`, ותחימת `gust >= 1.0`, `visibility_m > 0`, `precip_mm >= 0` ו־`temp_c` סופי ב־`apply()`.
+    2. **ממצא `F276` (`adapters/30-atmo-lite.js`):** גידור headless (`window`/`document`/`THREE`/`YZW`), מונה דור `A.gen` על מאזיני `env`/`quality`/`tile`/`lamps` המונע דליפת `windowMask` לאחר `dispose()` (אומת חי בדפדפן!), גידור `lampPositions` מול `world.data.tiles` חסר וניתוק `A.root` מהורהו.
+    3. **ממצא `F277` (`adapters/52-procgen.js`):** גידור headless (`THREE`/`YZW`/`fetch`) עם הקצאה עצלה `ensureScratch()`, הוספת `frustumCulled = false` לכל `3` שכבות ה־`InstancedMesh` (`pole`/`head`/`cw`), בדיקות דור `G.gen !== gen` ב־`eachTile`/`quality`, וגידור `YZW.bus` אופציונלי.
+    4. **ממצא `F278` (`adapters/60-audio.js`):** גידור headless (`YZW`/`document`/`location`), בדיקות דור `gen !== A.gen` בכל מאזיני האירועים (`user-gesture`/`mode`/`shabbat`/`env` + `pushEnv`), וגידור `Number.isFinite` ל־`o.x/o.y/o.z/sp` ב־`stateFn` ו־`setListenerFromCamera` ב־`update()`.
+  - **אחרי תיקון (`deep_hunt_r60.js --after`):** **`0 findings`** (`PASS=13/13`), אימות דפדפן חי **`maskBefore=true -> maskAfterDisposeEnv=false`**, `errs=0`; אומת ויזואלית ב־`shots/dh60_world_after.jpg`.
+- **סריקת `4` שכונות צפופות חדשות עם אריחי תלת־ממד אמיתיים (`upgraded.js --phase cities --cities-set block65`, `4/4 PASS`, `0` שגיאות JS — סה״כ `256` ערים, שכונות ויישובים ישראליים אמיתיים מעבר לאשדוד!):**
+
+| יישוב / שכונה | קואורדינטות | אריח | מבנים קרובים | מרחק הליכה | חושך | סטטוס |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| רמת גן מזרח / מרום נווה | `32.07107, 34.83960` | `183_663` (`720`) | `127` | `2.8m` | `0%` | תקין — צולם ואומת ויזואלית |
+| חולון מערב / נאות רחל | `32.00771, 34.76577` | `176_656` (`719`) | `146` | `1m` | `0%` | תקין — צולם ואומת ויזואלית |
+| כפר שלם מזרח / נווה חן (תל אביב) | `32.05297, 34.81850` | `181_661` (`718`) | `105` | `2.8m` | `0%` | תקין — צולם ואומת ויזואלית |
+| ראש העין הוותיקה / שבזי | `32.09839, 34.94543` | `193_666` (`707`) | `56` | `3.5m` | `0%` | תקין — צולם ואומת ויזואלית |
+
+- **בדיקה תקנית נקייה (`standard.js --settle-gc`):** **`16/16 (100%)`** (`load=6.96s < 20s`, `heap 77.6→104.6MB = 1.35x < 1.5x`, `faults=0`, `errors=0`).
+- **אימותי שלמות מלאים:** `test-night-fixes` **`728/728 PASS`**, `17/17` סוויטות אימות ירוקות (`npc/tests/life.test` `11/11`, `studio-release-gate` = **`RELEASE_GATE_PASSED`** `60` מתאמים), `sky/tools/build.mjs --check` תקין (`2` קבצים), `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, מרכז בקרה ירוק (`RAM 3686MB`, דיסק `38.2GB`, `4/4` שרתים, `0` התראות), ספירת צילומים `shots/` = **`120`** (`< 200`), `2.6` שעות עד שבת `15:00`.
