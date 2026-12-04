@@ -186,7 +186,7 @@ metalnessFactor = vMat.z;
   }
   function info(type) { const t = S.manifest && S.manifest.types[type]; return t ? Object.assign({ type, name_he: HE[type] || t.name_he }, t) : null; }
   const _m = new T.Matrix4(), _n = new T.Matrix3(), _v = new T.Vector3(), _inv = new T.Matrix4();
-  function mergeNode(lodNode, filter, rigInfo) {   // → BufferGeometry with position, normal, color, aMat, aWheel, index
+  function mergeNode(lodNode, filter, rigInfo, meta) {   // → BufferGeometry with position, normal, color, aMat, aWheel, index
     lodNode.updateMatrixWorld(true); _inv.copy(lodNode.matrixWorld).invert();
     const P = [], N = [], Cc = [], A = [], W = [], I = []; let base = 0;
     lodNode.traverse(o => {
@@ -208,11 +208,52 @@ metalnessFactor = vMat.z;
       base += pa.count;
     });
     if (!P.length) return null;
+    const hole = meta && meta.kind === 'car' ? rearHole(P, I, W, meta) : null;
+    if (hole) {   // לוח אחורי חסר → מלבנים צבועים (פונים ל-‎−z), צבע/חומר מנקודת גוף צבועה בחצי האחורי
+      let src = -1; for (let i = 0; i < base; i++) if (A[i * 4] >= 192 && A[i * 4 + 3] === 0 && W[i * 4 + 3] === 0 && P[i * 3 + 2] < 0) { src = i; break; }
+      const a = src >= 0 ? A.slice(src * 4, src * 4 + 4) : [255, 90, 0, 0], col = src >= 0 ? Cc.slice(src * 3, src * 3 + 3) : [1, 1, 1];
+      for (const r of hole.rects) { for (const [x, y] of [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]]) { P.push(x, y, hole.z); N.push(0, 0, -1); Cc.push(...col); A.push(...a); W.push(0, 0, 0, 0); }
+        I.push(base, base + 2, base + 1, base, base + 3, base + 2); base += 4; }
+      S.stats.rearFixed = (S.stats.rearFixed || 0) + 1;
+    }
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(new Int8Array(N.map(v => Math.round(v * 127))), 3, true));
     g.setAttribute('color', new T.BufferAttribute(new Uint8Array(Cc.map(v => Math.round(Math.min(1, v) * 255))), 3, true)); g.setAttribute('aMat', new T.BufferAttribute(new Uint8Array(A), 4, true));
     g.setAttribute('aWheel', new T.Float32BufferAttribute(W, 4)); g.setIndex(base > 65535 ? new T.Uint32BufferAttribute(I, 1) : new T.Uint16BufferAttribute(I, 1));
     g.computeBoundingBox(); g.computeBoundingSphere(); return g;
+  }
+  // תיקון (משוב אריאל 04.12, 02:19 – "הרכב החונה שבור"): בכל 5 דגמי ה-GLB (mini/hatch/sedan/suv/mpv, LOD0 ו-LOD1) חסר הלוח האחורי
+  // בין הפנסים – מתחתית הפגוש (~0.2 מ') עד קו החלון, ‎±0.5 מ' לרוחב. מאחור רואים דרך הרכב: הלוחית "צפה", הגלגלים נראים מנותקים.
+  // המחולל לא בריפו, לכן סוגרים בטעינה: מטילים את החצי האחורי (בלי גלגלים) על רשת 2 ס"מ (x,y); בכל שורה בין תחתית הפגוש לגג,
+  // פער בין הדופן השמאלית לימנית = חור → מלבן צבוע (פונה ל-‎−z) 3 ס"מ מאחורי הנקודה האחורית ביותר בחור (הלוחית).
+  // שורות זהות מתמזגות. אין חור → הגאומטריה לא משתנה. הבדיקה: tools/test-vehicles-rear.js.
+  function rearHole(P, I, Wh, meta) {   // P מיקומים, I אינדקסים, Wh aWheel (4 לקודקוד) → [{x0,x1,y0,y1}], z
+    const W = (meta && meta.W) || 1.8, H = (meta && meta.H) || 1.5, c = 0.02, nx = Math.ceil(W / c) + 2, ny = Math.ceil(H / c) + 2, cov = new Uint8Array(nx * ny);
+    const gx = x => Math.floor((x + W / 2) / c) + 1, gy = y => Math.floor(y / c) + 1, isW = v => Wh[v * 4 + 3] > 0.5;
+    let zR = 0, y0 = 9; for (let v = 0; v < P.length / 3; v++) if (!isW(v)) zR = Math.min(zR, P[v * 3 + 2]);
+    for (let v = 0; v < P.length / 3; v++) if (!isW(v) && P[v * 3 + 2] < zR + 0.4) y0 = Math.min(y0, P[v * 3 + 1]);   // תחתית הפגוש
+    for (let i = 0; i < I.length; i += 3) {
+      const a = I[i] * 3, b = I[i + 1] * 3, d = I[i + 2] * 3; if (P[a + 2] + P[b + 2] + P[d + 2] > 0 || isW(I[i])) continue;   // רק החצי האחורי, בלי גלגלים
+      const ax = P[a], ay = P[a + 1], bx = P[b], by = P[b + 1], dx = P[d], dy = P[d + 1];
+      const x0 = Math.max(0, gx(Math.min(ax, bx, dx))), x1 = Math.min(nx - 1, gx(Math.max(ax, bx, dx))), ya = Math.max(0, gy(Math.min(ay, by, dy))), yb = Math.min(ny - 1, gy(Math.max(ay, by, dy)));
+      for (let X = x0; X <= x1; X++) for (let Y = ya; Y <= yb; Y++) { const px = (X - 0.5) * c - W / 2, py = (Y - 0.5) * c;
+        const e1 = (bx - ax) * (py - ay) - (by - ay) * (px - ax), e2 = (dx - bx) * (py - by) - (dy - by) * (px - bx), e3 = (ax - dx) * (py - dy) - (ay - dy) * (px - dx);
+        if ((e1 >= 0 && e2 >= 0 && e3 >= 0) || (e1 <= 0 && e2 <= 0 && e3 <= 0)) cov[X + Y * nx] = 1; } }
+    const rects = []; let cur = null;
+    for (let Y = gy(y0) + 1; Y < ny - 1; Y++) {
+      let sL = 0, sR = nx - 1; while (sL < nx && !cov[sL + Y * nx]) sL++; while (sR >= 0 && !cov[sR + Y * nx]) sR--;
+      let eL = sL, eR = sR; while (eL < sR && cov[eL + 1 + Y * nx]) eL++; while (eR > sL && cov[eR - 1 + Y * nx]) eR--;
+      const gap = sL < sR && eR - eL > 2 ? [eL, eR] : null;
+      if (gap && cur && cur.a === gap[0] && cur.b === gap[1] && cur.Y1 === Y - 1) { cur.Y1 = Y; continue; }
+      if (gap) { cur = { a: gap[0], b: gap[1], Y0: Y, Y1: Y }; rects.push(cur); }
+    }
+    if (!rects.length) return null;
+    const out = rects.map(r => ({ x0: (r.a - 1) * c - W / 2, x1: r.b * c - W / 2, y0: (r.Y0 === gy(y0) + 1 ? y0 : (r.Y0 - 1) * c) - 0.005, y1: r.Y1 * c + 0.005 }));
+    const area = out.reduce((s, r) => s + (r.x1 - r.x0) * (r.y1 - r.y0), 0); if (area < 0.02) return null;   // סדק זניח – לא נוגעים
+    let X0 = 9, X1 = -9, Y1 = 0; for (const r of out) { X0 = Math.min(X0, r.x0); X1 = Math.max(X1, r.x1); Y1 = Math.max(Y1, r.y1); }
+    let zMin = 0; for (let v = 0; v < P.length / 3; v++) { const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2]; if (!isW(v) && z < zMin && x > X0 && x < X1 && y > y0 && y < Y1) zMin = z; }   // הלוחית / קצה הגוף בתוך החור
+    if (zMin > -0.5) return null;
+    return { rects: out, z: zMin + 0.03, area };
   }
   function partOf(o, stop) { let p = o; while (p.parent && p.parent !== stop) p = p.parent; return p; }
   async function load(types) {
@@ -227,7 +268,7 @@ metalnessFactor = vMat.z;
       const root = gltf.scene.getObjectByName(type) || gltf.scene.children[0]; const meta = (root.userData && root.userData.esh) || (S.manifest.types[type] || {});
       const lods = [];
       for (let l = 0; l < 3; l++) { const ln = root.getObjectByName('LOD' + l); if (!ln) break;
-        const fleetGeo = mergeNode(ln, p => !/^(interior|glass|steer|needle)$/.test(p.name), meta.rig);
+        const fleetGeo = mergeNode(ln, p => !/^(interior|glass|steer|needle)$/.test(p.name), meta.rig, meta);
         const rig = { parts: {} };
         for (const nm of ['interior', 'glass', 'steer', 'needle', 'drum', 'slew', 'upper', 'boom', 'stick', 'bucket', 'hook', 'trolley']) { const pn = ln.getObjectByName(nm); if (pn && pn.parent === ln) rig.parts[nm] = pn; }
         lods.push({ geo: fleetGeo, rig, node: ln, tris: fleetGeo ? fleetGeo.index.count / 3 : 0 }); }
@@ -395,6 +436,6 @@ metalnessFactor = vMat.z;
     for (const t of TYPES) { const m = S.manifest.types[t]; if (!m) continue; rows.push({ type: t, he: HE[t], tris: m.tris, kb: m.kb, kind: m.kind }); }
     return rows;
   }
-  window.ESH_VEHICLES = { version: VERSION, TYPES, HE, LIGHT, PAINTS, MIX_TRAFFIC, MIX_PARKED, init, load, create, createSync, fleet, parked, transportVisual, randomColour, pickType, mulberry, setNight, tick, info, budget, material,
+  window.ESH_VEHICLES = { version: VERSION, _rearHole: rearHole, TYPES, HE, LIGHT, PAINTS, MIX_TRAFFIC, MIX_PARKED, init, load, create, createSync, fleet, parked, transportVisual, randomColour, pickType, mulberry, setNight, tick, info, budget, material,
     get types() { return S.manifest ? TYPES.filter(t => S.manifest.types[t]) : TYPES; }, get tier() { return S.tier; }, set tier(v) { S.tier = v; }, get night() { return S.night; }, _S: S, Vehicle, Fleet };
 })();
