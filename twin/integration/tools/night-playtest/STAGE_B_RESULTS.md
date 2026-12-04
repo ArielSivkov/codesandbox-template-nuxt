@@ -1719,3 +1719,39 @@
 | יעד city:רחובות מערב / שעריים | PASS | loaded=true ground=1m nearBlds=113 walk=3.8m dark=0.4% shot=shots/stageb_city_shaarayimrehovot.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 12:21:05 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:פתח תקווה צפון / כפר אברהם | PASS | loaded=true ground=1m nearBlds=187 walk=3.3m dark=0% shot=shots/stageb_city_kfaravrahampt.jpg |
+| יעד city:רמת גן מרכז-מזרח / הלל-הרוא״ה | PASS | loaded=true ground=1m nearBlds=157 walk=2.2m dark=0% shot=shots/stageb_city_hillelrg.jpg |
+| יעד city:יפו העתיקה / עג׳מי חוף (תל אביב) | PASS | loaded=true ground=1m nearBlds=103 walk=3.9m dark=0% shot=shots/stageb_city_ajamijaffa.jpg |
+| יעד city:רחובות צפון / שרונה-מכון ויצמן | PASS | loaded=true ground=1m nearBlds=116 walk=2.7m dark=0% shot=shots/stageb_city_sharonarehovot.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-04 12:25:22 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:פתח תקווה מזרח / יוספטל | PASS | loaded=true ground=1m nearBlds=139 walk=0.8m dark=0% shot=shots/stageb_city_yoseftalpt.jpg |
+| יעד city:רמת גן דרום / נגבה-מרום נווה מערב | PASS | loaded=true ground=1m nearBlds=91 walk=0.8m dark=0% shot=shots/stageb_city_negbarg.jpg |
+| יעד city:ראש העין מערב / גבעת הסלעים | PASS | loaded=true ground=1m nearBlds=124 walk=4.4m dark=0% shot=shots/stageb_city_givatshlaimrh.jpg |
+| יעד city:רמלה צפון / גן חק״ל-נווה דוד | PASS | loaded=true ground=1m nearBlds=103 walk=4.4m dark=0% shot=shots/stageb_city_ganhakalramla.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-04 12:31:12 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:רמת גן צפון / שיכון ותיקים מזרח | PASS | loaded=true ground=1m nearBlds=120 walk=2.3m dark=0% shot=shots/stageb_city_vatikimeastrg.jpg |
+| יעד city:הרצליה צפון-מערב / נוף ים | PASS | loaded=true ground=1m nearBlds=98 walk=0.9m dark=0% shot=shots/stageb_city_nofyamherzliya.jpg |
+| יעד city:הצפון החדש / פנקס-ארלוזורוב (תל אביב) | PASS | loaded=true ground=1m nearBlds=103 walk=0.9m dark=0% shot=shots/stageb_city_pinkastlv.jpg |
+| יעד city:אבן יהודה מזרח / קדימה-צורן דרום | PASS | loaded=true ground=1m nearBlds=119 walk=2.8m dark=0% shot=shots/stageb_city_evenyehudaeast.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

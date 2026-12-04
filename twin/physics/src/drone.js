@@ -85,10 +85,10 @@ export function qFromAxisAngle(ax, ang) {
 function qFromBasis(bx, by, bz) {
   const m00 = bx.x, m01 = by.x, m02 = bz.x, m10 = bx.y, m11 = by.y, m12 = bz.y, m20 = bx.z, m21 = by.z, m22 = bz.z;
   const tr = m00 + m11 + m22; let q;
-  if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; q = { w: 0.25 * s, x: (m21 - m12) / s, y: (m02 - m20) / s, z: (m10 - m01) / s }; }
-  else if (m00 > m11 && m00 > m22) { const s = Math.sqrt(1 + m00 - m11 - m22) * 2; q = { w: (m21 - m12) / s, x: 0.25 * s, y: (m01 + m10) / s, z: (m02 + m20) / s }; }
-  else if (m11 > m22) { const s = Math.sqrt(1 + m11 - m00 - m22) * 2; q = { w: (m02 - m20) / s, x: (m01 + m10) / s, y: 0.25 * s, z: (m12 + m21) / s }; }
-  else { const s = Math.sqrt(1 + m22 - m00 - m11) * 2; q = { w: (m10 - m01) / s, x: (m02 + m20) / s, y: (m12 + m21) / s, z: 0.25 * s }; }
+  if (tr > 0) { const s = Math.sqrt(Math.max(1e-12, tr + 1)) * 2; q = { w: 0.25 * s, x: (m21 - m12) / s, y: (m02 - m20) / s, z: (m10 - m01) / s }; }
+  else if (m00 > m11 && m00 > m22) { const s = Math.sqrt(Math.max(1e-12, 1 + m00 - m11 - m22)) * 2; q = { w: (m21 - m12) / s, x: 0.25 * s, y: (m01 + m10) / s, z: (m02 + m20) / s }; }
+  else if (m11 > m22) { const s = Math.sqrt(Math.max(1e-12, 1 + m11 - m00 - m22)) * 2; q = { w: (m02 - m20) / s, x: (m01 + m10) / s, y: 0.25 * s, z: (m12 + m21) / s }; }
+  else { const s = Math.sqrt(Math.max(1e-12, 1 + m22 - m00 - m11)) * 2; q = { w: (m10 - m01) / s, x: (m02 + m20) / s, y: (m12 + m21) / s, z: 0.25 * s }; }
   return qNorm(q);
 }
 
@@ -156,7 +156,7 @@ export function createDrone(opts = {}) {
   D.voltage = () => P.vEmpty + (P.vFull - P.vEmpty) * D.soc();       // [D3]
   D.omegaMaxNow = () => P.omegaMax * D.voltage() / P.vFull;          // [D3] BLDC speed ∝ voltage
   D.hoverOmega = () => Math.sqrt((P.mass * G) / (4 * P.kT));
-  D.rotorPower = (T) => (T > 0 ? Math.pow(T, 1.5) / Math.sqrt(2 * P.rho * P.diskArea) / P.figureOfMerit / P.etaElec : 0); // [D4]
+  D.rotorPower = (T) => (Number.isFinite(T) && T > 0 ? Math.pow(T, 1.5) / Math.sqrt(2 * P.rho * P.diskArea) / P.figureOfMerit / P.etaElec : 0); // [D4]
 
   /** Forward direction (horizontal, world) of the current heading. */
   D.heading = () => { const f = qRotate(s.q, v3(0, 0, -1)); return Math.atan2(f.x, -f.z); }; // 0 = north, + clockwise
@@ -243,7 +243,8 @@ export function createDrone(opts = {}) {
     if (!Number.isFinite(h) || h <= 0) return s;
     const rawIn = inp || {};
     inp = { throttle: clamp(fin0(rawIn.throttle), -1, 1), pitch: clamp(fin0(rawIn.pitch), -1, 1), roll: clamp(fin0(rawIn.roll), -1, 1), yaw: clamp(fin0(rawIn.yaw), -1, 1) };
-    const wv = wind ? wind.at(s.p.x, s.p.y, s.p.z) : v3();
+    const wvRaw = (wind && typeof wind.at === 'function') ? wind.at(s.p.x, s.p.y, s.p.z) : null;
+    const wv = wvRaw ? v3(fin0(wvRaw.x), fin0(wvRaw.y), fin0(wvRaw.z)) : v3();
     D.lastWind = wv;
     // ---- controller → motor commands
     const armed = D.motorsEnabled && !(s.landed && (inp.throttle || 0) <= 0.05);
@@ -332,7 +333,7 @@ export function createStepper(drone, opts) {
         prev.p = { ...drone.s.p }; prev.q = { ...drone.s.q };
         const src = input || inp || {};
         const sticks = typeof src === 'function' ? (src(steps * h) || {}) : src;
-        if (wind) wind.step(h, Math.max(drone.s.p.y - drone.groundY, 3));
+        if (wind && typeof wind.step === 'function') wind.step(h, Math.max(drone.s.p.y - drone.groundY, 3));
         drone.step(h, sticks, wind, collide);
         steps++;
       }

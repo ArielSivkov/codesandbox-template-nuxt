@@ -1842,3 +1842,62 @@
 - **בדיקה תקנית מלאה (`standard.js --settle-gc`):** **`16/16 (100%)`** (`load=7.2s < 20s`, `walk=7.43m`, `car=8.2m`, `drone peak=32.1m`, `spaceship brake 1407.6->1332 km/h`, `heap 71.8→105.4MB = 1.47x < 1.5x`, `faults=0`, `errors=0`) — **סבב `14` ברציפות של `16/16 (100%)` במשמרת הנוכחית!**
 - **אימותים מלאים:** `test-night-fixes` **`824/824 PASS`**, כל `20/20` סוויטות היחידה והאימות ירוקות (`test-mp.js`, `test-lab-{checks,dispose,drawcalls}`, `npc/tests/life.test.js`, ושער `studio-release-gate` **`RELEASE_GATE_PASSED`**), `sync-copies --check` **`48/48` (`0` הבדלים)**, `sky/tools/build.mjs --check` תקין, `decisions_ledger` **`OK (6 records, head=96d08dd9fa8b)`**, `shots/` = `120 (< 200)` צילומים.
 - **סיכום משמרת `3` שעות מלאות (`04.12.2026 11:09–14:00`, נעצר נקי `1.0h` לפני השעיית שבת `15:00`):** הושלמו **`14` סבבים רצופים (`55–68`)**, תוקנו **`56` שורשים (`F255–F310`)**, בדיקות היחידה עלו מ־`656` ל־**`824/824 PASS`**, כיסוי הארץ עלה מ־`232` ל־**`288` יישובים ישראליים אמיתיים**, וכל `14/14` ריצות `standard.js --settle-gc` עברו **`16/16 (100%)`**. כל הקומיטים מקומיים בלבד על `ag/night-playtest` ללא דחיפה וללא פריסה; ממתין לאישור `"תעלה"` של אריאל.
+
+
+## ציד עומק סבב `69` (`04.12.2026 14:12–14:21`, ענף `ag/night-playtest` · `836/836` יחידה · `292` יישובים!)
+- **ציד עומק `deep_hunt_r69.js` (`4` מודולי ליבה: `mods/audio/audio-core.js` המסונכרן `3×`, `js/flora.js` המסונכרן `2×`, `mods/vehicles/vehicles.js`, ו־`weather/weather.js` המסונכרן `2×`):**
+  - **לפני תיקון (`before`):** אותרו **`12` ממצאים (`RED 12`)**, כולל קריסת `boatRpm(0.5, null)`, באג דופלר `Infinity*0 -> Mach 0.9 (doppler=2.0)` במקום `1.0`, ספירת שווא על `B.top=NaN` וחריגת מערך ב־`countOccluders`, קריסת headless ו־`matchMedia`/`performance`/`navigator` ו־`YZAtmoLite.lamps` ב־`flora.js`, קריסת headless + `GLB`/`LOD` ריק + אינדקס סוג שלילי ב־`vehicles.js`, ודליפת `NaN` ב־`sampleAt`, `createCache.get(o.t=NaN)` וחוסר תקרת `20000` ב־`weather.js`.
+  - **תיקוני שורש בשיטת `TDD` (`RED 12 -> GREEN 836/836 PASS`):**
+    1. **ממצא `F311` (`mods/audio/audio-core.js` — מסונכרן `3×` אל `audio/` ו־`preview/`):** גידור `boatRpm` מול `cfg=null`/`NaN`, גידור `Infinity*0` ב־`dopplerFactor`, וגידור `B.top=NaN` וגבולות `B.n` ב־`countOccluders`.
+    2. **ממצא `F312` (`js/flora.js` — מסונכרן `2×` אל `preview/world/js/flora.js`):** גידור טעינה headless ללא `window`/`location`/`THREE`, גידור `matchMedia`/`performance`/`navigator`, וגידור `x/z` סופיים בלולאת הפנסים.
+    3. **ממצא `F313` (`mods/vehicles/vehicles.js`):** גידור headless, גידור `GLB`/`LOD` ריק ב־`loadOne()` וב־`Vehicle`, ותיקון מודולו שלילי + גידור `out` ריק ב־`transportVisual()`.
+    4. **ממצא `F314` (`weather/weather.js` — מסונכרן `2×` אל `integration/world/mods/weather/` ו־`preview/`):** גידור `NaN` ב־`sampleAt()`, דחיית `o.t`/`ttlMs` לא סופיים ב־`createCache.get()`, ותקרת `20000` רשומות + סינון `lat/lon` לא סופיים ב־`normalizeOpenMeteo()`.
+  - **אחרי תיקון (`deep_hunt_r69.js --after`):** **`0 findings`** (`PASS=13/13`, `ERRS=0`, `floraOk=true, faults=0`), אומת ויזואלית ב־`shots/dh69_world_after.jpg`.
+- **סריקת `4` שכונות צפופות נוספות (`upgraded.js --phase cities --cities-set block74`, `4/4 PASS`, `0` שגיאות JS → `292` יישובים ישראליים אמיתיים!):**
+
+| יישוב / שכונה | קואורדינטות | אריח | מבנים קרובים | מרחק הליכה | חושך | סטטוס |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| פתח תקווה צפון / כפר אברהם | מיקום `32.08922, 34.88190` במפה | אריח `187_665` במאגר | כמות `187` מבנים | מרחק `3.3m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| רמת גן מרכז-מזרח / הלל-הרוא״ה | מיקום `32.08003, 34.81838` במפה | אריח `181_664` במאגר | כמות `157` מבנים | מרחק `2.2m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| יפו העתיקה / עג׳מי חוף (תל אביב) | מיקום `32.05276, 34.75497` במפה | אריח `175_661` במאגר | כמות `103` מבנים | מרחק `3.9m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| רחובות צפון / שרונה-מכון ויצמן | מיקום `31.89964, 34.80857` במפה | אריח `180_644` במאגר | כמות `116` מבנים | מרחק `2.7m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+
+
+## ציד עומק סבב `70` (`04.12.2026 14:21–14:27`, ענף `ag/night-playtest` · `848/848` יחידה · `296` יישובים!)
+- **ציד עומק `deep_hunt_r70.js` (`4` מנועי פיזיקה ותעופה מסונכרנים `2×` דרך `sync-copies.js`: `aviation/src/spaceship.js`, `aviation/src/jet.js`, `physics/src/wind.js`, ו־`physics/src/drone.js`):**
+  - **לפני תיקון (`before`):** אותרו **`12` ממצאים (`RED 12`)**, כולל חוסר אימות/נרמול של `o.q`/`heading`/`pitch` ב־`ShipSim.reset()`, חלוקה באפס ב־`ShipSim.energy()` כאשר `r===0`, חוסר תחימה על `this.warp` ב־`ShipSim.update()` (סיכון קפיאת לולאה), קריסת `new JetSim(null,null)`/`reset(null)` וחלוקה באפס ב־`_up(center)` ובקוטב (`nl===0`), החזרת `NaN` מ־`wind.meanSpeed(NaN)` וחוסר גידור `Wd>1e-6` ומוטציות `NaN` ב־`wind.js`, וחוסר גידור `Math.sqrt` ב־`qFromBasis` + `rotorPower(Infinity)` + `wind.at`/`wind.step` ב־`drone.js`.
+  - **תיקוני שורש בשיטת `TDD` (`RED 12 -> GREEN 848/848 PASS`):**
+    1. **ממצא `F315` (`aviation/src/spaceship.js` — מסונכרן `2×`):** גידור ונרמול `o.q`/`heading`/`pitch` ב־`reset()`, גידור `r > 1e-6` ב־`energy()`, ותחימת `this.warp` לטווח `[1, 1000]` ב־`update()`.
+    2. **ממצא `F316` (`aviation/src/jet.js` — מסונכרן `2×`):** מיזוג בטוח בבנאי `JetSim`, גידור `reset(null/Infinity)` וחלוקה באפס בקוטב (`nl`), וגידור `_up(center)`.
+    3. **ממצא `F317` (`physics/src/wind.js` — מסונכרן `2×`):** גידור `meanSpeed(NaN/Infinity)`, גידור `Wd > 1e-6` בקניון העירוני, וגידור `flow()`/`W20()` מול מוטציות `NaN`.
+    4. **ממצא `F318` (`physics/src/drone.js` — מסונכרן `2×`):** גידור `Math.max(1e-12, ...)` בכל `4` ענפי `Math.sqrt` ב־`qFromBasis()`, גידור `Number.isFinite(T)` ב־`rotorPower()`, וגידור `wind.at`/`wind.step` מול ערכי `NaN` או ממשק חלקי.
+  - **אחרי תיקון (`deep_hunt_r70.js --after`):** **`0 findings`** (`PASS=13/13`, `ERRS=0`, `drOk=true, spOk=true, fin=true, faults=0`).
+- **סריקת `4` שכונות צפופות נוספות (`upgraded.js --phase cities --cities-set block75`, `4/4 PASS`, `0` שגיאות JS → `296` יישובים ישראליים אמיתיים!):**
+
+| יישוב / שכונה | קואורדינטות | אריח | מבנים קרובים | מרחק הליכה | חושך | סטטוס |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| פתח תקווה מזרח / יוספטל | מיקום `32.08925, 34.89250` במפה | אריח `188_665` במאגר | כמות `139` מבנים | מרחק `0.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| רמת גן דרום / נגבה-מרום נווה מערב | מיקום `32.07104, 34.82901` במפה | אריח `182_663` במאגר | כמות `91` מבנים | מרחק `0.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| ראש העין מערב / גבעת הסלעים | מיקום `32.10747, 34.97719` במפה | אריח `196_667` במאגר | כמות `124` מבנים | מרחק `4.4m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| רמלה צפון / גן חק״ל-נווה דוד | מיקום `31.93586, 34.86129` במפה | אריח `185_648` במאגר | כמות `103` מבנים | מרחק `4.4m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+
+
+## ציד עומק סבב `71` — ציון דרך `300` יישובים ישראליים (`04.12.2026 14:27–14:35`, ענף `ag/night-playtest` · `860/860` יחידה · `22/22` סוויטות!)
+- **ציד עומק `deep_hunt_r71.js` (`4` מודולי גאודזיה, הצללה, קהל וריהוט רחוב: `aviation/src/geo.js` ×2, `physics/src/shadow.js` ×2, `mods/npc/js/crowd.js` ×3, ו־`mods/procgen/js/procgen.js` ×2):**
+  - **לפני תיקון (`before`):** אותרו **`12` ממצאים (`RED 12`)**, כולל דליפת `NaN` מתוך `LocalFrame.{itmToFlat,height,ecefToLocal,localToEcef}`, גלישת `tmInv` ב־`itmToWgs(5e9, 0)` וחלוקה באפס ב־`ecefToLla`, אזימוט שלילי מ־`shadowFromSun(azimuth=-200)`, קבלת `h<0` ו־`sunDir.y` זעיר ב־`shadowPolygon`/`projectToGround`, קריסת headless ו־`meshes`/`skeleton`/`span`/`clip` ריקים ב־`crowd.js`, וקריסת `procgen.js` החי מול `tile.rd` שבור או `rules` חלקי.
+  - **תיקוני שורש בשיטת `TDD` (`RED 12 -> GREEN 860/860 PASS`):**
+    1. **ממצא `F319` (`aviation/src/geo.js` — מסונכרן `2×`):** גידור `NaN`/`Infinity` בכל מתודות `LocalFrame`, תחימת גלישת `itmToWgs` (`|E|,|N|<=2e7`), וגידור `Math.abs(N + h) > 1e-6` ב־`ecefToLla()`.
+    2. **ממצא `F320` (`physics/src/shadow.js` — מסונכרן `2×`):** נרמול אזימוט `[0, 360)` ב־`shadowFromSun()`, ודחיית `h < 0` ו־`sunDir.y` זעיר ב־`shadowPolygon()` וב־`projectToGround()`.
+    3. **ממצא `F321` (`mods/npc/js/crowd.js` — מסונכרן `3×` אל `npc/js/` ו־`preview/`):** גידור טעינה headless ללא `window`/`THREE`, גידור `meshes`/`skeleton` ריקים ו־`span > 1e-6`, וגידור קליפ חסר או `duration <= 0` ב־`C.bake()`.
+    4. **ממצא `F322` (`mods/procgen/js/procgen.js` — מסונכרן `2×` אל `preview/` תוך שימור `HALF_W`/`onAsphalt` ו־`F181` ב־`procgen/js/`):** גידור `styleProbs()` ו־`generateTile()` מול `tile.rd` שבור, `rules` חלקי, `rules.rules` חסר ו־`!P`.
+  - **אחרי תיקון (`deep_hunt_r71.js --after`):** **`0 findings`** (`PASS=13/13`, `ERRS=0`, `faults=0`), אומת ויזואלית ב־`shots/dh71_world_after.jpg`.
+- **סריקת `4` שכונות צפופות — ציון דרך `300` ערים, שכונות ויישובים ישראליים אמיתיים (`upgraded.js --phase cities --cities-set block76`, `4/4 PASS`, `0` שגיאות JS!):**
+
+| יישוב / שכונה | קואורדינטות | אריח | מבנים קרובים | מרחק הליכה | חושך | סטטוס |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| רמת גן צפון / שיכון ותיקים מזרח | מיקום `32.08905, 34.81835` במפה | אריח `181_665` במאגר | כמות `120` מבנים | מרחק `2.3m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| הרצליה צפון-מערב / נוף ים | מיקום `32.17922, 34.81797` במפה | אריח `181_675` במאגר | כמות `98` מבנים | מרחק `0.9m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| הצפון החדש / פנקס-ארלוזורוב (תל אביב) | מיקום `32.08894, 34.78657` במפה | אריח `178_665` במאגר | כמות `103` מבנים | מרחק `0.9m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| אבן יהודה מזרח / קדימה-צורן דרום | מיקום `32.26965, 34.91311` במפה | אריח `190_685` במאגר | כמות `119` מבנים | מרחק `2.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+- **בדיקה תקנית נקייה (`standard.js --settle-gc`, `RAM 3666MB`):** **`16/16 (100%)`** (`load=7.59s < 20s`, `walk=9.77m`, `car=10.27m`, `drone peak=32.6m`, `spaceship brake 1407.6->1332 km/h`, `heap 77.8→104.4MB = 1.34x < 1.5x`, `faults=0`, `errors=0`) — עצירה נקייה לפני כניסת שבת (`15:00`).
+- **אימותים מלאים:** `test-night-fixes` **`860/860 PASS`**, **`22/22` סוויטות אימות ירוקות** (`test-map2d 22/22`, `test-chess-engine 16/16`, `test-mp 81/81`, `test-lab-{checks,dispose,drawcalls}`, `studio-release-gate` **`RELEASE_GATE_PASSED`**), `sync-copies --check` **`48/48` (`0` הבדלים)**, `sky/tools/build.mjs --check` תקין, `decisions_ledger.py verify` **`OK (6 records, head=96d08dd9fa8b)`**, `shots/` = `121 (< 200)` צילומים.

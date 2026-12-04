@@ -5,8 +5,9 @@
    ממשק לצוות התחבורה: crowd.push({x,y,z,heading,anim,speed,look,seed}) בכל פריים, ואז crowd.end(camera). */
 (function () {
 'use strict';
-const T = window.THREE;
-const C = window.NPCCrowd = {};
+const _root = typeof window !== 'undefined' ? window : globalThis;
+const T = _root && _root.THREE; if (!T) return;
+const C = _root.NPCCrowd = {};
 
 // שם פנימי → קליפ ב-UAL, מספר פריימים לאפייה, מהירות טבעית (גבהים לשנייה) לקליפי תנועה
 const CLIPS = [
@@ -65,15 +66,18 @@ function chairGeo(seatY) {
 /** body: gltf.scene של UBC, anims: animations של UAL. מחזיר {geo, posTex, nrmTex, clips, verts} */
 C.bake = function (body, anims, VW) {
   if (!body || !Array.isArray(anims) || !anims.length) return null;
-  const t0 = performance.now(); VW = (Number.isFinite(VW) && VW > 0) ? Math.min(4096, Math.floor(VW)) : 2048;
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now(); VW = (Number.isFinite(VW) && VW > 0) ? Math.min(4096, Math.floor(VW)) : 2048;
   const root = body; root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); root.scale.set(1, 1, 1); root.updateMatrixWorld(true);
   const meshes = []; root.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
+  if (!meshes.length || !meshes[0].skeleton || !Array.isArray(meshes[0].skeleton.bones)) return null;
   const bones = {}; meshes[0].skeleton.bones.forEach(b => { bones[b.name] = b; });
   // פוזת מנוחה = הפוזה שבקובץ (לא skeleton.pose(): הוא מתעלם מהטרנספורם של ה-Armature והופך את הדמות)
   const allBones = []; root.traverse(o => { if (o.isBone) allBones.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]); });
   const restore = () => { for (const [b, p, q, sc] of allBones) { b.position.copy(p); b.quaternion.copy(q); b.scale.copy(sc); } root.updateMatrixWorld(true); };
   const box = new T.Box3(); { const v = new T.Vector3(); for (const m of meshes) { const n = m.geometry.attributes.position.count; m.skeleton.update(); for (let i = 0; i < n; i += 3) { m.getVertexPosition(i, v); v.applyMatrix4(m.matrixWorld); box.expandByPoint(v); } } }
-  const s = 1 / (box.max.y - box.min.y), y0 = box.min.y;   // גובה 1, רגליים ב-0
+  const span = box.max.y - box.min.y;
+  if (!Number.isFinite(span) || !(span > 1e-6)) return null;
+  const s = 1 / span, y0 = box.min.y;   // גובה 1, רגליים ב-0
   const mixer = new T.AnimationMixer(root);
   // --- קודקודי גוף: אזור לפי העצם הדומיננטית / חומר
   const src = [];      // [meshIndex, vertexIndex, reg, part]
@@ -116,7 +120,8 @@ C.bake = function (body, anims, VW) {
   const nV = src.length + pv.length, RPF = Math.ceil(nV / VW); VW = Math.ceil(nV / RPF);   // רוחב מינימלי (≤2048, מתאים לכל טלפון)
   // --- קליפים
   const clips = {}; let frames = 0;
-  for (const [key, name, F, nom] of CLIPS) { const c = anims.find(a => a.name === name) || anims.find(a => a.name === 'Idle_Loop'); clips[key] = { row: frames, frames: F, dur: c.duration, fps: F / c.duration, nom, clip: c }; frames += F; }
+  for (const [key, name, F, nom] of CLIPS) { const c = anims.find(a => a && a.name === name) || anims.find(a => a && a.name === 'Idle_Loop') || anims[0]; if (!c || !(c.duration > 0)) continue; clips[key] = { row: frames, frames: F, dur: c.duration, fps: F / c.duration, nom, clip: c }; frames += F; }
+  if (!frames) return null;
   const TH = frames * RPF;
   const pos = new Uint16Array(VW * TH * 4), nrm = new Uint8Array(VW * TH * 4), toH = T.DataUtils.toHalfFloat;
   // --- נתוני סקינינג במערכים טיפוסיים

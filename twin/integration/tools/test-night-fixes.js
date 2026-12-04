@@ -9022,6 +9022,222 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 68 / F310 (ג): 66-wanted.js מנקה #yzWanted יתום באתחול ומקדם WD.gen++ ב-dispose()');
   }
 
+  // ---- סבב 69 (F311–F314): audio-core, flora (2×), vehicles & weather (2×) ----
+  {
+    const vm69 = require('vm');
+    const { pathToFileURL } = require('url');
+    // --- F311 (א,ב,ג): mods/audio/audio-core.js ---
+    const ac69 = await import(pathToFileURL(path.join(WORLD, 'mods/audio/audio-core.js')).href);
+    let boatSafe = false;
+    try {
+      const r1 = ac69.boatRpm(0.5, null), r2 = ac69.boatRpm(0.5, { idle: NaN, max: NaN });
+      boatSafe = Number.isFinite(r1) && r1 >= 900 && Number.isFinite(r2) && r2 >= 900;
+    } catch (_) {}
+    ok(boatSafe, 'סבב 69 / F311 (א): mods/audio/audio-core.js מגדר boatRpm מול cfg=null ו-idle/max לא סופיים');
+    const dop69 = ac69.dopplerFactor({ x: 10, y: 0, z: 0 }, { x: 0, y: Infinity, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    ok(Number.isFinite(dop69) && Math.abs(dop69 - 1) < 1e-6,
+      'סבב 69 / F311 (ב): mods/audio/audio-core.js מגדר Infinity*0 ב-dopplerFactor (מחזיר 1 במקום קפיצת מאך 0.9)');
+    const occNan69 = ac69.countOccluders({ x: 0, y: 50, z: 0 }, { x: 20, y: 50, z: 0 }, [{ minx: 5, maxx: 15, minz: -5, maxz: 5, top: NaN }]);
+    const occOob69 = ac69.countOccluders({ x: 0, y: 2, z: 0 }, { x: 20, y: 2, z: 0 }, [{ minx: 5, maxx: 15, minz: -5, maxz: 5, top: 20, p: new Float32Array([5, -5, 15, -5, 15, 5, 5, 5]), n: 99 }]);
+    ok(occNan69 === 0 && occOob69 === 1,
+      'סבב 69 / F311 (ג): mods/audio/audio-core.js מגדר B.top=NaN וגבולות B.n ב-countOccluders');
+
+    // --- F312 (א,ב,ג): js/flora.js (מסונכרן 2×) ---
+    const fl69Src = fs.readFileSync(path.join(WORLD, 'js/flora.js'), 'utf8');
+    let flHeadless = false;
+    try {
+      vm69.runInContext(fl69Src, vm69.createContext({ console, Math, Number, Object, Array, URLSearchParams }), { filename: 'flora.js' });
+      flHeadless = true;
+    } catch (_) {}
+    ok(flHeadless, 'סבב 69 / F312 (א): js/flora.js מגדר טעינה במצב headless ללא window/location/THREE');
+    ok(!/matchMedia\('\(pointer: coarse\)'\)\.matches/.test(fl69Src) && /typeof performance !== 'undefined'/.test(fl69Src) && /typeof navigator !== 'undefined'/.test(fl69Src),
+      'סבב 69 / F312 (ב): js/flora.js מגדר matchMedia/performance/navigator');
+    const flUpd = fl69Src.slice(fl69Src.indexOf('F.update = function'));
+    ok(/!Number\.isFinite\(x\)\s*\|\|\s*!Number\.isFinite\(z\)/.test(flUpd),
+      'סבב 69 / F312 (ג): js/flora.js מגדר קואורדינטות x/z סופיות בלולאת פנסי YZAtmoLite');
+
+    // --- F313 (א,ב,ג): mods/vehicles/vehicles.js ---
+    const vh69Src = fs.readFileSync(path.join(WORLD, 'mods/vehicles/vehicles.js'), 'utf8');
+    let vhHeadless = false;
+    try {
+      vm69.runInContext(vh69Src, vm69.createContext({ console, Math, Number, Object, Array, Set, Map }), { filename: 'vehicles.js' });
+      vhHeadless = true;
+    } catch (_) {}
+    ok(vhHeadless, 'סבב 69 / F313 (א): mods/vehicles/vehicles.js מגדר טעינה במצב headless ללא window/THREE');
+    const vhLoad = vh69Src.slice(vh69Src.indexOf('function loadOne(type)'), vh69Src.indexOf('class Vehicle'));
+    const vhCls = vh69Src.slice(vh69Src.indexOf('class Vehicle'), vh69Src.indexOf('async function create('));
+    ok(/if\s*\(\s*!gltf\s*\|\|\s*!gltf\.scene\s*\|\|\s*!root\s*\)/.test(vhLoad) && /!Array\.isArray\(kit\.lods\)\s*\|\|\s*!kit\.lods\.length/.test(vhCls),
+      'סבב 69 / F313 (ב): mods/vehicles/vehicles.js מגדר GLB/LOD ריק ב-loadOne ו-Vehicle');
+    const vhTv = vh69Src.slice(vh69Src.indexOf('function transportVisual('), vh69Src.indexOf('function tick('));
+    ok(/\(\s*\(\s*out\[o8 \+ 5\]\s*\|\s*0\s*\)\s*%\s*map\.length\s*\+\s*map\.length\s*\)\s*%\s*map\.length/.test(vhTv) && /if\s*\(\s*!out\s*\|\|\s*!\(n\s*>\s*0\)\s*\)/.test(vhTv),
+      'סבב 69 / F313 (ג): mods/vehicles/vehicles.js מגדר אינדקס סוג שלילי ו-out ריק ב-transportVisual');
+
+    // --- F314 (א,ב,ג): weather/weather.js (מסונכרן 2×) ---
+    const TWIN_ROOT69 = path.resolve(WORLD, '..', '..');
+    const wx69 = await import(pathToFileURL(path.join(TWIN_ROOT69, 'weather/weather.js')).href);
+    const wxS = wx69.sampleAt([
+      { time: 1000, temp_c: NaN, wind_10m_ms: 4, gust_ms: 6, cloud_cover: 10, precip_mm: 0, visibility_m: 10000, pressure_hpa: 1012, is_day: true },
+      { time: 2000, temp_c: 22, wind_10m_ms: 6, gust_ms: 8, cloud_cover: 20, precip_mm: 0, visibility_m: 10000, pressure_hpa: 1012, is_day: true },
+    ], 1500);
+    ok(wxS && Number.isFinite(wxS.temp_c), 'סבב 69 / F314 (א): weather/weather.js מגדר ערכי NaN באינטרפולציית sampleAt');
+    const origP69 = JSON.parse;
+    let cNan69 = 'not-null';
+    try {
+      const c69 = wx69.createCache({ storage: { getItem: () => 'x', setItem() {}, removeItem() {} }, now: () => 5000 });
+      JSON.parse = () => ({ t: NaN, v: 1 });
+      cNan69 = c69.get('k', 1000);
+    } finally { JSON.parse = origP69; }
+    const m69 = wx69.memoryStorage();
+    const c69b = wx69.createCache({ storage: m69, now: () => 5000 });
+    c69b.set('ok', { a: 1 });
+    const rNeg69 = c69b.get('ok', NaN);
+    ok(cNan69 === null && rNeg69 && rNeg69.fresh === false,
+      'סבב 69 / F314 (ב): weather/weather.js דוחה o.t לא סופי ומגדר ttlMs לא סופי ב-createCache.get');
+    const wxNorm = wx69.normalizeOpenMeteo({ latitude: NaN, longitude: Infinity, current: { time: 1700000000, temperature_2m: 20 } });
+    const wxSrc = fs.readFileSync(path.join(TWIN_ROOT69, 'weather/weather.js'), 'utf8');
+    ok(/20000/.test(wxSrc) && wxNorm.lat === null && wxNorm.lon === null,
+      'סבב 69 / F314 (ג): weather/weather.js מגדר תקרת 20000 רשומות ומסנן lat/lon לא סופיים ב-normalizeOpenMeteo');
+  }
+
+  // ---- סבב 70 (F315–F318): spaceship (2×), jet (2×), wind (2×) & drone (2×) ----
+  {
+    const { pathToFileURL } = require('url');
+    const TWIN_ROOT70 = path.resolve(WORLD, '..', '..');
+
+    // --- F315 (א,ב,ג): aviation/src/spaceship.js (מסונכרן 2×) ---
+    const { ShipSim } = await import(pathToFileURL(path.join(TWIN_ROOT70, 'aviation/src/spaceship.js')).href);
+    const sh1 = new ShipSim();
+    sh1.reset({ heading: Infinity, pitch: NaN });
+    const shQ1 = Number.isFinite(sh1.q.x) && Number.isFinite(sh1.q.w);
+    sh1.reset({ q: { x: NaN, y: 0, z: 0, w: 0 } });
+    const shQ2 = Number.isFinite(sh1.q.x) && Number.isFinite(sh1.q.w) && Math.hypot(sh1.q.x, sh1.q.y, sh1.q.z, sh1.q.w) > 0.99;
+    ok(shQ1 && shQ2, 'סבב 70 / F315 (א): aviation/src/spaceship.js מגדר o.q/heading/pitch ב-reset()');
+    const sh2 = new ShipSim();
+    sh2.pos = { ...sh2.world.center };
+    ok(Number.isFinite(sh2.energy()), 'סבב 70 / F315 (ב): aviation/src/spaceship.js מגדר r===0 ב-energy()');
+    const shSrc = fs.readFileSync(path.join(TWIN_ROOT70, 'aviation/src/spaceship.js'), 'utf8');
+    const sh3 = new ShipSim();
+    sh3.newtonian = true; sh3.dampers = false; sh3.warp = 50000;
+    sh3.update(0.001, {});
+    ok(sh3.t <= 2 && /clamp\(fin0\(this\.warp\),\s*1,\s*1000\)/.test(shSrc),
+      'סבב 70 / F315 (ג): aviation/src/spaceship.js תוחם this.warp ל-[1,1000] ב-update() למניעת קפיאה');
+
+    // --- F316 (א,ב,ג): aviation/src/jet.js (מסונכרן 2×) ---
+    const { JetSim } = await import(pathToFileURL(path.join(TWIN_ROOT70, 'aviation/src/jet.js')).href);
+    let jetResetOk = false;
+    try {
+      const jt = new JetSim(null, null);
+      jt.reset(null);
+      jt.reset({ x: Infinity, heading: Infinity, pitch: NaN, speed: Infinity });
+      jetResetOk = Number.isFinite(jt.pos.x) && Number.isFinite(jt.vel.x) && Number.isFinite(jt.q.w);
+    } catch (_) {}
+    ok(jetResetOk, 'סבב 70 / F316 (א): aviation/src/jet.js מגדר ctor(null,null) ו-reset(null/Infinity)');
+    const jt2 = new JetSim(undefined, { center: { x: 0, y: 0, z: 0 }, R: 6371000, surface: () => ({ y: 0, type: 'ground' }) });
+    const uCen = jt2._up({ x: 0, y: 0, z: 0 }, {});
+    ok(Number.isFinite(uCen.x) && Number.isFinite(uCen.y) && Number.isFinite(uCen.z),
+      'סבב 70 / F316 (ב): aviation/src/jet.js מגדר חלוקה באפס ב-_up(center)');
+    const jt3 = new JetSim(undefined, { center: { x: 0, y: 0, z: 0 }, R: 6371000, surface: () => ({ y: 0, type: 'ground' }) });
+    jt3.reset({ x: 0, y: 0, z: -6371000, speed: 100 });
+    ok(Number.isFinite(jt3.q.w) && Number.isFinite(jt3.vel.z),
+      'סבב 70 / F316 (ג): aviation/src/jet.js מגדר חלוקה באפס בקוטב (nl===0) ב-reset()');
+
+    // --- F317 (א,ב,ג): physics/src/wind.js (מסונכרן 2×) ---
+    const { createWind } = await import(pathToFileURL(path.join(TWIN_ROOT70, 'physics/src/wind.js')).href);
+    const wd1 = createWind({ speed10: 8, buildings: [{ x: 0, z: 0, sx: 10, sz: 10, h: 20, rot: 0 }] });
+    ok(Number.isFinite(wd1.meanSpeed(NaN)) && Number.isFinite(wd1.meanSpeed(Infinity)),
+      'סבב 70 / F317 (א): physics/src/wind.js מגדר meanSpeed(NaN/Infinity)');
+    const wdSrc = fs.readFileSync(path.join(TWIN_ROOT70, 'physics/src/wind.js'), 'utf8');
+    ok(/Wd\s*>\s*1e-6/.test(wdSrc), 'סבב 70 / F317 (ב): physics/src/wind.js מגדר Wd > 1e-6 בקניון עירוני');
+    const wd2 = createWind({ speed10: 8, fromDeg: 270 });
+    wd2.fromDeg = NaN; wd2.speed10 = NaN;
+    const wdPt = wd2.at(0, 10, 0);
+    ok(Number.isFinite(wdPt.x) && Number.isFinite(wdPt.y) && Number.isFinite(wdPt.z) && Number.isFinite(wdPt.speed),
+      'סבב 70 / F317 (ג): physics/src/wind.js מגדר flow()/meanSpeed() מול מוטציות NaN');
+
+    // --- F318 (א,ב,ג): physics/src/drone.js (מסונכרן 2×) ---
+    const { createDrone, createStepper } = await import(pathToFileURL(path.join(TWIN_ROOT70, 'physics/src/drone.js')).href);
+    const drSrc = fs.readFileSync(path.join(TWIN_ROOT70, 'physics/src/drone.js'), 'utf8');
+    const qfb70 = drSrc.slice(drSrc.indexOf('function qFromBasis'), drSrc.indexOf('function invert4'));
+    ok((qfb70.match(/Math\.max\(1e-12/g) || []).length >= 4,
+      'סבב 70 / F318 (א): physics/src/drone.js מגדר Math.sqrt ב-qFromBasis מפני שליליות נומרית');
+    const dr1 = createDrone({ position: [0, 20, 0] });
+    ok(dr1.rotorPower(Infinity) === 0 && dr1.rotorPower(NaN) === 0,
+      'סבב 70 / F318 (ב): physics/src/drone.js מגדר rotorPower מול Infinity/NaN');
+    let drStepOk = false;
+    try {
+      dr1.s.landed = false;
+      dr1.step(1 / 250, { throttle: 0.2 }, { at: () => ({ x: NaN, y: Infinity, z: NaN }) });
+      const st70 = createStepper(dr1, { wind: { at: () => ({ x: 1, y: 0, z: 0 }) } });
+      st70.advance(0.01, { throttle: 0.1 });
+      drStepOk = Number.isFinite(dr1.s.p.x) && Number.isFinite(dr1.s.p.y) && Number.isFinite(dr1.s.v.y);
+    } catch (_) {}
+    ok(drStepOk, 'סבב 70 / F318 (ג): physics/src/drone.js מגדר wind.at/wind.step מול ערכי NaN/חסר');
+  }
+
+  // ---- סבב 71 (F319–F322): geo (2×), shadow (2×), crowd (3×) & procgen (3×) ----
+  {
+    const vm71 = require('vm');
+    const { pathToFileURL } = require('url');
+    const TWIN_ROOT71 = path.resolve(WORLD, '..', '..');
+
+    // --- F319 (א,ב,ג): aviation/src/geo.js (מסונכרן 2×) ---
+    const geo71 = await import(pathToFileURL(path.join(TWIN_ROOT71, 'aviation/src/geo.js')).href);
+    const lf71 = new geo71.LocalFrame();
+    const fl71 = lf71.itmToFlat(NaN, Infinity), h71 = lf71.height(NaN, 0, 0), e2l71 = lf71.ecefToLocal(NaN, 0, 0), l2e71 = lf71.localToEcef(NaN, 0, 0);
+    ok(Number.isFinite(fl71.x) && Number.isFinite(fl71.z) && Number.isFinite(h71) && Number.isFinite(e2l71.x) && Number.isFinite(l2e71[0]),
+      'סבב 71 / F319 (א): aviation/src/geo.js מגדר NaN/Infinity ב-LocalFrame (itmToFlat/height/ecefToLocal/localToEcef)');
+    const huge71 = geo71.itmToWgs(5e9, 0);
+    ok(Number.isFinite(huge71.lat) && Number.isFinite(huge71.lon),
+      'סבב 71 / F319 (ב): aviation/src/geo.js מגדר גלישת tmInv ב-itmToWgs לקואורדינטות קיצון');
+    const geoSrc71 = fs.readFileSync(path.join(TWIN_ROOT71, 'aviation/src/geo.js'), 'utf8');
+    const nc71 = geo71.ecefToLla(1e-5, 0, 1e-5);
+    ok(Number.isFinite(nc71.lat) && Number.isFinite(nc71.h) && /Math\.abs\(N \+ h\)\s*>\s*1e-6/.test(geoSrc71),
+      'סבב 71 / F319 (ג): aviation/src/geo.js מגדר חלוקה באפס ב-ecefToLla');
+
+    // --- F320 (א,ב,ג): physics/src/shadow.js (מסונכרן 2×) ---
+    const sh71 = await import(pathToFileURL(path.join(TWIN_ROOT71, 'physics/src/shadow.js')).href);
+    const shNegAz = sh71.shadowFromSun(10, { elevation: 30, azimuth: -200 });
+    ok(shNegAz && shNegAz.azimuth >= 0 && shNegAz.azimuth < 360,
+      'סבב 71 / F320 (א): physics/src/shadow.js מנרמל אזימוט שלילי לטווח [0,360) ב-shadowFromSun');
+    const spNeg = sh71.shadowPolygon([[0, 0], [10, 0], [10, 10], [0, 10]], -5, { x: 0.5, y: 0.5, z: 0.5 });
+    const spTiny = sh71.shadowPolygon([[0, 0], [10, 0], [10, 10], [0, 10]], 10, { x: 1, y: 1e-9, z: 0 });
+    ok(spNeg === null && spTiny === null,
+      'סבב 71 / F320 (ב): physics/src/shadow.js דוחה גובה שלילי ו-sunDir.y זעיר ב-shadowPolygon');
+    ok(sh71.projectToGround({ x: 0, y: 10, z: 0 }, { x: 1, y: 1e-9, z: 0 }, 0) === null,
+      'סבב 71 / F320 (ג): physics/src/shadow.js דוחה sunDir.y זעיר ב-projectToGround');
+
+    // --- F321 (א,ב,ג): mods/npc/js/crowd.js (מסונכרן 3×) ---
+    const cr71Src = fs.readFileSync(path.join(WORLD, 'mods/npc/js/crowd.js'), 'utf8');
+    let crHeadless = false;
+    try {
+      vm71.runInContext(cr71Src, vm71.createContext({ console, Math, Number, Object, Array }), { filename: 'crowd.js' });
+      crHeadless = true;
+    } catch (_) {}
+    ok(crHeadless, 'סבב 71 / F321 (א): mods/npc/js/crowd.js מגדר טעינה במצב headless ללא window/THREE');
+    const crBake = cr71Src.slice(cr71Src.indexOf('C.bake = function'));
+    ok(/!meshes\.length\s*\|\|\s*!meshes\[0\]\.skeleton/.test(crBake) && /span\s*>\s*1e-6/.test(crBake),
+      'סבב 71 / F321 (ב): mods/npc/js/crowd.js מגדר meshes/skeleton ריקים וגובה אפס ב-C.bake()');
+    ok(/if\s*\(\s*!c\s*\|\|\s*!\(c\.duration\s*>\s*0\)\s*\)/.test(crBake),
+      'סבב 71 / F321 (ג): mods/npc/js/crowd.js מגדר קליפ חסר או משך לא חיובי ב-C.bake()');
+
+    // --- F322 (א,ב,ג): mods/procgen/js/procgen.js (מסונכרן 3×) ---
+    const pg71 = require(path.join(WORLD, 'mods/procgen/js/procgen.js'));
+    let pgBadRd = false, pgPartial = false;
+    try {
+      const r1 = pg71.generateTile({ k: '0_0', o: [0, 0], rd: [null, { n: 'bad' }] }, { params: { a: { lamp_spacing_m: { v: 20 }, lamp_side: { v: 'both' }, lamp_kind: 'lamp_led_white', lamp_h_m: { v: 8 }, tree_spacing_m: { v: 12 }, fence_setback_m: { v: 3 } } }, classes: {} });
+      pgBadRd = !!(r1 && typeof r1.total === 'number');
+    } catch (_) {}
+    try {
+      const r2 = pg71.generateTile({ k: '0_0', o: [0, 0], rd: [{ n: 'רחוב', c: 2, r: [0, 0, 200, 0] }] }, { params: { s1: { lamp_spacing_m: { v: 20 }, lamp_side: { v: 'both' }, lamp_kind: 'lamp_led_white', lamp_h_m: { v: 8 }, tree_spacing_m: { v: 12 }, fence_setback_m: { v: 3 } } }, classes: {} });
+      pgPartial = !!(r2 && typeof r2.total === 'number');
+    } catch (_) {}
+    ok(pgBadRd, 'סבב 71 / F322 (א): mods/procgen/js/procgen.js מגדר רשומות rd ריקות/שבורות ב-generateTile()');
+    ok(pgPartial, 'סבב 71 / F322 (ב): mods/procgen/js/procgen.js מגדר rules חלקיים ב-styleProbs()/generateTile()');
+    const pgSrc71 = fs.readFileSync(path.join(WORLD, 'mods/procgen/js/procgen.js'), 'utf8');
+    ok(/Array\.isArray\(rules\.rules\)/.test(pgSrc71) && /if\s*\(\s*!P\s*\)\s*return/.test(pgSrc71),
+      'סבב 71 / F322 (ג): mods/procgen/js/procgen.js מגדר rules.rules ו-P חסר ב-generateTile()');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

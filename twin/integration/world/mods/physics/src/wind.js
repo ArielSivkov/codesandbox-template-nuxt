@@ -153,11 +153,18 @@ export function createWind(o = {}) {
   const rng = makeRng(opt.seed ?? 12345);
   const gs = { u: 0, v: 0, w: 0, t: 0 };
 
-  const flow = () => { const a = ((W.fromDeg + 180) - W.gammaDeg) * D2R; return { x: Math.sin(a), z: -Math.cos(a) }; };
+  const flow = () => {
+    const fd = Number.isFinite(W.fromDeg) ? W.fromDeg : 270;
+    const gd = Number.isFinite(W.gammaDeg) ? W.gammaDeg : 0;
+    const a = ((fd + 180) - gd) * D2R;
+    return { x: Math.sin(a), z: -Math.cos(a) };
+  };
 
   /** Mean (no gust, no buildings) horizontal speed at height above ground z. */
   function meanSpeed(z) {
-    const uStarOpen = (W.speed10 * KAPPA) / Math.log(10 / W.z0open);
+    const sp10 = Number.isFinite(W.speed10) && W.speed10 > 0 ? W.speed10 : 0;
+    if (!Number.isFinite(z) || sp10 === 0) return 0;
+    const uStarOpen = (sp10 * KAPPA) / Math.log(10 / W.z0open);
     const ub = logLaw(W.zb, uStarOpen, W.z0open);                   // [W1] speed at blending height
     if (W.sea && !(W.Hm > 0)) {                                     // [W7] open sea, Charnock roughness
       const us = seaUstar(ub, W.zb), z0s = seaZ0(us);
@@ -171,7 +178,8 @@ export function createWind(o = {}) {
   }
   W.meanSpeed = meanSpeed;
   W.W20 = () => {                                                  // 20 ft wind over open terrain
-    const uStarOpen = (W.speed10 * KAPPA) / Math.log(10 / W.z0open);
+    const sp10 = Number.isFinite(W.speed10) && W.speed10 > 0 ? W.speed10 : 0;
+    const uStarOpen = (sp10 * KAPPA) / Math.log(10 / W.z0open);
     return logLaw(6.096, uStarOpen, W.z0open);
   };
 
@@ -239,7 +247,7 @@ export function createWind(o = {}) {
         const Wd = hitL.t + hitR.t, H = Math.min(hitL.h, hitR.h);
         const tx = -hitL.nz, tz = hitL.nx;                          // wall tangent = canyon axis
         const al = tx * fl.x + tz * fl.z, a = Math.abs(al);
-        if (a > 0.7) {
+        if (a > 0.7 && Wd > 1e-6) {
           const k = (a - 0.7) / 0.3;
           f *= 1 + 0.3 * k * Math.min(1, H / Wd);
           const sg = al >= 0 ? 1 : -1;

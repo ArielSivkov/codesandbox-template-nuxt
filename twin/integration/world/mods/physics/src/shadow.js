@@ -24,7 +24,7 @@ export function shadowFromSun(h, sun, gammaDeg = 0) {
   const el = Math.min(89.999, sun.elevation);
   const t = Math.tan(el * D2R);
   const L = h / t;
-  const dirAz = (sun.azimuth + 180) % 360;                // true azimuth of the shadow direction
+  const dirAz = ((sun.azimuth + 180) % 360 + 360) % 360;  // true azimuth of the shadow direction [0,360)
   const a = (dirAz - (Number.isFinite(gammaDeg) ? gammaDeg : 0)) * D2R;                      // grid azimuth if gamma given
   // ground vector in the twin frame (x east, z south)
   return { length: L, azimuth: dirAz, dx: L * Math.sin(a), dz: -L * Math.cos(a), ratio: 1 / t,
@@ -65,7 +65,7 @@ export function heightFromShadow(L, date, lat, lon, lenSigma = 0.5, elevSigmaDeg
 export function projectToGround(p, sunDir, groundY = 0) {
   if (!p || !sunDir || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z) ||
       !Number.isFinite(sunDir.x) || !Number.isFinite(sunDir.y) || !Number.isFinite(sunDir.z) ||
-      !(sunDir.y > 0) || !Number.isFinite(groundY)) return null;
+      !(sunDir.y > 1e-6) || !Number.isFinite(groundY)) return null;
   const k = (p.y - groundY) / sunDir.y;
   return { x: p.x - sunDir.x * k, y: groundY, z: p.z - sunDir.z * k };
 }
@@ -73,7 +73,7 @@ export function projectToGround(p, sunDir, groundY = 0) {
 /** Shadow polygon of a prism building (footprint [[x,z],...], height h above ground) [S3]. */
 export function shadowPolygon(footprint, h, sunDir) {
   if (!Array.isArray(footprint) || !footprint.length || !sunDir || !Number.isFinite(sunDir.x) ||
-      !Number.isFinite(sunDir.y) || !Number.isFinite(sunDir.z) || !(sunDir.y > 0) || !Number.isFinite(h)) return null;
+      !Number.isFinite(sunDir.y) || !Number.isFinite(sunDir.z) || !(sunDir.y > 1e-4) || !Number.isFinite(h) || h < 0) return null;
   const valid = footprint.filter(q => Array.isArray(q) && q.length >= 2 && Number.isFinite(q[0]) && Number.isFinite(q[1]));
   if (!valid.length) return [];
   const k = h / sunDir.y;

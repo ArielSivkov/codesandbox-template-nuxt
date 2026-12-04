@@ -38,7 +38,7 @@ export function ecefToLla(x, y, z, el = WGS84) {
   const e2 = e2of(E), a = E.a, b = a * (1 - E.f), p = Math.hypot(x, y), lon = Math.atan2(y, x);
   if (p < 1e-6) return { lat: z >= 0 ? 90 : -90, lon: 0, h: Math.abs(z) - b };
   let lat = Math.atan2(z, p * (1 - e2)), h = 0;
-  for (let i = 0; i < 4; i++) { const s = Math.sin(lat), N = a / Math.sqrt(1 - e2 * s * s); h = p / Math.cos(lat) - N; lat = Math.atan2(z, p * (1 - e2 * N / (N + h))); }
+  for (let i = 0; i < 4; i++) { const s = Math.sin(lat), cLat = Math.cos(lat), N = a / Math.sqrt(1 - e2 * s * s); h = Math.abs(cLat) > 1e-9 ? p / cLat - N : Math.abs(z) - b; const den = N + h; if (Math.abs(N + h) > 1e-6) lat = Math.atan2(z, p * (1 - e2 * N / den)); }
   const s = Math.sin(lat), N = a / Math.sqrt(1 - e2 * s * s); h = Math.abs(lat) < 1.4 ? p / Math.cos(lat) - N : z / s - N * (1 - e2);
   return { lat: lat * R2D, lon: lon * R2D, h };
 }
@@ -100,8 +100,11 @@ export function wgsToItm(lat, lon) {
 }
 /** ITM {E, N} → WGS84 {lat, lon} (deg). */
 export function itmToWgs(E, N) {
-  if (!Number.isFinite(E) || !Number.isFinite(N)) return { lat: 31.8, lon: 34.65 };
-  const g = tmInv(ITM_TM, E, N); const c = helmert(llaToEcef(g.lat, g.lon, 0, GRS80), -1); const w = ecefToLla(c[0], c[1], c[2], WGS84); return { lat: w.lat, lon: w.lon };
+  if (!Number.isFinite(E) || !Number.isFinite(N) || Math.abs(E) > 2e7 || Math.abs(N) > 2e7) return { lat: 31.8, lon: 34.65 };
+  const g = tmInv(ITM_TM, E, N);
+  if (!Number.isFinite(g.lat) || !Number.isFinite(g.lon)) return { lat: 31.8, lon: 34.65 };
+  const c = helmert(llaToEcef(g.lat, g.lon, 0, GRS80), -1); const w = ecefToLla(c[0], c[1], c[2], WGS84);
+  return Number.isFinite(w.lat) && Number.isFinite(w.lon) ? { lat: w.lat, lon: w.lon } : { lat: 31.8, lon: 34.65 };
 }
 export const ITM_LON0 = 35 + 12 / 60 + 16.261 / 3600;
 /** ITM meridian convergence γ (deg): grid azimuth = true azimuth − γ. Numerical (exact for the projection). */
@@ -136,17 +139,17 @@ export class LocalFrame {
     // origin, altitude ≈ ellipsoidal height (< 50 m off within 500 km); gravity direction differs from geocentric by < 0.2°.
     this.center = { x: 0, y: -this.R, z: 0 };
   }
-  ecefToLocal(X, Y, Z) { const d = [X - this.o[0], Y - this.o[1], Z - this.o[2]]; return { x: dot(d, this.ex), y: dot(d, this.ey), z: dot(d, this.ez) }; }
-  dirToLocal(X, Y, Z) { const d = [X, Y, Z]; return { x: dot(d, this.ex), y: dot(d, this.ey), z: dot(d, this.ez) }; }
-  localToEcef(x, y, z) { const o = this.o; return [o[0] + x * this.ex[0] + y * this.ey[0] + z * this.ez[0], o[1] + x * this.ex[1] + y * this.ey[1] + z * this.ez[1], o[2] + x * this.ex[2] + y * this.ey[2] + z * this.ez[2]]; }
-  dirToEcef(x, y, z) { return [x * this.ex[0] + y * this.ey[0] + z * this.ez[0], x * this.ex[1] + y * this.ey[1] + z * this.ez[1], x * this.ex[2] + y * this.ey[2] + z * this.ez[2]]; }
+  ecefToLocal(X, Y, Z) { const x0 = Number.isFinite(X) ? X : this.o[0], y0 = Number.isFinite(Y) ? Y : this.o[1], z0 = Number.isFinite(Z) ? Z : this.o[2]; const d = [x0 - this.o[0], y0 - this.o[1], z0 - this.o[2]]; return { x: dot(d, this.ex), y: dot(d, this.ey), z: dot(d, this.ez) }; }
+  dirToLocal(X, Y, Z) { const d = [Number.isFinite(X) ? X : 0, Number.isFinite(Y) ? Y : 0, Number.isFinite(Z) ? Z : 0]; return { x: dot(d, this.ex), y: dot(d, this.ey), z: dot(d, this.ez) }; }
+  localToEcef(x, y, z) { const lx = Number.isFinite(x) ? x : 0, ly = Number.isFinite(y) ? y : 0, lz = Number.isFinite(z) ? z : 0, o = this.o; return [o[0] + lx * this.ex[0] + ly * this.ey[0] + lz * this.ez[0], o[1] + lx * this.ex[1] + ly * this.ey[1] + lz * this.ez[1], o[2] + lx * this.ex[2] + ly * this.ey[2] + lz * this.ez[2]]; }
+  dirToEcef(x, y, z) { const lx = Number.isFinite(x) ? x : 0, ly = Number.isFinite(y) ? y : 0, lz = Number.isFinite(z) ? z : 0; return [lx * this.ex[0] + ly * this.ey[0] + lz * this.ez[0], lx * this.ex[1] + ly * this.ey[1] + lz * this.ez[1], lx * this.ex[2] + ly * this.ey[2] + lz * this.ez[2]]; }
   llaToLocal(lat, lon, h = 0) { const c = llaToEcef(lat, lon, h); return this.ecefToLocal(c[0], c[1], c[2]); }
   localToLla(x, y, z) { const c = this.localToEcef(x, y, z); return ecefToLla(c[0], c[1], c[2]); }
   /** ITM → local (flat, the city tiles' convention: x = E − E0, z = −(N − N0)) */
-  itmToFlat(E, N) { return { x: E - this.E0, z: -(N - this.N0) }; }
+  itmToFlat(E, N) { return { x: (Number.isFinite(E) ? E : this.E0) - this.E0, z: -((Number.isFinite(N) ? N : this.N0) - this.N0) }; }
   /** Geodetic height of a local point. Fast path (sphere, error < 0.3 m within 30 km) used every physics step:
    *  ellipsoid exact via localToLla when `exact`. */
-  height(x, y, z, exact) { if (exact) return this.localToLla(x, y, z).h; const c = this.center; return Math.hypot(x - c.x, y - c.y, z - c.z) - this.R; }
+  height(x, y, z, exact) { const lx = Number.isFinite(x) ? x : 0, ly = Number.isFinite(y) ? y : 0, lz = Number.isFinite(z) ? z : 0; if (exact) return this.localToLla(lx, ly, lz).h; const c = this.center; return Math.hypot(lx - c.x, ly - c.y, lz - c.z) - this.R; }
   /** Unit "up" (radial from the sphere centre) at a local point. */
   up(x, y, z, out = {}) {
     if (!out || typeof out !== 'object') out = {};

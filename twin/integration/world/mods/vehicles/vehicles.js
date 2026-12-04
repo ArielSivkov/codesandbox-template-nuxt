@@ -19,7 +19,8 @@
  */
 (function () {
   'use strict';
-  const T = window.THREE; if (!T) { console.warn('[vehicles] THREE missing'); return; }
+  const _root = typeof window !== 'undefined' ? window : globalThis;
+  const T = _root && _root.THREE; if (!T) { if (typeof console !== 'undefined') console.warn('[vehicles] THREE missing'); return; }
   const VERSION = '1.0.0';
   // ---------------------------------------------------------------- catalogue
   const TYPES = ['mini', 'hatch', 'sedan', 'suv', 'mpv', 'pickup', 'taxi', 'bus', 'minibus', 'van', 'garbage', 'mixer', 'excavator', 'crane', 'moto', 'scooter', 'escooter', 'bicycle', 'player', 'taxi_fpv'];
@@ -192,7 +193,7 @@ metalnessFactor = vMat.z;
     S.base = o.base || S.base; S.renderer = o.renderer || S.renderer; if (o.tier) S.tier = o.tier;
     S.ready = (async () => {
       try {
-        const G = window.ESH_GLTF; if (!G || !G.GLTFLoader) throw new Error('ESH_GLTF loaders missing (vendor/loaders.js)');
+        const G = _root && _root.ESH_GLTF; if (!G || !G.GLTFLoader) throw new Error('ESH_GLTF loaders missing (vendor/loaders.js)');
         S.loader = new G.GLTFLoader(); if (G.MeshoptDecoder) S.loader.setMeshoptDecoder(G.MeshoptDecoder);
         const r = await fetch(S.base + 'manifest.json'); if (!r.ok) throw new Error('manifest ' + r.status); S.manifest = await r.json();
         return S.manifest;
@@ -242,9 +243,11 @@ metalnessFactor = vMat.z;
   function loadOne(type) {
     if (S.kits.has(type)) return Promise.resolve(S.kits.get(type));
     if (S.loading.has(type)) return S.loading.get(type);
-    const t0 = performance.now();
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const p = new Promise((ok, no) => S.loader.load(S.base + type + '.glb', ok, undefined, no)).then(gltf => {
-      const root = gltf.scene.getObjectByName(type) || gltf.scene.children[0]; const meta = (root.userData && root.userData.esh) || (S.manifest.types[type] || {});
+      const root = gltf && gltf.scene ? (gltf.scene.getObjectByName(type) || gltf.scene.children[0]) : null;
+      if (!gltf || !gltf.scene || !root) throw new Error('empty glb: ' + type);
+      const meta = (root.userData && root.userData.esh) || (S.manifest && S.manifest.types && S.manifest.types[type] || {});
       const lods = [];
       for (let l = 0; l < 3; l++) { const ln = root.getObjectByName('LOD' + l); if (!ln) break;
         const fleetGeo = mergeNode(ln, p => !/^(interior|glass|steer|needle)$/.test(p.name), meta.rig);
@@ -260,17 +263,19 @@ metalnessFactor = vMat.z;
   // ---------------------------------------------------------------- single vehicle (player car, gameplay taxi/van, showroom)
   class Vehicle extends T.Group {
     constructor(kit, o = {}) {
-      super(); this.type = kit.type; this.kit = kit; this.meta = kit.meta; this.name = 'veh:' + kit.type;
+      super();
+      if (!kit || !Array.isArray(kit.lods) || !kit.lods.length) throw new Error('invalid vehicle kit');
+      this.type = kit.type; this.kit = kit; this.meta = kit.meta || {}; this.name = 'veh:' + kit.type;
       this.mat = material('single', { tier: o.tier, double: !!o.fpv });
       this.u = this.mat.userData.u; this.u.uPaint.value.copy(o.colour ? new T.Color(o.colour) : randomColour(kit.type));
       this.lights = { head: false, brake: false, reverse: false, turn: 0, hazard: false, running: o.running !== false, beacon: false };
-      this.spin = 0; this.steer = 0; this.parts = {}; this.eye = kit.meta.eye ? new T.Vector3().fromArray(kit.meta.eye) : null;
+      this.spin = 0; this.steer = 0; this.parts = {}; this.eye = this.meta.eye ? new T.Vector3().fromArray(this.meta.eye) : null;
       const lodMode = o.lod == null ? 'auto' : o.lod;
       const mk = l => { const lv = kit.lods[l]; if (!lv || !lv.geo) return null; const mesh = new T.Mesh(lv.geo, this.mat); mesh.castShadow = o.shadows !== false; mesh.receiveShadow = false; mesh.name = 'LOD' + l; return mesh; };
-      if (lodMode === 'auto') { this.lod = new T.LOD(); const d = o.lodDist || [0, 45, 160]; for (let l = 0; l < kit.lods.length; l++) { const m = mk(l); if (m) this.lod.addLevel(m, d[l] * (kit.meta.kind === 'heavy' ? 2.2 : 1)); } this.add(this.lod); this.body = this.lod.levels[0].object; }
-      else { this.body = mk(Math.min(lodMode, kit.lods.length - 1)); this.add(this.body); }
+      if (lodMode === 'auto') { this.lod = new T.LOD(); const d = o.lodDist || [0, 45, 160]; for (let l = 0; l < kit.lods.length; l++) { const m = mk(l); if (m) this.lod.addLevel(m, d[l] * (this.meta.kind === 'heavy' ? 2.2 : 1)); } this.add(this.lod); this.body = this.lod.levels[0] ? this.lod.levels[0].object : new T.Group(); }
+      else { this.body = mk(Math.max(0, Math.min(lodMode | 0, kit.lods.length - 1))) || new T.Group(); this.add(this.body); }
       // rig parts (only LOD0 carries them): steering wheel, speedo needle, glass + interior for first person
-      const rig = kit.lods[0].rig.parts, RI = kit.meta.rig || {};
+      const rig = (kit.lods[0] && kit.lods[0].rig && kit.lods[0].rig.parts) || {}, RI = this.meta.rig || {};
       for (const nm in rig) {
         const src = rig[nm]; if (nm === 'interior' && !o.fpv && !o.interior) continue;
         const g = mergeNode(src.parent, p => p === src); if (!g) continue;
@@ -410,13 +415,15 @@ metalnessFactor = vMat.z;
     return function factory(T_, max) {
       const f = new Fleet(Object.assign({ max: max + 4, types: map }, o)); const ids = new Array(max).fill(-1), last = new Float32Array(max), rnd = mulberry(o.seed || 9);
       load(map).catch(e => console.warn('[vehicles] transport load', e));
-      let tPrev = performance.now();
+      const nowFn = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      let tPrev = nowFn();
       return { object: f.object, fleet: f, tris: 0,
         update(out, n) {
-          const now = performance.now(), dt = Math.min(0.1, (now - tPrev) / 1000); tPrev = now;
+          const now = nowFn(), dt = Math.max(0, Math.min(0.1, (now - tPrev) / 1000)); tPrev = now;
+          if (!out || !(n > 0)) { for (let i = 0; i < max; i++) { if (ids[i] >= 0) { f.remove(ids[i]); ids[i] = -1; } } if (S.camera) f.update(dt, S.camera); return; }
           for (let i = 0; i < max; i++) { const o8 = i * 8; const active = i < n && out[o8 + 7] > 0.5;
             if (!active) { if (ids[i] >= 0) { f.remove(ids[i]); ids[i] = -1; } continue; }
-            const type = map[(out[o8 + 5] | 0) % map.length]; if (!f.has(type)) continue;
+            const type = map[((out[o8 + 5] | 0) % map.length + map.length) % map.length]; if (!f.has(type)) continue;
             if (ids[i] < 0 || !f.items[ids[i]] || f.items[ids[i]].type !== type) { if (ids[i] >= 0) f.remove(ids[i]); ids[i] = f.add(type, { rnd }); last[i] = out[o8 + 4]; }
             const id = ids[i]; if (id < 0) continue; const sp = out[o8 + 4];
             f.set(id, out[o8], out[o8 + 1], out[o8 + 2], out[o8 + 3]);
@@ -440,6 +447,6 @@ metalnessFactor = vMat.z;
     for (const t of TYPES) { const m = S.manifest.types[t]; if (!m) continue; rows.push({ type: t, he: HE[t], tris: m.tris, kb: m.kb, kind: m.kind }); }
     return rows;
   }
-  window.ESH_VEHICLES = { version: VERSION, TYPES, HE, LIGHT, PAINTS, MIX_TRAFFIC, MIX_PARKED, init, load, create, createSync, fleet, parked, transportVisual, randomColour, pickType, mulberry, setNight, tick, info, budget, material,
+  _root.ESH_VEHICLES = { version: VERSION, TYPES, HE, LIGHT, PAINTS, MIX_TRAFFIC, MIX_PARKED, init, load, create, createSync, fleet, parked, transportVisual, randomColour, pickType, mulberry, setNight, tick, info, budget, material,
     get types() { return S.manifest ? TYPES.filter(t => S.manifest.types[t]) : TYPES; }, get tier() { return S.tier; }, set tier(v) { S.tier = v; }, get night() { return S.night; }, _S: S, Vehicle, Fleet };
 })();

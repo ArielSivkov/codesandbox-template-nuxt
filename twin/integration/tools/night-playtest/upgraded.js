@@ -708,6 +708,24 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'כפר קאסם מערב / ראש העין צפון', slug: 'kfarqasimwest', lat: 32.11646, lon: 34.96658, inLocalNat: true },
       { name: 'רחובות מערב / שעריים', slug: 'shaarayimrehovot', lat: 31.89059, lon: 34.79804, inLocalNat: true },
     ],
+    block74: [
+      { name: 'פתח תקווה צפון / כפר אברהם', slug: 'kfaravrahampt', lat: 32.08922, lon: 34.88190, inLocalNat: true },
+      { name: 'רמת גן מרכז-מזרח / הלל-הרוא״ה', slug: 'hillelrg', lat: 32.08003, lon: 34.81838, inLocalNat: true },
+      { name: 'יפו העתיקה / עג׳מי חוף (תל אביב)', slug: 'ajamijaffa', lat: 32.05276, lon: 34.75497, inLocalNat: true },
+      { name: 'רחובות צפון / שרונה-מכון ויצמן', slug: 'sharonarehovot', lat: 31.89964, lon: 34.80857, inLocalNat: true },
+    ],
+    block75: [
+      { name: 'פתח תקווה מזרח / יוספטל', slug: 'yoseftalpt', lat: 32.08925, lon: 34.89250, inLocalNat: true },
+      { name: 'רמת גן דרום / נגבה-מרום נווה מערב', slug: 'negbarg', lat: 32.07104, lon: 34.82901, inLocalNat: true },
+      { name: 'ראש העין מערב / גבעת הסלעים', slug: 'givatshlaimrh', lat: 32.10747, lon: 34.97719, inLocalNat: true },
+      { name: 'רמלה צפון / גן חק״ל-נווה דוד', slug: 'ganhakalramla', lat: 31.93586, lon: 34.86129, inLocalNat: true },
+    ],
+    block76: [
+      { name: 'רמת גן צפון / שיכון ותיקים מזרח', slug: 'vatikimeastrg', lat: 32.08905, lon: 34.81835, inLocalNat: true },
+      { name: 'הרצליה צפון-מערב / נוף ים', slug: 'nofyamherzliya', lat: 32.17922, lon: 34.81797, inLocalNat: true },
+      { name: 'הצפון החדש / פנקס-ארלוזורוב (תל אביב)', slug: 'pinkastlv', lat: 32.08894, lon: 34.78657, inLocalNat: true },
+      { name: 'אבן יהודה מזרח / קדימה-צורן דרום', slug: 'evenyehudaeast', lat: 32.26965, lon: 34.91311, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

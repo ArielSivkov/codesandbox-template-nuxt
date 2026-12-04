@@ -14,12 +14,14 @@
           .patch(shader, opts) · .uniforms · .update(world?) · .bakeDay(on) · .stats()  */
 (function () {
 'use strict';
-const T = window.THREE; if (!T) return;
-const F = window.ESHFlora = window.ESHFlora || {};
+const _root = typeof window !== 'undefined' ? window : globalThis;
+const T = _root && _root.THREE; if (!T) return;
+const F = _root.ESHFlora = _root.ESHFlora || {};
 F.version = '1.0';
 const V3 = T.Vector3;
-const qs = new URLSearchParams(location.search);
-const TOUCH = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
+const qs = new URLSearchParams(typeof location !== 'undefined' && location && location.search ? location.search : '');
+const _mm = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : null;
+const TOUCH = !!(_mm && _mm.matches) || (typeof window !== 'undefined' && 'ontouchstart' in window);
 
 // ------------------------------------------------------------------ עזר
 function rng(seed) { let s = seed >>> 0; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; }
@@ -243,8 +245,8 @@ const U = F.uniforms = {
 F.ok = false;
 F.init = function (opts) {
   if (F.ok) return F; opts = opts || {};
-  const t0 = performance.now();
-  const defS = (TOUCH || (navigator.deviceMemory && navigator.deviceMemory < 6)) ? 1024 : 2048;
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const defS = (TOUCH || (typeof navigator !== 'undefined' && navigator.deviceMemory && navigator.deviceMemory < 6)) ? 1024 : 2048;
   const rawS = Number(qs.get('flora_tex') || opts.size);
   const S = Number.isFinite(rawS) && rawS >= 256 && rawS <= 2048 ? Math.round(rawS) : defS;
   const { col, hgt } = paintAtlas(S);
@@ -553,10 +555,10 @@ const LAMP_C = { sodium: new T.Color(1.0, 0.56, 0.22), led: new T.Color(0.8, 0.8
 let lastLamp = 0, lastFrame = -1, bake = null; const _lamps = [];
 F.cfg = { lampI: 6, lampR: 6.5, lampH: 7.2, night: 0.15, shadowR: { low: 0, medium: 45, high: 70 } };   // עוצמת פנס, רדיוס (מ'), גובה ראש, הרמת לילה, רדיוס צל לפי שכבה
 F.update = function (world) {
-  world = world || (window.YZW && YZW.world); if (!world || !world.camera || !world.camera.position) return;
+  world = world || (_root && _root.YZW && _root.YZW.world); if (!world || !world.camera || !world.camera.position) return;
   const fr = (world.renderer && world.renderer.info && world.renderer.info.render) ? world.renderer.info.render.frame : null;
   if (fr !== null) { if (fr === lastFrame) return; lastFrame = fr; }
-  const now = performance.now(), cam = world.camera.position;
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now(), cam = world.camera.position;
   const el = world.sun && Number.isFinite(world.sun.elevation) ? world.sun.elevation : 30;
   const night = clamp((2 - el) / 8, 0, 1);
   U.uFloraTime.value = now / 1000;
@@ -574,9 +576,9 @@ F.update = function (world) {
   _lamps.length = 0;
   const L = world.providers && world.providers.lamps;
   if (L && L.length) for (const l of L) { if (!l || !Number.isFinite(l.x) || !Number.isFinite(l.z)) continue; const d2 = (l.x - cam.x) ** 2 + (l.z - cam.z) ** 2; if (d2 < 90 * 90) _lamps.push([d2, l.x, (Number.isFinite(l.y) ? l.y : 0) + F.cfg.lampH, l.z, l.type === 'sodium' ? 'sodium' : 'led']); }
-  else if (window.YZAtmoLite && window.YZAtmoLite.lamps && window.YZAtmoLite.lamps.geometry && window.YZAtmoLite.lamps.geometry.attributes && window.YZAtmoLite.lamps.geometry.attributes.position) {
-    const p = window.YZAtmoLite.lamps.geometry.attributes.position, n = Math.min(window.YZAtmoLite.cnt || 0, p.count || 0);
-    for (let i = 0; i < n; i++) { const x = p.getX(i), z = p.getZ(i), d2 = (x - cam.x) ** 2 + (z - cam.z) ** 2; if (d2 < 90 * 90) _lamps.push([d2, x, p.getY(i) - 0.8, z, 'sodium']); } }
+  else if (_root && _root.YZAtmoLite && _root.YZAtmoLite.lamps && _root.YZAtmoLite.lamps.geometry && _root.YZAtmoLite.lamps.geometry.attributes && _root.YZAtmoLite.lamps.geometry.attributes.position) {
+    const p = _root.YZAtmoLite.lamps.geometry.attributes.position, n = Math.min(_root.YZAtmoLite.cnt || 0, p.count || 0);
+    for (let i = 0; i < n; i++) { const x = p.getX(i), z = p.getZ(i); if (!Number.isFinite(x) || !Number.isFinite(z)) continue; const y = p.getY(i), d2 = (x - cam.x) ** 2 + (z - cam.z) ** 2; if (d2 < 90 * 90) _lamps.push([d2, x, (Number.isFinite(y) ? y : 0) - 0.8, z, 'sodium']); } }
   _lamps.sort((a, b) => a[0] - b[0]);
   for (let i = 0; i < 8; i++) { const l = _lamps[i], P = U.uFloraLP.value[i], C = U.uFloraLC.value[i];
     if (!l) { P.set(0, -999, 0, 1); C.set(0, 0, 0, 0); continue; }

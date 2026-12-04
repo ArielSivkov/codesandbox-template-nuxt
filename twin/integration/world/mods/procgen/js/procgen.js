@@ -51,13 +51,17 @@
   }
 
   function styleProbs(rules, cls, wx, wy, roadName) {
-    const base = Object.assign({}, (rules.p_style_given_road_class.v[String(cls)] || rules.p_style_given_road_class.v['2']));
-    const R = rules.proximity_m.v; let observed = false;
-    for (const o of rules.observed_points) {
+    const mapV = (rules.p_style_given_road_class && rules.p_style_given_road_class.v) || {};
+    const base = Object.assign({}, (mapV[String(cls)] || mapV['2'] || {}));
+    const R = (rules.proximity_m && Number.isFinite(rules.proximity_m.v) && rules.proximity_m.v > 0) ? rules.proximity_m.v : 200;
+    let observed = false;
+    for (const o of (Array.isArray(rules.observed_points) ? rules.observed_points : [])) {
+      if (!o) continue;
       const d = Math.hypot(o.x - wx, o.y - wy); if (d > 4 * R || !(o.cls in base)) continue;
       base[o.cls] += 2 * Math.exp(-d / R); if (d < 40) observed = true;
     }
     for (const k in base) if (!(k in rules.params)) delete base[k];
+    if (!Object.keys(base).length) { const first = Object.keys(rules.params)[0]; if (first) base[first] = 1; }
     let s = 0; for (const k in base) s += base[k]; for (const k in base) base[k] /= s || 1;
     return { probs: base, observed };
   }
@@ -70,7 +74,7 @@
       return { key: (tile && tile.k) || '', origin: (tile && Array.isArray(tile.o) ? tile.o : [0, 0]), prov: PROV, roads: [], kinds, total: 0, ms: 0 };
     }
     const key = tile.k, ox = tile.o[0], oy = tile.o[1];
-    const roads = (tile.rd || []).map(r => ({ n: r.n || '', c: r.c, p: decode(r.r) }));
+    const roads = (Array.isArray(tile.rd) ? tile.rd : []).filter(r => r && Array.isArray(r.r) && r.r.length >= 4).map(r => ({ n: r.n || '', c: r.c, p: decode(r.r) }));
     const occ = occupancy(tile), J = junctionSet(roads);
     const isJ = (x, y) => J.has(Math.round(x * 2) + ',' + Math.round(y * 2));
     // על אספלט של דרך כלשהי באריח (לא רק הדרך שלאורכה מציבים): מרחק לציר < חצי רוחב + מרווח
@@ -86,7 +90,8 @@
       let L = 0; const seg = []; for (let i = 0; i < n - 1; i++) { const dx = r.p[2 * i + 2] - r.p[2 * i], dy = r.p[2 * i + 3] - r.p[2 * i + 1], l = Math.hypot(dx, dy); seg.push(l); L += l; }
       const mid = Math.floor((n - 1) / 2);
       const sp = styleProbs(rules, r.c, ox + r.p[2 * mid], oy + r.p[2 * mid + 1], r.n);
-      const style = pick(rng, sp.probs), P = rules.params[style], pri = rules.classes[style] ? rules.classes[style].priors : null;
+      const style = pick(rng, sp.probs), P = style ? rules.params[style] : null, pri = (rules.classes && style && rules.classes[style]) ? rules.classes[style].priors : null;
+      if (!P) return;
       out.roads.push({ i: ri, n: r.n, c: r.c, len: Math.round(L), style, p: Math.round(sp.probs[style] * 100) / 100, seed: seedKey, basis: sp.observed ? 'תצפית ברחוב זה' : 'סגנון השכונה' });
       const hw = HALF_W[r.c] || 4.5;
       const at = (s) => { let acc = 0; for (let i = 0; i < seg.length; i++) { if (acc + seg[i] >= s || i === seg.length - 1) { const u = seg[i] ? Math.min(1, (s - acc) / seg[i]) : 0, x = r.p[2 * i] + (r.p[2 * i + 2] - r.p[2 * i]) * u, y = r.p[2 * i + 1] + (r.p[2 * i + 3] - r.p[2 * i + 1]) * u; const ang = Math.atan2(r.p[2 * i + 3] - r.p[2 * i + 1], r.p[2 * i + 2] - r.p[2 * i]); return [x, y, ang]; } acc += seg[i]; } };
@@ -151,7 +156,7 @@
         for (const sd of [1, -1]) { const q = [pt[0] + nx * sd * (hw + 0.9), pt[1] + ny * sd * (hw + 0.9)]; if (!occ(q[0], q[1])) push('tactile', q[0], q[1], pt[2], 1, ri); }
       }
       // צביעת שפה אדום-לבן ליד צמתים (כלל נלמד: p_near)
-      const cr = rules.rules.find(x => x.id === 'curb_rw_near_junction');
+      const cr = Array.isArray(rules.rules) ? rules.rules.find(x => x && x.id === 'curb_rw_near_junction') : null;
       if (cr && r.c >= 2) {
         const W = cr.gen_param.paint_within_m;
         for (const [isj, s0, dir] of [[jStart, 0, 1], [jEnd, L, -1]]) {

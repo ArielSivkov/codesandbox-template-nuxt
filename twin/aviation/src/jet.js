@@ -133,33 +133,40 @@ export const FLAT_WORLD = { center: null, R: 6371000, surface: () => ({ y: 0, ty
 
 export class JetSim {
   constructor(params = FIGHTER, world = FLAT_WORLD) {
-    this.P = { ...params }; this.world = world; this.h = 1 / 120; this.acc = 0; this.t = 0;
+    this.P = { ...FIGHTER, ...(params && typeof params === 'object' ? params : {}) };
+    this.world = world && typeof world.surface === 'function' ? world : FLAT_WORLD;
+    this.h = 1 / 120; this.acc = 0; this.t = 0;
     this.fbw = true; this.infiniteFuel = false;
     this.reset({});
   }
   /** Place the aircraft. o: {x, y, z, heading (deg, grid: 0 = −z), speed (m/s, along nose), pitch (deg), onGround, fuel (kg), throttle} */
   reset(o) {
-    const P = this.P, hd = (o.heading || 0) * D2R, pt = (o.pitch || 0) * D2R;
-    this.pos = { x: o.x || 0, y: o.y || 0, z: o.z || 0 };
+    o = o && typeof o === 'object' ? o : {};
+    const fin = x => (Number.isFinite(x) ? x : 0);
+    const P = this.P, hd = fin(o.heading) * D2R, pt = fin(o.pitch) * D2R;
+    this.pos = { x: fin(o.x), y: fin(o.y), z: fin(o.z) };
     const up = this._up(this.pos, {});
     // grid-north tangent at the position (approx. −z projected on the horizon)
-    let nx = 0 - up.x * -up.z, ny = 0 - up.y * -up.z, nz = -1 - up.z * -up.z; const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+    let nx = 0 - up.x * -up.z, ny = 0 - up.y * -up.z, nz = -1 - up.z * -up.z;
+    let nl = Math.hypot(nx, ny, nz);
+    if (!Number.isFinite(nl) || nl < 1e-9) { nx = 1; ny = 0; nz = 0; nl = 1; }
+    nx /= nl; ny /= nl; nz /= nl;
     const ex = ny * up.z - nz * up.y, ey = nz * up.x - nx * up.z, ez = nx * up.y - ny * up.x; // east = north × up
     const hf = { x: nx * Math.cos(hd) + ex * Math.sin(hd), y: ny * Math.cos(hd) + ey * Math.sin(hd), z: nz * Math.cos(hd) + ez * Math.sin(hd) };
     const f = { x: hf.x * Math.cos(pt) + up.x * Math.sin(pt), y: hf.y * Math.cos(pt) + up.y * Math.sin(pt), z: hf.z * Math.cos(pt) + up.z * Math.sin(pt) };
     const u = { x: up.x * Math.cos(pt) - hf.x * Math.sin(pt), y: up.y * Math.cos(pt) - hf.y * Math.sin(pt), z: up.z * Math.cos(pt) - hf.z * Math.sin(pt) };
     this.q = quatFromBasis(f, u);
-    const sp = o.speed || 0; this.vel = { x: f.x * sp, y: f.y * sp, z: f.z * sp };
+    const sp = fin(o.speed); this.vel = { x: f.x * sp, y: f.y * sp, z: f.z * sp };
     if (o.onGround) { const s = this.world.surface(this.pos.x, this.pos.z); this.pos.y = s.y + P.gearH; this.vel = { x: hf.x * sp, y: hf.y * sp, z: hf.z * sp }; }
     this.p = 0; this.qr = 0; this.r = 0;                     // body rates (rad/s)
-    this.fuel = o.fuel != null ? o.fuel : P.fuelMax; this.thr = o.throttle != null ? o.throttle : (o.onGround ? 0 : 0.8);
-    this.eng = this.thr; this.ab = 0; this.abCmd = 0; this.gear = o.gear != null ? o.gear : !!o.onGround || (o.y || 0) < 300; this.onGround = !!o.onGround;
+    this.fuel = Number.isFinite(o.fuel) ? Math.max(0, o.fuel) : P.fuelMax; this.thr = Number.isFinite(o.throttle) ? clamp(o.throttle, 0, 1.1) : (o.onGround ? 0 : 0.8);
+    this.eng = this.thr; this.ab = 0; this.abCmd = 0; this.gear = o.gear != null ? o.gear : !!o.onGround || fin(o.y) < 300; this.onGround = !!o.onGround;
     this.crashed = null; this.events = []; this.maxG = 1; this.nz = 1; this.de = 0; this.dr = 0; this.tailStrike = false;
     this.prev = { pos: { ...this.pos }, q: { ...this.q } }; this.acc = 0;
     this._diag(); return this;
   }
   get mass() { return this.P.massEmpty + this.fuel; }
-  _up(p, o) { const c = this.world.center; if (!c) { o.x = 0; o.y = 1; o.z = 0; return o; } const dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, l = Math.hypot(dx, dy, dz); o.x = dx / l; o.y = dy / l; o.z = dz / l; return o; }
+  _up(p, o) { if (!o || typeof o !== 'object') o = {}; const c = this.world.center; if (!c) { o.x = 0; o.y = 1; o.z = 0; return o; } const dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, l = Math.hypot(dx, dy, dz); if (!Number.isFinite(l) || l < 1e-9) { o.x = 0; o.y = 1; o.z = 0; return o; } o.x = dx / l; o.y = dy / l; o.z = dz / l; return o; }
   altitude() { const c = this.world.center; if (!c) return this.pos.y; return Math.hypot(this.pos.x - c.x, this.pos.y - c.y, this.pos.z - c.z) - this.world.R; }
 
   /** Advance by a frame of dt seconds with input:

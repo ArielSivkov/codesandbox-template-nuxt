@@ -46,11 +46,14 @@ export class ShipSim {
   reset(o) {
     o = o && typeof o === 'object' ? o : {};
     this.pos = { x: fin0(o.x), y: fin0(o.y), z: fin0(o.z) }; this.vel = { x: fin0(o.vx), y: fin0(o.vy), z: fin0(o.vz) };
-    if (o.q) this.q = { ...o.q }; else { const u = this.up(this.pos, {}); const hd = (o.heading || 0) * Math.PI / 180;
+    if (o.q && typeof o.q === 'object') {
+      const qx = fin0(o.q.x), qy = fin0(o.q.y), qz = fin0(o.q.z), qw = fin0(o.q.w), qn = Math.hypot(qx, qy, qz, qw);
+      this.q = qn > 1e-12 ? { x: qx / qn, y: qy / qn, z: qz / qn, w: qw / qn } : { x: 0, y: 0, z: 0, w: 1 };
+    } else { const u = this.up(this.pos, {}); const hd = fin0(o.heading) * Math.PI / 180;
       let nx = u.x * u.z, ny = u.y * u.z, nz = -1 + u.z * u.z; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
       const ex = ny * u.z - nz * u.y, ey = nz * u.x - nx * u.z, ez = nx * u.y - ny * u.x;
       const f = { x: nx * Math.cos(hd) + ex * Math.sin(hd), y: ny * Math.cos(hd) + ey * Math.sin(hd), z: nz * Math.cos(hd) + ez * Math.sin(hd) };
-      const pt = (o.pitch || 0) * Math.PI / 180, F = { x: f.x * Math.cos(pt) + u.x * Math.sin(pt), y: f.y * Math.cos(pt) + u.y * Math.sin(pt), z: f.z * Math.cos(pt) + u.z * Math.sin(pt) };
+      const pt = fin0(o.pitch) * Math.PI / 180, F = { x: f.x * Math.cos(pt) + u.x * Math.sin(pt), y: f.y * Math.cos(pt) + u.y * Math.sin(pt), z: f.z * Math.cos(pt) + u.z * Math.sin(pt) };
       const U = { x: u.x * Math.cos(pt) - f.x * Math.sin(pt), y: u.y * Math.cos(pt) - f.y * Math.sin(pt), z: u.z * Math.cos(pt) - f.z * Math.sin(pt) };
       this.q = quatFromBasis(F, U); }
     this.w = { x: 0, y: 0, z: 0 }; this.landed = !!o.landed; this.crashed = null; this.events = []; this.heat = 0; this.thrustOn = 0; this.maxHeat = 0;
@@ -61,7 +64,7 @@ export class ShipSim {
   up(p, o) { if (!o || typeof o !== 'object') o = {}; const c = this.world.center; const dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, l = Math.hypot(dx, dy, dz); if (!Number.isFinite(l) || l < 1e-9) { o.x = 0; o.y = 1; o.z = 0; return o; } o.x = dx / l; o.y = dy / l; o.z = dz / l; return o; }
   r() { const c = this.world.center; return Math.hypot(this.pos.x - c.x, this.pos.y - c.y, this.pos.z - c.z); }
   altitude() { return this.r() - this.world.R; }
-  energy() { const v = this.vel; return 0.5 * (v.x * v.x + v.y * v.y + v.z * v.z) - this.mu / this.r(); }   // specific orbital energy (J/kg)
+  energy() { const v = this.vel, rr = this.r(); return rr > 1e-6 ? 0.5 * (v.x * v.x + v.y * v.y + v.z * v.z) - this.mu / rr : 0; }   // specific orbital energy (J/kg)
 
   /** input: { pitch, roll, yaw (−1..1), thrust (−1..1 main engine fwd/reverse), strafeX, strafeY (−1..1), boost: bool,
    *          toggleDampers: bool (edge), toggleNewtonian: bool (edge) } */
@@ -69,7 +72,7 @@ export class ShipSim {
     inp = inp || {};
     if (inp.toggleDampers) { this.dampers = !this.dampers; if (this.dampers) this.newtonian = false; this.events.push(this.dampers ? 'dampers-on' : 'dampers-off'); }
     if (inp.toggleNewtonian) { this.newtonian = !this.newtonian; this.dampers = !this.newtonian; this.events.push(this.newtonian ? 'newtonian-on' : 'newtonian-off'); }
-    const warp = this.newtonian && !this.thrusting(inp) ? this.warp : 1;
+    const warp = this.newtonian && !this.thrusting(inp) ? clamp(fin0(this.warp), 1, 1000) : 1;
     this.acc += (Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.25) : 0) * warp;
     let n = 0; const cap = 120 * 0.25 * Math.max(1, warp);
     while (this.acc >= this.h - 1e-9 && n < cap) { const pv = this.prev; pv.pos.x = this.pos.x; pv.pos.y = this.pos.y; pv.pos.z = this.pos.z; pv.q.x = this.q.x; pv.q.y = this.q.y; pv.q.z = this.q.z; pv.q.w = this.q.w; this.step(this.h, inp); this.acc -= this.h; n++; }

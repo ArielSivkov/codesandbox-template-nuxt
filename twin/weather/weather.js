@@ -126,7 +126,7 @@ export function normalizeOpenMeteo(json, source = 'open-meteo') {
   if (!json || typeof json !== 'object') throw new Error('תשובה ריקה');
   if (json.error) throw new Error(`Open-Meteo: ${json.reason || 'שגיאה'}`);
   const off = json.utc_offset_seconds || 0;
-  const out = { source, lat: json.latitude, lon: json.longitude, elevation_m: json.elevation ?? null,
+  const out = { source, lat: Number.isFinite(json.latitude) ? json.latitude : null, lon: Number.isFinite(json.longitude) ? json.longitude : null, elevation_m: Number.isFinite(json.elevation) ? json.elevation : null,
     timezone: json.timezone || 'GMT', current: null, hourly: [] };
   if (json.current && json.current.time != null) {
     const c = json.current;
@@ -135,7 +135,8 @@ export function normalizeOpenMeteo(json, source = 'open-meteo') {
   const h = json.hourly;
   if (h) {
     if (!Array.isArray(h.time)) throw new Error('hourly.time חסר');
-    for (let i = 0; i < h.time.length; i++) out.hourly.push(rec(k => (h[k] ? h[k][i] : null), json.hourly_units, h.time[i], off));
+    const hLen = Math.min(h.time.length, 20000);
+    for (let i = 0; i < hLen; i++) out.hourly.push(rec(k => (h[k] ? h[k][i] : null), json.hourly_units, h.time[i], off));
   }
   if (!out.current && !out.hourly.length) throw new Error('אין current ואין hourly');
   // Open-Meteo לא מחזיר visibility ב-current בכל המודלים — ממלאים מהשעה הקרובה
@@ -157,7 +158,11 @@ export function sampleAt(hourly, t) {
   let i = 1; while (i < rows.length - 1 && rows[i].time < t) i++;
   const a = rows[i - 1], b = rows[i], span = b.time - a.time;
   const f = span > 0 ? Math.max(0, Math.min(1, (t - a.time) / span)) : 0;
-  const L = k => (a[k] == null || b[k] == null ? (f < 0.5 ? a[k] : b[k]) : a[k] + (b[k] - a[k]) * f);
+  const L = k => {
+    const av = a[k], bv = b[k], aOk = typeof av === 'number' && Number.isFinite(av), bOk = typeof bv === 'number' && Number.isFinite(bv);
+    if (aOk && bOk) return av + (bv - av) * f;
+    return aOk ? av : (bOk ? bv : null);
+  };
   const r = { time: t, temp_c: L('temp_c'), wind_10m_ms: L('wind_10m_ms'), gust_ms: L('gust_ms'), cloud_cover: L('cloud_cover'),
     precip_mm: L('precip_mm'), visibility_m: L('visibility_m'), pressure_hpa: L('pressure_hpa'), is_day: f < 0.5 ? a.is_day : b.is_day, wind_dir_deg: null, wind_vec: null };
   if (a.wind_vec && b.wind_vec) {
@@ -222,9 +227,10 @@ export function createCache(opts) {
       let raw; try { raw = storage.getItem(key); } catch (e) { return null; }
       if (!raw) return null;
       let o; try { o = JSON.parse(raw); } catch (e) { try { storage.removeItem(key); } catch (_) {} return null; }
-      if (!o || typeof o.t !== 'number' || !('v' in o)) return null;
+      if (!o || typeof o.t !== 'number' || !Number.isFinite(o.t) || !('v' in o)) return null;
       const age = now() - o.t;
-      return { value: o.v, age_ms: age, fresh: age >= 0 && age < ttlMs };
+      const ttlOk = Number.isFinite(ttlMs) && ttlMs >= 0;
+      return { value: o.v, age_ms: age, fresh: ttlOk && age >= 0 && age < ttlMs };
     },
     set(key, value) {
       try { storage.setItem(key, JSON.stringify({ t: now(), v: value })); return true; } catch (e) { return false; } // מכסה מלאה → ממשיכים בלי מטמון

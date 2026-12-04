@@ -104,7 +104,12 @@ export const jetWhineHz = n1 => 700 + 3300 * clamp(n1, 0, 1.1);
 
 // ---------- סירה (מנוע חיצוני 3 צילינדרים, 2 פעימות) ----------
 export const BOAT = { idle: 900, max: 5800, cylinders: 3 };
-export const boatRpm = (throttle, cfg = BOAT) => cfg.idle + (cfg.max - cfg.idle) * Math.pow(clamp(throttle, 0, 1), 0.8);
+export function boatRpm(throttle, cfg = BOAT) {
+  const C = (cfg && typeof cfg === 'object') ? cfg : BOAT;
+  const idle = Number.isFinite(C.idle) ? C.idle : BOAT.idle;
+  const max = Number.isFinite(C.max) && C.max >= idle ? C.max : Math.max(idle, BOAT.max);
+  return idle + (max - idle) * Math.pow(clamp(throttle, 0, 1), 0.8);
+}
 
 // ---------- חללית ----------
 export const spaceshipHz = throttle => 48 * (1 + 0.6 * clamp(throttle, 0, 1));
@@ -140,8 +145,9 @@ export function dopplerFactor(sp, sv, lp, lv, c = SPEED_OF_SOUND) {
   const d = Math.hypot(dx, dy, dz);
   if (!Number.isFinite(d) || d < 1e-3) return 1;
   const ux = dx / d, uy = dy / d, uz = dz / d;
-  const vl = clamp((lv.x || 0) * ux + (lv.y || 0) * uy + (lv.z || 0) * uz, -0.9 * cSafe, 0.9 * cSafe);
-  const vs = clamp((sv.x || 0) * ux + (sv.y || 0) * uy + (sv.z || 0) * uz, -0.9 * cSafe, 0.9 * cSafe);
+  const fn = v => (Number.isFinite(v) ? v : 0);
+  const vl = clamp(fn(lv.x) * ux + fn(lv.y) * uy + fn(lv.z) * uz, -0.9 * cSafe, 0.9 * cSafe);
+  const vs = clamp(fn(sv.x) * ux + fn(sv.y) * uy + fn(sv.z) * uz, -0.9 * cSafe, 0.9 * cSafe);
   return clamp((cSafe + vl) / (cSafe + vs), 0.5, 2);
 }
 
@@ -274,14 +280,19 @@ export function countOccluders(a, b, buildings) {
     if (!B || !Number.isFinite(B.minx) || !Number.isFinite(B.maxx) || !Number.isFinite(B.minz) || !Number.isFinite(B.maxz)) continue;
     const t = segAabb2(a.x, a.z, b.x, b.z, B);
     if (!t) continue;
-    const top = B.top ?? ((B.base || 0) + (B.h || 10));
+    const rawTop = B.top ?? ((Number.isFinite(B.base) ? B.base : 0) + (Number.isFinite(B.h) ? B.h : 10));
+    const top = Number.isFinite(rawTop) ? rawTop : 10;
     const yAt = tt => a.y + (b.y - a.y) * tt;
     if (Math.min(yAt(t[0]), yAt(t[1])) >= top) continue;
-    if (B.p && (B.n || B.p.length / 2) >= 3) {
-      const p = B.p, m = B.n || p.length / 2;
-      let hit = pip(p, m, a.x, a.z) || pip(p, m, b.x, b.z);
-      for (let i = 0, j = m - 1; !hit && i < m; j = i++) hit = segSeg(a.x, a.z, b.x, b.z, p[2 * j], p[2 * j + 1], p[2 * i], p[2 * i + 1]);
-      if (!hit) continue;
+    if (B.p && B.p.length >= 6) {
+      const maxPts = Math.floor(B.p.length / 2);
+      const m = Number.isFinite(B.n) && B.n >= 3 ? Math.min(Math.floor(B.n), maxPts) : maxPts;
+      if (m >= 3) {
+        const p = B.p;
+        let hit = pip(p, m, a.x, a.z) || pip(p, m, b.x, b.z);
+        for (let i = 0, j = m - 1; !hit && i < m; j = i++) hit = segSeg(a.x, a.z, b.x, b.z, p[2 * j], p[2 * j + 1], p[2 * i], p[2 * i + 1]);
+        if (!hit) continue;
+      }
     }
     n++;
   }
