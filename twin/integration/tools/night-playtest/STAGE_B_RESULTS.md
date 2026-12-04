@@ -1683,3 +1683,15 @@
 | יעד city:רעות / מודיעין מזרח | PASS | loaded=true ground=1m nearBlds=104 walk=3.8m dark=0% shot=shots/stageb_city_reutmodiin.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 11:24:21 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:אור יהודה / יהוד מערב | PASS | loaded=true ground=1m nearBlds=33 walk=4.5m dark=0% shot=shots/stageb_city_oryehudawest.jpg |
+| יעד city:לוד מזרח / גני אביב | PASS | loaded=true ground=1m nearBlds=68 walk=3.8m dark=0% shot=shots/stageb_city_ganeiavivlod.jpg |
+| יעד city:פתח תקווה מערב / אם המושבות | PASS | loaded=true ground=1m nearBlds=74 walk=3.3m dark=0.7% shot=shots/stageb_city_emhamoshavotpt.jpg |
+| יעד city:לב תל אביב / בוגרשוב | PASS | loaded=true ground=1m nearBlds=6 walk=7.1m dark=0% shot=shots/stageb_city_bograshovtlv.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

@@ -8,11 +8,12 @@
  */
 (function () {
   'use strict';
+  if (typeof location === 'undefined' || typeof window === 'undefined' || typeof document === 'undefined' || typeof YZW === 'undefined') return;
   const qs = new URLSearchParams(location.search), $ = id => document.getElementById(id);
   const now = () => performance.now() / 1000;
   const MAX_PAIRS = 500;   // בלם לצילום האוטומטי (משוער: כ-100–200KB לזוג)
   let P = null, V = null, W0 = null, API = null;
-  const C = { on: false, from: 'walk', saved: null, pn: null, raw: null, sawAbs: false, h: null, p: 0, r: 0, conv: 0, pos: null, eye: { x: 0, y: 0, z: 0 }, inB: null,
+  const C = { on: false, gen: 0, from: 'walk', saved: null, pn: null, raw: null, sawAbs: false, h: null, p: 0, r: 0, conv: 0, pos: null, eye: { x: 0, y: 0, z: 0 }, inB: null,
     gps: { st: null, wid: null, state: 'off', est: null, estT: 0, out: false }, stream: null, video: null, camErr: '', track: null,
     fovLong: 67, fovSrc: '', vfov: 45, hfov: 41, offset: 0, auto: true, roll: true, caps: [], cov: new Map(), seq: 0, bytes: 0, last: null, busy: false, uiT: 0, bdT: 0, ringKey: '', oriPerm: 'n/a', flashT: 0 };
 
@@ -374,14 +375,15 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     init(world, api) {
       if (!world || !api) return;
       if (W0 || $('yzCmpCss')) this.dispose(W0 || world);
+      const myGen = ++C.gen;
       P = window.ComparePose; V = window.CompareCov; W0 = world; API = api;
       const st = document.createElement('style'); st.id = 'yzCmpCss'; st.textContent = CSS; document.head.appendChild(st);
       // "כבוי כברירת מחדל": המצב לא נשמר כמצב הפתיחה של הביקור הבא
-      api.on('mode', m => { if (m && m.id === 'compare') { try { localStorage.setItem('yzw.mode', JSON.stringify(C.from || 'walk')); } catch (e) { /* */ } } });
-      if (qs.get('compare') === '1') { const go = () => { if (C.bootT) clearTimeout(C.bootT); C.bootT = setTimeout(() => { C.bootT = null; if (W0 && YZW.mode() !== 'compare') YZW.setMode('compare'); }, 300); }; if (world.stats && world.stats.startMs) go(); else api.on('started', go); }
+      api.on('mode', m => { if (myGen !== C.gen) return; if (m && m.id === 'compare') { try { localStorage.setItem('yzw.mode', JSON.stringify(C.from || 'walk')); } catch (e) { /* */ } } });
+      if (qs.get('compare') === '1') { const go = () => { if (myGen !== C.gen) return; if (C.bootT) clearTimeout(C.bootT); C.bootT = setTimeout(() => { C.bootT = null; if (myGen === C.gen && W0 && YZW.mode() !== 'compare') YZW.setMode('compare'); }, 300); }; if (world.stats && world.stats.startMs) go(); else api.on('started', go); }
     },
     update() { if (C.on) applyCamera(); },   // late: אחרי כל מי שנוגע במצלמה (המשחק, תוסף המצלמה)
-    dispose(world) { if (C.bootT) { clearTimeout(C.bootT); C.bootT = null; } if (C.on) exit(world || W0); const st = $('yzCmpCss'); if (st) st.remove(); W0 = null; API = null; },
+    dispose(world) { C.gen++; if (C.bootT) { clearTimeout(C.bootT); C.bootT = null; } if (C.on) exit(world || W0); const st = $('yzCmpCss'); if (st) st.remove(); W0 = null; API = null; },
     modes: [{ id: 'compare', name: 'השוואה למציאות', icon: '📷', sub: 'מצלמה מול העולם', kind: 'plugin', enter, exit, update: modeUpdate }],
   });
   window.YZCompare = {

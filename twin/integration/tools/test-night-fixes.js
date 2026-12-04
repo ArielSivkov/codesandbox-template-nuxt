@@ -8843,6 +8843,70 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 65 / F298 (ג): 62-telemetry.js עוטף JSON.stringify ו-sendBeacon ב-try/catch בתוך flush');
   }
 
+  // ---- סבב 66 (F299–F302, ציון דרך F300 ו-800/800!): 35-camera, 58-npc, 69-compare & 68-map-layers ----
+  {
+    const vm66 = require('vm');
+    // --- F299 (א,ב,ג): 35-camera.js ---
+    const cam66Src = fs.readFileSync(path.join(WORLD, 'adapters/35-camera.js'), 'utf8');
+    let camHeadless = false;
+    try {
+      vm66.runInContext(cam66Src, vm66.createContext({ console, Math, Number, Object, Array }), { filename: '35-camera.js' });
+      camHeadless = true;
+    } catch (_) {}
+    ok(camHeadless, 'סבב 66 / F299 (א): 35-camera.js מגדר טעינה במצב headless ללא YZW/window/document');
+    const camInit = cam66Src.slice(cam66Src.indexOf('init(world, api) {'), cam66Src.indexOf('update(dt, world) {'));
+    ok(/C\.gen/.test(camInit) && /api\.on\('mode'[^\n]*C\.gen/.test(camInit),
+      'סבב 66 / F299 (ב): 35-camera.js מגדר מאזין mode במונה דור C.gen');
+    const camDisp = cam66Src.slice(cam66Src.indexOf('dispose(world) {'));
+    ok(/C\.world/.test(camDisp) && /typeof removeEventListener === 'function'/.test(camDisp),
+      'סבב 66 / F299 (ג): 35-camera.js שומר C.world לשחרור ומגדר removeEventListener ב-dispose');
+
+    // --- F300 (א,ב,ג — ציון דרך ממצא 300!): 58-npc.js ---
+    const npc66Src = fs.readFileSync(path.join(WORLD, 'adapters/58-npc.js'), 'utf8');
+    let npcHeadless = false;
+    try {
+      vm66.runInContext(npc66Src, vm66.createContext({ console, Math, Number, Object, Array }), { filename: '58-npc.js' });
+      npcHeadless = true;
+    } catch (_) {}
+    ok(npcHeadless, 'סבב 66 / F300 (א): 58-npc.js מגדר טעינה במצב headless ללא YZW');
+    const npcInit = npc66Src.slice(npc66Src.indexOf('async init(world, api) {'), npc66Src.indexOf('update(dt, world) {'));
+    ok(/api\.on\('mode'[^\n]*gen\s*!==\s*N\.gen/.test(npcInit) && /typeof addEventListener === 'function'/.test(npcInit),
+      'סבב 66 / F300 (ב): 58-npc.js מגדר מאזין mode במונה דור N.gen וגידור addEventListener');
+    const npcDisp = npc66Src.slice(npc66Src.indexOf('dispose(world) {'));
+    ok(/N\.root\.parent/.test(npcDisp) && /N\.world/.test(npcDisp) && /typeof removeEventListener === 'function'/.test(npcDisp),
+      'סבב 66 / F300 (ג): 58-npc.js מנתק N.root, שומר N.world ומגדר removeEventListener ב-dispose');
+
+    // --- F301 (א,ב,ג): 69-compare.js ---
+    const cmp66Src = fs.readFileSync(path.join(WORLD, 'adapters/69-compare.js'), 'utf8');
+    let cmpHeadless = false;
+    try {
+      vm66.runInContext(cmp66Src, vm66.createContext({ console, Math, Number, Object, Array, Map, URLSearchParams, performance: { now: () => 0 } }), { filename: '69-compare.js' });
+      cmpHeadless = true;
+    } catch (_) {}
+    ok(cmpHeadless, 'סבב 66 / F301 (א): 69-compare.js מגדר טעינה במצב headless ללא location/window/document/YZW');
+    const cmpInit = cmp66Src.slice(cmp66Src.indexOf('init(world, api) {'), cmp66Src.indexOf('update() {'));
+    ok(/C\.gen/.test(cmpInit) && /api\.on\('mode'[^\n]*C\.gen/.test(cmpInit),
+      'סבב 66 / F301 (ב): 69-compare.js מגדר מאזיני mode ו-started במונה דור C.gen');
+    const cmpDisp = cmp66Src.slice(cmp66Src.indexOf('dispose(world) {'));
+    ok(/C\.gen\+\+/.test(cmpDisp) && /if \(W0 \|\| \$\('yzCmpCss'\)\) this\.dispose/.test(cmpInit),
+      'סבב 66 / F301 (ג): 69-compare.js מקדם C.gen++ ב-dispose ומנקה #yzCmpCss כפול באתחול');
+
+    // --- F302 (א,ב,ג): 68-map-layers.js ---
+    const ml66Path = path.join(WORLD, 'adapters/68-map-layers.js');
+    const ml66Src = fs.readFileSync(ml66Path, 'utf8');
+    delete require.cache[require.resolve(ml66Path)];
+    const ml66Mod = require(ml66Path);
+    const huge66 = [{ x: 1e200, z: 0 }, { x: 0, z: 1e200 }, { x: -1e200, z: 0 }];
+    ok(Number.isFinite(ml66Mod.shoelace(huge66)) && Number.isFinite(ml66Mod.perimeter(huge66)),
+      'סבב 66 / F302 (א): 68-map-layers.js מונע גלישת Infinity ב-shoelace ו-perimeter');
+    const mlBuild = ml66Src.slice(ml66Src.indexOf('function build()'), ml66Src.indexOf('function onEsc()'));
+    ok(/getElementById\('yzMapLayersCss'\)/.test(mlBuild),
+      'סבב 66 / F302 (ב): 68-map-layers.js מנקה תג #yzMapLayersCss כפול בתוך build()');
+    const mlLayer = ml66Src.slice(ml66Src.indexOf('function layer(cx, V)'), ml66Src.indexOf('function hidePk()'));
+    ok(/S\.street\s*&&\s*W\.data\s*&&\s*W\.data\.tiles/.test(mlLayer),
+      'סבב 66 / F302 (ג): 68-map-layers.js מגדר W.data.tiles לפני לולאת הדגשת רחוב ב-layer()');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

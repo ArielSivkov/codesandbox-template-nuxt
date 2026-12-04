@@ -1773,3 +1773,26 @@
 
 - **בדיקה תקנית נקייה (`standard.js --settle-gc`):** **`16/16 (100%)`** (`load=7.99s < 20s`, `heap 78.2→106.0MB = 1.36x < 1.5x`, `faults=0`, `errors=0`) בצורה חלקה.
 - **אימותי שלמות מלאים:** `test-night-fixes` **`788/788 PASS`**, `19/19` סוויטות אימות ירוקות (`studio-release-gate` = **`RELEASE_GATE_PASSED`** `60` מתאמים), `sky/tools/build.mjs --check` תקין, `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, מרכז בקרה ירוק (`RAM 3539MB`, דיסק `38.1GB`, `4/4` שרתים, `0` התראות), `1.7` שעות עד שבת `15:00` במערכת.
+
+
+
+## ציד עומק סבב `66` (`04.12.2026 13:20–13:28`, ענף `ag/night-playtest` · ציון דרך משולש: ממצא `F300+`, `800/800` יחידה ו־`280` יישובים!)
+- **ציד עומק `deep_hunt_r66.js` (`4` אשכולות על `4` מתאמי ליבה חיים: `adapters/35-camera.js`, `adapters/58-npc.js`, `adapters/69-compare.js`, ו־`adapters/68-map-layers.js`):**
+  - **לפני תיקון (`before`):** אותרו **`12` ממצאים**, כולל קריסות headless ב־`35-camera`, `58-npc` ו־`69-compare`, חוסר בדיקות דור במאזיני `mode`/`started` ב־`35-camera`, `58-npc` ו־`69-compare`, חוסר גיבוי `C.world`/`N.world` וגידור `removeEventListener` ב־`dispose()`, חוסר ניתוק `N.root` ב־`58-npc`, גלישת `Infinity` ב־`L.shoelace`/`L.perimeter` עבור קואורדינטות ענק, שכפול תג `#yzMapLayersCss` ב־`build()`, וחוסר גידור `W.data.tiles` בהדגשת רחוב ב־`68-map-layers`.
+  - **תיקוני שורש ב־`TDD` (`RED 12 -> GREEN 800/800 PASS` ב־`test-night-fixes.js` — ציון דרך `800` בדיקות!):**
+    1. **ממצא `F299` (`adapters/35-camera.js`):** גידור headless ללא `YZW`/`window`/`document`/`addEventListener`/`removeEventListener`, מונה דור `C.gen` במאזין `mode`, וגיבוי `C.world` לשחרור ללא ארגומנט.
+    2. **ממצא `F300` — ציון דרך ממצא `300` (`adapters/58-npc.js`):** גידור headless ללא `YZW`/`addEventListener`/`removeEventListener`, בדיקת דור `gen !== N.gen` במאזין `mode`, שמירת וניתוק `N.root` מהורהו (כולל בביטול אתחול מיושן), וגיבוי `N.world` לשחרור `world.providers`.
+    3. **ממצא `F301` (`adapters/69-compare.js`):** גידור headless ללא `location`/`window`/`document`/`YZW`, מונה דור `C.gen` במאזיני `mode`/`started` ובטיימר ההפעלה, וקידום `C.gen++` ב־`dispose()`.
+    4. **ממצא `F302` (`adapters/68-map-layers.js`):** תחימת קואורדינטות ב־`L.shoelace`/`L.perimeter` למניעת גלישת `Infinity`, ניקוי `#yzMapLayersCss` כפול בתוך `build()`, וגידור `S.street && W.data && W.data.tiles` ב־`layer()`.
+  - **אחרי תיקון (`deep_hunt_r66.js --after`):** **`0 findings`** (`PASS=13/13`), אימות דפדפן חי `camOk=true, cmpOk=true, mlOk=true, faults=0, errs=0`; אומת ויזואלית ב־`shots/dh66_world_after.jpg` בהצלחה.
+- **סריקת `4` שכונות צפופות חדשות עם אריחי תלת־ממד אמיתיים (`upgraded.js --phase cities --cities-set block71`, `4/4 PASS`, `0` שגיאות JS — ציון דרך `280` ערים, שכונות ויישובים ישראליים אמיתיים מעבר לאשדוד!):**
+
+| יישוב / שכונה | קואורדינטות | אריח | מבנים קרובים | מרחק הליכה | חושך | סטטוס |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| אור יהודה / יהוד מערב | מיקום `32.02607, 34.87154` במפה | אריח `186_658` (`449`) | כמות `33` מבנים | מרחק `4.5m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| לוד מזרח / גני אביב | מיקום `31.95401, 34.90353` במפה | אריח `189_650` (`437`) | כמות `68` מבנים | מרחק `3.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| פתח תקווה מערב / אם המושבות | מיקום `32.08920, 34.87131` במפה | אריח `186_665` (`429`) | כמות `74` מבנים | מרחק `3.3m` בהליכה | חושך `0.7%` בפריים | תקין — צולם ואומת ויזואלית |
+| לב תל אביב / בוגרשוב | מיקום `32.07985, 34.76543` במפה | אריח `176_664` (`398`) | כמות `6` מבנים | מרחק `7.1m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+
+- **בדיקה תקנית נקייה (`standard.js --settle-gc`):** **`16/16 (100%)`** (`load=6.94s < 20s`, **`heap 82.4→102.1MB = 1.24x <= 1.3x`**, `faults=0`, `errors=0`) בצורה חלקה.
+- **אימותי שלמות מלאים:** `test-night-fixes` ציון דרך **`800/800 PASS`**, `19/19` סוויטות אימות ירוקות (`studio-release-gate` = **`RELEASE_GATE_PASSED`** `60` מתאמים), `sky/tools/build.mjs --check` תקין, `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, מרכז בקרה ירוק (`RAM 5091MB`, דיסק `38.2GB`, `4/4` שרתים, `0` התראות), `1.6` שעות עד שבת `15:00` במערכת.

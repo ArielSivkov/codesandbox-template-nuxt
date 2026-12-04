@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const NAMES = ['גוף ראשון', 'מאחור', 'מלפנים'], ICONS = ['👁', '🎥', '🤳'];
-  const C = { view: 0, pos: null, look: null, blend: 1, hidden: false, fov0: null };
+  const C = { view: 0, pos: null, look: null, blend: 1, hidden: false, fov0: null, gen: 0, world: null };
   const EYE = 1.6;
   function normView(v) { const n = Number(v); return Number.isFinite(n) ? (((Math.floor(n) % 3) + 3) % 3) : 0; }
   function syncIcon() { const b = document.getElementById('yzCam'); if (b) b.textContent = ICONS[C.view] || ICONS[0]; }
@@ -47,16 +47,19 @@
   }
   function clearOf(world, x, y, z) { const b = world && world.data && typeof world.data.buildingAt === 'function' ? world.data.buildingAt(x, z, 0.3) : null; return !(b && y < b.top + 0.4 && y > b.base - 1); }
   function setPlayerVisible(world, v) { const pl = world && world.scene && typeof world.scene.getObjectByName === 'function' ? world.scene.getObjectByName('player') : null; if (pl) pl.visible = v; C.hidden = !v; }
+  if (typeof YZW === 'undefined') return;
   YZW.register({
     id: 'camera', name: 'מצלמה: גוף ראשון / מאחור / מלפנים', dept: 'integration', order: 35, late: true,
     init(world, api) {
-      if (C.key) { removeEventListener('keydown', C.key); C.key = null; }
+      if (C.key) { if (typeof removeEventListener === 'function') removeEventListener('keydown', C.key); C.key = null; }
       if (!world) return;
-      const top = document.getElementById('top');
+      const myGen = ++C.gen;
+      C.world = world;
+      const top = typeof document !== 'undefined' ? document.getElementById('top') : null;
       if (top && !document.getElementById('yzCam')) { const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzCam'; b.setAttribute('aria-label', 'החלפת מבט מצלמה'); b.textContent = ICONS[C.view]; b.onclick = cycle; const bm = document.getElementById('bMine'); top.insertBefore(b, bm && bm.parentNode === top ? bm : null); }
       C.key = e => { const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return; if (overlayBlocked(world)) return; if (!target(world)) return; if (e.code === 'KeyV' || e.code === 'F5') { e.preventDefault(); cycle(); } };
-      addEventListener('keydown', C.key);
-      if (api && typeof api.on === 'function') api.on('mode', () => { C.blend = 0; if (C.hidden) setPlayerVisible(world, true); });
+      if (typeof addEventListener === 'function') addEventListener('keydown', C.key);
+      if (api && typeof api.on === 'function') api.on('mode', () => { if (myGen !== C.gen) return; C.blend = 0; if (C.hidden) setPlayerVisible(world, true); });
     },
     update(dt, world) {
       const G = world && world.G27, S = G && G.S, cam = world && world.camera;
@@ -99,8 +102,8 @@
       cam.position.copy(C.pos); cam.lookAt(C.look); cam.updateProjectionMatrix();
       if (world.sky) world.sky.position.copy(cam.position);
     },
-    dispose(world) { if (C.key) { removeEventListener('keydown', C.key); C.key = null; } const b = document.getElementById('yzCam'); if (b) b.remove(); if (C.hidden) setPlayerVisible(world, true); restoreNearFov(world && world.camera); C.pos = null; C.look = null; },
+    dispose(world) { C.gen++; if (C.key) { if (typeof removeEventListener === 'function') removeEventListener('keydown', C.key); C.key = null; } const b = typeof document !== 'undefined' ? document.getElementById('yzCam') : null; if (b) b.remove(); world = world || C.world; C.world = null; if (C.hidden) setPlayerVisible(world, true); restoreNearFov(world && world.camera); C.pos = null; C.look = null; },
     settings: [{ id: 'view', label: 'מבט מצלמה', type: 'select', options: [['0', 'גוף ראשון'], ['1', 'מאחור'], ['2', 'מלפנים']], get: () => String(C.view), set: v => { C.view = normView(v); C.blend = 0; syncIcon(); } }],
   });
-  window.YZCam = { cycle, get view() { return C.view; }, set view(v) { C.view = normView(v); C.blend = 0; syncIcon(); } };
+  if (typeof window !== 'undefined') window.YZCam = { cycle, get view() { return C.view; }, set view(v) { C.view = normView(v); C.blend = 0; syncIcon(); } };
 })();

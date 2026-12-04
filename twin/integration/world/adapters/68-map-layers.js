@@ -20,10 +20,11 @@
   const MAX_LAT = 85.05112878;
   L.merc = (lat, lon) => { const la = Number.isFinite(lat) ? Math.max(-MAX_LAT, Math.min(MAX_LAT, lat)) : 0, lo = Number.isFinite(lon) ? lon : 0; const s = Math.sin(la * Math.PI / 180); return { X: (lo + 180) / 360, Y: 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI) }; };
   L.unmerc = (X, Y) => { const x = Number.isFinite(X) ? X : 0.5, y = Number.isFinite(Y) ? Math.max(0, Math.min(1, Y)) : 0.5; return { lat: 180 / Math.PI * Math.atan(Math.sinh(Math.PI - 2 * Math.PI * y)), lon: x * 360 - 180 }; };
+  const clampCoord = x => Math.max(-1e7, Math.min(1e7, x));
   L.shoelace = pts => {
     if (!Array.isArray(pts) || pts.length < 3) return 0;
     const v = [];
-    for (const q of pts) if (q && Number.isFinite(q.x) && Number.isFinite(q.z)) v.push(q);
+    for (const q of pts) if (q && Number.isFinite(q.x) && Number.isFinite(q.z)) v.push({ x: clampCoord(q.x), z: clampCoord(q.z) });
     if (v.length < 3) return 0;
     let a = 0; const n = v.length;
     for (let i = 0; i < n; i++) { const q = v[i], r = v[(i + 1) % n]; a += q.x * r.z - r.x * q.z; }
@@ -32,7 +33,7 @@
   L.perimeter = (pts, closed = true) => {
     if (!Array.isArray(pts) || pts.length < 2) return 0;
     const v = [];
-    for (const q of pts) if (q && Number.isFinite(q.x) && Number.isFinite(q.z)) v.push(q);
+    for (const q of pts) if (q && Number.isFinite(q.x) && Number.isFinite(q.z)) v.push({ x: clampCoord(q.x), z: clampCoord(q.z) });
     if (v.length < 2) return 0;
     let p = 0; const n = v.length;
     for (let i = 0; i < (closed ? n : n - 1); i++) { const q = v[i], r = v[(i + 1) % n]; p += Math.hypot(r.x - q.x, r.z - q.z); }
@@ -132,7 +133,7 @@
         if (M.z >= 17) { cx.globalAlpha = 0.5; cx.lineWidth = 0.6; cx.strokeStyle = '#33415c'; cx.beginPath(); for (const B of buckets) for (const q of B) path(q); cx.stroke(); } cx.globalAlpha = 1; }
     }
     // רחוב מודגש
-    if (S.street && W.data) { cx.strokeStyle = '#ff3d7f'; cx.globalAlpha = 0.85; cx.lineWidth = Math.max(4, Math.min(10, M.z - 10)); cx.lineCap = 'round'; cx.beginPath();
+    if (S.street && W.data && W.data.tiles) { cx.strokeStyle = '#ff3d7f'; cx.globalAlpha = 0.85; cx.lineWidth = Math.max(4, Math.min(10, M.z - 10)); cx.lineCap = 'round'; cx.beginPath();
       for (const t of W.data.tiles.values()) { const P = t.roads && t.roads.length ? (proj.get(t) || tileProj(t)) : null; if (!P) continue;
         for (const r of t.roads) { if (r.name !== S.street || !r.p) continue; for (let i = 0; i + 1 < r.p.length; i += 2) { const m = L.apply(P.A, r.p[i], r.p[i + 1]); i ? cx.lineTo(m.X * Sk + ox, m.Y * Sk + oy) : cx.moveTo(m.X * Sk + ox, m.Y * Sk + oy); } } }
       cx.stroke(); cx.globalAlpha = 1; }
@@ -240,6 +241,7 @@
   }
 
   function build() {
+    const oldCss = document.getElementById('yzMapLayersCss'); if (oldCss) oldCss.remove();
     const css = document.createElement('style'); css.id = 'yzMapLayersCss'; css.textContent = `
 #yzMap .yzT{position:absolute;right:8px;top:calc(env(safe-area-inset-top) + 62px);display:flex;flex-direction:column;gap:6px}
 #yzMap .yzT .btn{width:44px;height:44px;min-height:44px;padding:0;font-size:19px;box-shadow:0 2px 8px #0004}
