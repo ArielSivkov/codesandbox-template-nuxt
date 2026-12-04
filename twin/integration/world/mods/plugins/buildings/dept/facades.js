@@ -158,6 +158,7 @@ vec3 eshEmit = vec3(0.0);
 `; }
 
 function createFacadeMaterial(THREE, opts = {}) {
+  opts = (opts && typeof opts === 'object') ? opts : {};
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const U = { uHide: { value: -1 }, uNight: { value: 0 }, uLit: { value: 0.4 }, uNear: { value: LOD.NEAR }, uFar: { value: LOD.FAR }, uHasTex: { value: 0 }, uDetail: { value: 1 },
     uTexP: { value: null }, uTexS: { value: null }, uTexR: { value: null } };
@@ -435,6 +436,13 @@ function attach(THREE, YZ, opts = {}) {
   function stats() { const r = E.info(); return Object.assign({ calls: r.calls, tris: r.tris, heapMB: r.heap, gpuVerts: r.gpuVerts, decoratedMeshes: decorated }, JSON.parse(JSON.stringify(st))); }
   function dispose() {
     scene.onBeforeRender = prevBR || (() => {});
+    if (opts.adjustLights !== false) {
+      if (hemi) hemi.intensity = hemiI;
+      if (bg0 && scene.background && typeof scene.background.copy === 'function') {
+        scene.background.copy(bg0);
+        if (scene.fog && scene.fog.color && typeof scene.fog.color.copy === 'function') scene.fog.color.copy(bg0);
+      }
+    }
     scene.remove(root);
     active.clear();
     for (const kd of KINDS) {
@@ -449,7 +457,7 @@ function attach(THREE, YZ, opts = {}) {
     mat.dispose();
   }
   sync(); E.requestRender();
-  return { material: mat, uniforms: U, setTime, findBuilding, hideBuilding, setHour(h) { applyNight(h >= 6 && h < 17.5 ? 0 : h >= 17.5 && h < 18.6 ? (h - 17.5) / 1.1 : h >= 5 && h < 6 ? 6 - h : 1, h); }, applyNight,
+  return { material: mat, uniforms: U, setTime, findBuilding, hideBuilding, setHour(h) { const hr = Number.isFinite(h) ? ((h % 24) + 24) % 24 : 12; applyNight(hr >= 6 && hr < 17.5 ? 0 : hr >= 17.5 && hr < 18.6 ? (hr - 17.5) / 1.1 : hr >= 5 && hr < 6 ? 6 - hr : 1, hr); }, applyNight,
     setQuality(q) { const lite = q === 'lite'; if (!!mat.defines.ESH_LITE !== lite) { if (lite) mat.defines.ESH_LITE = 1; else delete mat.defines.ESH_LITE; mat.needsUpdate = true; E.requestRender(); } },
     setDetail(on) { U.uDetail.value = on ? 1 : 0; root.visible = !!on; E.requestRender(); }, typologyOf, labels, stats, dispose, sync, root, instances: inst };
 }

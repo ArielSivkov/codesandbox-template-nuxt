@@ -39,15 +39,19 @@
 @media (orientation:landscape) and (max-height:500px){#yzChess{max-height:calc(100dvh - 8px);padding-bottom:6px}#yzChess .hd{padding:4px 8px 2px;margin-bottom:4px}#yzChess .tabs{margin-bottom:4px}#yzChess .tabs button,#yzChess .hd button{min-height:30px;padding:4px 8px;font-size:13px}#yzChess .bd{max-width:min(100%,calc(100dvh - 110px));margin:0 auto}#yzChess .sq{font-size:min(5.2dvh,22px)}}`;
 
   function create(opt) {
-    opt = opt || {};
+    opt = (opt && typeof opt === 'object') ? opt : {};
     const { ENGINE, WORKER_MAIN, LEVELS, Mentor: M, Lessons: L } = NS;
-    const store = opt.store || { get: (k, d) => d, set() {} };
+    const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+    const clampLevel = lv => Number.isFinite(+lv) ? Math.min(LEVELS.length - 1, Math.max(0, (+lv) | 0)) : 1;
+    const store = (opt.store && typeof opt.store.get === 'function' && typeof opt.store.set === 'function') ? opt.store : { get: (k, d) => d, set() {} };
     const E = ENGINE({ ttBits: 12 }), X = ENGINE({ ttBits: 8 });
     const G = { moves: [], sans: [], level: 1, color: 0, over: '', records: [], lastEngine: null, key: 'g0', gen: 0 };
     const V = { tab: 'game', sel: -1, targets: [], hint: [], bad: [], promo: null, thinking: false, checking: 0, ex: null, exDone: false, fb: null, panel: 'fb', hintFen: '', hintStage: 0, hintA: null };
     const stats = { mentorMainMs: null, mentorWorkerMs: null, engineMs: null, worker: false, feedbacks: 0 };
-    let ov = null, styleEl = null, worker = null, workerUrl = '', reqId = 0; const pending = new Map();
-    const $ = s => ov.querySelector(s);
+    let ov = null, styleEl = null, worker = null, workerUrl = '', reqId = 0, destroyed = false;
+    const pending = new Map(), timers = new Set();
+    const sched = (fn, ms) => { const id = setTimeout(() => { timers.delete(id); if (!destroyed) fn(); }, ms); timers.add(id); return id; };
+    const $ = s => ov && ov.querySelector(s);
     const ltr = s => String(s).replace(/[A-Za-z][A-Za-z0-9+#=!?-]*/g, m => '\u2066' + m + '\u2069');   // סימון מהלך (Qg8+) נשאר משמאל לימין בתוך שורה עברית
     const h = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = tag === 'p' || tag === 'h4' || tag === 'li' ? ltr(txt) : txt; return e; };
 
@@ -57,15 +61,16 @@
         const src = '(' + WORKER_MAIN.toString() + ')((' + ENGINE.toString() + ')({ttBits:18}),' + M.ANALYSE.toString() + ');';
         workerUrl = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
         worker = new Worker(workerUrl); stats.worker = true;
-        worker.onmessage = ev => { const d = ev.data || {}, cb = pending.get(d.id); if (cb && d.done) { pending.delete(d.id); cb(d); } };
-        worker.onerror = e => { console.warn('[chess] worker', e && e.message); stats.worker = false; worker = null; for (const [id, cb] of pending) { pending.delete(id); cb({ id, done: true, error: 'worker' }); } };
+        worker.onmessage = ev => { if (destroyed) return; const d = ev.data || {}, cb = pending.get(d.id); if (cb && d.done) { pending.delete(d.id); cb(d); } };
+        worker.onerror = e => { console.warn('[chess] worker', e && e.message); stats.worker = false; worker = null; if (workerUrl) { try { URL.revokeObjectURL(workerUrl); } catch (_) {} workerUrl = ''; } for (const [id, cb] of pending) { pending.delete(id); if (!destroyed) cb({ id, done: true, error: 'worker' }); } };
       } catch (e) { console.warn('[chess] no worker', e); worker = null; stats.worker = false; }
     }
     let FB = null;   // גיבוי בלי Worker: אותו קוד בחוט הראשי (העולם עלול להיתקע לרגע; קורה רק אם הדפדפן חוסם Worker)
     function request(msg, cb) {
+      if (destroyed) return;
       const id = ++reqId; msg.id = id;
       if (worker) { pending.set(id, cb); worker.postMessage(msg); return; }
-      setTimeout(() => { try {
+      sched(() => { try {
         FB = FB || ENGINE({ ttBits: 16 }); FB.setFen(msg.start || FB.START); for (const u of msg.moves || []) { const m = FB.uciToMove(u); if (!m) break; FB.make(m); }
         if (msg.type === 'analyse') { const t0 = Date.now(), a = M.ANALYSE(FB, msg.played, msg.depth); a.ms = Date.now() - t0; cb({ id, done: true, analysis: a }); }
         else { const r = FB.think(msg.opt || {}); cb({ id, done: true, move: r.move ? FB.moveToUci(r.move) : '', score: r.score, ms: r.ms }); }
@@ -76,7 +81,7 @@
     function replay() { E.setFen(E.START); G.sans = []; for (const u of G.moves) { const m = E.uciToMove(u); if (!m) break; G.sans.push(E.san(m)); E.make(m); } }
     function save() { store.set('game', { moves: G.moves, level: G.level, color: G.color, records: G.records, over: G.over === 'resign' ? 'resign' : '' }); }
     function load() {
-      const o = store.get('game', null); if (o && typeof o === 'object' && Array.isArray(o.moves)) { G.moves = o.moves.filter(u => typeof u === 'string'); G.level = Number.isFinite(+o.level) ? Math.min(LEVELS.length - 1, Math.max(0, o.level | 0)) : 1; G.color = o.color ? 1 : 0; G.records = Array.isArray(o.records) ? o.records : []; G.over = typeof o.over === 'string' ? o.over : ''; }
+      const o = store.get('game', null); if (o && typeof o === 'object' && Array.isArray(o.moves)) { G.moves = o.moves.filter(u => typeof u === 'string'); G.level = Number.isFinite(+o.level) ? clampLevel(o.level) : 1; G.color = o.color ? 1 : 0; G.records = Array.isArray(o.records) ? o.records.filter(r => r && typeof r === 'object') : []; G.over = (typeof o.over === 'string' && hasOwn(OVER, o.over)) ? o.over : ''; }
       replay(); G.moves.length = G.sans.length; G.key = 'g' + Date.now(); if (!G.over) checkOver(true);
     }
     const OVER = { mate: 'מט', stalemate: 'פט – תיקו', fifty: 'תיקו (50 מהלכים)', threefold: 'תיקו (חזרה משולשת)', material: 'תיקו (אין חומר למט)', resign: 'נכנעת' };
@@ -86,10 +91,11 @@
     function apply(uci) { const m = E.uciToMove(uci); if (!m) return false; G.sans.push(E.san(m)); E.make(m); G.moves.push(uci); return true; }
 
     function engineMove() {
-      if (G.over || E.side === G.color) return;
-      const lv = LEVELS[G.level], gen = G.gen; V.thinking = true; render();
+      if (destroyed || G.over || E.side === G.color) return;
+      G.level = clampLevel(G.level);
+      const lv = LEVELS[G.level] || LEVELS[0], gen = G.gen; V.thinking = true; render();
       request({ start: E.START, moves: G.moves.slice(), opt: { time: lv.time, maxDepth: lv.maxDepth, noise: lv.noise }, gameKey: G.key }, d => {
-        if (gen !== G.gen) return; V.thinking = false;
+        if (destroyed || gen !== G.gen) return; V.thinking = false;
         if (d.error || !d.move) { V.fb = { title: 'המנוע לא הצליח לחשב מהלך', lines: [String(d.error || '')], cat: '' }; render(); return; }
         const fen = E.getFen(); if (!apply(d.move)) { render(); return; }
         G.lastEngine = { fen, uci: d.move, score: d.score }; stats.engineMs = d.ms; V.hint = [];
@@ -102,8 +108,8 @@
       V.checking++; V.fb = null; checkOver(); save(); changed(); render();
       // שיחקת את המהלך שהרמז הציע? משתמשים באותו ניתוח (שלא יצא שהמנטור "מעדיף" פתאום מהלך אחר בחיפוש חוזר)
       const reuse = V.hintFen === fen && V.hintA && V.hintA.best === uci ? { analysis: Object.assign({}, V.hintA, { played: uci, playedScore: V.hintA.bestScore, error: undefined, ms: 0 }) } : null;
-      (reuse ? (m, cb) => setTimeout(() => cb(reuse), 0) : request)({ type: 'analyse', start: E.START, moves: before, played: uci, depth: M.DEPTH, gameKey: G.key }, d => {
-        V.checking--; if (gen !== G.gen) { render(); return; }
+      (reuse ? (m, cb) => sched(() => cb(reuse), 0) : request)({ type: 'analyse', start: E.START, moves: before, played: uci, depth: M.DEPTH, gameKey: G.key }, d => {
+        V.checking--; if (destroyed || gen !== G.gen) { render(); return; }
         if (d.error || !d.analysis || d.analysis.error) { V.fb = { title: 'המנטור לא הצליח לנתח את המהלך', lines: [], cat: '' }; render(); return; }
         const t0 = performance.now(), fb = M.explain(X, fen, d.analysis, V.wit || (V.wit = {})); stats.mentorMainMs = performance.now() - t0; stats.mentorWorkerMs = d.analysis.ms; stats.feedbacks++;
         G.records = G.records.filter(r => r.ply !== ply);
@@ -114,7 +120,7 @@
     }
     function newGame(level, color) {
       G.gen++; V.thinking = false; G.moves = []; G.sans = []; G.records = []; G.over = ''; G.lastEngine = null; G.key = 'g' + Date.now();
-      if (level != null) G.level = level; if (color != null) G.color = color;
+      if (level != null) G.level = clampLevel(level); if (color != null) G.color = color ? 1 : 0;
       E.setFen(E.START); V.sel = -1; V.targets = []; V.hint = []; V.bad = []; V.fb = null; V.panel = 'fb'; V.hintStage = 0;
       if (worker) worker.postMessage({ type: 'new' });
       save(); changed(); render(); engineMove();
@@ -145,7 +151,7 @@
 
     // ------------------------------------------------------------ תרגילים
     const doneSet = () => { const v = store.get('done', []); return new Set(Array.isArray(v) ? v : []); };
-    function startEx(ex) { V.ex = ex; V.exDone = false; E.setFen(ex.fen); V.sel = -1; V.targets = []; V.hint = []; V.bad = []; V.fb = { title: ex.title, lines: [ex.task], cat: '' }; changed(); render(); }
+    function startEx(ex) { if (!ex || typeof ex.fen !== 'string') return; V.ex = ex; V.exDone = false; E.setFen(ex.fen); V.sel = -1; V.targets = []; V.hint = []; V.bad = []; V.fb = { title: ex.title || '', lines: [ex.task || ''], cat: '' }; changed(); render(); }
     function exMove(uci) {
       const ex = V.ex, c = L.check(X, ex, uci); V.sel = -1; V.targets = [];
       if (c.ok) { E.setFen(ex.fen); E.make(E.uciToMove(uci)); V.exDone = true; const d = doneSet(); d.add(ex.id); store.set('done', [...d]); V.fb = { title: '✔ נכון!', lines: [ex.why], cat: 'best' }; changed(); }
@@ -157,6 +163,7 @@
     // ------------------------------------------------------------ קלט לוח
     const flipped = () => (V.ex ? V.ex.fen.split(' ')[1] === 'b' : G.color === 1);
     function tap(sq) {
+      if (!Number.isInteger(sq) || sq < 0 || (sq & 0x88)) return;
       const inEx = !!V.ex; if (inEx ? V.exDone : (G.over || E.side !== G.color || V.thinking)) return;
       const lm = E.legalMoves();
       if (V.sel >= 0 && V.targets.includes(sq)) {
@@ -171,7 +178,8 @@
 
     // ------------------------------------------------------------ ציור
     function mini(fen) {
-      X.setFen(fen); const bl = fen.split(' ')[1] === 'b', d = h('div', 'mini');
+      const fStr = (typeof fen === 'string' && fen.trim()) ? fen : X.START;
+      X.setFen(fStr); const bl = fStr.split(' ')[1] === 'b', d = h('div', 'mini');
       for (let i = 0; i < 64; i++) { const row = i >> 3, col = i & 7, r = bl ? row : 7 - row, f = bl ? 7 - col : col, pc = X.piece(r * 16 + f), s = h('span', (r + f) & 1 ? 'l' : 'd'); if (pc) s.appendChild(h('span', pc >> 3 ? 'b' : 'w', GLYPH[pc & 7] + VS)); d.appendChild(s); }
       return d;
     }
@@ -194,21 +202,24 @@
       if (V.promo) { box.appendChild(h('h4', '', 'במה להכתיר?')); const row = h('div', 'row'); for (const u of V.promo) { const b = h('button', '', M.PIECE[' pnbrq'.indexOf(u[4])]); b.dataset.promo = u; b.onclick = () => { V.promo = null; V.ex ? exMove(u) : playerMove(u); }; row.appendChild(b); } box.appendChild(row); return; }
       if (!fb) { box.appendChild(h('h4', '', V.checking ? 'המנטור בודק את המהלך…' : 'המנטור')); if (!V.checking) box.appendChild(h('p', 'mut', 'שחק מהלך – ואשווה אותו למה שהמנוע היה משחק. אסביר רק מה שאפשר לבדוק בעמדה.')); return; }
       box.className = 'mn c-' + (fb.cat || 'x'); box.appendChild(h('h4', '', fb.title)); if (fb.witty) box.appendChild(h('p', 'wit', fb.witty)); for (const l of fb.lines || []) if (l) box.appendChild(h('p', '', l));
-      if (fb.principle && fb.principle !== 'none') box.appendChild(h('p', 'mut', 'עיקרון: ' + M.PRINCIPLES[fb.principle]));
+      if (fb.principle && fb.principle !== 'none' && hasOwn(M.PRINCIPLES, fb.principle)) box.appendChild(h('p', 'mut', 'עיקרון: ' + M.PRINCIPLES[fb.principle]));
     }
     function renderSummary(box) {
-      const s = M.summary(G.records); box.appendChild(h('h4', '', 'סיכום המשחק' + (G.over ? ' · ' + (OVER[G.over] || G.over) : '')));
+      const overText = hasOwn(OVER, G.over) ? OVER[G.over] : '';
+      const s = M.summary(G.records); box.appendChild(h('h4', '', 'סיכום המשחק' + (overText ? ' · ' + overText : '')));
       if (!s.total) { box.appendChild(h('p', 'mut', 'עוד אין מהלכים שנותחו.')); return; }
       box.appendChild(h('p', '', M.ORDER.map(k => M.CATS[k].he + ': ' + s.counts[k]).join(' · ')));
       if (s.focus) box.appendChild(h('p', '', 'מה לתרגל: ' + s.focus + '.'));
       if (!s.worst.length) box.appendChild(h('p', '', 'לא נמצאו טעויות מעל סף "אי-דיוק" – לפי המנוע בעומק ' + M.DEPTH + '.'));
       s.worst.forEach((r, i) => { const w = h('div', 'wr'); w.dataset.worst = i; w.appendChild(mini(r.fen)); const t = h('div');
-        t.appendChild(h('p', '', (i + 1) + '. מהלך ' + r.moveNo + ': ' + r.playedSan + ' – ' + M.CATS[r.cat].he + ' (הפסד ' + r.loss + ')')); t.appendChild(h('p', 'mut', 'המנוע העדיף ' + r.bestSan + '. ' + (r.why || ''))); w.appendChild(t); box.appendChild(w); });
+        const catHe = hasOwn(M.CATS, r.cat) ? M.CATS[r.cat].he : '';
+        t.appendChild(h('p', '', (i + 1) + '. מהלך ' + r.moveNo + ': ' + r.playedSan + ' – ' + catHe + ' (הפסד ' + r.loss + ')')); t.appendChild(h('p', 'mut', 'המנוע העדיף ' + r.bestSan + '. ' + (r.why || ''))); w.appendChild(t); box.appendChild(w); });
       box.appendChild(h('p', 'mut', 'הפסד = סנטי-רגלי לפי המנוע של העמדה. זו הערכת מנוע, לא ציון של שחקן.'));
     }
     function renderGame(body) {
       const st = h('div', 'st'); const turn = E.side === G.color;
-      st.textContent = G.over ? 'המשחק נגמר: ' + (OVER[G.over] || G.over) + (G.over === 'mate' ? (turn ? ' – הפסדת' : ' – ניצחת!') : '') : V.thinking ? 'היריב חושב…' : (turn ? 'התור שלך (' + (G.color ? 'שחור' : 'לבן') + ')' : '') + (E.inCheck() ? ' · שח!' : '');
+      const overText = hasOwn(OVER, G.over) ? OVER[G.over] : '';
+      st.textContent = overText ? 'המשחק נגמר: ' + overText + (G.over === 'mate' ? (turn ? ' – הפסדת' : ' – ניצחת!') : '') : V.thinking ? 'היריב חושב…' : (turn ? 'התור שלך (' + (G.color ? 'שחור' : 'לבן') + ')' : '') + (E.inCheck() ? ' · שח!' : '');
       st.id = 'yzChessStatus'; body.appendChild(st);
       const box = h('div', 'mn'); box.id = 'yzChessMentor'; body.appendChild(box); if (V.panel === 'sum') renderSummary(box); else renderFb(box);
       const r1 = h('div', 'row'), mk = (id, t, fn, dis) => { const b = h('button', '', t); b.id = id; b.disabled = !!dis; b.onclick = fn; return b; };
@@ -216,7 +227,7 @@
       r1.appendChild(mk('yzChessWhy', '❓ למה היריב שיחק כך', explainLast, !G.lastEngine)); body.appendChild(r1);
       const r2 = h('div', 'row');
       r2.appendChild(mk('yzChessSum', V.panel === 'sum' ? 'חזרה למנטור' : '📋 סיכום', () => { V.panel = V.panel === 'sum' ? 'fb' : 'sum'; render(); }));
-      const lv = h('select'); lv.id = 'yzChessLevel'; lv.setAttribute('aria-label', 'רמת היריב'); LEVELS.forEach((l, i) => { const o = h('option', '', 'יריב: ' + l.name); o.value = i; lv.appendChild(o); }); lv.value = G.level; lv.onchange = () => { G.level = +lv.value; save(); }; r2.appendChild(lv);
+      const lv = h('select'); lv.id = 'yzChessLevel'; lv.setAttribute('aria-label', 'רמת היריב'); LEVELS.forEach((l, i) => { const o = h('option', '', 'יריב: ' + l.name); o.value = i; lv.appendChild(o); }); lv.value = G.level; lv.onchange = () => { G.level = clampLevel(lv.value); save(); }; r2.appendChild(lv);
       r2.appendChild(mk('yzChessNew', '♟ משחק חדש', () => newGame(G.level, G.color))); r2.appendChild(mk('yzChessSide', G.color ? 'אני: שחור' : 'אני: לבן', () => newGame(G.level, G.color ^ 1))); body.appendChild(r2);
       body.appendChild(h('p', 'mut', 'המנטור הוא עוזר מבוסס מנוע (עומק ' + M.DEPTH + '). חוזקו לא נמדד מול שחקנים מדורגים, ואין כאן הבטחה לרמת אלוף – רק תרגול.'));
     }
@@ -245,8 +256,10 @@
       const body = $('.body'); body.textContent = '';
       if (V.tab === 'game') renderGame(body); else if (V.tab === 'train') renderTrain(body); else renderTeach(body);
     }
-    function setTab(t) { if (t === V.tab) return; if (V.ex) leaveEx(); V.tab = t; V.fb = t === 'game' ? V.fb : null; V.promo = null; render(); }
+    function setTab(t) { if (t !== 'game' && t !== 'train' && t !== 'teach') return; if (t === V.tab) return; if (V.ex) leaveEx(); V.tab = t; V.fb = t === 'game' ? V.fb : null; V.promo = null; render(); }
     function build() {
+      const oldCss = document.getElementById('yzChessCss'); if (oldCss) oldCss.remove();
+      const oldOv = document.getElementById('yzChess'); if (oldOv) oldOv.remove();
       styleEl = document.createElement('style'); styleEl.id = 'yzChessCss'; styleEl.textContent = CSS; document.head.appendChild(styleEl);
       ov = h('div'); ov.id = 'yzChess'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'עמדת שחמט'); ov.dir = 'rtl'; ov.style.display = 'none';
       const hd = h('div', 'hd'); hd.appendChild(h('b', '', '♟ שולחן השחמט · המנטור')); const x = h('button', '', 'לקום ✕'); x.id = 'yzChessClose'; x.onclick = () => { opt.onClose ? opt.onClose() : close(); }; hd.appendChild(x); ov.appendChild(hd);
@@ -256,15 +269,16 @@
       document.body.appendChild(ov);
     }
     function open() {
+      destroyed = false;
       if (!ov) { build(); mkWorker(); load(); }
       ov.style.display = 'block'; changed(); render();
       if (!G.over && E.side !== G.color && !V.thinking && !V.ex) engineMove();
     }
     function close() { if (ov) ov.style.display = 'none'; }
     const isOpen = () => !!ov && ov.style.display !== 'none';
-    function destroy() { G.gen++; if (worker) { worker.terminate(); worker = null; } if (workerUrl) { URL.revokeObjectURL(workerUrl); workerUrl = ''; } pending.clear(); if (ov) ov.remove(); if (styleEl) styleEl.remove(); ov = styleEl = null; }
+    function destroy() { destroyed = true; G.gen++; for (const id of timers) clearTimeout(id); timers.clear(); if (worker) { worker.terminate(); worker = null; } if (workerUrl) { try { URL.revokeObjectURL(workerUrl); } catch (_) {} workerUrl = ''; } pending.clear(); if (ov) ov.remove(); if (styleEl) styleEl.remove(); ov = styleEl = null; }
 
-    return { open, close, isOpen, destroy, state: G, view: V, stats, pieces, newGame, takeBack, hint, explainLast, setTab, tap: name => tap(E.sqOf(name)), fen: () => E.getFen(), get el() { return ov; } };
+    return { open, close, isOpen, destroy, state: G, view: V, stats, pieces, newGame, takeBack, hint, explainLast, setTab, tap: name => { if (typeof name === 'string') tap(E.sqOf(name)); }, fen: () => E.getFen(), get el() { return ov; } };
   }
   NS.UI = { create };
 })(window);

@@ -18,7 +18,7 @@
   const SRC = (document.currentScript && document.currentScript.src) || location.href;
   const BASE = SRC.replace(/[^/]*$/, '');
   const ID = 'buildings';
-  const S = { on: false, world: null, api: null, TY: null, LM: null, FX: null, mats: null, MATS: null, U: null, tiles: new Map(), kit: {}, balc: null,
+  const S = { on: false, gen: 0, world: null, api: null, TY: null, LM: null, FX: null, mats: null, MATS: null, U: null, tiles: new Map(), kit: {}, balc: null,
     nearT: 0, nearKey: '', dekel: null, dekelObjs: [], dekelMesh: null, dekelLines: null, labels: [], origNear: null, patched: new Map(), cardObs: null,
     tileHints: new Map(), hintSrc: null,
     capScale: 1, capT: 0,
@@ -38,7 +38,8 @@
   // ------------------------------------------------------------ חומרים
   function tileRoofMat(THREE) {
     const m = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xffffff });
-    new THREE.TextureLoader().load(BASE + 'tex/roof_tiles_albedo_512.webp', tx => { tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 2; m.map = tx; m.needsUpdate = true; }, undefined, () => {});
+    const myGen = S.gen;
+    new THREE.TextureLoader().load(BASE + 'tex/roof_tiles_albedo_512.webp', tx => { if (!S.on || myGen !== S.gen) { tx.dispose(); return; } tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 2; m.map = tx; m.needsUpdate = true; }, undefined, () => {});
     m.name = 'yz-roof-tile'; return m;
   }
   // ------------------------------------------------------------ גיוון חזיתות (מעל השיידר של מחלקת הבניינים, בלי לשכפל אותו)
@@ -100,6 +101,8 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
     const ck = mat.customProgramCacheKey; mat.customProgramCacheKey = () => ck() + '-yzvar1';
   }
   function setPalette(pal, w) {
+    if (!Array.isArray(pal) || !pal.length || !S.world || !S.world.THREE) return;
+    w = Array.isArray(w) ? w : [];
     const THREE = S.world.THREE, U = S.U || (S.mats && S.mats.facade.userData.uniforms); if (!U || !U.uYzPal) return;
     const n = Math.min(8, pal.length); let tot = 0; for (let i = 0; i < n; i++) tot += w[i] || 0; let acc = 0; const cum = [];
     for (let i = 0; i < 8; i++) { if (i < n) { acc += (w[i] || 0) / (tot || 1); U.uYzPal.value[i] = new THREE.Vector3(...pal[i]); } else U.uYzPal.value[i] = U.uYzPal.value[n - 1]; cum.push(i < n - 1 ? acc : 1.01); }
@@ -107,19 +110,25 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
   }
   // ספריית מראה (swarm/photolearn → look/look-library.json דרך tools/assemble.sh): פורמט סובלני; מה שלא מזוהה נשאר ברירת מחדל
   async function loadLook() {
+    const myGen = S.gen;
     let idx; try { idx = await (await fetch(BASE + 'look/index.json')).json(); } catch (e) { return; }
+    if (!S.on) return;
+    if (myGen !== S.gen) return;
     if (!idx || !idx.available) { S.look = { source: LOOK.source }; return; }
     let L; try { L = await (await fetch(BASE + 'look/' + (idx.file || 'look-library.json'))).json(); } catch (e) { return; }
+    if (!S.on) return;
+    if (myGen !== S.gen || !L || typeof L !== 'object') return;
     const used = [], TY = S.TY, U = S.U;
     const hex = c => typeof c === 'string' && /^#?[0-9a-f]{6}$/i.test(c) ? [0, 2, 4].map(i => parseInt(c.replace('#', '').substr(i, 2), 16) / 255) : Array.isArray(c) && c.length >= 3 ? c.map(v => v > 1 ? v / 255 : v) : null;
     const lin = c => c.map(v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));   // swatch ב-sRGB → ליניארי
     const palSrc = L.plaster_palette || L.palette || (L.colors && L.colors.plaster) || (L.global && L.global.plaster_palette);
     if (Array.isArray(palSrc) && palSrc.length) { const pal = [], w = [];
-      for (const e of palSrc.slice(0, 8)) { const c = hex(e.rgb || e.hex || e.color || e.srgb || e); if (!c) continue; pal.push(e.linear ? c : lin(c).map(v => Math.min(0.97, v))); w.push(+e.freq || +e.weight || +e.p || 1); }
+      for (const e of palSrc.slice(0, 8)) { if (e == null) continue; const raw = (typeof e === 'object' && !Array.isArray(e)) ? (e.rgb || e.hex || e.color || e.srgb) : e; const c = hex(raw); if (!c) continue; const isLin = typeof e === 'object' && !Array.isArray(e) && e.linear; pal.push(isLin ? c : lin(c).map(v => Math.min(0.97, v))); w.push((typeof e === 'object' && !Array.isArray(e) ? (+e.freq || +e.weight || +e.p) : 1) || 1); }
       if (pal.length >= 2) { setPalette(pal, w); used.push('plaster_palette×' + pal.length); } }
     const per = L.typology || L.by_typology || L.per_typology || {};
     const NAME = { villa: TY.T.VILLA, walkup: TY.T.WALKUP, shikun: TY.T.WALKUP, rakevet: TY.T.RAKEVET, block: TY.T.BLOCK, tower: TY.T.TOWER, commercial: TY.T.COMMERCIAL, public: TY.T.PUBLIC };
-    for (const k in per) { const code = NAME[k] != null ? NAME[k] : (+k >= 0 ? +k : null), P = code != null && TY.FACADE[code], f = per[k]; if (!P || !f) continue;
+    const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    for (const k in per) { if (!hasOwn(per, k)) continue; const code = hasOwn(NAME, k) ? NAME[k] : (/^\d+$/.test(k) ? +k : null), P = code != null && hasOwn(TY.FACADE, code) ? TY.FACADE[code] : null, f = per[k]; if (!P || !f || typeof f !== 'object') continue;
       const g = (...ks) => { for (const kk of ks) { const v = f[kk]; if (v != null && isFinite(+(v.p != null ? v.p : v.freq != null ? v.freq : v))) return clamp(+(v.p != null ? v.p : v.freq != null ? v.freq : v), 0, 1); } return null; };
       const m = { balc: g('balcony', 'balconies', 'balc'), closed: g('closed_balcony', 'balcony_closed', 'closed'), shut: g('shutters_closed', 'shutter', 'shutters'), ac: g('ac_unit', 'ac', 'ac_units'), pil: g('pilotis', 'pil') };
       for (const kk in m) if (m[kk] != null) { P[kk] = m[kk]; used.push(k + '.' + kk); }
@@ -243,7 +252,7 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
       if (shops) flagsInf.push('חנויות בקומת הקרקע (משוער: חזית לשדרה)');
     }
     const flags = TY.facadeFlags(cls.code, seed, shops);
-    if (hint) { const hm = hint.m != null ? hint.m : hint.material; const mi = typeof hm === 'number' ? hm : MAT_NAME[String(hm || '').toLowerCase()]; if (mi != null && mi >= 0 && mi <= 3) flags.mat = mi; }
+    if (hint) { const hm = hint.m != null ? hint.m : hint.material; const mi = typeof hm === 'number' ? hm : MAT_NAME[String(hm || '').toLowerCase()]; if (mi != null && mi >= 0 && mi <= 7) flags.mat = mi; }
     const villa = cls.code === T.VILLA;
     const rs = hint ? String(hint.rs || hint.roof || '').toLowerCase() : '';
     const pitched = rs ? /gabl|hip|pyram|tile|pitch|mansard|gambrel/.test(rs) && o.wid >= 3 : villa && o.wid >= 4 && o.wid <= 22 && o.len <= 40;
@@ -590,9 +599,9 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
     S.nearKey = '';
   }
   function removeDekel() {
-    if (S.origNear) { S.world.data.W.near = S.origNear; S.origNear = null; }
+    if (S.origNear && S.world && S.world.data && S.world.data.W) { S.world.data.W.near = S.origNear; S.origNear = null; }
     S.dekelObjs = []; if (S.dekelMesh) { S.dekelMesh.geometry.dispose(); S.dekelMesh = null; }
-    const g = S.api && S.world.scene.getObjectByName('dekel'); if (g) { g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); g.parent && g.parent.remove(g); }
+    const g = S.api && S.world && S.world.scene && S.world.scene.getObjectByName('dekel'); if (g) { g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); g.parent && g.parent.remove(g); }
   }
   function buildStandalone() {   // מגדלור גבעת יונה + מצודת אשדוד־ים (מודלים של מחלקת הבניינים, מקומות מצוטטים)
     const w = S.world, THREE = w.THREE, W = w.data.W, G = S.FX.standaloneGeometry(THREE), LM = S.LM;
@@ -604,6 +613,10 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
   }
   function updLabels() {   // תוויות DOM למגדלי הדקל (0 קריאות ציור)
     const w = S.world, cam = w.camera, THREE = w.THREE; if (!S.dekel || !S.dekelObjs) return;
+    const cl = document.body && document.body.classList;
+    const hideBox = !!(cl && (cl.contains('inside') || cl.contains('yz-ovl') || cl.contains('yz-map-open') || cl.contains('yz-cmp') || cl.contains('yz-chess') || cl.contains('yz-clean')));
+    if (S.lblBox) S.lblBox.style.display = hideBox ? 'none' : '';
+    if (hideBox) return;
     if (!S.lblBox) { S.lblBox = document.createElement('div'); S.lblBox.id = 'yzBldLbl'; S.lblBox.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:8'; document.body.appendChild(S.lblBox); S._v3 = new THREE.Vector3(); }
     const W = innerWidth, H = innerHeight; let i = 0;
     for (const tw of S.dekel.towers) { const b = tw._b; if (!b) continue; let el = S.labels[i]; if (!el) { el = document.createElement('div'); el.style.cssText = 'position:absolute;transform:translate(-50%,-100%);font:600 11px system-ui,Arial;color:#fff;background:rgba(12,20,32,.72);border:1px dashed #f2b84b;border-radius:8px;padding:2px 6px;white-space:nowrap;direction:rtl'; S.lblBox.appendChild(el); S.labels[i] = el; }
@@ -644,11 +657,16 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
     scripts: [BASE + '../_common/mathooks.js', BASE + 'dept/typology.js', BASE + 'dept/landmarks.js', BASE + 'dept/facades.js'],
     requires: () => !!(window.ESHBuildings && ESHBuildings.typology && ESHBuildings.landmarks && ESHBuildings.facades && window.YZMAT),
     async init(world, api) {
-      S.stats = { tiles: 0, buildings: 0, byCode: {}, byBasis: {}, villas: 0, yards: 0, pitched: 0, shops: 0, landmarks: 0, dekel: 0, buildMs: 0 }; S.tileHints.clear(); S.capScale = 1; S.nearKey = '';
+      if (!world || !api || !world.THREE) return;
+      if (S.on || S.mats || S.cardObs || S.lblBox || S.stand) this.dispose(S.world || world);
+      const myGen = ++S.gen;
+      S.stats = { tiles: 0, buildings: 0, byCode: {}, byBasis: {}, villas: 0, yards: 0, pitched: 0, shops: 0, landmarks: 0, dekel: 0, buildMs: 0 }; S.tileHints.clear(); S.capScale = 1; S.nearKey = ''; S.nearT = 0; S.capT = 0;
       S.world = world; S.api = api; S.on = true; S.TY = ESHBuildings.typology; S.LM = ESHBuildings.landmarks; S.FX = ESHBuildings.facades;
       const THREE = world.THREE;
-      S.dekel = await (await fetch(BASE + 'dekel.json')).json();
-      S.dekelById = new Map(S.dekel.towers.map(t => [t.osm || t.id, t]));
+      try { S.dekel = await (await fetch(BASE + 'dekel.json')).json(); } catch (e) { S.dekel = { floors: 29, units: 0, h: 96, h_min: 92, h_max: 102, shape: [], towers: [] }; }
+      if (!S.on) return;
+      if (myGen !== S.gen) return;
+      S.dekelById = new Map((S.dekel && Array.isArray(S.dekel.towers) ? S.dekel.towers : []).map(t => [t.osm || t.id, t]));
       S.mats = makeMats(THREE); S.MATS = [S.mats.facade, S.mats.roofTile]; hookMats(); loadLook().catch(e => console.warn('[plugins/buildings] look', e));
       const g = api.group('kit');
       const CAPMAX = CAPS.high;
@@ -668,14 +686,19 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
         setHints(src) { S.hintSrc = src || null; rebuildAll(); }, rebuild: rebuildAll };
     },
     update(dt, world) {
-      if (S.U) { S.U.uNight.value = S.TY.nightFactor(world.sun.elevation); if (world.clock.date) S.U.uLit.value = S.TY.litFraction(israelHour(world.clock.date)); }
-      S.nearT -= dt; if (S.nearT <= 0) { S.nearT = 0.8; nearBuild(); }
-      S.capT += dt; if (S.capT > 12) { S.capT = 0; const st = world.stats, bu = world.quality.budget; if (S.capScale < 1 && st.tris < bu.tris * 0.8 && st.calls < bu.calls * 0.85) { S.capScale = Math.min(1, S.capScale * 1.15); S.nearKey = ''; } }
-      if (S.stand) { const W = world.data.W; let moved = false; for (const s of S.LM.STANDALONE) { const sp = W.toScene(s.itm[0], s.itm[1]), gy = Math.max(0, W.H(sp.x, sp.z)); if (S.standGY[s.key] == null) S.standGY[s.key] = gy; else if (Math.abs(S.standGY[s.key] - gy) > 0.5) moved = true; } if (moved) { world.scene.getObjectByName('standalone').remove(S.stand); S.stand.geometry.dispose(); buildStandalone(); } }
+      if (!S.on || !world) return;
+      const safeDt = Number.isFinite(dt) && dt >= 0 ? dt : 0;
+      if (S.U && S.TY) { if (world.sun) S.U.uNight.value = S.TY.nightFactor(world.sun.elevation); if (world.clock && world.clock.date) S.U.uLit.value = S.TY.litFraction(israelHour(world.clock.date)); }
+      if (!Number.isFinite(S.nearT)) S.nearT = 0;
+      S.nearT -= safeDt; if (S.nearT <= 0) { S.nearT = 0.8; nearBuild(); }
+      if (!Number.isFinite(S.capT)) S.capT = 0;
+      S.capT += safeDt; if (S.capT > 12) { S.capT = 0; const st = world.stats, bu = world.quality && world.quality.budget; if (st && bu && S.capScale < 1 && st.tris < bu.tris * 0.8 && st.calls < bu.calls * 0.85) { S.capScale = Math.min(1, S.capScale * 1.15); S.nearKey = ''; } }
+      if (S.stand && world.data && world.data.W && world.scene) { const W = world.data.W; let moved = false; for (const s of S.LM.STANDALONE) { const sp = W.toScene(s.itm[0], s.itm[1]), gy = Math.max(0, W.H(sp.x, sp.z)); if (S.standGY[s.key] == null) S.standGY[s.key] = gy; else if (Math.abs(S.standGY[s.key] - gy) > 0.5) moved = true; } if (moved) { const sg = world.scene.getObjectByName('standalone'); if (sg) sg.remove(S.stand); S.stand.geometry.dispose(); buildStandalone(); } }
       updLabels();
     },
     dispose(world) {
-      S.on = false; S.unsub.forEach(u => u()); S.unsub = [];
+      S.gen++;
+      S.on = false; S.unsub.forEach(u => { try { u(); } catch (e) { /* */ } }); S.unsub = [];
       if (S.cardObs) S.cardObs.disconnect(); S.cardObs = null; if (S.lblBox) { S.lblBox.remove(); S.lblBox = null; S.labels = []; }
       removeDekel();
       for (const [b, o] of S.patched) Object.assign(b, o); S.patched.clear();
@@ -686,13 +709,18 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
         if (t.blds) for (const b of t.blds) delete b._yz; t.lod = -1; }
       S.tiles.clear();
       const Y = window.YZMAT; if (Y) for (const s of ['buildings.facade', 'buildings.roofTile', 'buildings.yard', 'buildings.kit', 'buildings.rail', 'buildings.awning']) Y.withdraw(s);
-      for (const k in S.mats || {}) { try { S.mats[k].dispose(); } catch (e) { /* */ } }
-      S.kit = {}; S.balc = S.bars = S.wallac = S.awn = null; S.stand = null; S.U = null;
+      for (const k in S.kit || {}) { try { if (S.kit[k].parent) S.kit[k].parent.remove(S.kit[k]); if (S.kit[k].geometry) S.kit[k].geometry.dispose(); if (S.kit[k].dispose) S.kit[k].dispose(); } catch (e) { /* */ } }
+      for (const im of [S.balc, S.bars, S.wallac, S.awn]) { if (!im) continue; try { if (im.parent) im.parent.remove(im); if (im.geometry) im.geometry.dispose(); if (im.dispose) im.dispose(); } catch (e) { /* */ } }
+      if (S.stand) { try { if (S.stand.parent) S.stand.parent.remove(S.stand); if (S.stand.geometry) S.stand.geometry.dispose(); } catch (e) { /* */ } }
+      const sc = (world && world.scene) || (S.world && S.world.scene);
+      if (sc) for (const gn of ['kit', 'standalone']) { const g = sc.getObjectByName(gn); if (g && g.parent) g.parent.remove(g); }
+      for (const k in S.mats || {}) { try { if (S.mats[k].map && typeof S.mats[k].map.dispose === 'function') S.mats[k].map.dispose(); S.mats[k].dispose(); } catch (e) { /* */ } }
+      S.kit = {}; S.balc = S.bars = S.wallac = S.awn = null; S.stand = null; S.U = null; S.mats = null; S.dekelById = null; S.hintSrc = null; S.world = null; S.api = null;
       delete window.YZBuildings;
     },
     settings: [
       { id: 'detail', label: 'פרטי חזית (חלונות, מרפסות)', type: 'toggle', get: () => !S.U || S.U.uDetail.value > 0.5, set: v => { if (S.U) S.U.uDetail.value = v ? 1 : 0; } },
     ],
-    hudPanels: [{ id: 'bld', render(el, world) { if (world.player.mode !== 'dev') { el.textContent = ''; return; } const s = S.stats; el.textContent = `🏘 ${s.buildings} בניינים · ${s.villas} וילות (${s.pitched} גגות רעפים, ${s.yards} גינות) · ${s.shops} חזיתות חנויות · מגדלי הדקל ${s.dekel}/5 — טיפוסים נגזרים, מסומן בכרטיס`; } }],
+    hudPanels: [{ id: 'bld', render(el, world) { if (!el || !world || !world.player || world.player.mode !== 'dev') { if (el) el.textContent = ''; return; } const s = S.stats; el.textContent = `🏘 ${s.buildings} בניינים · ${s.villas} וילות (${s.pitched} גגות רעפים, ${s.yards} גינות) · ${s.shops} חזיתות חנויות · מגדלי הדקל ${s.dekel}/5 — טיפוסים נגזרים, מסומן בכרטיס`; } }],
   });
 })();

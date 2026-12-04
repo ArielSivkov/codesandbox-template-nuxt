@@ -51,23 +51,28 @@
   if (typeof module !== 'undefined' && module.exports) { module.exports = { mapInput, saveEnv, restoreEnv }; return; }
   if (!root.YZW) return;
   function mkMode(id, name, icon, key) {
-    return { id, name, icon, sub: key === 'jet' ? 'F-16 (פיזיקה)' : 'מסלול', 
-      enter(world, from, pos) { const m = A[key], G = world.G27; A.thr = key === 'jet' ? 0.85 : 0.3;
+    return { id, name, icon, sub: key === 'jet' ? 'F-16 (פיזיקה)' : 'מסלול',
+      enter(world, from, pos) { const m = A[key]; if (!m || !world || !pos || !world.G27 || !world.data) return;
+        const G = world.G27; A.thr = key === 'jet' ? 0.85 : 0.3;
         saveEnv(A, world);
-        const hd = (180 - G.S.cam.yaw * 180 / Math.PI + 360) % 360, gy = Math.max(0, world.data.H(pos.x, pos.z));
+        const px = Number.isFinite(pos.x) ? pos.x : 0, pz = Number.isFinite(pos.z) ? pos.z : 0;
+        const yaw = Number.isFinite(G.S && G.S.cam && G.S.cam.yaw) ? G.S.cam.yaw : 0;
+        const hd = (180 - yaw * 180 / Math.PI + 360) % 360, gy = Math.max(0, world.data.H(px, pz));
         const rad = hd * Math.PI / 180, spd = key === 'jet' ? 190 : 400;
         const vel = key === 'ship' ? { vx: Math.sin(rad) * spd, vy: 0, vz: -Math.cos(rad) * spd } : {};
-        m.enter(Object.assign({ x: pos.x, y: gy + (key === 'jet' ? 450 : 1500), z: pos.z, heading: hd, speed: spd, onGround: false, throttle: A.thr }, vel));
-        const W = world.data.W; A.radius0 = W.hiRadius; if (world.quality.tier !== 'high') W.hiRadius = Math.min(W.hiRadius, 400);   // תקציב משולשים בטיסה נמוכה
+        m.enter(Object.assign({ x: px, y: gy + (key === 'jet' ? 450 : 1500), z: pz, heading: hd, speed: spd, onGround: false, throttle: A.thr }, vel));
+        const W = world.data.W; if (W) { A.radius0 = W.hiRadius; if (world.quality && world.quality.tier !== 'high') W.hiRadius = Math.min(W.hiRadius, 400); }   // תקציב משולשים בטיסה נמוכה
         YZW.notice((key === 'jet' ? '✈ מטוס' : '🚀 חללית') + ': ג׳ויסטיק = הגה · ▲/▼ או S = מצערת/בלימה', { kind: 'info', ms: 3000 }); },
-      exit(world) { if (A[key]) A[key].exit(); if (A.radius0) { world.data.W.hiRadius = A.radius0; A.radius0 = null; } restoreEnv(A, world); },
-      update(dt, world, inp) { const m = A[key]; if (!m) return null; dt = Number.isFinite(dt) && dt >= 0 ? dt : 0; const v0 = m.sim.vel || { x: 0, y: 0, z: 0 }; m.update(dt, mapInput(key, A, inp, dt, Math.hypot(v0.x, v0.y, v0.z))); m.updateCamera(dt, world.camera);
-        const cam = world.camera; if (cam.far < 8000) { cam.far = 8000; cam.updateProjectionMatrix(); } const f = world.scene.fog; if (f && f.far < 6000) { f.far = 6000; f.near = 2000; }
-        const p = m.sim.pos, v = m.sim.vel || { x: 0, y: 0, z: 0 }; return { x: p.x, y: p.y, z: p.z, speed: Math.hypot(v.x, v.y, v.z), alt: Math.max(0, p.y - Math.max(0, world.data.H(p.x, p.z))) }; } };
+      exit(world) { if (A[key]) A[key].exit(); if (A.radius0 && world && world.data && world.data.W) { world.data.W.hiRadius = A.radius0; A.radius0 = null; } restoreEnv(A, world); },
+      update(dt, world, inp) { const m = A[key]; if (!m || !m.sim || !world) return null; dt = Number.isFinite(dt) && dt >= 0 ? dt : 0; const v0 = m.sim.vel || { x: 0, y: 0, z: 0 }; m.update(dt, mapInput(key, A, inp, dt, Math.hypot(v0.x, v0.y, v0.z))); if (world.camera) m.updateCamera(dt, world.camera);
+        const cam = world.camera; if (cam && cam.far < 8000) { cam.far = 8000; cam.updateProjectionMatrix(); } const f = world.scene && world.scene.fog; if (f && f.far < 6000) { f.far = 6000; f.near = 2000; }
+        const p = m.sim.pos, v = m.sim.vel || { x: 0, y: 0, z: 0 }; return { x: p.x, y: p.y, z: p.z, speed: Math.hypot(v.x, v.y, v.z), alt: Math.max(0, p.y - Math.max(0, world.data ? world.data.H(p.x, p.z) : 0)) }; } };
   }
   YZW.register({
     id: 'aviation', name: 'תעופה: מטוס סילון וחללית', dept: 'aviation', order: 55, provides: ['jet', 'spaceship'],
     async init(world, api) {
+      if (!world || !api || !world.data || !world.data.W) return;
+      if (A.jet || A.ship) this.dispose(world);
       const myGen = ++A.gen;
       A.mod = await import(new URL('mods/aviation/src/modes.js', location.href).href);
       A.geo = await import(new URL('mods/aviation/src/geo.js', location.href).href);
@@ -87,7 +92,7 @@
       A.jet = A.ship = A.frame = A.wphys = null;
     },
     modes: [mkMode('jet', 'מטוס סילון', '✈', 'jet'), mkMode('spaceship', 'חללית', '🚀', 'ship')],
-    hudPanels: [{ id: 'av', render(el, world) { const m = world.player.mode === 'jet' ? A.jet : world.player.mode === 'spaceship' ? A.ship : null; if (!m) return;
+    hudPanels: [{ id: 'av', render(el, world) { if (!el || !world || !world.player) return; const m = world.player.mode === 'jet' ? A.jet : world.player.mode === 'spaceship' ? A.ship : null; if (!m) return;
       let h = {}; try { h = m.hudData() || {}; } catch (e) { /* */ } el.textContent = `${world.player.mode === 'jet' ? '✈' : '🚀'} מצערת ${(A.thr * 100) | 0}%` + (h.G != null ? ` · G ${(+h.G).toFixed(1)}` : '') + (h.stall ? ' · ⚠ הזדקרות' : ''); } }],
   });
 })(typeof window !== 'undefined' ? window : globalThis);

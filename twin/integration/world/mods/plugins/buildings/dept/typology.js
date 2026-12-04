@@ -27,9 +27,14 @@ const TYP_ANNEX = new Set(['roof', 'shed', 'garage', 'garages', 'carport', 'hut'
 /* classify(b) — b: { typ, name, area (מ"ר), floors, h (מ'), len, wid (מידות מלבן חוסם מכוון, מ'), floorsSrc ('R' = כלל אצבע) }
    מחזיר { code, he, basis, why } ; basis: 'data' (תג OSM / שם), 'shape' (גאומטריה), 'rule' (קומות משוערות). */
 function classify(b) {
-  b = b || {};
-  const typ = (b.typ || '').toLowerCase(), name = b.name || '', area = +b.area || 0, f = +b.floors || 0, h = +b.h || f * 3;
-  const elong = b.len && b.wid ? b.len / Math.max(b.wid, 0.5) : 1;
+  b = (b && typeof b === 'object') ? b : {};
+  const typ = typeof b.typ === 'string' ? b.typ.toLowerCase() : '', name = typeof b.name === 'string' ? b.name : '';
+  const area = Number.isFinite(+b.area) && +b.area > 0 ? +b.area : 0;
+  const f = Number.isFinite(+b.floors) && +b.floors > 0 ? +b.floors : 0;
+  const h = Number.isFinite(+b.h) && +b.h > 0 ? +b.h : f * 3;
+  const len = Number.isFinite(+b.len) && +b.len > 0 ? +b.len : 0;
+  const wid = Number.isFinite(+b.wid) && +b.wid > 0 ? +b.wid : 0;
+  const elong = len && wid ? len / Math.max(wid, 0.5) : 1;
   const est = !b.floorsSrc || b.floorsSrc === 'R';            // קומות מכלל אצבע של גדוד 5
   const R = (code, basis, why) => ({ code, he: T_HE[code], basis, why });
   if (TYP_VILLA.has(typ)) return R(T.VILLA, 'data', 'building=' + typ);
@@ -67,10 +72,11 @@ const FACADE = {
 function seedOf(id) { let h = 2166136261; const s = String(id); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) & 32767; }
 const rnd = (seed, k) => { let x = Math.imul(seed ^ Math.imul(k + 1, 0x9E3779B1), 0x85EBCA6B) >>> 0; x ^= x >>> 13; x = Math.imul(x, 0xC2B2AE35) >>> 0; x ^= x >>> 16; return (x >>> 0) / 4294967296; };
 
+const facadeOf = code => (Object.prototype.hasOwnProperty.call(FACADE, code) ? FACADE[code] : FACADE[T.WALKUP]);
 /* facadeFlags — בוחר דגלים פרוצדורליים יציבים לבניין: עמודים, חנויות בקומת קרקע, חומר.
    shopsData: true/false אם יש נתון (למשל shop=* מ-OSM או building=retail) — גובר על ההסתברות. */
 function facadeFlags(code, seed, shopsData) {
-  const P = FACADE[code] || FACADE[T.WALKUP];
+  const P = facadeOf(code);
   const pil = rnd(seed, 1) < P.pil ? 1 : 0;
   const shop = shopsData === true ? 1 : shopsData === false ? 0 : (P.shop ? 1 : 0);
   let r = rnd(seed, 2), mat = 0; for (let i = 0; i < 4; i++) { if (r < P.mat[i]) { mat = i; break; } r -= P.mat[i]; }
@@ -81,11 +87,13 @@ function facadeFlags(code, seed, shopsData) {
    מפרצים n = 0 אם הקיר קצר מ-2 מ', אחרת max(1, round(L / bay)); רוחב מפרץ = L / n.
    חלונות לקיר = n × קומות מאוכלסות (קומת קרקע לא נספרת אם היא קומת עמודים או חזית חנויות). */
 function facadeLayout(wallLen, floors, code, flags) {
-  const P = FACADE[code] || FACADE[T.WALKUP];
-  const n = wallLen < 2 || P.ww <= 0 ? 0 : Math.max(1, Math.round(wallLen / P.bay));
+  const P = facadeOf(code);
+  const wl = Number.isFinite(wallLen) && wallLen > 0 ? wallLen : 0;
+  const fl = Number.isFinite(floors) && floors > 0 ? floors : 0;
+  const n = wl < 2 || P.ww <= 0 ? 0 : Math.max(1, Math.round(wl / P.bay));
   const groundSpecial = flags && (flags.pil || flags.shop) ? 1 : 0;
-  const winFloors = Math.max(0, floors - groundSpecial);
-  return { bays: n, bayW: n ? wallLen / n : 0, winFloors, windows: n * winFloors, groundSpecial };
+  const winFloors = Math.max(0, fl - groundSpecial);
+  return { bays: n, bayW: n ? wl / n : 0, winFloors, windows: n * winFloors, groundSpecial };
 }
 
 /* פנימי: אורך/רוחב של מלבן חוסם מכוון לפי הקיר הארוך ביותר. segs = [[ax,an,bx,bn],...] */

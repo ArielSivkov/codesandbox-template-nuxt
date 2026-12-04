@@ -6736,6 +6736,303 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 46 / F222 (ג): 64-map.js מתקן באג מודולו שלילי ב-tileURL ומגביל lat2y להימנע מ-Infinity בקטבים');
   }
 
+  // ==================== סבב 47: F223–F226 (11 מודולי ריצה חיים שלא הוקשחו לעומק) ====================
+  {
+    const vm47 = require('vm');
+    const PREVIEW = path.resolve(WORLD, '../../preview/world');
+    function mkDom47(opts) {
+      opts = opts || {};
+      const byId = new Map(), winL = new Map(), docL = new Map(), timers = new Map();
+      let tid = 1, obsCnt = 0;
+      function mkEl(tag) {
+        const el = {
+          tagName: String(tag || 'DIV').toUpperCase(), id: '', className: '', textContent: '', _ih: '',
+          style: {}, dataset: {}, hidden: false, disabled: false, dir: '', value: '', width: 256, height: 256,
+          children: [], parentNode: null, _a: new Map(), _l: new Map(),
+          classList: { _s: new Set(), add(...a) { a.forEach(x => this._s.add(x)); }, remove(...a) { a.forEach(x => this._s.delete(x)); }, contains(x) { return this._s.has(x); }, toggle(x, f) { const on = f === undefined ? !this._s.has(x) : !!f; if (on) this._s.add(x); else this._s.delete(x); return on; } },
+          set innerHTML(v) {
+            this._ih = String(v); this.children = [];
+            const re = /<(button|input|div|span)\b([^>]*)>/gi; let m;
+            while ((m = re.exec(this._ih))) { const c = mkEl(m[1]); const im = /\bid=["']([^"']+)["']/i.exec(m[2]); if (im) { c.id = im[1]; byId.set(c.id, c); } c.parentNode = this; this.children.push(c); }
+          },
+          get innerHTML() { return this._ih; },
+          appendChild(c) { if (!c) return c; if (c.parentNode && c.parentNode.removeChild) c.parentNode.removeChild(c); c.parentNode = this; this.children.push(c); if (c.id) byId.set(c.id, c); return c; },
+          removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); c.parentNode = null; if (c.id && byId.get(c.id) === c) byId.delete(c.id); return c; },
+          remove() { if (this.parentNode) this.parentNode.removeChild(this); if (this.id && byId.get(this.id) === this) byId.delete(this.id); },
+          setAttribute(k, v) { this._a.set(k, String(v)); if (k === 'id') { this.id = String(v); byId.set(this.id, this); } },
+          getAttribute(k) { return this._a.has(k) ? this._a.get(k) : null; },
+          addEventListener(t, fn) { if (!this._l.has(t)) this._l.set(t, new Set()); this._l.get(t).add(fn); },
+          removeEventListener(t, fn) { const s = this._l.get(t); if (s) s.delete(fn); },
+          querySelector(sel) { if (sel.startsWith('#')) return byId.get(sel.slice(1)) || null; if (sel.startsWith('.')) { const cls = sel.slice(1), q = [...this.children]; while (q.length) { const c = q.shift(); if ((c.className && c.className.split(/\s+/).includes(cls)) || c.classList.contains(cls)) return c; q.push(...c.children); } } return null; },
+          querySelectorAll(sel) { const out = []; const w = n => { for (const c of n.children || []) { if (sel === '.tabs button' && c.tagName === 'BUTTON' && n.className === 'tabs') out.push(c); w(c); } }; w(this); return out; },
+          getBoundingClientRect() { return { left: 0, top: 0, width: 400, height: 600, right: 400, bottom: 600 }; },
+          getContext() { return opts.nullCtx2d ? null : { fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', direction: '', textAlign: '', textBaseline: '', fillRect() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, fill() {}, stroke() {}, fillText() {}, measureText: s => ({ width: String(s || '').length * 8 }) }; },
+          focus() {},
+        };
+        return el;
+      }
+      const head = mkEl('head'), body = mkEl('body');
+      const doc = { head, body, hidden: false, currentScript: null, createElement: mkEl, getElementById: id => byId.get(id) || null, addEventListener: (t, fn) => { if (!docL.has(t)) docL.set(t, new Set()); docL.get(t).add(fn); }, removeEventListener: (t, fn) => { const s = docL.get(t); if (s) s.delete(fn); }, querySelector: sel => sel.startsWith('#') ? (byId.get(sel.slice(1)) || null) : null };
+      const win = {
+        document: doc, location: { href: 'http://127.0.0.1/index.html', origin: 'http://127.0.0.1', pathname: '/index.html', search: '' },
+        innerWidth: opts.innerWidth !== undefined ? opts.innerWidth : 412, innerHeight: opts.innerHeight !== undefined ? opts.innerHeight : 915,
+        performance: { now: () => Date.now() }, URLSearchParams, URL, Blob, console: { log() {}, warn() {}, error() {} },
+        getComputedStyle: () => ({ display: 'none' }), requestAnimationFrame: fn => setTimeout(fn, 0), dispatchEvent() {}, Event: class { constructor(t) { this.type = t; } },
+        MutationObserver: class { constructor(cb) { this.cb = cb; this.a = false; } observe() { this.a = true; obsCnt++; } disconnect() { if (this.a) { this.a = false; obsCnt--; } } },
+        addEventListener: (t, fn) => { if (!winL.has(t)) winL.set(t, new Set()); winL.get(t).add(fn); },
+        removeEventListener: (t, fn) => { const s = winL.get(t); if (s) s.delete(fn); },
+        setTimeout: (fn, ms) => { const id = tid++; timers.set(id, { type: 'to', fn, ms }); return id; },
+        clearTimeout: id => timers.delete(id),
+        setInterval: (fn, ms) => { const id = tid++; timers.set(id, { type: 'iv', fn, ms }); return id; },
+        clearInterval: id => timers.delete(id),
+        localStorage: { _m: new Map(), getItem(k) { return this._m.has(k) ? this._m.get(k) : null; }, setItem(k, v) { this._m.set(k, String(v)); }, removeItem(k) { this._m.delete(k); } },
+      };
+      win.window = win; win.self = win; win.globalThis = win;
+      return { win, doc, head, body, byId, winL, docL, timers, get obsCnt() { return obsCnt; }, lCount: () => [...winL.values(), ...docL.values()].reduce((a, s) => a + s.size, 0), flush: () => { for (const [id, t] of [...timers.entries()]) if (t.type === 'to') { timers.delete(id); t.fn(); } } };
+    }
+    function mkThree47() {
+      class V2 { constructor(x = 0, y = 0) { this.x = x; this.y = y; } set(x, y) { this.x = x; this.y = y; return this; } }
+      class V3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } clone() { return new V3(this.x, this.y, this.z); } fromArray(a) { this.x = a[0]; this.y = a[1]; this.z = a[2]; return this; } toArray() { return [this.x, this.y, this.z]; } lerp(v, a) { this.x += (v.x - this.x) * a; this.y += (v.y - this.y) * a; this.z += (v.z - this.z) * a; return this; } lerpVectors(a, b, t) { this.x = a.x + (b.x - a.x) * t; this.y = a.y + (b.y - a.y) * t; this.z = a.z + (b.z - a.z) * t; return this; } distanceTo(v) { return Math.hypot(this.x - v.x, this.y - v.y, this.z - v.z); } addScaledVector(v, s) { this.x += v.x * s; this.y += v.y * s; this.z += v.z * s; return this; } sub(v) { this.x -= v.x; this.y -= v.y; this.z -= v.z; return this; } subVectors(a, b) { this.x = a.x - b.x; this.y = a.y - b.y; this.z = a.z - b.z; return this; } addVectors(a, b) { this.x = a.x + b.x; this.y = a.y + b.y; this.z = a.z + b.z; return this; } normalize() { const l = Math.hypot(this.x, this.y, this.z) || 1; this.x /= l; this.y /= l; this.z /= l; return this; } unproject() { return this; } project() { return this; } negate() { this.x = -this.x; this.y = -this.y; this.z = -this.z; return this; } crossVectors(a, b) { this.x = a.y * b.z - a.z * b.y; this.y = a.z * b.x - a.x * b.z; this.z = a.x * b.y - a.y * b.x; return this; } cross(v) { return this.crossVectors(this.clone(), v); } }
+      class V4 { constructor(x = 0, y = 0, z = 0, w = 0) { this.x = x; this.y = y; this.z = z; this.w = w; } set(x, y, z, w) { this.x = x; this.y = y; this.z = z; this.w = w; return this; } }
+      class Q { constructor() { this.x = 0; this.y = 0; this.z = 0; this.w = 1; } set(x, y, z, w) { this.x = x; this.y = y; this.z = z; this.w = w; return this; } setFromAxisAngle() { return this; } setFromRotationMatrix() { return this; } copy() { return this; } multiply() { return this; } }
+      class M4 { compose() { return this; } makeBasis() { return this; } clone() { return this; } transpose() { return this; } }
+      class C { constructor() { this.r = 0.5; this.g = 0.5; this.b = 0.5; } setRGB(r, g, b) { this.r = r; this.g = g; this.b = b; return this; } copy(c) { this.r = c.r; this.g = c.g; this.b = c.b; return this; } clone() { return new C().copy(this); } lerp() { return this; } convertSRGBToLinear() { return this; } }
+      class O3 { constructor() { this.children = []; this.parent = null; this.visible = true; this.position = new V3(); this.quaternion = new Q(); this.rotation = { x: 0, y: 0, z: 0, order: 'XYZ' }; this.scale = new V3(1, 1, 1); this.userData = {}; this.name = ''; this.isObject3D = true; } add(...os) { for (const o of os) { if (!o) continue; o.parent = this; this.children.push(o); } return this; } remove(o) { const i = this.children.indexOf(o); if (i >= 0) this.children.splice(i, 1); if (o) o.parent = null; } getObjectByName(n) { if (this.name === n) return this; for (const c of this.children) { const r = c.getObjectByName && c.getObjectByName(n); if (r) return r; } return null; } traverse(fn) { fn(this); for (const c of this.children) if (c.traverse) c.traverse(fn); } updateMatrix() {} updateMatrixWorld() {} lookAt() {} }
+      class BA { constructor(a, s) { this.array = a; this.itemSize = s; this.count = a.length / s; } getX(i) { return this.array[i * this.itemSize]; } getY(i) { return this.array[i * this.itemSize + 1]; } getZ(i) { return this.array[i * this.itemSize + 2]; } setXYZ(i, x, y, z) { this.array[i * 3] = x; this.array[i * 3 + 1] = y; this.array[i * 3 + 2] = z; } }
+      class BG { constructor() { this.attributes = {}; this.disposed = false; } setAttribute(k, v) { this.attributes[k] = v; return this; } setIndex() { return this; } addGroup() {} setFromPoints() { return this; } computeBoundingSphere() {} computeVertexNormals() {} rotateX() {} dispose() { this.disposed = true; } }
+      class Mat { constructor(o = {}) { Object.assign(this, o); this.userData = this.userData || {}; this.defines = this.defines || {}; this.disposed = false; } customProgramCacheKey() { return 'k'; } dispose() { this.disposed = true; } }
+      class Tex { constructor() { this.disposed = false; } dispose() { this.disposed = true; } }
+      class Mesh extends O3 { constructor(g, m) { super(); this.geometry = g; this.material = m; } }
+      class IM extends Mesh { constructor(g, m, c) { super(g, m); this.count = c; this.isInstancedMesh = true; this.instanceMatrix = { needsUpdate: false }; } setMatrixAt() {} setColorAt() {} computeBoundingSphere() {} dispose() { this.instDisposed = true; } }
+      return { Vector2: V2, Vector3: V3, Vector4: V4, Quaternion: Q, Matrix4: M4, Color: C, Object3D: O3, Group: O3, Scene: O3, Mesh, InstancedMesh: IM, Line: Mesh, LineSegments: class extends Mesh { computeLineDistances() {} }, Points: Mesh, Sprite: class extends O3 { constructor(m) { super(); this.material = m; this.center = new V2(); } }, BufferAttribute: BA, Float32BufferAttribute: class extends BA { constructor(a, s) { super(Float32Array.from(a), s); } }, BufferGeometry: BG, SphereGeometry: BG, BoxGeometry: BG, IcosahedronGeometry: BG, ShapeGeometry: BG, Shape: class { constructor(p) { this.p = p; } }, ShapeUtils: { triangulateShape: () => [] }, MeshLambertMaterial: Mat, MeshBasicMaterial: Mat, LineBasicMaterial: Mat, LineDashedMaterial: Mat, PointsMaterial: Mat, ShaderMaterial: Mat, SpriteMaterial: Mat, CanvasTexture: Tex, DataTexture: class extends Tex { constructor(d, w, h) { super(); this.image = { data: d, width: w, height: h }; } }, TextureLoader: class { load(u, ok) { if (ok) setTimeout(() => ok(new Tex()), 0); } }, PerspectiveCamera: class extends O3 { constructor() { super(); this.fov = 55; this.aspect = 1; this.near = 0.3; this.far = 2000; } updateProjectionMatrix() {} }, Raycaster: class { constructor() { this.ray = { origin: new V3(0, 50, 0), direction: new V3(0, -1, 0) }; } setFromCamera() {} intersectObjects() { return []; } }, WebGLRenderer: class { setPixelRatio() {} setSize() {} render() {} dispose() {} forceContextLoss() {} get info() { return { render: { calls: 0, triangles: 0 }, memory: { geometries: 0, textures: 0 } }; } }, RepeatWrapping: 1, ClampToEdgeWrapping: 2, SRGBColorSpace: 'srgb', NoColorSpace: '', NearestFilter: 1, DoubleSide: 2, BackSide: 1, AdditiveBlending: 2, NoToneMapping: 0 };
+    }
+
+    // --- F223 (א): plugins/buildings/dept/{typology,landmarks,facades}.js ---
+    let f223aOk = false;
+    try {
+      const dd = path.join(WORLD, 'mods/plugins/buildings/dept');
+      const d = mkDom47(); const T3 = mkThree47(); d.win.THREE = T3;
+      vm47.runInNewContext(fs.readFileSync(path.join(dd, 'typology.js'), 'utf8'), d.win);
+      vm47.runInNewContext(fs.readFileSync(path.join(dd, 'landmarks.js'), 'utf8'), d.win);
+      vm47.runInNewContext(fs.readFileSync(path.join(dd, 'facades.js'), 'utf8'), d.win);
+      const { typology: TY, landmarks: LM, facades: FX } = d.win.ESHBuildings;
+      const fl = TY.facadeFlags('toString', 1), ly = TY.facadeLayout(10, 3, 'toString', null);
+      const cl = TY.classify({ typ: 123, name: 456, area: NaN, floors: NaN, h: NaN });
+      const ts = LM.toSample([NaN, NaN]);
+      const mat0 = FX.createFacadeMaterial(T3, null);
+      const k0 = FX.kitGeometry(T3, 'toString');
+      const sc = new T3.Scene(), hemi = new T3.Object3D(); hemi.isHemisphereLight = true; hemi.intensity = 0.85; sc.add(hemi); sc.background = new T3.Color().setRGB(0.4, 0.6, 0.8);
+      const api = FX.attach(T3, { engine: { scene: sc, camera: new T3.PerspectiveCamera(), group: () => new T3.Group(), groundHeight: () => 0, toScene: (e, n) => ({ x: e, z: n }), setTime: () => ({ altitude: 20 }), setMaterials() {}, requestRender() {}, info: () => ({ calls: 0, tris: 0, heap: 0, gpuVerts: 0 }) }, tiles: new Map() }, {});
+      api.setHour(NaN);
+      const uOk = Number.isFinite(api.uniforms.uNight.value) && Number.isFinite(api.uniforms.uLit.value);
+      api.applyNight(1, 22); api.dispose();
+      f223aOk = !!(fl && ly && Number.isFinite(ly.bays) && cl && Number.isFinite(cl.code) && ts[0] === 0 && ts[1] === 0 && LM.landmarkOf(null) === null && mat0 && k0 && uOk && Math.abs(hemi.intensity - 0.85) < 1e-4);
+    } catch (_) { f223aOk = false; }
+    ok(f223aOk,
+      'סבב 47 / F223 (א): plugins/buildings/dept/{typology,landmarks,facades}.js חוסמים prototype lookup, מגדרים NaN/null ומשחזרים hemi ב-dispose');
+
+    // --- F223 (ב): plugins/buildings/plugin.js (race/double-init/null/NaN/dispose) ---
+    let f223bOk = false;
+    try {
+      const pd = path.join(WORLD, 'mods/plugins/buildings');
+      const d = mkDom47(); const T3 = mkThree47(); d.win.THREE = T3;
+      vm47.runInNewContext(fs.readFileSync(path.join(pd, 'dept/typology.js'), 'utf8'), d.win);
+      vm47.runInNewContext(fs.readFileSync(path.join(pd, 'dept/landmarks.js'), 'utf8'), d.win);
+      vm47.runInNewContext(fs.readFileSync(path.join(pd, 'dept/facades.js'), 'utf8'), d.win);
+      let reg = null, resolveDekel;
+      d.win.YZMAT = { provide() {}, withdraw() {}, on: () => () => {}, slots: () => [] };
+      d.win.YZW = { register: r => { reg = r; } };
+      d.win.fetch = u => String(u).includes('dekel.json')
+        ? new Promise(res => { resolveDekel = () => res({ json: async () => ({ floors: 29, units: 400, h: 96, h_min: 92, h_max: 102, shape: [[0,0],[20,0],[20,20],[0,20]], towers: [] }) }); })
+        : Promise.resolve({ json: async () => ({ available: false }) });
+      vm47.runInNewContext(fs.readFileSync(path.join(pd, 'plugin.js'), 'utf8'), d.win);
+      const card = d.doc.createElement('div'); card.id = 'card'; d.body.appendChild(card);
+      await reg.init(null, null); reg.update(NaN, null); reg.dispose(null); reg.hudPanels[0].render(null, null);
+      const sc = new T3.Scene();
+      const w = { THREE: T3, scene: sc, camera: new T3.PerspectiveCamera(), quality: { tier: 'medium', budget: { tris: 2e5, calls: 120 } }, stats: { tris: 5e4, calls: 40 }, sun: { elevation: 30 }, clock: { date: new Date() }, player: { mode: 'walk', pos: { x: 0, y: 0, z: 0 } }, data: { W: { toScene: () => ({ x: 0, z: 0 }), H: () => 0, near: () => [], tiles: new Map() }, buildingById: () => null }, G27: { SIM: { israelOffsetMin: () => 120 } } };
+      const api = { group: n => { const g = new T3.Group(); g.name = n || 'g'; sc.add(g); return g; }, on() {}, eachTile() {} };
+      const p1 = reg.init(w, api); const r1 = resolveDekel; reg.dispose(w);
+      const p2 = reg.init(w, api); const r2 = resolveDekel; r1(); await p1; r2(); await p2;
+      const obsAfterRace = d.obsCnt;
+      const p3 = reg.init(w, api); resolveDekel(); await p3;
+      const obsAfterDouble = d.obsCnt;
+      reg.update(NaN, w); reg.update(0.9, w);
+      reg.dispose(w);
+      f223bOk = obsAfterRace === 1 && obsAfterDouble === 1 && !sc.getObjectByName('yz-landmarks-standalone');
+    } catch (_) { f223bOk = false; }
+    ok(f223bOk,
+      'סבב 47 / F223 (ב): plugins/buildings/plugin.js מונע מרוץ async init, דליפת אתחול כפול, הרעלת update(NaN) ומסיר standalone ב-dispose');
+
+    // --- F223 (ג): preview sync parity for plugins/buildings ---
+    const bldFiles47 = ['plugin.js', 'dept/typology.js', 'dept/landmarks.js', 'dept/facades.js'];
+    ok(bldFiles47.every(rel => {
+      const a = fs.readFileSync(path.join(WORLD, 'mods/plugins/buildings', rel));
+      const pb = path.join(PREVIEW, 'mods/plugins/buildings', rel);
+      return fs.existsSync(pb) && Buffer.compare(a, fs.readFileSync(pb)) === 0;
+    }), 'סבב 47 / F223 (ג): סנכרון בייט-לבייט של plugins/buildings/{plugin,dept/*}.js אל preview/world');
+
+    // --- F224 (א): 63-livestreet.js ---
+    let f224aOk = false;
+    try {
+      const d = mkDom47({ nullCtx2d: true }); const T3 = mkThree47(); let reg = null;
+      d.win.THREE = T3; d.win.YZW = { register: r => { reg = r; } };
+      d.win.YZ_LIVESTREET = { buildings: { w1: { h: 12, m: 'plaster' } }, trees: [], center: { E: 164750, N: 634161, r: 125 } };
+      vm47.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/63-livestreet.js'), 'utf8'), d.win);
+      const w = { providers: {}, quality: { tier: 'medium' }, sun: { elevation: 20 }, camera: new T3.PerspectiveCamera(), player: { pos: { x: 0, y: 0, z: 0 } }, coords: { toScene: () => ({ x: 0, z: 0 }) }, data: { W: { tiles: new Map(), OX: 164750, OY: 634161 }, H: () => 0, buildingById: () => null, buildingAt: () => null } };
+      const api = { group: () => new T3.Group(), emit() {}, eachTile() {} };
+      reg.init(null, null); reg.update(NaN, null);
+      reg.init(w, api);
+      const proto = w.providers.buildingHints('toString', null, null);
+      reg.update(NaN, w);
+      const tOk = Number.isFinite(d.win.YZLiveStreet.t) && Number.isFinite(d.win.YZLiveStreet.tp || 0);
+      const pm = new T3.MeshBasicMaterial(); d.win.YZLiveStreet.mats.push(pm);
+      reg.init(w, api);
+      reg.dispose();
+      f224aOk = proto == null && tOk && pm.disposed;
+    } catch (_) { f224aOk = false; }
+    ok(f224aOk,
+      'סבב 47 / F224 (א): 63-livestreet.js חוסם prototype lookup ב-buildingHints, מונע הרעלת update(NaN) ודליפת אתחול כפול');
+
+    // --- F224 (ב): 10-physics.js ---
+    let f224bOk = false;
+    try {
+      const d = mkDom47(); const T3 = mkThree47(); let reg = null;
+      d.win.THREE = T3; d.win.YZW = { register: r => { reg = r; }, setTime() {}, notice() {} };
+      d.win.ESH27Physics = { VERSION: '1', itmConvergence: () => -0.29, sunPosition: () => ({ elevation: 30, azimuth: 180 }), sunVector: () => ({ x: 0, y: 1, z: 0 }), sunTimes: () => ({}), createWind: () => ({ speed10: 3, fromDeg: 270, buildings: [] }), createDrone: () => ({ s: { p: { x: 0, y: 1, z: 0 }, v: { x: 0, y: 0, z: 0 }, collided: 0, landed: true }, heading: () => 0, soc: () => 0.9, mode: 'gps' }), createStepper: () => ({ advance: () => 0, pose: () => ({ p: { x: 0, y: 1, z: 0 }, q: { x: 0, y: 0, z: 0, w: 1 } }) }) };
+      const pSrc47 = fs.readFileSync(path.join(WORLD, 'adapters/10-physics.js'), 'utf8');
+      vm47.runInNewContext(pSrc47, d.win);
+      reg.init(null); reg.dispose(null); reg.hudPanels[0].render(null, null); reg.modes[0].enter(null, 'walk', null);
+      const dm = new T3.Object3D(), cam = new T3.PerspectiveCamera(); cam.position.set(1, 2, 3);
+      const w = { providers: {}, sun: {}, clock: { date: new Date() }, weather: { windSpeed: 3, windFrom: 270, gust: 1.2 }, camera: cam, player: { mode: 'drone', pos: { x: 0, y: 0, z: 0 } }, data: { near: () => [], H: () => 0, floorAt: () => 0, collide: () => null, buildingAt: () => null }, G27: { SIM: { sunPosition: () => ({ elevation: 30, azimuth: 180 }) }, S: { heading: 0, cam: { yaw: 1e9, pitch: 0.3 } }, drone: dm, windHere: {} } };
+      reg.init(w); reg.modes[0].enter(w, 'walk', { x: 0, y: 0, z: 0 });
+      const t0 = Date.now(); reg.modes[0].update(NaN, w, null); const ms = Date.now() - t0;
+      const camOk = Number.isFinite(cam.position.x) && Number.isFinite(cam.position.y) && Number.isFinite(cam.position.z);
+      reg.dispose(w);
+      f224bOk = ms < 50 && !/while\s*\(\s*d\s*>\s*Math\.PI\s*\)/.test(pSrc47) && camOk && !dm.visible;
+    } catch (_) { f224bOk = false; }
+    ok(f224bOk,
+      'סבב 47 / F224 (ב): 10-physics.js מחליף angDiff ל-O(1), מונע הרעלת cam ב-dt=NaN, מגדר null ומסתיר mesh ב-dispose');
+
+    // --- F224 (ג): 45-maritime.js + 55-aviation.js ---
+    let f224cOk = false;
+    try {
+      const mSrc = fs.readFileSync(path.join(WORLD, 'adapters/45-maritime.js'), 'utf8');
+      const aSrc = fs.readFileSync(path.join(WORLD, 'adapters/55-aviation.js'), 'utf8');
+      const d1 = mkDom47(); const T3 = mkThree47(); let r1 = null, r2 = null;
+      d1.win.THREE = T3; d1.win.YZW = { register: r => { r1 = r; }, notice() {} };
+      vm47.runInNewContext(mSrc, d1.win);
+      r1.dispose(null); r1.update(NaN, null); r1.modes[0].enter(null, 'walk', null); r1.modes[0].update(NaN, null, null); r1.hudPanels[0].render(null, null);
+      const d2 = mkDom47(); d2.win.THREE = T3; d2.win.YZW = { register: r => { r2 = r; }, notice() {} };
+      vm47.runInNewContext(aSrc, d2.win);
+      const wA = { G27: { S: { cam: { yaw: 0 } } }, data: { H: () => 0, W: { hiRadius: 800 } }, quality: { tier: 'medium' }, player: { mode: 'jet' }, camera: new T3.PerspectiveCamera(), scene: {} };
+      await r2.init(null, null); r2.modes[0].enter(wA, 'walk', { x: 0, y: 0, z: 0 }); r2.modes[0].exit(null); r2.hudPanels[0].render(null, null);
+      f224cOk = !/while\s*\(\s*d\s*>\s*Math\.PI\s*\)/.test(mSrc) && /X\.gen\b/.test(mSrc) && /mesh\.geometry\.dispose/.test(mSrc);
+    } catch (_) { f224cOk = false; }
+    ok(f224cOk,
+      'סבב 47 / F224 (ג): 45-maritime.js (O(1) angDiff, X.gen, שחרור geometry) ו-55-aviation.js (enter לפני init וגידור null)');
+
+    // --- F225 (א)/(ב)/(ג): mods/chess/ui.js ---
+    let f225aOk = false, f225bOk = false, f225cOk = false;
+    try {
+      const d = mkDom47();
+      for (const f of ['engine.js', 'mentor.js', 'lessons.js', 'ui.js']) {
+        vm47.runInNewContext(fs.readFileSync(path.join(WORLD, 'mods/chess', f), 'utf8'), d.win);
+      }
+      const NS = d.win.ESH27Chess;
+      const storeData = { game: { moves: [], level: 1, color: 0, records: [{ ply: 0, moveNo: 1, fen: '', played: 'e2e4', playedSan: 'e4', best: 'e2e4', bestSan: 'e4', cat: 'toString', loss: 250, principle: 'toString' }], over: 'toString' } };
+      const ui = NS.UI.create({ store: { get: (k, dv) => (k in storeData ? storeData[k] : dv), set: (k, v) => { storeData[k] = v; } } });
+      ui.open();
+      const stEl = d.doc.getElementById('yzChessStatus');
+      f225aOk = !!(stEl && !/function toString|native code/.test(stEl.textContent));
+      ui.view.panel = 'sum'; ui.open();
+      ui.newGame(99, 1); ui.newGame(-5, 1); ui.newGame(NaN, 1);
+      ui.tap('zz'); ui.tap(null); ui.setTab('nonexistent');
+      f225bOk = Number.isInteger(ui.state.level) && ui.state.level >= 0 && ui.state.level < NS.LEVELS.length && ['game', 'train', 'teach'].includes(ui.view.tab);
+      ui.destroy();
+      let fired = 0, dead = false;
+      const ui2 = NS.UI.create({ onPosition() { if (dead) fired++; } });
+      ui2.open(); ui2.newGame(0, 1); dead = true; ui2.destroy(); d.flush();
+      const ui3 = NS.UI.create(null); ui3.open(); ui3.destroy(); ui3.destroy();
+      f225cOk = fired === 0;
+    } catch (_) { f225aOk = false; f225bOk = false; f225cOk = false; }
+    ok(f225aOk,
+      'סבב 47 / F225 (א): mods/chess/ui.js חוסם prototype lookup ב-OVER/CATS/PRINCIPLES מקובץ שמירה משובש');
+    ok(f225bOk,
+      'סבב 47 / F225 (ב): mods/chess/ui.js מגביל G.level ב-newGame(OOB/NaN), ומגדר tap(bad) ו-setTab(invalid)');
+    ok(f225cOk,
+      'סבב 47 / F225 (ג): mods/chess/ui.js מבטל טיימר גיבוי אחרי destroy() ומגדר create(null) ושחרור כפול');
+
+    // --- F226 (א): 40-dev.js ---
+    let f226aOk = false;
+    try {
+      const d = mkDom47(); const T3 = mkThree47(); let reg = null;
+      d.win.THREE = T3; d.win.YZW = { register: r => { reg = r; }, notice() {}, setMode() {} };
+      const devSrc47 = fs.readFileSync(path.join(WORLD, 'adapters/40-dev.js'), 'utf8');
+      vm47.runInNewContext(devSrc47, d.win);
+      const cv = d.doc.createElement('canvas'), sc = new T3.Scene(); sc.fog = { near: 450, far: 1500 };
+      const w = { scene: sc, camera: new T3.PerspectiveCamera(), renderer: { domElement: cv, getPixelRatio: () => 1, setPixelRatio() {} }, player: { mode: 'dev', pos: { x: 0, y: 0, z: 0 }, selected: null }, stats: {}, coords: { toITM: () => ({ E: 165000, N: 634000 }) }, data: { H: () => 0, buildingAt: () => null, tiles: new Map(), W: { root: { visible: true }, radius: 1000, hiRadius: 500, tiles: new Map(), pending: () => 0, MAT: {} } }, G27: { S: { cam: { yaw: 0, pitch: 0.3 } }, showCard() {} } };
+      const api = { group: () => new T3.Group(), eachTile() {}, on() {} };
+      reg.init(null, null); reg.dispose(null);
+      reg.init(w, api); const l1 = d.lCount(), b1 = d.body.children.length;
+      reg.init(w, api);
+      const reOk = d.lCount() === l1 && d.body.children.length === b1;
+      reg.modes[0].enter(w, 'walk', { x: 0, y: 0, z: 0 });
+      d.win.YZDev.set(null); d.win.YZDev.set({ dist: NaN, tilt: NaN, yaw: NaN });
+      reg.modes[0].update(NaN, w, { x: 0, y: 0 });
+      const valOk = typeof d.win.YZDev.validate(null, true) === 'string' && !d.win.YZDev.addPoint(NaN, NaN);
+      const finOk = Number.isFinite(d.win.YZDev.D.dist) && Number.isFinite(d.win.YZDev.D.phi) && Number.isFinite(w.G27.S.cam.yaw) && Number.isFinite(d.win.YZDev.D.still);
+      reg.dispose(w);
+      f226aOk = reOk && valOk && finOk && !/while\s*\(\s*d\s*>\s*Math\.PI\s*\)/.test(devSrc47);
+    } catch (_) { f226aOk = false; }
+    ok(f226aOk,
+      'סבב 47 / F226 (א): 40-dev.js מונע דליפת אתחול כפול, הרעלת YZDev.set(NaN)/update(NaN), validate(null) ולולאת O(N) ב-angD');
+
+    // --- F226 (ב): 67-globe.js ---
+    let f226bOk = false;
+    try {
+      const d = mkDom47({ innerWidth: 400, innerHeight: 0 }); const T3 = mkThree47(); let reg = null;
+      d.win.THREE = T3; d.win.YZW = { register: r => { reg = r; }, notice() {}, setMode() {}, readInput: () => ({}), bus: { on: () => () => {} } };
+      const gSrc47 = fs.readFileSync(path.join(WORLD, 'adapters/67-globe.js'), 'utf8');
+      vm47.runInNewContext(gSrc47, d.win);
+      const w = { renderer: { domElement: d.doc.createElement('canvas'), getPixelRatio: () => 1 }, clock: { date: new Date('invalid') }, sun: { elevation: 10 }, quality: { tier: 'low' }, stats: {}, player: { pos: { x: 0, y: 0, z: 0 } }, coords: {}, data: { H: () => 0 } };
+      reg.init(null); reg.dispose(null);
+      reg.init(w); const l1 = d.lCount(), b1 = d.body.children.length;
+      reg.init(w);
+      d.win.YZGlobe.landAt(null);
+      const reOk = d.lCount() === l1 && d.body.children.length === b1;
+      reg.dispose(w);
+      f226bOk = reOk && !/\(\([^)]*\+\s*540\)\s*%\s*360\)\s*-\s*180/.test(gSrc47) && !/innerWidth\s*\/\s*innerHeight\b/.test(gSrc47);
+    } catch (_) { f226bOk = false; }
+    ok(f226bOk,
+      'סבב 47 / F226 (ב): 67-globe.js מונע דליפת אתחול כפול, חלוקה ב-0 ב-homeKm, מודולו שלילי באורך וגידור null');
+
+    // --- F226 (ג): 69-compare.js + 41-far.js ---
+    let f226cOk = false;
+    try {
+      const d1 = mkDom47(); const T3 = mkThree47(); let rc = null, rf = null;
+      d1.win.THREE = T3; d1.win.YZW = { register: r => { rc = r; }, notice() {}, setMode() {}, mode: () => 'walk' };
+      d1.win.ComparePose = { DEFAULT_FOV_LONG: 68, EYE_M: 1.65, compassState: () => ({}), headingFromGameYaw: () => 0, norm360: x => x, panes: () => ({}) };
+      d1.win.CompareCov = { autoReason: () => null };
+      vm47.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/69-compare.js'), 'utf8'), d1.win);
+      const wc = { stats: {}, camera: new T3.PerspectiveCamera(), renderer: { domElement: d1.doc.createElement('canvas'), setSize() {} }, G27: { S: { cam: {} } } };
+      const ac = { on() {}, store: { get: (k, dv) => dv, set() {} } };
+      rc.init(null, null); rc.dispose(null); rc.init(wc, ac); const hc1 = d1.head.children.length; rc.init(wc, ac);
+      const cmpOk = d1.head.children.length === hc1;
+      rc.dispose(wc);
+
+      const d2 = mkDom47(); d2.win.THREE = T3; d2.win.YZW = { register: r => { rf = r; } };
+      vm47.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/41-far.js'), 'utf8'), d2.win);
+      rf.init(null, null); rf.update(NaN, null);
+      const wf = { scene: new T3.Scene(), camera: new T3.PerspectiveCamera(), player: { mode: 'walk' }, data: { W: { tiles: new Map(), OX: 0, OY: 0, radius: 1000, root: { visible: true } } } };
+      const af = { group: () => new T3.Group(), on() {} };
+      rf.init(wf, af); const g0 = new T3.BufferGeometry(); d2.win.YZFar.cap = { geometry: g0, material: new T3.MeshBasicMaterial() };
+      rf.init(wf, af); rf.dispose(wf);
+      f226cOk = cmpOk && g0.disposed;
+    } catch (_) { f226cOk = false; }
+    ok(f226cOk,
+      'סבב 47 / F226 (ג): 69-compare.js ו-41-far.js מונעים דליפת אתחול כפול (style/GPU) ומגדרים null/NaN');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

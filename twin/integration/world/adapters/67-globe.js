@@ -55,7 +55,8 @@
   const ISRAEL = { lat: 31.4, lon: 35.0 };
   const ENTER_KM = 700, BACK_KM = 650, MIN_KM = 250;   // מרחקים מפני הקרקע (ק"מ); מבט הבית מחושב לפי יחס המסך
   const HOME = { lat: 25, lon: 31 };
-  function homeKm() { const a = innerWidth / innerHeight, v = 42 * D2R / 2, h = Math.atan(Math.tan(v) * Math.min(1, a)); return RE / Math.sin(h * 0.9) - RE; }   // כל הכדור נכנס ברוחב המסך (טלפון לאורך: ~37 אלף ק"מ)
+  const wrapLon = x => Number.isFinite(x) ? ((((x + 180) % 360) + 360) % 360 - 180) : 0;
+  function homeKm() { const w = Math.max(1, innerWidth || 1), hh = Math.max(1, innerHeight || 1), a = w / hh, v = 42 * D2R / 2, h = Math.atan(Math.tan(v) * Math.min(1, a)); return RE / Math.sin(Math.max(1e-3, h * 0.9)) - RE; }   // כל הכדור נכנס ברוחב המסך (טלפון לאורך: ~37 אלף ק"מ)
   const maxKm = () => homeKm() * 1.8;
   const S = { on: false, built: false, buildGen: 0, W: null, scene: null, cam: null, U: null, earth: null, objs: [], tex: [],
     C: { lat: ISRAEL.lat, lon: ISRAEL.lon, dist: 20000 }, fly: null, fade: { a: 0, b: 0, t: 1, dur: 0.3, cb: null },
@@ -165,11 +166,11 @@
     const f = 1 / Math.tan(cam.fov * D2R / 2), cp = [cam.position.x, cam.position.y, cam.position.z];
     for (const s of S.labels) { const [pw, ph] = s.userData.px; s.scale.set(pw * 2 / (f * h), ph * 2 / (f * h), 1); s.visible = MATH.isHorizonVisible([s.position.x, s.position.y, s.position.z], cp, RE); }
   }
-  function flyTo(b, dur, cb) { const a = { lat: S.C.lat, lon: S.C.lon, dist: S.C.dist }; let dl = b.lon - a.lon; dl = ((dl + 540) % 360) - 180; S.fly = { a, b: { lat: b.lat, lon: a.lon + dl, dist: b.dist }, t: 0, dur, cb }; }
+  function flyTo(b, dur, cb) { const a = { lat: S.C.lat, lon: S.C.lon, dist: S.C.dist }; const dl = wrapLon(b.lon - a.lon); S.fly = { a, b: { lat: b.lat, lon: a.lon + dl, dist: b.dist }, t: 0, dur, cb }; }
   function stepFly(dt) {
     const F = S.fly; if (!F) return; if (!Number.isFinite(dt) || dt < 0) dt = 0; F.t = Math.min(1, F.t + dt / Math.max(1e-3, F.dur)); const e = eio(F.t), la = Math.log(Math.max(1, F.a.dist)), lb = Math.log(Math.max(1, F.b.dist)), zin = lb < la;
     const ep = zin ? 1 - (1 - e) ** 2.2 : e ** 1.6;       // בהתקרבות: "נופלים" אל היעד; בהתרחקות: קודם עולים
-    S.C.dist = Math.exp(la + (lb - la) * e); S.C.lat = F.a.lat + (F.b.lat - F.a.lat) * ep; S.C.lon = ((F.a.lon + (F.b.lon - F.a.lon) * ep + 540) % 360) - 180;
+    S.C.dist = Math.exp(la + (lb - la) * e); S.C.lat = F.a.lat + (F.b.lat - F.a.lat) * ep; S.C.lon = wrapLon(F.a.lon + (F.b.lon - F.a.lon) * ep);
     if (F.t >= 1) { S.fly = null; F.cb && F.cb(); }
   }
   function fadeTo(b, dur, cb) { const el = S.ui.fade; S.fade = { a: el ? +el.style.opacity || 0 : 0, b, t: 0, t0: performance.now(), dur, cb }; }
@@ -193,7 +194,7 @@
     S.busy = true; fadeTo(1, 0.25, () => { S.busy = false; if (!YZW.setMode('globe', false, { x, y: S.origin.y, z })) fadeTo(0, 0.3); });
   }
   function landAt(p) {   // p = {x,z,lat,lon} בתוך העולם
-    if (S.busy || !S.on) return; S.busy = true; S.target = p;
+    if (S.busy || !S.on || !p || !Number.isFinite(p.lat) || !Number.isFinite(p.lon) || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return; S.busy = true; S.target = p;
     flyTo({ lat: p.lat, lon: p.lon, dist: ENTER_KM }, 2.6, () => fadeTo(1, 0.3, () => {
       const W = S.W, card = $('card'), cardWas = card && card.style.display === 'block';
       S.busy = false; S.landing = true; try { YZW.setMode('dev', false, { x: p.x, y: Math.max(0, W.data.H(p.x, p.z)), z: p.z }); } finally { S.landing = false; }
@@ -205,8 +206,8 @@
   function backToCity() { const o = S.origin; if (o) landAt(o); }
 
   // ------------------------------------------------------------------ קלט בכדור: גרירה = סיבוב, צביטה/גלגלת = זום, הקשה = בחירה
-  function kmPerPx() { const h = innerHeight; return S.C.dist * 2 * Math.tan(21 * D2R) / h; }
-  function rotateBy(dx, dy) { const k = kmPerPx() / 111.2; S.C.lat = Math.max(-80, Math.min(80, S.C.lat + dy * k)); S.C.lon -= dx * k / Math.max(0.2, Math.cos(S.C.lat * D2R)); S.C.lon = ((S.C.lon + 540) % 360) - 180; }
+  function kmPerPx() { const h = Math.max(1, innerHeight || 1); return S.C.dist * 2 * Math.tan(21 * D2R) / h; }
+  function rotateBy(dx, dy) { if (!Number.isFinite(dx) || !Number.isFinite(dy)) return; const k = kmPerPx() / 111.2; S.C.lat = Math.max(-80, Math.min(80, S.C.lat + dy * k)); S.C.lon = wrapLon(S.C.lon - dx * k / Math.max(0.2, Math.cos(S.C.lat * D2R))); }
   function zoomBy(f) { if (S.busy || !Number.isFinite(f) || f <= 0) return; S.fly = null; S.C.dist = Math.max(MIN_KM, Math.min(maxKm(), S.C.dist * f)); if (S.C.dist < BACK_KM) backToCity(); }
   function tap(cx, cy) {
     const cv = S.cv, r = cv.getBoundingClientRect(), cam = S.cam; if (!cam) return;
@@ -259,8 +260,11 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
   function label() { if (S.ui.btn) S.ui.btn.textContent = S.on ? '🏙 לעיר' : '🌍 כדור'; }
   let infoT = 0;
   function info(dt) {
-    infoT -= dt; if (infoT > 0 || !S.ui.info) return; infoT = 0.5; const W = S.W, d = W.clock.date || new Date();
-    const hm = d.toLocaleTimeString('he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' }), el = W.sun.elevation;
+    if (!Number.isFinite(dt) || dt < 0) dt = 0;
+    if (!Number.isFinite(infoT)) infoT = 0;
+    infoT -= dt; if (infoT > 0 || !S.ui.info || !S.W) return; infoT = 0.5; const W = S.W, rawD = W.clock && W.clock.date;
+    const d = (rawD instanceof Date && Number.isFinite(rawD.getTime())) ? rawD : new Date();
+    const hm = d.toLocaleTimeString('he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' }), el = W.sun ? W.sun.elevation : 0;
     const km = S.C.dist >= 10000 ? Math.round(S.C.dist).toLocaleString('he-IL') : S.C.dist.toFixed(0);
     S.ui.info.innerHTML = `<b>🌍 כדור הארץ</b> · ${hm} בישראל · ${el > 0 ? 'יום' : el > -6 ? 'דמדומים' : 'לילה'} באשדוד · גובה ${km} ק״מ`
       + '<div class="m">גרירה = סיבוב · צביטה = זום · הקשה על ישראל = נחיתה בעיר</div><div class="a">כדור הארץ: תצלומי נאס״א (Blue Marble / Black Marble) · יום/לילה לפי השעון של העולם</div>';
@@ -272,6 +276,8 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
     id: 'globe', name: 'כדור הארץ → ישראל → העיר (קומה 1 של המנוע הגלובלי)', dept: 'globe (גדוד בנייה – כדור הארץ)', order: 67, provides: ['globe'],
     requires: () => !!(window.THREE && THREE.WebGLRenderer && window.YZW),
     init(world) {
+      if (!world || !world.renderer || !world.renderer.domElement) return;
+      if (S.W || S.ui.btn || S.keyFn) this.dispose(S.W || world);
       S.W = world; ui();
       const cv = world.renderer.domElement;
       addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp);
@@ -293,11 +299,12 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
     dispose(world) {
       for (const iv of S.ivs) clearInterval(iv); S.ivs = [];
       for (const to of S.tos) clearTimeout(to); S.tos = [];
-      const cv = world.renderer.domElement; removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp);
+      const w = world || S.W;
+      const cv = w && w.renderer && w.renderer.domElement; removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp);
       if (S.keyFn) { removeEventListener('keydown', S.keyFn, true); S.keyFn = null; }
       if (S.blurFn) { removeEventListener('blur', S.blurFn); S.blurFn = null; }
       if (S.visFn) { document.removeEventListener('visibilitychange', S.visFn); S.visFn = null; }
-      cv.removeEventListener('wheel', onWheel); cv.removeEventListener('touchmove', onTouchMove); cv.removeEventListener('touchend', onTouchEnd);
+      if (cv) { cv.removeEventListener('wheel', onWheel); cv.removeEventListener('touchmove', onTouchMove); cv.removeEventListener('touchend', onTouchEnd); }
       if (S.unMode) { S.unMode(); S.unMode = null; }
       clearFade(); S.on = false; S.fly = null; S.origin = null; S.target = null; teardown(); for (const k of ['btn', 'fade', 'info', 'zoom', 'style']) if (S.ui[k]) S.ui[k].remove(); S.ui = {}; S.W = null;
     },

@@ -165,12 +165,15 @@ uniform sampler2D uOv, uReg, uMask; uniform vec2 uMask0, uOrg; uniform vec3 uSea
   YZW.register({
     id: 'far', name: 'העין הגדולה: קרקע רחוקה וכדור הארץ (בלי וילונות וזיגזג)', dept: 'integration (eyecam)', order: 41, late: true,
     init(world, api) {
+      if (!world || !api || !world.data || !world.data.W) return;
+      if (F.cap || F.globe || F.mask || F.grp) this.dispose(F.world || world);
       F.gen++; F.err = null; F.ready = false; F.loading = false;
       F.grp = api.group(); F.grp.visible = false; F.world = world;
       for (const t of world.data.W.tiles.values()) fixSeaBorderSpikes(t);
       api.on('tile', ev => { if (ev && ev.tile) fixSeaBorderSpikes(ev.tile); });
     },
     update(dt, world) {
+      if (!world || !world.player || !world.data || !world.data.W) return;
       if (!Number.isFinite(dt) || dt < 0) dt = 0;
       const v = F.view, on = !!(v && Number.isFinite(v.alt) && Number.isFinite(v.tx) && Number.isFinite(v.tz) && world.player.mode === 'dev' && v.alt > 90);
       if (!on) { if (F.on) { if (F.grp) F.grp.visible = false; F.on = false; if (F.oceanHidden && F.ocean) { F.ocean.visible = true; F.oceanHidden = false; } hideFlat(world, false); if (world.sky) world.sky.visible = true; if (F.bg !== undefined) { world.scene.background = F.bg; F.bg = undefined; } } return; }

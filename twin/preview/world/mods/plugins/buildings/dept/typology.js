@@ -27,8 +27,14 @@ const TYP_ANNEX = new Set(['roof', 'shed', 'garage', 'garages', 'carport', 'hut'
 /* classify(b) — b: { typ, name, area (מ"ר), floors, h (מ'), len, wid (מידות מלבן חוסם מכוון, מ'), floorsSrc ('R' = כלל אצבע) }
    מחזיר { code, he, basis, why } ; basis: 'data' (תג OSM / שם), 'shape' (גאומטריה), 'rule' (קומות משוערות). */
 function classify(b) {
-  const typ = (b.typ || '').toLowerCase(), name = b.name || '', area = +b.area || 0, f = +b.floors || 0, h = +b.h || f * 3;
-  const elong = b.len && b.wid ? b.len / Math.max(b.wid, 0.5) : 1;
+  b = (b && typeof b === 'object') ? b : {};
+  const typ = typeof b.typ === 'string' ? b.typ.toLowerCase() : '', name = typeof b.name === 'string' ? b.name : '';
+  const area = Number.isFinite(+b.area) && +b.area > 0 ? +b.area : 0;
+  const f = Number.isFinite(+b.floors) && +b.floors > 0 ? +b.floors : 0;
+  const h = Number.isFinite(+b.h) && +b.h > 0 ? +b.h : f * 3;
+  const len = Number.isFinite(+b.len) && +b.len > 0 ? +b.len : 0;
+  const wid = Number.isFinite(+b.wid) && +b.wid > 0 ? +b.wid : 0;
+  const elong = len && wid ? len / Math.max(wid, 0.5) : 1;
   const est = !b.floorsSrc || b.floorsSrc === 'R';            // קומות מכלל אצבע של גדוד 5
   const R = (code, basis, why) => ({ code, he: T_HE[code], basis, why });
   if (TYP_VILLA.has(typ)) return R(T.VILLA, 'data', 'building=' + typ);
@@ -66,10 +72,11 @@ const FACADE = {
 function seedOf(id) { let h = 2166136261; const s = String(id); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) & 32767; }
 const rnd = (seed, k) => { let x = Math.imul(seed ^ Math.imul(k + 1, 0x9E3779B1), 0x85EBCA6B) >>> 0; x ^= x >>> 13; x = Math.imul(x, 0xC2B2AE35) >>> 0; x ^= x >>> 16; return (x >>> 0) / 4294967296; };
 
+const facadeOf = code => (Object.prototype.hasOwnProperty.call(FACADE, code) ? FACADE[code] : FACADE[T.WALKUP]);
 /* facadeFlags — בוחר דגלים פרוצדורליים יציבים לבניין: עמודים, חנויות בקומת קרקע, חומר.
    shopsData: true/false אם יש נתון (למשל shop=* מ-OSM או building=retail) — גובר על ההסתברות. */
 function facadeFlags(code, seed, shopsData) {
-  const P = FACADE[code] || FACADE[T.WALKUP];
+  const P = facadeOf(code);
   const pil = rnd(seed, 1) < P.pil ? 1 : 0;
   const shop = shopsData === true ? 1 : shopsData === false ? 0 : (P.shop ? 1 : 0);
   let r = rnd(seed, 2), mat = 0; for (let i = 0; i < 4; i++) { if (r < P.mat[i]) { mat = i; break; } r -= P.mat[i]; }
@@ -80,15 +87,18 @@ function facadeFlags(code, seed, shopsData) {
    מפרצים n = 0 אם הקיר קצר מ-2 מ', אחרת max(1, round(L / bay)); רוחב מפרץ = L / n.
    חלונות לקיר = n × קומות מאוכלסות (קומת קרקע לא נספרת אם היא קומת עמודים או חזית חנויות). */
 function facadeLayout(wallLen, floors, code, flags) {
-  const P = FACADE[code] || FACADE[T.WALKUP];
-  const n = wallLen < 2 || P.ww <= 0 ? 0 : Math.max(1, Math.round(wallLen / P.bay));
+  const P = facadeOf(code);
+  const wl = Number.isFinite(wallLen) && wallLen > 0 ? wallLen : 0;
+  const fl = Number.isFinite(floors) && floors > 0 ? floors : 0;
+  const n = wl < 2 || P.ww <= 0 ? 0 : Math.max(1, Math.round(wl / P.bay));
   const groundSpecial = flags && (flags.pil || flags.shop) ? 1 : 0;
-  const winFloors = Math.max(0, floors - groundSpecial);
-  return { bays: n, bayW: n ? wallLen / n : 0, winFloors, windows: n * winFloors, groundSpecial };
+  const winFloors = Math.max(0, fl - groundSpecial);
+  return { bays: n, bayW: n ? wl / n : 0, winFloors, windows: n * winFloors, groundSpecial };
 }
 
 /* פנימי: אורך/רוחב של מלבן חוסם מכוון לפי הקיר הארוך ביותר. segs = [[ax,an,bx,bn],...] */
 function footprintDims(segs) {
+  if (!Array.isArray(segs) || !segs.length) return { len: 0, wid: 0, perim: 0 };
   let best = null, bl = 0, perim = 0;
   for (const s of segs) { const l = Math.hypot(s[2] - s[0], s[3] - s[1]); perim += l; if (l > bl) { bl = l; best = s; } }
   if (!best) return { len: 0, wid: 0, perim: 0 };
@@ -114,9 +124,9 @@ function clutterOn(dist, wasOn) { return dist < LOD.CLUTTER * (wasOn ? LOD.HYST 
 // ---------- אורות לילה ----------
 /* חלק החלונות הדולקים לפי שעה מקומית (פרוצדורלי – אין מקור מדוד; עקומה סבירה למגורים). */
 const LIT = [[0, 0.22], [1, 0.14], [3, 0.07], [5, 0.08], [6, 0.18], [7, 0.20], [8, 0.10], [16, 0.10], [17, 0.25], [18, 0.45], [19, 0.60], [21, 0.65], [22, 0.55], [23, 0.38], [24, 0.22]];
-function litFraction(hour) { const h = ((hour % 24) + 24) % 24; for (let i = 1; i < LIT.length; i++) if (h <= LIT[i][0]) { const [h0, v0] = LIT[i - 1], [h1, v1] = LIT[i]; return v0 + (v1 - v0) * (h - h0) / (h1 - h0); } return LIT[0][1]; }
+function litFraction(hour) { const h = Number.isFinite(hour) ? ((hour % 24) + 24) % 24 : 12; for (let i = 1; i < LIT.length; i++) if (h <= LIT[i][0]) { const [h0, v0] = LIT[i - 1], [h1, v1] = LIT[i]; return v0 + (v1 - v0) * (h - h0) / (h1 - h0); } return LIT[0][1]; }
 /* night = 0 ביום, 1 בלילה, לפי גובה השמש (מעלות): דמדומים אזרחיים עד −6°. */
-function nightFactor(sunAltDeg) { return Math.min(1, Math.max(0, (4 - sunAltDeg) / 10)); }
+function nightFactor(sunAltDeg) { return Number.isFinite(sunAltDeg) ? Math.min(1, Math.max(0, (4 - sunAltDeg) / 10)) : 0; }
 
 // ---------- ציוד גג (דודי שמש, מיכלי מים, מזגנים, חדר מדרגות) ----------
 /* חוק דודי השמש (1980): חובה בבנייני מגורים חדשים עד 27 מ'; הרחבה 2012: מעל 27 מ' – לשבע הקומות העליונות (solarthermalworld.org).
@@ -124,26 +134,29 @@ function nightFactor(sunAltDeg) { return Math.min(1, Math.max(0, (4 - sunAltDeg)
 const RESID = new Set([T.VILLA, T.WALKUP, T.RAKEVET, T.BLOCK, T.TOWER]);
 function roofKit(code, floors, area, h, seed) {
   const out = { solar: 0, tank: 0, ac: 0, stair: 0, basis: 'proc' };
-  if (code === T.ANNEX || code === T.GROUND || area < 25) return out;
-  const roofCap = Math.floor(area * 0.8 / 6);
+  const fl = Number.isFinite(floors) && floors > 0 ? floors : 0;
+  const ar = Number.isFinite(area) ? area : 0;
+  const hh = Number.isFinite(h) && h > 0 ? h : fl * 3;
+  if (code === T.ANNEX || code === T.GROUND || ar < 25) return out;
+  const roofCap = Math.floor(ar * 0.8 / 6);
   if (RESID.has(code)) {
-    const upf = code === T.VILLA ? 1 : Math.max(1, Math.min(12, Math.round(area / 110)));
-    const solarFloors = (h || floors * 3) <= 27 ? floors : Math.min(7, floors);
+    const upf = code === T.VILLA ? 1 : Math.max(1, Math.min(12, Math.round(ar / 110)));
+    const solarFloors = hh <= 27 ? fl : Math.min(7, fl);
     out.solar = Math.min(roofCap, upf * solarFloors);
-    out.tank = code === T.VILLA ? (rnd(seed, 7) < 0.4 ? 1 : 0) : Math.max(1, Math.round(upf * floors / 14));
+    out.tank = code === T.VILLA ? (rnd(seed, 7) < 0.4 ? 1 : 0) : Math.max(1, Math.round(upf * fl / 14));
     const acShare = code === T.TOWER ? 0.15 : code === T.BLOCK ? 0.35 : 0.5;
-    out.ac = Math.min(Math.max(0, roofCap - out.solar), Math.round(upf * floors * acShare));
-    out.stair = code === T.VILLA ? 0 : Math.max(1, Math.round(Math.sqrt(area) / 22));
+    out.ac = Math.min(Math.max(0, roofCap - out.solar), Math.round(upf * fl * acShare));
+    out.stair = code === T.VILLA ? 0 : Math.max(1, Math.round(Math.sqrt(ar) / 22));
   } else if (code === T.COMMERCIAL || code === T.PUBLIC || code === T.LANDMARK) {
-    out.ac = Math.min(roofCap, Math.round(area / 120)); out.stair = 1; out.tank = area > 400 ? 1 : 0;
-  } else if (code === T.INDUSTRIAL) { out.ac = Math.min(roofCap, Math.round(area / 400)); }
+    out.ac = Math.min(roofCap, Math.round(ar / 120)); out.stair = 1; out.tank = ar > 400 ? 1 : 0;
+  } else if (code === T.INDUSTRIAL) { out.ac = Math.min(roofCap, Math.round(ar / 400)); }
   return out;
 }
 
 // ---------- אריזה לשיידר (Int16) ----------
 /* afc.z = code | floors<<4 | pil<<10 | shop<<11 | mat<<12  (≤ 14 ביטים) */
-function pack(code, floors, flags) { return (code & 15) | (Math.min(63, Math.max(0, floors | 0)) << 4) | ((flags.pil & 1) << 10) | ((flags.shop & 1) << 11) | ((flags.mat & 3) << 12); }
-function unpack(p) { return { code: p & 15, floors: (p >> 4) & 63, pil: (p >> 10) & 1, shop: (p >> 11) & 1, mat: (p >> 12) & 3 }; }
+function pack(code, floors, flags) { flags = flags || {}; return (code & 15) | (Math.min(63, Math.max(0, floors | 0)) << 4) | ((flags.pil & 1) << 10) | ((flags.shop & 1) << 11) | ((flags.mat & 7) << 12); }
+function unpack(p) { return { code: p & 15, floors: (p >> 4) & 63, pil: (p >> 10) & 1, shop: (p >> 11) & 1, mat: (p >> 12) & 7 }; }
 
 // ---------- רובעים ----------
 /* אין גבולות רובעים באריחים הנוכחיים – לכן quarterOf מחזיר null עד שהצינור יוסיף שדה q (ראו pipeline/typology.py).

@@ -1431,3 +1431,39 @@
 | יעד city:יקום (חוף השרון) | PASS | loaded=true ground=1m nearBlds=25 walk=4.9m dark=0% shot=shots/stageb_city_yakum.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 06:47:43 UTC · phase=cities · כשלונות=3
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 2/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:ארסוף (חוף השרון) | FAIL | loaded=true ground=1m nearBlds=0 walk=5.5m dark=0% shot=shots/stageb_city_arsuf.jpg |
+| יעד city:משמר השרון (עמק חפר) | PASS | loaded=true ground=1m nearBlds=3 walk=5.5m dark=0% shot=shots/stageb_city_mishmarhasharon.jpg |
+| יעד city:גאולי תימן (עמק חפר) | FAIL | loaded=true ground=1m nearBlds=0 walk=5.5m dark=0% shot=shots/stageb_city_geuleiteiman.jpg |
+| יעד city:ירחיב (דרום השרון) | FAIL | loaded=true ground=1m nearBlds=0 walk=6m dark=0% shot=shots/stageb_city_yarhiv.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-04 06:49:20 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:ארסוף (חוף השרון) | FAIL | loaded=true ground=1m nearBlds=0 walk=4.6m dark=0% shot=shots/stageb_city_arsuf.jpg |
+| יעד city:משמר השרון (עמק חפר) | PASS | loaded=true ground=1m nearBlds=7 walk=4.9m dark=0% shot=shots/stageb_city_mishmarhasharon.jpg |
+| יעד city:גאולי תימן (עמק חפר) | PASS | loaded=true ground=1m nearBlds=8 walk=6.3m dark=0% shot=shots/stageb_city_geuleiteiman.jpg |
+| יעד city:ירחיב (דרום השרון) | PASS | loaded=true ground=1m nearBlds=24 walk=4.9m dark=0% shot=shots/stageb_city_yarhiv.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-04 06:51:17 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:ארסוף (חוף השרון) | PASS | loaded=true ground=1m nearBlds=46 walk=0.8m dark=0.8% shot=shots/stageb_city_arsuf.jpg |
+| יעד city:משמר השרון (עמק חפר) | PASS | loaded=true ground=1m nearBlds=7 walk=4.9m dark=0% shot=shots/stageb_city_mishmarhasharon.jpg |
+| יעד city:גאולי תימן (עמק חפר) | PASS | loaded=true ground=1m nearBlds=8 walk=6m dark=0% shot=shots/stageb_city_geuleiteiman.jpg |
+| יעד city:ירחיב (דרום השרון) | PASS | loaded=true ground=1m nearBlds=24 walk=4.9m dark=0% shot=shots/stageb_city_yarhiv.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

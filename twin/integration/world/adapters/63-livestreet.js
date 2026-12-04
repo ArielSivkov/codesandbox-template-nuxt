@@ -30,16 +30,17 @@
       ov[id] = Object.assign({}, ov[id] || {}, r.hide ? { hide: 1 } : { h: r.h, f: r.floors, ty: r.ty }, { note: (r.tag || '') + ': ' + r.reason + ' (' + (r.photos || []).join(',') + ')' }); }
   }
   const MATS = { plaster: 0, stone: 1, concrete: 2, glass: 3, club_plaster: 4, grey_render: 5, beige_block: 6, stone_stripe: 7 };
+  const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
   function hookHints(world) {
     if (!(P.bovr || P.facade) || !world || !world.providers || S.hinted) return false; S.hinted = true;
     const prev = world.providers.buildingHints, C = DATA.center, T = DATA.typology;
-    const look = (id, b, tk) => !prev ? null : typeof prev === 'function' ? prev(id, b, tk) : prev instanceof Map || typeof prev.get === 'function' ? prev.get(id) : prev[id];
+    const look = (id, b, tk) => !prev ? null : typeof prev === 'function' ? prev(id, b, tk) : prev instanceof Map || typeof prev.get === 'function' ? prev.get(id) : (hasOwn(prev, id) ? prev[id] : null);
     world.providers.buildingHints = (id, b, tk) => {
-      const base = look(id, b, tk), r0 = P.bovr && DATA.buildings[id], r = r0 && (!r0.optIn || qs.get('ls_' + r0.optIn) === '1') ? r0 : null;
-      if (r) { const h = Object.assign({}, base || {}); if (r.ty) h.ty = r.ty; if (r.floors) h.floors = r.floors; if (r.h) h.h = r.h; if (r.rs) h.rs = r.rs; if (r.m && P.facade) h.m = MATS[r.m]; h.src = 'livestreet ' + (r.tag || '') + ' (' + (r.photos || []).join(',') + ')'; return h; }
-      if (P.typo && T && b && world.coords.toScene) { const c = world.coords.toScene(C.E, C.N); if (Math.hypot(b.cx - c.x, b.cz - c.z) < T.r) {
-        const ty = world.G27 && world.G27.W && world.G27.W.tyOf ? world.G27.W.tyOf(b) : (b.floors >= 12 ? 'tower' : b.floors <= 2 ? 'villa' : 'block'); const pal = T[ty];
-        if (pal && pal.length) { const s = (parseInt(String(id).replace(/\D/g, '').slice(-6), 10) || 0) % pal.length; return Object.assign({}, base || {}, { m: MATS[pal[s]], src: (base && base.src ? base.src + ' + ' : '') + 'livestreet ' + T.tag }); } } }
+      const base = look(id, b, tk), r0 = P.bovr && hasOwn(DATA.buildings, id) ? DATA.buildings[id] : null, r = r0 && (!r0.optIn || qs.get('ls_' + r0.optIn) === '1') ? r0 : null;
+      if (r) { const h = Object.assign({}, base || {}); if (r.ty) h.ty = r.ty; if (r.floors) h.floors = r.floors; if (r.h) h.h = r.h; if (r.rs) h.rs = r.rs; if (r.m && P.facade && hasOwn(MATS, r.m)) h.m = MATS[r.m]; h.src = 'livestreet ' + (r.tag || '') + ' (' + (r.photos || []).join(',') + ')'; return h; }
+      if (P.typo && T && b && world.coords && world.coords.toScene) { const c = world.coords.toScene(C.E, C.N); if (Math.hypot(b.cx - c.x, b.cz - c.z) < T.r) {
+        const ty = world.G27 && world.G27.W && world.G27.W.tyOf ? world.G27.W.tyOf(b) : (b.floors >= 12 ? 'tower' : b.floors <= 2 ? 'villa' : 'block'); const pal = hasOwn(T, ty) ? T[ty] : null;
+        if (pal && pal.length) { const s = (parseInt(String(id).replace(/\D/g, '').slice(-6), 10) || 0) % pal.length; if (hasOwn(MATS, pal[s])) return Object.assign({}, base || {}, { m: MATS[pal[s]], src: (base && base.src ? base.src + ' + ' : '') + 'livestreet ' + T.tag }); } } }
       return base;
     };
     return true;
@@ -76,6 +77,7 @@
   // ---------- מרקמים (פרוצדורליים)
   function paverTex() {   // מרצפות מלבניות 20×10 ס"מ בקשר חצי-לבנה; גוון בבהירות בלבד — הצבע מגיע מצבעי הקודקוד (אדום / פס בהיר)
     const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), R = rng(5);
+    if (!g) return null;
     g.fillStyle = '#a6a6a6'; g.fillRect(0, 0, 256, 256);
     const bw = 256 / 5, bh = 256 / 10;
     for (let r = 0; r < 10; r++) for (let k = -1; k < 6; k++) { const x = k * bw + (r % 2) * bw / 2, y = r * bh, v = 236 + (R() - 0.5) * 34;
@@ -85,6 +87,7 @@
   }
   function slatTex() {   // שלבי עץ כהים אנכיים עם מרווחים — גדרות ושערים (057/058/062)
     const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d'), R = rng(9);
+    if (!g) return null;
     g.fillStyle = '#1b1714'; g.fillRect(0, 0, 128, 64);
     for (let i = 0; i < 16; i++) { const v = 0.85 + R() * 0.3; g.fillStyle = `rgb(${(78 * v) | 0},${(68 * v) | 0},${(58 * v) | 0})`; g.fillRect(i * 8 + 1, 0, 6, 64);
       for (let s = 0; s < 5; s++) { g.fillStyle = `rgba(0,0,0,${(0.08 + R() * 0.1).toFixed(2)})`; g.fillRect(i * 8 + 1 + R() * 5, R() * 64, 1, 6 + R() * 18); } }
@@ -239,6 +242,7 @@
   function obb(b) {
     const p = b.p, n = b.n; let best = 0, bi = 0;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n, l = Math.hypot(p[j * 2] - p[i * 2], p[j * 2 + 1] - p[i * 2 + 1]); if (l > best) { best = l; bi = i; } }
+    if (!(best > 1e-6)) return { cx: b.cx || 0, cz: b.cz || 0, ux: 1, uz: 0, vx: 0, vz: 1, L: 0, D: 0 };
     const j = (bi + 1) % n, ux = (p[j * 2] - p[bi * 2]) / best, uz = (p[j * 2 + 1] - p[bi * 2 + 1]) / best, vx = -uz, vz = ux;
     let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
     for (let i = 0; i < n; i++) { const a = p[i * 2] * ux + p[i * 2 + 1] * uz, c = p[i * 2] * vx + p[i * 2 + 1] * vz; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, c); b1 = Math.max(b1, c); }
@@ -306,6 +310,8 @@
   YZW.register({
     id: 'livestreet', name: 'רחוב חי ביום: מדרכות, קירות, שיחים, עמודים, רכבים, עצים', dept: 'integration', order: 63,
     init(world, api) {
+      if (!world || !api) return;
+      if (S.world || S.root || S.mats.length || S.geos.length || S.fleet || S.fleetDay) this.dispose();
       S.gen++; const g = S.gen;
       S.world = world; S.api = api; S.root = api.group('livestreet'); if (OFF) return;
       if (hookHints(world)) api.emit('buildingHints', { src: 'livestreet' });
@@ -315,13 +321,16 @@
       window.YZLiveStreet = S;
     },
     update(dt, world) {
-      if (OFF) return;
+      if (OFF || !world) return;
+      const safeDt = Number.isFinite(dt) && dt >= 0 ? dt : 0;
       // יום/לילה נפרדים: קבוצת "יום בלבד" מוצגת כשהשמש מעל 5°, ונעלמת מתחת ל-3° (היסטרזיס; בין לבין — המצב הקודם נשמר)
-      if (S.dayGroup) { const el = world.sun.elevation; if (el > 5 && !S.dayGroup.visible) S.dayGroup.visible = true; else if (el < 3 && S.dayGroup.visible) S.dayGroup.visible = false; }
-      if (S.fleet) S.fleet.update(dt, world.camera); if (S.fleetDay && S.dayGroup && S.dayGroup.visible) S.fleetDay.update(dt, world.camera);
-      if ((S.fleet || S.fleetDay) && window.ESH_VEHICLES) ESH_VEHICLES.tick(dt, clamp((2 - world.sun.elevation) / 8, 0, 1), world.camera);
-      S.tp = (S.tp || 0) + dt; if (S.tp > 6) { S.tp = 0; if (P.people) try { people(world); } catch (e) { /* */ } }
-      S.t += dt; if (S.t > 1) { S.t = 0; if (!S.built && S.tryBuild) S.tryBuild(); if (S.built && P.trees && !S.vegDone) plantTrees(world); }
+      if (S.dayGroup && world.sun) { const el = world.sun.elevation; if (el > 5 && !S.dayGroup.visible) S.dayGroup.visible = true; else if (el < 3 && S.dayGroup.visible) S.dayGroup.visible = false; }
+      if (S.fleet) S.fleet.update(safeDt, world.camera); if (S.fleetDay && S.dayGroup && S.dayGroup.visible) S.fleetDay.update(safeDt, world.camera);
+      if ((S.fleet || S.fleetDay) && window.ESH_VEHICLES && world.sun) ESH_VEHICLES.tick(safeDt, clamp((2 - world.sun.elevation) / 8, 0, 1), world.camera);
+      if (!Number.isFinite(S.tp)) S.tp = 0;
+      S.tp += safeDt; if (S.tp > 6) { S.tp = 0; if (P.people) try { people(world); } catch (e) { /* */ } }
+      if (!Number.isFinite(S.t)) S.t = 0;
+      S.t += safeDt; if (S.t > 1) { S.t = 0; if (!S.built && S.tryBuild) S.tryBuild(); if (S.built && P.trees && !S.vegDone) plantTrees(world); }
     },
     dispose() { S.gen++; for (const k of ['fleet', 'fleetDay']) if (S[k]) { try { S[k].dispose(); } catch (e) { /* */ } S[k] = null; } for (const m of S.mats) { if (m.map) m.map.dispose(); m.dispose(); } for (const g of S.geos) g.dispose(); S.mats = []; S.geos = []; S.built = false; S.vegDone = false; S.dayGroup = null; S.root = null; S.world = null; S.api = null; S.tryBuild = null; S.cars = null; S.trees = null; S.walkPts = null; S.t = 0; S.tp = 0; },
   });

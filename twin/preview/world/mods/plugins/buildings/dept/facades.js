@@ -50,7 +50,11 @@ vec3 eshEmit = vec3(0.0);
       wallC *= 0.97 + 0.06 * s1; }
     else if (matId < 1.5) wallC = mix(vec3(0.86, 0.80, 0.68), vec3(0.92, 0.88, 0.79), s1);
     else if (matId < 2.5) wallC = mix(vec3(0.64, 0.64, 0.62), vec3(0.74, 0.73, 0.70), s1);
-    else wallC = mix(vec3(0.40, 0.50, 0.56), vec3(0.50, 0.59, 0.65), s1);
+    else if (matId < 3.5) wallC = mix(vec3(0.40, 0.50, 0.56), vec3(0.50, 0.59, 0.65), s1);
+    else if (matId < 4.5) wallC = vec3(0.92, 0.91, 0.87) * (0.98 + 0.04 * s1);   // 4 טיח לבן מחוספס (מועדון השחמט, 061/063)
+    else if (matId < 5.5) wallC = mix(vec3(0.47, 0.45, 0.43), vec3(0.56, 0.54, 0.51), s1);   // 5 טיח אפור כהה — וילה מודרנית (062)
+    else if (matId < 6.5) wallC = mix(vec3(0.84, 0.78, 0.66), vec3(0.90, 0.85, 0.74), s1);   // 6 בלוק ישן בז' (055)
+    else wallC = mix(vec3(0.88, 0.85, 0.77), vec3(0.93, 0.90, 0.83), s1);   // 7 אבן בהירה (מגדלי הדקל) + פס חום
     float fade = (1.0 - smoothstep(uNear, uFar, vDist)) * uDetail;
     vec3 alb = wallC;
     if (vNy > 0.7) {
@@ -65,9 +69,10 @@ vec3 eshEmit = vec3(0.0);
       if (uHasTex > 0.5) {
 #endif
         vec2 tuv = vec2(u, vY);
-        float tx = matId < 0.5 ? texture2D(uTexP, tuv).g / 0.78 : (matId < 1.5 ? texture2D(uTexS, tuv / 1.2).g / 0.62 : 1.0);
+        float tx = (matId < 0.5 || (matId > 3.5 && matId < 6.5)) ? texture2D(uTexP, tuv).g / 0.78 : ((matId < 1.5 || matId > 6.5) ? texture2D(uTexS, tuv / 1.2).g / 0.62 : 1.0);
         alb *= mix(1.0, tx, 0.6 * (1.0 - smoothstep(120.0, 700.0, vDist)) + 0.08);
       }
+      if (matId > 6.5 && fract(u / 13.0) < 0.11) alb *= vec3(0.60, 0.46, 0.36);   // פס חום אנכי (מגדלי הדקל)
       ${glslParams()}
       float nb = (L < 2.0 || ww <= 0.0) ? 0.0 : max(1.0, floor(L / bay + 0.5));
       float bw = nb > 0.0 ? L / nb : 1.0;
@@ -153,6 +158,7 @@ vec3 eshEmit = vec3(0.0);
 `; }
 
 function createFacadeMaterial(THREE, opts = {}) {
+  opts = (opts && typeof opts === 'object') ? opts : {};
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const U = { uHide: { value: -1 }, uNight: { value: 0 }, uLit: { value: 0.4 }, uNear: { value: LOD.NEAR }, uFar: { value: LOD.FAR }, uHasTex: { value: 0 }, uDetail: { value: 1 },
     uTexP: { value: null }, uTexS: { value: null }, uTexR: { value: null } };
@@ -396,14 +402,19 @@ function attach(THREE, YZ, opts = {}) {
   scene.traverse(o => { if (o.isHemisphereLight && !hemi) { hemi = o; hemiI = o.intensity; } if (o.isDirectionalLight && !sunL) { sunL = o; sunI = o.intensity; } });
   const NIGHT_BG = new THREE.Color().setRGB(0.035, 0.05, 0.09, THREE.SRGBColorSpace);
   function applyNight(night, hour) {
-    U.uNight.value = night; U.uLit.value = TY.litFraction(hour);
+    const n = Number.isFinite(night) ? Math.min(1, Math.max(0, night)) : 0;
+    const h = Number.isFinite(hour) ? hour : 12;
+    U.uNight.value = n; U.uLit.value = TY.litFraction(h);
     if (opts.adjustLights !== false) {
-      if (hemi) hemi.intensity = hemiI * (1 - 0.82 * night);
-      if (bg0 && scene.background) { scene.background.copy(bg0).lerp(NIGHT_BG, night); if (scene.fog) scene.fog.color.copy(scene.background); }
+      if (hemi) hemi.intensity = hemiI * (1 - 0.82 * n);
+      if (bg0 && scene.background) { scene.background.copy(bg0).lerp(NIGHT_BG, n); if (scene.fog) scene.fog.color.copy(scene.background); }
     }
     E.requestRender();
   }
-  function israelHour(date) { try { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(date); return +p.find(x => x.type === 'hour').value + +p.find(x => x.type === 'minute').value / 60; } catch (e) { return date.getHours() + date.getMinutes() / 60; } }
+  function israelHour(date) {
+    const d = (date instanceof Date && Number.isFinite(date.getTime())) ? date : new Date();
+    try { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(d); return +p.find(x => x.type === 'hour').value + +p.find(x => x.type === 'minute').value / 60; } catch (e) { return d.getHours() + d.getMinutes() / 60; }
+  }
   function setTime(date = new Date()) { const s = E.setTime(date); applyNight(TY.nightFactor(s.altitude), israelHour(date)); return Object.assign({ night: U.uNight.value, lit: U.uLit.value }, s); }
 
   function labels(w, h) {
@@ -423,9 +434,30 @@ function attach(THREE, YZ, opts = {}) {
   /* hideBuilding(osmId|null): חתך – מסתיר בניין אחד בשיידר (בלי לבנות גאומטריה מחדש) */
   function hideBuilding(id) { U.uHide.value = id ? TY.seedOf(id) : -1; const want = !!id; if (!!mat.defines.ESH_HIDE !== want) { if (want) mat.defines.ESH_HIDE = 1; else delete mat.defines.ESH_HIDE; mat.needsUpdate = true; } clutterKey = ''; E.requestRender(); }
   function stats() { const r = E.info(); return Object.assign({ calls: r.calls, tris: r.tris, heapMB: r.heap, gpuVerts: r.gpuVerts, decoratedMeshes: decorated }, JSON.parse(JSON.stringify(st))); }
-  function dispose() { scene.onBeforeRender = prevBR || (() => {}); scene.remove(root); for (const kd of KINDS) inst[kd].geometry.dispose(); if (standalone) standalone.geo.dispose(); kitMat.dispose(); mat.dispose(); }
+  function dispose() {
+    scene.onBeforeRender = prevBR || (() => {});
+    if (opts.adjustLights !== false) {
+      if (hemi) hemi.intensity = hemiI;
+      if (bg0 && scene.background && typeof scene.background.copy === 'function') {
+        scene.background.copy(bg0);
+        if (scene.fog && scene.fog.color && typeof scene.fog.color.copy === 'function') scene.fog.color.copy(bg0);
+      }
+    }
+    scene.remove(root);
+    active.clear();
+    for (const kd of KINDS) {
+      if (inst[kd].geometry) inst[kd].geometry.dispose();
+      if (typeof inst[kd].dispose === 'function') inst[kd].dispose();
+    }
+    if (standalone) standalone.geo.dispose();
+    for (const k of ['uTexP', 'uTexS', 'uTexR']) {
+      if (U[k] && U[k].value && typeof U[k].value.dispose === 'function') { U[k].value.dispose(); U[k].value = null; }
+    }
+    kitMat.dispose();
+    mat.dispose();
+  }
   sync(); E.requestRender();
-  return { material: mat, uniforms: U, setTime, findBuilding, hideBuilding, setHour(h) { applyNight(h >= 6 && h < 17.5 ? 0 : h >= 17.5 && h < 18.6 ? (h - 17.5) / 1.1 : h >= 5 && h < 6 ? 6 - h : 1, h); }, applyNight,
+  return { material: mat, uniforms: U, setTime, findBuilding, hideBuilding, setHour(h) { const hr = Number.isFinite(h) ? ((h % 24) + 24) % 24 : 12; applyNight(hr >= 6 && hr < 17.5 ? 0 : hr >= 17.5 && hr < 18.6 ? (hr - 17.5) / 1.1 : hr >= 5 && hr < 6 ? 6 - hr : 1, hr); }, applyNight,
     setQuality(q) { const lite = q === 'lite'; if (!!mat.defines.ESH_LITE !== lite) { if (lite) mat.defines.ESH_LITE = 1; else delete mat.defines.ESH_LITE; mat.needsUpdate = true; E.requestRender(); } },
     setDetail(on) { U.uDetail.value = on ? 1 : 0; root.visible = !!on; E.requestRender(); }, typologyOf, labels, stats, dispose, sync, root, instances: inst };
 }

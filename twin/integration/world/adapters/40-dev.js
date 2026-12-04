@@ -29,7 +29,7 @@
     m.renderOrder = 2; return m;
   }
   function clearOverlay() { for (const m of D.ov.values()) { D.grp.remove(m); m.geometry.dispose(); m.material.dispose(); } D.ov.clear(); }
-  function setLayer(l) { D.layer = l; clearOverlay(); if (l !== 'none') for (const t of WLD.data.tiles.values()) addTileOv(t); renderBar(); legend(); }
+  function setLayer(l) { if (l !== 'none' && l !== 'height' && l !== 'conf') return; D.layer = l; clearOverlay(); if (l !== 'none' && WLD && WLD.data && WLD.data.tiles) for (const t of WLD.data.tiles.values()) addTileOv(t); renderBar(); legend(); }
   function addTileOv(t) { if (D.layer === 'none' || D.ov.has(t.key)) return; const m = buildOverlay(t); if (m) { D.grp.add(m); D.ov.set(t.key, m); } }
   function syncLegPos() {
     const el = $('yzLeg'), bar = D.ui;
@@ -99,7 +99,10 @@
     if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
     return segDist(a, c, d) < EPS || segDist(b, c, d) < EPS || segDist(c, a, b) < EPS || segDist(d, a, b) < EPS; }
   function validate(pts, closing) {
-    const n = pts.length; if (n < 2) return '';
+    if (!Array.isArray(pts)) return 'מצולע לא תקין';
+    const n = pts.length;
+    for (let i = 0; i < n; i++) if (!pts[i] || !Number.isFinite(pts[i].x) || !Number.isFinite(pts[i].z)) return 'נקודה לא תקינה';
+    if (n < 2) return closing ? 'צריך לפחות 3 פינות' : '';
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (Math.hypot(pts[i].x - pts[j].x, pts[i].z - pts[j].z) < 0.5) return 'נקודה כפולה';
     const E = []; for (let i = 0; i < n - 1; i++) E.push([i, i + 1]); if (closing && n >= 3) E.push([n - 1, 0]);
     for (let x = 0; x < E.length; x++) for (let y = x + 1; y < E.length; y++) { const [a, b] = E[x], [c, d] = E[y];
@@ -113,7 +116,7 @@
     return '';
   }
   D.validate = validate;
-  function addPoint(x, z) { const next = D.pts.concat([{ x, z }]); const err = validate(next, false); if (err) { YZW.notice('✏ ' + err + ' — הנקודה לא נוספה', { ms: 2200 }); return false; } D.pts = next; drawPlot(); renderBar(); return true; }
+  function addPoint(x, z) { if (!Number.isFinite(x) || !Number.isFinite(z)) return false; const next = D.pts.concat([{ x, z }]); const err = validate(next, false); if (err) { YZW.notice('✏ ' + err + ' — הנקודה לא נוספה', { ms: 2200 }); return false; } D.pts = next; drawPlot(); renderBar(); return true; }
   function finishPlot() { const err = validate(D.pts, true); if (err) { YZW.notice('✏ המצולע לא תקין: ' + err, { ms: 2600 }); return false; } D.draw = false; renderBar(); showPlotCard(); return true; }
   function tapDraw(e) {
     if (!D.on || !D.draw || e.target !== WLD.renderer.domElement) return;
@@ -166,8 +169,8 @@
   //   שתי אצבעות למעלה/למטה = הטיה · הקשה כפולה = זום פנימה לנקודה · הקשה בשתי אצבעות = זום החוצה · לחיצה ארוכה = הנחת הדמות
   //   עכבר: גרירה = הזזה, גרירה ימנית / Ctrl = סיבוב והטיה, גלגלת = זום לכיוון הסמן.
   const MIN_D = 15, MAX_D = 2.2e7, PHI_MAX = 1.5533, RE = 6371000;
-  const phiMin = d => 0.10 + Math.min(1, Math.max(0, Math.log10(d / 2e4) / 3)) * 0.95;   // ככל שמתרחקים — פחות אופק (כמו גוגל ארת')
-  const clampD = d => Math.max(MIN_D, Math.min(MAX_D, d));
+  const phiMin = d => (!Number.isFinite(d) || d <= 0) ? 0.10 : 0.10 + Math.min(1, Math.max(0, Math.log10(d / 2e4) / 3)) * 0.95;   // ככל שמתרחקים — פחות אופק (כמו גוגל ארת')
+  const clampD = d => Number.isFinite(d) ? Math.max(MIN_D, Math.min(MAX_D, d)) : 260;
   const GS = { ptr: new Map(), mode: null, multi: false, grab: null, hist: [], lastTap: null, tapT: null, lpT: null, moved: false, t0: 0, two: null };
   D.phi = 0.95; D.vel = null; D.vyaw = 0; D.still = 0; D.ty = 0;
   const RC = typeof THREE !== 'undefined' ? new THREE.Raycaster() : null, NDC = typeof THREE !== 'undefined' ? new THREE.Vector2() : null;
@@ -231,7 +234,7 @@
   }
   function startGrab(cx, cy, ts) { GS.grab = { cx, cy, y: D.ty, p: rayPlane(cx, cy, D.ty) }; GS.hist = [[ts || performance.now(), D.tx, D.tz]]; }
   function twoState() { const [a, b] = [...GS.ptr.values()]; return { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), a: Math.atan2(b.y - a.y, b.x - a.x), ay: a.y, by: b.y }; }
-  const angD = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+  const angD = (a, b) => { if (!Number.isFinite(a) || !Number.isFinite(b)) return 0; const tau = 2 * Math.PI; return ((a - b + Math.PI) % tau + tau) % tau - Math.PI; };
   function onDown(e) {
     if (!D.on || e.target !== WLD.renderer.domElement) return;
     e.stopPropagation(); try { e.target.setPointerCapture(e.pointerId); } catch (er) { /* */ }
@@ -304,11 +307,13 @@
   function onCancel(e) { GS.ptr.delete(e.pointerId); clearTimeout(GS.lpT); if (!GS.ptr.size) { GS.mode = null; GS.grab = null; } }
 
   window.YZDev = { D, GS, drop: (x, y) => dropHere(x, y), addPoint: (...a) => addPoint(...a), finish: () => finishPlot(), stats: () => plotStats(), validate: (p, c) => validate(p, c), setLayer: l => setLayer(l), startDraw: () => { D.draw = true; D.pts = []; drawPlot(); renderBar(); },
-    set(o) { if (o.dist != null) D.dist = clampD(o.dist); if (o.tilt != null) D.phi = o.tilt * Math.PI / 180; if (o.yaw != null) WLD.G27.S.cam.yaw = o.yaw * Math.PI / 180; kill(); if (D.on) placeCam(); },
+    set(o) { if (!o || typeof o !== 'object') return; if (o.dist != null && Number.isFinite(+o.dist)) D.dist = clampD(+o.dist); if (o.tilt != null && Number.isFinite(+o.tilt)) D.phi = Math.max(phiMin(D.dist), Math.min(PHI_MAX, +o.tilt * Math.PI / 180)); if (o.yaw != null && Number.isFinite(+o.yaw) && WLD && WLD.G27 && WLD.G27.S && WLD.G27.S.cam) WLD.G27.S.cam.yaw = +o.yaw * Math.PI / 180; kill(); if (D.on && WLD) placeCam(); },
     get() { return { dist: D.dist, tilt: D.phi * 180 / Math.PI, yaw: WLD.G27.S.cam.yaw * 180 / Math.PI, tx: D.tx, tz: D.tz, camY: WLD.camera.position.y }; }, place: () => placeCam(), phiMin, pick: (x, y) => pickBuilding(x, y) };
   YZW.register({
     id: 'dev', name: 'העין הגדולה ⇄ הדמות (מפה, שכבות, כרטיס, מגרש)', dept: 'integration (תכונות מגדוד 6)', order: 40, provides: ['dev'],
     init(world, api) {
+      if (!world || !api || !world.renderer || !world.data || !world.data.W) return;
+      if (WLD || D.ui || D.tg || D.h || D.style) this.dispose(WLD || world);
       WLD = world; D.grp = api.group();
       const bar = document.createElement('div'); bar.id = 'yzDevBar';
       bar.style.cssText = 'position:fixed;z-index:12;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);display:none;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center;direction:rtl;pointer-events:auto';
@@ -346,17 +351,19 @@
       try { Object.defineProperty(W, 'radius', { configurable: true, enumerable: true, get: () => (D.on && D.rcap != null ? Math.min(rawR, D.rcap) : rawR), set: v => { rawR = v; } });
         Object.defineProperty(W, 'hiRadius', { configurable: true, enumerable: true, get: () => (D.on && D.hcap != null ? Math.min(rawH, D.hcap) : rawH), set: v => { rawH = v; } }); D.wrapped = true; } catch (e) { D.wrapped = false; }
     },
-    dispose(world) { if (D.tg) D.tg.remove(); removeEventListener('pointerdown', onDown, true); removeEventListener('pointermove', onMove, true); removeEventListener('pointerup', onUp, true); removeEventListener('pointercancel', onCancel, true);
-      removeEventListener('wheel', D.wh, true); removeEventListener('contextmenu', D.ctx, true); if (D.key) removeEventListener('keydown', D.key, true);
+    dispose(world) { world = world || WLD;
+      if (D.tg) { D.tg.remove(); D.tg = null; } removeEventListener('pointerdown', onDown, true); removeEventListener('pointermove', onMove, true); removeEventListener('pointerup', onUp, true); removeEventListener('pointercancel', onCancel, true);
+      if (D.wh) { removeEventListener('wheel', D.wh, true); D.wh = null; } if (D.ctx) { removeEventListener('contextmenu', D.ctx, true); D.ctx = null; } if (D.key) { removeEventListener('keydown', D.key, true); D.key = null; }
       if (D.blurFn) { removeEventListener('blur', D.blurFn); D.blurFn = null; }
       if (D.visFn) { document.removeEventListener('visibilitychange', D.visFn); D.visFn = null; }
       if (D.resFn) { removeEventListener('resize', D.resFn); D.resFn = null; }
+      D.h = null;
       GS.ptr.clear(); GS.mode = null; GS.grab = null; kill();
-      clearTimeout(GS.tapT); clearTimeout(GS.lpT); if (world && world.data && world.data.W) { world.data.W.root.visible = true; aerialRestore(world); }
+      clearTimeout(GS.tapT); clearTimeout(GS.lpT); if (world && world.data && world.data.W) { if (world.data.W.root) world.data.W.root.visible = true; aerialRestore(world); }
       if (D.prLow && D.pr0 && world && world.renderer) { world.renderer.setPixelRatio(D.pr0); D.prLow = false; }
       D.rcap = D.hcap = null; D.draw = false; D.srchOpen = false;
       if (D.plotObj) { if (D.grp) D.grp.remove(D.plotObj); D.plotObj.traverse(n => { if (n.geometry) n.geometry.dispose(); if (n.material) n.material.dispose(); }); D.plotObj = null; }
-      clearOverlay(); if (D.ui) D.ui.remove(); const lg = $('yzLeg'); if (lg) lg.remove(); if (D.style) D.style.remove(); D.on = false; },
+      clearOverlay(); if (D.ui) { D.ui.remove(); D.ui = null; } const lg = $('yzLeg'); if (lg) lg.remove(); if (D.style) { D.style.remove(); D.style = null; } D.on = false; WLD = null; },
     // ציור לפי דרישה: מצלמה עומדת + אין אריחים בדרך → 5 פריימים בשנייה במקום 60 (סוללה וחום); תזוזה מחזירה מיד
     render(world, orig) {
       if (D.on && D.still > 0.8 && !D.fly && !D.tr && !GS.ptr.size && world.data.W.pending() === 0) { const now = performance.now(); if (now - (D.lastR || 0) < 200) { D.skipped = (D.skipped || 0) + 1; return; } D.lastR = now; }
@@ -390,6 +397,10 @@
         }
         world.G27.S.cam.pitch = 0.3; },
       update(dt, world, inp) {
+        if (!world || !world.G27 || !world.data || !world.data.W) return null;
+        dt = Number.isFinite(dt) && dt >= 0 ? dt : 0;
+        inp = inp || {};
+        const ix = Number.isFinite(inp.x) ? inp.x : 0, iy = Number.isFinite(inp.y) ? inp.y : 0;
         const G = world.G27, cam = world.camera, yaw = G.S.cam.yaw, W = world.data.W;
         const c0x = D.tx, c0z = D.tz, c0d = D.dist, c0y = yaw, c0p = D.phi;
         if (D.fly) { D.fly.t = Math.min(1, D.fly.t + dt / 1.1); const k = D.fly.t < 0.5 ? 2 * D.fly.t ** 2 : 1 - (-2 * D.fly.t + 2) ** 2 / 2;
@@ -399,7 +410,7 @@
         if (D.vel && !GS.ptr.size) { D.tx += D.vel.x * dt; D.tz += D.vel.z * dt; const f = Math.exp(-dt * 3.2); D.vel.x *= f; D.vel.z *= f; if (Math.hypot(D.vel.x, D.vel.z) < D.dist * 0.01) D.vel = null; }
         if (D.vyaw && !GS.ptr.size) { G.S.cam.yaw += D.vyaw * dt; D.vyaw *= Math.exp(-dt * 4); if (Math.abs(D.vyaw) < 0.02) D.vyaw = 0; }
         // ג׳ויסטיק / מקלדת = הזזה, ▲/▼ = זום
-        const sp = D.dist * 0.9 * dt, yw = G.S.cam.yaw; D.tx += (Math.sin(yw) * inp.y + Math.cos(yw) * inp.x) * sp; D.tz += (Math.cos(yw) * inp.y - Math.sin(yw) * inp.x) * sp;
+        const sp = D.dist * 0.9 * dt, yw = G.S.cam.yaw; D.tx += (Math.sin(yw) * iy + Math.cos(yw) * ix) * sp; D.tz += (Math.cos(yw) * iy - Math.sin(yw) * ix) * sp;
         if (inp.up) D.dist = D.dist * (1 - dt * 1.2); if (inp.down) D.dist = D.dist * (1 + dt * 1.2);
         placeCam();
         const ty = D.ty;
@@ -409,6 +420,7 @@
         G.S.cam.pitch = Math.max(0.07, Math.min(0.83, (D.phi - 0.2) / 1.5));
         world.eyeDist = D.dist;
         const moving = D.tx !== c0x || D.tz !== c0z || D.dist !== c0d || G.S.cam.yaw !== c0y || D.phi !== c0p || !!D.tr || GS.ptr.size > 0;
+        if (!Number.isFinite(D.still)) D.still = 0;
         D.still = moving ? 0 : D.still + dt;
         // גובה מעל הקרקע → ערפל, מישורי חיתוך, תקציב אריחים, צל
         const alt = Math.max(1, cam.position.y - Math.max(0, world.data.H(cam.position.x, cam.position.z)));
