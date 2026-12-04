@@ -22,7 +22,8 @@
     if (!xyzBytes || !rgb || xyzBytes.byteLength < n * 6 || rgb.byteLength < n * 3) return;
     const q = new Int16Array(xyzBytes.buffer, xyzBytes.byteOffset, n * 3);
     // אם העוגן בקובץ זז מעט מהקבוע – מזיזים את הנקודות (ס"מ → מ')
-    const dx = (d.E0 || E) - E, dz = -((d.N0 || N) - N), pos = new Float32Array(n * 3);
+    const e0 = Number.isFinite(d.E0) ? d.E0 : E, n0 = Number.isFinite(d.N0) ? d.N0 : N;
+    const dx = e0 - E, dz = -(n0 - N), pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { pos[i * 3] = q[i * 3] / 100 + dx; pos[i * 3 + 1] = q[i * 3 + 1] / 100; pos[i * 3 + 2] = q[i * 3 + 2] / 100 + dz; }
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.BufferAttribute(pos, 3));
@@ -33,13 +34,17 @@
     g.add(pts);
   }
 
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({ id: 'lab-iriya-scan-cloud', order: 93,
     init(world) {
       const myGen = ++gen;
       if (pts) { if (pts.parent) pts.parent.remove(pts); pts.geometry.dispose(); pts.material.dispose(); pts = null; }
       if (g) { if (g.parent) g.parent.remove(g); g = null; }
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
+      if (typeof THREE === 'undefined' || (!hasPlace && !hasScene)) { alive = false; return; }
       g = new THREE.Group(); g.name = 'lab-iriya-scan-cloud (משוער)'; alive = true;
-      if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else world.scene.add(g);
+      if (hasPlace) window.YZW_placeITM(g, E, N); else world.scene.add(g);
       const f = window.fetch;
       if (typeof f !== 'function') return;
       f.call(window, SRC).then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))

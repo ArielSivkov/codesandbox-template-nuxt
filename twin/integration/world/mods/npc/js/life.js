@@ -18,6 +18,9 @@ L.hash32 = hash32;
 /** ערבוב מספרים מהיר בלי הקצאה (32 ביט) */
 const hash2 = (a, b) => { let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15; return h >>> 0; };
 L.hash2 = hash2;
+const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+const angD = (a, b) => { if (!Number.isFinite(a) || !Number.isFinite(b)) return 0; const tau = Math.PI * 2; return ((b - a + Math.PI) % tau + tau) % tau - Math.PI; };
+L.angD = angD;
 const pick = (R, a) => a[Math.floor(R() * a.length) % a.length];
 function wpick(R, pairs) { let s = 0; for (const p of pairs) s += p[1]; let r = R() * s; for (const p of pairs) { r -= p[1]; if (r <= 0) return p[0]; } return pairs[pairs.length - 1][0]; }
 
@@ -173,8 +176,8 @@ L.nearestNode = function (g, x, z, maxR) {
 };
 /** A* בין צמתים. מחזיר מערך צמתים או null */
 L.astar = function (g, s, t, maxIter) {
-  if (!g || s < 0 || t < 0 || s >= g.n || t >= g.n) return null; if (s === t) return [s];
-  maxIter = maxIter || 20000;
+  if (!g || !Number.isInteger(s) || !Number.isInteger(t) || s < 0 || t < 0 || s >= g.n || t >= g.n) return null; if (s === t) return [s];
+  maxIter = (Number.isFinite(maxIter) && maxIter > 0) ? Math.min(200000, Math.floor(maxIter)) : 20000;
   // מערכים טיפוסיים לשימוש חוזר (חותמת דור במקום איפוס) – בלי Map ובלי זבל
   if (!g._as || g._as.n !== g.n) g._as = { n: g.n, gs: new Float32Array(g.n), came: new Int32Array(g.n), st: new Uint32Array(g.n), closed: new Uint32Array(g.n), gen: 0, hn: new Int32Array(1024), hf: new Float32Array(1024) };
   const A = g._as; A.gen++; const gen = A.gen, xs = g.xs, zs = g.zs, tx = xs[t], tz = zs[t];
@@ -196,6 +199,8 @@ L.astar = function (g, s, t, maxIter) {
 };
 /** מסלול צמתים → קו הליכה במדרכה הימנית (היסט רוחב/2 + 1.4 מ'), עם חיבור מנקודת המוצא ולנקודת היעד */
 L.sidewalkPath = function (g, nodes, from, to, side, jitter, blocked) {
+  if (!from || !to || !Number.isFinite(from.x) || !Number.isFinite(from.z) || !Number.isFinite(to.x) || !Number.isFinite(to.z)) return [];
+  if (!g || !Array.isArray(nodes) || !nodes.length) return [from.x, from.z, to.x, to.z];
   const out = [from.x, from.z]; side = side || 1; jitter = jitter || 0;
   const n = nodes.length;
   for (let i = 0; i < n; i++) {
@@ -269,20 +274,24 @@ function slotMin(v, c) {
 }
 /** הפעילות הרצויה לפי לוח זמנים: דטרמיניסטי לכל סוכן (seed) ולכל יום */
 L.scheduledActivity = function (persona, c, seed, weather) {
-  const dt = L.dayType(c), tab = (SCHED[persona] || SCHED.worker)[dt];
-  const day = c.doy * 7 + c.dow;
+  if (!c || typeof c !== 'object') c = L.clockAt(0, 720);
+  const dt = L.dayType(c);
+  const pTab = (typeof persona === 'string' && hasOwn(SCHED, persona)) ? SCHED[persona] : SCHED.worker;
+  const tab = (pTab && hasOwn(pTab, dt)) ? pTab[dt] : SCHED.worker.weekday;
+  const doy = Number.isFinite(c.doy) ? c.doy : 172, dow = Number.isFinite(c.dow) ? c.dow : 0, cMin = Number.isFinite(c.min) ? c.min : 720;
+  const day = doy * 7 + dow, sd = Number.isFinite(seed) ? (seed | 0) : 0;
   let act = 'home', from = 0;
   for (let i = 0; i < tab.length; i++) {
-    const row = tab[i], h = hash2(seed ^ Math.imul(day + 1, 2654435761), i * 97 + 1);
+    const row = tab[i], h = hash2(sd ^ Math.imul(day + 1, 2654435761), i * 97 + 1);
     const jit = i === 0 ? 0 : ((h & 0xffff) / 65536 - 0.5) * 60;   // ±30 דק'
     const t0 = slotMin(row[0], c) + jit;
-    if (c.min < t0) break;
+    if (cMin < t0) break;
     const p = row[2] == null ? 1 : row[2];
     if ((h >>> 16) / 65536 < p) { act = row[1]; from = t0; }
   }
   // גשם: פעילויות חוץ מתבטלות ברובן; החוף ריק כמעט לגמרי
-  if (weather && weather.rain > 0.2 && L.OUTDOOR[act] && act !== 'site') {
-    const R = rng(seed ^ 0x5bd1e995 ^ day); const keep = act === 'beach' ? 0.03 : 0.25;
+  if (weather && weather.rain > 0.2 && hasOwn(L.OUTDOOR, act) && act !== 'site') {
+    const R = rng(sd ^ 0x5bd1e995 ^ day); const keep = act === 'beach' ? 0.03 : 0.25;
     if (R() > keep) act = 'home';
   }
   if (dt === 'shabbat' && (act === 'work' || act === 'site' || act === 'market')) act = 'home';
@@ -297,6 +306,8 @@ const BOTTOMS = [[0.12, 0.14, 0.20], [0.20, 0.28, 0.45], [0.30, 0.30, 0.32], [0.
 L.PALETTE = { SKIN, HAIR, TOPS, BOTTOMS };
 /** מראה: גוף, צבעים, סגנון לבוש, כיסויי ראש. מכבד ומגוון, בלי קריקטורות. */
 L.makeLook = function (R, a) {
+  if (typeof R !== 'function') R = rng(1);
+  if (!a || typeof a !== 'object') a = { sex: 'm', persona: 'worker', child: false };
   const f = a.sex === 'f', kid = a.child;
   const look = {
     body: f ? 1 : 0,
@@ -320,6 +331,9 @@ L.makeLook = function (R, a) {
 const SPEED = { walk: 1.35, kid: 1.25, old: 1.0, run: 4.2 };
 /** world: { buildings:[{id,cx,cz,area,h,floors,type,p,n}], roads:[{p,w}], H(x,z), isSea(x,z), blocked(x,z) } */
 L.createSim = function (world, opts) {
+  world = (world && typeof world === 'object') ? world : { buildings: [], roads: [], H: () => 0, isSea: () => false };
+  if (!Array.isArray(world.buildings)) world.buildings = [];
+  if (!Array.isArray(world.roads)) world.roads = [];
   opts = Object.assign({ maxAgents: 900, seed: 27, tier0R: 70, tier1R: 260, pathsPerFrame: 6, pathMs: 0.6, center: { x: 0, z: 0 }, radius: 600 }, opts || {});
   const sim = { agents: [], named: [], places: {}, graph: null, t: 0, clock: null, weather: { rain: 0 }, player: { x: 0, z: 0, vx: 0, vz: 0, mode: 'foot', speed: 0 },
     stats: { ms: 0, t0: 0, t1: 0, t2: 0, outdoor: 0, paths: 0, pathFail: 0 }, opts, world, pathQueue: [], events: [] };
@@ -351,7 +365,7 @@ L.createSim = function (world, opts) {
   // --- אוכלוסייה
   const PERS = [['worker', 34], ['parent', 14], ['retiree', 15], ['young', 12], ['builder', 5]];
   function populate() {
-    indexPlaces(); sim.agents.length = 0;
+    indexPlaces(); sim.agents.length = 0; sim.byId = null; sim.pathQueue.length = 0; groups.length = 0;
     const homes = sim.places.home.slice().sort((a, b) => hash32(a.id) - hash32(b.id));
     let cap = 0; for (const h of homes) { const dx = h.cx - opts.center.x, dz = h.cz - opts.center.z; if (dx * dx + dz * dz <= opts.radius * opts.radius) cap += Math.max(1, Math.min(40, Math.round((h.floors || 1) * h.area / 110 * 0.5))) * 1.6; }
     const scale = Math.min(1, opts.maxAgents / Math.max(1, cap));
@@ -570,7 +584,6 @@ L.createSim = function (world, opts) {
     if (a.speed > 0.15) { const h = Math.atan2(a.vx, a.vz); a.heading += angD(a.heading, h) * Math.min(1, dt * 8); }
     setAnim(a, a.flee > 0 || a.speed > 3 ? 'run' : a.speed > 0.2 ? (a.carry ? 'carry' : 'walk') : 'idle');
   }
-  const angD = (a, b) => { let d = b - a; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832; return d; };
   L.angD = angD;
 
   function react(a) {
@@ -688,7 +701,7 @@ L.createSim = function (world, opts) {
   /** "התיישבות" מיידית בלי הרצה: כל סוכן במקום שבו לוח הזמנים שם אותו עכשיו; מי שהפעילות שלו התחילה לפני פחות מ-25 דק' – עדיין בדרך.
       זול (O(n)), כך שאפשר לאכלס מחדש כשהשחקן עובר שכונה בלי עצירה. */
   sim.settle = function (clockOrDate) {
-    sim.clock = clockOrDate.dow != null ? clockOrDate : L.clock(clockOrDate); if (!sim.byId) { sim.byId = {}; for (const a of sim.agents) sim.byId[a.id] = a; }
+    sim.clock = (clockOrDate && clockOrDate.dow != null) ? clockOrDate : L.clock(clockOrDate || new Date()); if (!sim.byId) { sim.byId = {}; for (const a of sim.agents) sim.byId[a.id] = a; }
     let walking = 0;
     for (const a of sim.agents) {
       if (a.parent != null) continue;
@@ -702,26 +715,36 @@ L.createSim = function (world, opts) {
       a.dest = d; const tx = pl.cx != null ? spotNear(a, pl, null) : { x: pl.x + (rng(a.seed)() - 0.5) * 14, z: pl.z + (rng(a.seed ^ 9)() - 0.5) * 14 };
       a.x = tx.x; a.z = tx.z; arrive(a);
     }
-    for (const k of sim.agents) if (k.parent != null) { const p = sim.byId[k.parent]; k.x = p.x; k.z = p.z; k.state = 'inside'; k.followOn = false;
+    for (const k of sim.agents) if (k.parent != null) { const p = sim.byId[k.parent]; if (!p) continue; k.x = p.x; k.z = p.z; k.state = 'inside'; k.followOn = false;
       if (p.state !== 'inside' && (p.act === 'park' || p.act === 'synagogue' || p.act === 'stroll' || p.act === 'beach')) k.followOn = true; }
     return walking;
   };
-  sim.setPlayer = function (p) { Object.assign(PL, p); };
+  sim.setPlayer = function (p) {
+    if (!p || typeof p !== 'object') return;
+    if (Number.isFinite(p.x)) PL.x = p.x;
+    if (Number.isFinite(p.z)) PL.z = p.z;
+    if (Number.isFinite(p.vx)) PL.vx = p.vx;
+    if (Number.isFinite(p.vz)) PL.vz = p.vz;
+    if (Number.isFinite(p.speed)) PL.speed = p.speed;
+    if (typeof p.mode === 'string') PL.mode = p.mode;
+  };
   sim.setWeather = function (w) { const was = sim.weather.rain > 0.2; sim.weather = Object.assign({ rain: 0 }, w); const now = sim.weather.rain > 0.2;
     for (const a of sim.agents) a.look.umbrella = now && !a.look.hardhat && (rng(a.seed ^ 0xabc)() < 0.8);
     if (was !== now) for (const a of sim.agents) a.next = sim.t + (a.seed % 10); };
   sim.groups = groups;
   /** המקום הכי חי (תא 50 מ' עם הכי הרבה אנשים בחוץ) בטווח R מנקודה */
   sim.busiest = function (x, z, R) {
+    if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(R) || R <= 0) return null;
     const C = 50, m = new Map(); let best = null, bn = 0;
     for (const a of sim.agents) { if (a.state === 'inside') continue; if ((a.x - x) ** 2 + (a.z - z) ** 2 > R * R) continue; const k = Math.floor(a.x / C) + ',' + Math.floor(a.z / C); const c = (m.get(k) || 0) + 1; m.set(k, c); if (c > bn) { bn = c; best = k; } }
     if (!best) return null; const [i, j] = best.split(',').map(Number); let sx = 0, sz = 0, n = 0;
     for (const a of sim.agents) if (a.state !== 'inside' && Math.floor(a.x / C) === i && Math.floor(a.z / C) === j) { sx += a.x; sz += a.z; n++; }
-    return { x: sx / n, z: sz / n, n };
+    return n > 0 ? { x: sx / n, z: sz / n, n } : null;
   };
 
   // --- דמויות בעלות שם (אינטראקטיביות)
   sim.addNamed = function (n) {
+    if (!n || typeof n !== 'object' || n.key == null || !Number.isFinite(n.x) || !Number.isFinite(n.z)) return null;
     const a = Object.assign({ id: 'n:' + n.key, named: true, state: 'stay', anim: n.anim || 'idle', animT: 0, heading: n.heading || 0, x: n.x, z: n.z, vx: 0, vz: 0, speed: 0, persona: n.persona || 'worker', sex: n.sex || 'm', child: false,
       seed: hash32(n.key), d2: 0, tier: 0, homeHeading: n.heading || 0 }, n);
     a.look = Object.assign(L.makeLook(rng(a.seed), a), n.look || {});
@@ -742,8 +765,10 @@ L.createSim = function (world, opts) {
 /** דגימת רשת: חוף = יבשה שיש ים בטווח 45 מ' מערבה; "פארק" = שטח פתוח בלי בניינים ב-18 מ' ובלי כביש ב-8 מ' (מקורב! אין שכבת פארקים באריחים) */
 L.findSpots = function (world, cx, cz, R, step) {
   step = Number.isFinite(step) && step > 0 ? step : 24; const open = [], beach = [];
-  for (let x = cx - R; x <= cx + R; x += step) for (let z = cz - R; z <= cz + R; z += step) {
-    if ((x - cx) ** 2 + (z - cz) ** 2 > R * R) continue;
+  if (!world || typeof world.isSea !== 'function' || !Number.isFinite(cx) || !Number.isFinite(cz) || !Number.isFinite(R) || R <= 0) return { open, beach };
+  const rr = Math.min(R, 3000);
+  for (let x = cx - rr; x <= cx + rr; x += step) for (let z = cz - rr; z <= cz + rr; z += step) {
+    if ((x - cx) ** 2 + (z - cz) ** 2 > rr * rr) continue;
     if (world.isSea(x, z)) continue;
     const seaW = world.isSea(x - 45, z) || world.isSea(x - 25, z);
     if (seaW && !world.isSea(x - 8, z)) { if (!world.nearBuilding || !world.nearBuilding(x, z, 6)) beach.push({ x: x - 10, z }); continue; }
@@ -758,7 +783,9 @@ L.findSpots = function (world, cx, cz, R, step) {
 /** חוף לאורך הים (מערבה, כמו באשדוד): בכל שורה צועדים מערבה עד הים; הנקודה = 10–35 מ' לפני קו המים */
 L.findBeach = function (world, cx, cz, R, step) {
   step = Number.isFinite(step) && step > 0 ? step : 40; const out = [];
-  for (let z = cz - R; z <= cz + R; z += step) {
+  if (!world || typeof world.isSea !== 'function' || !Number.isFinite(cx) || !Number.isFinite(cz) || !Number.isFinite(R) || R <= 0) return out;
+  const rr = Math.min(R, 3000);
+  for (let z = cz - rr; z <= cz + rr; z += step) {
     for (let x = cx, k = 0; k < 400; k++, x -= 12) { if (world.isSea(x, z)) { for (const d of [12, 24, 36]) { const bx = x + d; if (!world.isSea(bx, z) && !world.isSea(bx - 6, z)) { out.push({ x: bx, z, sand: true }); break; } } break; } }
   }
   return out;

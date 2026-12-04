@@ -21,11 +21,15 @@ const queue = [];          // אריחים שממתינים לבנייה (נתו
 const fetching = new Set();
 
 // ---------- עזר
-const hash32 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+const hash32 = s => { s = s == null ? '' : String(s); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 async function fetchBuf(url) {
   const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url);
-  let buf = await r.arrayBuffer(); const u = new Uint8Array(buf, 0, 2);
-  if (u[0] === 0x1f && u[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  let buf = await r.arrayBuffer();
+  if (buf.byteLength >= 2) {
+    const u = new Uint8Array(buf, 0, 2);
+    if (u[0] === 0x1f && u[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  }
   return buf;
 }
 const td = new TextDecoder();
@@ -33,7 +37,7 @@ async function fetchJSON(url) { return JSON.parse(td.decode(await fetchBuf(url))
 
 // ---------- טקסטורות פרוצדורליות (קנבס, פעם אחת)
 function canvasTex(w, h, draw, rep) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const ctx = c.getContext('2d'); if (ctx) draw(ctx, w, h);
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; if (rep !== false) { t.wrapS = t.wrapT = T.RepeatWrapping; }
   t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; return t;
 }
@@ -108,6 +112,7 @@ function makeMaterials() {
 
 // ---------- גבהים
 function decodeTerrain(buf, v) {
+  if (!buf || buf.byteLength < 20) throw new Error('terrain grid short (' + (buf ? buf.byteLength : 0) + 'B)');
   const dv = new DataView(buf); const nt = dv.getUint16(14, true), step = dv.getUint16(18, true);
   if (nt !== NT || step !== STEP || buf.byteLength < 20 + NT * NT * 2) throw new Error('terrain grid ' + nt + ' ' + step + ' (' + buf.byteLength + 'B)');
   const z = new Int16Array(buf.slice(20, 20 + NT * NT * 2));
@@ -141,14 +146,16 @@ function pipEN(a, x, y) { let c = false; const n = a.length / 2; for (let i = 0,
 
 // גובה בתוך אריח – אותה חלוקה למשולשים כמו הרשת (אלכסון b–d), כך שרכב/דמות יושבים בדיוק על הקרקע
 function tileH(t, E, N) {
+  if (!t || !t.hgt || !Number.isFinite(E) || !Number.isFinite(N)) return SEA_Y;
   let fx = (E - t.tx * TILE) / STEP, fr = ((t.ty + 1) * TILE - N) / STEP;
-  fx = fx < 0 ? 0 : fx > 39.9999 ? 39.9999 : fx; fr = fr < 0 ? 0 : fr > 39.9999 ? 39.9999 : fr;
+  fx = !Number.isFinite(fx) || fx < 0 ? 0 : fx > 39.9999 ? 39.9999 : fx; fr = !Number.isFinite(fr) || fr < 0 ? 0 : fr > 39.9999 ? 39.9999 : fr;
   const k = fx | 0, r = fr | 0, u = fx - k, v = fr - r, h = t.hgt, i = r * NT + k;
   const a = h[i], b = h[i + 1], d = h[i + NT], e = h[i + NT + 1];
   return (u + v < 1) ? a + (b - a) * u + (d - a) * v : e + (d - e) * (1 - u) + (b - e) * (1 - v);
 }
-function fallbackH(E, N) { return E > COAST_A + COAST_B * N + 300 ? 1.0 : SEA_Y; }
+function fallbackH(E, N) { if (!Number.isFinite(E) || !Number.isFinite(N)) return SEA_Y; return E > COAST_A + COAST_B * N + 300 ? 1.0 : SEA_Y; }
 W.H = function (x, z) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return SEA_Y;
   const E = x + W.OX, N = W.OY - z, tx = Math.floor(E / TILE), ty = Math.floor(N / TILE);
   const t = W.tiles.get(tx + '_' + ty); if (!t || !t.hgt) return fallbackH(E, N); return tileH(t, E, N);
 };
@@ -157,6 +164,7 @@ W.isSea = (x, z) => W.H(x, z) < -0.5;
 // ---------- בניינים
 function polyArea(p) { let s = 0; const n = p.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n; s += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; } return s / 2; }
 function decodeBuildings(t, v) {
+  if (!v || !Array.isArray(v.b) || !Array.isArray(v.o)) return [];
   const out = [], ox = v.o[0], oy = v.o[1];
   for (const b of v.b) {
     if (!b || !Array.isArray(b.r) || !b.r[0]) { W.badRecords = (W.badRecords || 0) + 1; continue; }
@@ -168,7 +176,7 @@ function decodeBuildings(t, v) {
     let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9, per = 0, cx = 0, cz = 0;
     for (let i = 0; i < n; i++) { const x = p[i * 2], z = p[i * 2 + 1]; minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); cx += x; cz += z;
       const j = (i + 1) % n; per += Math.hypot(p[j * 2] - x, p[j * 2 + 1] - z); }
-    const _ov = window.YZ_BOVR && window.YZ_BOVR[b.i], base = b.z / 10, h = _ov && _ov.h ? _ov.h : Math.max(3, b.h / 10);
+    const _ov = (b.i != null && window.YZ_BOVR && Object.prototype.hasOwnProperty.call(window.YZ_BOVR, b.i)) ? window.YZ_BOVR[b.i] : null, base = b.z / 10, h = _ov && _ov.h ? _ov.h : Math.max(3, b.h / 10);
     const ind = /industrial|warehouse|manufacture|cowshed/.test(b.t) || (b.a > 2500 && b.f <= 3);
     if (_ov && _ov.hide) { (window.YZ_BOVR_HIDDEN = window.YZ_BOVR_HIDDEN || {})[b.i] = { x: cx / n, z: cz / n, note: _ov.note }; continue; }   // רחוב חי: בניין כללי שבתמונות הוא צמחייה
     // עקיפה עם σ משלה (גבהי שון: {h, f, s, src, c}) – ה-σ, טווח הקומות, המקור והביטחון שייכים לגובה המוצג, לא לגובה האריח
@@ -202,9 +210,10 @@ function tyOf(b) { if (b.ty) return b.ty; let t = 'block'; if (b.ind) t = 'ind';
 W.tyOf = tyOf;
 function hipRoof(b, p, n, y1, gr, hs) { // גג רעפים על מלבן מכוון; רק כשהטביעה קרובה למלבן
   let bi = 0, bl = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n, l = Math.hypot(p[j * 2] - p[i * 2], p[j * 2 + 1] - p[i * 2 + 1]); if (l > bl) { bl = l; bi = i; } }
+  if (!Number.isFinite(bl) || bl < 1e-6) return false;
   const j0 = (bi + 1) % n, ux = (p[j0 * 2] - p[bi * 2]) / bl, uz = (p[j0 * 2 + 1] - p[bi * 2 + 1]) / bl, vx = -uz, vz = ux;
   let u0 = 1e9, u1 = -1e9, w0 = 1e9, w1 = -1e9; for (let i = 0; i < n; i++) { const u = p[i * 2] * ux + p[i * 2 + 1] * uz, w = p[i * 2] * vx + p[i * 2 + 1] * vz; u0 = Math.min(u0, u); u1 = Math.max(u1, u); w0 = Math.min(w0, w); w1 = Math.max(w1, w); }
-  const W_ = u1 - u0, D_ = w1 - w0; if (W_ * D_ <= 0 || b.area / (W_ * D_) < 0.72) return false;
+  const W_ = u1 - u0, D_ = w1 - w0; if (!Number.isFinite(W_) || !Number.isFinite(D_) || W_ * D_ <= 0 || b.area / (W_ * D_) < 0.72) return false;
   const o = 0.45; u0 -= o; u1 += o; w0 -= o; w1 += o; const sw = D_ > W_; const L = sw ? D_ : W_, S = sw ? W_ : D_, hr = Math.min(3.6, Math.max(1.2, 0.36 * S));
   const P = (u, w, y) => [u * ux + w * vx, y, u * uz + w * vz];
   const um = (u0 + u1) / 2, wm = (w0 + w1) / 2, half = (S + 2 * o) / 2, yr = y1 + hr;
@@ -297,6 +306,7 @@ function solarMesh(arr) {
 // ---------- כבישים
 const RW = [0, 5.0, 7.0, 8.5, 10.0, 10.5];   // סוג 5 (הדרכים הראשיות) – עד 02.12 חסר כאן ונפל ל-5 מ', הצר ביותר
 function decodeRoads(t, v) {
+  if (!v || !Array.isArray(v.rd) || !Array.isArray(v.o)) return [];
   const ox = v.o[0], oy = v.o[1], out = [];
   for (const r of v.rd) { const en = decodeRingEN(r.r, ox, oy), n = en.length / 2; if (n < 2) continue;
     const p = new Float32Array(n * 2); for (let i = 0; i < n; i++) { p[i * 2] = en[i * 2] - W.OX; p[i * 2 + 1] = -(en[i * 2 + 1] - W.OY); }
@@ -345,7 +355,7 @@ function floraMat() { const F = FLORA(); if (!F) return null; if (!MAT.flora) { 
 W.treesExternal = false;
 W.setTreesExternal = function (on) {
   on = !!on; if (W.treesExternal === on) return; W.treesExternal = on;
-  for (const [im, i, m] of nearHidden) { im.setMatrixAt(i, m); im.instanceMatrix.needsUpdate = true; } nearHidden = [];
+  for (const [im, i, m] of nearHidden) { if (im && im.parent) { im.setMatrixAt(i, m); im.instanceMatrix.needsUpdate = true; } } nearHidden = [];
   for (const t of W.tiles.values()) if (t.palms) t.palms.visible = t.lod === 1 && !on;
   if (NEARP) NEARP.count = 0; if (TREES) TREES.count = 0; lastNP = lastTR = null;
 };
@@ -372,11 +382,11 @@ function palmGeo(lo) {
 /** הדקלים הקרובים (עד 48, רדיוס 140 מ'): גאומטריה מלאה + צל. מתעדכן כשזזים 12 מ'. העותק הזול באריח מוקטן לאפס במקומם. */
 let NEARP = null, nearHidden = [], lastNP = null; const _pm = new T.Matrix4(), _p0 = new T.Matrix4().makeScale(0, 0, 0);
 W.updatePalms = function (px, pz, scene) {
-  if (W.treesExternal) return;
+  if (W.treesExternal || !Number.isFinite(px) || !Number.isFinite(pz) || !scene) return;
   if (lastNP && Math.hypot(px - lastNP.x, pz - lastNP.z) < 12) return; lastNP = { x: px, z: pz };
   if (!NEARP) { const F = FLORA(), fm = floraMat(); NEARP = new T.InstancedMesh(F ? F.worldModel('palm', false).geo : palmGeo(false), fm || MAT.palm, 48); if (fm) NEARP.customDepthMaterial = MAT.floraDepth;
     NEARP.castShadow = true; NEARP.frustumCulled = false; NEARP.count = 0; scene.add(NEARP); }
-  for (const [im, i, m] of nearHidden) { im.setMatrixAt(i, m); im.instanceMatrix.needsUpdate = true; } nearHidden = [];
+  for (const [im, i, m] of nearHidden) { if (im && im.parent) { im.setMatrixAt(i, m); im.instanceMatrix.needsUpdate = true; } } nearHidden = [];
   const cand = [];
   for (const t of W.tiles.values()) { if (!t.palms || !t.palms.visible) continue; const im = t.palms.children[0], P = t.palms.userData.xz;
     for (let i = 0; i < P.length / 2; i++) { const d = (P[i * 2] - px) ** 2 + (P[i * 2 + 1] - pz) ** 2; if (d < 140 * 140) cand.push([d, im, i]); } }
@@ -445,7 +455,7 @@ function furniture(t) {
 let TREES = null, lastTR = null; const _tc = new T.Color();
 W.updateTrees = function (px, pz, scene) {
   { const F = FLORA(); if (F && F.ok) F.update(); }   // לילה/פנסים/רוח לחומרי העלים (פעם אחת לפריים)
-  if (W.treesExternal) return;
+  if (W.treesExternal || !Number.isFinite(px) || !Number.isFinite(pz) || !scene) return;
   if (lastTR && Math.hypot(px - lastTR.x, pz - lastTR.z) < 15) return; lastTR = { x: px, z: pz };
   if (!TREES) { if (!TREE_GEO) return; const fm = floraMat(); TREES = new T.InstancedMesh(TREE_GEO, fm || MAT.palm, 180); if (fm) TREES.customDepthMaterial = MAT.floraDepth; TREES.castShadow = true; TREES.frustumCulled = false; scene.add(TREES); }
   const cand = []; for (const t of W.tiles.values()) { const P = t.treeXZ; if (!P || !t.furn || !t.furn.visible) continue; for (let i = 0; i < P.length; i += 2) { const d = (P[i] - px) ** 2 + (P[i + 1] - pz) ** 2; if (d < 220 * 220) cand.push([d, P[i], P[i + 1], t]); } }
@@ -457,6 +467,7 @@ W.updateTrees = function (px, pz, scene) {
 /** רמזורים ומעברי חציה קרובים (רדיוס 250 מ', עד 64 עמודים): 3 קריאות ציור לכל העולם. מתעדכן כשזזים 15 מ'. */
 let STREET = null, lastST = null;
 W.updateStreet = function (px, pz, scene) {
+  if (!Number.isFinite(px) || !Number.isFinite(pz) || !scene) return;
   if (lastST && Math.hypot(px - lastST.x, pz - lastST.z) < 15) return; lastST = { x: px, z: pz }; if (!POLE_GEO) return;
   if (!STREET) { STREET = { pm: new T.InstancedMesh(POLE_GEO, MAT.palm, 64), lm: new T.InstancedMesh(LAMP_GEO, MAT.lamp || (MAT.lamp = new T.MeshBasicMaterial({ toneMapped: false })), 192),
       zm: new T.Mesh(new T.BufferGeometry(), MAT.zebra || (MAT.zebra = new T.MeshLambertMaterial({ color: 0xe8e8e2, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }))), poles: [] };
@@ -478,7 +489,7 @@ W.streetStats = () => ({ poles: STREET ? STREET.pm.count : 0, lit: STREET ? STRE
 /** מחזור רמזורים (מקורב: 60 ש', ירוק 27 / צהוב 3 / אדום 30 לכל ציר, היסט לפי צומת) */
 let sigT = -1;
 W.updateSignals = function (time) {
-  if (!STREET || time - sigT < 0.4) return; sigT = time;
+  if (!STREET || !Number.isFinite(time) || time - sigT < 0.4) return; sigT = time;
   STREET.poles.forEach((p, i) => { const c = ((time + p.ph) % 60 + 60) % 60, tc = p.axis ? (c + 30) % 60 : c, st = tc < 27 ? 2 : tc < 30 ? 1 : 0;
     for (let k = 0; k < 3; k++) STREET.lm.setColorAt(i * 3 + k, k === st ? LAMP_ON[st] : LAMP_OFF); });
   if (STREET.lm.instanceColor) STREET.lm.instanceColor.needsUpdate = true;
@@ -487,13 +498,15 @@ W.updateSignals = function (time) {
  *  כל השלטים בקריאת ציור אחת (אטלס טקסטורה) + עמודים בקריאה אחת. */
 let SIGNS = null, lastSG = null;
 W.updateSigns = function (px, pz, scene) {
+  if (!Number.isFinite(px) || !Number.isFinite(pz) || !scene) return;
   if (lastSG && Math.hypot(px - lastSG.x, pz - lastSG.z) < 15) return; lastSG = { x: px, z: pz };
   if (!SIGNS) { const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
     SIGNS = { cv, tex, plate: new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ map: tex })), posts: new T.InstancedMesh((() => { const g = new T.CylinderGeometry(0.04, 0.04, 2.7, 5, 1, true); g.translate(0, 1.35, 0); return g; })(), new T.MeshLambertMaterial({ color: 0x8a8d90 }), 32) };
     SIGNS.plate.frustumCulled = false; SIGNS.posts.frustumCulled = false; scene.add(SIGNS.plate, SIGNS.posts); }
   const cand = []; for (const t of W.tiles.values()) { if (!t.roads || !t.hi) continue; for (const e of junctionsOf(t)) { const d = (e.x - px) ** 2 + (e.z - pz) ** 2; if (d < 120 * 120) cand.push([d, e]); } }
   cand.sort((a, b) => a[0] - b[0]);
-  const x2 = SIGNS.cv.getContext('2d'), P = [], U = [], I = [], m = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), one = new T.Vector3(1, 1, 1); let k = 0;
+  const x2 = SIGNS.cv.getContext('2d'); if (!x2) return;
+  const P = [], U = [], I = [], m = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), one = new T.Vector3(1, 1, 1); let k = 0;
   x2.clearRect(0, 0, 1024, 512);
   for (const [, e] of cand.slice(0, 12)) { const seen = new Set();
     for (const a of e.arms) { if (k >= 32 || !a.name || seen.has(a.name) || seen.size >= 2) continue; seen.add(a.name);
@@ -560,14 +573,16 @@ function indexRemove(b) { for (let i = Math.floor(b.minx / HC); i <= Math.floor(
 const _seen = new Set(), _res = [];
 W.near = function (x, z, r) {
   _res.length = 0; _seen.clear();
-  for (let i = Math.floor((x - r) / HC); i <= Math.floor((x + r) / HC); i++) for (let j = Math.floor((z - r) / HC); j <= Math.floor((z + r) / HC); j++) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return _res;
+  const rr = Number.isFinite(r) ? Math.max(0, Math.min(r, 8000)) : 0;
+  for (let i = Math.floor((x - rr) / HC); i <= Math.floor((x + rr) / HC); i++) for (let j = Math.floor((z - rr) / HC); j <= Math.floor((z + rr) / HC); j++) {
     const a = hash.get(hk(i, j)); if (!a) continue;
-    for (const b of a) { if (_seen.has(b)) continue; _seen.add(b); if (x + r < b.minx || x - r > b.maxx || z + r < b.minz || z - r > b.maxz) continue; _res.push(b); } }
+    for (const b of a) { if (_seen.has(b)) continue; _seen.add(b); if (x + rr < b.minx || x - rr > b.maxx || z + rr < b.minz || z - rr > b.maxz) continue; _res.push(b); } }
   return _res;
 };
 function pip(b, x, z) { const p = b.p, n = b.n; let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const xi = p[i * 2], zi = p[i * 2 + 1], xj = p[j * 2], zj = p[j * 2 + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
 W.pip = pip;
-W.buildingAt = function (x, z, pad) { const a = W.near(x, z, pad || 0); for (const b of a) if (pip(b, x, z)) return b; if (pad) { let best = null, bd = pad; for (const b of a) { const d = edgeDist(b, x, z).d; if (d < bd) { bd = d; best = b; } } return best; } return null; };
+W.buildingAt = function (x, z, pad) { if (!Number.isFinite(x) || !Number.isFinite(z)) return null; const p0 = Number.isFinite(pad) && pad > 0 ? pad : 0; const a = W.near(x, z, p0); for (const b of a) if (pip(b, x, z)) return b; if (p0) { let best = null, bd = p0; for (const b of a) { const d = edgeDist(b, x, z).d; if (d < bd) { bd = d; best = b; } } return best; } return null; };
 const _ed = { d: 0, nx: 0, nz: 0, px: 0, pz: 0 };
 function edgeDist(b, x, z) {
   const p = b.p, n = b.n; let bd = 1e9, bx = 0, bz = 0;
@@ -581,15 +596,18 @@ W.edgeDist = edgeDist;
 const _col = { x: 0, z: 0, hit: false, nx: 0, nz: 0, b: null };
 W.collide = function (x, z, r, y0, y1) {
   _col.hit = false; _col.b = null;
+  if (!Number.isFinite(x) || !Number.isFinite(z)) { _col.x = 0; _col.z = 0; return _col; }
+  const rr = Number.isFinite(r) && r > 0 ? Math.min(r, 500) : 0;
+  const yy0 = Number.isFinite(y0) ? y0 : 0, yy1 = Number.isFinite(y1) ? y1 : 2;
   for (let pass = 0; pass < 2; pass++) {
-    const a = W.near(x, z, r + 1);
+    const a = W.near(x, z, rr + 1);
     for (const b of a) {
-      if (y0 >= b.top - 0.05 || y1 <= b.base - 1) continue;
+      if (yy0 >= b.top - 0.05 || yy1 <= b.base - 1) continue;
       const inside = pip(b, x, z), e = edgeDist(b, x, z);
-      if (!inside && e.d >= r) continue;
+      if (!inside && e.d >= rr) continue;
       let nx = x - e.px, nz = z - e.pz; const l = Math.hypot(nx, nz) || 1e-6; nx /= l; nz /= l;
-      if (inside) { nx = -nx; nz = -nz; x = e.px + nx * (r + 0.01); z = e.pz + nz * (r + 0.01); }
-      else { x = e.px + nx * (r + 0.01); z = e.pz + nz * (r + 0.01); }
+      if (inside) { nx = -nx; nz = -nz; x = e.px + nx * (rr + 0.01); z = e.pz + nz * (rr + 0.01); }
+      else { x = e.px + nx * (rr + 0.01); z = e.pz + nz * (rr + 0.01); }
       _col.hit = true; _col.nx = nx; _col.nz = nz; _col.b = b;
     }
     if (!_col.hit) break;
@@ -598,27 +616,34 @@ W.collide = function (x, z, r, y0, y1) {
 };
 /** רצפה מתחת לנקודה: קרקע, או גג אם עומדים מעליו */
 W.floorAt = function (x, z, y) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return SEA_Y;
+  const yy = Number.isFinite(y) ? y : 0;
   let f = W.H(x, z); const a = W.near(x, z, 0);
-  for (const b of a) if (y >= b.top - 1.2 && b.top > f && pip(b, x, z)) f = b.top;
+  for (const b of a) if (yy >= b.top - 1.2 && b.top > f && pip(b, x, z)) f = b.top;
   return f;
 };
 /** חופשי מאספלט: המרחק לציר של כל דרך באריח ובשכניו הטעונים ≥ חצי הרוחב + m. לבדיקת הצבה (עצים, עמודים) – לא כמו onRoad (שוליים 1 מ', אריח אחד) */
 W.roadClear = function (x, z, m) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return true;
+  const mm = Number.isFinite(m) ? m : 0;
   const E = x + W.OX, N = W.OY - z, tx = Math.floor(E / TILE), ty = Math.floor(N / TILE);
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const t = W.tiles.get((tx + i) + '_' + (ty + j)); if (!t || !t.roads) continue;
-    for (const r of t.roads) { const p = r.p, hw = r.w / 2 + (m || 0); for (let k = 0; k < p.length / 2 - 1; k++) { const ax = p[k * 2], az = p[k * 2 + 1], dx = p[k * 2 + 2] - ax, dz = p[k * 2 + 3] - az, l2 = dx * dx + dz * dz || 1e-9;
+    for (const r of t.roads) { const p = r.p, hw = r.w / 2 + mm; for (let k = 0; k < p.length / 2 - 1; k++) { const ax = p[k * 2], az = p[k * 2 + 1], dx = p[k * 2 + 2] - ax, dz = p[k * 2 + 3] - az, l2 = dx * dx + dz * dz || 1e-9;
       let s = ((x - ax) * dx + (z - az) * dz) / l2; s = s < 0 ? 0 : s > 1 ? 1 : s; const qx = ax + dx * s - x, qz = az + dz * s - z; if (qx * qx + qz * qz < hw * hw) return false; } } }
   return true;
 };
 /** האם על כביש (לפיזיקת רכב) */
 W.onRoad = function (x, z) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
   const E = x + W.OX, N = W.OY - z, t = W.tiles.get(Math.floor(E / TILE) + '_' + Math.floor(N / TILE)); if (!t || !t.roads) return false;
   for (const r of t.roads) { const p = r.p, hw = r.w / 2 + 1; for (let i = 0; i < p.length / 2 - 1; i++) { const ax = p[i * 2], az = p[i * 2 + 1], dx = p[i * 2 + 2] - ax, dz = p[i * 2 + 3] - az, l2 = dx * dx + dz * dz || 1e-9;
     let s = ((x - ax) * dx + (z - az) * dz) / l2; s = s < 0 ? 0 : s > 1 ? 1 : s; const qx = ax + dx * s - x, qz = az + dz * s - z; if (qx * qx + qz * qz < hw * hw) return r; } }
   return false;
 };
 W.nearestStreet = function (x, z, maxD) {
-  let best = '', bd = (maxD || 250) ** 2;
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return '';
+  const md = Number.isFinite(maxD) && maxD > 0 ? maxD : 250;
+  let best = '', bd = md ** 2;
   for (const t of W.tiles.values()) { if (!t.roads) continue; for (const r of t.roads) { if (!r.name) continue; const p = r.p; for (let i = 0; i < p.length; i += 2) { const d = (p[i] - x) ** 2 + (p[i + 1] - z) ** 2; if (d < bd) { bd = d; best = r.name; } } } }
   return best;
 };
@@ -674,6 +699,7 @@ function setLOD(t, lod) {
 }
 function dispose(o) { o.traverse(m => { if (m.geometry && m.geometry !== SOLAR_GEO && m.geometry !== PANEL_GEO && m.geometry !== TRUNK_GEO && m.geometry !== CROWN_GEO && m.geometry !== POLE_GEO && m.geometry !== LAMP_GEO && m.geometry !== TREE_GEO) m.geometry.dispose(); if (m.isInstancedMesh) m.dispose(); }); }
 function unload(t) {
+  if (t.palms && nearHidden.length) { const pim = t.palms.children && t.palms.children[0]; nearHidden = nearHidden.filter(([im]) => im !== pim); }
   if (t.grp) { root.remove(t.grp); dispose(t.grp); }
   if (t.hi && !t.hi.parent) t.hi.geometry.dispose(); if (t.lo && !t.lo.parent) t.lo.geometry.dispose();
   if (t.blds) for (const b of t.blds) indexRemove(b);
@@ -682,8 +708,9 @@ function unload(t) {
 
 /** קריאה בכל פריים: מה לטעון/לפרוק, ורמת פירוט. budgetMs = תקציב בנייה לפריים */
 W.update = function (x, z, budgetMs) {
-  if (!W.ready) return;
-  const E = x + W.OX, N = W.OY - z, R = W.radius;
+  if (!W.ready || !Number.isFinite(x) || !Number.isFinite(z)) return;
+  const bMs = Number.isFinite(budgetMs) && budgetMs >= 0 ? budgetMs : 8;
+  const E = x + W.OX, N = W.OY - z, R = Number.isFinite(W.radius) ? Math.max(0, Math.min(W.radius, 12000)) : 1150;
   const want = [];
   for (let tx = Math.floor((E - R) / TILE); tx <= Math.floor((E + R) / TILE); tx++) for (let ty = Math.floor((N - R) / TILE); ty <= Math.floor((N + R) / TILE); ty++) {
     const d = Math.hypot(Math.max(0, Math.abs((tx + 0.5) * TILE - E) - 500), Math.max(0, Math.abs((ty + 0.5) * TILE - N) - 500));
@@ -693,14 +720,14 @@ W.update = function (x, z, budgetMs) {
   for (const [k] of want) { const __ex = W.tiles.get(k); if (__ex && __ex.failed && !__ex.bad && performance.now() - __ex.t > __ex.wait) W.tiles.delete(k); else if (__ex) continue; if (TILESET.has(k)) fetchTile(k); else flatTile(k); }
   const t0 = performance.now(); let did = 0;
   queue.sort((a, b) => { const da = Math.hypot((+a.key.split('_')[0] + 0.5) * TILE - E, (+a.key.split('_')[1] + 0.5) * TILE - N), db = Math.hypot((+b.key.split('_')[0] + 0.5) * TILE - E, (+b.key.split('_')[1] + 0.5) * TILE - N); return da - db; });
-  while (queue.length && (did === 0 || performance.now() - t0 < budgetMs)) { const j = queue.shift(); if (!W.tiles.has(j.key)) { try { buildTile(j); } catch (e) { console.warn('tile build failed', j.key, e.message); W.badTiles = (W.badTiles || 0) + 1; const tt = W.tiles.get(j.key); if (tt && tt.grp) root.remove(tt.grp); if (tt && tt.blds) for (const b of tt.blds) indexRemove(b); W.tiles.set(j.key, { key: j.key, failed: true, bad: true }); } } did++; }
+  while (queue.length && (did === 0 || performance.now() - t0 < bMs)) { const j = queue.shift(); if (!W.tiles.has(j.key)) { try { buildTile(j); } catch (e) { console.warn('tile build failed', j.key, e.message); W.badTiles = (W.badTiles || 0) + 1; const tt = W.tiles.get(j.key); if (tt && tt.grp) root.remove(tt.grp); if (tt && tt.blds) for (const b of tt.blds) indexRemove(b); W.tiles.set(j.key, { key: j.key, failed: true, bad: true }); } } did++; }
   for (const t of W.tiles.values()) {
     if (!t.tx && t.tx !== 0) continue;
     const d = Math.hypot(Math.max(0, Math.abs((t.tx + 0.5) * TILE - E) - 500), Math.max(0, Math.abs((t.ty + 0.5) * TILE - N) - 500));
     if (d > R + 600) { unload(t); continue; }
     if (!t.blds || !t.blds.length) continue;
     const lod = d < W.hiRadius ? 1 : 0;
-    if (t.lod !== lod && performance.now() - t0 < budgetMs + 4) setLOD(t, lod);
+    if (t.lod !== lod && performance.now() - t0 < bMs + 4) setLOD(t, lod);
   }
   if (W.sea) { W.sea.position.x = Math.round(x / 200) * 200; W.sea.position.z = Math.round(z / 200) * 200; }
 };
@@ -731,6 +758,6 @@ W.init = async function (sc, opts) {
   W.ready = true; return m;
 };
 W.isExtra = k => EXTRA.has(k); W.tileBase = k => (EXTRA.has(k) ? EXTRA_BASE : BASE);   // לתוספים שקוראים קבצי אריח בעצמם
-W.toScene = (E, N) => ({ x: E - W.OX, z: -(N - W.OY) });
-W.toITM = (x, z) => ({ E: x + W.OX, N: W.OY - z });
+W.toScene = (E, N) => ({ x: Number.isFinite(E) ? E - W.OX : 0, z: Number.isFinite(N) ? -(N - W.OY) : 0 });
+W.toITM = (x, z) => ({ E: Number.isFinite(x) ? x + W.OX : W.OX, N: Number.isFinite(z) ? W.OY - z : W.OY });
 })();

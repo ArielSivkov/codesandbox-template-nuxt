@@ -582,6 +582,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'גאולי תימן (עמק חפר)', slug: 'geuleiteiman', lat: 32.38966, lon: 34.89241, inLocalNat: true },
       { name: 'ירחיב (דרום השרון)', slug: 'yarhiv', lat: 32.14612, lon: 34.95718, inLocalNat: true },
     ],
+    block53: [
+      { name: 'געש (חוף השרון)', slug: 'gaash', lat: 32.22622, lon: 34.82181, inLocalNat: true },
+      { name: 'מכמורת (עמק חפר)', slug: 'michmoret', lat: 32.40147, lon: 34.87125, inLocalNat: true },
+      { name: 'בני עיש (שפלה)', slug: 'bneiaish', lat: 31.78386, lon: 34.76246, inLocalNat: true },
+      { name: 'העוגן (עמק חפר)', slug: 'haogen', lat: 32.36342, lon: 34.92131, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

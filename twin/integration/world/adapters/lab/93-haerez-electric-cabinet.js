@@ -4,9 +4,13 @@
   'use strict';
   const E = 168138, N = 632706;
   let g = null;
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({ id: 'lab-haerez-electric-cabinet', order: 93,
     init(world) {
       if (g) this.dispose();
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
+      if (typeof THREE === 'undefined' || (!hasPlace && !hasScene)) return;
       // כל המידות משוער
       const T = THREE;
       const plinth = new T.Mesh(new T.BoxGeometry(1.3, 0.15, 0.5), new T.MeshStandardMaterial({ color: 0xa8a39a, roughness: 0.7 }));

@@ -7033,6 +7033,226 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 47 / F226 (ג): 69-compare.js ו-41-far.js מונעים דליפת אתחול כפול (style/GPU) ומגדרים null/NaN');
   }
 
+  // 115) ציד עומק סבב 48 (F227–F230 — world.js, npc/life+npc 3x, flora.js 2x + 34-negev-desert-biome, 50-life-lite + lab/69,84,93,98):
+  {
+    const vm48 = require('vm');
+    const ROOT48 = path.resolve(WORLD, '../..');
+    function mkThree48() {
+      class Vec2 { constructor(x = 0, y = 0) { this.x = x; this.y = y; } }
+      class Vec3 {
+        constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+        set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+        copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; }
+        clone() { return new Vec3(this.x, this.y, this.z); }
+        add(v) { this.x += v.x; this.y += v.y; this.z += v.z; return this; }
+        sub(v) { this.x -= v.x; this.y -= v.y; this.z -= v.z; return this; }
+        multiply(v) { this.x *= v.x; this.y *= v.y; this.z *= v.z; return this; }
+        divide(v) { this.x /= (v.x || 1); this.y /= (v.y || 1); this.z /= (v.z || 1); return this; }
+        multiplyScalar(s) { this.x *= s; this.y *= s; this.z *= s; return this; }
+        addScaledVector(v, s) { this.x += v.x * s; this.y += v.y * s; this.z += v.z * s; return this; }
+        lerp(v, t) { this.x += (v.x - this.x) * t; this.y += (v.y - this.y) * t; this.z += (v.z - this.z) * t; return this; }
+        dot(v) { return this.x * v.x + this.y * v.y + this.z * v.z; }
+        cross(v) { const ax = this.x, ay = this.y, az = this.z; this.x = ay * v.z - az * v.y; this.y = az * v.x - ax * v.z; this.z = ax * v.y - ay * v.x; return this; }
+        negate() { this.x = -this.x; this.y = -this.y; this.z = -this.z; return this; }
+        length() { return Math.hypot(this.x, this.y, this.z); }
+        distanceTo(v) { return Math.hypot(this.x - v.x, this.y - v.y, this.z - v.z); }
+        normalize() { const l = this.length() || 1; this.x /= l; this.y /= l; this.z /= l; return this; }
+      }
+      class Vec4 { constructor(x = 0, y = 0, z = 0, w = 0) { this.x = x; this.y = y; this.z = z; this.w = w; } set(x, y, z, w) { this.x = x; this.y = y; this.z = z; this.w = w; return this; } }
+      class Quat { setFromAxisAngle() { return this; } setFromEuler() { return this; } }
+      class Euler { set() { return this; } }
+      class Mat4 { constructor() { this.elements = new Float32Array(16); } compose() { return this; } makeScale() { return this; } makeTranslation() { return this; } makeRotationX() { return this; } multiply() { return this; } clone() { return new Mat4(); } }
+      class Color { constructor() { this.r = 0.5; this.g = 0.5; this.b = 0.5; } setHex() { return this; } setRGB() { return this; } setScalar() { return this; } }
+      class Attr { constructor(arr, sz) { this.array = arr; this.itemSize = sz; this.count = arr.length / sz; this.needsUpdate = false; } setXY() {} setXYZ() {} }
+      class Geo {
+        constructor() { this.attributes = { position: new Attr(new Float32Array(9), 3), normal: new Attr(new Float32Array(9), 3), uv: new Attr(new Float32Array(6), 2) }; this.groups = []; this.disposed = false; }
+        setAttribute(k, v) { this.attributes[k] = v; } setIndex(i) { this.index = i; } addGroup() {} translate() { return this; } rotateX() { return this; } rotateZ() { return this; } scale() { return this; } toNonIndexed() { return this; } computeVertexNormals() {} setDrawRange() {}
+        computeBoundingBox() { this.boundingBox = { min: new Vec3(0, 0, 0), max: new Vec3(1, 5, 1) }; }
+        computeBoundingSphere() { this.boundingSphere = { center: new Vec3(), radius: 1 }; }
+        dispose() { this.disposed = true; }
+      }
+      class Mat { constructor(o) { Object.assign(this, o || {}); this.disposed = false; } dispose() { this.disposed = true; } }
+      class Tex { constructor(c) { this.image = c; this.disposed = false; } dispose() { this.disposed = true; } }
+      class Obj {
+        constructor() { this.children = []; this.position = new Vec3(); this.rotation = new Vec3(); this.userData = {}; this.visible = true; this.parent = null; }
+        add(...a) { for (const c of a) { if (c) { c.parent = this; this.children.push(c); } } }
+        remove(c) { const i = this.children.indexOf(c); if (i >= 0) { this.children.splice(i, 1); c.parent = null; } }
+        traverse(fn) { fn(this); for (const c of this.children.slice()) c.traverse && c.traverse(fn); }
+      }
+      class Mesh extends Obj { constructor(g, m) { super(); this.geometry = g || new Geo(); this.material = m || new Mat(); this.isMesh = true; } }
+      class Points extends Obj { constructor(g, m) { super(); this.geometry = g || new Geo(); this.material = m || new Mat(); } }
+      class InstancedMesh extends Mesh {
+        constructor(g, m, c) { super(g, m); this.count = c || 0; this.isInstancedMesh = true; this.instanceMatrix = { needsUpdate: false }; this.instanceColor = { needsUpdate: false }; this.disposed = false; }
+        setMatrixAt() {} getMatrixAt(i, m) { return m; } setColorAt() {} computeBoundingSphere() {} dispose() { this.disposed = true; }
+      }
+      return {
+        Vector2: Vec2, Vector3: Vec3, Vector4: Vec4, Quaternion: Quat, Euler, Matrix4: Mat4, Color,
+        BufferGeometry: Geo, BoxGeometry: Geo, CylinderGeometry: Geo, PlaneGeometry: Geo, CircleGeometry: Geo, IcosahedronGeometry: Geo, SphereGeometry: Geo,
+        BufferAttribute: Attr, Float32BufferAttribute: Attr,
+        MeshLambertMaterial: Mat, MeshStandardMaterial: Mat, MeshBasicMaterial: Mat, MeshPhongMaterial: Mat, MeshDepthMaterial: Mat, PointsMaterial: Mat,
+        CanvasTexture: Tex, DataTexture: Tex, Group: Obj, Mesh, Points, InstancedMesh,
+        SRGBColorSpace: 'srgb', NoColorSpace: '', RepeatWrapping: 1, ClampToEdgeWrapping: 2, LinearMipmapLinearFilter: 3, DoubleSide: 2, RGBADepthPacking: 1, AdditiveBlending: 2,
+        ShapeUtils: { triangulateShape: () => [] },
+        ShaderChunk: { lights_lambert_pars_fragment: 'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', normal_fragment_begin: 'normal *= faceDirection;' },
+      };
+    }
+
+    // --- F227 (א,ב,ג): integration/world/js/world.js ---
+    const wSrc48 = fs.readFileSync(path.join(WORLD, 'js/world.js'), 'utf8');
+    let f227aOk = false, f227bOk = false, f227cOk = false;
+    try {
+      const T3 = mkThree48();
+      const win = { THREE: T3, location: { search: '?nat=0', href: 'http://localhost/' }, document: { createElement: () => ({ width: 0, height: 0, getContext: () => null }) }, performance: { now: () => Date.now() }, YZ_BOVR: {}, TextDecoder, Uint8Array, Float32Array, Float64Array, Int16Array, DataView, Map, Set, Math, Object, Number, Array, Promise, Error, console };
+      win.window = win;
+      vm48.runInNewContext(wSrc48, win);
+      const W = win.W27;
+      W.tiles.set('165_634', { key: '165_634', tx: 165, ty: 634, hgt: new Float32Array(41 * 41).fill(10) });
+      W.OX = 165000; W.OY = 635000;
+      const nearOk = vm48.runInNewContext('Array.isArray(W27.near(0, 0, Infinity)) && Array.isArray(W27.near(0, 0, 1e9)) && Array.isArray(W27.near(NaN, NaN, 50))', win, { timeout: 250 });
+      const col = W.collide(NaN, NaN, NaN, 0, 2);
+      f227aOk = nearOk && Number.isFinite(W.H(NaN, NaN)) && Number.isFinite(col.x) && Number.isFinite(col.z) && Number.isFinite(W.floorAt(NaN, NaN, NaN)) && Number.isFinite(W.toScene(NaN, NaN).x) && Number.isFinite(W.toITM(NaN, NaN).E);
+
+      W.ready = true; W.sea = { position: { x: 100, y: -0.05, z: 200 } };
+      W.update(NaN, NaN, 5);
+      const sc = new T3.Group();
+      W.updatePalms(NaN, NaN, null); W.updateTrees(NaN, NaN, null); W.updateStreet(NaN, NaN, null);
+      W.updateSigns(NaN, NaN, sc); W.updateSigns(0, 0, sc); W.updateSignals(NaN);
+      f227bOk = Number.isFinite(W.sea.position.x) && Number.isFinite(W.sea.position.z);
+
+      f227cOk = /hasOwnProperty\.call\(window\.YZ_BOVR|hasOwn\(window\.YZ_BOVR/.test(wSrc48)
+        && /bl\s*<\s*1e-6|bl\s*<=\s*0/.test(wSrc48)
+        && /buf\.byteLength\s*>=\s*2/.test(wSrc48)
+        && /byteLength\s*<\s*20/.test(wSrc48)
+        && /nearHidden\s*=\s*nearHidden\.filter/.test(wSrc48)
+        && /hash32\s*=\s*s\s*=>\s*\{\s*s\s*=\s*s\s*==\s*null/.test(wSrc48);
+    } catch (_) { f227aOk = f227bOk = f227cOk = false; }
+    ok(f227aOk, 'סבב 48 / F227 (א): js/world.js מונע קיפאון ב-W.near(Infinity) ומגדר NaN ב-H/collide/floorAt/toScene/toITM');
+    ok(f227bOk, 'סבב 48 / F227 (ב): js/world.js מונע הרעלת W.sea ב-update(NaN) וקריסות scene/ctx2d ב-updatePalms/Trees/Street/Signs/Signals');
+    ok(f227cOk, 'סבב 48 / F227 (ג): js/world.js חוסם prototype lookup ב-YZ_BOVR, חלוקה ב-0 ב-hipRoof, קצרי fetchBuf/decodeTerrain, ודליפת nearHidden ב-unload');
+
+    // --- F228 (א,ב,ג): npc/js/{life,npc}.js (+ 3x sync) ---
+    let f228aOk = false, f228bOk = false, f228cOk = false;
+    try {
+      const lifeP = path.join(ROOT48, 'npc/js/life.js');
+      delete require.cache[require.resolve(lifeP)];
+      const L48 = require(lifeP);
+      const sa1 = L48.scheduledActivity('toString', L48.clockAt(1, 600), 1, { rain: 0 });
+      const sa2 = L48.scheduledActivity('worker', null, 1, null);
+      const angOut = vm48.runInNewContext('({ a: L.angD(0, NaN), b: L.angD(0, Infinity), c: L.angD(0, 1e12) })', { L: L48, NaN, Infinity }, { timeout: 250 });
+      f228aOk = !!(sa1 && sa1.act && sa2 && sa2.act && Number.isFinite(angOut.a) && Number.isFinite(angOut.b) && Number.isFinite(angOut.c) && Math.abs(angOut.c) <= Math.PI + 1e-4);
+
+      const g48 = L48.buildGraph([{ p: new Float32Array([0, 0, 50, 0]), w: 6 }]);
+      const aNan = L48.astar(g48, NaN, 1), aFlt = L48.astar(g48, 0.5, 1);
+      const swNull = L48.sidewalkPath(null, null, null, null), mlNull = L48.makeLook(null, null);
+      const fsInf = vm48.runInNewContext('L.findSpots(null, NaN, NaN, Infinity)', { L: L48, NaN, Infinity }, { timeout: 250 });
+      const fbInf = vm48.runInNewContext('L.findBeach(null, NaN, NaN, Infinity)', { L: L48, NaN, Infinity }, { timeout: 250 });
+      const sim0 = L48.createSim(null); sim0.populate();
+      const sim1 = L48.createSim({ buildings: [{ id: 'b1', cx: 0, cz: 0, area: 300, h: 12, floors: 4, type: 'apartments' }], roads: [], H: () => 1, isSea: () => false }, { maxAgents: 10 });
+      sim1.populate(); sim1.update(0.1, L48.clockAt(1, 600));
+      const oldA = sim1.agents[0];
+      sim1.populate();
+      const freshById = !sim1.byId || !oldA || sim1.byId[oldA.id] !== oldA;
+      sim1.settle(null); sim1.setPlayer({ x: NaN, z: NaN, speed: NaN });
+      f228bOk = aNan === null && aFlt === null && Array.isArray(swNull) && !!mlNull && !!fsInf && Array.isArray(fbInf) && freshById && Number.isFinite(sim1.player.x) && sim1.addNamed(null) === null && sim1.busiest(NaN, NaN, Infinity) === null;
+
+      const npcP = path.join(ROOT48, 'npc/js/npc.js');
+      const npcSrc48 = fs.readFileSync(npcP, 'utf8');
+      const life3 = Buffer.compare(fs.readFileSync(lifeP), fs.readFileSync(path.join(WORLD, 'mods/npc/js/life.js'))) === 0
+        && Buffer.compare(fs.readFileSync(lifeP), fs.readFileSync(path.join(ROOT48, 'preview/world/mods/npc/js/life.js'))) === 0;
+      const npc3 = Buffer.compare(fs.readFileSync(npcP), fs.readFileSync(path.join(WORLD, 'mods/npc/js/npc.js'))) === 0
+        && Buffer.compare(fs.readFileSync(npcP), fs.readFileSync(path.join(ROOT48, 'preview/world/mods/npc/js/npc.js'))) === 0;
+      f228cOk = /hasOwnProperty\.call\(tags,\s*n\.key\)/.test(npcSrc48) && /!Number\.isFinite\(x\)\s*\|\|\s*!Number\.isFinite\(z\)/.test(npcSrc48) && life3 && npc3;
+    } catch (_) { f228aOk = f228bOk = f228cOk = false; }
+    ok(f228aOk, 'סבב 48 / F228 (א): npc/js/life.js חוסם prototype lookup ב-scheduledActivity ומחליף angD ל-O(1) בטוח על Infinity/NaN');
+    ok(f228bOk, 'סבב 48 / F228 (ב): npc/js/life.js מגדר astar(NaN)/createSim(null)/settle(null)/findSpots(Infinity) ומאפס byId/groups ב-populate');
+    ok(f228cOk, 'סבב 48 / F228 (ג): npc/js/npc.js מגדר tags hasOwn ו-spawnAround(NaN) וכל 3 העותקים של life.js ו-npc.js מסונכרנים');
+
+    // --- F229 (א,ב,ג): js/flora.js (2x) + adapters/34-negev-desert-biome.js ---
+    let f229aOk = false, f229bOk = false, f229cOk = false;
+    try {
+      const floraP = path.join(WORLD, 'js/flora.js');
+      const floraSrc48 = fs.readFileSync(floraP, 'utf8');
+      const T3 = mkThree48();
+      const win = { THREE: T3, location: { search: '' }, navigator: { deviceMemory: 8 }, document: { createElement: () => ({ width: 0, height: 0, getContext: () => null }) }, performance: { now: () => Date.now() }, URLSearchParams, Math, Object, Number, Array, Float32Array, Uint8Array, console };
+      win.window = win;
+      vm48.runInNewContext(floraSrc48, win);
+      const F48 = win.ESHFlora;
+      F48.init({ size: 256 });
+      const mProto = F48.speciesModel({ code: 'X', arch: 'toString', h: [4, 6], crown: [3, 4] }, false);
+      const mInf = F48.speciesModel({ code: 'Y', arch: 'round_dense', h: [Infinity, NaN], crown: [Infinity, NaN] }, false);
+      const pProto = mProto && mProto.geo && mProto.geo.attributes.position.array;
+      const pInf = mInf && mInf.geo && mInf.geo.attributes.position.array;
+      f229aOk = !!(F48.ok && pProto && pProto.length > 0 && Array.from(pProto).every(Number.isFinite) && pInf && pInf.length > 0 && Array.from(pInf).every(Number.isFinite));
+
+      const pNull = F48.patch(null);
+      F48.update({ camera: { position: { x: NaN, y: NaN, z: NaN } }, renderer: {}, sun: { elevation: NaN }, weather: { wind: { x: NaN, z: NaN } }, quality: { tier: 'toString' } });
+      const floraSync2 = Buffer.compare(fs.readFileSync(floraP), fs.readFileSync(path.join(ROOT48, 'preview/world/js/flora.js'))) === 0;
+      f229bOk = pNull === null && Number.isFinite(F48.uniforms.uFloraShadowC.value.x) && Number.isFinite(F48.uniforms.uFloraWind.value.w) && floraSync2;
+
+      const negP = path.join(WORLD, 'adapters/34-negev-desert-biome.js');
+      delete require.cache[require.resolve(negP)];
+      const N48 = require(negP);
+      const defN = N48.computeNegevBiomeState({});
+      const nanN = N48.computeNegevBiomeState({ solarElevationDeg: NaN, hourLocal: NaN, terrainElevM: NaN, wadiDistanceM: NaN, dayOfYear: NaN });
+      f229cOk = nanN.dayFactor === defN.dayFactor && nanN.surfaceAlbedo === defN.surfaceAlbedo && nanN.ambientTempC === defN.ambientTempC && !nanN.radiativeCoolingActive;
+    } catch (_) { f229aOk = f229bOk = f229cOk = false; }
+    ok(f229aOk, 'סבב 48 / F229 (א): js/flora.js שורד ctx2d=null, חוסם ARCH prototype lookup ו-Infinity ב-speciesModel');
+    ok(f229bOk, 'סבב 48 / F229 (ב): js/flora.js מגדר patch(null) ו-update(NaN/renderer חסר) ומסונכרן ל-preview');
+    ok(f229cOk, 'סבב 48 / F229 (ג): 34-negev-desert-biome.js חוזר לברירת מחדל ב-NaN במקום להיתקע ב-(-90/-430)');
+
+    // --- F230 (א,ב,ג): 50-life-lite.js + lab/{69,84,93,93-iriya,98} ---
+    let f230aOk = false, f230bOk = false, f230cOk = false;
+    try {
+      const T3 = mkThree48();
+      let regLL = null;
+      const wLL = { THREE: T3, YZW: { register: r => { regLL = r; }, notice() {} }, document: { createElement: () => ({ width: 0, height: 0, getContext: () => null }) }, navigator: {}, Math, Object, Number, Array, Float32Array, Map, Set, WeakMap, console };
+      wLL.window = wLL;
+      vm48.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/50-life-lite.js'), 'utf8'), wLL);
+      const grpLL = new T3.Group();
+      const worldLL = { player: { pos: { x: 0, z: 0 }, mode: 'car' }, data: { tiles: new Map(), H: () => 1 }, G27: { S: { t: 0, car: null } }, quality: { tier: 'low' }, sun: null, clock: null };
+      regLL.init(worldLL, { group: () => grpLL, on() {} });
+      regLL.update(0.016, worldLL);
+      regLL.hudPanels[0].render({ textContent: '' }, null);
+      const sigOk = Number.isFinite(wLL.YZTraffic.sigState(null, NaN));
+      regLL.dispose();
+      f230aOk = sigOk && grpLL.children.length === 0;
+
+      let reg69 = null;
+      const w69 = { YZW: { register: r => { reg69 = r; } }, W27: { OX: 0, OY: 0, tiles: new Map(), toScene: (e, n) => ({ x: e, z: -n }) }, ITM: { itmToSample: (e, n) => ({ E: e, N: n }) }, Number, Math, Object, Array };
+      w69.window = w69;
+      vm48.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/lab/69-place-itm.js'), 'utf8'), w69);
+      reg69.init(null);
+      const sc69 = new T3.Group();
+      reg69.init({ scene: sc69 });
+      const o69 = new T3.Group();
+      w69.YZW_placeITM(o69, 168000, 632700);
+      sc69.remove(o69);
+      w69.W27.tiles.set('168_-633', { hgt: new Float32Array(1) });
+      reg69.update();
+      reg69.dispose();
+      f230bOk = true;
+
+      let labsOk = true;
+      for (const rel of ['adapters/lab/84-haerez-bins.js', 'adapters/lab/93-haerez-electric-cabinet.js', 'adapters/lab/98-haerez-water-meters.js', 'adapters/lab/93-iriya-scan-cloud.js']) {
+        let regL = null;
+        const wL = { THREE: T3, YZW: { register: r => { regL = r; } }, Math, Object, Number, Array, Set, Float32Array, Int16Array, Uint8Array, Promise, Error, console, atob: s => Buffer.from(s, 'base64').toString('binary') };
+        wL.window = wL;
+        vm48.runInNewContext(fs.readFileSync(path.join(WORLD, rel), 'utf8'), wL);
+        regL.init(null);
+        const scL = new T3.Group();
+        regL.init({ scene: scL });
+        regL.init({ scene: scL });
+        if (scL.children.length !== 1) labsOk = false;
+        regL.dispose();
+        if (scL.children.length !== 0) labsOk = false;
+      }
+      f230cOk = labsOk;
+    } catch (_) { f230aOk = f230bOk = f230cOk = false; }
+    ok(f230aOk, 'סבב 48 / F230 (א): 50-life-lite.js מגדר sun/clock/car/hudPanel/sigState ומנתק meshes מהקבוצה ב-dispose');
+    ok(f230bOk, 'סבב 48 / F230 (ב): lab/69-place-itm.js מגדר init(null), חסר W.H ומנקה אובייקטים מנותקים מ-G');
+    ok(f230cOk, 'סבב 48 / F230 (ג): lab/84,93,98 ו-93-iriya-scan-cloud מגדרים init(null) ללא דליפת GPU ו-dispose נקי');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -1467,3 +1467,15 @@
 | יעד city:ירחיב (דרום השרון) | PASS | loaded=true ground=1m nearBlds=24 walk=4.9m dark=0% shot=shots/stageb_city_yarhiv.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 07:22:37 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:געש (חוף השרון) | PASS | loaded=true ground=1m nearBlds=33 walk=1.7m dark=0.6% shot=shots/stageb_city_gaash.jpg |
+| יעד city:מכמורת (עמק חפר) | PASS | loaded=true ground=1m nearBlds=45 walk=4.9m dark=0% shot=shots/stageb_city_michmoret.jpg |
+| יעד city:בני עיש (שפלה) | PASS | loaded=true ground=1m nearBlds=49 walk=3.8m dark=0% shot=shots/stageb_city_bneiaish.jpg |
+| יעד city:העוגן (עמק חפר) | PASS | loaded=true ground=1m nearBlds=80 walk=4.4m dark=0% shot=shots/stageb_city_haogen.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

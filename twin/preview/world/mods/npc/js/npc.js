@@ -77,7 +77,7 @@ NPC.create = async function (o) {
     j.sim.settle(npc.clock()); world = j.wd; center = { x: j.x, z: j.z }; npc.sim = j.sim; npc.graph = j.g; placeNamed(j.x, j.z);
     return { agents: j.sim.agents.length, nodes: j.g.n, open: j.sp.open.length, beach: j.sp.beach.length, buildings: j.wd.buildings.length };
   }
-  npc.spawnAround = function (x, z) { npc._job = null; return finishSim(buildSim(x, z)); };
+  npc.spawnAround = function (x, z) { if (!Number.isFinite(x) || !Number.isFinite(z)) return null; npc._job = null; return finishSim(buildSim(x, z)); };
 
   // ---------- דמויות בעלות שם
   function nearestTyped(re, x, z, maxD) { let best = null, bd = (maxD || 4000) ** 2; for (const b of world.buildings) { if (!re.test(b.type)) continue; const d = (b.cx - x) ** 2 + (b.cz - z) ** 2; if (d < bd) { bd = d; best = b; } } return best; }
@@ -155,8 +155,8 @@ NPC.create = async function (o) {
 
   // ---------- הקשה: מוצאים דמות קרובה על המסך
   npc.pick = function (cx, cy, maxPx) {
-    if (!npc.sim) return null;
-    maxPx = maxPx || 38; const cam = o.camera, el = o.renderer.domElement, r = el.getBoundingClientRect();
+    if (!npc.sim || !o.camera || !o.renderer || !o.renderer.domElement || !Number.isFinite(cx) || !Number.isFinite(cy)) return null;
+    maxPx = (Number.isFinite(maxPx) && maxPx > 0) ? maxPx : 38; const cam = o.camera, el = o.renderer.domElement, r = el.getBoundingClientRect();
     let best = null, bd = maxPx * maxPx;
     const test = (a) => { const h = (a.look && a.look.height) || 1.7; for (const k of [0.55, 0.9]) { ndc.set(a.x, (a.y || 0) + h * k, a.z).project(cam); if (ndc.z > 1) return;
       const sx = r.left + (ndc.x + 1) / 2 * r.width, sy = r.top + (1 - ndc.y) / 2 * r.height, d = (sx - cx) ** 2 + (sy - cy) ** 2; const w = a.named ? 0.45 : 1; if (d * w < bd) { bd = d * w; best = a; } } };
@@ -176,11 +176,12 @@ NPC.create = async function (o) {
     return { greet: D.greeting(c, sh.active ? 'shabbat' : sh.phase), street, name: a.name || '', flags: { shabbat: sh.active, rain: rain > 0.2, evening: c.min > 17 * 60, llm: npc.llm.enabled(), summer: c.doy > 120 && c.doy < 290 } };
   };
   npc.ambientLine = function (a) {
-    if (!a || !npc.sim) return '';
+    if (!a || !npc.sim || !data || !data.ambient) return '';
     const ctx = npc.ctx(a), A = data.ambient; let pool = A.default;
     if (a.child) pool = A.kid; else if (ctx.flags.shabbat) pool = A.shabbat; else if (ctx.flags.rain) pool = A.rain; else if (ctx.flags.evening) pool = A.evening;
+    if (!Array.isArray(pool) || !pool.length) return '';
     const line = D.fill(pool[(a.seed >>> 4) % pool.length], ctx);
-    a.lookAt = (npc.sim.t || 0) + 3; const p = o.player(); a.heading = Math.atan2(p.x - a.x, p.z - a.z);
+    a.lookAt = (npc.sim.t || 0) + 3; const p = o.player && o.player(); if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) a.heading = Math.atan2(p.x - a.x, p.z - a.z);
     if (npc.ui) npc.ui.bubble(a, line);
     return line;
   };
@@ -240,7 +241,7 @@ body.inside .npcTag,body.inside .npcBub,body.yz-ovl .npcTag,body.yz-ovl .npcBub,
     frame() {
       const sim = npc.sim; if (!sim) return;
       for (const n of sim.named) {
-        let el = tags[n.key];
+        let el = Object.prototype.hasOwnProperty.call(tags, n.key) ? tags[n.key] : null;
         if (!el) {
           const tr = Object.prototype.hasOwnProperty.call(npc.trees, n.tree) ? npc.trees[n.tree] : null;
           if (!tr || !tr.npc) continue;

@@ -4,9 +4,11 @@
   'use strict';
   const E = 168140, N = 632705, COUNT = 4, GAP = 0.8;
   let g = null;
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({ id: 'lab-haerez-bins', order: 84,
     init(world) {
       if (g) this.dispose();
+      if (typeof THREE === 'undefined') return;
       // כל המידות משוער
       const T = THREE, m = new T.Matrix4();
       const body = new T.MeshStandardMaterial({ color: 0x2f6b3a, roughness: 0.8 });

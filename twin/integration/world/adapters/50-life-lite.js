@@ -47,7 +47,7 @@
   }
   function nearPole(x, z, r) { const gx = Math.floor(x / 40), gz = Math.floor(z / 40); for (let a = gx - 1; a <= gx + 1; a++) for (let b = gz - 1; b <= gz + 1; b++) for (const p of L.poles.get(a + ',' + b) || []) if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) return true; return false; }
   /** מצב הרמזור כמו W.updateSignals: 2 ירוק, 1 צהוב, 0 אדום */
-  const sigState = (p, t) => { const c = ((t + p.ph) % 60 + 60) % 60, tc = p.axis ? (c + 30) % 60 : c; return tc < 27 ? 2 : tc < 30 ? 1 : 0; };
+  const sigState = (p, t) => { if (!p || !Number.isFinite(t)) return 2; const ph = Number.isFinite(p.ph) ? p.ph : 0; const c = ((t + ph) % 60 + 60) % 60, tc = p.axis ? (c + 30) % 60 : c; return tc < 27 ? 2 : tc < 30 ? 1 : 0; };
   L.sigState = sigState;
   function at(r, s) { // מיקום וכיוון לאורך הכביש במרחק s
     s = Math.max(0, Math.min(r.len, s)); let i = 0; while (i < r.seg.length - 1 && s > r.seg[i]) { s -= r.seg[i]; i++; }
@@ -151,8 +151,9 @@
       L.cars = []; L.peds = [];
       for (let i = 0; i < MAXC; i++) L.cars.push({ id: i }); for (let i = 0; i < MAXP; i++) L.peds.push({});
       window.YZTraffic = L; collectRoads(world); L.cars.forEach(c2 => spawnCar(world, c2, true)); L.peds.forEach(q => spawnPed(world, q)); recolorPeds(world);
-      api.on('shabbat', () => recolorPeds(world)); api.on('env', () => { L.night = Math.max(0, Math.min(1, (2 - world.sun.elevation) / 8)); });
-      L.night = Math.max(0, Math.min(1, (2 - world.sun.elevation) / 8));
+      const sunEl = () => (world.sun && Number.isFinite(world.sun.elevation)) ? world.sun.elevation : 30;
+      api.on('shabbat', () => recolorPeds(world)); api.on('env', () => { L.night = Math.max(0, Math.min(1, (2 - sunEl()) / 8)); });
+      L.night = Math.max(0, Math.min(1, (2 - sunEl()) / 8));
     },
     update(dt, world) {
       if (!Number.isFinite(dt) || dt <= 0 || !world || !world.data || !world.player || !world.G27 || !world.G27.S || !L.carMesh || !L.pedMesh) return;
@@ -173,7 +174,7 @@
         let lim;
         if (c.crash > 0) { c.crash -= dt; lim = { v: 0, why: 'crash' }; }
         else { lim = limit(world, c, i, n, a0, fx0, fz0, x0, z0);
-          if (world.player.mode === 'car' && c.px != null) { const SC = world.G27.S.car; if (Math.hypot(SC.x - c.px, SC.z - c.pz) < 2.6 && Math.abs(SC.v) > 3) {
+          if (world.player.mode === 'car' && c.px != null && world.G27.S.car) { const SC = world.G27.S.car; if (Math.hypot(SC.x - c.px, SC.z - c.pz) < 2.6 && Math.abs(SC.v) > 3) {
             c.crash = 10; c.yaw = (Math.random() - 0.5) * 0.9; const kmh = Math.round(Math.abs(SC.v) * 3.6); SC.v *= -0.25; c.v = 0;
             if (navigator.vibrate) navigator.vibrate([60, 40, 120]); try { YZW.notice('💥 תאונה! פגעת ברכב ב-' + kmh + ' קמ"ש', { kind: 'warn' }); } catch (e) { /* */ } } } }
         // מהירות: תאוצה/בלימה מוגבלות (בלי עצירה מיידית)
@@ -207,7 +208,7 @@
       for (let i = n; i < L.cars.length; i++) { const c = L.cars[i]; if (c.px != null) { c.px = null; c.r = null; } }
       L.carMesh.instanceMatrix.needsUpdate = true;
       L.heads.visible = L.tails.visible = L.night > 0.05; if (L.heads.visible) { L.heads.geometry.setDrawRange(0, n * 2); L.tails.geometry.setDrawRange(0, n * 2); hp.needsUpdate = tp.needsUpdate = true; L.heads.material.opacity = L.tails.material.opacity = L.night; }
-      const t = world.clock.t;
+      const t = (world.clock && Number.isFinite(world.clock.t)) ? world.clock.t : 0;
       for (let i = 0; i < np; i++) { const q = L.peds[i]; if (!q.r) { spawnPed(world, q); if (!q.r) { M.makeScale(0, 0, 0); L.pedMesh.setMatrixAt(i, M); continue; } }
         q.s += q.dir * q.v * dt; const a = at(q.r, q.s);
         if (q.s < 0 || q.s > q.r.len || Math.hypot(a.x - P.x, a.z - P.z) > 450) { spawnPed(world, q); continue; }
@@ -220,6 +221,7 @@
     dispose() {
       for (const m of [L.carMesh, L.pedMesh, L.heads, L.tails]) {
         if (!m) continue;
+        try { if (m.parent && m.parent.remove) m.parent.remove(m); } catch (e) {}
         try { if (m.geometry) m.geometry.dispose(); } catch (e) {}
         try { if (m.material) m.material.dispose(); } catch (e) {}
         try { if (m.isInstancedMesh && m.dispose) m.dispose(); } catch (e) {}
@@ -228,7 +230,7 @@
       if (window.YZTraffic === L) delete window.YZTraffic;
       L.cars = []; L.peds = []; L.roads = []; L.net = []; L.poles = null; L.roadT = 0; L.pg = null; L.carMesh = null; L.pedMesh = null; L.heads = null; L.tails = null;
     },
-    hudPanels: [{ id: 'life', render(el, world) { if (world.player.mode === 'dev') return; } }],
+    hudPanels: [{ id: 'life', render(el, world) { if (!world || !world.player || world.player.mode === 'dev') return; } }],
     settings: [],
   });
 })();

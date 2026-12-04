@@ -168,16 +168,26 @@
     ];
   }
 
+  function fin(val, def) {
+    if (val === null || val === undefined) return def;
+    var n = Number(val);
+    return Number.isFinite(n) ? n : def;
+  }
+
   function lerp(a, b, t) {
+    var aa = Number.isFinite(a) ? a : 0;
+    var bb = Number.isFinite(b) ? b : aa;
     var u = clamp(t, 0, 1);
-    return a + (b - a) * u;
+    return aa + (bb - aa) * u;
   }
 
   function lerpRgb(rgbA, rgbB, t) {
+    var a = Array.isArray(rgbA) ? rgbA : [0, 0, 0];
+    var b = Array.isArray(rgbB) ? rgbB : a;
     return [
-      Number(lerp(rgbA[0], rgbB[0], t).toFixed(6)),
-      Number(lerp(rgbA[1], rgbB[1], t).toFixed(6)),
-      Number(lerp(rgbA[2], rgbB[2], t).toFixed(6))
+      Number(lerp(a[0], b[0], t).toFixed(6)),
+      Number(lerp(a[1], b[1], t).toFixed(6)),
+      Number(lerp(a[2], b[2], t).toFixed(6))
     ];
   }
 
@@ -205,13 +215,13 @@
    * @param {number} [params.dayOfYear=327] יום בשנה (ברירת מחדל: 23 בנובמבר = 327)
    */
   function computeNegevBiomeState(params) {
-    var p = params || {};
-    var sunDeg = clamp(Number(p.solarElevationDeg ?? 35), -90, 90);
-    var hour = ((Number(p.hourLocal ?? 12) % 24) + 24) % 24;
+    var p = (params && typeof params === 'object') ? params : {};
+    var sunDeg = clamp(fin(p.solarElevationDeg, 35), -90, 90);
+    var hour = ((fin(p.hourLocal, 12) % 24) + 24) % 24;
     if (!Number.isFinite(hour)) hour = 12;
-    var elevM = clamp(Number(p.terrainElevM ?? 291), -430, 1200);
-    var wadiDistM = clamp(Number(p.wadiDistanceM ?? 150), 0, 10000);
-    var doy = clamp(Number(p.dayOfYear ?? 327), 1, 366);
+    var elevM = clamp(fin(p.terrainElevM, 291), -430, 1200);
+    var wadiDistM = clamp(fin(p.wadiDistanceM, 150), 0, 10000);
+    var doy = clamp(fin(p.dayOfYear, 327), 1, 366);
 
     // גורם יום/שעת זהב/לילה לפי גובה השמש
     var dayFactor = clamp((sunDeg + 6) / 24, 0, 1);

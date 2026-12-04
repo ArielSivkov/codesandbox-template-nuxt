@@ -24,7 +24,8 @@ const TOUCH = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)
 // ------------------------------------------------------------------ עזר
 function rng(seed) { let s = seed >>> 0; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; }
 function hash32(s) { const str = s == null ? '' : String(s); let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
-const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+const clamp = (x, a, b) => !Number.isFinite(x) ? a : x < a ? a : x > b ? b : x;
 
 // ------------------------------------------------------------------ פריסת האטלס (יחידות של 1024; y למטה כמו בקנבס)
 const CELL = {
@@ -44,6 +45,7 @@ function paintAtlas(S) {
   const col = document.createElement('canvas'); col.width = col.height = S;
   const hgt = document.createElement('canvas'); hgt.width = hgt.height = S;
   const cx = col.getContext('2d'), hx = hgt.getContext('2d');
+  if (!cx || !hx) return { col, hgt };
   hx.fillStyle = '#000'; hx.fillRect(0, 0, S, S);
   cx.setTransform(k, 0, 0, k, 0, 0); hx.setTransform(k, 0, 0, k, 0, 0);
   const rgb = (r, g, b, a) => a == null ? `rgb(${r | 0},${g | 0},${b | 0})` : `rgba(${r | 0},${g | 0},${b | 0},${a})`;
@@ -213,9 +215,13 @@ function paintAtlas(S) {
 
 /** normal ממפת גובה (סובל), במרחב משיק (OpenGL: +v למעלה) */
 function normalFromHeight(hgt, S, strength) {
-  const src = hgt.getContext('2d').getImageData(0, 0, S, S).data, H = new Float32Array(S * S);
+  const out = document.createElement('canvas'); out.width = out.height = S;
+  const hctx = hgt && hgt.getContext ? hgt.getContext('2d') : null;
+  const ox = out.getContext ? out.getContext('2d') : null;
+  if (!hctx || !ox) return out;
+  const src = hctx.getImageData(0, 0, S, S).data, H = new Float32Array(S * S);
   for (let i = 0; i < S * S; i++) H[i] = src[i * 4] / 255;
-  const out = document.createElement('canvas'); out.width = out.height = S; const ox = out.getContext('2d'), id = ox.createImageData(S, S), d = id.data;
+  const id = ox.createImageData(S, S), d = id.data;
   for (let y = 0; y < S; y++) { const ym = y > 0 ? y - 1 : 0, yp = y < S - 1 ? y + 1 : S - 1;
     for (let x = 0; x < S; x++) { const xm = x > 0 ? x - 1 : S - 1, xp = x < S - 1 ? x + 1 : 0;
       const tl = H[ym * S + xm], t = H[ym * S + x], tr = H[ym * S + xp], l = H[y * S + xm], r = H[y * S + xp], bl = H[yp * S + xm], b = H[yp * S + x], br = H[yp * S + xp];
@@ -293,6 +299,7 @@ const SHADOW_CULL = `#include <clipping_planes_vertex>
 #endif`;
 /** opts: { lit (Lambert), depth, wind, lamps(ברירת מחדל ב-lit) } — אפשר לשרשר אחרי טלאי אחר (מחלקת הצמחייה) */
 F.patch = function (sh, o) {
+  if (!sh || typeof sh !== 'object' || !sh.uniforms) return null;
   o = o || {}; Object.assign(sh.uniforms, U);
   sh.vertexShader = HEAD_V + sh.vertexShader;
   if (o.wind) sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', WIND_V);
@@ -342,11 +349,11 @@ function toGeometry(b) {
   const w = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z);
   return { geo: g, tris: b.I.length / 3, H: Hm, box: { w, h: bb.max.y - Math.min(0, bb.min.y), cy: (bb.max.y + Math.min(0, bb.min.y)) / 2 } };
 }
-const cellUV = (name, inset) => { const [x, y, w, h] = CELL[name], e = inset == null ? 2 : inset; return [(x + e) / 1024, 1 - (y + h - e) / 1024, (x + w - e) / 1024, 1 - (y + e) / 1024]; };   // u0 v0 u1 v1
-const barkV = name => { const [y0, h] = BARK[name]; return [1 - (y0 + 0.5) / 1024, 1 - (y0 + h - 0.5) / 1024]; };
+const cellUV = (name, inset) => { const [x, y, w, h] = hasOwn(CELL, name) ? CELL[name] : CELL.broad, e = inset == null ? 2 : inset; return [(x + e) / 1024, 1 - (y + h - e) / 1024, (x + w - e) / 1024, 1 - (y + e) / 1024]; };   // u0 v0 u1 v1
+const barkV = name => { const [y0, h] = hasOwn(BARK, name) ? BARK[name] : BARK.smooth; return [1 - (y0 + 0.5) / 1024, 1 - (y0 + h - 0.5) / 1024]; };
 /** צינור מעוגל לאורך מסלול (גזע/ענף) עם קליפה חוזרת; col(p) → צבע/AO */
 function tube(b, pts, rads, sides, barkName, part, col) {
-  const [vA, vB] = barkV(barkName), rep = BARK[barkName][2], rings = []; let len = 0, prevN = null;
+  const [vA, vB] = barkV(barkName), rep = (hasOwn(BARK, barkName) ? BARK[barkName] : BARK.smooth)[2], rings = []; let len = 0, prevN = null;
   for (let i = 0; i < pts.length; i++) {
     const t = (i < pts.length - 1 ? pts[i + 1].clone().sub(pts[i]) : pts[i].clone().sub(pts[i - 1])).normalize();
     if (i > 0 && i < pts.length - 1) t.add(pts[i].clone().sub(pts[i - 1]).normalize()).normalize();
@@ -391,7 +398,7 @@ function fib(i, n) { const y = 1 - (i + 0.5) * 2 / n, r = Math.sqrt(Math.max(0, 
 
 /** עץ רחב-עלים: גזע מעוגל + ענפים + כתר מאשכולות כרטיסים (כל אשכול = כרטיס משיק + כרטיס רדיאלי) */
 function broadleaf(b, R, o) {
-  const A = ARCH[o.arch] || ARCH.round_dense, H = o.H, CW = o.CW, tH = H * A.tr, cr = CW / 2, detail = o.detail ? 1 : 0;
+  const A = (typeof o.arch === 'string' && hasOwn(ARCH, o.arch)) ? ARCH[o.arch] : ARCH.round_dense, H = o.H, CW = o.CW, tH = H * A.tr, cr = CW / 2, detail = o.detail ? 1 : 0;
   const r0 = Math.max(0.12, H * (o.arch === 'bottle' ? 0.06 : 0.028)), sides = detail ? 8 : 7, wood = o.cols ? o.cols.wood : null;
   const woodCol = (p, f) => { const ao = 0.62 + 0.38 * Math.min(1, p.y / Math.max(1, tH)); return wood ? [wood[0] * ao, wood[1] * ao, wood[2] * ao] : ao; };
   // גזע: מסלול מתעקל קלות, התרחבות בבסיס
@@ -528,7 +535,9 @@ F.speciesModel = function (sp, detail) {
   if (!sp || typeof sp !== 'object' || !Array.isArray(sp.h) || !Array.isArray(sp.crown)) return null;
   if (!F.ok) F.init();
   const look = Object.prototype.hasOwnProperty.call(LOOK, sp.code) ? LOOK[sp.code] : [sp.arch === 'pine' ? 'needle' : sp.arch === 'olive' ? 'narrow' : 'broad', sp.arch === 'eucalyptus' ? 'smooth' : 'fissured'];
-  const H = Math.max(0.5, ((+sp.h[0] || 4) + (+sp.h[1] || 6)) / 2), CW = Math.max(0.5, ((+sp.crown[0] || 2) + (+sp.crown[1] || 3)) / 2);
+  const h0 = Number.isFinite(+sp.h[0]) ? +sp.h[0] : 4, h1 = Number.isFinite(+sp.h[1]) ? +sp.h[1] : 6;
+  const cw0 = Number.isFinite(+sp.crown[0]) ? +sp.crown[0] : 2, cw1 = Number.isFinite(+sp.crown[1]) ? +sp.crown[1] : 3;
+  const H = clamp((h0 + h1) / 2, 0.5, 100), CW = clamp((cw0 + cw1) / 2, 0.5, 100);
   return buildModel({ arch: sp.arch, code: sp.code, H, CW, leaf: look[0], bark: look[1], detail: !!detail });
 };
 /** מודלים ל-world.js (כשמחלקת הצמחייה כבויה): צבעים אפויים בקודקודים */
@@ -544,19 +553,22 @@ const LAMP_C = { sodium: new T.Color(1.0, 0.56, 0.22), led: new T.Color(0.8, 0.8
 let lastLamp = 0, lastFrame = -1, bake = null; const _lamps = [];
 F.cfg = { lampI: 6, lampR: 6.5, lampH: 7.2, night: 0.15, shadowR: { low: 0, medium: 45, high: 70 } };   // עוצמת פנס, רדיוס (מ'), גובה ראש, הרמת לילה, רדיוס צל לפי שכבה
 F.update = function (world) {
-  world = world || (window.YZW && YZW.world); if (!world || !world.camera) return;
-  const fr = world.renderer ? world.renderer.info.render.frame : 0; if (fr === lastFrame) return; lastFrame = fr;
+  world = world || (window.YZW && YZW.world); if (!world || !world.camera || !world.camera.position) return;
+  const fr = (world.renderer && world.renderer.info && world.renderer.info.render) ? world.renderer.info.render.frame : null;
+  if (fr !== null) { if (fr === lastFrame) return; lastFrame = fr; }
   const now = performance.now(), cam = world.camera.position;
   const el = world.sun && Number.isFinite(world.sun.elevation) ? world.sun.elevation : 30;
   const night = clamp((2 - el) / 8, 0, 1);
   U.uFloraTime.value = now / 1000;
-  if (world.weather && world.weather.wind) { const w = world.weather.wind, sp = Math.hypot(w.x || 0, w.z || 0); U.uFloraWind.value.set(sp ? w.x / sp : 1, 0, sp ? w.z / sp : 0, Math.min(14, sp || world.weather.windSpeed || 3)); }
+  if (world.weather && world.weather.wind) { const w = world.weather.wind, wx = Number.isFinite(w.x) ? w.x : 0, wz = Number.isFinite(w.z) ? w.z : 0, sp = Math.hypot(wx, wz); const ws = Number.isFinite(world.weather.windSpeed) ? world.weather.windSpeed : 3; U.uFloraWind.value.set(sp ? wx / sp : 1, 0, sp ? wz / sp : 0, clamp(sp || ws, 0, 14)); }
   const tier = world.quality ? world.quality.tier : 'medium';
   const sr = Object.prototype.hasOwnProperty.call(F.cfg.shadowR, tier) ? F.cfg.shadowR[tier] : 45;
-  U.uFloraShadowC.value.set(cam.x, cam.y, cam.z, sr != null && Number.isFinite(sr) ? sr : 45);
+  if (Number.isFinite(cam.x) && Number.isFinite(cam.y) && Number.isFinite(cam.z)) {
+    U.uFloraShadowC.value.set(cam.x, cam.y, cam.z, sr != null && Number.isFinite(sr) ? sr : 45);
+  }
   if (bake) return;
   U.uFloraNight.value = F.cfg.night * night;
-  if (night < 0.05) { U.uFloraLampOn.value = 0; return; }
+  if (night < 0.05 || !Number.isFinite(cam.x) || !Number.isFinite(cam.z)) { U.uFloraLampOn.value = 0; return; }
   if (now - lastLamp < 500) return; lastLamp = now;
   // פנסים: הריהוט הנגזר (procgen) → אחרת נקודות הפנסים של atmo-lite
   _lamps.length = 0;
