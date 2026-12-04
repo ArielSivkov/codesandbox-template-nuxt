@@ -18,17 +18,18 @@ async function fetchBin(url) {
   }
   const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url); return await r.arrayBuffer();
 }
+const HAS_OWN = Object.prototype.hasOwnProperty;
 function parseContainer(buf) {
   if (!buf || buf.byteLength < 20) throw new Error('truncated container');
   const dv = new DataView(buf);
   const magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
   if (magic !== 'YZT1') throw new Error('bad magic ' + magic);
-  const n = dv.getUint32(16, true), s = {};
-  if (20 + 12 * n > buf.byteLength) throw new Error('corrupt section directory');
+  const n = dv.getUint32(16, true), s = Object.create(null);
+  if (n > 1024 || 20 + 12 * n > buf.byteLength) throw new Error('corrupt section directory');
   for (let i = 0; i < n; i++) {
     const o = 20 + 12 * i, fc = String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
     const off = dv.getUint32(o + 4, true), len = dv.getUint32(o + 8, true);
-    if (off + len > buf.byteLength) throw new Error('section out of bounds ' + fc);
+    if (off > buf.byteLength || len > buf.byteLength - off) throw new Error('section out of bounds ' + fc);
     s[fc] = { off, len };
   }
   return { buf, s, tx: dv.getInt32(8, true), ty: dv.getInt32(12, true) };
@@ -37,36 +38,38 @@ const al4 = x => (x + 3) & ~3;
 
 function decodeLo(c) {
   const { buf, s } = c, out = { n: 0 };
-  if (s.BLDG) {
+  if (s.BLDG && s.LOD0) {
     const o = s.BLDG.off, n = (s.BLDG.len) / 22 | 0; // 4+4+2+2+2+4+1+1+1+1 = 22 בתים לבניין
     // גודל מדויק: אורך המקטע מרופד ל-4, לכן מחשבים n מתוך LOD0
-    const nn = s.LOD0 ? countLod(c) : n;
-    let p = o; const take = (T, k, sz) => { const a = new T(buf.slice(p, p + k * sz)); p += k * sz; return a; };
-    const idd = take(Uint32Array, nn, 4), area = take(Uint32Array, nn, 4), base = take(Int16Array, nn, 2), h = take(Uint16Array, nn, 2), sg = take(Uint16Array, nn, 2), cen = take(Int16Array, nn * 2, 2);
-    const typ = take(Uint8Array, nn, 1), fl = take(Uint8Array, nn, 1), roof = take(Uint8Array, nn, 1), hsrc = take(Uint8Array, nn, 1);
-    const ids = new Float64Array(nn); let acc = 0; for (let i = 0; i < nn; i++) { acc += idd[i]; ids[i] = acc; }
-    Object.assign(out, { n: nn, ids, area, base, h, sg, cen, typ, fl, roof, hsrc });
-    // LOD0
-    let q = s.LOD0.off; const ln = new Uint8Array(buf, q, nn); q += al4(nn);
-    let tv = 0; for (let i = 0; i < nn; i++) tv += ln[i];
-    const lv = new Int16Array(buf.slice(q, q + tv * 4)); q += al4(tv * 4);
-    let tt = 0; for (let i = 0; i < nn; i++) tt += Math.max(0, ln[i] - 2);
-    const lt = new Uint8Array(buf.slice(q, q + tt * 3));
-    out.lo = { n: new Uint8Array(ln), v: lv, t: lt };
-    if (s.NAME) out.names = new TextDecoder().decode(new Uint8Array(buf, s.NAME.off, s.NAME.len)).replace(/\0+$/, '').split('\0'); else out.names = null;
+    const nn = countLod(c);
+    if (nn > 0 && o + nn * 22 <= buf.byteLength && s.LOD0.off + nn <= buf.byteLength) {
+      let p = o; const take = (T, k, sz) => { const a = new T(buf.slice(p, p + k * sz)); p += k * sz; return a; };
+      const idd = take(Uint32Array, nn, 4), area = take(Uint32Array, nn, 4), base = take(Int16Array, nn, 2), h = take(Uint16Array, nn, 2), sg = take(Uint16Array, nn, 2), cen = take(Int16Array, nn * 2, 2);
+      const typ = take(Uint8Array, nn, 1), fl = take(Uint8Array, nn, 1), roof = take(Uint8Array, nn, 1), hsrc = take(Uint8Array, nn, 1);
+      const ids = new Float64Array(nn); let acc = 0; for (let i = 0; i < nn; i++) { acc += idd[i]; ids[i] = acc; }
+      Object.assign(out, { n: nn, ids, area, base, h, sg, cen, typ, fl, roof, hsrc });
+      // LOD0
+      let q = s.LOD0.off; const ln = new Uint8Array(buf, q, nn); q += al4(nn);
+      let tv = 0; for (let i = 0; i < nn; i++) tv += ln[i];
+      const lv = new Int16Array(buf.slice(q, q + tv * 4)); q += al4(tv * 4);
+      let tt = 0; for (let i = 0; i < nn; i++) tt += Math.max(0, ln[i] - 2);
+      const lt = new Uint8Array(buf.slice(q, q + tt * 3));
+      out.lo = { n: new Uint8Array(ln), v: lv, t: lt };
+      if (s.NAME) out.names = new TextDecoder().decode(new Uint8Array(buf, s.NAME.off, s.NAME.len)).replace(/\0+$/, '').split('\0'); else out.names = null;
+    }
   }
-  if (s.TERR) { // שטח
-    const N = CFG.tn, o = s.TERR.off, d = new Int16Array(buf, o, N * N), hgt = new Float32Array(N * N);
+  const N = CFG.tn;
+  if (s.TERR && s.TERR.len >= N * N * 3 && s.TERR.off + N * N * 3 <= buf.byteLength) { // שטח
+    const o = s.TERR.off, d = new Int16Array(buf.slice(o, o + N * N * 2)), hgt = new Float32Array(N * N);
     for (let r = 0; r < N; r++) { let a = 0; for (let c = 0; c < N; c++) { a += d[r * N + c]; hgt[r * N + c] = a / CFG.q; } }
     out.terr = hgt; out.fade = new Uint8Array(buf.slice(o + N * N * 2, o + N * N * 3));
   } else {
-    const N = CFG.tn;
     out.terr = new Float32Array(N * N); out.fade = new Uint8Array(N * N);
   }
-  if (s.SEA_) { const o = s.SEA_.off, dv = new DataView(buf), nv = dv.getUint32(o, true), ni = dv.getUint32(o + 4, true);
-    out.sea = { v: new Int16Array(buf.slice(o + 8, o + 8 + nv * 4)), i: new Uint16Array(buf.slice(o + 8 + nv * 4, o + 8 + nv * 4 + ni * 2)) }; }
-  if (s.ROAD) out.roads = decodeRoads(buf, s.ROAD.off);
-  if (s.HEAT) out.heat = new Uint16Array(buf.slice(s.HEAT.off, s.HEAT.off + 200));
+  if (s.SEA_ && s.SEA_.len >= 8) { const o = s.SEA_.off, dv = new DataView(buf), nv = dv.getUint32(o, true), ni = dv.getUint32(o + 4, true);
+    if (8 + nv * 4 + ni * 2 <= s.SEA_.len) out.sea = { v: new Int16Array(buf.slice(o + 8, o + 8 + nv * 4)), i: new Uint16Array(buf.slice(o + 8 + nv * 4, o + 8 + nv * 4 + ni * 2)) }; }
+  if (s.ROAD && s.ROAD.len >= 4) out.roads = decodeRoads(buf, s.ROAD.off);
+  if (s.HEAT && s.HEAT.len >= 200) out.heat = new Uint16Array(buf.slice(s.HEAT.off, s.HEAT.off + 200));
   return out;
 }
 function countLod(c) { // n = מספר הבניינים: גודל BLDG = 22n מרופד; פותרים מתוך האורך
@@ -83,7 +86,7 @@ function decodeRoads(buf, o) {
 }
 function decodeHi(c) {
   const { buf, s } = c, out = {};
-  if (s.RING) {
+  if (s.RING && s.VERT && s.TRI_) {
     const dv = new DataView(buf); let p = s.RING.off; const nd = dv.getUint32(p, true); p += 4;
     const idx = new Uint16Array(buf.slice(p, p + 2 * nd)); p += al4(2 * nd);
     const nr = new Uint16Array(buf.slice(p, p + 2 * nd)); p += al4(2 * nd);
@@ -136,7 +139,7 @@ function buildingShapes(lo, hi, full) {
   return shapes;
 }
 function heightFor(lo, k) { // [גובה מ', קומות, σ מ', מקור]
-  const id = lo.ids[k], m = MEAS[id];
+  const id = lo.ids[k], m = MEAS && Object.prototype.hasOwnProperty.call(MEAS, id) ? MEAS[id] : null;
   if (m && m.floors) return [m.floors * 3, m.floors, Math.max(1, m.floors * 0.3), m.source === 'ai' ? 'ai' : 'manual'];
   return [lo.h[k] / CFG.q, lo.fl[k], lo.sg[k] / CFG.q, 'est'];
 }
@@ -294,15 +297,16 @@ function terrH(lo, x, n) { // דגימה בילינארית של שטח הארי
 }
 const RC = { 5: [245, 158, 77], 4: [250, 204, 115], 3: [255, 255, 255], 2: [250, 250, 245], 1: [217, 217, 217] };
 function buildRoads(lo, sets) {
-  let ns = 0; for (const R of sets) for (let i = 0; i < R.n; i++) ns += Math.max(0, R.np[i] - 1);
+  if (!Array.isArray(sets)) return { pos: new Float32Array(0), col: new Uint8Array(0) };
+  let ns = 0; for (const R of sets) if (R && R.np) for (let i = 0; i < R.n; i++) ns += Math.max(0, R.np[i] - 1);
   const pos = new Float32Array(ns * 6), col = new Uint8Array(ns * 6); let s = 0;
-  for (const R of sets) { let p = 0;
-    for (let i = 0; i < R.n; i++) { let x = 0, y = 0, px = 0, py = 0; const c = RC[R.cls[i]] || RC[1];
-      for (let k = 0; k < R.np[i]; k++) { x += R.co[(p + k) * 2]; y += R.co[(p + k) * 2 + 1];
+  for (const R of sets) { if (!R || !R.np || !R.co) continue; let p = 0;
+    for (let i = 0; i < R.n; i++) { let x = 0, y = 0, px = 0, py = 0; const c = (R.cls && HAS_OWN.call(RC, R.cls[i])) ? RC[R.cls[i]] : RC[1];
+      for (let k = 0; k < R.np[i] && (p + k) * 2 + 1 < R.co.length; k++) { x += R.co[(p + k) * 2]; y += R.co[(p + k) * 2 + 1];
         if (k) { const a = s * 6; pos.set([px / 10, terrH(lo, px / 10, py / 10) + 0.8, -py / 10, x / 10, terrH(lo, x / 10, y / 10) + 0.8, -y / 10], a); col.set(c, a); col.set(c, a + 3); s++; }
         px = x; py = y; }
       p += R.np[i]; } }
-  return { pos, col };
+  return { pos: pos.subarray(0, s * 6), col: col.subarray(0, s * 6) };
 }
 function streetSegs(lo, R, ni, out, ox, on) {
   let p = 0;
@@ -314,10 +318,11 @@ function streetSegs(lo, R, ni, out, ox, on) {
 
 async function handle(m) {
   if (!m || typeof m !== 'object') return { ok: false, error: 'bad message' };
-  if (m.type === 'init') { Object.assign(CFG, m.cfg); return { ok: true }; }
-  if (m.type === 'meas') { MEAS = m.meas || {}; return { ok: true }; }
+  if (m.type === 'init') { if (m.cfg && typeof m.cfg === 'object') Object.assign(CFG, m.cfg); return { ok: true }; }
+  if (m.type === 'meas') { MEAS = (m.meas && typeof m.meas === 'object') ? m.meas : {}; return { ok: true }; }
   if (m.type === 'roofdemo') { ROOF_DEMO = !!m.on; return { ok: true }; }
   if (m.type === 'build') {
+    if (typeof m.key !== 'string' || !m.key) return { ok: false, error: 'bad key' };
     const t0 = performance.now();
     const lo = await getTile(m.key, 'lo'), hi = m.lod >= 1 && m.hasHi ? await getTile(m.key, 'hi') : null;
     const res = { key: m.key, lod: m.lod, bytes: lo.bytes + (hi && hi.bytes || 0) };

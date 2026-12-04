@@ -1347,3 +1347,39 @@
 | יעד city:בארות יצחק (מרכז) | PASS | loaded=true ground=1m nearBlds=6 walk=4.9m dark=0% shot=shots/stageb_city_beerotyitzhak.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 02:55:30 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:בני ראם (שפלה) | PASS | loaded=true ground=1m nearBlds=28 walk=4.5m dark=0% shot=shots/stageb_city_bneireem.jpg |
+| יעד city:חצב (שפלה) | FAIL | loaded=true ground=1m nearBlds=0 walk=5.5m dark=0% shot=shots/stageb_city_hatzav.jpg |
+| יעד city:בית ינאי (עמק חפר) | PASS | loaded=true ground=1m nearBlds=33 walk=6m dark=0% shot=shots/stageb_city_beityanai.jpg |
+| יעד city:כפר ידידיה (עמק חפר) | PASS | loaded=true ground=1m nearBlds=3 walk=6m dark=0% shot=shots/stageb_city_kfaryedidya.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-04 02:56:59 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:בני ראם (שפלה) | PASS | loaded=true ground=1m nearBlds=28 walk=4.5m dark=0% shot=shots/stageb_city_bneireem.jpg |
+| יעד city:חצב (שפלה) | FAIL | loaded=true ground=1m nearBlds=0 walk=6.5m dark=0% shot=shots/stageb_city_hatzav.jpg |
+| יעד city:בית ינאי (עמק חפר) | PASS | loaded=true ground=1m nearBlds=33 walk=5.5m dark=0% shot=shots/stageb_city_beityanai.jpg |
+| יעד city:כפר ידידיה (עמק חפר) | PASS | loaded=true ground=1m nearBlds=3 walk=6m dark=0% shot=shots/stageb_city_kfaryedidya.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-04 02:58:30 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:בני ראם (שפלה) | PASS | loaded=true ground=1m nearBlds=28 walk=3.9m dark=0% shot=shots/stageb_city_bneireem.jpg |
+| יעד city:חצב (שפלה) | PASS | loaded=true ground=1m nearBlds=102 walk=4.9m dark=0% shot=shots/stageb_city_hatzav.jpg |
+| יעד city:בית ינאי (עמק חפר) | PASS | loaded=true ground=1m nearBlds=33 walk=5.5m dark=0% shot=shots/stageb_city_beityanai.jpg |
+| יעד city:כפר ידידיה (עמק חפר) | PASS | loaded=true ground=1m nearBlds=3 walk=5.5m dark=0% shot=shots/stageb_city_kfaryedidya.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

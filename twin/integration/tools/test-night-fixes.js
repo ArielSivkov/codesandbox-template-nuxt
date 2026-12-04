@@ -5902,6 +5902,235 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 43 / F210 (ג): pipeline/client/yazam-tiles.js מגדר null, חוסם prototype lookup ב-quoteBasis ומונע דליפת אריח אחרי dispose()');
   }
 
+  // ===== סבב 44: F211–F214 (esh27-physics bundle 2x + 12-phys2, look-pro 2x + vehicles, chess engine/mentor/lessons, tileworker + tileworker-yzb6) =====
+  {
+    const TWIN44 = path.resolve(__dirname, '../..');
+    const vm44 = require('vm');
+    const sync2Ok = (a, b) => {
+      const ba = fs.readFileSync(path.join(TWIN44, a));
+      const pb = path.join(TWIN44, b);
+      return fs.existsSync(pb) && Buffer.compare(fs.readFileSync(pb), ba) === 0;
+    };
+
+    // --- F211: esh27-physics.js (2x synced) + 12-phys2-core-fixes.js ---
+    let f211aOk = false;
+    try {
+      const pPath = path.join(TWIN44, 'integration/world/mods/physics/esh27-physics.js');
+      delete require.cache[require.resolve(pPath)];
+      const PH = require(pPath);
+      const sp1 = PH.sunPosition(null, 31.8, 34.6);
+      const sp2 = PH.sunPosition(Date.UTC(2026, 5, 21, 10), NaN, NaN, null);
+      const fl = PH.formatLocal(null);
+      const t0 = Date.now();
+      const st = PH.sunTimes(2026, 6, 1, 31.8, 1e8);
+      const poly = PH.shadowPolygon(null, 10, 30, 180);
+      const w = PH.createWind(null); w.step(NaN, NaN); const wv = w.at(0, 10, 0);
+      const d = PH.createDrone(null); d.step(NaN, null);
+      const stp = PH.createStepper(d, { h: 0 }); const alpha = stp.advance(0.05, null);
+      const col = PH.boxCollider([null]); col({ x: 0, y: 1, z: 0 }, 0.3, { x: 1, y: 0, z: 0 });
+      f211aOk = Number.isFinite(sp1.elevation) && Number.isFinite(sp2.elevation)
+        && typeof fl === 'string' && !fl.includes('NaN')
+        && (Date.now() - t0 < 250) && st && st.solarNoon && !isNaN(st.solarNoon.getTime())
+        && (poly === null || Array.isArray(poly)) && Number.isFinite(wv.x) && Number.isFinite(d.s.p.x) && Number.isFinite(alpha)
+        && sync2Ok('integration/world/mods/physics/esh27-physics.js', 'preview/world/mods/physics/esh27-physics.js');
+    } catch (_) { f211aOk = false; }
+    ok(f211aOk,
+      'סבב 44 / F211 (א): esh27-physics.js (מסונכרן 2x אל preview) מגדר sunPosition/formatLocal/sunTimes O(1)/shadow/wind/drone/stepper/boxCollider');
+
+    let f211bOk = false;
+    try {
+      const p2Path = path.join(TWIN44, 'integration/world/adapters/12-phys2-core-fixes.js');
+      delete require.cache[require.resolve(p2Path)];
+      const P2 = require(p2Path);
+      const s1 = P2.ensureAboveSeaFloor(null, null);
+      const s2 = P2.exitBoatSafe(null, null, null);
+      const s3 = P2.landJetpackSafe(null, null);
+      const segs = P2.normalizeWallSegments([null, { x1: NaN, z1: 0, x2: 1, z2: 0 }]);
+      const c = P2.collideCCD(null, null, { kind: 'toString' }, null);
+      const vs = P2.createVehicleState(null);
+      const vf = P2.stepVehicleFrame(vs, null, NaN, null);
+      const cp = P2.computeDriverCameraPose(null, null);
+      const mf = P2.moveFoot(null, null, NaN, null);
+      f211bOk = Number.isFinite(s1.y) && Number.isFinite(s2.y) && s2.y >= 0 && Number.isFinite(s3.y)
+        && Array.isArray(segs) && segs.length === 0
+        && Number.isFinite(c.x) && c.kind !== 'toString'
+        && Number.isFinite(vf.renderX) && Number.isFinite(cp.x) && Number.isFinite(mf.x);
+    } catch (_) { f211bOk = false; }
+    ok(f211bOk,
+      'סבב 44 / F211 (ב): 12-phys2-core-fixes.js חוסם prototype lookup ב-BODY_RADII ומגדר null/NaN ב-ensureAboveSeaFloor/exitBoatSafe/collideCCD/stepVehicleFrame/moveFoot');
+
+    // --- F212: look-pro.js (2x synced) + vehicles.js ---
+    let f212aOk = false;
+    try {
+      const lpSrc = fs.readFileSync(path.join(TWIN44, 'integration/world/mods/shaders/look-pro.js'), 'utf8');
+      const lpCtx = {
+        window: { LOOKPRO_MANUAL: true, devicePixelRatio: 1 },
+        location: { search: '' }, console: { log() {}, warn() {}, error() {} }, performance: { now: () => Date.now() },
+        addEventListener() {}, removeEventListener() {}, setTimeout, clearTimeout,
+        Math, Number, Object, Array, String, Boolean, Map, Set, WeakSet, Promise, Float32Array, Int32Array, Uint8Array, Date, JSON, URLSearchParams, isFinite,
+      };
+      lpCtx.window.window = lpCtx.window;
+      vm44.runInNewContext(lpSrc, lpCtx);
+      const LP = lpCtx.window.LookPro, pl = LP.plugin();
+      pl.dispose(null);
+      const matBad = LP.material('toString');
+      const roofBad = LP.makeRoofTileMaterial('#B5643C');
+      const phP = LP.photo(null);
+      const bnP = await LP.bench(null);
+      LP.state.exp = 1.0; LP.state.expTarget = 1.2;
+      pl.update(NaN, null);
+      f212aOk = matBad === null && roofBad === null && phP && typeof phP.then === 'function'
+        && Array.isArray(bnP) && Number.isFinite(LP.state.exp) && LP.state.exp === 1.0
+        && /hasOwnProperty\.call\s*\(\s*TIERS/.test(lpSrc)
+        && /if\s*\(\s*L\.on\s*\)\s*dispose\s*\(/.test(lpSrc)
+        && sync2Ok('integration/world/mods/shaders/look-pro.js', 'preview/world/mods/shaders/look-pro.js');
+    } catch (_) { f212aOk = false; }
+    ok(f212aOk,
+      'סבב 44 / F212 (א): look-pro.js (מסונכרן 2x אל preview) חוסם TIERS/KIND prototype lookup ומגדר dispose(null)/update(NaN)/double-init/photo(null)/bench(null)');
+
+    let f212bOk = false;
+    try {
+      const vehSrc = fs.readFileSync(path.join(TWIN44, 'integration/world/mods/vehicles/vehicles.js'), 'utf8');
+      class V3 { constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z;} set(){return this;} copy(){return this;} }
+      class Color { constructor(c){if(typeof c==='function')throw new TypeError('fn');} set(c){if(c==null||typeof c==='function')throw new TypeError('bad');return this;} }
+      class Obj { constructor(){this.children=[];this.userData={};} add(c){this.children.push(c);c.parent=this;} remove(c){c.parent=null;} }
+      class Mat { constructor(o){Object.assign(this,o||{});this.userData={};} dispose(){} }
+      class Geo { constructor(){this.attributes={};} setAttribute(k,v){this.attributes[k]=v;} setDrawRange(){} dispose(){} rotateX(){} }
+      class Attr { constructor(a,s){this.array=a;} }
+      class BM extends Obj { constructor(max){super();if(!(max>0)||max>1e6)throw new RangeError('bad');} dispose(){} }
+      class IM extends Obj { constructor(g,m){super();this.geometry=g;this.material=m;this.instanceMatrix={};} dispose(){} }
+      class DT { constructor(d,w,h){if(!(w>0)||!(h>0))throw new RangeError('bad');} dispose(){} }
+      const T = { Vector3:V3, Vector4:V3, Color, Quaternion:V3, Matrix4:V3, Matrix3:V3, Object3D:Obj, Group:Obj, Mesh:Obj, Points:Obj,
+        MeshStandardMaterial:Mat, MeshLambertMaterial:Mat, MeshPhysicalMaterial:Mat, MeshBasicMaterial:Mat, PointsMaterial:Mat, ShaderMaterial:Mat,
+        BufferGeometry:Geo, PlaneGeometry:Geo, SphereGeometry:Geo, BufferAttribute:Attr, Float32BufferAttribute:Attr,
+        BatchedMesh:BM, InstancedMesh:IM, DataTexture:DT, CanvasTexture:DT, DoubleSide:2, BackSide:1, RGBAFormat:1, FloatType:1, AdditiveBlending:2 };
+      const vehCtx = {
+        window: { THREE: T }, document: { createElement: () => ({ width: 0, height: 0, getContext: () => null }) },
+        console: { log() {}, warn() {}, error() {} }, performance: { now: () => Date.now() },
+        Math, Number, Object, Array, String, Boolean, Map, Set, Promise, Float32Array, Int8Array, Uint8Array, Uint16Array, Uint32Array, RegExp, Error, TypeError,
+      };
+      vehCtx.window.window = vehCtx.window;
+      vm44.runInNewContext(vehSrc, vehCtx);
+      const V = vehCtx.window.ESH_VEHICLES;
+      const c = V.randomColour('toString');
+      const pt1 = V.pickType(null, null), pt2 = V.pickType(() => 0.5, { a: NaN });
+      V._S.manifest = { types: { sedan: { tris: 100, kb: 10, kind: 'car' } } };
+      const inf = V.info('toString');
+      const f0 = V.fleet(null); f0.update(NaN, null); f0.state(0, null); f0.set(0, NaN, NaN, NaN, NaN); f0.dispose(); f0.dispose();
+      const f1 = V.fleet({ max: 0 }); f1.dispose();
+      const f2 = V.fleet({ max: 1e9 }); f2.dispose();
+      const tv = V.transportVisual(null);
+      f212bOk = !!c && typeof pt1 === 'string' && pt2 === 'sedan' && inf === null && typeof tv === 'function'
+        && /S\.ready\s*=\s*null/.test(vehSrc) && /S\.loading\.delete\(type\)/.test(vehSrc);
+    } catch (_) { f212bOk = false; }
+    ok(f212bOk,
+      'סבב 44 / F212 (ב): vehicles.js חוסם prototype lookup ב-FIXED/info, מגדר Fleet(max=0|1e9)/null ctx2d/update(NaN,null)/double-dispose ומנקה S.ready/S.loading בשגיאה');
+
+    // --- F213: chess/{engine,mentor,lessons}.js ---
+    let f213aOk = false;
+    try {
+      const ePath = path.join(TWIN44, 'integration/world/mods/chess/engine.js');
+      delete require.cache[require.resolve(ePath)];
+      const { ENGINE } = require(ePath);
+      const E = ENGINE({ ttBits: 12 });
+      E.setFen('8/8/8/8/8/8/8/8 w - - 0 1');
+      const noKingReset = E.kingSq[0] === -1 && E.kingSq[1] === -1 && E.inCheck() === false && Number.isFinite(E.evaluate());
+      E.setFen(E.START);
+      const fen0 = E.getFen();
+      E.ttSize(NaN); E.ttSize(-5); E.ttSize(100); E.ttSize(12);
+      f213aOk = noKingReset && E.perft(-1) === 0 && E.perft(NaN) === 0
+        && E.sqName(-1) === '' && E.sqName(NaN) === ''
+        && E.attacked(-1, 0) === false && E.lva(-1, 0) === -1
+        && E.make(0) === false && E.getFen() === fen0;
+    } catch (_) { f213aOk = false; }
+    ok(f213aOk,
+      'סבב 44 / F213 (א): chess/engine.js מאפס kingSq בהיעדר מלך ומגדר perft(-1/NaN), ttSize(OOB), sqName(-1), attacked/lva(-1) ו-make(0)');
+
+    let f213bOk = false;
+    try {
+      const ePath = path.join(TWIN44, 'integration/world/mods/chess/engine.js');
+      const mPath = path.join(TWIN44, 'integration/world/mods/chess/mentor.js');
+      const lPath = path.join(TWIN44, 'integration/world/mods/chess/lessons.js');
+      delete require.cache[require.resolve(mPath)];
+      delete require.cache[require.resolve(lPath)];
+      const E = require(ePath).ENGINE({ ttBits: 10 });
+      const M = require(mPath), L = require(lPath);
+      const w1 = M.witty({ cat: 'toString' }, { last: 'x' });
+      const w2 = M.witty({ cat: 'blunder', principle: 'toString' }, { last: 'x' });
+      const sm = M.summary([{ cat: 'toString', principle: 'toString', loss: 500 }, { cat: 'blunder', principle: 'toString', loss: 400 }]);
+      const ff = M.flipFen(null), sl = M.sanLine(E, E.START, null);
+      const ex = M.explain(E, null, { best: 'e2e4', played: 'e2e4', bestScore: 20, playedScore: 20 });
+      const hi = M.hint(E, null, { best: 'e2e4', bestScore: 20 }, 1);
+      const ee = M.explainEngineMove(E, null, 'e2e4', 20);
+      const an = M.ANALYSE(null, 'e2e4', 2);
+      const c1 = L.check(E, { type: 'mate', n: 2, fen: '6k1/8/5K2/8/8/8/8/7R w - - 0 1', solutions: null }, 'h1h2');
+      const c2 = L.check(E, { type: 'best', fen: E.START, solutions: null }, 'e2e4');
+      f213bOk = w1 === '' && typeof w2 === 'string' && w2.length > 0
+        && typeof sm.counts.toString === 'function' && sm.focus === ''
+        && typeof ff === 'string' && typeof sl === 'string' && !!ex && !!hi && !!ee && !!an
+        && c1 && c1.legal === true && c2 && c2.ok === false;
+    } catch (_) { f213bOk = false; }
+    ok(f213bOk,
+      'סבב 44 / F213 (ב): chess/{mentor,lessons}.js חוסמים prototype lookup ב-CATS/WITTY/PRINCIPLES/counts ומגדרים null/NaN ב-flipFen/explain/hint/check');
+
+    // --- F214: engine/map/js/tileworker.js + engine/proposal-v2-binary/tileworker-yzb6.js ---
+    let f214aOk = false;
+    try {
+      const twSrc = fs.readFileSync(path.join(TWIN44, 'engine/map/js/tileworker.js'), 'utf8');
+      let mockFetch = null;
+      const twCtx = {
+        window: { THREE: { Vector2: class { constructor(x, y) { this.x = x; this.y = y; } }, ShapeUtils: { triangulateShape: () => [[0, 1, 2]] } } },
+        document: {}, performance: { now: () => Date.now() }, fetch: async u => mockFetch(u),
+        TextDecoder, Response, Blob, Math, Number, Object, Array, String, Boolean, Map, Set, Float32Array, Int8Array, Int16Array, Uint8Array, Uint16Array, Uint32Array, Int32Array, DataView, ArrayBuffer, JSON, Error, isNaN,
+      };
+      twCtx.self = twCtx.window;
+      vm44.runInNewContext(twSrc, twCtx);
+      const TW = twCtx.window.YZWorkerLocal;
+      const r1 = await TW.handle({ type: 'init', cfg: null });
+      const r2 = await TW.handle({ type: 'build', key: null });
+      mockFetch = async () => ({ ok: true, headers: { get: () => '1' }, arrayBuffer: async () => new ArrayBuffer(1) });
+      let threwRange = false;
+      try { await TW.handle({ type: 'build', key: '99_99', lod: 1 }); } catch (e) { if (e instanceof RangeError) threwRange = true; }
+      const tBuf = new ArrayBuffer(20 + 4 * 4 * 2);
+      const dv = new DataView(tBuf); dv.setUint16(14, 4, true); dv.setUint16(18, 25, true);
+      const vObj = { b: [{ i: 'toString', a: 100, z: 50, h: 100, s: 10, f: 3, fl: 2, fh: 4, c: 1, r: [[0, 0, 100, 0, 0, 100, 5]] }], rd: [{ c: 'toString', n: 'toString', r: [0, 0, 50, 50, 10] }] };
+      mockFetch = async u => ({ ok: true, headers: { get: () => '0' }, arrayBuffer: async () => u.endsWith('.json.gz') ? new TextEncoder().encode(JSON.stringify(vObj)).buffer : tBuf });
+      const out1 = await TW.handle({ type: 'build', key: '1_2', lod: 2, wantMeta: true });
+      mockFetch = async u => ({ ok: true, headers: { get: () => '0' }, arrayBuffer: async () => u.endsWith('.json.gz') ? new TextEncoder().encode(JSON.stringify({ b: [], rd: [] })).buffer : new ArrayBuffer(10) });
+      const out2 = await TW.handle({ type: 'build', key: '3_4', lod: 1, wantMeta: true });
+      f214aOk = r1 && r1.ok && r2 && r2.ok === false && !threwRange && Array.isArray(out1) && Array.isArray(out2);
+    } catch (_) { f214aOk = false; }
+    ok(f214aOk,
+      'סבב 44 / F214 (א): engine/map/js/tileworker.js חוסם prototype lookup ב-MEAS/names/RC ומגדר fetchBuf<2, טבעת אי-זוגית, שטח קטוע ו-key/cfg null');
+
+    let f214bOk = false;
+    try {
+      const yzSrc = fs.readFileSync(path.join(TWIN44, 'engine/proposal-v2-binary/tileworker-yzb6.js'), 'utf8');
+      let yzFetch = null;
+      const yzCtx = {
+        window: {}, document: {}, performance: { now: () => Date.now() }, fetch: async u => yzFetch(u),
+        TextDecoder, Response, Blob, Math, Number, Object, Array, String, Boolean, Map, Set, Float32Array, Float64Array, Int8Array, Int16Array, Uint8Array, Uint16Array, Uint32Array, Int32Array, DataView, ArrayBuffer, JSON, Error, isNaN,
+      };
+      yzCtx.self = yzCtx.window;
+      vm44.runInNewContext(yzSrc, yzCtx);
+      const YZ = yzCtx.window.YZWorkerLocal;
+      const r1 = await YZ.handle({ type: 'init', cfg: null });
+      const r2 = await YZ.handle({ type: 'build', key: null });
+      await YZ.handle({ type: 'init', cfg: { gz: false, tn: 4, tstep: 25 } });
+      const buf = new ArrayBuffer(20 + 24 + 24 + 4);
+      const u8 = new Uint8Array(buf), dv = new DataView(buf);
+      u8.set([89, 90, 84, 49], 0); dv.setUint32(16, 2, true);
+      u8.set([66, 76, 68, 71], 20); dv.setUint32(24, 44, true); dv.setUint32(28, 24, true);
+      u8.set([84, 69, 82, 82], 32); dv.setUint32(36, 68, true); dv.setUint32(40, 4, true);
+      yzFetch = async () => ({ ok: true, arrayBuffer: async () => buf });
+      const out = await YZ.handle({ type: 'build', key: '5_6', lod: 1, wantMeta: true });
+      f214bOk = r1 && r1.ok && r2 && r2.ok === false && Array.isArray(out)
+        && /hasOwnProperty\.call\s*\(\s*MEAS/.test(yzSrc) && /Object\.create\(null\)/.test(yzSrc);
+    } catch (_) { f214bOk = false; }
+    ok(f214bOk,
+      'סבב 44 / F214 (ב): engine/proposal-v2-binary/tileworker-yzb6.js חוסם prototype lookup ב-MEAS/parseContainer ומגדר BLDG בלי LOD0, TERR קטוע ו-key/cfg null');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -83,6 +83,7 @@
     function setFen(fen) {
       if (typeof fen !== 'string' || !fen.trim()) fen = START;
       board.fill(0); mg.fill(0); eg.fill(0); phase = 0; pcount.fill(0); hLo = 0; hHi = 0;
+      kingSq[0] = -1; kingSq[1] = -1;
       const p = fen.trim().split(/\s+/); let r = 7, f = 0;
       for (const ch of (p[0] || '')) {
         if (ch === '/') { r--; f = 0; continue; }
@@ -113,12 +114,13 @@
       const f = s.charCodeAt(0) - 97, r = s.charCodeAt(1) - 49;
       return (f >= 0 && f < 8 && r >= 0 && r < 8) ? r * 16 + f : -1;
     };
-    const sqName = sq => String.fromCharCode(97 + (sq & 7)) + String.fromCharCode(49 + (sq >> 4));
+    const sqName = sq => (Number.isInteger(sq) && sq >= 0 && !(sq & 0x88)) ? String.fromCharCode(97 + (sq & 7)) + String.fromCharCode(49 + (sq >> 4)) : '';
     // ep נכנס לחתימה רק אם רגלי יריב באמת יכול להכות (כדי שחזרות יזוהו נכון)
     function epCapturable(e, stm) { const pp = P | (stm << 3), d = stm ? 16 : -16; const a = e + d - 1, b = e + d + 1; return (!(a & 0x88) && board[a] === pp) || (!(b & 0x88) && board[b] === pp); }
 
     /* ---------- התקפות ---------- */
     function attacked(sq, by) {
+      if (typeof sq !== 'number' || (sq & 0x88) || sq < 0) return false;
       const cb = by << 3;
       if (by === 0) { if (!((sq - 15) & 0x88) && board[sq - 15] === P) return true; if (!((sq - 17) & 0x88) && board[sq - 17] === P) return true; }
       else { if (!((sq + 15) & 0x88) && board[sq + 15] === (P | 8)) return true; if (!((sq + 17) & 0x88) && board[sq + 17] === (P | 8)) return true; }
@@ -175,7 +177,9 @@
     const HL = new Int32Array(2048), HH = new Int32Array(2048);
     let sp = 0, gply = 0;
     function make(m) {
+      if (!m) return false;
       const from = mFrom(m), to = mTo(m), pro = mPro(m), fl = mFlag(m), pc = board[from], us = side;
+      if (!pc || from === to || (from & 0x88) || (to & 0x88)) return false;
       U_CAS[sp] = castle; U_EP[sp] = ep; U_HALF[sp] = half; U_LO[sp] = hLo; U_HI[sp] = hHi; U_MV[sp] = m;
       HL[gply] = hLo; HH[gply] = hHi; gply++;
       let cap = 0;
@@ -212,6 +216,8 @@
     function unmakeNull() { sp--; gply--; side ^= 1; castle = U_CAS[sp]; ep = U_EP[sp]; half = U_HALF[sp]; hLo = U_LO[sp]; hHi = U_HI[sp]; }
 
     function perft(d) {
+      if (!Number.isFinite(d) || d < 0) return 0;
+      d = d | 0;
       if (d === 0) return 1; const base = d * 256, end = gen(base, false); let n = 0;
       for (let i = base; i < end; i++) { if (!make(MV[i])) continue; n += d === 1 ? 1 : perft(d - 1); unmake(); }
       return n;
@@ -280,7 +286,8 @@
       if (pcount[B] >= 2) { mgS += 28; egS += 48; } if (pcount[B | 8] >= 2) { mgS -= 28; egS -= 48; }
       // בטיחות מלך (משחק פתיחה/אמצע): מגן רגלים וטורים פתוחים ליד המלך
       for (let c = 0; c < 2; c++) {
-        const ks = kingSq[c], kf = ks & 7, kr = ks >> 4, sg = c ? -1 : 1, rr = c ? 7 - kr : kr; let pen = 0;
+        const ks = kingSq[c]; if (ks < 0 || (ks & 0x88)) continue;
+        const kf = ks & 7, kr = ks >> 4, sg = c ? -1 : 1, rr = c ? 7 - kr : kr; let pen = 0;
         if (rr <= 1) {
           for (let ff = Math.max(0, kf - 1); ff <= Math.min(7, kf + 1); ff++) {
             const s1 = (kr + (c ? -1 : 1)) * 16 + ff, s2 = (kr + (c ? -2 : 2)) * 16 + ff, pp = P | (c << 3);
@@ -294,7 +301,7 @@
       const ph = Math.min(phase, 24);
       let s = ((mgS * ph + egS * (24 - ph)) / 24) | 0;
       // מלך מול מלך+חומר: לדחוק את המלך החלש לשוליים ולקרב את המלך החזק
-      if (ph <= 6 && !pcount[P] && !pcount[P | 8]) {
+      if (ph <= 6 && !pcount[P] && !pcount[P | 8] && kingSq[0] >= 0 && kingSq[1] >= 0) {
         const strong = s > 0 ? 0 : 1, wk = kingSq[strong ^ 1], sk = kingSq[strong];
         if (Math.abs(s) > 250) {
           const cd = Math.max(3 - (wk >> 4), (wk >> 4) - 4) + Math.max(3 - (wk & 7), (wk & 7) - 4);
@@ -308,6 +315,7 @@
 
     /* ---------- SEE ---------- */
     function lva(sq, by) { // משבצת התוקף הזול ביותר, או -1
+      if (typeof sq !== 'number' || (sq & 0x88) || sq < 0) return -1;
       const cb = by << 3;
       if (by === 0) { if (!((sq - 15) & 0x88) && board[sq - 15] === P) return sq - 15; if (!((sq - 17) & 0x88) && board[sq - 17] === P) return sq - 17; }
       else { if (!((sq + 15) & 0x88) && board[sq + 15] === (P | 8)) return sq + 15; if (!((sq + 17) & 0x88) && board[sq + 17] === (P | 8)) return sq + 17; }
@@ -340,9 +348,9 @@
     }
 
     /* ---------- טבלת מעברים ---------- */
-    let TTBITS = (cfg && cfg.ttBits) || 20, TTMASK = (1 << TTBITS) - 1;
+    let TTBITS = (cfg && Number.isFinite(cfg.ttBits)) ? Math.max(4, Math.min(22, cfg.ttBits | 0)) : 20, TTMASK = (1 << TTBITS) - 1;
     let TK = new Int32Array(1 << TTBITS), TM = new Int32Array(1 << TTBITS), TS = new Int16Array(1 << TTBITS), TD = new Int8Array(1 << TTBITS), TF = new Int8Array(1 << TTBITS);
-    function ttSize(bits) { TTBITS = bits; TTMASK = (1 << bits) - 1; TK = new Int32Array(1 << bits); TM = new Int32Array(1 << bits); TS = new Int16Array(1 << bits); TD = new Int8Array(1 << bits); TF = new Int8Array(1 << bits); }
+    function ttSize(bits) { const b = Number.isFinite(bits) ? Math.max(4, Math.min(22, bits | 0)) : 18; TTBITS = b; TTMASK = (1 << b) - 1; TK = new Int32Array(1 << b); TM = new Int32Array(1 << b); TS = new Int16Array(1 << b); TD = new Int8Array(1 << b); TF = new Int8Array(1 << b); }
     function ttClear() { TK.fill(0); TM.fill(0); TS.fill(0); TD.fill(0); TF.fill(0); }
     const EXACT = 1, LOWER = 2, UPPER = 3;
     function ttStore(depth, score, flag, move, ply) {

@@ -40,16 +40,29 @@
 
   const S = { single: new Set(), base: 'mods/vehicles/models/', manifest: null, kits: new Map(), loading: new Map(), renderer: null, tier: 'medium', night: 0, time: 0, env: null, envNight: -1, mats: new Map(), loader: null, ready: null, fleets: new Set(), stats: { loadMs: 0, kb: 0 } };
   const C = new T.Color();
+  const HAS_OWN = Object.prototype.hasOwnProperty;
   function hexLin(h) { return new T.Color(h); }      // THREE.Color(hex) converts sRGB → linear (ColorManagement on)
-  function wpick(list, rnd) { let tot = 0; for (const e of list) tot += e[0]; let r = rnd() * tot; for (const e of list) { r -= e[0]; if (r <= 0) return e; } return list[list.length - 1]; }
-  function randomColour(type, rnd = Math.random) {
-    if (FIXED[type]) return hexLin(FIXED[type]);
-    if (type === 'taxi' || type === 'taxi_fpv') return hexLin(wpick(TAXI_PAINTS, rnd)[1]);
-    if (type === 'van') return hexLin(wpick(VAN_PAINTS, rnd)[1]);
-    if (/moto|scooter|bicycle/.test(type)) return hexLin(wpick(TWO_PAINTS, rnd)[1]);
-    return hexLin(wpick(PAINTS, rnd)[1]);
+  function wpick(list, rnd) { const fn = typeof rnd === 'function' ? rnd : Math.random; let tot = 0; for (const e of list) tot += e[0]; const rv = fn(); let r = (Number.isFinite(rv) ? Math.max(0, Math.min(1, rv)) : 0) * tot; for (const e of list) { r -= e[0]; if (r <= 0) return e; } return list[list.length - 1]; }
+  function randomColour(type, rnd) {
+    const fn = typeof rnd === 'function' ? rnd : Math.random;
+    const t = typeof type === 'string' ? type : '';
+    if (HAS_OWN.call(FIXED, t) && FIXED[t]) return hexLin(FIXED[t]);
+    if (t === 'taxi' || t === 'taxi_fpv') return hexLin(wpick(TAXI_PAINTS, fn)[1]);
+    if (t === 'van') return hexLin(wpick(VAN_PAINTS, fn)[1]);
+    if (/moto|scooter|bicycle/.test(t)) return hexLin(wpick(TWO_PAINTS, fn)[1]);
+    return hexLin(wpick(PAINTS, fn)[1]);
   }
-  function pickType(rnd = Math.random, mix = MIX_TRAFFIC) { let tot = 0; for (const k in mix) tot += mix[k]; let r = rnd() * tot; for (const k in mix) { r -= mix[k]; if (r <= 0) return k; } return 'sedan'; }
+  function pickType(rnd, mix) {
+    const fn = typeof rnd === 'function' ? rnd : Math.random;
+    const m = (mix && typeof mix === 'object') ? mix : MIX_TRAFFIC;
+    let tot = 0;
+    for (const k in m) if (HAS_OWN.call(m, k) && Number.isFinite(m[k]) && m[k] > 0) tot += m[k];
+    if (!(tot > 0)) return 'sedan';
+    const rv = fn();
+    let r = (Number.isFinite(rv) ? Math.max(0, Math.min(1, rv)) : 0) * tot;
+    for (const k in m) { if (!HAS_OWN.call(m, k) || !Number.isFinite(m[k]) || !(m[k] > 0)) continue; r -= m[k]; if (r <= 0) return k; }
+    return 'sedan';
+  }
   function mulberry(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
   // ---------------------------------------------------------------- environment (reflections) — own PMREM, not scene.environment
@@ -173,18 +186,25 @@ metalnessFactor = vMat.z;
   }
 
   // ---------------------------------------------------------------- loading + merging (GLB → one geometry per LOD; wheels keep pivots for the shader)
-  async function init(o = {}) {
+  async function init(o) {
     if (S.ready) return S.ready;
+    o = (o && typeof o === 'object') ? o : {};
     S.base = o.base || S.base; S.renderer = o.renderer || S.renderer; if (o.tier) S.tier = o.tier;
     S.ready = (async () => {
-      const G = window.ESH_GLTF; if (!G || !G.GLTFLoader) throw new Error('ESH_GLTF loaders missing (vendor/loaders.js)');
-      S.loader = new G.GLTFLoader(); if (G.MeshoptDecoder) S.loader.setMeshoptDecoder(G.MeshoptDecoder);
-      const r = await fetch(S.base + 'manifest.json'); if (!r.ok) throw new Error('manifest ' + r.status); S.manifest = await r.json();
-      return S.manifest;
+      try {
+        const G = window.ESH_GLTF; if (!G || !G.GLTFLoader) throw new Error('ESH_GLTF loaders missing (vendor/loaders.js)');
+        S.loader = new G.GLTFLoader(); if (G.MeshoptDecoder) S.loader.setMeshoptDecoder(G.MeshoptDecoder);
+        const r = await fetch(S.base + 'manifest.json'); if (!r.ok) throw new Error('manifest ' + r.status); S.manifest = await r.json();
+        return S.manifest;
+      } catch (e) { S.ready = null; throw e; }
     })();
     return S.ready;
   }
-  function info(type) { const t = S.manifest && S.manifest.types[type]; return t ? Object.assign({ type, name_he: HE[type] || t.name_he }, t) : null; }
+  function info(type) {
+    if (typeof type !== 'string' || !S.manifest || !S.manifest.types || !HAS_OWN.call(S.manifest.types, type)) return null;
+    const t = S.manifest.types[type];
+    return t ? Object.assign({ type, name_he: HAS_OWN.call(HE, type) ? HE[type] : t.name_he }, t) : null;
+  }
   const _m = new T.Matrix4(), _n = new T.Matrix3(), _v = new T.Vector3(), _inv = new T.Matrix4();
   function mergeNode(lodNode, filter, rigInfo) {   // → BufferGeometry with position, normal, color, aMat, aWheel, index
     lodNode.updateMatrixWorld(true); _inv.copy(lodNode.matrixWorld).invert();
@@ -232,8 +252,8 @@ metalnessFactor = vMat.z;
         for (const nm of ['interior', 'glass', 'steer', 'needle', 'drum', 'slew', 'upper', 'boom', 'stick', 'bucket', 'hook', 'trolley']) { const pn = ln.getObjectByName(nm); if (pn && pn.parent === ln) rig.parts[nm] = pn; }
         lods.push({ geo: fleetGeo, rig, node: ln, tris: fleetGeo ? fleetGeo.index.count / 3 : 0 }); }
       const kit = { type, meta, lods, root, ms: performance.now() - t0 };
-      S.kits.set(type, kit); S.stats.loadMs += kit.ms; return kit;
-    });
+      S.kits.set(type, kit); S.stats.loadMs += kit.ms; S.loading.delete(type); return kit;
+    }, err => { S.loading.delete(type); throw err; });
     S.loading.set(type, p); return p;
   }
 
@@ -264,8 +284,8 @@ metalnessFactor = vMat.z;
       }
       this._apply();
     }
-    setColour(c) { this.u.uPaint.value.set(c); return this; }
-    setLights(l) { Object.assign(this.lights, l); this._apply(); return this; }
+    setColour(c) { if (c != null && typeof c !== 'function') this.u.uPaint.value.set(c); return this; }
+    setLights(l) { if (l && typeof l === 'object') Object.assign(this.lights, l); this._apply(); return this; }
     setWheels(spin, steer) {
       if (!Number.isFinite(spin)) spin = this.spin || 0;
       if (!Number.isFinite(steer)) steer = this.steer || 0;
@@ -293,8 +313,10 @@ metalnessFactor = vMat.z;
 
   // ---------------------------------------------------------------- fleet: BatchedMesh (one draw call) + lamp glows (1) + contact shadows (1)
   class Fleet {
-    constructor(o = {}) {
+    constructor(o) {
+      o = (o && typeof o === 'object') ? o : {};
       this.o = Object.assign({ max: 160, lod: [28, 110], cull: 650, shadows: S.tier !== 'low', glow: true, blobs: true, maxVerts: 0, maxIdx: 0 }, o);
+      this.o.max = Number.isFinite(this.o.max) ? Math.max(1, Math.min(4096, Math.floor(this.o.max))) : 160;
       if (S.tier === 'low') this.o.lod = [16, 80];
       this.object = new T.Group(); this.object.name = 'esh-vehicles-fleet';
       this.items = []; this.free = []; this.geoIds = new Map(); this.kitsUsed = new Set();
@@ -303,18 +325,20 @@ metalnessFactor = vMat.z;
       this.mat = material('batch', {});
       this.bm = new T.BatchedMesh(this.o.max, mv, mi, this.mat); this.bm.name = 'vehicles'; this.bm.castShadow = this.o.shadows; this.bm.receiveShadow = false;
       this.bm.perObjectFrustumCulled = true; this.bm.sortObjects = true; this.bm.frustumCulled = false; this.object.add(this.bm);
-      const sz = Math.ceil(Math.sqrt(this.o.max)); this.stateData = new Float32Array(sz * sz * 4); this.stateTex = new T.DataTexture(this.stateData, sz, sz, T.RGBAFormat, T.FloatType); this.stateTex.needsUpdate = true;
+      const sz = Math.max(1, Math.ceil(Math.sqrt(this.o.max))); this.stateData = new Float32Array(sz * sz * 4); this.stateTex = new T.DataTexture(this.stateData, sz, sz, T.RGBAFormat, T.FloatType); this.stateTex.needsUpdate = true;
       this.mat.userData.u.uVehState.value = this.stateTex;
       // blobs (ground contact shadows) — instanced quads, multiply blend
-      if (this.o.blobs) { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'); const g = x.createRadialGradient(32, 32, 4, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,0.62)'); g.addColorStop(0.55, 'rgba(0,0,0,0.42)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-        const tex = new T.CanvasTexture(cv); const q = new T.PlaneGeometry(1, 1); q.rotateX(-Math.PI / 2);
-        this.blobs = new T.InstancedMesh(q, new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, color: 0xffffff, toneMapped: false, opacity: 0.85 }), this.o.max);
-        this.blobs.count = 0; this.blobs.frustumCulled = false; this.blobs.renderOrder = 1; this.object.add(this.blobs); }
+      if (this.o.blobs && typeof document !== 'undefined') { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d');
+        if (x) { const g = x.createRadialGradient(32, 32, 4, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,0.62)'); g.addColorStop(0.55, 'rgba(0,0,0,0.42)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+          const tex = new T.CanvasTexture(cv); const q = new T.PlaneGeometry(1, 1); q.rotateX(-Math.PI / 2);
+          this.blobs = new T.InstancedMesh(q, new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, color: 0xffffff, toneMapped: false, opacity: 0.85 }), this.o.max);
+          this.blobs.count = 0; this.blobs.frustumCulled = false; this.blobs.renderOrder = 1; this.object.add(this.blobs); } }
       // lamp glows at night — points
-      if (this.o.glow) { const n = this.o.max * 4; const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('color', new T.BufferAttribute(new Float32Array(n * 3), 3));
-        const cv = document.createElement('canvas'); cv.width = cv.height = 32; const x = cv.getContext('2d'); const g = x.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 32, 32);
-        this.glow = new T.Points(geo, new T.PointsMaterial({ size: 1.1, map: new T.CanvasTexture(cv), vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending, sizeAttenuation: true, toneMapped: false }));
-        this.glow.frustumCulled = false; this.glow.renderOrder = 3; this.object.add(this.glow); }
+      if (this.o.glow && typeof document !== 'undefined') { const n = this.o.max * 4; const cv = document.createElement('canvas'); cv.width = cv.height = 32; const x = cv.getContext('2d');
+        if (x) { const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('color', new T.BufferAttribute(new Float32Array(n * 3), 3));
+          const g = x.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 32, 32);
+          this.glow = new T.Points(geo, new T.PointsMaterial({ size: 1.1, map: new T.CanvasTexture(cv), vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending, sizeAttenuation: true, toneMapped: false }));
+          this.glow.frustumCulled = false; this.glow.renderOrder = 3; this.object.add(this.glow); } }
       this._m = new T.Matrix4(); this._q = new T.Quaternion(); this._p = new T.Vector3(); this._s = new T.Vector3(1, 1, 1); this._up = new T.Vector3(0, 1, 0); this._c = new T.Color();
       this.stats0 = { calls: 0 }; S.fleets.add(this);
     }
@@ -334,15 +358,17 @@ metalnessFactor = vMat.z;
       this.bm.setColorAt(iid, o.colour ? this._c.set(o.colour) : randomColour(type, o.rnd || Math.random));
       this.set(iid, it.x, it.y, it.z, it.h); this._writeState(it); return iid;
     }
-    set(id, x, y, z, h) { const it = this.items[id]; if (!it || !it.live) return; it.x = x; it.y = y; it.z = z; it.h = h;
+    set(id, x, y, z, h) { const it = this.items[id]; if (!it || !it.live || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || !Number.isFinite(h)) return; it.x = x; it.y = y; it.z = z; it.h = h;
       this._q.setFromAxisAngle(this._up, h); this._p.set(x, y, z); this._m.compose(this._p, this._q, this._s); this.bm.setMatrixAt(id, this._m); }
-    state(id, s) { const it = this.items[id]; if (!it || !it.live) return; if (s.speed != null) it.speed = s.speed; if (s.steer != null) it.steer = s.steer; if (s.turn != null) it.turn = s.turn;
+    state(id, s) { const it = this.items[id]; if (!it || !it.live || !s || typeof s !== 'object') return; if (Number.isFinite(s.speed)) it.speed = s.speed; if (Number.isFinite(s.steer)) it.steer = s.steer; if (Number.isFinite(s.turn)) it.turn = s.turn;
       let b = it.bits; const fl = (k, v) => { if (v === true) b |= k; else if (v === false) b &= ~k; };
       fl(LIGHT.HEAD, s.head); fl(LIGHT.BRAKE, s.brake); fl(LIGHT.REVERSE, s.reverse); fl(LIGHT.HAZARD, s.hazard); fl(LIGHT.RUN, s.running); fl(LIGHT.BEACON, s.beacon); it.bits = b; this._writeState(it); }
     _writeState(it) { const o = it.iid * 4; this.stateData[o] = it.bits; this.stateData[o + 1] = it.turn; this.stateData[o + 2] = it.spin; this.stateData[o + 3] = it.steer; this.stateTex.needsUpdate = true; }
     remove(id) { const it = this.items[id]; if (!it || !it.live) return; it.live = false; try { this.bm.deleteInstance(id); } catch (e) { /* */ } this.items[id] = null; }
     clear() { for (const it of this.items) if (it && it.live) this.remove(it.iid); }
     update(dt, camera) {
+      if (!camera || !camera.position) return;
+      const safeDt = Number.isFinite(dt) && dt >= 0 ? Math.min(dt, 0.25) : 0;
       const cp = camera.position, L0 = this.o.lod[0], L1 = this.o.lod[1], cull = this.o.cull; let nb = 0, ng = 0, cnt = 0;
       const night = S.night > 0.05, bp = this.blobs, gp = this.glow && this.glow.geometry.attributes.position, gc = this.glow && this.glow.geometry.attributes.color;
       for (let i = 0; i < this.items.length; i++) { const it = this.items[i]; if (!it || !it.live) continue; cnt++;
@@ -351,7 +377,7 @@ metalnessFactor = vMat.z;
         let want = d < L0 * heavy ? 0 : d < L1 * heavy ? 1 : 2; if (want !== it.lod && Math.abs(d - (want < it.lod ? (want === 0 ? L0 : L1) : (it.lod === 0 ? L0 : L1)) * heavy) < 2) want = it.lod;   // hysteresis
         const vis = d < cull * heavy; if (vis !== it.visible) { it.visible = vis; this.bm.setVisibleAt(i, vis); }
         if (want !== it.lod) { it.lod = want; this.bm.setGeometryIdAt(i, this._geo(it.type, want)); }
-        if (!it.parked && it.speed) { it.spin = (it.spin + it.speed * dt / it.R) % 6.2832; if (it.lod === 0) this._writeState(it); }
+        if (!it.parked && it.speed) { it.spin = (it.spin + it.speed * safeDt / it.R) % 6.2832; if (it.lod === 0) this._writeState(it); }
         if (bp && vis && d < 140) { const f = it.foot; this._q.setFromAxisAngle(this._up, it.h); this._p.set(it.x, it.y + 0.03, it.z); this._s.set(f[0] * 1.25, 1, f[1] * 1.12); this._m.compose(this._p, this._q, this._s); bp.setMatrixAt(nb++, this._m); this._s.set(1, 1, 1); }
         if (gp && night && vis && it.lamps && (it.bits & LIGHT.HEAD) && d < 420 && ng < this.o.max * 4 - 4) {
           const c = Math.cos(it.h), s = Math.sin(it.h);
@@ -364,20 +390,23 @@ metalnessFactor = vMat.z;
     }
     stats() { let tri = 0, n = 0; const by = [0, 0, 0]; for (const it of this.items) { if (!it || !it.live || !it.visible) continue; n++; by[it.lod]++; tri += it.kit.lods[Math.min(it.lod, it.kit.lods.length - 1)].tris; }
       return { vehicles: n, byLod: by, tris: tri, drawCalls: 1 + (this.blobs && this.blobs.count ? 1 : 0) + (this.glow && this.glow.visible ? 1 : 0), types: [...this.kitsUsed] }; }
-    dispose() { this.object.parent && this.object.parent.remove(this.object); this.bm.dispose(); if (this.mat && this.mat.userData && this.mat.userData.u && this.mat.userData.u.uVehState && this.mat.userData.u.uVehState.value === this.stateTex) this.mat.userData.u.uVehState.value = null; this.stateTex.dispose(); if (this.blobs) { this.blobs.geometry.dispose(); if (this.blobs.material.map) this.blobs.material.map.dispose(); this.blobs.material.dispose(); if (typeof this.blobs.dispose === 'function') this.blobs.dispose(); } if (this.glow) { this.glow.geometry.dispose(); if (this.glow.material.map) this.glow.material.map.dispose(); this.glow.material.dispose(); } S.fleets.delete(this); }
+    dispose() { this.object.parent && this.object.parent.remove(this.object); if (this._disposed) return; this._disposed = true; if (this.bm) this.bm.dispose(); if (this.mat && this.mat.userData && this.mat.userData.u && this.mat.userData.u.uVehState && this.mat.userData.u.uVehState.value === this.stateTex) this.mat.userData.u.uVehState.value = null; if (this.stateTex) this.stateTex.dispose(); if (this.blobs) { this.blobs.geometry.dispose(); if (this.blobs.material.map) this.blobs.material.map.dispose(); this.blobs.material.dispose(); if (typeof this.blobs.dispose === 'function') this.blobs.dispose(); this.blobs = null; } if (this.glow) { this.glow.geometry.dispose(); if (this.glow.material.map) this.glow.material.map.dispose(); this.glow.material.dispose(); this.glow = null; } S.fleets.delete(this); }
   }
   function fleet(o) { return new Fleet(o); }
-  async function parked(slots, o = {}) {
+  async function parked(slots, o) {
+    o = (o && typeof o === 'object') ? o : {};
+    if (!Array.isArray(slots)) slots = [];
     await (S.ready || init()); const rnd = mulberry(o.seed || 27);
-    const types = new Set(); const plan = slots.map(s => { const t = s.type || pickType(rnd, o.mix || MIX_PARKED); types.add(t); return Object.assign({}, s, { type: t }); });
+    const types = new Set(); const plan = slots.filter(Boolean).map(s => { const t = s.type || pickType(rnd, o.mix || MIX_PARKED); types.add(t); return Object.assign({}, s, { type: t }); });
     await load([...types]); const f = new Fleet(Object.assign({ max: Math.max(16, plan.length + 8), glow: false, types: [...types] }, o));
     for (const s of plan) f.add(s.type, { x: s.x, y: s.y, z: s.z, h: s.h, colour: s.colour, parked: true, rnd });
     return f;
   }
   // ---------------------------------------------------------------- transport dept contract: TR.setCarVisual(ESH_VEHICLES.transportVisual())
   // out[i*8+0..7] = x, y, z, heading, speed, type(model index), colour index, active
-  function transportVisual(o = {}) {
-    const map = o.types || ['sedan', 'hatch', 'suv', 'mini', 'taxi', 'van', 'mpv', 'pickup', 'bus', 'minibus'];
+  function transportVisual(o) {
+    o = (o && typeof o === 'object') ? o : {};
+    const map = Array.isArray(o.types) && o.types.length ? o.types : ['sedan', 'hatch', 'suv', 'mini', 'taxi', 'van', 'mpv', 'pickup', 'bus', 'minibus'];
     return function factory(T_, max) {
       const f = new Fleet(Object.assign({ max: max + 4, types: map }, o)); const ids = new Array(max).fill(-1), last = new Float32Array(max), rnd = mulberry(o.seed || 9);
       load(map).catch(e => console.warn('[vehicles] transport load', e));

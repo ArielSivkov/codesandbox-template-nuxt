@@ -89,8 +89,10 @@
     return typeof v === 'number' && Number.isFinite(v);
   }
 
+  const HAS_OWN = Object.prototype.hasOwnProperty;
+
   function classifyEntity(entity) {
-    if (entity && typeof entity.kind === 'string' && BODY_RADII[entity.kind]) {
+    if (entity && typeof entity.kind === 'string' && HAS_OWN.call(BODY_RADII, entity.kind)) {
       return entity.kind;
     }
     const r = entity && isFiniteNum(entity.radius) ? entity.radius : BODY_RADII.foot;
@@ -103,7 +105,8 @@
   // 1. תיקון כבידת דמות (G_FOOT = 9.81) + תיקון מלכודת קרקעית הים (y >= 0.0)
   // =========================================================================
 
-  function isWaterLocation(x, z, groundY, env = {}) {
+  function isWaterLocation(x, z, groundY, env) {
+    env = (env && typeof env === 'object') ? env : {};
     if (env.isWater === true) return true;
     if (typeof env.isWaterAt === 'function' && env.isWaterAt(x, z)) return true;
     const seaLevel = isFiniteNum(env.seaLevel) ? env.seaLevel : SEA_LEVEL;
@@ -114,15 +117,19 @@
    * הצפה מיידית ובטוחה על פני הים ביציאה מסירה או בנחיתת תרמיל סילון מעל מים.
    * מונע לחלוטין נפילה לקרקעית הים ב-y = -2.5.
    */
-  function ensureAboveSeaFloor(charState, env = {}) {
+  function ensureAboveSeaFloor(charState, env) {
+    charState = (charState && typeof charState === 'object') ? charState : {};
+    env = (env && typeof env === 'object') ? env : {};
     const seaLevel = isFiniteNum(env.seaLevel) ? env.seaLevel : SEA_LEVEL;
+    const cx = isFiniteNum(charState.x) ? charState.x : 0;
+    const cz = isFiniteNum(charState.z) ? charState.z : 0;
     const groundY = isFiniteNum(env.groundY)
       ? env.groundY
       : typeof env.getGroundY === 'function'
-      ? env.getGroundY(charState.x || 0, charState.z || 0)
+      ? env.getGroundY(cx, cz)
       : LEGACY_SEAFLOOR_Y;
 
-    const overWater = isWaterLocation(charState.x || 0, charState.z || 0, groundY, env);
+    const overWater = isWaterLocation(cx, cz, groundY, env);
     if (overWater) {
       if (!isFiniteNum(charState.y) || charState.y < seaLevel) {
         charState.y = seaLevel;
@@ -136,7 +143,7 @@
     } else {
       if (!isFiniteNum(charState.y) || charState.y < groundY) {
         charState.y = groundY;
-        charState.vy = Math.max(0, charState.vy || 0);
+        charState.vy = Math.max(0, isFiniteNum(charState.vy) ? charState.vy : 0);
         charState.onGround = true;
       }
       charState.inWater = false;
@@ -147,7 +154,9 @@
     return charState;
   }
 
-  function exitBoatSafe(boatState, charState = {}, env = {}) {
+  function exitBoatSafe(boatState, charState, env) {
+    charState = (charState && typeof charState === 'object') ? charState : {};
+    env = (env && typeof env === 'object') ? env : {};
     const seaLevel = isFiniteNum(env.seaLevel) ? env.seaLevel : SEA_LEVEL;
     const bx = isFiniteNum(boatState?.x) ? boatState.x : 0;
     const bz = isFiniteNum(boatState?.z) ? boatState.z : 0;
@@ -170,7 +179,8 @@
     return ensureAboveSeaFloor(charState, { ...env, groundY });
   }
 
-  function landJetpackSafe(charState, env = {}) {
+  function landJetpackSafe(charState, env) {
+    charState = (charState && typeof charState === 'object') ? charState : {};
     charState.jetpackActive = false;
     return ensureAboveSeaFloor(charState, env);
   }
@@ -179,8 +189,9 @@
    * קידום אנכי מדויק של הדמות (Velocity-Verlet אנליטי בצעד קבוע) תחת G_FOOT = 9.81 מ'/שנ'²,
    * כולל חישוב רגע פגיעה תת-צעדי מדויק בקרקע או בפני הים.
    */
-  function stepFootVerticalSubstep(state, dt, env = {}) {
-    if (!state || !isFiniteNum(dt) || dt <= 0) return state;
+  function stepFootVerticalSubstep(state, dt, env) {
+    if (!state || typeof state !== 'object' || !isFiniteNum(dt) || dt <= 0) return state;
+    env = (env && typeof env === 'object') ? env : {};
     const g = isFiniteNum(env.gravity) ? env.gravity : G_FOOT;
     const seaLevel = isFiniteNum(env.seaLevel) ? env.seaLevel : SEA_LEVEL;
     const groundY = isFiniteNum(env.groundY)
@@ -382,8 +393,9 @@
   /**
    * המרת רשימת בניינים/פוליגונים/קטעי קירות למערך אחיד של קטעי קיר.
    */
-  function normalizeWallSegments(wallsOrBuildings = []) {
+  function normalizeWallSegments(wallsOrBuildings) {
     const segs = [];
+    if (!Array.isArray(wallsOrBuildings)) return segs;
     for (const item of wallsOrBuildings) {
       if (!item) continue;
       if (isFiniteNum(item.ax) && isFiniteNum(item.az) && isFiniteNum(item.bx) && isFiniteNum(item.bz)) {
@@ -487,21 +499,29 @@
   /**
    * פתרון התנגשות רציפה (Swept Circle CCD + Iterative Wall Slide) באפס חדירות.
    */
-  function collideCCD(startPos, targetPos, entity = {}, rawSegments = []) {
+  function collideCCD(startPos, targetPos, entity, rawSegments) {
+    startPos = (startPos && typeof startPos === 'object') ? startPos : { x: 0, y: 0, z: 0 };
+    targetPos = (targetPos && typeof targetPos === 'object') ? targetPos : startPos;
+    entity = (entity && typeof entity === 'object') ? entity : {};
+    rawSegments = Array.isArray(rawSegments) ? rawSegments : [];
     const kind = classifyEntity(entity);
     const radius = isFiniteNum(entity.radius) ? entity.radius : BODY_RADII[kind];
+    const sx = isFiniteNum(startPos.x) ? startPos.x : 0;
+    const sz = isFiniteNum(startPos.z) ? startPos.z : 0;
+    const tx = isFiniteNum(targetPos.x) ? targetPos.x : sx;
+    const tz = isFiniteNum(targetPos.z) ? targetPos.z : sz;
     const y = isFiniteNum(startPos.y) ? startPos.y : 0;
     const height = isFiniteNum(entity.height) ? entity.height : 1.75;
     const bodyTop = y + height;
-    const segments = Array.isArray(rawSegments) && rawSegments.length > 0 && isFiniteNum(rawSegments[0]?.ax)
+    const segments = rawSegments.length > 0 && rawSegments[0] && isFiniteNum(rawSegments[0].ax)
       ? rawSegments
       : normalizeWallSegments(rawSegments);
 
-    const startClean = depenetrateCircle(startPos.x, startPos.z, y, height, radius, segments);
+    const startClean = depenetrateCircle(sx, sz, y, height, radius, segments);
     let curX = startClean.x;
     let curZ = startClean.z;
-    let remDx = targetPos.x - curX;
-    let remDz = targetPos.z - curZ;
+    let remDx = tx - curX;
+    let remDz = tz - curZ;
     let hitCount = 0;
     let lastNormal = null;
 
@@ -589,7 +609,8 @@
   // 3. דינמיקת רכב ריאלית (phys2) בצעד קבוע 60Hz + מתלים + בלם ~41.4 מ'
   // =========================================================================
 
-  function createVehicleState(overrides = {}) {
+  function createVehicleState(overrides) {
+    overrides = (overrides && typeof overrides === 'object') ? overrides : {};
     return {
       kind: 'vehicle',
       x: 0,
@@ -780,7 +801,10 @@
   /**
    * צעד פריים עם צובר זמן קבוע (Fixed Timestep Accumulator 60Hz) — בלתי תלוי לחלוטין ב-FPS!
    */
-  function stepVehicleFrame(vehicle, input, frameDt, walls = []) {
+  function stepVehicleFrame(vehicle, input, frameDt, walls) {
+    if (!vehicle || typeof vehicle !== 'object') vehicle = createVehicleState();
+    input = (input && typeof input === 'object') ? input : {};
+    walls = Array.isArray(walls) ? walls : [];
     const safeDt = clamp(isFiniteNum(frameDt) ? frameDt : FIXED_DT, 0, MAX_ACCUM_DT);
     vehicle.accumS = (vehicle.accumS || 0) + safeDt;
     let substeps = 0;
@@ -852,7 +876,9 @@
    *   שמאל = up × forward = (fz, 0, -fx)
    * לכן side = +0.37 מזיז ב-+0.37 מ' לאורך וקטור שמאל (מושב הנהג הישראלי).
    */
-  function computeDriverCameraPose(vehiclePose = {}, offsets = DRIVER_CAMERA_DEFAULTS) {
+  function computeDriverCameraPose(vehiclePose, offsets) {
+    vehiclePose = (vehiclePose && typeof vehiclePose === 'object') ? vehiclePose : {};
+    offsets = (offsets && typeof offsets === 'object') ? offsets : DRIVER_CAMERA_DEFAULTS;
     const yaw = isFiniteNum(vehiclePose.yaw) ? vehiclePose.yaw : 0;
     const fx = isFiniteNum(vehiclePose.fx) ? vehiclePose.fx : Math.sin(yaw);
     const fz = isFiniteNum(vehiclePose.fz) ? vehiclePose.fz : -Math.cos(yaw);
@@ -931,7 +957,10 @@
    * - strafeInput > 0 (מקש D / ג'ויסטיק ימינה) מזיז ימינה בכיוון (forward × up) = (-fz, 0, fx).
    * - strafeInput < 0 (מקש A / ג'ויסטיק שמאלה) מזיז שמאלה.
    */
-  function computeFootHorizontalVelocity(input = {}, heading = {}, speedMps = 5.4) {
+  function computeFootHorizontalVelocity(input, heading, speedMps = 5.4) {
+    input = (input && typeof input === 'object') ? input : {};
+    heading = (heading && typeof heading === 'object') ? heading : (isFiniteNum(heading) ? heading : {});
+    if (!isFiniteNum(speedMps)) speedMps = 5.4;
     let fx;
     let fz;
     if (isFiniteNum(heading.fx) && isFiniteNum(heading.fz)) {
@@ -979,11 +1008,17 @@
     };
   }
 
-  function moveFoot(charState, input = {}, dt = FIXED_DT, env = {}) {
+  function moveFoot(charState, input, dt, env) {
+    charState = (charState && typeof charState === 'object') ? charState : { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0 };
+    input = (input && typeof input === 'object') ? input : {};
+    env = (env && typeof env === 'object') ? env : {};
+    dt = isFiniteNum(dt) && dt >= 0 ? dt : FIXED_DT;
     const speed = isFiniteNum(charState.walkSpeedMps) ? charState.walkSpeedMps : 5.4;
-    const vel = computeFootHorizontalVelocity(input, { yaw: charState.yaw || 0 }, speed);
-    const targetX = (charState.x || 0) + vel.vx * dt;
-    const targetZ = (charState.z || 0) + vel.vz * dt;
+    const vel = computeFootHorizontalVelocity(input, { yaw: isFiniteNum(charState.yaw) ? charState.yaw : 0 }, speed);
+    const sx = isFiniteNum(charState.x) ? charState.x : 0;
+    const sz = isFiniteNum(charState.z) ? charState.z : 0;
+    const targetX = sx + vel.vx * dt;
+    const targetZ = sz + vel.vz * dt;
 
     if (env.walls && env.walls.length > 0) {
       const ccd = collideCCD(

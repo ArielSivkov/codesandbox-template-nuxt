@@ -51,14 +51,15 @@
     mistake: ['זה עבד יותר טוב בדמיון.', 'כוונה טובה, ביצוע פחות.'],
     inacc: ['כמעט, אבל רק כמעט.', 'שריטה קטנה בצבע, לא נורא.'],
   };
+  const HAS_OWN = Object.prototype.hasOwnProperty;
   const WITTY_KEY = { 'hanging-queen': 'hanging' };   // מפתח מיוחד → העיקרון שהוא מחדד
   /** בוחר שורה שנונה לפי מה שכבר הוכח. state = {last, n} שמחזיק המשחק; אף פעם לא אותה שורה פעמיים ברצף. */
   function witty(res, state) {
-    if (!res || !CATS[res.cat]) return '';
+    if (!res || typeof res.cat !== 'string' || !HAS_OWN.call(CATS, res.cat)) return '';
     state = state || wittyState; state.n = (state.n || 0) + 1;
-    let key = CATS[res.cat].rank >= 3 && res.principle !== 'none' && WITTY[res.principle] ? res.principle : res.cat;   // על מהלך טוב עיקרון הוא שבח – לא בדיחת "לא פיתחת"
+    let key = CATS[res.cat].rank >= 3 && typeof res.principle === 'string' && res.principle !== 'none' && HAS_OWN.call(WITTY, res.principle) ? res.principle : res.cat;   // על מהלך טוב עיקרון הוא שבח – לא בדיחת "לא פיתחת"
     if (key === 'hanging' && res.hanging && res.hanging.type === 5) key = 'hanging-queen';
-    const pool = WITTY[key]; if (!pool) return '';
+    const pool = HAS_OWN.call(WITTY, key) ? WITTY[key] : null; if (!Array.isArray(pool) || !pool.length) return '';
     if (CATS[res.cat].rank <= 2 && state.n % 3) return '';   // על מהלכים טובים – רק לפעמים, שלא יימאס
     let i = state.n % pool.length; if (pool[i] === state.last) i = (i + 1) % pool.length;
     if (pool[i] === state.last) return '';
@@ -69,9 +70,11 @@
   /* ניתוח בעומק קבוע. רצה בתוך ה-Worker (מועברת כטקסט) ולכן עצמאית לגמרי – בלי משתנים מבחוץ.
    * E חייב לעמוד בעמדה שלפני מהלך השחקן. מחזירה ניקוד ממבט הצד שבתור. */
   function ANALYSE(E, playedUci, depth) {
+    const d = Number.isFinite(depth) ? Math.max(1, Math.min(16, depth | 0)) : 4;
+    if (!E || typeof E.think !== 'function') return { depth: d, best: '', bestScore: 0, bestPv: [], played: playedUci || '', playedScore: 0, reply: '', nodes: 0, error: 'no-engine' };
     const BIG = 1e9, uci = m => E.moveToUci(m);
-    const best = E.think({ maxDepth: depth, time: BIG, analyse: true });
-    const out = { depth, best: best.move ? uci(best.move) : '', bestScore: best.score, bestPv: (best.pv || []).map(uci), played: playedUci, playedScore: best.score, reply: '', nodes: best.nodes || 0 };
+    const best = E.think({ maxDepth: d, time: BIG, analyse: true });
+    const out = { depth: d, best: best.move ? uci(best.move) : '', bestScore: best.score, bestPv: (best.pv || []).map(uci), played: playedUci, playedScore: best.score, reply: '', nodes: best.nodes || 0 };
     const pm = E.uciToMove(playedUci);
     if (!pm) { out.error = 'illegal'; return out; }
     if (pm === best.move) { out.reply = out.bestPv[1] || ''; return out; }
@@ -79,7 +82,7 @@
     const st = E.status();
     if (st === 'mate') out.playedScore = E.MATE - 1;
     else if (st !== 'play') out.playedScore = 0;
-    else { const r = E.think({ maxDepth: Math.max(1, depth - 1), time: BIG, analyse: true }); out.playedScore = -r.score; out.reply = r.move ? uci(r.move) : ''; out.nodes += r.nodes || 0; }
+    else { const r = E.think({ maxDepth: Math.max(1, d - 1), time: BIG, analyse: true }); out.playedScore = -r.score; out.reply = r.move ? uci(r.move) : ''; out.nodes += r.nodes || 0; }
     E.unmake();
     return out;
   }
@@ -103,9 +106,10 @@
   }
 
   // ---------------------------------------------------------------- עזרי עמדה (על מנוע עזר X; לא משנים את מנוע המשחק)
-  const flipFen = fen => { const p = fen.trim().split(/\s+/); p[1] = p[1] === 'w' ? 'b' : 'w'; p[3] = '-'; return p.join(' '); };
-  const fenSide = fen => fen.trim().split(/\s+/)[1] === 'b' ? 1 : 0;
-  const fenMoveNo = fen => +(fen.trim().split(/\s+/)[5] || 1);
+  const safeFen = fen => (typeof fen === 'string' && fen.trim()) ? fen.trim() : 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const flipFen = fen => { const p = safeFen(fen).split(/\s+/); p[1] = p[1] === 'w' ? 'b' : 'w'; p[3] = '-'; return p.join(' '); };
+  const fenSide = fen => safeFen(fen).split(/\s+/)[1] === 'b' ? 1 : 0;
+  const fenMoveNo = fen => { const n = +(safeFen(fen).split(/\s+/)[5] || 1); return Number.isFinite(n) && n >= 1 ? n : 1; };
   const isCap = (X, m) => !!X.piece(X.mTo(m)) || X.mFlag(m) === 1;
   const victimOf = (X, m) => X.mFlag(m) === 1 ? 1 : X.piece(X.mTo(m)) & 7;
   /** לכידות מרוויחות (SEE > 0) שיש לצד `by` בעמדה fen, גם אם התור אינו שלו. [{from,to,type,gain,undefended,uci}] מהגדול לקטן */
@@ -146,7 +150,8 @@
   }
   const fileHe = f => 'abcdefgh'[f];
   function sanLine(X, fen, ucis, max) {
-    X.setFen(fen); const out = []; let n = 0;
+    if (!X || !Array.isArray(ucis) || !ucis.length) return '';
+    X.setFen(safeFen(fen)); const out = []; let n = 0;
     for (const u of ucis.slice(0, max || 4)) { const m = X.uciToMove(u); if (!m) break; out.push(X.san(m)); X.make(m); n++; }
     while (n--) X.unmake();
     return out.join(' ');
@@ -162,7 +167,8 @@
   // ---------------------------------------------------------------- משוב על מהלך השחקן
   /** X = מנוע עזר; fen = העמדה לפני המהלך; a = תוצאת ANALYSE. מחזיר {cat, loss, principle, title, lines[], bestSan, playedSan, hl} */
   function explain(X, fen, a, wstate) {
-    if (!a || typeof a !== 'object') return { cat: 'good', loss: 0, principle: 'none', lines: [], playedSan: '', bestSan: '', best: '', played: '', fen: fen || '', title: '' };
+    if (!X || !a || typeof a !== 'object') return { cat: 'good', loss: 0, principle: 'none', lines: [], playedSan: '', bestSan: '', best: '', played: '', fen: fen || '', title: '' };
+    fen = safeFen(fen);
     const c = classify(a), me = fenSide(fen), opp = me ^ 1, moveNo = fenMoveNo(fen);
     const P = features(X, fen, a.played), B = features(X, fen, a.best) || P;
     if (!P) return { cat: c.cat, loss: c.loss, principle: 'none', lines: ['אין מהלך חוקי להסביר.'], playedSan: '', bestSan: B ? B.san : '', best: a.best || '', played: a.played || '', fen, title: '' };
@@ -230,7 +236,8 @@
   // ---------------------------------------------------------------- רמז: קודם עיקרון, ורק בבקשה שנייה מהלך
   /** a = תוצאת ANALYSE על העמדה (played לא חשוב). stage 1 = עיקרון; stage 2 = המהלך עצמו */
   function hint(X, fen, a, stage) {
-    if (!a || !a.best) return { text: 'אין מהלכים חוקיים.', stage };
+    if (!X || !a || !a.best) return { text: 'אין מהלכים חוקיים.', stage };
+    fen = safeFen(fen);
     const me = fenSide(fen), B = features(X, fen, a.best); if (!B) return { text: 'אין מהלכים חוקיים.', stage };
     if (stage >= 2) return { stage: 2, text: 'המנוע מציע: ' + B.san + '.', squares: [B.fromName, B.toName] };
     let t;
@@ -250,6 +257,8 @@
   // ---------------------------------------------------------------- הסבר למהלך האחרון של המנוע
   /** fen = העמדה לפני מהלך המנוע; uci = המהלך; score = ניקוד החיפוש ממבט המנוע (לא חובה) */
   function explainEngineMove(X, fen, uci, score) {
+    if (!X) return { lines: ['אין מהלך להסביר.'] };
+    fen = safeFen(fen);
     const eng = fenSide(fen), me = eng ^ 1, F = features(X, fen, uci); if (!F) return { lines: ['אין מהלך להסביר.'] };
     const lines = [];
     X.setFen(fen); X.make(F.m); const fenAfter = X.getFen(), st = X.status(); X.unmake();
@@ -277,11 +286,11 @@
   function summary(records) {
     records = Array.isArray(records) ? records : [];
     const counts = {}; ORDER.forEach(k => { counts[k] = 0; });
-    for (const r of records) if (r && counts[r.cat] != null) counts[r.cat]++;
-    const worst = records.filter(r => r && CATS[r.cat] && CATS[r.cat].rank >= 3).sort((a, b) => (b.loss || 0) - (a.loss || 0)).slice(0, 3);
-    const byPr = {}; for (const r of records) if (r && r.principle && r.principle !== 'none' && CATS[r.cat] && CATS[r.cat].rank >= 3) byPr[r.principle] = (byPr[r.principle] || 0) + 1;
+    for (const r of records) if (r && typeof r.cat === 'string' && HAS_OWN.call(counts, r.cat)) counts[r.cat]++;
+    const worst = records.filter(r => r && typeof r.cat === 'string' && HAS_OWN.call(CATS, r.cat) && CATS[r.cat].rank >= 3).sort((a, b) => (b.loss || 0) - (a.loss || 0)).slice(0, 3);
+    const byPr = Object.create(null); for (const r of records) if (r && typeof r.principle === 'string' && r.principle !== 'none' && HAS_OWN.call(PRINCIPLES, r.principle) && typeof r.cat === 'string' && HAS_OWN.call(CATS, r.cat) && CATS[r.cat].rank >= 3) byPr[r.principle] = (byPr[r.principle] || 0) + 1;
     const top = Object.keys(byPr).sort((a, b) => byPr[b] - byPr[a])[0];
-    return { counts, total: records.length, worst, focus: top ? PRINCIPLES[top] : '' };
+    return { counts, total: records.length, worst, focus: top && HAS_OWN.call(PRINCIPLES, top) ? PRINCIPLES[top] : '' };
   }
 
   const api = { DEPTH, CLAMP, THRESHOLDS, CATS, ORDER, PIECE, PRINCIPLES, WITTY, WITTY_KEY, witty, ANALYSE, classify, explain, hint, explainEngineMove, summary, winningCaptures, mateInOne, features, pawnStruct, sanLine, evalText, mateIn, flipFen };

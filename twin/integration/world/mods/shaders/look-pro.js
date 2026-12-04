@@ -1125,7 +1125,8 @@ function updateEnv(world, force) {
 
 // ------------------------------------------------------------------ חומרים: יצירה, החלפה, תכונות גאומטריה
 function makeMat(kind) {
-  const T = L.THREE, pbr = L.cfg.pbr, det = L.cfg.detail;
+  const T = L.THREE; if (!T || typeof kind !== 'string' || !Object.prototype.hasOwnProperty.call(KIND, kind)) return null;
+  const pbr = L.cfg.pbr, det = L.cfg.detail;
   const key = kind + '|' + (pbr ? 1 : 0) + '|' + det;
   if (L.matCache[key]) return L.matCache[key];
   const M = pbr ? new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0 }) : new T.MeshLambertMaterial({ color: 0xffffff });
@@ -1484,6 +1485,8 @@ function handover(world) {
   for (const id of ['atmo-lite', 'beauty']) if (st(id) === 'on') { YZW.enable(id, false, true); (L.handed || (L.handed = new Set())).add(id); }
 }
 function update(dt, world) {
+  if (!world || !Number.isFinite(dt) || dt < 0) return;
+  dt = Math.min(dt, 0.25);
   const t0 = performance.now();
   if (L.atmoOn) { pixelRatio(world, dt); L.liteT -= dt; if (L.liteT <= 0) { L.liteT = 2; handover(world); } return; }
   if (!L.sun) applySky(world, true);
@@ -1514,7 +1517,7 @@ function update(dt, world) {
 }
 function setBoost(world, on) {
   if (!!L.boost === on) return; L.boost = on;
-  const base = TIERS[L.tierName] || TIERS.medium;
+  const base = Object.prototype.hasOwnProperty.call(TIERS, L.tierName) ? TIERS[L.tierName] : TIERS.medium;
   L.cfg = on ? Object.assign({}, TIERS.high, { detail: base.detail, pbr: base.pbr, lampRes: base.lampRes, lampSize: base.lampSize }) : base;
   disposePost(); buildPost(world); L.envDirty = true; L.prCur = 0;
 }
@@ -1536,11 +1539,14 @@ function pixelRatio(world, dt) {
 
 // ------------------------------------------------------------------ אתחול / שחרור
 async function init(world, api) {
-  const T = L.THREE = window.THREE; L.world = world; L.api = api; L.stats = { aug: 0, roofMiss: 0 };
+  if (!world || !world.renderer || !api) return;
+  if (L.on) dispose(L.world || world);
+  const T = L.THREE = window.THREE; if (!T) return; L.world = world; L.api = api; L.stats = { aug: 0, roofMiss: 0 };
   const r = world.renderer;
   if (!r.capabilities.isWebGL2) throw new Error('נדרש WebGL2');
   L.half = hasHalfFloatRT(r) && !qs.has('lpnohalf');
-  L.tierName = world.quality.tier; L.cfg = TIERS[L.tierName] || TIERS.medium;
+  L.tierName = (world.quality && world.quality.tier) || 'medium';
+  L.cfg = Object.prototype.hasOwnProperty.call(TIERS, L.tierName) ? TIERS[L.tierName] : TIERS.medium;
   if (!L.half && L.cfg.post) L.fallbackNote = 'אין יעד HDR (half-float) — עיבוד-אחרי כבוי';
   L.saved = { exp: r.toneMappingExposure, tm: r.toneMapping, pr: r.getPixelRatio(), shadowSize: world.sunLight ? world.sunLight.shadow.mapSize.x : 1024, shadowR: world.sunLight ? world.sunLight.shadow.radius : 1,
     bias: world.sunLight ? world.sunLight.shadow.bias : 0, nbias: world.sunLight ? world.sunLight.shadow.normalBias : 0, skyVis: world.sky ? world.sky.visible : true, scLeft: world.sunLight ? world.sunLight.shadow.camera.left : 85 };
@@ -1575,8 +1581,8 @@ async function init(world, api) {
   if (L.fallbackNote) api.notice(L.fallbackNote, { kind: 'info' });
 }
 function retier(world, tier) {
-  if (tier === L.tierName) return;
-  L.tierName = tier; L.cfg = TIERS[tier] || TIERS.medium; L.prCur = 0; L.boost = false; L.boostT = 0;
+  if (!world || tier === L.tierName) return;
+  L.tierName = tier; L.cfg = Object.prototype.hasOwnProperty.call(TIERS, tier) ? TIERS[tier] : TIERS.medium; L.prCur = 0; L.boost = false; L.boostT = 0;
   // חומרים חדשים לשכבה (PBR/Lambert, רמת פירוט)
   const MAT = world.data.MAT; sweep(world, L.unswap); buildMats(world); if (L.opts.materials) sweep(world, L.swap);
   for (const t of world.data.tiles.values()) onTile(t, 'lod');
@@ -1586,10 +1592,11 @@ function retier(world, tier) {
 }
 function dispose(world) {
   L.on = false;
-  try { sweep(world, L.unswap); } catch (e) { /* */ }
+  world = world || L.world;
+  if (world) try { sweep(world, L.unswap); } catch (e) { /* */ }
   disposePost();
-  const r = world.renderer;
-  if (L.envRT) { if (world.scene.environment === L.envRT.texture) world.scene.environment = null; L.envRT.dispose(); L.envRT = null; }
+  const r = world && world.renderer;
+  if (L.envRT) { if (world && world.scene && world.scene.environment === L.envRT.texture) world.scene.environment = null; L.envRT.dispose(); L.envRT = null; }
   if (L.pmrem) { L.pmrem.dispose(); L.pmrem = null; }
   if (L.lut) { L.lut.dispose(); L.lut = null; } if (L.lutMat) { L.lutMat.dispose(); L.lutMat = null; } if (L.envMat) { L.envMat.dispose(); L.envMat = null; }
   if (L.dome) { if (L.dome.geometry) L.dome.geometry.dispose(); } if (L.domeMat) { L.domeMat.dispose(); L.domeMat = null; }
@@ -1599,15 +1606,17 @@ function dispose(world) {
   if (L.lampMap) { L.lampMap.rt.dispose(); L.lampMap.mat.dispose(); L.lampMap.qg.dispose(); L.lampMap = null; }
   if (L.fs) { L.fs.g.dispose(); L.fs = null; }
   const s = L.saved;
-  if (s) { r.toneMappingExposure = s.exp; r.toneMapping = s.tm;
+  if (s && r) { r.toneMappingExposure = s.exp; r.toneMapping = s.tm;
     const sl = world.sunLight; if (sl) { sl.shadow.mapSize.set(s.shadowSize, s.shadowSize); if (sl.shadow.map) { sl.shadow.map.dispose(); sl.shadow.map = null; } sl.shadow.radius = s.shadowR; sl.shadow.bias = s.bias; sl.shadow.normalBias = s.nbias;
       const sc = sl.shadow.camera; sc.left = sc.bottom = -s.scLeft; sc.right = sc.top = s.scLeft; sc.near = 1; sc.far = 900; sc.updateProjectionMatrix(); }
     if (world.sky) world.sky.visible = s.skyVis; }
   // המשחק מחזיר את יחס הפיקסלים, האורות והערפל שלו
-  try { world.G27.setQuality(({ low: 2, medium: 1, high: 0 })[world.quality.tier]); } catch (e) { /* */ }
-  try { world.G27.applyEnv(); } catch (e) { /* */ }
-  world.providers.look = null;
-  removeEventListener('resize', L._rs);
+  if (world) {
+    try { const qt = world.quality && world.quality.tier; const qm = { low: 2, medium: 1, high: 0 }; if (Object.prototype.hasOwnProperty.call(qm, qt)) world.G27.setQuality(qm[qt]); } catch (e) { /* */ }
+    try { world.G27.applyEnv(); } catch (e) { /* */ }
+    if (world.providers) world.providers.look = null;
+  }
+  if (L._rs) { removeEventListener('resize', L._rs); L._rs = null; }
   L.sun = null; L.post = null; L.dome = null; L.heads = null; L.mats = {}; L.swap.clear(); L.unswap.clear(); L.prCur = 0; L.envDirty = true; L.lampCenter = null; L.world = null; L.api = null;
   if (L.U) { L.U.lpNoise.value = null; L.U.lpLampMap.value = null; }
   if (L.handed) { const ids = [...L.handed]; L.handed = null; setTimeout(() => { if (L.on) return; ids.forEach(id => YZW.enable(id, true, true)); }, 0); }
@@ -1635,8 +1644,10 @@ const settings = [
 
 // ------------------------------------------------------------------ מדידה: מ"ש לכל תכונה
 // LookPro.bench({frames}) → [{name, js, gpu, calls, tris}] — js = זמן JS של render (כולל עדכוני המודולים), gpu = עד gl.finish (בארגז: SwiftShader = מעבד)
-async function bench(o = {}) {
-  const world = L.world, r = world.renderer, gl = r.getContext(), N = o.frames || 6, out = [];
+async function bench(o) {
+  o = (o && typeof o === 'object') ? o : {};
+  const world = L.world; if (!world || !world.renderer) return [];
+  const r = world.renderer, gl = r.getContext(), N = Number.isFinite(o.frames) && o.frames > 0 ? Math.min(120, Math.floor(o.frames)) : 6, out = [];
   const save = Object.assign({}, L.opts, { style: L.opts.style || 'photo' });
   const configs = o.configs || [
     ['בסיס (ללא look-pro)', null],
@@ -1683,12 +1694,12 @@ Object.assign(L.public, {
   setBuildingStyle(fn) { L.styleFn = fn; },
   refresh() { if (!L.world) return; for (const t of L.world.data.tiles.values()) { for (const m of [t.hi, t.lo]) if (m && m.geometry.attributes.lpB) m.geometry.deleteAttribute('lpB'); onTile(t, 'lod'); } },
   /** חומר רעפים לגג משופע (נורמל אמיתי → שורות לאורך השיפוע). color = hex sRGB. דורש את התוסף פעיל (טקסטורת רעש + אחידים). */
-  makeRoofTileMaterial(color) { const m = makeMat('rooftile').clone(); m.onBeforeCompile = makeMat('rooftile').onBeforeCompile; m.customProgramCacheKey = makeMat('rooftile').customProgramCacheKey; m.userData.tint = { value: new L.THREE.Vector3(...hexLin(color || '#B5643C')) };
+  makeRoofTileMaterial(color) { const base = makeMat('rooftile'); if (!base || !L.THREE) return null; const m = base.clone(); m.onBeforeCompile = base.onBeforeCompile; m.customProgramCacheKey = base.customProgramCacheKey; m.userData.tint = { value: new L.THREE.Vector3(...hexLin(typeof color === 'string' && color ? color : '#B5643C')) };
     const ob = m.onBeforeCompile; m.onBeforeCompile = sh => { ob(sh); sh.uniforms.lpRoofTint = m.userData.tint; }; return m; },
   /** חומר חזית/קרקע לפי סוג: 'wall'|'ind'|'roof'|'lo'|'terrain'|'road'|'walk' (לשימוש במשים של מחלקות אחרות; צריך תכונות lpB/lpA או ברירת מחדל) */
   material(kind) { return makeMat(kind); },
   /** צילום פריים אחד באיכות מלאה ובסגנון נבחר (גם בחסכונית) → Promise<dataURL JPEG> */
-  photo(o = {}) { return new Promise(ok => { L.photoReq = { style: o.style, ok }; }); },
+  photo(o) { o = (o && typeof o === 'object') ? o : {}; return new Promise(ok => { L.photoReq = { style: o.style, ok }; }); },
   setOptions(o) { Object.assign(L.opts, o || {}); if (L.world && o && 'materials' in o) sweep(L.world, o.materials ? L.swap : L.unswap); },
   perf() { const p = L.perf; return { updateMs: +p.upd.toFixed(3), renderJsMs: +p.ren.toFixed(3), aoJsMs: +(p.ao || 0).toFixed(3), bloomJsMs: +(p.bloom || 0).toFixed(3), envMs: +(p.envMs || 0).toFixed(2), lamps: L.lampCount || 0, tier: L.tierName, pr: L.world ? L.world.renderer.getPixelRatio() : 0, post: !!L.post, samples: L.post ? L.post.samples : 0, aug: L.stats && L.stats.aug, roofMiss: L.stats && L.stats.roofMiss }; },
 });
