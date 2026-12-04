@@ -54,11 +54,13 @@ void main(){
 #include <colorspace_fragment>
 }`;
   function env(world) {
-    if (world.providers.atmosphere) { if (Z.dome) Z.dome.visible = false; return; }   // מחלקת האווירה פעילה: בלי חשיפה/עננים/זהב כפולים
-    const domeOK = world.quality.tier !== 'low' || B.clouds.domeLow;
+    if (!world || !world.renderer || !world.scene) return;
+    const prov = world.providers || {};
+    if (prov.atmosphere) { if (Z.dome) Z.dome.visible = false; return; }   // מחלקת האווירה פעילה: בלי חשיפה/עננים/זהב כפולים
+    const domeOK = !(world.quality && world.quality.tier === 'low') || B.clouds.domeLow;
     if (Z.dome) Z.dome.visible = domeOK;
     const el = world.sun && Number.isFinite(world.sun.elevation) ? world.sun.elevation : 30;
-    const w = world.weather || { cloud: 0, wind: { x: 0, z: 0 } }, r = world.renderer, G = world.G27;
+    const w = world.weather || { cloud: 0, wind: { x: 0, z: 0 } }, r = world.renderer;
     const cloud = clamp(w.cloud, 0, 1);
     if (B.day.only && el < 4) { if (Z.dome) Z.dome.visible = false; if (Z.mat) Z.mat.uniforms.uClear.value = 0; roadTone(world, 0); return; }   // "יום בלבד" (בסיס סבב 3): לילה ושעת זהב כמו בסבב 3
     const TW = B.twilight;
@@ -69,7 +71,7 @@ void main(){
     r.toneMappingExposure = Z.night > 0.5 ? B.exposure.night : B.exposure.day + (B.exposure.golden - B.exposure.day) * Z.golden + (D.exposure - B.exposure.day) * dk;
     if (Z.twi > 0) r.toneMappingExposure += (TW.exposure - r.toneMappingExposure) * Z.twi;
     if (dk > 0) { const clr = clamp(1 - cloud / Math.max(0.05, D.clearCloud), 0, 1) * dk;   // יום בהיר: צבעי השמיים מהתמונות
-      const u0 = world.sky && world.sky.material.uniforms;
+      const u0 = world.sky && world.sky.material && world.sky.material.uniforms;
       if (u0 && u0.top) { u0.top.value.lerp(new THREE.Color(D.top), dk * (0.4 + 0.6 * clr)); u0.hor.value.lerp(new THREE.Color(D.hor), dk * (0.4 + 0.6 * clr)); }
       if (world.scene.fog) world.scene.fog.color.lerp(new THREE.Color(D.fog), dk * 0.8 * clr);
       if (world.scene.background && world.scene.background.lerp) world.scene.background.lerp(new THREE.Color(D.hor), dk * clr);
@@ -79,20 +81,20 @@ void main(){
     else if (Z.mat) Z.mat.uniforms.uClear.value = 0;
     roadTone(world, dk);
     if (world.sunLight && Z.golden > 0.02) { world.sunLight.color.lerp(new THREE.Color(1.0, 0.60, 0.33), Z.golden * B.golden.sun); }
-    const u = world.sky && world.sky.material.uniforms;
-    if (u) { if (domeOK) u.cloud.value = 0;   // העננים של כיפת המשחק כבויים — שכבת העננים כאן מחליפה אותם (בשכבה החסכונית: נשארים)
+    const u = world.sky && world.sky.material && world.sky.material.uniforms;
+    if (u) { if (domeOK && u.cloud) u.cloud.value = 0;   // העננים של כיפת המשחק כבויים — שכבת העננים כאן מחליפה אותם (בשכבה החסכונית: נשארים)
       if (Z.golden > 0.02) { u.hor.value.lerp(new THREE.Color(1.0, 0.66, 0.38), Z.golden * B.golden.sky); if (world.scene.fog) world.scene.fog.color.lerp(new THREE.Color(0.98, 0.72, 0.50), Z.golden * B.golden.sky * 0.8); }
       if (Z.night > 0.3) { u.hor.value.lerp(new THREE.Color(0.20, 0.15, 0.13), Z.night * 0.35); }
       if (Z.twi > 0.02) { const k = Z.twi * 0.85; u.top.value.lerp(new THREE.Color(TW.top), k); u.hor.value.lerp(new THREE.Color(TW.horAway).lerp(new THREE.Color(TW.horSun), 0.5), k);
         if (world.scene.fog) world.scene.fog.color.lerp(new THREE.Color(TW.horAway), k * 0.6); } }
-    if (Z.glow) { Z.glow.material.opacity = Z.twi * TW.glow; Z.glow.visible = Z.twi > 0.02 && !world.providers.atmosphere; }   // זוהר האופק בצד השמש (בצילומים: ורוד-כתום במערב)   // אופק עירוני חמים בלילה (נבדק בשער: 0.422 עם / 0.443 בלי)
-    if (Z.mat) { const U = Z.mat.uniforms, sd = world.sun.dir; U.uSun.value.set(sd.x, Math.max(sd.y, 0.02), sd.z); U.uNight.value = Z.night; U.uGolden.value = Z.golden;
+    if (Z.glow) { Z.glow.material.opacity = Z.twi * TW.glow; Z.glow.visible = Z.twi > 0.02 && !prov.atmosphere; }   // זוהר האופק בצד השמש (בצילומים: ורוד-כתום במערב)   // אופק עירוני חמים בלילה (נבדק בשער: 0.422 עם / 0.443 בלי)
+    if (Z.mat) { const U = Z.mat.uniforms, sd = world.sun && world.sun.dir; if (sd) U.uSun.value.set(sd.x, Math.max(sd.y, 0.02), sd.z); U.uNight.value = Z.night; U.uGolden.value = Z.golden;
       U.uCover.value = clamp(Math.max(B.clouds.min, cloud), 0, 1); const wv = w.wind || { x: 0, z: 0 }; U.uWind.value.set(wv.x * B.clouds.speed * 0.05 + 0.004, wv.z * B.clouds.speed * 0.05 + 0.002);
-      let mo = null; try { mo = world.providers.moon && world.providers.moon(); } catch (e) { /* */ }
+      let mo = null; try { mo = prov.moon && prov.moon(); } catch (e) { /* */ }
       if (mo && mo.vec) { U.uMoon.value.set(mo.vec.x, mo.vec.y, mo.vec.z); const up = (mo.altApparent != null ? mo.altApparent : mo.alt || 0) > 0 ? 1 : 0; U.uMoonOn.value.setScalar(up * (mo.phase != null ? 0.3 + 0.7 * mo.phase : 1)); } else U.uMoonOn.value.setScalar(0); }
   }
   function roadTone(world, dk) {   // אספלט: בצהריים בתמונות אפור בהיר (~125 sRGB) — ברינדור כהה מדי. רק ביום; בלילה הצבע המקורי.
-    const M = world.data.MAT, m = M && M.road; if (!m || !m.color) return;
+    const M = world && world.data && world.data.MAT, m = M && M.road; if (!m || !m.color) return;
     if (!Z.road0) Z.road0 = m.color.clone();
     { const t = B.day.road; m.color.copy(Z.road0).multiply(new THREE.Color(1 + (t[0] - 1) * dk, 1 + (t[1] - 1) * dk, 1 + (t[2] - 1) * dk)); }   // בהיר ופחות כחלחל (אספלט אפור ניטרלי בתמונות)
     const wk = M.walk; if (wk && wk.color) { if (!Z.walk0) Z.walk0 = wk.color.clone(); const t = B.day.walk; wk.color.copy(Z.walk0).multiply(new THREE.Color(1 + (t[0] - 1) * dk, 1 + (t[1] - 1) * dk, 1 + (t[2] - 1) * dk)); }
@@ -102,7 +104,7 @@ void main(){
     if (n && L.shadow.mapSize.x !== n) { L.shadow.mapSize.set(n, n); if (L.shadow.map) { L.shadow.map.dispose(); L.shadow.map = null; } }
     L.shadow.radius = 2.5; L.shadow.bias = -0.0003; L.shadow.normalBias = 0.5;
   }
-  function aniso(world) { if (!world || !world.renderer || !world.data || !world.data.MAT) return; const mx = Math.min(world.quality.tier === 'low' ? B.anisoLow : B.aniso, world.renderer.capabilities.getMaxAnisotropy ? world.renderer.capabilities.getMaxAnisotropy() : 1); const M = world.data.MAT;
+  function aniso(world) { if (!world || !world.renderer || !world.data || !world.data.MAT) return; const low = !!(world.quality && world.quality.tier === 'low'); const cap = world.renderer.capabilities; const mx = Math.min(low ? B.anisoLow : B.aniso, cap && cap.getMaxAnisotropy ? cap.getMaxAnisotropy() : 1); const M = world.data.MAT;
     for (const k in M) { const m = M[k]; if (m && m.map && m.map.anisotropy !== mx) { m.map.anisotropy = mx; m.map.needsUpdate = true; } } }
   function freeGpu() {
     if (Z.glow) { if (Z.glow.parent) Z.glow.parent.remove(Z.glow); if (Z.glow.material && Z.glow.material.map) Z.glow.material.map.dispose(); if (Z.glow.material) Z.glow.material.dispose(); Z.glow = null; }
@@ -115,7 +117,7 @@ void main(){
       if (!world || !world.renderer || !api) return;
       freeGpu();
       const r = world.renderer; r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping;
-      if (r.shadowMap.type !== THREE.PCFSoftShadowMap) { r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.needsUpdate = true; }
+      if (r.shadowMap && r.shadowMap.type !== THREE.PCFSoftShadowMap) { r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.needsUpdate = true; }
       Z.mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, side: THREE.BackSide, fog: false,
         uniforms: { uTime: { value: 0 }, uClear: { value: 0 }, uCover: { value: 0.4 }, uNight: { value: 0 }, uGolden: { value: 0 }, uScale: { value: B.clouds.scale }, uSun: { value: new THREE.Vector3(0, 1, 0) },
           uMoon: { value: new THREE.Vector3(0, 1, 0) }, uMoonOn: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Color(0.42, 0.22, 0.10) }, uWind: { value: new THREE.Vector2(0.004, 0.002) } } });
@@ -126,15 +128,15 @@ void main(){
           Z.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, color: new THREE.Color(B.twilight.glowColor || B.twilight.horSun), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0 }));
           Z.glow.scale.set(2600, 650, 1); Z.glow.renderOrder = -0.45; Z.glow.visible = false; Z.glow.frustumCulled = false; api.group().add(Z.glow); } }   // קריאת ציור אחת, רק בדמדומים
       Z.dome = new THREE.Mesh(new THREE.SphereGeometry(1350, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2), Z.mat); Z.dome.frustumCulled = false; Z.dome.renderOrder = -0.4; api.group().add(Z.dome);
-      api.on('env', () => env(world)); api.on('quality', () => { shadows(world); aniso(world); if (world.quality.tier === 'low' && !B.clouds.domeLow && Z.dome) { Z.dome.visible = false; const u = world.sky && world.sky.material.uniforms; if (u) u.cloud.value = world.weather.cloud; } });   // בלי env() כאן: env מכפיל עוצמות ורק אחרי applyEnv api.on('tile', () => aniso(world));
+      api.on('env', () => env(world)); api.on('quality', () => { shadows(world); aniso(world); if (world.quality && world.quality.tier === 'low' && !B.clouds.domeLow && Z.dome) { Z.dome.visible = false; const u = world.sky && world.sky.material && world.sky.material.uniforms; if (u && u.cloud && world.weather) u.cloud.value = clamp(world.weather.cloud, 0, 1); } });   // בלי env() כאן: env מכפיל עוצמות ורק אחרי applyEnv api.on('tile', () => aniso(world));
       env(world); shadows(world); aniso(world);
     },
     update(dt, world) {
-      if (!world || !Z.dome || !Z.mat) return;
+      if (!world || !Z.dome || !Z.mat || !world.camera || !world.camera.position) return;
       if (world.providers && world.providers.atmosphere && Z.dome.visible) Z.dome.visible = false;
       const safeDt = typeof dt === 'number' && Number.isFinite(dt) && dt > 0 ? Math.min(dt, 1) : 0;
       Z.dome.position.copy(world.camera.position); Z.mat.uniforms.uTime.value += safeDt;
-      if (Z.glow && Z.glow.visible) { const sd = world.sun.dir, h = Math.hypot(sd.x, sd.z) || 1, cp = world.camera.position; Z.glow.position.set(cp.x + sd.x / h * 1200, cp.y + 300, cp.z + sd.z / h * 1200); }   // תחתית הספרייט (החלק הבהיר) על קו האופק
+      if (Z.glow && Z.glow.visible && world.sun && world.sun.dir) { const sd = world.sun.dir, h = Math.hypot(sd.x, sd.z) || 1, cp = world.camera.position; Z.glow.position.set(cp.x + sd.x / h * 1200, cp.y + 300, cp.z + sd.z / h * 1200); }   // תחתית הספרייט (החלק הבהיר) על קו האופק
       const L = world.sunLight, t = world.quality && world.quality.tier, E = ownNum(B.shadow.extent, t, 85);
       if (L && world.player && world.player.mode !== 'dev') { const sc = L.shadow.camera; if (sc.right !== E) { sc.left = sc.bottom = -E; sc.right = sc.top = E; sc.updateProjectionMatrix(); } }
     },

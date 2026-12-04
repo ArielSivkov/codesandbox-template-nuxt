@@ -6,10 +6,11 @@
 'use strict';
 const T = window.THREE, W = window.W27;
 const $ = id => document.getElementById(id);
-const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const clamp = (x, a, b) => !Number.isFinite(x) ? a : x < a ? a : x > b ? b : x;
 const lerp = (a, b, t) => a + (b - a) * t;
 const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
-const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
+const angDiff = (a, b) => { if (!Number.isFinite(a) || !Number.isFinite(b)) return 0; const tau = Math.PI * 2; return ((b - a + Math.PI) % tau + tau) % tau - Math.PI; };
+const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 const fmt = (n, d) => (n == null || isNaN(n)) ? '—' : Number(n).toLocaleString('he-IL', { maximumFractionDigits: d || 0, minimumFractionDigits: d || 0 });
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TOUCH = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
@@ -134,8 +135,8 @@ const blob = new T.Mesh(new T.CircleGeometry(0.5, 16), new T.MeshBasicMaterial({
 blob.rotation.x = -Math.PI / 2; blob.renderOrder = 3; scene.add(blob);
 const AN = { mixer: null, acts: {}, cur: null, model: null };
 function playAnim(name, fade) {
-  if (!AN.mixer || AN.cur === name || !AN.acts[name]) return;
-  const a = AN.acts[name], prev = AN.cur && AN.acts[AN.cur];
+  if (!AN.mixer || AN.cur === name || !hasOwn(AN.acts, name)) return;
+  const a = AN.acts[name], prev = AN.cur && hasOwn(AN.acts, AN.cur) ? AN.acts[AN.cur] : null;
   a.reset().setEffectiveWeight(1).fadeIn(fade || 0.2).play(); if (prev) prev.fadeOut(fade || 0.2); AN.cur = name;
 }
 function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error(src)); document.head.appendChild(s); }); }
@@ -399,12 +400,14 @@ function qty(b) {
 }
 function preLink(b) {
   const q = qty(b), st = W.nearestStreet(b.cx, b.cz, 250);
-  const basis = `מעטפת בניין מתוך המשחק 27wrld (מפת לוח היזם): היקף ${fmt(q.P)} מ', גובה ${fmt(q.Hb, 1)} מ' (${b.floors} קומות, ${b.conf >= 2 ? 'משוער' : 'מקור: ' + (SRC_HE[b.src] || b.src)}), חזיתות ${fmt(q.gross)} מ"ר ברוטו / ${fmt(q.net)} מ"ר נטו, גג ${fmt(q.roof)} מ"ר. כמויות משוערות – לאימות במדידה. מזהה OSM ${b.id}.`;
+  const srcName = hasOwn(SRC_HE, b.src) ? SRC_HE[b.src] : b.src;
+  const basis = `מעטפת בניין מתוך המשחק 27wrld (מפת לוח היזם): היקף ${fmt(q.P)} מ', גובה ${fmt(q.Hb, 1)} מ' (${b.floors} קומות, ${b.conf >= 2 ? 'משוער' : 'מקור: ' + srcName}), חזיתות ${fmt(q.gross)} מ"ר ברוטו / ${fmt(q.net)} מ"ר נטו, גג ${fmt(q.roof)} מ"ר. כמויות משוערות – לאימות במדידה. מזהה OSM ${b.id}.`;
   const pre = { lines: [{ id: 'P001', qty: 1 }, { id: 'P002', qty: Math.round(q.gross) }, { id: 'P037', qty: Math.round(q.net) }, { id: 'P031', qty: Math.round(q.roof) }, { id: 'P035', qty: 1 }, { id: 'P088', qty: 1 }], basis, hint: st };
   return YAZAM + encodeURIComponent(JSON.stringify(pre));
 }
 const row = (a, b) => `<tr><td>${a}</td><td>${b}</td></tr>`;
 function showCard(b) {
+  if (!b) return;
   if (window.YZW && YZW.closeSheet) YZW.closeSheet();
   if (window.YZAcct && YZAcct.close) YZAcct.close();
   if (window.YZMP && YZMP.close) YZMP.close();
@@ -415,7 +418,9 @@ function showCard(b) {
   const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
   cardB = b; const q = qty(b), st = W.nearestStreet(b.cx, b.cz, 250), own = mine.has(b.id), biz = b.id === BIZ.id;
   const cf = CONF_HE[b.conf] || ['—', ''];
-  const ovr = (typeof window !== 'undefined' && window.YZ_BOVR && window.YZ_BOVR[b.id]) || null;
+  const ovr = (typeof window !== 'undefined' && hasOwn(window.YZ_BOVR, b.id) && window.YZ_BOVR[b.id]) || null;
+  const typeLabel = hasOwn(TYPE_HE, b.type) ? TYPE_HE[b.type] : b.type;
+  const srcLabel = hasOwn(SRC_HE, b.src) ? SRC_HE[b.src] : b.src;
   const isMeasured = (b.src === 'M' || b.src === 'O') && b.conf <= 1;
   const hTag = isMeasured
     ? '<span class="tag ' + cf[1] + '">נמדד · ביטחון ' + cf[0] + '</span>'
@@ -424,10 +429,10 @@ function showCard(b) {
       : '<span class="tag ' + cf[1] + '">משוער · ביטחון ' + cf[0] + '</span>');
   $('card').innerHTML = `<h2>${biz ? '🏪 ' + esc(BIZ.name) : own ? '⭐ הנכס שלי' : '🏢 בניין'}${b.name && !biz ? ' · ' + esc(b.name) : ''}<button class="btn x" id="cClose" aria-label="סגירה">✕</button></h2><table>` +
     row('כתובת', st ? esc(st) + ' <span class="tag">רחוב קרוב, משוער</span>' : 'לא ידוע') +
-    row('מזהה OSM', `<span class="ltr">${esc(b.id)}</span>`) + row('סוג', esc(TYPE_HE[b.type] || b.type) + (b.ty && b.ty !== 'ind' ? ' <span class="tag">' + ({ villa: 'וילה / בית פרטי', block: 'בלוק מגורים', tower: 'מגדל' }[b.ty] || '') + ' · נגזר מצורה</span>' : '')) +
+    row('מזהה OSM', `<span class="ltr">${esc(b.id)}</span>`) + row('סוג', esc(typeLabel) + (b.ty && b.ty !== 'ind' ? ' <span class="tag">' + ({ villa: 'וילה / בית פרטי', block: 'בלוק מגורים', tower: 'מגדל' }[b.ty] || '') + ' · נגזר מצורה</span>' : '')) +
     row('קומות', `${b.floors} <span class="tag">טווח ${b.fl}–${b.fh}</span>`) +
     row('גובה', `${fmt(b.h, 1)} מ' ± ${fmt(b.sigma, 1)} ${hTag}`) +
-    row('מקור הגובה', esc(SRC_HE[b.src] || b.src)) +
+    row('מקור הגובה', esc(srcLabel)) +
     (ovr && ovr.note ? row('פירוט מקור', esc(ovr.note)) : '') +
     row('שטח טביעה (גג)', fmt(b.area) + ' מ"ר') + row('היקף', fmt(q.P) + " מ'") + '</table>' +
     `<h3>שיפוץ מעטפת · כמויות <span class="tag">משוער</span></h3><table>` +
@@ -435,7 +440,7 @@ function showCard(b) {
     `<div class="acts"><button class="btn ${own ? '' : 'pri'}" id="cMine">${own ? '✖ בטל סימון נכס' : '⭐ סמן כנכס שלי'}</button><a class="btn pri" id="cQuote" href="${preLink(b)}" target="_blank" rel="noopener">🧾 פתח הצעה בלוח היזם</a>` +
     (biz ? `<button class="btn" id="cBiz">🚪 היכנס לעסק</button>` : own ? `<button class="btn" id="cIn">🚪 היכנס לנכס</button>` : '') + `</div>` +
     `<div class="acts"><button class="btn" id="cSun">☀️ שעות שמש בחזיתות</button></div><div id="cSunOut"></div>` +
-    `<p class="note">הגובה והקומות הם הערכה (${esc(SRC_HE[b.src] || b.src)}). מודדים בשטח לפני שליחה ללקוח. נתוני מפה © תורמי OpenStreetMap.</p>`;
+    `<p class="note">הגובה והקומות הם הערכה (${esc(srcLabel)}). מודדים בשטח לפני שליחה ללקוח. נתוני מפה © תורמי OpenStreetMap.</p>`;
   $('card').style.display = 'block';
   document.body.classList.add('yz-card-open');
   $('cClose').onclick = closeCard;
@@ -471,7 +476,8 @@ function sunCard(b) {
       for (let k = 1; k <= Math.max(1, b.floors || 1); k++) for (const day of [`${Y}-12-21`, `${Y}-06-21`]) { const r = floorRow(k, day);
         names.forEach((nm, i) => lines.push([b.id, k, (b.base + (k - 0.5) * fh).toFixed(1), nm, day, r[i].hours.toFixed(2), r[i].lo.toFixed(2), r[i].hi.toFixed(2), r[i].dayHours.toFixed(2)].join(','))); }
       lines.push('# מקורב: גבהים משוערים ±σ, בלי עצים/מרפסות/תבליט, מעברים עד שנייה (צל קצר מ-12 ש\' לא נספר). שמש: NOAA. נתוני מפה © תורמי OpenStreetMap (ODbL)');
-      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv' })); a.download = `shading-${b.id}.csv`; document.body.appendChild(a); a.click(); a.remove(); toast('⬇️ דוח הצללה ירד'); };
+      const u = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv' }));
+      const a = document.createElement('a'); a.href = u; a.download = `shading-${b.id}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000); toast('⬇️ דוח הצללה ירד'); };
   }, 30);
 }
 function hhmm(m) { if (m == null) return '—'; const r = Math.round(m); return `${String(Math.floor(r / 60)).padStart(2, '0')}:${String(r % 60).padStart(2, '0')}`; }
@@ -494,11 +500,13 @@ function renderMine() {
   el.innerHTML = `<h3>⭐ הנכסים שלי (${list.length})</h3>` + (list.length ? '' : '<div style="font-size:13px;color:var(--mut)">עוד אין. הקישו על בניין וסמנו "סמן כנכס שלי".</div>') +
     list.map(o => `<div class="it"><span class="t">${esc(o.name || o.street || 'בניין')} · ${o.floors} קומות · ${fmt(o.area)} מ"ר</span><button class="btn" data-go="${esc(o.id)}">🚁 טוס</button></div>`).join('') +
     '<div class="row" style="margin-top:6px"><button class="btn" id="mClose">סגירה</button></div>';
-  el.querySelectorAll('[data-go]').forEach(bt => bt.onclick = () => { const o = mine.get(bt.dataset.go); el.style.display = 'none'; flyTo(o.cx, o.cz, o.top); });
+  el.querySelectorAll('[data-go]').forEach(bt => bt.onclick = () => { const o = mine.get(bt.dataset.go); if (!o) return; el.style.display = 'none'; flyTo(o.cx, o.cz, o.top); });
   $('mClose').onclick = () => el.style.display = 'none';
 }
 $('bMine').onclick = () => { const el = $('mine'); closeCard(); $('menu').style.display = $('env').style.display = 'none'; if (window.YZW && YZW.closeSheet) YZW.closeSheet(); if (window.YZAcct && YZAcct.close) YZAcct.close(); if (window.YZMP && YZMP.close) YZMP.close(); if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); if (window.G27NPC && G27NPC.ui && G27NPC.ui.close) G27NPC.ui.close(); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } if (el.style.display === 'block') { el.style.display = 'none'; return; } renderMine(); el.style.display = 'block'; };
 function flyTo(x, z, top) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+  const safeTop = Number.isFinite(top) ? top : 0;
   if (window.YZMap && YZMap.open && YZMap.close) YZMap.close();
   if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave();
   if (window.YZW && YZW.closeSheet) YZW.closeSheet();
@@ -507,7 +515,7 @@ function flyTo(x, z, top) {
   const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
   if (S.inside) exitInterior();
   if (window.YZW && YZW.setMode) YZW.setMode('heli', true); else setMode('heli');
-  const h = S.heli; h.x = x + 30; h.z = z + 30; h.y = Math.max(top + 25, W.H(x, z) + 40); h.h = Math.atan2(x - h.x, z - h.z); h.v = 0; h.vy = 0; S.cam.yaw = h.h;
+  const h = S.heli; h.x = x + 30; h.z = z + 30; h.y = Math.max(safeTop + 25, W.H(x, z) + 40); h.h = Math.atan2(x - h.x, z - h.z); h.v = 0; h.vy = 0; S.cam.yaw = h.h;
   if (window.YZW && YZW.world && YZW.world.player) { YZW.world.player.pos = { x: h.x, y: h.y, z: h.z }; YZW.world.player.heading = h.h; }
   toast('🚁 מעל הנכס – אפשר לנחות על הגג');
 }
@@ -534,9 +542,9 @@ function removeGlow(id) { const g = glows.get(id); if (!g) return; scene.remove(
 const bizObj = { b: null, sign: null, door: null, pin: null, grp: null };
 function signTex(lines, w, h, bg) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
-  x.fillStyle = bg || '#14202e'; x.fillRect(0, 0, w, h); x.strokeStyle = BIZ.color; x.lineWidth = h * 0.05; x.strokeRect(x.lineWidth / 2, x.lineWidth / 2, w - x.lineWidth, h - x.lineWidth);
-  x.direction = 'rtl'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  lines.forEach(([txt, size, col, y]) => { x.fillStyle = col; x.font = `bold ${size}px system-ui, Arial, sans-serif`; x.fillText(txt, w / 2, y); });
+  if (x) { x.fillStyle = bg || '#14202e'; x.fillRect(0, 0, w, h); x.strokeStyle = BIZ.color; x.lineWidth = h * 0.05; x.strokeRect(x.lineWidth / 2, x.lineWidth / 2, w - x.lineWidth, h - x.lineWidth);
+    x.direction = 'rtl'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    lines.forEach(([txt, size, col, y]) => { x.fillStyle = col; x.font = `bold ${size}px system-ui, Arial, sans-serif`; x.fillText(txt, w / 2, y); }); }
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 function setupBiz(b) {
@@ -571,7 +579,7 @@ const IN = { scene: new T.Scene(), screen: null, link: '', ret: null };
   const s = IN.scene; s.background = new T.Color(0x1a1f26);
   s.add(new T.HemisphereLight(0xfff6e8, 0x6b5a48, 1.6)); const pl = new T.PointLight(0xffe2b8, 30, 20, 1.6); pl.position.set(0, 3.2, 0); s.add(pl);
   const woodC = document.createElement('canvas'); woodC.width = woodC.height = 256; const wx = woodC.getContext('2d');
-  for (let i = 0; i < 8; i++) { wx.fillStyle = `hsl(30,${35 + (i * 7) % 15}%,${42 + (i * 13) % 12}%)`; wx.fillRect(0, i * 32, 256, 31); } wx.fillStyle = 'rgba(0,0,0,0.25)'; for (let i = 0; i < 8; i++) wx.fillRect((i * 97) % 256, i * 32, 2, 32);
+  if (wx) { for (let i = 0; i < 8; i++) { wx.fillStyle = `hsl(30,${35 + (i * 7) % 15}%,${42 + (i * 13) % 12}%)`; wx.fillRect(0, i * 32, 256, 31); } wx.fillStyle = 'rgba(0,0,0,0.25)'; for (let i = 0; i < 8; i++) wx.fillRect((i * 97) % 256, i * 32, 2, 32); }
   const wood = new T.CanvasTexture(woodC); wood.wrapS = wood.wrapT = T.RepeatWrapping; wood.repeat.set(3, 3); wood.colorSpace = T.SRGBColorSpace;
   const floor = new T.Mesh(new T.PlaneGeometry(12, 8), new T.MeshLambertMaterial({ map: wood })); floor.rotation.x = -Math.PI / 2; s.add(floor);
   const wallM = new T.MeshLambertMaterial({ color: 0xece6dc, side: T.BackSide }); const room = new T.Mesh(new T.BoxGeometry(12, 3.6, 8), wallM); room.position.y = 1.8; s.add(room);
@@ -587,11 +595,11 @@ const IN = { scene: new T.Scene(), screen: null, link: '', ret: null };
 })();
 function screenTex(title, lines, footer) {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const x = c.getContext('2d');
-  const g = x.createLinearGradient(0, 0, 0, 512); g.addColorStop(0, '#0f1c2b'); g.addColorStop(1, '#1d3550'); x.fillStyle = g; x.fillRect(0, 0, 1024, 512);
-  x.fillStyle = BIZ.color; x.fillRect(0, 0, 1024, 92); x.direction = 'rtl'; x.textAlign = 'right'; x.textBaseline = 'middle';
-  x.fillStyle = '#1b1300'; x.font = 'bold 54px system-ui, Arial'; x.fillText(title, 990, 48);
-  x.fillStyle = '#e9eef5'; x.font = '34px system-ui, Arial'; lines.forEach((l, i) => x.fillText(l, 990, 150 + i * 52));
-  x.fillStyle = BIZ.color; x.font = 'bold 32px system-ui, Arial'; x.fillText(footer, 990, 470);
+  if (x) { const g = x.createLinearGradient(0, 0, 0, 512); g.addColorStop(0, '#0f1c2b'); g.addColorStop(1, '#1d3550'); x.fillStyle = g; x.fillRect(0, 0, 1024, 512);
+    x.fillStyle = BIZ.color; x.fillRect(0, 0, 1024, 92); x.direction = 'rtl'; x.textAlign = 'right'; x.textBaseline = 'middle';
+    x.fillStyle = '#1b1300'; x.font = 'bold 54px system-ui, Arial'; x.fillText(title, 990, 48);
+    x.fillStyle = '#e9eef5'; x.font = '34px system-ui, Arial'; lines.forEach((l, i) => x.fillText(l, 990, 150 + i * 52));
+    x.fillStyle = BIZ.color; x.font = 'bold 32px system-ui, Arial'; x.fillText(footer, 990, 470); }
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
 }
 function enterInterior(kind, b) {
@@ -746,15 +754,17 @@ function updateCam(dt) {
   camera.near = alt > 150 ? 2 : 0.3; camera.far = scene.fog.far + 600; camera.updateProjectionMatrix();
   sky.position.copy(camera.position);
   // אור השמש והצל עוקבים אחרי המטרה (מוצמד לטקסל כדי למנוע ריצוד)
-  const tex = 170 / sun.shadow.mapSize.x, sx = Math.round(tx / tex) * tex, sz = Math.round(tz / tex) * tex;
+  const msz = (sun.shadow && sun.shadow.mapSize && sun.shadow.mapSize.x > 0) ? sun.shadow.mapSize.x : 1024;
+  const tex = 170 / msz, sx = Math.round(tx / tex) * tex, sz = Math.round(tz / tex) * tex;
   sun.target.position.set(sx, ty, sz); sun.position.set(sx + sunDir.x * 400, ty + sunDir.y * 400, sz + sunDir.z * 400);
 }
 
 // ---------- מפה מוקטנת: קנבס מוכן לכל אריח (0.256 פיקסל למטר), מסובב לפי המצלמה
 const mmTiles = new Map(), MMS = 0.256;
 function mmTile(t) {
-  if (!t.tx && t.tx !== 0) return;
+  if (!t || (!t.tx && t.tx !== 0)) return;
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  if (!x) return;
   const x0 = t.tx * 1000 - W.OX, z0 = -((t.ty + 1) * 1000 - W.OY);
   // קרקע/ים
   const h = t.hgt; if (h) for (let r = 0; r < 40; r++) for (let k = 0; k < 40; k++) { const v = h[r * 41 + k]; x.fillStyle = v < 0 ? '#2a6f93' : t.wild && t.wild[r * 41 + k] ? '#cdbf97' : '#b9b6a2'; x.fillRect(k * 6.4, r * 6.4, 7, 7); }
@@ -764,8 +774,9 @@ function mmTile(t) {
   for (const b of t.blds || []) { x.beginPath(); for (let i = 0; i < b.n; i++) { const px = (b.p[i * 2] - x0) * MMS, pz = (b.p[i * 2 + 1] - z0) * MMS; i ? x.lineTo(px, pz) : x.moveTo(px, pz); } x.closePath(); x.fill(); }
   mmTiles.set(t.key, { c, x0, z0 });
 }
-const mm = $('mm'), mx2 = mm.getContext('2d');
+const mm = $('mm'), mx2 = mm && mm.getContext ? mm.getContext('2d') : null;
 function drawMinimap() {
+  if (!mx2) return;
   const W2 = mm.width, R = W2 / 2, p = curPos(), sc = 0.42; // פיקסלים למטר בקנבס המפה
   mx2.save(); mx2.clearRect(0, 0, W2, W2); mx2.beginPath(); mx2.arc(R, R, R, 0, Math.PI * 2); mx2.clip();
   mx2.fillStyle = '#2a6f93'; mx2.fillRect(0, 0, W2, W2);

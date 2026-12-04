@@ -7253,6 +7253,176 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
     ok(f230cOk, 'סבב 48 / F230 (ג): lab/84,93,98 ו-93-iriya-scan-cloud מגדרים init(null) ללא דליפת GPU ו-dispose נקי');
   }
 
+  // 116) ציד עומק סבב 49 (F231–F234 — js/game.js, 30-atmo-lite + 61-beauty, 64-map + 65-multiplayer 2x, 66-wanted + 69-gates):
+  {
+    const vm49 = require('vm');
+    const ROOT49 = path.resolve(WORLD, '../..');
+    function mkT49() {
+      class Vec2 { constructor(x = 0, y = 0) { this.x = x; this.y = y; } set(x, y) { this.x = x; this.y = y; return this; } }
+      class Vec3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } setScalar(s) { this.x = this.y = this.z = s; return this; } }
+      class Quat { setFromAxisAngle() { return this; } }
+      class Mat4 { compose() { return this; } }
+      class Color { constructor(r = 1, g = 1, b = 1) { this.r = typeof r === 'number' ? r : 0.5; this.g = g; this.b = b; } clone() { return new Color(this.r, this.g, this.b); } copy() { return this; } set() { return this; } setHex() { return this; } setScalar() { return this; } lerp() { return this; } multiply() { return this; } multiplyScalar() { return this; } }
+      class Attr { constructor(arr, sz) { this.array = arr; this.itemSize = sz; this.count = arr.length / sz; this.needsUpdate = false; } setXYZ() {} }
+      class Geo { constructor() { this.attributes = {}; this.disposed = false; } setAttribute(k, v) { this.attributes[k] = v; } setDrawRange() {} computeBoundingSphere() {} dispose() { this.disposed = true; } }
+      class Mat { constructor(o) { Object.assign(this, o || {}); this.disposed = false; } dispose() { this.disposed = true; } }
+      class Tex { constructor(c) { this.image = c; this.disposed = false; this.needsUpdate = false; } dispose() { this.disposed = true; } }
+      class Obj {
+        constructor() { this.children = []; this.position = new Vec3(); this.rotation = new Vec3(); this.scale = new Vec3(1, 1, 1); this.userData = {}; this.visible = true; this.parent = null; }
+        add(...a) { for (const c of a) if (c) { c.parent = this; this.children.push(c); } }
+        remove(c) { const i = this.children.indexOf(c); if (i >= 0) { this.children.splice(i, 1); c.parent = null; } }
+        getObjectByName(n) { return this.children.find(c => c.name === n) || null; }
+        traverse(fn) { fn(this); for (const c of this.children.slice()) c.traverse && c.traverse(fn); }
+      }
+      class Mesh extends Obj { constructor(g, m) { super(); this.geometry = g || new Geo(); this.material = m || new Mat(); } }
+      class Points extends Obj { constructor(g, m) { super(); this.geometry = g || new Geo(); this.material = m || new Mat(); } }
+      class Sprite extends Obj { constructor(m) { super(); this.material = m || new Mat(); } }
+      class InstancedMesh extends Mesh {
+        constructor(g, m, c) { super(g, m); this.count = c || 0; this.instanceMatrix = { needsUpdate: false }; this.instanceColor = { needsUpdate: false }; this.disposed = false; }
+        setMatrixAt() {} setColorAt() {} computeBoundingSphere() {} dispose() { this.disposed = true; }
+      }
+      return {
+        Vector2: Vec2, Vector3: Vec3, Quaternion: Quat, Matrix4: Mat4, Color,
+        BufferGeometry: Geo, PlaneGeometry: Geo, SphereGeometry: Geo, CylinderGeometry: Geo, BoxGeometry: Geo, OctahedronGeometry: Geo,
+        BufferAttribute: Attr, MeshBasicMaterial: Mat, MeshLambertMaterial: Mat, PointsMaterial: Mat, ShaderMaterial: Mat, SpriteMaterial: Mat,
+        CanvasTexture: Tex, Group: Obj, Mesh, Points, Sprite, InstancedMesh,
+        SRGBColorSpace: 'srgb', ACESFilmicToneMapping: 4, PCFSoftShadowMap: 2, BackSide: 1, AdditiveBlending: 2,
+      };
+    }
+    function mkDom49(search = '') {
+      class El {
+        constructor(tag) {
+          this.tagName = tag.toUpperCase(); this.id = ''; this.children = []; this.style = {}; this.dataset = {}; this.hidden = false;
+          this.classList = { _s: new Set(), add(c) { this._s.add(c); }, remove(c) { this._s.delete(c); }, contains(c) { return this._s.has(c); } };
+          this._attrs = {}; this._inner = ''; this.textContent = ''; this.parentNode = null; this.isConnected = false;
+          this.clientWidth = 400; this.clientHeight = 300; this.width = 400; this.height = 300;
+        }
+        set innerHTML(v) { this._inner = String(v); } get innerHTML() { return this._inner; }
+        setAttribute(k, v) { this._attrs[k] = String(v); } getAttribute(k) { return this._attrs[k] || null; }
+        appendChild(c) { c.parentNode = this; c.isConnected = true; this.children.push(c); return c; }
+        insertBefore(c) { return this.appendChild(c); }
+        remove() { if (this.parentNode) { const i = this.parentNode.children.indexOf(this); if (i >= 0) this.parentNode.children.splice(i, 1); this.parentNode = null; } this.isConnected = false; }
+        addEventListener() {} removeEventListener() {}
+        querySelector(sel) { return new El(sel === 'canvas' ? 'canvas' : 'div'); }
+        getContext() { return null; }
+        get offsetWidth() { return 100; }
+      }
+      const head = new El('head'), body = new El('body');
+      const findById = (r, id) => { if (r.id === id) return r; for (const c of r.children) { const x = findById(c, id); if (x) return x; } return null; };
+      const doc = { head, body, hidden: false, createElement: t => new El(t), getElementById: id => findById(head, id) || findById(body, id), addEventListener() {}, removeEventListener() {} };
+      const win = { document: doc, location: { search, href: 'http://localhost/' + search }, devicePixelRatio: 1, performance: { now: () => Date.now() }, URLSearchParams, URL, Math, Object, Number, Array, Float32Array, Uint8Array, Map, Set, WeakMap, Date, Promise, Error, console, setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {}, requestAnimationFrame: () => 1, addEventListener() {}, removeEventListener() {} };
+      win.window = win;
+      return { win, doc };
+    }
+
+    // --- F231 (א,ב,ג): integration/world/js/game.js ---
+    const gameSrc49 = fs.readFileSync(path.join(WORLD, 'js/game.js'), 'utf8');
+    ok(!/const\s+angDiff\s*=.*while\s*\(/.test(gameSrc49) && /const\s+angDiff\s*=.*Number\.isFinite/.test(gameSrc49) && /const\s+clamp\s*=\s*\(x,\s*a,\s*b\)\s*=>\s*!Number\.isFinite\(x\)/.test(gameSrc49),
+      'סבב 49 / F231 (א): js/game.js מחליף angDiff ל-O(1) בטוח וגודר clamp(NaN)');
+    ok(/hasOwnProperty\.call\(AN\.acts|hasOwn\(AN\.acts/.test(gameSrc49) && /hasOwnProperty\.call\(TYPE_HE|hasOwn\(TYPE_HE/.test(gameSrc49) && /hasOwnProperty\.call\(SRC_HE|hasOwn\(SRC_HE/.test(gameSrc49) && /function\s+showCard\s*\(b\)\s*\{\s*if\s*\(!b\)/.test(gameSrc49) && /function\s+flyTo\s*\(x,\s*z,\s*top\)\s*\{\s*if\s*\(!Number\.isFinite\(x\)/.test(gameSrc49) && /revokeObjectURL/.test(gameSrc49),
+      'סבב 49 / F231 (ב): js/game.js חוסם prototype lookup ב-playAnim/TYPE_HE/SRC_HE, גודר showCard(null)/flyTo(NaN) ומשחרר ObjectURL');
+    ok(/if\s*\(\s*x\s*\)\s*\{\s*x\.fillStyle\s*=\s*bg/.test(gameSrc49) && /if\s*\(\s*!mx2\s*\)\s*return/.test(gameSrc49) && /sun\.shadow\.mapSize\.x\s*>\s*0/.test(gameSrc49),
+      'סבב 49 / F231 (ג): js/game.js מגדר ctx2d=null ב-5 פונקציות קנבס ומונע חלוקה ב-0 ב-sun.shadow.mapSize.x');
+
+    // --- F232 (א,ב,ג): 30-atmo-lite.js & 61-beauty.js ---
+    let f232aOk = false, f232bOk = false, f232cOk = false;
+    try {
+      const T3 = mkT49();
+      const d1 = mkDom49(); let regA = null;
+      d1.win.THREE = T3; d1.win.YZW = { register: r => { regA = r; } };
+      vm49.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/30-atmo-lite.js'), 'utf8'), d1.win);
+      const grpA = new T3.Group();
+      const wA = { sun: { elevation: NaN }, weather: { cloud: 0.2, aqi: 20, visibility: 20000 }, renderer: { toneMappingExposure: 1.05 }, scene: { fog: { color: new T3.Color(), near: 300, far: 1150 }, background: new T3.Color() }, camera: { position: new T3.Vector3(0, 10, 0) }, player: { pos: { x: 0, z: 0 }, mode: 'walk' }, data: { MAT: {}, tiles: new Map(), H: () => 0 }, providers: {}, quality: { tier: 'low' } };
+      regA.init(wA, { group: () => grpA, on() {} });
+      const c1 = grpA.children.length;
+      regA.init(wA, { group: () => grpA, on() {} });
+      const c2 = grpA.children.length;
+      regA.dispose(wA);
+      f232aOk = c1 === 3 && c2 === 3 && grpA.children.length === 0;
+
+      regA.init(wA, { group: () => grpA, on() {} });
+      regA.hudPanels[0].render({ textContent: '' }, null);
+      f232bOk = Number.isFinite(d1.win.YZAtmoLite.lampFade(NaN, 520)) && Number.isFinite(d1.win.YZAtmoLite.night) && Number.isFinite(wA.renderer.toneMappingExposure);
+      regA.dispose(wA);
+
+      const d2 = mkDom49(); let regB = null;
+      d2.win.THREE = T3; d2.win.YZW = { register: r => { regB = r; } };
+      vm49.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/61-beauty.js'), 'utf8'), d2.win);
+      const grpB = new T3.Group(), spW = { renderer: { shadowMap: { type: 0 }, capabilities: {} }, scene: {} };
+      regB.init(spW, { group: () => grpB, on() {} });
+      regB.update(0.016, spW);
+      regB.dispose(spW);
+      f232cOk = grpB.children.length === 0;
+    } catch (_) { f232aOk = f232bOk = f232cOk = false; }
+    ok(f232aOk, 'סבב 49 / F232 (א): 30-atmo-lite.js מונע דליפת GPU באתחול כפול ומנתק מ-parent ב-dispose');
+    ok(f232bOk, 'סבב 49 / F232 (ב): 30-atmo-lite.js שורד ctx2d=null, גודר lampFade(NaN)/grade(NaN) ו-hudPanels(null)');
+    ok(f232cOk, 'סבב 49 / F232 (ג): 61-beauty.js מגדר עולם חלקי (providers/sun/data/camera חסרים) ב-init/env/update/dispose');
+
+    // --- F233 (א,ב,ג): 64-map.js & 65-multiplayer.js (2x synced) ---
+    let f233aOk = false, f233bOk = false, f233cOk = false;
+    try {
+      const T3 = mkT49();
+      const mapSrc49 = fs.readFileSync(path.join(WORLD, 'adapters/64-map.js'), 'utf8');
+      const dM = mkDom49('?maptiles=javascript:alert(1)'); let regM = null;
+      dM.win.YZW = { register: r => { regM = r; }, notice() {}, mode: () => 'walk' };
+      vm49.runInNewContext(mapSrc49, dM.win);
+      regM.init({ coords: { toITM: () => null, itmToWgs84: () => ({ lat: 31.8, lon: 34.6 }), wgs84ToItm: () => null } });
+      const M49 = dM.win.YZMap;
+      const s1 = M49.sceneToLL(NaN, NaN), s2 = M49.llToSample(NaN, NaN);
+      M49.z = NaN; M49.lat = NaN; M49.lon = NaN; M49.zoomAt(15, 200, 150);
+      f233aOk = /\^https\?:\\\/\\\//.test(mapSrc49) && s1 === null && s2 === null && Number.isFinite(M49.z) && Number.isFinite(M49.lat) && Number.isFinite(M49.lon);
+      regM.dispose();
+
+      const mpP = path.join(WORLD, 'adapters/65-multiplayer.js');
+      const dP = mkDom49('?mp=room49'); let regP = null;
+      dP.win.THREE = T3; dP.win.YZW = { register: r => { regP = r; } };
+      vm49.runInNewContext(fs.readFileSync(mpP, 'utf8'), dP.win);
+      regP.init(null, null); regP.update(0.016, null);
+      const grpP = new T3.Group();
+      const wP = { coords: { toRealITM: () => ({ E: 165000, N: 634000 }) }, player: { pos: { x: 0, y: 0, z: 0 }, mode: 'car', speed: 0 }, G27: { S: { car: null, heli: null, heading: 0 } }, data: { H: () => 0 } };
+      regP.init(wP, { group: () => grpP, on() {} });
+      dP.win.YZMP.status = 'open'; dP.win.YZMP.id = 'me';
+      regP.update(0.016, wP); regP.hudPanels[0].render(null);
+      f233bOk = true;
+      regP.dispose();
+      f233cOk = dP.win.YZMP.W === null && dP.win.YZMP.grp === null && dP.win.YZMP.vis === null
+        && Buffer.compare(fs.readFileSync(mpP), fs.readFileSync(path.join(ROOT49, 'preview/world/adapters/65-multiplayer.js'))) === 0;
+    } catch (_) { f233aOk = f233bOk = f233cOk = false; }
+    ok(f233aOk, 'סבב 49 / F233 (א): 64-map.js חוסם סכמות javascript: ב-?maptiles= ומגדר NaN/null ב-sceneToLL/llToSample/zoomAt');
+    ok(f233bOk, 'סבב 49 / F233 (ב): 65-multiplayer.js מגדר init(null)/update(null)/S.car=null ו-hudPanels(null)');
+    ok(f233cOk, 'סבב 49 / F233 (ג): 65-multiplayer.js מנקה MP.W/grp/vis ב-dispose() ומסונכרן 2x אל preview/');
+
+    // --- F234 (א,ב,ג): 66-wanted.js & 69-gates.js ---
+    let f234aOk = false, f234bOk = false, f234cOk = false;
+    try {
+      const dW = mkDom49(); let regW = null;
+      dW.win.YZW = { register: r => { regW = r; }, notice() {} };
+      vm49.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/66-wanted.js'), 'utf8'), dW.win);
+      regW.init({}, { on() {} });
+      const WD = dW.win.YZWanted;
+      WD.add(NaN, 'nan'); WD.add(-50, 'neg'); WD.add(0, 'zero');
+      const gCnt = WD.offenses.length;
+      WD.add(80, 'real');
+      regW.hudPanels[0].render(null);
+      regW.dispose();
+      f234aOk = gCnt === 0 && WD.offenses.length === 1;
+
+      const gateSrc49 = fs.readFileSync(path.join(WORLD, 'adapters/69-gates.js'), 'utf8');
+      const dG = mkDom49(); let regG = null, ivC = 0, ivD = 0;
+      dG.win.setInterval = () => ++ivC; dG.win.clearInterval = () => ++ivD;
+      dG.win.YZW = { register: r => { regG = r; } };
+      vm49.runInNewContext(gateSrc49, dG.win);
+      regG.init(null, null);
+      regG.init({ stats: { startMs: 1 }, G27: { W: { toScene: () => ({ x: 0, z: 0 }) } }, coords: { wgs84ToItm: () => null } }, null);
+      f234bOk = (ivC - ivD) <= 1 && /clearTimers\(\)/.test(gateSrc49.slice(gateSrc49.indexOf('init(world')));
+      regG.dispose();
+      f234cOk = (ivC - ivD) === 0 && /!W\s*\|\|\s*!W\.coords/.test(gateSrc49);
+    } catch (_) { f234aOk = f234bOk = f234cOk = false; }
+    ok(f234aOk, 'סבב 49 / F234 (א): 66-wanted.js דוחה NaN/<=0 ב-add/offense ומגדר חסר YZW.bus ו-hudPanels(null)');
+    ok(f234bOk, 'סבב 49 / F234 (ב): 69-gates.js מנקה טיימרים באתחול כפול ללא דליפת setInterval');
+    ok(f234cOk, 'סבב 49 / F234 (ג): 69-gates.js מגדר sample(W/coords/wgs84ToItm=null) ו-YZW.notice חסר');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

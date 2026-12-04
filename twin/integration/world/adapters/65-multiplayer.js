@@ -178,9 +178,11 @@
   function disposeObj(o) { o.traverse(n => { if (n.material) { if (n.material.map) n.material.map.dispose(); n.material.dispose(); } }); }   // הגאומטריה משותפת – לא משחררים
   // ---------------------------------------------------------------- מצב שלי
   function mine(world) {
+    if (!world || !world.player || !world.player.pos) return null;
     const c = world.coords, S = world.G27 && world.G27.S; if (!c || !c.toRealITM || !S) return null;
     const pos = world.player.pos, it = c.toRealITM(pos.x, pos.z), m = world.player.mode || 'walk';
-    const h = m === 'car' ? S.car.h : m === 'heli' ? S.heli.h : m === 'drone' && S.drone && S.drone.h != null ? S.drone.h : S.heading;
+    if (!it || !Number.isFinite(it.E) || !Number.isFinite(it.N)) return null;
+    const h = m === 'car' && S.car ? S.car.h : m === 'heli' && S.heli ? S.heli.h : m === 'drone' && S.drone && S.drone.h != null ? S.drone.h : S.heading;
     const wl = root.YZWanted && root.YZWanted.level ? root.YZWanted.level() : 0;
     return { t: 's', E: Math.round(it.E * 10) / 10, N: Math.round(it.N * 10) / 10, y: Math.round((pos.y || 0) * 10) / 10, h: Math.round(core.wrap(h || 0) * 1000) / 1000, m, v: Math.round((world.player.speed || 0) * 10) / 10, w: wl | 0 };
   }
@@ -223,6 +225,7 @@
   YZW.register({
     id: 'multiplayer', name: 'מרובה משתתפים (?mp=חדר)', dept: 'integration', order: 65,
     init(world, api) {
+      if (!world || !api) return;
       if (MP.chip || MP.panel || MP.vis || MP.key) this.dispose();
       MP.W = world; MP.grp = api.group('mp-ghosts'); MP.dead = false; MP.userOff = false; MP.tries = 0;
       const css = document.createElement('style'); css.id = 'yzMpCss'; css.textContent = CSS; document.head.appendChild(css);
@@ -253,6 +256,7 @@
       gpsCheck(); connect();
     },
     update(dt, world) {
+      if (!world || !world.coords || !world.player || !world.player.pos) return;
       // שליחה. הקצב לפי שעון אמיתי ולא לפי dt: המארח חותך dt ל-0.1 ש', ובמכשיר איטי (פחות מ-10 פריימים בשנייה) הקצב היה יורד,
       // ומתחת ל-~1.7 פריימים בשנייה "סימן החיים" היה מאחר מעבר ל-STALE והרוח הייתה נעלמת אצל האחרים.
       const t = now();
@@ -266,22 +270,22 @@
       const rt = t - core.DELAY, c = world.coords, me = world.player.pos;
       for (const p of [...MP.peers.values()]) {
         if (t - p.seen > core.STALE) { removePeer(p.id); continue; }
-        core.prune(p.buf, rt); const s = core.sample(p.buf, rt); if (!s || !c.fromRealITM) continue;
+        core.prune(p.buf, rt); const s = core.sample(p.buf, rt); if (!s || !c.fromRealITM || !MP.grp) continue;
         const k = core.kind(s.m); if (!p.obj || p.kind !== k) { if (p.obj) { MP.grp.remove(p.obj); disposeObj(p.obj); } p.obj = build(p, k); p.kind = k; p.label = ''; MP.grp.add(p.obj); }
         setLabel(p, s);
-        const q = c.fromRealITM(s.E, s.N); let y = s.y;
-        if (k === 'foot' || k === 'car') { const g = Math.max(0, world.data.H(q.x, q.z)); if (Math.abs(y - g) > 6) y = g; }   // קרקע מקומית אם הגובה שנשלח רחוק מדי ממנה
+        const q = c.fromRealITM(s.E, s.N); if (!q || !Number.isFinite(q.x) || !Number.isFinite(q.z)) continue; let y = s.y;
+        if ((k === 'foot' || k === 'car') && world.data && world.data.H) { const g = Math.max(0, world.data.H(q.x, q.z)); if (Math.abs(y - g) > 6) y = g; }   // קרקע מקומית אם הגובה שנשלח רחוק מדי ממנה
         p.obj.position.set(q.x, y, q.z); p.obj.rotation.y = s.h;
         p.obj.visible = Math.hypot(q.x - me.x, q.z - me.z) < core.HIDE_DIST;
         const safeDt = (Number.isFinite(dt) && dt > 0) ? Math.min(dt, 0.25) : 0;
         const r = p.obj.getObjectByName('rotor'); if (r) r.rotation.y += safeDt * 25; const sp = p.obj.getObjectByName('spin'); if (sp) sp.rotation.y += safeDt * 1.5;
       }
     },
-    hudPanels: [{ id: 'mp', render(el) { el.innerHTML = '👥 <b>' + esc(ROOM) + '</b> · ' + esc(core.label(MP.status, MP.peers.size, MP.muted)) + ' <small>נשלחו ' + MP.sent + ' · התקבלו ' + MP.recv + '</small>'; } }],
+    hudPanels: [{ id: 'mp', render(el) { if (!el) return; el.innerHTML = '👥 <b>' + esc(ROOM) + '</b> · ' + esc(core.label(MP.status, MP.peers.size, MP.muted)) + ' <small>נשלחו ' + MP.sent + ' · התקבלו ' + MP.recv + '</small>'; } }],
     dispose() {
-      MP.dead = true; hangup(); document.removeEventListener('visibilitychange', MP.vis); if (MP.key) { removeEventListener('keydown', MP.key, true); MP.key = null; }
+      MP.dead = true; hangup(); if (MP.vis) { document.removeEventListener('visibilitychange', MP.vis); MP.vis = null; } if (MP.key) { removeEventListener('keydown', MP.key, true); MP.key = null; }
       if (MP.chip) MP.chip.remove(); MP.chip = null; if (MP.panel) MP.panel.remove(); MP.panel = null; const css = document.getElementById('yzMpCss'); if (css) css.remove();
-      if (GEO) { for (const g of Object.values(GEO)) g.dispose(); GEO = null; } setStatus('off');
+      if (GEO) { for (const g of Object.values(GEO)) g.dispose(); GEO = null; } MP.W = null; MP.grp = null; setStatus('off');
     },
   });
 })(typeof window !== 'undefined' ? window : globalThis);

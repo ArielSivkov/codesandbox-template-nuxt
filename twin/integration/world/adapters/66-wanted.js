@@ -45,9 +45,10 @@
   }
   function offense(heat, reason) {
     if (!WD.active) return;
+    if (!Number.isFinite(heat) || !(heat > 0)) return;
     const h0 = st.heat, r = core.add(st, heat, reason); WD.offenses.push({ t: Math.round(st.t * 10) / 10, heat: Math.round(st.heat - h0), reason: reason || '', level: st.level }); if (WD.offenses.length > 50) WD.offenses.shift();   // heat = מה שנוסף בפועל (כולל מכפיל שרשרת ותקרה); תקרת 50 עבירות
-    if (r.to > r.from) { try { YZW.notice('🚨 מבוקש: ' + core.stars(r.to) + (reason ? ' (' + reason + ')' : ''), { kind: 'info', ms: 2600 }); } catch (e) { /* */ } }
-    show(true); YZW.bus.emit('wanted', { level: st.level, heat: st.heat, reason });
+    if (r.to > r.from) { try { if (YZW.notice) YZW.notice('🚨 מבוקש: ' + core.stars(r.to) + (reason ? ' (' + reason + ')' : ''), { kind: 'info', ms: 2600 }); } catch (e) { /* */ } }
+    show(true); if (YZW.bus && YZW.bus.emit) YZW.bus.emit('wanted', { level: st.level, heat: st.heat, reason });
   }
   WD.add = (heat, reason) => offense(+heat || 0, reason);
   YZW.register({
@@ -72,7 +73,7 @@
       const m = world.player.mode, r = core.tick(st, dt, m === 'walk' || m === 'jetpack');
       if (r.to !== r.from) { show(false); if (YZW.bus && YZW.bus.emit) YZW.bus.emit('wanted', { level: st.level, heat: st.heat }); if (r.to === 0) { try { YZW.notice('✓ כבר לא מבוקש', { kind: 'info', ms: 1800 }); } catch (e) { /* */ } } }
     },
-    hudPanels: [{ id: 'wanted', render(el) { if (!st.level && !st.count) return; el.innerHTML = '🚨 מבוקש ' + core.stars(st.level) + ' <small>חום ' + Math.round(st.heat) + ' · עבירות ' + st.count + (st.heat > 0 ? ' · דעיכה ' + (st.since > core.COOLDOWN ? 'פעילה' : 'בעוד ' + Math.ceil(core.COOLDOWN - st.since) + ' ש׳') : '') + '</small>'; } }],
+    hudPanels: [{ id: 'wanted', render(el) { if (!el || (!st.level && !st.count)) return; el.innerHTML = '🚨 מבוקש ' + core.stars(st.level) + ' <small>חום ' + Math.round(st.heat) + ' · עבירות ' + st.count + (st.heat > 0 ? ' · דעיכה ' + (st.since > core.COOLDOWN ? 'פעילה' : 'בעוד ' + Math.ceil(core.COOLDOWN - st.since) + ' ש׳') : '') + '</small>'; } }],
     dispose() { WD.active = false; if (WD.el) WD.el.remove(); WD.el = null; const c = document.getElementById('yzWantedCss'); if (c) c.remove(); },
   });
 })(typeof window !== 'undefined' ? window : globalThis);

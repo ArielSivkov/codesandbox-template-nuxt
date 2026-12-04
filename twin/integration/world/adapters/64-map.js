@@ -12,7 +12,8 @@
 (function () {
   if (/[?&]map=0\b/.test(location.search)) return;
   const qs = new URLSearchParams(location.search);
-  const SRC = qs.get('maptiles') || 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
+  const rawSrc = qs.get('maptiles');
+  const SRC = (rawSrc && /^https?:\/\//i.test(rawSrc.trim())) ? rawSrc.trim() : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
   const ATTR = '© OpenStreetMap contributors · © CARTO';
   const TS = 256, MAXZ = 19, MINZ = 2;
   const IL = { E0: 100000, E1: 300000, N0: 350000, N1: 820000 };   // תחום רשת ישראל (גס) – שם יש עולם תלת־ממד
@@ -47,8 +48,21 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
   const y2lat = (y, z) => { const n = Math.PI - 2 * Math.PI * y / (TS * 2 ** z); return 180 / Math.PI * Math.atan(Math.sinh(n)); };
 
   // ----- סצנה ⇄ WGS84
-  function sceneToLL(x, z) { const c = W && W.coords; if (!c || !c.toITM || !c.itmToWgs84) return null; const s = c.toITM(x, z), o = c.sampleOffset || { dE: 0, dN: 0 }; return c.itmToWgs84(s.E + o.dE, s.N + o.dN); }
-  function llToSample(lat, lon) { const c = W && W.coords; if (!c || !c.wgs84ToItm) return null; const t = c.wgs84ToItm(lat, lon), o = c.sampleOffset || { dE: 0, dN: 0 }; return { E: t.E - o.dE, N: t.N - o.dN, trueE: t.E, trueN: t.N }; }
+  function sceneToLL(x, z) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+    const c = W && W.coords; if (!c || !c.toITM || !c.itmToWgs84) return null;
+    const s = c.toITM(x, z); if (!s || !Number.isFinite(s.E) || !Number.isFinite(s.N)) return null;
+    const o = c.sampleOffset || { dE: 0, dN: 0 };
+    const ll = c.itmToWgs84(s.E + o.dE, s.N + o.dN);
+    return (ll && Number.isFinite(ll.lat) && Number.isFinite(ll.lon)) ? ll : null;
+  }
+  function llToSample(lat, lon) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    const c = W && W.coords; if (!c || !c.wgs84ToItm) return null;
+    const t = c.wgs84ToItm(lat, lon); if (!t || !Number.isFinite(t.E) || !Number.isFinite(t.N)) return null;
+    const o = c.sampleOffset || { dE: 0, dN: 0 };
+    return { E: t.E - o.dE, N: t.N - o.dN, trueE: t.E, trueN: t.N };
+  }
 
   // ----- אריחים
   function tileURL(z, x, y) { const n = 2 ** z; x = ((x % n) + n) % n; const sIdx = (((x + y) % 4) + 4) % 4; return SRC.replace('{s}', 'abcd'[sIdx]).replace('{z}', z).replace('{x}', x).replace('{y}', y); }
@@ -67,8 +81,11 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
     if (!(w > 0 && h > 0)) return;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.fillStyle = '#e8e4da'; cx.fillRect(0, 0, w, h);
-    const zi = Math.max(0, Math.min(MAXZ, Math.floor(M.z))), sc = 2 ** (M.z - zi);
-    const cxp = lon2x(M.lon, zi), cyp = lat2y(M.lat, zi);
+    const mz = Number.isFinite(M.z) ? Math.max(MINZ, Math.min(MAXZ, M.z)) : 15;
+    const mlat = Number.isFinite(M.lat) ? clampLat(M.lat) : 31.80, mlon = Number.isFinite(M.lon) ? M.lon : 34.65;
+    M.z = mz; M.lat = mlat; M.lon = mlon;
+    const zi = Math.max(0, Math.min(MAXZ, Math.floor(mz))), sc = 2 ** (mz - zi);
+    const cxp = lon2x(mlon, zi), cyp = lat2y(mlat, zi);
     const x0 = Math.floor((cxp - w / 2 / sc) / TS), x1 = Math.floor((cxp + w / 2 / sc) / TS), y0 = Math.max(0, Math.floor((cyp - h / 2 / sc) / TS)), y1 = Math.min(2 ** zi - 1, Math.floor((cyp + h / 2 / sc) / TS));
     for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
       const sx = (tx * TS - cxp) * sc + w / 2, sy = (ty * TS - cyp) * sc + h / 2, sz = TS * sc + 0.5, t = tile(zi, tx, ty);
@@ -92,13 +109,29 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
 
   function zoomAt(nz, px, py) {
     if (!cv || !Number.isFinite(nz) || !Number.isFinite(px) || !Number.isFinite(py)) return;
+    const curZ = Number.isFinite(M.z) ? Math.max(MINZ, Math.min(MAXZ, M.z)) : 15;
+    const curLat = Number.isFinite(M.lat) ? clampLat(M.lat) : 31.80;
+    const curLon = Number.isFinite(M.lon) ? M.lon : 34.65;
     nz = Math.max(MINZ, Math.min(MAXZ, nz)); const w = cv.clientWidth, h = cv.clientHeight;
-    const gx = lon2x(M.lon, M.z) + (px - w / 2), gy = lat2y(M.lat, M.z) + (py - h / 2);   // נקודה תחת האצבע נשארת במקום
-    const lonP = x2lon(gx, M.z), latP = y2lat(gy, M.z); M.z = nz;
+    const gx = lon2x(curLon, curZ) + (px - w / 2), gy = lat2y(curLat, curZ) + (py - h / 2);   // נקודה תחת האצבע נשארת במקום
+    const lonP = x2lon(gx, curZ), latP = y2lat(gy, curZ); M.z = nz;
     M.lon = x2lon(lon2x(lonP, M.z) - (px - w / 2), M.z); M.lat = clampLat(y2lat(lat2y(latP, M.z) - (py - h / 2), M.z)); M.dirty = true;
   }
-  function pan(dx, dy) { if (!Number.isFinite(dx) || !Number.isFinite(dy)) return; M.lon = x2lon(lon2x(M.lon, M.z) - dx, M.z); M.lat = Math.max(-85, Math.min(85, y2lat(lat2y(M.lat, M.z) - dy, M.z))); M.dirty = true; }
-  function pxToLL(px, py) { if (!cv || !Number.isFinite(px) || !Number.isFinite(py)) return { lat: M.lat, lon: M.lon }; const w = cv.clientWidth, h = cv.clientHeight; return { lat: clampLat(y2lat(lat2y(M.lat, M.z) + py - h / 2, M.z)), lon: x2lon(lon2x(M.lon, M.z) + px - w / 2, M.z) }; }
+  function pan(dx, dy) {
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+    const curZ = Number.isFinite(M.z) ? Math.max(MINZ, Math.min(MAXZ, M.z)) : 15;
+    const curLat = Number.isFinite(M.lat) ? clampLat(M.lat) : 31.80;
+    const curLon = Number.isFinite(M.lon) ? M.lon : 34.65;
+    M.z = curZ; M.lon = x2lon(lon2x(curLon, curZ) - dx, curZ); M.lat = Math.max(-85, Math.min(85, y2lat(lat2y(curLat, curZ) - dy, curZ))); M.dirty = true;
+  }
+  function pxToLL(px, py) {
+    const curZ = Number.isFinite(M.z) ? Math.max(MINZ, Math.min(MAXZ, M.z)) : 15;
+    const curLat = Number.isFinite(M.lat) ? clampLat(M.lat) : 31.80;
+    const curLon = Number.isFinite(M.lon) ? M.lon : 34.65;
+    if (!cv || !Number.isFinite(px) || !Number.isFinite(py)) return { lat: curLat, lon: curLon };
+    const w = cv.clientWidth, h = cv.clientHeight;
+    return { lat: clampLat(y2lat(lat2y(curLat, curZ) + py - h / 2, curZ)), lon: x2lon(lon2x(curLon, curZ) + px - w / 2, curZ) };
+  }
 
   function choose(ll) {
     if (!ll || !Number.isFinite(ll.lat) || !Number.isFinite(ll.lon) || !pk) return;
@@ -143,7 +176,7 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
       <div class="zm"><button class="btn" id="yzMapZi" aria-label="הגדלה">＋</button><button class="btn" id="yzMapZo" aria-label="הקטנה">－</button></div><div class="pk"></div><div class="at">${esc(ATTR)}</div>`;
     document.body.appendChild(el); M.el = el; cv = el.querySelector('canvas'); cx = cv.getContext('2d'); pk = el.querySelector('.pk');
     el.querySelector('#yzMapX').onclick = () => M.close();
-    el.querySelector('#yzMapMe').onclick = () => { const me = sceneToLL(W.player.pos.x, W.player.pos.z); if (me) { M.lat = me.lat; M.lon = me.lon; if (M.z < 15) M.z = 15; M.dirty = true; } };
+    el.querySelector('#yzMapMe').onclick = () => { if (!W || !W.player || !W.player.pos) return; const me = sceneToLL(W.player.pos.x, W.player.pos.z); if (me) { M.lat = me.lat; M.lon = me.lon; if (M.z < 15) M.z = 15; M.dirty = true; } };
     el.querySelector('#yzMapZi').onclick = () => zoomAt(Math.round(M.z) + 1, cv.clientWidth / 2, cv.clientHeight / 2);
     el.querySelector('#yzMapZo').onclick = () => zoomAt(Math.round(M.z) - 1, cv.clientWidth / 2, cv.clientHeight / 2);
     cv.addEventListener('wheel', e => { e.preventDefault(); zoomAt(M.z - Math.sign(e.deltaY) * 0.5, e.offsetX, e.offsetY); }, { passive: false });

@@ -67,14 +67,15 @@
   const timers = { ivs: [], tos: [] };
   function clearTimers() { for (const iv of timers.ivs) clearInterval(iv); timers.ivs = []; for (const to of timers.tos) clearTimeout(to); timers.tos = []; }
   const api = { core, GATES, last: null, go };
-  function sample(g) { const c = W.coords; if (!c || !c.wgs84ToItm) return null; const t = c.wgs84ToItm(g.lat, g.lon), o = c.sampleOffset || { dE: 0, dN: 0 }; return { E: t.E - o.dE, N: t.N - o.dN }; }
+  const notice = (msg, opt) => { if (YZW && typeof YZW.notice === 'function') YZW.notice(msg, opt); };
+  function sample(g) { if (!W || !W.coords || !W.coords.wgs84ToItm) return null; const c = W.coords, t = c.wgs84ToItm(g.lat, g.lon); if (!t || !Number.isFinite(t.E) || !Number.isFinite(t.N)) return null; const o = c.sampleOffset || { dE: 0, dN: 0 }; return { E: t.E - o.dE, N: t.N - o.dN }; }
   const done = r => { api.last = r; return r; };
 
   async function go(idOrGate) {
     const g = typeof idOrGate === 'string' ? core.find(idOrGate) : idOrGate;
-    if (!g) { YZW.notice('🚪 אין שער בשם הזה', { kind: 'info', ms: 2500 }); return done({ ok: false, why: 'unknown-gate' }); }
+    if (!g) { notice('🚪 אין שער בשם הזה', { kind: 'info', ms: 2500 }); return done({ ok: false, why: 'unknown-gate' }); }
     if (!Number.isFinite(g.lat) || !Number.isFinite(g.lon) || Math.abs(g.lat) > 90 || Math.abs(g.lon) > 180) {
-      YZW.notice('🚪 קואורדינטות שער לא תקינות', { kind: 'warn', ms: 3000 });
+      notice('🚪 קואורדינטות שער לא תקינות', { kind: 'warn', ms: 3000 });
       return done({ ok: false, why: 'bad-coords', gate: g.id });
     }
     if (!active) return done({ ok: false, why: 'disabled', gate: g.id });
@@ -83,7 +84,7 @@
     const s = sample(g); if (!s) return done({ ok: false, why: 'no-coords' });
     const GW = G.W, sc = GW.toScene(s.E, s.N);
     if (!core.inBounds(sc, GW.bounds)) {
-      YZW.notice('🚪 ' + core.label(g) + ' – מחוץ לאזור הנתונים שנטען (הכיסוי הארצי לא עלה)', { kind: 'warn', ms: 4500 });
+      notice('🚪 ' + core.label(g) + ' – מחוץ לאזור הנתונים שנטען (הכיסוי הארצי לא עלה)', { kind: 'warn', ms: 4500 });
       return done({ ok: false, why: 'out-of-bounds', gate: g.id });
     }
     busy = true; aborted = false;
@@ -102,7 +103,7 @@
       document.body.classList.remove('yz-card-open');
       const mr = document.getElementById('yzMore'), mb = document.getElementById('yzMoreB');
       if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
-      YZW.notice('🚪 פותח שער: ' + core.label(g) + ' – טוען את האזור…', { kind: 'info', ms: 2200 });
+      notice('🚪 פותח שער: ' + core.label(g) + ' – טוען את האזור…', { kind: 'info', ms: 2200 });
       if (S.inside) G.exitInterior();
       if (YZW.mode() !== 'walk') YZW.setMode('walk', true, { x: sc.x, y: 0, z: sc.z });
       aborted = false;
@@ -121,7 +122,7 @@
       const it = GW.toITM(x, z); YZW.placeAt(it.E, it.N, yaw);
       if (YZW.syncURL) YZW.syncURL();
       const ground = Math.max(GW.H(S.p.x, S.p.z), 0);
-      YZW.notice(loaded ? '🚪 נכנסת: ' + core.label(g) : '🚪 ' + core.label(g) + ' – האזור עוד נטען (רשת איטית)', { kind: 'info', ms: 3200 });
+      notice(loaded ? '🚪 נכנסת: ' + core.label(g) : '🚪 ' + core.label(g) + ' – האזור עוד נטען (רשת איטית)', { kind: 'info', ms: 3200 });
       return done({ ok: true, loaded, gate: g.id, E: it.E, N: it.N, ground: +ground.toFixed(1), y: +S.p.y.toFixed(1), movedOutOfBuilding: !!inB, waitMs: Math.round(performance.now() - t0) });
     } catch (e) { return done({ ok: false, why: 'error', message: String(e && e.message || e), gate: g.id }); }
     finally { busy = false; }
@@ -144,6 +145,8 @@
   YZW.register({
     id: 'gates', name: 'שערי כניסה לערים (ירושלים)', dept: 'integration', order: 69,
     init(world, plApi) {
+      clearTimers();
+      if (obs) { obs.disconnect(); obs = null; }
       W = world; active = true; aborted = false;
       if (plApi && plApi.on) plApi.on('mode', () => { if (busy) aborted = true; });
       if (!hookMenu()) { const t = setInterval(() => { if (!active || hookMenu()) clearInterval(t); }, 500); timers.ivs.push(t); timers.tos.push(setTimeout(() => clearInterval(t), 20000)); }
@@ -152,7 +155,7 @@
       urlHandled = true;
       const delay = /[?&](auto|nointro)/.test(root.location.search) ? 400 : 3600;   // אחרי מעוף הפתיחה
       const t = setInterval(() => { if (!active) { clearInterval(t); return; } if (!W || !W.stats || !W.stats.startMs) return; clearInterval(t);
-        timers.tos.push(setTimeout(() => { if (!active) return; if (want.gate) go(want.gate); else YZW.notice('🚪 שער לא מוכר: ' + want.value, { kind: 'info', ms: 3500 }); }, delay)); }, 200);
+        timers.tos.push(setTimeout(() => { if (!active) return; if (want.gate) go(want.gate); else notice('🚪 שער לא מוכר: ' + want.value, { kind: 'info', ms: 3500 }); }, delay)); }, 200);
       timers.ivs.push(t);
     },
     dispose() {
