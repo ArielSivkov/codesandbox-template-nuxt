@@ -136,7 +136,9 @@
       // Avoid merging huge single terrain/city chunks (> 60k verts each) that already sit in 1 draw call
       var pos = g.attributes.position;
       if (pos.count <= 0 || pos.count > 60000) continue;
-      m.updateMatrixWorld(true);
+      if (totalVerts + pos.count > 500000) break;
+      if (typeof m.updateMatrixWorld === 'function') m.updateMatrixWorld(true);
+      if (!m.matrixWorld || typeof m.matrixWorld.clone !== 'function') continue;
       var vCount = pos.count;
       var idxCount = g.index ? g.index.count : vCount;
       if (idxCount <= 0) continue;
@@ -355,16 +357,16 @@
       var m = candidates[i];
       var exactColorHex = (m.material && m.material.color && typeof m.material.color.getHexString === 'function')
         ? m.material.color.getHexString() : 'nc';
-      var key = m.geometry.uuid + '@@' + exactColorHex + '@@' + getMaterialSignature(m.material);
+      var key = (m.geometry.uuid || ('g_' + i)) + '@@' + exactColorHex + '@@' + getMaterialSignature(m.material);
       if (!geomMatGroups.has(key)) geomMatGroups.set(key, []);
       geomMatGroups.get(key).push(m);
     }
 
-    var batchRoot = scene.getObjectByName('yzw_adapter14_batches');
+    var batchRoot = typeof scene.getObjectByName === 'function' ? scene.getObjectByName('yzw_adapter14_batches') : null;
     if (!batchRoot) {
       batchRoot = new THREE.Group();
       batchRoot.name = 'yzw_adapter14_batches';
-      scene.add(batchRoot);
+      if (typeof scene.add === 'function') scene.add(batchRoot);
     }
     var createdObjects = [];
     var hiddenOriginals = [];
@@ -424,6 +426,7 @@
     });
 
     var afterCalls = countActiveDrawCalls(scene);
+    var disposed = false;
 
     return {
       beforeDrawCalls: beforeCalls,
@@ -434,6 +437,8 @@
       batchesCreated: createdObjects.length,
       coalescedSourceMeshes: hiddenOriginals.length,
       dispose: function () {
+        if (disposed) return;
+        disposed = true;
         for (var d = 0; d < createdObjects.length; d++) {
           var obj = createdObjects[d];
           if (obj.userData && obj.userData.isCoalescedBatch) {

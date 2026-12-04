@@ -12,25 +12,25 @@
   const fin = o => !!(o && finNum(o.x) && finNum(o.y) && finNum(o.z));
   const snap = o => ({ x: o.x, y: o.y, z: o.z });
   let nanFix = 0;
-  YZW.register({
+  if (typeof YZW !== 'undefined' && typeof YZW.register === 'function') YZW.register({
     id: 'safety', name: 'עמידות: NaN, קרקע, רשת, נכסים ב-ITM', dept: 'integration (צוות אדום)', order: 5, core: true,
     init(world, api) {
       this.dispose();
       if (!world || !world.G27 || !world.data || !api) return;
       const G = world.G27, W = world.data;
       // 6: אריח נטען מתחת לשחקן → מרימים לקרקע
-      api.on('tile', ev => { if (!ev || ev.kind !== 'add' || !ev.tile || !ev.tile.blds || !G.S) return; const S = G.S;
-        const lift = (o, r) => { if (!fin(o)) return false; const g = W.floorAt(o.x, o.z, o.y + 60); const h = Math.max(W.H(o.x, o.z), 0); if (o.y < h - 0.3) { o.y = Math.max(h, Math.min(g, h + 3)); if (r) S.vy = 0; return true; } return false; };
-        if (lift(S.p, true) && world.stats) world.stats.lifted = (world.stats.lifted || 0) + 1; lift(S.car); if (fin(S.heli) && S.heli.y < Math.max(W.H(S.heli.x, S.heli.z), 0)) S.heli.y = Math.max(W.H(S.heli.x, S.heli.z), 0); });
+      if (typeof api.on === 'function') api.on('tile', ev => { if (!ev || ev.kind !== 'add' || !ev.tile || !ev.tile.blds || !G.S) return; const S = G.S;
+        const lift = (o, r) => { if (!fin(o) || typeof W.H !== 'function') return false; const rawH = W.H(o.x, o.z); const h = Math.max(finNum(rawH) ? rawH : 0, 0); const rawG = typeof W.floorAt === 'function' ? W.floorAt(o.x, o.z, o.y + 60) : h; const g = finNum(rawG) ? rawG : h; if (o.y < h - 0.3) { o.y = Math.max(h, Math.min(g, h + 3)); if (r) S.vy = 0; return true; } return false; };
+        if (lift(S.p, true) && world.stats) world.stats.lifted = (world.stats.lifted || 0) + 1; lift(S.car); if (fin(S.heli) && typeof W.H === 'function') { const hh = W.H(S.heli.x, S.heli.z); const minH = Math.max(finNum(hh) ? hh : 0, 0); if (S.heli.y < minH) S.heli.y = minH; } });
       // 7: הרשת חזרה
       this._on = () => { if (!W.tiles) return; let n = 0; for (const [k, t] of W.tiles) if (t && t.failed && !t.bad) { W.tiles.delete(k); n++; } if (n && YZW && YZW.notice) YZW.notice('הרשת חזרה — טוען מחדש ' + n + ' אריחים', { kind: 'info', ms: 2000 }); };
-      addEventListener('online', this._on);
+      if (typeof addEventListener === 'function') addEventListener('online', this._on);
       // 14: הגירת נכסים ל-ITM
       let mig = 0; if (G.mine && typeof G.mine.values === 'function' && W.W && W.W.toITM && W.W.toScene) for (const o of G.mine.values()) { if (!o) continue; if (!finNum(o.E) || !finNum(o.N)) { if (finNum(o.cx) && finNum(o.cz)) { const it = W.W.toITM(o.cx, o.cz); if (it && finNum(it.E) && finNum(it.N)) { o.E = Math.round(it.E); o.N = Math.round(it.N); mig++; } else continue; } else continue; } const s = W.W.toScene(o.E, o.N); if (s && finNum(s.x) && finNum(s.z)) { o.cx = Math.round(s.x); o.cz = Math.round(s.z); } }
       if (mig) try { localStorage.setItem('w27.mine', JSON.stringify([...G.mine.values()])); } catch (e) { /* */ }
       // 10: בחירת העסק מתוך הכרטיס
-      const card = document.getElementById('card');
-      if (card) {
+      const card = typeof document !== 'undefined' ? document.getElementById('card') : null;
+      if (card && typeof MutationObserver === 'function') {
       this._mo = new MutationObserver(() => { const acts = card.querySelector('.acts'); if (!acts || acts.querySelector('#yzBiz')) return; const nm = card.querySelector('.ltr'); if (!nm) return;
         const id = nm.textContent.trim(); let isCur = (() => { try { return localStorage.getItem('w27.bizId') === id; } catch (e) { return false; } })();
         const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzBiz'; b.textContent = isCur ? '🏪 העסק שלי ✓' : '🏪 זה העסק שלי';
@@ -38,7 +38,7 @@
           const wasCur = isCur; isCur = !wasCur;
           YZW.notice(wasCur ? 'השלט יוסר בטעינה הבאה' : 'שלט "אריאל שיפוצים" יוצב על הבניין הזה בטעינה הבאה', { kind: 'info' });
           b.textContent = isCur ? '🏪 העסק שלי ✓' : '🏪 זה העסק שלי'; };
-        acts.appendChild(b); const sel = world.data.buildingById(id); if (sel) world.player.selected = sel; });
+        acts.appendChild(b); const sel = typeof world.data.buildingById === 'function' ? world.data.buildingById(id) : null; if (sel && world.player) world.player.selected = sel; });
       this._mo.observe(card, { childList: true });
       }
     },
@@ -57,6 +57,7 @@
         }
       }
       if (!Number.isFinite(S.vy)) S.vy = 0; if (!Number.isFinite(S.heading)) S.heading = 0; if (!Number.isFinite(S.speed)) S.speed = 0;
+      if ('fuel' in S && !Number.isFinite(S.fuel)) { S.fuel = 1; nanFix++; stats.nanFix = nanFix; }
       if (S.cam) { if (!Number.isFinite(S.cam.yaw)) S.cam.yaw = 0; if (!Number.isFinite(S.cam.pitch)) S.cam.pitch = 0.25; if (!Number.isFinite(S.cam.dist) || S.cam.dist <= 0) S.cam.dist = 6; }
       if (world.camera && world.camera.position && !fin(world.camera.position)) { const bp = fin(S.p) ? S.p : { x: 0, y: 0, z: 0 }; world.camera.position.set(bp.x, bp.y + 3, bp.z); if (world.camera.quaternion) world.camera.quaternion.set(0, 0, 0, 1); if (world.camera.updateMatrixWorld) world.camera.updateMatrixWorld(true); }
       const q = S.drone;
@@ -71,6 +72,6 @@
         if (dFix) { nanFix++; stats.nanFix = nanFix; }
       }
     },
-    dispose() { if (this._on) { removeEventListener('online', this._on); this._on = null; } if (this._mo) { this._mo.disconnect(); this._mo = null; } good.p = good.car = good.heli = null; },
+    dispose() { if (this._on) { if (typeof removeEventListener === 'function') removeEventListener('online', this._on); this._on = null; } if (this._mo) { this._mo.disconnect(); this._mo = null; } good.p = good.car = good.heli = null; },
   });
 })();

@@ -648,6 +648,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'מונטיפיורי / יד אליהו (תל אביב)', slug: 'montefioreyadeliyahu', lat: 32.07091, lon: 34.78665, inLocalNat: true },
       { name: 'רחובות מזרח / אחוזת הנשיא', slug: 'ahuzathanasirehovot', lat: 31.89967, lon: 34.81914, inLocalNat: true },
     ],
+    block64: [
+      { name: 'קריית משה / אושיות (רחובות)', slug: 'kiryatmosherehovot', lat: 31.88163, lon: 34.81921, inLocalNat: true },
+      { name: 'נווה עופר / יפו מזרח (תל אביב)', slug: 'neveoferjaffa', lat: 32.05280, lon: 34.76556, inLocalNat: true },
+      { name: 'נחלת יצחק / ביצרון (תל אביב)', slug: 'nahalatyitzhaktlv', lat: 32.07996, lon: 34.79720, inLocalNat: true },
+      { name: 'נמל תל אביב / הצפון הישן', slug: 'telavivport', lat: 32.09793, lon: 34.77593, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

@@ -1599,3 +1599,15 @@
 | יעד city:רחובות מזרח / אחוזת הנשיא | PASS | loaded=true ground=1m nearBlds=74 walk=4.9m dark=0% shot=shots/stageb_city_ahuzathanasirehovot.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 10:10:04 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:קריית משה / אושיות (רחובות) | PASS | loaded=true ground=1m nearBlds=102 walk=2.1m dark=0% shot=shots/stageb_city_kiryatmosherehovot.jpg |
+| יעד city:נווה עופר / יפו מזרח (תל אביב) | PASS | loaded=true ground=1m nearBlds=33 walk=3.3m dark=0.8% shot=shots/stageb_city_neveoferjaffa.jpg |
+| יעד city:נחלת יצחק / ביצרון (תל אביב) | PASS | loaded=true ground=1m nearBlds=28 walk=4.4m dark=0.1% shot=shots/stageb_city_nahalatyitzhaktlv.jpg |
+| יעד city:נמל תל אביב / הצפון הישן | PASS | loaded=true ground=1m nearBlds=71 walk=4.4m dark=0% shot=shots/stageb_city_telavivport.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

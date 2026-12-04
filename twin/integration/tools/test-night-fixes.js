@@ -8401,6 +8401,57 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
     ok(secOk, 'סבב 58 / F270 (ג): 02-security-and-unhang-fixes.js מגדר pageLoc.href פגום ב-isLocalTargetUrl ותוחם fl/fh קיצוניים');
   }
 
+  // ---- סבב 59 (F271–F274): 14-drawcall-coalescer, 05-safety, 56-assets & 62-beautyday ----
+  {
+    // --- F271 (א,ב,ג): 14-drawcall-coalescer-120gate.js ---
+    const dc59 = require(path.join(WORLD, 'adapters/14-drawcall-coalescer-120gate.js'));
+    const dc59Src = fs.readFileSync(path.join(WORLD, 'adapters/14-drawcall-coalescer-120gate.js'), 'utf8');
+    let dcA = false, dcB = false;
+    try {
+      const badM = { geometry: { attributes: { position: { count: 3 } } }, updateMatrixWorld() {}, matrixWorld: null };
+      dcA = dc59.mergeStaticMeshBucket({}, [badM, badM], {}, false) === null;
+    } catch (_) {}
+    try {
+      const fakeScene = { traverse() {}, children: [] };
+      const r = dc59.coalesceIntegrationScene({ Group: function () { this.children = []; } }, fakeScene);
+      if (r && typeof r.dispose === 'function') { r.dispose(); r.dispose(); }
+      dcB = !!(r && r.batchesCreated === 0);
+    } catch (_) {}
+    ok(dcA, 'סבב 59 / F271 (א): 14-drawcall-coalescer-120gate.js מגדר matrixWorld.clone חסר ב-mergeStaticMeshBucket');
+    ok(dcB, 'סבב 59 / F271 (ב): 14-drawcall-coalescer-120gate.js מגדר scene.getObjectByName/add חסרים ב-coalesceIntegrationScene');
+    ok(/500000/.test(dc59Src) && /disposed\s*=\s*false/.test(dc59Src),
+      'סבב 59 / F271 (ג): 14-drawcall-coalescer-120gate.js תוחם totalVerts<=500000 נגד OOM ושומר על dispose אידמפוטנטי');
+
+    // --- F272 (א,ב,ג): 05-safety.js ---
+    const saf59Src = fs.readFileSync(path.join(WORLD, 'adapters/05-safety.js'), 'utf8');
+    ok(/typeof YZW !== 'undefined'/.test(saf59Src) && /typeof addEventListener === 'function'/.test(saf59Src)
+      && /typeof document !== 'undefined'/.test(saf59Src) && /typeof MutationObserver === 'function'/.test(saf59Src),
+      'סבב 59 / F272 (א): 05-safety.js מגדר headless (YZW/addEventListener/document/MutationObserver)');
+    ok(/Number\.isFinite\(S\.fuel\)/.test(saf59Src),
+      'סבב 59 / F272 (ב): 05-safety.js משחזר S.fuel מ-NaN כדי למנוע השבתת תרמיל סילון');
+    ok(/typeof W\.floorAt === 'function'/.test(saf59Src) && /typeof world\.data\.buildingById === 'function'/.test(saf59Src),
+      'סבב 59 / F272 (ג): 05-safety.js מגדר W.floorAt/W.H ו-buildingById/world.player חלקיים');
+
+    // --- F273 (א,ב,ג): 56-assets.js ---
+    const ast59Src = fs.readFileSync(path.join(WORLD, 'adapters/56-assets.js'), 'utf8');
+    ok(/typeof YZW !== 'undefined'/.test(ast59Src) && /typeof window !== 'undefined'/.test(ast59Src),
+      'סבב 59 / F273 (א): 56-assets.js מגדר headless (YZW/window)');
+    ok(/this\.dispose\(\)/.test(ast59Src.slice(ast59Src.indexOf('async init'), ast59Src.indexOf('dispose() {'))),
+      'סבב 59 / F273 (ב): 56-assets.js משחזר S.hidden באמצעות dispose() באתחול כפול');
+    ok(/if\s*\(!gltf \|\| !gltf\.scene\)/.test(ast59Src) && /Number\.isFinite\(box\.min\.y\)/.test(ast59Src),
+      'סבב 59 / F273 (ג): 56-assets.js מגדר gltf.scene ריק ו-Box3 לא סופי לפני מיקום דגם הרכב');
+
+    // --- F274 (א,ב,ג): 62-beautyday.js ---
+    const bd59Src = fs.readFileSync(path.join(WORLD, 'adapters/62-beautyday.js'), 'utf8');
+    const bd59Disp = bd59Src.slice(bd59Src.indexOf('dispose() {'));
+    ok(/typeof location !== 'undefined'/.test(bd59Src) && /typeof window !== 'undefined'/.test(bd59Src) && /typeof YZW !== 'undefined'/.test(bd59Src),
+      'סבב 59 / F274 (א): 62-beautyday.js מגדר headless (location/window/document/YZW)');
+    ok(/const q = nz\.getContext && nz\.getContext\('2d'\);\s*if\s*\(q\)/.test(bd59Src),
+      'סבב 59 / F274 (ב): 62-beautyday.js מגדר nz.getContext("2d")===null בתוך atlas()');
+    ok(/if\s*\(g === S\.gen\)\s*treeLift/.test(bd59Src) && /if\s*\(g !== S\.gen\)\s*return/.test(bd59Src) && /S\.root\.parent\.remove\(S\.root\)/.test(bd59Disp),
+      'סבב 59 / F274 (ג): 62-beautyday.js שומר מונה דור S.gen במאזיני env/eachTile ומנתק S.root ב-dispose()');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

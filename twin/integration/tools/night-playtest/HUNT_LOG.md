@@ -1610,3 +1610,28 @@
 
 - **בדיקה תקנית נקייה (`standard.js --settle-gc`, `11:59–12:01`, `RAM 3179MB`, `Kav gym` במצב `idle`):** **`16/16 (100%)`** — טעינה **`8.31s < 20s`**, זיכרון **`83.5MB -> 105.1MB (1.26x <= 1.3x)`**, הליכה `10.4m`, רכב `9.11m` (`dark 2.5%`), רחפן `32.5m -> 20.3m`, העין הגדולה (`dark 2%, uniform 9.5%`), כדור הארץ וחזרה (`israelVis=true`), בלימת חללית (`1418.4 -> 1342.8 km/h`), שחמט (`PASS`), השוואה (`PASS`), אפס תקלות תוספים (`faults=0`) ואפס שגיאות קונסול (`errors=0`).
 - **סוויטות אימות מלאות (סבב `58`, `12:02`):** `test-night-fixes` ציון דרך **`704/704 PASS`** (`RED 12 -> GREEN 704/704`), `17/17` סוויטות אינטגרציה ומעבדה (`studio-release-gate` = **`RELEASE_GATE_PASSED`**), `sky/tools/build.mjs --check` תקין (`2` קבצים), `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, `control_center_check.py --digest` ירוק (`RAM 3179MB`, דיסק `38.2GB`, `4/4` שרתים, `0` התראות, `shots=121 < 200`, `3.0` שעות עד שבת `15:00`).
+
+
+
+## המשך רצוף חבילה 029 — סבב ציד עומק 59 (`04.12.2026 12:03–12:13`, נתיב `l029`, ענף `ag/night-playtest` · `716/716` בדיקות יחידה + ציון דרך `252` יישובים!)
+
+- **אימות פתיחה (`deep_hunt_r58.js --after` על HEAD `ceecbca`):** אומת שהענף נקי ומקומי בלבד ללא דחיפה/פריסה, והרצה חוזרת עברה עם **`0 findings`**, `PASS=10/10`, `faults=0`, `errs=[]`.
+- **ציד עומק סבב `59` (`deep_hunt_r59.js` — `4` אשכולות על `4` מתאמי ליבה חיים: `adapters/14-drawcall-coalescer-120gate.js`, `adapters/05-safety.js`, `adapters/56-assets.js`, ו־`adapters/62-beautyday.js`):**
+  - **לפני תיקון (`before`):** אותרו **`8` ממצאים חיים** + אימות דפדפן חי (`S.fuel = NaN` לא שוחזר ע״י `05-safety.js`, מה שהשבית את תרמיל הסילון; קריסת `mergeStaticMeshBucket` על `matrixWorld.clone` חסר וקריסת `coalesceIntegrationScene` על `scene.getObjectByName`/`add` חסרים + חסרון תקרת OOM `500000` ו־`dispose` אידמפוטנטי ב־`14-drawcall-coalescer`; חסרון הגנות headless ו־`W.floorAt`/`buildingById` ב־`05-safety`; דליפת הסתרת רשתות רכב באתחול כפול ללא שחזור `S.hidden` וקריסת `gltf.scene` ריק/`Box3` לא סופי ב־`56-assets`; וקריסת `nz.getContext('2d')===null` ב־`atlas()`, מאזיני `env`/`eachTile` ללא מונה דור `S.gen` ואי־ניתוק `S.root` מההורה ב־`62-beautyday`).
+  - **תיקוני שורש ב־`TDD` (`RED 12 -> GREEN 716/716 PASS` ב־`test-night-fixes.js`):**
+    1. **ממצא `F271` (`adapters/14-drawcall-coalescer-120gate.js`):** גידור `matrixWorld.clone`, תקרת `totalVerts <= 500000` נגד OOM ב־`mergeStaticMeshBucket`, גידור `scene.getObjectByName`/`scene.add` ו־`geometry.uuid` ב־`coalesceIntegrationScene`, והפיכת `handle.dispose()` לאידמפוטנטי (`disposed`).
+    2. **ממצא `F272` (`adapters/05-safety.js`):** גידור headless (`YZW`/`addEventListener`/`removeEventListener`/`document`/`MutationObserver`), שחזור חי של `S.fuel` מ־`NaN` אל `1` (אומת חי בדפדפן!), וגידור `W.floorAt`/`W.H`/`buildingById`/`world.player`.
+    3. **ממצא `F273` (`adapters/56-assets.js`):** גידור headless (`window`/`YZW`), קריאת `this.dispose()` באתחול כפול לשחזור `S.hidden`, וגידור `gltf.scene` ריק ו־`Box3` לא סופי לפני מיקום דגם הרכב.
+    4. **ממצא `F274` (`adapters/62-beautyday.js`):** גידור headless (`location`/`window`/`document`/`YZW`), גידור `nz.getContext('2d')===null` ב־`atlas()`, שומר דור `g === S.gen` במאזיני `env`/`eachTile`, וניתוק `S.root.parent.remove(S.root)` ב־`dispose()`.
+  - **אחרי תיקון (`deep_hunt_r59.js --after`):** **`0 findings`** (`PASS=10/10`), אימות דפדפן חי `fuelRecovered=true(1) dcOk=true`, `faults=0`, `errs=[]`; אומת ויזואלית ב־`shots/dh59_world_after.jpg`.
+- **סריקת `4` שכונות צפופות חדשות עם אריחי תלת־ממד אמיתיים (`upgraded.js --phase cities --cities-set block64`, `4/4 PASS`, `0` שגיאות JS — חציית ציון הדרך `250+`: סה״כ `252` ערים, שכונות ויישובים ישראליים אמיתיים מעבר לאשדוד!):**
+
+| יישוב / שכונה (`block64`) | אריח `nat-sample` | מבנים קרובים (`180` מ׳) | מרחק הליכה | אחוז חושך | תוצאה וצילום מאומת |
+|---:|---:|---:|---:|---:|---:|
+| שכונת קריית משה / אושיות (רחובות) | אריח `181_642` (`604` מבנים) | כמות `102` מבנים | מרחק `2.1m` | חושך `0%` | הצלחה `PASS` (נחיתה בצמוד לחזית, `shots/stageb_city_kiryatmosherehovot.jpg`) |
+| שכונת נווה עופר / יפו מזרח (תל אביב) | אריח `176_661` (`463` מבנים) | כמות `33` מבנים | מרחק `3.3m` | חושך `0.8%` | הצלחה `PASS` (`shots/stageb_city_neveoferjaffa.jpg`) |
+| שכונת נחלת יצחק / ביצרון (תל אביב) | אריח `179_664` (`384` מבנים) | כמות `28` מבנים | מרחק `4.4m` | חושך `0.1%` | הצלחה `PASS` (`shots/stageb_city_nahalatyitzhaktlv.jpg`) |
+| אזור נמל תל אביב / הצפון הישן | אריח `177_666` (`377` מבנים) | כמות `71` מבנים | מרחק `4.4m` | חושך `0%` | הצלחה `PASS` (`shots/stageb_city_telavivport.jpg`) |
+
+- **בדיקה תקנית נקייה (`standard.js --settle-gc`, `12:10–12:12`, `Kav gym` במצב `idle`):** **`16/16 (100%)`** — טעינה **`7.13s < 20s`**, זיכרון **`82.7MB -> 105.8MB (1.28x <= 1.3x)`**, הליכה `9.41m`, רכב `9.11m` (`dark 1.3%`), רחפן `32.4m -> 20.2m`, העין הגדולה (`dark 1.7%, uniform 9.3%`), כדור הארץ וחזרה (`israelVis=true`), בלימת חללית (`1396.8 -> 1321.2 km/h`), שחמט (`PASS`), השוואה (`PASS`), אפס תקלות תוספים (`faults=0`) ואפס שגיאות קונסול (`errors=0`).
+- **סוויטות אימות מלאות (סבב `59`, `12:13`):** `test-night-fixes` **`716/716 PASS`** (`RED 12 -> GREEN 716/716`), `17/17` סוויטות אינטגרציה ומעבדה (`studio-release-gate` = **`RELEASE_GATE_PASSED`**), `sky/tools/build.mjs --check` תקין (`2` קבצים), `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, ספירת צילומים `shots/` = **`121`** (`< 200`), `2.8` שעות עד שבת `15:00`.

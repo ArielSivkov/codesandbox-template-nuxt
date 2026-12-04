@@ -18,25 +18,26 @@
       });
     });
   }
-  YZW.register({
+  if (typeof window !== 'undefined' && typeof YZW !== 'undefined' && typeof YZW.register === 'function') YZW.register({
     id: 'assets', name: 'נכסי CC0: דגם רכב', dept: 'assets', order: 56,
     async init(world, api) {
       if (!world || !api) return;
+      this.dispose();
       const myGen = ++S.gen;
-      if (S.model) { if (S.car) S.car.remove(S.model); disposeModel(S.model); S.model = null; }
-      S.car = null; S.hidden = [];
       if (!window.ESH_GLTF) await api.loadScript('vendor/loaders.js');
       if (myGen !== S.gen) return;
       const G = window.ESH_GLTF; if (!G || !G.GLTFLoader) return;
       const L = new G.GLTFLoader(); if (G.MeshoptDecoder) L.setMeshoptDecoder(G.MeshoptDecoder);
       const gltf = await new Promise((ok, no) => L.load('mods/assets/models/car_sedan.glb', ok, undefined, no));
-      if (myGen !== S.gen) { disposeModel(gltf && gltf.scene); return; }
-      if (!world || !world.scene) { disposeModel(gltf && gltf.scene); return; }
+      if (!gltf || !gltf.scene) return;
+      if (myGen !== S.gen) { disposeModel(gltf.scene); return; }
+      if (!world || !world.scene) { disposeModel(gltf.scene); return; }
       world.scene.traverse(o => { if (!S.car && o.userData && o.userData.wheels && o.isGroup) S.car = o; });
-      if (!S.car) { disposeModel(gltf && gltf.scene); throw new Error('רכב המשחק לא נמצא'); }
+      if (!S.car) { disposeModel(gltf.scene); throw new Error('רכב המשחק לא נמצא'); }
       const m = gltf.scene; const box = new THREE.Box3().setFromObject(m), sz = box.getSize(new THREE.Vector3());
-      const k = 4.3 / Math.max(1e-3, sz.x, sz.z); m.scale.setScalar(k); if (sz.x > sz.z) m.rotation.y = Math.PI / 2;
-      box.setFromObject(m); m.position.y -= box.min.y; m.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+      const maxDim = Math.max(1e-3, Number.isFinite(sz.x) ? sz.x : 0, Number.isFinite(sz.z) ? sz.z : 0);
+      const k = 4.3 / maxDim; m.scale.setScalar(k); if (Number.isFinite(sz.x) && Number.isFinite(sz.z) && sz.x > sz.z) m.rotation.y = Math.PI / 2;
+      box.setFromObject(m); if (Number.isFinite(box.min.y)) m.position.y -= box.min.y; m.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
       const isAriel = c => c && (c.name === 'ariel-a1' || c.name === 'ariel-a1-beam');
       const hasAriel = !!(world.arielCar || S.car.children.some(isAriel));
       for (const c of S.car.children) { if (c.visible && !isAriel(c)) { c.visible = false; S.hidden.push(c); } }
