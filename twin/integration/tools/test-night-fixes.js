@@ -8105,6 +8105,95 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 55 / F258 (ג): maritime/src/traffic.js מגדר poseOnWaves(L<=0/NaN) ונתוני AIS/extra + סנכרון מלא 3×');
   }
 
+  // ===== 123. סבב 56 (F259–F262): הקשחת 00-pres, 63-hud-clean, 80-spacex, 76-hud, 77-lod, 78-eoir, 71-leo, 72-rf ו-73-ekf =====
+  {
+    // --- F259 (א,ב): 00-pres.js & 63-hud-clean.js ---
+    const pres56 = fs.readFileSync(path.join(WORLD, 'adapters/00-pres.js'), 'utf8');
+    ok(/typeof location === 'undefined'/.test(pres56)
+      && /try\s*\{\s*history\.replaceState/.test(pres56)
+      && /dev\.parentNode === game\.parentNode/.test(pres56),
+      'סבב 56 / F259 (א): 00-pres.js מגדר מצב headless, history.replaceState ב-iframe ו-insertBefore חוצה-הורים');
+
+    const hud56 = fs.readFileSync(path.join(WORLD, 'adapters/63-hud-clean.js'), 'utf8');
+    ok(/typeof location === 'undefined'/.test(hud56)
+      && /!document\.getElementById\('yzHudCleanCss'\)/.test(hud56)
+      && /bm && bm\.parentNode === top \? bm : null/.test(hud56)
+      && /removeEventListener\('keydown',\s*onKey/.test(hud56)
+      && /removeEventListener\('pointerdown',\s*onDown/.test(hud56),
+      'סבב 56 / F259 (ב): 63-hud-clean.js מונע כפילות CSS/NotFoundError ב-insertBefore ומנקה מאזיני keydown/pointerdown ב-pagehide');
+
+    // --- F260 (א,ב,ג): 80-spacex-a27-world-orchestrator.js & 76-mission-control-hud.js ---
+    const orch56Src = fs.readFileSync(path.join(WORLD, 'adapters/80-spacex-a27-world-orchestrator.js'), 'utf8');
+    ok(/opticsRes\.gsdEoMmPx/.test(orch56Src)
+      && /evaluatePadState\('ktowers_helipad'/.test(orch56Src)
+      && /S\.unsubMode/.test(orch56Src)
+      && /!document\.getElementById\('yzw-spacex-a27-narrow'\)/.test(orch56Src),
+      'סבב 56 / F260 (א): 80-spacex קורא את שדה opticsRes.gsdEoMmPx האמיתי ומנחת ktowers_helipad ומבטל מנוי mode ב-dispose()');
+
+    const mc56 = require(path.join(WORLD, 'adapters/76-mission-control-hud.js'));
+    let mc56a = false, mc56b = false;
+    try {
+      const cBad = mc56.computeCrc32({ buffer: new ArrayBuffer(4), byteOffset: -2, byteLength: 8 });
+      const cOob = mc56.computeCrc32({ buffer: new ArrayBuffer(4), byteOffset: 2, byteLength: 6 });
+      mc56a = cBad === 0 && cOob === 0;
+    } catch (_) {}
+    try {
+      let drewNaN = false;
+      const baseCtx = { clearRect() {}, fillRect(x, y, w, h) { if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) drewNaN = true; }, strokeRect() {}, fillText() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, save() {}, restore() {}, arc() {}, clip() {}, translate() {}, rotate() {} };
+      mc56.renderVectorHudCanvas({ width: Infinity, height: 100, getContext: () => baseCtx }, { rollRad: 0, horizonOffsetNorm: 0 }, { wfSnrDb: new Float32Array(60), getWfHead: () => NaN });
+      mc56.renderVectorHudCanvas({ width: 200, height: 100, getContext: () => baseCtx }, { rollRad: 0, horizonOffsetNorm: 0 }, { wfSnrDb: new Float32Array(60), getWfHead: () => -5 });
+      mc56b = !drewNaN;
+    } catch (_) {}
+    ok(mc56a, 'סבב 56 / F260 (ב): 76-mission-control-hud.js מגדר גבולות byteOffset/byteLength ב-computeCrc32 נגד RangeError');
+    ok(mc56b, 'סבב 56 / F260 (ג): 76-mission-control-hud.js מגדר width=Infinity ו-getWfHead() שלילי/NaN ב-renderVectorHudCanvas');
+
+    // --- F261 (א,ב,ג): 77-floating-origin-lod.js & 78-eoir-lidar-gimbal.js ---
+    const fo56 = require(path.join(WORLD, 'adapters/77-floating-origin-lod.js'));
+    let fo56a = false, fo56b = false;
+    try {
+      const sp = fo56.splitVec3Double([1, 2, 3], null, null);
+      fo56a = !!(sp && sp.hi && sp.lo && sp.hi[0] === 1 && sp.hi[2] === 3);
+    } catch (_) {}
+    try {
+      const dp = fo56.computeDepthBufferPrecision(10, 0.005, 1e300, 24, 1e20);
+      fo56b = Number.isFinite(dp.logNdcValue) && Number.isFinite(dp.precisionGainFactor) && Number.isFinite(dp.logMinDeltaM);
+    } catch (_) {}
+    ok(fo56a, 'סבב 56 / F261 (א): 77-floating-origin-lod.js מגדר splitVec3Double(v, null, null)');
+    ok(fo56b, 'סבב 56 / F261 (ב): 77-floating-origin-lod.js תוחם zFar ו-logC ב-computeDepthBufferPrecision נגד גלישת Infinity/NaN');
+
+    const eoir56 = require(path.join(WORLD, 'adapters/78-eoir-lidar-gimbal.js'));
+    const eoir56Src = fs.readFileSync(path.join(WORLD, 'adapters/78-eoir-lidar-gimbal.js'), 'utf8');
+    let eoir56Ok = false;
+    try {
+      const opt = eoir56.computeGimbalOpticsAndGsd(1e308, 25, 3, 18.5);
+      let drewTiny = false;
+      eoir56.renderEoirLidarPipCanvas({ width: 10, height: 10, getContext: () => ({ clearRect() { drewTiny = true; }, fillRect() { drewTiny = true; } }) }, null, null, null);
+      eoir56Ok = Number.isFinite(opt.slantRangeM) && Number.isFinite(opt.gsdEoMmPx) && !drewTiny && /pointCloudInst\.count = limit/.test(eoir56Src);
+    } catch (_) {}
+    ok(eoir56Ok, 'סבב 56 / F261 (ג): 78-eoir-lidar-gimbal.js תוחם altitudeAglM<=1e7, מגדר קנבס PiP קטן ומעדכן pointCloudInst.count');
+
+    // --- F262 (א,ב,ג,ד): 71-starlink-leo-shell, 72-rf-link-budget & 73-gnss-leo-ekf ---
+    const rf56 = require(path.join(WORLD, 'adapters/72-rf-link-budget.js'));
+    let rf56a = false, rf56b = false;
+    try { rf56a = Number.isFinite(rf56.computeFsplDb(1e308, 1e308)); } catch (_) {}
+    try {
+      const at = rf56.computeAtmosphericLossDb(30, 1e308, 0);
+      rf56b = Number.isFinite(at.rainLossDb) && Number.isFinite(at.totalAtmoLossDb);
+    } catch (_) {}
+    ok(rf56a, 'סבב 56 / F262 (א): 72-rf-link-budget.js תוחם distanceM ו-freqHz ב-computeFsplDb נגד Infinity');
+    ok(rf56b, 'סבב 56 / F262 (ב): 72-rf-link-budget.js תוחם rainRateMmHr<=1000 ב-computeAtmosphericLossDb נגד Infinity');
+
+    const leo56Src = fs.readFileSync(path.join(WORLD, 'adapters/71-starlink-leo-shell.js'), 'utf8');
+    const rf56Src = fs.readFileSync(path.join(WORLD, 'adapters/72-rf-link-budget.js'), 'utf8');
+    ok(/typeof scene\.add === 'function'/.test(leo56Src) && /typeof scene\.add === 'function'/.test(rf56Src),
+      'סבב 56 / F262 (ג): 71-starlink-leo-shell ו-72-rf-link-budget מגדרים scene.add ו-parent.remove ב-dispose()');
+
+    const ekf56Src = fs.readFileSync(path.join(WORLD, 'adapters/73-gnss-leo-ekf.js'), 'utf8');
+    ok(/function pushPoint\(trail, pt\)[\s\S]{0,140}Number\.isFinite\(pt\.x\)/.test(ekf56Src)
+      && /typeof scene\.add === 'function'/.test(ekf56Src),
+      'סבב 56 / F262 (ד): 73-gnss-leo-ekf.js מגדר NaN ב-pushPoint ו-scene.add/parent.remove ב-createThreeEkfLayer');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

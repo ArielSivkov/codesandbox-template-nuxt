@@ -588,7 +588,7 @@
     group.add(instancedMesh);
     group.add(primaryBeamLine);
     group.add(backupBeamLine);
-    scene.add(group);
+    if (typeof scene.add === 'function') scene.add(group);
 
     const satScenePositions = new Float32Array(count * 3);
 
@@ -708,7 +708,8 @@
     }
 
     function dispose() {
-      scene.remove(group);
+      if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
+      else if (typeof scene.remove === 'function') scene.remove(group);
       geometry.dispose();
       material.dispose();
       primaryBeamGeom.dispose();

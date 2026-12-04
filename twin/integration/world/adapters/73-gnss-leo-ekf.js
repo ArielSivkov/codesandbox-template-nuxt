@@ -632,10 +632,11 @@
     const ellipsoidMesh = new THREE.Mesh(ellipGeo, ellipMat);
     group.add(ellipsoidMesh);
 
-    scene.add(group);
+    if (typeof scene.add === 'function') scene.add(group);
     let initialized = false;
 
     function pushPoint(trail, pt) {
+      if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y) || !Number.isFinite(pt.z)) return;
       const arr = trail.coords;
       if (!initialized) {
         for (let i = 0; i < maxPts; i++) {
@@ -675,7 +676,8 @@
     }
 
     function dispose() {
-      scene.remove(group);
+      if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
+      else if (typeof scene.remove === 'function') scene.remove(group);
       truthTrail.geom.dispose();
       truthTrail.mat.dispose();
       naiveTrail.geom.dispose();

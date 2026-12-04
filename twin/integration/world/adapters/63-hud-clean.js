@@ -5,14 +5,16 @@
  * לא נוגע בקוד של מודולים אחרים: רק מזיז את הכפתורים שלהם (המטפלים שלהם נשארים). ?hud=old מבטל הכול.
  */
 (function () {
-  if (/[?&]hud=old\b/.test(location.search)) return;
-  const qs = new URLSearchParams(location.search);
+  if (typeof location === 'undefined' || typeof document === 'undefined') return;
+  if (/[?&]hud=old\b/.test(location.search || '')) return;
+  const qs = new URLSearchParams(location.search || '');
   // #bMine נשאר ב-#top (מוסתר): מודולים אחרים עושים insertBefore(…, bMine) – העברה שלו הפילה את מודול המצלמה (צוות אדום א1/א2)
   const KEEP = new Set(['mode', 'bMenu', 'yzMoreB', 'bMine']);
   const NAMES = { bMine: 'הנכסים שלי', bEnv: 'זמן ומזג אוויר', yzSnd: 'קול', yzMods: 'מודולים וביצועים', yzAcct: 'חשבון ודמות', yzHome: 'השכונה שלי', yzCam: 'מבט מצלמה' };
 
-  const st = document.createElement('style'); st.id = 'yzHudCleanCss';
-  st.textContent = `
+  if (document.head && !document.getElementById('yzHudCleanCss')) {
+    const st = document.createElement('style'); st.id = 'yzHudCleanCss';
+    st.textContent = `
 #top{flex-wrap:nowrap!important}
 #top #bMine{display:none!important}
 #yzMoreB{font-size:17px;min-width:42px}
@@ -33,7 +35,8 @@ body.yz-info #yzHUDp{top:calc(env(safe-area-inset-top) + 56px)!important}
 #mm{cursor:pointer}
 body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzMoreB,body.yz-map-open #yzMore,body.yz-cmp #yzMore,body.yz-chess #yzMore{display:none!important}
 `;
-  document.head.appendChild(st);
+    document.head.appendChild(st);
+  }
 
   const fps = document.getElementById('fps');
   if (fps && qs.get('fps') !== '1') fps.classList.add('hidden');
@@ -46,7 +49,8 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
       const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzMoreB'; b.textContent = '⋯'; b.setAttribute('aria-label', 'עוד'); b.setAttribute('aria-expanded', 'false');
       const shut = () => { more.classList.remove('open'); b.classList.remove('on'); b.setAttribute('aria-expanded', 'false'); };
       b.onclick = e => { e.stopPropagation(); const o = more.classList.toggle('open'); if (o) { if (window.YZW && YZW.closeSheet) YZW.closeSheet(); if (window.YZAcct && YZAcct.close) YZAcct.close(); if (window.YZMP && YZMP.close) YZMP.close(); if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); if (window.G27NPC && G27NPC.ui && G27NPC.ui.close) G27NPC.ui.close(); ['menu', 'env', 'mine', 'card', 'npcDlg'].forEach(id => { const x = document.getElementById(id); if (x) x.style.display = 'none'; }); document.body.classList.remove('yz-card-open'); } b.setAttribute('aria-expanded', o ? 'true' : 'false'); b.classList.toggle('on', o); };
-      top.insertBefore(b, document.getElementById('bMenu'));
+      const bm = document.getElementById('bMenu');
+      top.insertBefore(b, bm && bm.parentNode === top ? bm : null);
       const info = document.createElement('button'); info.className = 'btn'; info.id = 'yzInfoB'; info.textContent = 'ℹ'; info.dataset.name = 'פסי מידע';
       info.onclick = () => { const on = document.body.classList.toggle('yz-info'); info.classList.toggle('on', on); try { localStorage.setItem('yz.info', on ? '1' : '0'); } catch (e) { /* */ } };
       try { if (localStorage.getItem('yz.info') === '1') { document.body.classList.add('yz-info'); info.classList.add('on'); } } catch (e) { /* */ }
@@ -54,12 +58,12 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
       const mine = document.createElement('button'); mine.className = 'btn'; mine.id = 'yzMineP';
       const syncMine = () => { const n = document.getElementById('nMine'); mine.textContent = '⭐ הנכסים שלי ' + (n ? n.textContent : ''); };
       mine.onclick = () => { const b0 = document.getElementById('bMine'); if (b0) b0.click(); }; syncMine();
-      const nm = document.getElementById('nMine'); if (nm) { obsNm = new MutationObserver(syncMine); obsNm.observe(nm, { childList: true, characterData: true, subtree: true }); }
+      const nm = document.getElementById('nMine'); if (nm && typeof MutationObserver === 'function') { obsNm = new MutationObserver(syncMine); obsNm.observe(nm, { childList: true, characterData: true, subtree: true }); }
       more.appendChild(mine);
       // לחיצה על כפתור במגירה סוגרת אותה (חוץ מ-ℹ וקול, שמחליפים מצב)
       more.addEventListener('click', e => { const t = e.target && e.target.closest ? e.target.closest('button') : null; if (t && t.id !== 'yzInfoB' && t.id !== 'yzSnd') shut(); });
-      addEventListener('keydown', e => { if (e.code === 'Escape' && more.classList.contains('open')) { shut(); e._yzHandled = true; e.stopImmediatePropagation(); } }, true);
-      document.addEventListener('pointerdown', e => { if (more.classList.contains('open') && !more.contains(e.target) && e.target !== b) { shut(); e._yzDismissed = true; } }, true);
+      addEventListener('keydown', onKey = e => { if (e.code === 'Escape' && more.classList.contains('open')) { shut(); e._yzHandled = true; e.stopImmediatePropagation(); } }, true);
+      document.addEventListener('pointerdown', onDown = e => { if (more.classList.contains('open') && !more.contains(e.target) && e.target !== b) { shut(); e._yzDismissed = true; } }, true);
     }
     for (const el of [...top.children]) {
       if (KEEP.has(el.id) || el.tagName !== 'BUTTON') continue;
@@ -69,12 +73,18 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
     return true;
   }
 
-  let obsNm = null, obsTop = null;
+  let obsNm = null, obsTop = null, onKey = null, onDown = null;
   const t = setInterval(() => {
     if (!build()) return; clearInterval(t);
     const top = document.getElementById('top');
-    if (top) { obsTop = new MutationObserver(() => build()); obsTop.observe(top, { childList: true }); }
+    if (top && typeof MutationObserver === 'function') { obsTop = new MutationObserver(() => build()); obsTop.observe(top, { childList: true }); }
   }, 50);
   const tEnd = setTimeout(() => clearInterval(t), 20000);
-  addEventListener('pagehide', () => { clearInterval(t); clearTimeout(tEnd); if (obsNm) { obsNm.disconnect(); obsNm = null; } if (obsTop) { obsTop.disconnect(); obsTop = null; } });
+  addEventListener('pagehide', () => {
+    clearInterval(t); clearTimeout(tEnd);
+    if (onKey) { removeEventListener('keydown', onKey, true); onKey = null; }
+    if (onDown) { document.removeEventListener('pointerdown', onDown, true); onDown = null; }
+    if (obsNm) { obsNm.disconnect(); obsNm = null; }
+    if (obsTop) { obsTop.disconnect(); obsTop = null; }
+  });
 })();

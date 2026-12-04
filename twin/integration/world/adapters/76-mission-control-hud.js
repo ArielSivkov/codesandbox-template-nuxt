@@ -41,12 +41,12 @@
    * Computes IEEE 802.3 CRC-32 checksum over a Float64Array or Uint8Array buffer view.
    */
   function computeCrc32(floatArraySlice) {
-    if (!floatArraySlice || !floatArraySlice.buffer || !(floatArraySlice.byteLength >= 0)) return 0;
-    const bytes = new Uint8Array(
-      floatArraySlice.buffer,
-      floatArraySlice.byteOffset || 0,
-      floatArraySlice.byteLength
-    );
+    if (!floatArraySlice || !floatArraySlice.buffer) return 0;
+    const off = floatArraySlice.byteOffset || 0;
+    const len = floatArraySlice.byteLength;
+    const bufLen = floatArraySlice.buffer.byteLength;
+    if (!Number.isInteger(off) || !Number.isInteger(len) || off < 0 || len < 0 || off + len > bufLen) return 0;
+    const bytes = new Uint8Array(floatArraySlice.buffer, off, len);
     let crc = 0xffffffff;
     for (let i = 0; i < bytes.length; i++) {
       const idx = (crc ^ bytes[i]) & 0xff;
@@ -284,7 +284,7 @@
     if (!canvasEl || typeof canvasEl.getContext !== 'function') return;
     const w = canvasEl.width;
     const h = canvasEl.height;
-    if (!(w > 32 && h > 32)) return;
+    if (!(Number.isFinite(w) && Number.isFinite(h) && w > 32 && h > 32)) return;
     if (!navballProj || !fdrRecorder || !fdrRecorder.wfSnrDb || typeof fdrRecorder.getWfHead !== 'function') return;
     const metrics = liveMetrics && typeof liveMetrics === 'object' ? liveMetrics : {};
     const ctx = canvasEl.getContext('2d');
@@ -311,7 +311,8 @@
     ctx.fillText('SNR & SHANNON WATERFALL (11.7GHz)', wfX + 2, 12);
 
     const wfLen = HR06_HUD_CONSTANTS.WATERFALL_HISTORY_LEN;
-    const head = fdrRecorder.getWfHead();
+    const rawHead = fdrRecorder.getWfHead();
+    const head = Number.isFinite(rawHead) ? ((Math.floor(rawHead) % wfLen) + wfLen) % wfLen : 0;
     const snrBuf = fdrRecorder.wfSnrDb;
     const barW = Math.max(1.5, wfW / wfLen);
 

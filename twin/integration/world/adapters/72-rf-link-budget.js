@@ -65,8 +65,8 @@
    * Exact Free-Space Path Loss (dB) from Friis Transmission Equation.
    */
   function computeFsplDb(distanceM, freqHz) {
-    const f = Number.isFinite(freqHz) && freqHz > 0 ? freqHz : RF_CONSTANTS.KU_FREQ_HZ;
-    const d = Number.isFinite(distanceM) ? Math.max(1.0, distanceM) : 550000.0;
+    const f = Number.isFinite(freqHz) && freqHz > 0 ? Math.min(1e15, freqHz) : RF_CONSTANTS.KU_FREQ_HZ;
+    const d = Number.isFinite(distanceM) ? Math.max(1.0, Math.min(1e15, distanceM)) : 550000.0;
     const fourPiDFOverC = (4.0 * Math.PI * d * f) / RF_CONSTANTS.C_LIGHT_MPS;
     return 20.0 * Math.log10(fourPiDFOverC);
   }
@@ -80,7 +80,7 @@
     const sinEl = Math.sin(elClamped * RF_CONSTANTS.DEG2RAD);
     const gasLossDb = RF_CONSTANTS.GAS_ZENITH_KU_DB / sinEl;
 
-    const r = Number.isFinite(rainRateMmHr) ? Math.max(0.0, rainRateMmHr) : 0.0;
+    const r = Number.isFinite(rainRateMmHr) ? Math.max(0.0, Math.min(1000.0, rainRateMmHr)) : 0.0;
     if (r <= 0.01) {
       return { gasLossDb, rainLossDb: 0.0, totalAtmoLossDb: gasLossDb };
     }
@@ -492,7 +492,7 @@
     const domeMesh = new THREE.Mesh(geometry, material);
     domeMesh.name = 'AshdodRfObstructionDome_1DrawCall';
     domeMesh.frustumCulled = false;
-    scene.add(domeMesh);
+    if (typeof scene.add === 'function') scene.add(domeMesh);
 
     function updateDome(terminalPos, cellStates) {
       if (terminalPos && Number.isFinite(terminalPos.x) && Number.isFinite(terminalPos.y) && Number.isFinite(terminalPos.z)) {
@@ -529,7 +529,8 @@
     }
 
     function dispose() {
-      scene.remove(domeMesh);
+      if (domeMesh.parent && typeof domeMesh.parent.remove === 'function') domeMesh.parent.remove(domeMesh);
+      else if (typeof scene.remove === 'function') scene.remove(domeMesh);
       geometry.dispose();
       material.dispose();
     }

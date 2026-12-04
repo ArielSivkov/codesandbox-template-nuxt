@@ -1563,3 +1563,15 @@
 | יעד city:נאות אפקה / צהלה (תל אביב) | PASS | loaded=true ground=1m nearBlds=95 walk=6m dark=0% shot=shots/stageb_city_neotafekatzahala.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 09:34:07 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:מרכז ראשון לציון (רוקח / חנקין) | PASS | loaded=true ground=1m nearBlds=125 walk=2.2m dark=0.1% shot=shots/stageb_city_rishoncenter.jpg |
+| יעד city:רעננה צפון-מזרח (ההסתדרות) | PASS | loaded=true ground=1m nearBlds=144 walk=4.4m dark=0% shot=shots/stageb_city_raananane.jpg |
+| יעד city:כפר גנים (פתח תקווה) | PASS | loaded=true ground=1m nearBlds=116 walk=3m dark=0% shot=shots/stageb_city_kfarganimpt.jpg |
+| יעד city:הרצליה מרכז (פינסקר) | PASS | loaded=true ground=1m nearBlds=120 walk=1.1m dark=0% shot=shots/stageb_city_herzliyacenter.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

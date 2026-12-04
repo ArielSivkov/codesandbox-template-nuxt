@@ -41,6 +41,7 @@
     simSec: 0,
     uiAccSec: 0,
     keyHandler: null,
+    unsubMode: null,
     lastSummary: null
   };
 
@@ -76,18 +77,19 @@
       : null;
 
     var padRes = gfoldMod && typeof gfoldMod.evaluatePadState === 'function'
-      ? safeCall(function () { return gfoldMod.evaluatePadState('K1_ROOF', safeSec); }, null)
+      ? safeCall(function () { return gfoldMod.evaluatePadState('ktowers_helipad', safeSec); }, null)
       : null;
 
     var bom = bina && Number.isFinite(Number(bina.serialBomIls)) ? Number(bina.serialBomIls) : 197800;
+    var gsdVal = opticsRes && Number.isFinite(opticsRes.gsdEoMmPx) ? opticsRes.gsdEoMmPx : (opticsRes && Number.isFinite(opticsRes.eoGsdCrossMm) ? opticsRes.eoGsdCrossMm : 3.44);
     return {
       version: '0.5.0-build32',
       scenario: S.scenarioKey,
       starlinkSatsShell1: 1584,
       meshLambda2: meshRes && Number.isFinite(meshRes.fiedlerLambda2) ? Number(meshRes.fiedlerLambda2.toFixed(4)) : 2.0,
       meshLatencyMs: meshRes && Number.isFinite(meshRes.hqE2eLatencyMs) ? Number(meshRes.hqE2eLatencyMs.toFixed(2)) : 27.4,
-      eoirGsdMmPx: opticsRes && Number.isFinite(opticsRes.eoGsdCrossMm) ? Number(opticsRes.eoGsdCrossMm.toFixed(2)) : 3.44,
-      gfoldPadTarget: padRes ? 'K1_ROOF' : 'HAEREZ4_ROOF',
+      eoirGsdMmPx: Number(gsdVal.toFixed(2)),
+      gfoldPadTarget: (padRes && padRes.pad && padRes.pad.id) ? padRes.pad.id : 'haerez4_roof_pad',
       rfReady: Boolean(rfMod),
       a27Hour: bina && Number.isFinite(Number(bina.hour)) ? Number(bina.hour) : 83,
       a27StepGlbCount: bina && Number.isFinite(Number(bina.stepGlbAssemblies)) ? Number(bina.stepGlbAssemblies) : 204,
@@ -119,12 +121,14 @@
 
     // טלפון לאורך: ב-left:172px התווית כיסתה את מצב התנועה, "⋯" ו-☰ שבפס העליון (ממצא השומר, 02.12.2026).
     // במסך צר היא יורדת לפינה השמאלית התחתונה, מעל פס המהירות, והמגירה נפתחת כלפי מעלה ברוחב מלא.
-    var narrowCss = document.createElement('style');
-    narrowCss.id = 'yzw-spacex-a27-narrow';
-    narrowCss.textContent = '@media (max-width:600px) and (max-aspect-ratio:1/1){' +
-      '#yzw-spacex-a27-pill{top:auto!important;left:8px!important;bottom:calc(env(safe-area-inset-bottom) + 212px)!important}' +
-      '#yzw-spacex-a27-drawer{top:auto!important;left:8px!important;width:min(350px, calc(100vw - 16px))!important;bottom:calc(env(safe-area-inset-bottom) + 244px)!important;max-height:55vh;overflow:auto}}';
-    document.head.appendChild(narrowCss);
+    if (document.head && !document.getElementById('yzw-spacex-a27-narrow')) {
+      var narrowCss = document.createElement('style');
+      narrowCss.id = 'yzw-spacex-a27-narrow';
+      narrowCss.textContent = '@media (max-width:600px) and (max-aspect-ratio:1/1){' +
+        '#yzw-spacex-a27-pill{top:auto!important;left:8px!important;bottom:calc(env(safe-area-inset-bottom) + 212px)!important}' +
+        '#yzw-spacex-a27-drawer{top:auto!important;left:8px!important;width:min(350px, calc(100vw - 16px))!important;bottom:calc(env(safe-area-inset-bottom) + 244px)!important;max-height:55vh;overflow:auto}}';
+      document.head.appendChild(narrowCss);
+    }
 
     var drawer = document.createElement('div');
     drawer.id = 'yzw-spacex-a27-drawer';
@@ -330,7 +334,10 @@
 
       S.lastSummary = computeLiveSnapshot(0);
       mountCompactHud();
-      if (api && typeof api.on === 'function') api.on('mode', closeHud);
+      if (api && typeof api.on === 'function') {
+        var ret = api.on('mode', closeHud);
+        S.unsubMode = typeof ret === 'function' ? ret : (typeof api.off === 'function' ? function () { api.off('mode', closeHud); } : null);
+      }
 
       if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
         S.keyHandler = function (ev) {
@@ -395,6 +402,7 @@
         var nCss = document.getElementById('yzw-spacex-a27-narrow');
         if (nCss && nCss.parentNode) nCss.parentNode.removeChild(nCss);
       }
+      if (S.unsubMode) { safeCall(S.unsubMode); S.unsubMode = null; }
       if (S.keyHandler && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
         window.removeEventListener('keydown', S.keyHandler, true);
       }

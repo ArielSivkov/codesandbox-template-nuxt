@@ -117,7 +117,7 @@
    * and 3-axis gyro-stabilized residual LOS jitter for both EO 4K and LWIR Thermal channels.
    */
   function computeGimbalOpticsAndGsd(altitudeAglM = 65.0, nadirAngleDeg = 25.0, zoomFactor = 3.0, bodyVibrationMrad = 18.5) {
-    const h = Math.max(1.0, safeFinite(altitudeAglM, 65.0));
+    const h = Math.max(1.0, Math.min(1e7, safeFinite(altitudeAglM, 65.0)));
     const nadirClamped = Math.max(0.0, Math.min(70.0, safeFinite(nadirAngleDeg, 25.0)));
     const thetaRad = (nadirClamped * Math.PI) / 180.0;
     const cosTheta = Math.cos(thetaRad);
@@ -441,14 +441,15 @@
         pointCloudInst.setMatrixAt(i, dummy.matrix);
 
         if (spectrumMode === 'LWIR_THERMAL') {
-          color.setHex(thermalColorHex(pt.tempC));
+          color.setHex(thermalColorHex(safeFinite(pt.tempC, 22.0)));
         } else if (spectrumMode === 'EO_RGB') {
           color.setHex(0x94a3b8);
         } else {
-          color.setHex(pt.colorHex);
+          color.setHex(Number.isFinite(pt.colorHex) ? pt.colorHex : 0x10b981);
         }
         if (pointCloudInst.setColorAt) pointCloudInst.setColorAt(i, color);
       }
+      pointCloudInst.count = limit;
       pointCloudInst.instanceMatrix.needsUpdate = true;
       if (pointCloudInst.instanceColor) pointCloudInst.instanceColor.needsUpdate = true;
 
@@ -514,11 +515,12 @@
    */
   function renderEoirLidarPipCanvas(canvasEl, scanReport, opticsReport, thermalReport, spectrumMode = 'LIDAR_PERMIT', timeSec = 0.0) {
     if (!canvasEl || typeof canvasEl.getContext !== 'function') return;
+    const w = canvasEl.width || 280;
+    const h = canvasEl.height || 92;
+    if (!(Number.isFinite(w) && Number.isFinite(h) && w >= 40 && h >= 32)) return;
     const ctx = canvasEl.getContext('2d');
     if (!ctx) return;
 
-    const w = canvasEl.width || 280;
-    const h = canvasEl.height || 92;
     ctx.clearRect(0, 0, w, h);
 
     ctx.fillStyle = '#050811';

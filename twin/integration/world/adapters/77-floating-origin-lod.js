@@ -128,16 +128,18 @@
     return { hi, lo };
   }
 
-  function splitVec3Double(vec64, outHi = new Float32Array(3), outLo = new Float32Array(3)) {
+  function splitVec3Double(vec64, outHi, outLo) {
+    const hiBuf = (outHi && typeof outHi.length === 'number' && outHi.length >= 3) ? outHi : new Float32Array(3);
+    const loBuf = (outLo && typeof outLo.length === 'number' && outLo.length >= 3) ? outLo : new Float32Array(3);
     const arr = (vec64 && typeof vec64.length === 'number') ? vec64 : [0.0, 0.0, 0.0];
     for (let i = 0; i < 3; i++) {
       const v = safeFinite(arr[i], 0.0);
       const hi = toFloat32(v);
       const lo = toFloat32(v - hi);
-      outHi[i] = hi;
-      outLo[i] = lo;
+      hiBuf[i] = hi;
+      loBuf[i] = lo;
     }
-    return { hi: outHi, lo: outLo };
+    return { hi: hiBuf, lo: loBuf };
   }
 
   function computeTwoFloatRelativeVec3(pos64, cam64) {
@@ -153,12 +155,12 @@
   }
 
   function computeDepthBufferPrecision(zMeters, zNear = 0.005, zFar = 1.0e7, depthBits = 24, logC = 1.0) {
-    const zn = Math.max(1e-6, safeFinite(zNear, 0.005));
-    const zfRaw = safeFinite(zFar, 1.0e7);
+    const zn = Math.max(1e-6, Math.min(1e9, safeFinite(zNear, 0.005)));
+    const zfRaw = Math.min(1e12, safeFinite(zFar, 1.0e7));
     const zf = zfRaw > zn * 1.01 ? zfRaw : Math.max(zn * 2.0, zn + 1.0);
     const bits = Math.max(8, Math.min(32, Math.floor(safeFinite(depthBits, 24) || 24)));
     const cLogRaw = safeFinite(logC, 1.0);
-    const cLog = cLogRaw > 1e-6 ? cLogRaw : 1.0;
+    const cLog = cLogRaw > 1e-6 ? Math.min(1e6, cLogRaw) : 1.0;
     const z = Math.max(zn, Math.min(zf, safeFinite(zMeters, zn)));
     const levels = Math.pow(2, bits);
     const dzNdcDz = (zf * zn) / ((zf - zn) * z * z);

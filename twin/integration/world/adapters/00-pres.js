@@ -5,27 +5,33 @@
  */
 (function () {
   'use strict';
-  var qs = new URLSearchParams(location.search);
+  if (typeof window === 'undefined' || typeof document === 'undefined' || typeof location === 'undefined') return;
+  var qs = new URLSearchParams(location.search || '');
   if (!qs.has('pres') || qs.get('pres') === '0') return;
   // מתאמי מעבדה שלא שייכים להצגה: סוכני המעבדה (59), קַו (60, פונה לשרת חיצוני), מתזמר SpaceX/A27 (80)
   var off = { agents: '0', kav: '0', 'spacex-a27-world-orchestrator': '0', nointro: '' };
   var changed = false;
   for (var k in off) if (Object.prototype.hasOwnProperty.call(off, k) && !qs.has(k)) { qs.set(k, off[k]); changed = true; }
   if (!qs.has('view')) { qs.set('view', 'eye'); changed = true; }
-  if (changed) history.replaceState(null, '', location.pathname + '?' + qs.toString().replace(/=(?=&|$)/g, '') + location.hash);
+  if (changed && typeof history !== 'undefined' && history && typeof history.replaceState === 'function') {
+    try { history.replaceState(null, '', location.pathname + '?' + qs.toString().replace(/=(?=&|$)/g, '') + location.hash); } catch (_e) { /* iframe/file origin */ }
+  }
   window.YZ_PRES = true;
 
-  var css = document.createElement('style');
-  css.textContent = [
-    '#yzw-spacex-a27-pill,#yzw-spacex-a27-drawer,#yzw-version-badge,#yzw-version-panel,#fps{display:none!important}',
-    '#load h1{font-size:30px;margin-bottom:4px}',
-    '#load .yzPresSub{font-size:15px;color:var(--fg);max-width:520px;margin:0 auto 10px;line-height:1.55}',
-    '#load ul.yzPresPts{list-style:none;padding:0;margin:0 auto 14px;max-width:460px;text-align:right;font-size:13.5px;color:var(--mut);line-height:1.6}',
-    '#load ul.yzPresPts li{padding-right:18px;position:relative}',
-    '#load ul.yzPresPts li:before{content:"";position:absolute;right:2px;top:.62em;width:7px;height:7px;border-radius:50%;background:var(--acc)}',
-    '#load .yzPresCred{font-size:11px;color:var(--mut);max-width:520px;margin:10px auto 0;line-height:1.5}'
-  ].join('\n');
-  document.head.appendChild(css);
+  if (document.head && !document.getElementById('yzPresCss')) {
+    var css = document.createElement('style');
+    css.id = 'yzPresCss';
+    css.textContent = [
+      '#yzw-spacex-a27-pill,#yzw-spacex-a27-drawer,#yzw-version-badge,#yzw-version-panel,#fps{display:none!important}',
+      '#load h1{font-size:30px;margin-bottom:4px}',
+      '#load .yzPresSub{font-size:15px;color:var(--fg);max-width:520px;margin:0 auto 10px;line-height:1.55}',
+      '#load ul.yzPresPts{list-style:none;padding:0;margin:0 auto 14px;max-width:460px;text-align:right;font-size:13.5px;color:var(--mut);line-height:1.6}',
+      '#load ul.yzPresPts li{padding-right:18px;position:relative}',
+      '#load ul.yzPresPts li:before{content:"";position:absolute;right:2px;top:.62em;width:7px;height:7px;border-radius:50%;background:var(--acc)}',
+      '#load .yzPresCred{font-size:11px;color:var(--mut);max-width:520px;margin:10px auto 0;line-height:1.5}'
+    ].join('\n');
+    document.head.appendChild(css);
+  }
 
   function splash() {
     var L = document.getElementById('load'); if (!L) return;
@@ -53,7 +59,7 @@
     if (!dev || !game) return false;
     dev.textContent = '🏙 מבט על העיר'; dev.className = 'btn pri'; dev.style.cssText = 'font-size:16px;padding:10px 18px';
     game.textContent = '🚶 ברמת הרחוב'; game.className = 'btn'; game.style.cssText = 'font-size:16px;padding:10px 18px;border-color:var(--acc)';
-    dev.parentNode.insertBefore(dev, game);
+    if (game.parentNode && dev.parentNode === game.parentNode) game.parentNode.insertBefore(dev, game);
     return true;
   }
   // כניסה "ברמת הרחוב": נקודת ההתחלה הרגילה עומדת מול גזע עץ על המדרכה. בהצגה – 15% מתחילת מקטע הארז
