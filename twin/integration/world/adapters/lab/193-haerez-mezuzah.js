@@ -1,0 +1,27 @@
+// מזוזה על משקוף הכניסה ברחוב הארז.
+// טיוטת qwen2.5-coder (מודל ענן, t:lab-haerez-mezuzah), נבדק ע"י קלוד. כל המידות והמיקום משוער.
+(function () {
+  'use strict';
+  const E = 168112, N = 632718;
+  let g = null;
+  YZW.register({
+    id: 'lab-haerez-mezuzah',
+    order: 193,
+    init(world) {
+      const T = THREE, X = -6.0; /* משוער – מישור החזית */
+      const m0 = new T.Mesh(new T.BoxGeometry(0.025, 0.12, 0.03) /* משוער */, new T.MeshStandardMaterial({ color: 0xc8b27a, roughness: 0.4, metalness: 0.5 }));
+      m0.position.set(X + 0.0125, 1.8, 5.45); /* משוער */
+      g = new T.Group();
+      g.name = 'lab-haerez-mezuzah';
+      g.add(m0);
+      if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N);
+      else world.scene.add(g);
+    },
+    dispose() {
+      if (!g) return;
+      if (g.parent) g.parent.remove(g);
+      g.traverse(c => { if (c.isMesh) { c.geometry.dispose(); c.material.dispose(); } });
+      g = null;
+    }
+  });
+}());
