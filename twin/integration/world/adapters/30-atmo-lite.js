@@ -39,8 +39,8 @@
   }
   function lampPositions(world, max) {
     const P = world.player.pos, cand = [], R2 = 520 * 520;
-    if (world.providers.lamps && world.providers.lamps.length) {   // פנסים אמיתיים-בסגנון מהריהוט הנגזר (procgen)
-      const L = world.providers.lamps.map(l => [(l.x - P.x) ** 2 + (l.z - P.z) ** 2, l.x, l.z]).filter(a => a[0] < R2).sort((a, b) => a[0] - b[0]);
+    if (world.providers && world.providers.lamps && world.providers.lamps.length) {   // פנסים אמיתיים-בסגנון מהריהוט הנגזר (procgen)
+      const L = world.providers.lamps.filter(l => l && Number.isFinite(l.x) && Number.isFinite(l.z)).map(l => [(l.x - P.x) ** 2 + (l.z - P.z) ** 2, l.x, l.z]).filter(a => a[0] < R2).sort((a, b) => a[0] - b[0]);
       const out = []; for (let i = 0; i < Math.min(max, L.length); i++) out.push(L[i][1], L[i][2]); return out; }
     for (const t of world.data.tiles.values()) for (const r of t.roads || []) {
       const p = r.p, off = r.w / 2 + 1.2; let acc = 0, side = 1;
@@ -54,9 +54,12 @@
   // לא אור פיזיקלי – הכתמים והזוהר הם קירוב (מסומנים כך); הדעיכה רק מסירה את הקפיצה המלאכותית 1→0 בגבול הבחירה.
   function lampFade(d, edge) { const a = 0.75 * edge, t = clamp((d - a) / Math.max(1e-6, edge - a), 0, 1); return 1 - t * t * (3 - 2 * t); }
   A.lampFade = lampFade;
+  const TIER_MAX = { low: 220, medium: 420, high: 700 };
   function rebuildLamps(world) {
     if (!A.pools || !A.lamps) return;
-    const max = { low: 220, medium: 420, high: 700 }[world.quality.tier] || 300;
+    if (!world || !world.player || !world.player.pos) return;
+    const tk = world.quality && typeof world.quality.tier === 'string' ? world.quality.tier : 'medium';
+    const max = Object.prototype.hasOwnProperty.call(TIER_MAX, tk) ? TIER_MAX[tk] : 300;
     const pos = lampPositions(world, max), n = pos.length / 2, H = world.data.H;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), s = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
     A.pools.count = n; const lp = A.lamps.geometry.attributes.position, lc = A.lamps.geometry.attributes.color, P = world.player.pos, c = new THREE.Color();
@@ -118,13 +121,36 @@
       grade(world);
     },
     update(dt, world) {
+      if (!world || !A.stars || !world.camera) return;
+      const safeDt = Number.isFinite(dt) && dt >= 0 ? Math.min(dt, 0.25) : 0;
       A.stars.position.copy(world.camera.position);
-      if (A.night > 0.05) { A.lampT -= dt; const P = world.player.pos; const moved = !A.lp || Math.hypot(P.x - A.lp.x, P.z - A.lp.z) > 150;
+      if (A.night > 0.05 && world.player && world.player.pos) { A.lampT -= safeDt; const P = world.player.pos; const moved = !A.lp || Math.hypot(P.x - A.lp.x, P.z - A.lp.z) > 150;
         if (A.lampT <= 0 && (moved || A.lampDirty)) { A.lampT = 2; A.lampDirty = false; A.lp = { x: P.x, z: P.z }; rebuildLamps(world); } }
-      if (A.haze > 0 && world.scene.fog && world.player.mode !== 'dev') { const f = world.scene.fog; // תקרה (אידמפוטנטית – לא מצטברת מול הריכוך של המשחק)
+      if (A.haze > 0 && world.scene && world.scene.fog && (!world.player || world.player.mode !== 'dev')) { const f = world.scene.fog; // תקרה (אידמפוטנטית – לא מצטברת מול הריכוך של המשחק)
         const cap = Math.min(3000, 1150 + Math.max(0, world.camera.position.y - 30) * 7) / (1 + A.haze * 1.6); if (f.far > cap) { f.far = cap; f.near = cap * 0.2; } }
     },
-    dispose(world) { const MAT = world.data.MAT; if (MAT && MAT.wall) { MAT.wall.emissiveMap = null; MAT.wall.emissive.set(0); MAT.wall.needsUpdate = true; } for (const k of ['road', 'walk', 'terrain']) { const m = MAT && MAT[k]; if (m && m.emissive) m.emissive.setHex(0); } if (A.mask) A.mask.dispose(); A.mask = null; if (A.pools && A.pools.material && A.pools.material.map) A.pools.material.map.dispose(); if (A.lamps && A.lamps.material && A.lamps.material.map) A.lamps.material.map.dispose(); A.pools = null; A.lamps = null; A.stars = null; A.lp = null; A.lampT = 0; A.lampDirty = false; A.haze = 0; world.renderer.toneMappingExposure = 1.05; A.cnt = 0; },
+    dispose(world) {
+      const MAT = world && world.data && world.data.MAT;
+      if (MAT && MAT.wall) { MAT.wall.emissiveMap = null; MAT.wall.emissive.set(0); MAT.wall.needsUpdate = true; }
+      for (const k of ['road', 'walk', 'terrain']) { const m = MAT && MAT[k]; if (m && m.emissive) m.emissive.setHex(0); }
+      if (A.mask) { A.mask.dispose(); A.mask = null; }
+      if (A.pools) {
+        if (A.pools.geometry && A.pools.geometry.dispose) A.pools.geometry.dispose();
+        if (A.pools.material) { if (A.pools.material.map && A.pools.material.map.dispose) A.pools.material.map.dispose(); if (A.pools.material.dispose) A.pools.material.dispose(); }
+        if (A.pools.dispose) A.pools.dispose();
+      }
+      if (A.lamps) {
+        if (A.lamps.geometry && A.lamps.geometry.dispose) A.lamps.geometry.dispose();
+        if (A.lamps.material) { if (A.lamps.material.map && A.lamps.material.map.dispose) A.lamps.material.map.dispose(); if (A.lamps.material.dispose) A.lamps.material.dispose(); }
+      }
+      if (A.stars) {
+        if (A.stars.geometry && A.stars.geometry.dispose) A.stars.geometry.dispose();
+        if (A.stars.material && A.stars.material.dispose) A.stars.material.dispose();
+      }
+      A.pools = null; A.lamps = null; A.stars = null; A.lp = null; A.lampT = 0; A.lampDirty = false; A.haze = 0;
+      if (world && world.renderer) world.renderer.toneMappingExposure = 1.05;
+      A.cnt = 0;
+    },
     hudPanels: [{ id: 'aqi', render(el, world) { const a = world.weather.aqi; if (a > 100) el.textContent = `😷 איכות אוויר ${Math.round(a)} — אובך`; } }],
   });
 })();

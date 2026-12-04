@@ -31,7 +31,8 @@ export const FOG_K = Math.sqrt(3.912); // ≈1.978, ראו weatherToVisual
 const SPEED_TO_MS = { 'm/s': 1, 'ms': 1, 'km/h': 1 / 3.6, 'kmh': 1 / 3.6, 'kn': 0.514444, 'knots': 0.514444, 'mph': 0.44704, 'mp/h': 0.44704 };
 export function speedToMs(v, unit = 'm/s') {
   if (v == null || !Number.isFinite(+v)) return null;
-  const k = SPEED_TO_MS[String(unit).trim().toLowerCase()];
+  const key = String(unit).trim().toLowerCase();
+  const k = Object.prototype.hasOwnProperty.call(SPEED_TO_MS, key) ? SPEED_TO_MS[key] : null;
   if (k == null) throw new Error(`יחידת מהירות לא מוכרת: ${unit}`);
   return +v * k;
 }
@@ -90,11 +91,16 @@ export function windAtHeight(v10, h, alpha = 0.25) {
 
 // ---------- נרמול תשובת Open-Meteo ----------
 function parseTime(t, offsetSec) {
-  if (typeof t === 'number') return t * 1000;              // timeformat=unixtime (שניות UTC)
+  if (typeof t === 'number') {
+    if (!Number.isFinite(t)) throw new Error(`זמן לא תקין: ${t}`);
+    return t * 1000;              // timeformat=unixtime (שניות UTC)
+  }
+  if (typeof t !== 'string' || !t.trim()) throw new Error(`זמן לא תקין: ${t}`);
   // iso8601 של Open-Meteo הוא זמן מקומי ללא סיומת אזור; utc_offset_seconds קבוע לכל התשובה
   const ms = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : t + 'Z');
   if (Number.isNaN(ms)) throw new Error(`זמן לא תקין: ${t}`);
-  return ms - (offsetSec || 0) * 1000;
+  const off = Number.isFinite(+offsetSec) ? +offsetSec : 0;
+  return ms - off * 1000;
 }
 function rec(get, units, time, offset) {
   const u = k => (units && units[k]) || undefined;
@@ -142,12 +148,14 @@ function nearest(list, t) { let b = null, bd = Infinity; for (const r of list) {
 
 /** אינטרפולציה בזמן t (ms) בין רשומות שעתיות. כיוון רוח מאונטרפל דרך רכיבי הווקטור (לא דרך מעלות, כדי לא לעבור דרך 180 בין 350 ל-10). */
 export function sampleAt(hourly, t) {
-  if (!hourly || !hourly.length || !Number.isFinite(t)) return null;
-  if (t <= hourly[0].time) return { ...hourly[0], time: t };
-  const last = hourly[hourly.length - 1];
+  if (!Array.isArray(hourly) || !hourly.length || !Number.isFinite(t)) return null;
+  const rows = hourly.filter(r => r && typeof r === 'object' && Number.isFinite(r.time));
+  if (!rows.length) return null;
+  if (t <= rows[0].time) return { ...rows[0], time: t };
+  const last = rows[rows.length - 1];
   if (t >= last.time) return { ...last, time: t };
-  let i = 1; while (i < hourly.length - 1 && hourly[i].time < t) i++;
-  const a = hourly[i - 1], b = hourly[i], span = b.time - a.time;
+  let i = 1; while (i < rows.length - 1 && rows[i].time < t) i++;
+  const a = rows[i - 1], b = rows[i], span = b.time - a.time;
   const f = span > 0 ? Math.max(0, Math.min(1, (t - a.time) / span)) : 0;
   const L = k => (a[k] == null || b[k] == null ? (f < 0.5 ? a[k] : b[k]) : a[k] + (b[k] - a[k]) * f);
   const r = { time: t, temp_c: L('temp_c'), wind_10m_ms: L('wind_10m_ms'), gust_ms: L('gust_ms'), cloud_cover: L('cloud_cover'),
@@ -165,10 +173,12 @@ function checkLatLon(lat, lon) {
   if (!Number.isFinite(lon) || lon < -180 || lon > 180) throw new TypeError(`lon לא תקין: ${lon}`);
 }
 const r4 = v => Math.round(v * 1e4) / 1e4;
-export function buildForecastUrl({ lat, lon, hours = 48, base = ENDPOINTS.forecast, apikey } = {}) {
+export function buildForecastUrl(opts) {
+  const { lat, lon, hours = 48, base = ENDPOINTS.forecast, apikey } = (opts && typeof opts === 'object') ? opts : {};
   checkLatLon(lat, lon);
+  const safeHours = Number.isFinite(+hours) && +hours >= 1 ? Math.min(384, Math.floor(+hours)) : 48;
   const p = new URLSearchParams({ latitude: r4(lat), longitude: r4(lon), current: VARS.join(','), hourly: VARS.join(','),
-    wind_speed_unit: 'ms', timeformat: 'unixtime', timezone: 'GMT', forecast_hours: String(hours) });
+    wind_speed_unit: 'ms', timeformat: 'unixtime', timezone: 'GMT', forecast_hours: String(safeHours) });
   if (apikey) p.set('apikey', apikey);
   return `${base}?${p}`;
 }
@@ -176,9 +186,10 @@ export function buildForecastUrl({ lat, lon, hours = 48, base = ENDPOINTS.foreca
 export const ARCHIVE_VARS = VARS.filter(v => v !== 'visibility' && v !== 'is_day');
 /** יום היסטורי ("שידור חוזר של יום אמיתי"). date = 'YYYY-MM-DD' (UTC).
  *  kind='historical-forecast' (ברירת מחדל: מ-~2022, אותו מבנה כמו forecast, כולל visibility) או 'archive' (ERA5, מ-1940, השהיה ~5 ימים). */
-export function buildHistoricalUrl({ lat, lon, date, kind = 'historical-forecast', base, apikey } = {}) {
+export function buildHistoricalUrl(opts) {
+  const { lat, lon, date, kind = 'historical-forecast', base, apikey } = (opts && typeof opts === 'object') ? opts : {};
   checkLatLon(lat, lon);
-  if (!/^\d{4}-\d\d-\d\d$/.test(date || '') || Number.isNaN(Date.parse(date))) throw new TypeError(`תאריך לא תקין: ${date}`);
+  if (typeof date !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(date) || Number.isNaN(Date.parse(date))) throw new TypeError(`תאריך לא תקין: ${date}`);
   const vars = kind === 'archive' ? ARCHIVE_VARS : VARS;
   const p = new URLSearchParams({ latitude: r4(lat), longitude: r4(lon), start_date: date, end_date: date, hourly: vars.join(','),
     wind_speed_unit: 'ms', timeformat: 'unixtime', timezone: 'GMT' });
@@ -196,8 +207,15 @@ function defaultStorage() {
   return memoryStorage();
 }
 /** מפתח מטמון: עיגול ל-0.01° (~1.1 ק"מ) — כל שכונה חולקת רשומה, פחות קריאות. */
-export function cacheKey(kind, lat, lon, extra = '') { return `wx1:${kind}:${lat.toFixed(2)}:${lon.toFixed(2)}${extra ? ':' + extra : ''}`; }
-export function createCache({ storage = defaultStorage(), now = () => Date.now() } = {}) {
+export function cacheKey(kind, lat, lon, extra = '') {
+  const la = Number.isFinite(lat) ? lat : 0;
+  const lo = Number.isFinite(lon) ? lon : 0;
+  return `wx1:${kind || 'fc'}:${la.toFixed(2)}:${lo.toFixed(2)}${extra ? ':' + extra : ''}`;
+}
+export function createCache(opts) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  const storage = (o.storage && typeof o.storage.getItem === 'function' && typeof o.storage.setItem === 'function') ? o.storage : defaultStorage();
+  const now = typeof o.now === 'function' ? o.now : () => Date.now();
   return {
     /** מחזיר {value, age_ms, fresh} או null. */
     get(key, ttlMs) {
@@ -224,21 +242,28 @@ export const PRESETS = {
   'drizzle':      { label: 'טפטוף מעונן',      temp_c: 16, wind_10m_ms: 4,   wind_dir_deg: 260, gust_ms: 7,  cloud_cover: 90,  precip_mm: 0.4, visibility_m: 9000,  pressure_hpa: 1010 },
   'fog-morning':  { label: 'ערפל בוקר',        temp_c: 15, wind_10m_ms: 1,   wind_dir_deg: 20,  gust_ms: 2,  cloud_cover: 60,  precip_mm: 0,   visibility_m: 400,   pressure_hpa: 1018 },
 };
-export function presetWeather(name = 'calm-clear', { now = Date.now(), hours = 48, lat = null, lon = null } = {}) {
-  const p = PRESETS[name] || PRESETS['calm-clear'];
+export function presetWeather(name = 'calm-clear', opts) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  const { now = Date.now(), hours = 48, lat = null, lon = null } = o;
+  const validName = typeof name === 'string' && Object.prototype.hasOwnProperty.call(PRESETS, name) ? name : 'calm-clear';
+  const p = PRESETS[validName];
   const nowMs = Number.isFinite(now) ? now : Date.now();
   const hrs = Number.isFinite(hours) && hours >= 1 ? Math.min(720, Math.floor(hours)) : 1;
   const t0 = Math.floor(nowMs / HOUR) * HOUR;
-  const mk = t => { const { label, ...v } = p; return { time: t, ...v, is_day: isDayApprox(t, lat ?? 31.8, lon ?? 34.65), wind_vec: windToVector(p.wind_10m_ms, p.wind_dir_deg) }; };
+  const safeLat = Number.isFinite(lat) ? lat : 31.8, safeLon = Number.isFinite(lon) ? lon : 34.65;
+  const mk = t => { const { label, ...v } = p; return { time: t, ...v, is_day: isDayApprox(t, safeLat, safeLon), wind_vec: windToVector(p.wind_10m_ms, p.wind_dir_deg) }; };
   const hourly = []; for (let i = 0; i < hrs; i++) hourly.push(mk(t0 + i * HOUR));
-  return { source: 'preset:' + (PRESETS[name] ? name : 'calm-clear'), lat, lon, elevation_m: null, timezone: 'GMT', current: mk(nowMs), hourly };
+  return { source: 'preset:' + validName, lat, lon, elevation_m: null, timezone: 'GMT', current: mk(nowMs), hourly };
 }
 /** קירוב יום/לילה לפי גובה שמש (מספיק לערכה ידנית; Open-Meteo מחזיר is_day אמיתי). */
 export function isDayApprox(t, lat, lon) {
-  const d = t / 86400000 + 2440587.5 - 2451545.0, g = (357.529 + 0.98560028 * d) * DEG, q = 280.459 + 0.98564736 * d;
+  const tt = Number.isFinite(t) ? t : Date.now();
+  const la0 = Number.isFinite(lat) ? lat : 31.8;
+  const lo0 = Number.isFinite(lon) ? lon : 34.65;
+  const d = tt / 86400000 + 2440587.5 - 2451545.0, g = (357.529 + 0.98560028 * d) * DEG, q = 280.459 + 0.98564736 * d;
   const L = (q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * DEG, e = 23.439 * DEG;
   const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L));
-  const gmst = (18.697374558 + 24.06570982441908 * d) % 24, ha = (gmst * 15 + lon) * DEG - ra, la = lat * DEG;
+  const gmst = (18.697374558 + 24.06570982441908 * d) % 24, ha = (gmst * 15 + lo0) * DEG - ra, la = la0 * DEG;
   return Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(ha) > -0.0145; // ‎-0.83°
 }
 
@@ -276,7 +301,7 @@ async function cachedFetch({ key, tries, ttlMs, maxStaleMs, fetchImpl, timeoutMs
     } catch (e) { err = e; if (['NETWORK', 'TIMEOUT', 'NO_FETCH', 'RATE_LIMIT'].includes(e.code)) break; }
   }
   {
-    const error = { code: err.code || 'PARSE', message: err.message };
+    const error = { code: (err && err.code) || 'PARSE', message: (err && err.message) || 'אין מקורות' };
     if (hit && hit.age_ms <= maxStaleMs) return { status: 'stale-cache', age_ms: hit.age_ms, data: hit.value, error };
     return { status: 'preset', age_ms: null, data: fallback(), error };
   }
@@ -286,8 +311,9 @@ async function cachedFetch({ key, tries, ttlMs, maxStaleMs, fetchImpl, timeoutMs
  * מזג אוויר נוכחי + תחזית שעתית. לעולם לא נכשל בגלל רשת: מחזיר {status, data, error?, age_ms}.
  * status: 'live' | 'cache' | 'stale-cache' | 'preset'.  זורק TypeError רק על קלט שגוי (lat/lon).
  */
-export async function getWeather({ lat, lon, hours = 48, ttlMs = 30 * 60e3, maxStaleMs = 48 * HOUR, timeoutMs = 8000,
-  fetchImpl, storage, now = () => Date.now(), preset = 'calm-clear', base, apikey } = {}) {
+export async function getWeather(opts) {
+  const { lat, lon, hours = 48, ttlMs = 30 * 60e3, maxStaleMs = 48 * HOUR, timeoutMs = 8000,
+    fetchImpl, storage, now = () => Date.now(), preset = 'calm-clear', base, apikey } = (opts && typeof opts === 'object') ? opts : {};
   const url = buildForecastUrl({ lat, lon, hours, base, apikey });
   const cache = createCache({ storage, now });
   return cachedFetch({ key: cacheKey('fc', lat, lon), tries: [{ url, source: 'open-meteo:forecast' }], ttlMs, maxStaleMs, fetchImpl, timeoutMs, cache,
@@ -295,8 +321,9 @@ export async function getWeather({ lat, lon, hours = 48, ttlMs = 30 * 60e3, maxS
 }
 /** יום היסטורי לשידור חוזר: קודם historical-forecast (כולל visibility), ואם נדחה (למשל תאריך לפני 2022) — ERA5 archive.
  *  נתון היסטורי כמעט לא משתנה — TTL ארוך (30 יום). */
-export async function getHistoricalDay({ lat, lon, date, ttlMs = 30 * 24 * HOUR, timeoutMs = 15000, fetchImpl, storage, now = () => Date.now(),
-  preset = 'calm-clear', apikey } = {}) {
+export async function getHistoricalDay(opts) {
+  const { lat, lon, date, ttlMs = 30 * 24 * HOUR, timeoutMs = 15000, fetchImpl, storage, now = () => Date.now(),
+    preset = 'calm-clear', apikey } = (opts && typeof opts === 'object') ? opts : {};
   const tries = [
     { url: buildHistoricalUrl({ lat, lon, date, kind: 'historical-forecast', apikey }), source: 'open-meteo:historical-forecast' },
     { url: buildHistoricalUrl({ lat, lon, date, kind: 'archive', apikey }), source: 'open-meteo:archive-era5' },

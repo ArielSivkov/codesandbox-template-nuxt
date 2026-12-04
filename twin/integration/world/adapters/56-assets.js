@@ -3,17 +3,37 @@
  */
 (function () {
   'use strict';
-  const S = { car: null, model: null, hidden: [] };
+  const S = { car: null, model: null, hidden: [], gen: 0 };
+  function disposeModel(m) {
+    if (!m) return;
+    m.traverse(o => {
+      if (o.geometry && o.geometry.dispose) o.geometry.dispose();
+      const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      ms.forEach(mm => {
+        if (!mm) return;
+        for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+          if (mm[k] && mm[k].dispose) mm[k].dispose();
+        }
+        if (mm.dispose) mm.dispose();
+      });
+    });
+  }
   YZW.register({
     id: 'assets', name: 'נכסי CC0: דגם רכב', dept: 'assets', order: 56,
     async init(world, api) {
+      const myGen = ++S.gen;
+      if (S.model) { if (S.car) S.car.remove(S.model); disposeModel(S.model); S.model = null; }
+      S.car = null; S.hidden = [];
       if (!window.ESH_GLTF) await api.loadScript('vendor/loaders.js');
+      if (myGen !== S.gen) return;
       const G = window.ESH_GLTF, L = new G.GLTFLoader(); if (G.MeshoptDecoder) L.setMeshoptDecoder(G.MeshoptDecoder);
       const gltf = await new Promise((ok, no) => L.load('mods/assets/models/car_sedan.glb', ok, undefined, no));
+      if (myGen !== S.gen) { disposeModel(gltf && gltf.scene); return; }
+      if (!world || !world.scene) { disposeModel(gltf && gltf.scene); return; }
       world.scene.traverse(o => { if (!S.car && o.userData && o.userData.wheels && o.isGroup) S.car = o; });
-      if (!S.car) throw new Error('רכב המשחק לא נמצא');
+      if (!S.car) { disposeModel(gltf && gltf.scene); throw new Error('רכב המשחק לא נמצא'); }
       const m = gltf.scene; const box = new THREE.Box3().setFromObject(m), sz = box.getSize(new THREE.Vector3());
-      const k = 4.3 / Math.max(sz.x, sz.z); m.scale.setScalar(k); if (sz.x > sz.z) m.rotation.y = Math.PI / 2;
+      const k = 4.3 / Math.max(1e-3, sz.x, sz.z); m.scale.setScalar(k); if (sz.x > sz.z) m.rotation.y = Math.PI / 2;
       box.setFromObject(m); m.position.y -= box.min.y; m.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
       const isAriel = c => c && (c.name === 'ariel-a1' || c.name === 'ariel-a1-beam');
       const hasAriel = !!(world.arielCar || S.car.children.some(isAriel));
@@ -22,9 +42,10 @@
       S.car.add(m); S.model = m;
     },
     dispose() {
+      S.gen++;
       if (S.model) {
         if (S.car) S.car.remove(S.model);
-        S.model.traverse(o => { if (o.geometry) o.geometry.dispose(); const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; ms.forEach(mm => mm && mm.dispose && mm.dispose()); });
+        disposeModel(S.model);
       }
       const hasAriel = !!(S.car && S.car.children.some(c => c && c.name === 'ariel-a1'));
       if (!hasAriel) for (const c of S.hidden) c.visible = true;

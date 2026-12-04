@@ -55,8 +55,8 @@ async function pageIsVisible() {
 
 function itemSession(item) {
   if (!item || typeof item !== 'object') return 'bg_' + new Date().toISOString().slice(0, 10);
-  if (item.session) return item.session;
-  if (item.meta && item.meta.session) return item.meta.session;
+  if (typeof item.session === 'string' && item.session.trim()) return item.session.trim();
+  if (item.meta && typeof item.meta === 'object' && typeof item.meta.session === 'string' && item.meta.session.trim()) return item.meta.session.trim();
   var m = /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})_\d{5}$/.exec(String(item.id || ''));
   return m ? m[1] : 'bg_' + new Date().toISOString().slice(0, 10);
 }
@@ -74,15 +74,22 @@ function dataUrlToBytes(dataUrl) {
   }
 }
 function metaB64Url(obj) {
-  var utf8 = encodeURIComponent(JSON.stringify(obj || {})).replace(/%([0-9A-F]{2})/g, function (_, h) { return String.fromCharCode(parseInt(h, 16)); });
-  return btoa(utf8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  try {
+    var json = JSON.stringify(obj && typeof obj === 'object' ? obj : {});
+    if (typeof json !== 'string') json = '{}';
+    var utf8 = encodeURIComponent(json).replace(/%([0-9A-F]{2})/g, function (_, h) { return String.fromCharCode(parseInt(h, 16)); });
+    return btoa(utf8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  } catch (_) {
+    return btoa('{}').replace(/=+$/, '');
+  }
 }
 
 async function uploadOne(item, key, left) {
   var u = new URL('/api/upload', self.location.origin);
   u.searchParams.set('session', itemSession(item));
   u.searchParams.set('name', String((item && (item.name || item.id)) || 'frame.jpg'));
-  var meta = Object.assign({}, (item && item.meta) || {}, { uploadedBy: 'sw-' + SW_VERSION });
+  var rawMeta = item && item.meta && typeof item.meta === 'object' && !Array.isArray(item.meta) ? item.meta : {};
+  var meta = Object.assign({}, rawMeta, { uploadedBy: 'sw-' + SW_VERSION });
   var headers = { 'Content-Type': 'image/jpeg', 'X-Meta': metaB64Url(meta), 'X-Queue-Depth': String(left) };
   if (key) headers['X-Key'] = key;
   return fetch(u.href, { method: 'POST', headers: headers, body: dataUrlToBytes(item.dataUrl) });

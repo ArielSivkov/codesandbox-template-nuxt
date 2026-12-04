@@ -5525,6 +5525,175 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 41 / F202 (ג): lab/tests/accounts.test.mjs ו-accounts-server.mjs מייבאים את ../cloud/esh27-accounts.worker.js במקום ./worker.mjs החסר');
   }
 
+  // ==================== סבב 42 (F203–F206): weather 3x + 20-weather, 5 active adapters, lab/cloud + local-relay, scan worker_v3 + scan_sw ====================
+  {
+    const { pathToFileURL } = require('url');
+    const vm42 = require('vm');
+    const TWIN42 = path.resolve(__dirname, '../..');
+
+    // --- F203: weather/weather.js (3x synced) + 20-weather.js ---
+    const wx42 = await import(pathToFileURL(path.join(TWIN42, 'weather/weather.js')).href + '?t42=' + Date.now());
+    let f203aOk = false;
+    try {
+      let spThrew = false;
+      try { wx42.speedToMs(10, 'constructor'); } catch (_) { spThrew = true; }
+      const pwProto = wx42.presetWeather('toString');
+      const pwNull = wx42.presetWeather('calm-clear', null);
+      const ck = wx42.cacheKey('fc', null, NaN);
+      const s1 = wx42.sampleAt('not-array', 1000);
+      const s2 = wx42.sampleAt([null], 1000);
+      const u = wx42.buildForecastUrl({ lat: 31.8, lon: 34.65, hours: NaN });
+      const ca = wx42.createCache(null);
+      let ptThrew = false;
+      try { wx42.normalizeOpenMeteo({ current: { time: NaN, temperature_2m: 20 } }); } catch (_) { ptThrew = true; }
+      f203aOk = spThrew && pwProto && pwProto.source === 'preset:calm-clear' && Number.isFinite(pwProto.current.temp_c)
+        && pwNull && !!pwNull.current && typeof ck === 'string' && !/NaN/.test(ck)
+        && s1 === null && s2 === null && !/forecast_hours=(NaN|-)/.test(u)
+        && ca && ca.get('k', 1000) === null && ptThrew;
+    } catch (_) { f203aOk = false; }
+    ok(f203aOk,
+      'סבב 42 / F203 (א): weather.js חוסם prototype lookup ב-speedToMs/presetWeather ומגן על null/NaN ב-cacheKey/sampleAt/buildForecastUrl/createCache/parseTime');
+
+    let f203bOk = false;
+    try {
+      const w0 = fs.readFileSync(path.join(TWIN42, 'weather/weather.js'));
+      const wTxt = w0.toString('utf8');
+      const sInt = Buffer.compare(fs.readFileSync(path.join(TWIN42, 'integration/world/mods/weather/weather.js')), w0) === 0;
+      const sPrv = Buffer.compare(fs.readFileSync(path.join(TWIN42, 'preview/world/mods/weather/weather.js')), w0) === 0;
+      f203bOk = /hasOwnProperty\.call\s*\(\s*PRESETS/.test(wTxt) && sInt && sPrv;
+    } catch (_) { f203bOk = false; }
+    ok(f203bOk,
+      'סבב 42 / F203 (ב): weather/weather.js מסונכרן בייט-לבייט על פני 3 העותקים (canonical, integration/world, preview/world)');
+
+    let f203cOk = false;
+    try {
+      delete require.cache[require.resolve(path.join(TWIN42, 'integration/world/adapters/20-weather.js'))];
+      const w20 = require(path.join(TWIN42, 'integration/world/adapters/20-weather.js'));
+      const wMock = { weather: { visibility: -50 }, scene: { fog: { near: 300, far: 1500 } }, player: { mode: 'walk' } };
+      w20.syncFog(wMock);
+      const w20Src = fs.readFileSync(path.join(TWIN42, 'integration/world/adapters/20-weather.js'), 'utf8');
+      f203cOk = wMock.scene.fog.far === 1500 && /hasOwnProperty\.call\s*\(\s*HE/.test(w20Src);
+      w20.restoreFog(wMock);
+    } catch (_) { f203cOk = false; }
+    ok(f203cOk,
+      'סבב 42 / F203 (ג): 20-weather.js משחזר ערפל על ראות שלילית/NaN וחוסם prototype lookup ב-HE');
+
+    // --- F204: active adapters (60-audio, 30-atmo-lite, 32-atmosphere, 56-assets, 69-gates) ---
+    const a60Src = fs.readFileSync(path.join(TWIN42, 'integration/world/adapters/60-audio.js'), 'utf8');
+    ok(/A\.au\.dispose\s*\(/.test(a60Src) && /hasOwnProperty\.call\s*\(\s*MAP/.test(a60Src) && /Number\.isFinite\s*\(\s*dt\s*\)/.test(a60Src),
+      'סבב 42 / F204 (א): 60-audio.js קורא ל-A.au.dispose() בפירוק, חוסם prototype lookup ב-MAP ומגדר update(dt=NaN)');
+
+    const a30Src = fs.readFileSync(path.join(TWIN42, 'integration/world/adapters/30-atmo-lite.js'), 'utf8');
+    const a32Src = fs.readFileSync(path.join(TWIN42, 'integration/world/adapters/32-atmosphere.js'), 'utf8');
+    ok(/A\.pools\.geometry\.dispose/.test(a30Src) && /A\.stars\.geometry\.dispose/.test(a30Src) && /hasOwnProperty\.call/.test(a30Src)
+      && /Number\.isFinite\s*\(\s*dt\s*\)/.test(a30Src) && /hasOwnProperty\.call\s*\(\s*TIER/.test(a32Src) && /world\s*&&\s*world\.scene/.test(a32Src),
+      'סבב 42 / F204 (ב): 30-atmo-lite ו-32-atmosphere משחררים GPU ב-dispose, חוסמים prototype lookup ומגדרים null/NaN');
+
+    const a56Src = fs.readFileSync(path.join(TWIN42, 'integration/world/adapters/56-assets.js'), 'utf8');
+    const g69Src = fs.readFileSync(path.join(TWIN42, 'integration/world/adapters/69-gates.js'), 'utf8');
+    delete require.cache[require.resolve(path.join(TWIN42, 'integration/world/adapters/69-gates.js'))];
+    const g69 = require(path.join(TWIN42, 'integration/world/adapters/69-gates.js'));
+    ok(/S\.gen/.test(a56Src) && !/4\.3\s*\/\s*Math\.max\(\s*sz\.x\s*,\s*sz\.z\s*\)/.test(a56Src)
+      && /hasOwnProperty\.call\s*\(\s*ALIAS/.test(g69Src) && g69.find('toString') === null
+      && g69.inBounds({ x: NaN, z: 0 }, { minx: -10, maxx: 10, minz: -10, maxz: 10 }) === false
+      && /timers\.tos\.push\(setTimeout\(tick/.test(g69Src),
+      'סבב 42 / F204 (ג): 56-assets (שומר דור ו-div-by-0) ו-69-gates (חסימת prototype, inBounds סופי ומעקב טיימר tick)');
+
+    // --- F205: lab/cloud (frustum, radar, fusion-addon) + servers/esh27-mp/local-relay.mjs ---
+    const fr42 = await import(pathToFileURL(path.join(TWIN42, 'lab/cloud/frustum.js')).href + '?t42=' + Date.now());
+    let f205aOk = false;
+    try {
+      const m1 = new Map([['0_0', { o: [165000, 634000], b: [{ i: 'b1', h: 100, r: [0, 0, 100, 0, 0, 100, -100, 0] }] }]]);
+      const r1 = fr42.visible(m1, { E: 165000, N: 633980, heading: 0, hfov: 60 }, null);
+      const frSrc = fs.readFileSync(path.join(TWIN42, 'lab/cloud/frustum.js'), 'utf8');
+      const capped = /Math\.min\s*\(\s*\d+\s*,\s*Math\.max\s*\(\s*1\s*,\s*Math\.ceil/.test(frSrc);
+      let fastHuge = false;
+      if (capped) {
+        const mHuge = new Map([['0_0', { o: [165000, 634000], b: [{ i: 'big', h: 100, r: [0, 0, 1e9, 0, 0, 100, -1e9, 0] }] }]]);
+        const t0 = Date.now();
+        fr42.visible(mHuge, { E: 165000, N: 633980, heading: 0, hfov: 60 }, { range: 1e10 });
+        fastHuge = (Date.now() - t0) < 500;
+      }
+      f205aOk = Array.isArray(r1) && capped && fastHuge;
+    } catch (_) { f205aOk = false; }
+    ok(f205aOk,
+      'סבב 42 / F205 (א): lab/cloud/frustum.js מגדר opts=null וחוסם DoS בדגימת קיר (k<=500) על קואורדינטות חריגות');
+
+    const rad42 = await import(pathToFileURL(path.join(TWIN42, 'lab/cloud/radar.js')).href + '?t42=' + Date.now());
+    const origFetch42 = global.fetch;
+    let f205bOk = false;
+    try {
+      global.fetch = async (u) => /huggingface/.test(u)
+        ? new Response(JSON.stringify([null, { id: 'ok/m', likes: 3 }]), { status: 200 })
+        : new Response(JSON.stringify({ items: [null, { full_name: 'ok/r', stargazers_count: 40 }] }), { status: 200 });
+      const kvM = new Map();
+      const rep = await rad42.radar({ KV: { async get(k) { return kvM.get(k) ?? null; }, async put(k, v) { kvM.set(k, v); } } }, 'm', true);
+      const faSrc = fs.readFileSync(path.join(TWIN42, 'lab/cloud/fusion-addon.js'), 'utf8');
+      f205bOk = !!(rep && rep.scanned > 0 && !/if\s*\(\s*!v\s*\|\|\s*!v\.buildings\.length\s*\)/.test(faSrc) && /!env\s*\|\|\s*!env\.KV/.test(faSrc));
+    } catch (_) { f205bOk = false; } finally { global.fetch = origFetch42; }
+    ok(f205bOk,
+      'סבב 42 / F205 (ב): lab/cloud/radar.js מסנן null בלי לזרוק תוצאות תקינות ו-fusion-addon.js מגדר env.KV ו-v.buildings');
+
+    const lr42 = await import(pathToFileURL(path.join(TWIN42, 'servers/esh27-mp/local-relay.mjs')).href + '?t42=' + Date.now());
+    const lrSrc = fs.readFileSync(path.join(TWIN42, 'servers/esh27-mp/local-relay.mjs'), 'utf8');
+    let f205cOk = false;
+    try {
+      const rel = await lr42.createRelay(null);
+      await rel.stop();
+      f205cOk = !/serializeAttachment\(a\)\s*\{\s*this\.att\s*=\s*JSON\.parse\(JSON\.stringify\(a\)\)/.test(lrSrc)
+        && !/new Request\('http:\/\/'\s*\+\s*\(req\.headers\.host/.test(lrSrc);
+    } catch (_) { f205cOk = false; }
+    ok(f205cOk,
+      'סבב 42 / F205 (ג): servers/esh27-mp/local-relay.mjs מגדר createRelay(null), serializeAttachment(undefined) ו-toReq Host בטוח');
+
+    // --- F206: scan/worker_v3.js + scan/scan_sw.js ---
+    const wv3Src = fs.readFileSync(path.join(TWIN42, 'scan/worker_v3.js'), 'utf8');
+    const wv3 = (await import('data:text/javascript;base64,' + Buffer.from(wv3Src).toString('base64'))).default;
+    let f206aOk = false;
+    try {
+      const rNull = await wv3.fetch(new Request('https://scan.esh27.com/api/upload?session=s1&name=a.jpg', { method: 'POST', body: 'x' }), null);
+      const jNull = await rNull.json();
+      f206aOk = !!(jNull && jNull.code !== 'WORKER_GUARDED_EXCEPTION');
+    } catch (_) { f206aOk = false; }
+    ok(f206aOk,
+      'סבב 42 / F206 (א): scan/worker_v3.js מגדר env=null בלי קריסה ל-503 WORKER_GUARDED_EXCEPTION');
+
+    let f206bOk = false;
+    try {
+      const { makeD1 } = await import(pathToFileURL(path.join(TWIN42, 'scan/test-d1-shim.mjs')).href);
+      const d1 = makeD1();
+      const KEY = 'K12345678', ADMIN = 'ADMIN_secret_0123456789abcdef';
+      const env = { SCAN_KEY: KEY, PROFILE_ADMIN_KEY: ADMIN, DB: d1.DB };
+      await wv3.fetch(new Request('https://scan.esh27.com/api/upload?session=s1&name=x.html', {
+        method: 'POST', body: '<script>alert(1)</script>', headers: { 'X-Key': KEY, 'Content-Type': 'text/html' },
+      }), env);
+      const rF = await wv3.fetch(new Request('https://scan.esh27.com/api/frame?session=s1&name=x.html', { headers: { 'X-Admin-Key': ADMIN } }), env);
+      f206bOk = rF.status === 200 && !/text\/html|svg/i.test(rF.headers.get('content-type') || '');
+    } catch (_) { f206bOk = false; }
+    ok(f206bOk,
+      'סבב 42 / F206 (ב): scan/worker_v3.js מסנן Content-Type ב-/api/frame נגד XSS (text/html / svg -> octet-stream)');
+
+    let f206cOk = false;
+    try {
+      const swCode = fs.readFileSync(path.join(TWIN42, 'scan/scan_sw.js'), 'utf8');
+      let capOpt = null;
+      const ctx = vm42.createContext({
+        self: { location: { origin: 'https://scan.esh27.com' }, addEventListener() {} },
+        URL, atob, btoa, encodeURIComponent, Uint8Array, Promise, Date, String, JSON, Object, Math, Error, parseInt,
+        fetch: async (u, opt) => { capOpt = opt; return { ok: true, status: 200 }; },
+      });
+      vm42.runInContext(swCode, ctx);
+      const circ = {}; circ.self = circ;
+      const enc = ctx.metaB64Url(circ);
+      const sess = ctx.itemSession({ session: { bad: 1 } });
+      await ctx.uploadOne({ id: '1', name: 'a.jpg', dataUrl: 'data:image/jpeg;base64,AA==', meta: 'badstring' }, '', 0);
+      const dm = JSON.parse(Buffer.from(capOpt.headers['X-Meta'], 'base64url').toString('utf8'));
+      f206cOk = typeof enc === 'string' && enc.length > 0 && !/\[object/.test(String(sess)) && !('0' in dm);
+    } catch (_) { f206cOk = false; }
+    ok(f206cOk,
+      'סבב 42 / F206 (ג): scan/scan_sw.js מגדר metaB64Url(circular), itemSession(non-string) ו-uploadOne(meta=string)');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

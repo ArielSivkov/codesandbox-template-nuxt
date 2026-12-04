@@ -15,7 +15,7 @@
   }
   function syncFog(world) {
     const v = world && world.weather && world.weather.visibility;
-    if (!v || v >= 15000) { restoreFog(world); return; }
+    if (!Number.isFinite(v) || v <= 0 || v >= 15000) { restoreFog(world); return; }
     const f = world && world.scene && world.scene.fog; if (!f) return;
     const far = Math.max(120, v * 1.0);
     if (!savedFog && f.far > far) {
@@ -40,13 +40,16 @@
       const r = await WX.getWeather({ lat: LAT, lon: LON, timeoutMs: 8000 });
       if (myGen !== gen || !WX) return;
       data = r.data; const HE = { live: 'חי', cache: 'מטמון', 'stale-cache': 'מטמון ישן', preset: 'ערכה (אין רשת)' };
-      world.weather.status = HE[r.status] || r.status; world.weather.liveStatus = r.status;
+      if (world && world.weather) {
+        world.weather.status = Object.prototype.hasOwnProperty.call(HE, r.status) ? HE[r.status] : String(r.status || '');
+        world.weather.liveStatus = r.status;
+      }
       if (r.status === 'preset') YZW.notice('מזג אוויר חי לא זמין כרגע — מוצגת ערכה' + (r.error ? ' (' + r.error.code + ')' : ''), { kind: 'info', ms: 3000 });
       apply(world, true);
     } finally { if (myGen === gen) fetching = false; }
   }
   function apply(world, force) {
-    if (!WX || !data || world.weather.mode !== 'live') return;
+    if (!WX || !data || !world || !world.weather || !world.clock || world.weather.mode !== 'live') return;
     const t = +world.clock.date; if (!Number.isFinite(t)) return;
     if (!force && Math.abs(t - lastSampleT) < 20 * 60000) return; lastSampleT = t;
     const s = WX.sampleAt(data.hourly, t) || data.current; if (!s) return;

@@ -1311,3 +1311,27 @@
 | יעד city:קבוצת שילר (ברנר) | PASS | loaded=true ground=1m nearBlds=82 walk=3.8m dark=0% shot=shots/stageb_city_shiller.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 00:56:42 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:קדרון (ברנר) | PASS | loaded=true ground=1m nearBlds=125 walk=4.1m dark=0% shot=shots/stageb_city_kidron.jpg |
+| יעד city:יד חנה (עמק חפר) | PASS | loaded=true ground=1m nearBlds=33 walk=4.9m dark=0% shot=shots/stageb_city_yadhana.jpg |
+| יעד city:אחיטוב (עמק חפר) | FAIL | loaded=true ground=1m nearBlds=0 walk=7.1m dark=0% shot=shots/stageb_city_ahituv.jpg |
+| יעד city:אביחיל (עמק חפר) | PASS | loaded=true ground=1m nearBlds=26 walk=5.5m dark=0% shot=shots/stageb_city_avihayil.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-04 00:58:09 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:קדרון (ברנר) | PASS | loaded=true ground=1m nearBlds=125 walk=4.9m dark=0% shot=shots/stageb_city_kidron.jpg |
+| יעד city:יד חנה (עמק חפר) | PASS | loaded=true ground=1m nearBlds=33 walk=5.5m dark=0% shot=shots/stageb_city_yadhana.jpg |
+| יעד city:אחיטוב (עמק חפר) | PASS | loaded=true ground=1m nearBlds=103 walk=2.2m dark=1.2% shot=shots/stageb_city_ahituv.jpg |
+| יעד city:אביחיל (עמק חפר) | PASS | loaded=true ground=1m nearBlds=26 walk=6m dark=0% shot=shots/stageb_city_avihayil.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

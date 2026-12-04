@@ -106,7 +106,7 @@ for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
 return d === 0;
 }
 function parseMeta(b64) {
-if (!b64) return {};
+if (typeof b64 !== 'string' || !b64 || b64.length > 32768) return {};
 try {
 const p = b64.replace(/-/g, '+').replace(/_/g, '/');
 const raw = atob(p + '='.repeat((4 - (p.length % 4)) % 4));
@@ -226,8 +226,9 @@ return mem[kind];
 throw new Error(`Failed to fetch pinned ${kind}`);
 }
 export default {
-async fetch(req, env = {}) {
+async fetch(req, env) {
 try {
+env = env && typeof env === 'object' ? env : {};
 if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 const url = new URL(req.url);
 const p = url.pathname;
@@ -347,7 +348,8 @@ if (!db) return jsonRes({ ok: false, code: 'NO_D1' }, 503);
 const fr = await readFrameD1(db, cleanSeg(url.searchParams.get('session'), ''), cleanSeg(url.searchParams.get('name'), ''));
 if (!fr) return jsonRes({ ok: false, code: 'NOT_FOUND' }, 404);
 if (!fr.complete) return jsonRes({ ok: false, code: 'FRAME_INCOMPLETE', got: fr.bytes.byteLength }, 500);
-return new Response(req.method === 'HEAD' ? null : fr.bytes, { status: 200, headers: { 'Content-Type': fr.contentType, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+const safeCt = /^image\/(jpeg|jpg|png|webp)$/i.test(String(fr.contentType || '').split(';')[0].trim()) ? String(fr.contentType).split(';')[0].trim().toLowerCase() : 'application/octet-stream';
+return new Response(req.method === 'HEAD' ? null : fr.bytes, { status: 200, headers: { 'Content-Type': safeCt, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 }
 if ((p === '/api/session-summary' || p === '/session-summary') && req.method === 'POST') {
 if (!authed) return jsonRes({ ok: false, error: 'Unauthorized' }, 401);

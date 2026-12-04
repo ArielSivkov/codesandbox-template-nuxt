@@ -7,6 +7,7 @@
 // לא לשימוש ציבורי: מאזין רק ל-127.0.0.1.
 import http from 'node:http';
 import crypto from 'node:crypto';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import worker, { Room, cleanName } from './worker.js';
 
@@ -16,7 +17,7 @@ const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', MAX_FRAME = 1 << 20;
 class Sock {
   constructor(sock, hooks) { this.sock = sock; this.hooks = hooks; this.closed = false; this.att = null; this.buf = Buffer.alloc(0); this.frag = null; this.frozen = false; this.sentN = 0;
     sock.on('data', d => this.onData(d)); sock.on('close', () => this.gone(1006)); sock.on('error', () => this.gone(1006)); }
-  serializeAttachment(a) { this.att = JSON.parse(JSON.stringify(a)); }
+  serializeAttachment(a) { this.att = a == null ? null : JSON.parse(JSON.stringify(a)); }
   deserializeAttachment() { return this.att == null ? null : JSON.parse(JSON.stringify(this.att)); }
   frame(op, payload) {
     const n = payload.length, h = n < 126 ? Buffer.from([0x80 | op, n]) : n < 65536 ? Buffer.from([0x80 | op, 126, n >> 8, n & 255]) : (() => { const b = Buffer.alloc(10); b[0] = 0x80 | op; b[1] = 127; b.writeBigUInt64BE(BigInt(n), 2); return b; })();
@@ -27,7 +28,7 @@ class Sock {
     if (this.closed) return; this.closed = true;
     const c = Number.isInteger(code) && code >= 1000 && code <= 4999 ? code : 1000;
     const r = Buffer.from(String(reason || ''), 'utf8').subarray(0, 100), p = Buffer.alloc(2 + r.length); p.writeUInt16BE(c, 0); r.copy(p, 2);
-    this.frame(8, p); this.sock.end(); setTimeout(() => this.sock.destroy(), 200).unref();
+    this.frame(8, p); if (!this.sock.destroyed) this.sock.end(); setTimeout(() => { if (!this.sock.destroyed) this.sock.destroy(); }, 200).unref();
   }
   gone(code) { if (this.closed) return; this.closed = true; this.hooks.close(this, code); }
   onData(d) {
@@ -56,7 +57,8 @@ class Sock {
 }
 
 /** מפעיל ממסר. מחזיר { port, url, rooms, stop(), hibernate(חדר), kick(חדר, מזהה, קוד), freeze(חדר, מזהה), stats } */
-export async function createRelay({ port = 0, host = '127.0.0.1' } = {}) {
+export async function createRelay(opts) {
+  const { port = 0, host = '127.0.0.1' } = (opts && typeof opts === 'object') ? opts : {};
   const rooms = new Map(), stats = { conns: 0, msgsIn: 0, rejected: 0 }, all = new Set();
   const getRoom = name => {
     let r = rooms.get(name); if (r) return r;
@@ -70,7 +72,11 @@ export async function createRelay({ port = 0, host = '127.0.0.1' } = {}) {
   });
   // env.ROOMS כמו בקלאודפלייר: ה-worker מחליט (מקור, שם חדר, שדרוג) ורק אז פונה לחדר; כאן "הפנייה לחדר" מחזירה סימון שהשדרוג אושר
   const env = { ROOMS: { idFromName: n => n, get: name => ({ fetch: async () => ({ status: 101, roomName: name }) }) } };
-  const toReq = req => new Request('http://' + (req.headers.host || 'localhost') + req.url, { method: 'GET', headers: Object.entries(req.headers).filter(([k]) => !/^(connection|sec-websocket-|host$)/.test(k)).map(([k, v]) => [k, String(v)]) });
+  const toReq = req => {
+    const rawUrl = typeof req.url === 'string' ? req.url.replace(/^\/+/, '/') : '/';
+    const u = new URL(rawUrl, 'http://127.0.0.1');
+    return new Request(u.href, { method: 'GET', headers: Object.entries(req.headers || {}).filter(([k]) => !/^(connection|sec-websocket-|host$)/.test(k)).map(([k, v]) => [k, String(v)]) });
+  };
   const server = http.createServer(async (req, res) => {
     try { const r = await worker.fetch(toReq(req), env); const body = r.text ? await r.text() : ''; const h = {}; if (r.headers) r.headers.forEach((v, k) => { h[k] = v; }); res.writeHead(r.status === 101 ? 426 : r.status, h); res.end(body); }
     catch (e) { res.writeHead(500); res.end(); }
@@ -83,7 +89,8 @@ export async function createRelay({ port = 0, host = '127.0.0.1' } = {}) {
     const accept = crypto.createHash('sha1').update(key + GUID).digest('base64');
     sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`); sock.setNoDelay(true);
     const decodeRoomSeg = seg => { try { return decodeURIComponent(seg || ''); } catch (_) { return String(seg || ''); } };
-    const url = new URL(req.url, 'http://x'), R = getRoom(r.roomName), ws = new Sock(sock, hooks(R)); all.add(ws); stats.conns++;
+    let url; try { url = new URL(typeof req.url === 'string' ? req.url.replace(/^\/+/, '/') : '/', 'http://127.0.0.1'); } catch (_) { sock.destroy(); return; }
+    const R = getRoom(r.roomName), ws = new Sock(sock, hooks(R)); all.add(ws); stats.conns++;
     // אותן שלוש שורות כמו Room.fetch (שם יש WebSocketPair של קלאודפלייר, שאין ב-node)
     R.room.accept(ws, cleanName(url.searchParams.get('n')), decodeRoomSeg(url.pathname.split('/').pop()));
     if (ws.closed) { all.delete(ws); sweep(R); }
@@ -102,7 +109,7 @@ export async function createRelay({ port = 0, host = '127.0.0.1' } = {}) {
   };
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (process.argv[1] && path.resolve(fileURLToPath(import.meta.url)).toLowerCase() === path.resolve(process.argv[1]).toLowerCase()) {
   const port = +(process.argv[2] || 8611);
   createRelay({ port }).then(r => console.log(`esh27-mp ממסר מקומי: ${r.url}/room/<חדר>  ·  בעולם: ?mp=<חדר>&mpsrv=${r.url}`)).catch(e => { console.error('הממסר לא עלה: ' + e.message); process.exit(1); });
 }

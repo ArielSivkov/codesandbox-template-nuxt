@@ -546,6 +546,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'גבעת וושינגטון (חבל יבנה)', slug: 'givatwash', lat: 31.81950, lon: 34.73750, inLocalNat: true },
       { name: 'קבוצת שילר (ברנר)', slug: 'shiller', lat: 31.87800, lon: 34.79800, inLocalNat: true },
     ],
+    block47: [
+      { name: 'קדרון (ברנר)', slug: 'kidron', lat: 31.81900, lon: 34.78500, inLocalNat: true },
+      { name: 'יד חנה (עמק חפר)', slug: 'yadhana', lat: 32.32600, lon: 35.01200, inLocalNat: true },
+      { name: 'אחיטוב (עמק חפר)', slug: 'ahituv', lat: 32.38684, lon: 34.99069, inLocalNat: true },
+      { name: 'אביחיל (עמק חפר)', slug: 'avihayil', lat: 32.35250, lon: 34.87200, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

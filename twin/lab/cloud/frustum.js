@@ -10,20 +10,30 @@ export function wgs84ToItm(lat, lon) {
 }
 
 function rings(b) { if (!b || !b.r) return []; const r = b.r; return Array.isArray(r[0]) ? r : [r]; }
-function dec(r, o) { if (!Array.isArray(r) || !Array.isArray(o) || o.length < 2) return []; const out = []; let x = o[0], y = o[1]; for (let i = 0; i + 1 < r.length; i += 2) { x += r[i] / 10; y += r[i + 1] / 10; out.push([x, y]); } return out; }
+function dec(r, o) {
+  if (!Array.isArray(r) || !Array.isArray(o) || o.length < 2 || !Number.isFinite(o[0]) || !Number.isFinite(o[1])) return [];
+  const out = []; let x = o[0], y = o[1];
+  for (let i = 0; i + 1 < r.length; i += 2) {
+    const dx = r[i], dy = r[i + 1];
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return [];
+    x += dx / 10; y += dy / 10; out.push([x, y]);
+  }
+  return out;
+}
 
 /** tiles: מפה key→tileJSON (במסגרת sample). מחזיר בניינים נראים משמאל לימין. */
 export function visible(tiles, cam, opts = {}) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
   if (!tiles || typeof tiles.values !== 'function' || !cam || !Number.isFinite(cam.E) || !Number.isFinite(cam.N) || !Number.isFinite(cam.heading) || !Number.isFinite(cam.hfov) || cam.hfov <= 0) return [];
-  const R = (Number.isFinite(opts.range) && opts.range > 0) ? opts.range : 350, step = 0.5, hf = Math.min(179, cam.hfov), half = hf / 2, nb = Math.max(1, Math.ceil(hf / step));
+  const R = (Number.isFinite(o.range) && o.range > 0) ? o.range : 350, step = 0.5, hf = Math.min(179, cam.hfov), half = hf / 2, nb = Math.max(1, Math.ceil(hf / step));
   const owner = new Array(nb).fill(null), dist = new Array(nb).fill(Infinity), B = new Map();
   for (const t of tiles.values()) for (const b of (t && t.b) || []) {
     const r0 = rings(b)[0];
     const P = dec(r0, t.o); if (!P.length) continue;
     let cx = 0, cy = 0; for (const p of P) { cx += p[0]; cy += p[1]; } cx /= P.length; cy /= P.length;
-    if (Math.hypot(cx - cam.E, cy - cam.N) > R + 60) continue;
+    if (!Number.isFinite(cx) || !Number.isFinite(cy) || Math.hypot(cx - cam.E, cy - cam.N) > R + 60) continue;
     for (let i = 0; i < P.length; i++) {   // דוגמים את הקירות כל ~2 מ'
-      const [x1, y1] = P[i], [x2, y2] = P[(i + 1) % P.length], L = Math.hypot(x2 - x1, y2 - y1), k = Math.max(1, Math.ceil(L / 2));
+      const [x1, y1] = P[i], [x2, y2] = P[(i + 1) % P.length], L = Math.hypot(x2 - x1, y2 - y1), k = Math.min(500, Math.max(1, Math.ceil(L / 2)));
       for (let j = 0; j <= k; j++) { const x = x1 + (x2 - x1) * j / k, y = y1 + (y2 - y1) * j / k, dx = x - cam.E, dy = y - cam.N, d = Math.hypot(dx, dy);
         if (d < 1 || d > R) continue; let rel = Math.atan2(dx, dy) / D2R - cam.heading; rel = ((rel + 540) % 360) - 180;
         if (rel < -half || rel >= half) continue; const s = Math.min(nb - 1, Math.max(0, Math.floor((rel + half) / step))); if (d < dist[s]) { dist[s] = d; owner[s] = b; } }

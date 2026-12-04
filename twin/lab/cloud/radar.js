@@ -12,7 +12,7 @@ async function hf(tag) {
     const r = await fetch(`https://huggingface.co/api/models?pipeline_tag=${tag}&sort=trendingScore&limit=8`, { headers: UA });
     if (!r.ok) return [];
     const list = await r.json();
-    return (Array.isArray(list) ? list : []).map(m => ({ src: 'hf', id: m.id || m.modelId, tag, likes: m.likes || 0, dl: m.downloads || 0, url: 'https://huggingface.co/' + (m.id || m.modelId) }));
+    return (Array.isArray(list) ? list : []).filter(m => m && typeof m === 'object').map(m => ({ src: 'hf', id: m.id || m.modelId, tag, likes: m.likes || 0, dl: m.downloads || 0, url: 'https://huggingface.co/' + (m.id || m.modelId) }));
   } catch (e) { return []; }
 }
 async function gh(topic, since) {
@@ -21,7 +21,7 @@ async function gh(topic, since) {
     const r = await fetch(`https://api.github.com/search/repositories?q=${q}&sort=stars&order=desc&per_page=6`, { headers: UA });
     if (!r.ok) return [];
     const data = await r.json();
-    return ((data && Array.isArray(data.items) && data.items) || []).map(x => ({ src: 'gh', id: x.full_name, tag: topic, stars: x.stargazers_count, lic: x.license && x.license.spdx_id, desc: (x.description || '').slice(0, 160), url: x.html_url }));
+    return ((data && Array.isArray(data.items) && data.items) || []).filter(x => x && typeof x === 'object').map(x => ({ src: 'gh', id: x.full_name, tag: topic, stars: x.stargazers_count, lic: x.license && x.license.spdx_id, desc: (x.description || '').slice(0, 160), url: x.html_url }));
   } catch (e) { return []; }
 }
 
@@ -61,5 +61,7 @@ ${JSON.stringify(rep.items)}`;
     rep.summary = (out && (out.output_text || (Array.isArray(out.output) ? out.output : []).flatMap(o => (o && o.content) || []).map(c => (c && c.text) || '').join('') || out.response)) || '';
   } catch (e) { rep.err = String(e && e.message || e).slice(0, 200); }
   await env.KV.put('radar:latest', JSON.stringify(rep));
-  await env.KV.put('radar:' + rep.date, JSON.stringify(rep), { expirationTtl: 60 * 86400 });
+  if (typeof rep.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rep.date)) {
+    await env.KV.put('radar:' + rep.date, JSON.stringify(rep), { expirationTtl: 60 * 86400 });
+  }
 }

@@ -3,7 +3,9 @@ const IL_BASE = 'https://raw.githubusercontent.com/ArielSivkov/codesandbox-templ
 const ASH_BASE = 'https://raw.githubusercontent.com/ArielSivkov/codesandbox-template-nuxt/twin-world/twin/integration/world/data/tiles/v/';
 async function gzJSON(url) { try { const r = await fetch(url, { cf: { cacheTtl: 86400 } }); if (!r.ok || !r.body) return null;
   const ds = r.body.pipeThrough(new DecompressionStream('gzip')); return JSON.parse(await new Response(ds).text()); } catch (e) { return null; } }
-async function ashKeys(env) { try { let k = await env.KV.get('ashkeys'); if (k) return new Set(JSON.parse(k)); } catch (e) {}
+async function ashKeys(env) {
+  if (!env || !env.KV) return new Set();
+  try { let k = await env.KV.get('ashkeys'); if (k) return new Set(JSON.parse(k)); } catch (e) {}
   const r = await fetch('https://raw.githubusercontent.com/ArielSivkov/codesandbox-template-nuxt/twin-world/twin/integration/world/data/cities/ashdod/manifest.json'); if (!r.ok) return new Set();
   const m = await r.json(); const tiles = Array.isArray(m && m.tiles) ? m.tiles : []; await env.KV.put('ashkeys', JSON.stringify(tiles), { expirationTtl: 86400 }); return new Set(tiles); }
 async function inView(env, sensors) {
@@ -15,13 +17,13 @@ async function inView(env, sensors) {
   return { cam: { E: +cam.E.toFixed(1), N: +cam.N.toFixed(1), heading: head, hfov: +cam.hfov.toFixed(1), acc: pos.acc }, buildings: visible(tiles, cam).slice(0, 8) };
 }
 function viewPrompt(v) {
-  if (!v || !v.buildings.length) return '';
+  if (!v || !Array.isArray(v.buildings) || !v.buildings.length) return '';
   return '\n\nThe map says these buildings should be in the photo, listed left to right with their horizontal position as % of image width:\n' +
     v.buildings.map(b => `- ${b.id}: from ${b.from_pct}% to ${b.to_pct}%, about ${Math.round(b.dist_m)} m away`).join('\n') +
     '\nAdd to the JSON a field "buildings": [{"id":"<id from the list>","floors_counted":<integer or null if you cannot see it>,"roof_visible":true|false,"ground_visible":true|false,"confidence":0..1}]. Count only floors you can actually see; do not guess from the map.';
 }
 async function fuse(env, photoId, v, parsed) {
-  if (!v || !parsed || !Array.isArray(parsed.buildings)) return 0; let n = 0;
+  if (!env || !env.KV || !v || !Array.isArray(v.buildings) || !parsed || !Array.isArray(parsed.buildings)) return 0; let n = 0;
   for (const o of parsed.buildings) {
     if (!o || typeof o !== 'object') continue;
     const ref = v.buildings.find(b => b.id === o.id); const f = parseInt(o.floors_counted, 10);

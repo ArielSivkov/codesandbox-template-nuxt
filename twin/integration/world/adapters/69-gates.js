@@ -39,7 +39,7 @@
     GATES, ALIAS,
     WAIT_MS: 12000,    // כמה מחכים לאריחי היעד לפני שמציבים בכל מקרה (רשת איטית)
     PUSH_M: 1.2,       // מרחק מהקיר כשהנקודה נפלה בתוך בניין (כמו spawnAtLatLon ב-game.js)
-    find(id) { if (!id) return null; const k = String(id).trim().toLowerCase(); const real = ALIAS[k] || k; return GATES.find(g => g.id === real) || null; },
+    find(id) { if (!id) return null; const k = String(id).trim().toLowerCase(); const real = Object.prototype.hasOwnProperty.call(ALIAS, k) ? ALIAS[k] : k; return GATES.find(g => g.id === real) || null; },
     /** ?gate=<מזהה> או ?ll=<lat>,<lon> → { gate } / { error, value } / null (אין בקשה) */
     parse(search) {
       const q = new URLSearchParams(search || ''); const g = q.get('gate');
@@ -53,7 +53,7 @@
     },
     /** מעלות מצפן → heading של המשחק (קדימה = (sin h, cos h) בציר x מזרח / z דרום) */
     yaw(faceDeg) { const b = (Number.isFinite(faceDeg) ? faceDeg : 0) * D2R; return Math.atan2(Math.sin(b), -Math.cos(b)); },
-    inBounds(sc, B) { return !!(sc && B && sc.x >= B.minx && sc.x <= B.maxx && sc.z >= B.minz && sc.z <= B.maxz); },
+    inBounds(sc, B) { return !!(sc && B && Number.isFinite(sc.x) && Number.isFinite(sc.z) && Number.isFinite(B.minx) && Number.isFinite(B.maxx) && Number.isFinite(B.minz) && Number.isFinite(B.maxz) && sc.x >= B.minx && sc.x <= B.maxx && sc.z >= B.minz && sc.z <= B.maxz); },
     /** נקודה בתוך בניין → PUSH_M מעבר לנקודה הקרובה על הקיר (e = { px, pz }) */
     pushOut(x, z, e) { x = Number.isFinite(x) ? x : 0; z = Number.isFinite(z) ? z : 0; if (!e || !Number.isFinite(e.px) || !Number.isFinite(e.pz)) return { x, z }; const dx = e.px - x, dz = e.pz - z, l = Math.hypot(dx, dz) || 1; return { x: e.px + dx / l * core.PUSH_M, z: e.pz + dz / l * core.PUSH_M }; },
     label(g) { if (!g || typeof g !== 'object') return ''; return (g.city === 'jerusalem' ? 'ירושלים · ' : '') + (g.name || ''); },
@@ -113,7 +113,7 @@
         try { if (GW.update) GW.update(sc.x, sc.z, 40); } catch (e) { /* תקלה בבניית אריח לא תוקעת את השער – ממשיכים לחכות עד WAIT_MS */ }
         S.p.x = sc.x; S.p.z = sc.z; S.vy = 0; S.grounded = true;    // מחזיקים: לא נופלת ולא נסחפת עד שיש קרקע
         loaded = dt > 600 && GW.pending() === 0;
-        if (loaded || dt > core.WAIT_MS) res(); else setTimeout(tick, 80); }; tick(); });
+        if (loaded || dt > core.WAIT_MS) res(); else timers.tos.push(setTimeout(tick, 80)); }; tick(); });
       if (!active) return done({ ok: false, why: 'disabled', gate: g.id });
       if (aborted || YZW.mode() !== 'walk') return done({ ok: false, why: 'aborted', gate: g.id });
       let x = sc.x, z = sc.z; const inB = GW.buildingAt ? GW.buildingAt(x, z) : null;   // ② הצבה סופית על הקרקע האמיתית
