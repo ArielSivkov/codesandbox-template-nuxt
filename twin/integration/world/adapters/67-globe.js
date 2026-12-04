@@ -129,7 +129,7 @@
     const dot = document.createElement('canvas'); dot.width = dot.height = 32; { const c = dot.getContext('2d'); c.fillStyle = '#fff'; c.beginPath(); c.arc(16, 16, 11, 0, 7); c.fill(); c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 4; c.stroke(); }
     const dt = new T.CanvasTexture(dot); S.tex.push(dt);
     const pts = new T.Points(ptsG, new T.PointsMaterial({ size: 11, sizeAttenuation: false, vertexColors: true, depthWrite: false, transparent: true, map: dt, alphaTest: 0.1 })); pts.renderOrder = 4; scene.add(pts);
-    const lI = labelSprite('ישראל', '#cfe3ff'); lI.position.fromArray(MATH.ll2v(ISRAEL.lat + 1.2, ISRAEL.lon + 1.6, RE * 1.01)); lI.center.set(0, 0.5);
+    const lI = labelSprite('ישראל', '#cfe3ff'); lI.position.fromArray(MATH.ll2v(ISRAEL.lat, ISRAEL.lon, RE * 1.01)); lI.center.set(-0.08, 0.5);   // צמודה לנקודה הכחולה (משוב 04.12: התווית ישבה 1.2°/1.6° הצידה והנקודה הכחולה נראתה "יתומה" ליד אשדוד)
     const lA = labelSprite(o.name, '#ffd08a'); lA.position.fromArray(MATH.ll2v(o.lat, o.lon, RE * 1.01)); lA.center.set(1.08, 0.5);
     scene.add(lI, lA); S.labels = [lI, lA];
     // טקסטורות
