@@ -92,13 +92,13 @@
     const opts = (options && typeof options === 'object') ? options : {};
     const rawN = opts.N ?? HR05_GFOLD_CONSTANTS.DEFAULT_HORIZON_NODES;
     const N = Number.isFinite(rawN) && rawN >= 1 ? Math.min(2000, Math.floor(rawN)) : HR05_GFOLD_CONSTANTS.DEFAULT_HORIZON_NODES;
-    const safeTf = Number.isFinite(tfSec) && tfSec > 0 ? tfSec : HR05_GFOLD_CONSTANTS.DEFAULT_TOF_SEC;
+    const safeTf = Number.isFinite(tfSec) && tfSec > 0 ? Math.min(3600.0, tfSec) : HR05_GFOLD_CONSTANTS.DEFAULT_TOF_SEC;
     const rawGamma = opts.gammaGsDeg ?? HR05_GFOLD_CONSTANTS.GLIDE_SLOPE_GAMMA_DEG;
     const gammaGsDeg = Number.isFinite(rawGamma) ? Math.max(1.0, Math.min(89.0, rawGamma)) : HR05_GFOLD_CONSTANTS.GLIDE_SLOPE_GAMMA_DEG;
     const rawTheta = opts.thetaMaxDeg ?? HR05_GFOLD_CONSTANTS.MAX_TILT_THETA_DEG;
     const thetaMaxDeg = Number.isFinite(rawTheta) ? Math.max(1.0, Math.min(89.0, rawTheta)) : HR05_GFOLD_CONSTANTS.MAX_TILT_THETA_DEG;
     const windAcc = safeVec3(opts.windAcc, [1.45, -1.10, -0.35]);
-    const turbAmp = Number.isFinite(opts.turbAmp) ? opts.turbAmp : 0.48;
+    const turbAmp = Number.isFinite(opts.turbAmp) ? Math.max(-100.0, Math.min(100.0, opts.turbAmp)) : 0.48;
     const sP0 = safeVec3(p0, [-34.0, 28.0, 78.0]);
     const sV0 = safeVec3(v0, [3.2, -2.5, -4.2]);
     const sPPad = safeVec3(pPad, [0.0, 0.0, 6.0]);
@@ -232,7 +232,7 @@
   function runAshdodGfoldLandingBenchmark(options = {}) {
     const opts = (options && typeof options === 'object') ? options : {};
     const padKey = opts.padKey ?? 'ashdod_port_barge';
-    const tfSec = Number.isFinite(opts.tfSec) && opts.tfSec > 0 ? opts.tfSec : 14.0;
+    const tfSec = Number.isFinite(opts.tfSec) && opts.tfSec > 0 ? Math.min(3600.0, opts.tfSec) : 14.0;
     const N = Number.isFinite(opts.N) && opts.N >= 1 ? Math.min(2000, Math.floor(opts.N)) : 56;
     const padInfo = evaluatePadState(padKey, tfSec);
     const pPad = padInfo.pPadEnu;
@@ -367,7 +367,7 @@
     uncompLine.frustumCulled = false;
     group.add(uncompLine);
 
-    scene.add(group);
+    if (typeof scene.add === 'function') scene.add(group);
 
     let activePadKey = opts.padKey || 'ashdod_port_barge';
     let lastBench = null;
@@ -375,7 +375,7 @@
 
     function rebuildTrajectories(padKey, windSpeedMps = 14.0) {
       activePadKey = padKey;
-      const safeWind = Number.isFinite(windSpeedMps) ? windSpeedMps : 14.0;
+      const safeWind = Number.isFinite(windSpeedMps) ? Math.max(0.0, Math.min(200.0, windSpeedMps)) : 14.0;
       const windScale = Math.max(0.2, safeWind / 14.0);
       lastBench = runAshdodGfoldLandingBenchmark({
         padKey,
@@ -438,7 +438,8 @@
     }
 
     function dispose() {
-      scene.remove(group);
+      if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
+      else if (scene && typeof scene.remove === 'function') scene.remove(group);
       coneGeo.dispose();
       coneMat.dispose();
       padGeo.dispose();

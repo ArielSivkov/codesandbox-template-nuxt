@@ -123,9 +123,22 @@
     };
   }
 
+  const SCENARIO_ALIASES = Object.freeze({
+    nominal: 'NOMINAL_FIBER_AND_STARLINK',
+    urban_blackout: 'BLACKOUT_AND_FIBER_CUT',
+    multi_site_catastrophe: 'EXTREME_BLACKOUT_KTOWERS_AND_BRAVO_LOST'
+  });
+
+  function resolveScenarioKey(scenarioKey) {
+    if (typeof scenarioKey !== 'string') return 'BLACKOUT_AND_FIBER_CUT';
+    if (Object.prototype.hasOwnProperty.call(EMERGENCY_SCENARIOS, scenarioKey)) return scenarioKey;
+    if (Object.prototype.hasOwnProperty.call(SCENARIO_ALIASES, scenarioKey)) return SCENARIO_ALIASES[scenarioKey];
+    return 'BLACKOUT_AND_FIBER_CUT';
+  }
+
   function computeLaplacianFiedlerLambda2(adjMatrix) {
     if (!Array.isArray(adjMatrix)) return 0.0;
-    const m = adjMatrix.length;
+    const m = Math.min(256, adjMatrix.length);
     if (m <= 1) return 0.0;
 
     const a = new Array(m);
@@ -187,9 +200,8 @@
   }
 
   function evaluateEmergencyMeshScenario(scenarioKey = 'BLACKOUT_AND_FIBER_CUT', customFailedIds = null) {
-    const sc = Object.prototype.hasOwnProperty.call(EMERGENCY_SCENARIOS, scenarioKey)
-      ? EMERGENCY_SCENARIOS[scenarioKey]
-      : EMERGENCY_SCENARIOS.BLACKOUT_AND_FIBER_CUT;
+    const resolvedKey = resolveScenarioKey(scenarioKey);
+    const sc = EMERGENCY_SCENARIOS[resolvedKey];
     const failedSet = new Set(Array.isArray(customFailedIds) ? customFailedIds : sc.failedNodes);
     const n = ASHDOD_MESH_NODES.length;
 
@@ -471,6 +483,7 @@
       nodeInst,
       linkLines,
       applyScenario,
+      setScenario: applyScenario,
       updatePulse,
       getReport: () => currentReport,
       dispose

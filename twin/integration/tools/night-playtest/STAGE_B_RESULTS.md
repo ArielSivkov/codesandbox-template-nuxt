@@ -1575,3 +1575,15 @@
 | יעד city:הרצליה מרכז (פינסקר) | PASS | loaded=true ground=1m nearBlds=120 walk=1.1m dark=0% shot=shots/stageb_city_herzliyacenter.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 09:46:52 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:שיכון המזרח מערב / רמת אליהו (ראשון לציון) | PASS | loaded=true ground=1m nearBlds=159 walk=3.8m dark=0% shot=shots/stageb_city_ramateliyahurishon.jpg |
+| יעד city:רעננה מערב / לב הפארק | PASS | loaded=true ground=1m nearBlds=166 walk=4.9m dark=0% shot=shots/stageb_city_raananawest.jpg |
+| יעד city:גני אסתר / ראשון לציון מזרח | PASS | loaded=true ground=1m nearBlds=108 walk=3.8m dark=0.1% shot=shots/stageb_city_ganeiesterrishon.jpg |
+| יעד city:קריית שרת / חולון מרכז | PASS | loaded=true ground=1m nearBlds=78 walk=1.2m dark=1.8% shot=shots/stageb_city_kiryatsharetholon.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

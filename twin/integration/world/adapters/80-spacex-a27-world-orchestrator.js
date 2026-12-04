@@ -49,6 +49,15 @@
   function normalizeScenario(k) {
     return (typeof k === 'string' && Object.prototype.hasOwnProperty.call(VALID_SCENARIOS, k)) ? k : 'urban_blackout';
   }
+  var SCENARIO_TO_MESH = {
+    nominal: 'NOMINAL_FIBER_AND_STARLINK',
+    urban_blackout: 'BLACKOUT_AND_FIBER_CUT',
+    multi_site_catastrophe: 'EXTREME_BLACKOUT_KTOWERS_AND_BRAVO_LOST'
+  };
+  function toMeshScenarioKey(k) {
+    var nk = normalizeScenario(k);
+    return SCENARIO_TO_MESH[nk] || 'BLACKOUT_AND_FIBER_CUT';
+  }
   function escHtml(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -68,8 +77,9 @@
     var gimMod = g.TwinEoirLidarGimbal;
     var bina = g.ESHBinaBonah;
 
+    var meshKey = toMeshScenarioKey(S.scenarioKey);
     var meshRes = meshMod && typeof meshMod.evaluateEmergencyMeshScenario === 'function'
-      ? safeCall(function () { return meshMod.evaluateEmergencyMeshScenario(S.scenarioKey); }, null)
+      ? safeCall(function () { return meshMod.evaluateEmergencyMeshScenario(meshKey); }, null)
       : null;
 
     var opticsRes = gimMod && typeof gimMod.computeGimbalOpticsAndGsd === 'function'
@@ -82,12 +92,14 @@
 
     var bom = bina && Number.isFinite(Number(bina.serialBomIls)) ? Number(bina.serialBomIls) : 197800;
     var gsdVal = opticsRes && Number.isFinite(opticsRes.gsdEoMmPx) ? opticsRes.gsdEoMmPx : (opticsRes && Number.isFinite(opticsRes.eoGsdCrossMm) ? opticsRes.eoGsdCrossMm : 3.44);
+    var meshLatVal = meshRes && Number.isFinite(meshRes.haerez4LatencyMs) ? meshRes.haerez4LatencyMs
+      : (meshRes && Number.isFinite(meshRes.hqE2eLatencyMs) ? meshRes.hqE2eLatencyMs : 27.4);
     return {
       version: '0.5.0-build32',
       scenario: S.scenarioKey,
       starlinkSatsShell1: 1584,
       meshLambda2: meshRes && Number.isFinite(meshRes.fiedlerLambda2) ? Number(meshRes.fiedlerLambda2.toFixed(4)) : 2.0,
-      meshLatencyMs: meshRes && Number.isFinite(meshRes.hqE2eLatencyMs) ? Number(meshRes.hqE2eLatencyMs.toFixed(2)) : 27.4,
+      meshLatencyMs: Number(meshLatVal.toFixed(2)),
       eoirGsdMmPx: Number(gsdVal.toFixed(2)),
       gfoldPadTarget: (padRes && padRes.pad && padRes.pad.id) ? padRes.pad.id : 'haerez4_roof_pad',
       rfReady: Boolean(rfMod),
@@ -248,8 +260,13 @@
 
   function setScenario(scenarioKey) {
     S.scenarioKey = normalizeScenario(scenarioKey);
-    if (S.meshLayer && typeof S.meshLayer.setScenario === 'function') {
-      safeCall(function () { S.meshLayer.setScenario(S.scenarioKey); });
+    var meshKey = toMeshScenarioKey(S.scenarioKey);
+    if (S.meshLayer) {
+      if (typeof S.meshLayer.applyScenario === 'function') {
+        safeCall(function () { S.meshLayer.applyScenario(meshKey); });
+      } else if (typeof S.meshLayer.setScenario === 'function') {
+        safeCall(function () { S.meshLayer.setScenario(meshKey); });
+      }
     }
     S.lastSummary = computeLiveSnapshot(S.simSec);
     refreshHudDom();
@@ -324,7 +341,7 @@
             return g.TwinStarlinkMeshResilience.createThreeMeshResilienceLayer(T, S.rootGroup, {
               originE: 166263.8,
               originN: 634919.8,
-              scenarioKey: S.scenarioKey
+              scenarioKey: toMeshScenarioKey(S.scenarioKey)
             });
           }, null);
         }

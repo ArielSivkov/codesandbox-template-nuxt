@@ -127,8 +127,8 @@
   function evaluateAshdodWindField(posEnu, tSec, baseWindMps = 14.0) {
     const [x, y, z] = safeVec3(posEnu, [0.0, 0.0, 10.0]);
     const tSafe = safeNum(tSec, 0.0);
-    const wBase = Math.max(0.0, safeNum(baseWindMps, 14.0));
-    const zEff = Math.max(2.0, z);
+    const wBase = Math.min(200.0, Math.max(0.0, safeNum(baseWindMps, 14.0)));
+    const zEff = Math.min(50000.0, Math.max(2.0, z));
     const ablFactor = Math.pow(zEff / HR04_6DOF_CONSTANTS.ABL_Z_REF_M, HR04_6DOF_CONSTANTS.ABL_ALPHA_URBAN);
     const azRad = (HR04_6DOF_CONSTANTS.COASTAL_WIND_FLOW_AZIMUTH_DEG * Math.PI) / 180.0;
 
@@ -199,8 +199,8 @@
   }
 
   function evaluateDa38ccHybridPowerplant(thrustN, airspeedMps, soc = 0.82, dt = 0.05) {
-    const tN = safeNum(thrustN, HR04_6DOF_CONSTANTS.UAV_MASS_KG * 9.80665);
-    const vAir = Math.max(0.0, safeNum(airspeedMps, 0.0));
+    const tN = Math.min(1e5, Math.max(0.0, safeNum(thrustN, HR04_6DOF_CONSTANTS.UAV_MASS_KG * 9.80665)));
+    const vAir = Math.min(500.0, Math.max(0.0, safeNum(airspeedMps, 0.0)));
     const socSafe = Math.max(0.0, Math.min(1.0, safeNum(soc, 0.82)));
     const dtSafe = Math.max(0.0, Math.min(10.0, safeNum(dt, 0.05)));
     const hoverPowerW = 740.0 * Math.pow(Math.max(tN, 10.0) / (HR04_6DOF_CONSTANTS.UAV_MASS_KG * 9.80665), 1.5);
@@ -250,7 +250,7 @@
     const stIn = (state && typeof state === 'object') ? state : {};
     const dtSafe = Math.max(0.0, Math.min(0.1, safeNum(dt, 0.05)));
     const tSafe = safeNum(tSec, 0.0);
-    const baseWindMps = Math.max(0.0, safeNum(opts.baseWindMps, 14.0));
+    const baseWindMps = Math.min(200.0, Math.max(0.0, safeNum(opts.baseWindMps, 14.0)));
     const useSo3WindComp = opts.useSo3WindComp ?? true;
     const m = HR04_6DOF_CONSTANTS.UAV_MASS_KG;
     const gVec = [0.0, 0.0, -HR04_6DOF_CONSTANTS.GRAVITY_MPS2];
@@ -438,7 +438,7 @@
     const dt = (dtRaw > 0 && dtRaw <= 0.1) ? dtRaw : 0.05;
     const stepsRaw = Math.floor(safeNum(opts.steps, 1200));
     const steps = Math.max(1, Math.min(20000, stepsRaw > 0 ? stepsRaw : 1));
-    const baseWindMps = Math.max(0.0, safeNum(opts.baseWindMps, 14.0));
+    const baseWindMps = Math.min(200.0, Math.max(0.0, safeNum(opts.baseWindMps, 14.0)));
 
     let stSo3 = {
       p: [0.0, 38.0, 42.0],
@@ -586,7 +586,7 @@
       windMat.dispose();
     }
 
-    updateWindVectors(0, Math.max(0.0, safeNum(opts.baseWindMps, 14.0)));
+    updateWindVectors(0, Math.min(200.0, Math.max(0.0, safeNum(opts.baseWindMps, 14.0))));
 
     return {
       group,

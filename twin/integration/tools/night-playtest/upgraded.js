@@ -636,6 +636,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'כפר גנים (פתח תקווה)', slug: 'kfarganimpt', lat: 32.08018, lon: 34.87134, inLocalNat: true },
       { name: 'הרצליה מרכז (פינסקר)', slug: 'herzliyacenter', lat: 32.17027, lon: 34.83921, inLocalNat: true },
     ],
+    block62: [
+      { name: 'שיכון המזרח מערב / רמת אליהו (ראשון לציון)', slug: 'ramateliyahurishon', lat: 31.95374, lon: 34.80834, inLocalNat: true },
+      { name: 'רעננה מערב / לב הפארק', slug: 'raananawest', lat: 32.18836, lon: 34.86035, inLocalNat: true },
+      { name: 'גני אסתר / ראשון לציון מזרח', slug: 'ganeiesterrishon', lat: 31.96280, lon: 34.81888, inLocalNat: true },
+      { name: 'קריית שרת / חולון מרכז', slug: 'kiryatsharetholon', lat: 32.01677, lon: 34.77631, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

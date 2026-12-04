@@ -15,17 +15,18 @@
  */
 (function () {
   'use strict';
-  const qs = new URLSearchParams(location.search);
+  const qs = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
   const OFF = qs.get('livestreet') === '0';
   const DEF = { walk: true, walls: true, poles: true, bins: true, cars: true, trees: true, bovr: true, facade: true, typo: false, people: true };
   const P = {}; for (const k in DEF) P[k] = !OFF && (qs.has('ls_' + k) ? qs.get('ls_' + k) !== '0' : DEF[k]);
-  const DATA = window.YZ_LIVESTREET || { buildings: {}, trees: [], center: { E: 164750, N: 634161, r: 125 } };
-  const S = { world: null, api: null, root: null, built: false, fleet: null, mats: [], geos: [], stats: {}, vegDone: false, t: 0, gen: 0 };
-  window.YZLiveStreet = S;
+  const WIN = typeof window !== 'undefined' ? window : {};
+  const DATA = WIN.YZ_LIVESTREET || { buildings: {}, trees: [], center: { E: 164750, N: 634161, r: 125 } };
+  const S = { world: null, api: null, root: null, built: false, fleet: null, mats: [], geos: [], insts: [], stats: {}, vegDone: false, t: 0, gen: 0 };
+  WIN.YZLiveStreet = S;
 
   // ---------- עקיפות בניינים (לפני פענוח האריחים): הסתרה / גובה / קומות דרך YZ_BOVR (תיקון BD1–BD3 ב-world.js)
   if (P.bovr) {
-    const ov = window.YZ_BOVR = window.YZ_BOVR || {};
+    const ov = WIN.YZ_BOVR = WIN.YZ_BOVR || {};
     for (const id in DATA.buildings) { const r = DATA.buildings[id]; if ((!r.hide && !r.h) || (r.optIn && qs.get('ls_' + r.optIn) !== '1')) continue; if (ov[id] && !r.hide) continue;
       ov[id] = Object.assign({}, ov[id] || {}, r.hide ? { hide: 1 } : { h: r.h, f: r.floors, ty: r.ty }, { note: (r.tag || '') + ': ' + r.reason + ' (' + (r.photos || []).join(',') + ')' }); }
   }
@@ -45,7 +46,7 @@
     };
     return true;
   }
-  try { hookHints(window.YZW && YZW.world); } catch (e) { /* */ }
+  try { hookHints(WIN.YZW && WIN.YZW.world); } catch (e) { /* */ }
 
   // ---------- עזרים
   const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -76,6 +77,7 @@
 
   // ---------- מרקמים (פרוצדורליים)
   function paverTex() {   // מרצפות מלבניות 20×10 ס"מ בקשר חצי-לבנה; גוון בבהירות בלבד — הצבע מגיע מצבעי הקודקוד (אדום / פס בהיר)
+    if (typeof document === 'undefined' || typeof THREE === 'undefined') return null;
     const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), R = rng(5);
     if (!g) return null;
     g.fillStyle = '#a6a6a6'; g.fillRect(0, 0, 256, 256);
@@ -86,6 +88,7 @@
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   }
   function slatTex() {   // שלבי עץ כהים אנכיים עם מרווחים — גדרות ושערים (057/058/062)
+    if (typeof document === 'undefined' || typeof THREE === 'undefined') return null;
     const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d'), R = rng(9);
     if (!g) return null;
     g.fillStyle = '#1b1714'; g.fillRect(0, 0, 128, 64);
@@ -98,12 +101,13 @@
   const FAR_NIGHT = ['015', '032'];   // תנוחות לילה רחוקות מהארז: מה שבמסדרון המבט שלהן מוצג רק ביום (015 הורע ב-3.5% כשהוצג גם בלילה)
   const NIGHT_POSES = [['006', 164761.9, 634188.8, 246.2], ['008', 164765.1, 634196.1, 257.8], ['015', 164655, 634174, 278], ['032', 164765, 634043, 281.5]];
   function inNightCorridor(world, x, z, margin, only) {   // בתוך חרוט המבט (±34°) של תנוחת לילה כלשהי עד 260 מ'
-    for (const [id, E, N, hd] of NIGHT_POSES) { if (only && !only.includes(id)) continue; const s = world.coords.toScene(E, N), dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz); if (d > 260 || d < 1) continue;
+    if (!world || !world.coords || typeof world.coords.toScene !== 'function') return false;
+    for (const [id, E, N, hd] of NIGHT_POSES) { if (only && !only.includes(id)) continue; const s = world.coords.toScene(E, N); if (!s) continue; const dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz); if (d > 260 || d < 1) continue;
       const h = hd * Math.PI / 180, fx = Math.sin(h), fz = -Math.cos(h), cosA = (dx * fx + dz * fz) / d; if (cosA > Math.cos((34 + (margin || 0)) * Math.PI / 180)) return true; }
     return false;
   }
   // מקום החניה של רכב השחקן בבית (אותו חישוב כמו placeAt ב-host.js): הרחוב נבנה לפני/אחרי ההצבה, לכן לפי world.home ולא לפי S.car
-  function homeCar(world) { const h = world.home; if (!h) return null; const y = h.yaw, p = world.coords.toScene(h.E, h.N), x = p.x + Math.cos(y) * h.side, z = p.z - Math.sin(y) * h.side;
+  function homeCar(world) { const h = world && world.home; if (!h || !world.coords || typeof world.coords.toScene !== 'function') return null; const y = h.yaw, p = world.coords.toScene(h.E, h.N); if (!p) return null; const x = p.x + Math.cos(y) * h.side, z = p.z - Math.sin(y) * h.side;
     return { x: x - Math.cos(y) * 3.2 + Math.sin(y) * 3, z: z + Math.sin(y) * 3.2 + Math.cos(y) * 3 }; }
   function build(world) {
     const W = world.data.W, H = (x, z) => Math.max(0, world.data.H(x, z)), C = world.coords.toScene(DATA.center.E, DATA.center.N), R0 = DATA.center.r;
@@ -226,10 +230,10 @@
       const im = new T.InstancedMesh(g, m, hedge.length); im.name = 'livestreet:hedges'; const M = new T.Matrix4(), q = new T.Quaternion(), c = new T.Color();
       hedge.forEach((h, i) => { const sx = h[3] * (1.3 + h[5] * 0.6), sy = h[3] * (h[4] ? 0.75 : 1.0), sz = h[3] * 1.05; q.setFromAxisAngle(new T.Vector3(0, 1, 0), h[5] * 6.28); M.compose(new T.Vector3(h[0], h[1], h[2]), q, new T.Vector3(sx, sy, sz)); im.setMatrixAt(i, M);
         if (h[4]) c.setRGB(0.42 + 0.12 * h[5], 0.06, 0.13 + 0.06 * h[5]); else c.setRGB(0.16 + 0.08 * h[5], 0.30 + 0.12 * h[5], 0.10 + 0.04 * h[5]); im.setColorAt(i, c); });
-      im.castShadow = world.quality.tier !== 'low'; im.receiveShadow = true; parent.add(im); }
+      im.castShadow = world.quality.tier !== 'low'; im.receiveShadow = true; S.insts.push(im); parent.add(im); }
     if (bins.length) { const A = G(); obox(A, 0, 0, 0, 1, 0, 0.58, 0.72, 1.0, BIN); obox(A, 0, 1.0, -0.02, 1, 0, 0.62, 0.78, 0.06, BINL); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(A.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(A.n, 3)); g.setAttribute('color', new T.Float32BufferAttribute(A.c, 3)); S.geos.push(g);
       const m = new T.MeshLambertMaterial({ vertexColors: true }); S.mats.push(m); const im = new T.InstancedMesh(g, m, bins.length); im.name = 'livestreet:bins'; const M = new T.Matrix4(), q = new T.Quaternion();
-      bins.forEach((b, i) => { q.setFromAxisAngle(new T.Vector3(0, 1, 0), b[3]); M.compose(new T.Vector3(b[0], b[1], b[2]), q, new T.Vector3(1, 1, 1)); im.setMatrixAt(i, M); }); im.castShadow = world.quality.tier !== 'low'; parent.add(im); }
+      bins.forEach((b, i) => { q.setFromAxisAngle(new T.Vector3(0, 1, 0), b[3]); M.compose(new T.Vector3(b[0], b[1], b[2]), q, new T.Vector3(1, 1, 1)); im.setMatrixAt(i, M); }); im.castShadow = world.quality.tier !== 'low'; S.insts.push(im); parent.add(im); }
     };
     emit(SN.walk, SN.prop, SN.fence, wiresN, SN.hedge, SN.bins, S.root);
     S.dayGroup = new THREE.Group(); S.dayGroup.name = 'livestreet:dayOnly'; S.root.add(S.dayGroup);
@@ -240,6 +244,7 @@
     S.cars = cars; S.trees = trees; S.walkPts = walkPts; return true;
   }
   function obb(b) {
+    if (!b || !b.p || !(b.n > 0)) return { cx: 0, cz: 0, ux: 1, uz: 0, vx: 0, vz: 1, L: 0, D: 0 };
     const p = b.p, n = b.n; let best = 0, bi = 0;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n, l = Math.hypot(p[j * 2] - p[i * 2], p[j * 2 + 1] - p[i * 2 + 1]); if (l > best) { best = l; bi = i; } }
     if (!(best > 1e-6)) return { cx: b.cx || 0, cz: b.cz || 0, ux: 1, uz: 0, vx: 0, vz: 1, L: 0, D: 0 };
@@ -297,8 +302,8 @@
   // ביום (שמש > 4°): אם פחות מ-3 הולכי רגל עד 55 מ' מהשחקן — מעבירים עד 2 הולכים רחוקים (>150 מ') לנקודת מדרכה מאחורי המצלמה, עם יעד לאורך הרחוב.
   // דליל בכוונה (בתמונות 055–063 כמעט אין אנשים); עלות: בדיקה אחת ל-6 ש', בלי גאומטריה חדשה.
   function people(world) {
-    const N = window.G27NPC, sim = N && N.sim; if (!sim || !S.walkPts || !S.walkPts.length || world.sun.elevation < 4) return;
-    const pp = world.player.pos, cam = world.camera, C = world.coords.toScene(DATA.center.E, DATA.center.N); if (Math.hypot(pp.x - C.x, pp.z - C.z) > DATA.center.r + 60) return;
+    const N = WIN.G27NPC, sim = N && N.sim; if (!sim || !Array.isArray(sim.agents) || !S.walkPts || !S.walkPts.length || !world || !world.sun || world.sun.elevation < 4 || !world.player || !world.player.pos || !world.camera || !world.coords || typeof world.coords.toScene !== 'function') return;
+    const pp = world.player.pos, cam = world.camera, C = world.coords.toScene(DATA.center.E, DATA.center.N); if (!C || Math.hypot(pp.x - C.x, pp.z - C.z) > DATA.center.r + 60) return;
     const fd = new THREE.Vector3(); cam.getWorldDirection(fd); let near = 0; const far = [];
     for (const a of sim.agents) { if (a.state !== 'walk') continue; const d = Math.hypot(a.x - pp.x, a.z - pp.z); if (d < 55) near++; else if (d > 150 && far.length < 4) far.push(a); }
     const st = S.stats.people = S.stats.people || { near: 0, moved: 0 }; st.near = near; if (near >= 3) return;
@@ -307,18 +312,18 @@
       a.x = W[i]; a.z = W[i + 1]; a.target = { x: W[j], z: W[j + 1] }; a.path = null; a.pi = 0; sim.pathQueue.push(a); st.moved++; }
   }
 
-  YZW.register({
+  if (typeof YZW !== 'undefined' && typeof YZW.register === 'function') YZW.register({
     id: 'livestreet', name: 'רחוב חי ביום: מדרכות, קירות, שיחים, עמודים, רכבים, עצים', dept: 'integration', order: 63,
     init(world, api) {
       if (!world || !api) return;
-      if (S.world || S.root || S.mats.length || S.geos.length || S.fleet || S.fleetDay) this.dispose();
+      if (S.world || S.root || S.mats.length || S.geos.length || S.insts.length || S.fleet || S.fleetDay) this.dispose();
       S.gen++; const g = S.gen;
       S.world = world; S.api = api; S.root = api.group('livestreet'); if (OFF) return;
       if (hookHints(world)) api.emit('buildingHints', { src: 'livestreet' });
       S.t0 = performance.now();   // הבנייה (וטעינת הרכבים) נדחית ל-6 ש' אחרי העלייה — לא לגזול פריימים בהפעלה (בדיקת העשן: "העולם ממשיך לצייר")
       const tryBuild = () => { if (g !== S.gen || !S.root || S.built || performance.now() - S.t0 < 6000) return; try { if (build(world)) { S.built = true; if (P.cars) cars(world, api, g).catch(e => console.warn('[livestreet] cars', e)); api.emit('livestreet', S.stats); } } catch (e) { console.warn('[livestreet] build', e); S.built = true; } };
       S.tryBuild = tryBuild; api.eachTile((t, kind) => { if (kind === 'add' && !S.built) setTimeout(tryBuild, 0); });
-      window.YZLiveStreet = S;
+      WIN.YZLiveStreet = S;
     },
     update(dt, world) {
       if (OFF || !world) return;
@@ -326,12 +331,12 @@
       // יום/לילה נפרדים: קבוצת "יום בלבד" מוצגת כשהשמש מעל 5°, ונעלמת מתחת ל-3° (היסטרזיס; בין לבין — המצב הקודם נשמר)
       if (S.dayGroup && world.sun) { const el = world.sun.elevation; if (el > 5 && !S.dayGroup.visible) S.dayGroup.visible = true; else if (el < 3 && S.dayGroup.visible) S.dayGroup.visible = false; }
       if (S.fleet) S.fleet.update(safeDt, world.camera); if (S.fleetDay && S.dayGroup && S.dayGroup.visible) S.fleetDay.update(safeDt, world.camera);
-      if ((S.fleet || S.fleetDay) && window.ESH_VEHICLES && world.sun) ESH_VEHICLES.tick(safeDt, clamp((2 - world.sun.elevation) / 8, 0, 1), world.camera);
+      if ((S.fleet || S.fleetDay) && WIN.ESH_VEHICLES && world.sun) WIN.ESH_VEHICLES.tick(safeDt, clamp((2 - world.sun.elevation) / 8, 0, 1), world.camera);
       if (!Number.isFinite(S.tp)) S.tp = 0;
       S.tp += safeDt; if (S.tp > 6) { S.tp = 0; if (P.people) try { people(world); } catch (e) { /* */ } }
       if (!Number.isFinite(S.t)) S.t = 0;
       S.t += safeDt; if (S.t > 1) { S.t = 0; if (!S.built && S.tryBuild) S.tryBuild(); if (S.built && P.trees && !S.vegDone) plantTrees(world); }
     },
-    dispose() { S.gen++; for (const k of ['fleet', 'fleetDay']) if (S[k]) { try { S[k].dispose(); } catch (e) { /* */ } S[k] = null; } for (const m of S.mats) { if (m.map) m.map.dispose(); m.dispose(); } for (const g of S.geos) g.dispose(); S.mats = []; S.geos = []; S.built = false; S.vegDone = false; S.dayGroup = null; S.root = null; S.world = null; S.api = null; S.tryBuild = null; S.cars = null; S.trees = null; S.walkPts = null; S.t = 0; S.tp = 0; },
+    dispose() { S.gen++; for (const k of ['fleet', 'fleetDay']) if (S[k]) { try { S[k].dispose(); } catch (e) { /* */ } S[k] = null; } if (S.root && S.root.parent && typeof S.root.parent.remove === 'function') S.root.parent.remove(S.root); for (const im of S.insts) { try { if (typeof im.dispose === 'function') im.dispose(); } catch (e) { /* */ } } const tex = new Set(); for (const m of S.mats) { if (m && m.map) tex.add(m.map); if (m && typeof m.dispose === 'function') m.dispose(); } for (const t of tex) { try { t.dispose(); } catch (e) { /* */ } } for (const g of S.geos) if (g && typeof g.dispose === 'function') g.dispose(); S.insts = []; S.mats = []; S.geos = []; S.built = false; S.vegDone = false; S.dayGroup = null; S.root = null; S.world = null; S.api = null; S.tryBuild = null; S.cars = null; S.trees = null; S.walkPts = null; S.t = 0; S.tp = 0; },
   });
 })();

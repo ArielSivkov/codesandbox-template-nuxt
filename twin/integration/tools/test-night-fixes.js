@@ -8194,6 +8194,103 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 56 / F262 (ד): 73-gnss-leo-ekf.js מגדר NaN ב-pushPoint ו-scene.add/parent.remove ב-createThreeEkfLayer');
   }
 
+  // ---- סבב 57 (F263–F266): 80-spacex <-> 79-starlink live scenario/latency/applyScenario wiring, 63-livestreet GPU/headless/null, 74-uav & 75-gfold overflow caps ----
+  {
+    // --- F263 (א,ב,ג): 79-starlink-mesh-resilience.js <-> 80-spacex-a27-world-orchestrator.js ---
+    const mesh57 = require(path.join(WORLD, 'adapters/79-starlink-mesh-resilience.js'));
+    const mesh57Src = fs.readFileSync(path.join(WORLD, 'adapters/79-starlink-mesh-resilience.js'), 'utf8');
+    const orch57Src = fs.readFileSync(path.join(WORLD, 'adapters/80-spacex-a27-world-orchestrator.js'), 'utf8');
+
+    const nom57 = mesh57.evaluateEmergencyMeshScenario('nominal');
+    const blk57 = mesh57.evaluateEmergencyMeshScenario('urban_blackout');
+    const cat57 = mesh57.evaluateEmergencyMeshScenario('multi_site_catastrophe');
+    ok(nom57.scenarioId === 'NOMINAL_FIBER_AND_STARLINK'
+      && blk57.scenarioId === 'BLACKOUT_AND_FIBER_CUT'
+      && cat57.scenarioId === 'EXTREME_BLACKOUT_KTOWERS_AND_BRAVO_LOST'
+      && nom57.haerez4LatencyMs < 15 && cat57.fiedlerLambda2 < nom57.fiedlerLambda2,
+      'סבב 57 / F263 (א): 79-starlink-mesh-resilience.js פותר כינויי תרחיש (nominal/urban_blackout/multi_site_catastrophe) ומבדיל שיהוי ו-λ₂');
+
+    ok(/m\s*>\s*256|Math\.min\(256/.test(mesh57Src)
+      && /setScenario:\s*applyScenario/.test(mesh57Src),
+      'סבב 57 / F263 (ב): 79-starlink-mesh-resilience.js תוחם מטריצת Fiedler (m<=256) ומייצא setScenario כשם נרדף ל-applyScenario');
+
+    ok(/meshRes\.haerez4LatencyMs/.test(orch57Src)
+      && /S\.meshLayer\.applyScenario/.test(orch57Src),
+      'סבב 57 / F263 (ג): 80-spacex-a27-world-orchestrator.js קורא haerez4LatencyMs האמיתי ומעדכן את שכבת ה-3D דרך applyScenario');
+
+    // --- F264 (א,ב,ג): 63-livestreet.js ---
+    const ls57Src = fs.readFileSync(path.join(WORLD, 'adapters/63-livestreet.js'), 'utf8');
+    const ls57Disp = ls57Src.slice(ls57Src.lastIndexOf('dispose() {'));
+    ok(/S\.insts/.test(ls57Src) && /S\.insts/.test(ls57Disp) && /S\.root\.parent\.remove\(S\.root\)/.test(ls57Disp),
+      'סבב 57 / F264 (א): 63-livestreet.js משחרר InstancedMesh ב-dispose() ומנתק את S.root מההורה בסצנה');
+
+    ok(/typeof location !== 'undefined'/.test(ls57Src)
+      && /typeof window !== 'undefined'/.test(ls57Src)
+      && /typeof YZW !== 'undefined'/.test(ls57Src)
+      && /typeof document === 'undefined'/.test(ls57Src),
+      'סבב 57 / F264 (ב): 63-livestreet.js מגדר headless (location/window/YZW/document/THREE)');
+
+    ok(/function inNightCorridor[\s\S]{0,320}if\s*\(!s\)/.test(ls57Src)
+      && /function homeCar[\s\S]{0,260}if\s*\(!p\)/.test(ls57Src)
+      && /function obb\(b\)[\s\S]{0,120}if\s*\(!b \|\| !b\.p/.test(ls57Src)
+      && /function people\(world\)[\s\S]{0,220}Array\.isArray\(sim\.agents\)/.test(ls57Src),
+      'סבב 57 / F264 (ג): 63-livestreet.js מגדר null ב-inNightCorridor, homeCar, obb ו-people');
+
+    // --- F265 (א,ב,ג): 74-uav-6dof-aerospace.js ---
+    const uav57 = require(path.join(WORLD, 'adapters/74-uav-6dof-aerospace.js'));
+    let uav57a = false, uav57b = false, uav57c = false;
+    try {
+      const wf = uav57.evaluateAshdodWindField([0, 0, 1e308], 0, 1e308);
+      uav57a = Number.isFinite(wf.windSpeedMps) && wf.windVec.every(Number.isFinite);
+    } catch (_) {}
+    try {
+      const pp = uav57.evaluateDa38ccHybridPowerplant(1e308, 1e308, 0.8, 0.05);
+      uav57b = Number.isFinite(pp.reqElectricalPowerW) && Number.isFinite(pp.zoneACuSleeveC) && pp.zoneACuSleeveC > 50 && Number.isFinite(pp.enduranceHours);
+    } catch (_) {}
+    try {
+      const st = uav57.stepUav6DofRk4({ p: [0, 38, 42], v: [0, 0, 0], q: [1, 0, 0, 0], omega: [0, 0, 0] }, 0.05, 0, { baseWindMps: 1e308 });
+      const bm = uav57.runAshdod6DofWindBenchmark({ steps: 2, baseWindMps: 1e308 });
+      uav57c = Number.isFinite(st.posErrM) && st.p.every(Number.isFinite) && Number.isFinite(bm.rmseSo3M) && bm.baseWindMps <= 200;
+    } catch (_) {}
+    ok(uav57a, 'סבב 57 / F265 (א): 74-uav-6dof-aerospace.js תוחם baseWindMps<=200 ו-zEff<=50000 ב-evaluateAshdodWindField');
+    ok(uav57b, 'סבב 57 / F265 (ב): 74-uav-6dof-aerospace.js תוחם thrustN ו-airspeedMps ב-evaluateDa38ccHybridPowerplant נגד Infinity');
+    ok(uav57c, 'סבב 57 / F265 (ג): 74-uav-6dof-aerospace.js תוחם baseWindMps<=200 ב-stepUav6DofRk4 וב-runAshdod6DofWindBenchmark');
+
+    // --- F266 (א,ב,ג): 75-gfold-precision-landing.js ---
+    const gf57 = require(path.join(WORLD, 'adapters/75-gfold-precision-landing.js'));
+    const gf57Src = fs.readFileSync(path.join(WORLD, 'adapters/75-gfold-precision-landing.js'), 'utf8');
+    let gf57a = false, gf57b = false, gf57c = false;
+    try {
+      const s = gf57.solveGfoldConvexGuidance([-34, 28, 78], [3, -2, -4], [0, 0, 6], [0, 0, 0], 1e308, { N: 8, turbAmp: 1e308 });
+      gf57a = Number.isFinite(s.touchdownErrM) && Number.isFinite(s.totalDeltaVMps) && s.trajP.every(pt => pt.every(Number.isFinite));
+    } catch (_) {}
+    try {
+      const b = gf57.runAshdodGfoldLandingBenchmark({ tfSec: 1e308, N: 8 });
+      gf57b = Number.isFinite(b.gfoldTouchdownErrCm) && Number.isFinite(b.uncompMissM);
+    } catch (_) {}
+    try {
+      const dummyT = {
+        Group: function () { this.children = []; this.add = c => this.children.push(c); this.remove = () => {}; },
+        ConeGeometry: function () { this.rotateX = () => {}; this.translate = () => {}; this.dispose = () => {}; },
+        RingGeometry: function () { this.rotateX = () => {}; this.dispose = () => {}; },
+        MeshBasicMaterial: function () { this.dispose = () => {}; },
+        LineBasicMaterial: function () { this.dispose = () => {}; },
+        BufferGeometry: function () { this.attrs = {}; this.setAttribute = (k, v) => { this.attrs[k] = v; }; this.getAttribute = k => this.attrs[k]; this.dispose = () => {}; },
+        BufferAttribute: function (a) { this.array = a; this.setXYZ = () => {}; },
+        Mesh: function () { this.position = { set() {} }; },
+        Line: function () {},
+        DoubleSide: 2,
+      };
+      const lay = gf57.createThreeGfoldLayer(dummyT, {}, { windSpeedMps: 1e308 });
+      const b2 = lay && lay.rebuildTrajectories('ktowers_helipad', 1e308);
+      if (lay) lay.dispose();
+      gf57c = !!(b2 && Number.isFinite(b2.gfoldTouchdownErrCm) && /typeof scene\.add === 'function'/.test(gf57Src));
+    } catch (_) {}
+    ok(gf57a, 'סבב 57 / F266 (א): 75-gfold-precision-landing.js תוחם tfSec<=3600 ו-turbAmp<=100 ב-solveGfoldConvexGuidance נגד NaN');
+    ok(gf57b, 'סבב 57 / F266 (ב): 75-gfold-precision-landing.js תוחם tfSec<=3600 ב-runAshdodGfoldLandingBenchmark');
+    ok(gf57c, 'סבב 57 / F266 (ג): 75-gfold-precision-landing.js מגדר scene.add/parent.remove ותוחם windSpeedMps<=200 ב-createThreeGfoldLayer');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
