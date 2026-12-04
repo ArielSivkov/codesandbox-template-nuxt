@@ -34,8 +34,8 @@
       const res = window.ESH_PROCGEN.generateTile(v, G.rules, {}); const W = world.data.W, out = { lamps: [], cw: [] };
       if (!res || !res.kinds || !res.origin || !W || !W.toScene) { if (G.gen === gen) G.per.delete(t.key); return; }
       for (const k of LAMPS) { const d = res.kinds[k] && res.kinds[k].data; if (!d) continue;
-        for (let i = 0; i < d.length; i += 6) { const s = W.toScene(res.origin[0] + d[i], res.origin[1] + d[i + 1]); out.lamps.push({ x: s.x, z: s.z, a: d[i + 2], h: 8 * (d[i + 3] || 1), kind: k }); } }
-      const c = res.kinds.crosswalk && res.kinds.crosswalk.data; if (c) for (let i = 0; i < c.length; i += 6) { const s = W.toScene(res.origin[0] + c[i], res.origin[1] + c[i + 1]); out.cw.push({ x: s.x, z: s.z, a: c[i + 2] }); }
+        for (let i = 0; i < d.length; i += 6) { const s = W.toScene(res.origin[0] + d[i], res.origin[1] + d[i + 1]); if (s && Number.isFinite(s.x) && Number.isFinite(s.z)) out.lamps.push({ x: s.x, z: s.z, a: Number.isFinite(d[i + 2]) ? d[i + 2] : 0, h: 8 * (Number.isFinite(d[i + 3]) && d[i + 3] > 0 ? d[i + 3] : 1), kind: k }); } }
+      const c = res.kinds.crosswalk && res.kinds.crosswalk.data; if (c) for (let i = 0; i < c.length; i += 6) { const s = W.toScene(res.origin[0] + c[i], res.origin[1] + c[i + 1]); if (s && Number.isFinite(s.x) && Number.isFinite(s.z)) out.cw.push({ x: s.x, z: s.z, a: Number.isFinite(c[i + 2]) ? c[i + 2] : 0 }); }
       if (G.gen === gen) { G.per.set(t.key, out); G.dirty = true; }
     } catch (e) { if (G.gen === gen) G.per.delete(t.key); }
   }
@@ -75,6 +75,7 @@
     id: 'procgen', name: 'ריהוט רחוב נגזר: פנסים מעוקלים, מעברי חצייה', dept: 'procgen', order: 52,
     scripts: ['mods/procgen/js/procgen.js'], requires: () => !!window.ESH_PROCGEN,
     async init(world, api) {
+      if (!world || !api) return;
       disposeMeshes(); G.per.clear(); G.lp = null; G.dirty = true; G.T = 0;
       const gen = ++G.gen;
       const resp = await fetch('mods/procgen/data/style_rules.json');
@@ -98,6 +99,6 @@
       if (G.T <= 0 && (G.dirty || !G.lp || Math.hypot(P.x - G.lp.x, P.z - G.lp.z) > 120)) { G.T = 1.5; G.dirty = false; rebuild(world); }
     },
     dispose(world) { G.gen++; G.per.clear(); G.lp = null; G.dirty = true; G.T = 0; disposeMeshes(); G.pole = null; G.head = null; G.cw = null; if (world && world.providers) world.providers.lamps = null; if (YZW.bus && YZW.bus.emit) YZW.bus.emit('lamps', []); },
-    hudPanels: [{ id: 'pg', render(el, world) { if (world && world.player && world.player.mode === 'dev' && G.pole && G.pole.count) el.textContent = `🏮 ${G.pole.count} פנסים · ${G.cw.count} פסי חצייה — נגזר מסגנון השכונה (לא נמדד)`; } }],
+    hudPanels: [{ id: 'pg', render(el, world) { if (!el || !world || !world.player || world.player.mode !== 'dev' || !G.pole || !G.pole.count) return; el.textContent = `🏮 ${G.pole.count} פנסים · ${G.cw ? G.cw.count : 0} פסי חצייה — נגזר מסגנון השכונה (לא נמדד)`; } }],
   });
 })();

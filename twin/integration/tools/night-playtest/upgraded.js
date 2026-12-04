@@ -594,6 +594,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'יסודות (נחל שורק)', slug: 'yesodot', lat: 31.82086, lon: 34.86137, inLocalNat: true },
       { name: 'יפו העתיקה (עג׳מי)', slug: 'jaffaajami', lat: 32.04647, lon: 34.75119, inLocalNat: true },
     ],
+    block55: [
+      { name: 'חופית (עמק חפר)', slug: 'hofit', lat: 32.38404, lon: 34.86543, inLocalNat: true },
+      { name: 'כפר חיים (עמק חפר)', slug: 'kfarhaim', lat: 32.34758, lon: 34.90502, inLocalNat: true },
+      { name: 'רמת אביב (אוניברסיטת תל אביב)', slug: 'ramatavivtau', lat: 32.11909, lon: 34.80783, inLocalNat: true },
+      { name: 'הרצליה פיתוח (שרון)', slug: 'herzliyapituach', lat: 32.17308, lon: 34.80588, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

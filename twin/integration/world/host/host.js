@@ -20,7 +20,8 @@ const $ = id => document.getElementById(id);
 const qs = new URLSearchParams(location.search);
 const T0 = performance.now();
 const TOUCH = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
-const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const clamp = (x, a, b) => !Number.isFinite(x) ? a : x < a ? a : x > b ? b : x;
+const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LS = {
   get(k, d) { try { const v = localStorage.getItem('yzw.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -32,12 +33,13 @@ const LAT = 31.8014, LON = 34.6435;
 // ---------------------------------------------------------------- אפיק אירועים
 const subs = new Map();
 const bus = {
-  on(ev, fn, owner) { if (!subs.has(ev)) subs.set(ev, []); const s = { fn, owner }; subs.get(ev).push(s); return () => { const a = subs.get(ev); const i = a.indexOf(s); if (i >= 0) a.splice(i, 1); }; },
+  on(ev, fn, owner) { if (typeof fn !== 'function') return () => {}; if (!subs.has(ev)) subs.set(ev, []); const s = { fn, owner }; subs.get(ev).push(s); return () => { const a = subs.get(ev); if (!a) return; const i = a.indexOf(s); if (i >= 0) a.splice(i, 1); }; },
   emit(ev, arg) { const a = subs.get(ev); if (!a) return; for (const s of a.slice()) { try { s.fn(arg); } catch (e) { if (s.owner) fault(s.owner, 'אירוע ' + ev, e); else console.warn('[yzw] handler', ev, e); } } },
 };
 
 // ---------------------------------------------------------------- הודעות על המסך
 function notice(msg, o = {}) {
+  o = (o && typeof o === 'object') ? o : {};
   let box = $('yzNotices'); if (!box) { box = document.createElement('div'); box.id = 'yzNotices'; document.body.appendChild(box); }
   const el = document.createElement('div'); el.className = 'yzN ' + (o.kind || 'warn'); el.setAttribute('role', 'status');
   el.innerHTML = `<b>${esc(msg)}</b>`;
@@ -64,7 +66,7 @@ function shouldDeferBoot(rec) {
   const d = rec.def;
   if (d.core) return false;
   const reqMode = qs.get('mode');
-  if (reqMode && ((d.modes || []).some(m => m.id === reqMode) || MODE_PLUGIN_HINT[reqMode] === rec.id)) return false;
+  if (reqMode && ((d.modes || []).some(m => m.id === reqMode) || (hasOwn(MODE_PLUGIN_HINT, reqMode) && MODE_PLUGIN_HINT[reqMode] === rec.id))) return false;
   if (qs.has('compare') && rec.id === 'compare') return false;
   if (qs.has('pres') && rec.id === 'present') return false;
   if (DEFER_BOOT.has(rec.id) || d.deferBoot) return true;
@@ -213,12 +215,13 @@ function autoTier() {
 const DPR = { low: 1.0, medium: 1.5, high: 2.0 };
 function setTier(setting, silent) {
   if (setting !== 'auto' && !TIERS[setting]) setting = 'auto';
+  if (setting !== 'auto' && !hasOwn(TIERS, setting)) setting = 'auto';
   const q = world.quality; q.setting = setting; LS.set('tier', setting);
   let t = setting; if (setting === 'auto') { const a = autoTier(); t = a.t; q.reason = 'אוטומטי: ' + a.why; } else q.reason = 'ידני';
   q.auto = setting === 'auto'; applyTier(t, silent);
 }
 function applyTier(t, silent) {
-  if (!TIERS[t]) t = 'medium';
+  if (!TIERS[t] || !hasOwn(TIERS, t)) t = 'medium';
   const q = world.quality; q.tier = t; q.budget = TIERS[t];
   const G = world.G27; G.Q.auto = false; G.setQuality(TIERS[t].lvl);
   const pr = Math.min(window.devicePixelRatio || 1, DPR[t]); if (Math.abs(world.renderer.getPixelRatio() - pr) > 0.01) { world.renderer.setPixelRatio(pr); G.Q.pr = pr; dispatchEvent(new Event('resize')); }
@@ -288,7 +291,9 @@ function applyEnvAll() {
   envKey = keyOf(); bus.emit('env', { date: world.clock.date, sun: world.sun, weather: world.weather });
 }
 function keyOf() { const G = world.G27, w = G.SIM.weather; return +G.ENV.date + '|' + w.windSpeed + '|' + w.windFrom + '|' + w.gust + '|' + w.cloud + '|' + w.rain; }
-function setTime(o) {   // {date?:Date, min?:minutes IL, ymd?:'YYYY-MM-DD', preset?:'now'|'golden'|'noon'|'night', rate?}
+// {date?:Date, min?:minutes IL, ymd?:'YYYY-MM-DD', preset?:'now'|'golden'|'noon'|'night', rate?}
+function setTime(o) {
+  if (!o || typeof o !== 'object') return;
   const c = world.clock; c.real = false;
   if (o.rate != null && Number.isFinite(+o.rate) && +o.rate >= 0) c.rate = +o.rate;
   if (o.preset === 'now') { c.date = new Date(); c.real = true; c.rate = 1; }
@@ -305,6 +310,7 @@ function airToSim() { const w = world.weather, sw = world.G27.SIM.weather, live 
 function airHtml() { const S = world.G27 && world.G27.SIM; if (!S || !S.airDensity) return ''; const a = S.airDensity(0);
   return `<div class="mut">אוויר: ${a.isa ? 'אטמוספרה תקנית ISA (15°C, 1013 hPa)' : `${(a.T - 273.15).toFixed(1)}°C · ${a.p.toFixed(0)} hPa`} → צפיפות ${a.rho.toFixed(3)} ק״ג/מ״ק בפני הים (גרר ודחף מרבי של הרחפן ∝ צפיפות, לפי גובה הטיסה; ירידת טמפרטורה עם הגובה תקנית – <b>מקורב</b>, בלי לחות)</div>`; }
 function setWeather(o) {
+  if (!o || typeof o !== 'object') return;
   const w = world.weather, sw = world.G27.SIM.weather;
   if (o.mode) w.mode = o.mode;
   const clampW = {
@@ -326,7 +332,7 @@ function setWeather(o) {
   if (o.source) sw.source = o.source; else if (w.mode === 'manual') { sw.source = 'ידני'; w.source = 'ידני'; }
   applyEnvAll();
 }
-function setShabbat(v) { world.shabbat.setting = v; LS.set('shabbat', v); computeShabbat(); bus.emit('shabbat', { active: world.shabbat.active, start: world.shabbat.start, end: world.shabbat.end }); }
+function setShabbat(v) { if (v !== 'auto' && v !== 'on' && v !== 'off') return; world.shabbat.setting = v; LS.set('shabbat', v); computeShabbat(); bus.emit('shabbat', { active: world.shabbat.active, start: world.shabbat.start, end: world.shabbat.end }); }
 
 // ---------------------------------------------------------------- מצבים
 const ORDER = ['dev', 'walk', 'car', 'heli', 'jetpack', 'drone', 'jet', 'spaceship', 'boat', 'present'];
@@ -661,7 +667,7 @@ function onWorldReady() {
   }
   bus.emit('ready', world);
   // ?auto – המשחק מתחיל לבד: מחכים לו
-  const savedMode = (() => { const m = LS.get('mode', 'walk'); return typeof m === 'string' && (GAME_MODES[m] || PLACEHOLDER[m]) ? m : 'walk'; })();
+  const savedMode = (() => { const m = LS.get('mode', 'walk'); return typeof m === 'string' && (hasOwn(GAME_MODES, m) || hasOwn(PLACEHOLDER, m)) ? m : 'walk'; })();
   const ws = setInterval(() => { if (G.S.started) { clearInterval(ws); if (!world.stats.startMs) onStarted(qs.get('view') === 'eye' ? 'dev' : qs.get('mode') || (qs.get('view') === 'char' ? 'walk' : savedMode)); } }, 50);
 }
 // ---------------------------------------------------------------- השכונה שלי: רחוב הארז, אשדוד (מסגרת האריחים של גדוד 5!)
@@ -669,7 +675,9 @@ function onWorldReady() {
 const HOME = { E: 164751, N: 634164, side: 5.5, yaw: Math.atan2(164737.0 - 164765.1, -(634132.0 - 634196.2)), r: 500, name: 'רחוב הארז' };
 world.home = HOME;
 function placeAt(E, N, yaw, sidewalk) {
-  const G = world.G27, W = G.W, S = G.S; let p = W.toScene(E, N);
+  if (!Number.isFinite(E) || !Number.isFinite(N)) return;
+  yaw = Number.isFinite(yaw) ? yaw : 0;
+  const G = world.G27, W = G && G.W, S = G && G.S; if (!W || !S) return; let p = W.toScene(E, N);
   if (sidewalk) { const nx = Math.cos(yaw), nz = -Math.sin(yaw); p = { x: p.x + nx * HOME.side, z: p.z + nz * HOME.side }; }
   const g0 = Math.max(W.H(p.x, p.z), 0), c = W.collide(p.x, p.z, 0.4, g0 + 0.2, g0 + 1.8);   /* טווח גובה יחסי לקרקע: בסיס בניין = גובה הקרקע המוחלט (25–32 מ' כאן), 0–2 דילג על כל בניין */ S.p.set(c.x, W.floorAt(c.x, c.z, Math.max(W.H(c.x, c.z), 0) + 400), c.z);
   if (S.p.y > Math.max(W.H(c.x, c.z), 0) + 2) S.p.y = Math.max(W.H(c.x, c.z), 0);   // לא על גג
@@ -681,11 +689,12 @@ function placeAt(E, N, yaw, sidewalk) {
   world.showcase = { x: c.x, z: c.z, r: HOME.r };
   if (G.W.update) G.W.update(c.x, c.z, 40);
 }
-function flyCam(a, b, look, dur) { INTRO.on = true; INTRO.t = 0; INTRO.dur = dur || 1; INTRO.a = a.clone(); INTRO.b = b.clone(); INTRO.look = look.clone(); INTRO.arc = 0; INTRO.t0 = performance.now(); }
+function flyCam(a, b, look, dur) { if (!a || !b || !look) return; INTRO.on = true; INTRO.t = 0; INTRO.dur = (Number.isFinite(dur) && dur > 0) ? dur : 1; INTRO.a = a.clone(); INTRO.b = b.clone(); INTRO.look = look.clone(); INTRO.arc = 0; INTRO.t0 = performance.now(); }
 // קישור עמוק אחד: ?view=eye|char&at=E,N,מרחק[&mode=...][&b=...]
 let urlT = 0;
 function syncURL() { clearTimeout(urlT); urlT = setTimeout(() => { if (!world.data || !world.stats.startMs) return; try {
   const u = new URL(location.href), p = world.player.pos, it = world.coords.toITM(p.x, p.z), eye = curId === 'dev';
+  if (!it || !Number.isFinite(it.E) || !Number.isFinite(it.N)) return;
   u.searchParams.set('view', eye ? 'eye' : 'char'); u.searchParams.set('at', Math.round(it.E) + ',' + Math.round(it.N) + (eye && world.eyeDist ? ',' + Math.round(world.eyeDist) : ''));
   if (!eye && curId !== 'walk') u.searchParams.set('mode', curId); else u.searchParams.delete('mode');
   if (world.player.selected) u.searchParams.set('b', world.player.selected.id); u.searchParams.delete('auto');

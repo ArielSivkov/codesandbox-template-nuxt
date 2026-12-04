@@ -7077,7 +7077,7 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
         constructor() { this.children = []; this.position = new Vec3(); this.rotation = new Vec3(); this.userData = {}; this.visible = true; this.parent = null; }
         add(...a) { for (const c of a) { if (c) { c.parent = this; this.children.push(c); } } }
         remove(c) { const i = this.children.indexOf(c); if (i >= 0) { this.children.splice(i, 1); c.parent = null; } }
-        traverse(fn) { fn(this); for (const c of this.children.slice()) c.traverse && c.traverse(fn); }
+        traverse(fn) { fn(this); for (const c of this.children.slice()) { if (c.traverse) c.traverse(fn); else fn(c); } }
       }
       class Mesh extends Obj { constructor(g, m) { super(); this.geometry = g || new Geo(); this.material = m || new Mat(); this.isMesh = true; } }
       class Points extends Obj { constructor(g, m) { super(); this.geometry = g || new Geo(); this.material = m || new Mat(); } }
@@ -7272,7 +7272,7 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
         add(...a) { for (const c of a) if (c) { c.parent = this; this.children.push(c); } }
         remove(c) { const i = this.children.indexOf(c); if (i >= 0) { this.children.splice(i, 1); c.parent = null; } }
         getObjectByName(n) { return this.children.find(c => c.name === n) || null; }
-        traverse(fn) { fn(this); for (const c of this.children.slice()) c.traverse && c.traverse(fn); }
+        traverse(fn) { fn(this); for (const c of this.children.slice()) { if (c.traverse) c.traverse(fn); else fn(c); } }
       }
       class Mesh extends Obj { constructor(g, m) { super(); this.geometry = g || new Geo(); this.material = m || new Mat(); } }
       class Points extends Obj { constructor(g, m) { super(); this.geometry = g || new Geo(); this.material = m || new Mat(); } }
@@ -7421,6 +7421,121 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
     ok(f234aOk, 'סבב 49 / F234 (א): 66-wanted.js דוחה NaN/<=0 ב-add/offense ומגדר חסר YZW.bus ו-hudPanels(null)');
     ok(f234bOk, 'סבב 49 / F234 (ב): 69-gates.js מנקה טיימרים באתחול כפול ללא דליפת setInterval');
     ok(f234cOk, 'סבב 49 / F234 (ג): 69-gates.js מגדר sample(W/coords/wgs84ToItm=null) ו-YZW.notice חסר');
+  }
+
+  // 117) ציד עומק סבב 50 (F235–F238 — host/host.js, 53-materials-hd, 12-phys2 + 19-ashdod-gis, 05-safety/20-weather/52-procgen/56-assets):
+  {
+    const vm50 = require('vm');
+    function mkT50() {
+      class Vec2 { constructor(x = 0, y = 0) { this.x = x; this.y = y; } set(x, y) { this.x = x; this.y = y; return this; } }
+      class Vec3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } lengthSq() { return this.x * this.x + this.y * this.y + this.z * this.z; } normalize() { return this; } }
+      class Quat { setFromAxisAngle() { return this; } set() { return this; } }
+      class Mat4 { compose() { return this; } }
+      class Color { constructor(r = 1, g = 1, b = 1) { this.r = typeof r === 'number' ? r : 0.5; this.g = g; this.b = b; } setRGB(r, g, b) { this.r = r; this.g = g; this.b = b; return this; } setHex() { return this; } setScalar() { return this; } }
+      class Attr { constructor(arr, sz) { this.array = arr; this.itemSize = sz; this.count = arr.length / sz; this.needsUpdate = false; } }
+      class Geo { constructor() { this.attributes = {}; this.disposed = false; } setAttribute(k, v) { this.attributes[k] = v; } rotateX() {} translate() {} toNonIndexed() { return this; } dispose() { this.disposed = true; } }
+      class Mat { constructor(o) { Object.assign(this, o || {}); this.disposed = false; } dispose() { this.disposed = true; } }
+      class Obj {
+        constructor() { this.children = []; this.position = new Vec3(); this.rotation = { set() {} }; this.scale = { set() {} }; this.matrix = new Mat4(); this.userData = {}; this.visible = true; this.parent = null; }
+        add(...a) { for (const c of a) if (c) { c.parent = this; this.children.push(c); } }
+        remove(c) { const i = this.children.indexOf(c); if (i >= 0) { this.children.splice(i, 1); c.parent = null; } }
+        updateMatrix() {}
+        traverse(fn) { fn(this); for (const c of this.children.slice()) { if (c.traverse) c.traverse(fn); else fn(c); } }
+      }
+      class InstancedMesh extends Obj {
+        constructor(g, m, c) { super(); this.geometry = g; this.material = m; this.count = c || 0; this.instanceMatrix = { needsUpdate: false }; this.instanceColor = { needsUpdate: false }; this.disposed = false; }
+        setMatrixAt() {} setColorAt() {} computeBoundingSphere() {} dispose() { this.disposed = true; }
+      }
+      const lambert = {
+        vertexShader: '#include <common>\n#include <begin_vertex>',
+        fragmentShader: '#include <common>\n#include <map_fragment>\n#include <alphamap_fragment>\n#include <normal_fragment_maps>\n#include <lights_fragment_begin>\n#include <lights_fragment_end>',
+      };
+      return { Vector2: Vec2, Vector3: Vec3, Quaternion: Quat, Matrix4: Mat4, Color, BufferGeometry: Geo, PlaneGeometry: Geo, CylinderGeometry: Geo, BoxGeometry: Geo, TubeGeometry: Geo, QuadraticBezierCurve3: class {}, BufferAttribute: Attr, MeshBasicMaterial: Mat, MeshLambertMaterial: Mat, MeshStandardMaterial: Mat, Object3D: Obj, Group: Obj, InstancedMesh, ShaderLib: { lambert } };
+    }
+
+    // --- F235 (א,ב,ג): integration/world/host/host.js ---
+    const hostSrc50 = fs.readFileSync(path.join(WORLD, 'host/host.js'), 'utf8');
+    ok(/const\s+clamp\s*=\s*\(x,\s*a,\s*b\)\s*=>\s*!Number\.isFinite\(x\)/.test(hostSrc50) && /hasOwn\(TIERS,\s*setting\)|hasOwnProperty\.call\(TIERS,\s*setting\)/.test(hostSrc50) && /hasOwn\(TIERS,\s*t\)|hasOwnProperty\.call\(TIERS,\s*t\)/.test(hostSrc50) && /hasOwn\(MODE_PLUGIN_HINT|hasOwnProperty\.call\(MODE_PLUGIN_HINT/.test(hostSrc50),
+      'סבב 50 / F235 (א): host/host.js גודר clamp(NaN) וחוסם prototype lookup ב-TIERS/MODE_PLUGIN_HINT');
+    ok(/o\s*=\s*\(o\s*&&\s*typeof\s+o\s*===\s*'object'\)/.test(hostSrc50) && /function\s+setTime\s*\(o\)\s*\{\s*if\s*\(!o\s*\|\|\s*typeof\s+o\s*!==\s*'object'\)\s*return/.test(hostSrc50) && /function\s+setWeather\s*\(o\)\s*\{\s*if\s*\(!o\s*\|\|\s*typeof\s+o\s*!==\s*'object'\)\s*return/.test(hostSrc50) && /function\s+setShabbat\s*\(v\)\s*\{\s*if\s*\(v\s*!==\s*'auto'\s*&&\s*v\s*!==\s*'on'\s*&&\s*v\s*!==\s*'off'\)\s*return/.test(hostSrc50),
+      'סבב 50 / F235 (ב): host/host.js מגדר notice(null)/setTime(null)/setWeather(null) ו-setShabbat("bogus")');
+    ok(/function\s+placeAt\s*\(E,\s*N,\s*yaw,\s*sidewalk\)\s*\{\s*if\s*\(!Number\.isFinite\(E\)\s*\|\|\s*!Number\.isFinite\(N\)\)\s*return/.test(hostSrc50) && /function\s+flyCam\s*\(a,\s*b,\s*look,\s*dur\)\s*\{\s*if\s*\(!a\s*\|\|\s*!b\s*\|\|\s*!look\)\s*return/.test(hostSrc50) && /typeof\s+fn\s*!==\s*'function'/.test(hostSrc50) && /!Number\.isFinite\(it\.E\)\s*\|\|\s*!Number\.isFinite\(it\.N\)/.test(hostSrc50),
+      'סבב 50 / F235 (ג): host/host.js מגדר placeAt(NaN)/flyCam(null,0)/bus.on(ev,null) ו-syncURL סופי');
+
+    // --- F236 (א,ב): adapters/53-materials-hd.js ---
+    let f236aOk = false, f236bOk = false;
+    try {
+      const T3 = mkT50();
+      const hdSrc50 = fs.readFileSync(path.join(WORLD, 'adapters/53-materials-hd.js'), 'utf8');
+      let regH = null;
+      const wH = { THREE: T3, YZW: { register: r => { regH = r; }, plugins: () => [] }, performance: { now: () => 5000 }, Math, Object, Number, Array, Float64Array, Int32Array, Uint8Array, Set, Map, Promise, Error, console };
+      wH.window = wH;
+      vm50.runInNewContext(hdSrc50, wH);
+      const spW = { stats: { startMs: 1 } };
+      regH.init(spW, { eachTile() {}, on() {}, emit() {} });
+      regH.update(0.016, spW);
+      regH.update(0.016, spW);
+      wH.YZHd.reload();
+      regH.dispose();
+      f236aOk = true;
+      f236bOk = /!world\s*\|\|\s*!world\.sun/.test(hdSrc50) && /!world\s*\|\|\s*!world\.camera/.test(hdSrc50) && /world\.providers\s*&&\s*world\.providers\.lamps/.test(hdSrc50);
+    } catch (_) { f236aOk = f236bOk = false; }
+    ok(f236aOk, 'סבב 50 / F236 (א): 53-materials-hd.js שורד עולם חלקי (חסר camera/quality/data) ב-init/update/reload');
+    ok(f236bOk, 'סבב 50 / F236 (ב): 53-materials-hd.js מגדר nightK/updateLamps/scanGround מול sun/camera/providers חסרים');
+
+    // --- F237 (א,ב,ג): 12-phys2-core-fixes.js & 19-ashdod-gis-layer13-heights.js ---
+    let f237aOk = false, f237bOk = false, f237cOk = false;
+    try {
+      const p12 = path.join(WORLD, 'adapters/12-phys2-core-fixes.js');
+      delete require.cache[require.resolve(p12)];
+      const P12 = require(p12);
+      const src12 = fs.readFileSync(p12, 'utf8');
+      const fakeW = { game: { moveFoot: (st, inp) => ({ x: st.x + ((inp && inp.strafe) || 0) }) } };
+      const h = P12.applyAllFixesToWorld(fakeW);
+      const rNull = fakeW.collide(null);
+      fakeW.game.moveFoot({ x: 0, y: 1, z: 0 }, null, 0.016, {});
+      h.restore();
+      f237aOk = /function\s+clamp\s*\(v,\s*lo,\s*hi\)\s*\{\s*if\s*\(!Number\.isFinite\(v\)\)/.test(src12) && rNull === null;
+
+      const T3 = mkT50();
+      let regG19 = null;
+      const w19 = { THREE: T3, YZW: { register: r => { regG19 = r; } }, Math, Object, Number, Array, console };
+      w19.window = w19;
+      vm50.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/19-ashdod-gis-layer13-heights.js'), 'utf8'), w19);
+      const gApi = w19.TwinAshdodGisHeights;
+      f237bOk = gApi.sampleToItm(NaN, 100) === null && gApi.itmToSample(100, Infinity) === null;
+      const sc19 = new T3.Group();
+      sc19.add({ isMesh: true, userData: { itmE: 165836.47, itmN: 634664.68 } });
+      regG19.init({ scene: sc19 });
+      const b19 = gApi.getStats().patchedSceneMeshes;
+      regG19.dispose({ scene: sc19 });
+      f237cOk = b19 >= 1 && gApi.getStats().patchedSceneMeshes === 0;
+    } catch (_) { f237aOk = f237bOk = f237cOk = false; }
+    ok(f237aOk, 'סבב 50 / F237 (א): 12-phys2-core-fixes.js מגדר clamp(NaN), collide(null) ו-moveFoot(state,null)');
+    ok(f237bOk, 'סבב 50 / F237 (ב): 19-ashdod-gis-layer13-heights.js מחזיר null עבור sampleToItm/itmToSample(NaN)');
+    ok(f237cOk, 'סבב 50 / F237 (ג): 19-ashdod-gis-layer13-heights.js מאפס patchedMeshCount ב-dispose()');
+
+    // --- F238 (א,ב,ג,ד): 05-safety, 20-weather, 52-procgen, 56-assets ---
+    let f238aOk = false, f238bOk = false, f238cOk = false, f238dOk = false;
+    try {
+      let regS = null;
+      const wS = { YZW: { register: r => { regS = r; } }, document: { getElementById: () => null }, addEventListener() {}, removeEventListener() {}, localStorage: { getItem: () => null, setItem() {} }, Math, Object, Number, Array, console };
+      wS.window = wS;
+      vm50.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/05-safety.js'), 'utf8'), wS);
+      const sw0 = { G27: { mine: new Map([['a', { cx: 10, cz: 20 }]]), S: { p: { x: 0, y: 0, z: 0 } } }, data: { tiles: new Map(), H: () => 0, floorAt: () => 0 }, camera: { position: null }, stats: {} };
+      regS.init(sw0, { on() {} }); regS.update(0.016, sw0); regS.dispose();
+      f238aOk = true;
+    } catch (_) { f238aOk = false; }
+    const s20 = fs.readFileSync(path.join(WORLD, 'adapters/20-weather.js'), 'utf8');
+    f238bOk = /if\s*\(!world\s*\|\|\s*!api\)\s*return/.test(s20);
+    const s52 = fs.readFileSync(path.join(WORLD, 'adapters/52-procgen.js'), 'utf8');
+    f238cOk = /if\s*\(!world\s*\|\|\s*!api\)\s*return/.test(s52) && /if\s*\(!el\s*\|\|\s*!world/.test(s52) && /Number\.isFinite\(s\.x\)\s*&&\s*Number\.isFinite\(s\.z\)/.test(s52);
+    const s56 = fs.readFileSync(path.join(WORLD, 'adapters/56-assets.js'), 'utf8');
+    f238dOk = /if\s*\(!world\s*\|\|\s*!api\)\s*return/.test(s56) && /if\s*\(!G\s*\|\|\s*!G\.GLTFLoader\)\s*return/.test(s56);
+    ok(f238aOk, 'סבב 50 / F238 (א): 05-safety.js מגדר חסר W.W ב-init ו-camera.position=null ב-update');
+    ok(f238bOk, 'סבב 50 / F238 (ב): 20-weather.js מגדר init(null,null) ו-YZW.notice/setWeather אופציונליים');
+    ok(f238cOk, 'סבב 50 / F238 (ג): 52-procgen.js מגדר init(null,null), hudPanels(null) וקואורדינטות NaN ב-addTile');
+    ok(f238dOk, 'סבב 50 / F238 (ד): 56-assets.js מגדר init(null,null) וחסר ESH_GLTF.GLTFLoader');
   }
 
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');

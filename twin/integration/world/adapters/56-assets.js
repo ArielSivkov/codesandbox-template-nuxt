@@ -21,12 +21,14 @@
   YZW.register({
     id: 'assets', name: 'נכסי CC0: דגם רכב', dept: 'assets', order: 56,
     async init(world, api) {
+      if (!world || !api) return;
       const myGen = ++S.gen;
       if (S.model) { if (S.car) S.car.remove(S.model); disposeModel(S.model); S.model = null; }
       S.car = null; S.hidden = [];
       if (!window.ESH_GLTF) await api.loadScript('vendor/loaders.js');
       if (myGen !== S.gen) return;
-      const G = window.ESH_GLTF, L = new G.GLTFLoader(); if (G.MeshoptDecoder) L.setMeshoptDecoder(G.MeshoptDecoder);
+      const G = window.ESH_GLTF; if (!G || !G.GLTFLoader) return;
+      const L = new G.GLTFLoader(); if (G.MeshoptDecoder) L.setMeshoptDecoder(G.MeshoptDecoder);
       const gltf = await new Promise((ok, no) => L.load('mods/assets/models/car_sedan.glb', ok, undefined, no));
       if (myGen !== S.gen) { disposeModel(gltf && gltf.scene); return; }
       if (!world || !world.scene) { disposeModel(gltf && gltf.scene); return; }
@@ -48,7 +50,7 @@
         disposeModel(S.model);
       }
       const hasAriel = !!(S.car && S.car.children.some(c => c && c.name === 'ariel-a1'));
-      if (!hasAriel) for (const c of S.hidden) c.visible = true;
+      if (!hasAriel) for (const c of S.hidden) if (c) c.visible = true;
       S.hidden = []; S.model = null; S.car = null;
     },
   });

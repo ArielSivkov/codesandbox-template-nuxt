@@ -82,6 +82,7 @@
   const MAX_CCD_SLIDES = 4;
 
   function clamp(v, lo, hi) {
+    if (!Number.isFinite(v)) return lo;
     return v < lo ? lo : v > hi ? hi : v;
   }
 
@@ -1080,15 +1081,16 @@
     }
 
     const wrapped = function patchedMoveFoot(state, input = {}, dt = FIXED_DT, env = {}) {
+      const safeInput = (input && typeof input === 'object') ? input : {};
       const fixedInput = invertedDetected
         ? {
-            ...input,
-            strafe: -(Number(input.strafe) || 0),
-            joyX: -(Number(input.joyX) || 0),
-            keyA: Boolean(input.keyD),
-            keyD: Boolean(input.keyA),
+            ...safeInput,
+            strafe: -(Number(safeInput.strafe) || 0),
+            joyX: -(Number(safeInput.joyX) || 0),
+            keyA: Boolean(safeInput.keyD),
+            keyD: Boolean(safeInput.keyA),
           }
-        : input;
+        : safeInput;
       const res = orig.call(this, state, fixedInput, dt, env);
       ensureAboveSeaFloor(state, env);
       return res;
@@ -1128,6 +1130,7 @@
 
     // החלפת W.collide בהתנגשות רציפה CCD השומרת תאימות לאחור
     world.collide = function phys2CollideAdapter(pos, prevPosOrRadius, maybeRadius, maybeHeight) {
+      if (!pos || typeof pos !== 'object') return null;
       let startPos;
       let radius = BODY_RADII.foot;
       let height = 1.75;

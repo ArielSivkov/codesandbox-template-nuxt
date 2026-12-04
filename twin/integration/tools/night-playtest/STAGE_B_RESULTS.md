@@ -1491,3 +1491,15 @@
 | יעד city:יפו העתיקה (עג׳מי) | PASS | loaded=true ground=1m nearBlds=179 walk=2.8m dark=0% shot=shots/stageb_city_jaffaajami.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 08:03:34 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:חופית (עמק חפר) | PASS | loaded=true ground=1m nearBlds=56 walk=4.4m dark=0.1% shot=shots/stageb_city_hofit.jpg |
+| יעד city:כפר חיים (עמק חפר) | PASS | loaded=true ground=1m nearBlds=74 walk=1.7m dark=0% shot=shots/stageb_city_kfarhaim.jpg |
+| יעד city:רמת אביב (אוניברסיטת תל אביב) | PASS | loaded=true ground=1m nearBlds=145 walk=0.4m dark=0% shot=shots/stageb_city_ramatavivtau.jpg |
+| יעד city:הרצליה פיתוח (שרון) | PASS | loaded=true ground=1m nearBlds=176 walk=3.8m dark=0% shot=shots/stageb_city_herzliyapituach.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

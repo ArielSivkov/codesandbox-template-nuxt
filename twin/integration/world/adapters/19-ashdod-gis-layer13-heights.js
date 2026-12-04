@@ -31,11 +31,15 @@
   var spatialHash = buildSpatialHash(activeRecords);
 
   function sampleToItm(es, ns) {
-    return { e: Number(es) + MAPI_OFFSET_E, n: Number(ns) + MAPI_OFFSET_N };
+    var e = Number(es), n = Number(ns);
+    if (!Number.isFinite(e) || !Number.isFinite(n)) return null;
+    return { e: e + MAPI_OFFSET_E, n: n + MAPI_OFFSET_N };
   }
 
   function itmToSample(e, n) {
-    return { e: Number(e) - MAPI_OFFSET_E, n: Number(n) - MAPI_OFFSET_N };
+    var ee = Number(e), nn = Number(n);
+    if (!Number.isFinite(ee) || !Number.isFinite(nn)) return null;
+    return { e: ee - MAPI_OFFSET_E, n: nn - MAPI_OFFSET_N };
   }
 
   function ingestCityRecords(compactRows) {
@@ -304,6 +308,7 @@
     }
     S.instMesh = null;
     S.group = null;
+    S.patchedMeshCount = 0;
     if (world && world.ashdodGisHeights) delete world.ashdodGisHeights;
   }
 

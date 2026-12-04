@@ -23,10 +23,10 @@
         const lift = (o, r) => { if (!fin(o)) return false; const g = W.floorAt(o.x, o.z, o.y + 60); const h = Math.max(W.H(o.x, o.z), 0); if (o.y < h - 0.3) { o.y = Math.max(h, Math.min(g, h + 3)); if (r) S.vy = 0; return true; } return false; };
         if (lift(S.p, true) && world.stats) world.stats.lifted = (world.stats.lifted || 0) + 1; lift(S.car); if (fin(S.heli) && S.heli.y < Math.max(W.H(S.heli.x, S.heli.z), 0)) S.heli.y = Math.max(W.H(S.heli.x, S.heli.z), 0); });
       // 7: הרשת חזרה
-      this._on = () => { let n = 0; for (const [k, t] of W.tiles) if (t.failed && !t.bad) { W.tiles.delete(k); n++; } if (n) YZW.notice('הרשת חזרה — טוען מחדש ' + n + ' אריחים', { kind: 'info', ms: 2000 }); };
+      this._on = () => { if (!W.tiles) return; let n = 0; for (const [k, t] of W.tiles) if (t && t.failed && !t.bad) { W.tiles.delete(k); n++; } if (n && YZW && YZW.notice) YZW.notice('הרשת חזרה — טוען מחדש ' + n + ' אריחים', { kind: 'info', ms: 2000 }); };
       addEventListener('online', this._on);
       // 14: הגירת נכסים ל-ITM
-      let mig = 0; if (G.mine && typeof G.mine.values === 'function') for (const o of G.mine.values()) { if (!o) continue; if (!finNum(o.E) || !finNum(o.N)) { if (finNum(o.cx) && finNum(o.cz)) { const it = W.W.toITM(o.cx, o.cz); o.E = Math.round(it.E); o.N = Math.round(it.N); mig++; } else continue; } const s = W.W.toScene(o.E, o.N); if (finNum(s.x) && finNum(s.z)) { o.cx = Math.round(s.x); o.cz = Math.round(s.z); } }
+      let mig = 0; if (G.mine && typeof G.mine.values === 'function' && W.W && W.W.toITM && W.W.toScene) for (const o of G.mine.values()) { if (!o) continue; if (!finNum(o.E) || !finNum(o.N)) { if (finNum(o.cx) && finNum(o.cz)) { const it = W.W.toITM(o.cx, o.cz); if (it && finNum(it.E) && finNum(it.N)) { o.E = Math.round(it.E); o.N = Math.round(it.N); mig++; } else continue; } else continue; } const s = W.W.toScene(o.E, o.N); if (s && finNum(s.x) && finNum(s.z)) { o.cx = Math.round(s.x); o.cz = Math.round(s.z); } }
       if (mig) try { localStorage.setItem('w27.mine', JSON.stringify([...G.mine.values()])); } catch (e) { /* */ }
       // 10: בחירת העסק מתוך הכרטיס
       const card = document.getElementById('card');
@@ -58,7 +58,7 @@
       }
       if (!Number.isFinite(S.vy)) S.vy = 0; if (!Number.isFinite(S.heading)) S.heading = 0; if (!Number.isFinite(S.speed)) S.speed = 0;
       if (S.cam) { if (!Number.isFinite(S.cam.yaw)) S.cam.yaw = 0; if (!Number.isFinite(S.cam.pitch)) S.cam.pitch = 0.25; if (!Number.isFinite(S.cam.dist) || S.cam.dist <= 0) S.cam.dist = 6; }
-      if (world.camera && !fin(world.camera.position)) { const bp = fin(S.p) ? S.p : { x: 0, y: 0, z: 0 }; world.camera.position.set(bp.x, bp.y + 3, bp.z); if (world.camera.quaternion) world.camera.quaternion.set(0, 0, 0, 1); if (world.camera.updateMatrixWorld) world.camera.updateMatrixWorld(true); }
+      if (world.camera && world.camera.position && !fin(world.camera.position)) { const bp = fin(S.p) ? S.p : { x: 0, y: 0, z: 0 }; world.camera.position.set(bp.x, bp.y + 3, bp.z); if (world.camera.quaternion) world.camera.quaternion.set(0, 0, 0, 1); if (world.camera.updateMatrixWorld) world.camera.updateMatrixWorld(true); }
       const q = S.drone;
       if (q) {
         if (!fin(q)) { const bp = fin(S.p) ? S.p : { x: 0, y: 0, z: 0 }; Object.assign(q, { x: bp.x, y: bp.y + 1, z: bp.z, vx: 0, vy: 0, vz: 0 }); nanFix++; stats.nanFix = nanFix; }
