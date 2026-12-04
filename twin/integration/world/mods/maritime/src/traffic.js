@@ -107,11 +107,12 @@ export function createTraffic(T, opts) {
 
   const draft = L => L > 60 ? 0.045 * L : 0.25;      // laden draught ≈ L/22 (approx)
   function poseOnWaves(x, z, h, L, t) {
+    const safeL = Number.isFinite(L) && L > 0.1 ? L : 12;
     const fx = Math.sin(h), fz = Math.cos(h), y = seaHeight(x, z, t);
-    const yb = seaHeight(x + fx * L * 0.4, z + fz * L * 0.4, t), ys = seaHeight(x - fx * L * 0.4, z - fz * L * 0.4, t);
-    const yl = seaHeight(x + fz * L * 0.08, z - fx * L * 0.08, t), yr = seaHeight(x - fz * L * 0.08, z + fx * L * 0.08, t);
-    const k = Math.min(1, 40 / L);
-    return { y: (y * 2 + yb + ys) / 4, pitch: -Math.atan2(yb - ys, L * 0.8) * k, roll: Math.atan2(yl - yr, L * 0.16) * k * 0.6 };
+    const yb = seaHeight(x + fx * safeL * 0.4, z + fz * safeL * 0.4, t), ys = seaHeight(x - fx * safeL * 0.4, z - fz * safeL * 0.4, t);
+    const yl = seaHeight(x + fz * safeL * 0.08, z - fx * safeL * 0.08, t), yr = seaHeight(x - fz * safeL * 0.08, z + fx * safeL * 0.08, t);
+    const k = Math.min(1, 40 / safeL);
+    return { y: (y * 2 + yb + ys) / 4, pitch: -Math.atan2(yb - ys, safeL * 0.8) * k, roll: Math.atan2(yl - yr, safeL * 0.16) * k * 0.6 };
   }
 
   /** extra: [{x,z,h,speed,len}] e.g. the player's boat, gets a wake */
@@ -140,11 +141,11 @@ export function createTraffic(T, opts) {
       if (s.mode === 'path' && iw < wakes.instanceMatrix.count) wakes.setWake(iw++, s.x - Math.sin(s.h) * L * 0.5, s.z - Math.cos(s.h) * L * 0.5, s.h, 260, 0.9);
     }
     for (const v of ais) {
-      const L = v.length || (v.type === 'pleasure' ? 12 : v.type === 'tug' ? 30 : 180);
-      const sp = (v.sog || 0) * 0.514444, cog = (v.cog || 0) * Math.PI / 180, dt = Number.isFinite(v.ts) ? Math.min(600, Math.max(0, (Date.now() - v.ts) / 1000)) : 0;
+      const L = (Number.isFinite(v.length) && v.length > 0) ? v.length : (v.type === 'pleasure' ? 12 : v.type === 'tug' ? 30 : 180);
+      const sp = (Number.isFinite(v.sog) && v.sog >= 0 ? v.sog : 0) * 0.514444, cog = (Number.isFinite(v.cog) ? v.cog : 0) * Math.PI / 180, dt = Number.isFinite(v.ts) ? Math.min(600, Math.max(0, (Date.now() - v.ts) / 1000)) : 0;
       // dead reckoning in the scene frame (x east, z south)
       const x = v.p.x + Math.sin(cog) * sp * dt, z = v.p.z - Math.cos(cog) * sp * dt;
-      const hdg = v.heading != null ? v.heading : (sp > 0.5 ? v.cog : null);
+      const hdg = Number.isFinite(v.heading) ? v.heading : (sp > 0.5 && Number.isFinite(v.cog) ? v.cog : null);
       const h = hdg != null ? Math.atan2(Math.sin(hdg * Math.PI / 180), -Math.cos(hdg * Math.PI / 180)) : windH;
       if (v.type === 'pleasure' || v.type === 'tug') { if (iy < yachtMesh.instanceMatrix.count) place(yachtMesh, iy++, x, z, h, L / 12, L, v.type === 'tug' ? 0x2b2b2b : 0xffffff, tt); }
       else if (v.type === 'tanker') { if (it < tankMesh.instanceMatrix.count) place(tankMesh, it++, x, z, h, L / 180, L, 0x7a1f1f, tt); }
@@ -158,7 +159,7 @@ export function createTraffic(T, opts) {
       if (iy < yachtMesh.instanceMatrix.count) place(yachtMesh, iy++, x, z, h, y.len / 12, y.len, y.col, tt);
       if (iw < wakes.instanceMatrix.count) wakes.setWake(iw++, x - Math.sin(h) * y.len * 0.45, z - Math.cos(h) * y.len * 0.45, h, 60, 0.7);
     }
-    for (const e of Array.isArray(extra) ? extra : []) if (e && e.speed > 1 && iw < wakes.instanceMatrix.count) wakes.setWake(iw++, e.x - Math.sin(e.h) * e.len * 0.45, e.z - Math.cos(e.h) * e.len * 0.45, e.h, Math.min(140, 15 + e.speed * 5), Math.min(1, e.speed / 8));
+    for (const e of Array.isArray(extra) ? extra : []) if (e && Number.isFinite(e.x) && Number.isFinite(e.z) && Number.isFinite(e.h) && Number.isFinite(e.len) && Number.isFinite(e.speed) && e.speed > 1 && iw < wakes.instanceMatrix.count) wakes.setWake(iw++, e.x - Math.sin(e.h) * e.len * 0.45, e.z - Math.cos(e.h) * e.len * 0.45, e.h, Math.min(140, 15 + e.speed * 5), Math.min(1, e.speed / 8));
     contMesh.count = ic; tankMesh.count = it; yachtMesh.count = iy; wakes.count = iw;
     for (const m of [contMesh, tankMesh, yachtMesh, wakes]) m.instanceMatrix.needsUpdate = true;
   }

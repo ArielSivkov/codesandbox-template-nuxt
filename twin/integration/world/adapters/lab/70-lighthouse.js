@@ -2,8 +2,10 @@
 // מידות: גובה 42 מ', חצי תחתון פריזמה משולשת בטון אפור, חצי עליון גליל משובץ אדום-לבן (ויקיפדיה). רוחב הבסיס משוער.
 (function () {
   'use strict';
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   const S = { group: null };
   function checker() {
+    if (typeof document === 'undefined') return new THREE.DataTexture(new Uint8Array([200, 38, 43, 255]), 1, 1);
     const c = document.createElement('canvas'); c.width = 256; c.height = 320; const x = c.getContext('2d');
     if (!x) return new THREE.DataTexture(new Uint8Array([200, 38, 43, 255]), 1, 1);
     for (let i = 0; i < 8; i++) for (let j = 0; j < 10; j++) { x.fillStyle = (i + j) % 2 ? '#ffffff' : '#c8262b'; x.fillRect(i * 32, j * 32, 32, 32); }
@@ -27,7 +29,13 @@
     return g;
   }
   YZW.register({ id: 'lab-lighthouse', order: 70,
-    init(world) { if (S.group) this.dispose(); S.group = build(); (window.YZW_placeITM || ((o) => world.scene.add(o)))(S.group, 166612, 635819); },
+    init(world) {
+      if (S.group) this.dispose();
+      if (!world || !world.scene || typeof THREE === 'undefined') return;
+      S.group = build();
+      const place = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function' ? window.YZW_placeITM : ((o) => world.scene.add(o));
+      place(S.group, 166612, 635819);
+    },
     update() {},
     dispose() {
       if (!S.group) return;

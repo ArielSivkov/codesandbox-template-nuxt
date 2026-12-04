@@ -7998,6 +7998,113 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 54 / F254 (ג): 58-npc.js מגדר posOf סופי, getComputedStyle ו-document ב-dispose()');
   }
 
+  // ===== 122. סבב 55 (F255–F258): הקשחת lab/59-agents, lab/60-kav, lab/93-chess-station, lab/70-lighthouse, 15-sea-lod-governor ו-maritime (×3) =====
+  {
+    const { pathToFileURL } = require('url');
+    const TWIN55 = path.resolve(WORLD, '../..');
+
+    // --- F255 (א,ב,ג): lab/59-agents.js & lab/60-kav.js ---
+    const src59_55 = fs.readFileSync(path.join(WORLD, 'adapters/lab/59-agents.js'), 'utf8');
+    ok(/function posAt\([\s\S]{0,180}Array\.isArray\(track\)[\s\S]{0,120}Number\.isFinite\(tick\)/.test(src59_55)
+      && !/Math\.max\(1,\s*\.\.\.run\.agents_tracks\.map/.test(src59_55)
+      && /if\s*\(\s*!run\s*\|\|\s*typeof run\s*!==\s*'object'\s*\)/.test(src59_55),
+      'סבב 55 / F255 (א): lab/59-agents.js מגדר posAt(null/NaN), מסיר spread stack-overflow ב-Math.max ומגדר run=null');
+
+    ok(/cam\s*&&\s*cam\.position\s*&&\s*Number\.isFinite\(cam\.position\.y\)/.test(src59_55)
+      && /if\s*\(\s*!s\s*\|\|\s*!Number\.isFinite\(s\.x\)/.test(src59_55)
+      && /render\(el\)\s*\{\s*if\s*\(\s*!el\s*\)\s*return/.test(src59_55),
+      'סבב 55 / F255 (ב): lab/59-agents.js מגדר cam.position.y=NaN, toScene=null ו-hudPanels render(null)');
+
+    const src60k_55 = fs.readFileSync(path.join(WORLD, 'adapters/lab/60-kav.js'), 'utf8');
+    ok(/typeof fetch !== 'function'/.test(src60k_55)
+      && /if\s*\(\s*!r\.ok\s*\)\s*return/.test(src60k_55)
+      && /Math\.min\(kids\.length,\s*200\)/.test(src60k_55)
+      && /cam\s*&&\s*cam\.position\s*&&\s*Number\.isFinite\(cam\.position\.y\)/.test(src60k_55)
+      && /if\s*\(\s*!s\s*\|\|\s*!Number\.isFinite\(s\.x\)/.test(src60k_55)
+      && /render\(el\)\s*\{\s*if\s*\(\s*!el\s*\)\s*return/.test(src60k_55),
+      'סבב 55 / F255 (ג): lab/60-kav.js תוחם kids<=200 נגד GPU DoS ומגדר fetch/r.ok/cam/toScene/el');
+
+    // --- F256 (א,ב,ג): lab/93-chess-station.js & lab/70-lighthouse.js ---
+    const src93_55 = fs.readFileSync(path.join(WORLD, 'adapters/lab/93-chess-station.js'), 'utf8');
+    ok(/let\s+[\s\S]{0,180}\bgen\s*=\s*0/.test(src93_55)
+      && /const myGen = gen/.test(src93_55)
+      && /if\s*\(\s*myGen !== gen\s*\)\s*return/.test(src93_55)
+      && /function teardown\(\)\s*\{\s*gen\+\+/.test(src93_55),
+      'סבב 55 / F256 (א): lab/93-chess-station.js מונע מרוץ async load->dispose (gen) ליצירת ממשק שחמט זומבי');
+
+    ok(/Number\.isFinite\(p\.f\)\s*&&\s*Number\.isFinite\(p\.r\)/.test(src93_55)
+      && /typeof getComputedStyle === 'function'/.test(src93_55)
+      && /if\s*\(\s*!world\s*\|\|\s*!world\.G27\s*\|\|\s*!world\.G27\.S\s*\|\|\s*!world\.camera/.test(src93_55),
+      'סבב 55 / F256 (ב): lab/93-chess-station.js מגדר setPieces(NaN), getComputedStyle ו-world חלקי ב-sit/leave/update');
+
+    const src70l_55 = fs.readFileSync(path.join(WORLD, 'adapters/lab/70-lighthouse.js'), 'utf8');
+    ok(/typeof document === 'undefined'/.test(src70l_55)
+      && /if\s*\(\s*!world\s*\|\|\s*!world\.scene\s*\|\|\s*typeof THREE === 'undefined'\s*\)\s*return/.test(src70l_55)
+      && /typeof YZW === 'undefined'/.test(src70l_55),
+      'סבב 55 / F256 (ג): lab/70-lighthouse.js מגדר document/THREE/YZW/world.scene במצב headless');
+
+    // --- F257 (א,ב,ג): adapters/15-sea-lod-governor.js ---
+    const seaLod55 = require(path.join(WORLD, 'adapters/15-sea-lod-governor.js'));
+    const seaLodSrc55 = fs.readFileSync(path.join(WORLD, 'adapters/15-sea-lod-governor.js'), 'utf8');
+    let sl55a = false, sl55b = false, sl55c = false;
+    try {
+      const rHuge = seaLod55.buildSingleRingGeometry({ cells: 4, halfExtentM: 1e308 }, { x: 0, z: 0 });
+      sl55a = !rHuge.boundingSphere.hasNaN && Number.isFinite(rHuge.cellSizeM) && rHuge.halfExtentM <= 1e7;
+    } catch (_) {}
+    try {
+      const bsOdd = seaLod55.computeBoundingSphereSafe(new Float32Array([0, 0, 0, 10, 0, 0, 99]));
+      sl55b = bsOdd.hasNaN === false && bsOdd.radius === 5;
+    } catch (_) {}
+    try {
+      const wMock = { qualityTier: 'toString', nonSeaTriangles: NaN, nonSeaDrawCalls: NaN };
+      const gov = seaLod55.attachGovernorToWorld(wMock);
+      const rep = gov.setTier('__proto__');
+      sl55c = !!(rep && rep.requestedTier === 'low' && rep.appliedSeaTier === 'low' && !rep.hasNaN && !/state\.currentTier = newTier;/.test(seaLodSrc55));
+      gov.dispose();
+    } catch (_) {}
+    ok(sl55a, 'סבב 55 / F257 (א): 15-sea-lod-governor.js תוחם halfExtentM<=1e7 נגד גלישת Infinity/NaN');
+    ok(sl55b, 'סבב 55 / F257 (ב): 15-sea-lod-governor.js מגדר computeBoundingSphereSafe על אורך לא כפולה של 3');
+    ok(sl55c, 'סבב 55 / F257 (ג): 15-sea-lod-governor.js מנרמל tier מול prototype keys ו-NaN ב-attachGovernorToWorld');
+
+    // --- F258 (א,ב,ג): maritime.js + src/{ais,traffic}.js (×3) ---
+    const ais55 = await import(pathToFileURL(path.join(TWIN55, 'maritime/src/ais.js')).href);
+    let ais55Ok = false;
+    try {
+      const a = new ais55.AISAdapter();
+      a.on(null); a.on('x'); a._emit([{ mmsi: 1 }], 'live');
+      let stale = 0;
+      class FWS { constructor() { FWS.last = this; } close() {} }
+      const sp = new ais55.ServerProxyAIS('wss://x/ais', { WebSocketImpl: FWS });
+      sp.on(() => stale++);
+      sp.start();
+      const oldWs = FWS.last;
+      sp.stop();
+      stale = 0;
+      if (oldWs && oldWs.onmessage) oldWs.onmessage({ data: '{"vessels":[{"mmsi":9}]}' });
+      if (oldWs && oldWs.onclose) oldWs.onclose();
+      ais55Ok = stale === 0;
+    } catch (_) {}
+    ok(ais55Ok, 'סבב 55 / F258 (א): maritime/src/ais.js מגדר on(null) וחוסם אירועי WebSocket מאוחרים אחרי stop()');
+
+    const marSrc55 = fs.readFileSync(path.join(TWIN55, 'maritime/maritime.js'), 'utf8');
+    ok(/if\s*\(\s*!Number\.isFinite\(fx\)\s*\|\|\s*!Number\.isFinite\(fz\)/.test(marSrc55)
+      && /if\s*\(\s*!T\s*\|\|\s*!o\s*\|\|\s*typeof o !== 'object'\s*\)/.test(marSrc55)
+      && /boats\.add\(/.test(marSrc55),
+      'סבב 55 / F258 (ב): maritime.js מתקן באג NaN ב-att0/depthAt, מגדר createMaritime(null) ועוקב/משחרר סירות ב-dispose()');
+
+    const trSrc55 = fs.readFileSync(path.join(TWIN55, 'maritime/src/traffic.js'), 'utf8');
+    const marParity55 = ['maritime.js', 'src/ais.js', 'src/traffic.js'].every(rel => {
+      const b1 = fs.readFileSync(path.join(TWIN55, 'maritime', rel));
+      const b2 = fs.readFileSync(path.join(WORLD, 'mods/maritime', rel));
+      const b3 = fs.readFileSync(path.join(TWIN55, 'preview/world/mods/maritime', rel));
+      return Buffer.compare(b1, b2) === 0 && Buffer.compare(b1, b3) === 0;
+    });
+    ok(/poseOnWaves\([\s\S]{0,160}const safeL = Number\.isFinite\(L\) && L > 0\.1/.test(trSrc55)
+      && /Number\.isFinite\(v\.length\) && v\.length > 0/.test(trSrc55)
+      && marParity55,
+      'סבב 55 / F258 (ג): maritime/src/traffic.js מגדר poseOnWaves(L<=0/NaN) ונתוני AIS/extra + סנכרון מלא 3×');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

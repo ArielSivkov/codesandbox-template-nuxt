@@ -8,14 +8,19 @@
   const FILES = ['mods/chess/engine.js', 'mods/chess/mentor.js', 'mods/chess/lessons.js', 'mods/chess/ui.js'];
   const ZERO = Object.freeze({ x: 0, y: 0, up: false, down: false, sprint: false });
   const HAS_DOM = typeof document !== 'undefined';
-  let g = null, men = null, ui = null, api = null, world = null, prompt = null, seated = null, keyFn = null, loading = null, near = false, tmp = null;
+  let g = null, men = null, ui = null, api = null, world = null, prompt = null, seated = null, keyFn = null, loading = null, near = false, tmp = null, gen = 0;
 
   function setPieces(list, flip) {                 // הכלים על השולחן = העמדה שעל המסך. הצד של השחקן קרוב למושב שלו (+z)
     if (!men || !tmp) return; const k = flip ? -1 : 1;
+    const heights = [0, 0.6, 0.8, 0.9, 0.8, 1.15, 1.3];
     for (let i = 0; i < 32; i++) {
       const p = list && list[i];
-      if (p) { const hgt = [0, 0.6, 0.8, 0.9, 0.8, 1.15, 1.3][p.t] || 1; tmp.p.set(k * (p.f - 3.5) * CELL, TOP + 0.034 * hgt, k * (3.5 - p.r) * CELL); tmp.s.set(1, hgt, 1); if (men.setColorAt) men.setColorAt(i, tmp.c.setHex(p.c ? 0x2a2622 : 0xf2ead8)); }
-      else { tmp.p.set(0, -5, 0); tmp.s.set(0.001, 0.001, 0.001); }
+      if (p && Number.isFinite(p.f) && Number.isFinite(p.r)) {
+        const ti = Number.isInteger(p.t) && p.t >= 0 && p.t < heights.length ? p.t : 0;
+        const hgt = heights[ti] || 1;
+        tmp.p.set(k * (p.f - 3.5) * CELL, TOP + 0.034 * hgt, k * (3.5 - p.r) * CELL); tmp.s.set(1, hgt, 1);
+        if (men.setColorAt) men.setColorAt(i, tmp.c.setHex(p.c ? 0x2a2622 : 0xf2ead8));
+      } else { tmp.p.set(0, -5, 0); tmp.s.set(0.001, 0.001, 0.001); }
       men.setMatrixAt(i, tmp.m.compose(tmp.p, tmp.q, tmp.s));
     }
     if (men.instanceMatrix) men.instanceMatrix.needsUpdate = true; if (men.instanceColor) men.instanceColor.needsUpdate = true;
@@ -24,13 +29,20 @@
 
   function load() {                                // טעינה עצלה של מודול השחמט (קבצים מקומיים בלבד)
     if (loading) return loading;
-    const ls = (api && api.loadScript) || (src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('לא נטען: ' + src)); document.head.appendChild(s); }));
+    const myGen = gen;
+    const ls = (api && api.loadScript) || (src => new Promise((ok, no) => {
+      if (!HAS_DOM || !document.head) return no(new Error('ללא DOM'));
+      const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('לא נטען: ' + src)); document.head.appendChild(s);
+    }));
     loading = FILES.reduce((p, f) => p.then(() => ls(f)), Promise.resolve()).then(() => {
+      if (myGen !== gen) return;
+      if (!window.ESH27Chess || !window.ESH27Chess.UI || typeof window.ESH27Chess.UI.create !== 'function') throw new Error('ממשק שחמט חסר');
       ui = window.ESH27Chess.UI.create({ store: (api && api.store) || undefined, onPosition: setPieces, onClose: leave });
-    }).catch(e => { loading = null; if (window.YZW && YZW.notice) YZW.notice('♟ השחמט לא נטען: ' + e.message, { kind: 'warn' }); throw e; });
+    }).catch(e => { if (myGen === gen) loading = null; if (window.YZW && YZW.notice) YZW.notice('♟ השחמט לא נטען: ' + e.message, { kind: 'warn' }); throw e; });
     return loading;
   }
   function seatCam(cam) {                          // המצלמה בגובה העיניים של יושב, מביטה אל הלוח ואל המושב שממול
+    if (!cam || !g) return;
     const c = Math.cos(ROT), s = Math.sin(ROT), lx = 0, lz = SEAT + 0.3, P = g.position;
     cam.position.set(P.x + lx * c + lz * s, P.y + 1.3, P.z - lx * s + lz * c); cam.lookAt(P.x - 0.3 * s, P.y + TOP + 0.1, P.z - 0.3 * c);
   }
@@ -43,27 +55,34 @@
     if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
     if (window.G27NPC && G27NPC.ui && G27NPC.ui.close) G27NPC.ui.close();
     ['menu', 'mine', 'env', 'card', 'npcDlg'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
-    document.body.classList.remove('yz-card-open');
+    if (document.body) document.body.classList.remove('yz-card-open');
     const mr = document.getElementById('yzMore'), mb = document.getElementById('yzMoreB');
     if (mr) mr.classList.remove('open');
     if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
   }
   function sit() {
     if (seated || !g || !world) return Promise.resolve(false);
+    const myGen = gen;
     return load().then(() => {
+      if (myGen !== gen) return false;
       if (seated) return true;
+      if (!world || !world.G27 || !world.G27.S || !world.camera || !world.scene || !ui) return false;
       const G = world.G27, S = G.S, cam = world.camera, pl = world.scene.getObjectByName('player');
       if (S.mode !== 'foot' || S.inside || (window.YZW && YZW.mode && YZW.mode() !== 'walk')) return false;
       closePanelsForChess();
       seated = { override: G.input.override, yaw: S.cam.yaw, pitch: S.cam.pitch, dist: S.cam.dist, p: S.p.clone(), heading: S.heading, camPos: cam.position.clone(), camQuat: cam.quaternion.clone(), camNear: cam ? cam.near : null, camFov: cam ? cam.fov : null, pl, plVis: pl ? pl.visible : null };
-      G.input.override = ZERO; G.input.keys.clear(); showPrompt(false); document.body.classList.add('yz-chess');
+      G.input.override = ZERO; G.input.keys.clear(); showPrompt(false); if (HAS_DOM && document.body) document.body.classList.add('yz-chess');
       if (cam && cam.near < 0.2) { cam.near = 0.3; cam.fov = innerWidth < innerHeight ? 72 : 60; cam.updateProjectionMatrix(); }
       ui.open(); return true;
     });
   }
   function leave() {                               // חוזרים לעולם בדיוק כמו שהיה: קלט, מצלמה, מיקום, נראות הדמות
-    if (!seated) return; const st = seated, G = world.G27, S = G.S, cam = world.camera; seated = null;
-    if (ui) ui.close(); document.body.classList.remove('yz-chess');
+    if (!seated) return;
+    const st = seated; seated = null;
+    if (ui) ui.close();
+    if (HAS_DOM && document.body) document.body.classList.remove('yz-chess');
+    if (!world || !world.G27 || !world.G27.S || !world.camera) return;
+    const G = world.G27, S = G.S, cam = world.camera;
     G.input.override = st.override; S.cam.yaw = st.yaw; S.cam.pitch = st.pitch; S.cam.dist = st.dist; S.p.copy(st.p); S.heading = st.heading; S.vy = 0;
     cam.position.copy(st.camPos); cam.quaternion.copy(st.camQuat);
     if (st.camNear != null && st.camFov != null) { cam.near = st.camNear; cam.fov = st.camFov; cam.updateProjectionMatrix(); }
@@ -73,14 +92,15 @@
     if (!HAS_DOM) return false;
     const cl = document.body && document.body.classList;
     if (cl && (cl.contains('yz-map-open') || cl.contains('yz-ovl') || cl.contains('yz-clean') || cl.contains('yz-cmp') || cl.contains('yz-acct-open') || cl.contains('yz-card-open') || cl.contains('inside'))) return true;
+    const gcs = typeof getComputedStyle === 'function' ? getComputedStyle : null;
     for (const id of ['menu', 'mine', 'env', 'yzSheet', 'yzMpP', 'card', 'npcDlg', 'yzw-version-panel', 'yzw-spacex-a27-drawer']) {
       const e = document.getElementById(id);
-      if (e && getComputedStyle(e).display !== 'none') return true;
+      if (e && gcs && gcs(e).display !== 'none') return true;
     }
     const mr = document.getElementById('yzMore');
     if (mr && mr.classList.contains('open')) return true;
     const ac = document.getElementById('yzAcctP');
-    if (ac && !ac.hidden && getComputedStyle(ac).display !== 'none') return true;
+    if (ac && !ac.hidden && gcs && gcs(ac).display !== 'none') return true;
     return false;
   }
   function showPrompt(on) {
@@ -102,6 +122,7 @@
   YZW.register({ id: 'lab-chess-station', name: 'עמדת שחמט והמנטור', dept: 'lab', order: 93, late: true,
     init(w, a) {
       if (g) teardown();
+      if (!w || !w.scene || typeof THREE === 'undefined') return;
       // כל המידות משוער
       const T = THREE; world = w; api = a || null;
       tmp = { m: new T.Matrix4(), p: new T.Vector3(), q: new T.Quaternion(), s: new T.Vector3(), c: new T.Color() };
@@ -127,7 +148,7 @@
       }
     },
     update(dt, w) {
-      if (!g || !HAS_DOM || !w.G27) return;
+      if (!g || !HAS_DOM || !w || !w.G27 || !w.G27.S || !w.G27.S.p) return;
       const S = w.G27.S;
       if (seated) {
         if (S.mode !== 'foot' || S.inside || YZW.paused || (window.YZW && YZW.mode && YZW.mode() !== 'walk')) { leave(); return; }   // העולם החליף מצב מתחתינו – קמים
@@ -142,6 +163,7 @@
     dispose() { teardown(); } });
 
   function teardown() {
+    gen++;
     if (seated) leave();
     if (HAS_DOM && keyFn) { removeEventListener('keydown', keyFn, true); keyFn = null; if (window.YZChess) delete window.YZChess; }
     if (prompt) { prompt.remove(); prompt = null; }

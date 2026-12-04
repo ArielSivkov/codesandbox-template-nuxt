@@ -41,15 +41,23 @@ export function decodeMarLayer(vt) {
 }
 
 export function createMaritime(T, o) {
+  if (!T || !o || typeof o !== 'object') throw new TypeError('createMaritime requires (THREE, options)');
   const {
     scene, toScene, features: featuresITM = [], groundH = null, isBuilding = null, llToScene = null,
-    cs = 25, coastB = 0.45566, coastA = -125006.9, seaPadM = 6000, padNS = 1000, tileFrame = null,
+    cs: rawCs = 25, coastB = 0.45566, coastA = -125006.9, seaPadM = 6000, padNS = 1000, tileFrame = null,
   } = o;
+  const cs = (Number.isFinite(rawCs) && rawCs >= 1) ? rawCs : 25;
   const t0 = performance.now();
   // ---------------------------------------------------------------- features → scene
-  const features = featuresITM.map(f => {
-    const P = f.geom === 'point' ? [f.coords] : f.coords;
-    return { ...f, pts: P.map(([E, N]) => { const p = toScene(E, N); return [p.x, p.z]; }) };
+  const features = (Array.isArray(featuresITM) ? featuresITM : []).filter(Boolean).map(f => {
+    const rawP = f.geom === 'point' ? (f.coords ? [f.coords] : []) : (Array.isArray(f.coords) ? f.coords : []);
+    const pts = [];
+    for (const pair of rawP) {
+      if (!Array.isArray(pair) || pair.length < 2) continue;
+      const p = toScene ? toScene(pair[0], pair[1]) : null;
+      if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) pts.push([p.x, p.z]);
+    }
+    return { ...f, pts };
   });
   // ---------------------------------------------------------------- maritime grid (scene coords, on the terrain lattice)
   let classify = o.classify;
@@ -57,19 +65,21 @@ export function createMaritime(T, o) {
     const ts = terrainSampler(o.tiles, { A: coastA, B: coastB });
     classify = (x, z) => { const { E, N } = tileFrame.toITM(x, z); const c = ts(E, N); return { land: c.state === 'land' || c.state === 'unknown-land', h: c.h }; };
   }
-  const [bE0, bN0, bE1, bN1] = o.bboxITM;                         // in the TILE frame (as the manifest)
+  const bbox = (Array.isArray(o.bboxITM) && o.bboxITM.length >= 4 && o.bboxITM.every(Number.isFinite)) ? o.bboxITM : [160000, 628000, 170000, 640000];
+  const [bE0, bN0, bE1, bN1] = bbox;                              // in the TILE frame (as the manifest)
   const E0 = Math.floor((bE0 - seaPadM) / cs) * cs, E1 = Math.ceil((bE1 + 200) / cs) * cs;
   const N0 = Math.floor((bN0 - padNS) / cs) * cs, N1 = Math.ceil((bN1 + padNS) / cs) * cs;
   const origin = tileFrame.toScene(E0, N1);                       // NW corner → (x0, z0)
   const basins = features.filter(f => f.kind === 'basin' || f.kind === 'marina').map(f => ({ poly: f.pts, depth: f.depth ?? (f.kind === 'marina' ? 4 : 14), shelter: f.shelter ?? (f.kind === 'marina' ? 0.08 : 0.15) }));
-  const nx = (E1 - E0) / cs + 1, nz = (N1 - N0) / cs + 1;
+  const nx = Math.max(2, Math.min(2000, Math.round((E1 - E0) / cs) + 1));
+  const nz = Math.max(2, Math.min(2000, Math.round((N1 - N0) / cs) + 1));
   const prefill = o.tiles && !o.classify ? fillFromTiles(o.tiles, { E0, N1, nx, nz, cs, A: coastA, B: coastB }) : null;
   const grid = buildGrid({ x0: origin.x, z0: origin.z, nx, nz, cs, classify, prefill, basins });
   // seabed in world.js is flat at −2.5 m; keep near-shore depth consistent with it (waterline = terrain crossing)
   for (let k = 0; k < grid.depth.length; k++) if (!grid.land[k]) grid.depth[k] = Math.max(grid.depth[k], 2.5);
   // outside the grid: the fitted coast line decides land/sea (same as world.js fallbackH)
   const cf = coastFrame(coastB);
-  const outsideLand = (x, z) => { const { E, N } = tileFrame.toITM(x, z); return E > coastA + coastB * N + 300; };
+  const outsideLand = (x, z) => { if (!Number.isFinite(x) || !Number.isFinite(z)) return true; const { E, N } = tileFrame.toITM(x, z); return E > coastA + coastB * N + 300; };
   const gridMs = performance.now() - t0;
 
   // ---------------------------------------------------------------- sea state + waves
@@ -77,7 +87,7 @@ export function createMaritime(T, o) {
   const sGrid = {};
   const att0 = (x, z) => {
     const fx = (x - grid.x0) / grid.cs, fz = (z - grid.z0) / grid.cs;
-    if (fx < 0 || fz < 0 || fx > grid.nx - 1 || fz > grid.nz - 1) return outsideLand(x, z) ? 0 : 1;
+    if (!Number.isFinite(fx) || !Number.isFinite(fz) || fx < 0 || fz < 0 || fx > grid.nx - 1 || fz > grid.nz - 1) return outsideLand(x, z) ? 0 : 1;
     sampleGrid(grid, x, z, sGrid); return sGrid.shelter * smoothstep(0, st.hb, sGrid.depth);
   };
   const ocean = createOcean(T, { grid });
@@ -100,7 +110,7 @@ export function createMaritime(T, o) {
   }
   setWind(st.wind);
   const seaHeight = (x, z, t = st.time) => st.surf.height(x, z, t);
-  const depthAt = (x, z) => { const fx = (x - grid.x0) / grid.cs, fz = (z - grid.z0) / grid.cs; if (fx < 0 || fz < 0 || fx > grid.nx - 1 || fz > grid.nz - 1) return outsideLand(x, z) ? -5 : 250; return sampleGrid(grid, x, z).depth; };
+  const depthAt = (x, z) => { const fx = (x - grid.x0) / grid.cs, fz = (z - grid.z0) / grid.cs; if (!Number.isFinite(fx) || !Number.isFinite(fz) || fx < 0 || fz < 0 || fx > grid.nx - 1 || fz > grid.nz - 1) return outsideLand(x, z) ? -5 : 250; return sampleGrid(grid, x, z).depth; };
 
   // ---------------------------------------------------------------- port, traffic, beach
   const port = createPort(T, { features, grid, groundH, isBuilding, seaHeight, coastAlong: [cf.alongX, cf.alongZ] });
@@ -114,19 +124,36 @@ export function createMaritime(T, o) {
 
   // ---------------------------------------------------------------- AIS
   let ais = null;
-  function useAIS(adapter) { if (ais) ais.stop(); ais = adapter || null; if (!ais) return null; ais.on((list, status) => traffic.setAIS(list, status)); ais.start(); return ais; }
+  function useAIS(adapter) {
+    if (ais && typeof ais.stop === 'function') ais.stop();
+    ais = (adapter && typeof adapter.on === 'function' && typeof adapter.start === 'function') ? adapter : null;
+    if (!ais) return null;
+    ais.on((list, status) => traffic.setAIS(list, status));
+    ais.start();
+    return ais;
+  }
 
   // ---------------------------------------------------------------- boat (physics + mesh)
   const kit = makeKit(T);
   let boatGeo = null;
+  const boats = new Set();
   function createBoat(x, z, h = 0) {
-    const phys = createBoatPhysics({ heightAt: (X, Z, t) => st.surf.height(X, Z, t), solid, depthAt, x, z, h, t: st.time });
+    const bx = Number.isFinite(x) ? x : 0, bz = Number.isFinite(z) ? z : 0, bh = Number.isFinite(h) ? h : 0;
+    const phys = createBoatPhysics({ heightAt: (X, Z, t) => st.surf.height(X, Z, t), solid, depthAt, x: bx, z: bz, h: bh, t: st.time });
     boatGeo = boatGeo || kit.speedboat();
-    const mesh = new T.Mesh(boatGeo, new T.MeshLambertMaterial({ vertexColors: true }));
+    const mat = new T.MeshLambertMaterial({ vertexColors: true });
+    const mesh = new T.Mesh(boatGeo, mat);
     mesh.castShadow = true; mesh.name = 'player-boat'; scene.add(mesh);
     const sync = () => { const s = phys.state; mesh.position.set(s.x, s.y, s.z); mesh.rotation.set(0, 0, 0); mesh.rotateY(s.h); mesh.rotateX(-s.pitch); mesh.rotateZ(s.roll); };
     sync();
-    return { ...phys, mesh, sync, step(dt, input) { const r = phys.step(dt, input); sync(); return r; } };
+    const disposeBoat = () => {
+      boats.delete(rec);
+      if (mesh.parent) mesh.parent.remove(mesh);
+      if (mat && mat.dispose) mat.dispose();
+    };
+    const rec = { ...phys, mesh, sync, dispose: disposeBoat, step(dt, input) { const r = phys.step(dt, input); sync(); return r; } };
+    boats.add(rec);
+    return rec;
   }
 
   // ---------------------------------------------------------------- environment
@@ -174,8 +201,13 @@ export function createMaritime(T, o) {
       ships: traffic.ships.length, yachts: traffic.yachts.length, towers: beach.towers.length, umbrellas: beach.umbrellas.length, swimmers: beach.swimmers.length,
       Hs: st.sea.HsTotal, Tp: st.sea.wind.Tp, waves: st.set.waves.length };
   }
+  let disposed = false;
   function dispose() {
+    if (disposed) return;
+    disposed = true;
     if (ais) { try { ais.stop(); } catch {} ais = null; }
+    for (const b of [...boats]) { try { b.dispose(); } catch {} }
+    boats.clear();
     const geos = new Set(), mats = new Set();
     const collect = obj => {
       if (!obj) return;
@@ -194,8 +226,8 @@ export function createMaritime(T, o) {
     collect(beach.group);
     for (const g of geos) { try { g.dispose(); } catch {} }
     for (const m of mats) { try { m.dispose(); } catch {} }
-    if (ocean.uniforms.uGrid && ocean.uniforms.uGrid.value) ocean.uniforms.uGrid.value.dispose();
-    if (ocean.uniforms.uNorm && ocean.uniforms.uNorm.value) ocean.uniforms.uNorm.value.dispose();
+    if (ocean.uniforms.uGrid && ocean.uniforms.uGrid.value) { ocean.uniforms.uGrid.value.dispose(); ocean.uniforms.uGrid.value = null; }
+    if (ocean.uniforms.uNorm && ocean.uniforms.uNorm.value) { ocean.uniforms.uNorm.value.dispose(); ocean.uniforms.uNorm.value = null; }
     if (boatGeo) { boatGeo.dispose(); boatGeo = null; }
   }
   return {

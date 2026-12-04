@@ -97,7 +97,7 @@
     const N = isFiniteNum(spec.cells) ? Math.max(1, Math.min(256, Math.floor(spec.cells))) : 4;
     const rawHole = isFiniteNum(spec.innerHoleCells) ? Math.max(0, Math.floor(spec.innerHoleCells)) : 0;
     const hole = rawHole < N ? rawHole : 0;
-    const halfExt = isFiniteNum(spec.halfExtentM) && spec.halfExtentM > 0 ? spec.halfExtentM : 100;
+    const halfExt = isFiniteNum(spec.halfExtentM) && spec.halfExtentM > 0 ? Math.min(spec.halfExtentM, 1e7) : 100;
     const cellSize = (2 * halfExt) / N;
     const snapGrid = Math.max(cellSize, isFiniteNum(opts.minSnapM) && opts.minSnapM > 0 ? opts.minSnapM : cellSize);
 
@@ -207,7 +207,8 @@
     let maxZ = -Infinity;
     let hasNaN = false;
 
-    for (let i = 0; i < positions.length; i += 3) {
+    const lim = Math.floor(positions.length / 3) * 3;
+    for (let i = 0; i < lim; i += 3) {
       const x = positions[i];
       const y = positions[i + 1];
       const z = positions[i + 2];
@@ -231,7 +232,7 @@
     const cy = 0.5 * (minY + maxY);
     const cz = 0.5 * (minZ + maxZ);
     let maxR2 = 0;
-    for (let i = 0; i < positions.length; i += 3) {
+    for (let i = 0; i < lim; i += 3) {
       const dx = positions[i] - cx;
       const dy = positions[i + 1] - cy;
       const dz = positions[i + 2] - cz;
@@ -353,14 +354,14 @@
       throw new TypeError('attachGovernorToWorld requires a valid world object');
     }
 
-    const initialTier = world.qualityTier || world.tier || 'low';
+    const initialTier = getTierProfile(world.qualityTier || world.tier || 'low').tier;
     const state = {
       currentTier: initialTier,
       lastReport: governSceneBudget(
         {
           tier: initialTier,
-          nonSeaTriangles: world.nonSeaTriangles ?? 220000,
-          nonSeaDrawCalls: world.nonSeaDrawCalls ?? 94,
+          nonSeaTriangles: isFiniteNum(world.nonSeaTriangles) ? world.nonSeaTriangles : 220000,
+          nonSeaDrawCalls: isFiniteNum(world.nonSeaDrawCalls) ? world.nonSeaDrawCalls : 94,
         },
         { cameraPos: world.cameraPos || { x: 0, z: 0 }, coastEastX: world.coastEastX }
       ),
@@ -374,16 +375,17 @@
         state.lastReport = governSceneBudget(
           {
             tier,
-            nonSeaTriangles: rs.nonSeaTriangles ?? world.nonSeaTriangles ?? 220000,
-            nonSeaDrawCalls: rs.nonSeaDrawCalls ?? world.nonSeaDrawCalls ?? 94,
+            nonSeaTriangles: isFiniteNum(rs.nonSeaTriangles) ? rs.nonSeaTriangles : (isFiniteNum(world.nonSeaTriangles) ? world.nonSeaTriangles : 220000),
+            nonSeaDrawCalls: isFiniteNum(rs.nonSeaDrawCalls) ? rs.nonSeaDrawCalls : (isFiniteNum(world.nonSeaDrawCalls) ? world.nonSeaDrawCalls : 94),
           },
           { cameraPos: cameraPos || world.cameraPos || { x: 0, z: 0 }, coastEastX: world.coastEastX }
         );
         return state.lastReport;
       },
       setTier(newTier) {
-        state.currentTier = newTier;
-        return controller.update(world.cameraPos || { x: 0, z: 0 }, { tier: newTier });
+        const safeTier = getTierProfile(newTier).tier;
+        state.currentTier = safeTier;
+        return controller.update(world.cameraPos || { x: 0, z: 0 }, { tier: safeTier });
       },
       getReport() {
         return state.lastReport;

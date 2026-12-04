@@ -1551,3 +1551,15 @@
 | יעד city:רמז / אברמוביץ (ראשון לציון) | PASS | loaded=true ground=1m nearBlds=167 walk=3.3m dark=0% shot=shots/stageb_city_remezrishon.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 09:23:19 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:רעננה מזרח (ברנר / קזן) | PASS | loaded=true ground=1m nearBlds=106 walk=3m dark=0% shot=shots/stageb_city_raananaeast.jpg |
+| יעד city:שיכון המזרח (ראשון לציון) | PASS | loaded=true ground=1m nearBlds=102 walk=4.9m dark=0% shot=shots/stageb_city_shikunhamizrach.jpg |
+| יעד city:בת ים צפון / רמת יוסף | PASS | loaded=true ground=1m nearBlds=113 walk=4.4m dark=0% shot=shots/stageb_city_ramatyosefbatyam.jpg |
+| יעד city:נאות אפקה / צהלה (תל אביב) | PASS | loaded=true ground=1m nearBlds=95 walk=6m dark=0% shot=shots/stageb_city_neotafekatzahala.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

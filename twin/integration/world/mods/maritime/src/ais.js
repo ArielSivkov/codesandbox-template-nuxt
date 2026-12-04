@@ -43,7 +43,7 @@ export function deadReckon(v, tMs) {
 /** base class: subclasses call this._emit(list) */
 export class AISAdapter {
   constructor() { this.status = 'offline'; this.listeners = new Set(); this.vessels = new Map(); this.lastUpdate = 0; }
-  on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  on(fn) { if (typeof fn !== 'function') return () => {}; this.listeners.add(fn); return () => this.listeners.delete(fn); }
   _emit(list, status) {
     if (Array.isArray(list)) for (const v of list) if (v && v.mmsi != null) this.vessels.set(v.mmsi, v);
     if (status) this.status = status; this.lastUpdate = Date.now();
@@ -83,14 +83,14 @@ export class ServerProxyAIS extends AISAdapter {
   }
   start() {
     this.stop();
-    if (!this.url || !this.WS) { this.status = 'offline'; this._emit([], 'offline'); return; }
+    if (typeof this.url !== 'string' || !this.url || typeof this.WS !== 'function') { this.status = 'offline'; this._emit([], 'offline'); return; }
     this.status = 'connecting';
     try {
       const ws = this.ws = new this.WS(this.url);
-      ws.onmessage = ev => { try { const m = JSON.parse(ev.data); if (m && Array.isArray(m.vessels)) this._emit(m.vessels.filter(Boolean).map(v => ({ ...v, src: 'live' })), 'live'); } catch { /* ignore bad frame */ } };
-      ws.onerror = () => { this._emit([], 'error'); };
-      ws.onclose = () => { if (this.status !== 'error') this._emit([], 'offline'); };
-      this.timer = setInterval(() => { if (this.status === 'live' && Date.now() - this.lastUpdate > this.staleMs) this._emit([], 'stale'); }, 5000);
+      ws.onmessage = ev => { if (this.ws !== ws) return; try { const m = JSON.parse(ev.data); if (m && Array.isArray(m.vessels)) this._emit(m.vessels.filter(Boolean).map(v => ({ ...v, src: 'live' })), 'live'); } catch { /* ignore bad frame */ } };
+      ws.onerror = () => { if (this.ws !== ws) return; this._emit([], 'error'); };
+      ws.onclose = () => { if (this.ws !== ws) return; if (this.status !== 'error') this._emit([], 'offline'); };
+      this.timer = setInterval(() => { if (this.ws !== ws) return; if (this.status === 'live' && Date.now() - this.lastUpdate > this.staleMs) this._emit([], 'stale'); }, 5000);
     } catch { this._emit([], 'error'); }
   }
   stop() {
