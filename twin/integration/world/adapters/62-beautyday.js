@@ -22,7 +22,7 @@
   const CLUB_HINT = { ty: 'public', floors: 1, h: 4.6, m: 'plaster', rs: 'flat', gf: 0, src: 'beautyday (תמונות 061/063)', conf: 0.5 };
   function hookHints(world) {
     if (!D.club || !world || !world.providers || S.hinted) return false; const prev = world.providers.buildingHints; S.hinted = true;
-    world.providers.buildingHints = (id, b, tk) => S.world && id === CLUB_ID ? CLUB_HINT : !prev ? null : typeof prev === 'function' ? prev(id, b, tk) : prev instanceof Map || typeof prev.get === 'function' ? prev.get(id) : prev[id];
+    world.providers.buildingHints = (id, b, tk) => S.world && id === CLUB_ID ? CLUB_HINT : !prev ? null : typeof prev === 'function' ? prev(id, b, tk) : prev instanceof Map || typeof prev.get === 'function' ? prev.get(id) : Object.prototype.hasOwnProperty.call(prev, id) ? prev[id] : null;
     return true;
   }
   try { hookHints(window.YZW && YZW.world); } catch (e) { /* */ }
@@ -84,6 +84,7 @@
   const lin = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };   // צבעי קודקוד במרחב ליניארי (three ממיר מ-sRGB)
 
   function obb(b) {
+    if (!b || !b.p || !Number.isInteger(b.n) || b.n < 3 || b.p.length < b.n * 2) return null;
     const p = b.p, n = b.n; let best = 0, bi = 0;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n, l = Math.hypot(p[j * 2] - p[i * 2], p[j * 2 + 1] - p[i * 2 + 1]); if (l > best) { best = l; bi = i; } }
     if (!(best > 1e-6)) return null;
@@ -143,8 +144,9 @@
   }
   function clearTimers() { for (const id of S.timers) clearTimeout(id); S.timers.clear(); }
   function tryClub(g) {
-    if ((g != null && g !== S.gen) || !D.club || S.club || !S.world || !S.root) return; const b = S.world.data.buildingById(CLUB_ID); if (!b) return;
-    try { S.club = buildClub(b); if (S.club) { S.root.add(S.club); S.api.emit && S.api.emit('beautyday-club', S.club.userData); } } catch (e) { console.warn('[beautyday] club', e); }
+    if ((g != null && g !== S.gen) || !D.club || S.club || !S.world || !S.root || !S.world.data || typeof S.world.data.buildingById !== 'function') return;
+    const b = S.world.data.buildingById(CLUB_ID); if (!b) return;
+    try { S.club = buildClub(b); if (S.club) { S.root.add(S.club); S.api && S.api.emit && S.api.emit('beautyday-club', S.club.userData); } } catch (e) { console.warn('[beautyday] club', e); }
   }
 
   // ---------- עצי תוסף הקרקע בלילה
@@ -157,10 +159,11 @@
     id: 'beautyday', name: 'עדכון היופי ביום: מועדון השחמט, עצים בלילה', dept: 'integration', order: 62,
     init(world, api) {
       freeClub(); clearTimers();
+      if (!world || !api || typeof api.group !== 'function') return;
       S.gen++; const g = S.gen;
-      S.world = world; S.api = api; S.root = api.group('beautyday'); if (hookHints(world)) api.emit('buildingHints', { src: 'beautyday' });
-      api.on('env', () => treeLift(world)); treeLift(world);
-      if (D.club) { const later = () => { const tid = setTimeout(() => { S.timers.delete(tid); tryClub(g); }, 0); S.timers.add(tid); }; later(); api.eachTile((t, kind) => { if (kind === 'add' && !S.club) later(); if (kind === 'remove' && S.club && !world.data.buildingById(CLUB_ID)) freeClub(); }); }
+      S.world = world; S.api = api; S.root = api.group('beautyday'); if (hookHints(world) && api.emit) api.emit('buildingHints', { src: 'beautyday' });
+      if (api.on) api.on('env', () => treeLift(world)); treeLift(world);
+      if (D.club) { const later = () => { const tid = setTimeout(() => { S.timers.delete(tid); tryClub(g); }, 0); S.timers.add(tid); }; later(); if (api.eachTile) api.eachTile((t, kind) => { if (kind === 'add' && !S.club) later(); if (kind === 'remove' && S.club && world.data && typeof world.data.buildingById === 'function' && !world.data.buildingById(CLUB_ID)) freeClub(); }); }
       window.YZBeautyDay = S;
     },
     update(dt, world) { if (!Number.isFinite(dt) || dt <= 0) return; if (S._t === undefined || !Number.isFinite(S._t)) S._t = 0; S._t += dt; if (S._t > 2) { S._t = 0; treeLift(world); } },

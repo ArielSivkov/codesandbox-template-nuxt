@@ -7538,6 +7538,154 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
     ok(f238dOk, 'סבב 50 / F238 (ד): 56-assets.js מגדר init(null,null) וחסר ESH_GLTF.GLTFLoader');
   }
 
+  // ===== 118. סבב ציד עומק 51 (F239–F242): 68-map-layers, 14-drawcall-coalescer, 57-ariel-car + 62-beautyday, 02-security + 18-carmel-judea + 60-audio + 68-step-ecosystem =====
+  {
+    const vm51 = require('vm');
+    function mkT51() {
+      class Vec3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } fromBufferAttribute(a, i) { this.x = a.array[i * 3] || 0; this.y = a.array[i * 3 + 1] || 0; this.z = a.array[i * 3 + 2] || 0; return this; } applyMatrix4() { return this; } applyMatrix3() { return this; } normalize() { return this; } }
+      class Mat3 { getNormalMatrix() { return this; } }
+      class Mat4 { clone() { return new Mat4(); } makeBasis() { return this; } setPosition() { return this; } compose() { return this; } }
+      class Color { constructor(r = 1, g = 1, b = 1) { this.r = r; this.g = g; this.b = b; } setRGB(r, g, b) { this.r = r; this.g = g; this.b = b; return this; } setHex() { return this; } getHexString() { return 'ffffff'; } getHex() { return 0; } }
+      class Attr { constructor(arr, sz) { this.array = arr; this.itemSize = sz; this.count = arr.length / sz; } getX(i) { return this.array[i * this.itemSize]; } getY(i) { return this.array[i * this.itemSize + 1]; } getZ(i) { return this.array[i * this.itemSize + 2]; } }
+      class Geo { constructor() { this.uuid = 'g' + Math.random().toString(36).slice(2); this.attributes = {}; this.index = null; } setAttribute(k, v) { this.attributes[k] = v; } setIndex(v) { this.index = v; } computeBoundingSphere() {} translate() {} dispose() {} }
+      class Mat { constructor(o) { Object.assign(this, o || {}); this.type = this.type || 'MeshStandardMaterial'; } clone() { return new Mat(this); } dispose() {} }
+      class Obj { constructor() { this.children = []; this.position = new Vec3(); this.rotation = { x: 0, y: 0, z: 0 }; this.matrix = new Mat4(); this.matrixWorld = new Mat4(); this.userData = {}; this.visible = true; this.parent = null; this.name = ''; } add(...a) { for (const c of a) if (c) { c.parent = this; this.children.push(c); } } remove(c) { const i = this.children.indexOf(c); if (i >= 0) { this.children.splice(i, 1); c.parent = null; } } updateMatrix() {} updateMatrixWorld() {} getObjectByName(nm) { if (this.name === nm) return this; for (const c of this.children) { const f = c.getObjectByName && c.getObjectByName(nm); if (f) return f; } return null; } traverse(fn) { fn(this); for (const c of this.children.slice()) { if (c.traverse) c.traverse(fn); else fn(c); } } }
+      class Group extends Obj { constructor() { super(); this.isGroup = true; } }
+      class Scene extends Obj { constructor() { super(); this.isScene = true; } }
+      class Mesh extends Obj { constructor(g, m) { super(); this.isMesh = true; this.geometry = g; this.material = m; } }
+      class InstancedMesh extends Obj { constructor(g, m, n) { super(); this.isInstancedMesh = true; this.geometry = g; this.material = m; this.count = n; this.frustumCulled = true; this.instanceMatrix = { needsUpdate: false }; } setMatrixAt() {} setColorAt() {} dispose() {} }
+      return { Vector3: Vec3, Matrix3: Mat3, Matrix4: Mat4, Color, BufferAttribute: Attr, Float32BufferAttribute: Attr, BufferGeometry: Geo, CylinderGeometry: class extends Geo {}, MeshStandardMaterial: Mat, MeshLambertMaterial: Mat, Object3D: Obj, Group, Scene, Mesh, InstancedMesh };
+    }
+
+    // --- F239 (א,ב,ג): adapters/68-map-layers.js ---
+    const p68ml = path.join(WORLD, 'adapters/68-map-layers.js');
+    delete require.cache[require.resolve(p68ml)];
+    const ML51 = require(p68ml);
+    const sh51 = ML51.shoelace([{ x: Infinity, z: 0 }, { x: 10, z: 0 }, { x: 0, z: 10 }]);
+    const per51 = ML51.perimeter([{ x: Infinity, z: 0 }, { x: 10, z: 0 }]);
+    const cen51 = ML51.centroid([null, { x: 10, z: 20 }]);
+    const cenInf51 = ML51.centroid([{ x: Infinity, z: 0 }, { x: 10, z: 20 }]);
+    ok(Number.isFinite(sh51) && Number.isFinite(per51) && cen51 && cen51.x === 10 && cen51.z === 20 && cenInf51 && Number.isFinite(cenInf51.x),
+      'סבב 51 / F239 (א): 68-map-layers.js מגדר Infinity/NaN ו-null ב-shoelace/perimeter/centroid');
+
+    let srch51Ok = false;
+    try {
+      const neg = ML51.search([{ kind: 'street', name: 'הארז', key: 'הארז' }, { kind: 'street', name: 'האשל', key: 'האשל' }], 'הא', -1);
+      const noNm = ML51.search([{ kind: 'street', key: 'הארז' }], 'הארז');
+      srch51Ok = Array.isArray(neg) && neg.length === 0 && Array.isArray(noNm);
+    } catch (_) { srch51Ok = false; }
+    ok(srch51Ok, 'סבב 51 / F239 (ב): 68-map-layers.js מגדר max<=0/NaN ורשומות ללא name ב-search()');
+
+    const pip51 = ML51.pip([0, 0, 10, 0, 10, 10], 10, 5, 5);
+    const idx51 = ML51.buildIndex([{ roads: [{ name: 'הארז', p: [NaN, 0, 10, 20] }], blds: [{ id: 'b1', name: 'מגדל', cx: NaN, cz: 5 }] }]);
+    ok(pip51 === false && !idx51.some(e => !Number.isFinite(e.x) || !Number.isFinite(e.z)),
+      'סבב 51 / F239 (ג): 68-map-layers.js בודק גבולות מערך ב-pip() ומסנן קואורדינטות לא סופיות ב-buildIndex()');
+
+    // --- F240 (א,ב,ג): adapters/14-drawcall-coalescer-120gate.js ---
+    const p14 = path.join(WORLD, 'adapters/14-drawcall-coalescer-120gate.js');
+    delete require.cache[require.resolve(p14)];
+    const DC51 = require(p14);
+    const T51 = mkT51();
+    const sig51 = DC51.getMaterialSignature({ type: 'MeshStandardMaterial', roughness: NaN, metalness: NaN, color: { r: 1, g: 1, b: 1 } });
+    const vc51 = DC51.canUseVertexColorBucket({ color: { r: NaN, g: 0.5, b: 0.5 } });
+    const cyc51 = []; cyc51.push(cyc51);
+    let cyc51Ok = false;
+    try { DC51.getMaterialSignature(cyc51); cyc51Ok = true; } catch (_) { cyc51Ok = false; }
+    ok(!sig51.includes('NaN') && vc51 === false && cyc51Ok,
+      'סבב 51 / F240 (א): 14-drawcall-coalescer מגדר NaN ב-getMaterialSignature/canUseVertexColorBucket ומערך מעגלי');
+
+    const sc51 = new T51.Scene();
+    const sg51 = new T51.BufferGeometry();
+    sg51.setAttribute('position', new T51.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3));
+    const sm51 = new T51.MeshStandardMaterial({ color: new T51.Color(1, 1, 1) });
+    for (let i = 0; i < 4; i++) { const m = new T51.Mesh(sg51, sm51); m.name = 'prop_' + i; sc51.add(m); }
+    const cr51 = DC51.coalesceIntegrationScene(T51, sc51, { minInstancedCount: 4 });
+    const br51 = sc51.getObjectByName('yzw_adapter14_batches');
+    const im51 = br51 && br51.children.find(c => c.isInstancedMesh);
+    const instCullOk = !!im51 && im51.frustumCulled === false;
+    cr51.dispose();
+    ok(instCullOk, 'סבב 51 / F240 (ב): 14-drawcall-coalescer מגדיר frustumCulled=false על InstancedMesh מקודם');
+
+    let hit51Ok = false;
+    try { DC51.resolveCoalescedHit({ object: { userData: { faceRangeLut: [null] } }, faceIndex: 0 }); hit51Ok = true; } catch (_) { hit51Ok = false; }
+    const scSolo51 = new T51.Scene();
+    const ms51 = new T51.Mesh(sg51, sm51); ms51.name = 'solo'; scSolo51.add(ms51);
+    const crSolo = DC51.coalesceIntegrationScene(T51, scSolo51, { minInstancedCount: 0 });
+    const soloOk = crSolo.batchesCreated === 0;
+    crSolo.dispose();
+    const cycA = { name: 'a' }, cycB = { name: 'b', parent: cycA }; cycA.parent = cycB;
+    const cycParentOk = DC51.isNodeLockedOrDynamic(cycA) === false;
+    ok(hit51Ok && soloOk && cycParentOk,
+      'סבב 51 / F240 (ג): 14-drawcall-coalescer מגדר רשומת null ב-faceRangeLut, minInstancedCount<=0 ומעגל הורים');
+
+    // --- F241 (א,ב): 57-ariel-car.js & 62-beautyday.js ---
+    const src57_51 = fs.readFileSync(path.join(WORLD, 'adapters/57-ariel-car.js'), 'utf8');
+    ok(/const\s+clamp\s*=\s*\([^)]*\)\s*=>\s*[^;\n]*Number\.isFinite/.test(src57_51)
+      && /function\s+applyLight\s*\(day,\s*lightsOn\)\s*\{[^}]*Number\.isFinite\(day\)/.test(src57_51)
+      && /const\s+sstep\s*=[^;\n]*(b\s*===\s*a|Math\.abs\(b\s*-\s*a\))/.test(src57_51)
+      && /if\s*\(!ST\.car\)\s*\{\s*ST\.world\s*=\s*null;\s*throw/.test(src57_51),
+      'סבב 51 / F241 (א): 57-ariel-car.js מגדר clamp/sstep/applyLight(NaN) ומנקה ST.world בשגיאת init');
+
+    let f241bOk = false;
+    try {
+      let r62 = null;
+      const c62 = { location: { search: '' }, URLSearchParams, window: {}, console, Math, Number, Object, Array, Set, Map, setTimeout, clearTimeout, THREE: mkT51(), YZW: { register: o => { r62 = o; } } };
+      c62.window = c62;
+      vm51.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/62-beautyday.js'), 'utf8'), c62);
+      r62.init(null, null);
+      const w62 = { providers: { buildingHints: { w1: { ty: 'ok' } } }, sun: { elevation: 20 }, data: {} };
+      r62.init(w62, { group: () => new c62.THREE.Group(), on() {}, emit() {}, eachTile() {} });
+      const proto = w62.providers.buildingHints('toString');
+      r62.dispose();
+      f241bOk = typeof proto !== 'function';
+    } catch (_) { f241bOk = false; }
+    ok(f241bOk, 'סבב 51 / F241 (ב): 62-beautyday.js מגדר init(null), world.data חלקי ו-prototype lookup ב-buildingHints');
+
+    // --- F242 (א,ב,ג,ד): 02-security, 18-carmel-judea-skirts, 60-audio, 68-step-ecosystem ---
+    const p02 = path.join(WORLD, 'adapters/02-security-and-unhang-fixes.js');
+    delete require.cache[require.resolve(p02)];
+    const S02_51 = require(p02);
+    const blank51 = S02_51.formatBuildingPopupSafe({ f: 'בית', fl: '   ', fh: '  ' });
+    const insErr51 = S02_51.safeInsertBefore({ insertBefore() { throw new Error('HierarchyRequestError'); } }, {}, { parentNode: null });
+    ok(!blank51.includes('0 קומות') && !blank51.includes("0 מ'") && insErr51 === false,
+      'סבב 51 / F242 (א): 02-security דוחה רווחים ב-fl/fh ותופס חריגת DOM ב-safeInsertBefore');
+
+    const p18 = path.join(WORLD, 'adapters/18-carmel-judea-terrain-skirts.js');
+    delete require.cache[require.resolve(p18)];
+    const S18_51 = require(p18);
+    let f242bOk = false;
+    try {
+      let fracRej = false;
+      try { S18_51.createTerrainSampler({ originE: 0, originN: 0, cellSizeM: 10, cols: 2.5, rows: 2.5, elevations: new Float64Array(16) }); } catch (_) { fracRej = true; }
+      const idw = S18_51.createTerrainSampler({ controlPoints: [{ e: 0, n: 0, z: 100 }, { e: 50, n: 0, z: 120 }], idwPower: 500 });
+      const idwV = idw(20, 0);
+      let nm3 = false;
+      try { S18_51.toTileLocalFloat32Positions([1, 2], [0, 0, 0]); } catch (_) { nm3 = true; }
+      f242bOk = fracRej && Number.isFinite(idwV) && nm3;
+    } catch (_) { f242bOk = false; }
+    ok(f242bOk, 'סבב 51 / F242 (ב): 18-carmel-judea דוחה cols/rows שבריים, מגדר גלישת IDW ודוחה מערך שאינו כפולה של 3');
+
+    const src60_51 = fs.readFileSync(path.join(WORLD, 'adapters/60-audio.js'), 'utf8');
+    ok(/async\s+init\s*\(world,\s*api\)\s*\{[^}]*if\s*\(\s*!world\s*\|\|\s*!api\s*\|\|/.test(src60_51) && /Number\.isFinite\((?:rawEl|el)\)/.test(src60_51),
+      'סבב 51 / F242 (ג): 60-audio.js מגדר init(null,null) ו-world.sun.elevation=NaN');
+
+    let f242dOk = false;
+    try {
+      let r68 = null;
+      const T68 = mkT51();
+      const c68 = { window: null, THREE: T68, Math, Number, Object, Array, ITM: { itmToSample: () => null }, YZW: { register: o => { r68 = o; } } };
+      c68.window = c68;
+      vm51.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/68-step-ecosystem-bridge.js'), 'utf8'), c68);
+      const w68 = { scene: new T68.Scene(), data: { W: { toScene: () => null, H: () => 0 } } };
+      r68.init(w68);
+      r68.update(NaN); r68.update(0); r68.update(-1);
+      const bY = w68.scene.children[0] && w68.scene.children[0].children[0] ? w68.scene.children[0].children[0].position.y : null;
+      r68.dispose(w68);
+      f242dOk = bY === 0;
+    } catch (_) { f242dOk = false; }
+    ok(f242dOk, 'סבב 51 / F242 (ד): 68-step-ecosystem-bridge.js שורד null ב-itmToSample/toScene ומתעלם מ-dt<=0/NaN');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

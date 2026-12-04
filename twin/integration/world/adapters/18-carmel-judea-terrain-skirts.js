@@ -65,8 +65,8 @@ function createTerrainSampler(demConfig) {
     Number.isFinite(demConfig.originN) &&
     Number.isFinite(demConfig.cellSizeM) &&
     demConfig.cellSizeM > 0 &&
-    demConfig.cols >= 2 &&
-    demConfig.rows >= 2
+    Number.isInteger(demConfig.cols) && demConfig.cols >= 2 &&
+    Number.isInteger(demConfig.rows) && demConfig.rows >= 2
   ) {
     const { originE, originN, cellSizeM, cols, rows, elevations } = demConfig;
     if (elevations.length < cols * rows) {
@@ -122,18 +122,26 @@ function createTerrainSampler(demConfig) {
       assertFinite(n, 'northing');
       let weightedSum = 0;
       let weightTotal = 0;
+      let nearestDistSq = Infinity;
+      let nearestZ = pts[0].z;
       for (let i = 0; i < pts.length; i++) {
         const dx = e - pts[i].e;
         const dy = n - pts[i].n;
         const distSq = dx * dx + dy * dy;
+        if (distSq < nearestDistSq) {
+          nearestDistSq = distSq;
+          nearestZ = pts[i].z;
+        }
         if (distSq < 1e-8) {
           return pts[i].z;
         }
         const w = 1.0 / Math.pow(Math.sqrt(distSq), power);
-        weightedSum += w * pts[i].z;
-        weightTotal += w;
+        if (Number.isFinite(w) && w > 0) {
+          weightedSum += w * pts[i].z;
+          weightTotal += w;
+        }
       }
-      const z = weightedSum / weightTotal;
+      const z = (weightTotal > 0 && Number.isFinite(weightedSum / weightTotal)) ? (weightedSum / weightTotal) : nearestZ;
       assertFinite(z, 'idwZ');
       return z;
     };
@@ -405,6 +413,9 @@ function toTileLocalFloat32Positions(positionsItm64, tileOriginItm) {
   if (!positionsItm64 || typeof positionsItm64.length !== 'number') {
     throw new TypeError('positionsItm64 must be a numeric array or TypedArray.');
   }
+  if (positionsItm64.length % 3 !== 0) {
+    throw new RangeError(`positionsItm64 length (${positionsItm64.length}) must be a multiple of 3.`);
+  }
   if (!Array.isArray(tileOriginItm) || tileOriginItm.length < 3) {
     throw new TypeError('tileOriginItm must be a [e, n, z] array.');
   }
@@ -415,6 +426,9 @@ function toTileLocalFloat32Positions(positionsItm64, tileOriginItm) {
 
   const local32 = new Float32Array(positionsItm64.length);
   for (let i = 0; i < positionsItm64.length; i += 3) {
+    assertFinite(positionsItm64[i], `positionsItm64[${i}]`);
+    assertFinite(positionsItm64[i + 1], `positionsItm64[${i + 1}]`);
+    assertFinite(positionsItm64[i + 2], `positionsItm64[${i + 2}]`);
     local32[i] = positionsItm64[i] - ox;
     local32[i + 1] = positionsItm64[i + 1] - oy;
     local32[i + 2] = positionsItm64[i + 2] - oz;

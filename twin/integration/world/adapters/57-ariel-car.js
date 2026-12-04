@@ -125,10 +125,10 @@
   }
 
   // ---------- עזרי מתמטיקה
-  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const clamp = (v, a, b) => (!Number.isFinite(v) ? a : v < a ? a : v > b ? b : v);
   const lerp = (a, b, t) => a + (b - a) * t;
-  const sstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-  const smax = (a, b, k) => { const h = clamp(0.5 + 0.5 * (a - b) / k, 0, 1); return lerp(b, a, h) + k * h * (1 - h); };
+  const sstep = (a, b, v) => { if (!Number.isFinite(v) || b === a) return 0; const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const smax = (a, b, k) => { if (!Number.isFinite(k) || k <= 0) return Math.max(a, b); const h = clamp(0.5 + 0.5 * (a - b) / k, 0, 1); return lerp(b, a, h) + k * h * (1 - h); };
   function mono(xs, ys) {                     // אינטרפולציה קובית מונוטונית (Fritsch–Carlson): חלקה, בלי "גלים" בין תחנות
     const n = xs.length, d = [], m = new Array(n);
     for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]));
@@ -760,7 +760,7 @@
   const qp = k => { try { return typeof location !== 'undefined' ? new URLSearchParams(location.search).get(k) : null; } catch (e) { return null; } };
   const off = () => qp('ariel-car') === '0';
   function setTier(tier) {                    // מכשיר חלש: צבע בלי ציפוי שקוף (MeshStandard) – זול יותר בשיידר
-    if (!ST.model || tier === ST.tier) return; ST.tier = tier;
+    if (!ST.model || !ST.model.userData || !ST.model.userData.mats || !ST.model.userData.mats.paint || tier === ST.tier) return; ST.tier = tier;
     const body = ST.model.getObjectByName('ariel-a1-body'), paint2 = ST.model.getObjectByName('ariel-a1-paint'), M = ST.model.userData.mats;
     if (!ST.paintStd) ST.paintStd = new THREE.MeshStandardMaterial({ color: M.paint.color, roughness: 0.3, metalness: 0, envMap: M.paint.envMap, envMapIntensity: M.paint.envMapIntensity, vertexColors: true });
     const m = tier === 'low' ? ST.paintStd : M.paint;
@@ -772,14 +772,16 @@
     return clamp((el + 4) / 14, 0, 1);
   }
   function applyLight(day, lightsOn) {        // יום/לילה: עוצמת השתקפויות, פנסים (בנהיגה בלבד), כתם אור על הכביש
-    if (!ST.model || (Math.abs(day - ST.day) < 0.01 && lightsOn === ST.lights)) return; ST.day = day; ST.lights = lightsOn;
-    const M = ST.model.userData.mats, env = 0.25 + 0.75 * day, n = lightsOn ? 1 - day : 0;
+    if (!ST.model || !ST.model.userData || !ST.model.userData.mats || !Number.isFinite(day)) return;
+    const d = clamp(day, 0, 1);
+    if (Math.abs(d - ST.day) < 0.01 && lightsOn === ST.lights) return; ST.day = d; ST.lights = lightsOn;
+    const M = ST.model.userData.mats, env = 0.25 + 0.75 * d, n = lightsOn ? 1 - d : 0;
     M.paint.envMapIntensity = 0.95 * env; if (ST.paintStd) ST.paintStd.envMapIntensity = 0.95 * env;
     M.glass.envMapIntensity = 1.1 * env; M.black.envMapIntensity = 0.9 * env; M.chrome.envMapIntensity = 1.35 * env; M.alloy.envMapIntensity = 1.15 * env;
     M.lamp.envMapIntensity = 1.3 * env; M.tail.envMapIntensity = 1.1 * env; M.plastic.envMapIntensity = 0.3 * env;
     M.tail.emissiveIntensity = 0.10 + 0.95 * n; M.tailGlow.emissiveIntensity = 0.55 + 2.2 * n;
     M.lamp.emissiveIntensity = 0.0 + 1.1 * n; M.drl.emissiveIntensity = 0.6 + 1.4 * n;
-    M.shadow.opacity = 0.85 - 0.25 * (1 - day); M.plate.emissiveIntensity = 0.22 * n;   // תאורת לוחית
+    M.shadow.opacity = 0.85 - 0.25 * (1 - d); M.plate.emissiveIntensity = 0.22 * n;   // תאורת לוחית
     if (ST.beam) { ST.beam.material.opacity = 0.95 * n; ST.beam.visible = n > 0.04; }
   }
   const adapter = {
@@ -788,11 +790,11 @@
     dept: 'assets',
     order: 57,
     init(world, api) {
-      if (off() || !world || !world.scene) return;
+      if (off() || !world || !world.scene || typeof world.scene.traverse !== 'function') return;
       adapter.dispose();
       ST.world = world;
       world.scene.traverse(o => { if (!ST.car && o.userData && o.userData.wheels && o.isGroup) ST.car = o; });
-      if (!ST.car) throw new Error('רכב המשחק לא נמצא');
+      if (!ST.car) { ST.world = null; throw new Error('רכב המשחק לא נמצא'); }
       const m = build({ roofBlack: qp('ariel-roof') === 'black' });
       for (const c of ST.car.children) { if (c.visible) { c.visible = false; ST.hidden.push(c); } }
       ST.car.add(m); ST.model = m;
@@ -810,13 +812,13 @@
       // כבישי העולם מורמים 10–16 ס"מ מעל פני הקרקע (world.js: ribbon lift) והמשחק מציב את הרכב על הקרקע – בכביש הגלגלים "שוקעים".
       // מרימים את הדגם שלנו בגובה הכביש (4 בדיקות בשנייה, מעבר רך); הפנים נשאר במקומו כדי שמבט הנהג לא ישתנה.
       const S = w && w.G27 && w.G27.S, dd = w && w.data;
-      if (S && S.car && dd && typeof dd.onRoad === 'function') {
+      if (S && S.car && Number.isFinite(S.car.x) && Number.isFinite(S.car.z) && dd && typeof dd.onRoad === 'function') {
         ST.roadT -= safeDt; if (ST.roadT <= 0) { ST.roadT = 0.25; let r = false; try { r = dd.onRoad(S.car.x, S.car.z); } catch (e) { r = false; } ST.lift = r ? 0.10 + (r.c || 0) * 0.015 : 0; }
         ST.liftCur += (ST.lift - ST.liftCur) * Math.min(1, safeDt * 8);
         ST.model.position.y = ST.liftCur; const im = ST.model.userData.interior; if (im) im.position.y = -ST.liftCur;
         if (ST.beam) ST.beam.position.y = 0.03 + ST.liftCur;
       }
-      for (const wh of ST.model.userData.ownWheels) {   // המשחק מסובב לפי רדיוס 0.36; לצמיג A1 (0.30) מוסיפים את ההפרש כדי שהגלגל לא "יחליק"
+      if (ST.model.userData && Array.isArray(ST.model.userData.ownWheels)) for (const wh of ST.model.userData.ownWheels) {   // המשחק מסובב לפי רדיוס 0.36; לצמיג A1 (0.30) מוסיפים את ההפרש כדי שהגלגל לא "יחליק"
         const r = wh.rotation.x; if (!Number.isFinite(r)) continue; if (Number.isFinite(wh.userData.prevRot)) wh.rotation.x += (r - wh.userData.prevRot) * (0.36 / R - 1); wh.userData.prevRot = wh.rotation.x;
       }
     },

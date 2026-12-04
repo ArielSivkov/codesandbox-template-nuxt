@@ -1503,3 +1503,15 @@
 | יעד city:הרצליה פיתוח (שרון) | PASS | loaded=true ground=1m nearBlds=176 walk=3.8m dark=0% shot=shots/stageb_city_herzliyapituach.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 08:19:59 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:תל ברוך (תל אביב) | PASS | loaded=true ground=1m nearBlds=124 walk=2.8m dark=0.1% shot=shots/stageb_city_telbaruch.jpg |
+| יעד city:רמת חן (רמת גן) | PASS | loaded=true ground=1m nearBlds=187 walk=1.4m dark=1.1% shot=shots/stageb_city_ramathen.jpg |
+| יעד city:נאות שקמה (ראשון לציון) | PASS | loaded=true ground=1m nearBlds=181 walk=3.8m dark=0% shot=shots/stageb_city_neotshikma.jpg |
+| יעד city:פולג (עיר ימים, נתניה) | PASS | loaded=true ground=1m nearBlds=157 walk=3.3m dark=0% shot=shots/stageb_city_polegiriyamim.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

@@ -49,9 +49,12 @@
         var px = n.E - 166263.8, py = 0, pz = -(n.N - 634919.8);
         if (W && typeof W.toScene === 'function' && window.ITM && typeof window.ITM.itmToSample === 'function') {
           var smp = window.ITM.itmToSample(n.E, n.N);
-          var sc = W.toScene(smp.E, smp.N);
-          px = sc.x; pz = sc.z;
-          py = typeof W.H === 'function' ? Math.max(W.H(px, pz) || 0, 0) : 0;
+          var sc = (smp && Number.isFinite(smp.E) && Number.isFinite(smp.N)) ? W.toScene(smp.E, smp.N) : null;
+          if (sc && Number.isFinite(sc.x) && Number.isFinite(sc.z)) {
+            px = sc.x; pz = sc.z;
+            var hv = typeof W.H === 'function' ? W.H(px, pz) : 0;
+            py = Number.isFinite(hv) ? Math.max(hv, 0) : 0;
+          }
         }
         dummy.position.set(px, py + n.h + 3.0, pz);
         dummy.updateMatrix();
@@ -70,8 +73,8 @@
       world.ecosystemRegistry = ECOSYSTEM_NODES;
     },
     update: function (dt) {
-      if (!S.beacons) return;
-      S.time += (dt && dt > 0 && dt < 1) ? dt : 0.016;
+      if (!S.beacons || !Number.isFinite(dt) || dt <= 0) return;
+      S.time = (S.time + Math.min(dt, 0.25)) % (Math.PI * 200);
       S.beacons.position.y = Math.sin(S.time * 2.2) * 0.45;
     },
     dispose: function (world) {

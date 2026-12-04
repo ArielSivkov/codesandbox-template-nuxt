@@ -77,8 +77,8 @@
     if (ud.dynamic || ud.noCoalesce || ud.isCoalescedBatch || ud.isPromotedInstanced || ud.velocity || ud.speed) {
       return true;
     }
-    var cur = node;
-    while (cur) {
+    var cur = node, depth = 0;
+    while (cur && depth++ < 256) {
       if (cur.userData && (cur.userData.dynamic || cur.userData.noCoalesce || cur.userData.wheels)) return true;
       var nm = String(cur.name || '');
       for (var i = 0; i < DYNAMIC_OR_SHADER_PATTERNS.length; i++) {
@@ -99,24 +99,26 @@
     if (mat.emissive && typeof mat.emissive.getHex === 'function' && mat.emissive.getHex() > 0x111111 && (mat.emissiveIntensity === undefined || mat.emissiveIntensity > 0.05)) {
       return false;
     }
-    return Boolean(mat.color && typeof mat.color.r === 'number');
+    return Boolean(mat.color && Number.isFinite(mat.color.r) && Number.isFinite(mat.color.g) && Number.isFinite(mat.color.b));
   }
 
-  function getMaterialSignature(mat) {
-    if (!mat) return 'null-mat';
-    if (Array.isArray(mat)) return 'multi:' + mat.map(getMaterialSignature).join('|');
+  function getMaterialSignature(mat, _depth) {
+    var d = _depth || 0;
+    if (!mat || d > 8) return 'null-mat';
+    if (Array.isArray(mat)) return 'multi:' + mat.map(function (sub) { return getMaterialSignature(sub, d + 1); }).join('|');
     if (canUseVertexColorBucket(mat)) {
       // Quantize roughness & metalness to 0.25 buckets so static StandardMaterials merge across props!
-      var rQ = typeof mat.roughness === 'number' ? (Math.round(mat.roughness * 4) / 4).toFixed(2) : 'nr';
-      var mQ = typeof mat.metalness === 'number' ? (Math.round(mat.metalness * 4) / 4).toFixed(2) : 'nm';
+      var rQ = Number.isFinite(mat.roughness) ? (Math.round(mat.roughness * 4) / 4).toFixed(2) : 'nr';
+      var mQ = Number.isFinite(mat.metalness) ? (Math.round(mat.metalness * 4) / 4).toFixed(2) : 'nm';
       return 'VCOL:' + mat.type + ':r' + rQ + ':m' + mQ + ':s' + (mat.side !== undefined ? mat.side : 0) + ':f' + (mat.flatShading ? 1 : 0);
     }
     var col = mat.color && typeof mat.color.getHexString === 'function' ? mat.color.getHexString() : 'nocol';
-    var rough = typeof mat.roughness === 'number' ? mat.roughness.toFixed(2) : 'nr';
-    var metal = typeof mat.metalness === 'number' ? mat.metalness.toFixed(2) : 'nm';
+    var rough = Number.isFinite(mat.roughness) ? mat.roughness.toFixed(2) : 'nr';
+    var metal = Number.isFinite(mat.metalness) ? mat.metalness.toFixed(2) : 'nm';
     var mapId = mat.map ? String(mat.map.uuid || mat.map.id || 'map') : 'nomap';
     var nrmId = mat.normalMap ? String(mat.normalMap.uuid || mat.normalMap.id || 'nrm') : 'nonrm';
-    var tr = mat.transparent ? ('T:' + Number(mat.opacity !== undefined ? mat.opacity : 1).toFixed(2)) : 'O';
+    var opNum = Number(mat.opacity !== undefined ? mat.opacity : 1);
+    var tr = mat.transparent ? ('T:' + (Number.isFinite(opNum) ? opNum : 1).toFixed(2)) : 'O';
     return mat.type + ':' + col + ':' + rough + ':' + metal + ':' + mapId + ':' + nrmId + ':' + tr + ':' + (mat.side !== undefined ? mat.side : 0);
   }
 
@@ -280,7 +282,7 @@
     if (obj.isInstancedMesh && typeof intersection.instanceId === 'number') {
       if (!Number.isInteger(intersection.instanceId) || intersection.instanceId < 0) return null;
       var lut = obj.userData && obj.userData.instanceLut;
-      return lut && lut[intersection.instanceId] ? lut[intersection.instanceId] : obj.userData;
+      return Array.isArray(lut) && lut[intersection.instanceId] ? lut[intersection.instanceId] : obj.userData;
     }
     var fLut = obj.userData && obj.userData.faceRangeLut;
     if (!Array.isArray(fLut) || typeof intersection.faceIndex !== 'number') {
@@ -293,6 +295,7 @@
     while (lo <= hi) {
       var mid = (lo + hi) >> 1;
       var entry = fLut[mid];
+      if (!entry || typeof entry !== 'object') return null;
       if (f < entry.startFace) hi = mid - 1;
       else if (f > entry.endFace) lo = mid + 1;
       else return entry;
@@ -305,8 +308,8 @@
     var calls = 0;
     rootNode.traverse(function (n) {
       if (!n || !n.visible) return;
-      var p = n.parent;
-      while (p) {
+      var p = n.parent, hops = 0;
+      while (p && hops++ < 256) {
         if (p.visible === false) return;
         p = p.parent;
       }
@@ -331,8 +334,10 @@
         dispose: function () {}
       };
     }
-    var minInstancedCount = options.minInstancedCount !== undefined ? options.minInstancedCount : 4;
-    var maxDrawCallBudget = options.maxDrawCallBudget !== undefined ? options.maxDrawCallBudget : YZW_ADAPTER_14_META.studioDrawCallCap;
+    var rawMinInst = options.minInstancedCount;
+    var minInstancedCount = (typeof rawMinInst === 'number' && Number.isFinite(rawMinInst) && rawMinInst >= 2) ? Math.floor(rawMinInst) : 4;
+    var rawBudget = options.maxDrawCallBudget;
+    var maxDrawCallBudget = (typeof rawBudget === 'number' && Number.isFinite(rawBudget) && rawBudget > 0) ? rawBudget : YZW_ADAPTER_14_META.studioDrawCallCap;
     var beforeCalls = countActiveDrawCalls(scene);
 
     if (typeof scene.updateMatrixWorld === 'function') scene.updateMatrixWorld(true);
@@ -370,6 +375,7 @@
         var proto = group[0];
         var inst = new THREE.InstancedMesh(proto.geometry, proto.material, group.length);
         inst.name = 'yzw_instanced_' + group.length;
+        inst.frustumCulled = false;
         inst.castShadow = proto.castShadow || false;
         inst.receiveShadow = proto.receiveShadow || true;
         var instanceLut = [];

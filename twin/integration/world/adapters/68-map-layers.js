@@ -20,9 +20,30 @@
   const MAX_LAT = 85.05112878;
   L.merc = (lat, lon) => { const la = Number.isFinite(lat) ? Math.max(-MAX_LAT, Math.min(MAX_LAT, lat)) : 0, lo = Number.isFinite(lon) ? lon : 0; const s = Math.sin(la * Math.PI / 180); return { X: (lo + 180) / 360, Y: 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI) }; };
   L.unmerc = (X, Y) => { const x = Number.isFinite(X) ? X : 0.5, y = Number.isFinite(Y) ? Math.max(0, Math.min(1, Y)) : 0.5; return { lat: 180 / Math.PI * Math.atan(Math.sinh(Math.PI - 2 * Math.PI * y)), lon: x * 360 - 180 }; };
-  L.shoelace = pts => { if (!Array.isArray(pts) || pts.length < 3) return 0; let a = 0; const n = pts.length; for (let i = 0; i < n; i++) { const q = pts[i], r = pts[(i + 1) % n]; if (!q || !r) continue; a += (q.x || 0) * (r.z || 0) - (r.x || 0) * (q.z || 0); } return Math.abs(a / 2); };
-  L.perimeter = (pts, closed = true) => { if (!Array.isArray(pts) || pts.length < 2) return 0; let p = 0; const n = pts.length; for (let i = 0; i < (closed ? n : n - 1); i++) { const q = pts[i], r = pts[(i + 1) % n]; if (!q || !r) continue; p += Math.hypot((r.x || 0) - (q.x || 0), (r.z || 0) - (q.z || 0)); } return p; };
-  L.centroid = pts => { if (!Array.isArray(pts) || !pts.length) return null; const n = pts.length; let sx = 0, sz = 0; for (const q of pts) if (q) { sx += q.x || 0; sz += q.z || 0; } return { x: sx / n, z: sz / n }; };
+  L.shoelace = pts => {
+    if (!Array.isArray(pts) || pts.length < 3) return 0;
+    const v = [];
+    for (const q of pts) if (q && Number.isFinite(q.x) && Number.isFinite(q.z)) v.push(q);
+    if (v.length < 3) return 0;
+    let a = 0; const n = v.length;
+    for (let i = 0; i < n; i++) { const q = v[i], r = v[(i + 1) % n]; a += q.x * r.z - r.x * q.z; }
+    return Math.abs(a / 2);
+  };
+  L.perimeter = (pts, closed = true) => {
+    if (!Array.isArray(pts) || pts.length < 2) return 0;
+    const v = [];
+    for (const q of pts) if (q && Number.isFinite(q.x) && Number.isFinite(q.z)) v.push(q);
+    if (v.length < 2) return 0;
+    let p = 0; const n = v.length;
+    for (let i = 0; i < (closed ? n : n - 1); i++) { const q = v[i], r = v[(i + 1) % n]; p += Math.hypot(r.x - q.x, r.z - q.z); }
+    return p;
+  };
+  L.centroid = pts => {
+    if (!Array.isArray(pts) || !pts.length) return null;
+    let sx = 0, sz = 0, cnt = 0;
+    for (const q of pts) if (q && Number.isFinite(q.x) && Number.isFinite(q.z)) { sx += q.x; sz += q.z; cnt++; }
+    return cnt ? { x: sx / cnt, z: sz / cnt } : null;
+  };
   /** העתקה אפינית סצנה(x,z) → מרקטור מנורמל [0..1], מ-3 נקודות סביב (x0,z0). toLL = (x,z) → {lat,lon} */
   L.affine = (toLL, x0, z0, d = 200) => {   // נגזרות מרכזיות (±d/2) – משיק במרכז האריח
     if (typeof toLL !== 'function' || !Number.isFinite(x0) || !Number.isFinite(z0) || !Number.isFinite(d) || d <= 0) return null;
@@ -38,7 +59,7 @@
   L.bucket = h => { const v = Number.isFinite(h) && h > 0 ? h : 0; return Math.max(0, Math.min(NB - 1, Math.floor(v / HMAX * NB))); };
   L.bucketColor = i => { const ii = Number.isFinite(i) ? Math.max(0, Math.min(NB - 1, i)) : 0; const t = (ii + 0.5) / NB, f = t * 3, k = Math.max(0, Math.min(2, Math.floor(f))), u = f - k, c = [0, 1, 2].map(j => Math.round(255 * (STOPS[k][j] + (STOPS[k + 1][j] - STOPS[k][j]) * u))); return `rgb(${c[0]},${c[1]},${c[2]})`; };
   L.norm = s => String(s || '').replace(/[֑-ׇ]/g, '').replace(/["'`״׳]/g, '').replace(/[-–־_.,()]/g, ' ').replace(/^(רח|רחוב|שד|שדרות)\s+/, '').replace(/\s+/g, ' ').trim().toLowerCase();
-  L.pip = (p, n, x, z) => { if (!p || !Number.isFinite(n) || n < 3 || !Number.isFinite(x) || !Number.isFinite(z)) return false; let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1]; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; } return c; };
+  L.pip = (p, n, x, z) => { if (!p || !Number.isInteger(n) || n < 3 || typeof p.length !== 'number' || p.length < n * 2 || !Number.isFinite(x) || !Number.isFinite(z)) return false; let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1]; if (!Number.isFinite(ax) || !Number.isFinite(az) || !Number.isFinite(bx) || !Number.isFinite(bz)) return false; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; } return c; };
   /** אינדקס חיפוש מאריחים: רחובות (נקודה על הרחוב הקרובה למרכז) + בניינים עם שם */
   L.buildIndex = tiles => {
     const S = new Map(), out = [];
@@ -46,18 +67,23 @@
     for (const t of tiles) {
       if (!t) continue;
       for (const r of t.roads || []) { if (!r || !r.name || !r.p) continue; const o = S.get(r.name) || { sx: 0, sz: 0, w: 0, pts: [] };
-        for (let i = 0; i + 1 < r.p.length; i += 2) { o.sx += r.p[i]; o.sz += r.p[i + 1]; o.w++; o.pts.push(r.p[i], r.p[i + 1]); } S.set(r.name, o); }
-      for (const b of t.blds || []) if (b && b.name) out.push({ kind: 'bld', name: b.name, key: L.norm(b.name), x: b.cx, z: b.cz, id: b.id });
+        for (let i = 0; i + 1 < r.p.length; i += 2) { const rx = r.p[i], rz = r.p[i + 1]; if (!Number.isFinite(rx) || !Number.isFinite(rz)) continue; o.sx += rx; o.sz += rz; o.w++; o.pts.push(rx, rz); } S.set(r.name, o); }
+      for (const b of t.blds || []) if (b && b.name && Number.isFinite(b.cx) && Number.isFinite(b.cz)) out.push({ kind: 'bld', name: b.name, key: L.norm(b.name), x: b.cx, z: b.cz, id: b.id });
     }
     for (const [nm, o] of S) { if (!o.w) continue; const cx = o.sx / o.w, cz = o.sz / o.w; let bx = cx, bz = cz, bd = Infinity;
       for (let i = 0; i < o.pts.length; i += 2) { const d = (o.pts[i] - cx) ** 2 + (o.pts[i + 1] - cz) ** 2; if (d < bd) { bd = d; bx = o.pts[i]; bz = o.pts[i + 1]; } }
-      out.push({ kind: 'street', name: nm, key: L.norm(nm), x: bx, z: bz }); }
+      if (Number.isFinite(bx) && Number.isFinite(bz)) out.push({ kind: 'street', name: nm, key: L.norm(nm), x: bx, z: bz }); }
     return out;
   };
-  L.search = (idx, q, max = 8) => { if (!Array.isArray(idx)) return []; const nq = L.norm(q); if (nq.length < 2) return []; const w = nq.split(' '), r = [];
-    for (const e of idx) if (e && typeof e.key === 'string' && w.every(x => e.key.includes(x))) r.push([e.key === nq ? 0 : e.key.startsWith(nq) ? 1 : 2, e.kind === 'street' ? 0 : 1, e.name.length, e]);
-    r.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]); return r.slice(0, max).map(x => x[3]); };
-  L.inIL = s => !!s && s.trueE > IL.E0 && s.trueE < IL.E1 && s.trueN > IL.N0 && s.trueN < IL.N1;
+  L.search = (idx, q, max = 8) => {
+    if (!Array.isArray(idx)) return [];
+    const lim = Number.isFinite(max) ? Math.max(0, Math.floor(max)) : 8;
+    if (lim === 0) return [];
+    const nq = L.norm(q); if (nq.length < 2) return []; const w = nq.split(' '), r = [];
+    for (const e of idx) if (e && typeof e.key === 'string' && w.every(x => e.key.includes(x))) r.push([e.key === nq ? 0 : e.key.startsWith(nq) ? 1 : 2, e.kind === 'street' ? 0 : 1, typeof e.name === 'string' ? e.name.length : 0, e]);
+    r.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]); return r.slice(0, lim).map(x => x[3]);
+  };
+  L.inIL = s => !!s && Number.isFinite(s.trueE) && Number.isFinite(s.trueN) && s.trueE > IL.E0 && s.trueE < IL.E1 && s.trueN > IL.N0 && s.trueN < IL.N1;
 
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
   if (typeof window !== 'undefined') window.YZMapLayers = L;
@@ -77,11 +103,12 @@
   const G = () => W && W.G27;
 
   function tileProj(t) {
+    if (!t || !M || typeof M.sceneToLL !== 'function') return null;
     let P = proj.get(t); if (P && P.n === (t.blds ? t.blds.length : 0)) return P;
     const b0 = t.blds && t.blds[0], x0 = t.cx != null ? t.cx : b0 ? b0.cx : 0, z0 = t.cz != null ? t.cz : b0 ? b0.cz : 0;
     const A = L.affine(M.sceneToLL, x0, z0); if (!A) return null;
     const polys = []; let X0 = 1, X1 = 0, Y0 = 1, Y1 = 0;
-    for (const b of t.blds || []) { const q = new Float64Array(b.n * 2); let a0 = 1, a1 = 0, c0 = 1, c1 = 0;
+    for (const b of t.blds || []) { if (!b || !b.p || !Number.isInteger(b.n) || b.n < 3 || b.p.length < b.n * 2) continue; const q = new Float64Array(b.n * 2); let a0 = 1, a1 = 0, c0 = 1, c1 = 0;
       for (let i = 0; i < b.n; i++) { const m = L.apply(A, b.p[i * 2], b.p[i * 2 + 1]); q[i * 2] = m.X; q[i * 2 + 1] = m.Y; a0 = Math.min(a0, m.X); a1 = Math.max(a1, m.X); c0 = Math.min(c0, m.Y); c1 = Math.max(c1, m.Y); }
       polys.push({ b, q, a0, a1, c0, c1, k: L.bucket(b.h != null ? b.h : b.top - b.base) }); X0 = Math.min(X0, a0); X1 = Math.max(X1, a1); Y0 = Math.min(Y0, c0); Y1 = Math.max(Y1, c1); }
     P = { A, polys, X0, X1, Y0, Y1, n: polys.length }; proj.set(t, P); return P;
@@ -89,6 +116,7 @@
 
   // ---------- ציור (נקרא מתוך draw של 64-map דרך M.layers)
   function layer(cx, V) {
+    if (!W || !M || !cx || !V || !ui) return;
     const Sk = TS * 2 ** V.zi * V.sc, ox = V.w / 2 - V.cxp * V.sc, oy = V.h / 2 - V.cyp * V.sc;
     const vx0 = -ox / Sk, vx1 = (V.w - ox) / Sk, vy0 = -oy / Sk, vy1 = (V.h - oy) / Sk;
     const mineIds = new Set(G() && G().mine ? G().mine.keys() : []);
@@ -190,7 +218,7 @@
   }
 
   // ---------- חיפוש
-  function getIdx() { const n = W.data.tiles.size; if (!S.idx || S.idxN !== n) { S.idx = L.buildIndex(W.data.tiles.values()); S.idxN = n; } return S.idx; }
+  function getIdx() { if (!W || !W.data || !W.data.tiles) return []; const n = W.data.tiles.size; if (!S.idx || S.idxN !== n) { S.idx = L.buildIndex(W.data.tiles.values()); S.idxN = n; } return S.idx; }
   function goTo(x, z, zoom) { const ll = M.sceneToLL(x, z); if (!ll) return; M.lat = ll.lat; M.lon = ll.lon; M.z = Math.max(M.z, zoom); M.dirty = true; return ll; }
   function renderSearch() {
     const q = ui.q.value, res = L.search(getIdx(), q);
@@ -260,6 +288,7 @@
     id: 'map-layers', name: 'מפה דו־ממדית: בניינים, מגרש, חיפוש, נכסים', dept: 'integration (ממפת היזם)', order: 68,
     requires: () => !!window.YZMap,
     init(world) {
+      if (!world) return;
       if (ui) this.dispose();
       W = world; M = window.YZMap; if (!M || !M.layers || !M.el) throw new Error('64-map.js בלי ווים (layers/onTap) – צריך את הגרסה המעודכנת');
       build(); M.layers.push(layer); M.onTap = onTap; M.onEsc = onEsc;

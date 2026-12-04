@@ -7,7 +7,7 @@
   'use strict';
   const A = { au: null, veh: null, vehMode: null, envT: 0, last: null, btn: null, muted: false, gen: 0, world: null };
   const MAP = { walk: 'walk', car: 'car', heli: 'helicopter', jetpack: 'jetpack', drone: 'drone', jet: 'jet', spaceship: 'spaceship', boat: 'boat' };
-  function shoreDist(world, x, z) { const H = world && world.data && world.data.H; if (typeof H !== 'function' || !Number.isFinite(x) || !Number.isFinite(z)) return 3000; for (let d = 0; d <= 3000; d += 60) if (H(x - d, z) <= 0.05 && d > 0) return d; return 3000; }
+  function shoreDist(world, x, z) { const H = world && world.data && world.data.H; if (typeof H !== 'function' || !Number.isFinite(x) || !Number.isFinite(z)) return 3000; for (let d = 60; d <= 3000; d += 60) { try { const hv = H(x - d, z); if (Number.isFinite(hv) && hv <= 0.05) return d; } catch (_) { break; } } return 3000; }
   function stateFn(world) {
     return () => { const G = world && world.G27, S = G && G.S, m = world && world.player && world.player.mode, p = (world && world.player && world.player.pos) || { x: 0, y: 0, z: 0 };
       const o = (m === 'car' && S && S.car) ? S.car : (m === 'heli' && S && S.heli) ? S.heli : p; const sp = (world && world.player && world.player.speed) || 0;
@@ -33,6 +33,7 @@
     id: 'audio', name: 'קול: עיר, ים, רוח, מנועים', dept: 'audio', order: 60,
     async init(world, api) {
       cleanup();
+      if (!world || !api || typeof api.on !== 'function') return;
       const gen = ++A.gen; A.world = world;
       const mod = await import(new URL('mods/audio/audio.js', location.href).href);
       if (gen !== A.gen) return;
@@ -40,7 +41,7 @@
       api.on('user-gesture', () => { try { A.au && A.au.unlock && A.au.unlock(); } catch (e) { /* */ } });
       api.on('mode', () => bindVehicle(world)); api.on('shabbat', s => { if (A.au && s) A.au.setShabbat(!!s.active); });
       // יום/לילה לפי גובה השמש בעולם: בלי זה מנוע הקול הניח תמיד "יום" והציפורים צייצו גם בלילה (עד 01.12.2026)
-      const pushEnv = () => { if (!A.au) return null; if (!world || !world.weather) return null; const w = world.weather, el = world.sun && world.sun.elevation; const ws = Number.isFinite(w.windSpeed) ? w.windSpeed : 0; const wg = Number.isFinite(w.gust) ? w.gust : 1; const wx = { wind_10m_ms: ws, gust_ms: ws * wg, precip_mm: Number.isFinite(w.rain) ? w.rain : 0, day: !(el < 0), daylight: mod.daylightOf ? mod.daylightOf(el) : (el < 0 ? 0 : 1) }; A.au.setEnvironment({ weather: wx }); return wx; };
+      const pushEnv = () => { if (!A.au) return null; if (!world || !world.weather) return null; const w = world.weather, rawEl = world.sun && world.sun.elevation, el = Number.isFinite(rawEl) ? rawEl : 30; const ws = Number.isFinite(w.windSpeed) ? w.windSpeed : 0; const wg = Number.isFinite(w.gust) ? w.gust : 1; const wx = { wind_10m_ms: ws, gust_ms: ws * wg, precip_mm: Number.isFinite(w.rain) ? w.rain : 0, day: !(el < 0), daylight: mod.daylightOf ? mod.daylightOf(el) : (el < 0 ? 0 : 1) }; A.au.setEnvironment({ weather: wx }); return wx; };
       A.pushEnv = pushEnv; api.on('env', pushEnv); pushEnv(); world.audio = { env: () => pushEnv() };   // לבדיקות: מה שנמסר למנוע הקול
       bindVehicle(world);
       A.vol = 0; A.muted = false;

@@ -57,8 +57,8 @@
   // N5 XSS FIX: Sanitize building popup fields (f, fl, fh, id, color)
   function formatBuildingPopupSafe(b) {
     const obj = (b && typeof b === 'object') ? b : {};
-    const hasFl = obj.fl !== null && obj.fl !== undefined && obj.fl !== '';
-    const hasFh = obj.fh !== null && obj.fh !== undefined && obj.fh !== '';
+    const hasFl = obj.fl !== null && obj.fl !== undefined && String(obj.fl).trim() !== '';
+    const hasFh = obj.fh !== null && obj.fh !== undefined && String(obj.fh).trim() !== '';
     const floors = hasFl && Number.isFinite(Number(obj.fl)) ? Math.max(0, Math.round(Number(obj.fl))) : null;
     const height = hasFh && Number.isFinite(Number(obj.fh)) ? Math.max(0, Math.round(Number(obj.fh) * 10) / 10) : null;
     const func = escHtml(obj.f || 'מבנה');
@@ -72,17 +72,21 @@
   // Queue #8 FIX: 35-camera.js insertBefore crash when 63-hud-clean moves #bMine into drawer
   function safeInsertBefore(parent, newNode, refNode) {
     if (!parent || !newNode) return false;
-    if (refNode && refNode.parentNode === parent && typeof parent.insertBefore === 'function') {
-      parent.insertBefore(newNode, refNode);
-      return 'inserted_before';
-    }
-    if (refNode && refNode.parentNode && typeof refNode.parentNode.insertBefore === 'function') {
-      refNode.parentNode.insertBefore(newNode, refNode);
-      return 'inserted_in_actual_parent';
-    }
-    if (typeof parent.appendChild === 'function') {
-      parent.appendChild(newNode);
-      return 'appended_fallback';
+    try {
+      if (refNode && refNode.parentNode === parent && typeof parent.insertBefore === 'function') {
+        parent.insertBefore(newNode, refNode);
+        return 'inserted_before';
+      }
+      if (refNode && refNode.parentNode && typeof refNode.parentNode.insertBefore === 'function') {
+        refNode.parentNode.insertBefore(newNode, refNode);
+        return 'inserted_in_actual_parent';
+      }
+      if (typeof parent.appendChild === 'function') {
+        parent.appendChild(newNode);
+        return 'appended_fallback';
+      }
+    } catch (_) {
+      return false;
     }
     return false;
   }
