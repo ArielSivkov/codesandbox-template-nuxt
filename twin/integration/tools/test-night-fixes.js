@@ -8514,6 +8514,75 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 60 / F278 (ג): 60-audio.js מגדר קואורדינטות ומהירות NaN ב-stateFn ו-setListenerFromCamera ב-update()');
   }
 
+  // ---- סבב 61 (F279–F282): 41-far, 50-life-lite, 53-materials-hd & 57-ariel-car ----
+  {
+    const vm61 = require('vm');
+    // --- F279 (א,ב,ג): 41-far.js ---
+    const far61Src = fs.readFileSync(path.join(WORLD, 'adapters/41-far.js'), 'utf8');
+    let farHeadless = false;
+    try {
+      vm61.runInContext(far61Src, vm61.createContext({ console, Math, Number, Object, Array, Float32Array, Uint8Array, Promise, performance: { now: () => 0 } }), { filename: '41-far.js' });
+      farHeadless = true;
+    } catch (_) {}
+    ok(farHeadless, 'סבב 61 / F279 (א): 41-far.js מגדר טעינה במצב headless ללא YZW');
+    const far61Path = path.join(WORLD, 'adapters/41-far.js');
+    delete require.cache[require.resolve(far61Path)];
+    const far61Mod = require(far61Path);
+    const sb61 = far61Mod.computeSeaBox({ visible: false, position: { x: NaN, z: NaN } }, { visible: true }, { x: NaN, z: Infinity });
+    ok(Array.isArray(sb61) && sb61.every(Number.isFinite),
+      'סבב 61 / F279 (ב): 41-far.js מגדר NaN/Infinity בתוך computeSeaBox');
+    const farTile = (/api\.on\('tile'[^\n]+/.exec(far61Src) || [''])[0];
+    const farDisp = far61Src.slice(far61Src.indexOf('dispose(world)'));
+    ok(/myGen\s*!==\s*F\.gen|gen\s*!==\s*F\.gen/.test(farTile) && /F\.grp\.parent/.test(farDisp),
+      'סבב 61 / F279 (ג): 41-far.js שומר בדיקת דור במאזין tile ומנתק F.grp מהורהו ב-dispose');
+
+    // --- F280 (א,ב,ג): 50-life-lite.js ---
+    const ll61Src = fs.readFileSync(path.join(WORLD, 'adapters/50-life-lite.js'), 'utf8');
+    let llHeadless = false;
+    try {
+      vm61.runInContext(ll61Src, vm61.createContext({ console, Math, Number, Object, Array, Map, Set, WeakMap, Float32Array }), { filename: '50-life-lite.js' });
+      llHeadless = true;
+    } catch (_) {}
+    ok(llHeadless, 'סבב 61 / F280 (א): 50-life-lite.js מגדר טעינה במצב headless ללא THREE/YZW/window');
+    const llInit = ll61Src.slice(ll61Src.indexOf('init(world, api)'), ll61Src.indexOf('update(dt, world)'));
+    ok(/L\.gen/.test(llInit) && /api\.on\('shabbat'[^\n]*L\.gen/.test(llInit) && /api\.on\('env'[^\n]*L\.gen/.test(llInit),
+      'סבב 61 / F280 (ב): 50-life-lite.js מגדר מאזיני shabbat/env בבדיקת דור L.gen נגד מוטציה לאחר dispose');
+    const llDisp = ll61Src.slice(ll61Src.indexOf('dispose() {'));
+    ok(/if\s*\(\s*!world\s*\|\|\s*!world\.player\s*\|\|\s*!world\.player\.pos\s*\|\|\s*!world\.data\s*\|\|\s*!world\.data\.tiles\s*\)\s*return/.test(ll61Src)
+      && /L\.root\.parent/.test(llDisp) && /Number\.isFinite\(hv\)/.test(ll61Src),
+      'סבב 61 / F280 (ג): 50-life-lite.js מגדר collectRoads ו-H(NaN) ומנתק L.root ב-dispose');
+
+    // --- F281 (א,ב,ג): 53-materials-hd.js ---
+    const hd61Src = fs.readFileSync(path.join(WORLD, 'adapters/53-materials-hd.js'), 'utf8');
+    let hdHeadless = false;
+    try {
+      vm61.runInContext(hd61Src, vm61.createContext({ console, Math, Number, Object, Array, Set, Float64Array, Int32Array, Uint8Array, performance: { now: () => 0 } }), { filename: '53-materials-hd.js' });
+      hdHeadless = true;
+    } catch (_) {}
+    ok(hdHeadless, 'סבב 61 / F281 (א): 53-materials-hd.js מגדר טעינה במצב headless ללא window/THREE/YZW');
+    const hdInit = hd61Src.slice(hd61Src.indexOf('init(world, api)'), hd61Src.indexOf('update(dt, world)'));
+    ok(/api\.eachTile\([^\n]*S\.initGen/.test(hdInit) && /api\.on\('quality'[^\n]*S\.initGen/.test(hdInit),
+      'סבב 61 / F281 (ב): 53-materials-hd.js מגדר מאזיני eachTile/quality בבדיקת דור S.initGen לאחר dispose');
+    const hdUpd = hd61Src.slice(hd61Src.indexOf('update(dt, world)'), hd61Src.indexOf('dispose() {'));
+    ok(/!Number\.isFinite\(cam\.x\)\s*\|\|\s*!Number\.isFinite\(cam\.z\)/.test(hdUpd),
+      'סבב 61 / F281 (ג): 53-materials-hd.js מגדר cam.x/cam.z לא סופיים ב-update() לפני עדכון uEshOrigin');
+
+    // --- F282 (א,ב,ג): 57-ariel-car.js ---
+    const car61Src = fs.readFileSync(path.join(WORLD, 'adapters/57-ariel-car.js'), 'utf8');
+    const carAddGeo = car61Src.slice(car61Src.indexOf('function addGeo('), car61Src.indexOf('const M4 ='));
+    const carRim = car61Src.slice(car61Src.indexOf('function rimGeometry('), car61Src.indexOf('const rimL ='));
+    const carTire = car61Src.slice(car61Src.indexOf('const backL ='), car61Src.indexOf('function mergeTwo('));
+    ok(/gg\.dispose\(\)/.test(carAddGeo) && /pg\.dispose/.test(carRim)
+      && /tireGeo\.dispose\(\)/.test(carTire) && /backL\.dispose\(\)/.test(carTire) && /backR\.dispose\(\)/.test(carTire),
+      'סבב 61 / F282 (א): 57-ariel-car.js משחרר גאומטריות זמניות ב-addGeo, rimGeometry ו-mergeTwo למניעת דליפת GPU');
+    const carInit = car61Src.slice(car61Src.indexOf('init(world, api)'), car61Src.indexOf('update(dt, world)'));
+    ok(/ST\.gen/.test(carInit) && /api\.on\('quality'[^\n]*ST\.gen/.test(carInit),
+      'סבב 61 / F282 (ב): 57-ariel-car.js מגדר מאזין quality בבדיקת דור ST.gen לאחר dispose');
+    const carUpd = car61Src.slice(car61Src.indexOf('update(dt, world)'), car61Src.indexOf('dispose() {'));
+    ok(/clamp\([^\n]*0\.10/.test(carUpd) && /if\s*\(\s*!wh\s*\|\|\s*!wh\.rotation\s*\|\|\s*!wh\.userData\s*\)\s*continue/.test(carUpd),
+      'סבב 61 / F282 (ג): 57-ariel-car.js תוחם ST.lift ומגדר גלגלים חלקיים ב-update()');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

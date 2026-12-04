@@ -660,6 +660,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'כפר שלם מזרח / נווה חן (תל אביב)', slug: 'nevehentlv', lat: 32.05297, lon: 34.81850, inLocalNat: true },
       { name: 'ראש העין הוותיקה / שבזי', slug: 'shabaziroshhaayin', lat: 32.09839, lon: 34.94543, inLocalNat: true },
     ],
+    block66: [
+      { name: 'הרצליה מזרח / נווה עמל', slug: 'neveamalherzliya', lat: 32.17033, lon: 34.86041, inLocalNat: true },
+      { name: 'רמת השרון מזרח / נווה מגן', slug: 'nevemagenramathasharon', lat: 32.13423, lon: 34.84995, inLocalNat: true },
+      { name: 'נתניה צפון / עין התכלת', slug: 'einhatcheletnetanya', lat: 32.34166, lon: 34.85977, inLocalNat: true },
+      { name: 'כפר סבא מערב / תקומה', slug: 'tkumakfarsaba', lat: 32.18847, lon: 34.90276, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

@@ -59,9 +59,11 @@
   }
 
   function computeSeaBox(sea, ocean, camPos) {
-    if (sea && sea.visible) return [sea.position ? sea.position.x : 0, sea.position ? sea.position.z : 0, 7990];
-    if (ocean && ocean.visible && camPos) return [camPos.x || 0, camPos.z || 0, 14700];
-    return [sea && sea.position ? sea.position.x : 0, sea && sea.position ? sea.position.z : 0, 0];
+    const sx = sea && sea.position && Number.isFinite(sea.position.x) ? sea.position.x : 0;
+    const sz = sea && sea.position && Number.isFinite(sea.position.z) ? sea.position.z : 0;
+    if (sea && sea.visible) return [sx, sz, 7990];
+    if (ocean && ocean.visible && camPos) return [Number.isFinite(camPos.x) ? camPos.x : 0, Number.isFinite(camPos.z) ? camPos.z : 0, 14700];
+    return [sx, sz, 0];
   }
 
   if (typeof module !== 'undefined' && module.exports) {
@@ -162,21 +164,22 @@ uniform sampler2D uOv, uReg, uMask; uniform vec2 uMask0, uOrg; uniform vec3 uSea
   }
   function hideFlat(world, hide) { for (const t of world.data.W.tiles.values()) if (t.empty && t.grp) t.grp.visible = !hide; F.flatHidden = hide; }
 
+  if (typeof YZW === 'undefined' || !YZW.register) return;
   YZW.register({
     id: 'far', name: 'העין הגדולה: קרקע רחוקה וכדור הארץ (בלי וילונות וזיגזג)', dept: 'integration (eyecam)', order: 41, late: true,
     init(world, api) {
       if (!world || !api || !world.data || !world.data.W) return;
       if (F.cap || F.globe || F.mask || F.grp) this.dispose(F.world || world);
-      F.gen++; F.err = null; F.ready = false; F.loading = false;
+      const myGen = ++F.gen; F.err = null; F.ready = false; F.loading = false;
       F.grp = api.group(); F.grp.visible = false; F.world = world;
-      for (const t of world.data.W.tiles.values()) fixSeaBorderSpikes(t);
-      api.on('tile', ev => { if (ev && ev.tile) fixSeaBorderSpikes(ev.tile); });
+      if (world.data.W.tiles) for (const t of world.data.W.tiles.values()) fixSeaBorderSpikes(t);
+      api.on('tile', ev => { if (myGen !== F.gen) return; if (ev && ev.tile) fixSeaBorderSpikes(ev.tile); });
     },
     update(dt, world) {
       if (!world || !world.player || !world.data || !world.data.W) return;
       if (!Number.isFinite(dt) || dt < 0) dt = 0;
       const v = F.view, on = !!(v && Number.isFinite(v.alt) && Number.isFinite(v.tx) && Number.isFinite(v.tz) && world.player.mode === 'dev' && v.alt > 90);
-      if (!on) { if (F.on) { if (F.grp) F.grp.visible = false; F.on = false; if (F.oceanHidden && F.ocean) { F.ocean.visible = true; F.oceanHidden = false; } hideFlat(world, false); if (world.sky) world.sky.visible = true; if (F.bg !== undefined) { world.scene.background = F.bg; F.bg = undefined; } } return; }
+      if (!on) { if (F.on) { if (F.grp) F.grp.visible = false; F.on = false; if (F.oceanHidden && F.ocean) { F.ocean.visible = true; F.oceanHidden = false; } hideFlat(world, false); if (world.sky) world.sky.visible = true; if (F.bg !== undefined && world.scene) { world.scene.background = F.bg; F.bg = undefined; } } return; }
       if (!F.ready) { if (!F.loading && !F.err) load(world); return; }
       F.on = true; F.grp.visible = true;
       const t0 = performance.now();
@@ -184,7 +187,7 @@ uniform sampler2D uOv, uReg, uMask; uniform vec2 uMask0, uOrg; uniform vec3 uSea
         F.cap.geometry.dispose(); F.cap.geometry = buildCap(world, v.tx, v.tz); placeGlobe(world, v.tx, v.tz); F.at = [v.tx, v.tz, world.data.W.radius]; F.stats.rebuilds = (F.stats.rebuilds || 0) + 1; }
       if (F.rootVis !== world.data.W.root.visible) { F.rootVis = world.data.W.root.visible; F.maskT = 0; }
       F.maskT -= dt; if (F.maskT <= 0) { F.maskT = 0.25; updMask(world); hideFlat(world, true); }
-      if (!F.ocean) F.ocean = world.scene.getObjectByName('maritime-ocean') || null;
+      if (!F.ocean && world.scene && typeof world.scene.getObjectByName === 'function') F.ocean = world.scene.getObjectByName('maritime-ocean') || null;
       if (F.ocean) { const hide = v.alt > 1500; if (hide && F.ocean.visible) { F.ocean.visible = false; F.oceanHidden = true; } else if (!hide && F.oceanHidden) { F.ocean.visible = true; F.oceanHidden = false; } }
       const sb = computeSeaBox(world.data.W.sea, F.ocean, world.camera && world.camera.position);
       F.U.uSeaBox.value.set(sb[0], sb[1], sb[2]);
@@ -192,8 +195,8 @@ uniform sampler2D uOv, uReg, uMask; uniform vec2 uMask0, uOrg; uniform vec3 uSea
       // חלל: מעל 60 ק"מ בלי כיפת השמיים, רקע כהה
       const space = v.alt > 60000;
       if (world.sky) world.sky.visible = !space;
-      if (space) { if (F.bg === undefined) { F.bg = world.scene.background; F.space = new THREE.Color(0x03060d); } world.scene.background = F.space; }   // כל פריים: תוספים אחרים (אווירה/יופי) קובעים רקע משלהם
-      else if (!space && F.bg !== undefined) { world.scene.background = F.bg; F.bg = undefined; }
+      if (space && world.scene) { if (F.bg === undefined) { F.bg = world.scene.background; F.space = new THREE.Color(0x03060d); } world.scene.background = F.space; }   // כל פריים: תוספים אחרים (אווירה/יופי) קובעים רקע משלהם
+      else if (!space && F.bg !== undefined && world.scene) { world.scene.background = F.bg; F.bg = undefined; }
       F.stats.ms = +(performance.now() - t0).toFixed(2);
     },
     dispose(world) {
@@ -203,15 +206,16 @@ uniform sampler2D uOv, uReg, uMask; uniform vec2 uMask0, uOrg; uniform vec3 uSea
       if (world && world.sky) world.sky.visible = true;
       if (F.bg !== undefined && world && world.scene) world.scene.background = F.bg;
       F.bg = undefined;
-      if (F.cap) { if (F.cap.geometry) F.cap.geometry.dispose(); if (F.cap.material) F.cap.material.dispose(); }
-      if (F.globe) { if (F.globe.geometry) F.globe.geometry.dispose(); if (F.globe.material) { if (F.globe.material.map) F.globe.material.map.dispose(); F.globe.material.dispose(); } }
+      if (F.cap) { if (F.cap.parent) F.cap.parent.remove(F.cap); if (F.cap.geometry) F.cap.geometry.dispose(); if (F.cap.material) F.cap.material.dispose(); }
+      if (F.globe) { if (F.globe.parent) F.globe.parent.remove(F.globe); if (F.globe.geometry) F.globe.geometry.dispose(); if (F.globe.material) { if (F.globe.material.map) F.globe.material.map.dispose(); F.globe.material.dispose(); } }
+      if (F.grp && F.grp.parent && F.grp.parent.remove) F.grp.parent.remove(F.grp);
       if (F.mask) F.mask.dispose();
       if (F.U) {
         if (F.U.uOv && F.U.uOv.value && F.U.uOv.value.dispose) F.U.uOv.value.dispose();
         if (F.U.uReg && F.U.uReg.value && F.U.uReg.value.dispose) F.U.uReg.value.dispose();
       }
       F.on = false; F.ready = false; F.loading = false; F.err = null;
-      F.cap = null; F.globe = null; F.mask = null; F.U = null; F.at = null;
+      F.cap = null; F.globe = null; F.mask = null; F.U = null; F.at = null; F.space = null;
       F.grp = null; F.ocean = null; F.world = null; F.rootVis = undefined; F.maskT = 0;
     },
   });

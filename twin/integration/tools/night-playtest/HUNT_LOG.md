@@ -1658,3 +1658,26 @@
 
 - **בדיקה תקנית נקייה (`standard.js --settle-gc`):** **`16/16 (100%)`** (`load=6.96s < 20s`, `heap 77.6→104.6MB = 1.35x < 1.5x`, `faults=0`, `errors=0`).
 - **אימותי שלמות מלאים:** `test-night-fixes` **`728/728 PASS`**, `17/17` סוויטות אימות ירוקות (`npc/tests/life.test` `11/11`, `studio-release-gate` = **`RELEASE_GATE_PASSED`** `60` מתאמים), `sky/tools/build.mjs --check` תקין (`2` קבצים), `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, מרכז בקרה ירוק (`RAM 3686MB`, דיסק `38.2GB`, `4/4` שרתים, `0` התראות), ספירת צילומים `shots/` = **`120`** (`< 200`), `2.6` שעות עד שבת `15:00`.
+
+
+
+## ציד עומק סבב `61` (`04.12.2026 12:26–12:38`, ענף `ag/night-playtest` · `740/740` יחידה · ציון דרך `260` יישובים!)
+- **ציד עומק `deep_hunt_r61.js` (`4` אשכולות על `4` מתאמי ליבה חיים: `adapters/41-far.js`, `adapters/50-life-lite.js`, `adapters/53-materials-hd.js`, ו־`adapters/57-ariel-car.js`):**
+  - **לפני תיקון (`before`):** אותרו **`12` ממצאים**, כולל דליפות זיכרון GPU של `BufferGeometry` זמניים ב־`57-ariel-car.js` (`addGeo` שיבוט `gg`, חלקי `rimGeometry` ו־`tireGeo`/`backL`/`backR`), חוסר בדיקות דור במאזיני אירועים (`tile` ב־`41-far`, `shabbat`/`env` ב־`50-life-lite`, `eachTile`/`quality` ב־`53-materials-hd`, `quality` ב־`57-ariel-car`), קריסות headless ב־`41-far`/`50-life-lite`/`53-materials-hd`, החזרת `NaN` ב־`computeSeaBox`, חוסר גידורי `H(NaN)`/`cam(NaN)`/`ST.lift` ואי־ניתוק `F.grp`/`L.root` בשחרור.
+  - **תיקוני שורש ב־`TDD` (`RED 12 -> GREEN 740/740 PASS` ב־`test-night-fixes.js`):**
+    1. **ממצא `F279` (`adapters/41-far.js`):** גידור headless (`YZW`), גידור `NaN`/`Infinity` ב־`computeSeaBox`, בדיקת דור `myGen !== F.gen` במאזין `tile`, גידור `W.tiles`/`world.scene` וניתוק `F.grp` מהורהו ב־`dispose()`.
+    2. **ממצא `F280` (`adapters/50-life-lite.js`):** גידור headless (`THREE`/`YZW`/`window`/`document`) עם `ensureScratch()`, בדיקות דור `gen !== L.gen` במאזיני `shabbat`/`env`, גידור `collectRoads` ו־`H(NaN)` לרכבים והולכי רגל וניתוק `L.root` ב־`dispose()`.
+    3. **ממצא `F281` (`adapters/53-materials-hd.js`):** גידור headless (`window`/`THREE`/`YZW`), מונה מחזור חיים נפרד `S.initGen` למאזיני `eachTile`/`quality` (מופרד מ־`S.gen` של טעינת טקסטורות אסינכרונית!), וגידור `Number.isFinite(cam.x)` / `cam.z` לפני עדכון `uEshOrigin`.
+    4. **ממצא `F282` (`adapters/57-ariel-car.js`):** שחרור גאומטריות GPU זמניות (`gg.dispose()` ב־`addGeo`, `pg.dispose()` ב־`rimGeometry`, `tireGeo`/`backL`/`backR.dispose()`), מונה דור `ST.gen` במאזין `quality`, ותחימת `ST.lift` (`[0, 0.3]`) + גידור `ownWheels` חלקיים ב־`update()`.
+  - **אחרי תיקון (`deep_hunt_r61.js --after`):** **`0 findings`** (`PASS=13/13`), אימות דפדפן חי `nightDay=0, nightAfterDisposeEnv=0, staleMutated=false, carActive=true`, `errs=0`; אומת ויזואלית ב־`shots/dh61_world_after.jpg`.
+- **סריקת `4` שכונות צפופות חדשות עם אריחי תלת־ממד אמיתיים (`upgraded.js --phase cities --cities-set block66`, `4/4 PASS`, `0` שגיאות JS — ציון דרך `260` ערים, שכונות ויישובים ישראליים אמיתיים מעבר לאשדוד!):**
+
+| יישוב / שכונה | קואורדינטות | אריח | מבנים קרובים | מרחק הליכה | חושך | סטטוס |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| הרצליה מזרח / נווה עמל | `32.17033, 34.86041` | `185_674` (`704`) | `150` | `2.8m` | `0%` | תקין — צולם ואומת ויזואלית |
+| רמת השרון מזרח / נווה מגן | `32.13423, 34.84995` | `184_670` (`703`) | `119` | `1.7m` | `2%` | תקין — צולם ואומת ויזואלית |
+| נתניה צפון / עין התכלת | `32.34166, 34.85977` | `185_693` (`670`) | `86` | `1.7m` | `0.8%` | תקין — צולם ואומת ויזואלית |
+| כפר סבא מערב / תקומה | `32.18847, 34.90276` | `189_676` (`618`) | `108` | `3.8m` | `0%` | תקין — צולם ואומת ויזואלית |
+
+- **בדיקה תקנית נקייה (`standard.js --settle-gc`):** **`16/16 (100%)`** (`load=5.61s < 20s`, `heap 70.2→103.9MB = 1.48x < 1.5x`, `faults=0`, `errors=0`).
+- **אימותי שלמות מלאים:** `test-night-fixes` **`740/740 PASS`**, `17/17` סוויטות אימות ירוקות (`test-ariel-car-active` `13/13`, `npc/tests/life.test` `11/11`, `studio-release-gate` = **`RELEASE_GATE_PASSED`** `60` מתאמים), `sky/tools/build.mjs --check` תקין, `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, `STEER.md` נבדק (`12:30`), מרכז בקרה ירוק (`RAM 3693MB`, דיסק `38.2GB`, `4/4` שרתים, `0` התראות), ספירת צילומים `shots/` = **`120`** (`< 200`), `2.4` שעות עד שבת `15:00`.

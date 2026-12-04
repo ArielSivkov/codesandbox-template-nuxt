@@ -22,7 +22,8 @@
 (function () {
   'use strict';
   const BASE = 'assets/tex-hd/';
-  const H = window.YZHd = window.YZHd || {};
+  const WIN = typeof window !== 'undefined' ? window : globalThis;
+  const H = WIN.YZHd = WIN.YZHd || {};
   const P = H.params = Object.assign({
     lampI: 380,              // עוצמת פנס (יחידות three; מכויל מול תמונת הלילה 097: אספלט מואר ~(186,162,134))
     lampR: 42,               // טווח השפעה (מ')
@@ -58,11 +59,12 @@
   const COLOR = new Set(['asphC', 'pavG', 'pavR', 'conC', 'curbRW', 'curbG', 'plaster', 'stone', 'roof']);   // sRGB; השאר נתונים ליניאריים
   const RAW = new Set(['plaster', 'stone', 'roof']);   // תוסף הבניינים קורא .g גולמי (כמו הטקסטורות המקוריות שלו, בלי המרת צבע)
 
-  const S = { world: null, api: null, tier: null, want: null, gen: 0, tex: {}, pend: [], groups: {}, orig: null, mat: {}, patched: new Set(), fac: null,
+  const S = { world: null, api: null, tier: null, want: null, gen: 0, initGen: 0, tex: {}, pend: [], groups: {}, orig: null, mat: {}, patched: new Set(), fac: null,
     pool: null, beautySaved: null, scanT: 0, lampT: 0, startAt: 0, started: false, qT: 0, errors: [], timings: {}, lampsUsed: 0 };
   const clamp = (x, a, b) => (!Number.isFinite(x) ? a : x < a ? a : x > b ? b : x);
   const tierOf = t => (typeof t === 'string' && Object.prototype.hasOwnProperty.call(TIERS, t) ? t : 'medium');
   const pushErr = msg => { S.errors.push(String(msg)); if (S.errors.length > 50) S.errors.splice(0, S.errors.length - 50); };
+  if (typeof THREE === 'undefined' || typeof YZW === 'undefined' || !YZW.register) return;
 
   // ------------------------------------------------------------------ uniforms משותפים (עדכון אחד לכל החומרים)
   const KMAX = 12;
@@ -423,7 +425,7 @@ float eshRough = 0.95;`;
     if (S.tmp) for (const t of Object.values(S.tmp)) if (t) t.dispose();
     S.pend = null; S.tmp = null; S.orig = null; S.lastL = null;
     S.started = false; S.startAt = 0; S.qT = 0; S.lampT = 0; S.scanT = 0; S.lampsUsed = 0;
-    S.world = null; S.api = null; S.gen++;
+    S.world = null; S.api = null; S.gen++; S.initGen++;
   }
 
   // ------------------------------------------------------------------ פנסים: K הקרובים לנקודה שלפני המצלמה
@@ -507,10 +509,11 @@ float eshRough = 0.95;`;
     init(world, api) {
       restoreAll();
       if (!world || !api) return;
+      const myInitGen = ++S.initGen;
       S.world = world; S.api = api; S.started = false; S.startAt = 0;
       const miss = selfTest(); if (miss.length) throw new Error('תבנית השיידר של three השתנתה: ' + miss.join(','));
-      api.eachTile((t, kind) => { if (kind === 'add' && S.mat.road && S.tier) { const tc = TIERS[tierOf(S.tier)]; eachRoadMesh(t, m => { tagGeo(m.geometry); if (S.orig && m.material === S.orig.road) m.material = S.mat.road; else if (S.orig && m.material === S.orig.walk) m.material = S.mat.walk; }); if (t.terrain && (tc.k > 0 || S.tex.ground)) patchGround(t.terrain.material, tc); } });
-      api.on('quality', () => { S.qT = 1.2; });
+      api.eachTile((t, kind) => { if (myInitGen !== S.initGen) return; if (kind === 'add' && S.mat.road && S.tier) { const tc = TIERS[tierOf(S.tier)]; eachRoadMesh(t, m => { tagGeo(m.geometry); if (S.orig && m.material === S.orig.road) m.material = S.mat.road; else if (S.orig && m.material === S.orig.walk) m.material = S.mat.walk; }); if (t.terrain && (tc.k > 0 || S.tex.ground)) patchGround(t.terrain.material, tc); } });
+      api.on('quality', () => { if (myInitGen !== S.initGen) return; S.qT = 1.2; });
     },
     update(dt, world) {
       if (!world) return;
@@ -521,7 +524,7 @@ float eshRough = 0.95;`;
       if (S.qT > 0) { S.qT -= safeDt; if (S.qT <= 0 && tierOf(world.quality && world.quality.tier) !== S.want) loadTier(world.quality && world.quality.tier).catch(e => pushErr(e)); }
       const tc = S.tier ? TIERS[tierOf(S.tier)] : null;
       if (!world.camera || !world.camera.position) return;
-      const cam = world.camera.position; SH.uEshOrigin.value.set(Math.round(cam.x / 64) * 64, Math.round(-cam.z / 64) * 64);
+      const cam = world.camera.position; if (!Number.isFinite(cam.x) || !Number.isFinite(cam.z)) return; SH.uEshOrigin.value.set(Math.round(cam.x / 64) * 64, Math.round(-cam.z / 64) * 64);
       SH.uEshSpecK.value = P.specK; SH.uEshCone.value.set(P.cone[0], P.cone[1]); SH.uEshEmisK.value = P.emisK; SH.uEshNrmK.value = P.nrmK; { const pn = P.poolNear || (tc ? tc.pool : [0, 0]); PU.uEshPoolNear.value.set(pn[0], pn[1]); } GU.uEshGroundK.value = P.groundK;
       if (S.mat.road) { const a = P.roadK, b = P.walkK, c = P.paint; S.mat.road.userData.uniforms.uEshK.value.set(a[0], a[1], a[2]); S.mat.walk.userData.uniforms.uEshK.value.set(b[0], b[1], b[2]); S.mat.road.userData.uniforms.uEshPaint.value.set(c[0], c[1], c[2]); }
       if (!tc) return;

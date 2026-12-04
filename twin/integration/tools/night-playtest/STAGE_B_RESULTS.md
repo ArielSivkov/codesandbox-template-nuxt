@@ -1623,3 +1623,15 @@
 | יעד city:ראש העין הוותיקה / שבזי | PASS | loaded=true ground=1m nearBlds=56 walk=3.5m dark=0% shot=shots/stageb_city_shabaziroshhaayin.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 10:35:51 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:הרצליה מזרח / נווה עמל | PASS | loaded=true ground=1m nearBlds=150 walk=2.8m dark=0% shot=shots/stageb_city_neveamalherzliya.jpg |
+| יעד city:רמת השרון מזרח / נווה מגן | PASS | loaded=true ground=1m nearBlds=119 walk=1.7m dark=2% shot=shots/stageb_city_nevemagenramathasharon.jpg |
+| יעד city:נתניה צפון / עין התכלת | PASS | loaded=true ground=1m nearBlds=86 walk=1.7m dark=0.8% shot=shots/stageb_city_einhatcheletnetanya.jpg |
+| יעד city:כפר סבא מערב / תקומה | PASS | loaded=true ground=1m nearBlds=108 walk=3.8m dark=0% shot=shots/stageb_city_tkumakfarsaba.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

@@ -408,6 +408,7 @@
       for (let k = 0; k < p.count; k++) { b.pos.push(p.getX(k), p.getY(k), p.getZ(k)); b.nrm.push(n.getX(k), n.getY(k), n.getZ(k)); b.col.push(c[0], c[1], c[2]); if (uv) { b.uv.push(uv.getX(k), uv.getY(k)); b.uvOn = true; } else b.uv.push(0, 0); }
       const ix = gg.index ? gg.index.array : [...Array(p.count).keys()];
       for (let k = 0; k < ix.length; k += 3) { if (flip) b.idx.push(base + ix[k], base + ix[k + 2], base + ix[k + 1]); else b.idx.push(base + ix[k], base + ix[k + 1], base + ix[k + 2]); }
+      if (typeof gg.dispose === 'function') gg.dispose();
     }
     const M4 = (p, r, s) => new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(r || [0, 0, 0]))), new THREE.Vector3(...(s || [1, 1, 1])));
 
@@ -730,12 +731,14 @@
         for (let i = 0; i < ix.length; i += 3) { if (sx > 0) out.idx.push(base + ix[i], base + ix[i + 1], base + ix[i + 2]); else out.idx.push(base + ix[i], base + ix[i + 2], base + ix[i + 1]); }
       }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(out.pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(out.nrm, 3)); geo.setIndex(out.idx);
+      for (const pg of parts) if (pg && typeof pg.dispose === 'function') pg.dispose();
       return geo;
     }
     const rimL = rimGeometry(1), rimRt = rimGeometry(-1);
     const backL = new THREE.CircleGeometry(0.228, 14); backL.rotateY(Math.PI / 2); backL.translate(0.045, 0, 0);
     const backR = new THREE.CircleGeometry(0.228, 14); backR.rotateY(-Math.PI / 2); backR.translate(-0.045, 0, 0);
     const tireL = mergeTwo(tireGeo, backL), tireRt = mergeTwo(tireGeo, backR);
+    tireGeo.dispose(); backL.dispose(); backR.dispose();
     function mergeTwo(a, b2) {
       const out = { pos: [], nrm: [], idx: [] };
       for (const gg of [a, b2]) { const p = gg.attributes.position, n = gg.attributes.normal, base = out.pos.length / 3; for (let i = 0; i < p.count; i++) { out.pos.push(p.getX(i), p.getY(i), p.getZ(i)); out.nrm.push(n.getX(i), n.getY(i), n.getZ(i)); } const ix = gg.index ? gg.index.array : [...Array(p.count).keys()]; for (const v of ix) out.idx.push(base + v); }
@@ -756,7 +759,7 @@
   }
 
   // ---- חיבור לעולם: מחפשים בסצנה את קבוצת רכב השחקן (userData.wheels), מסתירים את ילדיה (גם דגם CC0 שנטען באיחור) ומחזירים הכול ב-dispose.
-  const ST = { car: null, model: null, beam: null, hidden: [], wheelsOrig: null, world: null, day: -1, lights: null, tier: null, paintStd: null, unsub: null, lift: 0, liftCur: 0, roadT: 0 };
+  const ST = { car: null, model: null, beam: null, hidden: [], wheelsOrig: null, world: null, day: -1, lights: null, tier: null, paintStd: null, unsub: null, lift: 0, liftCur: 0, roadT: 0, gen: 0 };
   const qp = k => { try { return typeof location !== 'undefined' ? new URLSearchParams(location.search).get(k) : null; } catch (e) { return null; } };
   const off = () => qp('ariel-car') === '0';
   function setTier(tier) {                    // מכשיר חלש: צבע בלי ציפוי שקוף (MeshStandard) – זול יותר בשיידר
@@ -792,6 +795,7 @@
     init(world, api) {
       if (off() || !world || !world.scene || typeof world.scene.traverse !== 'function') return;
       adapter.dispose();
+      const gen = ++ST.gen;
       ST.world = world;
       world.scene.traverse(o => { if (!ST.car && o.userData && o.userData.wheels && o.isGroup) ST.car = o; });
       if (!ST.car) { ST.world = null; throw new Error('רכב המשחק לא נמצא'); }
@@ -802,7 +806,7 @@
       ST.beam = makeBeam(); ST.car.add(ST.beam);   // אור על הכביש – אפקט עולם, לא חלק ממידות הרכב (לכן לא בתוך build)
       world.arielCar = { plate: PLATE, model: 'Audi A1 8X 3-door', source: 'photos 075–082', version: 'car-battalion-5' };
       setTier(world.quality && world.quality.tier); applyLight(daylight(world), driving(world));
-      if (api && typeof api.on === 'function') ST.unsub = api.on('quality', q => setTier(q && q.tier));
+      if (api && typeof api.on === 'function') ST.unsub = api.on('quality', q => { if (gen !== ST.gen) return; setTier(q && q.tier); });
     },
     update(dt, world) {   // נכסי CC0 נטענים באיחור ומסתירים את כל הילדים – מוודאים שהרכב שלנו נראה והשאר מוסתר
       if (!ST.car || !ST.model) return; if (!ST.model.visible) ST.model.visible = true;
@@ -813,16 +817,18 @@
       // מרימים את הדגם שלנו בגובה הכביש (4 בדיקות בשנייה, מעבר רך); הפנים נשאר במקומו כדי שמבט הנהג לא ישתנה.
       const S = w && w.G27 && w.G27.S, dd = w && w.data;
       if (S && S.car && Number.isFinite(S.car.x) && Number.isFinite(S.car.z) && dd && typeof dd.onRoad === 'function') {
-        ST.roadT -= safeDt; if (ST.roadT <= 0) { ST.roadT = 0.25; let r = false; try { r = dd.onRoad(S.car.x, S.car.z); } catch (e) { r = false; } ST.lift = r ? 0.10 + (r.c || 0) * 0.015 : 0; }
+        ST.roadT -= safeDt; if (ST.roadT <= 0) { ST.roadT = 0.25; let r = false; try { r = dd.onRoad(S.car.x, S.car.z); } catch (e) { r = false; } ST.lift = r ? clamp(0.10 + (Number.isFinite(r.c) ? r.c : 0) * 0.015, 0, 0.3) : 0; }
         ST.liftCur += (ST.lift - ST.liftCur) * Math.min(1, safeDt * 8);
         ST.model.position.y = ST.liftCur; const im = ST.model.userData.interior; if (im) im.position.y = -ST.liftCur;
         if (ST.beam) ST.beam.position.y = 0.03 + ST.liftCur;
       }
       if (ST.model.userData && Array.isArray(ST.model.userData.ownWheels)) for (const wh of ST.model.userData.ownWheels) {   // המשחק מסובב לפי רדיוס 0.36; לצמיג A1 (0.30) מוסיפים את ההפרש כדי שהגלגל לא "יחליק"
+        if (!wh || !wh.rotation || !wh.userData) continue;
         const r = wh.rotation.x; if (!Number.isFinite(r)) continue; if (Number.isFinite(wh.userData.prevRot)) wh.rotation.x += (r - wh.userData.prevRot) * (0.36 / R - 1); wh.userData.prevRot = wh.rotation.x;
       }
     },
     dispose() {
+      ST.gen++;
       const texs = new Set();
       const collectTex = m => {
         if (!m) return;
