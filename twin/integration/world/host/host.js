@@ -521,7 +521,11 @@ function renderHUD() {
   const hp = $('yzHUDp'); if (!hp) return;
   const want = []; for (const r of P.values()) if (r.state === 'on' && r.def.hudPanels) for (const pn of r.def.hudPanels) want.push([r, pn]);
   hp.textContent = '';
-  for (const [r, pn] of want) { const d = document.createElement('div'); const key = r.id + ':' + pn.id; try { pn.render(d, world); if (d.innerHTML) { if (!HUDX.has(key)) d.className = 'c'; d.onclick = () => { HUDX.has(key) ? HUDX.delete(key) : HUDX.add(key); renderHUD(); }; hp.appendChild(d); } } catch (e) { fault(r, 'HUD', e); } }
+  for (const [r, pn] of want) { const d = document.createElement('div'); const key = r.id + ':' + pn.id; try { pn.render(d, world); if (d.innerHTML) { if (!HUDX.has(key)) d.className = 'c'; d.onclick = () => { if (HUDX.has(key)) HUDX.delete(key); else { if (innerWidth <= 600) HUDX.clear(); HUDX.add(key); } renderHUD(); }; hp.appendChild(d); } } catch (e) { fault(r, 'HUD', e); } }
+  // משוב אריאל 04.12 (טלפון): לוחות פתוחים ירדו עד פס הרוח/הגובה וכיסו את המשחק. בטלפון – לוח פתוח אחד בכל פעם (למעלה),
+  // והעמודה נגמרת 8 פיקסלים מעל פס ה-HUD; לוח ארוך נגלל בתוך עצמו.
+  const hud = $('hud'), hr = hud && hud.offsetParent !== null ? hud.getBoundingClientRect() : null, pt = hp.getBoundingClientRect().top;
+  hp.style.maxHeight = hr && hr.top > pt + 60 ? Math.floor(hr.top - pt - 8) + 'px' : '';
   if (sheetTab === 'perf') { const dg = $('yzDiag'); if (dg) dg.textContent = diagText(); }
 }
 
