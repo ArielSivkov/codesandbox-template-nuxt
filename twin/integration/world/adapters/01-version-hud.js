@@ -33,14 +33,26 @@
     return 'v' + v + b + c;
   }
 
+  function escHtml(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
   function evaluateTelemetryHealth(metrics, budgets) {
-    var b = budgets || DEFAULT_VERSION_INFO.budgets;
-    var tris = Number(metrics.triangles || 0);
-    var calls = Number(metrics.drawCalls || 0);
-    var fps = Number(metrics.fps || 60);
+    var m = (metrics && typeof metrics === 'object') ? metrics : {};
+    var b = (budgets && typeof budgets === 'object') ? budgets : DEFAULT_VERSION_INFO.budgets;
+    var maxTris = Number.isFinite(Number(b.scene_max_triangles)) ? Number(b.scene_max_triangles) : DEFAULT_VERSION_INFO.budgets.scene_max_triangles;
+    var maxCalls = Number.isFinite(Number(b.scene_max_draw_calls)) ? Number(b.scene_max_draw_calls) : DEFAULT_VERSION_INFO.budgets.scene_max_draw_calls;
+    var rawTris = Number(m.triangles);
+    var rawCalls = Number(m.drawCalls);
+    var rawFps = m.fps === undefined ? 60 : Number(m.fps);
+    var tris = Number.isFinite(rawTris) && rawTris >= 0 ? rawTris : 0;
+    var calls = Number.isFinite(rawCalls) && rawCalls >= 0 ? rawCalls : 0;
+    var fps = Number.isFinite(rawFps) && rawFps >= 0 ? rawFps : 60;
     var warnings = [];
-    if (tris > b.scene_max_triangles) warnings.push('חריגת משולשים (' + tris + ' > ' + b.scene_max_triangles + ')');
-    if (calls > b.scene_max_draw_calls) warnings.push('חריגת קריאות ציור (' + calls + ' > ' + b.scene_max_draw_calls + ')');
+    if (tris > maxTris) warnings.push('חריגת משולשים (' + tris + ' > ' + maxTris + ')');
+    if (calls > maxCalls) warnings.push('חריגת קריאות ציור (' + calls + ' > ' + maxCalls + ')');
     if (fps > 0 && fps < 24) warnings.push('קצב פריימים נמוך (' + fps.toFixed(0) + ' FPS)');
     return {
       status: warnings.length === 0 ? 'green' : (warnings.length === 1 ? 'amber' : 'red'),
@@ -164,22 +176,30 @@
   }
 
   function renderPanelHtml(info, metrics, health) {
-    var items = (info.highlights || []).map(function (h) {
-      return '<li style="margin-bottom:3px;">' + String(h).replace(/[<>&]/g, '') + '</li>';
+    var inf = (info && typeof info === 'object') ? info : DEFAULT_VERSION_INFO;
+    var met = (metrics && typeof metrics === 'object') ? metrics : { fps: 60, triangles: 0, drawCalls: 0 };
+    var hl = (health && typeof health === 'object' && Array.isArray(health.warnings)) ? health : { warnings: [] };
+    var fps = Number.isFinite(Number(met.fps)) ? Number(met.fps) : 60;
+    var tris = Number.isFinite(Number(met.triangles)) ? Number(met.triangles) : 0;
+    var calls = Number.isFinite(Number(met.drawCalls)) ? Number(met.drawCalls) : 0;
+    var list = Array.isArray(inf.highlights) ? inf.highlights : [];
+    var items = list.map(function (h) {
+      return '<li style="margin-bottom:3px;">' + escHtml(h) + '</li>';
     }).join('');
+    var warnHtml = hl.warnings.length ? '<div style="color:#fbbf24;margin-top:4px;">⚠️ ' + hl.warnings.map(escHtml).join(' | ') + '</div>' : '';
     return (
       '<div style="font-weight:700;font-size:13px;margin-bottom:4px;">' +
-      String(info.product || 'עולם 27').replace(/[<>&]/g, '') + ' · v' + String(info.semver).replace(/[<>&]/g, '') +
-      ' (Build #' + Number(info.build_number || 0) + ')</div>' +
+      escHtml(inf.product || 'עולם 27') + ' · v' + escHtml(inf.semver || DEFAULT_VERSION_INFO.semver) +
+      ' (Build #' + (Number.isFinite(Number(inf.build_number)) ? Number(inf.build_number) : 0) + ')</div>' +
       '<div style="color:#94a3b8;font-size:11px;margin-bottom:8px;">ענף: ' +
-      String(info.branch || 'twin-world').replace(/[<>&]/g, '') + ' · קומיט: ' +
-      String(info.commit || '').slice(0, 7).replace(/[<>&]/g, '') + ' · ' +
-      String(info.released_at || '').replace(/[<>&]/g, '') + '</div>' +
+      escHtml(inf.branch || 'twin-world') + ' · קומיט: ' +
+      escHtml(String(inf.commit || '').slice(0, 7)) + ' · ' +
+      escHtml(inf.released_at || '') + '</div>' +
       '<div style="background:rgba(255,255,255,0.06);padding:6px 8px;border-radius:8px;margin-bottom:8px;font-size:11px;">' +
-      '⚡ <b>FPS:</b> ' + metrics.fps.toFixed(0) +
-      ' · 📐 <b>משולשים:</b> ' + metrics.triangles.toLocaleString('en-US') +
-      ' · 🎨 <b>Draw Calls:</b> ' + metrics.drawCalls +
-      (health.warnings.length ? '<div style="color:#fbbf24;margin-top:4px;">⚠️ ' + health.warnings.join(' | ') + '</div>' : '') +
+      '⚡ <b>FPS:</b> ' + fps.toFixed(0) +
+      ' · 📐 <b>משולשים:</b> ' + tris.toLocaleString('en-US') +
+      ' · 🎨 <b>Draw Calls:</b> ' + calls +
+      warnHtml +
       '</div>' +
       '<div style="font-weight:600;margin-bottom:3px;">מה נכנס בגרסה הזו:</div>' +
       '<ul style="margin:0;padding-right:16px;color:#cbd5e1;font-size:11.5px;">' + items + '</ul>'
@@ -190,9 +210,11 @@
     id: 'studio-version-hud',
     order: 1,
     init: function (world, api) {
+      ADAPTER_SPEC.dispose();
       S.world = world || null;
-      var custom = (typeof window !== 'undefined' && window.YZW_VERSION) ? window.YZW_VERSION : null;
+      var custom = (typeof window !== 'undefined' && window.YZW_VERSION && typeof window.YZW_VERSION === 'object') ? window.YZW_VERSION : null;
       S.info = Object.assign({}, DEFAULT_VERSION_INFO, custom || {});
+      if (!Array.isArray(S.info.highlights)) S.info.highlights = DEFAULT_VERSION_INFO.highlights;
       createDomHud(S.info);
       if (api && typeof api.on === 'function') api.on('mode', closePanel);
       if (typeof window !== 'undefined') {

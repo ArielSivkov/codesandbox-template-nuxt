@@ -10,16 +10,21 @@
   const API = (LOCAL && ACCT_Q && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(ACCT_Q)) ? ACCT_Q : 'https://esh27-accounts.ariel-sivkov.workers.dev';
   const HEX = c => (/^#[0-9a-fA-F]{6}$/.test(String(c)) ? c : '#808080');
   const LS = 'w27.acct', DEF = { style: 'real', base: 'm', hairStyle: 'parted', beard: false, skin: '#ffffff', hair: '#3a2a1e', top: '#2f6db5', bottom: '#2b3340', shoes: '#1f1c1a', height: 1.75 };
-  const A = { token: null, me: null, active: null, guest: null, google: false, el: null, edit: null };
+  const ALLOWED_KEYS = new Set(Object.keys(DEF));
+  const A = { token: null, me: null, active: null, guest: null, google: false, el: null, edit: null, gen: 0 };
   const store = { get() { try { const v = JSON.parse(localStorage.getItem(LS) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } }, set(o) { try { localStorage.setItem(LS, JSON.stringify(Object.assign(store.get(), o))); } catch (e) { /* */ } } };
   async function call(method, path, body) {
     const r = await fetch(API + path, { method, headers: Object.assign({ 'content-type': 'application/json' }, A.token ? { authorization: 'Bearer ' + A.token } : {}), body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({ error: 'אין תשובה מהשרת' })); if (!r.ok) throw new Error(j.error || ('שגיאה ' + r.status)); return j;
   }
-  const profile = () => A.me && A.me.profiles.find(p => p.id === A.active);
+  const profilesList = () => (A.me && Array.isArray(A.me.profiles)) ? A.me.profiles : [];
+  const profile = () => profilesList().find(p => p && p.id === A.active) || null;
   function avatar() {
     const src = A.edit || (profile() ? profile().avatar : A.guest);
-    const out = Object.assign({}, DEF, src && typeof src === 'object' && !Array.isArray(src) ? src : {});
+    const out = Object.assign({}, DEF);
+    if (src && typeof src === 'object' && !Array.isArray(src)) {
+      for (const k of ALLOWED_KEYS) { if (Object.prototype.hasOwnProperty.call(src, k)) out[k] = src[k]; }
+    }
     const h = +out.height;
     out.height = Number.isFinite(h) ? Math.min(2.05, Math.max(1.45, h)) : DEF.height;
     return out;
@@ -27,18 +32,24 @@
   function apply() { const G = window.G27; if (G && G.applyAvatar) G.applyAvatar(avatar()); }
   function devSecret() { const s = store.get(); if (s.dev && /^[0-9a-f]{64}$/.test(s.dev)) return s.dev;
     const d = [...crypto.getRandomValues(new Uint8Array(32))].map(x => x.toString(16).padStart(2, '0')).join(''); store.set({ dev: d }); return d; }
-  async function deviceLogin() { gotMe(await call('POST', '/api/device', { secret: devSecret(), avatar: A.guest || DEF })); }
-  function gotMe(j) { if (j.token) { A.token = j.token; store.set({ token: j.token }); } A.me = { user: j.user, profiles: j.profiles };
-    if (!profile()) A.active = j.profiles[0] && j.profiles[0].id; store.set({ active: A.active }); A.edit = null; apply(); render(); }
+  async function deviceLogin(gen) { const j = await call('POST', '/api/device', { secret: devSecret(), avatar: A.guest || DEF }); if (gen == null || gen === A.gen) gotMe(j); }
+  function gotMe(j) { if (!j || typeof j !== 'object') return; if (j.token) { A.token = j.token; store.set({ token: j.token }); }
+    const profs = Array.isArray(j.profiles) ? j.profiles.filter(p => p && typeof p === 'object') : [];
+    const user = (j.user && typeof j.user === 'object') ? j.user : {};
+    A.me = { user, profiles: profs };
+    if (!profile()) A.active = profs[0] && profs[0].id; store.set({ active: A.active }); A.edit = null; apply(); render(); }
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function render() {
-    const el = A.el; if (!el || el.hidden) return; let h = '<div class="ac-head"><b>👤 ' + (A.me ? esc(A.me.user.username || A.me.user.email || 'החשבון של הטלפון הזה') : 'אורח') + '</b><button class="ac-x" data-a="close">✕</button></div>';
+    const el = A.el; if (!el || el.hidden) return;
+    const user = (A.me && A.me.user && typeof A.me.user === 'object') ? A.me.user : null;
+    const profs = profilesList();
+    let h = '<div class="ac-head"><b>👤 ' + (A.me ? esc((user && (user.username || user.email)) || 'החשבון של הטלפון הזה') : 'אורח') + '</b><button class="ac-x" data-a="close">✕</button></div>';
     if (!A.me) h += '<div class="ac-card"><div class="ac-t">כניסה או הרשמה</div><input id="acU" placeholder="שם משתמש" autocomplete="username"><input id="acP" type="password" placeholder="סיסמה (8+ תווים)" autocomplete="current-password">' +
       '<div class="ac-row"><button data-a="login">כניסה</button><button data-a="signup">הרשמה</button></div>' + (A.google ? '<div id="acG"></div>' : '<div class="ac-m">התחברות עם גוגל – בקרוב</div>') + '<div class="ac-m" id="acMsg"></div></div>';
-    else h += '<div class="ac-card"><div class="ac-t">הפרופילים שלי</div><div class="ac-pl">' + A.me.profiles.map(p => '<button class="' + (p.id === A.active ? 'on' : '') + '" data-a="pick" data-id="' + esc(p.id) + '">' + esc(p.name) + '</button>').join('') +
-      (A.me.profiles.length < 5 ? '<button data-a="new">➕ חדש</button>' : '') + '</div><div class="ac-row">' + (A.me.user.username ? '<button data-a="logout" class="ghost">יציאה</button>' : '') + (A.me.profiles.length > 1 ? '<button data-a="del" class="ghost">מחק פרופיל</button>' : '') + '</div></div>';
-    if (A.me && !A.me.user.username) h += '<div class="ac-card"><div class="ac-t">🔗 להיכנס גם מטלפון או מחשב אחר</div><div class="ac-m">החשבון שמור בטלפון הזה. כדי להגיע אליו ממקום אחר – קבע שם משתמש וסיסמה' + (A.google ? ' או חבר לגוגל' : ' (חיבור לגוגל – בקרוב)') + '.</div>' +
+    else h += '<div class="ac-card"><div class="ac-t">הפרופילים שלי</div><div class="ac-pl">' + profs.map(p => '<button class="' + (p.id === A.active ? 'on' : '') + '" data-a="pick" data-id="' + esc(p.id) + '">' + esc(p.name) + '</button>').join('') +
+      (profs.length < 5 ? '<button data-a="new">➕ חדש</button>' : '') + '</div><div class="ac-row">' + (user && user.username ? '<button data-a="logout" class="ghost">יציאה</button>' : '') + (profs.length > 1 ? '<button data-a="del" class="ghost">מחק פרופיל</button>' : '') + '</div></div>';
+    if (A.me && !(user && user.username)) h += '<div class="ac-card"><div class="ac-t">🔗 להיכנס גם מטלפון או מחשב אחר</div><div class="ac-m">החשבון שמור בטלפון הזה. כדי להגיע אליו ממקום אחר – קבע שם משתמש וסיסמה' + (A.google ? ' או חבר לגוגל' : ' (חיבור לגוגל – בקרוב)') + '.</div>' +
       '<input id="acU" placeholder="שם משתמש" autocomplete="username"><input id="acP" type="password" placeholder="סיסמה (8+ תווים)" autocomplete="new-password"><div class="ac-row"><button data-a="claim">שמור שם וסיסמה</button><button data-a="other" class="ghost">יש לי כבר חשבון</button></div><div class="ac-m" id="acMsg"></div></div>';
     const v = avatar(), col = (k, l) => '<label>' + l + '<input type="color" data-k="' + k + '" value="' + HEX(v[k]) + '"></label>';
     h += '<div class="ac-card"><div class="ac-t">הדמות' + (profile() ? ' – ' + esc(profile().name) : '') + '</div>' + (profile() ? '<input id="acN" value="' + esc(profile().name) + '" maxlength="40">' : '') +
@@ -61,15 +72,15 @@
   async function act(a, d) {
     try {
       if (a === 'close') { closePanel(); return; }
-      if (a === 'login' || a === 'signup') { const u = document.getElementById('acU').value, p = document.getElementById('acP').value; msg('acMsg', '…');
+      if (a === 'login' || a === 'signup') { const uEl = document.getElementById('acU'), pEl = document.getElementById('acP'); if (!uEl || !pEl) return; const u = uEl.value, p = pEl.value; msg('acMsg', '…');
         gotMe(await call('POST', '/api/' + a, { username: u, password: p, avatar: a === 'signup' ? (A.guest || DEF) : undefined })); return; }
-      if (a === 'claim') { msg('acMsg', '…'); gotMe(await call('POST', '/api/claim', { username: document.getElementById('acU').value, password: document.getElementById('acP').value })); msg('acS', '✓ עכשיו אפשר להיכנס מכל מקום'); return; }
+      if (a === 'claim') { const uEl = document.getElementById('acU'), pEl = document.getElementById('acP'); if (!uEl || !pEl) return; msg('acMsg', '…'); gotMe(await call('POST', '/api/claim', { username: uEl.value, password: pEl.value })); msg('acS', '✓ עכשיו אפשר להיכנס מכל מקום'); return; }
       if (a === 'other') { A.me = null; A.token = null; render(); return; }
-      if (a === 'logout') { try { await call('POST', '/api/logout'); } catch (e) { /* */ } A.token = null; A.me = null; store.set({ token: null }); deviceLogin().catch(() => { apply(); render(); }); return; }
+      if (a === 'logout') { try { await call('POST', '/api/logout'); } catch (e) { /* */ } A.token = null; A.me = null; store.set({ token: null }); deviceLogin(A.gen).catch(() => { apply(); render(); }); return; }
       if (a === 'pick') { A.active = d.id; A.edit = null; store.set({ active: A.active }); apply(); render(); return; }
-      if (a === 'new') { const n = prompt('שם לפרופיל החדש'); if (!n) return; const j = await call('POST', '/api/profiles', { name: n, avatar: DEF }); A.active = j.profiles[j.profiles.length - 1].id; gotMe(j); return; }
-      if (a === 'del') { if (!confirm('למחוק את הפרופיל "' + profile().name + '"?')) return; const id = A.active; A.active = null; gotMe(await call('DELETE', '/api/profiles/' + id)); return; }
-      if (a === 'set') { A.edit = Object.assign(avatar(), { [d.k]: d.v === 'true' ? true : d.v === 'false' ? false : d.v }); if (d.k === 'base') A.edit.hairStyle = d.v === 'f' ? 'long' : 'parted'; apply(); render(); return; }
+      if (a === 'new') { const n = prompt('שם לפרופיל החדש'); if (!n) return; const j = await call('POST', '/api/profiles', { name: n, avatar: DEF }); if (j && Array.isArray(j.profiles) && j.profiles.length) A.active = j.profiles[j.profiles.length - 1].id; gotMe(j); return; }
+      if (a === 'del') { const pr = profile(); if (!pr || !confirm('למחוק את הפרופיל "' + pr.name + '"?')) return; const id = A.active; A.active = null; gotMe(await call('DELETE', '/api/profiles/' + id)); return; }
+      if (a === 'set') { if (!d || !ALLOWED_KEYS.has(d.k)) return; A.edit = Object.assign(avatar(), { [d.k]: d.v === 'true' ? true : d.v === 'false' ? false : d.v }); if (d.k === 'base') A.edit.hairStyle = d.v === 'f' ? 'long' : 'parted'; apply(); render(); return; }
       if (a === 'save') { const av = avatar();
         if (A.me && profile()) { msg('acS', 'שומר…'); const W = window.YZW && YZW.world, pos = W && W.player && W.player.pos ? [Math.round(W.player.pos.x), Math.round(W.player.pos.z)] : null;
           gotMe(await call('PUT', '/api/profiles/' + A.active, { name: (document.getElementById('acN') || {}).value, avatar: av, state: Object.assign({}, profile().state, { pos, saved: Date.now() }) })); msg('acS', '✓ נשמר בחשבון'); }
@@ -91,8 +102,11 @@
     }
     const el = document.createElement('div'); el.id = 'yzAcctP'; el.hidden = true; el.innerHTML = '<div class="ac-in"></div>'; document.body.appendChild(el); A.el = el;
     el.addEventListener('click', e => { if (e.target === el) { act('close'); return; } const b = e.target.closest('[data-a]'); if (b) act(b.dataset.a, b.dataset); });
-    el.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.k; if (!k) return; A.edit = Object.assign(avatar(), { [k]: k === 'height' ? +e.target.value : e.target.value }); apply();
-      if (k === 'height') { const b = el.querySelector('.ac-h b'); if (b) b.textContent = (+e.target.value).toFixed(2) + " מ'"; } });
+    el.addEventListener('input', e => { const k = e.target && e.target.dataset && e.target.dataset.k; if (!k || !ALLOWED_KEYS.has(k)) return;
+      const val = k === 'height' ? +e.target.value : e.target.value;
+      if (k === 'height' && !Number.isFinite(val)) return;
+      A.edit = Object.assign(avatar(), { [k]: k === 'height' ? Math.min(2.05, Math.max(1.45, val)) : val }); apply();
+      if (k === 'height') { const b = el.querySelector('.ac-h b'); if (b) b.textContent = A.edit.height.toFixed(2) + " מ'"; } });
     const top = document.getElementById('top');
     if (top && !document.getElementById('yzAcct')) { const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzAcct'; b.textContent = '👤'; b.setAttribute('aria-label', 'חשבון ודמות'); b.onclick = () => {
       if (window.YZW && YZW.closeSheet) YZW.closeSheet();
@@ -112,13 +126,15 @@
   }
   YZW.register({ id: 'account', name: 'חשבון, פרופילים ודמות', dept: 'integration', order: 60, late: true,
     init(world, api) {
+      this.dispose();
+      const gen = ++A.gen;
       ui(); if (api && api.on) api.on('mode', () => { if (A.el && !A.el.hidden) closePanel(); });
       const s = store.get(); A.token = s.token || null; A.active = s.active || null; A.guest = s.guest && typeof s.guest === 'object' && !Array.isArray(s.guest) ? s.guest : null;
-      fetch(API + '/api/health').then(r => r.json()).then(j => { A.google = !!j.google; }).catch(() => { /* אין שרת – מצב אורח */ });
-      if (A.token) call('GET', '/api/me').then(gotMe).catch(() => { A.token = null; store.set({ token: null }); deviceLogin().catch(() => { /* אין שרת – אורח */ }); });
-      else deviceLogin().catch(() => { /* אין שרת – מצב אורח בטלפון */ });
+      fetch(API + '/api/health').then(r => r.json()).then(j => { if (gen === A.gen) A.google = !!(j && j.google); }).catch(() => { /* אין שרת – מצב אורח */ });
+      if (A.token) call('GET', '/api/me').then(j => { if (gen === A.gen) gotMe(j); }).catch(() => { if (gen !== A.gen) return; A.token = null; store.set({ token: null }); deviceLogin(gen).catch(() => { /* אין שרת – אורח */ }); });
+      else deviceLogin(gen).catch(() => { /* אין שרת – מצב אורח בטלפון */ });
       let tries = 0; A.iv = setInterval(() => { tries++; const G = window.G27; if (G && G.applyAvatar && G.applyAvatar(avatar())) { clearInterval(A.iv); A.iv = null; } else if (tries > 120) { clearInterval(A.iv); A.iv = null; } }, 500);
     },
-    update() {}, dispose() { closePanel(); if (A.iv) { clearInterval(A.iv); A.iv = null; } if (A.keyFn) { removeEventListener('keydown', A.keyFn, true); A.keyFn = null; } if (A.el) { A.el.remove(); A.el = null; } const c = document.getElementById('yzAcctCss'); if (c) c.remove(); const b = document.getElementById('yzAcct'); if (b) b.remove(); } });
+    update() {}, dispose() { A.gen++; closePanel(); if (A.iv) { clearInterval(A.iv); A.iv = null; } if (A.keyFn) { removeEventListener('keydown', A.keyFn, true); A.keyFn = null; } if (A.el) { A.el.remove(); A.el = null; } const c = document.getElementById('yzAcctCss'); if (c) c.remove(); const b = document.getElementById('yzAcct'); if (b) b.remove(); } });
   window.YZAcct = A;
 })();

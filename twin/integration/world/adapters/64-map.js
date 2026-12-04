@@ -37,20 +37,21 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
 
   const M = { lat: 31.80, lon: 34.65, z: 15, open: false, pick: null, tiles: new Map(), ptrs: new Map(), drag: null, pinch: null, dirty: true, layers: [], onTap: null };
   window.YZMap = M;
-  let W, el, cv, cx, pk;
+  let W, el, cv, cx, pk, eyeTimer = null;
 
   // ----- מרקטור
-  const lon2x = (lon, z) => (lon + 180) / 360 * TS * 2 ** z;
-  const lat2y = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * TS * 2 ** z; };
+  const clampLat = lat => Math.max(-85.05112878, Math.min(85.05112878, Number.isFinite(lat) ? lat : 0));
+  const lon2x = (lon, z) => ((Number.isFinite(lon) ? lon : 0) + 180) / 360 * TS * 2 ** z;
+  const lat2y = (lat, z) => { const s = Math.sin(clampLat(lat) * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * TS * 2 ** z; };
   const x2lon = (x, z) => x / (TS * 2 ** z) * 360 - 180;
   const y2lat = (y, z) => { const n = Math.PI - 2 * Math.PI * y / (TS * 2 ** z); return 180 / Math.PI * Math.atan(Math.sinh(n)); };
 
   // ----- סצנה ⇄ WGS84
-  function sceneToLL(x, z) { const c = W.coords; if (!c.toITM || !c.itmToWgs84) return null; const s = c.toITM(x, z), o = c.sampleOffset || { dE: 0, dN: 0 }; return c.itmToWgs84(s.E + o.dE, s.N + o.dN); }
-  function llToSample(lat, lon) { const c = W.coords; if (!c.wgs84ToItm) return null; const t = c.wgs84ToItm(lat, lon), o = c.sampleOffset || { dE: 0, dN: 0 }; return { E: t.E - o.dE, N: t.N - o.dN, trueE: t.E, trueN: t.N }; }
+  function sceneToLL(x, z) { const c = W && W.coords; if (!c || !c.toITM || !c.itmToWgs84) return null; const s = c.toITM(x, z), o = c.sampleOffset || { dE: 0, dN: 0 }; return c.itmToWgs84(s.E + o.dE, s.N + o.dN); }
+  function llToSample(lat, lon) { const c = W && W.coords; if (!c || !c.wgs84ToItm) return null; const t = c.wgs84ToItm(lat, lon), o = c.sampleOffset || { dE: 0, dN: 0 }; return { E: t.E - o.dE, N: t.N - o.dN, trueE: t.E, trueN: t.N }; }
 
   // ----- אריחים
-  function tileURL(z, x, y) { const n = 2 ** z; x = ((x % n) + n) % n; return SRC.replace('{s}', 'abcd'[(x + y) % 4]).replace('{z}', z).replace('{x}', x).replace('{y}', y); }
+  function tileURL(z, x, y) { const n = 2 ** z; x = ((x % n) + n) % n; const sIdx = (((x + y) % 4) + 4) % 4; return SRC.replace('{s}', 'abcd'[sIdx]).replace('{z}', z).replace('{x}', x).replace('{y}', y); }
   function tile(z, x, y) {
     const k = z + '/' + x + '/' + y; let t = M.tiles.get(k);
     if (!t) { t = { img: new Image(), ok: false }; t.img.crossOrigin = 'anonymous'; t.img.onload = () => { t.ok = true; M.dirty = true; }; t.img.onerror = () => { t.bad = true; }; t.img.src = tileURL(z, x, y); M.tiles.set(k, t);
@@ -61,8 +62,9 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
   function parentImg(z, x, y) { for (let d = 1; d <= 4 && z - d >= 0; d++) { const k = (z - d) + '/' + (x >> d) + '/' + (y >> d), t = M.tiles.get(k); if (t && t.ok) return { t, d, sx: (x & ((1 << d) - 1)) * TS / 2 ** d, sy: (y & ((1 << d) - 1)) * TS / 2 ** d }; } return null; }
 
   function draw() {
-    if (!M.open) return; M.dirty = false;
+    if (!M.open || !cv || !cx) return; M.dirty = false;
     const dpr = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight;
+    if (!(w > 0 && h > 0)) return;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.fillStyle = '#e8e4da'; cx.fillRect(0, 0, w, h);
     const zi = Math.max(0, Math.min(MAXZ, Math.floor(M.z))), sc = 2 ** (M.z - zi);
@@ -76,46 +78,48 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
     const toPx = (lat, lon) => ({ x: (lon2x(lon, zi) - cxp) * sc + w / 2, y: (lat2y(lat, zi) - cyp) * sc + h / 2 });
     for (const f of M.layers) { try { cx.save(); f(cx, { w, h, zi, sc, cxp, cyp, toPx }); } catch (e) { console.warn('map layer', e); } finally { cx.restore(); } }   // וו שכבות (68-map-layers)
     // בית
-    if (W.home && W.coords.toScene) { const s = W.coords.toScene(W.home.E, W.home.N), ll = sceneToLL(s.x, s.z); if (ll) { const p = toPx(ll.lat, ll.lon); cx.font = '20px system-ui'; cx.textAlign = 'center'; cx.fillText('🏠', p.x, p.y + 7); } }
+    if (W && W.home && W.coords && W.coords.toScene) { const s = W.coords.toScene(W.home.E, W.home.N), ll = sceneToLL(s.x, s.z); if (ll) { const p = toPx(ll.lat, ll.lon); cx.font = '20px system-ui'; cx.textAlign = 'center'; cx.fillText('🏠', p.x, p.y + 7); } }
     // נקודה שנבחרה
     if (M.pick) { const p = toPx(M.pick.lat, M.pick.lon); cx.fillStyle = '#e53935'; cx.strokeStyle = '#fff'; cx.lineWidth = 2; cx.beginPath(); cx.arc(p.x, p.y - 16, 9, 0, Math.PI * 2); cx.moveTo(p.x - 7, p.y - 11); cx.lineTo(p.x, p.y); cx.lineTo(p.x + 7, p.y - 11); cx.fill(); cx.stroke(); cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(p.x, p.y - 16, 3.5, 0, Math.PI * 2); cx.fill(); }
     // השחקן
-    const me = W.player && W.player.pos && sceneToLL(W.player.pos.x, W.player.pos.z);
-    if (me) { const p = toPx(me.lat, me.lon), S = W.G27.S, hd = S.mode === 'car' ? S.car.h : S.mode === 'heli' ? S.heli.h : S.heading;
-      cx.save(); cx.translate(p.x, p.y); cx.rotate(Math.PI - hd); cx.fillStyle = '#1e88e5'; cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(0, -13); cx.lineTo(10, 10); cx.lineTo(0, 4); cx.lineTo(-10, 10); cx.closePath(); cx.stroke(); cx.fill(); cx.restore(); }
+    const me = W && W.player && W.player.pos && sceneToLL(W.player.pos.x, W.player.pos.z);
+    if (me) { const p = toPx(me.lat, me.lon), S = W.G27 && W.G27.S, hd = S ? (S.mode === 'car' && S.car ? S.car.h : S.mode === 'heli' && S.heli ? S.heli.h : (S.heading || 0)) : 0;
+      cx.save(); cx.translate(p.x, p.y); cx.rotate(Math.PI - (Number.isFinite(hd) ? hd : 0)); cx.fillStyle = '#1e88e5'; cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(0, -13); cx.lineTo(10, 10); cx.lineTo(0, 4); cx.lineTo(-10, 10); cx.closePath(); cx.stroke(); cx.fill(); cx.restore(); }
   }
 
   function loop() { if (!M.open) { M.looping = false; return; } if (M.dirty) draw(); requestAnimationFrame(loop); }
   function startLoop() { if (M.looping) return; M.looping = true; requestAnimationFrame(loop); }
 
   function zoomAt(nz, px, py) {
+    if (!cv || !Number.isFinite(nz) || !Number.isFinite(px) || !Number.isFinite(py)) return;
     nz = Math.max(MINZ, Math.min(MAXZ, nz)); const w = cv.clientWidth, h = cv.clientHeight;
     const gx = lon2x(M.lon, M.z) + (px - w / 2), gy = lat2y(M.lat, M.z) + (py - h / 2);   // נקודה תחת האצבע נשארת במקום
     const lonP = x2lon(gx, M.z), latP = y2lat(gy, M.z); M.z = nz;
-    M.lon = x2lon(lon2x(lonP, M.z) - (px - w / 2), M.z); M.lat = y2lat(lat2y(latP, M.z) - (py - h / 2), M.z); M.dirty = true;
+    M.lon = x2lon(lon2x(lonP, M.z) - (px - w / 2), M.z); M.lat = clampLat(y2lat(lat2y(latP, M.z) - (py - h / 2), M.z)); M.dirty = true;
   }
-  function pan(dx, dy) { M.lon = x2lon(lon2x(M.lon, M.z) - dx, M.z); M.lat = Math.max(-85, Math.min(85, y2lat(lat2y(M.lat, M.z) - dy, M.z))); M.dirty = true; }
-  function pxToLL(px, py) { const w = cv.clientWidth, h = cv.clientHeight; return { lat: y2lat(lat2y(M.lat, M.z) + py - h / 2, M.z), lon: x2lon(lon2x(M.lon, M.z) + px - w / 2, M.z) }; }
+  function pan(dx, dy) { if (!Number.isFinite(dx) || !Number.isFinite(dy)) return; M.lon = x2lon(lon2x(M.lon, M.z) - dx, M.z); M.lat = Math.max(-85, Math.min(85, y2lat(lat2y(M.lat, M.z) - dy, M.z))); M.dirty = true; }
+  function pxToLL(px, py) { if (!cv || !Number.isFinite(px) || !Number.isFinite(py)) return { lat: M.lat, lon: M.lon }; const w = cv.clientWidth, h = cv.clientHeight; return { lat: clampLat(y2lat(lat2y(M.lat, M.z) + py - h / 2, M.z)), lon: x2lon(lon2x(M.lon, M.z) + px - w / 2, M.z) }; }
 
   function choose(ll) {
-    M.pick = ll; M.dirty = true; const s = llToSample(ll.lat, ll.lon);
+    if (!ll || !Number.isFinite(ll.lat) || !Number.isFinite(ll.lon) || !pk) return;
+    M.pick = { lat: clampLat(ll.lat), lon: ll.lon }; M.dirty = true; const s = llToSample(M.pick.lat, M.pick.lon);
     const inIL = s && s.trueE > IL.E0 && s.trueE < IL.E1 && s.trueN > IL.N0 && s.trueN < IL.N1;
-    const sc = inIL && W.coords.toScene ? W.coords.toScene(s.E, s.N) : null, B = W.G27 && W.G27.W && W.G27.W.bounds;
+    const sc = inIL && W && W.coords && W.coords.toScene ? W.coords.toScene(s.E, s.N) : null, B = W && W.G27 && W.G27.W && W.G27.W.bounds;
     const inWorld = !!(sc && B && sc.x >= B.minx && sc.x <= B.maxx && sc.z >= B.minz && sc.z <= B.maxz);   // אותה בדיקה כמו GPS (game.js spawnAtLatLon)
-    pk.innerHTML = `<div class="c">${ll.lat.toFixed(5)}, ${ll.lon.toFixed(5)}${s && inIL ? ` · ITM ${Math.round(s.trueE)}/${Math.round(s.trueN)}` : ''}</div>
+    pk.innerHTML = `<div class="c">${M.pick.lat.toFixed(5)}, ${M.pick.lon.toFixed(5)}${s && inIL ? ` · ITM ${Math.round(s.trueE)}/${Math.round(s.trueN)}` : ''}</div>
       <div class="r"><button class="btn pri" id="yzMapGo">🚶 ללכת לכאן</button><button class="btn" id="yzMapEye">👁 מבט מלמעלה</button>
-      <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${ll.lat.toFixed(6)},${ll.lon.toFixed(6)}" style="text-decoration:none;display:inline-flex;align-items:center">🧭 גוגל מפות</a><button class="btn" id="yzMapPkX">✕</button></div>
+      <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${M.pick.lat.toFixed(6)},${M.pick.lon.toFixed(6)}" style="text-decoration:none;display:inline-flex;align-items:center">🧭 גוגל מפות</a><button class="btn" id="yzMapPkX">✕</button></div>
       ${inWorld ? '' : `<div class="n">🌍 ${inIL ? 'כאן עוד לא נטען עולם תלת־ממד (מחוץ לאזור הנתונים)' : 'כאן עוד אין עולם תלת־ממד – יגיע עם המנוע הגלובלי'}. המפה עצמה מכסה את כל העולם.</div>`}`;
     pk.style.display = 'block';
     pk.querySelector('#yzMapPkX').onclick = () => { M.pick = null; pk.style.display = 'none'; M.dirty = true; };
     const go = pk.querySelector('#yzMapGo'), eye = pk.querySelector('#yzMapEye');
     if (!inWorld) { go.disabled = true; eye.disabled = true; return; }
-    go.onclick = () => { M.close(); if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave(); const G = W.G27; if (G.S.inside) G.exitInterior(); if (YZW.mode() !== 'walk') YZW.setMode('walk', true, { x: sc.x, y: 0, z: sc.z }); YZW.placeAt(s.E, s.N, G.S.heading); YZW.syncURL && YZW.syncURL(); YZW.notice('🚶 קפצת לנקודה במפה', { kind: 'info', ms: 1800 }); };
-    eye.onclick = () => { M.close(); if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave(); const G = W.G27; if (G && G.S && G.S.inside) G.exitInterior(); const p = W.coords.toScene(s.E, s.N); YZW.setMode('dev'); setTimeout(() => { if (window.YZDev) { YZDev.D.tx = p.x; YZDev.D.tz = p.z; YZDev.D.dist = Math.max(YZDev.D.dist || 0, 300); } if (W.G27.W.update) W.G27.W.update(p.x, p.z, 40); }, 60); };
+    go.onclick = () => { M.close(); if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave(); const G = W.G27; if (G && G.S && G.S.inside) G.exitInterior(); if (YZW.mode() !== 'walk') YZW.setMode('walk', true, { x: sc.x, y: 0, z: sc.z }); YZW.placeAt(s.E, s.N, G && G.S ? G.S.heading : 0); YZW.syncURL && YZW.syncURL(); YZW.notice('🚶 קפצת לנקודה במפה', { kind: 'info', ms: 1800 }); };
+    eye.onclick = () => { M.close(); if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave(); const G = W.G27; if (G && G.S && G.S.inside) G.exitInterior(); const p = W.coords.toScene(s.E, s.N); YZW.setMode('dev'); if (eyeTimer) clearTimeout(eyeTimer); eyeTimer = setTimeout(() => { eyeTimer = null; if (window.YZDev) { YZDev.D.tx = p.x; YZDev.D.tz = p.z; YZDev.D.dist = Math.max(YZDev.D.dist || 0, 300); } if (W && W.G27 && W.G27.W && W.G27.W.update) W.G27.W.update(p.x, p.z, 40); }, 60); };
   }
 
   function open() {
-    if (!W || !W.coords || !W.coords.itmToWgs84) { YZW.notice('המפה עוד נטענת…', { kind: 'info', ms: 1500 }); return; }
+    if (!el || !pk || !W || !W.coords || !W.coords.itmToWgs84) { if (window.YZW && YZW.notice) YZW.notice('המפה עוד נטענת…', { kind: 'info', ms: 1500 }); return; }
     if (window.YZW && YZW.closeSheet) YZW.closeSheet();
     if (window.YZAcct && YZAcct.close) YZAcct.close();
     if (window.YZMP && YZMP.close) YZMP.close();
@@ -126,10 +130,10 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
     document.body.classList.remove('yz-card-open');
     const mr = document.getElementById('yzMore'), mb = document.getElementById('yzMoreB');
     if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
-    const me = sceneToLL(W.player.pos.x, W.player.pos.z); if (me) { M.lat = me.lat; M.lon = me.lon; }
+    const me = W.player && W.player.pos ? sceneToLL(W.player.pos.x, W.player.pos.z) : null; if (me) { M.lat = clampLat(me.lat); M.lon = me.lon; }
     M.open = true; el.classList.add('open'); document.body.classList.add('yz-map-open'); pk.style.display = M.pick ? 'block' : 'none'; M.dirty = true; startLoop();
   }
-  function close() { M.open = false; el.classList.remove('open'); document.body.classList.remove('yz-map-open'); M.ptrs.clear(); M.drag = M.pinch = null; }
+  function close() { M.open = false; if (el) el.classList.remove('open'); if (document.body) document.body.classList.remove('yz-map-open'); M.ptrs.clear(); M.drag = M.pinch = null; }
   M.openMap = open; M.close = close; M.choose = choose; M.sceneToLL = sceneToLL; M.llToSample = llToSample; M.pxToLL = pxToLL; M.zoomAt = zoomAt;
 
   function ui() {
@@ -172,11 +176,12 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
   YZW.register({
     id: 'map', name: 'מפה מלאה (לחיצה על המפה המוקטנת)', dept: 'integration', order: 64,
     init(world) {
+      this.dispose();
       W = world; ui();
       const mm = document.getElementById('mm'); if (mm) { mm.setAttribute('role', 'button'); mm.setAttribute('aria-label', 'פתיחת מפה מלאה'); mm.title = 'מפה מלאה'; mm.addEventListener('click', open); }
       M.mmClick = open;
     },
-    update(dt) { if (M.open && (M.acc = (M.acc || 0) + dt) > 0.5) { M.acc = 0; M.dirty = true; } },
-    dispose() { const mm = document.getElementById('mm'); if (mm) mm.removeEventListener('click', open); if (M._onResize) { removeEventListener('resize', M._onResize); removeEventListener('orientationchange', M._onResize); M._onResize = null; } if (M._onKey) { removeEventListener('keydown', M._onKey, true); M._onKey = null; } if (M._onBlur) { removeEventListener('blur', M._onBlur); M._onBlur = null; } if (M._onVis) { document.removeEventListener('visibilitychange', M._onVis); M._onVis = null; } close(); if (el) { el.remove(); el = null; M.el = null; } if (css.isConnected) css.remove(); }
+    update(dt) { const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 1) : 0; if (M.open && (M.acc = (Number.isFinite(M.acc) ? M.acc : 0) + safeDt) > 0.5) { M.acc = 0; M.dirty = true; } },
+    dispose() { if (eyeTimer) { clearTimeout(eyeTimer); eyeTimer = null; } const mm = document.getElementById('mm'); if (mm) mm.removeEventListener('click', open); if (M._onResize) { removeEventListener('resize', M._onResize); removeEventListener('orientationchange', M._onResize); M._onResize = null; } if (M._onKey) { removeEventListener('keydown', M._onKey, true); M._onKey = null; } if (M._onBlur) { removeEventListener('blur', M._onBlur); M._onBlur = null; } if (M._onVis) { document.removeEventListener('visibilitychange', M._onVis); M._onVis = null; } close(); if (el) { el.remove(); el = null; M.el = null; cv = null; cx = null; pk = null; } if (css.isConnected) css.remove(); }
   });
 })();

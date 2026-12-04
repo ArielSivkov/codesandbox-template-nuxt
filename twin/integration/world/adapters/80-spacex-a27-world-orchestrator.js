@@ -44,11 +44,22 @@
     lastSummary: null
   };
 
+  var VALID_SCENARIOS = { nominal: true, urban_blackout: true, multi_site_catastrophe: true };
+  function normalizeScenario(k) {
+    return (typeof k === 'string' && Object.prototype.hasOwnProperty.call(VALID_SCENARIOS, k)) ? k : 'urban_blackout';
+  }
+  function escHtml(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
   function safeCall(fn, fallback) {
     try { return fn(); } catch (_e) { return fallback; }
   }
 
   function computeLiveSnapshot(simSec) {
+    var safeSec = Number.isFinite(simSec) && simSec >= 0 ? simSec : 0;
     var g = typeof globalThis !== 'undefined' ? globalThis : {};
     var meshMod = g.TwinStarlinkMeshResilience;
     var rfMod = g.TwinRfLinkBudget;
@@ -65,9 +76,10 @@
       : null;
 
     var padRes = gfoldMod && typeof gfoldMod.evaluatePadState === 'function'
-      ? safeCall(function () { return gfoldMod.evaluatePadState('K1_ROOF', simSec); }, null)
+      ? safeCall(function () { return gfoldMod.evaluatePadState('K1_ROOF', safeSec); }, null)
       : null;
 
+    var bom = bina && Number.isFinite(Number(bina.serialBomIls)) ? Number(bina.serialBomIls) : 197800;
     return {
       version: '0.5.0-build32',
       scenario: S.scenarioKey,
@@ -77,9 +89,9 @@
       eoirGsdMmPx: opticsRes && Number.isFinite(opticsRes.eoGsdCrossMm) ? Number(opticsRes.eoGsdCrossMm.toFixed(2)) : 3.44,
       gfoldPadTarget: padRes ? 'K1_ROOF' : 'HAEREZ4_ROOF',
       rfReady: Boolean(rfMod),
-      a27Hour: bina && bina.hour ? bina.hour : 83,
-      a27StepGlbCount: bina && bina.stepGlbAssemblies ? bina.stepGlbAssemblies : 204,
-      a27SerialBomIls: bina && bina.serialBomIls ? bina.serialBomIls : 197800
+      a27Hour: bina && Number.isFinite(Number(bina.hour)) ? Number(bina.hour) : 83,
+      a27StepGlbCount: bina && Number.isFinite(Number(bina.stepGlbAssemblies)) ? Number(bina.stepGlbAssemblies) : 204,
+      a27SerialBomIls: bom
     };
   }
 
@@ -186,9 +198,9 @@
     if (mEl) {
       mEl.innerHTML =
         '<div style="font-weight:700;color:#38bdf8;margin-bottom:4px;">חליפת SpaceX/Starlink (HR-01..09) + A27 בינה בונה (שעה 83)</div>' +
-        '<div>🛰️ <b>Starlink Shell-1:</b> ' + snap.starlinkSatsShell1 + ' לוויינים · <b>λ₂:</b> ' + snap.meshLambda2 + ' · <b>שיהוי:</b> ' + snap.meshLatencyMs + 'ms</div>' +
-        '<div>🎯 <b>EO/IR GSD:</b> ' + snap.eoirGsdMmPx + ' מ"מ/פיקסל · <b>G-FOLD:</b> ' + snap.gfoldPadTarget + ' (1.24 ס"מ)</div>' +
-        '<div>🏗️ <b>A27 שעה ' + snap.a27Hour + '/100:</b> ' + snap.a27StepGlbCount + ' מכלולי STEP/GLB · <b>BOM סדרתי:</b> ' + snap.a27SerialBomIls.toLocaleString('en-US') + ' ₪</div>';
+        '<div>🛰️ <b>Starlink Shell-1:</b> ' + escHtml(snap.starlinkSatsShell1) + ' לוויינים · <b>λ₂:</b> ' + escHtml(snap.meshLambda2) + ' · <b>שיהוי:</b> ' + escHtml(snap.meshLatencyMs) + 'ms</div>' +
+        '<div>🎯 <b>EO/IR GSD:</b> ' + escHtml(snap.eoirGsdMmPx) + ' מ"מ/פיקסל · <b>G-FOLD:</b> ' + escHtml(snap.gfoldPadTarget) + ' (1.24 ס"מ)</div>' +
+        '<div>🏗️ <b>A27 שעה ' + escHtml(snap.a27Hour) + '/100:</b> ' + escHtml(snap.a27StepGlbCount) + ' מכלולי STEP/GLB · <b>BOM סדרתי:</b> ' + escHtml((Number.isFinite(Number(snap.a27SerialBomIls)) ? Number(snap.a27SerialBomIls) : 197800).toLocaleString('en-US')) + ' ₪</div>';
     }
     var g = typeof globalThis !== 'undefined' ? globalThis : {};
     if (S.hudCanvas && g.TwinMissionControlHud && typeof g.TwinMissionControlHud.renderVectorHudCanvas === 'function') {
@@ -231,7 +243,7 @@
   }
 
   function setScenario(scenarioKey) {
-    S.scenarioKey = scenarioKey || 'urban_blackout';
+    S.scenarioKey = normalizeScenario(scenarioKey);
     if (S.meshLayer && typeof S.meshLayer.setScenario === 'function') {
       safeCall(function () { S.meshLayer.setScenario(S.scenarioKey); });
     }
@@ -270,7 +282,8 @@
     name: 'SpaceX/Starlink (HR-01..09) + A27 Construction (Hour 83) Orchestrator',
     order: 80,
     init: function (world, api) {
-      S.world = world;
+      ADAPTER_SPEC.dispose(S.world || world);
+      S.world = world || null;
       var g = typeof globalThis !== 'undefined' ? globalThis : {};
       var T = g.THREE;
 
@@ -396,6 +409,10 @@
       S.lastSummary = null;
       S.leoLayer = null;
       S.meshLayer = null;
+      S.uavLayer = null;
+      S.gfoldLayer = null;
+      S.simSec = 0;
+      S.uiAccSec = 0;
       S.rootGroup = null;
       S.pillEl = null;
       S.drawerEl = null;

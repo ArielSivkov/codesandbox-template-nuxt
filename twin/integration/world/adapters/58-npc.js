@@ -5,22 +5,31 @@
  */
 (function () {
   'use strict';
-  const N = { npc: null, cv: null };
+  const N = { npc: null, cv: null, gen: 0 };
   YZW.register({
     id: 'npc', name: 'דמויות: אנשים, שגרות, שבת, שיח', dept: 'npc', order: 58, timeoutMs: 90000,
     scripts: ['mods/npc/js/life.js', 'mods/npc/js/dialogue.js', 'mods/npc/js/crowd.js', 'mods/npc/js/npc.js'], requires: () => !!(window.NPC && window.NPC.create),
     async init(world, api) {
+      this.dispose(world);
+      if (!world || !world.G27 || !world.G27.S || !api) return;
+      const gen = ++N.gen;
       const G = world.G27, S = G.S;
-      const posOf = () => { const p = world.player.pos, m = world.player.mode; return { x: p.x, z: p.z, vx: m === 'car' ? Math.sin(S.car.h) * S.car.v : 0, vz: m === 'car' ? Math.cos(S.car.h) * S.car.v : 0, speed: world.player.speed || 0,
+      const posOf = () => { const p = (world.player && world.player.pos) || { x: 0, z: 0 }, m = (world.player && world.player.mode) || 'walk'; return { x: p.x, z: p.z, vx: m === 'car' && S.car ? Math.sin(S.car.h) * S.car.v : 0, vz: m === 'car' && S.car ? Math.cos(S.car.h) * S.car.v : 0, speed: (world.player && world.player.speed) || 0,
         mode: m === 'car' ? 'car' : m === 'walk' || m === 'jetpack' ? 'foot' : 'air' }; };
-      N.npc = await NPC.create({ scene: api.group(), camera: world.camera, renderer: world.renderer, W: world.data.W, assets: 'assets/', vendor: 'vendor/', data: 'mods/npc/data/dialogues.json',
-        player: posOf, clock: () => world.clock.date, weather: () => ({ rain: world.weather.rain || 0 }) });
+      const created = await NPC.create({ scene: api.group(), camera: world.camera, renderer: world.renderer, W: world.data && world.data.W, assets: 'assets/', vendor: 'vendor/', data: 'mods/npc/data/dialogues.json',
+        player: posOf, clock: () => world.clock && world.clock.date, weather: () => ({ rain: (world.weather && world.weather.rain) || 0 }) });
+      if (gen !== N.gen) {
+        try { created && created.ui && created.ui.close && created.ui.close(); } catch (e) { /* */ }
+        try { created && created.dispose && created.dispose(); } catch (e) { /* */ }
+        return;
+      }
+      N.npc = created;
       const p = posOf(); N.npc.spawnAround(p.x, p.z); N.npc.warmup(30, 5);
-      world.providers.pedestrians = 'npc'; world.providers.density = () => N.npc.density();
-      N.cv = world.renderer.domElement; let down = null;
+      if (world.providers) { world.providers.pedestrians = 'npc'; world.providers.density = () => N.npc ? N.npc.density() : 1; }
+      N.cv = world.renderer && world.renderer.domElement; let down = null;
       const canTap = () => {
-        if (world.player.inside) return false;
-        const m = world.player.mode;
+        if (world.player && world.player.inside) return false;
+        const m = world.player && world.player.mode;
         if (m === 'dev' || m === 'globe' || m === 'compare' || m === 'present') return false;
         const cl = document.body && document.body.classList;
         if (cl && (cl.contains('yz-ovl') || cl.contains('yz-map-open') || cl.contains('yz-cmp') || cl.contains('yz-acct-open') || cl.contains('yz-card-open') || cl.contains('yz-chess'))) return false;
@@ -31,23 +40,25 @@
         return true;
       };
       const closeDlg = () => { if (N.npc && N.npc.talking && N.npc.ui) N.npc.ui.close(); };
-      N.pd = e => { down = (!e._yzDismissed && canTap()) ? { x: e.clientX, y: e.clientY } : null; }; N.pu = e => { const d0 = down; down = null; if (!d0 || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 8 || !canTap()) return; try { if (N.npc.tap(e.clientX, e.clientY)) { e.stopImmediatePropagation(); e.preventDefault(); } } catch (er) { /* */ } };
+      N.pd = e => { down = (!e._yzDismissed && canTap()) ? { x: e.clientX, y: e.clientY } : null; }; N.pu = e => { const d0 = down; down = null; if (!d0 || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 8 || !canTap() || !N.npc) return; try { if (N.npc.tap(e.clientX, e.clientY)) { e.stopImmediatePropagation(); e.preventDefault(); } } catch (er) { /* */ } };
       N.kd = e => { if (e.code === 'Escape' && N.npc && N.npc.talking && N.npc.ui) { N.npc.ui.close(); e._yzHandled = true; e.stopImmediatePropagation(); } };
-      N.cv.addEventListener('pointerdown', N.pd, true); N.cv.addEventListener('pointerup', N.pu, true);
+      if (N.cv) { N.cv.addEventListener('pointerdown', N.pd, true); N.cv.addEventListener('pointerup', N.pu, true); }
       addEventListener('keydown', N.kd, true);
-      api.on('mode', closeDlg);
+      if (typeof api.on === 'function') api.on('mode', closeDlg);
       window.G27NPC = N.npc;
     },
     update(dt, world) {
-      if (world.player.inside) { if (N.npc && N.npc.talking && N.npc.ui) N.npc.ui.close(); return; }
-      N.npc.update(Math.min(0.05, dt));
+      if (!N.npc || !world || !world.player) return;
+      if (world.player.inside) { if (N.npc.talking && N.npc.ui) N.npc.ui.close(); return; }
+      const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(0.05, dt) : 0;
+      N.npc.update(safeDt);
     },
-    dispose(world) { if (N.cv) { N.cv.removeEventListener('pointerdown', N.pd, true); N.cv.removeEventListener('pointerup', N.pu, true); N.cv = null; }
+    dispose(world) { N.gen++; if (N.cv) { N.cv.removeEventListener('pointerdown', N.pd, true); N.cv.removeEventListener('pointerup', N.pu, true); N.cv = null; }
       if (N.kd) { removeEventListener('keydown', N.kd, true); N.kd = null; }
       N.pd = null; N.pu = null;
       if (N.npc && N.npc.ui) N.npc.ui.close();
       const st = document.getElementById('npcUiCss'); if (st) st.remove();
       document.querySelectorAll('.npcTag,.npcBub,#npcDlg').forEach(el => el.remove());
-      world.providers.pedestrians = null; world.providers.density = null; try { N.npc && N.npc.dispose && N.npc.dispose(); } catch (e) { /* */ } N.npc = null; if (typeof window !== 'undefined') window.G27NPC = null; },
+      if (world && world.providers) { world.providers.pedestrians = null; world.providers.density = null; } try { N.npc && N.npc.dispose && N.npc.dispose(); } catch (e) { /* */ } N.npc = null; if (typeof window !== 'undefined') window.G27NPC = null; },
   });
 })();

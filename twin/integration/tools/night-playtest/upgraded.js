@@ -570,6 +570,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'גבעת חיים איחוד (עמק חפר)', slug: 'givathaimihud', lat: 32.39739, lon: 34.93241, inLocalNat: true },
       { name: 'חוגלה (עמק חפר)', slug: 'hogla', lat: 32.38615, lon: 34.92264, inLocalNat: true },
     ],
+    block51: [
+      { name: 'עין החורש (עמק חפר)', slug: 'einhahoresh', lat: 32.38886, lon: 34.94073, inLocalNat: true },
+      { name: 'ניצני עוז (שרון)', slug: 'nitzaneioz', lat: 32.32700, lon: 35.01484, inLocalNat: true },
+      { name: 'יעף (לב השרון)', slug: 'yaaf', lat: 32.27750, lon: 34.94800, inLocalNat: true },
+      { name: 'יקום (חוף השרון)', slug: 'yakum', lat: 32.24850, lon: 34.84350, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

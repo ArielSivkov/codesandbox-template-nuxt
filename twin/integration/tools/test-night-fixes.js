@@ -6446,6 +6446,296 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 45 / F218 (ג): scan/{measure,measure-site}.js חוסמים prototype lookup ב-calStat, מגדרים null/ctx2d/f0=0/<main> ומנקים ImageBitmap ב-pagehide');
   }
 
+  // =========================================================================
+  // סבב 46 (F219–F222): הקשחת 10 מתאמי עולם חיים:
+  // 35-camera, 58-npc, 70-present, 81-lido-railing-itm-fix,
+  // 80-spacex-a27-world-orchestrator, 60-missions-and-avatar-style,
+  // 66-wanted, 01-version-hud, 60-account, 64-map
+  // =========================================================================
+  {
+    const vm46 = require('vm');
+    function mkDom46() {
+      const byId = new Map(), winL = new Map(), docL = new Map(), timers = new Map();
+      let tid = 1;
+      function mkEl(tagName) {
+        const el = {
+          tagName: String(tagName || 'DIV').toUpperCase(), id: '', className: '', textContent: '', _html: '',
+          style: {}, dataset: {}, hidden: false, disabled: false, dir: '', type: '', title: '', src: '', value: '',
+          width: 320, height: 128, clientWidth: 400, clientHeight: 600, children: [], parentNode: null,
+          _attrs: new Map(), _l: new Map(),
+          classList: { _s: new Set(), add(...c) { c.forEach(x => this._s.add(x)); }, remove(...c) { c.forEach(x => this._s.delete(x)); }, contains(x) { return this._s.has(x); } },
+          setAttribute(k, v) { this._attrs.set(k, String(v)); if (k === 'id') this.id = String(v); },
+          getAttribute(k) { return this._attrs.get(k) || null; },
+          appendChild(c) { if (!c) return c; if (c.parentNode) c.parentNode.removeChild(c); c.parentNode = this; this.children.push(c); if (c.id) byId.set(c.id, c); return c; },
+          insertBefore(c) { return this.appendChild(c); },
+          removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); if (c) { c.parentNode = null; if (c.id && byId.get(c.id) === c) byId.delete(c.id); } return c; },
+          remove() { if (this.parentNode) this.parentNode.removeChild(this); else if (this.id && byId.get(this.id) === this) byId.delete(this.id); },
+          get isConnected() { return !!this.parentNode; },
+          addEventListener(e, fn) { if (!this._l.has(e)) this._l.set(e, new Set()); this._l.get(e).add(fn); },
+          removeEventListener(e, fn) { if (this._l.has(e)) this._l.get(e).delete(fn); },
+          getContext() { return { setTransform() {}, fillRect() {}, drawImage() {}, save() {}, restore() {}, translate() {}, rotate() {}, beginPath() {}, arc() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {}, stroke() {}, fillText() {}, clearRect() {} }; },
+          querySelector(sel) {
+            if (sel.startsWith('#')) { const w = sel.slice(1); if (byId.has(w)) return byId.get(w); const f = n => { for (const c of n.children) { if (c.id === w) return c; const r = f(c); if (r) return r; } return null; }; return f(this); }
+            if (sel.startsWith('.')) { const cl = sel.slice(1); const f = n => { for (const c of n.children) { if (c.className.split(/\s+/).includes(cl) || c.classList.contains(cl)) return c; const r = f(c); if (r) return r; } return null; }; return f(this); }
+            const u = sel.toUpperCase(); const f = n => { for (const c of n.children) { if (c.tagName === u) return c; const r = f(c); if (r) return r; } return null; }; return f(this);
+          },
+          querySelectorAll() { return []; }, closest() { return null; }, setPointerCapture() {},
+        };
+        Object.defineProperty(el, 'innerHTML', {
+          get() { return el._html; },
+          set(v) {
+            el._html = String(v); el.children = [];
+            const re = /<(canvas|div|button|iframe|a|input|span)\b([^>]*)>/gi; let m;
+            while ((m = re.exec(el._html))) {
+              const ch = mkEl(m[1]), at = m[2];
+              const idM = /id="([^"]+)"/.exec(at); if (idM) { ch.id = idM[1]; byId.set(ch.id, ch); }
+              const clM = /class="([^"]+)"/.exec(at); if (clM) { ch.className = clM[1]; clM[1].split(/\s+/).forEach(x => x && ch.classList.add(x)); }
+              ch.parentNode = el; el.children.push(ch);
+            }
+          }
+        });
+        return el;
+      }
+      const head = mkEl('head'), body = mkEl('body'), top = mkEl('div'), mm = mkEl('div');
+      top.id = 'top'; mm.id = 'mm'; body.appendChild(top); body.appendChild(mm);
+      const document = {
+        head, body, hidden: false, createElement: mkEl, getElementById: id => byId.get(id) || null, querySelectorAll: () => [],
+        addEventListener(e, fn) { if (!docL.has(e)) docL.set(e, new Set()); docL.get(e).add(fn); },
+        removeEventListener(e, fn) { if (docL.has(e)) docL.get(e).delete(fn); },
+      };
+      return {
+        document, head, body, byId, winL, docL, timers,
+        addEventListener(e, fn) { if (!winL.has(e)) winL.set(e, new Set()); winL.get(e).add(fn); },
+        removeEventListener(e, fn) { if (winL.has(e)) winL.get(e).delete(fn); },
+        setInterval(fn, ms) { const id = tid++; timers.set(id, { type: 'iv', fn, ms }); return id; },
+        clearInterval(id) { timers.delete(id); },
+        setTimeout(fn, ms) { const id = tid++; timers.set(id, { type: 'to', fn, ms }); return id; },
+        clearTimeout(id) { timers.delete(id); },
+        localStorage: { _m: new Map(), getItem(k) { return this._m.has(k) ? this._m.get(k) : null; }, setItem(k, v) { this._m.set(k, String(v)); }, removeItem(k) { this._m.delete(k); } },
+        getComputedStyle: () => ({ display: 'none' }),
+      };
+    }
+    function mkThree46() {
+      const stats = { geos: 0, geoDisposed: 0, matDisposed: 0 };
+      class Vec3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } clone() { return new Vec3(this.x, this.y, this.z); } lerp(v, a) { this.x += (v.x - this.x) * a; this.y += (v.y - this.y) * a; this.z += (v.z - this.z) * a; return this; } }
+      class Geo { constructor() { stats.geos++; this.attributes = { position: { count: 24 } }; this.index = null; } translate() { return this; } clone() { return new Geo(); } dispose() { stats.geoDisposed++; } }
+      class Mat { constructor(o = {}) { Object.assign(this, o); } dispose() { stats.matDisposed++; } }
+      class Obj3D { constructor() { this.children = []; this.position = new Vec3(); this.rotation = { x: 0, y: 0, z: 0 }; this.matrix = {}; this.userData = {}; this.name = ''; this.visible = true; this.parent = null; } add(...os) { os.forEach(o => { if (!o) return; o.parent = this; this.children.push(o); }); return this; } remove(o) { const i = this.children.indexOf(o); if (i >= 0) { this.children.splice(i, 1); o.parent = null; } } updateMatrix() {} traverse(fn) { fn(this); this.children.forEach(c => c.traverse(fn)); } getObjectByName(n) { if (this.name === n) return this; for (const c of this.children) { const r = c.getObjectByName(n); if (r) return r; } return null; } }
+      class Mesh extends Obj3D { constructor(g, m) { super(); this.geometry = g; this.material = m; this.isMesh = true; } }
+      class InstancedMesh extends Mesh { constructor(g, m, c) { super(g, m); this.isInstancedMesh = true; this.count = c; this.instanceMatrix = { needsUpdate: false }; } setMatrixAt() {} }
+      return { stats, THREE: { Vector3: Vec3, Object3D: Obj3D, Group: Obj3D, Mesh, InstancedMesh, CylinderGeometry: Geo, BoxGeometry: Geo, SphereGeometry: Geo, MeshStandardMaterial: Mat } };
+    }
+
+    // --- F219 (א): 35-camera.js ---
+    let f219aOk = false;
+    try {
+      const d = mkDom46(), { THREE } = mkThree46(); let reg = null;
+      const sb = { ...d, THREE, innerWidth: 412, innerHeight: 915, console, Math, Number, String, Array, Object, YZW: { register: s => { reg = s; }, notice() {}, intro: { on: false }, paused: false } };
+      sb.window = sb; sb.globalThis = sb;
+      vm46.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/35-camera.js'), 'utf8'), sb);
+      const cam = { position: new THREE.Vector3(0, 2, 0), fov: 72, near: 0.3, lookAt() {}, updateProjectionMatrix() {} };
+      const sc = new THREE.Group(); const pl = new THREE.Object3D(); pl.name = 'player'; sc.add(pl);
+      const w = { G27: { S: { started: true, inside: false, t: 1, speed: 2, p: { x: 1, y: 0, z: 2 }, cam: { yaw: 0, pitch: 0.3, dist: 5 }, car: { x: 0, y: 0, z: 0, h: 0 }, heli: { x: 0, y: 0, z: 0, h: 0 } }, drone: { position: new THREE.Vector3() } }, player: { mode: 'walk' }, camera: cam, scene: sc, data: { buildingAt: () => null, H: () => 0 } };
+      reg.init(w, { on() {} }); reg.init(w, { on() {} });
+      const kd = (d.winL.get('keydown') || new Set()).size;
+      sb.YZCam.view = 0; reg.update(0.016, w); reg.update(NaN, w); reg.update(-5, w);
+      const posFin = Number.isFinite(cam.position.x) && Number.isFinite(cam.position.y) && Number.isFinite(cam.position.z);
+      sb.YZCam.view = NaN; const v1 = sb.YZCam.view;
+      sb.YZCam.view = 99; const v2 = sb.YZCam.view;
+      reg.init(null, null); reg.update(0.016, null); reg.dispose(null);
+      f219aOk = kd === 1 && posFin && v1 >= 0 && v1 <= 2 && v2 >= 0 && v2 <= 2;
+    } catch (_) { f219aOk = false; }
+    ok(f219aOk,
+      'סבב 46 / F219 (א): 35-camera.js מונע הרעלת NaN ב-update, מאמת YZCam.view, מונע דליפת אתחול כפול ומגדר null');
+
+    // --- F219 (ב): 58-npc.js ---
+    let f219bOk = false;
+    try {
+      const d = mkDom46(); let reg = null, resolveNpc = null, disp = 0, lastDt = null;
+      const mkNpc = () => ({ spawnAround() {}, warmup() {}, density: () => 1, talking: false, ui: { close() {} }, tap: () => false, update(dt) { lastDt = dt; }, dispose() { disp++; } });
+      const sb = { ...d, console, Math, Number, String, Array, Object, Promise, YZW: { register: s => { reg = s; } }, NPC: { create: () => new Promise(r => { resolveNpc = () => r(mkNpc()); }) } };
+      sb.window = sb; sb.globalThis = sb;
+      vm46.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/58-npc.js'), 'utf8'), sb);
+      const w = { G27: { S: { car: { h: 0, v: 0 } } }, player: { pos: { x: 0, y: 0, z: 0 }, mode: 'walk', speed: 0, inside: false }, camera: {}, renderer: { domElement: d.document.createElement('canvas') }, data: { W: {} }, clock: { date: new Date() }, weather: { rain: 0 }, providers: {} };
+      const api = { group: () => ({}), on() {} };
+      const p = reg.init(w, api); reg.dispose(w); resolveNpc(); await p;
+      const raceClean = !sb.window.G27NPC && (d.winL.get('keydown') || new Set()).size === 0 && disp >= 1;
+      sb.NPC.create = async () => mkNpc();
+      await reg.init(w, api); await reg.init(w, api);
+      const kd = (d.winL.get('keydown') || new Set()).size;
+      reg.update(NaN, w); reg.update(0.016, null); reg.dispose(null);
+      f219bOk = raceClean && kd === 1 && Number.isFinite(lastDt) && lastDt >= 0;
+    } catch (_) { f219bOk = false; }
+    ok(f219bOk,
+      'סבב 46 / F219 (ב): 58-npc.js מונע מרוץ async init->dispose, דליפת אתחול כפול, העברת NaN ל-npc.update וקריסות null');
+
+    // --- F219 (ג): 70-present.js + 81-lido-railing-itm-fix.js ---
+    let f219cOk = false;
+    try {
+      const d = mkDom46(); let reg = null;
+      const sb = { ...d, console, Math, Number, String, Array, Object, Date, Intl, YZW: { register: s => { reg = s; }, setMode() {}, closeSheet() {}, world: {} }, PGEO: { itmToWgs84: () => ({ lat: 31.8, lon: 34.65 }), wgs84ToItm: () => ({ E: 166263, N: 634919 }), encodeScenario: () => '"><img id="xss">' } };
+      sb.window = sb; sb.globalThis = sb;
+      vm46.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/70-present.js'), 'utf8'), sb);
+      reg.init(null);
+      reg.modes[0].enter({ player: { selected: { id: 'b1' }, pos: { x: 0, y: 0, z: 0 } }, clock: { date: new Date() }, data: { buildingAt: () => null } }, 'walk', null);
+      const ovl = d.document.getElementById('yzOverlay');
+      const noXss = !!ovl && !/<img\b/i.test(ovl.innerHTML);
+      reg.modes[0].enter(null, 'walk', null); reg.modes[0].update(0.016, null); reg.dispose(null);
+      const lido = require(path.join(WORLD, 'adapters/81-lido-railing-itm-fix.js'));
+      lido.ADAPTER_SPEC.init(42); lido.ADAPTER_SPEC.dispose(42);
+      lido.patchLidoRailingAndGovernor({ lidoRailing: true, seaLodGovernor: 7 });
+      f219cOk = noXss;
+    } catch (_) { f219cOk = false; }
+    ok(f219cOk,
+      'סבב 46 / F219 (ג): 70-present.js בונה iframe ב-DOM בלי XSS ומגדר null; 81-lido-railing-itm-fix.js מגדר מפתחות WeakMap פרימיטיביים');
+
+    // --- F220 (א): 80-spacex-a27-world-orchestrator.js ---
+    let f220aOk = false;
+    try {
+      const d = mkDom46(), { THREE } = mkThree46(); let reg = null, leoDisp = 0;
+      const sb = { ...d, THREE, console, Math, Number, String, Array, Object, Boolean, YZW: { register: s => { reg = s; } }, TwinStarlinkLeoShell: { createConstellationEngine: () => ({}), createThreeLeoLayer: () => ({ group: new THREE.Group(), update() {}, dispose() { leoDisp++; } }) } };
+      sb.window = sb; sb.globalThis = sb;
+      vm46.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/80-spacex-a27-world-orchestrator.js'), 'utf8'), sb);
+      const w = { scene: new THREE.Group() };
+      reg.init(w, { on() {} }); reg.init(w, { on() {} });
+      const kd = (d.winL.get('keydown') || new Set()).size;
+      const pills = d.body.children.filter(c => c.id === 'yzw-spacex-a27-pill').length;
+      const snap = sb.TwinSpacexA27Orchestrator.setScenario('toString');
+      const snapN = sb.TwinSpacexA27Orchestrator.computeLiveSnapshot(NaN);
+      reg.dispose(w);
+      f220aOk = kd === 1 && pills === 1 && leoDisp >= 1 && snap.scenario !== 'toString' && Number.isFinite(snapN.meshLambda2);
+    } catch (_) { f220aOk = false; }
+    ok(f220aOk,
+      'סבב 46 / F220 (א): 80-spacex-a27-world-orchestrator.js מונע דליפת אתחול כפול, מאמת scenarioKey מול רשימת היתר ומגדר NaN');
+
+    // --- F220 (ב): 60-missions-and-avatar-style.js ---
+    let f220bOk = false;
+    try {
+      const { THREE, stats } = mkThree46();
+      const mp = path.join(WORLD, 'adapters/60-missions-and-avatar-style.js');
+      delete require.cache[require.resolve(mp)];
+      const mod = require(mp);
+      const avProto = mod.buildProceduralStyleAvatar(THREE, 'toString', true);
+      const avNull = mod.buildProceduralStyleAvatar(null, 'realistic', true);
+      const evNaN = mod.evaluateMissionStep('M01', { e: NaN, n: NaN, gates: { anchor_registered: true } });
+      const hInf = mod.estimateHeightFromReference({ refHeightM: Infinity, objectPixelsRectified: 100, refPixelsRectified: 50 });
+      const hNaN = mod.estimateHeightFromReference({ refHeightM: 2, objectPixelsRectified: 100, refPixelsRectified: 50, refSigmaM: NaN });
+      const sc = new THREE.Group(), w = { THREE, scene: sc, data: { H: () => 5, tiles: new Map() } };
+      mod.ADAPTER_SPEC.init(w); const g0 = stats.geoDisposed; mod.ADAPTER_SPEC.init(w);
+      const reinitOk = sc.children.length === 1 && stats.geoDisposed > g0;
+      mod.ADAPTER_SPEC.update(NaN, w);
+      const av = sc.children[0].children.find(c => c.userData && c.userData.limbs);
+      const limbOk = !av || Number.isFinite(av.userData.limbs.leftArm.rotation.x);
+      mod.ADAPTER_SPEC.dispose();
+      f220bOk = avProto && avProto.userData.style === 'realistic' && avNull === null && !evNaN.ok && Number.isFinite(evNaN.distanceToTargetM) && !hInf.valid && !hNaN.valid && reinitOk && limbOk && sc.children.length === 0;
+    } catch (_) { f220bOk = false; }
+    ok(f220bOk,
+      'סבב 46 / F220 (ב): 60-missions-and-avatar-style.js חוסם prototype lookup ב-style, מגדר Infinity/NaN, אתחול כפול ושחרור ללא world');
+
+    // --- F220 (ג): 66-wanted.js ---
+    let f220cOk = false;
+    try {
+      const d = mkDom46(); let reg = null;
+      const sb = { ...d, console, Math, Number, String, Array, Object, WeakMap, location: { search: '' }, YZW: { register: s => { reg = s; }, notice() {}, bus: { emit() {} } } };
+      sb.window = sb; sb.globalThis = sb;
+      vm46.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/66-wanted.js'), 'utf8'), sb);
+      const core = sb.YZWanted.core;
+      const stOk = core.stars(-1).length === 5 && core.stars(99).length === 5 && core.stars(NaN).length === 5 && core.levelOf(NaN) === 0;
+      core.add(null, 50, 'x'); core.tick(null, 1, false);
+      const st = core.create(); core.tick(st, Infinity, false);
+      reg.init({}, { on() {} }); reg.init({}, { on() {} });
+      const domCnt = d.body.children.filter(c => c.id === 'yzWanted').length;
+      sb.YZTraffic = { cars: [null, { crash: 10 }] };
+      reg.update(0.016, null); reg.update(0.016, { player: { mode: 'walk' } }); reg.dispose();
+      f220cOk = stOk && Number.isFinite(st.t) && domCnt === 1;
+    } catch (_) { f220cOk = false; }
+    ok(f220cOk,
+      'סבב 46 / F220 (ג): 66-wanted.js חוסם RangeError ב-stars(-1|99|NaN), מגדר levelOf(NaN)/null/Infinity ומונע דליפת אתחול כפול');
+
+    // --- F221 (א): 01-version-hud.js ---
+    let f221aOk = false;
+    try {
+      const vp = path.join(WORLD, 'adapters/01-version-hud.js');
+      delete require.cache[require.resolve(vp)];
+      const mod = require(vp);
+      const h0 = mod.evaluateTelemetryHealth(null, null);
+      const h1 = mod.evaluateTelemetryHealth({ triangles: NaN, drawCalls: Infinity, fps: NaN }, {});
+      const d = mkDom46(); let reg = null;
+      const sb = { ...d, console, Math, Number, String, Array, Object, YZW: { register: s => { reg = s; } }, YZW_VERSION: { semver: '0.6.0', highlights: 'bad', budgets: { scene_max_triangles: 10, scene_max_draw_calls: 1 } } };
+      sb.window = sb; sb.globalThis = sb;
+      vm46.runInNewContext(fs.readFileSync(vp, 'utf8'), sb);
+      reg.init({}, { on() {} }); reg.init({}, { on() {} });
+      const bCnt = d.body.children.filter(c => c.id === 'yzw-version-badge').length;
+      const kd = (d.winL.get('keydown') || new Set()).size;
+      const bEl = d.document.getElementById('yzw-version-badge');
+      if (bEl && bEl._l.get('click')) bEl._l.get('click').forEach(fn => fn());
+      reg.dispose();
+      f221aOk = h0.status === 'green' && Array.isArray(h1.warnings) && bCnt === 1 && kd === 1;
+    } catch (_) { f221aOk = false; }
+    ok(f221aOk,
+      'סבב 46 / F221 (א): 01-version-hud.js מגדר evaluateTelemetryHealth(null|NaN), highlights לא-מערך ודליפת אתחול כפול');
+
+    // --- F221 (ב): 60-account.js ---
+    let f221bOk = false;
+    try {
+      const d = mkDom46(); let reg = null;
+      const sb = { ...d, console, Math, Number, String, Array, Object, Date, JSON, URLSearchParams, Uint8Array, Promise, location: { search: '', hostname: '127.0.0.1' }, crypto: { getRandomValues: a => a.fill(7) }, fetch: () => Promise.reject(new Error('offline')), YZW: { register: s => { reg = s; } } };
+      sb.window = sb; sb.globalThis = sb;
+      vm46.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/60-account.js'), 'utf8'), sb);
+      reg.init({}, { on() {} }); reg.init({}, { on() {} });
+      const pCnt = d.body.children.filter(c => c.id === 'yzAcctP').length;
+      const kd = (d.winL.get('keydown') || new Set()).size;
+      const ivs = [...d.timers.values()].filter(t => t.type === 'iv').length;
+      sb.YZAcct.me = { user: null, profiles: null };
+      const btn = d.document.getElementById('yzAcct'); if (btn && btn.onclick) btn.onclick();
+      const panel = d.document.getElementById('yzAcctP');
+      if (panel && panel._l.get('input')) {
+        panel._l.get('input').forEach(fn => fn({ target: { dataset: { k: 'pollutedKey' }, value: 'evil' } }));
+        panel._l.get('input').forEach(fn => fn({ target: { dataset: { k: 'height' }, value: 'bad' } }));
+      }
+      const cleanEdit = !sb.YZAcct.edit || !Object.prototype.hasOwnProperty.call(sb.YZAcct.edit, 'pollutedKey');
+      reg.dispose();
+      f221bOk = pCnt === 1 && kd === 1 && ivs === 1 && cleanEdit;
+    } catch (_) { f221bOk = false; }
+    ok(f221bOk,
+      'סבב 46 / F221 (ב): 60-account.js מונע דליפת DOM/interval/keydown באתחול כפול, חוסם הזרקת מפתחות ומגדר profiles=null');
+
+    // --- F221 (ג): 01-version-hud.js HTML escaping of warnings & quotes ---
+    const vhSrc46 = fs.readFileSync(path.join(WORLD, 'adapters/01-version-hud.js'), 'utf8');
+    ok(/replace\(\/\[&<>"'\]\/g/.test(vhSrc46) && /escHtml\(/.test(vhSrc46),
+      'סבב 46 / F221 (ג): 01-version-hud.js מבצע escaping מלא של HTML כולל מירכאות ואזהרות ב-renderPanelHtml');
+
+    // --- F222 (א)/(ב)/(ג): 64-map.js ---
+    let f222aOk = false, f222bOk = false, f222cOk = false;
+    try {
+      const d = mkDom46(); let reg = null;
+      const sb = { ...d, console, Math, Number, String, Array, Object, Map, Set, URLSearchParams, devicePixelRatio: 1, performance: { now: () => 1000 }, requestAnimationFrame: () => 1, Image: class { set src(v) { this._s = v; } }, location: { search: '' }, YZW: { register: s => { reg = s; }, notice() {}, mode: () => 'walk', setMode() {}, placeAt() {} } };
+      sb.window = sb; sb.globalThis = sb;
+      const mapSrc46 = fs.readFileSync(path.join(WORLD, 'adapters/64-map.js'), 'utf8');
+      vm46.runInNewContext(mapSrc46, sb);
+      const M = sb.YZMap;
+      M.close(); // before init
+      const w = { coords: { toITM: (x, z) => ({ E: 166263 + x, N: 634919 - z }), itmToWgs84: () => ({ lat: 31.8, lon: 34.65 }), wgs84ToItm: () => ({ E: 166263, N: 634919 }), toScene: () => ({ x: 0, z: 0 }) }, player: { pos: { x: 0, y: 0, z: 0 } }, G27: null };
+      reg.init(w); reg.init(w);
+      f222aOk = d.body.children.filter(c => c.id === 'yzMap').length === 1 && (d.winL.get('keydown') || new Set()).size === 1 && (d.winL.get('resize') || new Set()).size === 1;
+      M.openMap();
+      const z0 = M.z, lat0 = M.lat, lon0 = M.lon;
+      M.zoomAt(NaN, 100, 100);
+      M.choose(null); M.choose({ lat: NaN, lon: NaN });
+      M.open = true; M.acc = 0; M.dirty = false;
+      reg.update(NaN); reg.update(0.6);
+      f222bOk = M.z === z0 && M.lat === lat0 && M.lon === lon0 && M.dirty === true && Number.isFinite(M.acc);
+      reg.dispose(); M.close();
+      f222cOk = !/'abcd'\[\(x \+ y\) % 4\]/.test(mapSrc46) && /Math\.max\(-85\.05/.test(mapSrc46);
+    } catch (_) { f222aOk = false; f222bOk = false; f222cOk = false; }
+    ok(f222aOk,
+      'סבב 46 / F222 (א): 64-map.js מגדר close() לפני init ומונע דליפת DOM ו-5 מאזינים באתחול כפול');
+    ok(f222bOk,
+      'סבב 46 / F222 (ב): 64-map.js מונע הרעלת NaN ב-zoomAt/update ומגדר choose(null|{lat:NaN}) ו-W.G27 חסר');
+    ok(f222cOk,
+      'סבב 46 / F222 (ג): 64-map.js מתקן באג מודולו שלילי ב-tileURL ומגביל lat2y להימנע מ-Infinity בקטבים');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

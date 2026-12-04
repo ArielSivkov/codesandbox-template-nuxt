@@ -71,11 +71,19 @@
     return total;
   }
 
+  function getStyleProfile(styleKey) {
+    if (typeof styleKey === 'string' && Object.prototype.hasOwnProperty.call(AVATAR_STYLE_PROFILES, styleKey)) {
+      return AVATAR_STYLE_PROFILES[styleKey];
+    }
+    return AVATAR_STYLE_PROFILES.realistic;
+  }
+
   // Builds a procedural fallback / proxy rigged character around local (0,0,0)
   // matching the chosen style ('realistic' vs 'stylized') while external CC0 GLB loads.
   function buildProceduralStyleAvatar(THREE, styleKey, includeHardHat) {
-    var profile = AVATAR_STYLE_PROFILES[styleKey] || AVATAR_STYLE_PROFILES.realistic;
-    var seg = styleKey === 'realistic' ? 14 : 8;
+    if (!THREE || typeof THREE.Group !== 'function') return null;
+    var profile = getStyleProfile(styleKey);
+    var seg = profile.id === 'realistic' ? 14 : 8;
     var p = profile.proportions;
     var avatar = new THREE.Group();
     avatar.name = 'esh27-avatar-' + profile.id;
@@ -160,11 +168,16 @@
     }
     if (!m) return { ok: false, reason: 'unknown_mission' };
     if (!telemetry || typeof telemetry !== 'object') return { ok: false, reason: 'missing_telemetry', missionId: m.id, xpAwarded: 0 };
-    var dx = (telemetry.e || 0) - m.targetE;
-    var dn = (telemetry.n || 0) - m.targetN;
+    var te = Number(telemetry.e);
+    var tn = Number(telemetry.n);
+    if (!Number.isFinite(te) || !Number.isFinite(tn)) {
+      return { ok: false, reason: 'invalid_coordinates', missionId: m.id, distanceToTargetM: 999999, requiredRadiusM: m.radiusM, inRange: false, gatePassed: false, xpAwarded: 0 };
+    }
+    var dx = te - m.targetE;
+    var dn = tn - m.targetN;
     var distM = Math.sqrt(dx * dx + dn * dn);
     var inRange = distM <= m.radiusM;
-    var gatePassed = Boolean(telemetry.gates && telemetry.gates[m.yazamGate]);
+    var gatePassed = Boolean(telemetry.gates && Object.prototype.hasOwnProperty.call(telemetry.gates, m.yazamGate) && telemetry.gates[m.yazamGate]);
     return {
       ok: inRange && gatePassed,
       missionId: m.id,
@@ -182,13 +195,13 @@
     if (!params || typeof params !== 'object') {
       return { valid: false, reason: 'missing_params' };
     }
-    var hRefM = params.refHeightM;
-    var sigmaRefM = params.refSigmaM || 0.01;
-    var pxObj = params.objectPixelsRectified;
-    var pxRef = params.refPixelsRectified;
-    var sigmaPx = params.pixelSigma || 1.5;
+    var hRefM = Number(params.refHeightM);
+    var sigmaRefM = params.refSigmaM === undefined ? 0.01 : Number(params.refSigmaM);
+    var pxObj = Number(params.objectPixelsRectified);
+    var pxRef = Number(params.refPixelsRectified);
+    var sigmaPx = params.pixelSigma === undefined ? 1.5 : Number(params.pixelSigma);
 
-    if (!(hRefM > 0 && pxObj > 0 && pxRef > 4)) {
+    if (!(Number.isFinite(hRefM) && Number.isFinite(pxObj) && Number.isFinite(pxRef) && Number.isFinite(sigmaRefM) && Number.isFinite(sigmaPx) && hRefM > 0 && pxObj > 0 && pxRef > 4 && sigmaRefM >= 0 && sigmaPx >= 0)) {
       return { valid: false, reason: 'insufficient_reference_pixels' };
     }
     var ratio = pxObj / pxRef;
@@ -263,6 +276,7 @@
     id: 'missions-and-avatar-style',
     order: 60,
     init: function (world) {
+      ADAPTER_SPEC.dispose(S.worldRef || world);
       var THREE = (world && world.THREE) || (typeof window !== 'undefined' ? window.THREE : null);
       if (!THREE || !world || !world.scene) return;
 
@@ -296,7 +310,7 @@
           savedStyle = q || window.localStorage.getItem('esh27_char_style') || 'realistic';
         }
       } catch (_) {}
-      if (!AVATAR_STYLE_PROFILES[savedStyle]) savedStyle = 'realistic';
+      if (!Object.prototype.hasOwnProperty.call(AVATAR_STYLE_PROFILES, savedStyle)) savedStyle = 'realistic';
       S.activeStyle = savedStyle;
 
       S.previewAvatar = buildProceduralStyleAvatar(THREE, S.activeStyle, true);
@@ -325,7 +339,8 @@
       if (S.threeRef && (S.lastBaseY !== S.group.position.y || S.lastTileCount !== tc)) {
         placeMissionBeacons(S.threeRef, w, ASHDOD_YAZAM_MISSIONS[0].e, ASHDOD_YAZAM_MISSIONS[0].n);
       }
-      S.clockSec += dt || 0.016;
+      var safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 0.016;
+      S.clockSec += safeDt;
       if (S.beaconsMesh && S.beaconsMesh.material) {
         S.beaconsMesh.material.emissiveIntensity = 0.55 + 0.35 * Math.sin(S.clockSec * 2.5);
       }
@@ -336,6 +351,7 @@
       }
     },
     dispose: function (world) {
+      var targetWorld = world || S.worldRef;
       S.active = false;
       S.clockSec = 0;
       S.worldRef = null;
@@ -343,7 +359,8 @@
       S.lastBaseY = null;
       S.lastTileCount = -1;
       if (!S.group) return;
-      if (world && world.scene) world.scene.remove(S.group);
+      if (targetWorld && targetWorld.scene) targetWorld.scene.remove(S.group);
+      else if (S.group.parent && typeof S.group.parent.remove === 'function') S.group.parent.remove(S.group);
       disposeObject3D(S.group);
       S.group = null;
       S.beaconsMesh = null;
@@ -362,7 +379,7 @@
       },
       setCharacterStyle: function (styleKey) {
         if (!S.active || !S.group) return false;
-        if (!AVATAR_STYLE_PROFILES[styleKey]) return false;
+        if (typeof styleKey !== 'string' || !Object.prototype.hasOwnProperty.call(AVATAR_STYLE_PROFILES, styleKey)) return false;
         S.activeStyle = styleKey;
         try {
           if (typeof window !== 'undefined' && window.localStorage) {

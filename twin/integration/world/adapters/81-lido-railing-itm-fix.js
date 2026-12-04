@@ -32,13 +32,13 @@
   });
 
   function patchLidoRailingAndGovernor(registry) {
-    registry = registry || {};
-    if (registry.lidoRailing) {
+    registry = (registry && typeof registry === 'object') ? registry : {};
+    if (registry.lidoRailing && typeof registry.lidoRailing === 'object') {
       registry.lidoRailing.itmE = LIDO_RAILING_ANCHOR_ITM.itmE;
       registry.lidoRailing.itmN = LIDO_RAILING_ANCHOR_ITM.itmN;
       registry.lidoRailing.elevationM = LIDO_RAILING_ANCHOR_ITM.elevationM;
     }
-    if (registry.seaLodGovernor) {
+    if (registry.seaLodGovernor && typeof registry.seaLodGovernor === 'object') {
       registry.seaLodGovernor.SCENE_DRAW_CALL_BUDGET = UNIFIED_STUDIO_BUDGETS.STUDIO_RELEASE_GATE_CAP;
     }
     return UNIFIED_STUDIO_BUDGETS;
@@ -51,13 +51,13 @@
     id: '81-lido-railing-itm-fix',
     order: 82,
     init: function (world) {
-      if (!world) return;
+      if (!world || typeof world !== 'object') return;
       var hasEntry = savedMap ? savedMap.has(world) : (savedFallback && savedFallback.world === world);
       if (!hasEntry) {
         var entry = {
           world: world,
-          lido: world.lidoRailing ? { itmE: world.lidoRailing.itmE, itmN: world.lidoRailing.itmN, elevationM: world.lidoRailing.elevationM } : null,
-          govBudget: world.seaLodGovernor ? world.seaLodGovernor.SCENE_DRAW_CALL_BUDGET : undefined
+          lido: (world.lidoRailing && typeof world.lidoRailing === 'object') ? { itmE: world.lidoRailing.itmE, itmN: world.lidoRailing.itmN, elevationM: world.lidoRailing.elevationM } : null,
+          govBudget: (world.seaLodGovernor && typeof world.seaLodGovernor === 'object') ? world.seaLodGovernor.SCENE_DRAW_CALL_BUDGET : undefined
         };
         if (savedMap) savedMap.set(world, entry);
         savedFallback = entry;
@@ -74,16 +74,16 @@
       }
     },
     dispose: function (world) {
-      var w = world || (savedFallback && savedFallback.world);
-      if (!w) return;
+      var w = (world && typeof world === 'object') ? world : (savedFallback && savedFallback.world);
+      if (!w || typeof w !== 'object') return;
       var entry = savedMap ? savedMap.get(w) : (savedFallback && savedFallback.world === w ? savedFallback : null);
       if (!entry) return;
-      if (entry.lido && w.lidoRailing) {
+      if (entry.lido && w.lidoRailing && typeof w.lidoRailing === 'object') {
         w.lidoRailing.itmE = entry.lido.itmE;
         w.lidoRailing.itmN = entry.lido.itmN;
         w.lidoRailing.elevationM = entry.lido.elevationM;
       }
-      if (entry.govBudget !== undefined && w.seaLodGovernor) {
+      if (entry.govBudget !== undefined && w.seaLodGovernor && typeof w.seaLodGovernor === 'object') {
         w.seaLodGovernor.SCENE_DRAW_CALL_BUDGET = entry.govBudget;
       }
       if (savedMap) savedMap.delete(w);

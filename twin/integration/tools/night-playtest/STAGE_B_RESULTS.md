@@ -1395,3 +1395,39 @@
 | יעד city:חוגלה (עמק חפר) | PASS | loaded=true ground=1m nearBlds=74 walk=3.1m dark=0% shot=shots/stageb_city_hogla.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 06:06:57 UTC · phase=cities · כשלונות=2
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 3/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:משמר השרון (עמק חפר) | FAIL | loaded=true ground=1m nearBlds=0 walk=4.4m dark=0% shot=shots/stageb_city_mishmarhasharon.jpg |
+| יעד city:ניצני עוז (שרון) | FAIL | loaded=true ground=1m nearBlds=0 walk=6.5m dark=0% shot=shots/stageb_city_nitzaneioz.jpg |
+| יעד city:יעף (לב השרון) | PASS | loaded=true ground=1m nearBlds=66 walk=4.4m dark=0% shot=shots/stageb_city_yaaf.jpg |
+| יעד city:יקום (חוף השרון) | PASS | loaded=true ground=1m nearBlds=25 walk=4.9m dark=0% shot=shots/stageb_city_yakum.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-04 06:08:46 UTC · phase=cities · כשלונות=2
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 3/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:עין החורש (עמק חפר) | FAIL | loaded=true ground=1m nearBlds=0 walk=5.2m dark=0% shot=shots/stageb_city_einhahoresh.jpg |
+| יעד city:ניצני עוז (שרון) | FAIL | loaded=true ground=1m nearBlds=0 walk=6m dark=0% shot=shots/stageb_city_nitzaneioz.jpg |
+| יעד city:יעף (לב השרון) | PASS | loaded=true ground=1m nearBlds=66 walk=3.8m dark=0% shot=shots/stageb_city_yaaf.jpg |
+| יעד city:יקום (חוף השרון) | PASS | loaded=true ground=1m nearBlds=25 walk=5.5m dark=0% shot=shots/stageb_city_yakum.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-04 06:12:20 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:עין החורש (עמק חפר) | PASS | loaded=true ground=1m nearBlds=34 walk=2.5m dark=0% shot=shots/stageb_city_einhahoresh.jpg |
+| יעד city:ניצני עוז (שרון) | PASS | loaded=true ground=1m nearBlds=143 walk=0.8m dark=0% shot=shots/stageb_city_nitzaneioz.jpg |
+| יעד city:יעף (לב השרון) | PASS | loaded=true ground=1m nearBlds=66 walk=4.4m dark=0% shot=shots/stageb_city_yaaf.jpg |
+| יעד city:יקום (חוף השרון) | PASS | loaded=true ground=1m nearBlds=25 walk=4.9m dark=0% shot=shots/stageb_city_yakum.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
