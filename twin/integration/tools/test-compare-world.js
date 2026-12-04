@@ -136,6 +136,8 @@ const ITM = require('../world/js/itm.js'), POSE = require('../world/js/comparepo
   await p.evaluate(() => new Promise(r => { let n = 0; requestAnimationFrame(function t() { if (++n >= 4) r(); else requestAnimationFrame(t); }); }));   // כמו ביציאה הראשונה: 4 פריימים אחרי היציאה (רינדור תוכנה איטי ב-Actions)
   ok(jump.fov === before.fov && jump.near === before.near, `באותו פריים של היציאה שדה הראייה כבר ${jump.fov}° (לפני: ${before.fov}°) – בלי קפיצה של פריים ל-72° מ-resize של המשחק`);
   const end = await snap(); ok(end.mode === before.mode && fullBuf(end) && end.fov === before.fov, `יציאה שנייה: שוב ${end.mode}, ${end.w}×${end.h}, ${end.fov}°`);
+  // הרזולוציה הדינמית (host.js) משנה יחס פיקסלים ושולחת resize – בגוף ראשון שדה הראייה נשאר באותו פריים (היה 72°: אדום ב-Actions 04.12 09:46, קנבס 324×720)
+  { const r = await p.evaluate(() => { const c = YZW.world.camera, n0 = c.near; dispatchEvent(new Event('resize')); return { fov: c.fov, near: n0 }; }); ok(r.near >= 0.2 || r.fov === before.fov, `resize כמו של הרזולוציה הדינמית בגוף ראשון: שדה ראייה ${r.fov}° באותו פריים (לפני: ${before.fov}°)`); }
   ok(errs.length === 0, 'אין שגיאות JS' + (errs.length ? ': ' + errs.slice(0, 4).join(' | ') : ''));
   stop = true; await feeder; await b.close(); console.log(fail ? `${fail} נכשלו` : 'הכול עבר'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
