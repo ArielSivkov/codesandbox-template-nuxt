@@ -27,7 +27,7 @@
     if (cl && (cl.contains('yz-map-open') || cl.contains('yz-ovl') || cl.contains('yz-cmp') || cl.contains('yz-acct-open') || cl.contains('yz-card-open'))) return true;
     for (const id of ['menu', 'env', 'mine', 'yzSheet', 'yzMpP', 'npcDlg', 'card', 'yzw-version-panel', 'yzw-spacex-a27-drawer']) {
       const e = document.getElementById(id);
-      if (e && getComputedStyle(e).display !== 'none') return true;
+      if (e && (typeof getComputedStyle === 'function' ? getComputedStyle(e).display !== 'none' : e.style && e.style.display !== 'none')) return true;
     }
     const mr = document.getElementById('yzMore');
     if (mr && mr.classList.contains('open')) return true;
@@ -53,7 +53,7 @@
       if (C.key) { removeEventListener('keydown', C.key); C.key = null; }
       if (!world) return;
       const top = document.getElementById('top');
-      if (top && !document.getElementById('yzCam')) { const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzCam'; b.setAttribute('aria-label', 'החלפת מבט מצלמה'); b.textContent = ICONS[C.view]; b.onclick = cycle; top.insertBefore(b, document.getElementById('bMine')); }
+      if (top && !document.getElementById('yzCam')) { const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzCam'; b.setAttribute('aria-label', 'החלפת מבט מצלמה'); b.textContent = ICONS[C.view]; b.onclick = cycle; const bm = document.getElementById('bMine'); top.insertBefore(b, bm && bm.parentNode === top ? bm : null); }
       C.key = e => { const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return; if (overlayBlocked(world)) return; if (!target(world)) return; if (e.code === 'KeyV' || e.code === 'F5') { e.preventDefault(); cycle(); } };
       addEventListener('keydown', C.key);
       if (api && typeof api.on === 'function') api.on('mode', () => { C.blend = 0; if (C.hidden) setPlayerVisible(world, true); });
@@ -71,14 +71,14 @@
       if (C.view === 0) {
         const pitch = t.kind === 'foot' || t.kind === 'drone' ? -(((S.cam && S.cam.pitch) || 0) - 0.3) * 1.3 : -0.05;
         pos = new THREE.Vector3(t.x + fx * t.fwd + rx * t.side, t.y + t.eye, t.z + fz * t.fwd + rz * t.side);
-        if (t.kind === 'foot') pos.y += Math.sin((S.t || 0) * 9) * Math.min(S.speed || 0, 6) * 0.006;   // נדנוד הליכה עדין
+        if (t.kind === 'foot') { const st = Number.isFinite(S.t) ? S.t : 0, sp = Number.isFinite(S.speed) ? Math.max(0, Math.min(S.speed, 6)) : 0; pos.y += Math.sin(st * 9) * sp * 0.006; }   // נדנוד הליכה עדין
         look = new THREE.Vector3(pos.x + fx * 10 * Math.cos(pitch), pos.y + Math.sin(pitch) * 10, pos.z + fz * 10 * Math.cos(pitch));
         if (t.kind === 'foot' && !C.hidden) setPlayerVisible(world, false);
         cam.near = 0.08; cam.fov = portrait ? 68 : 56; C.fov0 = true;
       } else {
         // מלפנים: המצלמה מול הדמות ומביטה עליה, עם קיצור מרחק מול קירות
         const camPitch = (S.cam && Number.isFinite(S.cam.pitch)) ? S.cam.pitch : 0.3;
-        const cp = Math.cos(camPitch), sp = Math.sin(camPitch); let d = Math.min(t.back, (S.cam && S.cam.dist) || t.back);
+        const cp = Math.cos(camPitch), sp = Math.sin(camPitch); let d = Math.min(t.back, (S.cam && Number.isFinite(S.cam.dist) && S.cam.dist > 0) ? S.cam.dist : t.back);
         const ty = t.y + (t.kind === 'foot' ? 1.5 : t.eye);
         let hitF = false;
         for (let s = 1; s <= 10; s++) { const sd = d * (s / 10), px = t.x + fx * cp * sd, pz = t.z + fz * cp * sd, py = ty + sp * sd; if (!clearOf(world, px, py, pz)) { d = Math.max(0.45, sd - 0.45); hitF = true; break; } }

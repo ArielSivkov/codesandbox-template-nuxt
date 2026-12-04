@@ -16,7 +16,7 @@
   }
   function sky(world) { const M = X.M; if (!M || !world) return; const u = world.sky && world.sky.material && world.sky.material.uniforms, f = world.scene && world.scene.fog;
     if (world.weather) M.setWind(world.weather.wind); if (world.sun) M.setSun(world.sun.dir);
-    M.setSky({ top: u && u.top.value, hor: u && u.hor.value, fogColor: f && f.color, fogNear: f && f.near, fogFar: f && f.far }); }
+    M.setSky({ top: u && u.top && u.top.value, hor: u && u.hor && u.hor.value, fogColor: f && f.color, fogNear: f && f.near, fogFar: f && f.far }); }
   YZW.register({
     id: 'maritime', name: 'ים, נמל, מרינה, אוניות, סירה', dept: 'maritime', order: 45, provides: ['boat'], timeoutMs: 40000,
     async init(world, api) {
@@ -26,7 +26,9 @@
       const W = world.data, WW = W.W;
       const mod = await import(new URL('mods/maritime/maritime.js', location.href).href);
       if (myGen !== X.gen) return;
-      const fx = await (await fetch('mods/maritime/fixtures/ashdod_maritime_fixture.json')).json();
+      const resp = await fetch('mods/maritime/fixtures/ashdod_maritime_fixture.json');
+      if (!resp.ok) throw new Error('maritime fixture HTTP ' + resp.status);
+      const fx = await resp.json();
       if (myGen !== X.gen) return;
       X.mod = mod;
       const tileFrame = { toITM: (x, z) => WW.toITM(x, z), toScene: (E, N) => WW.toScene(E, N) };
@@ -43,9 +45,9 @@
       enter(world, from, pos) {
         const M = X.M; if (!M || !world || !pos) return;
         let x = Number.isFinite(pos.x) ? pos.x : 0, z = Number.isFinite(pos.z) ? pos.z : 0;
-        const lights = (M.features || []).filter(f => f.kind === 'light').slice(-2);
+        const lights = (M.features || []).filter(f => f && f.kind === 'light' && Array.isArray(f.pts) && f.pts.length && Array.isArray(f.pts[0])).slice(-2);
         if (lights.length === 2) { x = (lights[0].pts[0][0] + lights[1].pts[0][0]) / 2 + 25; z = (lights[0].pts[0][1] + lights[1].pts[0][1]) / 2 + 70; }
-        if (!M.isWater(x, z)) { for (let d = 20; d < 4000; d += 20) if (M.isWater(pos.x - d, pos.z)) { x = pos.x - d - 30; z = pos.z; break; } }
+        if (!M.isWater(x, z)) { const ox = x, oz = z; for (let d = 20; d < 4000; d += 20) if (M.isWater(ox - d, oz)) { x = ox - d - 30; z = oz; break; } }
         if (X.boat) { disposeBoatMesh(X.boat); X.boat = null; }
         X.boat = M.createBoat(x, z, Math.PI * 0.9); if (world.G27 && world.G27.S && world.G27.S.cam) { world.G27.S.cam.yaw = Math.PI * 0.9; world.G27.S.cam.pitch = 0.25; }
         const by = (X.boat && X.boat.state && Number.isFinite(X.boat.state.y)) ? X.boat.state.y : 0;
@@ -74,6 +76,6 @@
         return { x: s.x, y: s.y, z: s.z, speed: Math.abs(s.u), alt: 0 };
       },
     }],
-    hudPanels: [{ id: 'boat', render(el, world) { if (!el || !world || !world.player || world.player.mode !== 'boat' || !X.boat || !X.mod) return; const s = X.boat.state; el.textContent = `⚓ ${X.mod.knots(Math.abs(s.u)).toFixed(0)} קשר${s.planing ? ' · גלישה' : ''}`; } }],
+    hudPanels: [{ id: 'boat', render(el, world) { if (!el || !world || !world.player || world.player.mode !== 'boat' || !X.boat || !X.mod) return; const s = X.boat.state; if (!s) return; el.textContent = `⚓ ${X.mod.knots(Math.abs(s.u || 0)).toFixed(0)} קשר${s.planing ? ' · גלישה' : ''}`; } }],
   });
 })();

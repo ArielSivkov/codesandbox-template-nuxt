@@ -11,19 +11,24 @@
   const D = { drone: null, stepper: null, wind: null, windT: 0, mesh: null, camD: 3.4, hitT: 0 };
 
   function nearBoxes(world, x, z, r) {
+    if (!world || !world.data || typeof world.data.near !== 'function' || !Number.isFinite(x) || !Number.isFinite(z)) return [];
     const out = []; let n = 0;
-    for (const b of world.data.near(x, z, r) || []) { if (n++ > 60) break;
-      out.push({ x: (b.minx + b.maxx) / 2, z: (b.minz + b.maxz) / 2, sx: b.maxx - b.minx, sz: b.maxz - b.minz, h: Math.max(3, b.top - Math.max(0, world.data.H(b.cx, b.cz))), rot: 0 }); }
+    const hFn = typeof world.data.H === 'function' ? world.data.H : () => 0;
+    for (const b of world.data.near(x, z, r) || []) { if (!b || n++ > 60) break;
+      out.push({ x: (b.minx + b.maxx) / 2, z: (b.minz + b.maxz) / 2, sx: b.maxx - b.minx, sz: b.maxz - b.minz, h: Math.max(3, b.top - Math.max(0, hFn(b.cx, b.cz))), rot: 0 }); }
     return out;
   }
   function buildWind(world, x, z) {
+    if (!world || !world.weather || !PH) return;
     const w = world.weather, B = nearBoxes(world, x, z, 160);
-    const prev = D.wind; D.wind = PH.createWind({ speed10: w.windSpeed, fromDeg: w.windFrom, buildings: B, gusts: true, seed: 2711, gammaDeg: GAMMA, groundY: Math.max(0, world.data.H(x, z)), turbulenceScale: Math.max(1, w.gust - 0.3) });
+    const hFn = world.data && typeof world.data.H === 'function' ? world.data.H : () => 0;
+    const prev = D.wind; D.wind = PH.createWind({ speed10: w.windSpeed, fromDeg: w.windFrom, buildings: B, gusts: true, seed: 2711, gammaDeg: GAMMA, groundY: Math.max(0, hFn(x, z)), turbulenceScale: Math.max(1, (Number.isFinite(w.gust) ? w.gust : 1) - 0.3) });
     if (D.stepper && prev) D.stepper = PH.createStepper(D.drone, { wind: D.wind, collide: D.collide });
   }
   function collider(world) {
     return (p, r, v) => {
-      const W = world.data; const c = W.collide(p.x, p.z, r, p.y - r, p.y + r);
+      const W = world && world.data; if (!W || typeof W.collide !== 'function' || !p || !v) return null;
+      const c = W.collide(p.x, p.z, r, p.y - r, p.y + r);
       if (!c || (Math.abs(c.x - p.x) < 1e-6 && Math.abs(c.z - p.z) < 1e-6)) return null;
       let nx = c.x - p.x, nz = c.z - p.z; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
       const vn = v.x * nx + v.z * nz; const nv = vn < 0 ? { x: v.x - 1.3 * vn * nx, y: v.y, z: v.z - 1.3 * vn * nz } : v;
@@ -39,7 +44,7 @@
       if (!world || !world.providers || !window.ESH27Physics) return;
       PH = window.ESH27Physics; GAMMA = PH.itmConvergence(LAT, LON);
       world.providers.sun = (date, lat, lon, o) => PH.sunPosition(date, lat, lon, o);   // o = {pressure, temperature} מהמארח – שבירה לפי מזג האוויר
-      world.providers.sunVector = sp => PH.sunVector(sp.elevation, sp.azimuth, GAMMA);
+      world.providers.sunVector = sp => PH.sunVector(sp && Number.isFinite(sp.elevation) ? sp.elevation : 0, sp && Number.isFinite(sp.azimuth) ? sp.azimuth : 0, GAMMA);
       world.providers.sunTimes = (y, mo, d, lat, lon) => PH.sunTimes(y, mo + 1, d, lat, lon);
       world.providers.gammaDeg = GAMMA; if (world.sun) world.sun.source = 'physics ' + (PH.VERSION || '') + ' (NOAA, ±0.005°)';
       // בדיקת עקביות מול המשחק (מתועד ביומן)

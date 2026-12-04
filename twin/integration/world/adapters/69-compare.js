@@ -168,7 +168,7 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
 
   // ---------------------------------------------------------------- מיקום, תנוחה ומצלמת העולם
   function worldHeading() { return P.norm360((C.h == null ? 0 : C.h) + C.conv + C.offset); }
-  function toLatLon(x, z) { const c = W0.coords; if (!c.toRealITM || !c.itmToWgs84) return null; const r = c.toRealITM(x, z); return Object.assign({ E: r.E, N: r.N }, c.itmToWgs84(r.E, r.N)); }
+  function toLatLon(x, z) { const c = W0 && W0.coords; if (!c || !c.toRealITM || !c.itmToWgs84) return null; const r = c.toRealITM(x, z); if (!r) return null; const ll = c.itmToWgs84(r.E, r.N); return ll ? Object.assign({ E: r.E, N: r.N }, ll) : null; }
   function fromLatLon(lat, lon) { const I = window.ITM, r = I.wgs84ToItm(lat, lon), s = I.itmToSample(r.E, r.N); return W0.data.W.toScene(s.E, s.N); }   // WGS84 → ITM → מסגרת הדגימה → סצנה (כמו spawnAtLatLon)
   function stepPose(dt) {
     const Wd = W0.data.W, g = C.gps, L = window.GPSLock;
@@ -183,9 +183,10 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     const S = W0.G27.S; S.heading = S.cam.yaw = P.gameYaw(worldHeading());
   }
   function applyCamera() {
-    const cam = W0.camera, e = P.euler(worldHeading(), C.p, C.roll ? C.r : 0), b = C.pn.world;
+    const cam = W0 && W0.camera, e = P.euler(worldHeading(), C.p, C.roll ? C.r : 0), b = C.pn && C.pn.world;
+    if (!cam) return;
     cam.position.set(C.eye.x, C.eye.y, C.eye.z); cam.rotation.set(e.x, e.y, e.z, 'YXZ');
-    cam.fov = C.vfov; cam.aspect = b.w / b.h; cam.near = 0.1; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    cam.fov = C.vfov; if (b && b.w > 0 && b.h > 0) cam.aspect = b.w / b.h; cam.near = 0.1; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     if (W0.sky) W0.sky.position.copy(cam.position);
     if (C.player && C.player.visible) C.player.visible = false;   // תוסף המצלמה מחזיר את הדמות בכל החלפת מצב – כאן המבט יוצא מהראש שלה
   }
@@ -244,14 +245,18 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     return new Promise(res => requestAnimationFrame(async () => {
       let meta = null;
       try {
-        fovUpdate(); const gl = W0.renderer.domElement, pn = C.pn, cr = P.cropRect(v.videoWidth, v.videoHeight, pn.cam.w, pn.cam.h), ow = Math.round(Math.min(720, cr.w)), oh = Math.round(ow * pn.cam.h / pn.cam.w);
+        fovUpdate(); const gl = W0.renderer.domElement, pn = C.pn;
+        if (!pn || !pn.cam || pn.cam.w <= 0 || pn.cam.h <= 0) throw new Error('חלון מצלמה לא תקין');
+        const cr = P.cropRect(v.videoWidth, v.videoHeight, pn.cam.w, pn.cam.h), ow = Math.max(1, Math.round(Math.min(720, cr.w))), oh = Math.max(1, Math.round(ow * pn.cam.h / pn.cam.w));
         const a = document.createElement('canvas'), b = document.createElement('canvas'); a.width = b.width = ow; a.height = b.height = oh;
-        a.getContext('2d').drawImage(v, cr.x, cr.y, cr.w, cr.h, 0, 0, ow, oh); b.getContext('2d').drawImage(gl, 0, 0, gl.width, gl.height, 0, 0, ow, oh);
+        const ca = a.getContext('2d'), cb = b.getContext('2d'); if (!ca || !cb) throw new Error('אין הקשר 2D');
+        ca.drawImage(v, cr.x, cr.y, cr.w, cr.h, 0, 0, ow, oh); cb.drawImage(gl, 0, 0, gl.width, gl.height, 0, 0, ow, oh);
         const sa = small(a, 0, 0, ow, oh), sb = small(b, 0, 0, ow, oh), diff = V.diffGrid(sa, sb, 48, 48);
         let lum = 0, lmin = 255, lmax = 0; for (let i = 0; i < sb.length; i += 4) { const l = (sb[i] + sb[i + 1] + sb[i + 2]) / 3; lum += l; if (l < lmin) lmin = l; if (l > lmax) lmax = l; }
         const wh = worldHeading(), gi = gpsInfo(), cs = P.compassState(C.raw), ll = toLatLon(C.pos.x, C.pos.z) || {}, smp = W0.coords.toITM(C.pos.x, C.pos.z), so = screen.orientation || {}, t = new Date();
         const vis = V.visible({ x: C.pos.x, z: C.pos.z, heading: wh, hfov: C.hfov }, nearBlds(V.PART_M + 30));
-        const [ba, bb] = await Promise.all([blob(a, 0.85), blob(b, 0.85)]), [ua, ub] = await Promise.all([ba.arrayBuffer(), bb.arrayBuffer()]);
+        const [ba, bb] = await Promise.all([blob(a, 0.85), blob(b, 0.85)]); if (!ba || !bb) throw new Error('כישלון קידוד JPEG');
+        const [ua, ub] = await Promise.all([ba.arrayBuffer(), bb.arrayBuffer()]);
         meta = { id: ++C.seq, v: 1, time: t.toISOString(), reason,
           position: { source: gi.source, lat: gi.lat, lon: gi.lon, accuracyM: gi.acc, fixes: gi.n, ageS: gi.ageS, how: gi.how, movedOutOfBuilding: C.inB, entryLock: (W0.G27.gps && W0.G27.gps()) || null },
           itm: { E: +(+ll.E).toFixed(2), N: +(+ll.N).toFixed(2), crs: 'EPSG:2039', note: 'ITM אמיתי של נקודת המבט בעולם = מסגרת הדגימה + ההיסט' },
@@ -294,7 +299,7 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
   }
   async function loadStored() {
     try { const metas = await DB.all('meta'); if (!C.on) return; C.caps = []; C.cov = new Map(); C.bytes = 0; C.seq = 0;
-      for (const m of metas) { C.seq = Math.max(C.seq, m.id); C.bytes += (m.image ? m.image.camBytes + m.image.worldBytes : 0); V.accumulate(C.cov, m.buildings);
+      for (const m of metas) { if (!m || !m.worldSample || !m.heading || !m.fov) continue; C.seq = Math.max(C.seq, m.id || 0); C.bytes += (m.image ? (m.image.camBytes || 0) + (m.image.worldBytes || 0) : 0); V.accumulate(C.cov, m.buildings);
         const sc = W0.data.W.toScene(m.worldSample.E, m.worldSample.N); C.caps.push({ id: m.id, x: sc.x, z: sc.z, heading: m.heading.world, hfov: m.fov.horizontalDeg }); }
       C.ringKey = ''; ui();
     } catch (e) { C.camErr = C.camErr || ''; YZW.notice('אין אחסון במכשיר – צילומים לא יישמרו (' + (e && e.message || e) + ')', { ms: 5000 }); }

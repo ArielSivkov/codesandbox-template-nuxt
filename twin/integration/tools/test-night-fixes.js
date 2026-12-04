@@ -7813,6 +7813,100 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 52 / F246 (ו): comparepose.cropRect(Infinity) מחזיר ממדים סופיים (0) ולא Infinity');
   }
 
+  // ===== 120. סבב ציד עומק 53 (F247–F250): 10-physics, 45-maritime, 55-aviation, 35-camera, 65-bina-bonah, 70-present, 69-compare, 62-telemetry =====
+  {
+    const vm53 = require('vm');
+
+    // --- F247 (א,ב,ג): 10-physics.js & 45-maritime.js ---
+    const src10_53 = fs.readFileSync(path.join(WORLD, 'adapters/10-physics.js'), 'utf8');
+    let f247aOk = false;
+    try {
+      let r10 = null;
+      const c10 = { window: null, Math, Number, Date, Object, Array, ESH27Physics: { itmConvergence: () => -0.3, sunPosition: () => ({ elevation: 30, azimuth: 180 }), sunVector: (el, az) => ({ x: el, y: az, z: 0 }), sunTimes: () => ({}) }, YZW: { register: r => { r10 = r; }, setTime() {}, notice() {} } };
+      c10.window = c10;
+      vm53.runInNewContext(src10_53, c10);
+      const w10 = { providers: {}, data: {} };
+      r10.init(w10);
+      const sv = w10.providers.sunVector(null);
+      r10.dispose(w10);
+      f247aOk = !!sv;
+    } catch (_) { f247aOk = false; }
+    ok(f247aOk, 'סבב 53 / F247 (א): 10-physics.js מגדר world.providers.sunVector(null) בלי TypeError');
+
+    ok(/function\s+nearBoxes\s*\(world,\s*x,\s*z,\s*r\)\s*\{[^}]*!world\s*\|\|\s*!world\.data\s*\|\|\s*typeof\s+world\.data\.near\s*!==\s*'function'/.test(src10_53)
+      && /function\s+buildWind\s*\(world,\s*x,\s*z\)\s*\{[^}]*!world\s*\|\|\s*!world\.weather/.test(src10_53),
+      'סבב 53 / F247 (ב): 10-physics.js מגדר nearBoxes ו-buildWind מול עולם/מזג אוויר חסרים');
+
+    const src45_53 = fs.readFileSync(path.join(WORLD, 'adapters/45-maritime.js'), 'utf8');
+    ok(/u\s*&&\s*u\.top\s*&&\s*u\.top\.value/.test(src45_53) && /!resp\.ok|!r\.ok/.test(src45_53) && /const\s+s\s*=\s*X\.boat\.state;\s*if\s*\(\s*!s\s*\)\s*return/.test(src45_53),
+      'סבב 53 / F247 (ג): 45-maritime.js מגדר u.top/u.hor, !resp.ok בטעינת fixture ו-state=null ב-hudPanels');
+
+    // --- F248 (א,ב,ג): 55-aviation.js & 35-camera.js ---
+    const avP53 = path.join(WORLD, 'adapters/55-aviation.js');
+    delete require.cache[require.resolve(avP53)];
+    const AV53 = require(avP53);
+    let avKeysOk = false;
+    try { AV53.mapInput('ship', { thr: 0.5 }, { keys: {} }, 0.016, 100); avKeysOk = true; } catch (_) { avKeysOk = false; }
+    ok(avKeysOk, 'סבב 53 / F248 (א): 55-aviation.js:mapInput מגדר inp.keys ללא מתודת has()');
+
+    const wAv53 = { scene: { fog: { near: 300, far: 1500 } }, weather: { visibility: -50 } };
+    AV53.restoreEnv({ fogNear0: 300, fogFar0: 1500 }, wAv53);
+    const src55_53 = fs.readFileSync(avP53, 'utf8');
+    ok(wAv53.scene.fog.far === 1500 && /Number\.isFinite\(\+h\.G\)/.test(src55_53),
+      'סבב 53 / F248 (ב): 55-aviation.js משחזר ערפל על ראות שלילית ומגדר G=NaN ב-hudPanels');
+
+    const src35_53 = fs.readFileSync(path.join(WORLD, 'adapters/35-camera.js'), 'utf8');
+    ok(/typeof\s+getComputedStyle\s*===\s*'function'/.test(src35_53)
+      && /bm\s*&&\s*bm\.parentNode\s*===\s*top\s*\?\s*bm\s*:\s*null/.test(src35_53)
+      && /S\.cam\s*&&\s*Number\.isFinite\(S\.cam\.dist\)\s*&&\s*S\.cam\.dist\s*>\s*0/.test(src35_53)
+      && /Number\.isFinite\(S\.t\)/.test(src35_53) && /Number\.isFinite\(S\.speed\)/.test(src35_53),
+      'סבב 53 / F248 (ג): 35-camera.js מגדר getComputedStyle, #bMine שזז, dist שלילי ו-S.t/speed לא סופיים');
+
+    // --- F249 (א,ב,ג): 65-bina-bonah-assets.js & 70-present.js ---
+    let f249aOk = false, f249bOk = false;
+    try {
+      let r65 = null;
+      class Ob { constructor() { this.children = []; this.position = { set() {} }; this.userData = {}; } add(c) { this.children.push(c); } remove() {} traverse(fn) { fn(this); for (const c of this.children) fn(c); } }
+      const T65 = { Group: Ob, Mesh: Ob, BoxGeometry: class { dispose() {} }, MeshStandardMaterial: class { dispose() {} } };
+      const c65 = { window: null, THREE: T65, YZW: { register: r => { r65 = r; } }, Math, Number, Object, Array, Set };
+      c65.window = c65;
+      vm53.runInNewContext(fs.readFileSync(path.join(WORLD, 'adapters/65-bina-bonah-assets.js'), 'utf8'), c65);
+      r65.init({ scene: {} });
+      c65.ESHBinaBonah.spawnInScene('BL-01', 0, 0, 0);
+      r65.dispose({ scene: {} });
+      f249aOk = true;
+      const sc65 = new Ob();
+      r65.init({ scene: sc65 });
+      for (let i = 0; i < 220; i++) c65.ESHBinaBonah.spawnInScene('BL-01', i, 0, 0);
+      f249bOk = sc65.children.length <= 200;
+      r65.dispose({ scene: sc65 });
+    } catch (_) { f249aOk = f249bOk = false; }
+    ok(f249aOk, 'סבב 53 / F249 (א): 65-bina-bonah-assets.js מגדר חסר world.scene.add ב-spawnInScene');
+    ok(f249bOk, 'סבב 53 / F249 (ב): 65-bina-bonah-assets.js מגביל spawned <= 200 נגד גדילת GPU בלתי חסומה');
+
+    const src70_53 = fs.readFileSync(path.join(WORLD, 'adapters/70-present.js'), 'utf8');
+    ok(/Number\.isFinite\(pos\.x\)\s*&&\s*Number\.isFinite\(pos\.z\)/.test(src70_53)
+      && /Number\.isFinite\(hour\)/.test(src70_53)
+      && /typeof\s+document\s*===\s*'undefined'\s*\|\|\s*!document\.body/.test(src70_53),
+      'סבב 53 / F249 (ג): 70-present.js מגדר pos=NaN, hour לא סופי וחסר document.body');
+
+    // --- F250 (א,ב,ג): 69-compare.js & 62-telemetry.js ---
+    const src69_53 = fs.readFileSync(path.join(WORLD, 'adapters/69-compare.js'), 'utf8');
+    ok(/if\s*\(\s*b\s*&&\s*b\.w\s*>\s*0\s*&&\s*b\.h\s*>\s*0\s*\)/.test(src69_53)
+      && /if\s*\(\s*!pn\s*\|\|\s*!pn\.cam\s*\|\|\s*pn\.cam\.w\s*<=\s*0/.test(src69_53)
+      && /if\s*\(\s*!ba\s*\|\|\s*!bb\s*\)/.test(src69_53),
+      'סבב 53 / F250 (א): 69-compare.js מגדר aspect חלוקה באפס ו-pn.cam.w<=0 / blob=null ב-capture');
+
+    ok(/if\s*\(\s*!m\s*\|\|\s*!m\.worldSample\s*\|\|\s*!m\.heading\s*\|\|\s*!m\.fov\s*\)\s*continue/.test(src69_53)
+      && /const\s+c\s*=\s*W0\s*&&\s*W0\.coords;\s*if\s*\(\s*!c\s*\|\|\s*!c\.toRealITM/.test(src69_53),
+      'סבב 53 / F250 (ב): 69-compare.js מדלג על רשומות IndexedDB פגומות ומגדר toLatLon ללא coords');
+
+    const src62t_53 = fs.readFileSync(path.join(WORLD, 'adapters/62-telemetry.js'), 'utf8');
+    ok(/typeof\s+fetch\s*===\s*'function'/.test(src62t_53)
+      && /o\s*&&\s*typeof\s+o\s*===\s*'object'\s*\?\s*o\s*:\s*\{\}/.test(src62t_53),
+      'סבב 53 / F250 (ג): 62-telemetry.js מגדר typeof fetch ו-payload שאינו אובייקט ב-push');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -1527,3 +1527,15 @@
 | יעד city:שכונת התקווה / כפר שלם (תל אביב) | PASS | loaded=true ground=1m nearBlds=208 walk=2.8m dark=0% shot=shots/stageb_city_hatikvakfarshalem.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 08:42:44 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:לב תל אביב (מזא״ה / רוטשילד) | PASS | loaded=true ground=1m nearBlds=280 walk=2.2m dark=0% shot=shots/stageb_city_levtelaviv.jpg |
+| יעד city:עין גנים (פתח תקווה) | PASS | loaded=true ground=1m nearBlds=205 walk=3.3m dark=0% shot=shots/stageb_city_einganim.jpg |
+| יעד city:בורוכוב (גבעתיים דרום) | PASS | loaded=true ground=1m nearBlds=219 walk=0.3m dark=0% shot=shots/stageb_city_borochovgivatayim.jpg |
+| יעד city:הצפון הישן (תל אביב) | PASS | loaded=true ground=1m nearBlds=211 walk=1m dark=0% shot=shots/stageb_city_oldnorthtlv.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

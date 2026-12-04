@@ -16,12 +16,12 @@
     modes: [{
       id: 'present', name: 'מצגת יזם', icon: '🎬', sub: 'פרויקט מוצע', kind: 'overlay',
       enter(world, from, pos) {
-        if (!world) return;
-        const sel = (world.player && world.player.selected) || (pos && world.data && typeof world.data.buildingAt === 'function' ? world.data.buildingAt(pos.x, pos.z, 30) : null);
+        if (!world || typeof document === 'undefined' || !document.body) return;
+        const sel = (world.player && world.player.selected) || (pos && Number.isFinite(pos.x) && Number.isFinite(pos.z) && world.data && typeof world.data.buildingAt === 'function' ? world.data.buildingAt(pos.x, pos.z, 30) : null);
         const dtVal = world.clock && world.clock.date && Number.isFinite(+world.clock.date) ? world.clock.date : new Date();
         const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(dtVal);
         const g = k => (p.find(x => x.type === k) || {}).value; const hour = (+g('hour') % 24) + (+g('minute')) / 60;
-        const sc = { date: `${g('year')}-${g('month')}-${g('day')}`, hour: +hour.toFixed(2) }; if (sel) sc.site = sel.id;
+        const sc = { date: `${g('year') || '2026'}-${g('month') || '01'}-${g('day') || '01'}`, hour: Number.isFinite(hour) ? +hour.toFixed(2) : 12 }; if (sel) sc.site = sel.id;
         let hash = ''; try { hash = window.PGEO && PGEO.encodeScenario ? String(PGEO.encodeScenario(sc) || '') : ''; } catch (e) { hash = ''; }
         closeOvl();
         if (window.YZW && YZW.closeSheet) YZW.closeSheet();
@@ -40,7 +40,7 @@
         if (window.YZW && YZW.world) YZW.world.presentFrom = from;
       },
       exit() { closeOvl(); },
-      update(dt, world) { const p = (world && world.player && world.player.pos) || { x: 0, y: 0, z: 0 }; return { x: p.x, y: p.y, z: p.z, speed: 0 }; },
+      update(dt, world) { const p = (world && world.player && world.player.pos) || { x: 0, y: 0, z: 0 }; return { x: Number.isFinite(p.x) ? p.x : 0, y: Number.isFinite(p.y) ? p.y : 0, z: Number.isFinite(p.z) ? p.z : 0, speed: 0 }; },
     }],
   });
 })();

@@ -667,7 +667,8 @@
         getAsset: function (id) { return CATALOG.find(function (a) { return a.id === id; }); },
         spawnInScene: function (id, x, y, z) {
           var item = this.getAsset(id) || CATALOG[0];
-          if (!active || !window.THREE || !world || !world.scene) return item;
+          if (!active || !window.THREE || !world || !world.scene || typeof world.scene.add !== "function") return item;
+          if (spawned.length >= 200) return item;
           var mesh = buildLowPolyUnit(window.THREE, item);
           mesh.position.set(Number.isFinite(x) ? x : 0, Number.isFinite(y) ? y : 0, Number.isFinite(z) ? z : 0);
           world.scene.add(mesh);

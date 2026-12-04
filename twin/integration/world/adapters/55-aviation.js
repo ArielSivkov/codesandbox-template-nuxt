@@ -16,7 +16,7 @@
     const iy = Number.isFinite(inp.y) ? inp.y : 0;
     const spd = Number.isFinite(speedMs) ? speedMs : null;
     const keys = inp.keys;
-    const shipBrakeKey = key === 'ship' && !!(inp.down || (keys && (keys.has('KeyS') || keys.has('ArrowDown'))));
+    const shipBrakeKey = key === 'ship' && !!(inp.down || (keys && typeof keys.has === 'function' && (keys.has('KeyS') || keys.has('ArrowDown'))));
     if (inp.up) state.thr = Math.min(1, state.thr + dt * 0.5);
     if (shipBrakeKey) {
       state.thr = Math.max(0, state.thr - dt * 1.5);
@@ -43,7 +43,7 @@
     const f = world.scene && world.scene.fog;
     if (f && state.fogFar0 != null) {
       const v = world.weather && world.weather.visibility;
-      if (v && v < 15000) { const far = Math.min(state.fogFar0, Math.max(120, v * 1.0)); f.far = far; f.near = far * 0.25; }
+      if (Number.isFinite(v) && v > 0 && v < 15000) { const far = Math.min(state.fogFar0, Math.max(120, v * 1.0)); f.far = far; f.near = far * 0.25; }
       else { f.near = state.fogNear0; f.far = state.fogFar0; }
       state.fogNear0 = null; state.fogFar0 = null;
     }
@@ -93,6 +93,6 @@
     },
     modes: [mkMode('jet', 'מטוס סילון', '✈', 'jet'), mkMode('spaceship', 'חללית', '🚀', 'ship')],
     hudPanels: [{ id: 'av', render(el, world) { if (!el || !world || !world.player) return; const m = world.player.mode === 'jet' ? A.jet : world.player.mode === 'spaceship' ? A.ship : null; if (!m) return;
-      let h = {}; try { h = m.hudData() || {}; } catch (e) { /* */ } el.textContent = `${world.player.mode === 'jet' ? '✈' : '🚀'} מצערת ${(A.thr * 100) | 0}%` + (h.G != null ? ` · G ${(+h.G).toFixed(1)}` : '') + (h.stall ? ' · ⚠ הזדקרות' : ''); } }],
+      let h = {}; try { h = m.hudData() || {}; } catch (e) { /* */ } el.textContent = `${world.player.mode === 'jet' ? '✈' : '🚀'} מצערת ${(A.thr * 100) | 0}%` + (h.G != null && Number.isFinite(+h.G) ? ` · G ${(+h.G).toFixed(1)}` : '') + (h.stall ? ' · ⚠ הזדקרות' : ''); } }],
   });
 })(typeof window !== 'undefined' ? window : globalThis);
