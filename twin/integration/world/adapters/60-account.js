@@ -5,6 +5,7 @@
  */
 (function () {
   'use strict';
+  if (typeof location === 'undefined' || typeof window === 'undefined' || typeof document === 'undefined' || typeof YZW === 'undefined') return;
   // אבטחה (צוות אדום C2): ?acct= מתקבל רק בפיתוח מקומי – אחרת קישור זדוני היה שולח סוד מכשיר וסיסמה לשרת זר
   const ACCT_Q = new URLSearchParams(location.search).get('acct'), LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   const API = (LOCAL && ACCT_Q && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(ACCT_Q)) ? ACCT_Q : 'https://esh27-accounts.ariel-sivkov.workers.dev';
@@ -108,6 +109,7 @@
         '.ac-cols input{width:100%;height:38px;border:0;background:none;padding:0}.ac-h{display:block;font-size:13px;color:#a9b4bc;margin-bottom:10px}.ac-h input{width:100%}.ac-m{font-size:13px;color:#a9b4bc;margin-top:6px}.ac-x{background:none!important}';
       document.head.appendChild(css);
     }
+    const oldEl = document.getElementById('yzAcctP'); if (oldEl) oldEl.remove();
     const el = document.createElement('div'); el.id = 'yzAcctP'; el.hidden = true; el.innerHTML = '<div class="ac-in"></div>'; document.body.appendChild(el); A.el = el;
     el.addEventListener('click', e => { if (e.target === el) { act('close'); return; } const b = e.target.closest('[data-a]'); if (b) act(b.dataset.a, b.dataset); });
     el.addEventListener('input', e => { const k = e.target && e.target.dataset && e.target.dataset.k; if (!k || !ALLOWED_KEYS.has(k)) return;
@@ -130,19 +132,19 @@
       el.hidden = false; document.body.classList.add('yz-acct-open'); if (window.YZCam) YZCam.view = 2; render();
     };   /* מצלמה מלפנים כדי לראות את הדמות בזמן העריכה */ top.appendChild(b); }
     A.keyFn = e => { if (e.code === 'Escape' && A.el && !A.el.hidden) { act('close'); e._yzHandled = true; e.stopImmediatePropagation(); } };
-    addEventListener('keydown', A.keyFn, true);
+    if (typeof addEventListener === 'function') addEventListener('keydown', A.keyFn, true);
   }
   YZW.register({ id: 'account', name: 'חשבון, פרופילים ודמות', dept: 'integration', order: 60, late: true,
     init(world, api) {
       this.dispose();
       const gen = ++A.gen;
-      ui(); if (api && api.on) api.on('mode', () => { if (A.el && !A.el.hidden) closePanel(); });
+      ui(); if (api && api.on) api.on('mode', () => { if (gen !== A.gen) return; if (A.el && !A.el.hidden) closePanel(); });
       const s = store.get(); A.token = s.token || null; A.active = s.active || null; A.guest = s.guest && typeof s.guest === 'object' && !Array.isArray(s.guest) ? s.guest : null;
       fetch(API + '/api/health').then(r => r.json()).then(j => { if (gen === A.gen) A.google = !!(j && j.google); }).catch(() => { /* אין שרת – מצב אורח */ });
       if (A.token) call('GET', '/api/me').then(j => { if (gen === A.gen) gotMe(j); }).catch(() => { if (gen !== A.gen) return; A.token = null; store.set({ token: null }); deviceLogin(gen).catch(() => { /* אין שרת – אורח */ }); });
       else deviceLogin(gen).catch(() => { /* אין שרת – מצב אורח בטלפון */ });
       let tries = 0; A.iv = setInterval(() => { tries++; const G = window.G27; if (G && G.applyAvatar && G.applyAvatar(avatar())) { clearInterval(A.iv); A.iv = null; } else if (tries > 120) { clearInterval(A.iv); A.iv = null; } }, 500);
     },
-    update() {}, dispose() { A.gen++; closePanel(); if (A.iv) { clearInterval(A.iv); A.iv = null; } if (A.keyFn) { removeEventListener('keydown', A.keyFn, true); A.keyFn = null; } if (A.el) { A.el.remove(); A.el = null; } const c = document.getElementById('yzAcctCss'); if (c) c.remove(); const b = document.getElementById('yzAcct'); if (b) b.remove(); } });
+    update() {}, dispose() { A.gen++; closePanel(); if (A.iv) { clearInterval(A.iv); A.iv = null; } if (A.keyFn) { if (typeof removeEventListener === 'function') removeEventListener('keydown', A.keyFn, true); A.keyFn = null; } if (A.el) { A.el.remove(); A.el = null; } const c = document.getElementById('yzAcctCss'); if (c) c.remove(); const b = document.getElementById('yzAcct'); if (b) b.remove(); } });
   window.YZAcct = A;
 })();

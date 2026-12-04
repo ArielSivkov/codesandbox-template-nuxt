@@ -226,18 +226,19 @@
     + '#yzMpP[hidden]{display:none}#yzMpP .h{display:flex;justify-content:space-between;align-items:center;gap:8px}#yzMpP .r{display:flex;gap:8px}#yzMpP .r>*{flex:1;min-width:0}'
     + '#yzMpP button,#yzMpP input{font:inherit;min-height:40px;border-radius:9px;border:1px solid rgba(255,255,255,.25);background:#1d2a3d;color:#eef3f8;padding:0 10px}#yzMpP #yzMpX{flex:0 0 40px;min-width:40px}#yzMpP #yzMpNS{flex:0 0 76px}'
     + '#yzMpP input{background:#0c1420;width:100%;box-sizing:border-box}#yzMpP small{color:#a9b4bc;font-size:11.5px;line-height:1.35}#yzMpP .w{background:rgba(230,184,77,.14);border:1px solid #e6b84d;border-radius:9px;padding:6px 8px;font-size:12.5px}#yzMpP label{font-size:12px;color:#a9b4bc;margin-bottom:-4px}#yzMpMsg:empty{display:none}#yzMpMsg{color:#5fd38d;font-size:12.5px}';
-  YZW.register({
+  root.YZW.register({
     id: 'multiplayer', name: 'מרובה משתתפים (?mp=חדר)', dept: 'integration', order: 65,
     init(world, api) {
       if (!world || !api) return;
       if (MP.chip || MP.panel || MP.vis || MP.key) this.dispose();
+      const myGen = MP.gen = (MP.gen || 0) + 1;
       MP.W = world; MP.grp = api.group('mp-ghosts'); MP.dead = false; MP.userOff = false; MP.tries = 0;
       const css = document.createElement('style'); css.id = 'yzMpCss'; css.textContent = CSS; document.head.appendChild(css);
       const el = document.createElement('button'); el.type = 'button'; el.id = 'yzMp'; el.setAttribute('aria-haspopup', 'dialog'); el.title = 'משחקים יחד – מצב, כינוי וקישור לחדר'; document.body.appendChild(el); MP.chip = el;
       const pn = document.createElement('div'); pn.id = 'yzMpP'; pn.hidden = true; pn.setAttribute('role', 'dialog'); pn.setAttribute('aria-label', 'משחקים יחד'); document.body.appendChild(pn); MP.panel = pn;
       for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'keydown', 'keyup']) pn.addEventListener(ev, e => { if (ev === 'keydown' && (e.code === 'Escape' || e.key === 'Escape')) { pn.hidden = true; e._yzHandled = true; } e.stopPropagation(); });   // הקלדת כינוי לא מזיזה את השחקן
       MP.close = () => { if (MP.panel) MP.panel.hidden = true; };
-      MP.key = e => { if ((e.code === 'Escape' || e.key === 'Escape') && MP.panel && !MP.panel.hidden) { MP.panel.hidden = true; e._yzHandled = true; e.stopImmediatePropagation(); } }; addEventListener('keydown', MP.key, true);
+      MP.key = e => { if ((e.code === 'Escape' || e.key === 'Escape') && MP.panel && !MP.panel.hidden) { MP.panel.hidden = true; e._yzHandled = true; e.stopImmediatePropagation(); } }; if (typeof addEventListener === 'function') addEventListener('keydown', MP.key, true);
       el.onclick = () => {
         const opening = pn.hidden;
         if (opening) {
@@ -254,7 +255,7 @@
         }
         pn.hidden = !pn.hidden; panel();
       };
-      if (api && api.on) api.on('mode', () => MP.close());
+      if (api && api.on) api.on('mode', () => { if (myGen !== MP.gen) return; MP.close(); });
       MP.vis = () => { if (document.hidden) return; MP.recvT = MP.pingT = now(); if (!MP.ws && MP.status === 'down') { MP.tries = 0; connect(); } };   // חזרה ללשונית – לא מחכים לסוף ההמתנה
       document.addEventListener('visibilitychange', MP.vis);
       gpsCheck(); connect();
@@ -287,9 +288,10 @@
     },
     hudPanels: [{ id: 'mp', render(el) { if (!el) return; el.innerHTML = '👥 <b>' + esc(ROOM) + '</b> · ' + esc(core.label(MP.status, MP.peers.size, MP.muted)) + ' <small>נשלחו ' + MP.sent + ' · התקבלו ' + MP.recv + '</small>'; } }],
     dispose() {
-      MP.dead = true; hangup(); if (MP.vis) { document.removeEventListener('visibilitychange', MP.vis); MP.vis = null; } if (MP.key) { removeEventListener('keydown', MP.key, true); MP.key = null; }
+      MP.gen = (MP.gen || 0) + 1; MP.gen++;
+      MP.dead = true; hangup(); if (MP.vis) { document.removeEventListener('visibilitychange', MP.vis); MP.vis = null; } if (MP.key) { if (typeof removeEventListener === 'function') removeEventListener('keydown', MP.key, true); MP.key = null; }
       if (MP.chip) MP.chip.remove(); MP.chip = null; if (MP.panel) MP.panel.remove(); MP.panel = null; const css = document.getElementById('yzMpCss'); if (css) css.remove();
-      if (GEO) { for (const g of Object.values(GEO)) g.dispose(); GEO = null; } MP.W = null; MP.grp = null; setStatus('off');
+      if (GEO) { for (const g of Object.values(GEO)) g.dispose(); GEO = null; } if (MP.grp && MP.grp.parent) MP.grp.parent.remove(MP.grp); MP.W = null; MP.grp = null; setStatus('off');
     },
   });
 })(typeof window !== 'undefined' ? window : globalThis);

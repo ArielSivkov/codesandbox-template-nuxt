@@ -40,6 +40,7 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
 
   const fps = document.getElementById('fps');
   if (fps && qs.get('fps') !== '1') fps.classList.add('hidden');
+  let obsNm = null, obsTop = null, onKey = null, onDown = null;
 
   function build() {
     const top = document.getElementById('top'); if (!top) return false;
@@ -62,7 +63,7 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
       more.appendChild(mine);
       // לחיצה על כפתור במגירה סוגרת אותה (חוץ מ-ℹ וקול, שמחליפים מצב)
       more.addEventListener('click', e => { const t = e.target && e.target.closest ? e.target.closest('button') : null; if (t && t.id !== 'yzInfoB' && t.id !== 'yzSnd') shut(); });
-      addEventListener('keydown', onKey = e => { if (e.code === 'Escape' && more.classList.contains('open')) { shut(); e._yzHandled = true; e.stopImmediatePropagation(); } }, true);
+      if (typeof addEventListener === 'function') addEventListener('keydown', onKey = e => { if (e.code === 'Escape' && more.classList.contains('open')) { shut(); e._yzHandled = true; e.stopImmediatePropagation(); } }, true);
       document.addEventListener('pointerdown', onDown = e => { if (more.classList.contains('open') && !more.contains(e.target) && e.target !== b) { shut(); e._yzDismissed = true; } }, true);
     }
     for (const el of [...top.children]) {
@@ -73,16 +74,15 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
     return true;
   }
 
-  let obsNm = null, obsTop = null, onKey = null, onDown = null;
   const t = setInterval(() => {
     if (!build()) return; clearInterval(t);
     const top = document.getElementById('top');
     if (top && typeof MutationObserver === 'function') { obsTop = new MutationObserver(() => build()); obsTop.observe(top, { childList: true }); }
   }, 50);
   const tEnd = setTimeout(() => clearInterval(t), 20000);
-  addEventListener('pagehide', () => {
+  if (typeof addEventListener === 'function') addEventListener('pagehide', () => {
     clearInterval(t); clearTimeout(tEnd);
-    if (onKey) { removeEventListener('keydown', onKey, true); onKey = null; }
+    if (onKey) { if (typeof removeEventListener === 'function') removeEventListener('keydown', onKey, true); onKey = null; }
     if (onDown) { document.removeEventListener('pointerdown', onDown, true); onDown = null; }
     if (obsNm) { obsNm.disconnect(); obsNm = null; }
     if (obsTop) { obsTop.disconnect(); obsTop = null; }

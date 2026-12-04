@@ -8962,6 +8962,66 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 67 / F306 (ג): 40-dev.js מקדם D.gen++, מנתק D.grp מהורהו ומגדר removeEventListener ב-dispose()');
   }
 
+  // ---- סבב 68 (F307–F310): 60-account, 63-hud-clean, 65-multiplayer (2×) & 66-wanted ----
+  {
+    const vm68 = require('vm');
+    // --- F307 (א,ב,ג): 60-account.js ---
+    const acc68Src = fs.readFileSync(path.join(WORLD, 'adapters/60-account.js'), 'utf8');
+    let accHeadless = false;
+    try {
+      vm68.runInContext(acc68Src, vm68.createContext({ console, Math, Number, Object, Array, Set, URLSearchParams }), { filename: '60-account.js' });
+      accHeadless = true;
+    } catch (_) {}
+    ok(accHeadless, 'סבב 68 / F307 (א): 60-account.js מגדר טעינה במצב headless ללא location/window/document/YZW');
+    const accInit = acc68Src.slice(acc68Src.indexOf('init(world, api) {'), acc68Src.indexOf('update() {}'));
+    ok(/api\.on\('mode'[^\n]*gen\s*!==\s*A\.gen/.test(accInit),
+      'סבב 68 / F307 (ב): 60-account.js מגדר מאזין mode במונה דור A.gen');
+    const accUi = acc68Src.slice(acc68Src.indexOf('function ui()'), acc68Src.indexOf('YZW.register'));
+    const accDisp = acc68Src.slice(acc68Src.indexOf('dispose() {'));
+    ok(/getElementById\('yzAcctP'\)/.test(accUi) && /typeof removeEventListener === 'function'/.test(accDisp),
+      'סבב 68 / F307 (ג): 60-account.js מנקה #yzAcctP יתום ומגדר removeEventListener ב-dispose()');
+
+    // --- F308 (א,ב,ג): 63-hud-clean.js ---
+    const hud68Src = fs.readFileSync(path.join(WORLD, 'adapters/63-hud-clean.js'), 'utf8');
+    ok(hud68Src.indexOf('let obsNm = null') > 0 && hud68Src.indexOf('let obsNm = null') < hud68Src.indexOf('function build()'),
+      'סבב 68 / F308 (א): 63-hud-clean.js מצהיר על obsNm/obsTop/onKey/onDown לפני build() למניעת TDZ');
+    ok(/typeof addEventListener === 'function'/.test(hud68Src) && /typeof removeEventListener === 'function'/.test(hud68Src),
+      'סבב 68 / F308 (ב): 63-hud-clean.js מגדר addEventListener ו-removeEventListener');
+    let hudMinDom = false;
+    try {
+      vm68.runInContext(hud68Src, vm68.createContext({
+        console, Math, Number, Object, Array, Set, URLSearchParams,
+        location: { search: '' },
+        document: { head: null, getElementById: () => null },
+        setInterval: () => 1, clearInterval: () => {}, setTimeout: () => 1, clearTimeout: () => {},
+      }), { filename: '63-hud-clean.js' });
+      hudMinDom = true;
+    } catch (_) {}
+    ok(hudMinDom, 'סבב 68 / F308 (ג): 63-hud-clean.js נטען ללא קריסה בסביבת DOM מינימלית');
+
+    // --- F309 (א,ב,ג): 65-multiplayer.js (מסונכרן 2×) ---
+    const mp68Src = fs.readFileSync(path.join(WORLD, 'adapters/65-multiplayer.js'), 'utf8');
+    ok(/root\.YZW\.register/.test(mp68Src),
+      'סבב 68 / F309 (א): 65-multiplayer.js רושם את התוסף דרך root.YZW.register');
+    const mpInit = mp68Src.slice(mp68Src.indexOf('init(world, api) {'), mp68Src.indexOf('update(dt, world) {'));
+    ok(/MP\.gen/.test(mpInit) && /api\.on\('mode'[^\n]*MP\.gen/.test(mpInit) && /typeof addEventListener === 'function'/.test(mpInit),
+      'סבב 68 / F309 (ב): 65-multiplayer.js מגדר מאזין mode במונה דור MP.gen וגידור addEventListener');
+    const mpDisp = mp68Src.slice(mp68Src.indexOf('dispose() {'));
+    ok(/MP\.gen\+\+/.test(mpDisp) && /MP\.grp\.parent/.test(mpDisp) && /typeof removeEventListener === 'function'/.test(mpDisp),
+      'סבב 68 / F309 (ג): 65-multiplayer.js מקדם MP.gen++, מנתק MP.grp מהורהו ומגדר removeEventListener ב-dispose()');
+
+    // --- F310 (א,ב,ג): 66-wanted.js ---
+    const w68Src = fs.readFileSync(path.join(WORLD, 'adapters/66-wanted.js'), 'utf8');
+    ok(/root\.YZW\.register/.test(w68Src),
+      'סבב 68 / F310 (א): 66-wanted.js רושם את התוסף דרך root.YZW.register');
+    const wInit = w68Src.slice(w68Src.indexOf('init(world, api) {'), w68Src.indexOf('update(dt, world) {'));
+    ok(/WD\.gen/.test(wInit) && /api\.on\('offense'[^\n]*WD\.gen/.test(wInit),
+      'סבב 68 / F310 (ב): 66-wanted.js מגדר מאזין offense במונה דור WD.gen');
+    const wDisp = w68Src.slice(w68Src.indexOf('dispose() {'));
+    ok(/getElementById\('yzWanted'\)/.test(wInit) && /WD\.gen\+\+/.test(wDisp),
+      'סבב 68 / F310 (ג): 66-wanted.js מנקה #yzWanted יתום באתחול ומקדם WD.gen++ ב-dispose()');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

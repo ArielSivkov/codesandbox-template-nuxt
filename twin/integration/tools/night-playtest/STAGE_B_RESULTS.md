@@ -1707,3 +1707,15 @@
 | יעד city:רמת גן מרכז / שיכון ותיקים | PASS | loaded=true ground=1m nearBlds=143 walk=2.8m dark=0% shot=shots/stageb_city_shikunvatikimrg.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 11:55:17 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:פלורנטין / רוטשילד דרום (תל אביב) | PASS | loaded=true ground=1m nearBlds=105 walk=2.8m dark=0% shot=shots/stageb_city_florentintlv.jpg |
+| יעד city:הרצליה מרכז / גן רש״ל | PASS | loaded=true ground=1m nearBlds=132 walk=2.3m dark=0% shot=shots/stageb_city_ganrashalherzliya.jpg |
+| יעד city:כפר קאסם מערב / ראש העין צפון | PASS | loaded=true ground=1m nearBlds=129 walk=5.5m dark=0% shot=shots/stageb_city_kfarqasimwest.jpg |
+| יעד city:רחובות מערב / שעריים | PASS | loaded=true ground=1m nearBlds=113 walk=3.8m dark=0.4% shot=shots/stageb_city_shaarayimrehovot.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

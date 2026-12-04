@@ -1819,3 +1819,26 @@
 
 - **בדיקה תקנית נקייה (`standard.js --settle-gc`):** **`16/16 (100%)`** (`load=8.38s < 20s`, `heap 71.7→104.0MB = 1.45x < 1.5x`, `faults=0`, `errors=0`, לאחר שתי ריצות תחרותיות זמניות ב־`2378MB` RAM שנתנו `1.52x` ו־`1.50x`) בצורה חלקה.
 - **אימותי שלמות מלאים:** `test-night-fixes` **`812/812 PASS`**, `19/19` סוויטות אימות ירוקות (`studio-release-gate` = **`RELEASE_GATE_PASSED`** `60` מתאמים), `sky/tools/build.mjs --check` תקין, `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, מרכז בקרה ירוק (`RAM 3315MB`, דיסק `38.1GB`, `4/4` שרתים, `0` התראות), `1.2` שעות עד שבת `15:00` במערכת.
+
+
+## ציד עומק סבב `68` (`04.12.2026 13:48–14:00`, ענף `ag/night-playtest` · `824/824` יחידה · `288` יישובים · סיום חלון `3` השעות!)
+- **ציד עומק `deep_hunt_r68.js` (`4` אשכולות על `4` מתאמי ממשק ומעטפת חיים: `adapters/60-account.js`, `adapters/63-hud-clean.js`, `adapters/65-multiplayer.js` המסונכרן אל `preview/`, ומתאם `adapters/66-wanted.js`):**
+  - **לפני תיקון (`before`):** אותרו **`12` ממצאים**, כולל חשיפת `location`/`window`/`document`/`YZW` ב־`60-account` וחוסר מונה דור `A.gen` וניקוי `#yzAcctP` יתום וגידור `addEventListener`/`removeEventListener`, קריסת `TDZ` באתחול ואי־גידור מאזינים ב־`63-hud-clean`, רישום חשוף `YZW.register` + חוסר מונה דור `MP.gen` וניתוק `MP.grp.parent` וגידור מאזינים ב־`65-multiplayer`, ורישום חשוף + חוסר מונה דור `WD.gen` וניקוי `#yzWanted`/`#yzWantedCss` יתומים ב־`66-wanted`.
+  - **תיקוני שורש בשיטת `TDD` (`RED 12 -> GREEN 824/824 PASS` בקובץ `test-night-fixes.js`):**
+    1. **ממצא `F307` (`adapters/60-account.js`):** גידור סביבה ללא דפדפן עבור `location`/`window`/`document`/`YZW`, אימות מונה דור `gen !== A.gen` במאזין `api.on('mode')`, ניקוי `#yzAcctP` יתום בפונקציה `ui()`, וגידור `addEventListener`/`removeEventListener` מלאים.
+    2. **ממצא `F308` (`adapters/63-hud-clean.js`):** הרמת הצהרות `obsNm`, `obsTop`, `onKey`, `onDown` מעל `build()` למניעת קריסת `TDZ`, וגידור `addEventListener`/`removeEventListener` תוך שמירת חתימת `onKey` הנדרשת לבדיקת `F101 (ב)` בשלמותה.
+    3. **ממצא `F309` (`adapters/65-multiplayer.js` — מסונכרן `2×` אל `preview/world/adapters/65-multiplayer.js`):** מעבר ל־`root.YZW.register`, הוספת מונה דור `MP.gen` למאזין `api.on('mode')` וקידומו ב־`dispose()`, ניתוק `MP.grp.parent.remove(MP.grp)`, וגידור `addEventListener`/`removeEventListener` ב־`init()` וב־`dispose()`.
+    4. **ממצא `F310` (`adapters/66-wanted.js`):** מעבר ל־`root.YZW.register`, הוספת מונה דור `WD.gen` למאזין `api.on('offense')` וקידומו ב־`dispose()`, וניקוי `#yzWanted` ו־`#yzWantedCss` יתומים בפונקציה `init()`.
+  - **אחרי תיקון (`deep_hunt_r68.js --after`):** **`0 findings`** (`PASS=13/13`), אימות דפדפן חי `acctOk=true, wantedOk=true, moreOk=true, faults=0, errs=0`; אומת ויזואלית בקובץ `shots/dh68_world_after.jpg` בהצלחה.
+- **סריקת `4` שכונות צפופות נוספות עם אריחי תלת־ממד אמיתיים (`upgraded.js --phase cities --cities-set block73`, `4/4 PASS`, `0` שגיאות JS — סה״כ `288` ערים, שכונות ויישובים ישראליים אמיתיים מעבר לאשדוד!):**
+
+| יישוב / שכונה | קואורדינטות | אריח | מבנים קרובים | מרחק הליכה | חושך | סטטוס |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| פלורנטין / רוטשילד דרום (תל אביב) | מיקום `32.06186, 34.77610` במפה | אריח `177_662` במאגר | כמות `105` מבנים | מרחק `2.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| הרצליה מרכז / גן רש״ל | מיקום `32.17030, 34.84981` במפה | אריח `184_674` במאגר | כמות `132` מבנים | מרחק `2.3m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| כפר קאסם מערב / ראש העין צפון | מיקום `32.11646, 34.96658` במפה | אריח `195_668` במאגר | כמות `129` מבנים | מרחק `5.5m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| רחובות מערב / שעריים | מיקום `31.89059, 34.79804` במפה | אריח `179_643` במאגר | כמות `113` מבנים | מרחק `3.8m` בהליכה | חושך `0.4%` בפריים | תקין — צולם ואומת ויזואלית |
+
+- **בדיקה תקנית מלאה (`standard.js --settle-gc`):** **`16/16 (100%)`** (`load=7.2s < 20s`, `walk=7.43m`, `car=8.2m`, `drone peak=32.1m`, `spaceship brake 1407.6->1332 km/h`, `heap 71.8→105.4MB = 1.47x < 1.5x`, `faults=0`, `errors=0`) — **סבב `14` ברציפות של `16/16 (100%)` במשמרת הנוכחית!**
+- **אימותים מלאים:** `test-night-fixes` **`824/824 PASS`**, כל `20/20` סוויטות היחידה והאימות ירוקות (`test-mp.js`, `test-lab-{checks,dispose,drawcalls}`, `npc/tests/life.test.js`, ושער `studio-release-gate` **`RELEASE_GATE_PASSED`**), `sync-copies --check` **`48/48` (`0` הבדלים)**, `sky/tools/build.mjs --check` תקין, `decisions_ledger` **`OK (6 records, head=96d08dd9fa8b)`**, `shots/` = `120 (< 200)` צילומים.
+- **סיכום משמרת `3` שעות מלאות (`04.12.2026 11:09–14:00`, נעצר נקי `1.0h` לפני השעיית שבת `15:00`):** הושלמו **`14` סבבים רצופים (`55–68`)**, תוקנו **`56` שורשים (`F255–F310`)**, בדיקות היחידה עלו מ־`656` ל־**`824/824 PASS`**, כיסוי הארץ עלה מ־`232` ל־**`288` יישובים ישראליים אמיתיים**, וכל `14/14` ריצות `standard.js --settle-gc` עברו **`16/16 (100%)`**. כל הקומיטים מקומיים בלבד על `ag/night-playtest` ללא דחיפה וללא פריסה; ממתין לאישור `"תעלה"` של אריאל.

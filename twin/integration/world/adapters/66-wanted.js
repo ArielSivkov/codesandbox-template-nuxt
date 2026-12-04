@@ -47,7 +47,7 @@
   if (/[?&]wanted=0\b/.test(location.search)) return;
 
   const st = core.create(), prev = new WeakMap();
-  const WD = { core, st, el: null, active: false, level: () => st.level, add: null, offenses: [] };
+  const WD = { core, st, el: null, active: false, gen: 0, level: () => st.level, add: null, offenses: [] };
   root.YZWanted = WD;
   function show(flash) {
     const el = WD.el; if (!el) return;
@@ -64,16 +64,19 @@
     show(true); if (YZW.bus && YZW.bus.emit) YZW.bus.emit('wanted', { level: st.level, heat: st.heat, reason: cleanReason });
   }
   WD.add = (heat, reason) => offense(+heat || 0, reason);
-  YZW.register({
+  root.YZW.register({
     id: 'wanted', name: 'מבוקש (כוכבים)', dept: 'integration', order: 66,
     init(world, api) {
       this.dispose();
+      const myGen = ++WD.gen;
       WD.active = true;
+      const oldCss = document.getElementById('yzWantedCss'); if (oldCss) oldCss.remove();
+      const oldEl = document.getElementById('yzWanted'); if (oldEl) oldEl.remove();
       const css = document.createElement('style'); css.id = 'yzWantedCss';
       css.textContent = '#yzWanted{position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 206px);z-index:11;font:13px system-ui,sans-serif;letter-spacing:1px;background:rgba(12,20,32,.78);border:1px solid #f2b84b;border-radius:9px;padding:1px 7px;color:#f6cf7f;pointer-events:none}body[data-yz-mode=dev] #yzWanted{top:calc(env(safe-area-inset-top) + 224px)}@media (max-height:520px){#yzWanted,body[data-yz-mode=dev] #yzWanted{top:calc(env(safe-area-inset-top) + 186px)}}body[data-yz-mode=globe] #yzWanted{display:none}body.yz-map-open #yzWanted,body.yz-cmp #yzWanted,body.inside #yzWanted,body.yz-ovl #yzWanted,body.yz-clean #yzWanted,body.yz-acct-open #yzWanted,body.yz-chess #yzWanted{display:none}#yzWanted[hidden]{display:none}#yzWanted.fl{animation:yzWfl .45s ease-in-out 3}@keyframes yzWfl{50%{background:#f2b84b;color:#1b0d03}}@media (prefers-reduced-motion:reduce){#yzWanted.fl{animation:none}}';
       document.head.appendChild(css); const el = document.createElement('div'); el.id = 'yzWanted'; el.hidden = true; el.setAttribute('role', 'status'); document.body.appendChild(el); WD.el = el;
       show(false);
-      if (api && typeof api.on === 'function') api.on('offense', o => { if (o && o.heat > 0) offense(+o.heat, String(o.reason || '').slice(0, 40)); });
+      if (api && typeof api.on === 'function') api.on('offense', o => { if (myGen !== WD.gen) return; if (o && o.heat > 0) offense(+o.heat, String(o.reason || '').slice(0, 40)); });
     },
     update(dt, world) {
       if (!world || !world.player) return;
@@ -87,6 +90,6 @@
       if (r.to !== r.from) { show(false); if (YZW.bus && YZW.bus.emit) YZW.bus.emit('wanted', { level: st.level, heat: st.heat }); if (r.to === 0) { try { YZW.notice('✓ כבר לא מבוקש', { kind: 'info', ms: 1800 }); } catch (e) { /* */ } } }
     },
     hudPanels: [{ id: 'wanted', render(el) { if (!el || (!st.level && !st.count)) return; el.innerHTML = '🚨 מבוקש ' + core.stars(st.level) + ' <small>חום ' + Math.round(st.heat) + ' · עבירות ' + st.count + (st.heat > 0 ? ' · דעיכה ' + (st.since > core.COOLDOWN ? 'פעילה' : 'בעוד ' + Math.ceil(core.COOLDOWN - st.since) + ' ש׳') : '') + '</small>'; } }],
-    dispose() { WD.active = false; if (WD.el) WD.el.remove(); WD.el = null; const c = document.getElementById('yzWantedCss'); if (c) c.remove(); },
+    dispose() { WD.gen++; WD.active = false; if (WD.el) WD.el.remove(); WD.el = null; const c = document.getElementById('yzWantedCss'); if (c) c.remove(); },
   });
 })(typeof window !== 'undefined' ? window : globalThis);
