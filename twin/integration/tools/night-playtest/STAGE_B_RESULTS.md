@@ -1647,3 +1647,15 @@
 | יעד city:יד אליהו דרום / ניר אביב (תל אביב) | PASS | loaded=true ground=1m nearBlds=96 walk=3.8m dark=0.2% shot=shots/stageb_city_niravivtlv.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 10:55:04 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:בני ברק מזרח / קריית הרצוג | PASS | loaded=true ground=1m nearBlds=210 walk=3.3m dark=0% shot=shots/stageb_city_kiryatherzogbneibrak.jpg |
+| יעד city:פרדס כץ / רמת החייל דרום | PASS | loaded=true ground=1m nearBlds=85 walk=3.3m dark=0% shot=shots/stageb_city_pardeskatz.jpg |
+| יעד city:קריית בן גוריון / חולון דרום | PASS | loaded=true ground=1m nearBlds=119 walk=3.8m dark=0% shot=shots/stageb_city_kiryatbengurionholon.jpg |
+| יעד city:פסגות אפק / ראש העין מזרח | PASS | loaded=true ground=1m nearBlds=90 walk=1.5m dark=0% shot=shots/stageb_city_psgotafekroshhaayin.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

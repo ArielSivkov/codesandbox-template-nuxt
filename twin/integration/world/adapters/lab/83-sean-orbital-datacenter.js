@@ -46,9 +46,9 @@
 
   function computeFlatPillowVsSphere(params) {
     var opts = params || {};
-    var tempC = typeof opts.tempC === 'number' && Number.isFinite(opts.tempC) ? Math.max(-270.0, opts.tempC) : 40.0;
-    var powerKw = typeof opts.powerKw === 'number' && Number.isFinite(opts.powerKw) && opts.powerKw >= 0 ? opts.powerKw : 1000.0;
-    var altKm = typeof opts.altKm === 'number' && Number.isFinite(opts.altKm) ? Math.max(100.0, opts.altKm) : 550.0;
+    var tempC = typeof opts.tempC === 'number' && Number.isFinite(opts.tempC) ? Math.max(-270.0, Math.min(2000.0, opts.tempC)) : 40.0;
+    var powerKw = typeof opts.powerKw === 'number' && Number.isFinite(opts.powerKw) && opts.powerKw >= 0 ? Math.min(1e9, opts.powerKw) : 1000.0;
+    var altKm = typeof opts.altKm === 'number' && Number.isFinite(opts.altKm) ? Math.max(100.0, Math.min(1e6, opts.altKm)) : 550.0;
     var eps = typeof opts.eps === 'number' && Number.isFinite(opts.eps) ? Math.max(0.01, Math.min(1.0, opts.eps)) : 0.90;
     var alpha = typeof opts.alpha === 'number' && Number.isFinite(opts.alpha) ? Math.max(0.0, Math.min(1.0, opts.alpha)) : 0.10;
     var numCells = typeof opts.numCells === 'number' && Number.isFinite(opts.numCells) ? Math.max(1, opts.numCells) : 10000;
@@ -89,9 +89,9 @@
   }
 
   function computeAsteroidRendezvousTradeoff(asteroidMassTonnes, shieldMassTonnes, ispSec) {
-    var mAst = typeof asteroidMassTonnes === 'number' && Number.isFinite(asteroidMassTonnes) && asteroidMassTonnes > 0 ? asteroidMassTonnes : 500.0;
-    var mShd = typeof shieldMassTonnes === 'number' && Number.isFinite(shieldMassTonnes) && shieldMassTonnes >= 0 ? shieldMassTonnes : 200.0;
-    var isp = typeof ispSec === 'number' && Number.isFinite(ispSec) && ispSec > 0 ? Math.max(100.0, ispSec) : 3150.0;
+    var mAst = typeof asteroidMassTonnes === 'number' && Number.isFinite(asteroidMassTonnes) && asteroidMassTonnes > 0 ? Math.min(1e12, asteroidMassTonnes) : 500.0;
+    var mShd = typeof shieldMassTonnes === 'number' && Number.isFinite(shieldMassTonnes) && shieldMassTonnes >= 0 ? Math.min(1e12, shieldMassTonnes) : 200.0;
+    var isp = typeof ispSec === 'number' && Number.isFinite(ispSec) && ispSec > 0 ? Math.max(100.0, Math.min(1e5, ispSec)) : 3150.0;
     var ve = isp * G0;
     var mDryTug = 5.0;
 
@@ -134,7 +134,7 @@
 
     var dummy = new THREE.Object3D();
     var linePositions = new Float32Array(stationCount * 2 * 3);
-    var orbitRadiusVis = typeof opts.orbitRadiusVis === 'number' && Number.isFinite(opts.orbitRadiusVis) && opts.orbitRadiusVis > 0 ? opts.orbitRadiusVis : 550.0;
+    var orbitRadiusVis = typeof opts.orbitRadiusVis === 'number' && Number.isFinite(opts.orbitRadiusVis) && opts.orbitRadiusVis > 0 ? Math.min(1e7, opts.orbitRadiusVis) : 550.0;
 
     for (var i = 0; i < stationCount; i++) {
       var angle = (i / stationCount) * Math.PI * 2.0;
@@ -175,9 +175,14 @@
       scene.add(group);
     }
 
+    var disposed = false;
     function dispose() {
+      if (disposed) return;
+      disposed = true;
       if (scene && typeof scene.remove === 'function') {
         scene.remove(group);
+      } else if (group && group.parent && typeof group.parent.remove === 'function') {
+        group.parent.remove(group);
       }
       if (boxGeo && typeof boxGeo.dispose === 'function') boxGeo.dispose();
       if (boxMat && typeof boxMat.dispose === 'function') boxMat.dispose();

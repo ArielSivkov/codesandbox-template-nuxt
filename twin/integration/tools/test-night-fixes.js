@@ -8650,6 +8650,66 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 62 / F286 (ג): 68-step-ecosystem-bridge.js מגדר scene.add/remove ושומר S.world לניקוי ecosystemRegistry בשחרור ללא ארגומנט');
   }
 
+  // ---- סבב 63 (F287–F290): lab/83-sean-orbital-datacenter, lab/93-iriya-scan-cloud, lab/82-haerez-construction & lab/69-place-itm ----
+  {
+    const vm63 = require('vm');
+    // --- F287 (א,ב,ג): lab/83-sean-orbital-datacenter.js ---
+    const orb63Path = path.join(WORLD, 'adapters/lab/83-sean-orbital-datacenter.js');
+    const orb63Src = fs.readFileSync(orb63Path, 'utf8');
+    delete require.cache[require.resolve(orb63Path)];
+    const orb63Mod = require(orb63Path);
+    const p63a = orb63Mod.computeFlatPillowVsSphere({ tempC: 1e308, powerKw: 1e308, altKm: 1e308 });
+    ok(Number.isFinite(p63a.areaRatioSphereToPillow) && Number.isFinite(p63a.totalAreaPillowM2) && Number.isFinite(p63a.mmodSurvivingCapacity5YrPct),
+      'סבב 63 / F287 (א): lab/83-sean-orbital-datacenter.js תוחם tempC/powerKw/altKm נגד גלישת Infinity/NaN');
+    const p63b = orb63Mod.computeAsteroidRendezvousTradeoff(1e308, 1e308, 100);
+    ok(Number.isFinite(p63b.leoDirectXeTonnes) && Number.isFinite(p63b.xenonSavingsHybridVsLeoPct),
+      'סבב 63 / F287 (ב): lab/83-sean-orbital-datacenter.js תוחם מסות אסטרואיד נגד גלישת NaN ב-computeAsteroidRendezvousTradeoff');
+    const orb63Disp = orb63Src.slice(orb63Src.indexOf('function dispose()'));
+    ok(/1e7|10000000/.test(orb63Src) && /group\.parent/.test(orb63Disp) && /disposed/.test(orb63Disp),
+      'סבב 63 / F287 (ג): lab/83-sean-orbital-datacenter.js תוחם orbitRadiusVis<=1e7 ושומר dispose אידמפוטנטי עם ניתוק group.parent');
+
+    // --- F288 (א,ב,ג): lab/93-iriya-scan-cloud.js ---
+    const ir63Src = fs.readFileSync(path.join(WORLD, 'adapters/lab/93-iriya-scan-cloud.js'), 'utf8');
+    let irHeadless = false;
+    try {
+      vm63.runInContext(ir63Src, vm63.createContext({ console, Math, Number, Object, Array, Uint8Array, Int16Array, Float32Array }), { filename: '93-iriya-scan-cloud.js' });
+      irHeadless = true;
+    } catch (_) {}
+    ok(irHeadless && /typeof\s+atob\s*[!=]==\s*'function'/.test(ir63Src) && /typeof\s+window\s*!==\s*'undefined'\s*&&\s*window\.fetch/.test(ir63Src),
+      'סבב 63 / F288 (א): lab/93-iriya-scan-cloud.js מגדר headless, atob ו-window.fetch');
+    ok(/200000/.test(ir63Src) && /Math\.min\s*\(\s*200000/.test(ir63Src),
+      'סבב 63 / F288 (ב): lab/93-iriya-scan-cloud.js תוחם n<=200000 נגד OOM בענן נקודות');
+    ok(/byteOffset\s*%\s*2/.test(ir63Src),
+      'סבב 63 / F288 (ג): lab/93-iriya-scan-cloud.js מגדר יישור byteOffset זוגי ל-Int16Array');
+
+    // --- F289 (א,ב,ג): lab/82-haerez-construction.js ---
+    const hz63Src = fs.readFileSync(path.join(WORLD, 'adapters/lab/82-haerez-construction.js'), 'utf8');
+    let hzHeadless = false;
+    try {
+      vm63.runInContext(hz63Src, vm63.createContext({ console, Math, Number, Object, Array, Set }), { filename: '82-haerez-construction.js' });
+      hzHeadless = true;
+    } catch (_) {}
+    ok(hzHeadless, 'סבב 63 / F289 (א): lab/82-haerez-construction.js מגדר טעינה במצב headless ללא YZW');
+    const hzInit = hz63Src.slice(hz63Src.indexOf('init(world)'), hz63Src.indexOf('update(dt)'));
+    ok(/typeof\s+THREE\s*===\s*'undefined'/.test(hzInit) && /typeof\s+world\.scene\.add\s*===\s*'function'/.test(hzInit),
+      'סבב 63 / F289 (ב): lab/82-haerez-construction.js מגדר THREE ו-world.scene.add ב-init');
+    ok(/Math\.min\(dt,\s*0\.25\)/.test(hz63Src),
+      'סבב 63 / F289 (ג): lab/82-haerez-construction.js תוחם dt<=0.25 ב-update');
+
+    // --- F290 (א,ב,ג): lab/69-place-itm.js ---
+    const pi63Src = fs.readFileSync(path.join(WORLD, 'adapters/lab/69-place-itm.js'), 'utf8');
+    let piHeadless = false;
+    try {
+      vm63.runInContext(pi63Src, vm63.createContext({ console, Math, Number, Object, Array }), { filename: '69-place-itm.js' });
+      piHeadless = true;
+    } catch (_) {}
+    ok(piHeadless, 'סבב 63 / F290 (א): lab/69-place-itm.js מגדר טעינה במצב headless ללא window');
+    ok(/Q\.length\s*<\s*500/.test(pi63Src) && /G\.length\s*<\s*500/.test(pi63Src),
+      'סבב 63 / F290 (ב): lab/69-place-itm.js תוחם תורי Q ו-G עד 500 פריטים נגד גדילה בלתי חסומה');
+    ok(/typeof\s+window\s*!==\s*'undefined'\s*\?\s*window\.W27/.test(pi63Src),
+      'סבב 63 / F290 (ג): lab/69-place-itm.js מגדר גישה ל-window.W27 במצב headless');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -17,11 +17,14 @@
     }
     S.groups = []; S.lights = null; S.t = 0;
   }
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({
     id: 'lab-haerez-construction', order: 82,
     init(world) {
       freeAll();
-      if (!world || (!window.YZW_placeITM && !world.scene)) return;
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
+      if (typeof THREE === 'undefined' || !world || (!hasPlace && !hasScene)) return;
       const T = THREE;
       const concrete = new T.MeshStandardMaterial({ color: 0x9a968e, roughness: 0.9 });
       const red = new T.MeshStandardMaterial({ color: 0xc8372d, roughness: 0.5 });
@@ -38,7 +41,7 @@
       const col = new T.InstancedMesh(new T.BoxGeometry(0.5, FL * FH, 0.5).translate(0, FL * FH / 2, 0), concrete, cols.length);
       cols.forEach(([x, z], i) => col.setMatrixAt(i, m.makeTranslation(x, 0, z)));
       slab.castShadow = col.castShadow = true; slab.frustumCulled = col.frustumCulled = false; sk.add(slab, col);
-      if (window.YZW_placeITM) window.YZW_placeITM(sk, 166175.0, 635072.0); else world.scene.add(sk); S.groups.push(sk);
+      if (hasPlace) window.YZW_placeITM(sk, 166175.0, 635072.0); else world.scene.add(sk); S.groups.push(sk);
 
       // פודיום 3 קומות 38×28 מ' + 3 עגורני צריח (68/56/44 מ', משוער)
       const site = new T.Group();
@@ -52,9 +55,9 @@
         const lamp = new T.Mesh(new T.SphereGeometry(0.5, 8, 6).translate(0, h + 0.6, 0), S.lights);
         mast.castShadow = jib.castShadow = true; c.add(mast, jib, cab, cw, lamp); site.add(c);
       });
-      if (window.YZW_placeITM) window.YZW_placeITM(site, 166003.09, 635006.19); else world.scene.add(site); S.groups.push(site);
+      if (hasPlace) window.YZW_placeITM(site, 166003.09, 635006.19); else world.scene.add(site); S.groups.push(site);
     },
-    update(dt) { if (!Number.isFinite(dt) || dt <= 0) return; S.t += dt; if (S.lights) S.lights.emissiveIntensity = (S.t % 2) < 1 ? 1 : 0.05; },   // נורות אזהרה מהבהבות
+    update(dt) { if (!Number.isFinite(dt) || dt <= 0) return; S.t += Math.min(dt, 0.25); if (S.lights) S.lights.emissiveIntensity = (S.t % 2) < 1 ? 1 : 0.05; },   // נורות אזהרה מהבהבות
     dispose() { freeAll(); },
   });
 })();

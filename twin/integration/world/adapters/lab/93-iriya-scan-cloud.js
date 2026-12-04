@@ -8,6 +8,10 @@
   let g = null, pts = null, alive = false, gen = 0;
 
   function bytes(b64) {
+    if (typeof window === 'undefined' || typeof window.atob !== 'function') {
+      if (typeof atob !== 'function') return null;
+      try { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; } catch (e) { return null; }
+    }
     try { const s = window.atob(b64), u = new Uint8Array(s.length);
       for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
       return u;
@@ -17,10 +21,12 @@
   function build(d) {
     if (!(d && d.n > 0 && typeof d.xyz === 'string' && typeof d.rgb === 'string')) return;
     if (pts) { if (pts.parent) pts.parent.remove(pts); pts.geometry.dispose(); pts.material.dispose(); pts = null; }
-    const T = THREE, n = d.n | 0;
+    const T = THREE, n = Math.min(200000, Math.floor(Number(d.n) || 0));
+    if (n <= 0) return;
     const xyzBytes = bytes(d.xyz), rgb = bytes(d.rgb);
     if (!xyzBytes || !rgb || xyzBytes.byteLength < n * 6 || rgb.byteLength < n * 3) return;
-    const q = new Int16Array(xyzBytes.buffer, xyzBytes.byteOffset, n * 3);
+    const alignedXyz = (xyzBytes.byteOffset % 2 === 0) ? xyzBytes : xyzBytes.slice();
+    const q = new Int16Array(alignedXyz.buffer, alignedXyz.byteOffset, n * 3);
     // אם העוגן בקובץ זז מעט מהקבוע – מזיזים את הנקודות (ס"מ → מ')
     const e0 = Number.isFinite(d.E0) ? d.E0 : E, n0 = Number.isFinite(d.N0) ? d.N0 : N;
     const dx = e0 - E, dz = -(n0 - N), pos = new Float32Array(n * 3);
@@ -45,7 +51,7 @@
       if (typeof THREE === 'undefined' || (!hasPlace && !hasScene)) { alive = false; return; }
       g = new THREE.Group(); g.name = 'lab-iriya-scan-cloud (משוער)'; alive = true;
       if (hasPlace) window.YZW_placeITM(g, E, N); else world.scene.add(g);
-      const f = window.fetch;
+      const f = typeof window !== 'undefined' && window.fetch;
       if (typeof f !== 'function') return;
       f.call(window, SRC).then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))
         .then(d => { if (alive && g && myGen === gen) build(d); })

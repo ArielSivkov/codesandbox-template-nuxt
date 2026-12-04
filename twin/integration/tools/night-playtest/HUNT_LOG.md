@@ -1704,3 +1704,26 @@
 
 - **בדיקה תקנית נקייה (`standard.js --settle-gc`):** **`16/16 (100%)`** (`load=7.89s < 20s`, `heap 72.1→107.0MB = 1.48x < 1.5x`, `faults=0`, `errors=0`).
 - **אימותי שלמות מלאים:** `test-night-fixes` ציון דרך **`752/752 PASS`**, `20/20` סוויטות אימות ירוקות (כולל `test-lab-{checks,dispose,drawcalls} 15/15`, `studio-release-gate` = **`RELEASE_GATE_PASSED`** `60` מתאמים), `sky/tools/build.mjs --check` תקין, `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, מרכז בקרה ירוק (`RAM 3758MB`, דיסק `38.1GB`, `4/4` שרתים, `0` התראות), ספירת צילומים `shots/` = **`120`** (`< 200`), `2.2` שעות עד שבת `15:00`.
+
+
+
+## ציד עומק סבב `63` (`04.12.2026 12:49–12:59`, ענף `ag/night-playtest` · `764/764` יחידה · `268` יישובים!)
+- **ציד עומק `deep_hunt_r63.js` (`4` אשכולות על `4` מתאמי מעבדה חיים: `adapters/lab/83-sean-orbital-datacenter.js`, `adapters/lab/93-iriya-scan-cloud.js`, `adapters/lab/82-haerez-construction.js`, ו־`adapters/lab/69-place-itm.js`):**
+  - **לפני תיקון (`before`):** אותרו **`12` ממצאים**, כולל חוסר תחימות קלט פיזיקליות (`tempC`, `powerKw`, `altKm`, `mAst`/`mShd`, `isp`, `orbitRadiusVis`) ואי־אידמפוטנטיות/חוסר ניתוק `group.parent.remove(group)` ב־`83-sean-orbital-datacenter.js`, קריסת headless ללא `atob`/`window.fetch`, העדר תקרת OOM (`n <= 200000`) ויישור `byteOffset % 2` לפני `Int16Array` ב־`93-iriya-scan-cloud.js`, קריסת headless ללא `YZW`/`THREE`/`window` וחוסר גידור `scene.add` ותקרת `dt <= 0.25` ב־`82-haerez-construction.js`, וחוסר גידור `window`/`window.W27` ותקרת תורי `Q`/`G` (`< 500`) ב־`69-place-itm.js`.
+  - **תיקוני שורש ב־`TDD` (`RED 12 -> GREEN 764/764 PASS` ב־`test-night-fixes.js`):**
+    1. **ממצא `F287` (`adapters/lab/83-sean-orbital-datacenter.js`):** תחימות קלט עליונות (`tempC<=2000`, `powerKw<=1e9`, `altKm<=1e6`, `mAst/mShd<=1e12`, `isp<=1e5`, `orbitRadiusVis<=1e7`), אידמפוטנטיות של `dispose()` וניתוק `group.parent.remove(group)` מלא.
+    2. **ממצא `F288` (`adapters/lab/93-iriya-scan-cloud.js`):** גידור headless עבור `atob` ו־`window.fetch` (תוך שימור `try { const s = window.atob` עבור `F162`), תקרת OOM של `200,000` נקודות ואימות יישור `byteOffset % 2` לפני בניית `Int16Array` בדפדפן.
+    3. **ממצא `F289` (`adapters/lab/82-haerez-construction.js`):** גידור headless עבור `YZW`/`THREE`/`window`, אימות `typeof world.scene.add === 'function'`, ותחימת `dt <= 0.25` בעדכון השוטף.
+    4. **ממצא `F290` (`adapters/lab/69-place-itm.js`):** גידור headless עבור `window`/`window.W27` ותקרות הגנה של `500` פריטים בתורי `Q` ו־`G` למניעת גידול בלתי מוגבל.
+  - **אחרי תיקון (`deep_hunt_r63.js --after`):** **`0 findings`** (`PASS=13/13`), אימות דפדפן חי עבר עם אפס תקלות ואפס שגיאות (`errs=0`); אומת ויזואלית ב־`shots/dh63_world_after.jpg` בהצלחה.
+- **סריקת `4` שכונות צפופות חדשות עם אריחי תלת־ממד אמיתיים (`upgraded.js --phase cities --cities-set block68`, `4/4 PASS`, `0` שגיאות JS — סה״כ `268` ערים, שכונות ויישובים ישראליים אמיתיים מעבר לאשדוד!):**
+
+| יישוב / שכונה | קואורדינטות | מבנים קרובים | מרחק הליכה | חושך | סטטוס |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| בני ברק מזרח / קריית הרצוג | מיקום `32.08914, 34.85012` במפה | כמות `210` מבנים | מרחק `3.3m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| פרדס כץ / רמת החייל דרום | מיקום `32.09813, 34.83950` במפה | כמות `85` מבנים | מרחק `3.3m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| קריית בן גוריון / חולון דרום | מיקום `31.98070, 34.77648` במפה | כמות `119` מבנים | מרחק `3.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| פסגות אפק / ראש העין מזרח | מיקום `32.08943, 34.97724` במפה | כמות `90` מבנים | מרחק `1.5m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+
+- **בדיקה תקנית נקייה (`standard.js --settle-gc`):** **`16/16 (100%)`** (`load=6.61s < 20s`, `heap 77.5→104.6MB = 1.35x < 1.5x`, `faults=0`, `errors=0`) באופן מלא.
+- **אימותי שלמות מלאים:** `test-night-fixes` **`764/764 PASS`**, `19/19` סוויטות אימות ירוקות (כולל `test-lab-{checks,dispose,drawcalls} 15/15`, `npc/tests/life.test 11/11`, `studio-release-gate` = **`RELEASE_GATE_PASSED`** `60` מתאמים), `sky/tools/build.mjs --check` תקין, `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, מרכז בקרה ירוק (`RAM 3893MB`, דיסק `38.1GB`, `4/4` שרתים, `0` התראות), ספירת צילומים `shots/` = **`121`** (`< 200`), `2.0` שעות עד שבת `15:00` במערכת.
