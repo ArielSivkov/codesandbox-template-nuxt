@@ -31,6 +31,7 @@ unit() {
   run "lab 84–99: לכל היותר 4 רשתות לאדפטר (בדיקת ענן)" node integration/tools/test-lab-drawcalls.js
   run "lab: גבולות הארז, מזהים, InstancedMesh מלא, בלי גלובלים, placeITM, תגי script (6 בדיקות ענן מאוחדות)" node integration/tools/test-lab-checks.js
   run "רזולוציה דינמית: יורדת כשאיטי, עולה כשיש מרווח, בלי נדנוד, רצפה 0.85" node integration/tools/test-drs.js
+  run "תג גרסה: קומיט מכתובת githack, משתנה בכל עדכון" node integration/tools/test-version-badge.js
   run "lab 84+: שום רשת מתחת לקרקע (בדיקת ענן מתוקנת, הורחבה מ-100; קנה מידה של מופעים נספר; ענן נקודות מדולג)" node integration/tools/test-lab-ground.js
   run "lab 84+: מידות גיאומטריה 0.002–120 מ' ו-InstancedMesh 1..500 (בדיקת ענן מתוקנת, הורחבה מ-100)" node integration/tools/test-lab-sizes.js
   run "lab 84+: חומרים – roughness/metalness 0..1, צבע תקין, לכל רשת חומר (בדיקת ענן מתוקנת)" node integration/tools/test-lab-materials.js

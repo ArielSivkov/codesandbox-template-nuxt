@@ -3,22 +3,21 @@
 
   var DEFAULT_VERSION_INFO = {
     product: 'עולם 27',
-    semver: '0.6.0',
-    build_number: 35,
+    semver: '0.6.1',
+    build_number: 36,
     // commit: בכוונה ריק. גיבוב קבוע בקוד היה מתיישן (הציג c0dec4f על כל ענף חדש). הפריסה מזריקה את ה-commit האמיתי:
     //   window.YZW_VERSION = { commit: '<sha>' }  (סקריפט לפני הטעינה). בלי הזרקה – התג מציג רק גרסה ומספר בנייה, בלי גיבוב.
     commit: '',
     branch: 'twin-world',
-    released_at: '2026-11-30',
+    released_at: '2026-12-04',
     environment: 'production',
     budgets: {
       scene_max_triangles: 250000,
       scene_max_draw_calls: 120
     },
     highlights: [
-      'איחוד מלא: v0.4.7 + מרתון SpaceX/Starlink (HR-01..09) + A27 בינה בונה שעה 83',
-      '1,584 לווייני Starlink LEO, כיפת RF, נחיתת G-FOLD (1.24 ס"מ) ורשת חירום 12 צמתים',
-      'גשר HR-109 (+58 מ׳ / שלוחת 96 מ׳), מנהרת MUT 1,240 מ׳ ו-204 מכלולי STEP/GLB ב-<=85 DC'
+      'חזית הכניסה ברחוב הארז: ארגזי תריס, אינטרקום, מספר בית, מרזב ושטיח (lab/150–155, משוער)',
+      'הקומיט נקרא אוטומטית מהכתובת – כל עדכון מציג גיבוב אחר בתג'
     ]
   };
 
@@ -28,10 +27,16 @@
     return typeof ver === 'string' && SEMVER_REGEX.test(ver.trim());
   }
 
+  // בלי הזרקה: הקומיט נקרא מהכתובת עצמה (raw.githack.com/<user>/<repo>/<sha40>/...), כך שכל עדכון מציג מזהה אחר.
+  function commitFromUrl(href) {
+    var m = /\/([0-9a-f]{40})\//i.exec(String(href || ''));
+    return m ? m[1].toLowerCase() : '';
+  }
+
   function formatBadgeLabel(info) {
     var v = (info && info.semver) || DEFAULT_VERSION_INFO.semver;
     var b = (info && info.build_number) ? ' · #' + info.build_number : '';
-    var c = (info && info.commit) ? ' (' + String(info.commit).slice(0, 7) + ')' : '';
+    var c = (info && info.commit) ? ' · ' + String(info.commit).slice(0, 7) : '';
     return 'v' + v + b + c;
   }
 
@@ -195,6 +200,7 @@
       S.world = world || null;
       var custom = (typeof window !== 'undefined' && window.YZW_VERSION) ? window.YZW_VERSION : null;
       S.info = Object.assign({}, DEFAULT_VERSION_INFO, custom || {});
+      if (!S.info.commit && typeof location !== 'undefined') S.info.commit = commitFromUrl(location.href);
       createDomHud(S.info);
       if (api && typeof api.on === 'function') api.on('mode', closePanel);
       if (typeof window !== 'undefined') {
@@ -256,6 +262,7 @@
       isValidSemVer: isValidSemVer,
       formatBadgeLabel: formatBadgeLabel,
       formatVersionBadge: formatBadgeLabel,
+      commitFromUrl: commitFromUrl,
       evaluateTelemetryHealth: evaluateTelemetryHealth
     };
   }
