@@ -957,7 +957,8 @@ async function boot() {
     loadCharacter(); loadCarModel();
     // מחכים לאריחים הקרובים
     const t0 = performance.now();
-    await new Promise(res => { const tick = () => { W.update(sp.x, sp.z, 40); const near = [...W.tiles.values()].filter(t => t.blds).length; bar.style.width = Math.min(95, 15 + near * 6) + '%'; msg.textContent = `טוען אריחים… ${near}`;
+    await new Promise(res => { const tick = () => { W.update(sp.x, sp.z, 40); const near = [...W.tiles.values()].filter(t => t.blds).length, all = near + W.pending(); bar.style.width = Math.min(95, 15 + (all ? 80 * near / all : 0)) + '%';   // משוב אריאל 04.12: "טוען אריחים… 0" בלי לדעת מתוך כמה
+      msg.textContent = all ? `טוען אריחים… ${near} מתוך ${all}` : 'טוען אריחים…';
       if ((W.tiles.get(Math.floor(SPAWN_ITM.E / 1000) + '_' + Math.floor(SPAWN_ITM.N / 1000)) || {}).blds && W.pending() === 0 || performance.now() - t0 > 20000) res(); else setTimeout(tick, 60); }; tick(); });
     spawn(); S.mode = 'jet'; setMode('foot'); bar.style.width = '100%';
     if (gpsOn()) { gpsAtBoot = true; await gpsSpawn(t => { msg.textContent = t; }); }   // נועלים על המיקום עוד במסך הטעינה, ואז נכנסים

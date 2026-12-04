@@ -19,9 +19,9 @@
     return [clamp(r, 0, 255) / 255, clamp(g, 0, 255) / 255, clamp(b, 0, 255) / 255];
   }
   const POINT_VS = 'attribute float size; attribute vec3 color; varying vec3 vC; uniform float uScale; void main(){ vC = color; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = size * uScale; gl_Position = projectionMatrix * mv; }';
-  const POINT_FS = 'varying vec3 vC; uniform float uOpacity; void main(){ vec2 d = gl_PointCoord - 0.5; float r = dot(d,d); if (r > 0.25) discard; float a = smoothstep(0.25, 0.0, r); gl_FragColor = vec4(vC, a * uOpacity); }';
-  function pointsMat(THREE) {
-    return new THREE.ShaderMaterial({ uniforms: { uOpacity: { value: 1 }, uScale: { value: 1 } }, vertexShader: POINT_VS, fragmentShader: POINT_FS,
+  const POINT_FS = 'varying vec3 vC; uniform float uOpacity; uniform float uSoft; void main(){ vec2 d = gl_PointCoord - 0.5; float r = dot(d,d); if (r > 0.25) discard; float a = uSoft > 0.5 ? exp(-r * 20.0) * (1.0 - r * 4.0) : smoothstep(0.25, 0.0, r); gl_FragColor = vec4(vC, a * uOpacity); }';
+  function pointsMat(THREE, soft) {
+    return new THREE.ShaderMaterial({ uniforms: { uOpacity: { value: 1 }, uScale: { value: 1 }, uSoft: { value: soft ? 1 : 0 } }, vertexShader: POINT_VS, fragmentShader: POINT_FS,
       transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, fog: false });
   }
   function buildStars(THREE, F) {
@@ -32,11 +32,13 @@
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('size', new THREE.BufferAttribute(size, 1));
     const p = new THREE.Points(g, pointsMat(THREE)); p.frustumCulled = false; p.renderOrder = -0.5; p.matrixAutoUpdate = false; return p;
   }
+  // שביל החלב: 1600 נקודות דגימה × 9 פיקסלי CSS (×יחס הפיקסלים – בטלפון ~24 פיקסלים). עם קצה smoothstep הן נראו בטלפון כ"דיסקיות אפורות"
+  // (משוב אריאל 04.12 02:19, לא שוחזר בדפדפן התוכנה): פרופיל גאוסי רך ועוצמה ‎×0.67 – אובך, לא עיגולים.
   function buildMilkyWay(THREE, S, date) {
     const pts = S.milkyWay(date, 1600), n = pts.length, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), size = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const v = pts[i].v; pos.set([v[0] * R * 1.01, v[1] * R * 1.01, v[2] * R * 1.01], i * 3); const w = pts[i].w * 0.09; col.set([w * 0.9, w * 0.95, w * 1.1], i * 3); size[i] = 9; }
+    for (let i = 0; i < n; i++) { const v = pts[i].v; pos.set([v[0] * R * 1.01, v[1] * R * 1.01, v[2] * R * 1.01], i * 3); const w = pts[i].w * 0.06; col.set([w * 0.9, w * 0.95, w * 1.1], i * 3); size[i] = 9; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('size', new THREE.BufferAttribute(size, 1));
-    const p = new THREE.Points(g, pointsMat(THREE)); p.frustumCulled = false; p.renderOrder = -0.6; p.matrixAutoUpdate = false; return p;
+    const p = new THREE.Points(g, pointsMat(THREE, true)); p.frustumCulled = false; p.renderOrder = -0.6; p.matrixAutoUpdate = false; return p;
   }
   function buildMoon(THREE) {
     const m = new THREE.ShaderMaterial({ uniforms: { uSun: { value: new THREE.Vector3(0, 1, 0) }, uOpacity: { value: 1 } }, transparent: true, depthWrite: false, fog: false,
