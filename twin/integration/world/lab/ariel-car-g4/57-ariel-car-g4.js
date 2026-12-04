@@ -17,6 +17,7 @@
   let texEnvCache = null;
 
   function plateTex() {
+    if (typeof THREE === 'undefined') return null;
     if (texPlateCache) return texPlateCache;
     if (typeof document !== 'undefined' && document.createElement) {
       const cv = document.createElement('canvas');
@@ -79,6 +80,7 @@
   }
 
   function rimTex() {
+    if (typeof THREE === 'undefined') return null;
     if (texRimCache) return texRimCache;
     if (typeof document !== 'undefined' && document.createElement) {
       const cv = document.createElement('canvas');
@@ -175,6 +177,7 @@
   }
 
   function build() {
+    if (typeof THREE === 'undefined') return null;
     const hz = L / 2; // 1.977
     const hw = Wd / 2; // 0.870
     const zF = WB / 2; // +1.2345

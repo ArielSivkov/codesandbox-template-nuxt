@@ -56,12 +56,23 @@
     })
   });
 
+  function safeVec3(v, fallback) {
+    if (Array.isArray(v) && v.length >= 3 && Number.isFinite(v[0]) && Number.isFinite(v[1]) && Number.isFinite(v[2])) {
+      return [v[0], v[1], v[2]];
+    }
+    return [fallback[0], fallback[1], fallback[2]];
+  }
+
   function norm3(a) {
+    if (!Array.isArray(a) || a.length < 3) return 0.0;
     return Math.hypot(a[0], a[1], a[2]);
   }
 
   function evaluatePadState(padKey, tSec) {
-    const pad = HR05_GFOLD_CONSTANTS.ASHDOD_LANDING_PADS[padKey] || HR05_GFOLD_CONSTANTS.ASHDOD_LANDING_PADS.ashdod_port_barge;
+    const pads = HR05_GFOLD_CONSTANTS.ASHDOD_LANDING_PADS;
+    const pad = (typeof padKey === 'string' && Object.prototype.hasOwnProperty.call(pads, padKey))
+      ? pads[padKey]
+      : pads.ashdod_port_barge;
     const tSafe = Number.isFinite(tSec) ? tSec : 0.0;
     const heaveZ = pad.heaveAmpM * Math.sin(pad.heaveOmegaRadS * tSafe);
     const heaveVz = pad.heaveAmpM * pad.heaveOmegaRadS * Math.cos(pad.heaveOmegaRadS * tSafe);
@@ -78,15 +89,22 @@
   }
 
   function solveGfoldConvexGuidance(p0, v0, pPad, vPad, tfSec = 14.0, options = {}) {
-    const rawN = options.N ?? HR05_GFOLD_CONSTANTS.DEFAULT_HORIZON_NODES;
-    const N = Number.isFinite(rawN) && rawN >= 1 ? Math.floor(rawN) : HR05_GFOLD_CONSTANTS.DEFAULT_HORIZON_NODES;
+    const opts = (options && typeof options === 'object') ? options : {};
+    const rawN = opts.N ?? HR05_GFOLD_CONSTANTS.DEFAULT_HORIZON_NODES;
+    const N = Number.isFinite(rawN) && rawN >= 1 ? Math.min(2000, Math.floor(rawN)) : HR05_GFOLD_CONSTANTS.DEFAULT_HORIZON_NODES;
     const safeTf = Number.isFinite(tfSec) && tfSec > 0 ? tfSec : HR05_GFOLD_CONSTANTS.DEFAULT_TOF_SEC;
-    const rawGamma = options.gammaGsDeg ?? HR05_GFOLD_CONSTANTS.GLIDE_SLOPE_GAMMA_DEG;
+    const rawGamma = opts.gammaGsDeg ?? HR05_GFOLD_CONSTANTS.GLIDE_SLOPE_GAMMA_DEG;
     const gammaGsDeg = Number.isFinite(rawGamma) ? Math.max(1.0, Math.min(89.0, rawGamma)) : HR05_GFOLD_CONSTANTS.GLIDE_SLOPE_GAMMA_DEG;
-    const rawTheta = options.thetaMaxDeg ?? HR05_GFOLD_CONSTANTS.MAX_TILT_THETA_DEG;
+    const rawTheta = opts.thetaMaxDeg ?? HR05_GFOLD_CONSTANTS.MAX_TILT_THETA_DEG;
     const thetaMaxDeg = Number.isFinite(rawTheta) ? Math.max(1.0, Math.min(89.0, rawTheta)) : HR05_GFOLD_CONSTANTS.MAX_TILT_THETA_DEG;
-    const windAcc = options.windAcc ?? [1.45, -1.10, -0.35];
-    const turbAmp = Number.isFinite(options.turbAmp) ? options.turbAmp : 0.48;
+    const windAcc = safeVec3(opts.windAcc, [1.45, -1.10, -0.35]);
+    const turbAmp = Number.isFinite(opts.turbAmp) ? opts.turbAmp : 0.48;
+    const sP0 = safeVec3(p0, [-34.0, 28.0, 78.0]);
+    const sV0 = safeVec3(v0, [3.2, -2.5, -4.2]);
+    const sPPad = safeVec3(pPad, [0.0, 0.0, 6.0]);
+    const sVPad = safeVec3(vPad, [0.0, 0.0, 0.0]);
+    pPad = sPPad;
+    vPad = sVPad;
 
     const dt = safeTf / N;
     const g = HR05_GFOLD_CONSTANTS.GRAVITY_MPS2;
@@ -96,8 +114,8 @@
     const tanGs = Math.tan((gammaGsDeg * Math.PI) / 180.0);
     const tanTilt = Math.tan((thetaMaxDeg * Math.PI) / 180.0);
 
-    let p = [...p0];
-    let v = [...v0];
+    let p = [...sP0];
+    let v = [...sV0];
     const trajP = [[...p]];
     const trajV = [[...v]];
     const trajU = [];
@@ -212,15 +230,16 @@
   }
 
   function runAshdodGfoldLandingBenchmark(options = {}) {
-    const padKey = options.padKey ?? 'ashdod_port_barge';
-    const tfSec = options.tfSec ?? 14.0;
-    const N = options.N ?? 56;
+    const opts = (options && typeof options === 'object') ? options : {};
+    const padKey = opts.padKey ?? 'ashdod_port_barge';
+    const tfSec = Number.isFinite(opts.tfSec) && opts.tfSec > 0 ? opts.tfSec : 14.0;
+    const N = Number.isFinite(opts.N) && opts.N >= 1 ? Math.min(2000, Math.floor(opts.N)) : 56;
     const padInfo = evaluatePadState(padKey, tfSec);
     const pPad = padInfo.pPadEnu;
     const vPad = [0.0, 0.0, 0.0];
     const p0 = [pPad[0] - 34.0, pPad[1] + 28.0, pPad[2] + 72.0];
     const v0 = [3.2, -2.5, -4.2];
-    const windAcc = options.windAcc ?? [1.45, -1.10, -0.35];
+    const windAcc = safeVec3(opts.windAcc, [1.45, -1.10, -0.35]);
 
     const gfoldRes = solveGfoldConvexGuidance(p0, v0, pPad, vPad, tfSec, {
       N,
@@ -303,6 +322,8 @@
   }
 
   function createThreeGfoldLayer(THREE, scene, options = {}) {
+    if (!THREE || !scene) return null;
+    const opts = (options && typeof options === 'object') ? options : {};
     const group = new THREE.Group();
     group.name = 'HR05_GFOLD_Precision_Landing_Layer';
     const N = 56;
@@ -348,7 +369,7 @@
 
     scene.add(group);
 
-    let activePadKey = options.padKey || 'ashdod_port_barge';
+    let activePadKey = opts.padKey || 'ashdod_port_barge';
     let lastBench = null;
     let cycleSec = 0.0;
 
@@ -428,7 +449,7 @@
       uncompMat.dispose();
     }
 
-    rebuildTrajectories(activePadKey, options.windSpeedMps ?? 14.0);
+    rebuildTrajectories(activePadKey, opts.windSpeedMps ?? 14.0);
 
     return {
       group,

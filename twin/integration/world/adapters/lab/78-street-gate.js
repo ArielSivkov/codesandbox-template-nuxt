@@ -14,9 +14,13 @@
       if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
     });
   }
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({ id: 'lab-street-gate', order: 78,
     init(world) {
-      free(g);
+      free(g); g = null;
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
+      if (typeof THREE === 'undefined' || (!hasPlace && !hasScene)) return;
       const T = THREE; g = new T.Group(); g.name = 'lab-street-gate';
       const pillarGeo = new T.BoxGeometry(0.4, 2.0, 0.4), pillarMat = new T.MeshStandardMaterial({ color: 0xefe4cc, roughness: 0.9 });
       for (const x of [-2.2, 2.2]) { const p = new T.Mesh(pillarGeo, pillarMat); p.position.set(x, 1.0, 0); p.castShadow = p.receiveShadow = true; g.add(p); }
@@ -28,7 +32,7 @@
       bars.castShadow = true; bars.frustumCulled = false; g.add(bars);
       const pav = new T.Mesh(new T.PlaneGeometry(6, 4), new T.MeshStandardMaterial({ color: 0x786c3b, roughness: 0.95 }));
       pav.rotation.x = -Math.PI / 2; pav.position.set(0, 0.02, 2.2); pav.receiveShadow = true; g.add(pav);
-      if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else if (world && world.scene) world.scene.add(g);
+      if (hasPlace) window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
     update() {},
     dispose() { free(g); g = null; } });

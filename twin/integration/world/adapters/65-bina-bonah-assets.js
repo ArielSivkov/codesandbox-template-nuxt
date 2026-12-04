@@ -610,7 +610,8 @@
     var g = new THREE.Group();
     var matP = new THREE.MeshStandardMaterial({ color: item.colorPrimary || 0xf59e0b, roughness: 0.4, metalness: 0.4 });
     if (item.category === "site") {
-      var h = Math.max(2.5, Math.min(18, (item.heightM || 10) * 0.25));
+      var hRaw = Number.isFinite(item.heightM) && item.heightM > 0 ? item.heightM : 10;
+      var h = Math.max(2.5, Math.min(18, hRaw * 0.25));
       var b = new THREE.Mesh(new THREE.BoxGeometry(4.0, h, 3.2), matP);
       b.position.y = h * 0.5;
       g.add(b);
@@ -626,12 +627,39 @@
     return g;
   }
 
+  var initWorld = null;
+  function clearSpawned(world) {
+    var seenG = new Set(), seenM = new Set();
+    spawned.forEach(function (m) {
+      if (m && typeof m.traverse === "function") {
+        m.traverse(function (node) {
+          if (node.geometry && !seenG.has(node.geometry) && typeof node.geometry.dispose === "function") { seenG.add(node.geometry); node.geometry.dispose(); }
+          if (node.material) {
+            var ms = Array.isArray(node.material) ? node.material : [node.material];
+            ms.forEach(function (mt) { if (mt && !seenM.has(mt) && typeof mt.dispose === "function") { seenM.add(mt); mt.dispose(); } });
+          }
+        });
+      } else if (m && Array.isArray(m.children)) {
+        m.children.forEach(function (node) {
+          if (node.geometry && !seenG.has(node.geometry) && typeof node.geometry.dispose === "function") { seenG.add(node.geometry); node.geometry.dispose(); }
+          if (node.material && !seenM.has(node.material) && typeof node.material.dispose === "function") { seenM.add(node.material); node.material.dispose(); }
+        });
+      }
+      if (m && m.parent && typeof m.parent.remove === "function") m.parent.remove(m);
+      else if (world && world.scene && typeof world.scene.remove === "function") world.scene.remove(m);
+      else if (initWorld && initWorld.scene && typeof initWorld.scene.remove === "function") initWorld.scene.remove(m);
+    });
+    spawned.length = 0;
+  }
+
   window.YZW.register({
     id: "bina-bonah-assets",
     name: "A27 בינה בונה – 31 נכסי רובוטיקה, תשתיות ומבנים (שעה 83/100 · Rev 8.3)",
     dept: "bina-bonah",
     order: 65,
     init: function (world) {
+      clearSpawned(world);
+      initWorld = world || null;
       active = true;
       window.ESHBinaBonah = {
         version: "1.2.0-hour83", hour: 83, globalSfMin: 2.1643, serialBomIls: 197800, coreUnitSerialIls: 53850, stepGlbAssemblies: 204,
@@ -650,24 +678,8 @@
     },
     dispose: function (world) {
       active = false;
-      spawned.forEach(function (m) {
-        if (m && typeof m.traverse === "function") {
-          m.traverse(function (node) {
-            if (node.geometry && typeof node.geometry.dispose === "function") node.geometry.dispose();
-            if (node.material) {
-              if (Array.isArray(node.material)) node.material.forEach(function (mt) { if (mt && mt.dispose) mt.dispose(); });
-              else if (typeof node.material.dispose === "function") node.material.dispose();
-            }
-          });
-        } else if (m && Array.isArray(m.children)) {
-          m.children.forEach(function (node) {
-            if (node.geometry && typeof node.geometry.dispose === "function") node.geometry.dispose();
-            if (node.material && typeof node.material.dispose === "function") node.material.dispose();
-          });
-        }
-        if (world && world.scene) world.scene.remove(m);
-      });
-      spawned.length = 0;
+      clearSpawned(world);
+      initWorld = null;
       if (typeof window !== "undefined") window.ESHBinaBonah = null;
     }
   });

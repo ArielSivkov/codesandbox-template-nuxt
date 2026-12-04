@@ -15,9 +15,13 @@
       if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
     });
   }
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({ id: 'lab-promenade-bollards', order: 75,
     init(world) {
-      free(grp);
+      free(grp); grp = null;
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
+      if (typeof THREE === 'undefined' || (!hasPlace && !hasScene)) return;
       const T = THREE, g = new T.Group(); g.name = 'lab-promenade-bollards'; grp = g;
       const body = new T.CylinderGeometry(R, R, H, 12); body.translate(0, H / 2, 0);
       const cap = new T.CylinderGeometry(R * 0.85, R, CAP, 12); cap.translate(0, H + CAP / 2, 0);
@@ -27,7 +31,7 @@
       const x0 = -(COUNT - 1) * GAP / 2;
       for (let i = 0; i < COUNT; i++) { m.makeTranslation(x0 + i * GAP, 0, 0); a.setMatrixAt(i, m); b.setMatrixAt(i, m); }
       a.castShadow = b.castShadow = true; a.receiveShadow = true; a.frustumCulled = b.frustumCulled = false; g.add(a, b);
-      if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else if (world && world.scene) world.scene.add(g);
+      if (hasPlace) window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
     update() {}, dispose() { free(grp); grp = null; } });
 })();

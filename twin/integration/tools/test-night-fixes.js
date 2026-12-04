@@ -6131,6 +6131,321 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 44 / F214 (ב): engine/proposal-v2-binary/tileworker-yzb6.js חוסם prototype lookup ב-MEAS/parseContainer ומגדר BLDG בלי LOD0, TERR קטוע ו-key/cfg null');
   }
 
+  // =========================================================================
+  // סבב 45 (F215–F218): מתאמי אירוספייס SpaceX A27 (`71`/`72`/`73`/`75`),
+  // 9 תוספי ריהוט רחוב בגבעת יונה/אשדוד (`adapters/lab/71..81`),
+  // אבות־טיפוס רכב אריאל (`lab/ariel-car-{v2,v3,g4}`),
+  // ומתאמי `65-bina-bonah`, `jlm/01-kotel`, `33-lookpro` + מודולי המדידה `scan/measure*.js`
+  // =========================================================================
+  {
+    const vm45 = require('vm');
+    const TWIN45 = path.resolve(WORLD, '../..');
+    function mkThree45() {
+      const stats = { geos: 0, mats: 0, texs: 0, insts: 0, geoDisposed: 0, matDisposed: 0, texDisposed: 0, instDisposed: 0 };
+      class Vec3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } clone() { return new Vec3(this.x, this.y, this.z); } normalize() { const l = Math.hypot(this.x, this.y, this.z) || 1; this.x /= l; this.y /= l; this.z /= l; return this; } setScalar(s) { this.x = s; this.y = s; this.z = s; return this; } }
+      class Vec2 { constructor(x = 0, y = 0) { this.x = x; this.y = y; } }
+      class Quat { constructor() { this.x = 0; this.y = 0; this.z = 0; this.w = 1; } clone() { return new Quat(); } copy() { return this; } setFromEuler() { return this; } }
+      class Euler { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } }
+      class Mat4 { constructor() { this.elements = new Float32Array(16); } makeTranslation() { return this; } makeScale() { return this; } setPosition() { return this; } copy() { return this; } invert() { return this; } multiplyMatrices() { return this; } compose() { return this; } }
+      class Color { constructor(c = 0xffffff) { this.c = c; } getHexString() { return (Number(this.c) >>> 0).toString(16).padStart(6, '0'); } }
+      class Attr { constructor(arr, itemSize) { this.array = arr; this.itemSize = itemSize; this.count = arr.length / itemSize; this.needsUpdate = false; } setXYZ(i, x, y, z) { this.array[i * 3] = x; this.array[i * 3 + 1] = y; this.array[i * 3 + 2] = z; } getX(i) { return this.array[i * 3]; } getY(i) { return this.array[i * 3 + 1]; } getZ(i) { return this.array[i * 3 + 2]; } }
+      class Geo {
+        constructor() { stats.geos++; this.type = 'BufferGeometry'; this.attributes = {}; this.index = null; }
+        setAttribute(k, v) { this.attributes[k] = v; return this; }
+        getAttribute(k) { return this.attributes[k]; }
+        setIndex(idx) { this.index = { array: idx, needsUpdate: false }; return this; }
+        setFromPoints(pts) { const a = new Float32Array(pts.length * 3); pts.forEach((p, i) => { a[i * 3] = p.x; a[i * 3 + 1] = p.y; a[i * 3 + 2] = p.z; }); this.setAttribute('position', new Attr(a, 3)); return this; }
+        translate() { return this; } rotateX() { return this; } rotateY() { return this; } rotateZ() { return this; } applyMatrix4() { return this; }
+        computeVertexNormals() { if (!this.attributes.normal && this.attributes.position) this.attributes.normal = new Attr(new Float32Array(this.attributes.position.array.length), 3); return this; }
+        computeBoundingSphere() { return this; }
+        clone() { const g = new Geo(); if (this.attributes.position) g.attributes.position = new Attr(new Float32Array(this.attributes.position.array), 3); return g; }
+        toNonIndexed() { return this.clone(); }
+        dispose() { stats.geoDisposed++; }
+      }
+      class BoxGeo extends Geo { constructor(w, h, d) { super(); this.w = w; this.h = h; this.d = d; this.setAttribute('position', new Attr(new Float32Array(24), 3)); } }
+      class Mat { constructor(opts = {}) { stats.mats++; Object.assign(this, opts); this.color = new Color(opts.color || 0xffffff); } dispose() { stats.matDisposed++; } }
+      class Tex { constructor() { stats.texs++; } dispose() { stats.texDisposed++; } }
+      class Obj3D {
+        constructor() { this.children = []; this.parent = null; this.position = new Vec3(); this.rotation = new Euler(); this.scale = new Vec3(1, 1, 1); this.quaternion = new Quat(); this.matrix = new Mat4(); this.matrixWorld = new Mat4(); this.userData = {}; this.visible = true; this.name = ''; }
+        add(...os) { for (const o of os) { if (!o) continue; if (o.parent) o.parent.remove(o); o.parent = this; this.children.push(o); } return this; }
+        remove(o) { const i = this.children.indexOf(o); if (i >= 0) { this.children.splice(i, 1); o.parent = null; } return this; }
+        traverse(fn) { fn(this); for (const c of this.children.slice()) c.traverse(fn); }
+        updateMatrix() {} updateMatrixWorld() {}
+      }
+      class Group extends Obj3D { constructor() { super(); this.isGroup = true; } }
+      class Scene extends Group {}
+      class Mesh extends Obj3D { constructor(g, m) { super(); this.isMesh = true; this.geometry = g; this.material = m; } }
+      class Line extends Mesh {}
+      class InstancedMesh extends Mesh {
+        constructor(g, m, c) { super(g, m); stats.insts++; this.isInstancedMesh = true; this.count = c; this.instanceMatrix = { setUsage() {}, needsUpdate: false }; this.instanceColor = { needsUpdate: false }; }
+        setMatrixAt() {} setColorAt() {}
+        dispose() { stats.instDisposed++; }
+      }
+      return {
+        stats, Vector3: Vec3, Vector2: Vec2, Quaternion: Quat, Euler, Matrix4: Mat4, Color, Object3D: Obj3D,
+        BufferGeometry: Geo, BufferAttribute: Attr, Float32BufferAttribute: Attr,
+        BoxGeometry: BoxGeo, CylinderGeometry: BoxGeo, SphereGeometry: BoxGeo, PlaneGeometry: BoxGeo,
+        ConeGeometry: BoxGeo, RingGeometry: BoxGeo, CircleGeometry: BoxGeo, TorusGeometry: BoxGeo,
+        OctahedronGeometry: BoxGeo, ShapeGeometry: BoxGeo, LatheGeometry: BoxGeo, Shape: class {},
+        MeshStandardMaterial: Mat, MeshBasicMaterial: Mat, MeshLambertMaterial: Mat, MeshPhysicalMaterial: Mat, LineBasicMaterial: Mat,
+        CanvasTexture: Tex, DataTexture: Tex, Group, Scene, Mesh, Line, InstancedMesh,
+        DoubleSide: 2, FrontSide: 0, DynamicDrawUsage: 35048, SRGBColorSpace: 'srgb',
+        Raycaster: class { set() {} intersectObject() { return []; } },
+        ShapeUtils: { triangulateShape: () => [[0, 1, 2]] },
+      };
+    }
+
+    // --- F215 (א): 71-starlink-leo-shell.js ---
+    let f215aOk = false;
+    try {
+      const p71 = path.join(WORLD, 'adapters', '71-starlink-leo-shell.js');
+      delete require.cache[require.resolve(p71)];
+      const S71 = require(p71);
+      const gm = S71.computeGmstRad(NaN), sun = S71.computeSunVectorEci(NaN), ecef = S71.geodeticToEcefAndBasis(NaN, NaN, NaN);
+      const eHuge = S71.createConstellationEngine({ planes: 256, satsPerPlane: 64 });
+      const eBad = S71.createConstellationEngine({ planes: 0, satsPerPlane: -2, altitudeM: -1e7, eccentricity: 1.5, inclinationDeg: NaN });
+      const p = eBad.propagate(NaN);
+      const lNull = S71.createThreeLeoLayer(null, null, null);
+      f215aOk = Number.isFinite(gm) && Number.isFinite(sun.x) && Number.isFinite(ecef.x)
+        && (eHuge.config.planes * eHuge.config.satsPerPlane) <= 4096
+        && Number.isFinite(p.solarElevationDeg) && Number.isFinite(eBad.orbitalMechanics.keplerPeriodSec)
+        && eBad.getSatelliteTelemetry(NaN) === null && eBad.getSatelliteTelemetry(0.5) === null && lNull === null;
+    } catch (_) { f215aOk = false; }
+    ok(f215aOk,
+      'סבב 45 / F215 (א): 71-starlink-leo-shell.js מגדר NaN ב-GMST/Sun/ECEF, חסם OOM ללוויינים, getSatelliteTelemetry(NaN/float) ו-createThreeLeoLayer(null)');
+
+    // --- F215 (ב): 72-rf-link-budget.js ---
+    let f215bOk = false;
+    try {
+      const p71 = path.join(WORLD, 'adapters', '71-starlink-leo-shell.js');
+      const p72 = path.join(WORLD, 'adapters', '72-rf-link-budget.js');
+      delete require.cache[require.resolve(p72)];
+      const S71 = require(p71), S72 = require(p72);
+      const rNull = S72.rayIntersectsAabb(0, 0, 0, 1, 0, 0, null);
+      const l1 = S72.traceUrbanLos(null, NaN, NaN);
+      const l2 = S72.traceUrbanLos({ x: 0, y: 0, z: 0 }, 45, 45, [null, {}]);
+      const ev = S72.evaluateSatelliteLink({ slantRangeKm: NaN, elevationDeg: NaN, azimuthDeg: NaN }, { x: 0, y: 0, z: 0 }, { obstacles: null });
+      const aNull = S72.analyzeAshdodSkyAndSelectBeam(null, null);
+      const eng = S71.createConstellationEngine({ planes: 2, satsPerPlane: 2 }); eng.propagate(Date.UTC(2026, 10, 25, 4));
+      const aHuge = S72.analyzeAshdodSkyAndSelectBeam(eng, { x: 0, y: 2, z: 0 }, { azBins: 400, elBins: 100 });
+      const dNull = S72.createThreeObstructionDome(null, null);
+      const T = mkThree45(), sc = new T.Scene();
+      const dome = S72.createThreeObstructionDome(T, sc, { azBins: 400, elBins: 100 });
+      dome.updateDome(null, null);
+      dome.dispose();
+      f215bOk = rNull === null && !!l1 && !!l2 && ev && Number.isFinite(ev.snrDb) && Number.isFinite(ev.elevationDeg)
+        && aNull === null && aHuge && aHuge.totalDomeCells <= 360 * 90
+        && dNull === null && dome.domeMesh.geometry.attributes.position.count <= 360 * 90 * 6;
+    } catch (_) { f215bOk = false; }
+    ok(f215bOk,
+      'סבב 45 / F215 (ב): 72-rf-link-budget.js מגדר null/NaN ב-AABB/LOS/evaluateLink וחסם OOM ל-azBins/elBins ב-analyze וב-Dome');
+
+    // --- F215 (ג): 73-gnss-leo-ekf.js ---
+    let f215cOk = false;
+    try {
+      const p73 = path.join(WORLD, 'adapters', '73-gnss-leo-ekf.js');
+      delete require.cache[require.resolve(p73)];
+      const S73 = require(p73);
+      const id = S73.createIdentity15(NaN);
+      const u = S73.josephScalarUpdate15(null, null, null, 1, 1, 5);
+      const ekf = S73.createNavigationEkfEngine(null);
+      const st = ekf.stepNavigation(NaN, NaN, {}, null, null);
+      const lNull = S73.createThreeEkfLayer(null, null);
+      const T = mkThree45(), sc = new T.Scene();
+      const lyr = S73.createThreeEkfLayer(T, sc, { historyPoints: 0 });
+      lyr.updateVisuals(null);
+      lyr.dispose();
+      f215cOk = Number.isFinite(id[0]) && u && u.accepted === false
+        && st && Number.isFinite(st.tSec) && Number.isFinite(st.ekfPosErrorM) && Number.isFinite(st.naiveGpsErrorM) && Number.isFinite(st.naiveGpsPos.x)
+        && lNull === null && !!lyr;
+    } catch (_) { f215cOk = false; }
+    ok(f215cOk,
+      'סבב 45 / F215 (ג): 73-gnss-leo-ekf.js מתקן הרעלת NaN ב-stepNavigation(NaN) ומגדר createIdentity15/joseph/leoEngine/createThreeEkfLayer');
+
+    // --- F215 (ד): 75-gfold-precision-landing.js ---
+    let f215dOk = false;
+    try {
+      const p75 = path.join(WORLD, 'adapters', '75-gfold-precision-landing.js');
+      delete require.cache[require.resolve(p75)];
+      const S75 = require(p75);
+      const ps = S75.evaluatePadState('toString', NaN);
+      const g1 = S75.solveGfoldConvexGuidance(null, null, null, null, NaN, null);
+      const g2 = S75.solveGfoldConvexGuidance([0, 0, 50], [0, 0, -2], [0, 0, 6], [0, 0, 0], 14, { N: 5000, windAcc: null });
+      const b1 = S75.runAshdodGfoldLandingBenchmark(null);
+      const b2 = S75.runAshdodGfoldLandingBenchmark({ padKey: 'toString', tfSec: 0, N: 5000, windAcc: null });
+      const glNull = S75.createThreeGfoldLayer(null, null, null);
+      const T = mkThree45(), sc = new T.Scene();
+      const gl = S75.createThreeGfoldLayer(T, sc, null);
+      gl.rebuildTrajectories('toString', NaN);
+      gl.updateLandingStep(NaN, NaN, NaN);
+      gl.dispose();
+      f215dOk = ps && ps.pad && ps.pad.id === 'ashdod_port_barge' && Number.isFinite(ps.pPadEnu[2])
+        && g1 && Number.isFinite(g1.touchdownErrM) && g2 && g2.trajP.length <= 2005 && Number.isFinite(g2.touchdownErrM)
+        && b1 && Number.isFinite(b1.gfoldTouchdownErrCm) && b2 && Number.isFinite(b2.uncompMissM) && glNull === null;
+    } catch (_) { f215dOk = false; }
+    ok(f215dOk,
+      'סבב 45 / F215 (ד): 75-gfold-precision-landing.js חוסם prototype lookup ב-ASHDOD_LANDING_PADS ומגדר null/NaN וחסם N<=2000');
+
+    // --- F216 (א)+(ב): 9 תוספי מעבדה adapters/lab/{71,72,75,76,77,78,79,80,81}-*.js ---
+    const labSetA = ['71-givat-yona-pergola.js', '72-givat-yona-water-towers.js', '75-promenade-bollards.js', '76-givat-yona-benches.js', '78-street-gate.js'];
+    const labSetB = ['77-givat-yona-graffiti-wall.js', '79-jonah-plaque.js', '80-home-playground.js', '81-lido-railing.js'];
+    function verifyLabSet(names) {
+      for (const name of names) {
+        const code = fs.readFileSync(path.join(WORLD, 'adapters', 'lab', name), 'utf8');
+        vm45.runInNewContext(code, { window: {}, globalThis: {} });
+        const T = mkThree45();
+        let spec = null;
+        const sb = { THREE: T, window: {}, YZW: { register(s) { spec = s; } }, document: { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } };
+        sb.globalThis = sb;
+        vm45.runInNewContext(code, sb);
+        if (!spec) return false;
+        const g0 = T.stats.geos, m0 = T.stats.mats;
+        spec.init(null);
+        if (T.stats.geos !== g0 || T.stats.mats !== m0) return false;
+        const sc = new T.Scene();
+        spec.init({ scene: sc });
+        if (sc.children.length !== 1) return false;
+        spec.dispose();
+        if (sc.children.length !== 0 || T.stats.texDisposed > T.stats.texs || T.stats.insts !== T.stats.instDisposed) return false;
+      }
+      return true;
+    }
+    let f216aOk = false, f216bOk = false;
+    try { f216aOk = verifyLabSet(labSetA); } catch (_) { f216aOk = false; }
+    try { f216bOk = verifyLabSet(labSetB); } catch (_) { f216bOk = false; }
+    ok(f216aOk,
+      'סבב 45 / F216 (א): תוספי מעבדה 71/72/75/76/78 מגדרים היעדר YZW/THREE ו-init(null) ללא דליפת GPU');
+    ok(f216bOk,
+      'סבב 45 / F216 (ב): תוספי מעבדה 77/79/80/81 מתקנים קריסת init(null), כפל dispose לטקסטורה ודליפת GPU');
+
+    // --- F217 (א)/(ב)/(ג): אבות-טיפוס רכב אריאל lab/ariel-car-{v2,v3,g4} ---
+    let f217aOk = false;
+    try {
+      const code = fs.readFileSync(path.join(WORLD, 'lab/ariel-car-v2/57-ariel-car-v2.js'), 'utf8');
+      vm45.runInNewContext(code, { window: {}, globalThis: {} });
+      const T = mkThree45(); let spec = null;
+      const sb = { THREE: T, window: {}, YZW: { register(s) { spec = s; } }, document: { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } };
+      sb.globalThis = sb;
+      vm45.runInNewContext(code, sb);
+      const sc = new T.Scene(), car = new T.Group(); car.userData.wheels = []; sc.add(car);
+      spec.init({ scene: sc }); spec.dispose();
+      f217aOk = car.children.length === 0;
+    } catch (_) { f217aOk = false; }
+    ok(f217aOk,
+      'סבב 45 / F217 (א): lab/ariel-car-v2/57-ariel-car-v2.js מגדר היעדר YZW/THREE ו-getContext(2d)===null');
+
+    let f217bOk = false;
+    try {
+      const pV3 = path.join(WORLD, 'lab/ariel-car-v3/57-ariel-car-v3.js');
+      delete require.cache[require.resolve(pV3)];
+      const V3 = require(pV3);
+      const xz = V3.itmToWorldXZ(null, NaN, NaN);
+      const T = mkThree45(), sc = new T.Scene();
+      const mnt = V3.mountInWorld({ THREE: T, scene: sc });
+      mnt.playerCarMesh.userData.spinWheels(Infinity, NaN);
+      const spinOk = Number.isFinite(mnt.playerCarMesh.children[mnt.playerCarMesh.children.length - 1].children[0].rotation.x);
+      mnt.dispose();
+      const gpuOk = T.stats.geoDisposed >= T.stats.geos && T.stats.matDisposed >= T.stats.mats;
+      const desc = V3.createHostDescriptor(), sc2 = new T.Scene();
+      desc.init({ THREE: T, scene: sc2 }); desc.init({ THREE: T, scene: sc2 });
+      const dedupOk = sc2.children.length === 1;
+      desc.dispose();
+      f217bOk = V3.buildAudiA1Mesh(null) === null && V3.buildParkingBayMesh(null) === null
+        && Number.isFinite(xz.x) && Number.isFinite(xz.z) && spinOk && gpuOk && dedupOk && sc2.children.length === 0;
+    } catch (_) { f217bOk = false; }
+    ok(f217bOk,
+      'סבב 45 / F217 (ב): lab/ariel-car-v3/57-ariel-car-v3.js מגדר THREE=null/NaN/Infinity, משחרר GPU ב-mountInWorld.dispose() ומונע דליפת אתחול כפול');
+
+    let f217cOk = false;
+    try {
+      const pG4 = path.join(WORLD, 'lab/ariel-car-g4/57-ariel-car-g4.js');
+      delete require.cache[require.resolve(pG4)];
+      const G4 = require(pG4);
+      f217cOk = G4.plateTex() === null && G4.rimTex() === null && G4.build() === null;
+    } catch (_) { f217cOk = false; }
+    ok(f217cOk,
+      'סבב 45 / F217 (ג): lab/ariel-car-g4/57-ariel-car-g4.js מגדר היעדר THREE ב-plateTex/rimTex/build');
+
+    // --- F218 (א)/(ב)/(ג): 65-bina-bonah, jlm/01-kotel, 33-lookpro, scan/measure*.js ---
+    let f218aOk = false;
+    try {
+      const binaCode = fs.readFileSync(path.join(WORLD, 'adapters/65-bina-bonah-assets.js'), 'utf8');
+      const T = mkThree45(); let spec = null;
+      const win = { THREE: T, YZW: { register(s) { spec = s; } } };
+      vm45.runInNewContext(binaCode, { window: win, globalThis: win });
+      const sc = new T.Scene();
+      spec.init({ scene: sc });
+      win.ESHBinaBonah.spawnInScene('BL-01', 1, 2, 3);
+      spec.init({ scene: sc });
+      const afterReinit = sc.children.length;
+      win.ESHBinaBonah.spawnInScene('SITE-06', 1, 2, 3);
+      spec.dispose();
+      const lpCode = fs.readFileSync(path.join(WORLD, 'adapters/33-lookpro.js'), 'utf8');
+      vm45.runInNewContext(lpCode, { window: {}, globalThis: {} });
+      let lpSpec = null, disp = 0;
+      const wLp = { YZW: { register(s) { lpSpec = s; }, plugins: () => [], enable() {} } };
+      vm45.runInNewContext(lpCode, { window: wLp, globalThis: wLp, YZW: wLp.YZW, setTimeout, clearTimeout });
+      await lpSpec.init({}, {});
+      wLp.LookPro = { plugin: () => ({ init: async () => {}, dispose: () => { disp++; } }) };
+      await lpSpec.init({}, {});
+      await lpSpec.init({}, {});
+      lpSpec.dispose({});
+      f218aOk = afterReinit === 0 && sc.children.length === 0 && disp >= 2;
+    } catch (_) { f218aOk = false; }
+    ok(f218aOk,
+      'סבב 45 / F218 (א): 65-bina-bonah-assets.js ו-33-lookpro.js מונעים דליפות אתחול כפול, משחררים ללא world ומגדרים היעדר YZW/LookPro');
+
+    let f218bOk = false;
+    try {
+      const kPath = path.join(WORLD, 'adapters/jlm/01-kotel.js');
+      delete require.cache[require.resolve(kPath)];
+      const K = require(kPath);
+      let calls = 0;
+      const bNeg = K.blocks('herod', 25.6, () => { if (++calls > 500) throw new Error('loop'); return -10; });
+      const bHuge = K.blocks('herod', 50000, () => 0.5);
+      f218bOk = K.area2([null, [1, 2], [3, 4]]) === 0 && Array.isArray(K.offsetRing([null, [1, 2], [3, 4]], 0.3))
+        && Array.isArray(K.edges([null, [1, 2]])) && Array.isArray(K.westChain([null, [1, 2]]))
+        && K.along([null], 5) === null && Array.isArray(bNeg) && bNeg.length > 0 && bHuge.length <= 5000;
+    } catch (_) { f218bOk = false; }
+    ok(f218bOk,
+      'סבב 45 / F218 (ב): jlm/01-kotel.js מגדר איברי null בגאומטריה, מונע לולאה אינסופית ב-blocks() וחוסם DoS באורך חריג');
+
+    let f218cOk = true;
+    try {
+      for (const rel of ['scan/measure.js', 'scan/measure-site.js']) {
+        const code = fs.readFileSync(path.join(TWIN45, rel), 'utf8');
+        if (rel === 'scan/measure.js') {
+          const sb0 = { window: { addEventListener() {} }, document: { head: { appendChild() {} }, createElement: () => ({ style: {}, addEventListener() {}, querySelectorAll: () => [] }), querySelector: () => null, getElementById: () => null }, localStorage: { getItem: () => null, setItem() {} } };
+          sb0.globalThis = sb0;
+          vm45.runInNewContext(code, sb0);
+        }
+        const els = Object.create(null);
+        const mkEl = (id, val = '30') => ({ id, value: val, textContent: '', innerHTML: '', hidden: false, className: '', style: {}, width: 280, height: 280, clientWidth: 300, addEventListener() {}, getContext: () => null, getBoundingClientRect: () => ({ left: 0, top: 0, width: 300, height: 200 }), querySelectorAll: () => [], parentNode: { insertBefore() {} } });
+        for (const id of ['tShot', 'tMeas', 'mmP', 'mmH', 'mFile', 'mLast', 'mAutoH', 'mUndo', 'mClear', 'mSave', 'mW', 'mH', 'mWs', 'mHs', 'mCam', 'mCams', 'mF', 'mFs', 'mSigTap', 'mNote', 'mOut', 'mHint', 'mCv', 'mLoupe', 'mPlaneIn', 'mHgtIn', 'mFsrc']) {
+          els[id] = mkEl(id, id === 'mCam' ? '1.5' : id === 'mF' ? '26' : id === 'mSigTap' ? '2' : '30');
+        }
+        const listeners = {};
+        const win = { devicePixelRatio: 1, addEventListener(k, fn) { (listeners[k] = listeners[k] || []).push(fn); } };
+        const doc = { head: { appendChild() {} }, createElement: () => mkEl('dyn'), querySelector: () => mkEl('main'), getElementById: id => els[id] || null };
+        const sb = { window: win, document: doc, devicePixelRatio: 1, localStorage: { getItem: () => null, setItem() {} }, Math, Number, Array, Object, Date, JSON, String, isFinite, DataView };
+        sb.globalThis = sb;
+        vm45.runInNewContext(code, sb);
+        const api = win.__esh27measure;
+        api.M.iw = 0; api.M.ih = 0; api.M.f35 = 0; api.M.pts = [[0, 100], [0, 200], [0, 50]];
+        const ch0 = api.computeHeight();
+        if (ch0 && ch0.rows && ch0.rows[0] && ch0.rows[0].H && !Number.isFinite(ch0.rows[0].H.m)) f218cOk = false;
+        api.M.iw = 1000; api.M.ih = 1000; api.M.f35 = 26; api.M.pts = [[0, 0], [100, 0], [100, 100], [0, 100], null, [50, 50]];
+        api.computePlane();
+        api.M.img = { width: 100, height: 100, close() {} };
+        if (typeof api.redraw === 'function') api.redraw(); else listeners.resize[0]();
+        api.M.mode = 'toString'; els.mUndo.onclick();
+        if (!listeners.pagehide || !listeners.pagehide.length) f218cOk = false;
+      }
+    } catch (_) { f218cOk = false; }
+    ok(f218cOk,
+      'סבב 45 / F218 (ג): scan/{measure,measure-site}.js חוסמים prototype lookup ב-calStat, מגדרים null/ctx2d/f0=0/<main> ומנקים ImageBitmap ב-pagehide');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

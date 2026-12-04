@@ -113,6 +113,13 @@
    * Origin: (ox, oy, oz) in scene coordinates; Direction: unit vector (dx, dy, dz) from Az/El.
    */
   function rayIntersectsAabb(ox, oy, oz, dx, dy, dz, box) {
+    if (!box || typeof box !== 'object') return null;
+    if (!Number.isFinite(ox) || !Number.isFinite(oy) || !Number.isFinite(oz) ||
+        !Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(dz) ||
+        !Number.isFinite(box.minX) || !Number.isFinite(box.maxX) ||
+        !Number.isFinite(box.minZ) || !Number.isFinite(box.maxZ) || !Number.isFinite(box.maxY)) {
+      return null;
+    }
     // Ignore box if origin is inside the box's own horizontal footprint (self-rooftop terminal)
     if (ox >= box.minX + 0.2 && ox <= box.maxX - 0.2 && oz >= box.minZ + 0.2 && oz <= box.maxZ - 0.2 && oy >= box.maxY - 0.5) {
       return null;
@@ -176,8 +183,8 @@
    * Convert (azimuthDeg, elevationDeg) to Three.js scene unit direction (+X=East, +Y=Up, -Z=North).
    */
   function azElToSceneDir(azimuthDeg, elevationDeg) {
-    const az = azimuthDeg * RF_CONSTANTS.DEG2RAD;
-    const el = elevationDeg * RF_CONSTANTS.DEG2RAD;
+    const az = (Number.isFinite(azimuthDeg) ? azimuthDeg : 0.0) * RF_CONSTANTS.DEG2RAD;
+    const el = (Number.isFinite(elevationDeg) ? elevationDeg : 45.0) * RF_CONSTANTS.DEG2RAD;
     const cosEl = Math.cos(el);
     return {
       dx: cosEl * Math.sin(az),
@@ -190,11 +197,16 @@
    * Check urban LOS obstruction along (azimuthDeg, elevationDeg) from terminal Pos (x,y,z).
    */
   function traceUrbanLos(terminalPos, azimuthDeg, elevationDeg, obstacles) {
-    const list = obstacles || DEFAULT_ASHDOD_OBSTACLES;
+    if (!terminalPos || typeof terminalPos !== 'object' ||
+        !Number.isFinite(terminalPos.x) || !Number.isFinite(terminalPos.y) || !Number.isFinite(terminalPos.z)) {
+      return { obstructed: false, state: 'CLEAR_LOS', obstructionLossDb: 0.0, blockerName: null };
+    }
+    const list = Array.isArray(obstacles) ? obstacles : DEFAULT_ASHDOD_OBSTACLES;
     const dir = azElToSceneDir(azimuthDeg, elevationDeg);
     let closestHit = null;
 
     for (let i = 0; i < list.length; i++) {
+      if (!list[i]) continue;
       const hit = rayIntersectsAabb(
         terminalPos.x,
         terminalPos.y,
@@ -242,10 +254,12 @@
    */
   function evaluateSatelliteLink(satTelemetry, terminalPos, options) {
     if (!satTelemetry || !terminalPos) return null;
-    const opts = Object.assign({ rainRateMmHr: 0.0, obstacles: DEFAULT_ASHDOD_OBSTACLES }, options || {});
-    const distM = satTelemetry.slantRangeKm * 1000.0;
-    const elDeg = satTelemetry.elevationDeg;
-    const azDeg = satTelemetry.azimuthDeg;
+    const opts = Object.assign({ rainRateMmHr: 0.0, obstacles: DEFAULT_ASHDOD_OBSTACLES }, (options && typeof options === 'object') ? options : {});
+    if (!Array.isArray(opts.obstacles)) opts.obstacles = DEFAULT_ASHDOD_OBSTACLES;
+    const slantKm = Number.isFinite(satTelemetry.slantRangeKm) && satTelemetry.slantRangeKm > 0 ? satTelemetry.slantRangeKm : 550.0;
+    const distM = slantKm * 1000.0;
+    const elDeg = Number.isFinite(satTelemetry.elevationDeg) ? Math.max(-90.0, Math.min(90.0, satTelemetry.elevationDeg)) : 45.0;
+    const azDeg = Number.isFinite(satTelemetry.azimuthDeg) ? satTelemetry.azimuthDeg : 0.0;
 
     const fsplDb = computeFsplDb(distM, RF_CONSTANTS.KU_FREQ_HZ);
     const atmo = computeAtmosphericLossDb(elDeg, opts.rainRateMmHr);
@@ -316,6 +330,7 @@
    * and select Optimal Unobstructed Satellite (Smart Beam Handoff) across all visible LEO satellites.
    */
   function analyzeAshdodSkyAndSelectBeam(leoEngine, terminalPos, options) {
+    if (!leoEngine || !leoEngine.config || !leoEngine.buffers || !terminalPos || typeof terminalPos !== 'object') return null;
     const opts = Object.assign(
       {
         rainRateMmHr: 0.0,
@@ -325,11 +340,14 @@
         azBins: 36,
         elBins: 13
       },
-      options || {}
+      (options && typeof options === 'object') ? options : {}
     );
+    if (!Array.isArray(opts.obstacles)) opts.obstacles = DEFAULT_ASHDOD_OBSTACLES;
+    opts.minElevationDeg = Number.isFinite(opts.minElevationDeg) ? Math.max(0.0, Math.min(89.5, opts.minElevationDeg)) : 25.0;
+    opts.rainRateMmHr = Number.isFinite(opts.rainRateMmHr) ? Math.max(0.0, opts.rainRateMmHr) : 0.0;
 
-    const azBins = Number.isFinite(opts.azBins) && opts.azBins >= 1 ? Math.floor(opts.azBins) : 1;
-    const elBins = Number.isFinite(opts.elBins) && opts.elBins >= 1 ? Math.floor(opts.elBins) : 1;
+    const azBins = Number.isFinite(opts.azBins) && opts.azBins >= 1 ? Math.min(360, Math.floor(opts.azBins)) : 1;
+    const elBins = Number.isFinite(opts.elBins) && opts.elBins >= 1 ? Math.min(90, Math.floor(opts.elBins)) : 1;
     opts.azBins = azBins;
     opts.elBins = elBins;
     const totalDomeCells = azBins * elBins;
@@ -411,6 +429,7 @@
    * Renders all 468 polar sky sectors (Az 0..360, El 25..90) in 1 THREE.Mesh (1 Draw Call).
    */
   function createThreeObstructionDome(THREE, scene, domeOptions) {
+    if (!THREE || !scene) return null;
     const opts = Object.assign(
       {
         radiusUnits: 28.0,
@@ -418,11 +437,13 @@
         azBins: 36,
         elBins: 13
       },
-      domeOptions || {}
+      (domeOptions && typeof domeOptions === 'object') ? domeOptions : {}
     );
 
-    const azBins = opts.azBins;
-    const elBins = opts.elBins;
+    const azBins = Number.isFinite(opts.azBins) && opts.azBins >= 1 ? Math.min(360, Math.floor(opts.azBins)) : 36;
+    const elBins = Number.isFinite(opts.elBins) && opts.elBins >= 1 ? Math.min(90, Math.floor(opts.elBins)) : 13;
+    opts.minElevationDeg = Number.isFinite(opts.minElevationDeg) ? Math.max(0.0, Math.min(89.5, opts.minElevationDeg)) : 25.0;
+    opts.radiusUnits = Number.isFinite(opts.radiusUnits) && opts.radiusUnits > 0 ? opts.radiusUnits : 28.0;
     const quadCount = azBins * elBins;
     const vertexCount = quadCount * 6; // 2 triangles per polar cell
 
@@ -474,11 +495,15 @@
     scene.add(domeMesh);
 
     function updateDome(terminalPos, cellStates) {
-      domeMesh.position.set(terminalPos.x, terminalPos.y, terminalPos.z);
+      if (terminalPos && Number.isFinite(terminalPos.x) && Number.isFinite(terminalPos.y) && Number.isFinite(terminalPos.z)) {
+        domeMesh.position.set(terminalPos.x, terminalPos.y, terminalPos.z);
+      }
+      if (!cellStates || typeof cellStates.length !== 'number') return;
       const colAttr = geometry.attributes.color;
       const colArr = colAttr.array;
+      const nCells = Math.min(quadCount, cellStates.length);
 
-      for (let c = 0; c < quadCount; c++) {
+      for (let c = 0; c < nCells; c++) {
         const st = cellStates[c];
         // 0 = Clear Emerald, 1 = Roof Diffraction Amber, 2 = Blocked Crimson
         let r = 0.06;

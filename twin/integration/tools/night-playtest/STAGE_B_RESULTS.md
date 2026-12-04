@@ -1383,3 +1383,15 @@
 | יעד city:כפר ידידיה (עמק חפר) | PASS | loaded=true ground=1m nearBlds=3 walk=5.5m dark=0% shot=shots/stageb_city_kfaryedidya.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 04:01:00 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:בית הלוי (עמק חפר) | PASS | loaded=true ground=1m nearBlds=83 walk=2.8m dark=0% shot=shots/stageb_city_beithalevi.jpg |
+| יעד city:בית עוזיאל (גזר) | PASS | loaded=true ground=1m nearBlds=16 walk=6m dark=0% shot=shots/stageb_city_beituziel.jpg |
+| יעד city:גבעת חיים איחוד (עמק חפר) | PASS | loaded=true ground=1m nearBlds=17 walk=1.7m dark=0% shot=shots/stageb_city_givathaimihud.jpg |
+| יעד city:חוגלה (עמק חפר) | PASS | loaded=true ground=1m nearBlds=74 walk=3.1m dark=0% shot=shots/stageb_city_hogla.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

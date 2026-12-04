@@ -14,9 +14,13 @@
       for (const m of ms) if (m && !seen.has(m)) { seen.add(m); m.dispose(); }
     });
   }
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({ id: 'lab-home-playground', order: 80,
     init(world) {
-      free(g);
+      free(g); g = null;
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
+      if (typeof THREE === 'undefined' || (!hasPlace && !hasScene)) return;
       const T = THREE; g = new T.Group(); g.name = 'lab-home-playground';
       const green = new T.MeshStandardMaterial({ color: 0x2e8b3a, roughness: 0.6 }), yellow = new T.MeshStandardMaterial({ color: 0xf2c200, roughness: 0.5 });
       const ladderG = new T.BoxGeometry(0.6, 1.5, 0.4), platG = new T.BoxGeometry(1.2, 0.1, 1.2), chuteG = new T.BoxGeometry(0.6, 0.05, CH);
@@ -50,7 +54,7 @@
       }
       const floor = new T.Mesh(new T.PlaneGeometry(14, 10), new T.MeshStandardMaterial({ color: 0x7a3b2e, roughness: 0.95 }));
       floor.rotation.x = -Math.PI / 2; floor.position.y = 0.02; floor.receiveShadow = true; g.add(floor);
-      if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else if (world && world.scene) world.scene.add(g);
+      if (hasPlace) window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
     update() {},
     dispose() { free(g); g = null; } });

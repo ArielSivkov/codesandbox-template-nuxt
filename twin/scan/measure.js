@@ -9,25 +9,27 @@ var cal=loadCal();
 
 // ---------- מתמטיקה ----------
 function gauss(){var u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
-function solve(A,b){var n=b.length,i,j,k;for(i=0;i<n;i++){var p=i;for(j=i+1;j<n;j++)if(Math.abs(A[j][i])>Math.abs(A[p][i]))p=j;
-  var t=A[i];A[i]=A[p];A[p]=t;t=b[i];b[i]=b[p];b[p]=t;if(Math.abs(A[i][i])<1e-12)return null;
+function solve(A,b){if(!Array.isArray(A)||!Array.isArray(b)||!b.length||A.length<b.length)return null;var n=b.length,i,j,k;for(i=0;i<n;i++)if(!Array.isArray(A[i])||A[i].length<n)return null;for(i=0;i<n;i++){var p=i;for(j=i+1;j<n;j++)if(Math.abs(A[j][i])>Math.abs(A[p][i]))p=j;
+  var t=A[i];A[i]=A[p];A[p]=t;t=b[i];b[i]=b[p];b[p]=t;if(!isFinite(A[i][i])||Math.abs(A[i][i])<1e-12)return null;
   for(j=i+1;j<n;j++){var f=A[j][i]/A[i][i];for(k=i;k<n;k++)A[j][k]-=f*A[i][k];b[j]-=f*b[i];}}
-  var x=new Array(n);for(i=n-1;i>=0;i--){var s=b[i];for(k=i+1;k<n;k++)s-=A[i][k]*x[k];x[i]=s/A[i][i];}return x;}
+  var x=new Array(n);for(i=n-1;i>=0;i--){var s=b[i];for(k=i+1;k<n;k++)s-=A[i][k]*x[k];x[i]=s/A[i][i];if(!isFinite(x[i]))return null;}return x;}
 function homog(src,dst){if(!Array.isArray(src)||!Array.isArray(dst)||src.length<4||dst.length<4)return null;var A=[],b=[];for(var i=0;i<4;i++){if(!src[i]||!dst[i])return null;var x=src[i][0],y=src[i][1],X=dst[i][0],Y=dst[i][1];if(!isFinite(x)||!isFinite(y)||!isFinite(X)||!isFinite(Y))return null;
   A.push([x,y,1,0,0,0,-x*X,-y*X]);b.push(X);A.push([0,0,0,x,y,1,-x*Y,-y*Y]);b.push(Y);}
   var h=solve(A,b);return h?h.concat(1):null;}
 function apply(H,p){if(!H||!p)return null;var w=H[6]*p[0]+H[7]*p[1]+1;if(!isFinite(w)||Math.abs(w)<1e-9)return null;return[(H[0]*p[0]+H[1]*p[1]+H[2])/w,(H[3]*p[0]+H[4]*p[1]+H[5])/w];}
-function stats(a){if(!Array.isArray(a)||!a.length)return{m:0,s:0};var n=a.length,m=0,s=0,i;for(i=0;i<n;i++)m+=a[i];m/=n;if(n<2)return{m:m,s:0};for(i=0;i<n;i++)s+=(a[i]-m)*(a[i]-m);return{m:m,s:Math.sqrt(s/(n-1))};}
+function stats(a){if(!Array.isArray(a)||!a.length)return{m:0,s:0};var v=[],i;for(i=0;i<a.length;i++)if(isFinite(a[i]))v.push(a[i]);var n=v.length;if(!n)return{m:0,s:0};var m=0,s=0;for(i=0;i<n;i++)m+=v[i];m/=n;if(n<2)return{m:m,s:0};for(i=0;i<n;i++)s+=(v[i]-m)*(v[i]-m);return{m:m,s:Math.sqrt(s/(n-1))};}
 function fpx(){return M.f35*Math.hypot(M.iw,M.ih)/43.27;}   // מוקד בפיקסלים מאורך מוקד שקול 35 מ"מ (אלכסון 43.27 מ"מ)
 
 // מונטה-קרלו: מרעיד כל נקודה בסטיית ההקשה, ואת הערכים הידועים בסטיית התקן שלהם
-function mc(fn,N){var out=[],i;for(i=0;i<(N||400);i++){var r=fn(function(p){var s=sigPx();return[p[0]+gauss()*s,p[1]+gauss()*s];});if(r!=null&&isFinite(r))out.push(r);}
+function mc(fn,N){var out=[],i;for(i=0;i<(N||400);i++){var r=fn(function(p){if(!p||!isFinite(p[0])||!isFinite(p[1]))return null;var s=sigPx();return[p[0]+gauss()*s,p[1]+gauss()*s];});if(r!=null&&isFinite(r))out.push(r);}
   return out.length>20?stats(out):null;}
-function sigPx(){return (+$('mSigTap').value||2)*M.iw/Math.max(1,$('mCv').clientWidth);}   // שגיאת הקשה במסך → פיקסלים בתמונה
-function num(id){return +$(id).value;}
+function sigPx(){var el=$('mSigTap'),cv=$('mCv');return (+(el&&el.value)||2)*M.iw/Math.max(1,(cv&&cv.clientWidth)||1);}   // שגיאת הקשה במסך → פיקסלים בתמונה
+function num(id){var el=$(id);return el?+el.value:0;}
 
 function computePlane(){
-  var P=M.pts;if(P.length<4)return null;var W=num('mW')/100,H=num('mH')/100,sW=num('mWs')/100,sH=num('mHs')/100;
+  var P=Array.isArray(M.pts)?M.pts.filter(function(p){return Array.isArray(p)&&isFinite(p[0])&&isFinite(p[1]);}):[];
+  if(P.length<4)return null;var W=num('mW')/100,H=num('mH')/100,sW=num('mWs')/100,sH=num('mHs')/100;
+  if(!(W>0)||!(H>0))return null;
   var ref=P.slice(0,4),meas=P.slice(4),rows=[],i,j;
   function Hm(jit,w,h){var s=ref.map(jit);return homog(s,[[0,0],[w,0],[w,h],[0,h]]);}
   for(i=0;i<meas.length;i++)for(j=i+1;j<meas.length;j++)(function(a,b){
@@ -37,9 +39,11 @@ function computePlane(){
   return{type:'plane',rows:rows,n:meas.length};
 }
 function computeHeight(){
-  var P=M.pts;if(P.length<3)return null;var hz=P[0],h=num('mCam'),sh=num('mCams'),f0=fpx(),sf=f0*(num('mFs')/100),cy=M.ih/2,rows=[],k;
+  var P=Array.isArray(M.pts)?M.pts.filter(function(p){return Array.isArray(p)&&isFinite(p[0])&&isFinite(p[1]);}):[];
+  if(P.length<3)return null;var hz=P[0],h=num('mCam'),sh=num('mCams'),f0=fpx(),sf=f0*(num('mFs')/100),cy=M.ih/2,rows=[],k;
+  if(!(f0>1e-6)||!(h>0))return null;
   for(k=1;k+1<P.length;k+=2)(function(base,top,idx){
-    function geo(jit){var f=f0+gauss()*sf,hc=h+gauss()*sh,z=jit(hz),b=jit(base),t=jit(top);
+    function geo(jit){var f=f0+gauss()*sf;if(!(f>1e-6))return null;var hc=h+gauss()*sh,z=jit(hz),b=jit(base),t=jit(top);if(!z||!b||!t)return null;
       var pitch=Math.atan((cy-z[1])/f);   // זווית המצלמה מתחת/מעל לאופק
       var aB=Math.atan((b[1]-cy)/f)+pitch;if(aB<=0.001)return null;var d=hc/Math.tan(aB);
       var aT=Math.atan((cy-t[1])/f)-pitch;return{d:d,H:hc+d*Math.tan(aT)};}
@@ -50,13 +54,13 @@ function computeHeight(){
 // ---------- כיול עצמי ----------
 function loadCal(){try{var o=JSON.parse(localStorage.getItem('esh27cal')||'{}');return{plane:o&&Array.isArray(o.plane)?o.plane:[],height:o&&Array.isArray(o.height)?o.height:[]};}catch(e){return{plane:[],height:[]};}}
 function saveCal(){try{localStorage.setItem('esh27cal',JSON.stringify(cal));}catch(e){}}
-function calStat(t){var a=cal[t]||[];if(a.length<2)return{b:0,s:0,n:a.length};var st=stats(a.map(function(x){return x.err;}));return{b:st.m,s:st.s,n:a.length};}
+function calStat(t){var a=(t==='plane'||t==='height')&&Object.prototype.hasOwnProperty.call(cal,t)&&Array.isArray(cal[t])?cal[t]:[];if(a.length<2)return{b:0,s:0,n:a.length};var st=stats(a.map(function(x){return x&&isFinite(x.err)?x.err:NaN;}));return{b:st.m,s:st.s,n:a.length};}
 function corr(t,st){if(!st)return null;var c=calStat(t),m=st.m/Math.max(0.1,1+c.b),s=Math.sqrt(st.s*st.s+Math.pow(c.s*m,2));return{m:m,s:s};}
-function fmt(st,u){if(!st)return'—';var cm=u==='cm';var m=cm?st.m*100:st.m,s=cm?st.s*100:st.s;var d=s<0.1?3:s<1?2:s<10?1:0;return m.toFixed(d)+' ± '+s.toFixed(d)+(cm?' ס"מ':' מ\'');}
+function fmt(st,u){if(!st||!isFinite(st.m)||!isFinite(st.s))return'—';var cm=u==='cm';var m=cm?st.m*100:st.m,s=cm?st.s*100:st.s;var d=s<0.1?3:s<1?2:s<10?1:0;return m.toFixed(d)+' ± '+s.toFixed(d)+(cm?' ס"מ':' מ\'');}
 
 // ---------- ציור ----------
 function draw(){var cv=$('mCv');if(!M.img||!cv)return;var W=cv.clientWidth;if(!(W>0)||!(M.iw>0)||!(M.ih>0))return;var sc=W/M.iw;cv.width=W*devicePixelRatio;cv.height=M.ih*sc*devicePixelRatio;cv.style.height=(M.ih*sc)+'px';
-  var g=cv.getContext('2d');g.setTransform(devicePixelRatio*sc,0,0,devicePixelRatio*sc,0,0);g.drawImage(M.img,0,0);
+  var g=cv.getContext&&cv.getContext('2d');if(!g)return;g.setTransform(devicePixelRatio*sc,0,0,devicePixelRatio*sc,0,0);g.drawImage(M.img,0,0);
   var r=6/sc;g.lineWidth=2/sc;
   if(M.mode==='plane'&&M.pts.length>=2){g.strokeStyle='#ff8a3d';g.beginPath();M.pts.slice(0,4).forEach(function(p,i){i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]);});if(M.pts.length>=4)g.closePath();g.stroke();}
   if(M.mode==='height'&&M.pts[0]){g.strokeStyle='#3ecf8e';g.setLineDash([10/sc,8/sc]);g.beginPath();g.moveTo(0,M.pts[0][1]);g.lineTo(M.iw,M.pts[0][1]);g.stroke();g.setLineDash([]);
@@ -69,8 +73,8 @@ function hint(){var n=M.pts.length,t;
   if(M.mode==='plane')t=n<4?('הקש פינה '+(n+1)+' מתוך 4 של מלבן ידוע (משבצת/מרצפת), לפי הסדר מסביב.'):'עכשיו הקש נקודות למדידה. כל זוג נמדד – מקבלים מטריצת מרחקים.';
   else t=n<1?'הקש על קו האופק (או נקודה בגובה העיניים שלך רחוק).':((n%2)?'הקש על בסיס העצם (איפה שהוא נוגע בקרקע).':'הקש על ראש העצם.');
   $('mHint').textContent=t;}
-function loupe(p){var L=$('mLoupe'),g=L.getContext('2d'),z=4,R=L.width/2;g.clearRect(0,0,L.width,L.height);g.save();g.beginPath();g.arc(R,R,R,0,7);g.clip();
-  var sw=140/z*(M.iw/$('mCv').clientWidth);
+function loupe(p){var L=$('mLoupe'),g=L&&L.getContext&&L.getContext('2d'),cv=$('mCv');if(!L||!g||!cv||!(cv.clientWidth>0)||!M.img)return;var z=4,R=L.width/2;g.clearRect(0,0,L.width,L.height);g.save();g.beginPath();g.arc(R,R,R,0,7);g.clip();
+  var sw=140/z*(M.iw/cv.clientWidth);
   g.drawImage(M.img,p[0]-sw/2,p[1]-sw/2,sw,sw,0,0,L.width,L.height);g.restore();g.strokeStyle='#ff8a3d';g.beginPath();g.moveTo(R-10,R);g.lineTo(R+10,R);g.moveTo(R,R-10);g.lineTo(R,R+10);g.stroke();L.style.display='block';}
 
 // ---------- קלט ----------
@@ -81,16 +85,17 @@ function down(e){if(!M.img)return;e.preventDefault();var p=evPt(e);drag=near(p);
 function move(e){if(drag<0)return;e.preventDefault();M.pts[drag]=evPt(e);loupe(M.pts[drag]);draw();}
 function up(){if(drag<0)return;drag=-1;$('mLoupe').style.display='none';calc();}
 
-function exifF(buf){try{var v=new DataView(buf),o=2;if(v.getUint16(0)!==0xFFD8)return null;
-  while(o<v.byteLength){var mk=v.getUint16(o);if(mk===0xFFE1){var t=o+10,le=v.getUint16(t)===0x4949;var u16=function(p){return v.getUint16(p,le);},u32=function(p){return v.getUint32(p,le);};
-    var find=function(p,tag){var n=u16(p);for(var i=0;i<n;i++){var e=p+2+i*12;if(u16(e)===tag)return e;}return-1;};
+function exifF(buf){try{var v=new DataView(buf),o=2;if(v.byteLength<4||v.getUint16(0)!==0xFFD8)return null;
+  while(o+4<=v.byteLength){var mk=v.getUint16(o),segLen=v.getUint16(o+2);if(segLen<2)break;if(mk===0xFFE1){var t=o+10,le=v.getUint16(t)===0x4949;var u16=function(p){return v.getUint16(p,le);},u32=function(p){return v.getUint32(p,le);};
+    var find=function(p,tag){var n=Math.min(256,u16(p));for(var i=0;i<n;i++){var e=p+2+i*12;if(u16(e)===tag)return e;}return-1;};
     var ifd0=t+u32(t+4),ex=find(ifd0,0x8769);if(ex<0)return null;var sub=t+u32(ex+8);
     var e35=find(sub,0xA405);if(e35>=0)return{f35:u16(e35+8),src:'EXIF (שקול 35 מ"מ)'};
-    return null;}o+=2+v.getUint16(o+2);}}catch(e){}return null;}
+    return null;}o+=2+segLen;}}catch(e){}return null;}
 
-function load(file){M.file=file;M.pts=[];M.res=null;var fr=new FileReader();fr.onload=function(){var f=exifF(fr.result);if(f&&f.f35){M.f35=f.f35;M.fSrc=f.src;}else{M.f35=+$('mF').value||26;M.fSrc='ברירת מחדל – תקן לפי הטלפון';}
+var loadGen=0;
+function load(file){if(!file)return;var g=++loadGen;M.file=file;M.pts=[];M.res=null;var fr=new FileReader();fr.onload=function(){if(g!==loadGen)return;var f=exifF(fr.result);if(f&&f.f35){M.f35=f.f35;M.fSrc=f.src;}else{M.f35=+$('mF').value||26;M.fSrc='ברירת מחדל – תקן לפי הטלפון';}
     $('mF').value=M.f35;$('mFsrc').textContent=M.fSrc;};fr.readAsArrayBuffer(file);
-  createImageBitmap(file,{imageOrientation:'from-image'}).catch(function(){return createImageBitmap(file);}).then(function(bm){if(M.img&&typeof M.img.close==='function')try{M.img.close();}catch(e){}M.img=bm;M.iw=bm.width;M.ih=bm.height;$('mOut').innerHTML='';draw();});}
+  createImageBitmap(file,{imageOrientation:'from-image'}).catch(function(){return createImageBitmap(file);}).then(function(bm){if(g!==loadGen){if(bm&&typeof bm.close==='function')try{bm.close();}catch(e){}return;}if(M.img&&typeof M.img.close==='function')try{M.img.close();}catch(e){}M.img=bm;M.iw=bm.width;M.ih=bm.height;$('mOut').innerHTML='';draw();},function(){});}
 
 function calc(){M.f35=+$('mF').value||M.f35;var r=M.mode==='plane'?computePlane():computeHeight();M.res=r;var o=$('mOut');if(!r){o.innerHTML='';return;}
   var c=calStat(M.mode),h='';
@@ -103,7 +108,7 @@ function calc(){M.f35=+$('mF').value||M.f35;var r=M.mode==='plane'?computePlane(
     var v=prompt('מה הערך האמיתי? ('+(r.type==='plane'?'ס"מ':'מטרים')+')');if(!v)return;var tv=+v/(r.type==='plane'?100:1);if(!(tv>0))return;
     cal[M.mode].push({err:(st.m-tv)/tv,t:Date.now()});saveCal();calc();};});}
 
-function save(){if(!M.res||!window.__esh27drive){$('mSave').textContent='אין חיבור לדרייב';return;}var d=new Date(),ts=d.toISOString().replace(/[:.]/g,'-');
+function save(){if(!M.res||!M.file||!window.__esh27drive){if($('mSave'))$('mSave').textContent='אין חיבור לדרייב';return;}var d=new Date(),ts=d.toISOString().replace(/[:.]/g,'-');
   var rec={when:d.toISOString(),mode:M.mode,image:{w:M.iw,h:M.ih,f35:M.f35,fSrc:M.fSrc},points:M.pts,inputs:{W_cm:num('mW'),H_cm:num('mH'),sW_cm:num('mWs'),sH_cm:num('mHs'),cam_m:num('mCam'),scam_m:num('mCams'),f_sigma_pct:num('mFs'),tap_px:num('mSigTap')},
     result:M.res,calibration:calStat(M.mode),note:$('mNote').value,method:'מונטה-קרלו 400 דגימות; מישור: הומוגרפיה מ-4 פינות; גובה: גובה מצלמה + קו אופק + מוקד'};
   var mcp=window.__esh27drive,b='';var u8=new TextEncoder().encode(JSON.stringify(rec,null,1));for(var i=0;i<u8.length;i++)b+=String.fromCharCode(u8[i]);
@@ -118,7 +123,9 @@ var css=document.createElement('style');css.textContent='#mWrap table{width:100%
  '.tabs{display:flex;gap:8px;margin-bottom:12px}.tabs button{flex:1;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font-weight:700}.tabs button.on{background:var(--acc);color:#1b0d03}'+
  '.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g2 input,.g1 input{width:100%;background:#0f1214;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px}';
 document.head.appendChild(css);
-var main=document.querySelector('main'),tabs=document.createElement('div');tabs.className='tabs';
+var main=document.querySelector('main');
+if(!main||!main.parentNode){window.__esh27measure={homog:homog,apply:apply,M:M,computePlane:computePlane,computeHeight:computeHeight};return;}
+var tabs=document.createElement('div');tabs.className='tabs';
 tabs.innerHTML='<button id="tShot" class="on">📷 צילום</button><button id="tMeas">📏 מדידה</button>';main.parentNode.insertBefore(tabs,main);
 var w=document.createElement('div');w.id='mWrap';w.hidden=true;w.style.cssText='padding:0 12px 90px;max-width:640px;margin:0 auto';
 w.innerHTML='<div class="tip">📏 <b>קטן וקרוב</b> (משבצת, עובי, מדרכה): מצב "מישור" – מסמנים מלבן ידוע ומודדים כל דבר על אותו משטח.<br>🏢 <b>גדול ורחוק</b> (עמוד, עץ, בניין): מצב "גובה" – מחזיקים את הטלפון בגובה ידוע, מסמנים אופק, בסיס וראש.<br>כל תוצאה מגיעה עם ± מחושב. "ערך ידוע" מלמד את הסורק לתקן את עצמו.</div>'+
@@ -141,7 +148,9 @@ $('mUndo').onclick=function(){M.pts.pop();draw();calc();};$('mClear').onclick=fu
 ['mW','mH','mWs','mHs','mCam','mCams','mF','mFs','mSigTap'].forEach(function(id){$(id).oninput=calc;});
 var cv=$('mCv');cv.addEventListener('touchstart',down,{passive:false});cv.addEventListener('touchmove',move,{passive:false});cv.addEventListener('touchend',up);
 cv.addEventListener('mousedown',down);window.addEventListener('mousemove',function(e){if(drag>=0)move(e);});window.addEventListener('mouseup',up);
-window.addEventListener('resize',draw);hint();
+window.addEventListener('resize',draw);
+window.addEventListener('pagehide',function(){if(M.img&&typeof M.img.close==='function')try{M.img.close();}catch(e){}M.img=null;});
+hint();
 // חשיפה לבדיקות
 window.__esh27measure={homog:homog,apply:apply,M:M,computePlane:computePlane,computeHeight:computeHeight};
 })();

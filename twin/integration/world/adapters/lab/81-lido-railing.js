@@ -14,9 +14,13 @@
       if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
     });
   }
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({ id: 'lab-lido-railing', order: 81,
     init(world) {
-      free(g);
+      free(g); g = null;
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
+      if (typeof THREE === 'undefined' || (!hasPlace && !hasScene)) return;
       const T = THREE; g = new T.Group(); g.name = 'lab-lido-railing';
       const inner = new T.Group(); inner.position.z = -1; g.add(inner); // מטר אחד לכיוון הים משורת העמודונים
       const mat = new T.MeshStandardMaterial({ color: 0xf2f2ee, metalness: 0.3, roughness: 0.5 });
@@ -26,7 +30,7 @@
       const mid = new T.Mesh(new T.BoxGeometry(40, 0.04, 0.04), mat); mid.position.y = 0.5;
       posts.castShadow = top.castShadow = mid.castShadow = true; posts.frustumCulled = false;
       inner.add(posts, top, mid);
-      if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else if (world && world.scene) world.scene.add(g);
+      if (hasPlace) window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
     update() {},
     dispose() { free(g); g = null; } });

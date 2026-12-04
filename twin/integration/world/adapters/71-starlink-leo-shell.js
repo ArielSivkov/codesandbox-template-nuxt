@@ -58,6 +58,7 @@
   });
 
   function wrapTwoPi(angle) {
+    if (!Number.isFinite(angle)) return 0.0;
     const r = angle % CONSTANTS.TWO_PI;
     return r < 0 ? r + CONSTANTS.TWO_PI : r;
   }
@@ -66,7 +67,8 @@
    * Greenwich Mean Sidereal Time (IAU expression in radians) from Unix timestamp (ms).
    */
   function computeGmstRad(unixMs) {
-    const jd = unixMs / 86400000.0 + 2440587.5;
+    const safeMs = Number.isFinite(unixMs) ? unixMs : CONSTANTS.J2000_UNIX_MS;
+    const jd = safeMs / 86400000.0 + 2440587.5;
     const d = jd - 2451545.0;
     const t = d / 36525.0;
     const gmstDeg =
@@ -81,7 +83,8 @@
    * Approximate inertial ECI unit vector toward the Sun for umbra/twilight illumination.
    */
   function computeSunVectorEci(unixMs) {
-    const n = (unixMs - CONSTANTS.J2000_UNIX_MS) / 86400000.0;
+    const safeMs = Number.isFinite(unixMs) ? unixMs : CONSTANTS.J2000_UNIX_MS;
+    const n = (safeMs - CONSTANTS.J2000_UNIX_MS) / 86400000.0;
     const L = wrapTwoPi((280.460 + 0.9856474 * n) * CONSTANTS.DEG2RAD);
     const g = wrapTwoPi((357.528 + 0.9856003 * n) * CONSTANTS.DEG2RAD);
     const lambda =
@@ -100,8 +103,11 @@
    * WGS84 Geodetic (latDeg, lonDeg, altM) -> ECEF (meters) + local ENU basis vectors.
    */
   function geodeticToEcefAndBasis(latDeg, lonDeg, altM) {
-    const lat = latDeg * CONSTANTS.DEG2RAD;
-    const lon = lonDeg * CONSTANTS.DEG2RAD;
+    const safeLat = Number.isFinite(latDeg) ? Math.max(-90.0, Math.min(90.0, latDeg)) : ASHDOD_ORIGIN.latDeg;
+    const safeLon = Number.isFinite(lonDeg) ? lonDeg : ASHDOD_ORIGIN.lonDeg;
+    const safeAlt = Number.isFinite(altM) ? altM : ASHDOD_ORIGIN.altAslM;
+    const lat = safeLat * CONSTANTS.DEG2RAD;
+    const lon = safeLon * CONSTANTS.DEG2RAD;
     const sinLat = Math.sin(lat);
     const cosLat = Math.cos(lat);
     const sinLon = Math.sin(lon);
@@ -110,9 +116,9 @@
       CONSTANTS.R_EARTH_EQ_M /
       Math.sqrt(1.0 - CONSTANTS.WGS84_E2 * sinLat * sinLat);
 
-    const x = (N + altM) * cosLat * cosLon;
-    const y = (N + altM) * cosLat * sinLon;
-    const z = (N * (1.0 - CONSTANTS.WGS84_E2) + altM) * sinLat;
+    const x = (N + safeAlt) * cosLat * cosLon;
+    const y = (N + safeAlt) * cosLat * sinLon;
+    const z = (N * (1.0 - CONSTANTS.WGS84_E2) + safeAlt) * sinLat;
 
     return {
       x,
@@ -147,8 +153,21 @@
    * Build deterministic Walker-Delta constellation state arrays + J2 secular rates.
    */
   function createConstellationEngine(options) {
-    const cfg = Object.assign({}, SHELL1_CONFIG, options || {});
-    const obsCfg = Object.assign({}, ASHDOD_ORIGIN, (options && options.observer) || {});
+    const rawOpts = (options && typeof options === 'object') ? options : {};
+    const cfg = Object.assign({}, SHELL1_CONFIG, rawOpts);
+    cfg.planes = Number.isFinite(cfg.planes) ? Math.max(1, Math.min(128, Math.floor(cfg.planes))) : SHELL1_CONFIG.planes;
+    const maxPerPlane = Math.max(1, Math.floor(4096 / cfg.planes));
+    cfg.satsPerPlane = Number.isFinite(cfg.satsPerPlane) ? Math.max(1, Math.min(maxPerPlane, Math.floor(cfg.satsPerPlane))) : SHELL1_CONFIG.satsPerPlane;
+    cfg.phasingF = Number.isFinite(cfg.phasingF) ? Math.floor(cfg.phasingF) : SHELL1_CONFIG.phasingF;
+    cfg.altitudeM = Number.isFinite(cfg.altitudeM) ? Math.max(100000.0, Math.min(40000000.0, cfg.altitudeM)) : SHELL1_CONFIG.altitudeM;
+    cfg.eccentricity = Number.isFinite(cfg.eccentricity) ? Math.max(0.0, Math.min(0.9, cfg.eccentricity)) : SHELL1_CONFIG.eccentricity;
+    cfg.inclinationDeg = Number.isFinite(cfg.inclinationDeg) ? Math.max(0.0, Math.min(180.0, cfg.inclinationDeg)) : SHELL1_CONFIG.inclinationDeg;
+    cfg.argPerigee0Deg = Number.isFinite(cfg.argPerigee0Deg) ? cfg.argPerigee0Deg : SHELL1_CONFIG.argPerigee0Deg;
+    const obsCfg = Object.assign({}, ASHDOD_ORIGIN, (rawOpts.observer && typeof rawOpts.observer === 'object') ? rawOpts.observer : {});
+    if (!Number.isFinite(obsCfg.latDeg)) obsCfg.latDeg = ASHDOD_ORIGIN.latDeg;
+    if (!Number.isFinite(obsCfg.lonDeg)) obsCfg.lonDeg = ASHDOD_ORIGIN.lonDeg;
+    if (!Number.isFinite(obsCfg.altAslM)) obsCfg.altAslM = ASHDOD_ORIGIN.altAslM;
+    if (!Number.isFinite(obsCfg.minElevationDeg)) obsCfg.minElevationDeg = ASHDOD_ORIGIN.minElevationDeg;
     const totalSats = cfg.planes * cfg.satsPerPlane;
     const a = CONSTANTS.R_EARTH_EQ_M + cfg.altitudeM;
     const e = cfg.eccentricity;
@@ -430,7 +449,7 @@
     }
 
     function getSatelliteTelemetry(index) {
-      if (index < 0 || index >= totalSats) return null;
+      if (!Number.isInteger(index) || index < 0 || index >= totalSats) return null;
       const i3 = index * 3;
       const pIdx = planeIdx[index];
       const sIdx = slotIdx[index];
@@ -499,6 +518,7 @@
    * Guarantees 1 Draw Call for all 1,584 satellites + clean WebGL resource disposal.
    */
   function createThreeLeoLayer(THREE, scene, engine, layerOptions) {
+    if (!THREE || !scene || !engine || !engine.config || !engine.buffers) return null;
     const opts = Object.assign(
       {
         mode: 'sky-dome', // 'sky-dome' (over Ashdod city twin) or 'globe' (orbital earth view)
@@ -506,8 +526,11 @@
         skyDomeRadiusUnits: 420.0,
         satScale: 1.0
       },
-      layerOptions || {}
+      (layerOptions && typeof layerOptions === 'object') ? layerOptions : {}
     );
+    if (!Number.isFinite(opts.satScale) || opts.satScale <= 0) opts.satScale = 1.0;
+    if (!Number.isFinite(opts.globeRadiusUnits) || opts.globeRadiusUnits <= 0) opts.globeRadiusUnits = 120.0;
+    if (!Number.isFinite(opts.skyDomeRadiusUnits) || opts.skyDomeRadiusUnits <= 0) opts.skyDomeRadiusUnits = 420.0;
 
     const count = engine.config.planes * engine.config.satsPerPlane;
     const geometry = new THREE.OctahedronGeometry(1.35 * opts.satScale, 0);
@@ -643,7 +666,12 @@
       }
 
       // Update primary & backup Ku-band beams to anchor target
-      const anchor = anchorWorldPos || { x: 0, y: 2.5, z: 0 };
+      const rawA = (anchorWorldPos && typeof anchorWorldPos === 'object') ? anchorWorldPos : null;
+      const anchor = {
+        x: rawA && Number.isFinite(rawA.x) ? rawA.x : 0,
+        y: rawA && Number.isFinite(rawA.y) ? rawA.y : 2.5,
+        z: rawA && Number.isFinite(rawA.z) ? rawA.z : 0
+      };
       if (summary.bestSatIndex >= 0) {
         const b3 = summary.bestSatIndex * 3;
         const posAttr = primaryBeamGeom.attributes.position;

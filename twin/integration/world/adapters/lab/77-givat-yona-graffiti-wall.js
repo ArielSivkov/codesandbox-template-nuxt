@@ -5,8 +5,9 @@
   const E = 166600, N = 635760;
   const COLORS = ['#e63946', '#f1c453', '#2a9d8f', '#457b9d', '#f4a261'];
   function mural() {
-    const c = document.createElement('canvas'); c.width = 1024; c.height = 128;
-    const x = c.getContext && c.getContext('2d');
+    const c = (typeof document !== 'undefined' && document.createElement) ? document.createElement('canvas') : null;
+    if (c) { c.width = 1024; c.height = 128; }
+    const x = c && c.getContext && c.getContext('2d');
     if (!x) return new THREE.DataTexture(new Uint8Array([189, 182, 168, 255]), 1, 1);
     let s = 77; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647); // זרע קבוע – אותו ציור בכל טעינה
     x.fillStyle = '#bdb6a8'; x.fillRect(0, 0, 1024, 128);
@@ -17,19 +18,23 @@
   }
   let grp = null, tex = null;
   function free(root) {
-    if (tex) { tex.dispose(); tex = null; }
+    const seen = new Set();
+    if (tex) { seen.add(tex); tex.dispose(); tex = null; }
     if (!root) return;
     if (root.parent) root.parent.remove(root);
-    const seen = new Set();
     root.traverse(o => {
       if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
       const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
       for (const m of ms) if (m && !seen.has(m)) { seen.add(m); if (m.map && !seen.has(m.map)) { seen.add(m.map); m.map.dispose(); } m.dispose(); }
     });
   }
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({ id: 'lab-givat-yona-graffiti-wall', order: 77,
     init(world) {
-      free(grp);
+      free(grp); grp = null;
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
+      if (typeof THREE === 'undefined' || (!hasPlace && !hasScene)) return;
       const T = THREE, g = new T.Group(); g.name = 'lab-givat-yona-graffiti-wall'; grp = g;
       const plain = new T.MeshStandardMaterial({ color: 0xbdb6a8, roughness: 0.95 });
       tex = mural();
@@ -39,7 +44,7 @@
       wall.castShadow = wall.receiveShadow = true; g.add(wall);
       const path = new T.Mesh(new T.PlaneGeometry(LEN, PATH_W), new T.MeshStandardMaterial({ color: 0x9e3b2f, roughness: 0.95 }));
       path.rotation.x = -Math.PI / 2; path.position.set(0, 0.03, TH / 2 + PATH_W / 2); path.receiveShadow = true; g.add(path);
-      if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else world.scene.add(g);
+      if (hasPlace) window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
     update() {}, dispose() { free(grp); grp = null; } });
 })();

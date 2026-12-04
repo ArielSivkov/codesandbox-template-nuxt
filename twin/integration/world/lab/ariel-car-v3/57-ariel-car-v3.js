@@ -330,6 +330,7 @@
   }
 
   function buildAudiA1Mesh(THREE) {
+    if (!THREE) return null;
     var car = new THREE.Group();
     car.name = 'ESH27_Ariel_Audi_A1_v3_Watertight';
 
@@ -571,11 +572,13 @@
 
     car.userData.specs = SPECS;
     car.userData.spinWheels = function (distanceMeters, steerAngleRad) {
-      var dTheta = (Number(distanceMeters) || 0) / SPECS.wheelRadiusM;
+      var dm = Number.isFinite(distanceMeters) ? distanceMeters : 0;
+      var dTheta = dm / SPECS.wheelRadiusM;
       for (var i = 0; i < wheelSpinMeshes.length; i++) {
         wheelSpinMeshes[i].rotation.x += dTheta;
       }
-      var steer = Math.max(-0.58, Math.min(0.58, Number(steerAngleRad) || 0));
+      var st = Number.isFinite(steerAngleRad) ? steerAngleRad : 0;
+      var steer = Math.max(-0.58, Math.min(0.58, st));
       for (var j = 0; j < wheelSteerPivots.length; j++) {
         wheelSteerPivots[j].rotation.y = steer;
       }
@@ -585,6 +588,7 @@
   }
 
   function buildParkingBayMesh(THREE) {
+    if (!THREE) return null;
     var bay = new THREE.Group();
     bay.name = 'ESH27_HaOren_Parking_Bay';
     var paverMat = new THREE.MeshStandardMaterial({ color: 0x3b3e45, roughness: 0.88, metalness: 0.04 });
@@ -608,12 +612,36 @@
   }
 
   function itmToWorldXZ(world, easting, northing) {
+    var sE = Number.isFinite(easting) ? easting : SPECS.parkingBayItm.easting;
+    var sN = Number.isFinite(northing) ? northing : SPECS.parkingBayItm.northing;
     if (world && typeof world.itmToScene === 'function') {
-      return world.itmToScene(easting, northing);
+      return world.itmToScene(sE, sN);
     }
     var oE = (world && world.origin && Number.isFinite(world.origin.easting)) ? world.origin.easting : SPECS.anchorOriginItm.easting;
     var oN = (world && world.origin && Number.isFinite(world.origin.northing)) ? world.origin.northing : SPECS.anchorOriginItm.northing;
-    return { x: easting - oE, z: -(northing - oN) };
+    return { x: sE - oE, z: -(sN - oN) };
+  }
+
+  function disposeTree(root) {
+    if (!root || typeof root.traverse !== 'function') return;
+    var seenG = new Set(), seenM = new Set(), seenT = new Set();
+    root.traverse(function (o) {
+      if (o.geometry && !seenG.has(o.geometry)) { seenG.add(o.geometry); if (typeof o.geometry.dispose === 'function') o.geometry.dispose(); }
+      var ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      for (var i = 0; i < ms.length; i++) {
+        var m = ms[i];
+        if (m && !seenM.has(m)) {
+          seenM.add(m);
+          var keys = ['map', 'roughnessMap', 'metalnessMap', 'normalMap', 'envMap'];
+          for (var k = 0; k < keys.length; k++) {
+            var tex = m[keys[k]];
+            if (tex && !seenT.has(tex)) { seenT.add(tex); if (typeof tex.dispose === 'function') tex.dispose(); }
+          }
+          if (typeof m.dispose === 'function') m.dispose();
+        }
+      }
+      if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
+    });
   }
 
   function mountInWorld(world) {
@@ -660,6 +688,8 @@
           replacedTarget.remove(playerCarMesh);
           for (var i = 0; i < prevChildren.length; i++) replacedTarget.add(prevChildren[i]);
         }
+        disposeTree(parkedGroup);
+        disposeTree(playerCarMesh);
         delete world.arielCar;
       }
     };
@@ -674,6 +704,10 @@
       order: 57,
       scripts: [],
       init: function (world, hostApi) {
+        if (instance && typeof instance.dispose === 'function') {
+          instance.dispose();
+          instance = null;
+        }
         instance = mountInWorld(world);
         if (hostApi && typeof hostApi.emit === 'function') {
           hostApi.emit('ariel-car:ready', { version: 3, specs: SPECS });

@@ -11,7 +11,10 @@
   const PLATE = '73-464-53';
 
   function plateTex() {
-    const c = document.createElement('canvas'); c.width = 512; c.height = 112; const x = c.getContext('2d');
+    const c = (typeof document !== 'undefined' && document.createElement) ? document.createElement('canvas') : null;
+    if (c) { c.width = 512; c.height = 112; }
+    const x = c && c.getContext && c.getContext('2d');
+    if (!x) return new THREE.DataTexture(new Uint8Array([245, 196, 0, 255]), 1, 1);
     x.fillStyle = '#f5c400'; x.fillRect(0, 0, 512, 112);
     x.fillStyle = '#1d4fa3'; x.fillRect(0, 0, 58, 112);
     x.fillStyle = '#fff'; x.font = 'bold 30px Arial'; x.textAlign = 'center'; x.fillText('IL', 29, 92);
@@ -20,7 +23,10 @@
     const t = new THREE.CanvasTexture(c); t.anisotropy = 4; if ('colorSpace' in t) t.colorSpace = THREE.SRGBColorSpace; return t;
   }
   function rimTex() {
-    const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+    const c = (typeof document !== 'undefined' && document.createElement) ? document.createElement('canvas') : null;
+    if (c) { c.width = c.height = 128; }
+    const x = c && c.getContext && c.getContext('2d');
+    if (!x) return new THREE.DataTexture(new Uint8Array([201, 206, 211, 255]), 1, 1);
     x.fillStyle = '#16191c'; x.fillRect(0, 0, 128, 128);
     x.translate(64, 64); x.fillStyle = '#c9ced3'; x.beginPath(); x.arc(0, 0, 50, 0, Math.PI * 2); x.fill();
     x.fillStyle = '#2a2f34'; for (let i = 0; i < 10; i++) { x.save(); x.rotate(i * Math.PI / 5); x.beginPath(); x.moveTo(-5, -12); x.lineTo(5, -12); x.lineTo(13, -46); x.lineTo(-13, -46); x.closePath(); x.fill(); x.restore(); }
@@ -122,12 +128,14 @@
     return g;
   }
 
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({
     id: 'ariel-car', name: 'הרכב של אריאל (אאודי A1)', dept: 'assets', order: 57,
     init(world) {
       if (S.model) this.dispose();
-      S.world = world || null;
-      if (world && world.scene) world.scene.traverse(o => { if (!S.car && o.userData && o.userData.wheels && o.isGroup) S.car = o; });
+      if (typeof THREE === 'undefined' || !world || !world.scene) return;
+      S.world = world;
+      world.scene.traverse(o => { if (!S.car && o.userData && o.userData.wheels && o.isGroup) S.car = o; });
       if (!S.car) throw new Error('רכב המשחק לא נמצא');
       const m = build();
       for (const c of S.car.children) { if (c.visible) { c.visible = false; S.hidden.push(c); } }

@@ -49,7 +49,14 @@
       if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
     });
   }
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({ id: 'lab-givat-yona-pergola', order: 71,
-    init(world) { free(grp); grp = build(); if (window.YZW_placeITM) window.YZW_placeITM(grp, E, N); else if (world && world.scene) world.scene.add(grp); },
+    init(world) {
+      free(grp); grp = null;
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
+      if (typeof THREE === 'undefined' || (!hasPlace && !hasScene)) return;
+      grp = build(); if (hasPlace) window.YZW_placeITM(grp, E, N); else world.scene.add(grp);
+    },
     update() {}, dispose() { free(grp); grp = null; } });
 })();

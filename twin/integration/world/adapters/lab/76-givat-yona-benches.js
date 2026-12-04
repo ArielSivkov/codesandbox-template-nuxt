@@ -16,9 +16,13 @@
       if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
     });
   }
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({ id: 'lab-givat-yona-benches', order: 76,
     init(world) {
-      free(grp);
+      free(grp); grp = null;
+      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
+      if (typeof THREE === 'undefined' || (!hasPlace && !hasScene)) return;
       const T = THREE, g = new T.Group(); g.name = 'lab-givat-yona-benches'; grp = g;
       const wood = new T.MeshStandardMaterial({ color: 0x9a6b3f, roughness: 0.85 });
       const steel = new T.MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.5, metalness: 0.6 });
@@ -37,7 +41,7 @@
         }
       });
       for (const o of [seat, back, leg, post]) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; g.add(o); }
-      if (window.YZW_placeITM) window.YZW_placeITM(g, E, N); else if (world && world.scene) world.scene.add(g);
+      if (hasPlace) window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
     update() {}, dispose() { free(grp); grp = null; } });
 })();

@@ -64,7 +64,7 @@
   // --- 15x15 Flat Matrix Algebra (Row-Major Float64Array(225) for Zero-GC 60-FPS performance) ---
   function createIdentity15(scale) {
     const m = new Float64Array(225);
-    const s = typeof scale === 'number' ? scale : 1.0;
+    const s = typeof scale === 'number' && Number.isFinite(scale) ? scale : 1.0;
     for (let i = 0; i < 15; i++) m[i * 15 + i] = s;
     return m;
   }
@@ -120,8 +120,12 @@
    *   P = (I - K*H) * P * (I - K*H)^T + K * R * K^T
    */
   function josephScalarUpdate15(P, stateCorrection, H, innovation, R, nisThreshold) {
-    if (!Number.isFinite(innovation) || !Number.isFinite(R) || R < 0.0) {
+    if (!P || !stateCorrection || !H || P.length < 225 || stateCorrection.length < 15 || H.length < 15 ||
+        !Number.isFinite(innovation) || !Number.isFinite(R) || R < 0.0) {
       return { accepted: false, nis: Infinity, innovation, S: NaN };
+    }
+    for (let j = 0; j < 15; j++) {
+      if (!Number.isFinite(H[j])) return { accepted: false, nis: Infinity, innovation, S: NaN };
     }
     // 1. Compute P * H^T (15x1)
     const PHt = new Float64Array(15);
@@ -377,6 +381,7 @@
       );
 
       const truth = evaluateCanyonTrajectory(tSec);
+      const tSafe = truth.tSec;
       predictImu(dtSec, truth, optsStep.multipathAndJammingActive ? 1.35 : 1.0);
 
       const dxCorr = new Float64Array(15);
@@ -413,10 +418,10 @@
         // If obstructed by an Ashdod high-rise or jamming is active, inject specular NLOS multipath bias (+15m to +34m)
         let nlosBiasM = 0.0;
         if (losCheck.obstructed) {
-          nlosBiasM = (optsStep.multipathAndJammingActive ? 26.5 : 14.8) * (1.0 + 0.25 * Math.sin(tSec * 0.7 + s));
+          nlosBiasM = (optsStep.multipathAndJammingActive ? 26.5 : 14.8) * (1.0 + 0.25 * Math.sin(tSafe * 0.7 + s));
         } else if (optsStep.multipathAndJammingActive && s >= 5) {
           // L1 interference on low-elevation satellites
-          nlosBiasM = 19.2 * Math.cos(tSec * 1.1 + s);
+          nlosBiasM = 19.2 * Math.cos(tSafe * 1.1 + s);
         }
 
         const measNoise = EKF_CONSTANTS.SIGMA_GPS_LOS_M * rng.nextGaussian();
@@ -453,8 +458,8 @@
 
       // 2. Fuse Starlink LEO Ku-Band (11.7 GHz) Doppler Range-Rate & Tightly-Coupled Pseudorange Constraint
       let leoDopplerUpdates = 0;
-      if (optsStep.leoAidingActive && leoEngine) {
-        const totalSats = leoEngine.config.planes * leoEngine.config.satsPerPlane;
+      if (optsStep.leoAidingActive && leoEngine && leoEngine.config && leoEngine.buffers && leoEngine.buffers.elevationDeg && leoEngine.buffers.azimuthDeg) {
+        const totalSats = Math.min(leoEngine.buffers.elevationDeg.length, leoEngine.buffers.azimuthDeg.length, (leoEngine.config.planes | 0) * (leoEngine.config.satsPerPlane | 0));
         const elBuf = leoEngine.buffers.elevationDeg;
         const azBuf = leoEngine.buffers.azimuthDeg;
 
@@ -556,7 +561,7 @@
       const pos3SigmaM = 3.0 * Math.sqrt(varPosX + varPosY + varPosZ);
 
       return {
-        tSec,
+        tSec: tSafe,
         truthPos: { x: truth.pos.x, y: truth.pos.y, z: truth.pos.z },
         ekfPos: { x: nominal.pos.x, y: nominal.pos.y, z: nominal.pos.z },
         naiveGpsPos: { x: naiveGpsPos.x, y: naiveGpsPos.y, z: naiveGpsPos.z },
@@ -590,8 +595,9 @@
    * Uses 3 lightweight Line trails + 1 3-Sigma Ellipsoid Mesh (4 Draw Calls total).
    */
   function createThreeEkfLayer(THREE, scene, ekfOptions) {
-    const opts = Object.assign({ historyPoints: 90 }, ekfOptions || {});
-    const maxPts = opts.historyPoints;
+    if (!THREE || !scene) return null;
+    const opts = Object.assign({ historyPoints: 90 }, (ekfOptions && typeof ekfOptions === 'object') ? ekfOptions : {});
+    const maxPts = Number.isFinite(opts.historyPoints) ? Math.max(2, Math.min(2000, Math.floor(opts.historyPoints))) : 90;
 
     const group = new THREE.Group();
     group.name = 'TwinGnssLeoEkfGroup';
@@ -648,15 +654,20 @@
     }
 
     function updateVisuals(navStep) {
+      if (!navStep || !navStep.truthPos || !navStep.naiveGpsPos || !navStep.ekfPos) return;
       pushPoint(truthTrail, navStep.truthPos);
       pushPoint(naiveTrail, navStep.naiveGpsPos);
       pushPoint(ekfTrail, navStep.ekfPos);
       initialized = true;
 
-      ellipsoidMesh.position.set(navStep.ekfPos.x, navStep.ekfPos.y, navStep.ekfPos.z);
-      const cx = Number.isFinite(navStep.covDiagPos.x) ? Math.max(0.0, navStep.covDiagPos.x) : 0.0;
-      const cy = Number.isFinite(navStep.covDiagPos.y) ? Math.max(0.0, navStep.covDiagPos.y) : 0.0;
-      const cz = Number.isFinite(navStep.covDiagPos.z) ? Math.max(0.0, navStep.covDiagPos.z) : 0.0;
+      const ex = Number.isFinite(navStep.ekfPos.x) ? navStep.ekfPos.x : 0;
+      const ey = Number.isFinite(navStep.ekfPos.y) ? navStep.ekfPos.y : 0;
+      const ez = Number.isFinite(navStep.ekfPos.z) ? navStep.ekfPos.z : 0;
+      ellipsoidMesh.position.set(ex, ey, ez);
+      const cov = navStep.covDiagPos || {};
+      const cx = Number.isFinite(cov.x) ? Math.max(0.0, cov.x) : 0.0;
+      const cy = Number.isFinite(cov.y) ? Math.max(0.0, cov.y) : 0.0;
+      const cz = Number.isFinite(cov.z) ? Math.max(0.0, cov.z) : 0.0;
       const sx = Math.max(0.9, Math.min(12.0, 3.0 * Math.sqrt(cx) * 1.4));
       const sy = Math.max(0.9, Math.min(12.0, 3.0 * Math.sqrt(cy) * 1.4));
       const sz = Math.max(0.9, Math.min(12.0, 3.0 * Math.sqrt(cz) * 1.4));

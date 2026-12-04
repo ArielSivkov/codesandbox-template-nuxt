@@ -67,17 +67,34 @@
       if (!Number.isFinite(period) || period <= 0) return [];
       if (typeof rnd !== 'function') rnd = rng(1967);
       const [lo, hi] = kind === 'herod' ? [2.0, 4.6] : kind === 'umayyad' ? [0.9, 1.9] : [0.45, 0.95];
-      const out = []; let s = 0; while (s < period - hi) { const l = lo + (hi - lo) * rnd(); out.push(l); s += l; }
-      const rest = period - s; if (rest > hi) { out.push(rest / 2, rest / 2); } else if (rest < lo * 0.6 && out.length) out[out.length - 1] += rest; else out.push(rest);
+      const MAX_BLOCKS = 4096;
+      const out = []; let s = 0;
+      while (s < period - hi && out.length < MAX_BLOCKS - 2) {
+        const rv = rnd();
+        const u = Number.isFinite(rv) ? Math.max(0, Math.min(1, rv)) : 0.5;
+        const l = lo + (hi - lo) * u;
+        out.push(l); s += l;
+      }
+      const rest = period - s;
+      if (rest > hi) { out.push(rest / 2, rest / 2); }
+      else if (rest < lo * 0.6 && out.length) out[out.length - 1] += rest;
+      else if (rest > 0) out.push(rest);
       return out;
     },
-    area2(r) { if (!Array.isArray(r) || r.length < 3) return 0; let a = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; } return a; },
+    area2(r) {
+      if (!Array.isArray(r) || r.length < 3) return 0;
+      const pts = r.filter(p => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+      if (pts.length < 3) return 0;
+      let a = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; } return a;
+    },
     /** מרחיב מצולע ב-d מטרים החוצה (נקודת מפגש של שתי הצלעות המוזזות; חידוד מוגבל ל-3d) */
     offsetRing(r, d) {
       if (!Array.isArray(r) || r.length < 3) return [];
+      const pts = r.filter(p => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+      if (pts.length < 3) return [];
       if (!Number.isFinite(d)) d = 0;
-      const n = r.length, sgn = core.area2(r) > 0 ? 1 : -1, out = [];
-      for (let i = 0; i < n; i++) { const a = r[(i - 1 + n) % n], b = r[i], c = r[(i + 1) % n];
+      const n = pts.length, sgn = core.area2(pts) > 0 ? 1 : -1, out = [];
+      for (let i = 0; i < n; i++) { const a = pts[(i - 1 + n) % n], b = pts[i], c = pts[(i + 1) % n];
         let e1x = b[0] - a[0], e1y = b[1] - a[1], e2x = c[0] - b[0], e2y = c[1] - b[1]; const l1 = Math.hypot(e1x, e1y) || 1, l2 = Math.hypot(e2x, e2y) || 1;
         e1x /= l1; e1y /= l1; e2x /= l2; e2y /= l2;
         const n1x = e1y * sgn, n1y = -e1x * sgn, n2x = e2y * sgn, n2y = -e2x * sgn;   // נורמלים החוצה
@@ -88,9 +105,14 @@
       return out;
     },
     /** לכל צלע: נורמל החוצה ואורך. מערכת הסצנה: x מזרח, z דרום → "מערבה" = nx שלילי */
-    edges(r) { if (!Array.isArray(r) || r.length < 2) return []; const n = r.length, sgn = core.area2(r) > 0 ? 1 : -1, out = [];
-      for (let i = 0; i < n; i++) { const a = r[i], b = r[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1e-9;
-        out.push({ i, a, b, L, nx: dz / L * sgn, nz: -dx / L * sgn }); } return out; },
+    edges(r) {
+      if (!Array.isArray(r) || r.length < 2) return [];
+      const pts = r.filter(p => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+      if (pts.length < 2) return [];
+      const n = pts.length, sgn = core.area2(pts) > 0 ? 1 : -1, out = [];
+      for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1e-9;
+        out.push({ i, a, b, L, nx: dz / L * sgn, nz: -dx / L * sgn }); } return out;
+    },
     /** הפאה המערבית: הצלעות שפונות מערבה, מסודרות מדרום לצפון (z יורד), עם מרחק מצטבר s0 מהקצה הדרומי */
     westChain(r) {
       if (!Array.isArray(r) || r.length < 2) { const empty = []; empty.total = 0; return empty; }
@@ -98,9 +120,14 @@
       w.sort((u, v) => v.p[1] - u.p[1]); let s = 0; for (const e of w) { e.s0 = s; s += e.L; } w.total = s; return w;
     },
     /** נקודה במרחק s מהקצה הדרומי לאורך הפאה המערבית + הנורמל שם */
-    along(chain, s) { if (!Array.isArray(chain) || !chain.length) return null; if (!Number.isFinite(s)) s = 0;
-      for (const e of chain) if (s <= e.s0 + e.L || e === chain[chain.length - 1]) { const t = e.L > 1e-9 ? Math.max(0, Math.min(1, (s - e.s0) / e.L)) : 0;
-        return { x: e.p[0] + (e.q[0] - e.p[0]) * t, z: e.p[1] + (e.q[1] - e.p[1]) * t, nx: e.nx, nz: e.nz }; } return null; },
+    along(chain, s) {
+      if (!Array.isArray(chain) || !chain.length) return null;
+      const valid = chain.filter(e => e && Array.isArray(e.p) && Array.isArray(e.q) && Number.isFinite(e.L) && Number.isFinite(e.s0));
+      if (!valid.length) return null;
+      if (!Number.isFinite(s)) s = 0;
+      for (const e of valid) if (s <= e.s0 + e.L || e === valid[valid.length - 1]) { const t = e.L > 1e-9 ? Math.max(0, Math.min(1, (s - e.s0) / e.L)) : 0;
+        return { x: e.p[0] + (e.q[0] - e.p[0]) * t, z: e.p[1] + (e.q[1] - e.p[1]) * t, nx: e.nx, nz: e.nz }; } return null;
+    },
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
   if (!root.YZW || !root.document || !root.THREE) return;
@@ -113,7 +140,8 @@
   function speckle(x, w, h, n, rnd, a) { for (let i = 0; i < n; i++) { const d = rnd() < 0.5 ? 0 : 255; x.fillStyle = `rgba(${d},${d},${d},${a * (0.4 + rnd() * 0.6)})`; x.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2); } }
 
   function wallTexture(totalH, nBelow) {
-    const Wd = 1024, Hd = 1024, c = document.createElement('canvas'); c.width = Wd; c.height = Hd; const x = c.getContext('2d'), rnd = rng(1967);
+    const Wd = 1024, Hd = 1024, c = document.createElement('canvas'); c.width = Wd; c.height = Hd; const x = c.getContext && c.getContext('2d'), rnd = rng(1967);
+    if (!x) return new T.DataTexture(new Uint8Array([210, 194, 160, 255]), 1, 1);
     const below = nBelow * core.BELOW_H, pxM = Wd / core.PERIOD_M, pyM = Hd / (totalH + below);
     const cs = []; for (let i = 0; i < nBelow; i++) cs.push({ kind: 'herod', h: core.BELOW_H, buried: true }); for (const co of core.courses(totalH)) cs.push(co);
     x.fillStyle = rgb(210, 194, 160); x.fillRect(0, 0, Wd, Hd);
@@ -155,14 +183,16 @@
     return tex(c, true, false);
   }
   function plainStoneTexture() {   // אבנים קטנות לפאות האחרות ולגג: נדבכים של כ-0.4 מ', אריח של 6.4 מ'
-    const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), rnd = rng(70), px = S / 6.4;
+    const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext && c.getContext('2d'), rnd = rng(70), px = S / 6.4;
+    if (!x) return new T.DataTexture(new Uint8Array([205, 193, 164, 255]), 1, 1);
     x.fillStyle = rgb(205, 193, 164); x.fillRect(0, 0, S, S);
     for (let r = 0; r < 16; r++) { const y = r * 0.4 * px; let X = -rnd() * 0.6 * px; while (X < S) { const w = (0.45 + rnd() * 0.55) * px, d = (rnd() - 0.5) * 20; x.fillStyle = rgb(205 + d, 193 + d, 164 + d - 3); x.fillRect(X, y, w, 0.4 * px);
         x.fillStyle = 'rgba(52,42,28,0.45)'; x.fillRect(X + w - 1, y, 1.3, 0.4 * px); X += w; } x.fillStyle = 'rgba(48,38,26,0.5)'; x.fillRect(0, y, S, 1.4); }
     speckle(x, S, S, 5000, rnd, 0.09); return tex(c, true, true);
   }
   function pavingTexture() {   // ריצוף אבן בהיר [משוער: גודל ודוגמה], אריח של 4 מ'
-    const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), rnd = rng(28), n = Math.round(4 / core.PAVER_M), p = S / n;
+    const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext && c.getContext('2d'), rnd = rng(28), n = Math.round(4 / core.PAVER_M), p = S / n;
+    if (!x) return new T.DataTexture(new Uint8Array([214, 205, 184, 255]), 1, 1);
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const d = (rnd() - 0.5) * 14; x.fillStyle = rgb(214 + d, 205 + d, 184 + d); x.fillRect(i * p, j * p, p, p); }
     x.fillStyle = 'rgba(70,60,44,0.32)'; for (let i = 0; i <= n; i++) { x.fillRect(i * p - 0.6, 0, 1.2, S); x.fillRect(0, i * p - 0.6, S, 1.2); }
     speckle(x, S, S, 4000, rnd, 0.07); return tex(c, true, true);
@@ -229,13 +259,24 @@
    *  התיקון הנכון לטווח ארוך: בתוסף הבניינים עצמו – סוג "wall" לא מקבל חזית מגורים. */
   function hush(b) { if (!b || b === S.b) return; unhush(); try { const keep = b._yz; Object.defineProperty(b, '_yz', { configurable: true, get() { return null; }, set() {} }); S.b = b; S.keep = keep; } catch (e) { /* */ } }
   function unhush() { if (!S.b) return; try { delete S.b._yz; if (S.keep) S.b._yz = S.keep; } catch (e) { /* */ } S.b = null; S.keep = null; }
-  function dispose() { unhush(); S.tried = 0; S.tick = 0; if (!S.group) return; S.group.traverse(o => { if (o.geometry) o.geometry.dispose(); const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; for (const m of ms) { if (m.map) m.map.dispose(); m.dispose(); } });
-    if (W && W.scene) W.scene.remove(S.group); S.group = null; S.built = false; S.why = 'שוחרר (רחוק)'; }
+  function dispose() {
+    unhush(); S.tried = 0; S.tick = 0;
+    if (!S.group) return;
+    const seenG = new Set(), seenM = new Set(), seenT = new Set();
+    S.group.traverse(o => {
+      if (o.geometry && !seenG.has(o.geometry)) { seenG.add(o.geometry); o.geometry.dispose(); }
+      const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      for (const m of ms) if (m && !seenM.has(m)) { seenM.add(m); if (m.map && !seenT.has(m.map)) { seenT.add(m.map); m.map.dispose(); } m.dispose(); }
+    });
+    if (S.group.parent) S.group.parent.remove(S.group);
+    else if (W && W.scene) W.scene.remove(S.group);
+    S.group = null; S.built = false; S.why = 'שוחרר (רחוק)';
+  }
 
   root.YZKotel = { core, state: S, rebuild() { dispose(); if (!W) return false; S.tried = 0; return build(); } };
   YZW.register({
     id: 'jlm-kotel', name: 'ירושלים · סצנה 1: הכותל המערבי', dept: 'integration', order: 71,
-    init(world) { W = world; S.tried = 0; S.tick = 0; },
+    init(world) { dispose(); W = world || null; S.tried = 0; S.tick = 0; },
     update() {
       if (!W || !W.stats || !W.stats.startMs || !W.coords || !W.coords.wgs84ToItm || !W.G27) return;
       if (S.built && (S.tick++ % 30) !== 0) return;   // לפני הבנייה בודקים כל פריים: המעטפת וההשתקה חייבות להקדים את תוסף הבניינים (נטען אחרינו ב-index.html)
