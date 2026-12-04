@@ -115,10 +115,12 @@ const ITM = require('../world/js/itm.js'), POSE = require('../world/js/comparepo
     const W = G27.W, S = G27.S; return { track: __tr && __tr.readyState, on: YZCompare.on, ui: !!document.getElementById('yzCmp'), video: !!document.querySelector('video'), frames: R.info.render.frame - f0, E: S.p.x + W.OX, N: W.OY - S.p.z, override: G27.input.override, player: (YZW.world.scene.getObjectByName('player') || {}).visible, lsMode: localStorage.getItem('yzw.mode') }; });
   ok(gone.track === 'ended' && !gone.on && !gone.ui && !gone.video, `יציאה: מסלול המצלמה ${gone.track}, הממשק והווידאו הוסרו`);
   // מאגר הציור = מלבן המסך × יחס הפיקסלים הנוכחי: הרזולוציה הדינמית (js/drs.js, 02.12) רשאית לשנות את היחס באמצע הבדיקה (ב-Actions: 306×680 מול 360×800 – אדום מ-02.12 21:48)
+  // מחלקות ה-body בלי yz-toast-open: הודעה חולפת (2.2 ש', game.js toast) שנפתחה לפני הכניסה ונסגרה בזמנה – לא שארית של המצב (אדום ב-Actions מ-04.12 00:17: 'yz-toast-open' מול '')
+  const cls = q => q.cls.split(/\s+/).filter(c => c && c !== 'yz-toast-open').sort().join(' ');
   const fullBuf = q => q.rect === '0,0,360,800' && Math.abs(q.w - 360 * q.pr) < 1 && Math.abs(q.h - 800 * q.pr) < 1;
   ok(fullBuf(after) && fullBuf(before) && after.css === before.css && after.rect === before.rect && after.fov === before.fov && after.aspect === before.aspect && after.near === before.near && after.order === before.order,
     `העולם חזר בדיוק: קנבס ${after.w}×${after.h} (${after.rect}, יחס פיקסלים ${after.pr}), שדה ראייה ${after.fov}°, יחס ${after.aspect} – כמו לפני (${before.w}×${before.h}, ${before.fov}°, ${before.aspect})`);
-  ok(after.mode === before.mode && !after.paused && after.cls === before.cls && after.top === before.top && gone.frames >= 3 && gone.override === null && gone.lsMode !== '"compare"', `מצב ${after.mode} כמו לפני, לא מושהה, ה-HUD חזר, העולם ממשיך לצייר (${gone.frames}/4), הקלט שוחרר; המצב לא נשמר כמצב פתיחה`);
+  ok(after.mode === before.mode && !after.paused && cls(after) === cls(before) && !/\byz-cmp\b/.test(after.cls) && after.top === before.top && gone.frames >= 3 && gone.override === null && gone.lsMode !== '"compare"', `מצב ${after.mode} כמו לפני, לא מושהה, ה-HUD חזר, העולם ממשיך לצייר (${gone.frames}/4), הקלט שוחרר; המצב לא נשמר כמצב פתיחה`);
   ok(Math.hypot(gone.E - T.E, gone.N - (T.N + 10)) < 6, `הדמות נשארת במיקום ה-GPS האחרון (${Math.hypot(gone.E - T.E, gone.N - (T.N + 10)).toFixed(1)} מ' ממנו)`);
   ok(posts.length === 0, 'בזמן המצב לא יצאה אף בקשת רשת מחוץ לדף עצמו (שום דבר לא הועלה)' + (posts.length ? ': ' + JSON.stringify(posts.slice(0, 3)) : ''));
   // כניסה שנייה: הזוגות נטענים מהמכשיר, שורת האמת לא חוזרת, מחיקה מוחקת
@@ -129,7 +131,10 @@ const ITM = require('../world/js/itm.js'), POSE = require('../world/js/comparepo
   await p.click('#yzCmpDel'); await until(() => YZCompare.state().count === 0, null, 15000);
   const wiped = await p.evaluate(async () => ({ n: YZCompare.state().count, r: await YZCompare.read(1), ring: YZCompare.state().ring.filter(v => v > 0).length }));
   ok(wiped.n === 0 && !wiped.r.meta && !wiped.r.cam, `"מחיקה" מוחקת הכול מהמכשיר (מונה ${wiped.n}, זוג 1 ${wiped.r.meta ? 'עדיין קיים' : 'לא קיים'})`);
-  await p.evaluate(() => YZCompare.leave()); await sleep(1500);
+  const jump = await p.evaluate(() => { const c = YZW.world.camera; YZCompare.leave(); return { fov: c.fov, near: c.near }; });   // מיד אחרי היציאה, באותו פריים
+  await sleep(1500);
+  await p.evaluate(() => new Promise(r => { let n = 0; requestAnimationFrame(function t() { if (++n >= 4) r(); else requestAnimationFrame(t); }); }));   // כמו ביציאה הראשונה: 4 פריימים אחרי היציאה (רינדור תוכנה איטי ב-Actions)
+  ok(jump.fov === before.fov && jump.near === before.near, `באותו פריים של היציאה שדה הראייה כבר ${jump.fov}° (לפני: ${before.fov}°) – בלי קפיצה של פריים ל-72° מ-resize של המשחק`);
   const end = await snap(); ok(end.mode === before.mode && fullBuf(end) && end.fov === before.fov, `יציאה שנייה: שוב ${end.mode}, ${end.w}×${end.h}, ${end.fov}°`);
   ok(errs.length === 0, 'אין שגיאות JS' + (errs.length ? ': ' + errs.slice(0, 4).join(' | ') : ''));
   stop = true; await feeder; await b.close(); console.log(fail ? `${fail} נכשלו` : 'הכול עבר'); process.exit(fail ? 1 : 0);
