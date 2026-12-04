@@ -63,7 +63,7 @@
   if (/[?&]gates=0\b/.test(root.location.search)) return;
 
   // ------------------------------------------------------------------ דפדפן
-  let W = null, busy = false, active = false, aborted = false, obs = null, urlHandled = false;
+  let W = null, busy = false, active = false, aborted = false, obs = null, urlHandled = false, gen = 0;
   const timers = { ivs: [], tos: [] };
   function clearTimers() { for (const iv of timers.ivs) clearInterval(iv); timers.ivs = []; for (const to of timers.tos) clearTimeout(to); timers.tos = []; }
   const api = { core, GATES, last: null, go };
@@ -146,23 +146,26 @@
   function hookMenu() { const m = document.getElementById('menu'); if (!m) return false; menuRow(); if (obs) obs.disconnect(); obs = new MutationObserver(menuRow); obs.observe(m, { childList: true }); return true; }
 
   root.YZGates = api;
-  YZW.register({
+  root.YZW.register({
     id: 'gates', name: 'שערי כניסה לערים (ירושלים)', dept: 'integration', order: 69,
     init(world, plApi) {
       clearTimers();
       if (obs) { obs.disconnect(); obs = null; }
+      const myGen = ++gen;
       W = world; active = true; aborted = false;
-      if (plApi && plApi.on) plApi.on('mode', () => { if (busy) aborted = true; });
+      if (plApi && plApi.on) plApi.on('mode', () => { if (myGen === gen && busy) aborted = true; });
       if (!hookMenu()) { const t = setInterval(() => { if (!active || hookMenu()) clearInterval(t); }, 500); timers.ivs.push(t); timers.tos.push(setTimeout(() => clearInterval(t), 20000)); }
       if (urlHandled) return;
-      const want = core.parse(root.location.search); if (!want) return;
+      const search = root.location ? root.location.search : '';
+      const want = core.parse(search); if (!want) return;
       urlHandled = true;
-      const delay = /[?&](auto|nointro)/.test(root.location.search) ? 400 : 3600;   // אחרי מעוף הפתיחה
+      const delay = /[?&](auto|nointro)/.test(search) ? 400 : 3600;   // אחרי מעוף הפתיחה
       const t = setInterval(() => { if (!active) { clearInterval(t); return; } if (!W || !W.stats || !W.stats.startMs) return; clearInterval(t);
         timers.tos.push(setTimeout(() => { if (!active) return; if (want.gate) go(want.gate); else notice('🚪 שער לא מוכר: ' + want.value, { kind: 'info', ms: 3500 }); }, delay)); }, 200);
       timers.ivs.push(t);
     },
     dispose() {
+      gen++;
       active = false; aborted = true;
       clearTimers();
       if (obs) { obs.disconnect(); obs = null; }

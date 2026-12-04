@@ -8907,6 +8907,61 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 66 / F302 (ג): 68-map-layers.js מגדר W.data.tiles לפני לולאת הדגשת רחוב ב-layer()');
   }
 
+  // ---- סבב 67 (F303–F306): 64-map, 67-globe, 69-gates & 40-dev ----
+  {
+    const vm67 = require('vm');
+    // --- F303 (א,ב,ג): 64-map.js ---
+    const map67Src = fs.readFileSync(path.join(WORLD, 'adapters/64-map.js'), 'utf8');
+    let mapHeadless = false;
+    try {
+      vm67.runInContext(map67Src, vm67.createContext({ console, Math, Number, Object, Array, Map, URLSearchParams }), { filename: '64-map.js' });
+      mapHeadless = true;
+    } catch (_) {}
+    ok(mapHeadless, 'סבב 67 / F303 (א): 64-map.js מגדר טעינה במצב headless ללא location/document/window/YZW');
+    const mapUi = map67Src.slice(map67Src.indexOf('function ui()'), map67Src.indexOf('YZW.register'));
+    ok(/getElementById\('yzMap'\)/.test(mapUi) && /typeof addEventListener === 'function'/.test(mapUi),
+      'סבב 67 / F303 (ב): 64-map.js מנקה #yzMap יתום ומגדר addEventListener ב-ui()');
+    const mapDisp = map67Src.slice(map67Src.indexOf('dispose() {'));
+    ok(/W\s*=\s*null/.test(mapDisp) && /M\.tiles\.clear\(\)/.test(mapDisp) && /typeof removeEventListener === 'function'/.test(mapDisp),
+      'סבב 67 / F303 (ג): 64-map.js מאפס W=null, מנקה M.tiles ומגדר removeEventListener ב-dispose()');
+
+    // --- F304 (א,ב,ג): 67-globe.js ---
+    const gl67Src = fs.readFileSync(path.join(WORLD, 'adapters/67-globe.js'), 'utf8');
+    ok(/root\.YZW\.register/.test(gl67Src) && /new URLSearchParams\(root\.location/.test(gl67Src),
+      'סבב 67 / F304 (א): 67-globe.js רושם דרך root.YZW.register וקורא root.location.search');
+    const glDisp = gl67Src.slice(gl67Src.indexOf('dispose(world) {'), gl67Src.indexOf('modes: [{'));
+    ok(/typeof removeEventListener === 'function'/.test(glDisp) && /S\.ptr\.clear\(\)/.test(glDisp),
+      'סבב 67 / F304 (ב): 67-globe.js מגדר removeEventListener ומנקה S.ptr ב-dispose()');
+    const glMode = gl67Src.slice(gl67Src.indexOf('modes: [{'));
+    ok(/world\s*&&\s*world\.player\s*&&\s*world\.player\.pos/.test(glMode),
+      'סבב 67 / F304 (ג): 67-globe.js מגדר world.player.pos בתוך modes[0].update');
+
+    // --- F305 (א,ב,ג): 69-gates.js ---
+    const gt67Src = fs.readFileSync(path.join(WORLD, 'adapters/69-gates.js'), 'utf8');
+    ok(/root\.YZW\.register/.test(gt67Src),
+      'סבב 67 / F305 (א): 69-gates.js רושם את התוסף דרך root.YZW.register');
+    const gtInit = gt67Src.slice(gt67Src.indexOf('init(world, plApi) {'), gt67Src.indexOf('dispose() {'));
+    ok(/plApi\.on\('mode'[^\n]*myGen\s*===\s*gen/.test(gtInit),
+      'סבב 67 / F305 (ב): 69-gates.js מגדר מאזין mode במונה דור gen');
+    ok(/root\.location\s*\?\s*root\.location\.search/.test(gtInit) && /gen\+\+/.test(gt67Src.slice(gt67Src.indexOf('dispose() {'))),
+      'סבב 67 / F305 (ג): 69-gates.js מגדר root.location.search ומקדם gen++ ב-dispose()');
+
+    // --- F306 (א,ב,ג): 40-dev.js ---
+    const dev67Src = fs.readFileSync(path.join(WORLD, 'adapters/40-dev.js'), 'utf8');
+    let devHeadless = false;
+    try {
+      vm67.runInContext(dev67Src, vm67.createContext({ console, Math, Number, Object, Array, Map, Set }), { filename: '40-dev.js' });
+      devHeadless = true;
+    } catch (_) {}
+    ok(devHeadless, 'סבב 67 / F306 (א): 40-dev.js מגדר טעינה במצב headless ללא window/YZW');
+    const devInit = dev67Src.slice(dev67Src.indexOf('init(world, api) {'), dev67Src.indexOf('dispose(world) {'));
+    ok(/D\.gen/.test(devInit) && /api\.eachTile\([^\n]*myGen\s*!==\s*D\.gen/.test(devInit) && /api\.on\('mode'[^\n]*myGen\s*!==\s*D\.gen/.test(devInit),
+      'סבב 67 / F306 (ב): 40-dev.js מגדר מאזיני eachTile ו-mode במונה דור D.gen');
+    const devDisp = dev67Src.slice(dev67Src.indexOf('dispose(world) {'), dev67Src.indexOf('render(world, orig)'));
+    ok(/D\.gen\+\+/.test(devDisp) && /D\.grp\.parent/.test(devDisp) && /typeof removeEventListener === 'function'/.test(devDisp),
+      'סבב 67 / F306 (ג): 40-dev.js מקדם D.gen++, מנתק D.grp מהורהו ומגדר removeEventListener ב-dispose()');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

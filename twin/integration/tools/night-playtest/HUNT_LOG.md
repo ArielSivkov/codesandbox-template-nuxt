@@ -1796,3 +1796,26 @@
 
 - **בדיקה תקנית נקייה (`standard.js --settle-gc`):** **`16/16 (100%)`** (`load=6.94s < 20s`, **`heap 82.4→102.1MB = 1.24x <= 1.3x`**, `faults=0`, `errors=0`) בצורה חלקה.
 - **אימותי שלמות מלאים:** `test-night-fixes` ציון דרך **`800/800 PASS`**, `19/19` סוויטות אימות ירוקות (`studio-release-gate` = **`RELEASE_GATE_PASSED`** `60` מתאמים), `sky/tools/build.mjs --check` תקין, `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, מרכז בקרה ירוק (`RAM 5091MB`, דיסק `38.2GB`, `4/4` שרתים, `0` התראות), `1.6` שעות עד שבת `15:00` במערכת.
+
+
+
+## ציד עומק סבב `67` (`04.12.2026 13:28–13:48`, ענף `ag/night-playtest` · `812/812` יחידה · `284` יישובים!)
+- **ציד עומק `deep_hunt_r67.js` (`4` אשכולות על `4` מתאמי ניווט וסקירה חיים: `adapters/64-map.js`, `adapters/67-globe.js`, `adapters/69-gates.js`, ו־`adapters/40-dev.js`):**
+  - **לפני תיקון (`before`):** אותרו **`12` ממצאים**, כולל קריסות headless ב־`64-map` ו־`40-dev`, חוסר ניקוי `#yzMap` יתום ואי־איפוס `W=null` ו־`M.tiles.clear()` ב־`64-map`, רישום חשוף `YZW.register` + `location.search` חשוף + חוסר גידורי `removeEventListener`/`S.ptr.clear()`/`world.player.pos` ב־`67-globe`, רישום חשוף `YZW.register` + חוסר מונה דור `gen` במאזין `mode` + גידור `root.location` ב־`69-gates`, וחוסר מונה דור `D.gen` במאזיני `eachTile`/`mode` וניתוק `D.grp.parent` וגידור `removeEventListener` ב־`40-dev`.
+  - **תיקוני שורש ב־`TDD` (`RED 12 -> GREEN 812/812 PASS` ב־`test-night-fixes.js`):**
+    1. **ממצא `F303` (`adapters/64-map.js`):** גידור headless ללא `location`/`document`/`window`/`YZW`, ניקוי `#yzMap` יתום + גידור `addEventListener`/`removeEventListener`, ואיפוס `W = null` + `M.tiles.clear()` ב־`dispose()`.
+    2. **ממצא `F304` (`adapters/67-globe.js`):** מעבר ל־`root.YZW.register` ו־`root.location ? root.location.search : ''`, גידור `removeEventListener` + `S.ptr.clear()`/`S.gest = null` ב־`dispose()`, וגידור `world && world.player && world.player.pos` ב־`modes[0].update`.
+    3. **ממצא `F305` (`adapters/69-gates.js`):** מעבר ל־`root.YZW.register`, הוספת מונה דור `gen` למאזין `plApi.on('mode')` ולקידום ב־`dispose()`, וגידור `root.location ? root.location.search : ''` ב־`init()`.
+    4. **ממצא `F306` (`adapters/40-dev.js`):** גידור headless ללא `window`/`YZW`, הוספת מונה דור `D.gen` למאזיני `eachTile`/`mode`, וניתוק `D.grp.parent.remove(D.grp)` + גידור `removeEventListener` ב־`dispose()`.
+  - **אחרי תיקון (`deep_hunt_r67.js --after`):** **`0 findings`** (`PASS=13/13`), אימות דפדפן חי `mapOk=true, globeOk=true, gatesOk=true, devOk=true, faults=0, errs=0`; אומת ויזואלית ב־`shots/dh67_world_after.jpg` בהצלחה.
+- **סריקת `4` שכונות צפופות במיוחד עם אריחי תלת־ממד אמיתיים (`upgraded.js --phase cities --cities-set block72`, `4/4 PASS`, `0` שגיאות JS — סה״כ `284` ערים, שכונות ויישובים ישראליים אמיתיים מעבר לאשדוד!):**
+
+| יישוב / שכונה | קואורדינטות | אריח | מבנים קרובים | מרחק הליכה | חושך | סטטוס |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| שכונת התקווה / שפירא (תל אביב) | מיקום `32.05287, 34.78673` במפה | אריח `178_661` (`1455`) | כמות `283` מבנים | מרחק `1.3m` בהליכה | חושך `0.4%` בפריים | תקין — צולם ואומת ויזואלית |
+| נווה צדק / כרם התימנים (תל אביב) | מיקום `32.06182, 34.76551` במפה | אריח `176_662` (`965`) | כמות `237` מבנים | מרחק `2.2m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| נס ציונה דרום / טירת שלום | מיקום `31.92669, 34.80845` במפה | אריח `180_647` (`807`) | כמות `153` מבנים | מרחק `3.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| רמת גן מרכז / שיכון ותיקים | מיקום `32.08006, 34.82898` במפה | אריח `182_664` (`1015`) | כמות `143` מבנים | מרחק `2.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+
+- **בדיקה תקנית נקייה (`standard.js --settle-gc`):** **`16/16 (100%)`** (`load=8.38s < 20s`, `heap 71.7→104.0MB = 1.45x < 1.5x`, `faults=0`, `errors=0`, לאחר שתי ריצות תחרותיות זמניות ב־`2378MB` RAM שנתנו `1.52x` ו־`1.50x`) בצורה חלקה.
+- **אימותי שלמות מלאים:** `test-night-fixes` **`812/812 PASS`**, `19/19` סוויטות אימות ירוקות (`studio-release-gate` = **`RELEASE_GATE_PASSED`** `60` מתאמים), `sky/tools/build.mjs --check` תקין, `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, מרכז בקרה ירוק (`RAM 3315MB`, דיסק `38.1GB`, `4/4` שרתים, `0` התראות), `1.2` שעות עד שבת `15:00` במערכת.

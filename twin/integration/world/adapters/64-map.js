@@ -10,6 +10,7 @@
  *   M.pxToLL, M.zoomAt, M.el – גישה לקריאה/הזזה מהמודול המרחיב.
  */
 (function () {
+  if (typeof location === 'undefined' || typeof document === 'undefined' || typeof window === 'undefined' || typeof YZW === 'undefined') return;
   if (/[?&]map=0\b/.test(location.search)) return;
   const qs = new URLSearchParams(location.search);
   const rawSrc = qs.get('maptiles');
@@ -172,6 +173,7 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
 
   function ui() {
     if (!css.isConnected) document.head.appendChild(css);
+    const oldEl = document.getElementById('yzMap'); if (oldEl) oldEl.remove();
     el = document.createElement('div'); el.id = 'yzMap'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'מפה');
     el.innerHTML = `<canvas></canvas><div class="tb"><button class="btn" id="yzMapX" aria-label="סגירה">✕</button><h2>🗺 מפה · הקישו על נקודה</h2><button class="btn" id="yzMapMe" aria-label="למיקום שלי">◎</button></div>
       <div class="zm"><button class="btn" id="yzMapZi" aria-label="הגדלה">＋</button><button class="btn" id="yzMapZo" aria-label="הקטנה">－</button></div><div class="pk"></div><div class="at">${esc(ATTR)}</div>`;
@@ -200,10 +202,12 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
     M._onKey = e => { if (M.open && (e.code === 'Escape' || e.key === 'Escape')) { if (!(M.onEsc && M.onEsc())) M.close(); e._yzHandled = true; e.stopImmediatePropagation(); } };
     M._onBlur = () => { M.ptrs.clear(); M.drag = M.pinch = null; };
     M._onVis = () => { if (document.hidden) M._onBlur(); };
-    addEventListener('resize', M._onResize);
-    addEventListener('orientationchange', M._onResize);
-    addEventListener('keydown', M._onKey, true);
-    addEventListener('blur', M._onBlur);
+    if (typeof addEventListener === 'function') {
+      addEventListener('resize', M._onResize);
+      addEventListener('orientationchange', M._onResize);
+      addEventListener('keydown', M._onKey, true);
+      addEventListener('blur', M._onBlur);
+    }
     document.addEventListener('visibilitychange', M._onVis);
   }
 
@@ -216,6 +220,6 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
       M.mmClick = open;
     },
     update(dt) { const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 1) : 0; if (M.open && (M.acc = (Number.isFinite(M.acc) ? M.acc : 0) + safeDt) > 0.5) { M.acc = 0; M.dirty = true; } },
-    dispose() { if (eyeTimer) { clearTimeout(eyeTimer); eyeTimer = null; } const mm = document.getElementById('mm'); if (mm) mm.removeEventListener('click', open); if (M._onResize) { removeEventListener('resize', M._onResize); removeEventListener('orientationchange', M._onResize); M._onResize = null; } if (M._onKey) { removeEventListener('keydown', M._onKey, true); M._onKey = null; } if (M._onBlur) { removeEventListener('blur', M._onBlur); M._onBlur = null; } if (M._onVis) { document.removeEventListener('visibilitychange', M._onVis); M._onVis = null; } close(); if (el) { el.remove(); el = null; M.el = null; cv = null; cx = null; pk = null; } if (css.isConnected) css.remove(); }
+    dispose() { if (eyeTimer) { clearTimeout(eyeTimer); eyeTimer = null; } const mm = document.getElementById('mm'); if (mm) mm.removeEventListener('click', open); if (typeof removeEventListener === 'function') { if (M._onResize) { removeEventListener('resize', M._onResize); removeEventListener('orientationchange', M._onResize); } if (M._onKey) removeEventListener('keydown', M._onKey, true); if (M._onBlur) removeEventListener('blur', M._onBlur); } M._onResize = null; M._onKey = null; M._onBlur = null; if (M._onVis) { document.removeEventListener('visibilitychange', M._onVis); M._onVis = null; } close(); M.tiles.clear(); if (el) { el.remove(); el = null; M.el = null; cv = null; cx = null; pk = null; } if (css.isConnected) css.remove(); W = null; }
   });
 })();

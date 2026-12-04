@@ -51,7 +51,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = MATH;
   if (!root.YZW || /[?&]globe=0\b/.test(root.location ? root.location.search : '')) return;
 
-  const qs = new URLSearchParams(location.search);
+  const qs = new URLSearchParams(root.location ? root.location.search : '');
   const ISRAEL = { lat: 31.4, lon: 35.0 };
   const ENTER_KM = 700, BACK_KM = 650, MIN_KM = 250;   // מרחקים מפני הקרקע (ק"מ); מבט הבית מחושב לפי יחס המסך
   const HOME = { lat: 25, lon: 31 };
@@ -276,7 +276,7 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
 
   // ------------------------------------------------------------------ רישום
   root.YZGlobe = { S, MATH, enter: enterGlobe, back: backToCity, landAt, stats: () => Object.assign({ on: S.on, dist: S.C.dist, lat: S.C.lat, lon: S.C.lon, sub: S.sub }, S.stats) };
-  YZW.register({
+  root.YZW.register({
     id: 'globe', name: 'כדור הארץ → ישראל → העיר (קומה 1 של המנוע הגלובלי)', dept: 'globe (גדוד בנייה – כדור הארץ)', order: 67, provides: ['globe'],
     requires: () => !!(window.THREE && THREE.WebGLRenderer && window.YZW),
     init(world) {
@@ -304,12 +304,17 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
       for (const iv of S.ivs) clearInterval(iv); S.ivs = [];
       for (const to of S.tos) clearTimeout(to); S.tos = [];
       const w = world || S.W;
-      const cv = w && w.renderer && w.renderer.domElement; removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp);
-      if (S.keyFn) { removeEventListener('keydown', S.keyFn, true); S.keyFn = null; }
-      if (S.blurFn) { removeEventListener('blur', S.blurFn); S.blurFn = null; }
+      const cv = w && w.renderer && w.renderer.domElement;
+      if (typeof removeEventListener === 'function') {
+        removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp);
+        if (S.keyFn) removeEventListener('keydown', S.keyFn, true);
+        if (S.blurFn) removeEventListener('blur', S.blurFn);
+      }
+      S.keyFn = null; S.blurFn = null;
       if (S.visFn) { document.removeEventListener('visibilitychange', S.visFn); S.visFn = null; }
       if (cv) { cv.removeEventListener('wheel', onWheel); cv.removeEventListener('touchmove', onTouchMove); cv.removeEventListener('touchend', onTouchEnd); }
       if (S.unMode) { S.unMode(); S.unMode = null; }
+      S.ptr.clear(); S.gest = null;
       clearFade(); S.on = false; S.fly = null; S.origin = null; S.target = null; teardown(); for (const k of ['btn', 'fade', 'info', 'zoom', 'style']) if (S.ui[k]) S.ui[k].remove(); S.ui = {}; S.W = null;
     },
     modes: [{
@@ -323,7 +328,7 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
         fadeTo(0, 0.6); label(); infoT = 0;
       },
       exit() { S.on = false; S.fly = null; S.busy = false; if (!S.landing) clearFade(); teardown(); S.origin = null; label(); },
-      update(dt, world) { const o = S.origin || world.player.pos; return { x: o.x, y: o.y || 0, z: o.z, speed: 0 }; },
+      update(dt, world) { const o = S.origin || (world && world.player && world.player.pos) || { x: 0, y: 0, z: 0 }; return { x: o.x, y: o.y || 0, z: o.z, speed: 0 }; },
     }],
   });
 })(typeof window !== 'undefined' ? window : globalThis);

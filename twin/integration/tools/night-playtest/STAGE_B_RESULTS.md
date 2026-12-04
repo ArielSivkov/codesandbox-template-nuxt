@@ -1695,3 +1695,15 @@
 | יעד city:לב תל אביב / בוגרשוב | PASS | loaded=true ground=1m nearBlds=6 walk=7.1m dark=0% shot=shots/stageb_city_bograshovtlv.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 11:38:07 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:שכונת התקווה / שפירא (תל אביב) | PASS | loaded=true ground=1m nearBlds=283 walk=1.3m dark=0.4% shot=shots/stageb_city_hatikvatlv.jpg |
+| יעד city:נווה צדק / כרם התימנים (תל אביב) | PASS | loaded=true ground=1m nearBlds=237 walk=2.2m dark=0% shot=shots/stageb_city_nevetzedektlv.jpg |
+| יעד city:נס ציונה דרום / טירת שלום | PASS | loaded=true ground=1m nearBlds=153 walk=3.8m dark=0% shot=shots/stageb_city_tiratshalomnz.jpg |
+| יעד city:רמת גן מרכז / שיכון ותיקים | PASS | loaded=true ground=1m nearBlds=143 walk=2.8m dark=0% shot=shots/stageb_city_shikunvatikimrg.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
