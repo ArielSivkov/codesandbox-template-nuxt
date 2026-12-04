@@ -254,30 +254,33 @@
   }
 
   function simulateFreeFall(heightM = 30.0, gravity = G_FOOT, frameHz = 60) {
+    const safeH = isFiniteNum(heightM) && heightM >= 0 ? Math.min(100000, heightM) : 0.0;
+    const safeG = isFiniteNum(gravity) && gravity > 0 ? Math.min(1000, gravity) : G_FOOT;
+    const safeHz = isFiniteNum(frameHz) && frameHz > 0 ? clamp(frameHz, 1, 1000) : 60;
     const state = {
       x: 0,
-      y: heightM,
+      y: safeH,
       z: 0,
       vy: 0,
-      onGround: false,
+      onGround: safeH === 0,
       inWater: false,
       elapsedTime: 0,
-      impactTime: null,
+      impactTime: safeH === 0 ? 0 : null,
     };
-    const dt = 1 / frameHz;
+    const dt = 1 / safeHz;
     let steps = 0;
-    const maxSteps = Math.ceil(20 * frameHz);
+    const maxSteps = Math.min(20000, Math.ceil(20 * safeHz));
     while (!state.onGround && steps < maxSteps) {
-      stepFootVerticalSubstep(state, dt, { gravity, groundY: 0.0, isWater: false });
+      stepFootVerticalSubstep(state, dt, { gravity: safeG, groundY: 0.0, isWater: false });
       steps++;
     }
     return {
-      heightM,
-      gravity,
-      frameHz,
+      heightM: safeH,
+      gravity: safeG,
+      frameHz: safeHz,
       steps,
       impactTimeS: state.impactTime,
-      theoreticalTimeS: Math.sqrt((2 * heightM) / gravity),
+      theoreticalTimeS: Math.sqrt((2 * safeH) / safeG),
       finalY: state.y,
     };
   }
@@ -831,13 +834,15 @@
    * סימולציית בלימת חירום מ-100 קמ"ש (או כל מהירות התחלתית) באספלט יבש בכל רצף זמני פריים.
    */
   function simulateVehicleBraking(options = {}) {
-    const initialSpeedKmh = isFiniteNum(options.initialSpeedKmh) ? options.initialSpeedKmh : 100.0;
-    const fps = isFiniteNum(options.fps) ? options.fps : 60;
-    const frameDts = Array.isArray(options.frameDts) ? options.frameDts : null;
+    const opts = (options && typeof options === 'object') ? options : {};
+    const initialSpeedKmh = isFiniteNum(opts.initialSpeedKmh) ? clamp(opts.initialSpeedKmh, 0, 1000) : 100.0;
+    const fps = isFiniteNum(opts.fps) && opts.fps > 0 ? clamp(opts.fps, 1, 1000) : 60;
+    const rawDts = Array.isArray(opts.frameDts) ? opts.frameDts.filter(d => isFiniteNum(d) && d > 0) : null;
+    const frameDts = (rawDts && rawDts.length > 0) ? rawDts : null;
 
     const car = createVehicleState({
       speedMps: initialSpeedKmh / 3.6,
-      params: { ...DEFAULT_VEHICLE_PARAMS, ...(options.params || {}) },
+      params: { ...DEFAULT_VEHICLE_PARAMS, ...((opts.params && typeof opts.params === 'object') ? opts.params : {}) },
     });
 
     let frameIdx = 0;
@@ -979,17 +984,18 @@
     const rightX = -fz;
     const rightZ = fx;
 
+    const finAxis = v => { const n = Number(v); return Number.isFinite(n) ? clamp(n, -10, 10) : 0; };
     const rawForward =
-      (Number(input.forward) || 0) +
+      finAxis(input.forward) +
       (input.keyW ? 1 : 0) -
       (input.keyS ? 1 : 0) +
-      (Number(input.joyY) || 0);
+      finAxis(input.joyY);
 
     const rawStrafe =
-      (Number(input.strafe) || 0) +
+      finAxis(input.strafe) +
       (input.keyD ? 1 : 0) -
       (input.keyA ? 1 : 0) +
-      (Number(input.joyX) || 0);
+      finAxis(input.joyX);
 
     const mag = Math.hypot(rawForward, rawStrafe);
     const normScale = mag > 1.0 ? 1 / mag : 1.0;
@@ -1040,7 +1046,7 @@
     }
 
     if (input.jump && charState.onGround) {
-      const jumpHeight = isFiniteNum(env.jumpHeightM) ? env.jumpHeightM : 1.05;
+      const jumpHeight = isFiniteNum(env.jumpHeightM) && env.jumpHeightM >= 0 ? Math.min(100, env.jumpHeightM) : 1.05;
       charState.vy = Math.sqrt(2 * G_FOOT * jumpHeight);
       charState.onGround = false;
     }

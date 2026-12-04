@@ -16,8 +16,10 @@
 
   function buildSpatialHash(records) {
     var map = Object.create(null);
+    if (!Array.isArray(records)) return map;
     for (var i = 0; i < records.length; i++) {
       var r = records[i];
+      if (!Array.isArray(r) || !Number.isFinite(r[0]) || !Number.isFinite(r[1])) continue;
       var gx = Math.floor(r[0] / CELL_SIZE_M);
       var gy = Math.floor(r[1] / CELL_SIZE_M);
       var key = gx + '_' + gy;
@@ -50,7 +52,8 @@
       seen[activeRecords[i][5]] = true;
       merged.push(activeRecords[i]);
     }
-    for (var j = 0; j < compactRows.length; j++) {
+    var maxTotal = 50000;
+    for (var j = 0; j < compactRows.length && merged.length < maxTotal; j++) {
       var c = compactRows[j];
       if (!Array.isArray(c) || c.length < 8) continue;
       if (!Number.isFinite(c[0]) || !Number.isFinite(c[1]) || !Number.isFinite(c[2]) || c[2] <= 0) continue;
@@ -58,7 +61,7 @@
       if (seen[c[5]]) continue;
       seen[c[5]] = true;
       var dtm = c[8] !== undefined && Number.isFinite(c[8]) ? c[8] : 12.5;
-      merged.push([c[0], c[1], c[2], Number.isFinite(c[3]) ? c[3] : 1, Number.isFinite(c[4]) ? c[4] : 100, c[5], c[6], Number.isFinite(c[7]) ? c[7] : 0.55, dtm]);
+      merged.push([c[0], c[1], c[2], Number.isFinite(c[3]) && c[3] > 0 ? c[3] : 1, Number.isFinite(c[4]) && c[4] > 0 ? c[4] : 100, c[5], c[6], Number.isFinite(c[7]) && c[7] >= 0 ? c[7] : 0.55, dtm]);
     }
     activeRecords = merged;
     spatialHash = buildSpatialHash(activeRecords);
@@ -95,6 +98,7 @@
       }
     }
     if (!best) return null;
+    var groundDtm = Number.isFinite(best[8]) ? best[8] : 12.5;
     return {
       itmE: best[0],
       itmN: best[1],
@@ -104,8 +108,8 @@
       uniqId: best[5],
       tier: best[6],
       sigmaHeightM: best[7],
-      groundDtmAslM: best[8] || 12.5,
-      roofAslM: Number(((best[8] || 12.5) + best[2]).toFixed(2)),
+      groundDtmAslM: groundDtm,
+      roofAslM: Number((groundDtm + best[2]).toFixed(2)),
       distanceM: Number(bestDist.toFixed(2)),
       extrusionDatum: 'AGL'
     };
@@ -156,7 +160,8 @@
     var zAbs = rxGround + rzAgl;
 
     var blockers = [];
-    for (var i = 0; i < recs.length; i++) {
+    var scanLimit = Math.min(recs.length, 20000);
+    for (var i = 0; i < scanLimit; i++) {
       var b = recs[i];
       if (!Array.isArray(b) || b.length < 6 || !Number.isFinite(b[0]) || !Number.isFinite(b[1]) || !Number.isFinite(b[2])) continue;
       var dx = b[0] - rx;
@@ -208,11 +213,15 @@
       possibleHoursDec21: Number(totalDaylightHours.toFixed(2)),
       passesSi5281FourHourGate: litHours >= 4.0,
       blockerCount: Object.keys(blockerHits).length,
-      dominantBlockerIds: Object.keys(blockerHits).slice(0, 4).map(Number)
+      dominantBlockerIds: Object.keys(blockerHits).slice(0, 4).map(function (k) {
+        var n = Number(k);
+        return (k !== '' && Number.isFinite(n)) ? n : k;
+      })
     };
   }
 
   var S = {
+    world: null,
     group: null,
     instMesh: null,
     geo: null,
@@ -221,8 +230,9 @@
   };
 
   function init(world) {
-    if (!world || !world.scene || !root.THREE) return;
-    dispose(world);
+    if (!world || !world.scene || typeof world.scene.add !== 'function' || !root.THREE) return;
+    dispose(S.world || world);
+    S.world = world;
     var THREE = root.THREE;
     S.group = new THREE.Group();
     S.group.name = 'ashdod-gis-layer13-heights-b33';
@@ -290,9 +300,10 @@
   function update(dt, world) {}
 
   function dispose(world) {
-    if (S.group && S.group.parent) {
+    world = world || S.world;
+    if (S.group && S.group.parent && typeof S.group.parent.remove === 'function') {
       S.group.parent.remove(S.group);
-    } else if (S.group && world && world.scene) {
+    } else if (S.group && world && world.scene && typeof world.scene.remove === 'function') {
       world.scene.remove(S.group);
     }
     if (S.instMesh && typeof S.instMesh.dispose === 'function') {
@@ -310,6 +321,7 @@
     S.group = null;
     S.patchedMeshCount = 0;
     if (world && world.ashdodGisHeights) delete world.ashdodGisHeights;
+    S.world = null;
   }
 
   var api = {
@@ -336,6 +348,9 @@
   };
 
   root.TwinAshdodGisHeights = api;
+  if (typeof module === 'object' && module && module.exports) {
+    module.exports = api;
+  }
 
   if (root.YZW && typeof root.YZW.register === 'function') {
     root.YZW.register({

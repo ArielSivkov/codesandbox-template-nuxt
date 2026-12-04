@@ -115,7 +115,7 @@ function createTerrainSampler(demConfig) {
     if (demConfig.idwPower !== undefined && (!Number.isFinite(demConfig.idwPower) || demConfig.idwPower <= 0)) {
       throw new RangeError(`idwPower must be a finite positive number, got ${demConfig.idwPower}`);
     }
-    const power = Number.isFinite(demConfig.idwPower) ? demConfig.idwPower : 2.0;
+    const power = Number.isFinite(demConfig.idwPower) ? Math.min(16.0, demConfig.idwPower) : 2.0;
 
     return function sampleIdw(e, n) {
       assertFinite(e, 'easting');
@@ -206,16 +206,20 @@ function densifyPerimeter(ccwRing, maxSegmentLengthM) {
   }
   const safeSegM = Number.isFinite(maxSegmentLengthM) && maxSegmentLengthM > 0 ? Math.max(0.25, maxSegmentLengthM) : 4.0;
   const MAX_STEPS = 500;
+  const MAX_TOTAL_NODES = 10000;
+  const ringStep = ccwRing.length > MAX_TOTAL_NODES ? Math.ceil(ccwRing.length / MAX_TOTAL_NODES) : 1;
+  const workRing = ringStep > 1 ? ccwRing.filter((_, idx) => idx % ringStep === 0) : ccwRing;
   const densified = [];
   let cumulativePerimeterM = 0.0;
 
-  for (let i = 0; i < ccwRing.length; i++) {
-    const [e0, n0] = ccwRing[i];
-    const [e1, n1] = ccwRing[(i + 1) % ccwRing.length];
+  for (let i = 0; i < workRing.length; i++) {
+    const [e0, n0] = workRing[i];
+    const [e1, n1] = workRing[(i + 1) % workRing.length];
     const segLen = Math.hypot(e1 - e0, n1 - n0);
-    const steps = Math.max(1, Math.min(MAX_STEPS, Math.ceil(segLen / safeSegM)));
+    const remainingBudget = Math.max(1, MAX_TOTAL_NODES - densified.length - (workRing.length - 1 - i));
+    const steps = Math.max(1, Math.min(MAX_STEPS, remainingBudget, Math.ceil(segLen / safeSegM)));
 
-    for (let s = 0; s < steps; s++) {
+    for (let s = 0; s < steps && densified.length < MAX_TOTAL_NODES; s++) {
       const t = s / steps;
       densified.push({
         e: e0 + (e1 - e0) * t,
@@ -252,8 +256,8 @@ function buildFoundationSkirt(params) {
   }
 
   const maxSegmentLengthM = Number.isFinite(options.maxSegmentLengthM) && options.maxSegmentLengthM > 0 ? options.maxSegmentLengthM : 4.0;
-  const bedrockEmbedDepthM = Number.isFinite(options.bedrockEmbedDepthM) && options.bedrockEmbedDepthM >= 0 ? options.bedrockEmbedDepthM : 1.5;
-  const batterTan = Number.isFinite(options.batterTan) && options.batterTan >= 0 ? options.batterTan : 0.04;
+  const bedrockEmbedDepthM = Number.isFinite(options.bedrockEmbedDepthM) && options.bedrockEmbedDepthM >= 0 ? Math.min(100.0, options.bedrockEmbedDepthM) : 1.5;
+  const batterTan = Number.isFinite(options.batterTan) && options.batterTan >= 0 ? Math.min(5.0, options.batterTan) : 0.04;
   const maxSingleSkirtDropM = Number.isFinite(options.maxSingleSkirtDropM) && options.maxSingleSkirtDropM > 0 ? options.maxSingleSkirtDropM : 9.0;
   const materialPreset = options.materialPreset || 'carmel_limestone_concrete';
 

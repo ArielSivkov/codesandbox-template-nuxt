@@ -642,6 +642,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'גני אסתר / ראשון לציון מזרח', slug: 'ganeiesterrishon', lat: 31.96280, lon: 34.81888, inLocalNat: true },
       { name: 'קריית שרת / חולון מרכז', slug: 'kiryatsharetholon', lat: 32.01677, lon: 34.77631, inLocalNat: true },
     ],
+    block63: [
+      { name: 'אברמוביץ צפון (ראשון לציון)', slug: 'abramovitzrishon', lat: 31.97178, lon: 34.80826, inLocalNat: true },
+      { name: 'מחנה יהודה / פתח תקווה צפון', slug: 'mahaneyehudapt', lat: 32.09827, lon: 34.89247, inLocalNat: true },
+      { name: 'מונטיפיורי / יד אליהו (תל אביב)', slug: 'montefioreyadeliyahu', lat: 32.07091, lon: 34.78665, inLocalNat: true },
+      { name: 'רחובות מזרח / אחוזת הנשיא', slug: 'ahuzathanasirehovot', lat: 31.89967, lon: 34.81914, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

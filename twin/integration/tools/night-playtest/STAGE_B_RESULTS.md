@@ -1587,3 +1587,15 @@
 | יעד city:קריית שרת / חולון מרכז | PASS | loaded=true ground=1m nearBlds=78 walk=1.2m dark=1.8% shot=shots/stageb_city_kiryatsharetholon.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 09:58:32 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:אברמוביץ צפון (ראשון לציון) | PASS | loaded=true ground=1m nearBlds=110 walk=3.5m dark=1.4% shot=shots/stageb_city_abramovitzrishon.jpg |
+| יעד city:מחנה יהודה / פתח תקווה צפון | PASS | loaded=true ground=1m nearBlds=118 walk=4.4m dark=0% shot=shots/stageb_city_mahaneyehudapt.jpg |
+| יעד city:מונטיפיורי / יד אליהו (תל אביב) | PASS | loaded=true ground=1m nearBlds=72 walk=2.8m dark=0% shot=shots/stageb_city_montefioreyadeliyahu.jpg |
+| יעד city:רחובות מזרח / אחוזת הנשיא | PASS | loaded=true ground=1m nearBlds=74 walk=4.9m dark=0% shot=shots/stageb_city_ahuzathanasirehovot.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

@@ -50,6 +50,7 @@
 
   function sampleAshdodBareEarthDtm(itmE, itmN) {
     if (!Number.isFinite(itmE) || !Number.isFinite(itmN)) return 0.0;
+    if (Math.abs(itmE) > 1e7 || Math.abs(itmN) > 1e7) return 0.0;
     var shoreE = getOsmShorelineEastItm(itmN);
     var distSea = itmE - shoreE;
     if (distSea <= 0.0) return 0.0;
@@ -102,29 +103,43 @@
     ]
   });
 
-  var prevSampler = null;
-  var prevInstalled = false;
+  var savedMap = typeof WeakMap === 'function' ? new WeakMap() : null;
+  var lastWorld = null;
+  var lastPrevSampler = null;
   var ADAPTER_SPEC = {
     id: '05-mapi-itm-and-dem-bridge-v2',
     order: 5,
     init: function (world) {
-      if (!world) return;
-      if (!prevInstalled && world.sampleBareEarthDtm !== sampleAshdodBareEarthDtm) {
-        prevSampler = world.sampleBareEarthDtm || null;
+      if (!world || typeof world !== 'object') return;
+      var hasSaved = savedMap ? savedMap.has(world) : (lastWorld === world);
+      if (!hasSaved) {
+        var prev = world.sampleBareEarthDtm !== sampleAshdodBareEarthDtm ? (world.sampleBareEarthDtm || null) : null;
+        if (savedMap) savedMap.set(world, prev);
+        lastPrevSampler = prev;
       }
-      prevInstalled = true;
+      lastWorld = world;
       world.sampleBareEarthDtm = sampleAshdodBareEarthDtm;
       world.getOsmShorelineEastItm = getOsmShorelineEastItm;
       world.dtmProvenance = DTM_PROVENANCE;
     },
     dispose: function (world) {
-      if (!world) return;
-      if (prevSampler) world.sampleBareEarthDtm = prevSampler;
-      else delete world.sampleBareEarthDtm;
-      prevSampler = null;
-      prevInstalled = false;
-      delete world.getOsmShorelineEastItm;
-      delete world.dtmProvenance;
+      var w = (world && typeof world === 'object') ? world : lastWorld;
+      if (!w || typeof w !== 'object') return;
+      var hasSaved = savedMap ? savedMap.has(w) : (lastWorld === w);
+      var prev = savedMap ? savedMap.get(w) : (lastWorld === w ? lastPrevSampler : null);
+      if (hasSaved) {
+        if (prev) w.sampleBareEarthDtm = prev;
+        else delete w.sampleBareEarthDtm;
+        if (savedMap) savedMap.delete(w);
+      } else if (w.sampleBareEarthDtm === sampleAshdodBareEarthDtm) {
+        delete w.sampleBareEarthDtm;
+      }
+      if (lastWorld === w) {
+        lastWorld = null;
+        lastPrevSampler = null;
+      }
+      delete w.getOsmShorelineEastItm;
+      delete w.dtmProvenance;
     }
   };
 

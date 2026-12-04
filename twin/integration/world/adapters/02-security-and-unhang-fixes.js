@@ -16,7 +16,12 @@
   function isLocalTargetUrl(rawUrl, pageLoc) {
     if (!isLocalHostPage(pageLoc) || !rawUrl) return false;
     try {
-      const u = new URL(String(rawUrl), pageLoc.href || 'http://localhost/');
+      var u;
+      try {
+        u = new URL(String(rawUrl), pageLoc.href || 'http://localhost/');
+      } catch (_eBase) {
+        u = new URL(String(rawUrl), 'http://localhost/');
+      }
       const h = u.hostname.toLowerCase();
       const protoOk = u.protocol === 'http:' || u.protocol === 'https:' || u.protocol === 'ws:' || u.protocol === 'wss:';
       return protoOk && (h === 'localhost' || h === '127.0.0.1' || h === '[::1]');
@@ -59,8 +64,8 @@
     const obj = (b && typeof b === 'object') ? b : {};
     const hasFl = obj.fl !== null && obj.fl !== undefined && String(obj.fl).trim() !== '';
     const hasFh = obj.fh !== null && obj.fh !== undefined && String(obj.fh).trim() !== '';
-    const floors = hasFl && Number.isFinite(Number(obj.fl)) ? Math.max(0, Math.round(Number(obj.fl))) : null;
-    const height = hasFh && Number.isFinite(Number(obj.fh)) ? Math.max(0, Math.round(Number(obj.fh) * 10) / 10) : null;
+    const floors = hasFl && Number.isFinite(Number(obj.fl)) ? Math.min(300, Math.max(0, Math.round(Number(obj.fl)))) : null;
+    const height = hasFh && Number.isFinite(Number(obj.fh)) ? Math.min(2000, Math.max(0, Math.round(Number(obj.fh) * 10) / 10)) : null;
     const func = escHtml(obj.f || 'מבנה');
     const idSafe = escHtml(obj.id || '');
     const parts = [`<strong data-id="${idSafe}">${func}</strong>`];

@@ -317,8 +317,10 @@
     var rawMax = Number(opts.maxInstances ?? 48);
     var maxCount = clamp(Math.floor(Number.isFinite(rawMax) ? rawMax : 48), 0, 250);
     var wadiLine = Array.isArray(opts.wadiPolylineItm)
-      ? opts.wadiPolylineItm.filter(function (pt) {
-          return Array.isArray(pt) && pt.length >= 2 && Number.isFinite(Number(pt[0])) && Number.isFinite(Number(pt[1]));
+      ? opts.wadiPolylineItm.slice(0, 2000).filter(function (pt) {
+          if (!Array.isArray(pt) || pt.length < 2) return false;
+          var x = Number(pt[0]), y = Number(pt[1]);
+          return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) <= 1e7 && Math.abs(y) <= 1e7;
         }).map(function (pt) { return [Number(pt[0]), Number(pt[1])]; })
       : [];
 

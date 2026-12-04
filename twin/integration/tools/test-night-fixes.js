@@ -8291,6 +8291,116 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
     ok(gf57c, 'סבב 57 / F266 (ג): 75-gfold-precision-landing.js מגדר scene.add/parent.remove ותוחם windSpeedMps<=200 ב-createThreeGfoldLayer');
   }
 
+  // ---- סבב 58 (F267–F270): 12-phys2, 18-carmel-judea-skirts, 19-ashdod-gis, 05-mapi-dtm-v2, 34-negev-desert-biome & 02-security ----
+  {
+    // --- F267 (א,ב,ג): 12-phys2-core-fixes.js ---
+    const p258 = require(path.join(WORLD, 'adapters/12-phys2-core-fixes.js'));
+    let p2a = false, p2b = false, p2c = false;
+    try {
+      const ff0 = p258.simulateFreeFall(-10, 0, 0);
+      const ffBig = p258.simulateFreeFall(30, 9.81, 1e6);
+      p2a = Number.isFinite(ff0.theoreticalTimeS) && Number.isFinite(ff0.finalY) && ffBig.steps <= 20000;
+    } catch (_) {}
+    try {
+      const brNull = p258.simulateVehicleBraking(null);
+      const brEmpty = p258.simulateVehicleBraking({ fps: 0, frameDts: [] });
+      p2b = Number.isFinite(brNull.stoppingDistanceM) && Number.isFinite(brEmpty.elapsedWallS);
+    } catch (_) {}
+    try {
+      const velInf = p258.computeFootHorizontalVelocity({ forward: Infinity, strafe: 1 }, { yaw: 0 }, 5.4);
+      const stJ = p258.moveFoot({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, onGround: true }, { jump: true }, 0.016, { jumpHeightM: -5 });
+      p2c = Number.isFinite(velInf.vx) && Number.isFinite(velInf.vz) && Number.isFinite(stJ.vy) && Number.isFinite(stJ.y);
+    } catch (_) {}
+    ok(p2a, 'סבב 58 / F267 (א): 12-phys2-core-fixes.js מגדר simulateFreeFall (heightM<0, gravity<=0, frameHz=0/1e6)');
+    ok(p2b, 'סבב 58 / F267 (ב): 12-phys2-core-fixes.js מגדר simulateVehicleBraking (options=null, fps<=0, frameDts=[])');
+    ok(p2c, 'סבב 58 / F267 (ג): 12-phys2-core-fixes.js מגדר computeFootHorizontalVelocity(Infinity) ו-moveFoot(jumpHeightM<0)');
+
+    // --- F268 (א,ב,ג): 18-carmel-judea-terrain-skirts.js ---
+    const sk58 = require(path.join(WORLD, 'adapters/18-carmel-judea-terrain-skirts.js'));
+    let skA = false, skB = false, skC = false;
+    try {
+      const r = sk58.buildFoundationSkirt({
+        buildingId: 't58',
+        footprintItm: [[199585, 745485], [199615, 745485], [199615, 745510], [199585, 745510]],
+        buildingHeightM: 12,
+        sampleTerrain: () => 100,
+        options: { batterTan: 1e308, bedrockEmbedDepthM: 1e308 },
+      });
+      skA = Array.from(r.mesh.normals).every(Number.isFinite) && Array.from(r.mesh.positions).every(Number.isFinite);
+    } catch (_) {}
+    try {
+      const samp = sk58.createTerrainSampler({
+        controlPoints: [{ e: 100, n: 100, z: 50 }, { e: 200, n: 200, z: 70 }],
+        idwPower: 1000,
+      });
+      const z = samp(150, 150);
+      skB = Number.isFinite(z) && z > 50 && z < 70;
+    } catch (_) {}
+    try {
+      const ring = [];
+      for (let i = 0; i < 12000; i++) {
+        const a = (i / 12000) * Math.PI * 2;
+        ring.push([199600 + Math.cos(a) * 100, 745500 + Math.sin(a) * 100]);
+      }
+      const dens = sk58.densifyPerimeter(ring, 0.25);
+      skC = dens.length > 0 && dens.length <= 10000;
+    } catch (_) {}
+    ok(skA, 'סבב 58 / F268 (א): 18-carmel-judea-terrain-skirts.js תוחם batterTan ו-bedrockEmbedDepthM נגד NaN/Infinity');
+    ok(skB, 'סבב 58 / F268 (ב): 18-carmel-judea-terrain-skirts.js תוחם idwPower<=16 למניעת תת-זרימה של משקלי IDW');
+    ok(skC, 'סבב 58 / F268 (ג): 18-carmel-judea-terrain-skirts.js תוחם סה"כ קודקודים ב-densifyPerimeter (<=10000) נגד DoS');
+
+    // --- F269 (א,ב,ג): 19-ashdod-gis-layer13-heights.js ---
+    const gis58 = require(path.join(WORLD, 'adapters/19-ashdod-gis-layer13-heights.js'));
+    const gis58Src = fs.readFileSync(path.join(WORLD, 'adapters/19-ashdod-gis-layer13-heights.js'), 'utf8');
+    let gisA = false, gisB = false;
+    try {
+      gis58.ingestCityRecords([[166998, 635998, 10.0, 3, 200, 'str_sea_0', 2, 0.55, 0.0]]);
+      const h0 = gis58.queryNearest(166998, 635998, 5.0);
+      gisA = !!(h0 && h0.groundDtmAslM === 0 && h0.roofAslM === 10);
+    } catch (_) {}
+    try {
+      const ins = gis58.computeWinterSolsticeInsolation(166998, 636010, 2.0, [
+        [166998, 635995, 40.0, 12, 400, 'str_sea_0', 2, 0.55, 0.0],
+      ]);
+      gisB = ins.dominantBlockerIds.length > 0 && ins.dominantBlockerIds.every(id => typeof id === 'string' || Number.isFinite(id));
+    } catch (_) {}
+    ok(gisA, 'סבב 58 / F269 (א): 19-ashdod-gis-layer13-heights.js משמר groundDtmAslM=0 (גובה פני הים) במקום נפילה ל-12.5');
+    ok(gisB, 'סבב 58 / F269 (ב): 19-ashdod-gis-layer13-heights.js משמר מזהי מחרוזת ב-dominantBlockerIds ללא NaN');
+    ok(/S\.world\s*=/.test(gis58Src) && /typeof world\.scene\.add\s*[!=]==\s*'function'/.test(gis58Src) && /50000/.test(gis58Src) && /20000/.test(gis58Src),
+      'סבב 58 / F269 (ג): 19-ashdod-gis-layer13-heights.js שומר S.world לשחרור, מגדר scene.add ותוחם DoS');
+
+    // --- F270 (א,ב,ג): 05-mapi-dtm-v2, 34-negev-desert-biome & 02-security-and-unhang-fixes ---
+    const dtm58 = require(path.join(WORLD, 'adapters/05-mapi-itm-and-dem-bridge-v2.js'));
+    const negev58 = require(path.join(WORLD, 'adapters/34-negev-desert-biome.js'));
+    const sec58 = require(path.join(WORLD, 'adapters/02-security-and-unhang-fixes.js'));
+    const negev58Src = fs.readFileSync(path.join(WORLD, 'adapters/34-negev-desert-biome.js'), 'utf8');
+    let dtmOk = false, negOk = false, secOk = false;
+    try {
+      const wA = { sampleBareEarthDtm: () => 1 };
+      const wB = { sampleBareEarthDtm: () => 2 };
+      dtm58.ADAPTER_SPEC.init(wA);
+      dtm58.ADAPTER_SPEC.init(wB);
+      dtm58.ADAPTER_SPEC.dispose(wB);
+      dtm58.ADAPTER_SPEC.dispose();
+      dtmOk = wB.sampleBareEarthDtm() === 2 && Number.isFinite(dtm58.sampleAshdodBareEarthDtm(1e308, -1e308));
+    } catch (_) {}
+    try {
+      const fl = negev58.generateWadiFloraPlacements({
+        tileE_km: 180, tileN_km: 572, maxInstances: 10,
+        wadiPolylineItm: [[1e308, 1e308], [-1e308, -1e308]],
+      });
+      negOk = Array.isArray(fl) && fl.every(p => Number.isFinite(p.wadiDistanceM)) && /2000/.test(negev58Src);
+    } catch (_) {}
+    try {
+      const locOk = sec58.isLocalTargetUrl('http://localhost:8790', { hostname: 'localhost', href: 'invalid-href' });
+      const pop = sec58.formatBuildingPopupSafe({ f: 'מגדל', fl: 1e308, fh: 1e308 });
+      secOk = locOk === true && !/1e\+308/.test(pop);
+    } catch (_) {}
+    ok(dtmOk, 'סבב 58 / F270 (א): 05-mapi-itm-and-dem-bridge-v2.js משחזר per-world WeakMap, dispose ללא ארגומנט וגידור 1e308');
+    ok(negOk, 'סבב 58 / F270 (ב): 34-negev-desert-biome.js תוחם wadiPolylineItm<=2000 ומגדר קואורדינטות 1e308 נגד NaN');
+    ok(secOk, 'סבב 58 / F270 (ג): 02-security-and-unhang-fixes.js מגדר pageLoc.href פגום ב-isLocalTargetUrl ותוחם fl/fh קיצוניים');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
