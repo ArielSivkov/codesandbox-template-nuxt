@@ -7907,6 +7907,97 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 53 / F250 (ג): 62-telemetry.js מגדר typeof fetch ו-payload שאינו אובייקט ב-push');
   }
 
+  // ===== 121. סבב 54 (F251–F254): הקשחת 67-globe, 40-dev, 64-map, 69-gates, 65-multiplayer (×2), 66-wanted, 60-account ו-58-npc =====
+  {
+    const src67_54 = fs.readFileSync(path.join(WORLD, 'adapters/67-globe.js'), 'utf8');
+    ok(/function sceneToLL[\s\S]{0,220}Number\.isFinite\(x\)[\s\S]{0,220}S\.W && S\.W\.coords/.test(src67_54)
+      && /function llToScene[\s\S]{0,220}Number\.isFinite\(lat\)[\s\S]{0,220}S\.W && S\.W\.coords/.test(src67_54)
+      && /function inBounds[\s\S]{0,120}S\.W && S\.W\.data/.test(src67_54),
+      'סבב 54 / F251 (א): 67-globe.js מגדר sceneToLL/llToScene/inBounds מול S.W חסר וקואורדינטות לא סופיות');
+
+    ok(/function placeCam[\s\S]{0,220}Math\.max\(1,\s*innerWidth/.test(src67_54)
+      && /function tap\([\s\S]{0,240}r\.width > 0[\s\S]{0,60}r\.height > 0/.test(src67_54)
+      && /function draw\([\s\S]{0,180}!W \|\| !r/.test(src67_54),
+      'סבב 54 / F251 (ב): 67-globe.js מגדר placeCam/tap/draw מול חלון בגובה 0 ועולם חלקי');
+
+    const src40_54 = fs.readFileSync(path.join(WORLD, 'adapters/40-dev.js'), 'utf8');
+    ok(/function groundHit[\s\S]{0,320}r\.width > 0[\s\S]{0,60}r\.height > 0/.test(src40_54)
+      && /function rayPlane[\s\S]{0,320}r\.width > 0[\s\S]{0,60}r\.height > 0/.test(src40_54)
+      && /function pickBuilding[\s\S]{0,360}r\.width > 0[\s\S]{0,60}r\.height > 0/.test(src40_54)
+      && /function search\(q\)[\s\S]{0,160}typeof q !== 'string'/.test(src40_54)
+      && /function flyTo\([\s\S]{0,180}Number\.isFinite\(x\)/.test(src40_54)
+      && /get\(\)\s*\{[\s\S]{0,180}WLD && WLD\.G27/.test(src40_54),
+      'סבב 54 / F251 (ג): 40-dev.js מגדר groundHit/rayPlane/pickBuilding/search(null)/flyTo(NaN)/YZDev.get()');
+
+    // --- F252 (א,ב,ג): 64-map.js & 69-gates.js ---
+    const src64_54 = fs.readFileSync(path.join(WORLD, 'adapters/64-map.js'), 'utf8');
+    ok(/function tileURL\([\s\S]{0,200}Number\.isFinite\(z\)/.test(src64_54)
+      && /function tile\(z, x, y\)[\s\S]{0,180}\(\(x % n\) \+ n\) % n/.test(src64_54),
+      'סבב 54 / F252 (א): 64-map.js עוטף tx שלילי במטמון tile() ומגדר tileURL מול NaN');
+
+    ok(/if \(W && W\.home && W\.coords && W\.coords\.toScene\)[\s\S]{0,180}s && Number\.isFinite\(s\.x\)/.test(src64_54),
+      'סבב 54 / F252 (ב): 64-map.js מגדר החזרת null מ-toScene בציור סימן הבית ובלחצני קפיצה');
+
+    const src69g_54 = fs.readFileSync(path.join(WORLD, 'adapters/69-gates.js'), 'utf8');
+    const gt54 = require(path.join(WORLD, 'adapters/69-gates.js'));
+    let gtSym54 = false;
+    try { gtSym54 = gt54.find(Symbol('x')) === null && gt54.find({}) === null; } catch (_) {}
+    ok(gtSym54
+      && /const GW = G\.W;[\s\S]{0,140}typeof GW\.toScene !== 'function'/.test(src69g_54)
+      && /typeof GW\.pending === 'function'/.test(src69g_54)
+      && /!it \|\| !Number\.isFinite\(it\.E\)/.test(src69g_54),
+      'סבב 54 / F252 (ג): 69-gates.js מגדר find(Symbol) ו-GW.toScene/pending/toITM/H חסרים');
+
+    // --- F253 (א,ב,ג): 65-multiplayer.js (×2) & 66-wanted.js ---
+    const mp54 = require(path.join(WORLD, 'adapters/65-multiplayer.js'));
+    let mp54Ok = false;
+    try {
+      const r1 = mp54.sample([null, { t: NaN, E: NaN, N: NaN, y: 0, h: 0, m: 'walk', v: 0, w: 0, nm: '' }], 1);
+      const r2 = mp54.sample([
+        { t: 1, E: 165000, N: 635000, y: 10, h: 0, m: 'walk', v: 0, w: 0, nm: '' },
+        { t: NaN, E: NaN, N: NaN, y: 0, h: 0, m: 'walk', v: 0, w: 0, nm: '' },
+      ], 2);
+      const r3 = mp54.shouldSend(123, { E: 1, N: 1, y: 0, h: 0, m: 'walk', w: 0 }, 1);
+      mp54Ok = r1 === null && (r2 === null || (Number.isFinite(r2.E) && Number.isFinite(r2.N))) && r3 === true;
+    } catch (_) {}
+    ok(mp54Ok, 'סבב 54 / F253 (א): 65-multiplayer.js מגדר רשומות null/NaN ב-core.sample ו-last שאינו אובייקט ב-shouldSend');
+
+    const src65mp_54 = fs.readFileSync(path.join(WORLD, 'adapters/65-multiplayer.js'), 'utf8');
+    ok(/function mine\(world\)[\s\S]{0,680}Number\.isFinite\(pos\.y\)[\s\S]{0,220}Number\.isFinite\(world\.player\.speed\)/.test(src65mp_54)
+      && /function setLabel\(p, s\)[\s\S]{0,380}old\.material && old\.material\.map/.test(src65mp_54),
+      'סבב 54 / F253 (ב): 65-multiplayer.js מגדר pos.y/speed לא סופיים ב-mine() ו-old.material.map ב-setLabel()');
+
+    const wd54 = require(path.join(WORLD, 'adapters/66-wanted.js'));
+    let wd54Ok = false;
+    try {
+      const w1 = {}, w2 = { heat: NaN, t: NaN, since: NaN, lastOff: NaN, count: NaN, level: NaN }, w3 = { heat: 120, t: NaN, since: NaN, level: 2 };
+      wd54.add(w1, 100, 'a');
+      wd54.add(w2, 100, 'b');
+      wd54.tick(w3, 5, true);
+      wd54Ok = w1.heat === 100 && w1.level === 1 && w2.heat === 100 && Number.isFinite(w2.t) && Number.isFinite(w2.count)
+        && Number.isFinite(w3.t) && Number.isFinite(w3.since) && Number.isFinite(w3.heat);
+    } catch (_) {}
+    ok(wd54Ok, 'סבב 54 / F253 (ג): 66-wanted.js מנרמל שדות NaN/חסרים במצב חלקי ב-core.add ו-core.tick');
+
+    // --- F254 (א,ב,ג): 60-account.js & 58-npc.js ---
+    const src60_54 = fs.readFileSync(path.join(WORLD, 'adapters/60-account.js'), 'utf8');
+    ok(/function avatar\(\)[\s\S]{0,580}HEX\(out\[ck\]\)/.test(src60_54)
+      && /out\.style = out\.style === 'toon' \? 'toon' : 'real'/.test(src60_54)
+      && /out\.base = out\.base === 'f' \? 'f' : 'm'/.test(src60_54),
+      'סבב 54 / F254 (א): 60-account.js מנקה צבעים (HEX), style, base ו-beard בתוך avatar() גם מאחסון פגום');
+
+    ok(/function call\([\s\S]{0,140}typeof fetch !== 'function'/.test(src60_54)
+      && /function render\([\s\S]{0,4600}const box = el\.querySelector\('\.ac-in'\); if \(box\)/.test(src60_54)
+      && /encodeURIComponent\(A\.active\)/.test(src60_54),
+      'סבב 54 / F254 (ב): 60-account.js מגדר fetch, .ac-in חסר, pick ללא id ו-encodeURIComponent ב-save/del');
+
+    const src58_54 = fs.readFileSync(path.join(WORLD, 'adapters/58-npc.js'), 'utf8');
+    ok(/const posOf = \(\) =>[\s\S]{0,240}Number\.isFinite\(p\.x\)/.test(src58_54)
+      && /typeof getComputedStyle === 'function'/.test(src58_54)
+      && /dispose\(world\)[\s\S]{0,380}typeof document !== 'undefined'/.test(src58_54),
+      'סבב 54 / F254 (ג): 58-npc.js מגדר posOf סופי, getComputedStyle ו-document ב-dispose()');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -65,8 +65,9 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
   }
 
   // ----- אריחים
-  function tileURL(z, x, y) { const n = 2 ** z; x = ((x % n) + n) % n; const sIdx = (((x + y) % 4) + 4) % 4; return SRC.replace('{s}', 'abcd'[sIdx]).replace('{z}', z).replace('{x}', x).replace('{y}', y); }
+  function tileURL(z, x, y) { const zi = Number.isFinite(z) ? Math.max(0, Math.min(MAXZ, Math.floor(z))) : 0; const n = 2 ** zi; const xi = Number.isFinite(x) ? (((Math.floor(x) % n) + n) % n) : 0; const yi = Number.isFinite(y) ? Math.max(0, Math.min(n - 1, Math.floor(y))) : 0; const sIdx = (((xi + yi) % 4) + 4) % 4; return SRC.replace('{s}', 'abcd'[sIdx]).replace('{z}', zi).replace('{x}', xi).replace('{y}', yi); }
   function tile(z, x, y) {
+    const n = 2 ** z; x = ((x % n) + n) % n;
     const k = z + '/' + x + '/' + y; let t = M.tiles.get(k);
     if (!t) { t = { img: new Image(), ok: false }; t.img.crossOrigin = 'anonymous'; t.img.onload = () => { t.ok = true; M.dirty = true; }; t.img.onerror = () => { t.bad = true; }; t.img.src = tileURL(z, x, y); M.tiles.set(k, t);
       if (M.tiles.size > 400) { for (const kk of M.tiles.keys()) { M.tiles.delete(kk); if (M.tiles.size < 300) break; } } }
@@ -95,7 +96,7 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
     const toPx = (lat, lon) => ({ x: (lon2x(lon, zi) - cxp) * sc + w / 2, y: (lat2y(lat, zi) - cyp) * sc + h / 2 });
     for (const f of M.layers) { try { cx.save(); f(cx, { w, h, zi, sc, cxp, cyp, toPx }); } catch (e) { console.warn('map layer', e); } finally { cx.restore(); } }   // וו שכבות (68-map-layers)
     // בית
-    if (W && W.home && W.coords && W.coords.toScene) { const s = W.coords.toScene(W.home.E, W.home.N), ll = sceneToLL(s.x, s.z); if (ll) { const p = toPx(ll.lat, ll.lon); cx.font = '20px system-ui'; cx.textAlign = 'center'; cx.fillText('🏠', p.x, p.y + 7); } }
+    if (W && W.home && W.coords && W.coords.toScene) { const s = W.coords.toScene(W.home.E, W.home.N); const ll = (s && Number.isFinite(s.x) && Number.isFinite(s.z)) ? sceneToLL(s.x, s.z) : null; if (ll) { const p = toPx(ll.lat, ll.lon); cx.font = '20px system-ui'; cx.textAlign = 'center'; cx.fillText('🏠', p.x, p.y + 7); } }
     // נקודה שנבחרה
     if (M.pick) { const p = toPx(M.pick.lat, M.pick.lon); cx.fillStyle = '#e53935'; cx.strokeStyle = '#fff'; cx.lineWidth = 2; cx.beginPath(); cx.arc(p.x, p.y - 16, 9, 0, Math.PI * 2); cx.moveTo(p.x - 7, p.y - 11); cx.lineTo(p.x, p.y); cx.lineTo(p.x + 7, p.y - 11); cx.fill(); cx.stroke(); cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(p.x, p.y - 16, 3.5, 0, Math.PI * 2); cx.fill(); }
     // השחקן
@@ -147,8 +148,8 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
     pk.querySelector('#yzMapPkX').onclick = () => { M.pick = null; pk.style.display = 'none'; M.dirty = true; };
     const go = pk.querySelector('#yzMapGo'), eye = pk.querySelector('#yzMapEye');
     if (!inWorld) { go.disabled = true; eye.disabled = true; return; }
-    go.onclick = () => { M.close(); if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave(); const G = W.G27; if (G && G.S && G.S.inside) G.exitInterior(); if (YZW.mode() !== 'walk') YZW.setMode('walk', true, { x: sc.x, y: 0, z: sc.z }); YZW.placeAt(s.E, s.N, G && G.S ? G.S.heading : 0); YZW.syncURL && YZW.syncURL(); YZW.notice('🚶 קפצת לנקודה במפה', { kind: 'info', ms: 1800 }); };
-    eye.onclick = () => { M.close(); if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave(); const G = W.G27; if (G && G.S && G.S.inside) G.exitInterior(); const p = W.coords.toScene(s.E, s.N); YZW.setMode('dev'); if (eyeTimer) clearTimeout(eyeTimer); eyeTimer = setTimeout(() => { eyeTimer = null; if (window.YZDev) { YZDev.D.tx = p.x; YZDev.D.tz = p.z; YZDev.D.dist = Math.max(YZDev.D.dist || 0, 300); } if (W && W.G27 && W.G27.W && W.G27.W.update) W.G27.W.update(p.x, p.z, 40); }, 60); };
+    go.onclick = () => { M.close(); if (!W) return; if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave(); const G = W.G27; if (G && G.S && G.S.inside) G.exitInterior(); if (YZW.mode() !== 'walk') YZW.setMode('walk', true, { x: sc.x, y: 0, z: sc.z }); YZW.placeAt(s.E, s.N, G && G.S ? G.S.heading : 0); YZW.syncURL && YZW.syncURL(); YZW.notice('🚶 קפצת לנקודה במפה', { kind: 'info', ms: 1800 }); };
+    eye.onclick = () => { M.close(); if (!W || !W.coords || !W.coords.toScene) return; if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave(); const G = W.G27; if (G && G.S && G.S.inside) G.exitInterior(); const p = W.coords.toScene(s.E, s.N); if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return; YZW.setMode('dev'); if (eyeTimer) clearTimeout(eyeTimer); eyeTimer = setTimeout(() => { eyeTimer = null; if (window.YZDev) { YZDev.D.tx = p.x; YZDev.D.tz = p.z; YZDev.D.dist = Math.max(YZDev.D.dist || 0, 300); } if (W && W.G27 && W.G27.W && W.G27.W.update) W.G27.W.update(p.x, p.z, 40); }, 60); };
   }
 
   function open() {

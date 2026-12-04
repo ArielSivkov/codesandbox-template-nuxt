@@ -39,7 +39,7 @@
     GATES, ALIAS,
     WAIT_MS: 12000,    // כמה מחכים לאריחי היעד לפני שמציבים בכל מקרה (רשת איטית)
     PUSH_M: 1.2,       // מרחק מהקיר כשהנקודה נפלה בתוך בניין (כמו spawnAtLatLon ב-game.js)
-    find(id) { if (!id) return null; const k = String(id).trim().toLowerCase(); const real = Object.prototype.hasOwnProperty.call(ALIAS, k) ? ALIAS[k] : k; return GATES.find(g => g.id === real) || null; },
+    find(id) { if (typeof id !== 'string' || !id) return null; const k = id.trim().toLowerCase(); const real = Object.prototype.hasOwnProperty.call(ALIAS, k) ? ALIAS[k] : k; return GATES.find(g => g.id === real) || null; },
     /** ?gate=<מזהה> או ?ll=<lat>,<lon> → { gate } / { error, value } / null (אין בקשה) */
     parse(search) {
       const q = new URLSearchParams(search || ''); const g = q.get('gate');
@@ -68,7 +68,7 @@
   function clearTimers() { for (const iv of timers.ivs) clearInterval(iv); timers.ivs = []; for (const to of timers.tos) clearTimeout(to); timers.tos = []; }
   const api = { core, GATES, last: null, go };
   const notice = (msg, opt) => { if (YZW && typeof YZW.notice === 'function') YZW.notice(msg, opt); };
-  function sample(g) { if (!W || !W.coords || !W.coords.wgs84ToItm) return null; const c = W.coords, t = c.wgs84ToItm(g.lat, g.lon); if (!t || !Number.isFinite(t.E) || !Number.isFinite(t.N)) return null; const o = c.sampleOffset || { dE: 0, dN: 0 }; return { E: t.E - o.dE, N: t.N - o.dN }; }
+  function sample(g) { if (!W || !W.coords || !W.coords.wgs84ToItm) return null; const c = W.coords, t = c.wgs84ToItm(g.lat, g.lon); if (!t || !Number.isFinite(t.E) || !Number.isFinite(t.N)) return null; const o = c.sampleOffset || { dE: 0, dN: 0 }; const dE = Number.isFinite(o.dE) ? o.dE : 0, dN = Number.isFinite(o.dN) ? o.dN : 0; return { E: t.E - dE, N: t.N - dN }; }
   const done = r => { api.last = r; return r; };
 
   async function go(idOrGate) {
@@ -82,7 +82,8 @@
     const G = W && W.G27; if (!G || !W.stats || !W.stats.startMs) return done({ ok: false, why: 'not-started' });
     if (busy) return { ok: false, why: 'busy' };
     const s = sample(g); if (!s) return done({ ok: false, why: 'no-coords' });
-    const GW = G.W, sc = GW.toScene(s.E, s.N);
+    const GW = G.W; if (!GW || typeof GW.toScene !== 'function') return done({ ok: false, why: 'no-world' });
+    const sc = GW.toScene(s.E, s.N);
     if (!core.inBounds(sc, GW.bounds)) {
       notice('🚪 ' + core.label(g) + ' – מחוץ לאזור הנתונים שנטען (הכיסוי הארצי לא עלה)', { kind: 'warn', ms: 4500 });
       return done({ ok: false, why: 'out-of-bounds', gate: g.id });
@@ -112,18 +113,21 @@
       await new Promise(res => { const tick = () => { const dt = performance.now() - t0;
         if (aborted || !active || YZW.mode() !== 'walk') { aborted = true; res(); return; }
         try { if (GW.update) GW.update(sc.x, sc.z, 40); } catch (e) { /* תקלה בבניית אריח לא תוקעת את השער – ממשיכים לחכות עד WAIT_MS */ }
-        S.p.x = sc.x; S.p.z = sc.z; S.vy = 0; S.grounded = true;    // מחזיקים: לא נופלת ולא נסחפת עד שיש קרקע
-        loaded = dt > 600 && GW.pending() === 0;
+        if (S && S.p) { S.p.x = sc.x; S.p.z = sc.z; S.vy = 0; S.grounded = true; }    // מחזיקים: לא נופלת ולא נסחפת עד שיש קרקע
+        loaded = dt > 600 && (typeof GW.pending === 'function' ? GW.pending() === 0 : true);
         if (loaded || dt > core.WAIT_MS) res(); else timers.tos.push(setTimeout(tick, 80)); }; tick(); });
       if (!active) return done({ ok: false, why: 'disabled', gate: g.id });
       if (aborted || YZW.mode() !== 'walk') return done({ ok: false, why: 'aborted', gate: g.id });
       let x = sc.x, z = sc.z; const inB = GW.buildingAt ? GW.buildingAt(x, z) : null;   // ② הצבה סופית על הקרקע האמיתית
       if (inB && GW.edgeDist) { const p = core.pushOut(x, z, GW.edgeDist(inB, x, z)); x = p.x; z = p.z; }
-      const it = GW.toITM(x, z); YZW.placeAt(it.E, it.N, yaw);
+      const it = typeof GW.toITM === 'function' ? GW.toITM(x, z) : null;
+      if (!it || !Number.isFinite(it.E) || !Number.isFinite(it.N)) return done({ ok: false, why: 'no-coords', gate: g.id });
+      YZW.placeAt(it.E, it.N, yaw);
       if (YZW.syncURL) YZW.syncURL();
-      const ground = Math.max(GW.H(S.p.x, S.p.z), 0);
+      const ground = (typeof GW.H === 'function' && S && S.p) ? Math.max(GW.H(S.p.x, S.p.z), 0) : 0;
+      const py = (S && S.p && Number.isFinite(S.p.y)) ? S.p.y : 0;
       notice(loaded ? '🚪 נכנסת: ' + core.label(g) : '🚪 ' + core.label(g) + ' – האזור עוד נטען (רשת איטית)', { kind: 'info', ms: 3200 });
-      return done({ ok: true, loaded, gate: g.id, E: it.E, N: it.N, ground: +ground.toFixed(1), y: +S.p.y.toFixed(1), movedOutOfBuilding: !!inB, waitMs: Math.round(performance.now() - t0) });
+      return done({ ok: true, loaded, gate: g.id, E: it.E, N: it.N, ground: +ground.toFixed(1), y: +py.toFixed(1), movedOutOfBuilding: !!inB, waitMs: Math.round(performance.now() - t0) });
     } catch (e) { return done({ ok: false, why: 'error', message: String(e && e.message || e), gate: g.id }); }
     finally { busy = false; }
   }

@@ -16,13 +16,25 @@
     crashHeat(kmh) { const k = Number.isFinite(kmh) ? Math.max(11, Math.min(200, kmh)) : 11; return Math.round(60 + k * 0.8); },   // 11 קמ"ש → 69 (כוכב 1), 50 → 100, 100 → 140 (2)
     add(w, amount, reason) {
       if (!w || typeof w !== 'object') return { from: 0, to: 0 };
+      if (!Number.isFinite(w.heat) || w.heat < 0) w.heat = 0;
+      if (!Number.isFinite(w.t)) w.t = 0;
+      if (!Number.isFinite(w.since) || w.since < 0) w.since = 1e9;
+      if (!Number.isFinite(w.lastOff)) w.lastOff = -1e9;
+      if (!Number.isFinite(w.count) || w.count < 0) w.count = 0;
+      w.level = core.levelOf(w.heat);
       if (!Number.isFinite(amount) || !(amount > 0)) return { from: w.level, to: w.level };
       if (w.t - w.lastOff < core.CHAIN_WIN) amount *= core.CHAIN_MULT;
-      const from = w.level; w.heat = Math.min(w.heat + amount, core.PER_STAR * core.MAX); w.since = 0; w.lastOff = w.t; w.count++; w.reason = reason || '';
+      const from = w.level; w.heat = Math.min(w.heat + amount, core.PER_STAR * core.MAX); w.since = 0; w.lastOff = w.t; w.count++; w.reason = typeof reason === 'string' ? reason : (reason ? String(reason) : '');
       w.level = core.levelOf(w.heat); return { from, to: w.level };
     },
     tick(w, dt, onFoot) {
       if (!w || typeof w !== 'object') return { from: 0, to: 0 };
+      if (!Number.isFinite(w.heat) || w.heat < 0) w.heat = 0;
+      if (!Number.isFinite(w.t)) w.t = 0;
+      if (!Number.isFinite(w.since) || w.since < 0) w.since = 1e9;
+      if (!Number.isFinite(w.lastOff)) w.lastOff = -1e9;
+      if (!Number.isFinite(w.count) || w.count < 0) w.count = 0;
+      w.level = core.levelOf(w.heat);
       if (!Number.isFinite(dt) || dt <= 0) return { from: w.level, to: w.level };
       w.t += dt; w.since += dt; const from = w.level;
       if (w.heat > 0 && w.since > core.COOLDOWN) { const e = Math.min(dt, w.since - core.COOLDOWN); w.heat = Math.max(0, w.heat - core.DECAY * (onFoot ? core.FOOT_MULT : 1) * e); w.level = core.levelOf(w.heat); }   // רק החלק שאחרי ההמתנה
@@ -46,9 +58,10 @@
   function offense(heat, reason) {
     if (!WD.active) return;
     if (!Number.isFinite(heat) || !(heat > 0)) return;
-    const h0 = st.heat, r = core.add(st, heat, reason); WD.offenses.push({ t: Math.round(st.t * 10) / 10, heat: Math.round(st.heat - h0), reason: reason || '', level: st.level }); if (WD.offenses.length > 50) WD.offenses.shift();   // heat = מה שנוסף בפועל (כולל מכפיל שרשרת ותקרה); תקרת 50 עבירות
-    if (r.to > r.from) { try { if (YZW.notice) YZW.notice('🚨 מבוקש: ' + core.stars(r.to) + (reason ? ' (' + reason + ')' : ''), { kind: 'info', ms: 2600 }); } catch (e) { /* */ } }
-    show(true); if (YZW.bus && YZW.bus.emit) YZW.bus.emit('wanted', { level: st.level, heat: st.heat, reason });
+    const cleanReason = typeof reason === 'string' ? reason.slice(0, 60) : (reason ? String(reason).slice(0, 60) : '');
+    const h0 = st.heat, r = core.add(st, heat, cleanReason); WD.offenses.push({ t: Math.round(st.t * 10) / 10, heat: Math.round(st.heat - h0), reason: cleanReason, level: st.level }); if (WD.offenses.length > 50) WD.offenses.shift();   // heat = מה שנוסף בפועל (כולל מכפיל שרשרת ותקרה); תקרת 50 עבירות
+    if (r.to > r.from) { try { if (YZW.notice) YZW.notice('🚨 מבוקש: ' + core.stars(r.to) + (cleanReason ? ' (' + cleanReason + ')' : ''), { kind: 'info', ms: 2600 }); } catch (e) { /* */ } }
+    show(true); if (YZW.bus && YZW.bus.emit) YZW.bus.emit('wanted', { level: st.level, heat: st.heat, reason: cleanReason });
   }
   WD.add = (heat, reason) => offense(+heat || 0, reason);
   YZW.register({

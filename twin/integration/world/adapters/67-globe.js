@@ -66,9 +66,9 @@
   const eio = t => t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
 
   // ------------------------------------------------------------------ סצנה ⇄ WGS84 (רשת ישראל כמתאם)
-  function sceneToLL(x, z) { const c = S.W.coords; if (!c.toITM || !c.itmToWgs84) return null; const s = c.toITM(x, z), o = c.sampleOffset || { dE: 0, dN: 0 }; return c.itmToWgs84(s.E + o.dE, s.N + o.dN); }
-  function llToScene(lat, lon) { const c = S.W.coords; if (!c.wgs84ToItm || !c.fromRealITM) return null; const t = c.wgs84ToItm(lat, lon); return c.fromRealITM(t.E, t.N); }
-  function inBounds(p) { const B = S.W.data && S.W.data.bounds; return !!(p && B && p.x >= B.minx && p.x <= B.maxx && p.z >= B.minz && p.z <= B.maxz); }
+  function sceneToLL(x, z) { if (!Number.isFinite(x) || !Number.isFinite(z)) return null; const c = S.W && S.W.coords; if (!c || !c.toITM || !c.itmToWgs84) return null; const s = c.toITM(x, z); if (!s || !Number.isFinite(s.E) || !Number.isFinite(s.N)) return null; const o = c.sampleOffset || { dE: 0, dN: 0 }; const ll = c.itmToWgs84(s.E + (Number.isFinite(o.dE) ? o.dE : 0), s.N + (Number.isFinite(o.dN) ? o.dN : 0)); return (ll && Number.isFinite(ll.lat) && Number.isFinite(ll.lon)) ? ll : null; }
+  function llToScene(lat, lon) { if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null; const c = S.W && S.W.coords; if (!c || !c.wgs84ToItm || !c.fromRealITM) return null; const t = c.wgs84ToItm(lat, lon); if (!t || !Number.isFinite(t.E) || !Number.isFinite(t.N)) return null; return c.fromRealITM(t.E, t.N); }
+  function inBounds(p) { const B = S.W && S.W.data && S.W.data.bounds; return !!(p && B && Number.isFinite(p.x) && Number.isFinite(p.z) && p.x >= B.minx && p.x <= B.maxx && p.z >= B.minz && p.z <= B.maxz); }
 
   // ------------------------------------------------------------------ בנייה (רק כשנכנסים) ושחרור (ביציאה)
   function labelSprite(text, color) {
@@ -157,7 +157,9 @@
 
   // ------------------------------------------------------------------ מצלמה, טיסה, ציור
   function placeCam() {
-    const C = S.C, cam = S.cam, w = innerWidth, h = innerHeight;
+    const C = S.C, cam = S.cam, w = Math.max(1, innerWidth || 1), h = Math.max(1, innerHeight || 1);
+    if (!cam || !S.R) return;
+    if (!Number.isFinite(C.dist) || C.dist <= 0) C.dist = ENTER_KM;
     if (S.size !== w + 'x' + h) { S.size = w + 'x' + h; S.R.setSize(w, h, false); }
     const dir = MATH.ll2v(C.lat, C.lon, 1); cam.position.set(dir[0] * (RE + C.dist), dir[1] * (RE + C.dist), dir[2] * (RE + C.dist));
     cam.up.set(0, 1, 0); cam.lookAt(0, 0, 0);
@@ -178,7 +180,8 @@
   function stepFade(dt) { const F = S.fade; if (F.t >= 1) return; if (!Number.isFinite(dt) || dt < 0) dt = 0; F.t = Math.min(1, F.t0 ? (performance.now() - F.t0) / Math.max(1, F.dur * 1000) : F.t + dt / Math.max(1e-3, F.dur)); const v = F.a + (F.b - F.a) * F.t; if (S.ui.fade) { S.ui.fade.style.opacity = v.toFixed(3); S.ui.fade.style.display = v > 0.002 ? 'block' : 'none'; } if (F.t >= 1 && F.cb) { const cb = F.cb; F.cb = null; cb(); } }
   function draw() {
     const W = S.W, r = S.R, t0 = performance.now();
-    const ss = MATH.subsolar(W.clock.date || new Date(), W.G27.SIM); S.U.sunDir.value.fromArray(MATH.ll2v(ss.lat, ss.lon, 1)); S.sub = ss;
+    if (!W || !r || !S.scene || !S.cam || !S.U) return;
+    const ss = MATH.subsolar((W.clock && W.clock.date) || new Date(), W.G27 && W.G27.SIM); S.U.sunDir.value.fromArray(MATH.ll2v(ss.lat, ss.lon, 1)); S.sub = ss;
     placeCam();
     r.render(S.scene, S.cam);
     S.stats.calls = r.info.render.calls; S.stats.tris = r.info.render.triangles; S.stats.geoms = r.info.memory.geometries; S.stats.texs = r.info.memory.textures; S.stats.frames++;
@@ -210,7 +213,8 @@
   function rotateBy(dx, dy) { if (!Number.isFinite(dx) || !Number.isFinite(dy)) return; const k = kmPerPx() / 111.2; S.C.lat = Math.max(-80, Math.min(80, S.C.lat + dy * k)); S.C.lon = wrapLon(S.C.lon - dx * k / Math.max(0.2, Math.cos(S.C.lat * D2R))); }
   function zoomBy(f) { if (S.busy || !Number.isFinite(f) || f <= 0) return; S.fly = null; S.C.dist = Math.max(MIN_KM, Math.min(maxKm(), S.C.dist * f)); if (S.C.dist < BACK_KM) backToCity(); }
   function tap(cx, cy) {
-    const cv = S.cv, r = cv.getBoundingClientRect(), cam = S.cam; if (!cam) return;
+    const cv = S.cv, cam = S.cam; if (!cv || !cam || !Number.isFinite(cx) || !Number.isFinite(cy)) return;
+    const r = cv.getBoundingClientRect(); if (!r || !(r.width > 0) || !(r.height > 0)) return;
     const v = new THREE.Vector3((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1, 0.5).unproject(cam).sub(cam.position).normalize();
     const o = cam.position.toArray(), d = v.toArray(), t = MATH.raySphere(o, d, RE); if (t == null) return;
     const ll = MATH.v2ll(o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t);
@@ -311,8 +315,8 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
     modes: [{
       id: 'globe', name: 'כדור הארץ', icon: '🌍', sub: 'כדור → ישראל → עיר', kind: 'overlay', group: 'dev',
       enter(world, from, pos) {
-        if (!S.origin) { const ll = sceneToLL(pos.x, pos.z); if (!ll) throw new Error('אין המרת קואורדינטות'); S.origin = { x: pos.x, z: pos.z, y: pos.y || 0, lat: ll.lat, lon: ll.lon, name: 'אשדוד' }; }
-        build(world.quality.tier === 'low'); S.on = true; S.ptr.clear(); S.gest = null;
+        if (!S.origin) { const px = pos && Number.isFinite(pos.x) ? pos.x : 0, pz = pos && Number.isFinite(pos.z) ? pos.z : 0, py = pos && Number.isFinite(pos.y) ? pos.y : 0; const ll = sceneToLL(px, pz); if (!ll) throw new Error('אין המרת קואורדינטות'); S.origin = { x: px, z: pz, y: py, lat: ll.lat, lon: ll.lon, name: 'אשדוד' }; }
+        build(!!(world && world.quality && world.quality.tier === 'low')); S.on = true; S.ptr.clear(); S.gest = null;
         { const t = $('toast'); if (t) t.style.display = 'none'; document.body.classList.remove('yz-toast-open'); }
         S.C = { lat: S.origin.lat, lon: S.origin.lon, dist: ENTER_KM };
         flyTo({ lat: HOME.lat, lon: HOME.lon, dist: homeKm() }, 2.8);

@@ -44,7 +44,9 @@
 
   // ---------- שרטוט מגרש
   function groundHit(cx, cy) {
-    const r = WLD.renderer.domElement.getBoundingClientRect(), ndc = new THREE.Vector2((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+    if (!WLD || !WLD.renderer || !WLD.renderer.domElement || !WLD.camera || !WLD.data || !Number.isFinite(cx) || !Number.isFinite(cy)) return null;
+    const r = WLD.renderer.domElement.getBoundingClientRect(); if (!r || !(r.width > 0) || !(r.height > 0)) return null;
+    const ndc = new THREE.Vector2((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
     const rc = new THREE.Raycaster(); rc.setFromCamera(ndc, WLD.camera); const o = rc.ray.origin, d = rc.ray.direction; if (d.y > -1e-3) return null;
     let y = Math.max(0, WLD.data.H(D.tx, D.tz)); let p = null;
     for (let i = 0; i < 3; i++) { const t = (y - o.y) / d.y; p = o.clone().addScaledVector(d, t); y = Math.max(0, WLD.data.H(p.x, p.z)); }
@@ -64,7 +66,7 @@
     const p = D.pts, n = p.length; let a = 0, per = 0; for (let i = 0; i < n; i++) { const q = p[i], r = p[(i + 1) % n]; a += q.x * r.z - r.x * q.z; per += Math.hypot(r.x - q.x, r.z - q.z); }
     const area = Math.abs(a / 2); let nb = 0, foot = 0, ff = 0;
     const pin = (x, z) => { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const A = p[i], B = p[j]; if ((A.z > z) !== (B.z > z) && x < (B.x - A.x) * (z - A.z) / (B.z - A.z) + A.x) c = !c; } return c; };
-    for (const t of WLD.data.tiles.values()) for (const b of t.blds || []) if (pin(b.cx, b.cz)) { nb++; foot += b.area || 0; ff += (b.area || 0) * (b.floors || 1); }
+    if (WLD && WLD.data && WLD.data.tiles) for (const t of WLD.data.tiles.values()) for (const b of t.blds || []) if (pin(b.cx, b.cz)) { nb++; foot += b.area || 0; ff += (b.area || 0) * (b.floors || 1); }
     return { area, per, nb, foot, avgF: foot ? ff / foot : 0 };
   }
   function showPlotCard() {
@@ -128,15 +130,16 @@
   function dropHere(cx, cy) { const p = groundHit(cx, cy); if (!p) return; if (navigator.vibrate) try { navigator.vibrate(30); } catch (e) { /* */ }
     YZW.notice('🧍 הדמות הונחה כאן', { kind: 'info', ms: 1400 }); WLD.player.selected = null; YZW.setMode('walk', false, { x: p.x, y: p.y, z: p.z }); }
   function search(q) {
+    if (typeof q !== 'string' || !WLD || !WLD.data || !WLD.data.tiles) return [];
     q = q.trim(); if (q.length < 2) return []; const out = [], seen = new Set();
     for (const t of WLD.data.tiles.values()) {
-      for (const r of t.roads || []) if (r.name && r.name.includes(q) && !seen.has('r' + r.name)) { seen.add('r' + r.name); out.push({ kind: 'רחוב', name: r.name, x: r.p[0], z: r.p[1] }); }
-      for (const b of t.blds || []) if (b.name && b.name.includes(q) && !seen.has(b.id)) { seen.add(b.id); out.push({ kind: 'בניין', name: b.name, x: b.cx, z: b.cz, b }); }
+      for (const r of t.roads || []) if (r && r.name && r.p && r.p.length >= 2 && r.name.includes(q) && !seen.has('r' + r.name)) { seen.add('r' + r.name); out.push({ kind: 'רחוב', name: r.name, x: r.p[0], z: r.p[1] }); }
+      for (const b of t.blds || []) if (b && b.name && b.name.includes(q) && !seen.has(b.id)) { seen.add(b.id); out.push({ kind: 'בניין', name: b.name, x: b.cx, z: b.cz, b }); }
       if (out.length > 12) break;
     }
     return out.slice(0, 12);
   }
-  function flyTo(x, z, dist) { D.fly = { a: { x: D.tx, z: D.tz, d: D.dist }, b: { x, z, d: dist || 220 }, t: 0 }; }
+  function flyTo(x, z, dist) { if (!Number.isFinite(x) || !Number.isFinite(z)) return; const d = (Number.isFinite(dist) && dist > 0) ? clampD(dist) : 220; D.fly = { a: { x: D.tx, z: D.tz, d: clampD(D.dist) }, b: { x, z, d }, t: 0 }; }
 
   // ---------- סרגל כלים
   function renderBar() {
@@ -175,7 +178,9 @@
   D.phi = 0.95; D.vel = null; D.vyaw = 0; D.still = 0; D.ty = 0;
   const RC = typeof THREE !== 'undefined' ? new THREE.Raycaster() : null, NDC = typeof THREE !== 'undefined' ? new THREE.Vector2() : null;
   function rayPlane(cx, cy, y) {
-    const r = WLD.renderer.domElement.getBoundingClientRect(); NDC.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+    if (!WLD || !WLD.renderer || !WLD.renderer.domElement || !WLD.camera || !RC || !NDC || !Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(y)) return null;
+    const r = WLD.renderer.domElement.getBoundingClientRect(); if (!r || !(r.width > 0) || !(r.height > 0)) return null;
+    NDC.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
     RC.setFromCamera(NDC, WLD.camera); const o = RC.ray.origin, d = RC.ray.direction; if (d.y > -0.02) return null;
     const t = (y - o.y) / d.y; if (t < 0 || t > Math.max(4000, D.dist * 12)) return null; return o.clone().addScaledVector(d, t);
   }
@@ -207,7 +212,9 @@
   function aerialRestore(world) { for (const o of AH.hidden) o.visible = true; AH.hidden.clear(); AH.band = 0; const W = world.data.W; for (const t of W.tiles.values()) if (t.roadGrp) for (const m of t.roadGrp.children) m.visible = true; }
   const kill = () => { D.vel = null; D.vyaw = 0; D.fly = null; D.tr = null; };
   function pickBuilding(cx, cy) {
-    const W = WLD.data.W, r = WLD.renderer.domElement.getBoundingClientRect(); NDC.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+    if (!WLD || !WLD.data || !WLD.data.W || !WLD.renderer || !WLD.renderer.domElement || !WLD.camera || !RC || !NDC || !Number.isFinite(cx) || !Number.isFinite(cy)) return null;
+    const W = WLD.data.W, r = WLD.renderer.domElement.getBoundingClientRect(); if (!r || !(r.width > 0) || !(r.height > 0)) return null;
+    NDC.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
     RC.setFromCamera(NDC, WLD.camera); RC.far = Math.max(900, D.dist * 4);
     const objs = []; for (const t of W.tiles.values()) { if (t.hi && t.hi.parent) objs.push(t.hi); if (t.lo && t.lo.parent) objs.push(t.lo); }
     const hit = RC.intersectObjects(objs, false)[0]; RC.far = Infinity;
@@ -308,7 +315,7 @@
 
   window.YZDev = { D, GS, drop: (x, y) => dropHere(x, y), addPoint: (...a) => addPoint(...a), finish: () => finishPlot(), stats: () => plotStats(), validate: (p, c) => validate(p, c), setLayer: l => setLayer(l), startDraw: () => { D.draw = true; D.pts = []; drawPlot(); renderBar(); },
     set(o) { if (!o || typeof o !== 'object') return; if (o.dist != null && Number.isFinite(+o.dist)) D.dist = clampD(+o.dist); if (o.tilt != null && Number.isFinite(+o.tilt)) D.phi = Math.max(phiMin(D.dist), Math.min(PHI_MAX, +o.tilt * Math.PI / 180)); if (o.yaw != null && Number.isFinite(+o.yaw) && WLD && WLD.G27 && WLD.G27.S && WLD.G27.S.cam) WLD.G27.S.cam.yaw = +o.yaw * Math.PI / 180; kill(); if (D.on && WLD) placeCam(); },
-    get() { return { dist: D.dist, tilt: D.phi * 180 / Math.PI, yaw: WLD.G27.S.cam.yaw * 180 / Math.PI, tx: D.tx, tz: D.tz, camY: WLD.camera.position.y }; }, place: () => placeCam(), phiMin, pick: (x, y) => pickBuilding(x, y) };
+    get() { const yaw = (WLD && WLD.G27 && WLD.G27.S && WLD.G27.S.cam && Number.isFinite(WLD.G27.S.cam.yaw)) ? WLD.G27.S.cam.yaw * 180 / Math.PI : 0; const camY = (WLD && WLD.camera && WLD.camera.position && Number.isFinite(WLD.camera.position.y)) ? WLD.camera.position.y : 0; return { dist: D.dist, tilt: D.phi * 180 / Math.PI, yaw, tx: D.tx, tz: D.tz, camY }; }, place: () => placeCam(), phiMin, pick: (x, y) => pickBuilding(x, y) };
   YZW.register({
     id: 'dev', name: 'העין הגדולה ⇄ הדמות (מפה, שכבות, כרטיס, מגרש)', dept: 'integration (תכונות מגדוד 6)', order: 40, provides: ['dev'],
     init(world, api) {

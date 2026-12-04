@@ -64,16 +64,17 @@
     // מיקום מוחלק לזמן ההצגה rt (= עכשיו − DELAY). מחזיר {E,N,y,h,m,v,w,ext} או null.
     sample(buf, rt) {
       if (!Array.isArray(buf) || !buf.length || !Number.isFinite(rt)) return null;
-      const n = buf.length;
-      if (rt <= buf[0].t || n === 1) { const a = buf[0], o = Object.assign({}, a, { ext: 0 }); if (n === 1 && rt > a.t) o.ext = Math.min(rt - a.t, core.EXTRAP); return o; }
-      const L = buf[n - 1];
+      const valid = buf.filter(x => x && typeof x === 'object' && Number.isFinite(x.t) && Number.isFinite(x.E) && Number.isFinite(x.N) && Number.isFinite(x.y));
+      const n = valid.length; if (!n) return null;
+      if (rt <= valid[0].t || n === 1) { const a = valid[0], o = Object.assign({}, a, { ext: 0 }); if (n === 1 && rt > a.t) o.ext = Math.min(rt - a.t, core.EXTRAP); return o; }
+      const L = valid[n - 1];
       if (rt >= L.t) {   // אין עדיין חבילה חדשה – ממשיכים קצת בכיוון התנועה האחרון, ואז עוצרים
-        const P = buf[n - 2], d = Math.max(L.t - P.t, 1e-3), e = Math.min(rt - L.t, core.EXTRAP), k = e / d;
+        const P = valid[n - 2], d = Math.max(L.t - P.t, 1e-3), e = Math.min(rt - L.t, core.EXTRAP), k = e / d;
         const jump = Math.hypot(L.E - P.E, L.N - P.N) / d > 120;   // "קפיצה" (שינוי מקום במפה) – לא ממשיכים קפיצה
         return Object.assign({}, L, jump ? {} : { E: L.E + (L.E - P.E) * k, N: L.N + (L.N - P.N) * k, y: L.y + (L.y - P.y) * k }, { ext: e });
       }
-      let i = n - 2; while (i > 0 && buf[i].t > rt) i--;
-      const a = buf[i], b = buf[i + 1], k = (rt - a.t) / Math.max(b.t - a.t, 1e-6);
+      let i = n - 2; while (i > 0 && valid[i].t > rt) i--;
+      const a = valid[i], b = valid[i + 1], k = (rt - a.t) / Math.max(b.t - a.t, 1e-6);
       if (Math.hypot(b.E - a.E, b.N - a.N) > 200) return Object.assign({}, k < 0.5 ? a : b, { ext: 0 });   // קפיצה – בלי "מעוף" באמצע
       return { E: a.E + (b.E - a.E) * k, N: a.N + (b.N - a.N) * k, y: a.y + (b.y - a.y) * k, h: core.lerpAngle(a.h, b.h, k), m: k < 0.5 ? a.m : b.m, v: a.v + (b.v - a.v) * k, w: b.w, nm: b.nm, ext: 0 };
     },
@@ -87,7 +88,7 @@
     // האם לשלוח עכשיו: כל 1/RATE ש' אם זז/הסתובב/החליף מצב, אחרת פעם ב-2 ש' (סימן חיים)
     shouldSend(last, s, since) {
       if (!s || typeof s !== 'object' || !Number.isFinite(since)) return false;
-      if (since < 1 / core.RATE_HZ - 1e-3) return false; if (!last) return true; if (since >= 2) return true;
+      if (since < 1 / core.RATE_HZ - 1e-3) return false; if (!last || typeof last !== 'object') return true; if (since >= 2) return true;
       return Math.hypot(s.E - last.E, s.N - last.N) > 0.05 || Math.abs(s.y - last.y) > 0.05 || Math.abs(core.wrap(s.h - last.h)) > 0.01 || s.m !== last.m || s.w !== last.w;
     },
   };
@@ -171,9 +172,10 @@
     o.userData.top = top; return o;
   }
   function setLabel(p, s) {
-    const txt = (s.nm || 'שחקן') + (s.w ? ' ' + '★'.repeat(s.w) : ''); if (p.obj && p.label === txt) return;
-    const old = p.obj.getObjectByName('label'); if (old) { p.obj.remove(old); old.material.map.dispose(); old.material.dispose(); }
-    const sp = labelSprite(root.THREE, txt); sp.position.y = p.obj.userData.top + 0.5; p.obj.add(sp); p.label = txt;
+    if (!p || !p.obj || !root.THREE) return;
+    const txt = (s.nm || 'שחקן') + (s.w ? ' ' + '★'.repeat(s.w) : ''); if (p.label === txt) return;
+    const old = p.obj.getObjectByName('label'); if (old) { p.obj.remove(old); if (old.material && old.material.map) old.material.map.dispose(); if (old.material) old.material.dispose(); }
+    const sp = labelSprite(root.THREE, txt); sp.position.y = (p.obj.userData && p.obj.userData.top || 2.1) + 0.5; p.obj.add(sp); p.label = txt;
   }
   function disposeObj(o) { o.traverse(n => { if (n.material) { if (n.material.map) n.material.map.dispose(); n.material.dispose(); } }); }   // הגאומטריה משותפת – לא משחררים
   // ---------------------------------------------------------------- מצב שלי
@@ -184,7 +186,9 @@
     if (!it || !Number.isFinite(it.E) || !Number.isFinite(it.N)) return null;
     const h = m === 'car' && S.car ? S.car.h : m === 'heli' && S.heli ? S.heli.h : m === 'drone' && S.drone && S.drone.h != null ? S.drone.h : S.heading;
     const wl = root.YZWanted && root.YZWanted.level ? root.YZWanted.level() : 0;
-    return { t: 's', E: Math.round(it.E * 10) / 10, N: Math.round(it.N * 10) / 10, y: Math.round((pos.y || 0) * 10) / 10, h: Math.round(core.wrap(h || 0) * 1000) / 1000, m, v: Math.round((world.player.speed || 0) * 10) / 10, w: wl | 0 };
+    const y = Number.isFinite(pos.y) ? pos.y : 0;
+    const v = Number.isFinite(world.player.speed) ? world.player.speed : 0;
+    return { t: 's', E: Math.round(it.E * 10) / 10, N: Math.round(it.N * 10) / 10, y: Math.round(y * 10) / 10, h: Math.round(core.wrap(h || 0) * 1000) / 1000, m, v: Math.round(v * 10) / 10, w: wl | 0 };
   }
   // ---------------------------------------------------------------- תג על המסך + חלונית
   function chip() {

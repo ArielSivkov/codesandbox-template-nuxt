@@ -14,6 +14,7 @@
   const A = { token: null, me: null, active: null, guest: null, google: false, el: null, edit: null, gen: 0 };
   const store = { get() { try { const v = JSON.parse(localStorage.getItem(LS) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } }, set(o) { try { localStorage.setItem(LS, JSON.stringify(Object.assign(store.get(), o))); } catch (e) { /* */ } } };
   async function call(method, path, body) {
+    if (typeof fetch !== 'function') throw new Error('אין חיבור רשת');
     const r = await fetch(API + path, { method, headers: Object.assign({ 'content-type': 'application/json' }, A.token ? { authorization: 'Bearer ' + A.token } : {}), body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({ error: 'אין תשובה מהשרת' })); if (!r.ok) throw new Error(j.error || ('שגיאה ' + r.status)); return j;
   }
@@ -25,13 +26,20 @@
     if (src && typeof src === 'object' && !Array.isArray(src)) {
       for (const k of ALLOWED_KEYS) { if (Object.prototype.hasOwnProperty.call(src, k)) out[k] = src[k]; }
     }
+    out.style = out.style === 'toon' ? 'toon' : 'real';
+    out.base = out.base === 'f' ? 'f' : 'm';
+    out.beard = !!out.beard;
+    for (const ck of ['skin', 'hair', 'top', 'bottom', 'shoes']) out[ck] = HEX(out[ck]);
     const h = +out.height;
     out.height = Number.isFinite(h) ? Math.min(2.05, Math.max(1.45, h)) : DEF.height;
     return out;
   }
   function apply() { const G = window.G27; if (G && G.applyAvatar) G.applyAvatar(avatar()); }
   function devSecret() { const s = store.get(); if (s.dev && /^[0-9a-f]{64}$/.test(s.dev)) return s.dev;
-    const d = [...crypto.getRandomValues(new Uint8Array(32))].map(x => x.toString(16).padStart(2, '0')).join(''); store.set({ dev: d }); return d; }
+    const arr = new Uint8Array(32);
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') crypto.getRandomValues(arr);
+    else for (let i = 0; i < 32; i++) arr[i] = Math.floor(Math.random() * 256);
+    const d = [...arr].map(x => x.toString(16).padStart(2, '0')).join(''); store.set({ dev: d }); return d; }
   async function deviceLogin(gen) { const j = await call('POST', '/api/device', { secret: devSecret(), avatar: A.guest || DEF }); if (gen == null || gen === A.gen) gotMe(j); }
   function gotMe(j) { if (!j || typeof j !== 'object') return; if (j.token) { A.token = j.token; store.set({ token: j.token }); }
     const profs = Array.isArray(j.profiles) ? j.profiles.filter(p => p && typeof p === 'object') : [];
@@ -60,7 +68,7 @@
       '<div class="ac-cols">' + col('skin', 'עור') + col('hair', 'שיער') + col('top', 'חולצה') + col('bottom', 'מכנסיים') + col('shoes', 'נעליים') + '</div>' +
       '<label class="ac-h">גובה <b>' + v.height.toFixed(2) + ' מ\'</b><input type="range" min="1.45" max="2.05" step="0.01" data-k="height" value="' + v.height + '"></label>' +
       '<button data-a="save" class="main">💾 שמור</button><div class="ac-m" id="acS"></div></div>';
-    el.querySelector('.ac-in').innerHTML = h;
+    const box = el.querySelector('.ac-in'); if (box) box.innerHTML = h;
   }
   function msg(id, t) { const e = document.getElementById(id); if (e) e.textContent = t; }
   function closePanel() {
@@ -77,13 +85,13 @@
       if (a === 'claim') { const uEl = document.getElementById('acU'), pEl = document.getElementById('acP'); if (!uEl || !pEl) return; msg('acMsg', '…'); gotMe(await call('POST', '/api/claim', { username: uEl.value, password: pEl.value })); msg('acS', '✓ עכשיו אפשר להיכנס מכל מקום'); return; }
       if (a === 'other') { A.me = null; A.token = null; render(); return; }
       if (a === 'logout') { try { await call('POST', '/api/logout'); } catch (e) { /* */ } A.token = null; A.me = null; store.set({ token: null }); deviceLogin(A.gen).catch(() => { apply(); render(); }); return; }
-      if (a === 'pick') { A.active = d.id; A.edit = null; store.set({ active: A.active }); apply(); render(); return; }
+      if (a === 'pick') { if (!d || !d.id) return; A.active = d.id; A.edit = null; store.set({ active: A.active }); apply(); render(); return; }
       if (a === 'new') { const n = prompt('שם לפרופיל החדש'); if (!n) return; const j = await call('POST', '/api/profiles', { name: n, avatar: DEF }); if (j && Array.isArray(j.profiles) && j.profiles.length) A.active = j.profiles[j.profiles.length - 1].id; gotMe(j); return; }
-      if (a === 'del') { const pr = profile(); if (!pr || !confirm('למחוק את הפרופיל "' + pr.name + '"?')) return; const id = A.active; A.active = null; gotMe(await call('DELETE', '/api/profiles/' + id)); return; }
+      if (a === 'del') { const pr = profile(); if (!pr || !confirm('למחוק את הפרופיל "' + pr.name + '"?')) return; const id = A.active; A.active = null; gotMe(await call('DELETE', '/api/profiles/' + encodeURIComponent(id))); return; }
       if (a === 'set') { if (!d || !ALLOWED_KEYS.has(d.k)) return; A.edit = Object.assign(avatar(), { [d.k]: d.v === 'true' ? true : d.v === 'false' ? false : d.v }); if (d.k === 'base') A.edit.hairStyle = d.v === 'f' ? 'long' : 'parted'; apply(); render(); return; }
-      if (a === 'save') { const av = avatar();
-        if (A.me && profile()) { msg('acS', 'שומר…'); const W = window.YZW && YZW.world, pos = W && W.player && W.player.pos ? [Math.round(W.player.pos.x), Math.round(W.player.pos.z)] : null;
-          gotMe(await call('PUT', '/api/profiles/' + A.active, { name: (document.getElementById('acN') || {}).value, avatar: av, state: Object.assign({}, profile().state, { pos, saved: Date.now() }) })); msg('acS', '✓ נשמר בחשבון'); }
+      if (a === 'save') { const av = avatar(); const pr = profile();
+        if (A.me && pr) { msg('acS', 'שומר…'); const W = window.YZW && YZW.world, pos = W && W.player && W.player.pos ? [Math.round(W.player.pos.x), Math.round(W.player.pos.z)] : null;
+          gotMe(await call('PUT', '/api/profiles/' + encodeURIComponent(A.active), { name: (document.getElementById('acN') || {}).value, avatar: av, state: Object.assign({}, pr.state, { pos, saved: Date.now() }) })); msg('acS', '✓ נשמר בחשבון'); }
         else { A.guest = av; store.set({ guest: av }); A.edit = null; msg('acS', '✓ נשמר בטלפון (אורח). הירשם כדי לשמור בחשבון'); } }
     } catch (e) { msg(A.me ? 'acS' : 'acMsg', '⚠️ ' + e.message); }
   }

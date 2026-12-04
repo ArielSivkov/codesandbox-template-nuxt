@@ -14,8 +14,12 @@
       if (!world || !world.G27 || !world.G27.S || !api) return;
       const gen = ++N.gen;
       const G = world.G27, S = G.S;
-      const posOf = () => { const p = (world.player && world.player.pos) || { x: 0, z: 0 }, m = (world.player && world.player.mode) || 'walk'; return { x: p.x, z: p.z, vx: m === 'car' && S.car ? Math.sin(S.car.h) * S.car.v : 0, vz: m === 'car' && S.car ? Math.cos(S.car.h) * S.car.v : 0, speed: (world.player && world.player.speed) || 0,
-        mode: m === 'car' ? 'car' : m === 'walk' || m === 'jetpack' ? 'foot' : 'air' }; };
+      const posOf = () => { const p = (world.player && world.player.pos) || { x: 0, z: 0 }, m = (world.player && world.player.mode) || 'walk';
+        const px = Number.isFinite(p.x) ? p.x : 0, pz = Number.isFinite(p.z) ? p.z : 0;
+        const ch = (S.car && Number.isFinite(S.car.h)) ? S.car.h : 0, cv = (S.car && Number.isFinite(S.car.v)) ? S.car.v : 0;
+        const spd = (world.player && Number.isFinite(world.player.speed)) ? world.player.speed : 0;
+        return { x: px, z: pz, vx: m === 'car' && S.car ? Math.sin(ch) * cv : 0, vz: m === 'car' && S.car ? Math.cos(ch) * cv : 0, speed: spd,
+          mode: m === 'car' ? 'car' : m === 'walk' || m === 'jetpack' ? 'foot' : 'air' }; };
       const created = await NPC.create({ scene: api.group(), camera: world.camera, renderer: world.renderer, W: world.data && world.data.W, assets: 'assets/', vendor: 'vendor/', data: 'mods/npc/data/dialogues.json',
         player: posOf, clock: () => world.clock && world.clock.date, weather: () => ({ rain: (world.weather && world.weather.rain) || 0 }) });
       if (gen !== N.gen) {
@@ -33,14 +37,14 @@
         if (m === 'dev' || m === 'globe' || m === 'compare' || m === 'present') return false;
         const cl = document.body && document.body.classList;
         if (cl && (cl.contains('yz-ovl') || cl.contains('yz-map-open') || cl.contains('yz-cmp') || cl.contains('yz-acct-open') || cl.contains('yz-card-open') || cl.contains('yz-chess'))) return false;
-        const vis = id => { const el = document.getElementById(id); return !!(el && getComputedStyle(el).display !== 'none'); };
+        const vis = id => { const el = document.getElementById(id); return !!(el && typeof getComputedStyle === 'function' && getComputedStyle(el).display !== 'none'); };
         if (vis('menu') || vis('env') || vis('mine') || vis('yzSheet') || vis('yzw-version-panel') || vis('yzw-spacex-a27-drawer')) return false;
         const more = document.getElementById('yzMore'); if (more && more.classList.contains('open')) return false;
         const mp = document.getElementById('yzMpP'); if (mp && !mp.hidden) return false;
         return true;
       };
       const closeDlg = () => { if (N.npc && N.npc.talking && N.npc.ui) N.npc.ui.close(); };
-      N.pd = e => { down = (!e._yzDismissed && canTap()) ? { x: e.clientX, y: e.clientY } : null; }; N.pu = e => { const d0 = down; down = null; if (!d0 || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 8 || !canTap() || !N.npc) return; try { if (N.npc.tap(e.clientX, e.clientY)) { e.stopImmediatePropagation(); e.preventDefault(); } } catch (er) { /* */ } };
+      N.pd = e => { down = (!e._yzDismissed && canTap()) ? { x: e.clientX, y: e.clientY } : null; }; N.pu = e => { const d0 = down; down = null; if (!d0 || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 8 || !canTap() || !N.npc || typeof N.npc.tap !== 'function') return; try { if (N.npc.tap(e.clientX, e.clientY)) { e.stopImmediatePropagation(); e.preventDefault(); } } catch (er) { /* */ } };
       N.kd = e => { if (e.code === 'Escape' && N.npc && N.npc.talking && N.npc.ui) { N.npc.ui.close(); e._yzHandled = true; e.stopImmediatePropagation(); } };
       if (N.cv) { N.cv.addEventListener('pointerdown', N.pd, true); N.cv.addEventListener('pointerup', N.pu, true); }
       addEventListener('keydown', N.kd, true);
@@ -57,8 +61,10 @@
       if (N.kd) { removeEventListener('keydown', N.kd, true); N.kd = null; }
       N.pd = null; N.pu = null;
       if (N.npc && N.npc.ui) N.npc.ui.close();
-      const st = document.getElementById('npcUiCss'); if (st) st.remove();
-      document.querySelectorAll('.npcTag,.npcBub,#npcDlg').forEach(el => el.remove());
+      if (typeof document !== 'undefined') {
+        const st = document.getElementById('npcUiCss'); if (st) st.remove();
+        document.querySelectorAll('.npcTag,.npcBub,#npcDlg').forEach(el => el.remove());
+      }
       if (world && world.providers) { world.providers.pedestrians = null; world.providers.density = null; } try { N.npc && N.npc.dispose && N.npc.dispose(); } catch (e) { /* */ } N.npc = null; if (typeof window !== 'undefined') window.G27NPC = null; },
   });
 })();

@@ -618,6 +618,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'בורוכוב (גבעתיים דרום)', slug: 'borochovgivatayim', lat: 32.07138, lon: 34.81902, inLocalNat: true },
       { name: 'הצפון הישן (תל אביב)', slug: 'oldnorthtlv', lat: 32.08828, lon: 34.77621, inLocalNat: true },
     ],
+    block59: [
+      { name: 'מתחם ב.ס.ר (בני ברק צפון)', slug: 'bbcbneibrak', lat: 32.08849, lon: 34.82886, inLocalNat: true },
+      { name: 'שעריים / מרכז רחובות', slug: 'shaarayimrehovot', lat: 31.88991, lon: 34.80858, inLocalNat: true },
+      { name: 'תל גיבורים / וולפסון (חולון)', slug: 'telgiborimholon', lat: 32.02546, lon: 34.76655, inLocalNat: true },
+      { name: 'רמז / אברמוביץ (ראשון לציון)', slug: 'remezrishon', lat: 31.96283, lon: 34.79724, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {
