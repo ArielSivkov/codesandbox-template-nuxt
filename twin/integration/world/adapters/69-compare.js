@@ -345,6 +345,8 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     world.renderer.domElement.style.cssText = s.css; world.renderer.setSize(s.w, s.h, false);
     cam.rotation.order = s.order; cam.fov = s.fov; cam.aspect = s.aspect; cam.near = s.near; cam.updateProjectionMatrix(); S.cam.pitch = s.camPitch; S.cam.dist = s.camDist;
     dispatchEvent(new Event('resize'));   // אם המסך הסתובב בזמן המצב – המשחק מתאים את עצמו לגודל הנוכחי
+    // resize של המשחק קובע שדה ראייה של גוף שלישי (72°/60°); אם הכיוון לא השתנה מחזירים את השמור (בגוף ראשון 68°) – בלי קפיצה של פריים
+    if ((innerWidth < innerHeight) === (s.aspect < 1)) { cam.fov = s.fov; cam.near = s.near; cam.updateProjectionMatrix(); }
     C.saved = null;
   }
   function leave() { YZW.setMode(C.from || 'walk', true); }

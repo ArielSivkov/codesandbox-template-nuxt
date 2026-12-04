@@ -3,22 +3,21 @@
 
   var DEFAULT_VERSION_INFO = {
     product: 'עולם 27',
-    semver: '0.6.0',
-    build_number: 35,
+    semver: '0.6.1',
+    build_number: 36,
     // commit: בכוונה ריק. גיבוב קבוע בקוד היה מתיישן (הציג c0dec4f על כל ענף חדש). הפריסה מזריקה את ה-commit האמיתי:
     //   window.YZW_VERSION = { commit: '<sha>' }  (סקריפט לפני הטעינה). בלי הזרקה – התג מציג רק גרסה ומספר בנייה, בלי גיבוב.
     commit: '',
     branch: 'twin-world',
-    released_at: '2026-11-30',
+    released_at: '2026-12-04',
     environment: 'production',
     budgets: {
       scene_max_triangles: 250000,
       scene_max_draw_calls: 120
     },
     highlights: [
-      'איחוד מלא: v0.4.7 + מרתון SpaceX/Starlink (HR-01..09) + A27 בינה בונה שעה 83',
-      '1,584 לווייני Starlink LEO, כיפת RF, נחיתת G-FOLD (1.24 ס"מ) ורשת חירום 12 צמתים',
-      'גשר HR-109 (+58 מ׳ / שלוחת 96 מ׳), מנהרת MUT 1,240 מ׳ ו-204 מכלולי STEP/GLB ב-<=85 DC'
+      'חזית הכניסה ברחוב הארז: ארגזי תריס, אינטרקום, מספר בית, מרזב ושטיח (lab/150–155, משוער)',
+      'הקומיט נקרא אוטומטית מהכתובת – כל עדכון מציג גיבוב אחר בתג'
     ]
   };
 
@@ -28,10 +27,16 @@
     return typeof ver === 'string' && SEMVER_REGEX.test(ver.trim());
   }
 
+  // בלי הזרקה: הקומיט נקרא מהכתובת עצמה (raw.githack.com/<user>/<repo>/<sha40>/...), כך שכל עדכון מציג מזהה אחר.
+  function commitFromUrl(href) {
+    var m = /\/([0-9a-f]{40})\//i.exec(String(href || ''));
+    return m ? m[1].toLowerCase() : '';
+  }
+
   function formatBadgeLabel(info) {
     var v = (info && info.semver) || DEFAULT_VERSION_INFO.semver;
     var b = (info && info.build_number) ? ' · #' + info.build_number : '';
-    var c = (info && info.commit) ? ' (' + String(info.commit).slice(0, 7) + ')' : '';
+    var c = (info && info.commit) ? ' · ' + String(info.commit).slice(0, 7) : '';
     return 'v' + v + b + c;
   }
 
@@ -103,7 +108,7 @@
     var badge = document.createElement('button');
     badge.type = 'button';
     badge.id = 'yzw-version-badge';
-    badge.dir = 'rtl';
+    badge.dir = 'ltr'; // ltr: בטלפון צר החיתוך בנקודות נופל על ה-fps בסוף, לא על הגרסה בהתחלה (היה rtl וחתך את 'v0.6.1')
     badge.setAttribute('aria-label', 'פרטי גרסה ומדדי ביצועים');
     badge.style.cssText = [
       'position:fixed',
@@ -126,7 +131,7 @@
     // תג הגרסה מתרחב ל-186px כשמופיע "60fps" ורק בטלפון צר הוא כיסה את ☰ / "⋯" בפס העליון (לולאת באגים סבב 6):
     // עד 411px רוחב (412 = Pixel 7 נכנס שלם) הוא נחתך בנקודות לפני הפס (הפס מתחיל ב-100vw−230 לכל היותר); הגרסה והמספר נשארים גלויים, ובלחיצה נפתח הפאנל המלא.
     var narrow = document.createElement('style'); narrow.id = 'yzw-version-narrow';
-    narrow.textContent = '@media (max-width:411px){#yzw-version-badge{max-width:calc(100vw - 230px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}';
+    narrow.textContent = '@media (max-width:411px){#yzw-version-badge{display:block;text-align:left;max-width:calc(100vw - 230px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}';
     document.head.appendChild(narrow);
 
     var panel = document.createElement('div');
@@ -195,6 +200,7 @@
       S.world = world || null;
       var custom = (typeof window !== 'undefined' && window.YZW_VERSION) ? window.YZW_VERSION : null;
       S.info = Object.assign({}, DEFAULT_VERSION_INFO, custom || {});
+      if (!S.info.commit && typeof location !== 'undefined') S.info.commit = commitFromUrl(location.href);
       createDomHud(S.info);
       if (api && typeof api.on === 'function') api.on('mode', closePanel);
       if (typeof window !== 'undefined') {
@@ -226,7 +232,10 @@
       var dot = health.status === 'green' ? '🟢 ' : (health.status === 'amber' ? '🟡 ' : '🔴 ');
 
       if (S.badgeEl) {
-        S.badgeEl.textContent = dot + formatBadgeLabel(S.info) + ' · ' + metrics.fps.toFixed(0) + 'fps';
+        // טלפון צר (≤411px): רק גרסה + קומיט (בלי #בנייה ו-fps, שנשארים בפאנל), כדי ששניהם ייכנסו שלמים ב-130px.
+        var narrowNow = typeof window !== 'undefined' && window.innerWidth <= 411;
+        S.badgeEl.textContent = narrowNow ? dot + 'v' + S.info.semver + (S.info.commit ? ' ' + String(S.info.commit).slice(0, 7) : ' #' + S.info.build_number)
+          : dot + formatBadgeLabel(S.info) + ' · ' + metrics.fps.toFixed(0) + 'fps';
       }
       if (S.panelOpen && S.panelEl) {
         S.panelEl.innerHTML = renderPanelHtml(S.info, metrics, health);
@@ -256,6 +265,7 @@
       isValidSemVer: isValidSemVer,
       formatBadgeLabel: formatBadgeLabel,
       formatVersionBadge: formatBadgeLabel,
+      commitFromUrl: commitFromUrl,
       evaluateTelemetryHealth: evaluateTelemetryHealth
     };
   }

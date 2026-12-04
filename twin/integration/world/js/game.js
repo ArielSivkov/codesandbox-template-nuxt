@@ -932,7 +932,8 @@ function frameBody(now) {
   renderer.render(S.inside ? IN.scene : scene, camera);
 }
 let lastW = 0, lastH = 0;
-function resize() { const w = innerWidth, h = innerHeight; lastW = w; lastH = h; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 72 : 60; camera.updateProjectionMatrix(); }
+// גוף ראשון (near<0.2, adapters/35-camera.js) שומר 68°/56°: resize מהרזולוציה הדינמית (host.js) או מהחלפת איכות קבע 72° – קפיצת זום של פריים בכל צעד (נתפס ב-test-compare-world, Actions 04.12 09:46)
+function resize() { const w = innerWidth, h = innerHeight, fp = camera.near < 0.2; lastW = w; lastH = h; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = fp ? (w < h ? 68 : 56) : (w < h ? 72 : 60); camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); addEventListener('orientationchange', resize); resize();
 
 function spawn() {
