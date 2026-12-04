@@ -1,6 +1,6 @@
 // adapters/65-bina-bonah-assets.js — A27 Construction: Bina Bonah (Hour 83/100 · Rev 8.3) Game Assets Plugin
 (function () {
-  if (!window.YZW || typeof window.YZW.register !== "function") return;
+  if (typeof window === "undefined" || !window.YZW || typeof window.YZW.register !== "function") return;
   var SAMPLE_OFFSET = { dE: 1507.82, dN: 757.76 };
   var CATALOG = [
   {
@@ -607,6 +607,7 @@
   var active = false;
 
   function buildLowPolyUnit(THREE, item) {
+    if (!item) item = CATALOG[0];
     var g = new THREE.Group();
     var matP = new THREE.MeshStandardMaterial({ color: item.colorPrimary || 0xf59e0b, roughness: 0.4, metalness: 0.4 });
     if (item.category === "site") {
@@ -634,6 +635,7 @@
       if (m && typeof m.traverse === "function") {
         m.traverse(function (node) {
           if (node.geometry && !seenG.has(node.geometry) && typeof node.geometry.dispose === "function") { seenG.add(node.geometry); node.geometry.dispose(); }
+          if (node.isInstancedMesh && typeof node.dispose === "function") node.dispose();
           if (node.material) {
             var ms = Array.isArray(node.material) ? node.material : [node.material];
             ms.forEach(function (mt) { if (mt && !seenM.has(mt) && typeof mt.dispose === "function") { seenM.add(mt); mt.dispose(); } });

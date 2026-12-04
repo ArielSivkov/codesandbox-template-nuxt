@@ -209,6 +209,9 @@
     // First-order Jacobian uncertainty propagation (GUM)
     var relVar = Math.pow(sigmaRefM / hRefM, 2) + Math.pow(sigmaPx / pxObj, 2) + Math.pow(sigmaPx / pxRef, 2);
     var sigmaM = estM * Math.sqrt(relVar);
+    if (!Number.isFinite(estM) || !Number.isFinite(sigmaM)) {
+      return { valid: false, reason: 'overflow' };
+    }
     return {
       valid: true,
       estimatedHeightM: Number(estM.toFixed(2)),
@@ -222,6 +225,7 @@
     var mats = new Set();
     root.traverse(function (node) {
       if (node.geometry && typeof node.geometry.dispose === 'function') node.geometry.dispose();
+      if (node.isInstancedMesh && typeof node.dispose === 'function') node.dispose();
       if (node.material) {
         if (Array.isArray(node.material)) {
           node.material.forEach(function (m) { if (m && typeof m.dispose === 'function') mats.add(m); });
@@ -326,7 +330,7 @@
       S.lastBaseY = null;
       S.lastTileCount = -1;
       placeMissionBeacons(THREE, world, originE, originN);
-      world.scene.add(S.group);
+      if (typeof world.scene.add === 'function') world.scene.add(S.group);
 
       if (typeof window !== 'undefined') {
         window.ESH27_MissionB = ADAPTER_PUBLIC_API(THREE);
@@ -358,14 +362,14 @@
       S.threeRef = null;
       S.lastBaseY = null;
       S.lastTileCount = -1;
+      if (typeof window !== 'undefined' && window.ESH27_MissionB) window.ESH27_MissionB = null;
       if (!S.group) return;
-      if (targetWorld && targetWorld.scene) targetWorld.scene.remove(S.group);
+      if (targetWorld && targetWorld.scene && typeof targetWorld.scene.remove === 'function') targetWorld.scene.remove(S.group);
       else if (S.group.parent && typeof S.group.parent.remove === 'function') S.group.parent.remove(S.group);
       disposeObject3D(S.group);
       S.group = null;
       S.beaconsMesh = null;
       S.previewAvatar = null;
-      if (typeof window !== 'undefined' && window.ESH27_MissionB) window.ESH27_MissionB = null;
     }
   };
 

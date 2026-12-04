@@ -8583,6 +8583,73 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 61 / F282 (ג): 57-ariel-car.js תוחם ST.lift ומגדר גלגלים חלקיים ב-update()');
   }
 
+  // ---- סבב 62 (F283–F286): 61-beauty, 60-missions-and-avatar-style, 01-version-hud, 65-bina-bonah + 68-step-ecosystem ----
+  {
+    const vm62 = require('vm');
+    // --- F283 (א,ב,ג): 61-beauty.js ---
+    const bty62Src = fs.readFileSync(path.join(WORLD, 'adapters/61-beauty.js'), 'utf8');
+    let btyHeadless = false;
+    try {
+      vm62.runInContext(bty62Src, vm62.createContext({ console, Math, Number, Object, Array, URLSearchParams }), { filename: '61-beauty.js' });
+      btyHeadless = true;
+    } catch (_) {}
+    ok(btyHeadless, 'סבב 62 / F283 (א): 61-beauty.js מגדר טעינה במצב headless ללא window/location/YZW');
+    const btyInit = bty62Src.slice(bty62Src.indexOf('init(world, api)'), bty62Src.indexOf('update(dt, world)'));
+    ok(/Z\.gen/.test(btyInit) && /api\.on\('env'[^\n]*Z\.gen/.test(btyInit) && /api\.on\('quality'[^\n]*Z\.gen/.test(btyInit),
+      'סבב 62 / F283 (ב): 61-beauty.js מגדר מאזיני env/quality בבדיקת דור Z.gen לאחר dispose');
+    const btyDisp = bty62Src.slice(bty62Src.indexOf('dispose(world)'));
+    ok(/u\s*&&\s*u\.cloud\s*&&\s*world\.weather/.test(btyDisp) && /Z\.root\.parent/.test(btyDisp),
+      'סבב 62 / F283 (ג): 61-beauty.js מגדר u.cloud ומנתק Z.root מהורהו ב-dispose');
+
+    // --- F284 (א,ב,ג): 60-missions-and-avatar-style.js ---
+    const mis62Path = path.join(WORLD, 'adapters/60-missions-and-avatar-style.js');
+    const mis62Src = fs.readFileSync(mis62Path, 'utf8');
+    delete require.cache[require.resolve(mis62Path)];
+    const mis62Mod = require(mis62Path);
+    const est62 = mis62Mod.estimateHeightFromReference({ refHeightM: 1e308, objectPixelsRectified: 1e308, refPixelsRectified: 10 });
+    ok(!est62.valid, 'סבב 62 / F284 (א): 60-missions-and-avatar-style.js דוחה גלישת Infinity ב-estimateHeightFromReference');
+    const misDispObj = mis62Src.slice(mis62Src.indexOf('function disposeObject3D('), mis62Src.indexOf('var S ='));
+    ok(/isInstancedMesh/.test(misDispObj) && /node\.dispose/.test(misDispObj),
+      'סבב 62 / F284 (ב): 60-missions-and-avatar-style.js משחרר InstancedMesh בתוך disposeObject3D');
+    const misDisp = mis62Src.slice(mis62Src.indexOf('dispose: function'));
+    ok(misDisp.indexOf('ESH27_MissionB') < misDisp.indexOf('if (!S.group) return')
+      && /typeof world\.scene\.add === 'function'/.test(mis62Src)
+      && /typeof targetWorld\.scene\.remove === 'function'/.test(misDisp),
+      'סבב 62 / F284 (ג): 60-missions-and-avatar-style.js מגדר scene.add/remove ומנקה ESH27_MissionB גם כש-!S.group');
+
+    // --- F285 (א,ב,ג): 01-version-hud.js ---
+    const vh62Path = path.join(WORLD, 'adapters/01-version-hud.js');
+    const vh62Src = fs.readFileSync(vh62Path, 'utf8');
+    delete require.cache[require.resolve(vh62Path)];
+    const vh62Mod = require(vh62Path);
+    const h62 = vh62Mod.evaluateTelemetryHealth({ triangles: 100, drawCalls: 10, fps: 60 }, { scene_max_triangles: -5, scene_max_draw_calls: 0 });
+    ok(h62.status === 'green' && h62.warnings.length === 0,
+      'סבב 62 / F285 (א): 01-version-hud.js דורש תקציבים חיוביים (>0) ב-evaluateTelemetryHealth');
+    const vhInit = vh62Src.slice(vh62Src.indexOf('init: function'), vh62Src.indexOf('update: function'));
+    ok(/S\.gen/.test(vhInit) && /api\.on\('mode'[^\n]*S\.gen/.test(vhInit),
+      'סבב 62 / F285 (ב): 01-version-hud.js מגדר מאזין mode בבדיקת דור S.gen');
+    const vhDisp = vh62Src.slice(vh62Src.indexOf('dispose: function'));
+    ok(/S\.frames\s*=\s*0/.test(vhDisp) && /S\.accSec\s*=\s*0/.test(vhDisp) && /S\.fps\s*=\s*60/.test(vhDisp),
+      'סבב 62 / F285 (ג): 01-version-hud.js מאפס מוני FPS ומנקה DOM יתום ב-dispose/createDomHud');
+
+    // --- F286 (א,ב,ג): 65-bina-bonah-assets.js & 68-step-ecosystem-bridge.js ---
+    const bina62Src = fs.readFileSync(path.join(WORLD, 'adapters/65-bina-bonah-assets.js'), 'utf8');
+    let binaHeadless = false;
+    try {
+      vm62.runInContext(bina62Src, vm62.createContext({ console, Math, Number, Object, Array, Set }), { filename: '65-bina-bonah-assets.js' });
+      binaHeadless = true;
+    } catch (_) {}
+    ok(binaHeadless, 'סבב 62 / F286 (א): 65-bina-bonah-assets.js מגדר טעינה במצב headless ללא window');
+    ok(/if\s*\(\s*!item\s*\)\s*item\s*=\s*CATALOG\[0\]/.test(bina62Src) && /isInstancedMesh/.test(bina62Src),
+      'סבב 62 / F286 (ב): 65-bina-bonah-assets.js מגדר item=null ב-buildLowPolyUnit ומשחרר InstancedMesh ב-clearSpawned');
+    const eco62Src = fs.readFileSync(path.join(WORLD, 'adapters/68-step-ecosystem-bridge.js'), 'utf8');
+    const eco62Disp = eco62Src.slice(eco62Src.indexOf('dispose: function'));
+    ok(/typeof world\.scene\.add\s*[!=]==\s*'function'/.test(eco62Src)
+      && /typeof world\.scene\.remove\s*[!=]==\s*'function'/.test(eco62Disp)
+      && /S\.world/.test(eco62Disp),
+      'סבב 62 / F286 (ג): 68-step-ecosystem-bridge.js מגדר scene.add/remove ושומר S.world לניקוי ecosystemRegistry בשחרור ללא ארגומנט');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

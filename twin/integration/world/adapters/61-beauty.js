@@ -10,7 +10,8 @@
  */
 (function () {
   'use strict';
-  const B = window.YZBeauty = Object.assign({
+  const WIN = typeof window !== 'undefined' ? window : globalThis;
+  const B = WIN.YZBeauty = Object.assign({
     exposure: { day: 1.0, golden: 1.16, night: 1.32 },
     golden: { sun: 0.9, sky: 0.55 },
     shadow: { size: { low: 0, medium: 1536, high: 2048 }, extent: { low: 85, medium: 110, high: 150 } },
@@ -23,10 +24,10 @@
     // (מערב: למעלה #6e7b95 / אופק #c1ada6 · מזרח: #515d78 / #8f8c97). ?twilight=0 מכבה להשוואה.
     twilight: { on: true, top: 0x5d6a86, horSun: 0xc1ada6, horAway: 0x8f8c97, exposure: 1.34, glow: 0.8, glowColor: 0xd9a58a },
     day: { on: true, only: false, top: 0x2c6cc4, hor: 0x9ec6ee, fog: 0xbcd3ea, clearCloud: 0.25, exposure: 1.55, road: [1.45, 1.41, 1.32], walk: [1.0, 0.80, 0.70], hemi: 0.9, sun: 1.1 },   // walk: גוון מרצפות אדומות (055/062/064: ~190,150,135 sRGB)
-  }, window.YZBeauty || {});
-  { const q = new URLSearchParams(location.search); if (q.get('beautyday') === '0') B.day.on = false; if (q.get('twilight') === '0') B.twilight.on = false;
+  }, WIN.YZBeauty || {});
+  if (typeof location !== 'undefined') { const q = new URLSearchParams(location.search); if (q.get('beautyday') === '0') B.day.on = false; if (q.get('twilight') === '0') B.twilight.on = false;
     for (const k of ['exposure', 'hemi', 'sun', 'clearCloud']) if (q.has('bd_' + k)) { const v = Number(q.get('bd_' + k)); if (Number.isFinite(v) && v > 0 && (k !== 'clearCloud' || v <= 1) && v <= 20) B.day[k] = v; } }
-  const Z = { dome: null, mat: null, golden: 0, night: 0, twi: 0, glow: null };
+  const Z = { dome: null, mat: null, golden: 0, night: 0, twi: 0, glow: null, gen: 0, root: null };
   const clamp = (x, a, b) => (!Number.isFinite(x) ? a : x < a ? a : x > b ? b : x);
   const ownNum = (obj, k, fb) => (obj && typeof k === 'string' && Object.prototype.hasOwnProperty.call(obj, k) && Number.isFinite(obj[k]) ? obj[k] : fb);
   const VS = 'varying vec3 vD; void main(){ vD = position; vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; gl_Position.z = gl_Position.w * 0.99985; }';
@@ -111,24 +112,27 @@ void main(){
     if (Z.dome) { if (Z.dome.parent) Z.dome.parent.remove(Z.dome); if (Z.dome.geometry) Z.dome.geometry.dispose(); Z.dome = null; }
     if (Z.mat) { Z.mat.dispose(); Z.mat = null; }
   }
+  if (typeof YZW === 'undefined' || !YZW.register) return;
   YZW.register({
     id: 'beauty', name: 'עדכון היופי: עננים חיים, שעת זהב, צללים רכים, חשיפה', dept: 'integration (→ look-pro)', order: 61,
     init(world, api) {
-      if (!world || !world.renderer || !api) return;
+      if (!world || !world.renderer || !api || typeof THREE === 'undefined') return;
       freeGpu();
+      const myGen = ++Z.gen;
+      const g = api.group(); Z.root = g;
       const r = world.renderer; r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping;
       if (r.shadowMap && r.shadowMap.type !== THREE.PCFSoftShadowMap) { r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.needsUpdate = true; }
       Z.mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, side: THREE.BackSide, fog: false,
         uniforms: { uTime: { value: 0 }, uClear: { value: 0 }, uCover: { value: 0.4 }, uNight: { value: 0 }, uGolden: { value: 0 }, uScale: { value: B.clouds.scale }, uSun: { value: new THREE.Vector3(0, 1, 0) },
           uMoon: { value: new THREE.Vector3(0, 1, 0) }, uMoonOn: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Color(0.42, 0.22, 0.10) }, uWind: { value: new THREE.Vector2(0.004, 0.002) } } });
-      { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext && c.getContext('2d');
-        if (x) { const g = x.createRadialGradient(128, 128, 4, 128, 128, 128);
-          g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 128);
+      if (typeof document !== 'undefined') { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext && c.getContext('2d');
+        if (x) { const gr = x.createRadialGradient(128, 128, 4, 128, 128, 128);
+          gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 256, 128);
           const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
           Z.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, color: new THREE.Color(B.twilight.glowColor || B.twilight.horSun), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0 }));
-          Z.glow.scale.set(2600, 650, 1); Z.glow.renderOrder = -0.45; Z.glow.visible = false; Z.glow.frustumCulled = false; api.group().add(Z.glow); } }   // קריאת ציור אחת, רק בדמדומים
-      Z.dome = new THREE.Mesh(new THREE.SphereGeometry(1350, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2), Z.mat); Z.dome.frustumCulled = false; Z.dome.renderOrder = -0.4; api.group().add(Z.dome);
-      api.on('env', () => env(world)); api.on('quality', () => { shadows(world); aniso(world); if (world.quality && world.quality.tier === 'low' && !B.clouds.domeLow && Z.dome) { Z.dome.visible = false; const u = world.sky && world.sky.material && world.sky.material.uniforms; if (u && u.cloud && world.weather) u.cloud.value = clamp(world.weather.cloud, 0, 1); } });   // בלי env() כאן: env מכפיל עוצמות ורק אחרי applyEnv api.on('tile', () => aniso(world));
+          Z.glow.scale.set(2600, 650, 1); Z.glow.renderOrder = -0.45; Z.glow.visible = false; Z.glow.frustumCulled = false; g.add(Z.glow); } }   // קריאת ציור אחת, רק בדמדומים
+      Z.dome = new THREE.Mesh(new THREE.SphereGeometry(1350, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2), Z.mat); Z.dome.frustumCulled = false; Z.dome.renderOrder = -0.4; g.add(Z.dome);
+      api.on('env', () => { if (myGen !== Z.gen) return; env(world); }); api.on('quality', () => { if (myGen !== Z.gen) return; shadows(world); aniso(world); if (world.quality && world.quality.tier === 'low' && !B.clouds.domeLow && Z.dome) { Z.dome.visible = false; const u = world.sky && world.sky.material && world.sky.material.uniforms; if (u && u.cloud && world.weather) u.cloud.value = clamp(world.weather.cloud, 0, 1); } });   // בלי env() כאן: env מכפיל עוצמות ורק אחרי applyEnv api.on('tile', () => aniso(world));
       env(world); shadows(world); aniso(world);
     },
     update(dt, world) {
@@ -141,15 +145,18 @@ void main(){
       if (L && world.player && world.player.mode !== 'dev') { const sc = L.shadow.camera; if (sc.right !== E) { sc.left = sc.bottom = -E; sc.right = sc.top = E; sc.updateProjectionMatrix(); } }
     },
     dispose(world) {
+      Z.gen++;
       if (Z.glow) { if (Z.glow.parent) Z.glow.parent.remove(Z.glow); if (Z.glow.material && Z.glow.material.map) Z.glow.material.map.dispose(); if (Z.glow.material) Z.glow.material.dispose(); Z.glow = null; }
       if (Z.dome) { if (Z.dome.parent) Z.dome.parent.remove(Z.dome); if (Z.dome.geometry) Z.dome.geometry.dispose(); Z.dome = null; }
       if (Z.mat) { Z.mat.dispose(); Z.mat = null; }
+      if (Z.root && Z.root.parent && Z.root.parent.remove) Z.root.parent.remove(Z.root);
+      Z.root = null;
       if (!world) { Z.road0 = null; Z.walk0 = null; return; }
       const r = world.renderer; if (r) r.toneMappingExposure = 1.05;
       if (Z.road0 && world.data && world.data.MAT && world.data.MAT.road) world.data.MAT.road.color.copy(Z.road0);
       if (Z.walk0 && world.data && world.data.MAT && world.data.MAT.walk) world.data.MAT.walk.color.copy(Z.walk0);
       Z.road0 = null; Z.walk0 = null;
-      const u = world.sky && world.sky.material && world.sky.material.uniforms; if (u && world.weather) u.cloud.value = clamp(world.weather.cloud, 0, 1);
+      const u = world.sky && world.sky.material && world.sky.material.uniforms; if (u && u.cloud && world.weather) u.cloud.value = clamp(world.weather.cloud, 0, 1);
       const L = world.sunLight; if (L && L.shadow && L.shadow.camera) { const sc = L.shadow.camera; sc.left = sc.bottom = -85; sc.right = sc.top = 85; sc.updateProjectionMatrix(); }
     },
   });

@@ -6,7 +6,8 @@
     group: null,
     disposables: [],
     beacons: null,
-    time: 0
+    time: 0,
+    world: null
   };
 
   // Canonical ITM EPSG:2039 anchors in Ashdod synced to A27 Construction Hour 83/100 (Rev 8.3 · 204 STEP/GLB)
@@ -26,8 +27,9 @@
     order: 68,
     init: function (world) {
       var T = window.THREE;
-      if (!T || !world || !world.scene) return;
-      if (S.group) this.dispose(world);
+      if (!T || !world || !world.scene || typeof world.scene.add !== 'function') return;
+      if (S.group) this.dispose(S.world || world);
+      S.world = world;
       S.group = new T.Group();
       S.group.name = 'esh27-step-ecosystem-bridge-rev83';
 
@@ -78,9 +80,10 @@
       S.beacons.position.y = Math.sin(S.time * 2.2) * 0.45;
     },
     dispose: function (world) {
-      if (S.group && world && world.scene) {
+      world = world || S.world;
+      if (S.group && world && world.scene && typeof world.scene.remove === 'function') {
         world.scene.remove(S.group);
-      } else if (S.group && S.group.parent) {
+      } else if (S.group && S.group.parent && typeof S.group.parent.remove === 'function') {
         S.group.parent.remove(S.group);
       }
       if (S.beacons && typeof S.beacons.dispose === 'function') {
@@ -96,6 +99,7 @@
       S.group = null;
       S.time = 0;
       if (world) world.ecosystemRegistry = null;
+      S.world = null;
     }
   });
 })();

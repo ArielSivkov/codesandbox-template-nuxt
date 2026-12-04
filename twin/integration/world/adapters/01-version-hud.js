@@ -42,8 +42,8 @@
   function evaluateTelemetryHealth(metrics, budgets) {
     var m = (metrics && typeof metrics === 'object') ? metrics : {};
     var b = (budgets && typeof budgets === 'object') ? budgets : DEFAULT_VERSION_INFO.budgets;
-    var maxTris = Number.isFinite(Number(b.scene_max_triangles)) ? Number(b.scene_max_triangles) : DEFAULT_VERSION_INFO.budgets.scene_max_triangles;
-    var maxCalls = Number.isFinite(Number(b.scene_max_draw_calls)) ? Number(b.scene_max_draw_calls) : DEFAULT_VERSION_INFO.budgets.scene_max_draw_calls;
+    var maxTris = Number.isFinite(Number(b.scene_max_triangles)) && Number(b.scene_max_triangles) > 0 ? Number(b.scene_max_triangles) : DEFAULT_VERSION_INFO.budgets.scene_max_triangles;
+    var maxCalls = Number.isFinite(Number(b.scene_max_draw_calls)) && Number(b.scene_max_draw_calls) > 0 ? Number(b.scene_max_draw_calls) : DEFAULT_VERSION_INFO.budgets.scene_max_draw_calls;
     var rawTris = Number(m.triangles);
     var rawCalls = Number(m.drawCalls);
     var rawFps = m.fps === undefined ? 60 : Number(m.fps);
@@ -69,6 +69,7 @@
     frames: 0,
     accSec: 0,
     fps: 60,
+    gen: 0,
     info: DEFAULT_VERSION_INFO
   };
 
@@ -112,6 +113,10 @@
 
   function createDomHud(info) {
     if (typeof document === 'undefined' || !document.body) return;
+    ['yzw-version-badge', 'yzw-version-panel'].forEach(function (id) {
+      var old = document.getElementById(id);
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+    });
     var badge = document.createElement('button');
     badge.type = 'button';
     badge.id = 'yzw-version-badge';
@@ -211,12 +216,13 @@
     order: 1,
     init: function (world, api) {
       ADAPTER_SPEC.dispose();
+      var myGen = ++S.gen;
       S.world = world || null;
       var custom = (typeof window !== 'undefined' && window.YZW_VERSION && typeof window.YZW_VERSION === 'object') ? window.YZW_VERSION : null;
       S.info = Object.assign({}, DEFAULT_VERSION_INFO, custom || {});
       if (!Array.isArray(S.info.highlights)) S.info.highlights = DEFAULT_VERSION_INFO.highlights;
       createDomHud(S.info);
-      if (api && typeof api.on === 'function') api.on('mode', closePanel);
+      if (api && typeof api.on === 'function') api.on('mode', function () { if (myGen !== S.gen) return; closePanel(); });
       if (typeof window !== 'undefined') {
         S.keyFn = function (e) { if (e && (e.code === 'Escape' || e.key === 'Escape') && S.panelOpen) { closePanel(); e._yzHandled = true; e.stopImmediatePropagation(); } };
         window.addEventListener('keydown', S.keyFn, true);
@@ -253,6 +259,7 @@
       }
     },
     dispose: function () {
+      S.gen++;
       closePanel();
       if (S.keyFn && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
         window.removeEventListener('keydown', S.keyFn, true);
@@ -264,6 +271,9 @@
       S.panelEl = null;
       S.panelOpen = false;
       S.world = null;
+      S.frames = 0;
+      S.accSec = 0;
+      S.fps = 60;
       if (typeof window !== 'undefined' && window.YZW_VersionHUD) window.YZW_VersionHUD = null;
     }
   };

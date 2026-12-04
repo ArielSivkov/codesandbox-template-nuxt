@@ -1635,3 +1635,15 @@
 | יעד city:כפר סבא מערב / תקומה | PASS | loaded=true ground=1m nearBlds=108 walk=3.8m dark=0% shot=shots/stageb_city_tkumakfarsaba.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-04 10:45:49 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:רעננה דרום-מערב / נווה זמר | PASS | loaded=true ground=1m nearBlds=98 walk=1.9m dark=0% shot=shots/stageb_city_nevezemerraanana.jpg |
+| יעד city:המשתלה / קריית שאול (תל אביב) | PASS | loaded=true ground=1m nearBlds=109 walk=2.8m dark=0% shot=shots/stageb_city_hamishtalatlv.jpg |
+| יעד city:נתניה מרכז-דרום / רמת ידין | PASS | loaded=true ground=1m nearBlds=93 walk=0.9m dark=0% shot=shots/stageb_city_ramatyadinnetanya.jpg |
+| יעד city:יד אליהו דרום / ניר אביב (תל אביב) | PASS | loaded=true ground=1m nearBlds=96 walk=3.8m dark=0.2% shot=shots/stageb_city_niravivtlv.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

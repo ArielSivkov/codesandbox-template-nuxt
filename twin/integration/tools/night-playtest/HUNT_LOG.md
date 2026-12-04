@@ -1681,3 +1681,26 @@
 
 - **בדיקה תקנית נקייה (`standard.js --settle-gc`):** **`16/16 (100%)`** (`load=5.61s < 20s`, `heap 70.2→103.9MB = 1.48x < 1.5x`, `faults=0`, `errors=0`).
 - **אימותי שלמות מלאים:** `test-night-fixes` **`740/740 PASS`**, `17/17` סוויטות אימות ירוקות (`test-ariel-car-active` `13/13`, `npc/tests/life.test` `11/11`, `studio-release-gate` = **`RELEASE_GATE_PASSED`** `60` מתאמים), `sky/tools/build.mjs --check` תקין, `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, `STEER.md` נבדק (`12:30`), מרכז בקרה ירוק (`RAM 3693MB`, דיסק `38.2GB`, `4/4` שרתים, `0` התראות), ספירת צילומים `shots/` = **`120`** (`< 200`), `2.4` שעות עד שבת `15:00`.
+
+
+
+## ציד עומק סבב `62` (`04.12.2026 12:38–12:49`, ענף `ag/night-playtest` · ציון דרך `752/752` יחידה · `264` יישובים!)
+- **ציד עומק `deep_hunt_r62.js` (`4` אשכולות על `5` מתאמי ליבה חיים: `adapters/61-beauty.js`, `adapters/60-missions-and-avatar-style.js`, `adapters/01-version-hud.js`, `adapters/65-bina-bonah-assets.js`, ו־`adapters/68-step-ecosystem-bridge.js`):**
+  - **לפני תיקון (`before`):** אותרו **`12` ממצאים**, כולל חוסר בדיקות דור במאזיני `env`/`quality` ב־`61-beauty.js` ו־`mode` ב־`01-version-hud.js`, דליפת `InstancedMesh` GPU ב־`disposeObject3D` ב־`60-missions-and-avatar-style.js`, החזרת `valid: true` על גלישת `Infinity` ב־`estimateHeightFromReference`, אזהרות שגויות על תקציב `<= 0` ב־`01-version-hud.js`, אי־איפוס מוני FPS וניקוי DOM יתום ב־`01-version-hud.js`, קריסות headless ב־`61-beauty`/`65-bina-bonah`, וחוסר גידורי `scene.add`/`remove` ושמירת `S.world` ב־`68-step-ecosystem-bridge.js`.
+  - **תיקוני שורש ב־`TDD` (`RED 12 -> GREEN 752/752 PASS` ב־`test-night-fixes.js` — מעל `750`!):**
+    1. **ממצא `F283` (`adapters/61-beauty.js`):** גידור headless (`window`/`location`/`document`/`THREE`/`YZW`), בדיקות דור `myGen !== Z.gen` במאזיני `env`/`quality`, גידור `u && u.cloud && world.weather` וניתוק `Z.root` מהורהו ב־`dispose()`.
+    2. **ממצא `F284` (`adapters/60-missions-and-avatar-style.js`):** דחיית גלישת `Infinity` ב־`estimateHeightFromReference`, שחרור `InstancedMesh` בתוך `disposeObject3D`, גידור `scene.add`/`remove` וניקוי `window.ESH27_MissionB = null` גם כש־`!S.group`.
+    3. **ממצא `F285` (`adapters/01-version-hud.js`):** דרישת תקציבים חיוביים (`> 0`) ב־`evaluateTelemetryHealth`, מונה דור `S.gen` במאזין `mode`, ניקוי DOM יתום ב־`createDomHud`, ואיפוס `S.frames`/`S.accSec`/`S.fps` ב־`dispose()`.
+    4. **ממצא `F286` (`adapters/{65-bina-bonah-assets,68-step-ecosystem-bridge}.js`):** גידור headless + `item = null` + `isInstancedMesh` ב־`65-bina-bonah-assets`; וגידור `scene.add`/`remove` + שמירת `S.world` לשחרור `ecosystemRegistry` ללא ארגומנט ב־`68-step-ecosystem-bridge`.
+  - **אחרי תיקון (`deep_hunt_r62.js --after`):** **`0 findings`** (`PASS=13/13`), אימות דפדפן חי `expReset=1.05, expAfterEnv=1.05, verOk=true, ecoCount=7`, `errs=0`; אומת ויזואלית ב־`shots/dh62_world_after.jpg`.
+- **סריקת `4` שכונות צפופות חדשות עם אריחי תלת־ממד אמיתיים (`upgraded.js --phase cities --cities-set block67`, `4/4 PASS`, `0` שגיאות JS — סה״כ `264` ערים, שכונות ויישובים ישראליים אמיתיים מעבר לאשדוד!):**
+
+| יישוב / שכונה | קואורדינטות | אריח | מבנים קרובים | מרחק הליכה | חושך | סטטוס |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| רעננה דרום-מערב / נווה זמר | `32.17934, 34.86038` | `185_675` (`592`) | `98` | `1.9m` | `0%` | תקין — צולם ואומת ויזואלית |
+| המשתלה / קריית שאול (תל אביב) | `32.12515, 34.82879` | `182_669` (`589`) | `109` | `2.8m` | `0%` | תקין — צולם ואומת ויזואלית |
+| נתניה מרכז-דרום / רמת ידין | `32.31461, 34.85987` | `185_690` (`571`) | `93` | `0.9m` | `0%` | תקין — צולם ואומת ויזואלית |
+| יד אליהו דרום / ניר אביב (תל אביב) | `32.05294, 34.80791` | `180_661` (`570`) | `96` | `3.8m` | `0.2%` | תקין — צולם ואומת ויזואלית |
+
+- **בדיקה תקנית נקייה (`standard.js --settle-gc`):** **`16/16 (100%)`** (`load=7.89s < 20s`, `heap 72.1→107.0MB = 1.48x < 1.5x`, `faults=0`, `errors=0`).
+- **אימותי שלמות מלאים:** `test-night-fixes` ציון דרך **`752/752 PASS`**, `20/20` סוויטות אימות ירוקות (כולל `test-lab-{checks,dispose,drawcalls} 15/15`, `studio-release-gate` = **`RELEASE_GATE_PASSED`** `60` מתאמים), `sky/tools/build.mjs --check` תקין, `sync-copies` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK` (`6` רשומות, `head=96d08dd9fa8b`)**, מרכז בקרה ירוק (`RAM 3758MB`, דיסק `38.1GB`, `4/4` שרתים, `0` התראות), ספירת צילומים `shots/` = **`120`** (`< 200`), `2.2` שעות עד שבת `15:00`.
