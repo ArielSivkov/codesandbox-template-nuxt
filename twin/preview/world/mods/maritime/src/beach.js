@@ -9,11 +9,16 @@ import { rng } from './waves.js';
 
 export function createBeach(T, opts) {
   if (!T || !opts || typeof opts !== 'object' || !opts.grid) return null;
-  const { grid, features = [], groundH = null, isBuilding = null, seaHeight, exclude = [], umbrellasPerTower = 26, swimmersPerTower = 3, maxTowers = 14, focus = null } = opts;
+  const { grid, groundH = null, isBuilding = null, seaHeight = null, focus = null } = opts;
+  const features = Array.isArray(opts.features) ? opts.features : [];
+  const exclude = Array.isArray(opts.exclude) ? opts.exclude : [];
+  const umbrellasPerTower = Number.isFinite(opts.umbrellasPerTower) && opts.umbrellasPerTower >= 0 ? Math.min(200, Math.floor(opts.umbrellasPerTower)) : 26;
+  const swimmersPerTower = Number.isFinite(opts.swimmersPerTower) && opts.swimmersPerTower >= 0 ? Math.min(50, Math.floor(opts.swimmersPerTower)) : 3;
+  const maxTowers = Number.isFinite(opts.maxTowers) && opts.maxTowers >= 0 ? Math.min(200, Math.floor(opts.maxTowers)) : 14;
   const kit = makeKit(T), group = new T.Group(); group.name = 'maritime-beach';
   const R = rng(1948);
-  const gH = (x, z) => groundH ? groundH(x, z) : Math.max(0, -sampleGrid(grid, x, z).depth);
-  const ex = [...exclude, ...features.filter(f => ['port_area', 'basin', 'marina'].includes(f.kind)).map(f => f.pts)];
+  const gH = (x, z) => { const v = typeof groundH === 'function' ? groundH(x, z) : Math.max(0, -sampleGrid(grid, x, z).depth); return Number.isFinite(v) ? v : 0; };
+  const ex = [...exclude, ...features.filter(f => f && ['port_area', 'basin', 'marina'].includes(f.kind) && Array.isArray(f.pts)).map(f => f.pts)];
   const excluded = (x, z) => !grid.knownAt(x, z) || ex.some(p => pointInPoly(p, x, z) || nearPoly(p, x, z, 350));
   function nearPoly(p, x, z, r) { for (let i = 0; i < p.length; i++) { const [ax, az] = p[i], [bx, bz] = p[(i + 1) % p.length]; const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz; const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)) : 0; if (Math.hypot(x - ax - dx * t, z - az - dz * t) < r) return true; } return false; }
   const landN = (x, z) => { const e = 10, gx = sampleGrid(grid, x + e, z).depth - sampleGrid(grid, x - e, z).depth, gz = sampleGrid(grid, x, z + e).depth - sampleGrid(grid, x, z - e).depth, l = Math.hypot(gx, gz) || 1; return [-gx / l, -gz / l]; };
@@ -110,7 +115,7 @@ void main(){
     const sw = Number.isFinite(swash) ? Math.max(0, Math.min(2, swash)) : 0.5;
     const lt = Number.isFinite(lit) ? Math.max(0, Math.min(2, lit)) : 1;
     if (shore) { shore.material.uniforms.uTime.value = t; shore.material.uniforms.uSwash.value = sw; shore.material.uniforms.uLit.value = lt; }
-    if (swimMesh && seaHeight) {
+    if (swimMesh && typeof seaHeight === 'function') {
       swimmers.forEach((s, i) => {
         const rawY = seaHeight(s.x, s.z, t);
         const y = Number.isFinite(rawY) ? rawY : 0;
@@ -119,7 +124,10 @@ void main(){
       swimMesh.instanceMatrix.needsUpdate = true;
     }
   }
+  let disposed = false;
   function dispose() {
+    if (disposed) return;
+    disposed = true;
     const geos = new Set(), mats = new Set();
     group.traverse(o => {
       if (o.geometry) geos.add(o.geometry);
@@ -128,7 +136,7 @@ void main(){
     });
     geos.forEach(g => g.dispose && g.dispose());
     mats.forEach(m => m.dispose && m.dispose());
-    if (group.parent) group.parent.remove(group);
+    if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
   }
   return { group, update, dispose, towers, umbrellas, swimmers, shore };
 }

@@ -9391,6 +9391,65 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 73 / F330 (ג): maritime/src/traffic.js מנתק group.parent באידמפוטנטיות וכל 4 קובצי הים מסונכרנים 3×');
   }
 
+  // ---- סבב 74 (F331–F334): maritime/{beach,port} (3×), chess/lessons & buildings/typology (3×) ----
+  {
+    const TWIN_ROOT74 = path.resolve(WORLD, '..', '..');
+
+    // --- F331 (א,ב,ג): maritime/src/beach.js (מסונכרן 3×) ---
+    const bcSrc74 = fs.readFileSync(path.join(TWIN_ROOT74, 'maritime/src/beach.js'), 'utf8');
+    ok((/Array\.isArray\(opts\.exclude\)|Array\.isArray\(exclude\)/.test(bcSrc74)) &&
+       (/Array\.isArray\(opts\.features\)|Array\.isArray\(features\)/.test(bcSrc74)) &&
+       /Math\.min\(\s*200/.test(bcSrc74),
+      'סבב 74 / F331 (א): maritime/src/beach.js מגדר exclude/features לא-מערך ותקרות OOM');
+    ok(/typeof\s+groundH\s*===\s*'function'/.test(bcSrc74) && /typeof\s+seaHeight\s*===\s*'function'/.test(bcSrc74) && /const\s+gH\s*=\s*\(x,\s*z\)\s*=>[\s\S]{0,140}Number\.isFinite/.test(bcSrc74),
+      'סבב 74 / F331 (ב): maritime/src/beach.js מגדר typeof ו-NaN ב-groundH ו-seaHeight');
+    const bcDisp74 = bcSrc74.slice(bcSrc74.indexOf('function dispose()'));
+    ok(/disposed/.test(bcDisp74) && /typeof\s+group\.parent\.remove\s*===\s*'function'/.test(bcDisp74),
+      'סבב 74 / F331 (ג): maritime/src/beach.js הופך dispose() לאידמפוטנטי עם ניתוק הורה בטוח');
+
+    // --- F332 (א,ב,ג): maritime/src/port.js (מסונכרן 3×) ---
+    const ptSrc74 = fs.readFileSync(path.join(TWIN_ROOT74, 'maritime/src/port.js'), 'utf8');
+    ok(/features\.filter\(\s*f\s*=>\s*f\s*&&\s*f\.kind\s*===\s*k\s*\)/.test(ptSrc74) && /Array\.isArray\(rawCoastAlong\)/.test(ptSrc74),
+      'סבב 74 / F332 (א): maritime/src/port.js מגדר רשומות null ב-features ו-coastAlong לא תקין');
+    const ptSol74 = ptSrc74.slice(ptSrc74.indexOf('function solid(x, z)'), ptSrc74.indexOf('function update(t)'));
+    ok(/!Number\.isFinite\(x\)\s*\|\|\s*!Number\.isFinite\(z\)/.test(ptSol74) && /typeof\s+groundH\s*===\s*'function'/.test(ptSrc74) && /const\s+gH\s*=\s*\(x,\s*z\)\s*=>[\s\S]{0,140}Number\.isFinite/.test(ptSrc74),
+      'סבב 74 / F332 (ב): maritime/src/port.js מגדר solid(NaN) ו-groundH typeof/NaN');
+    const ptUD74 = ptSrc74.slice(ptSrc74.indexOf('function update(t)'));
+    ok(/typeof\s+seaHeight\s*===\s*'function'/.test(ptUD74) && /disposed/.test(ptUD74),
+      'סבב 74 / F332 (ג): maritime/src/port.js מגדר typeof seaHeight והופך dispose() לאידמפוטנטי');
+
+    // --- F333 (א,ב,ג): mods/chess/lessons.js ---
+    const les74 = require(path.join(WORLD, 'mods/chess/lessons.js'));
+    let les74a = false, les74bUnmade = false, les74bCaught = false, les74c = false;
+    try { const r = les74.check({}, les74.PATH[0].ex[0], 'h1h8', false); les74a = !!(r && r.ok === false && r.legal === false); } catch (_) {}
+    try {
+      les74.check({ setFen() {}, uciToMove() { return { from: 0, to: 1 }; }, make() {}, unmake() { les74bUnmade = true; }, status() { throw new Error('boom'); }, think() { return { score: 0 }; } }, les74.PATH[0].ex[0], 'h1h8', false);
+    } catch (_) { les74bCaught = true; }
+    try {
+      const r = les74.check({ setFen() {}, uciToMove() { return { from: 0, to: 1 }; }, make() {}, unmake() {}, status() { return 'play'; }, think() { return null; } }, les74.PATH[2].ex[2], 'h1h2', true);
+      les74c = !!(r && r.ok === false && r.legal === true);
+    } catch (_) {}
+    ok(les74a, 'סבב 74 / F333 (א): mods/chess/lessons.js מגדר מנוע חלקי ללא קריסה');
+    ok(les74bUnmade && les74bCaught, 'סבב 74 / F333 (ב): mods/chess/lessons.js משחזר E.unmake() ב-finally גם בזריקת שגיאה');
+    ok(les74c, 'סבב 74 / F333 (ג): mods/chess/lessons.js מגדר E.think() מחזיר null/NaN');
+
+    // --- F334 (א,ב,ג): buildings/src/typology.js (מסונכרן 3×) ---
+    const ty74 = require(path.join(TWIN_ROOT74, 'buildings/src/typology.js'));
+    const l74a = ty74.lodFor(500, 5), l74b = ty74.lodFor(500, NaN);
+    ok((l74a === 0 || l74a === 1 || l74a === 2) && (l74b === 0 || l74b === 1 || l74b === 2),
+      'סבב 74 / F334 (א): buildings/src/typology.js מגדר prev שגוי/NaN ב-lodFor()');
+    const rk74 = ty74.roofKit(ty74.T.TOWER, 1e6, 1e12, 5000, 42);
+    ok(Number.isFinite(rk74.solar) && rk74.solar <= 500 && rk74.tank <= 200 && rk74.ac <= 500 && rk74.stair <= 50,
+      'סבב 74 / F334 (ב): buildings/src/typology.js תוחם roofKit מפני OOM בשטחים/קומות קיצון');
+    const up74 = ty74.unpack(ty74.pack(-1, 1e12, { pil: 1, shop: 0, mat: 9 }));
+    const fd74 = ty74.footprintDims([[0, 0, 1e200, 1e200]]);
+    const tyBuf74 = fs.readFileSync(path.join(TWIN_ROOT74, 'buildings/src/typology.js'));
+    const ty3Synced = Buffer.compare(tyBuf74, fs.readFileSync(path.join(TWIN_ROOT74, 'integration/world/mods/buildings/src/typology.js'))) === 0 &&
+                      Buffer.compare(tyBuf74, fs.readFileSync(path.join(TWIN_ROOT74, 'preview/world/mods/buildings/src/typology.js'))) === 0;
+    ok(up74.code === 0 && up74.floors === 63 && Number.isFinite(fd74.len) && Number.isFinite(fd74.wid) && ty3Synced,
+      'סבב 74 / F334 (ג): buildings/src/typology.js מונע גלישת 32-ביט ב-pack, מגדר footprintDims(1e200) ומסונכרן 3×');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

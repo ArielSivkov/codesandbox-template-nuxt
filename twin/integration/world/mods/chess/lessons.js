@@ -70,16 +70,24 @@
   /** בדיקת תשובה. E = מנוע (ישתנה: setFen). מחזיר {ok, legal, stalemate}.
    *  strict (בבדיקות): גם פתרון שברשימה חייב אישור מהמנוע, בלי מגבלת זמן. בממשק: פתרון שברשימה מתקבל מיד, וחיפוש האימות מוגבל ל-400 מ"ש (רץ בחוט הראשי). */
   function check(E, ex, uci, strict) {
-    if (!E || !ex || typeof ex.fen !== 'string' || typeof uci !== 'string' || !uci) return { ok: false, legal: false };
+    if (!E || typeof E.setFen !== 'function' || typeof E.uciToMove !== 'function' || typeof E.make !== 'function' || typeof E.unmake !== 'function' || typeof E.status !== 'function' || !ex || typeof ex.fen !== 'string' || typeof uci !== 'string' || !uci) return { ok: false, legal: false };
     const sols = Array.isArray(ex.solutions) ? ex.solutions : [];
     E.setFen(ex.fen); const m = E.uciToMove(uci); if (!m) return { ok: false, legal: false };
     if (ex.type === 'mate') {
       const nMoves = Number.isFinite(ex.n) && ex.n >= 1 ? Math.min(6, ex.n | 0) : 1;
-      E.make(m); const st = E.status(); let ok = false, stalemate = st === 'stalemate';
-      if (nMoves === 1) ok = st === 'mate';
-      else if (st === 'mate' || (!strict && sols.includes(uci))) ok = true;
-      else if (st === 'play') { const r = E.think({ maxDepth: 2 * nMoves, time: strict ? 1e9 : 400, analyse: true }); ok = r.score <= -(MATE - 2 * (nMoves - 1)); }
-      E.unmake(); return { ok, legal: true, stalemate };
+      E.make(m);
+      try {
+        const st = E.status(); let ok = false, stalemate = st === 'stalemate';
+        if (nMoves === 1) ok = st === 'mate';
+        else if (st === 'mate' || (!strict && sols.includes(uci))) ok = true;
+        else if (st === 'play' && typeof E.think === 'function') {
+          const r = E.think({ maxDepth: 2 * nMoves, time: strict ? 1e9 : 400, analyse: true });
+          ok = !!(r && Number.isFinite(r.score) && r.score <= -(MATE - 2 * (nMoves - 1)));
+        }
+        return { ok, legal: true, stalemate };
+      } finally {
+        E.unmake();
+      }
     }
     return { ok: sols.includes(uci), legal: true };
   }

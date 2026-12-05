@@ -1791,3 +1791,15 @@
 | יעד city:יד אליהו / כפר שלם צפון (תל אביב) | PASS | loaded=true ground=1m nearBlds=41 walk=2.2m dark=0% shot=shots/stageb_city_kfarshalomntlv.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-05 23:29:17 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:בני ברק מרכז / מתתיהו-תורת חיים | PASS | loaded=true ground=1m nearBlds=74 walk=2.8m dark=1% shot=shots/stageb_city_matityahubb.jpg |
+| יעד city:חולון צפון / שדרות קוגל-שנקר | PASS | loaded=true ground=1m nearBlds=91 walk=1.5m dark=0.1% shot=shots/stageb_city_kugelholon.jpg |
+| יעד city:רמת חן / אלוף שדה (רמת גן) | PASS | loaded=true ground=1m nearBlds=70 walk=2.8m dark=0% shot=shots/stageb_city_alufsadeh_rg.jpg |
+| יעד city:בת ים צפון / ארלוזורוב-בן גוריון | PASS | loaded=true ground=1m nearBlds=115 walk=3.3m dark=0% shot=shots/stageb_city_arlozorovby.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

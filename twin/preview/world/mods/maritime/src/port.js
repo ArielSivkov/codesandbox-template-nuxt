@@ -13,12 +13,13 @@ const kindColOf = (k, fb) => (typeof k === 'string' && Object.prototype.hasOwnPr
 
 export function createPort(T, opts) {
   if (!T || !opts || typeof opts !== 'object' || !opts.grid) return null;
-  const { features: rawFeatures, grid, groundH = null, isBuilding = null, seaHeight = null, coastAlong = [0.415, -0.91] } = opts;
+  const { features: rawFeatures, grid, groundH = null, isBuilding = null, seaHeight = null, coastAlong: rawCoastAlong = [0.415, -0.91] } = opts;
+  const coastAlong = (Array.isArray(rawCoastAlong) && rawCoastAlong.length >= 2 && Number.isFinite(rawCoastAlong[0]) && Number.isFinite(rawCoastAlong[1]) && Math.hypot(rawCoastAlong[0], rawCoastAlong[1]) > 1e-6) ? rawCoastAlong : [0.415, -0.91];
   const features = Array.isArray(rawFeatures) ? rawFeatures : [];
   const kit = makeKit(T), group = new T.Group(); group.name = 'maritime-port';
   const stats = { breakwaterM: 0, containers: 0, cranes: 0, moored: 0, buoys: 0, lights: 0 };
-  const byKind = k => features.filter(f => f.kind === k);
-  const gH = (x, z) => groundH ? groundH(x, z) : Math.max(0, -sampleGrid(grid, x, z).depth);
+  const byKind = k => features.filter(f => f && f.kind === k);
+  const gH = (x, z) => { const v = typeof groundH === 'function' ? groundH(x, z) : Math.max(0, -sampleGrid(grid, x, z).depth); return Number.isFinite(v) ? v : 0; };
   const segs = [];               // solid segments for the boat: [ax, az, bx, bz, halfWidth]
 
   // ------------------------------------------------------------ breakwaters (rubble mound, jittered, merged)
@@ -272,6 +273,7 @@ float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 4375
       for (let z = Math.floor((Math.min(az, bz) - r) / HC); z <= Math.floor((Math.max(az, bz) + r) / HC); z++) { const k = x + ',' + z; if (!hash.has(k)) hash.set(k, []); hash.get(k).push(i); }
   });
   function solid(x, z) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
     const a = hash.get(Math.floor(x / HC) + ',' + Math.floor(z / HC)); if (!a) return false;
     for (const i of a) {
       const [ax, az, bx, bz, r] = segs[i], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
@@ -283,7 +285,7 @@ float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 4375
 
   function update(t) {
     if (!Number.isFinite(t)) return;
-    if (buoyMesh && seaHeight) {
+    if (buoyMesh && typeof seaHeight === 'function') {
       buoys.forEach((b, i) => {
         const [x, z] = b.pts[0], y0 = seaHeight(x, z, t), yx0 = seaHeight(x + 1, z, t), yz0 = seaHeight(x, z + 1, t);
         const y = Number.isFinite(y0) ? y0 : 0, yx = Number.isFinite(yx0) ? yx0 : y, yz = Number.isFinite(yz0) ? yz0 : y;
@@ -292,7 +294,10 @@ float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 4375
       buoyMesh.instanceMatrix.needsUpdate = true;
     }
   }
+  let disposed = false;
   function dispose() {
+    if (disposed) return;
+    disposed = true;
     const geos = new Set(), mats = new Set();
     group.traverse(o => {
       if (o.geometry) geos.add(o.geometry);
@@ -301,7 +306,7 @@ float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 4375
     });
     geos.forEach(g => g.dispose && g.dispose());
     mats.forEach(m => m.dispose && m.dispose());
-    if (group.parent) group.parent.remove(group);
+    if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
   }
   return { group, solid, update, dispose, stats, cranes, blocks, moored, segs };
 }
