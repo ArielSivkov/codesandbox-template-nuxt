@@ -48,11 +48,26 @@ export function createBoat(o) {
   o = (o && typeof o === 'object') ? o : {};
   const heightAt = typeof o.heightAt === 'function' ? o.heightAt : () => 0;
   const p = Object.assign({}, SPEEDBOAT, o.params || {});
-  p.m = (Number.isFinite(p.m) && p.m > 1) ? p.m : SPEEDBOAT.m;
-  p.L = (Number.isFinite(p.L) && p.L > 0.5) ? p.L : SPEEDBOAT.L;
-  p.B = (Number.isFinite(p.B) && p.B > 0.3) ? p.B : SPEEDBOAT.B;
-  p.Cwp = (Number.isFinite(p.Cwp) && p.Cwp > 0.05) ? p.Cwp : SPEEDBOAT.Cwp;
-  p.addedMass = (Number.isFinite(p.addedMass) && p.addedMass >= 0) ? p.addedMass : SPEEDBOAT.addedMass;
+  p.m = (Number.isFinite(p.m) && p.m > 1 && p.m <= 1e9) ? p.m : SPEEDBOAT.m;
+  p.L = (Number.isFinite(p.L) && p.L > 0.5 && p.L <= 1000) ? p.L : SPEEDBOAT.L;
+  p.B = (Number.isFinite(p.B) && p.B > 0.3 && p.B <= 200) ? p.B : SPEEDBOAT.B;
+  p.Cwp = (Number.isFinite(p.Cwp) && p.Cwp > 0.05 && p.Cwp <= 1) ? p.Cwp : SPEEDBOAT.Cwp;
+  p.addedMass = (Number.isFinite(p.addedMass) && p.addedMass >= 0 && p.addedMass <= 10) ? p.addedMass : SPEEDBOAT.addedMass;
+  p.P = (Number.isFinite(p.P) && p.P > 0 && p.P <= 1e9) ? p.P : SPEEDBOAT.P;
+  p.eta = (Number.isFinite(p.eta) && p.eta > 0 && p.eta <= 1) ? p.eta : SPEEDBOAT.eta;
+  p.Tstatic = (Number.isFinite(p.Tstatic) && p.Tstatic > 0 && p.Tstatic <= 1e8) ? p.Tstatic : SPEEDBOAT.Tstatic;
+  p.boostP = (Number.isFinite(p.boostP) && p.boostP >= 1 && p.boostP <= 5) ? p.boostP : SPEEDBOAT.boostP;
+  p.reverseFrac = (Number.isFinite(p.reverseFrac) && p.reverseFrac >= 0 && p.reverseFrac <= 1) ? p.reverseFrac : SPEEDBOAT.reverseFrac;
+  p.zetaHeave = (Number.isFinite(p.zetaHeave) && p.zetaHeave >= 0 && p.zetaHeave <= 5) ? p.zetaHeave : SPEEDBOAT.zetaHeave;
+  p.pitchW = (Number.isFinite(p.pitchW) && p.pitchW > 0 && p.pitchW <= 30) ? p.pitchW : SPEEDBOAT.pitchW;
+  p.zetaPitch = (Number.isFinite(p.zetaPitch) && p.zetaPitch >= 0 && p.zetaPitch <= 5) ? p.zetaPitch : SPEEDBOAT.zetaPitch;
+  p.rollW = (Number.isFinite(p.rollW) && p.rollW > 0 && p.rollW <= 30) ? p.rollW : SPEEDBOAT.rollW;
+  p.zetaRoll = (Number.isFinite(p.zetaRoll) && p.zetaRoll >= 0 && p.zetaRoll <= 5) ? p.zetaRoll : SPEEDBOAT.zetaRoll;
+  p.yawMax = (Number.isFinite(p.yawMax) && p.yawMax >= 0 && p.yawMax <= 10) ? p.yawMax : SPEEDBOAT.yawMax;
+  p.yawLag = (Number.isFinite(p.yawLag) && p.yawLag >= 0 && p.yawLag <= 30) ? p.yawLag : SPEEDBOAT.yawLag;
+  p.swayDamp = (Number.isFinite(p.swayDamp) && p.swayDamp >= 0 && p.swayDamp <= 30) ? p.swayDamp : SPEEDBOAT.swayDamp;
+  const solidFn = typeof o.solid === 'function' ? o.solid : null;
+  const depthFn = typeof o.depthAt === 'function' ? o.depthAt : null;
   const vol = p.m / RHO, Lv = Math.cbrt(vol), Awp = p.Cwp * p.L * p.B;
   const w2 = RHO * G * Awp / (p.m * (1 + p.addedMass)), wH = Math.sqrt(w2), d0 = G / w2;
   const s = {
@@ -67,8 +82,9 @@ export function createBoat(o) {
   const pts = [[p.L * 0.38, 0], [-p.L * 0.38, 0], [0, p.B * 0.42], [0, -p.B * 0.42]];   // bow, stern, port(left), starboard
 
   function hullSample(t) {
+    const tt = Number.isFinite(t) ? t : s.time;
     const fx = Math.sin(s.h), fz = Math.cos(s.h), lx = fz, lz = -fx;    // left = forward rotated +90° (seen from above)
-    const hs = pts.map(([a, b]) => { const v = heightAt(s.x + fx * a + lx * b, s.z + fz * a + lz * b, t); return Number.isFinite(v) ? v : 0; });
+    const hs = pts.map(([a, b]) => { const v = heightAt(s.x + fx * a + lx * b, s.z + fz * a + lz * b, tt); return Number.isFinite(v) ? v : 0; });
     return { bow: hs[0], stern: hs[1], port: hs[2], stbd: hs[3], mean: (hs[0] + hs[1] + hs[2] + hs[3]) / 4 };
   }
 
@@ -99,11 +115,11 @@ export function createBoat(o) {
     const fx = Math.sin(s.h), fz = Math.cos(s.h), lx = fz, lz = -fx;
     const nx = s.x + (fx * s.u + lx * s.v) * dt, nz = s.z + (fz * s.u + lz * s.v) * dt;
     const bowX = nx + fx * p.L * 0.45 * Math.sign(s.u || 1), bowZ = nz + fz * p.L * 0.45 * Math.sign(s.u || 1);
-    if (o.solid && (o.solid(nx, nz) || o.solid(bowX, bowZ))) {
+    if (solidFn && (solidFn(nx, nz) || solidFn(bowX, bowZ))) {
       s.u *= -0.25; s.v *= 0.3; s.bumped = 0.5;      // bounce off quay / breakwater / beach
     } else { s.x = nx; s.z = nz; }
     if (s.bumped > 0) s.bumped -= dt;
-    s.grounded = o.depthAt ? o.depthAt(s.x, s.z) < 0.35 : false;
+    s.grounded = depthFn ? depthFn(s.x, s.z) < 0.35 : false;
     // ---- heave: buoyancy (only when wet) + gravity
     const hull = hullSample(t);
     const rise = 0.18 * s.planing;

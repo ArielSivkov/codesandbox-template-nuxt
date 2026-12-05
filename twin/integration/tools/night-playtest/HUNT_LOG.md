@@ -1921,3 +1921,23 @@
 | לב תל אביב / פינסקר-בר גיורא | מיקום `32.07989, 34.77602` במפה | אריח `177_664` במאגר | כמות `226` מבנים | מרחק `2.2m` בהליכה | חושך `0.5%` בפריים | תקין — צולם ואומת ויזואלית |
 | רחובות מרכז / רמב״ם-הרשנזון | מיקום `31.88373, 34.79270` במפה | אריח `180_643` במאגר | כמות `36` מבנים | מרחק `5m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
 - **אימותים מלאים:** `test-night-fixes` **`872/872 PASS`**, `physics/test/sun.test.mjs` `4/4`, `test-map2d` `22/22`, `test-chess-engine` `16/16`, `studio-release-gate` **`RELEASE_GATE_PASSED`**, `sync-copies --check` **`48/48` (`0` הבדלים)**, `sky/tools/build.mjs --check` תקין, `decisions_ledger.py verify` **`OK (6 records, head=96d08dd9fa8b)`**, `shots/` = `120 (< 200)` צילומים.
+
+
+## ציד עומק סבב `73` (`06.12.2026 00:58–01:15`, ענף `ag/night-playtest` · `884/884` יחידה · `308` יישובים!)
+- **ציד עומק `deep_hunt_r73.js` (`4` מודולי ליבת הים שלא כוסו קודם, מסונכרנים `3×`: `maritime/src/{boat,waves,seastate,traffic}.js`):**
+  - **לפני תיקון (`before`):** אותרו **`12` ממצאים (`RED 12`)**, כולל הרעלת פיזיקת הסירה ו־`d0=Infinity` ב־`params` לא סופיים/מסה `1e308` וקריסת `solid`/`depthAt` לא־פונקציה ב־`boat.js`, קריסת `phasesAt`/`packUniforms` ברשומות `null`, `atten` לא־פונקציה או מחזיר `NaN`, ו־`out=null` + לולאת `maxIt` לא מוגבלת ב־`waves.js`, גלישת `Infinity` ב־`U10=1e200` ו־`deepWavelength(1e200)` ו־`openFetchM/offshoreRefM` שלילי/NaN ב־`seastate.js`, וקריסת `createTraffic(null)`, `setWake(NaN)`, `poseOnWaves(NaN)` וחוסר אידמפוטנטיות/ניתוק `group.parent` ב־`traffic.js`.
+  - **תיקוני שורש בשיטת `TDD` (`RED 12 -> GREEN 884/884 PASS`):**
+    1. **ממצא `F327` (`maritime/src/boat.js` — מסונכרן `3×`):** גידור ותחימת כל פרמטרי הפיזיקה (`m, L, B, Cwp, addedMass, P, eta, Tstatic, boostP, reverseFrac, zeta*, pitchW, rollW, yaw*, swayDamp`), גידור `typeof solid/depthAt === 'function'`, וגידור `hullSample(NaN)`.
+    2. **ממצא `F328` (`maritime/src/waves.js` — מסונכרן `3×`):** גידור רשומות `wave` שבורות/`null` ב־`phasesAt`/`packUniforms`/`createSurface`, גידור `atten` לא־פונקציה או מחזיר `NaN`, וגידור `out=null` + תקרת `maxIt <= 64` ב־`displace`/`solve`/`normal`/`surfaceVelocity`.
+    3. **ממצא `F329` (`maritime/src/seastate.js` — מסונכרן `3×`):** תחימת רוח קיצונית (`U <= 200 m/s`) ב־`frictionVelocity`/`seaStateFromWind`, גידור `openFetchM`/`offshoreRefM` חיוביים ותחימת `swell.Hs <= 50`, ותחימת `deepWavelength` (`T <= 1e6`).
+    4. **ממצא `F330` (`maritime/src/traffic.js` — מסונכרן `3×`):** גידור `createTraffic(null)`, גידור `setWake(NaN)` + `typeof o.seaHeight === 'function'` + `poseOnWaves(NaN)`, וניתוק `group.parent.remove(group)` באידמפוטנטיות ב־`dispose()`.
+  - **אחרי תיקון (`deep_hunt_r73.js --after`):** **`0 findings`** (`PASS=13/13`, `ERRS=0`, `faults=0`), אומת ויזואלית ב־`shots/dh73_world_after.jpg`.
+- **סריקת `4` שכונות צפופות נוספות (`upgraded.js --phase cities --cities-set block78`, `4/4 PASS`, `0` שגיאות JS → `308` יישובים ישראליים אמיתיים!):**
+
+| יישוב / שכונה | קואורדינטות | אריח | מבנים קרובים | מרחק הליכה | חושך | סטטוס |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| מתחם הבורסה / רמת גן מערב | מיקום `32.08901, 34.80775` במפה | אריח `180_665` במאגר | כמות `159` מבנים | מרחק `3.5m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| רחובות מזרח / בר כוכבא-אברבנאל | מיקום `31.89065, 34.81918` במפה | אריח `181_643` במאגר | כמות `122` מבנים | מרחק `2.4m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| נתניה מרכז-מזרח / לבונטין-וייסבורג | מיקום `32.32363, 34.85983` במפה | אריח `185_691` במאגר | כמות `128` מבנים | מרחק `0.3m` בהליכה | חושך `0.9%` בפריים | תקין — צולם ואומת ויזואלית |
+| יד אליהו / כפר שלם צפון (תל אביב) | מיקום `32.05291, 34.79732` במפה | אריח `179_661` במאגר | כמות `41` מבנים | מרחק `2.2m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+- **אימותים מלאים:** `test-night-fixes` **`884/884 PASS`**, `maritime/test/{boat,waves,contract}.test.mjs` (`18/18 PASS`), `sync-copies --check` **`48/48` (`0` הבדלים)**.

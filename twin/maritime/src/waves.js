@@ -104,7 +104,12 @@ export function buildWaveSet(opts) {
 export function phasesAt(set, t, out) {
   const ws = (set && Array.isArray(set.waves)) ? set.waves : []; out = out || new Float64Array(ws.length);
   const tt = Number.isFinite(t) ? t : 0;
-  for (let i = 0; i < ws.length; i++) { let p = (ws[i].phi - ws[i].w * tt) % TAU; if (p < 0) p += TAU; out[i] = p; }
+  for (let i = 0; i < ws.length; i++) {
+    const w = ws[i];
+    const phi = (w && Number.isFinite(w.phi)) ? w.phi : 0;
+    const om = (w && Number.isFinite(w.w)) ? w.w : 0;
+    let p = (phi - om * tt) % TAU; if (p < 0) p += TAU; out[i] = Number.isFinite(p) ? p : 0;
+  }
   return out;
 }
 
@@ -114,15 +119,19 @@ export function phasesAt(set, t, out) {
  */
 export function createSurface(set, atten = null) {
   const safeSet = (set && Array.isArray(set.waves)) ? set : { waves: [] };
-  const ws = safeSet.waves, n = ws.length;
+  const attenFn = typeof atten === 'function' ? atten : null;
+  const safeAtten = (x, z) => { if (!attenFn) return 1; const v = attenFn(x, z); return Number.isFinite(v) ? v : 1; };
+  const ws = safeSet.waves.filter(w => w && Number.isFinite(w.k) && Number.isFinite(w.A) && Number.isFinite(w.dx) && Number.isFinite(w.dz) && Number.isFinite(w.Q)), n = ws.length;
   const ph = new Float64Array(n);
+  const cleanSet = { waves: ws };
   let tCached = NaN;
-  const phases = t => { const tt = Number.isFinite(t) ? t : 0; if (tt !== tCached) { phasesAt(safeSet, tt, ph); tCached = tt; } return ph; };
+  const phases = t => { const tt = Number.isFinite(t) ? t : 0; if (tt !== tCached) { phasesAt(cleanSet, tt, ph); tCached = tt; } return ph; };
 
   /** forward map: grid point (x0,z0) → displaced point; out = {x,y,z, jac} */
   function displace(x0, z0, t, out = {}) {
+    out = out || {};
     const x = Number.isFinite(x0) ? x0 : 0, z = Number.isFinite(z0) ? z0 : 0;
-    const p = phases(t), a = atten ? atten(x, z) : 1;
+    const p = phases(t), a = safeAtten(x, z);
     let dx = 0, dy = 0, dz = 0, j = 0;
     for (let i = 0; i < n; i++) {
       const w = ws[i], th = w.k * (w.dx * x + w.dz * z) + p[i];
@@ -136,12 +145,15 @@ export function createSurface(set, atten = null) {
   /** inverse map by fixed-point iteration: find p0 with displace(p0).xz = (x,z); returns {x0,z0,y,err,iters} */
   const tmp = {};
   function solve(x, z, t, out = {}, maxIt = 12, tol = 1e-6) {
+    out = out || {};
     const tx = Number.isFinite(x) ? x : 0, tz = Number.isFinite(z) ? z : 0;
+    const lim = Number.isFinite(maxIt) ? Math.max(1, Math.min(64, Math.floor(maxIt))) : 12;
+    const eps = (Number.isFinite(tol) && tol > 1e-12) ? tol : 1e-12;
     let x0 = tx, z0 = tz, it = 0, err = Infinity;
-    for (; it < maxIt; it++) {
+    for (; it < lim; it++) {
       displace(x0, z0, t, tmp);
       const ex = tmp.x - tx, ez = tmp.z - tz; err = Math.hypot(ex, ez);
-      if (err < tol) break;
+      if (err < eps) break;
       x0 -= ex; z0 -= ez;        // contraction while Σ Q k A < 1
     }
     displace(x0, z0, t, tmp);
@@ -155,6 +167,7 @@ export function createSurface(set, atten = null) {
 
   /** surface normal at world (x,z) by central differences of height() (robust, includes attenuation) */
   function normal(x, z, t, e = 0.35, out = {}) {
+    out = out || {};
     const eps = (Number.isFinite(e) && e > 1e-6) ? e : 0.35;
     const hx = height(x + eps, z, t) - height(x - eps, z, t), hz = height(x, z + eps, t) - height(x, z - eps, t);
     const nx = -hx / (2 * eps), nz = -hz / (2 * eps), l = Math.hypot(nx, 1, nz);
@@ -163,7 +176,8 @@ export function createSurface(set, atten = null) {
 
   /** orbital velocity of the water surface at (x,z) (for wakes / drift) — approx: time derivative of displacement */
   function surfaceVelocity(x, z, t, out = {}) {
-    const s0 = solve(x, z, t, {}), p = phases(t), a = atten ? atten(s0.x0, s0.z0) : 1;
+    out = out || {};
+    const s0 = solve(x, z, t, {}), p = phases(t), a = safeAtten(s0.x0, s0.z0);
     let vx = 0, vy = 0, vz = 0;
     for (let i = 0; i < n; i++) {
       const w = ws[i], th = w.k * (w.dx * s0.x0 + w.dz * s0.z0) + p[i], A = w.A * a;
@@ -185,7 +199,9 @@ export function packUniforms(set, t, maxWaves = 8) {
   const p = phasesAt(set, t);
   for (let i = 0; i < Math.min(ws.length, mw); i++) {
     const w = ws[i];
-    A.set([w.dx, w.dz, w.k, w.A], i * 4); B.set([w.Q, p[i]], i * 2);
+    if (!w) continue;
+    A.set([Number.isFinite(w.dx) ? w.dx : 0, Number.isFinite(w.dz) ? w.dz : 0, Number.isFinite(w.k) ? w.k : 0, Number.isFinite(w.A) ? w.A : 0], i * 4);
+    B.set([Number.isFinite(w.Q) ? w.Q : 0, Number.isFinite(p[i]) ? p[i] : 0], i * 2);
   }
   return { A, B, n: Math.min(ws.length, mw) };
 }

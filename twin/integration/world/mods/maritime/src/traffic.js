@@ -50,10 +50,10 @@ void main(){
   const m = new T.InstancedMesh(g, mat, max); m.frustumCulled = false; m.count = 0; m.renderOrder = 3; m.name = 'wakes';
   const d = new T.Object3D();
   m.setWake = (i, x, z, h, len, strength) => {
-    if (i < 0 || i >= max) return;
+    if (i < 0 || i >= max || !Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(h) || !Number.isFinite(len) || !(len > 0) || !Number.isFinite(strength)) return;
     const w = 2 * Math.tan(KELVIN) * len;
     d.position.set(x, 0, z); d.rotation.set(0, h, 0); d.scale.set(w, 1, len); d.updateMatrix();
-    m.setMatrixAt(i, d.matrix); str[i] = strength; dim[i * 2] = w / 2; dim[i * 2 + 1] = len; g.attributes.aStr.needsUpdate = true; g.attributes.aDim.needsUpdate = true;
+    m.setMatrixAt(i, d.matrix); str[i] = Math.max(0, Math.min(1, strength)); dim[i * 2] = w / 2; dim[i * 2 + 1] = len; g.attributes.aStr.needsUpdate = true; g.attributes.aDim.needsUpdate = true;
   };
   return m;
 }
@@ -62,7 +62,12 @@ void main(){
  * opts: { features (scene coords), seaHeight(x,z,t), windDir: {x,z} (air moves to), oceanUniforms, llToScene?(lat,lon) }
  */
 export function createTraffic(T, opts) {
-  const { features = [], seaHeight = () => 0, oceanUniforms = { uTime: { value: 0 } }, llToScene = null, nAnchored = 7, nYachts = 5 } = (opts && typeof opts === 'object') ? opts : {};
+  if (!T) return null;
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  const { features = [], oceanUniforms = { uTime: { value: 0 } }, llToScene = null } = o;
+  const seaHeight = typeof o.seaHeight === 'function' ? o.seaHeight : () => 0;
+  const nAnchored = (Number.isFinite(o.nAnchored) && o.nAnchored >= 0) ? Math.min(50, Math.floor(o.nAnchored)) : 7;
+  const nYachts = (Number.isFinite(o.nYachts) && o.nYachts >= 0) ? Math.min(50, Math.floor(o.nYachts)) : 5;
   const featList = Array.isArray(features) ? features : [];
   const kit = makeKit(T), group = new T.Group(); group.name = 'maritime-traffic';
   const byKind = k => featList.filter(f => f && f.kind === k);
@@ -108,9 +113,10 @@ export function createTraffic(T, opts) {
   const draft = L => L > 60 ? 0.045 * L : 0.25;      // laden draught ≈ L/22 (approx)
   function poseOnWaves(x, z, h, L, t) {
     const safeL = Number.isFinite(L) && L > 0.1 ? L : 12;
-    const fx = Math.sin(h), fz = Math.cos(h), y = seaHeight(x, z, t);
-    const yb = seaHeight(x + fx * safeL * 0.4, z + fz * safeL * 0.4, t), ys = seaHeight(x - fx * safeL * 0.4, z - fz * safeL * 0.4, t);
-    const yl = seaHeight(x + fz * safeL * 0.08, z - fx * safeL * 0.08, t), yr = seaHeight(x - fz * safeL * 0.08, z + fx * safeL * 0.08, t);
+    const fx = Math.sin(h), fz = Math.cos(h);
+    const sh = (px, pz) => { const v = seaHeight(px, pz, t); return Number.isFinite(v) ? v : 0; };
+    const y = sh(x, z), yb = sh(x + fx * safeL * 0.4, z + fz * safeL * 0.4), ys = sh(x - fx * safeL * 0.4, z - fz * safeL * 0.4);
+    const yl = sh(x + fz * safeL * 0.08, z - fx * safeL * 0.08), yr = sh(x - fz * safeL * 0.08, z + fx * safeL * 0.08);
     const k = Math.min(1, 40 / safeL);
     return { y: (y * 2 + yb + ys) / 4, pitch: -Math.atan2(yb - ys, safeL * 0.8) * k, roll: Math.atan2(yl - yr, safeL * 0.16) * k * 0.6 };
   }
@@ -163,12 +169,16 @@ export function createTraffic(T, opts) {
     contMesh.count = ic; tankMesh.count = it; yachtMesh.count = iy; wakes.count = iw;
     for (const m of [contMesh, tankMesh, yachtMesh, wakes]) m.instanceMatrix.needsUpdate = true;
   }
+  let disposed = false;
   function dispose() {
+    if (disposed) return;
+    disposed = true;
     for (const m of [contMesh, tankMesh, yachtMesh, wakes]) {
       if (m.geometry) m.geometry.dispose();
       if (m.material) m.material.dispose();
       if (typeof m.dispose === 'function') m.dispose();
     }
+    if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
   }
   return { group, update, setAIS, ships, yachts, get aisStatus() { return aisStatus; }, wakes, dispose };
 }

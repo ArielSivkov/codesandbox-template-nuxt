@@ -9317,6 +9317,80 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
     ok(st72Ok, 'סבב 72 / F326 (ג): physics/src/sun.js מגדר שנת קיצון ב-sunTimes() כך ש-solarNoon תמיד תקין');
   }
 
+  // ---- סבב 73 (F327–F330): maritime/src/{boat,waves,seastate,traffic}.js (מסונכרן 3×) ----
+  {
+    const { pathToFileURL } = require('url');
+    const TWIN_ROOT73 = path.resolve(WORLD, '..', '..');
+
+    // --- F327 (א,ב,ג): maritime/src/boat.js (מסונכרן 3×) ---
+    const boat73 = await import(pathToFileURL(path.join(TWIN_ROOT73, 'maritime/src/boat.js')).href);
+    const b73a = boat73.createBoat({ params: { P: NaN, Tstatic: Infinity, pitchW: NaN, rollW: Infinity, yawMax: NaN, m: 1e308 } });
+    b73a.step(0.05, { throttle: 1, steer: 0.5 });
+    ok(Number.isFinite(b73a.derived.d0) && Number.isFinite(b73a.state.u) && Number.isFinite(b73a.state.x) && Number.isFinite(b73a.state.pitch) && Number.isFinite(b73a.state.roll),
+      'סבב 73 / F327 (א): maritime/src/boat.js מגדר פרמטרי פיזיקה לא סופיים וגלישת מסה m=1e308');
+    let b73FnOk = false;
+    try { const b73b = boat73.createBoat({ solid: true, depthAt: 42 }); b73b.step(0.05, { throttle: 0.5 }); b73FnOk = Number.isFinite(b73b.state.x); } catch (_) {}
+    ok(b73FnOk, 'סבב 73 / F327 (ב): maritime/src/boat.js מגדר typeof ל-solid ו-depthAt');
+    const b73c = boat73.createBoat({ heightAt: () => NaN });
+    const hs73 = b73c.hullSample(NaN);
+    ok(hs73 && Number.isFinite(hs73.mean) && /typeof\s+o\.solid\s*===\s*'function'/.test(fs.readFileSync(path.join(TWIN_ROOT73, 'maritime/src/boat.js'), 'utf8')),
+      'סבב 73 / F327 (ג): maritime/src/boat.js מגדר hullSample(NaN) וערכי heightAt לא סופיים');
+
+    // --- F328 (א,ב,ג): maritime/src/waves.js (מסונכרן 3×) ---
+    const wv73 = await import(pathToFileURL(path.join(TWIN_ROOT73, 'maritime/src/waves.js')).href);
+    let wv73a = false, wv73b = false, wv73c = false;
+    try {
+      const bs = { waves: [null, { dx: NaN, dz: 1, k: 0.1, A: Infinity, Q: 0.2, phi: NaN, w: 1 }] };
+      const ph = wv73.phasesAt(bs, 10), pk = wv73.packUniforms(bs, 10, 4);
+      wv73a = Number.isFinite(ph[0]) && Number.isFinite(ph[1]) && [...pk.A].every(Number.isFinite) && [...pk.B].every(Number.isFinite);
+    } catch (_) {}
+    try {
+      const set = wv73.buildWaveSet({ wind: { Hs: 1.0, Tp: 6, dirX: 1, dirZ: 0 } });
+      const s1 = wv73.createSurface(set, 0.5), s2 = wv73.createSurface(set, () => NaN);
+      wv73b = Number.isFinite(s1.displace(10, 20, 1).y) && Number.isFinite(s2.displace(10, 20, 1).y) && Number.isFinite(s2.surfaceVelocity(10, 20, 1).y);
+    } catch (_) {}
+    try {
+      const set = wv73.buildWaveSet({ wind: { Hs: 0.8, Tp: 5, dirX: 1, dirZ: 0 } });
+      const sf = wv73.createSurface(set);
+      const d = sf.displace(5, 5, 1, null), sv = sf.solve(5, 5, 1, null, 200, 0), nm = sf.normal(5, 5, 1, 0.35, null), vl = sf.surfaceVelocity(5, 5, 1, null);
+      wv73c = !!(d && Number.isFinite(d.y) && sv && sv.iters <= 64 && nm && Number.isFinite(nm.y) && vl && Number.isFinite(vl.y));
+    } catch (_) {}
+    ok(wv73a, 'סבב 73 / F328 (א): maritime/src/waves.js מגדר רשומות גלים שבורות/null ב-phasesAt/packUniforms');
+    ok(wv73b, 'סבב 73 / F328 (ב): maritime/src/waves.js מגדר atten לא-פונקציה או מחזיר NaN ב-createSurface');
+    ok(wv73c, 'סבב 73 / F328 (ג): maritime/src/waves.js מגדר out=null ותקרת maxIt ב-displace/solve/normal/surfaceVelocity');
+
+    // --- F329 (א,ב,ג): maritime/src/seastate.js (מסונכרן 3×) ---
+    const ss73 = await import(pathToFileURL(path.join(TWIN_ROOT73, 'maritime/src/seastate.js')).href);
+    const fv73 = ss73.frictionVelocity(1e200), fl73 = ss73.fetchLimited(1e200, 300e3);
+    ok(Number.isFinite(fv73.ustar) && Number.isFinite(fl73.Hs) && Number.isFinite(fl73.Tp),
+      'סבב 73 / F329 (א): maritime/src/seastate.js תוחם רוח קיצונית (U10=1e200) למניעת גלישת Infinity');
+    const sr73 = ss73.seaStateFromWind({ x: 8, z: 0 }, { openFetchM: NaN, offshoreRefM: -500, swell: { Hs: 1e200, Tp: 7, fromDeg: 285 } });
+    const sr73o = ss73.seaStateFromWind({ x: -8, z: 0 }, { openFetchM: NaN, offshoreRefM: -500, swell: null });
+    ok(Number.isFinite(sr73.fetchM) && sr73.fetchM > 0 && Number.isFinite(sr73.HsTotal) && Number.isFinite(sr73o.fetchM) && sr73o.fetchM > 0,
+      'סבב 73 / F329 (ב): maritime/src/seastate.js מגדר openFetchM/offshoreRefM לא תקינים וגובה swell קיצוני');
+    ok(Number.isFinite(ss73.deepWavelength(1e200)) && ss73.deepWavelength(1e200) >= 0,
+      'סבב 73 / F329 (ג): maritime/src/seastate.js תוחם deepWavelength מול T קיצוני');
+
+    // --- F330 (א,ב,ג): maritime/src/traffic.js (מסונכרן 3×) ---
+    const tr73 = await import(pathToFileURL(path.join(TWIN_ROOT73, 'maritime/src/traffic.js')).href);
+    const trSrc73 = fs.readFileSync(path.join(TWIN_ROOT73, 'maritime/src/traffic.js'), 'utf8');
+    let trNullOk = false;
+    try { trNullOk = tr73.createTraffic(null, {}) === null; } catch (_) {}
+    ok(trNullOk, 'סבב 73 / F330 (א): maritime/src/traffic.js מגדר createTraffic(null) ללא קריסה');
+    const wkBlk73 = trSrc73.slice(trSrc73.indexOf('m.setWake ='), trSrc73.indexOf('return m;'));
+    const psBlk73 = trSrc73.slice(trSrc73.indexOf('function poseOnWaves'), trSrc73.indexOf('function update'));
+    ok(/Number\.isFinite\(x\)/.test(wkBlk73) && /Number\.isFinite\(len\)/.test(wkBlk73) && /typeof\s+(?:o\.)?seaHeight\s*===\s*'function'/.test(trSrc73) && /Number\.isFinite\(/.test(psBlk73),
+      'סבב 73 / F330 (ב): maritime/src/traffic.js מגדר setWake(NaN), typeof seaHeight ו-poseOnWaves(NaN)');
+    const dpBlk73 = trSrc73.slice(trSrc73.indexOf('function dispose()'));
+    const m3Synced = ['boat.js', 'waves.js', 'seastate.js', 'traffic.js'].every(f => {
+      const b = fs.readFileSync(path.join(TWIN_ROOT73, 'maritime/src', f));
+      return Buffer.compare(b, fs.readFileSync(path.join(TWIN_ROOT73, 'integration/world/mods/maritime/src', f))) === 0 &&
+             Buffer.compare(b, fs.readFileSync(path.join(TWIN_ROOT73, 'preview/world/mods/maritime/src', f))) === 0;
+    });
+    ok(/disposed/.test(dpBlk73) && /group\.parent/.test(dpBlk73) && m3Synced,
+      'סבב 73 / F330 (ג): maritime/src/traffic.js מנתק group.parent באידמפוטנטיות וכל 4 קובצי הים מסונכרנים 3×');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

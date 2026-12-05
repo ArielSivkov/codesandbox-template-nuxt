@@ -19,7 +19,7 @@ import { G, TAU } from './waves.js';
 export const SOURCE = 'CEM EM 1110-2-1100 Part II-2 eq. II-2-36 (fetch-limited), C_D = 0.001(1.1+0.035U10)';
 
 export function frictionVelocity(U10) {
-  const u = (Number.isFinite(U10) && U10 > 0) ? U10 : 0;
+  const u = (Number.isFinite(U10) && U10 > 0) ? Math.min(200, U10) : 0;
   const cd = 0.001 * (1.1 + 0.035 * u);
   return { ustar: u * Math.sqrt(cd), cd };
 }
@@ -50,13 +50,16 @@ export function coastFrame(B = 0.45566) {
  * opts: { openFetchM = 300e3, offshoreRefM = 2000, swell = {Hs:0.4, Tp:7, fromDeg:285} | null, coastB }
  */
 export function seaStateFromWind(windVec, opts = {}) {
-  const { openFetchM = 300e3, offshoreRefM = 2000, coastB = 0.45566 } = opts || {};
-  const swellOpt = (opts && opts.swell !== undefined) ? opts.swell : { Hs: 0.4, Tp: 7, fromDeg: 285 };
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  const openFetchM = (Number.isFinite(o.openFetchM) && o.openFetchM > 0) ? o.openFetchM : 300e3;
+  const offshoreRefM = (Number.isFinite(o.offshoreRefM) && o.offshoreRefM > 0) ? o.offshoreRefM : 2000;
+  const coastB = Number.isFinite(o.coastB) ? o.coastB : 0.45566;
+  const swellOpt = (o.swell !== undefined) ? o.swell : { Hs: 0.4, Tp: 7, fromDeg: 285 };
   const wv = windVec || {};
   const wx = Number.isFinite(wv.x) ? wv.x : 0, wz = Number.isFinite(wv.z) ? wv.z : 0;
-  const U = Math.hypot(wx, wz);
+  const U = Math.min(200, Math.hypot(wx, wz));
   const cf = coastFrame(coastB);
-  const dirX = U > 1e-6 ? wx / U : -cf.seaX, dirZ = U > 1e-6 ? wz / U : -cf.seaZ;
+  const dirX = U > 1e-6 ? wx / Math.hypot(wx, wz) : -cf.seaX, dirZ = U > 1e-6 ? wz / Math.hypot(wx, wz) : -cf.seaZ;
   // onshore if the air moves toward land (against the seaward normal)
   const onshore = -(dirX * cf.seaX + dirZ * cf.seaZ);
   const fetch = onshore > 0.05 ? openFetchM : offshoreRefM;
@@ -65,9 +68,9 @@ export function seaStateFromWind(windVec, opts = {}) {
   if (swellOpt && Number.isFinite(swellOpt.Hs) && swellOpt.Hs > 0) {
     // meteorological "from" bearing → travel direction in twin frame: from 285° → travels toward 105°
     const fromDeg = Number.isFinite(swellOpt.fromDeg) ? swellOpt.fromDeg : 285;
-    const tp = (Number.isFinite(swellOpt.Tp) && swellOpt.Tp > 0) ? swellOpt.Tp : 7;
+    const tp = (Number.isFinite(swellOpt.Tp) && swellOpt.Tp > 0) ? Math.min(40, swellOpt.Tp) : 7;
     const to = (fromDeg + 180) * Math.PI / 180;
-    swell = { Hs: swellOpt.Hs, Tp: tp, dirX: Math.sin(to), dirZ: -Math.cos(to) };
+    swell = { Hs: Math.min(50, swellOpt.Hs), Tp: tp, dirX: Math.sin(to), dirZ: -Math.cos(to) };
   }
   return {
     U10: U, fetchM: fetch, onshore: onshore > 0.05,
@@ -85,4 +88,4 @@ export function beaufort(U) {
   let b = 0; while (b < lim.length && U >= lim[b]) b++; return b;
 }
 
-export const deepWavelength = T => (Number.isFinite(T) && T > 0) ? G * T * T / TAU : 0;
+export const deepWavelength = T => (Number.isFinite(T) && T > 0) ? G * Math.min(1e6, T) * Math.min(1e6, T) / TAU : 0;

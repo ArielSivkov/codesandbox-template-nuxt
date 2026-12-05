@@ -732,6 +732,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'לב תל אביב / פינסקר-בר גיורא', slug: 'pinskertlv', lat: 32.07989, lon: 34.77602, inLocalNat: true },
       { name: 'רחובות מרכז / רמב״ם-הרשנזון', slug: 'rambamrehovot', lat: 31.88373, lon: 34.79270, inLocalNat: true },
     ],
+    block78: [
+      { name: 'מתחם הבורסה / רמת גן מערב', slug: 'bursarg', lat: 32.08901, lon: 34.80775, inLocalNat: true },
+      { name: 'רחובות מזרח / בר כוכבא-אברבנאל', slug: 'barkochbarehovot', lat: 31.89065, lon: 34.81918, inLocalNat: true },
+      { name: 'נתניה מרכז-מזרח / לבונטין-וייסבורג', slug: 'levontinnetanya', lat: 32.32363, lon: 34.85983, inLocalNat: true },
+      { name: 'יד אליהו / כפר שלם צפון (תל אביב)', slug: 'kfarshalomntlv', lat: 32.05291, lon: 34.79732, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {
