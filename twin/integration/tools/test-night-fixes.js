@@ -9450,6 +9450,75 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 74 / F334 (ג): buildings/src/typology.js מונע גלישת 32-ביט ב-pack, מגדר footprintDims(1e200) ומסונכרן 3×');
   }
 
+  // ---- סבב 75 (F335–F338): buildings/{facades,landmarks} (3×) & adapters/{72-rf-link-budget,73-gnss-leo-ekf} ----
+  {
+    const vm75 = require('vm');
+    const TWIN_ROOT75 = path.resolve(WORLD, '..', '..');
+
+    // --- F335 (א,ב,ג): buildings/src/facades.js (מסונכרן 3×) ---
+    const fcSrc75 = fs.readFileSync(path.join(TWIN_ROOT75, 'buildings/src/facades.js'), 'utf8');
+    let fcHeadless = false;
+    try { vm75.runInContext(fcSrc75, vm75.createContext({ console, Math, Number, Object, Array, Set, Map, Int16Array, Float32Array }), { filename: 'facades.js' }); fcHeadless = true; } catch (_) {}
+    ok(fcHeadless, 'סבב 75 / F335 (א): buildings/src/facades.js מגדר טעינה headless ללא typology');
+    const fhBlk75 = fcSrc75.slice(fcSrc75.indexOf('function fixHeight'), fcSrc75.indexOf('// ---------- ציוד גג'));
+    ok(/Number\.isFinite\(H\)\s*&&\s*H\s*>\s*0|!Number\.isFinite\(H\)\s*\|\|\s*!\(H\s*>\s*0\)/.test(fhBlk75) && /!mesh\s*\|\|\s*!mesh\.geometry/.test(fhBlk75),
+      'סבב 75 / F335 (ב): buildings/src/facades.js מגדר null וגובה לא סופי/שלילי ב-fixHeight()');
+    const attBlk75 = fcSrc75.slice(fcSrc75.indexOf('function attach('));
+    const fcBuf75 = fs.readFileSync(path.join(TWIN_ROOT75, 'buildings/src/facades.js'));
+    const fc3Synced = Buffer.compare(fcBuf75, fs.readFileSync(path.join(TWIN_ROOT75, 'integration/world/mods/buildings/src/facades.js'))) === 0 &&
+                      Buffer.compare(fcBuf75, fs.readFileSync(path.join(TWIN_ROOT75, 'preview/world/mods/buildings/src/facades.js'))) === 0;
+    ok(/Math\.min\(\s*20000/.test(attBlk75) && /function labels\(w,\s*h\)[\s\S]{0,160}Number\.isFinite\(w\)/.test(attBlk75) && fc3Synced,
+      'סבב 75 / F335 (ג): buildings/src/facades.js תוחם CAP, מגדר labels(w,h) ומסונכרן 3×');
+
+    // --- F336 (א,ב,ג): buildings/src/landmarks.js (מסונכרן 3×) ---
+    const lm75 = require(path.join(TWIN_ROOT75, 'buildings/src/landmarks.js'));
+    const lmSrc75 = fs.readFileSync(path.join(TWIN_ROOT75, 'buildings/src/landmarks.js'), 'utf8');
+    const th75a = lm75.targetHeight({ h: 1e9 }), th75b = lm75.targetHeight({ floors: 1e9 });
+    ok(th75a && th75a.h <= 1000 && th75b && th75b.h <= 1000,
+      'סבב 75 / F336 (א): buildings/src/landmarks.js תוחם גובה וקומות קיצון ב-targetHeight()');
+    const ts75 = lm75.toSample([1e200, -1e200]);
+    ok(Array.isArray(ts75) && ts75[0] === 0 && ts75[1] === 0,
+      'סבב 75 / F336 (ב): buildings/src/landmarks.js מגדר קואורדינטות קיצון ב-toSample()');
+    const lmBuf75 = fs.readFileSync(path.join(TWIN_ROOT75, 'buildings/src/landmarks.js'));
+    const lm3Synced = Buffer.compare(lmBuf75, fs.readFileSync(path.join(TWIN_ROOT75, 'integration/world/mods/buildings/src/landmarks.js'))) === 0 &&
+                      Buffer.compare(lmBuf75, fs.readFileSync(path.join(TWIN_ROOT75, 'preview/world/mods/buildings/src/landmarks.js'))) === 0;
+    ok(/if\s*\(\s*root\s*\)\s*\{/.test(lmSrc75) && lm3Synced,
+      'סבב 75 / F336 (ג): buildings/src/landmarks.js מגדר root חסר ב-UMD ומסונכרן 3×');
+
+    // --- F337 (א,ב,ג): adapters/72-rf-link-budget.js ---
+    const rf75 = require(path.join(WORLD, 'adapters/72-rf-link-budget.js'));
+    const rfSrc75 = fs.readFileSync(path.join(WORLD, 'adapters/72-rf-link-budget.js'), 'utf8');
+    const ev75 = rf75.evaluateSatelliteLink({ satId: 'S1', index: 0, slantRangeKm: 1e300, elevationDeg: 45, azimuthDeg: 180 }, { x: 0, y: 10, z: 0 });
+    const ev75n = rf75.evaluateSatelliteLink({ satId: 'S2', index: 1, slantRangeKm: NaN, elevationDeg: 45, azimuthDeg: 180 }, { x: 0, y: 10, z: 0 });
+    ok(ev75 && Number.isFinite(ev75.fsplDb) && Number.isFinite(ev75.snrDb) && ev75.slantRangeKm <= 1e6 && ev75n && Number.isFinite(ev75n.slantRangeKm),
+      'סבב 75 / F337 (א): adapters/72-rf-link-budget.js תוחם slantRangeKm קיצוני ומחזיר ערך מנורמל');
+    let rfSky75 = false;
+    try {
+      const r1 = rf75.analyzeAshdodSkyAndSelectBeam({ config: { planes: 1e6, satsPerPlane: 100 }, buffers: {} }, { x: 0, y: 10, z: 0 }, { azBins: 4, elBins: 2 });
+      const r2 = rf75.analyzeAshdodSkyAndSelectBeam({ config: { planes: 1, satsPerPlane: 2 }, buffers: { elevationDeg: new Float32Array([50, 60]) } }, { x: 0, y: 10, z: 0 }, { azBins: 4, elBins: 2 });
+      rfSky75 = !!(r1 && r2 && r1.visibleConeSats === 0 && r2.visibleConeSats === 0);
+    } catch (_) {}
+    ok(rfSky75, 'סבב 75 / F337 (ב): adapters/72-rf-link-budget.js מגדר elBuf/getSatelliteTelemetry חסרים ב-analyzeAshdodSkyAndSelectBeam');
+    ok(/disposed/.test(rfSrc75.slice(rfSrc75.indexOf('function dispose()'))),
+      'סבב 75 / F337 (ג): adapters/72-rf-link-budget.js הופך dispose() של כיפת החסימה לאידמפוטנטי');
+
+    // --- F338 (א,ב,ג): adapters/73-gnss-leo-ekf.js ---
+    const ekf75 = require(path.join(WORLD, 'adapters/73-gnss-leo-ekf.js'));
+    const ekfSrc75 = fs.readFileSync(path.join(WORLD, 'adapters/73-gnss-leo-ekf.js'), 'utf8');
+    let ekf75a = false, ekf75b = false;
+    try { const r = ekf75.createNavigationEkfEngine({ seed: 42 }).stepNavigation(1.0, 0.05, null, {}, {}); ekf75a = !!(r && Number.isFinite(r.ekfPos.x)); } catch (_) {}
+    try {
+      const r = ekf75.createNavigationEkfEngine({ seed: 42 }).stepNavigation(2.0, 0.05, { config: { planes: 1, satsPerPlane: 2 }, buffers: { elevationDeg: new Float32Array([50, NaN]), azimuthDeg: new Float32Array([NaN, 90]) } }, null, {});
+      ekf75b = !!(r && Number.isFinite(r.ekfPos.x) && Number.isFinite(r.ekfPos.y) && r.leoDopplerUpdates === 0);
+    } catch (_) {}
+    const pred75 = ekfSrc75.slice(ekfSrc75.indexOf('function predictImu'), ekfSrc75.indexOf('function stepNavigation'));
+    ok(ekf75a && /Math\.min\(\s*100/.test(pred75) && /!truth\s*\|\|\s*!truth\.acc/.test(pred75),
+      'סבב 75 / F338 (א): adapters/73-gnss-leo-ekf.js מגדר truth=null, תקרת imuNoiseScale ו-rfModule ללא traceUrbanLos');
+    ok(ekf75b, 'סבב 75 / F338 (ב): adapters/73-gnss-leo-ekf.js מדלג על לווייני LEO עם elBuf/azBuf לא סופיים');
+    ok(/disposed/.test(ekfSrc75.slice(ekfSrc75.indexOf('function dispose()'))),
+      'סבב 75 / F338 (ג): adapters/73-gnss-leo-ekf.js הופך dispose() של שכבת ה-EKF לאידמפוטנטי');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

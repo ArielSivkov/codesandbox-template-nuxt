@@ -256,7 +256,7 @@
     if (!satTelemetry || !terminalPos) return null;
     const opts = Object.assign({ rainRateMmHr: 0.0, obstacles: DEFAULT_ASHDOD_OBSTACLES }, (options && typeof options === 'object') ? options : {});
     if (!Array.isArray(opts.obstacles)) opts.obstacles = DEFAULT_ASHDOD_OBSTACLES;
-    const slantKm = Number.isFinite(satTelemetry.slantRangeKm) && satTelemetry.slantRangeKm > 0 ? satTelemetry.slantRangeKm : 550.0;
+    const slantKm = Number.isFinite(satTelemetry.slantRangeKm) && satTelemetry.slantRangeKm > 0 ? Math.min(1e6, satTelemetry.slantRangeKm) : 550.0;
     const distM = slantKm * 1000.0;
     const elDeg = Number.isFinite(satTelemetry.elevationDeg) ? Math.max(-90.0, Math.min(90.0, satTelemetry.elevationDeg)) : 45.0;
     const azDeg = Number.isFinite(satTelemetry.azimuthDeg) ? satTelemetry.azimuthDeg : 0.0;
@@ -304,7 +304,7 @@
       satIndex: satTelemetry.index,
       azimuthDeg: azDeg,
       elevationDeg: elDeg,
-      slantRangeKm: satTelemetry.slantRangeKm,
+      slantRangeKm: slantKm,
       dopplerKhz: satTelemetry.dopplerKhz,
       rttLatencyMs: satTelemetry.rttLatencyMs,
       fsplDb,
@@ -379,17 +379,23 @@
     const skyClearancePct = (clearCells / totalDomeCells) * 100.0;
 
     // Evaluate all satellites currently inside the >=25 deg cone
-    const totalSats = leoEngine.config.planes * leoEngine.config.satsPerPlane;
     const elBuf = leoEngine.buffers.elevationDeg;
+    const rawSats = (Number.isFinite(leoEngine.config.planes) && Number.isFinite(leoEngine.config.satsPerPlane))
+      ? Math.max(0, Math.floor(leoEngine.config.planes) * Math.floor(leoEngine.config.satsPerPlane))
+      : 0;
+    const totalSats = (elBuf && typeof elBuf.length === 'number' && typeof leoEngine.getSatelliteTelemetry === 'function')
+      ? Math.min(10000, elBuf.length, rawSats)
+      : 0;
     const candidateLinks = [];
 
     let highestElLink = null;
     let bestRfLink = null;
 
     for (let i = 0; i < totalSats; i++) {
-      if (elBuf[i] >= opts.minElevationDeg) {
+      if (Number.isFinite(elBuf[i]) && elBuf[i] >= opts.minElevationDeg) {
         const telem = leoEngine.getSatelliteTelemetry(i);
         const link = evaluateSatelliteLink(telem, terminalPos, opts);
+        if (!link) continue;
         candidateLinks.push(link);
 
         if (!highestElLink || link.elevationDeg > highestElLink.elevationDeg) {
@@ -528,11 +534,14 @@
       colAttr.needsUpdate = true;
     }
 
+    let disposed = false;
     function dispose() {
+      if (disposed) return;
+      disposed = true;
       if (domeMesh.parent && typeof domeMesh.parent.remove === 'function') domeMesh.parent.remove(domeMesh);
       else if (typeof scene.remove === 'function') scene.remove(domeMesh);
-      geometry.dispose();
-      material.dispose();
+      if (geometry && typeof geometry.dispose === 'function') geometry.dispose();
+      if (material && typeof material.dispose === 'function') material.dispose();
     }
 
     return {

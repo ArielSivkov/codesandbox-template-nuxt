@@ -285,8 +285,9 @@
      * Propagate 15-State ES-EKF with strapdown IMU measurements over dtSec.
      */
     function predictImu(dtSec, truth, imuNoiseScale) {
+      if (!truth || !truth.acc || !truth.euler) return;
       const dt = Number.isFinite(dtSec) ? Math.max(0.001, Math.min(0.25, dtSec)) : 0.016;
-      const nScale = typeof imuNoiseScale === 'number' && Number.isFinite(imuNoiseScale) ? Math.max(0.0, imuNoiseScale) : 1.0;
+      const nScale = typeof imuNoiseScale === 'number' && Number.isFinite(imuNoiseScale) ? Math.max(0.0, Math.min(100.0, imuNoiseScale)) : 1.0;
 
       // Simulated raw IMU measurements = true kinematics + true bias + white noise
       const sigmaAcc = 0.035 * nScale;
@@ -407,7 +408,7 @@
         const uy = Math.sin(elRad);
         const uz = -cosEl * Math.cos(azRad);
 
-        const losCheck = rfModule
+        const losCheck = (rfModule && typeof rfModule.traceUrbanLos === 'function')
           ? rfModule.traceUrbanLos(truth.pos, gSat.azDeg, gSat.elDeg)
           : { obstructed: s % 3 === 0, state: s % 3 === 0 ? 'BUILDING_BLOCKED' : 'CLEAR_LOS' };
 
@@ -459,16 +460,19 @@
       // 2. Fuse Starlink LEO Ku-Band (11.7 GHz) Doppler Range-Rate & Tightly-Coupled Pseudorange Constraint
       let leoDopplerUpdates = 0;
       if (optsStep.leoAidingActive && leoEngine && leoEngine.config && leoEngine.buffers && leoEngine.buffers.elevationDeg && leoEngine.buffers.azimuthDeg) {
-        const totalSats = Math.min(leoEngine.buffers.elevationDeg.length, leoEngine.buffers.azimuthDeg.length, (leoEngine.config.planes | 0) * (leoEngine.config.satsPerPlane | 0));
+        const rawLeo = (Number.isFinite(leoEngine.config.planes) && Number.isFinite(leoEngine.config.satsPerPlane))
+          ? Math.max(0, Math.floor(leoEngine.config.planes) * Math.floor(leoEngine.config.satsPerPlane))
+          : 0;
+        const totalSats = Math.min(10000, leoEngine.buffers.elevationDeg.length, leoEngine.buffers.azimuthDeg.length, rawLeo);
         const elBuf = leoEngine.buffers.elevationDeg;
         const azBuf = leoEngine.buffers.azimuthDeg;
 
         // Pick up to 4 unobstructed high-elevation Starlink LEO satellites
         for (let i = 0; i < totalSats && leoDopplerUpdates < 4; i++) {
-          if (elBuf[i] >= 28.0) {
+          if (Number.isFinite(elBuf[i]) && Number.isFinite(azBuf[i]) && elBuf[i] >= 28.0) {
             const azDeg = azBuf[i];
             const elDeg = elBuf[i];
-            const losLeo = rfModule
+            const losLeo = (rfModule && typeof rfModule.traceUrbanLos === 'function')
               ? rfModule.traceUrbanLos(truth.pos, azDeg, elDeg)
               : { obstructed: false };
 
@@ -675,7 +679,10 @@
       ellipsoidMesh.scale.set(sx, sy, sz);
     }
 
+    let disposed = false;
     function dispose() {
+      if (disposed) return;
+      disposed = true;
       if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
       else if (typeof scene.remove === 'function') scene.remove(group);
       truthTrail.geom.dispose();

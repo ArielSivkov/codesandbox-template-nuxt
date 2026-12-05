@@ -5,7 +5,7 @@
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else { root.ESHBuildings = root.ESHBuildings || {}; root.ESHBuildings.landmarks = api; }
+  else if (root) { root.ESHBuildings = root.ESHBuildings || {}; root.ESHBuildings.landmarks = api; }
 })(typeof self !== 'undefined' ? self : this, function () {
 'use strict';
 const GEOREF = { dx: 1507.82, dy: 757.76 };   // twin/groundtruth/ashdod_reference.json → georef_offset_itm_m
@@ -30,7 +30,7 @@ const ON_TILE = [
 ];
 
 // מודלים עצמאיים (אין טביעה באריח או שהיא לא מתאימה)
-function toSample(itm) { if (!Array.isArray(itm) || itm.length < 2 || !Number.isFinite(itm[0]) || !Number.isFinite(itm[1])) return [0, 0]; return [itm[0] - GEOREF.dx, itm[1] - GEOREF.dy]; }
+function toSample(itm) { if (!Array.isArray(itm) || itm.length < 2 || !Number.isFinite(itm[0]) || !Number.isFinite(itm[1]) || Math.abs(itm[0]) > 1e8 || Math.abs(itm[1]) > 1e8) return [0, 0]; return [itm[0] - GEOREF.dx, itm[1] - GEOREF.dy]; }
 const STANDALONE = [
   { key: 'light', he: 'מגדלור אשדוד – גבעת יונה', h: 42, year: 1966, conf: 'high',
     itm_real: [166617.0, 635816.8],                     // מ-31°48′50″N 34°38′47″E (pyproj, EPSG:2039)
@@ -48,7 +48,7 @@ STANDALONE.forEach(s => { s.itm = toSample(s.itm_real); });
 const byId = new Map(ON_TILE.map(l => [l.id, l]));
 function landmarkOf(id) { if ((typeof id !== 'string' && typeof id !== 'number') || id === '') return null; const s = String(id); return byId.get(s.startsWith('w') || s.startsWith('r') ? s : 'w' + s) || null; }
 /* גובה יעד לציון דרך: h מצוטט, אחרת קומות × 3.3 (מסומן proc), אחרת null */
-function targetHeight(l) { if (!l) return null; if (Number.isFinite(l.h) && l.h > 0) return { h: l.h, basis: 'data' }; if (Number.isFinite(l.floors) && l.floors > 0) return { h: l.floors * 3.3 + 1, basis: 'proc' }; return null; }
+function targetHeight(l) { if (!l) return null; if (Number.isFinite(l.h) && l.h > 0) return { h: Math.min(1000, l.h), basis: 'data' }; if (Number.isFinite(l.floors) && l.floors > 0) return { h: Math.min(1000, Math.min(250, l.floors) * 3.3 + 1), basis: 'proc' }; return null; }
 
 return { GEOREF, ON_TILE, STANDALONE, landmarkOf, targetHeight, toSample };
 });

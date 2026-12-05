@@ -1979,3 +1979,25 @@
 | faults_0 | PASS | faults=0 |  |  |
 | console_0 | PASS | errors=0 |  |  |
 | heap | PASS | 77.8MB -> 104.4MB (1.34x) | limit < 1.5x |  |
+## Round 2026-12-05 23:40:40 — 16/16 (100%)
+- URL: `http://127.0.0.1:65148/world/index.html?auto&tier=medium&nat=0&nointro`
+- Heap: 71.8MB → 105.2MB (1.47×) · Faults: 0 · Console errors: 0
+
+| Check | Result | Metric | Detail | Shot |
+|---|---|---|---|---|
+| load | PASS | 13.12s | limit < 20s (startHeap=71.8MB, gc-settled 10s) |  |
+| walk_10s | PASS | 4.64m | from (-1509.0,244.2) to (-1510.8,248.5) ?at=164754,634158 |  |
+| car_10s | PASS | 5.26m / dark 14.8% | ?at=164748,634151 |  |
+| drone_30m | PASS | peak=32.5m -> end=20.4m (sim 5.2s/3.7s) | walkHud="30 מ׳ מעל הים (משוער)" vs droneStart="0 מ׳ מעל הקרקע" ?at=164748,634149 |  |
+| alt_unit_f10 | PASS | walk="מ׳ מעל הים (משוער)" / drone="מ׳ מעל הקרקע" | Finding 10 check: drone shows AGL unit |  |
+| day_night | PASS | noon=34° / night=-31.1° |  |  |
+| big_eye | PASS | dark=1.8% uniform=7.9% | ?at=164748,634149 | shots/2026-12-05T23-40-11_bigeye-check.jpg |
+| globe_back | PASS | on=true -> back=walk israelVis=true | labels=[{"vis":true,"scale":0.05},{"vis":true,"scale":0.05}] |  |
+| spaceship_5km | PASS | mode=spaceship alt=1529m uniform=18.2% | brake S: 1418.4->1364.4 km/h ?at=164579,633763 |  |
+| spaceship_brake_f11 | PASS | 1418.4 -> 1364.4 km/h | Finding 11 check: KeyS must slow spaceship |  |
+| gate_jaffa | PASS | ok=false ground=undefinedm | nat=0 local mode: out-of-bounds as expected (Betzalel Finding 1 tested online) ?at=164564,633730 |  |
+| chess | PASS | newGame=true moved=true stoodUp=true |  |  |
+| compare | PASS | opened=true active=true closed=true |  |  |
+| faults_0 | PASS | faults=0 |  |  |
+| console_0 | PASS | errors=0 |  |  |
+| heap | PASS | 71.8MB -> 105.2MB (1.47x) | limit < 1.5x |  |

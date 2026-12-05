@@ -744,6 +744,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'רמת חן / אלוף שדה (רמת גן)', slug: 'alufsadeh_rg', lat: 32.06199, lon: 34.81846, inLocalNat: true },
       { name: 'בת ים צפון / ארלוזורוב-בן גוריון', slug: 'arlozorovby', lat: 32.02567, lon: 34.74451, inLocalNat: true },
     ],
+    block80: [
+      { name: 'פתח תקווה מזרח / שלמה-תפוצות ישראל', slug: 'shlomopt', lat: 32.08026, lon: 34.90312, inLocalNat: true },
+      { name: 'לוד דרום / השייטת-מידנק', slug: 'hashayetetlod', lat: 31.94494, lon: 34.88241, inLocalNat: true },
+      { name: 'ביצרון / שדרות ההשכלה (תל אביב)', slug: 'bitzarontlv', lat: 32.07094, lon: 34.79724, inLocalNat: true },
+      { name: 'מודיעין צפון / שדרות החשמונאים', slug: 'hashmonaimmodiin', lat: 31.90912, lon: 35.00940, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

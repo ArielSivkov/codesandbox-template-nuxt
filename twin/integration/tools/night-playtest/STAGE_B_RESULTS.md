@@ -1803,3 +1803,15 @@
 | יעד city:בת ים צפון / ארלוזורוב-בן גוריון | PASS | loaded=true ground=1m nearBlds=115 walk=3.3m dark=0% shot=shots/stageb_city_arlozorovby.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-05 23:37:01 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:פתח תקווה מזרח / שלמה-תפוצות ישראל | PASS | loaded=true ground=1m nearBlds=21 walk=0.7m dark=1.2% shot=shots/stageb_city_shlomopt.jpg |
+| יעד city:לוד דרום / השייטת-מידנק | PASS | loaded=true ground=1m nearBlds=81 walk=2.8m dark=1.7% shot=shots/stageb_city_hashayetetlod.jpg |
+| יעד city:ביצרון / שדרות ההשכלה (תל אביב) | PASS | loaded=true ground=1m nearBlds=76 walk=2.8m dark=0.6% shot=shots/stageb_city_bitzarontlv.jpg |
+| יעד city:מודיעין צפון / שדרות החשמונאים | PASS | loaded=true ground=1m nearBlds=38 walk=3.8m dark=0% shot=shots/stageb_city_hashmonaimmodiin.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

@@ -1961,3 +1961,24 @@
 | רמת חן / אלוף שדה (רמת גן) | מיקום `32.06199, 34.81846` במפה | אריח `181_662` במאגר | כמות `70` מבנים | מרחק `2.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
 | בת ים צפון / ארלוזורוב-בן גוריון | מיקום `32.02567, 34.74451` במפה | אריח `174_658` במאגר | כמות `115` מבנים | מרחק `3.3m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
 - **אימותים מלאים:** `test-night-fixes` **`896/896 PASS`**, `test-chess-lessons` `22/22`, `buildings/tests/{typology,decorate,interiors_shader}` `14/14`, `test-gates`/`test-globe`/`test-compare-pose`/`test-mp` (`81/81`), `sync-copies --check` **`48/48` (`0` הבדלים)**.
+
+
+## ציד עומק סבב `75` — ציון דרך `908/908` יחידה ו־`316` יישובים ישראליים (`06.12.2026 01:31–01:44`, ענף `ag/night-playtest`!)
+- **ציד עומק `deep_hunt_r75.js` (`4` מודולי בניינים, ציוני דרך, תקציב ערוץ RF ו־EKF לווייני: `buildings/src/{facades,landmarks}.js` ×3, `adapters/72-rf-link-budget.js`, ו־`adapters/73-gnss-leo-ekf.js`):**
+  - **לפני תיקון (`before`):** אותרו **`12` ממצאים (`RED 12`)**, כולל קריסת טעינה headless ללא `typology`, חוסר גידור `H=NaN`/שלילי ב־`fixHeight()`, חוסר תקרת `CAP` וגידור `labels(w,h)` ב־`facades.js`, גובה/קומות קיצון לא תחומים ב־`targetHeight(1e9)`, קואורדינטות `1e200` ב־`toSample()` ו־`root` לא מגודר ב־`landmarks.js`, גלישת `slantRangeKm=1e300` והחזרת `NaN`, קריסת `elBuf`/`getSatelliteTelemetry` חסרים ו־`dispose()` לא אידמפוטנטי ב־`72-rf-link-budget.js`, וקריסת `truth=null`/`imuNoiseScale` קיצוני/`rfModule` ללא `traceUrbanLos`, לווייני LEO עם `NaN` ב־`elBuf`/`azBuf` ו־`dispose()` לא אידמפוטנטי ב־`73-gnss-leo-ekf.js`.
+  - **תיקוני שורש בשיטת `TDD` (`RED 12 -> GREEN 908/908 PASS` — חציית רף `900` בדיקות יחידה!):**
+    1. **ממצא `F335` (`buildings/src/facades.js` — מסונכרן `3×`):** גידור טעינה headless ללא `typology`, גידור `mesh`/גובה לא סופי או לא חיובי ב־`fixHeight()`, תחימת `CAP <= 20000` וגידור `labels(w, h)`.
+    2. **ממצא `F336` (`buildings/src/landmarks.js` — מסונכרן `3×`):** תחימת `h <= 1000` ו־`floors <= 250` ב־`targetHeight()`, גידור `|itm| <= 1e8` ב־`toSample()`, וגידור `if (root)` במעטפת ה־UMD.
+    3. **ממצא `F337` (`adapters/72-rf-link-budget.js`):** תחימת `slantRangeKm <= 1e6` והחזרת הערך המנורמל ב־`evaluateSatelliteLink()`, גידור `elBuf`/`getSatelliteTelemetry`/תקרת `10000` ב־`analyzeAshdodSkyAndSelectBeam()`, והפיכת `dispose()` של כיפת החסימה לאידמפוטנטי.
+    4. **ממצא `F338` (`adapters/73-gnss-leo-ekf.js`):** גידור `truth=null` ותחימת `imuNoiseScale <= 100` ב־`predictImu()`, גידור `typeof rfModule.traceUrbanLos === 'function'` ודילוג על לווייני LEO לא סופיים ב־`stepNavigation()`, והפיכת `dispose()` של שכבת ה־EKF לאידמפוטנטי.
+  - **אחרי תיקון (`deep_hunt_r75.js --after`):** **`0 findings`** (`PASS=13/13`, `ERRS=0`, `faults=0`, `rfOk=true, ekfOk=true`), אומת ויזואלית ב־`shots/dh75_world_after.jpg`.
+- **סריקת `4` שכונות צפופות נוספות (`upgraded.js --phase cities --cities-set block80`, `4/4 PASS`, `0` שגיאות JS → `316` יישובים ישראליים אמיתיים!):**
+
+| יישוב / שכונה | קואורדינטות | אריח | מבנים קרובים | מרחק הליכה | חושך | סטטוס |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| פתח תקווה מזרח / שלמה-תפוצות ישראל | מיקום `32.08026, 34.90312` במפה | אריח `189_664` במאגר | כמות `21` מבנים | מרחק `0.7m` בהליכה | חושך `1.2%` בפריים | תקין — צולם ואומת ויזואלית |
+| לוד דרום / השייטת-מידנק | מיקום `31.94494, 34.88241` במפה | אריח `187_649` במאגר | כמות `81` מבנים | מרחק `2.8m` בהליכה | חושך `1.7%` בפריים | תקין — צולם ואומת ויזואלית |
+| ביצרון / שדרות ההשכלה (תל אביב) | מיקום `32.07094, 34.79724` במפה | אריח `179_663` במאגר | כמות `76` מבנים | מרחק `2.8m` בהליכה | חושך `0.6%` בפריים | תקין — צולם ואומת ויזואלית |
+| מודיעין צפון / שדרות החשמונאים | מיקום `31.90912, 35.00940` במפה | אריח `199_645` במאגר | כמות `38` מבנים | מרחק `3.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+- **בדיקה תקנית נקייה (`standard.js --settle-gc`, `RAM 3382MB`):** **`16/16 (100%)`** (`load=13.12s < 20s`, `walk=4.64m`, `car=5.26m dark=14.8%`, `drone peak=32.5m`, `spaceship brake 1418.4->1364.4 km/h`, `heap 71.8→105.2MB = 1.47x < 1.5x`, `faults=0`, `errors=0`).
+- **אימותים מלאים:** `test-night-fixes` ציון דרך **`908/908 PASS`**, `buildings/tests/{typology,decorate,interiors_shader}` `14/14`, `maritime/test/{boat,waves,contract}` `18/18`, `physics/test/sun` `4/4`, `test-chess-engine` `16/16`, `test-chess-lessons` `22/22`, `test-map2d` `22/22`, `test-mp` `81/81`, `test-gates`/`test-globe`/`test-compare-pose`, `test-lab-{checks,dispose,drawcalls}` `15/15`, `npc/tests/life.test` `11/11`, `studio-release-gate` **`RELEASE_GATE_PASSED`**, `sync-copies --check` **`48/48` (`0` הבדלים)**, `sky/tools/build.mjs --check` תקין, `decisions_ledger.py verify` **`OK (6 records, head=96d08dd9fa8b)`**, `shots/` = `124 (< 200)` צילומים.
