@@ -1,0 +1,13 @@
+{
+  "what": "נקודת ההיצמדות החציונית של הזרם לגג קובייה בשכבת גבול טורבולנטית (סוף בועת ההיפרדות שעל הגג, H4)",
+  "source": "Hearst R.J., Gomit G., Ganapathisubramani B. (2016) Effect of turbulence on the wake of a wall-mounted cube. J. Fluid Mech. 804:513–530, doi:10.1017/jfm.2016.565; עותק המחבר: https://eprints.soton.ac.uk/400432/",
+  "where_in_source": "טבלה 2: x̃t/h = 0.35, 0.48, 0.46, 0.44 (מקרים A–D) – 'the median point of attachment to the top surface'; סעיף 4: 'the flow appears to be attached to the top surface, at least near the trailing edge'; סעיף 5: 'the origin of the x-axis is at the centre of the cube'",
+  "conditions": "h/δ ≈ 0.47, Re_x ≈ 1.8e6; ההיצמדות לגג לסירוגין (γt = 0.24–0.48 בטבלה 2)",
+  "xt_from_centre_over_h": [0.35, 0.48, 0.46, 0.44],
+  "xt_from_leading_edge_over_h": [0.85, 0.98, 0.96, 0.94],
+  "median_from_leading_edge_over_h": 0.95,
+  "origin_note": "המאמר קובע שראשית ציר x במרכז הקובייה (סעיף 5) ולא מגדיר ראשית אחרת ל-x̃t; לכן השפה הקדמית ב-x/h = −0.5 וההמרה היא x̃t/h + 0.5. זה עקבי עם 'near the trailing edge' ועם 'approaches the leading edge as u′h increases' (0.48→0.44 בין B ל-D). ההנחה שאותה ראשית משמשת ל-x̃t – הסקה, לא ציטוט",
+  "tolerance_over_h": 0.1,
+  "tolerance_note": "פיזור 4 המקרים 0.13h (מקרה A, טורבולנציה נמוכה, הוא החריג); מדידה אחת בלבד (n=1, קובייה); גובה הבועה מעל הגג (0.22R) לא נמדד במאמר – נשאר מ-ASHRAE",
+  "license_note": "מספרים בודדים מתוך מאמר מדעי (ציטוט עובדות), לא נתונים גולמיים"
+}

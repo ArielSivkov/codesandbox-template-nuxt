@@ -257,6 +257,15 @@ const a = SIM.windAt(0, 2, 0, 0, flat).speed, b = SIM.windAt(0, 60, 0, 0, flat).
         if (o.zone === 'roof-separation') nS++; else nU++;
         mxF = Math.max(mxF, Math.abs(f - o.mean / C.meanSpeed(y))); } }
     ok(nS > 300 && nU > 1000 && nMis === 0 && mxF < 1e-9, `גג (H4) במשחק = המודול הקנוני: ${nS} נקודות בבועת ההיפרדות, ${nU} בשכבת ההאצה (4 מקרים, מסובבים, שני בניינים), אזור שגוי ב-${nMis}, סטייה מרבית ${mxF.toExponential(1)}`);
+    // אורך בועת הגג מול מדידה: קובייה h=20 מ' (R=h), רוח מערבית, 0.5 מ' מעל הגג בציר – עד איפה הבועה (במשחק ובמודול) מול x̃t הנמדד
+    { const ref = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../../physics/test/wind_cube_roof_attachment.json'), 'utf8'));
+      const h = 20, cube = box(0, 0, h, h, h, 0), C = cw({ speed10: 6, fromDeg: 270, gusts: false, buildings: [{ x: 0, z: 0, sx: h, sz: h, h, rot: 0 }] });
+      let xg = 0, xm = 0;
+      for (let s = 0.0025; s < 1; s += 0.005) { const x = -h / 2 + s * h; SIM.roofFactor(x, h + 0.5, 0, cube, 90 * D2R_, O);
+        if (O.roof === 1) xg = s; if (C.at(x, h + 0.5, 0).zone === 'roof-separation') xm = s; }
+      const med = ref.median_from_leading_edge_over_h, e = Math.abs(xg - med), conv = ref.xt_from_centre_over_h.every((v, i) => Math.abs(v + 0.5 - ref.xt_from_leading_edge_over_h[i]) < 1e-9);
+      ok(conv && Math.abs(xg - xm) < 0.011 && e <= ref.tolerance_over_h,
+        `בועת הגג של קובייה מול מדידה (Hearst ואח' 2016, JFM 804, x̃t): במשחק ${xg.toFixed(2)}h משפת הגג הקדמית, במודול ${xm.toFixed(2)}h, נמדד ${med}h (חציון, ${Math.min(...ref.xt_from_leading_edge_over_h)}–${Math.max(...ref.xt_from_leading_edge_over_h)}h) – שגיאה ${e.toFixed(2)}h (סף ${ref.tolerance_over_h}h); גובה הבועה 0.22R לא נמדד (ASHRAE)`); }
     // windAt: בניין 20×40×30 מ' (R≈33 מ'), רוח מערבית 6 מ'/ש': 1 מ' מעל הגג, 5 מ' משפת הגג הפונה לרוח → ×0.3 (בועת היפרדות; היה ×1); 15 מ' מעל הגג → האצה
     const bw = box(0, 0, 20, 40, 30, 0), sv = Object.assign({}, SIM.weather); Object.assign(SIM.weather, { windSpeed: 6, windFrom: 270, gust: 1 });
     const Wd = { H: () => 0, near: () => [bw], edge: (b, x, z) => ({ d: 1e9, px: x, pz: z }) }, R = SIM.ashraeR(30, 40);

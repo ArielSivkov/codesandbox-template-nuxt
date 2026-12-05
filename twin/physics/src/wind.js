@@ -200,7 +200,7 @@ export function createWind(o = {}) {
       const along = dx * fl.x + dz * fl.z, cross = dx * px + dz * pz;
       const R = ashraeR(b.h, 2 * hw);
       const latFade = Math.max(0, Math.min(1, (hw + 0.25 * R - Math.abs(cross)) / (0.5 * R)));  // soft lateral edge
-      if (inFoot) { // H4 roof
+      if (inFoot) { // H4 roof. Lc = 0.9R checked (06.12.2026) vs cube roof attachment 0.85–0.98h from the leading edge (Hearst et al. 2016, JFM 804, table 2) – see physics/test/wind_cube_roof_attachment.json
         const dzRoof = yy - b.h, fromUpwind = along + hl;
         if (dzRoof < 0.22 * R && fromUpwind < 0.9 * R) { f = Math.min(f, 0.3); zone = 'roof-separation'; }
         else if (dzRoof < 3 * R) { const k = 1 + 0.25 * Math.exp(-dzRoof / (0.3 * R)); if (zone === 'free' || k > f) { f = Math.max(f, k); zone = 'roof-speedup'; } }
