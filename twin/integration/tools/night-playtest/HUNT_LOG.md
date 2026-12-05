@@ -1982,3 +1982,23 @@
 | מודיעין צפון / שדרות החשמונאים | מיקום `31.90912, 35.00940` במפה | אריח `199_645` במאגר | כמות `38` מבנים | מרחק `3.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
 - **בדיקה תקנית נקייה (`standard.js --settle-gc`, `RAM 3382MB`):** **`16/16 (100%)`** (`load=13.12s < 20s`, `walk=4.64m`, `car=5.26m dark=14.8%`, `drone peak=32.5m`, `spaceship brake 1418.4->1364.4 km/h`, `heap 71.8→105.2MB = 1.47x < 1.5x`, `faults=0`, `errors=0`).
 - **אימותים מלאים:** `test-night-fixes` ציון דרך **`908/908 PASS`**, `buildings/tests/{typology,decorate,interiors_shader}` `14/14`, `maritime/test/{boat,waves,contract}` `18/18`, `physics/test/sun` `4/4`, `test-chess-engine` `16/16`, `test-chess-lessons` `22/22`, `test-map2d` `22/22`, `test-mp` `81/81`, `test-gates`/`test-globe`/`test-compare-pose`, `test-lab-{checks,dispose,drawcalls}` `15/15`, `npc/tests/life.test` `11/11`, `studio-release-gate` **`RELEASE_GATE_PASSED`**, `sync-copies --check` **`48/48` (`0` הבדלים)**, `sky/tools/build.mjs --check` תקין, `decisions_ledger.py verify` **`OK (6 records, head=96d08dd9fa8b)`**, `shots/` = `124 (< 200)` צילומים.
+
+
+## ציד עומק סבב `76` — ציון דרך `920/920` יחידה ו־`320` יישובים ישראליים (`06.12.2026 01:44–01:54`, ענף `ag/night-playtest`!)
+- **ציד עומק `deep_hunt_r76.js` (`4` מודולי תוסף הבניינים החי המסונכרן `2×` בין `integration/world` לבין `preview/world`: `mods/plugins/buildings/dept/{typology,facades,landmarks}.js` + `mods/plugins/buildings/plugin.js`):**
+  - **לפני תיקון (`before`):** אותרו **`12` ממצאים (`RED 12`)**, כולל חזרת `prev=99` שגוי ב־`lodFor`, תקרות OOM פתוחות ב־`roofKit` (`ac=4.2e9`, `tank=8.57e8`), גלישת `32`־ביט ב־`pack(-1, 1e12)` וקריסת `footprintDims([null])` ב־`dept/typology.js`; קריסת טעינה headless ללא `typology`, חוסר גידור `mesh`/גובה לא סופי ב־`fixHeight()`, חוסר תקרת `CAP<=20000` וגידור `labels(w,h)` ב־`dept/facades.js`; חוסר תקרת `targetHeight(1e9)`, חוסר גידור `|itm|>1e8` ב־`toSample` ו־`root` ב־UMD של `dept/landmarks.js`; וחוסר גידור `getContext('2d')===null` ב־`barsTex()`, אי־אימות רשומות `pal[i]` ב־`setPalette()`, חוסר תחימת גובה/קומות רמזים ב־`patchHeight()` ו־`W.H=NaN` ב־`buildStandalone()`/`update()` של `plugin.js`.
+  - **תיקוני שורש בשיטת `TDD` (`RED 12 -> GREEN 920/920 PASS`):**
+    1. **ממצא `F339` (`plugins/buildings/dept/typology.js` — מסונכרן `2×`):** אימות `prev === 1 || prev === 2` ו־`dist` סופי ב־`lodFor()`, תקרות OOM ב־`roofKit()`, תחימה ומניעת גלישת `32`־ביט ב־`pack()`, וסינון `null`/`NaN`/`|coord|>1e8` ב־`footprintDims()`.
+    2. **ממצא `F340` (`plugins/buildings/dept/facades.js` — מסונכרן `2×`):** גידור טעינה headless ללא `typology`, גידור `mesh`/`H` לא סופי או `>1000` ב־`fixHeight()`, תחימת `CAP<=20000` וגידור `YZ=null` ב־`attach()`, וגידור `labels(w,h)`.
+    3. **ממצא `F341` (`plugins/buildings/dept/landmarks.js` — מסונכרן `2×`):** תחימת `h<=1000` ו־`floors<=250` ב־`targetHeight()`, גידור `|itm|<=1e8` ב־`toSample()`, וגידור `if (root)` במעטפת ה־UMD.
+    4. **ממצא `F342` (`plugins/buildings/plugin.js` — מסונכרן `2×`):** גידור `getContext('2d')===null` ב־`barsTex()`, אימות רשומות וערכי RGB סופיים ב־`setPalette()`, תחימת `H<=1000`/`floors<=250` ב־`patchHeight()`, וגידור `W.H=NaN` ב־`buildStandalone()` וב־`update()`.
+  - **אחרי תיקון (`deep_hunt_r76.js --after`):** **`0 findings`** (`PASS=13/13`, `ERRS=0`, `faults=0`, `hasPlugin=true`, `tyLodOk=true`, `lmCapOk=true`), אומת ויזואלית ב־`shots/dh76_world_after.jpg`.
+- **סריקת `4` שכונות צפופות נוספות (`upgraded.js --phase cities --cities-set block81`, `4/4 PASS`, `0` שגיאות JS → ציון דרך `320` יישובים ישראליים אמיתיים!):**
+
+| יישוב / שכונה | קואורדינטות | אריח | מבנים קרובים | מרחק הליכה | חושך | סטטוס |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| הפקולטה לחקלאות / מרכז וולקני (רחובות) | מיקום `31.90865, 34.80853` במפה | אריח `180_645` במאגר | כמות `43` מבנים | מרחק `1.2m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| קריית שרת / נווה זמר צפון (רעננה) | מיקום `32.19738, 34.86031` במפה | אריח `185_677` במאגר | כמות `54` מבנים | מרחק `5.5m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| שכונת השמשוני / קייזר סנטר (מודיעין) | מיקום `31.90911, 34.99883` במפה | אריח `198_645` במאגר | כמות `73` מבנים | מרחק `2.8m` בהליכה | חושך `0.2%` בפריים | תקין — צולם ואומת ויזואלית |
+| מתחם המסגר / מגדל סונול-נצבא (תל אביב) | מיקום `32.06189, 34.78669` במפה | אריח `178_662` במאגר | כמות `58` מבנים | מרחק `2.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+- **אימותים מלאים:** `test-night-fixes` ציון דרך **`920/920 PASS`** (כולל `F223 (ג)` סנכרון `2×`), `buildings/tests/{typology,decorate}` `12/12`, `test-lab-{checks,dispose,drawcalls}` `15/15`, `sync-copies --check` **`48/48` (`0` הבדלים)**, `shots/` = `121 (< 200)` צילומים.

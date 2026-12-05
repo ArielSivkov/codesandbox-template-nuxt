@@ -104,8 +104,16 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
     if (!Array.isArray(pal) || !pal.length || !S.world || !S.world.THREE) return;
     w = Array.isArray(w) ? w : [];
     const THREE = S.world.THREE, U = S.U || (S.mats && S.mats.facade.userData.uniforms); if (!U || !U.uYzPal) return;
-    const n = Math.min(8, pal.length); let tot = 0; for (let i = 0; i < n; i++) tot += w[i] || 0; let acc = 0; const cum = [];
-    for (let i = 0; i < 8; i++) { if (i < n) { acc += (w[i] || 0) / (tot || 1); U.uYzPal.value[i] = new THREE.Vector3(...pal[i]); } else U.uYzPal.value[i] = U.uYzPal.value[n - 1]; cum.push(i < n - 1 ? acc : 1.01); }
+    const valid = [], vw = [];
+    for (let i = 0; i < Math.min(8, pal.length); i++) {
+      const c = pal[i];
+      if (!Array.isArray(c) || c.length < 3 || !Number.isFinite(c[0]) || !Number.isFinite(c[1]) || !Number.isFinite(c[2])) continue;
+      valid.push([clamp(c[0], 0, 1), clamp(c[1], 0, 1), clamp(c[2], 0, 1)]);
+      vw.push(Number.isFinite(w[i]) && w[i] > 0 ? w[i] : 0);
+    }
+    const n = valid.length; if (!n) return;
+    let tot = 0; for (let i = 0; i < n; i++) tot += vw[i]; let acc = 0; const cum = [];
+    for (let i = 0; i < 8; i++) { if (i < n) { acc += (tot > 0 ? vw[i] / tot : 1 / n); U.uYzPal.value[i] = new THREE.Vector3(...valid[i]); } else U.uYzPal.value[i] = U.uYzPal.value[n - 1]; cum.push(i < n - 1 ? acc : 1.01); }
     U.uYzCum.value = cum;
   }
   // ספריית מראה (swarm/photolearn → look/look-library.json דרך tools/assemble.sh): פורמט סובלני; מה שלא מזוהה נשאר ברירת מחדל
@@ -263,8 +271,11 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
     b._yz = info; return info;
   }
   function patchHeight(b, H, floors) {
+    if (!b || !Number.isFinite(H) || !(H > 0)) return;
+    const safeH = clamp(H, 1, 1000);
+    const safeF = Number.isFinite(floors) && floors > 0 ? clamp(Math.round(floors), 1, 250) : Math.max(1, Math.round(safeH / 3.1));
     if (!S.patched.has(b)) S.patched.set(b, { h: b.h, top: b.top, floors: b.floors, conf: b.conf });
-    b.h = H; b.top = b.base + H; b.floors = floors;
+    b.h = safeH; b.top = (Number.isFinite(b.base) ? b.base : 0) + safeH; b.floors = safeF;
   }
 
   // ------------------------------------------------------------ בניית גאומטריה לאריח
@@ -523,9 +534,11 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); return g;
   }
   function barsTex(THREE) {   // 32×32: חצי תחתון אטום לבן; חצי עליון: מעקה עליון/תחתון + מוט אנכי אחד לכל יחידת u
-    const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d');
-    x.fillStyle = '#fff'; x.fillRect(0, 16, 32, 16); x.clearRect(0, 0, 32, 16);
-    x.fillRect(0, 0, 32, 2); x.fillRect(0, 14, 32, 2); x.fillRect(14, 0, 4, 16);
+    const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext && c.getContext('2d');
+    if (x) {
+      x.fillStyle = '#fff'; x.fillRect(0, 16, 32, 16); x.clearRect(0, 0, 32, 16);
+      x.fillRect(0, 0, 32, 2); x.fillRect(0, 14, 32, 2); x.fillRect(14, 0, 4, 16);
+    }
     const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.flipY = true; t.magFilter = THREE.NearestFilter; return t;
   }
   function awningGeo(THREE) {   // סוכך: רוחב 1 מ' (מוגדל לפי המפרץ), בולט 1.25 מ' ויורד 0.45 מ', שוליים 0.22 מ', צדדים משולשים
@@ -606,7 +619,7 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
   function buildStandalone() {   // מגדלור גבעת יונה + מצודת אשדוד־ים (מודלים של מחלקת הבניינים, מקומות מצוטטים)
     const w = S.world, THREE = w.THREE, W = w.data.W, G = S.FX.standaloneGeometry(THREE), LM = S.LM;
     const base = Float32Array.from(G.P), P = new Float32Array(G.P.length);
-    for (const s of LM.STANDALONE) { const sp = W.toScene(s.itm[0], s.itm[1]), gy = Math.max(0, W.H(sp.x, sp.z)), [a, b] = G.parts[s.key], ang = s.key === 'fort' ? -24.5 * Math.PI / 180 : 0, c = Math.cos(ang), sn = Math.sin(ang);
+    for (const s of LM.STANDALONE) { const sp = W.toScene(s.itm[0], s.itm[1]), rawH = W.H(sp.x, sp.z), gy = Number.isFinite(rawH) ? Math.max(0, rawH) : 0, [a, b] = G.parts[s.key], ang = s.key === 'fort' ? -24.5 * Math.PI / 180 : 0, c = Math.cos(ang), sn = Math.sin(ang);
       for (let v = a; v < b; v++) { const x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2]; P[v * 3] = sp.x + x * c - z * sn; P[v * 3 + 1] = gy + y; P[v * 3 + 2] = sp.z + x * sn + z * c; } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(G.N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(G.C, 3)); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, S.mats.kit); m.name = 'yz-landmarks-standalone'; m.castShadow = true; S.api.group('standalone').add(m); S.stand = m; S.standGY = {};
@@ -693,7 +706,7 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
       S.nearT -= safeDt; if (S.nearT <= 0) { S.nearT = 0.8; nearBuild(); }
       if (!Number.isFinite(S.capT)) S.capT = 0;
       S.capT += safeDt; if (S.capT > 12) { S.capT = 0; const st = world.stats, bu = world.quality && world.quality.budget; if (st && bu && S.capScale < 1 && st.tris < bu.tris * 0.8 && st.calls < bu.calls * 0.85) { S.capScale = Math.min(1, S.capScale * 1.15); S.nearKey = ''; } }
-      if (S.stand && world.data && world.data.W && world.scene) { const W = world.data.W; let moved = false; for (const s of S.LM.STANDALONE) { const sp = W.toScene(s.itm[0], s.itm[1]), gy = Math.max(0, W.H(sp.x, sp.z)); if (S.standGY[s.key] == null) S.standGY[s.key] = gy; else if (Math.abs(S.standGY[s.key] - gy) > 0.5) moved = true; } if (moved) { const sg = world.scene.getObjectByName('standalone'); if (sg) sg.remove(S.stand); S.stand.geometry.dispose(); buildStandalone(); } }
+      if (S.stand && world.data && world.data.W && world.scene) { const W = world.data.W; let moved = false; for (const s of S.LM.STANDALONE) { const sp = W.toScene(s.itm[0], s.itm[1]), rawH = W.H(sp.x, sp.z), gy = Number.isFinite(rawH) ? Math.max(0, rawH) : 0; if (S.standGY[s.key] == null) S.standGY[s.key] = gy; else if (Math.abs(S.standGY[s.key] - gy) > 0.5) moved = true; } if (moved) { const sg = world.scene.getObjectByName('standalone'); if (sg) sg.remove(S.stand); S.stand.geometry.dispose(); buildStandalone(); } }
       updLabels();
     },
     dispose(world) {

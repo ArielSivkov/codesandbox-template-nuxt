@@ -9519,6 +9519,69 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 75 / F338 (ג): adapters/73-gnss-leo-ekf.js הופך dispose() של שכבת ה-EKF לאידמפוטנטי');
   }
 
+  // ---- סבב 76 (F339–F342): plugins/buildings/{dept/typology,dept/facades,dept/landmarks,plugin}.js (2×) ----
+  {
+    const vm76 = require('vm');
+    const PLUG76 = path.join(WORLD, 'mods/plugins/buildings');
+    const DEPT76 = path.join(PLUG76, 'dept');
+    const PREV76 = path.resolve(WORLD, '../../preview/world/mods/plugins/buildings');
+
+    // --- F339 (א,ב,ג): plugins/buildings/dept/typology.js (מסונכרן 2×) ---
+    const ty76 = require(path.join(DEPT76, 'typology.js'));
+    const l76a = ty76.lodFor(NaN, 99), l76b = ty76.lodFor(100, 99);
+    ok((l76a === 0 || l76a === 1 || l76a === 2) && (l76b === 0 || l76b === 1 || l76b === 2),
+      'סבב 76 / F339 (א): plugins/buildings/dept/typology.js מגדר prev שגוי/NaN ב-lodFor()');
+    const rk76 = ty76.roofKit(ty76.T.BLOCK, 1e9, 1e12, 1e6, 7);
+    ok(rk76 && rk76.solar <= 200 && rk76.tank <= 100 && rk76.ac <= 200 && rk76.stair <= 20,
+      'סבב 76 / F339 (ב): plugins/buildings/dept/typology.js תוחם roofKit מפני OOM בשטחים/קומות קיצון');
+    const up76 = ty76.unpack(ty76.pack(-1, 1e12, { pil: 1, shop: 0, mat: 99 }));
+    let fd76Ok = false;
+    try { const fd = ty76.footprintDims([null, [NaN, 0, 1, 1], [1e15, 0, 1e15 + 1, 0]]); fd76Ok = !!(fd && Number.isFinite(fd.len) && fd.len === 0); } catch (_) {}
+    const ty76Sync = Buffer.compare(fs.readFileSync(path.join(DEPT76, 'typology.js')), fs.readFileSync(path.join(PREV76, 'dept/typology.js'))) === 0;
+    ok(up76.code === 0 && up76.floors === 63 && fd76Ok && ty76Sync,
+      'סבב 76 / F339 (ג): plugins/buildings/dept/typology.js מונע גלישת 32-ביט ב-pack, מגדר footprintDims ומסונכרן 2×');
+
+    // --- F340 (א,ב,ג): plugins/buildings/dept/facades.js (מסונכרן 2×) ---
+    const fcSrc76 = fs.readFileSync(path.join(DEPT76, 'facades.js'), 'utf8');
+    let fcHeadless76 = false;
+    try { vm76.runInContext(fcSrc76, vm76.createContext({ console, Math, Number, Object, Array, Set, Map, Int16Array, Float32Array }), { filename: 'dept/facades.js' }); fcHeadless76 = true; } catch (_) {}
+    ok(fcHeadless76, 'סבב 76 / F340 (א): plugins/buildings/dept/facades.js מגדר טעינה headless ללא typology');
+    const fhBlk76 = fcSrc76.slice(fcSrc76.indexOf('function fixHeight'), fcSrc76.indexOf('// ---------- ציוד גג'));
+    ok(/Number\.isFinite\(H\)\s*&&\s*H\s*>\s*0|!Number\.isFinite\(H\)\s*\|\|\s*!\(H\s*>\s*0\)/.test(fhBlk76) && /!mesh\s*\|\|\s*!mesh\.geometry/.test(fhBlk76),
+      'סבב 76 / F340 (ב): plugins/buildings/dept/facades.js מגדר null וגובה לא סופי/שלילי ב-fixHeight()');
+    const attBlk76 = fcSrc76.slice(fcSrc76.indexOf('function attach('));
+    const fc76Sync = Buffer.compare(fs.readFileSync(path.join(DEPT76, 'facades.js')), fs.readFileSync(path.join(PREV76, 'dept/facades.js'))) === 0;
+    ok(/Math\.min\(\s*20000/.test(attBlk76) && /function labels\(w,\s*h\)[\s\S]{0,160}Number\.isFinite\(w\)/.test(attBlk76) && fc76Sync,
+      'סבב 76 / F340 (ג): plugins/buildings/dept/facades.js תוחם CAP, מגדר labels(w,h) ומסונכרן 2×');
+
+    // --- F341 (א,ב,ג): plugins/buildings/dept/landmarks.js (מסונכרן 2×) ---
+    const lm76 = require(path.join(DEPT76, 'landmarks.js'));
+    const lmSrc76 = fs.readFileSync(path.join(DEPT76, 'landmarks.js'), 'utf8');
+    const th76a = lm76.targetHeight({ h: 1e9 }), th76b = lm76.targetHeight({ floors: 1e9 });
+    ok(th76a && th76a.h <= 1000 && th76b && th76b.h <= 1000,
+      'סבב 76 / F341 (א): plugins/buildings/dept/landmarks.js תוחם גובה וקומות קיצון ב-targetHeight()');
+    const ts76 = lm76.toSample([1e200, -1e200]);
+    ok(Array.isArray(ts76) && ts76[0] === 0 && ts76[1] === 0,
+      'סבב 76 / F341 (ב): plugins/buildings/dept/landmarks.js מגדר קואורדינטות קיצון ב-toSample()');
+    const lm76Sync = Buffer.compare(fs.readFileSync(path.join(DEPT76, 'landmarks.js')), fs.readFileSync(path.join(PREV76, 'dept/landmarks.js'))) === 0;
+    ok(/if\s*\(\s*root\s*\)\s*\{/.test(lmSrc76) && lm76Sync,
+      'סבב 76 / F341 (ג): plugins/buildings/dept/landmarks.js מגדר root חסר ב-UMD ומסונכרן 2×');
+
+    // --- F342 (א,ב,ג): plugins/buildings/plugin.js (מסונכרן 2×) ---
+    const plSrc76 = fs.readFileSync(path.join(PLUG76, 'plugin.js'), 'utf8');
+    const barsBlk76 = plSrc76.slice(plSrc76.indexOf('function barsTex('), plSrc76.indexOf('function awningGeo('));
+    ok(/if\s*\(\s*x\s*\)\s*\{|if\s*\(\s*!x\s*\)/.test(barsBlk76),
+      'סבב 76 / F342 (א): plugins/buildings/plugin.js מגדר getContext(2d)===null ב-barsTex()');
+    const palBlk76 = plSrc76.slice(plSrc76.indexOf('function setPalette('), plSrc76.indexOf('async function loadLook('));
+    ok(/Array\.isArray\(/.test(palBlk76.slice(palBlk76.indexOf('for'))) && /Number\.isFinite/.test(palBlk76),
+      'סבב 76 / F342 (ב): plugins/buildings/plugin.js מאמת pal[i] וערכי RGB סופיים ב-setPalette()');
+    const phBlk76 = plSrc76.slice(plSrc76.indexOf('function patchHeight('), plSrc76.indexOf('function patchHeight(') + 450);
+    const stBlk76 = plSrc76.slice(plSrc76.indexOf('function buildStandalone('), plSrc76.indexOf('function updLabels('));
+    const pl76Sync = Buffer.compare(fs.readFileSync(path.join(PLUG76, 'plugin.js')), fs.readFileSync(path.join(PREV76, 'plugin.js'))) === 0;
+    ok(/Number\.isFinite\(H\)/.test(phBlk76) && /1000/.test(phBlk76) && /Number\.isFinite\(/.test(stBlk76) && pl76Sync,
+      'סבב 76 / F342 (ג): plugins/buildings/plugin.js תוחם patchHeight, מגדר W.H=NaN ב-standalone ומסונכרן 2×');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -7,8 +7,10 @@
    תלוי ב: typology.js, landmarks.js (נטענים לפני). three.js מועבר כפרמטר (THREE של חלון המנוע). */
 (function (root) {
 'use strict';
+if (!root || typeof root !== 'object') return;
 const NS = root.ESHBuildings = root.ESHBuildings || {};
 const TY = NS.typology, LM = NS.landmarks;
+if (!TY || !TY.T || !TY.FACADE || !TY.LOD) return;
 const { T, FACADE, LOD } = TY;
 
 // ---------- GLSL: פרמטרי הטיפולוגיה נוצרים מאותה טבלה של JS (אין סטייה בין הבדיקות לשיידר) ----------
@@ -227,6 +229,10 @@ function decorateMesh(THREE, mesh, opts = {}) {
 }
 /* תיקון גובה לציון דרך מצוטט: מתיחה אנכית של קודקודי הבניין מעל הבסיס + עדכון גובה הקומה (afl) ומטא־הנתונים של הכרטיס */
 function fixHeight(mesh, k, H, floors) {
+  if (!mesh || !mesh.geometry || !mesh.userData || !mesh.userData.t || !mesh.userData.t.meta || !mesh.userData.own) return;
+  if (!Number.isFinite(H) || !(H > 0)) return;
+  H = Math.min(1000, H);
+  floors = Number.isFinite(floors) && floors > 0 ? Math.min(250, floors) : 1;
   const g = mesh.geometry, ud = mesh.userData, M = ud.t.meta, own = ud.own, pos = g.attributes.position.array, fl = g.attributes.afl.array;
   if (ud.eshFixed && ud.eshFixed[k]) return;
   // הגאומטריה נבנית ב-Worker מהגובה המקורי – לכן מודדים מול h0 השמור, גם אם המטא כבר תוקן ברמת פירוט קודמת
@@ -340,14 +346,17 @@ function standaloneGeometry(THREE) {
      texBase: נתיב לתיקיית הטקסטורות (אופציונלי) · clutter: true · standalone: true · adjustLights: true (לילה: עמעום תאורה ורקע)
    מחזיר API: setTime(date) · setHour(h) · setDetail(0|1) · typologyOf(key,k) · labels(w,h) · stats() · dispose() */
 function attach(THREE, YZ, opts = {}) {
+  opts = (opts && typeof opts === 'object') ? opts : {};
+  if (!THREE || !YZ || !YZ.engine) return null;
   const E = YZ.engine, scene = E.scene, camera = E.camera, TILE_M = (YZ.MAN && YZ.MAN.tile_m) || 1000;
   const mat = createFacadeMaterial(THREE, { texBase: opts.lite ? null : opts.texBase, lite: opts.lite, onReady: () => E.requestRender() });
   const U = mat.userData.uniforms;
   E.setMaterials({ buildings: mat });
   // ציוד גג: 4 קריאות ציור בסך הכול
   const kitMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const KINDS = ['solar', 'tank', 'ac', 'stair'], CAP = Object.assign({ solar: 3000, tank: 800, ac: 2000, stair: 800 }, opts.caps || {});
-  const CR = opts.clutterRadius || TY.LOD.CLUTTER;   // רדיוס ציוד גג סביב המצלמה (מ')
+  const KINDS = ['solar', 'tank', 'ac', 'stair'], rawCaps = Object.assign({ solar: 3000, tank: 800, ac: 2000, stair: 800 }, opts.caps || {});
+  const CAP = {}; for (const kd of KINDS) { const v = rawCaps[kd]; CAP[kd] = Number.isFinite(v) && v >= 0 ? Math.min(20000, Math.floor(v)) : 800; }
+  const CR = Number.isFinite(opts.clutterRadius) && opts.clutterRadius > 0 ? Math.min(5000, opts.clutterRadius) : TY.LOD.CLUTTER;   // רדיוס ציוד גג סביב המצלמה (מ')
   const inst = {}; const root = new THREE.Group(); root.name = 'esh-buildings'; scene.add(root);
   for (const kd of KINDS) { const m = new THREE.InstancedMesh(kitGeometry(THREE, kd), kitMat, CAP[kd]); m.count = 0; m.frustumCulled = false; m.name = 'esh-' + kd; root.add(m); inst[kd] = m; }
   let groupB = null, clutterKey = '', standalone = null, decorated = 0, lastSync = 0;
@@ -418,6 +427,7 @@ function attach(THREE, YZ, opts = {}) {
   function setTime(date = new Date()) { const s = E.setTime(date); applyNight(TY.nightFactor(s.altitude), israelHour(date)); return Object.assign({ night: U.uNight.value, lit: U.uLit.value }, s); }
 
   function labels(w, h) {
+    if (!Number.isFinite(w) || !Number.isFinite(h) || !(w > 0) || !(h > 0)) return [];
     const out = [], v = new THREE.Vector3();
     const push = (he, x, y, z, extra) => { v.set(x, y, z).project(camera); if (v.z > 1 || v.z < -1) return; const sx = (v.x + 1) / 2 * w, sy = (1 - v.y) / 2 * h; if (sx < -50 || sx > w + 50 || sy < -20 || sy > h + 20) return;
       out.push(Object.assign({ he, x: sx, y: sy, d: camera.position.distanceTo(new THREE.Vector3(x, y, z)) }, extra)); };

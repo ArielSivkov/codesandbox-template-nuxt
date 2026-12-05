@@ -1815,3 +1815,15 @@
 | יעד city:מודיעין צפון / שדרות החשמונאים | PASS | loaded=true ground=1m nearBlds=38 walk=3.8m dark=0% shot=shots/stageb_city_hashmonaimmodiin.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-05 23:50:40 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:הפקולטה לחקלאות / מרכז וולקני (רחובות) | PASS | loaded=true ground=1m nearBlds=43 walk=1.2m dark=0% shot=shots/stageb_city_fakoltarehovot.jpg |
+| יעד city:קריית שרת / נווה זמר צפון (רעננה) | PASS | loaded=true ground=1m nearBlds=54 walk=5.5m dark=0% shot=shots/stageb_city_kiryatsharetraanana.jpg |
+| יעד city:שכונת השמשוני / קייזר סנטר (מודיעין) | PASS | loaded=true ground=1m nearBlds=73 walk=2.8m dark=0.2% shot=shots/stageb_city_shimshonimodiin.jpg |
+| יעד city:מתחם המסגר / מגדל סונול-נצבא (תל אביב) | PASS | loaded=true ground=1m nearBlds=58 walk=2.8m dark=0% shot=shots/stageb_city_hamasgertlv.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

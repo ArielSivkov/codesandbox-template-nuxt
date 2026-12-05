@@ -100,11 +100,19 @@ function facadeLayout(wallLen, floors, code, flags) {
 function footprintDims(segs) {
   if (!Array.isArray(segs) || !segs.length) return { len: 0, wid: 0, perim: 0 };
   let best = null, bl = 0, perim = 0;
-  for (const s of segs) { const l = Math.hypot(s[2] - s[0], s[3] - s[1]); perim += l; if (l > bl) { bl = l; best = s; } }
-  if (!best) return { len: 0, wid: 0, perim: 0 };
+  const clean = [];
+  for (const s of segs) {
+    if (!Array.isArray(s) || s.length < 4) continue;
+    if (!Number.isFinite(s[0]) || !Number.isFinite(s[1]) || !Number.isFinite(s[2]) || !Number.isFinite(s[3])) continue;
+    if (Math.abs(s[0]) > 1e8 || Math.abs(s[1]) > 1e8 || Math.abs(s[2]) > 1e8 || Math.abs(s[3]) > 1e8) continue;
+    const l = Math.hypot(s[2] - s[0], s[3] - s[1]);
+    if (!Number.isFinite(l) || l <= 0) continue;
+    clean.push(s); perim += l; if (l > bl) { bl = l; best = s; }
+  }
+  if (!best || !(bl > 0)) return { len: 0, wid: 0, perim: 0 };
   const ux = (best[2] - best[0]) / bl, un = (best[3] - best[1]) / bl;
   let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
-  for (const s of segs) for (const [x, n] of [[s[0], s[1]], [s[2], s[3]]]) { const a = x * ux + n * un, b = -x * un + n * ux; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
+  for (const s of clean) for (const [x, n] of [[s[0], s[1]], [s[2], s[3]]]) { const a = x * ux + n * un, b = -x * un + n * ux; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
   const L = a1 - a0, W = b1 - b0, ca = (a0 + a1) / 2, cb = (b0 + b1) / 2;
   // ang: כיוון הקיר הארוך (רדיאנים, ממזרח נגד כיוון השעון) · cx/cn: מרכז המלבן המכוון
   return { len: Math.max(L, W), wid: Math.min(L, W), perim, ang: Math.atan2(un, ux) + (W > L ? Math.PI / 2 : 0), cx: ca * ux - cb * un, cn: ca * un + cb * ux };
@@ -115,8 +123,9 @@ function footprintDims(segs) {
    היסטרזיס 15% – לא מהבהב בגבול. אותם קבועים נשלחים לשיידר (uNear/uFar). */
 const LOD = { NEAR: 450, FAR: 1400, CLUTTER: 420, HYST: 1.15 };
 function lodFor(dist, prev) {
+  if (!Number.isFinite(dist) || dist < 0) return 0;
   let w = dist < LOD.NEAR ? 2 : dist < LOD.FAR ? 1 : 0;
-  if (prev != null && prev > w) { const lim = prev === 2 ? LOD.NEAR : LOD.FAR; if (dist < lim * LOD.HYST) w = prev; }
+  if ((prev === 1 || prev === 2) && prev > w) { const lim = prev === 2 ? LOD.NEAR : LOD.FAR; if (dist < lim * LOD.HYST) w = prev; }
   return w;
 }
 function clutterOn(dist, wasOn) { return dist < LOD.CLUTTER * (wasOn ? LOD.HYST : 1); }
@@ -134,28 +143,36 @@ function nightFactor(sunAltDeg) { return Number.isFinite(sunAltDeg) ? Math.min(1
 const RESID = new Set([T.VILLA, T.WALKUP, T.RAKEVET, T.BLOCK, T.TOWER]);
 function roofKit(code, floors, area, h, seed) {
   const out = { solar: 0, tank: 0, ac: 0, stair: 0, basis: 'proc' };
-  const fl = Number.isFinite(floors) && floors > 0 ? floors : 0;
-  const ar = Number.isFinite(area) ? area : 0;
-  const hh = Number.isFinite(h) && h > 0 ? h : fl * 3;
+  const fl = Number.isFinite(floors) && floors > 0 ? Math.min(250, floors) : 0;
+  const ar = Number.isFinite(area) && area > 0 ? Math.min(1e6, area) : 0;
+  const hh = Number.isFinite(h) && h > 0 ? Math.min(1000, h) : fl * 3;
   if (code === T.ANNEX || code === T.GROUND || ar < 25) return out;
-  const roofCap = Math.floor(ar * 0.8 / 6);
+  const roofCap = Math.min(200, Math.floor(ar * 0.8 / 6));
   if (RESID.has(code)) {
     const upf = code === T.VILLA ? 1 : Math.max(1, Math.min(12, Math.round(ar / 110)));
     const solarFloors = hh <= 27 ? fl : Math.min(7, fl);
-    out.solar = Math.min(roofCap, upf * solarFloors);
-    out.tank = code === T.VILLA ? (rnd(seed, 7) < 0.4 ? 1 : 0) : Math.max(1, Math.round(upf * fl / 14));
+    out.solar = Math.min(200, Math.min(roofCap, upf * solarFloors));
+    out.tank = Math.min(100, code === T.VILLA ? (rnd(seed, 7) < 0.4 ? 1 : 0) : Math.max(1, Math.round(upf * fl / 14)));
     const acShare = code === T.TOWER ? 0.15 : code === T.BLOCK ? 0.35 : 0.5;
-    out.ac = Math.min(Math.max(0, roofCap - out.solar), Math.round(upf * fl * acShare));
-    out.stair = code === T.VILLA ? 0 : Math.max(1, Math.round(Math.sqrt(ar) / 22));
+    out.ac = Math.min(200, Math.min(Math.max(0, roofCap - out.solar), Math.round(upf * fl * acShare)));
+    out.stair = Math.min(20, code === T.VILLA ? 0 : Math.max(1, Math.round(Math.sqrt(ar) / 22)));
   } else if (code === T.COMMERCIAL || code === T.PUBLIC || code === T.LANDMARK) {
-    out.ac = Math.min(roofCap, Math.round(ar / 120)); out.stair = 1; out.tank = ar > 400 ? 1 : 0;
-  } else if (code === T.INDUSTRIAL) { out.ac = Math.min(roofCap, Math.round(ar / 400)); }
+    out.ac = Math.min(200, Math.min(roofCap, Math.round(ar / 120))); out.stair = 1; out.tank = ar > 400 ? 1 : 0;
+  } else if (code === T.INDUSTRIAL) { out.ac = Math.min(200, Math.min(roofCap, Math.round(ar / 400))); }
   return out;
 }
 
 // ---------- אריזה לשיידר (Int16) ----------
 /* afc.z = code | floors<<4 | pil<<10 | shop<<11 | mat<<12  (≤ 14 ביטים) */
-function pack(code, floors, flags) { flags = flags || {}; return (code & 15) | (Math.min(63, Math.max(0, floors | 0)) << 4) | ((flags.pil & 1) << 10) | ((flags.shop & 1) << 11) | ((flags.mat & 7) << 12); }
+function pack(code, floors, flags) {
+  flags = (flags && typeof flags === 'object') ? flags : {};
+  const c = Number.isFinite(code) ? Math.min(15, Math.max(0, Math.floor(code))) : 0;
+  const f = Number.isFinite(floors) ? Math.min(63, Math.max(0, Math.floor(floors))) : 0;
+  const pil = flags.pil ? 1 : 0;
+  const shop = flags.shop ? 1 : 0;
+  const mat = Number.isFinite(flags.mat) ? Math.min(7, Math.max(0, Math.floor(flags.mat))) : 0;
+  return c | (f << 4) | (pil << 10) | (shop << 11) | (mat << 12);
+}
 function unpack(p) { return { code: p & 15, floors: (p >> 4) & 63, pil: (p >> 10) & 1, shop: (p >> 11) & 1, mat: (p >> 12) & 7 }; }
 
 // ---------- רובעים ----------
