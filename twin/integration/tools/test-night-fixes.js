@@ -9238,6 +9238,85 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 71 / F322 (ג): mods/procgen/js/procgen.js מגדר rules.rules ו-P חסר ב-generateTile()');
   }
 
+  // ---- סבב 72 (F323–F326): aviation/src/{camera,farfield,modes,sun} + physics/src/sun (2×) ----
+  {
+    const { pathToFileURL } = require('url');
+    const TWIN_ROOT72 = path.resolve(WORLD, '..', '..');
+
+    // --- F323 (א,ב,ג): aviation/src/camera.js (מסונכרן 2×) ---
+    const { CameraRig } = await import(pathToFileURL(path.join(TWIN_ROOT72, 'aviation/src/camera.js')).href);
+    class V3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } lengthSq() { return this.x * this.x + this.y * this.y + this.z * this.z; } normalize() { const l = Math.sqrt(this.lengthSq()); if (l > 0) { this.x /= l; this.y /= l; this.z /= l; } else { this.x = NaN; this.y = NaN; this.z = NaN; } return this; } lerp(v, t) { this.x += (v.x - this.x) * t; this.y += (v.y - this.y) * t; this.z += (v.z - this.z) * t; return this; } crossVectors(a, b) { this.x = a.y * b.z - a.z * b.y; this.y = a.z * b.x - a.x * b.z; this.z = a.x * b.y - a.y * b.x; return this; } applyQuaternion(q) { const x = this.x, y = this.y, z = this.z, qx = q.x, qy = q.y, qz = q.z, qw = q.w; const ix = qw * x + qy * z - qz * y, iy = qw * y + qz * x - qx * z, iz = qw * z + qx * y - qy * x, iw = -qx * x - qy * y - qz * z; this.x = ix * qw + iw * -qx + iy * -qz - iz * -qy; this.y = iy * qw + iw * -qy + iz * -qx - ix * -qz; this.z = iz * qw + iw * -qz + ix * -qy - iy * -qx; return this; } applyAxisAngle(axis, angle) { const q = new Q4().setFromAxisAngle(axis, angle); return this.applyQuaternion(q); } }
+    class Eu { constructor(x = 0, y = 0, z = 0, o = 'XYZ') { this.x = x; this.y = y; this.z = z; this.order = o; } }
+    class Q4 { constructor(x = 0, y = 0, z = 0, w = 1) { this.x = x; this.y = y; this.z = z; this.w = w; } set(x, y, z, w) { this.x = x; this.y = y; this.z = z; this.w = w; return this; } copy(q) { this.x = q.x; this.y = q.y; this.z = q.z; this.w = q.w; return this; } lengthSq() { return this.x * this.x + this.y * this.y + this.z * this.z + this.w * this.w; } normalize() { const l = Math.sqrt(this.lengthSq()); if (l > 0) { this.x /= l; this.y /= l; this.z /= l; this.w /= l; } else { this.x = 0; this.y = 0; this.z = 0; this.w = 1; } return this; } slerp(q, t) { const l1 = Math.sqrt(this.lengthSq()), l2 = Math.sqrt(q.lengthSq()); if (l1 === 0 || l2 === 0 || !Number.isFinite(t)) { this.x = NaN; this.y = NaN; this.z = NaN; this.w = NaN; return this; } this.x += (q.x - this.x) * t; this.y += (q.y - this.y) * t; this.z += (q.z - this.z) * t; this.w += (q.w - this.w) * t; return this; } setFromAxisAngle(axis, angle) { const h = angle / 2, s = Math.sin(h); this.x = axis.x * s; this.y = axis.y * s; this.z = axis.z * s; this.w = Math.cos(h); return this; } setFromEuler(e) { const c1 = Math.cos(e.x / 2), s1 = Math.sin(e.x / 2), c2 = Math.cos(e.y / 2), s2 = Math.sin(e.y / 2); this.x = s1 * c2; this.y = c1 * s2; this.z = -s1 * s2; this.w = c1 * c2; return this; } multiply(q) { const ax = this.x, ay = this.y, az = this.z, aw = this.w; this.x = ax * q.w + aw * q.x + ay * q.z - az * q.y; this.y = ay * q.w + aw * q.y + az * q.x - ax * q.z; this.z = az * q.w + aw * q.z + ax * q.y - ay * q.x; this.w = aw * q.w - ax * q.x - ay * q.y - az * q.z; return this; } setFromRotationMatrix(m) { if (!m.e || m.e.some(v => !Number.isFinite(v))) { this.x = NaN; this.y = NaN; this.z = NaN; this.w = NaN; return this; } this.x = 0; this.y = 0; this.z = 0; this.w = 1; return this; } }
+    class M4 { makeBasis(x, y, z) { this.e = [x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z]; return this; } }
+    const T72 = { Vector3: V3, Quaternion: Q4, Euler: Eu, Matrix4: M4 };
+    const r72a = new CameraRig(T72); r72a.update(0.016, { pos: { x: 0, y: 100, z: 0 }, q: { x: NaN, y: 0, z: 0, w: 1 } }, { x: 0, y: 1, z: 0 });
+    const r72b = new CameraRig(T72); r72b.update(0.016, { pos: { x: 0, y: 100, z: 0 }, q: { x: 0, y: 0, z: 0, w: 0 } }, { x: 0, y: 1, z: 0 });
+    ok(Number.isFinite(r72a.pos.x) && Number.isFinite(r72a.q.x) && Number.isFinite(r72b.pos.x) && r72b.q.lengthSq() > 0.5,
+      'סבב 72 / F323 (א): aviation/src/camera.js מגדר קווטרניון NaN או אפס (x/y/z/w)');
+    const r72c = new CameraRig(T72); r72c.look.yaw = NaN; r72c.look.pitch = Infinity;
+    r72c.update(0.016, { pos: { x: 10, y: 50, z: 20 }, q: { x: 0, y: 0, z: 0, w: 1 } }, { x: 0, y: 1, z: 0 }, { dist: Infinity, height: NaN, ahead: NaN, stiff: -5, minY: NaN });
+    ok(Number.isFinite(r72c.pos.x) && Number.isFinite(r72c.pos.y) && Number.isFinite(r72c.pos.z) && Number.isFinite(r72c.q.w),
+      'סבב 72 / F323 (ב): aviation/src/camera.js מגדר look ופרמטרי o לא סופיים/שליליים');
+    const r72d = new CameraRig(T72); r72d.pos.set(NaN, 0, 0);
+    const cam72 = { position: new V3(1, 2, 3), quaternion: new Q4(0, 0, 0, 1), updateMatrixWorld() {} };
+    r72d.apply(cam72);
+    ok(Number.isFinite(cam72.position.x) && cam72.position.x === 1,
+      'סבב 72 / F323 (ג): aviation/src/camera.js מונע כתיבת pos/q לא סופיים אל המצלמה ב-apply()');
+
+    // --- F324 (א,ב,ג): aviation/src/farfield.js (מסונכרן 2×) ---
+    const ff72 = await import(pathToFileURL(path.join(TWIN_ROOT72, 'aviation/src/farfield.js')).href);
+    const ffSrc72 = fs.readFileSync(path.join(TWIN_ROOT72, 'aviation/src/farfield.js'), 'utf8');
+    const oom72 = ff72.decodeTerrain({ nx: 50000, ny: 50000, bbox: [30, 27, 39, 36], step: 0.04, data: 'AAAA' });
+    ok(/byteOffset\s*%\s*2/.test(ffSrc72) && /need\s*>\s*4e6|need\s*<=\s*4e6|4_000_000|4000000/.test(ffSrc72) && oom72 && oom72.nx === 0,
+      'סבב 72 / F324 (א): aviation/src/farfield.js מיישר byteOffset אי-זוגי ומגדר תקרת OOM ב-decodeTerrain');
+    let paint72Ok = false;
+    try {
+      const g72 = ff72.paintGlobe({ land: [] }, 64);
+      const r72 = ff72.paintRegion({ bbox: [34, 31, 34, 31], land: [], lakes: [] }, null, 64);
+      paint72Ok = !!(g72 && r72 && g72.d instanceof Uint8Array && r72.d instanceof Uint8Array);
+    } catch (_) {}
+    ok(paint72Ok, 'סבב 72 / F324 (ב): aviation/src/farfield.js מגדר headless ו-bbox מנוון ב-paintGlobe/paintRegion');
+    const ffUpd72 = ffSrc72.slice(ffSrc72.indexOf('update(camPos, camera)'), ffSrc72.indexOf('makeSeaMaterial()'));
+    const ffSurf72 = ffSrc72.slice(ffSrc72.indexOf('surface(x, z)'), ffSrc72.indexOf('dispose()'));
+    ok(/Number\.isFinite\(camera\.fov\)/.test(ffUpd72) && /Number\.isFinite\(camera\.aspect\)/.test(ffUpd72) && /F\.R\s*>\s*0/.test(ffSurf72),
+      'סבב 72 / F324 (ג): aviation/src/farfield.js מגדר camera.fov/aspect ב-update() ו-F.R>0 ב-surface()');
+
+    // --- F325 (א,ב,ג): aviation/src/modes.js (מסונכרן 2×) ---
+    const md72 = await import(pathToFileURL(path.join(TWIN_ROOT72, 'aviation/src/modes.js')).href);
+    const mdSrc72 = fs.readFileSync(path.join(TWIN_ROOT72, 'aviation/src/modes.js'), 'utf8');
+    const mw72 = md72.makeWorld({
+      city: { ready: true, bounds: { minx: -100, maxx: 100, minz: -100, maxz: 100 }, H: () => NaN, collide: () => ({ hit: true }) },
+      runway: { x: 0, z: 0, len: 100, wid: 20, y: NaN, heading: NaN },
+    });
+    ok(Number.isFinite(mw72.surface(NaN, 0).y) && Number.isFinite(mw72.surface(0, 0).y) && mw72.collide(NaN, 10, 0) === false,
+      'סבב 72 / F325 (א): aviation/src/modes.js מגדר NaN ב-makeWorld (surface/collide/city.H/runway)');
+    ok(/typeof\s+e\.has\s*===\s*'function'|inp\.edges\s*&&\s*typeof\s+inp\.edges\.has\s*===\s*'function'/.test(mdSrc72) && /o\.vel\s*&&\s*Number\.isFinite\(o\.vel\.x\)/.test(mdSrc72),
+      'סבב 72 / F325 (ב): aviation/src/modes.js מגדר inp.edges לא-Set ו-o.vel לא סופי ב-enter()');
+    ok(/if\s*\(\s*!obj\s*\|\|\s*obj\._yzwDisposed\s*\)|disposed/.test(mdSrc72) && /typeof\s+scene\.add\s*===\s*'function'/.test(mdSrc72),
+      'סבב 72 / F325 (ג): aviation/src/modes.js מגדר scene.add ו-dispose כפול אידמפוטנטי');
+
+    // --- F326 (א,ב,ג): aviation/src/sun.js + physics/src/sun.js (מסונכרנים 2×) ---
+    const avS72 = await import(pathToFileURL(path.join(TWIN_ROOT72, 'aviation/src/sun.js')).href);
+    const phS72 = await import(pathToFileURL(path.join(TWIN_ROOT72, 'physics/src/sun.js')).href);
+    const dt72 = Date.UTC(2026, 5, 21, 9, 0, 0);
+    const ref72 = avS72.sunLocal(dt72, { lat0: 31.8, lon0: 34.65, gamma: 0 });
+    const emp72 = avS72.sunLocal(dt72, {}), nanF72 = avS72.sunLocal(dt72, { lat0: NaN, lon0: Infinity, gamma: NaN });
+    ok(Math.abs(emp72.elevation - ref72.elevation) < 1e-6 && Math.abs(nanF72.elevation - ref72.elevation) < 1e-6 && Number.isFinite(nanF72.dir.x),
+      'סבב 72 / F326 (א): aviation/src/sun.js משלים ברירת מחדל אשדוד כש-frame ריק או NaN');
+    let tz72Ok = false, st72Ok = false;
+    try {
+      const a = phS72.tzOffsetMinutes(dt72, 'Invalid/Timezone_XYZ'), b = phS72.tzOffsetMinutes(1e20, 'UTC');
+      tz72Ok = Number.isFinite(a) && Number.isFinite(b);
+    } catch (_) {}
+    try {
+      const sr = phS72.sunTimes(9999999, 6, 21, 31.8, 34.65);
+      st72Ok = !!(sr && sr.solarNoon instanceof Date && Number.isFinite(sr.solarNoon.getTime()) && typeof sr.local.solarNoon === 'string' && !/NaN/.test(sr.local.solarNoon));
+    } catch (_) {}
+    ok(tz72Ok, 'סבב 72 / F326 (ב): physics/src/sun.js מגדר אזור זמן שגוי וחותמת קיצון ב-tzOffsetMinutes() ללא קריסה');
+    ok(st72Ok, 'סבב 72 / F326 (ג): physics/src/sun.js מגדר שנת קיצון ב-sunTimes() כך ש-solarNoon תמיד תקין');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

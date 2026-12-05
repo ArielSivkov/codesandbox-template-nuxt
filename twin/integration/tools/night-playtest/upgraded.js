@@ -726,6 +726,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'הצפון החדש / פנקס-ארלוזורוב (תל אביב)', slug: 'pinkastlv', lat: 32.08894, lon: 34.78657, inLocalNat: true },
       { name: 'אבן יהודה מזרח / קדימה-צורן דרום', slug: 'evenyehudaeast', lat: 32.26965, lon: 34.91311, inLocalNat: true },
     ],
+    block77: [
+      { name: 'פתח תקווה דרום / כפר גנים א׳', slug: 'kfarganimpt', lat: 32.07336, lon: 34.87658, inLocalNat: true },
+      { name: 'יד אליהו דרום / שפירא מזרח (תל אביב)', slug: 'shapiraeasttlv', lat: 32.04598, lon: 34.77080, inLocalNat: true },
+      { name: 'לב תל אביב / פינסקר-בר גיורא', slug: 'pinskertlv', lat: 32.07989, lon: 34.77602, inLocalNat: true },
+      { name: 'רחובות מרכז / רמב״ם-הרשנזון', slug: 'rambamrehovot', lat: 31.88373, lon: 34.79270, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

@@ -134,17 +134,18 @@ export function itmConvergence(lat, lon) {
 /** UTC offset (minutes) of an IANA zone at an instant, via Intl (full ICU in Node ≥13 and browsers). */
 export function tzOffsetMinutes(date, timeZone = 'Asia/Jerusalem') {
   const raw = typeof date === 'number' ? date : (date && typeof date.getTime === 'function' ? date.getTime() : NaN);
-  const ms = Number.isFinite(raw) ? raw : Date.now();
+  const ms = (Number.isFinite(raw) && Math.abs(raw) <= 8.6e15) ? raw : Date.now();
+  const tz = (typeof timeZone === 'string' && timeZone) ? timeZone : 'Asia/Jerusalem';
   try {
-    const f = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit',
+    const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit',
       day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
     const p = {};
     for (const x of f.formatToParts(new Date(ms))) p[x.type] = x.value;
     const asUTC = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second);
     return Math.round((asUTC - Math.floor(ms / 1000) * 1000) / 60000);
-  } catch (e) {
-    if (timeZone === 'Asia/Jerusalem') return israelOffsetRule(ms);
-    throw e;
+  } catch (_e) {
+    if (tz === 'Asia/Jerusalem') return israelOffsetRule(ms);
+    return 0;
   }
 }
 
@@ -186,8 +187,11 @@ export function formatLocal(date, timeZone = 'Asia/Jerusalem') {
  *   null sunrise/sunset → polar day/night (not reachable in Israel).
  */
 export function sunTimes(y, m, d, lat, lon, timeZone = 'Asia/Jerusalem', zenithDeg = 90.833) {
-  if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) {
-    const fallback = new Date(Date.UTC(Number.isFinite(y) ? y : 2026, (Number.isFinite(m) ? m : 1) - 1, Number.isFinite(d) ? d : 1, 12));
+  const yOk = Number.isFinite(y) && y >= -200000 && y <= 200000;
+  const mOk = Number.isFinite(m) && m >= 1 && m <= 12;
+  const dOk = Number.isFinite(d) && d >= 1 && d <= 31;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || !yOk || !mOk || !dOk) {
+    const fallback = new Date(Date.UTC(yOk ? y : 2026, (mOk ? m : 1) - 1, dOk ? d : 1, 12));
     const off = tzOffsetMinutes(fallback, timeZone);
     return { sunrise: null, sunset: null, solarNoon: fallback, dayLengthMin: null, utcOffsetMin: off, local: { sunrise: null, sunset: null, solarNoon: formatLocal(fallback, timeZone) } };
   }

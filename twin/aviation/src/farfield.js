@@ -30,8 +30,9 @@ export function decodeTerrain(T) {
   let bin;
   try { bin = typeof Buffer !== 'undefined' ? Buffer.from(T.data, 'base64') : Uint8Array.from(atob(T.data), c => c.charCodeAt(0)); } catch (_) { return empty; }
   const need = T.nx * T.ny;
-  if (bin.byteLength < need * 2) return empty;
-  const h = new Int16Array(bin.buffer, bin.byteOffset, need);
+  if (!Number.isFinite(need) || need > 4e6 || bin.byteLength < need * 2) return empty;
+  const aligned = (bin.byteOffset % 2 === 0) ? bin : Uint8Array.from(bin);
+  const h = new Int16Array(aligned.buffer, aligned.byteOffset, need);
   const [lon0, lat0] = T.bbox, st = T.step;
   if (!Number.isFinite(lon0) || !Number.isFinite(lat0)) return empty;
   return { ...T, h, lon0, lat0, at(lat, lon) { // bilinear, metres; outside the box: 0 (sea)
@@ -63,7 +64,11 @@ function rawTexture(T, d, W, H, aniso) {
 // Texture painters (also used by tools/bake.mjs to pre-bake WebP files). Alpha encodes water: 255 = water, 128 = land
 // (not 0: a browser may premultiply image alpha, and RGB must survive).
 export function paintGlobe(world, W) {
-    const H = W / 2, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+    const w = (Number.isFinite(W) && W >= 2) ? Math.min(8192, Math.round(W)) : 64, H = Math.max(1, Math.round(w / 2));
+    if (typeof document === 'undefined' || !document.createElement || !world || !Array.isArray(world.land)) return { d: new Uint8Array(w * H * 4), W: w, H };
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = H; const c = cv.getContext('2d');
+    if (!c) return { d: new Uint8Array(w * H * 4), W: w, H };
+    W = w;
     c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
     c.fillStyle = '#fff'; c.beginPath();
     for (const r of world.land) { let px = null; for (let i = 0; i < r.length; i++) { const x = (r[i][0] + 180) / 360 * W, y = (90 - r[i][1]) / 180 * H; if (i === 0 || (px != null && Math.abs(x - px) > W / 2)) c.moveTo(x, y); else c.lineTo(x, y); px = x; } c.closePath(); }
@@ -80,8 +85,18 @@ export function paintGlobe(world, W) {
 }
 
 export function paintRegion(R, TR, W) {
-    const [lon0, lat0, lon1, lat1] = R.bbox, H = Math.round(W * (lat1 - lat0) / (lon1 - lon0));
+    const w = (Number.isFinite(W) && W >= 2) ? Math.min(8192, Math.round(W)) : 64;
+    if (typeof document === 'undefined' || !document.createElement || !R || !Array.isArray(R.bbox) || R.bbox.length < 4 || !Array.isArray(R.land)) {
+      return { d: new Uint8Array(w * w * 4), W: w, H: w };
+    }
+    const [lon0, lat0, lon1, lat1] = R.bbox;
+    if (!Number.isFinite(lon0) || !Number.isFinite(lat0) || !Number.isFinite(lon1) || !Number.isFinite(lat1) || !(lon1 > lon0) || !(lat1 > lat0)) {
+      return { d: new Uint8Array(w * w * 4), W: w, H: w };
+    }
+    W = w;
+    const H = Math.max(1, Math.min(8192, Math.round(W * (lat1 - lat0) / (lon1 - lon0))));
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+    if (!c) return { d: new Uint8Array(W * H * 4), W, H };
     const X = lon => (lon - lon0) / (lon1 - lon0) * W, Y = lat => (lat1 - lat) / (lat1 - lat0) * H;
     const path = rings => { c.beginPath(); for (const r of rings) { r.forEach((p, i) => i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1]))); c.closePath(); } };
     c.fillStyle = '#000'; c.fillRect(0, 0, W, H); path(R.land); c.fillStyle = '#f00'; c.fill('evenodd');
@@ -258,7 +273,9 @@ void main(){ vec3 d = normalize(vP - uCamRel); float t = -dot(uCamRel, d); vec3 
     const alt = r - this.R; this.alt = alt;
     const up = new this.T.Vector3(dx / r, dy / r, dz / r); this.up = up;
     const dip = alt > 0 ? Math.acos(clamp(this.R / (this.R + alt), -1, 1)) : 0;
-    this.cam.quaternion.copy(camera.quaternion); this.cam.fov = camera.fov; this.cam.aspect = camera.aspect;
+    this.cam.quaternion.copy(camera.quaternion);
+    if (Number.isFinite(camera.fov) && camera.fov > 0 && camera.fov < 180) this.cam.fov = camera.fov;
+    if (Number.isFinite(camera.aspect) && camera.aspect > 0) this.cam.aspect = camera.aspect;
     // depth range: near ∝ height above the far terrain; far reaches past the visible limb
     const near = clamp(alt * 0.25, 2, 2e5), horizon = Math.sqrt(Math.max(0, 2 * this.R * alt + alt * alt));
     this.cam.near = near; this.cam.far = Math.max(horizon * 1.3 + 600000, r + this.R * 0.2); this.cam.updateProjectionMatrix();
@@ -310,7 +327,11 @@ void main(){ vec3 n = vec3(0.0,1.0,0.0); float ndl = dot(n, uSun); float lit = s
   /** Ground for physics outside the city: flat-frame y of the far terrain under (x, z) and its type. */
   surface(x, z) {
     if (!Number.isFinite(x) || !Number.isFinite(z) || !this.frame || !this.terrain) return { y: 0, type: 'water' };
-    const F = this.frame, g = F.localToLla(x, 0, z), h = this.terrain.at(g.lat, g.lon), water = this.terrain.isWater(g.lat, g.lon);
+    const F = this.frame;
+    if (!(Number.isFinite(F.R) && F.R > 0)) return { y: 0, type: 'water' };
+    const g = F.localToLla(x, 0, z);
+    if (!g || !Number.isFinite(g.lat) || !Number.isFinite(g.lon)) return { y: 0, type: 'water' };
+    const h = this.terrain.at(g.lat, g.lon), water = this.terrain.isWater(g.lat, g.lon);
     const drop = (x * x + z * z) / (2 * F.R); return { y: (water ? Math.min(h, 0) : h) - drop, type: water ? 'water' : 'ground' }; }
   dispose() {
     if (this._disposed) return;

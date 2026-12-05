@@ -19,27 +19,31 @@ export function makeWorld(opts = {}) {
   const { frame, far = null, city = null, runway = null } = (opts && typeof opts === 'object') ? opts : {};
   const fr = frame && Number.isFinite(frame.R) && frame.center ? frame : { R: 6371000, center: { x: 0, y: -6371000, z: 0 }, gamma: 0 };
   const R = fr.R, center = fr.center;
-  const rwy = runway && { ...runway, c: Math.cos((runway.heading || 0) * Math.PI / 180), s: Math.sin((runway.heading || 0) * Math.PI / 180) };
+  const rwy = runway && Number.isFinite(runway.x) && Number.isFinite(runway.z) && Number.isFinite(runway.len) && Number.isFinite(runway.wid) && Number.isFinite(runway.y)
+    ? { ...runway, c: Math.cos((Number.isFinite(runway.heading) ? runway.heading : 0) * Math.PI / 180), s: Math.sin((Number.isFinite(runway.heading) ? runway.heading : 0) * Math.PI / 180) }
+    : null;
   const inCity = (x, z) => city && city.ready && city.bounds && x > city.bounds.minx && x < city.bounds.maxx && z > city.bounds.minz && z < city.bounds.maxz;
   return {
     center, R, frame: fr,
     surface(x, z) {
+      if (!Number.isFinite(x) || !Number.isFinite(z)) return { y: 0, type: 'water' };
       if (rwy) { const dx = x - rwy.x, dz = z - rwy.z, a = dx * rwy.s - dz * rwy.c, b = dx * rwy.c + dz * rwy.s; // along / across
         if (Math.abs(a) < rwy.len / 2 + 60 && Math.abs(b) < rwy.wid / 2 + 20) return { y: rwy.y, type: Math.abs(a) < rwy.len / 2 && Math.abs(b) < rwy.wid / 2 ? 'runway' : 'ground' }; }
-      if (inCity(x, z)) { const h = city.H(x, z); return { y: Math.max(h, 0), type: h < -0.5 ? 'water' : 'ground' }; }
+      if (inCity(x, z) && typeof city.H === 'function') { const h = city.H(x, z); if (Number.isFinite(h)) return { y: Math.max(h, 0), type: h < -0.5 ? 'water' : 'ground' }; }
       return far ? far.surface(x, z) : { y: 0, type: 'water' };
     },
-    collide(x, y, z) { if (!inCity(x, z) || !city.collide || y > 400) return false; const c = city.collide(x, z, 3, y - 1.2, y + 1.2); return !!(c && c.hit); },
+    collide(x, y, z) { if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || !inCity(x, z) || !city.collide || y > 400) return false; const c = city.collide(x, z, 3, y - 1.2, y + 1.2); return !!(c && c.hit); },
   };
 }
 
 function bodyUp(sim) { return sim._up ? sim._up(sim.pos, {}) : sim.up(sim.pos, {}); }
 function disposeObject(scene, obj) {
-  if (!obj) return;
-  if (scene && obj.parent === scene) scene.remove(obj);
-  else if (obj.parent) obj.parent.remove(obj);
+  if (!obj || obj._yzwDisposed) return;
+  obj._yzwDisposed = true;
+  if (scene && typeof scene.remove === 'function' && obj.parent === scene) scene.remove(obj);
+  else if (obj.parent && typeof obj.parent.remove === 'function') obj.parent.remove(obj);
   const geos = new Set(), mats = new Set(), texs = new Set();
-  obj.traverse(o => {
+  if (typeof obj.traverse === 'function') obj.traverse(o => {
     if (o.geometry) geos.add(o.geometry);
     if (o.material) {
       const ms = Array.isArray(o.material) ? o.material : [o.material];
@@ -52,7 +56,7 @@ function disposeObject(scene, obj) {
 }
 
 export function createJetMode({ THREE: T, scene, world, frame, controls = null, hud = null, params = FIGHTER, onEvent = null }) {
-  const sim = new JetSim(params, world), obj = makeJet(T), rig = new CameraRig(T); obj.visible = false; scene.add(obj);
+  const sim = new JetSim(params, world), obj = makeJet(T), rig = new CameraRig(T); obj.visible = false; if (scene && typeof scene.add === 'function') scene.add(obj);
   let start = null, pose = null, lastInp = {};
   const api = {
     name: 'jet', sim, object: obj, rig,
@@ -60,7 +64,8 @@ export function createJetMode({ THREE: T, scene, world, frame, controls = null, 
     exit() { obj.visible = false; },
     update(dt, input) {
       if (!Number.isFinite(dt) || dt < 0) dt = 0;
-      const inp = input || (controls ? controls.poll(dt) : {}); lastInp = inp; const e = inp.edges || new Set();
+      const inp = (input && typeof input === 'object' ? input : null) || (controls ? controls.poll(dt) : {}); lastInp = inp;
+      const e = (inp.edges && typeof inp.edges.has === 'function') ? inp.edges : new Set();
       if (e.has('view')) rig.toggle(); if (e.has('fbw')) sim.fbw = !sim.fbw; if (e.has('reset') && start) api.enter(start);
       if (inp.look && Number.isFinite(inp.look.dx) && Number.isFinite(inp.look.dy)) { rig.look.yaw -= inp.look.dx * 0.006; rig.look.pitch = Math.max(-1.2, Math.min(1.2, rig.look.pitch + inp.look.dy * 0.004)); }
       if ((!inp.look || (!inp.look.dx && !inp.look.dy)) && dt > 0) { rig.look.yaw *= Math.exp(-dt * 0.8); rig.look.pitch *= Math.exp(-dt * 0.8); }
@@ -85,15 +90,16 @@ export function createJetMode({ THREE: T, scene, world, frame, controls = null, 
 }
 
 export function createShipMode({ THREE: T, scene, world, frame, controls = null, hud = null, params = SHIP, onEvent = null }) {
-  const sim = new ShipSim(params, world), obj = makeShip(T), rig = new CameraRig(T); obj.visible = false; scene.add(obj);
+  const sim = new ShipSim(params, world), obj = makeShip(T), rig = new CameraRig(T); obj.visible = false; if (scene && typeof scene.add === 'function') scene.add(obj);
   let start = null, pose = null; const WARPS = [1, 10, 100, 1000];
   const api = {
     name: 'ship', sim, object: obj, rig,
-    enter(o = {}) { o = o && typeof o === 'object' ? o : {}; start = { ...o }; sim.reset(o); if (o.vel) sim.vel = { ...o.vel }; sim.warp = 1; obj.visible = true; rig.ok = false; if (controls) controls.setMode('ship'); return api; },
+    enter(o = {}) { o = o && typeof o === 'object' ? o : {}; start = { ...o }; sim.reset(o); if (o.vel && Number.isFinite(o.vel.x) && Number.isFinite(o.vel.y) && Number.isFinite(o.vel.z)) sim.vel = { x: o.vel.x, y: o.vel.y, z: o.vel.z }; sim.warp = 1; obj.visible = true; rig.ok = false; if (controls) controls.setMode('ship'); return api; },
     exit() { obj.visible = false; },
     update(dt, input) {
       if (!Number.isFinite(dt) || dt < 0) dt = 0;
-      const inp = input || (controls ? controls.poll(dt) : {}); const e = inp.edges || new Set();
+      const inp = (input && typeof input === 'object' ? input : null) || (controls ? controls.poll(dt) : {});
+      const e = (inp.edges && typeof inp.edges.has === 'function') ? inp.edges : new Set();
       if (e.has('view')) rig.toggle(); if (e.has('reset') && start) api.enter(start);
       if (e.has('warp')) { sim.warp = WARPS[(WARPS.indexOf(sim.warp) + 1) % WARPS.length]; if (!sim.newtonian) sim.warp = 1; }
       if (inp.look && Number.isFinite(inp.look.dx) && Number.isFinite(inp.look.dy)) { rig.look.yaw -= inp.look.dx * 0.006; rig.look.pitch = Math.max(-1.3, Math.min(1.3, rig.look.pitch + inp.look.dy * 0.004)); }

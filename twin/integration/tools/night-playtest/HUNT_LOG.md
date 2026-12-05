@@ -1901,3 +1901,23 @@
 | אבן יהודה מזרח / קדימה-צורן דרום | מיקום `32.26965, 34.91311` במפה | אריח `190_685` במאגר | כמות `119` מבנים | מרחק `2.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
 - **בדיקה תקנית נקייה (`standard.js --settle-gc`, `RAM 3666MB`):** **`16/16 (100%)`** (`load=7.59s < 20s`, `walk=9.77m`, `car=10.27m`, `drone peak=32.6m`, `spaceship brake 1407.6->1332 km/h`, `heap 77.8→104.4MB = 1.34x < 1.5x`, `faults=0`, `errors=0`) — עצירה נקייה לפני כניסת שבת (`15:00`).
 - **אימותים מלאים:** `test-night-fixes` **`860/860 PASS`**, **`22/22` סוויטות אימות ירוקות** (`test-map2d 22/22`, `test-chess-engine 16/16`, `test-mp 81/81`, `test-lab-{checks,dispose,drawcalls}`, `studio-release-gate` **`RELEASE_GATE_PASSED`**), `sync-copies --check` **`48/48` (`0` הבדלים)**, `sky/tools/build.mjs --check` תקין, `decisions_ledger.py verify` **`OK (6 records, head=96d08dd9fa8b)`**, `shots/` = `121 (< 200)` צילומים.
+
+
+## ציד עומק סבב `72` (`06.12.2026 00:10–00:46`, ענף `ag/night-playtest` · `872/872` יחידה · `304` יישובים!)
+- **ציד עומק `deep_hunt_r72.js` (`5` מודולי ליבת תעופה ושמש שלא כוסו קודם: `aviation/src/{camera,farfield,modes,sun}.js` ×2 ו־`physics/src/sun.js` ×2):**
+  - **לפני תיקון (`before`):** אותרו **`12` ממצאים (`RED 12`)**, כולל הרעלת קווטרניון `NaN`/אפס (`x/y/z/w`), `look`/`opts` לא סופיים/שליליים וכתיבה לא סופית למצלמה ב־`camera.js`, חוסר יישור `byteOffset % 2` ותקרת OOM ב־`decodeTerrain`, קריסת headless/`bbox` מנוון ב־`paintGlobe`/`paintRegion` וחוסר גידור `fov`/`aspect`/`F.R>0` ב־`farfield.js`, דליפת `NaN` ב־`makeWorld` (`surface`/`collide`/`city.H`/`runway`), קריסת `inp.edges` לא־`Set` ודריסת `sim.vel` ב־`NaN` ב־`modes.js`, נפילה שקטה ל־`(0,0)` כש־`frame={}` ב־`aviation/src/sun.js`, וקריסת `tzOffsetMinutes`/`sunTimes` באזור זמן שגוי או שנת קיצון ב־`physics/src/sun.js`.
+  - **תיקוני שורש בשיטת `TDD` (`RED 12 -> GREEN 872/872 PASS`):**
+    1. **ממצא `F323` (`aviation/src/camera.js` — מסונכרן `2×`):** אימות ונרמול כל `4` רכיבי הקווטרניון (`x/y/z/w`, גידור אפס), גידור `look.yaw`/`pitch` ופרמטרי `o` (`dist`/`height`/`ahead`/`stiff`/`minY`/`eye`), וגידור כתיבה לא סופית למצלמה ב־`apply()`.
+    2. **ממצא `F324` (`aviation/src/farfield.js` — מסונכרן `2×`):** יישור `byteOffset % 2` ותקרת `4e6` ב־`decodeTerrain()`, גידור headless ו־`bbox` מנוון ב־`paintGlobe()`/`paintRegion()`, וגידור `camera.fov`/`aspect` ב־`update()` ו־`F.R > 0` ב־`surface()` (תוך שימור מלא של `F209`).
+    3. **ממצא `F325` (`aviation/src/modes.js` — מסונכרן `2×`):** גידור `NaN` ב־`makeWorld` (`surface`/`collide`/`city.H`/`runway`), גידור `inp.edges` לא־`Set` ו־`o.vel` לא סופי ב־`createShipMode.enter()`, וגידור `scene.add` ואידמפוטנטיות ב־`disposeObject()`.
+    4. **ממצא `F326` (`aviation/src/sun.js` + `physics/src/sun.js` — מסונכרנים `2×`):** השלמת ברירת מחדל אשדוד (`31.8, 34.65`) כש־`frame` ריק או `NaN` ב־`sunLocal()`, תחימת טווח `Date` וגידור אזור זמן שגוי ב־`tzOffsetMinutes()` ללא קריסה, וגידור שנת קיצון ב־`sunTimes()` כך ש־`solarNoon` תמיד תקין.
+  - **אחרי תיקון (`deep_hunt_r72.js --after`):** **`0 findings`** (`PASS=13/13`, `ERRS=0`, `faults=0`), אומת ויזואלית ב־`shots/dh72_world_after.jpg`.
+- **סריקת `4` שכונות צפופות נוספות (`upgraded.js --phase cities --cities-set block77`, `4/4 PASS`, `0` שגיאות JS → `304` יישובים ישראליים אמיתיים!):**
+
+| יישוב / שכונה | קואורדינטות | אריח | מבנים קרובים | מרחק הליכה | חושך | סטטוס |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| פתח תקווה דרום / כפר גנים א׳ | מיקום `32.07336, 34.87658` במפה | אריח `188_664` במאגר | כמות `74` מבנים | מרחק `1.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| יד אליהו דרום / שפירא מזרח (תל אביב) | מיקום `32.04598, 34.77080` במפה | אריח `178_661` במאגר | כמות `24` מבנים | מרחק `2.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| לב תל אביב / פינסקר-בר גיורא | מיקום `32.07989, 34.77602` במפה | אריח `177_664` במאגר | כמות `226` מבנים | מרחק `2.2m` בהליכה | חושך `0.5%` בפריים | תקין — צולם ואומת ויזואלית |
+| רחובות מרכז / רמב״ם-הרשנזון | מיקום `31.88373, 34.79270` במפה | אריח `180_643` במאגר | כמות `36` מבנים | מרחק `5m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+- **אימותים מלאים:** `test-night-fixes` **`872/872 PASS`**, `physics/test/sun.test.mjs` `4/4`, `test-map2d` `22/22`, `test-chess-engine` `16/16`, `studio-release-gate` **`RELEASE_GATE_PASSED`**, `sync-copies --check` **`48/48` (`0` הבדלים)**, `sky/tools/build.mjs --check` תקין, `decisions_ledger.py verify` **`OK (6 records, head=96d08dd9fa8b)`**, `shots/` = `120 (< 200)` צילומים.
