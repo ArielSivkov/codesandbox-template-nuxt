@@ -5,6 +5,7 @@
  */
 (function (root) {
   'use strict';
+  if (!root || typeof root !== 'object') return;
   const NS = root.ESH27Chess = root.ESH27Chess || {};
   const GLYPH = ['', '♟', '♞', '♝', '♜', '♛', '♚'], VS = '︎';
   const CSS = `
@@ -41,9 +42,14 @@
   function create(opt) {
     opt = (opt && typeof opt === 'object') ? opt : {};
     const { ENGINE, WORKER_MAIN, LEVELS, Mentor: M, Lessons: L } = NS;
+    if (typeof ENGINE !== 'function' || !Array.isArray(LEVELS) || !LEVELS.length || !M || !L) return null;
     const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
-    const clampLevel = lv => Number.isFinite(+lv) ? Math.min(LEVELS.length - 1, Math.max(0, (+lv) | 0)) : 1;
-    const store = (opt.store && typeof opt.store.get === 'function' && typeof opt.store.set === 'function') ? opt.store : { get: (k, d) => d, set() {} };
+    const clampLevel = lv => { if (typeof lv === 'symbol') return 1; const n = +lv; return Number.isFinite(n) ? Math.min(LEVELS.length - 1, Math.max(0, n | 0)) : 1; };
+    const rawStore = (opt.store && typeof opt.store.get === 'function' && typeof opt.store.set === 'function') ? opt.store : { get: (k, d) => d, set() {} };
+    const store = {
+      get: (k, d) => { try { return rawStore.get(k, d); } catch (_) { return d; } },
+      set: (k, v) => { try { rawStore.set(k, v); } catch (_) {} }
+    };
     const E = ENGINE({ ttBits: 12 }), X = ENGINE({ ttBits: 8 });
     const G = { moves: [], sans: [], level: 1, color: 0, over: '', records: [], lastEngine: null, key: 'g0', gen: 0 };
     const V = { tab: 'game', sel: -1, targets: [], hint: [], bad: [], promo: null, thinking: false, checking: 0, ex: null, exDone: false, fb: null, panel: 'fb', hintFen: '', hintStage: 0, hintA: null };
@@ -269,6 +275,7 @@
       document.body.appendChild(ov);
     }
     function open() {
+      if (typeof document === 'undefined' || !document || !document.head || !document.body) return;
       destroyed = false;
       if (!ov) { build(); mkWorker(); load(); }
       ov.style.display = 'block'; changed(); render();
@@ -281,4 +288,4 @@
     return { open, close, isOpen, destroy, state: G, view: V, stats, pieces, newGame, takeBack, hint, explainLast, setTab, tap: name => { if (typeof name === 'string') tap(E.sqOf(name)); }, fen: () => E.getFen(), get el() { return ov; } };
   }
   NS.UI = { create };
-})(window);
+})(typeof window !== 'undefined' ? window : typeof self !== 'undefined' ? self : this);

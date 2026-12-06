@@ -13,7 +13,7 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
-  } else {
+  } else if (root && typeof root === 'object') {
     var api = factory();
     root.ESHMapiBridge = api;
     if (root.YZW && typeof root.YZW.register === 'function') {
@@ -23,30 +23,38 @@
         order: 5,
         init: function (world) {
           lastWorld = world || null;
-          if (world) {
-            world.coords = world.coords || {};
-            if (!world._mapiBridgeInit) {
-              world._mapiBridgePrevOffset = world.coords.sampleOffset;
-              world._mapiBridgeHasPrevOffset = Object.prototype.hasOwnProperty.call(world.coords, 'sampleOffset');
-              world._mapiBridgeInit = true;
-            }
-            world.coords.sampleOffset = { dE: api.SAMPLE_TO_ITM_OFFSET.dE, dN: api.SAMPLE_TO_ITM_OFFSET.dN };
-            world.mapiBridge = api;
+          if (world && typeof world === 'object') {
+            try {
+              if (!world.coords) world.coords = {};
+              if (!world._mapiBridgeInit && !Object.isFrozen(world)) {
+                world._mapiBridgePrevOffset = world.coords.sampleOffset;
+                world._mapiBridgeHasPrevOffset = Object.prototype.hasOwnProperty.call(world.coords, 'sampleOffset');
+                world._mapiBridgeInit = true;
+              }
+              if (world.coords && !Object.isFrozen(world.coords)) {
+                world.coords.sampleOffset = { dE: api.SAMPLE_TO_ITM_OFFSET.dE, dN: api.SAMPLE_TO_ITM_OFFSET.dN };
+              }
+              if (!Object.isFrozen(world)) world.mapiBridge = api;
+            } catch (_) {}
           }
         },
         update: function () {},
         dispose: function (world) {
           world = world || lastWorld;
           lastWorld = null;
-          if (world) {
-            if (world._mapiBridgeInit && world.coords) {
-              if (world._mapiBridgeHasPrevOffset) world.coords.sampleOffset = world._mapiBridgePrevOffset;
-              else delete world.coords.sampleOffset;
-              delete world._mapiBridgePrevOffset;
-              delete world._mapiBridgeHasPrevOffset;
-              delete world._mapiBridgeInit;
-            }
-            if (world.mapiBridge === api) delete world.mapiBridge;
+          if (world && typeof world === 'object') {
+            try {
+              if (world._mapiBridgeInit && world.coords && !Object.isFrozen(world.coords)) {
+                if (world._mapiBridgeHasPrevOffset) world.coords.sampleOffset = world._mapiBridgePrevOffset;
+                else delete world.coords.sampleOffset;
+              }
+              if (!Object.isFrozen(world)) {
+                delete world._mapiBridgePrevOffset;
+                delete world._mapiBridgeHasPrevOffset;
+                delete world._mapiBridgeInit;
+                if (world.mapiBridge === api) delete world.mapiBridge;
+              }
+            } catch (_) {}
           }
         }
       });
@@ -201,7 +209,7 @@
 
   // מיזוג כל DEM גס (כגון Open-Meteo 90m שחותך ב-34.8 מ' או SRTM 30m) עם פסגות הבקרה של מפ"י (גבעת יונה + גבעת קוזלובסקי)
   function fuseCoarseDemWithMapiPeaks(itmE, itmN, coarseDemMeters) {
-    var z = Number.isFinite(coarseDemMeters) ? coarseDemMeters : 0.0;
+    var z = Number.isFinite(coarseDemMeters) ? Math.max(-12000, Math.min(12000, coarseDemMeters)) : 0.0;
     if (!Number.isFinite(itmE) || !Number.isFinite(itmN)) return z;
     // גבעת יונה באשדוד (E=165950..167300, N=635250..636350)
     if (itmE >= 165950 && itmE <= 167300 && itmN >= 635250 && itmN <= 636350) {
@@ -224,7 +232,7 @@
     return (cr * 256.0 + cg + cb / 256.0) - 32768.0;
   }
 
-  return {
+  return Object.freeze({
     SAMPLE_TO_ITM_OFFSET: SAMPLE_TO_ITM_OFFSET,
     sampleToItm: sampleToItm,
     itmToSample: itmToSample,
@@ -232,5 +240,5 @@
     evalGivatYonaUnclippedASL: evalGivatYonaUnclippedASL,
     fuseCoarseDemWithMapiPeaks: fuseCoarseDemWithMapiPeaks,
     decodeTerrariumRGB: decodeTerrariumRGB
-  };
+  });
 });

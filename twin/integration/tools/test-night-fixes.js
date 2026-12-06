@@ -11752,6 +11752,265 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       ok(sbCr110.NPCCrowd.bake({}, [{ name: 'Idle_Loop', duration: 1 }]) === null && /cr\.end\s*=\s*function[\s\S]{0,80}if\s*\(\s*disposed/.test(crSrc110) && sameMod3b('npc/js/crowd.js'),
         'סבב 110 / F478 (ג): npc/js/crowd.js מגדר THREE חלקי, חוסם end/setLight אחרי dispose ומסונכרן 3x');
     }
+
+    // ===== סבבים 111–115 (F479–F498): גל 3 =====
+    {
+      const vm111 = require('vm');
+      const TWIN111 = path.resolve(__dirname, '../..');
+      const sameMod3c = rel => {
+        const a = fs.readFileSync(path.join(TWIN111, rel), 'utf8');
+        const b = fs.readFileSync(path.join(WORLD, 'mods', rel), 'utf8');
+        const c = fs.readFileSync(path.join(TWIN111, 'preview/world/mods', rel), 'utf8');
+        return a === b && a === c;
+      };
+      const loadStrict111 = (rel, extra) => {
+        const code = fs.readFileSync(path.join(TWIN111, rel), 'utf8');
+        const keys = Object.keys(extra || {});
+        const vals = keys.map(k => extra[k]);
+        return new Function(...keys, '"use strict";\n' + code).apply(undefined, vals);
+      };
+
+      // ---- סבב 111 (F479-F482) ----
+      let npcHl111 = false;
+      try { loadStrict111('npc/js/npc.js', { window: undefined, document: undefined, self: undefined, navigator: undefined }); npcHl111 = true; } catch (_e) {}
+      ok(npcHl111,
+        'סבב 111 / F479 (א): npc/js/npc.js נטען ב-headless ללא window');
+      const winNpc111 = { THREE: { Vector3: function () { this.set = () => this; this.project = () => this; } }, NPCLife: {}, NPCDialogue: {} };
+      loadStrict111('npc/js/npc.js', { window: winNpc111, document: undefined, self: winNpc111, navigator: undefined });
+      const uNpc111 = winNpc111.NPC.preLink(null, { per: 40, h: 10, area: 100, floors: 3, src: Symbol('s'), id: Symbol('i') }, Symbol('w'));
+      ok(typeof uNpc111 === 'string' && uNpc111.startsWith('https://yazam.esh27.com/#pre='),
+        'סבב 111 / F479 (ב): npc/js/npc.js מגדר Symbol ב-preLink/fmt/esc');
+      const uiNpc111 = winNpc111.NPC.makeUI({}, {});
+      const crNpc111 = await winNpc111.NPC.create(null);
+      ok(uiNpc111 === null && crNpc111 === null && sameMod3c('npc/js/npc.js'),
+        'סבב 111 / F479 (ג): npc/js/npc.js מגדר makeUI headless ו-create(null) ומסונכרן 3x');
+
+      const wx111 = await import(pathToFileURL(path.join(TWIN111, 'weather/weather.js')).href + '?t111=' + Date.now());
+      ok(Object.isFrozen(wx111.ATTRIBUTION) && Object.isFrozen(wx111.ENDPOINTS) && Object.isFrozen(wx111.VARS) && Object.isFrozen(wx111.ARCHIVE_VARS) && Object.isFrozen(wx111.PRESETS) && Object.isFrozen(wx111.PRESETS['calm-clear']),
+        'סבב 111 / F480 (א): weather/weather.js מקפיא ATTRIBUTION/ENDPOINTS/VARS/ARCHIVE_VARS/PRESETS');
+      ok(wx111.speedToMs(Symbol('v')) === null && wx111.tempToC(Symbol('v'), Symbol('u')) === null && wx111.windToVector(Symbol('s'), Symbol('d')).x === 0 && wx111.vectorToWind({ x: Symbol('x'), z: Symbol('z') }).speed_ms === 0 && typeof wx111.cacheKey(Symbol('k'), 31.8, 34.65, Symbol('e')) === 'string',
+        'סבב 111 / F480 (ב): weather/weather.js מגדר Symbol בהמרות יחידות, רוח ו-cacheKey');
+      const stWx111 = wx111.memoryStorage(); stWx111.setItem('k', Symbol('v'));
+      const resWx111 = await wx111.getWeather({ lat: 31.8, lon: 34.65, storage: stWx111, fetchImpl: () => Promise.reject(null) });
+      ok(resWx111 && resWx111.status === 'preset' && resWx111.error && resWx111.error.code === 'NETWORK' && sameMod3c('weather/weather.js'),
+        'סבב 111 / F480 (ג): weather/weather.js מגדר דחיית null ב-fetchJson ו-Symbol ב-memoryStorage ומסונכרן 3x');
+
+      let pgUmd111 = false;
+      try { loadStrict111('procgen/js/procgen.js', { module: undefined, self: undefined, window: undefined }); pgUmd111 = true; } catch (_e) {}
+      const pPg111 = path.join(TWIN111, 'procgen/js/procgen.js');
+      delete require.cache[require.resolve(pPg111)];
+      const PG111 = require(pPg111);
+      ok(pgUmd111 && Object.isFrozen(PG111.KINDS) && Object.isFrozen(PG111.FENCE_KINDS) && Object.isFrozen(PG111.BASIS),
+        'סבב 111 / F481 (א): procgen/js/procgen.js מגדר UMD קפדני ומקפיא KINDS/FENCE_KINDS/BASIS');
+      const pgSymOut = PG111.generateTile({ k: 't1', o: [0, 0], b: [], rd: [{ n: Symbol('n'), c: Symbol('c'), r: [Symbol('x'), 10, 200, 0] }] }, { p_style_given_road_class: { v: { '2': { s1: 1 } } }, params: { s1: {} } });
+      ok(Number.isFinite(PG111.fnv1a(Symbol('s'))) && Number.isFinite(PG111.mulberry32(Symbol('a'))()) && typeof pgSymOut.total === 'number',
+        'סבב 111 / F481 (ב): procgen/js/procgen.js מגדר Symbol ב-fnv1a/mulberry32/decode/generateTile');
+      const pgNullOut = PG111.generateTile({ k: 't2', o: [0, 0], b: [null], rd: [{ n: 'ר1', c: 2, r: [0, 0, 500, 0] }, { n: 'ר2', c: 2, r: [0, -200, 0, 400] }] }, { p_style_given_road_class: { v: { '2': { s1: 1 } } }, params: { s1: {} }, observed_points: [null], observed_signs: [null] });
+      ok(pgNullOut && pgNullOut.roads.length === 2 && fs.readFileSync(path.join(WORLD, 'mods/procgen/js/procgen.js'), 'utf8') === fs.readFileSync(path.join(TWIN111, 'preview/world/mods/procgen/js/procgen.js'), 'utf8'),
+        'סבב 111 / F481 (ג): procgen/js/procgen.js מגדר רשומות null ב-occupancy/observed_points/observed_signs ומשמר HALF_W בעותקי העולם');
+
+      const sky111 = await import(pathToFileURL(path.join(TWIN111, 'sky/src/sky.js')).href + '?t111=' + Date.now());
+      ok(Object.isFrozen(sky111.PLANETS) && Object.isFrozen(sky111.PLANET_HE),
+        'סבב 111 / F482 (א): sky/src/sky.js מקפיא PLANETS ו-PLANET_HE');
+      ok(Number.isFinite(sky111.nutation(Symbol('T')).dpsi) && Number.isFinite(sky111.meanObliquity(Symbol('T'))) && Number.isFinite(sky111.itmConvergenceDeg(Symbol('la'), 34.65)) && Number.isFinite(sky111.twinVector(Symbol('a'), 180, Symbol('g')).x) && sky111.galacticToEquatorialJ2000(Symbol('l'), Symbol('b')).every(Number.isFinite) && Number.isFinite(sky111.starApparent(Symbol('r'), 0, Symbol('p'), 0, Date.now()).ra) && sky111.milkyWay(Date.now(), 5, Symbol('s')).length === 5,
+        'סבב 111 / F482 (ב): sky/src/sky.js מגדר Symbol בחישובי נוטציה/הטיה/ITM/כוכבים/שביל החלב');
+      const rs111 = sky111.riseSet('Sun', 2460000.0, 31.8, 34.65, { h0: Symbol('h'), dip: Symbol('d') });
+      ok(rs111 && Number.isFinite(rs111.rise) && Number.isFinite(rs111.set),
+        'סבב 111 / F482 (ג): sky/src/sky.js מגדר Symbol ב-h0/dip בתוך riseSet()');
+
+      // ---- סבב 112 (F483-F486) ----
+      let presHl112 = false;
+      try { loadStrict111('present/js/present.js', { self: undefined, window: undefined, document: undefined, module: undefined }); presHl112 = true; } catch (_e) {}
+      ok(presHl112,
+        'סבב 112 / F483 (א): present/js/present.js מגדר טעינה קפדנית ב-headless');
+      const boxPr112 = { PGEO: {} };
+      loadStrict111('present/js/present.js', { self: boxPr112, window: boxPr112, document: undefined, module: undefined });
+      ok((await boxPr112.ESHPresent.createPresenter(null)) === null && (await boxPr112.ESHPresent.createPresenter({})) === null,
+        'סבב 112 / F483 (ב): present/js/present.js מחזיר null עבור createPresenter(null/{})');
+      const prSrc112 = fs.readFileSync(path.join(TWIN111, 'present/js/present.js'), 'utf8');
+      ok(/Object\.create\(null\)/.test(prSrc112) && /typeof fn !== 'function'/.test(prSrc112) && /try\s*\{\s*f\(a\)/.test(prSrc112) && sameMod3c('present/js/present.js'),
+        'סבב 112 / F483 (ג): present/js/present.js מבודד מאזינים ב-P.on/emit ומסונכרן 3x');
+
+      const appSrc112 = fs.readFileSync(path.join(TWIN111, 'present/js/app.js'), 'utf8');
+      let appHl112 = false;
+      try { loadStrict111('present/js/app.js', { window: undefined, document: undefined, location: undefined, ESHPresent: undefined, ESHStory: undefined }); appHl112 = true; } catch (_e) {}
+      ok(appHl112,
+        'סבב 112 / F484 (א): present/js/app.js נטען ב-headless ללא window/document');
+      ok(/if \(!P \|\| !P\.state \|\| !P\.world\) return/.test(appSrc112) && /const busyEl = \$\('busy'\); if \(busyEl\)/.test(appSrc112),
+        'סבב 112 / F484 (ב): present/js/app.js מגדר #busy חסר ו-createPresenter המחזיר null');
+      ok(/typeof s === 'symbol'/.test(appSrc112) && /try\s*\{\s*history\.replaceState/.test(appSrc112) && /const el = \$\('toast'\); if \(!el\) return/.test(appSrc112) && sameMod3c('present/js/app.js'),
+        'סבב 112 / F484 (ג): present/js/app.js מגדר Symbol ב-esc/f1/fmt ו-toast/history ומסונכרן 3x');
+
+      const geo112 = await import(pathToFileURL(path.join(TWIN111, 'aviation/src/geo.js')).href + '?t112=' + Date.now());
+      ok(Object.isFrozen(geo112.WGS84) && Object.isFrozen(geo112.GRS80) && Object.isFrozen(geo112.ASHDOD_ORIGIN_ITM),
+        'סבב 112 / F485 (א): aviation/src/geo.js מקפיא WGS84/GRS80/ASHDOD_ORIGIN_ITM');
+      const lf112 = new geo112.LocalFrame();
+      const up112a = lf112.up(Symbol('x'), 0, 0), up112b = lf112.up(10, 20, 30, Object.freeze({ x: 0, y: 0, z: 0 }));
+      ok(Number.isFinite(up112a.y) && Number.isFinite(up112b.y),
+        'סבב 112 / F485 (ב): aviation/src/geo.js מגדר Symbol ו-out קפוא ב-LocalFrame.up()');
+      const pEl112 = geo112.llaToEcef(90, 0, 0, { a: 6378137, f: 1 }), lEl112 = geo112.ecefToLla(0, 0, 6356752, { a: -1, f: 2 });
+      ok(pEl112.every(Number.isFinite) && Number.isFinite(lEl112.h) && Math.abs(lEl112.h) < 1e4 && sameMod3c('aviation/src/geo.js'),
+        'סבב 112 / F485 (ג): aviation/src/geo.js חוזר ל-WGS84 על אליפסואיד מנוון ומסונכרן 3x');
+
+      const cam112 = await import(pathToFileURL(path.join(TWIN111, 'aviation/src/camera.js')).href + '?t112=' + Date.now());
+      const rigBad112 = new cam112.CameraRig(null); rigBad112.update(0.016, { pos: { x: 0, y: 0, z: 0 }, q: { x: 0, y: 0, z: 0, w: 1 } }, { x: 0, y: 1, z: 0 }); rigBad112.apply({});
+      ok(rigBad112.valid === false,
+        'סבב 112 / F486 (א): aviation/src/camera.js מגדר CameraRig(null/{}) ללא קריסה');
+      class V3c112 { constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z;} set(x,y,z){this.x=x;this.y=y;this.z=z;return this;} copy(v){this.x=v.x;this.y=v.y;this.z=v.z;return this;} applyQuaternion(){return this;} lerp(){return this;} lengthSq(){return this.x*this.x+this.y*this.y+this.z*this.z;} normalize(){const l=Math.sqrt(this.lengthSq())||1;this.x/=l;this.y/=l;this.z/=l;return this;} crossVectors(){return this;} applyAxisAngle(){return this;} }
+      class Q4c112 { constructor(){this.x=0;this.y=0;this.z=0;this.w=1;} set(x,y,z,w){this.x=x;this.y=y;this.z=z;this.w=w;return this;} copy(){return this;} slerp(){return this;} setFromRotationMatrix(){return this;} setFromEuler(){return this;} multiply(){return this;} }
+      const rig112 = new cam112.CameraRig({ Vector3: V3c112, Quaternion: Q4c112, Matrix4: class { makeBasis(){return this;} }, Euler: class {} });
+      rig112.update(0.016, { pos: { x: 0, y: 100, z: 0 }, q: { x: 0, y: 0, z: 0, w: 1 } }, { x: 0, y: 1, z: 0 }, { dist: 1e308, height: 1e308, ahead: 1e308 });
+      ok(Number.isFinite(rig112.pos.z) && Math.abs(rig112.pos.z) <= 1e8,
+        'סבב 112 / F486 (ב): aviation/src/camera.js תוחם dist/height/ahead קיצוניים נגד גלישה');
+      let camAp112 = false; try { rig112.apply({ position: {}, quaternion: {} }); camAp112 = true; } catch (_e) {}
+      ok(camAp112 && sameMod3c('aviation/src/camera.js'),
+        'סבב 112 / F486 (ג): aviation/src/camera.js מגדר apply() עם מצלמה חלקית ומסונכרן 3x');
+
+      // ---- סבב 113 (F487-F490) ----
+      const jet113 = await import(pathToFileURL(path.join(TWIN111, 'aviation/src/jet.js')).href + '?t113=' + Date.now());
+      ok(Object.isFrozen(jet113.FIGHTER) && Object.isFrozen(jet113.FLAT_WORLD),
+        'סבב 113 / F487 (א): aviation/src/jet.js מקפיא FIGHTER ו-FLAT_WORLD');
+      ok(Number.isFinite(jet113.levelTrimSpeed(null, 10000, 0, 5)) && jet113.levelTrimSpeed(jet113.FIGHTER, -100, 0, 5) === 0 && jet113.levelTrimSpeed(jet113.FIGHTER, 10000, 0, 0) === 0 && Number.isFinite(jet113.stallSpeed(null, 10000, 0)),
+        'סבב 113 / F487 (ב): aviation/src/jet.js מגדר levelTrimSpeed/stallSpeed מול null/מסה שלילית/CL=0');
+      const jSim113 = new jet113.JetSim(jet113.FIGHTER, { center: null, R: 6371000, surface() { throw new Error('s'); }, wind() { throw new Error('w'); }, collide() { throw new Error('c'); } });
+      jSim113.reset({ y: 500, speed: 150 }); jSim113.step(1 / 120, { throttle: 0.8 });
+      ok(Number.isFinite(jSim113.renderPose(null).pos.y) && Number.isFinite(jSim113.renderPose(Object.freeze({ pos: Object.freeze({}), q: Object.freeze({}) })).pos.y) && Number.isFinite(jSim113.hud(Symbol('g')).heading) && sameMod3c('aviation/src/jet.js'),
+        'סבב 113 / F487 (ג): aviation/src/jet.js מבודד world זורק, מגדר renderPose(null/frozen) ו-hud(Symbol) ומסונכרן 3x');
+
+      const ship113 = await import(pathToFileURL(path.join(TWIN111, 'aviation/src/spaceship.js')).href + '?t113=' + Date.now());
+      ok(Object.isFrozen(ship113.SHIP),
+        'סבב 113 / F488 (א): aviation/src/spaceship.js מקפיא SHIP');
+      const sSim113a = new ship113.ShipSim();
+      ok(Number.isFinite(sSim113a.up(null).y) && Number.isFinite(sSim113a.up(sSim113a.pos, Object.freeze({})).y) && Number.isFinite(sSim113a.renderPose(Object.freeze({ pos: Object.freeze({}), q: Object.freeze({}) })).pos.x),
+        'סבב 113 / F488 (ב): aviation/src/spaceship.js מגדר up(null/frozen) ו-renderPose(frozen)');
+      const sSim113b = new ship113.ShipSim({ mass: 0, accBoost: 0, noseR: 0, tauRate: 0 }, { center: { x: 0, y: -6371000, z: 0 }, R: 6371000, surface() { throw new Error('s'); } });
+      sSim113b.reset({ y: 1000, newtonian: true }); sSim113b.step(1 / 120, { thrust: 1, pitch: 0.5 });
+      ok(Number.isFinite(sSim113b.pos.y) && Number.isFinite(sSim113b.heat) && Number.isFinite(sSim113b.thrustOn) && sameMod3c('aviation/src/spaceship.js'),
+        'סבב 113 / F488 (ג): aviation/src/spaceship.js תוחם פרמטרים אפסיים ומבודד surface זורק ומסונכרן 3x');
+
+      const ff113 = await import(pathToFileURL(path.join(TWIN111, 'aviation/src/farfield.js')).href + '?t113=' + Date.now());
+      const ffBad113 = new ff113.FarField(null, null); ffBad113.update({ x: 0, y: 10, z: 0 }, {}); ffBad113.setTime(new Date()); ffBad113.render({}); ffBad113.dispose();
+      ok(ffBad113.valid === false,
+        'סבב 113 / F489 (א): aviation/src/farfield.js מגדר FarField(null/{}) ללא קריסה');
+      const ffSrc113 = fs.readFileSync(path.join(TWIN111, 'aviation/src/farfield.js'), 'utf8');
+      ok(Number.isFinite(ffBad113.fog(Object.freeze({}), 3000, 0).density) && /if \(this\._disposed \|\| !this\.valid\) return/.test(ffSrc113),
+        'סבב 113 / F489 (ב): aviation/src/farfield.js מגדר fog(frozen) ומבטל update/setTime/render אחרי dispose');
+      ok(/if \(!Array\.isArray\(rings\)\) return/.test(ffSrc113) && /if \(!Array\.isArray\(r\) \|\| !r\.length\) continue/.test(ffSrc113) && sameMod3c('aviation/src/farfield.js'),
+        'סבב 113 / F489 (ג): aviation/src/farfield.js מגדר טבעות/אגמים null ב-paintGlobe/paintRegion ומסונכרן 3x');
+
+      const md113 = await import(pathToFileURL(path.join(TWIN111, 'aviation/src/modes.js')).href + '?t113=' + Date.now());
+      ok(md113.createJetMode(null) === null && md113.createShipMode(null) === null,
+        'סבב 113 / F490 (א): aviation/src/modes.js מחזיר null עבור createJetMode/createShipMode(null)');
+      const mw113 = md113.makeWorld({ city: { ready: true, bounds: { minx: -10, maxx: 10, minz: -10, maxz: 10 }, H() { throw new Error('h'); }, collide() { throw new Error('c'); } }, far: { surface() { throw new Error('f'); } } });
+      ok(mw113.surface(0, 0).type === 'water' && mw113.collide(0, 10, 0) === false,
+        'סבב 113 / F490 (ב): aviation/src/modes.js מבודד city.H/collide ו-far.surface זורקים ב-makeWorld');
+      const mdSrc113 = fs.readFileSync(path.join(TWIN111, 'aviation/src/modes.js'), 'utf8');
+      ok(/if \(disposed\) return/.test(mdSrc113) && /try \{ onEvent\(ev, api\); \}/.test(mdSrc113) && sameMod3c('aviation/src/modes.js'),
+        'סבב 113 / F490 (ג): aviation/src/modes.js חוסם update אחרי dispose ומבודד onEvent ומסונכרן 3x');
+
+      // ---- סבב 114 (F491-F494) ----
+      const psun114 = await import(pathToFileURL(path.join(TWIN111, 'physics/src/sun.js')).href + '?t114=' + Date.now());
+      ok([120, 180].includes(psun114.israelOffsetRule(Symbol('t'))) && [120, 180].includes(psun114.israelOffsetRule(1e20)),
+        'סבב 114 / F491 (א): physics/src/sun.js מגדר Symbol וטווח זמן ב-israelOffsetRule()');
+      ok(/^\d\d:\d\d:\d\d$/.test(psun114.formatLocal(1e20)),
+        'סבב 114 / F491 (ב): physics/src/sun.js מגדר תאריך חורג ב-formatLocal(1e20)');
+      const badDt114 = { getTime() { throw new Error('t'); } };
+      ok(Number.isFinite(psun114.julianDay(badDt114)) && Number.isFinite(psun114.sunPosition(badDt114, 31.8, 1e308).elevation) && sameMod3c('physics/src/sun.js'),
+        'סבב 114 / F491 (ג): physics/src/sun.js מבודד getTime זורק ומנרמל lon קיצוני ומסונכרן 3x');
+
+      const asun114 = await import(pathToFileURL(path.join(TWIN111, 'aviation/src/sun.js')).href + '?t114=' + Date.now());
+      ok(Number.isFinite(asun114.sunLocal(badDt114, null).elevation),
+        'סבב 114 / F492 (א): aviation/src/sun.js מבודד date.getTime() זורק');
+      ok(Number.isFinite(asun114.sunLocal(1e308, { lat0: 31.8, lon0: 34.65 }).elevation),
+        'סבב 114 / F492 (ב): aviation/src/sun.js תוחם epoch קיצוני 1e308 ב-sunLocal()');
+      const slBig114 = asun114.sunLocal(Date.UTC(2026, 5, 21, 9), { lat0: 31.8, lon0: 1e308, gamma: 1e308 });
+      ok(Number.isFinite(slBig114.dir.x) && Number.isFinite(slBig114.elevation) && sameMod3c('aviation/src/sun.js'),
+        'סבב 114 / F492 (ג): aviation/src/sun.js מנרמל lon0/gamma קיצוניים ומסונכרן 3x');
+
+      let ceUmd114 = false;
+      try { loadStrict111('integration/world/mods/chess/engine.js', { window: undefined, self: undefined, module: undefined }); ceUmd114 = true; } catch (_e) {}
+      const pCe114 = path.join(WORLD, 'mods/chess/engine.js');
+      delete require.cache[require.resolve(pCe114)];
+      const CE114 = require(pCe114);
+      ok(ceUmd114 && Object.isFrozen(CE114.LEVELS) && Object.isFrozen(CE114.LEVELS[0]),
+        'סבב 114 / F493 (א): mods/chess/engine.js מגדר UMD קפדני ומקפיא LEVELS');
+      const E114 = CE114.ENGINE({ ttBits: 10 });
+      ok(E114.think({ maxDepth: 2, time: 300, onInfo() { throw new Error('i'); } }).move > 0 && E114.perft(200) === 0,
+        'סבב 114 / F493 (ב): mods/chess/engine.js מבודד onInfo זורק ותוחם עומק perft');
+      ok(E114.moveToUci(Symbol('m')) === '' && E114.san(Symbol('m')) === '' && E114.make(Symbol('m')) === false && E114.see(Symbol('m')) === 0,
+        'סבב 114 / F493 (ג): mods/chess/engine.js מגדר Symbol ב-moveToUci/san/make/see');
+
+      let cmUmd114 = false;
+      try { loadStrict111('integration/world/mods/chess/mentor.js', { window: undefined, self: undefined, module: undefined }); cmUmd114 = true; } catch (_e) {}
+      const pCm114 = path.join(WORLD, 'mods/chess/mentor.js');
+      delete require.cache[require.resolve(pCm114)];
+      const CM114 = require(pCm114);
+      ok(cmUmd114 && Object.isFrozen(CM114.THRESHOLDS) && Object.isFrozen(CM114.CATS.best) && Object.isFrozen(CM114.WITTY.best),
+        'סבב 114 / F494 (א): mods/chess/mentor.js מגדר UMD קפדני ומקפיא טבלאות קבועות');
+      ok(!CM114.evalText(NaN, 0).includes('NaN') && Number.isFinite(CM114.mateIn(NaN)) && typeof CM114.witty({ cat: 'blunder', principle: 'hanging' }, Object.freeze({ n: 1 })) === 'string',
+        'סבב 114 / F494 (ב): mods/chess/mentor.js מגדר NaN ב-evalText/mateIn ומצב קפוא ב-witty');
+      ok(CM114.winningCaptures(null, null, 0).length === 0 && CM114.mateInOne(null, null, 0) === '' && CM114.features(null, null, 'e2e4') === null && Array.isArray(CM114.pawnStruct(null, null, 0).doubled),
+        'סבב 114 / F494 (ג): mods/chess/mentor.js מגדר מנוע null ב-winningCaptures/mateInOne/features/pawnStruct');
+
+      // ---- סבב 115 (F495-F498) ----
+      let clUmd115 = false;
+      try { loadStrict111('integration/world/mods/chess/lessons.js', { window: undefined, self: undefined, module: undefined }); clUmd115 = true; } catch (_e) {}
+      const pCl115 = path.join(WORLD, 'mods/chess/lessons.js');
+      delete require.cache[require.resolve(pCl115)];
+      const CL115 = require(pCl115);
+      ok(clUmd115 && Object.isFrozen(CL115.PATH) && Object.isFrozen(CL115.PATH[0].ex[0].solutions) && Object.isFrozen(CL115.TEACHING.sections[0].items),
+        'סבב 115 / F495 (א): mods/chess/lessons.js מגדר UMD קפדני ומקפיא לעומק PATH/TEACHING');
+      let unm115 = 0;
+      const rMk115 = CL115.check({ setFen() {}, uciToMove: () => 123, make: () => false, unmake: () => { unm115++; }, status: () => 'play' }, { type: 'mate', n: 1, fen: 'k7/8/1K6/8/8/8/8/7Q w - - 0 1', solutions: ['h1h8'] }, 'h1h8');
+      ok(rMk115.ok === false && rMk115.legal === false && unm115 === 0,
+        'סבב 115 / F495 (ב): mods/chess/lessons.js לא קורא ל-unmake כשה-make החזיר false');
+      ok(CL115.check(E114, { type: 'sound', fen: '   ', solutions: ['e2e4'] }, 'e2e4').legal === false,
+        'סבב 115 / F495 (ג): mods/chess/lessons.js דוחה מחרוזת FEN ריקה/רווחים בלבד');
+
+      let cuiHl115 = false;
+      try { loadStrict111('integration/world/mods/chess/ui.js', { window: undefined, self: undefined, document: undefined }); cuiHl115 = true; } catch (_e) {}
+      ok(cuiHl115,
+        'סבב 115 / F496 (א): mods/chess/ui.js נטען ב-headless ללא window');
+      const winUi115a = {}; loadStrict111('integration/world/mods/chess/ui.js', { window: winUi115a, self: winUi115a, document: undefined });
+      ok(winUi115a.ESH27Chess.UI.create({}) === null,
+        'סבב 115 / F496 (ב): mods/chess/ui.js מחזיר null כשהתלויות ENGINE/Mentor/Lessons חסרות');
+      const winUi115b = { ESH27Chess: { ENGINE: CE114.ENGINE, WORKER_MAIN: CE114.WORKER_MAIN, LEVELS: CE114.LEVELS, Mentor: CM114, Lessons: CL115 } };
+      loadStrict111('integration/world/mods/chess/ui.js', { window: winUi115b, self: winUi115b, document: undefined });
+      const ui115 = winUi115b.ESH27Chess.UI.create({ store: { get() { throw new Error('g'); }, set() { throw new Error('s'); } } });
+      ui115.newGame(Symbol('lv'), 0); ui115.open(); ui115.destroy();
+      ok(ui115.state.level === 1,
+        'סבב 115 / F496 (ג): mods/chess/ui.js מגדר Symbol ב-clampLevel, store זורק ו-open() ב-headless');
+
+      let gpsUmd115 = false;
+      try { loadStrict111('integration/world/js/gpslock.js', { window: undefined, globalThis: undefined, module: undefined }); gpsUmd115 = true; } catch (_e) {}
+      const pGps115 = path.join(WORLD, 'js/gpslock.js');
+      delete require.cache[require.resolve(pGps115)];
+      const GPS115 = require(pGps115);
+      ok(gpsUmd115 && Object.isFrozen(GPS115),
+        'סבב 115 / F497 (א): js/gpslock.js מגדר UMD קפדני ומקפיא קבועי נעילה');
+      ok(GPS115.push(Object.freeze({ t0: 0, tFirst: null, fixes: Object.freeze([]) }), { lat: 31.8, lon: 34.65, acc: 5, t: 10 }) === false,
+        'סבב 115 / F497 (ב): js/gpslock.js מגדר מצב קפוא ב-push()');
+      ok(GPS115.dist({ lat: 31.8, lon: 1e308 }, { lat: 31.8, lon: 0 }) === 0,
+        'סבב 115 / F497 (ג): js/gpslock.js דוחה קואורדינטות חורגות ב-dist()');
+
+      let mbUmd115 = false;
+      try { loadStrict111('integration/world/js/mapi-bridge.js', { globalThis: undefined, window: undefined, module: undefined }); mbUmd115 = true; } catch (_e) {}
+      const pMb115 = path.join(WORLD, 'js/mapi-bridge.js');
+      delete require.cache[require.resolve(pMb115)];
+      const MB115 = require(pMb115);
+      ok(mbUmd115 && Object.isFrozen(MB115),
+        'סבב 115 / F498 (א): js/mapi-bridge.js מגדר UMD קפדני ומקפיא את הממשק המיוצא');
+      let mbFrz115 = false;
+      try {
+        let reg = null; const bx = { YZW: { register: d => { reg = d; } } };
+        loadStrict111('integration/world/js/mapi-bridge.js', { globalThis: bx, window: bx, module: undefined });
+        const fw = Object.freeze({ coords: Object.freeze({}) }); reg.init(fw); reg.dispose(fw); mbFrz115 = true;
+      } catch (_e) {}
+      ok(mbFrz115,
+        'סבב 115 / F498 (ב): js/mapi-bridge.js מגדר world/coords קפואים ב-init/dispose');
+      ok(MB115.fuseCoarseDemWithMapiPeaks(166617, 635832, 1e308) <= 12000 && MB115.fuseCoarseDemWithMapiPeaks(100000, 500000, -1e308) >= -12000 && fs.readFileSync(pMb115, 'utf8') === fs.readFileSync(path.join(TWIN111, 'preview/world/js/mapi-bridge.js'), 'utf8'),
+        'סבב 115 / F498 (ג): js/mapi-bridge.js תוחם גובה DEM ל-[-12000,12000] ומסונכרן אל preview');
+    }
   }
 
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');

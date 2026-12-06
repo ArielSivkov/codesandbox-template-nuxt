@@ -71,7 +71,7 @@ export function paintGlobe(world, W) {
     W = w;
     c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
     c.fillStyle = '#fff'; c.beginPath();
-    for (const r of world.land) { let px = null; for (let i = 0; i < r.length; i++) { const x = (r[i][0] + 180) / 360 * W, y = (90 - r[i][1]) / 180 * H; if (i === 0 || (px != null && Math.abs(x - px) > W / 2)) c.moveTo(x, y); else c.lineTo(x, y); px = x; } c.closePath(); }
+    for (const r of world.land) { if (!Array.isArray(r) || !r.length) continue; let px = null; for (let i = 0; i < r.length; i++) { const pt = r[i]; if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) continue; const x = (pt[0] + 180) / 360 * W, y = (90 - pt[1]) / 180 * H; if (px == null || Math.abs(x - px) > W / 2) c.moveTo(x, y); else c.lineTo(x, y); px = x; } c.closePath(); }
     c.fill('evenodd');
     const img = c.getImageData(0, 0, W, H), d = img.data;
     for (let y = 0; y < H; y++) { const lat = 90 - (y + 0.5) / H * 180, al = Math.abs(lat);
@@ -98,7 +98,7 @@ export function paintRegion(R, TR, W) {
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
     if (!c) return { d: new Uint8Array(W * H * 4), W, H };
     const X = lon => (lon - lon0) / (lon1 - lon0) * W, Y = lat => (lat1 - lat) / (lat1 - lat0) * H;
-    const path = rings => { c.beginPath(); for (const r of rings) { r.forEach((p, i) => i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1]))); c.closePath(); } };
+    const path = rings => { c.beginPath(); if (!Array.isArray(rings)) return; for (const r of rings) { if (!Array.isArray(r) || !r.length) continue; let started = false; for (let i = 0; i < r.length; i++) { const p = r[i]; if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) continue; if (started) c.lineTo(X(p[0]), Y(p[1])); else { c.moveTo(X(p[0]), Y(p[1])); started = true; } } if (started) c.closePath(); } };
     c.fillStyle = '#000'; c.fillRect(0, 0, W, H); path(R.land); c.fillStyle = '#f00'; c.fill('evenodd');
     path(R.lakes); c.fillStyle = '#00f'; c.fill('evenodd');
     // shallow shelf: a soft wide stroke of the coastline, kept in the green channel
@@ -134,17 +134,26 @@ export class FarField {
   /** opts: { frame: LocalFrame, region: data/region.json, world: data/world.json, terrain: decodeTerrain(...), quality: 0 (phone) | 1 (desktop),
    *         textures?: { region: THREE.Texture, globe: THREE.Texture } (pre-baked data/tex/*.webp — else painted at start-up, ~2–5 s) } */
   constructor(THREE, opts) {
-    const t0 = (typeof performance !== 'undefined' ? performance : Date).now(); this.T = THREE; const T = THREE; this.o = opts; this.frame = opts.frame; this.q = opts.quality ?? 0; this.terrain = opts.terrain;
+    this.T = THREE || null; this.o = opts || {}; this._mats = []; this._disposed = false;
+    this.day = 1; this.alt = 0; this.stats = { regionVerts: 0, regionTris: 0, buildMs: 0, texMB: 0 };
+    const T = THREE;
+    const valid = !!(T && typeof T.Scene === 'function' && typeof T.PerspectiveCamera === 'function' && typeof T.Vector3 === 'function'
+      && opts && opts.frame && opts.frame.center && Number.isFinite(opts.frame.R) && opts.region && Array.isArray(opts.region.bbox) && opts.terrain);
+    this.valid = valid;
+    if (!valid) return;
+    const t0 = (typeof performance !== 'undefined' ? performance : Date).now(); this.frame = opts.frame; this.q = opts.quality ?? 0; this.terrain = opts.terrain;
     this.scene = new T.Scene(); this.cam = new T.PerspectiveCamera(60, 1, 1, 1e8);
-    this.sun = new T.Vector3(0, 1, 0); this.day = 1; this.alt = 0;
+    this.sun = new T.Vector3(0, 1, 0);
     const F = this.frame; this.center = F.center; this.R = F.R;
     this._buildSky(); this._buildStars(); this._buildGlobe(); this._buildRegion(); this._buildAtmo(); this._buildLabels();
     this.setTime(opts.date || new Date());
     this.stats.buildMs = (typeof performance !== 'undefined' ? performance : Date).now() - t0;
-    const rt = this.regionMat.uniforms.map.value.image, gt = this.globeMat.uniforms.map.value.image; this.stats.texMB = +((rt.width * rt.height + gt.width * gt.height) * 4 * 1.33 / 1048576).toFixed(1);
+    const rt = this.regionMat.uniforms.map.value.image, gt = this.globeMat.uniforms.map.value.image;
+    if (rt && gt) this.stats.texMB = +((rt.width * rt.height + gt.width * gt.height) * 4 * 1.33 / 1048576).toFixed(1);
   }
   // ------------------------------------------------------------ time / sun
   setTime(date) {
+    if (this._disposed || !this.valid) return;
     const ms = typeof date === 'number' ? date : (date && typeof date.getTime === 'function' ? date.getTime() : NaN);
     if (!Number.isFinite(ms)) return;
     this.date = date; const s = sunLocal(ms, this.frame); this.sunInfo = s;
@@ -267,6 +276,7 @@ void main(){ vec3 d = normalize(vP - uCamRel); float t = -dot(uCamRel, d); vec3 
   // ------------------------------------------------------------ per frame
   /** camPos: local metres (float64). camera: the main PerspectiveCamera (orientation, fov, aspect are copied). */
   update(camPos, camera) {
+    if (this._disposed || !this.valid) return;
     if (!camPos || !camera || !Number.isFinite(camPos.x) || !Number.isFinite(camPos.y) || !Number.isFinite(camPos.z)) return;
     const F = this.frame, c = this.center, dx = camPos.x - c.x, dy = camPos.y - c.y, dz = camPos.z - c.z, r = Math.hypot(dx, dy, dz);
     if (!(r > 1e-6)) return;
@@ -311,12 +321,13 @@ void main(){ vec3 n = vec3(0.0,1.0,0.0); float ndl = dot(n, uSun); float lit = s
 }` });
     this._mats.push(m); this._nearSea = m; return m;
   }
-  render(renderer) { if (!renderer || typeof renderer.render !== 'function') return; const ac = renderer.autoClear; renderer.autoClear = true; renderer.render(this.scene, this.cam); renderer.autoClear = ac; }
+  render(renderer) { if (this._disposed || !this.valid || !renderer || typeof renderer.render !== 'function') return; const ac = renderer.autoClear; renderer.autoClear = true; renderer.render(this.scene, this.cam); renderer.autoClear = ac; }
   /** Fog for the near scene that matches the far haze along a horizontal ray at the camera altitude. */
   /** Exponential fog for the near scene that reproduces the far haze for a ray from the camera to a target at
    *  distance distM (m) and height hM (m): out.density = τ/d (use with useExponentialFog(THREE), fogFactor = 1 − e^(−ρ·d)). */
   fog(out, distM = 3000, hM = 0) {
     out = out || {};
+    if (typeof out !== 'object' || Object.isFrozen(out)) out = {};
     const altSafe = Number.isFinite(this.alt) ? this.alt : 0;
     const dM = Number.isFinite(distM) ? distM : 3000;
     const hSafe = Number.isFinite(hM) ? hM : 0;

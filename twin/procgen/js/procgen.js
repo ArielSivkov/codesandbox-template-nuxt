@@ -7,26 +7,28 @@
   'use strict';
   const PROV = 'נגזר מסגנון השכונה';
   const Q = 10;
-  const HALF_W = { 1: 3.0, 2: 4.5, 3: 7.0, 4: 9.0, 5: 10.0 };   // משוער: חצי רוחב דרך לפי סוג
-  const KINDS = ['lamp_curved_led', 'lamp_led_white', 'lamp_ornate_red_double', 'tree_ficus', 'tree_young', 'palm_date', 'fence', 'street_sign', 'curb_paint',
-                 'crosswalk', 'tactile', 'ac_unit', 'balcony', 'shopfront', 'shop_sign'];
+  const HALF_W = Object.freeze({ 1: 3.0, 2: 4.5, 3: 7.0, 4: 9.0, 5: 10.0 });   // משוער: חצי רוחב דרך לפי סוג
+  const KINDS = Object.freeze(['lamp_curved_led', 'lamp_led_white', 'lamp_ornate_red_double', 'tree_ficus', 'tree_young', 'palm_date', 'fence', 'street_sign', 'curb_paint',
+                 'crosswalk', 'tactile', 'ac_unit', 'balcony', 'shopfront', 'shop_sign']);
   // בסיס לכל סוג – כולם "נגזר מסגנון השכונה"; כאן פירוט מה מאחורי הכלל (כנות: מה נצפה ומה הנחה)
-  const BASIS = { lamp_curved_led: 'נצפה ב-011, 015–017, 032', lamp_led_white: 'נצפה ב-004, 007, 009, 020, 027', lamp_ornate_red_double: 'נצפה ב-018, 019, 034, 035',
+  const BASIS = Object.freeze({ lamp_curved_led: 'נצפה ב-011, 015–017, 032', lamp_led_white: 'נצפה ב-004, 007, 009, 020, 027', lamp_ornate_red_double: 'נצפה ב-018, 019, 034, 035',
     tree_ficus: 'נצפה ב-019, 027, 035 (מין משוער)', tree_young: 'משוער', palm_date: 'נצפה ב-007, 019', fence: 'נצפה (סוגים) – מיקום משוער', street_sign: 'סגנון נצפה ב-015 (כחול) / 032 (לבן); מיקום בצומת – משוער',
     curb_paint: 'כלל נלמד: 3/4 תצפיות ליד צומת', crosswalk: 'נצפה ב-001, 020, 028, 035 (פס ~50 ס"מ)', tactile: 'נצפה ב-035', ac_unit: 'משוער – לא נמדד בתמונות', balcony: 'משוער – לפי קומות במודל',
-    shopfront: 'נצפה ב-019, 027, 034, 035 (קומת מסחר בשדרות)', shop_sign: 'נצפה (שלטים מוארים) – תוכן/צבע משוער' };
-  const TREE_MAP = { tree_broadleaf_large: 'tree_ficus', tree_ficus: 'tree_ficus', street_trees_young: 'tree_young', palm_date: 'palm_date', palm_small_pots: 'palm_date', cypress_row: 'tree_young' };
-  const FENCE_KINDS = ['rail_white_metal', 'fence_white_picket', 'wall_stone_clad', 'fence_dark_slats', 'fence_metal_bars', 'rail_red_median', 'fence_blue_rail', 'rail_grey_metal'];
+    shopfront: 'נצפה ב-019, 027, 034, 035 (קומת מסחר בשדרות)', shop_sign: 'נצפה (שלטים מוארים) – תוכן/צבע משוער' });
+  const TREE_MAP = Object.freeze({ tree_broadleaf_large: 'tree_ficus', tree_ficus: 'tree_ficus', street_trees_young: 'tree_young', palm_date: 'palm_date', palm_small_pots: 'palm_date', cypress_row: 'tree_young' });
+  const FENCE_KINDS = Object.freeze(['rail_white_metal', 'fence_white_picket', 'wall_stone_clad', 'fence_dark_slats', 'fence_metal_bars', 'rail_red_median', 'fence_blue_rail', 'rail_grey_metal']);
 
   const hasOwn = Object.prototype.hasOwnProperty;
-  function fnv1a(str) { const s = String(str == null ? '' : str); let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; }
-  function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  const safeStr = v => (v == null || typeof v === 'symbol') ? '' : String(v);
+  const safeNum = v => (v == null || typeof v === 'symbol') ? NaN : Number(v);
+  function fnv1a(str) { const s = safeStr(str); let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; }
+  function mulberry32(a) { let s = (typeof a === 'symbol' ? 0 : (a | 0)); return function () { s |= 0; s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   function decode(r) {
     if (!Array.isArray(r) || r.length < 2) return new Float64Array(0);
     const len = r.length & ~1;
     const a = new Float64Array(len); let x = 0, y = 0;
     for (let i = 0; i < len; i += 2) {
-      const dx = Number(r[i]), dy = Number(r[i + 1]);
+      const dx = safeNum(r[i]), dy = safeNum(r[i + 1]);
       x += Number.isFinite(dx) ? dx : 0; y += Number.isFinite(dy) ? dy : 0;
       a[i] = x / Q; a[i + 1] = y / Q;
     }
@@ -46,7 +48,7 @@
   function occupancy(tile) {
     const C = 2.5, N = Math.ceil(1100 / C), off = 50, g = new Uint8Array(N * N);
     for (const b of tile.b || []) {
-      if (!b.r || !b.r[0]) continue;
+      if (!b || !b.r || !b.r[0]) continue;
       const p = decode(b.r[0]); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
       for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); }
       const xs = [];
@@ -71,12 +73,13 @@
 
   function styleProbs(rules, cls, wx, wy, roadName) {
     const pMap = (rules && rules.p_style_given_road_class && rules.p_style_given_road_class.v) || {};
-    const cKey = String(cls);
+    const cKey = safeStr(cls);
     const srcProb = hasOwn.call(pMap, cKey) ? pMap[cKey] : (hasOwn.call(pMap, '2') ? pMap['2'] : {});
     const base = Object.assign({}, srcProb);
     const params = (rules && rules.params) || {};
-    const R = Math.max(1, Number(rules && rules.proximity_m && rules.proximity_m.v) || 120); let observed = false;
+    const R = Math.max(1, safeNum(rules && rules.proximity_m && rules.proximity_m.v) || 120); let observed = false;
     for (const o of (rules && Array.isArray(rules.observed_points) ? rules.observed_points : [])) {
+      if (!o || typeof o !== 'object') continue;
       const d = Math.hypot(o.x - wx, o.y - wy); if (d > 4 * R || !hasOwn.call(base, o.cls)) continue;
       base[o.cls] += 2 * Math.exp(-d / R); if (d < 40) observed = true;
     }
@@ -95,12 +98,13 @@
       return empty;
     }
     const key = tile.k || '', ox = Number.isFinite(tile.o[0]) ? tile.o[0] : 0, oy = Number.isFinite(tile.o[1]) ? tile.o[1] : 0;
-    const roads = (tile.rd || []).map(r => ({ n: (r && r.n) || '', c: r ? r.c : 2, p: decode(r && r.r) }));
+    const roads = (tile.rd || []).map(r => { const rc = r ? safeNum(r.c) : 2; return { n: safeStr(r && r.n), c: Number.isFinite(rc) ? rc : 2, p: decode(r && r.r) }; });
     const occ = occupancy(tile), J = junctionSet(roads);
     const isJ = (x, y) => J.has(Math.round(x * 2) + ',' + Math.round(y * 2));
     const out = { key, origin: [ox, oy], prov: PROV, roads: [], kinds: {} };
     const buf = {}; KINDS.forEach(k => buf[k] = []);
     const push = (k, x, y, rot, sc, ri, extra) => {
+      if (!k || !buf[k]) return;
       if (!hasOwn.call(buf, k) || !Number.isFinite(x) || !Number.isFinite(y)) return;
       if (x < -20 || y < -20 || x > 1020 || y > 1020) return;
       buf[k].push(x, y, Number.isFinite(rot) ? rot : 0, Number.isFinite(sc) ? sc : 1, ri, Number.isFinite(extra) ? extra : 0);
@@ -115,6 +119,7 @@
       const style = pick(rng, sp.probs);
       if (!style || !rules.params || !hasOwn.call(rules.params, style)) return;
       const P = rules.params[style], pri = (rules.classes && hasOwn.call(rules.classes, style) && rules.classes[style]) ? rules.classes[style].priors : null;
+      if (!P) return;
       out.roads.push({ i: ri, n: r.n, c: r.c, len: Math.round(L), style, p: Math.round((sp.probs[style] || 0) * 100) / 100, seed: seedKey, basis: sp.observed ? 'תצפית ברחוב זה' : 'סגנון השכונה' });
       const hw = hasOwn.call(HALF_W, r.c) ? HALF_W[r.c] : 4.5;
       const at = (s) => { let acc = 0; for (let i = 0; i < seg.length; i++) { if (acc + seg[i] >= s || i === seg.length - 1) { const u = seg[i] ? Math.min(1, (s - acc) / seg[i]) : 0, x = r.p[2 * i] + (r.p[2 * i + 2] - r.p[2 * i]) * u, y = r.p[2 * i + 1] + (r.p[2 * i + 3] - r.p[2 * i + 1]) * u; const ang = Math.atan2(r.p[2 * i + 3] - r.p[2 * i + 1], r.p[2 * i + 2] - r.p[2 * i]); return [x, y, ang]; } acc += seg[i]; } };
@@ -123,8 +128,7 @@
       const nearJ = s => (jStart && s < 10) || (jEnd && L - s < 10);
       // פנסים
       if (L > 12 && P.lamp_spacing_m && P.lamp_side && P.lamp_h_m) {
-        const rawLampSpc = Number(P.lamp_spacing_m.v);
-        const spc = Math.max(2, (Number.isFinite(rawLampSpc) && rawLampSpc > 0 ? rawLampSpc : 28) * (r.c === 1 ? 1.3 : 1));
+        const spc = Math.max(2, Math.max(1, (Number.isFinite(Number(P.lamp_spacing_m.v)) && Number(P.lamp_spacing_m.v) > 0 ? Number(P.lamp_spacing_m.v) : 28) * (r.c === 1 ? 1.3 : 1)));
         let k = 0;
         for (let s = rng() * spc * 0.6 + 4; s < L - 3; s += spc * (0.9 + 0.2 * rng()), k++) {
           const pt = at(s); let q;
@@ -140,8 +144,7 @@
         const td = {}; for (const kk in pri.tree) { if (!hasOwn.call(pri.tree, kk)) continue; const m = hasOwn.call(TREE_MAP, kk) ? TREE_MAP[kk] : null; if (m && pri.tree[kk] && Number.isFinite(pri.tree[kk].p)) td[m] = (td[m] || 0) + pri.tree[kk].p; }
         if (Object.keys(td).length > 0) {
           const pTree = Math.min(0.85, 0.25 + (Number(pri.tree._n_total) || 0) / Math.max(1, rules.classes[style].n_photos || 1) * 0.3);
-          const rawTreeSpc = Number(P.tree_spacing_m.v);
-          const spc = Math.max(2, Number.isFinite(rawTreeSpc) && rawTreeSpc > 0 ? rawTreeSpc : 14);
+          const spc = Math.max(2, Math.max(1, Number.isFinite(Number(P.tree_spacing_m.v)) && Number(P.tree_spacing_m.v) > 0 ? Number(P.tree_spacing_m.v) : 14));
           for (let s = rng() * spc + 3; s < L - 3; s += spc * (0.8 + 0.4 * rng())) {
             if (rng() > pTree || nearJ(s)) continue;
             const pt = at(s), sd = rng() < 0.5 ? 1 : -1, q = side(pt, sd * (hw + 2.2));
@@ -174,7 +177,7 @@
           const pt = at(s), q = side(pt, dir * (hw + 1.0)); if (occ(q[0], q[1])) continue;
           const sMap = rules.sign_style_by_class && rules.sign_style_by_class.v;
           let ss = (sMap && hasOwn.call(sMap, style)) ? sMap[style] : 'new_blue', bestD = 120;
-          for (const o of rules.observed_signs || []) { const d = Math.hypot(o.x - ox - q[0], o.y - oy - q[1]); if (d < bestD) { bestD = d; ss = o.style; } }   // סגנון לפי קטע: שלט שנצפה קרוב קובע
+          for (const o of rules.observed_signs || []) { if (!o || typeof o !== 'object') continue; const d = Math.hypot(o.x - ox - q[0], o.y - oy - q[1]); if (d < bestD) { bestD = d; ss = o.style; } }   // סגנון לפי קטע: שלט שנצפה קרוב קובע
           push('street_sign', q[0], q[1], pt[2] + Math.PI / 2, 1, ri, ss === 'old_white' ? 1 : 0);   // extra: 0 = כחול חדש (015), 1 = לבן ישן (032)
         }
       }
@@ -245,5 +248,5 @@
   }
 
   const API = { generateTile, digest, KINDS, FENCE_KINDS, PROV, BASIS, fnv1a, mulberry32 };
-  if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.ESH_PROCGEN = API;
+  if (typeof module !== 'undefined' && module.exports) module.exports = API; else if (root) root.ESH_PROCGEN = API;
 })(typeof self !== 'undefined' ? self : this);

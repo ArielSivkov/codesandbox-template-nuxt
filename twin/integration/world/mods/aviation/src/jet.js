@@ -40,7 +40,7 @@ export const D2R = Math.PI / 180, R2D = 180 / Math.PI, KT = 1.943844, KMH = 3.6,
 const clamp = (x, a, b) => (!Number.isFinite(x) ? a : x < a ? a : x > b ? b : x);
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-export const FIGHTER = {
+export const FIGHTER = Object.freeze({
   name: 'מטוס קרב גנרי (בסגנון F-16, פרמטרים מקורבים)',
   S: 27.87, b: 9.45, c: 3.45, Ixx: 12875, Iyy: 75674, Izz: 85552,
   massEmpty: 8936 + 100, fuelMax: 3175,                       // +100 kg pilot & gear (approx.)
@@ -53,7 +53,7 @@ export const FIGHTER = {
   gLimit: 9, gNeg: -3, aLimit: 25 * D2R,
   gearH: 1.55, wheelBase: 4.0, mainArm: 0.3, sinkLimit: 4.5, tailStrike: 13 * D2R,
   CDgear: 0.018, CDbrake: 0.06, muRoll: 0.025, muBrake: 0.55,
-};
+});
 
 /** Helmbold/DATCOM lift-curve slope (per rad) of a low-aspect-ratio swept wing, with compressibility. */
 export function liftSlope(P, M) {
@@ -129,7 +129,7 @@ export function quatFromBasis(f, u) { // body −Z = f, +Y = u (both unit, ortho
 
 /** Default world: flat ground at y = 0 (no curvature), no wind. The game passes a richer one:
  *  { center:{x,y,z}, R, surface(x,z) → {y, type:'runway'|'ground'|'water'}, wind?(x,y,z,t,out), collide?(x,y,z) → bool } */
-export const FLAT_WORLD = { center: null, R: 6371000, surface: () => ({ y: 0, type: 'runway' }) };
+export const FLAT_WORLD = Object.freeze({ center: null, R: 6371000, surface: () => ({ y: 0, type: 'runway' }) });
 
 export class JetSim {
   constructor(params = FIGHTER, world = FLAT_WORLD) {
@@ -157,7 +157,7 @@ export class JetSim {
     const u = { x: up.x * Math.cos(pt) - hf.x * Math.sin(pt), y: up.y * Math.cos(pt) - hf.y * Math.sin(pt), z: up.z * Math.cos(pt) - hf.z * Math.sin(pt) };
     this.q = quatFromBasis(f, u);
     const sp = fin(o.speed); this.vel = { x: f.x * sp, y: f.y * sp, z: f.z * sp };
-    if (o.onGround) { const s = this.world.surface(this.pos.x, this.pos.z); this.pos.y = s.y + P.gearH; this.vel = { x: hf.x * sp, y: hf.y * sp, z: hf.z * sp }; }
+    if (o.onGround) { let s = null; try { s = this.world.surface(this.pos.x, this.pos.z); } catch (_) { s = null; } const sy = s && Number.isFinite(s.y) ? s.y : 0; this.pos.y = sy + P.gearH; this.vel = { x: hf.x * sp, y: hf.y * sp, z: hf.z * sp }; }
     this.p = 0; this.qr = 0; this.r = 0;                     // body rates (rad/s)
     this.fuel = Number.isFinite(o.fuel) ? Math.max(0, o.fuel) : P.fuelMax; this.thr = Number.isFinite(o.throttle) ? clamp(o.throttle, 0, 1.1) : (o.onGround ? 0 : 0.8);
     this.eng = this.thr; this.ab = 0; this.abCmd = 0; this.gear = o.gear != null ? o.gear : !!o.onGround || fin(o.y) < 300; this.onGround = !!o.onGround;
@@ -200,8 +200,9 @@ export class JetSim {
     const up = this._up(pos, this._u || (this._u = {})), alt = this.altitude();
     const atm = isa(alt, this._atm || (this._atm = {})), rho = atm.rho;
     const c = W.center, gR = c ? G0 * (W.R / (W.R + alt)) ** 2 : G0;
-    const wind = W.wind ? W.wind(pos.x, pos.y, pos.z, this.t, this._w || (this._w = { x: 0, y: 0, z: 0 })) : null;
-    const ax = v.x - (wind ? wind.x : 0), ay = v.y - (wind ? wind.y : 0), az = v.z - (wind ? wind.z : 0), V = Math.hypot(ax, ay, az);
+    let wind = null; if (typeof W.wind === 'function') { try { wind = W.wind(pos.x, pos.y, pos.z, this.t, this._w || (this._w = { x: 0, y: 0, z: 0 })); } catch (_) { wind = null; } }
+    const wx = wind && Number.isFinite(wind.x) ? wind.x : 0, wy = wind && Number.isFinite(wind.y) ? wind.y : 0, wz = wind && Number.isFinite(wind.z) ? wind.z : 0;
+    const ax = v.x - wx, ay = v.y - wy, az = v.z - wz, V = Math.hypot(ax, ay, az);
     const f = qRot(this.q, 0, 0, -1, this._f || (this._f = {})), ub = qRot(this.q, 0, 1, 0, this._ub || (this._ub = {})), rb = qRot(this.q, 1, 0, 0, this._rb || (this._rb = {}));
     const vf = ax * f.x + ay * f.y + az * f.z, vu = ax * ub.x + ay * ub.y + az * ub.z, vr = ax * rb.x + ay * rb.y + az * rb.z;
     const alpha = V > 1 ? Math.atan2(-vu, vf) : 0, beta = V > 1 ? Math.asin(clamp(vr / V, -1, 1)) : 0;
@@ -244,7 +245,9 @@ export class JetSim {
     const auth = clamp(qbar / P.qRef, 0.08, 1), pCmd = stickR * P.pMax * auth;
     let pdot = (pCmd - this.p) / P.tauRoll;
     // --- ground contact (wheels)
-    const s = W.surface(pos.x, pos.z), hAG = pos.y - s.y - P.gearH;     // surface y is in the local frame (≈ vertical = y near the city)
+    let s = null; try { s = W.surface(pos.x, pos.z); } catch (_) { s = null; }
+    if (!s || typeof s !== 'object' || !Number.isFinite(s.y)) s = { y: 0, type: 'ground' };
+    const hAG = pos.y - s.y - P.gearH;     // surface y is in the local frame (≈ vertical = y near the city)
     let Nn = 0;
     if (hAG <= 0.02 && this.gear) {
       const vn = v.x * up.x + v.y * up.y + v.z * up.z;
@@ -278,7 +281,8 @@ export class JetSim {
     } else if (hAG <= 0.02 && !this.gear) {
       return this._crash(s.type === 'water' ? 'פגיעה במים' : 'נחיתת גחון / פגיעה בקרקע');
     } else if (this.onGround) { this.onGround = false; this.events.push('liftoff'); }
-    if (W.collide && W.collide(pos.x, pos.y, pos.z)) return this._crash('פגיעה במבנה');
+    let hitCol = false; if (typeof W.collide === 'function') { try { hitCol = !!W.collide(pos.x, pos.y, pos.z); } catch (_) { hitCol = false; } }
+    if (hitCol) return this._crash('פגיעה במבנה');
     // --- integrate (semi-implicit Euler)
     this.p += pdot * h; this.qr += qdot * h; this.r += rdot * h;
     v.x += (Fx / m) * h; v.y += (Fy / m) * h; v.z += (Fz / m) * h;
@@ -295,20 +299,26 @@ export class JetSim {
 
   /** Interpolated render pose (smooth at any frame rate). */
   renderPose(out = { pos: {}, q: {} }) {
+    if (!out || typeof out !== 'object' || Object.isFrozen(out)) out = { pos: {}, q: {} };
+    if (!out.pos || typeof out.pos !== 'object' || Object.isFrozen(out.pos)) out.pos = {};
+    if (!out.q || typeof out.q !== 'object' || Object.isFrozen(out.q)) out.q = {};
     const a = this.alpha_r || 0, P0 = this.prev.pos, P1 = this.pos; out.pos.x = P0.x + (P1.x - P0.x) * a; out.pos.y = P0.y + (P1.y - P0.y) * a; out.pos.z = P0.z + (P1.z - P0.z) * a;
     const q0 = this.prev.q, q1 = this.q; let d = q0.x * q1.x + q0.y * q1.y + q0.z * q1.z + q0.w * q1.w, sg = d < 0 ? -1 : 1;
     out.q.x = q0.x + (sg * q1.x - q0.x) * a; out.q.y = q0.y + (sg * q1.y - q0.y) * a; out.q.z = q0.z + (sg * q1.z - q0.z) * a; out.q.w = q0.w + (sg * q1.w - q0.w) * a;
-    const n = Math.hypot(out.q.x, out.q.y, out.q.z, out.q.w); out.q.x /= n; out.q.y /= n; out.q.z /= n; out.q.w /= n; return out;
+    const n = Math.hypot(out.q.x, out.q.y, out.q.z, out.q.w) || 1; out.q.x /= n; out.q.y /= n; out.q.z /= n; out.q.w /= n; return out;
   }
   /** Everything the HUD needs (SI + display units). gammaDeg: ITM convergence to turn grid heading into true heading. */
   hud(gammaDeg = 0) {
+    const gm = Number.isFinite(gammaDeg) ? gammaDeg : 0;
     const up = this._up(this.pos, {}), f = qRot(this.q, 0, 0, -1, {}), ub = qRot(this.q, 0, 1, 0, {}), rb = qRot(this.q, 1, 0, 0, {});
     const v = this.vel, V = Math.hypot(v.x, v.y, v.z), vs = v.x * up.x + v.y * up.y + v.z * up.z;
     // heading: grid north = −z projected on the horizon at the aircraft
     let nx = up.x * up.z, ny = up.y * up.z, nz = -1 + up.z * up.z; const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
     const ex = ny * up.z - nz * up.y, ey = nz * up.x - nx * up.z, ez = nx * up.y - ny * up.x;
-    let hdg = Math.atan2(f.x * ex + f.y * ey + f.z * ez, f.x * nx + f.y * ny + f.z * nz) * R2D + gammaDeg; hdg = (hdg % 360 + 360) % 360;
-    const alt = this.altitude(), ias = V * Math.sqrt((this.rho || RHO0) / RHO0), s = this.world.surface(this.pos.x, this.pos.z);
+    let hdg = Math.atan2(f.x * ex + f.y * ey + f.z * ez, f.x * nx + f.y * ny + f.z * nz) * R2D + gm; hdg = (hdg % 360 + 360) % 360;
+    const alt = this.altitude(), ias = V * Math.sqrt((this.rho || RHO0) / RHO0);
+    let s = null; try { s = this.world.surface(this.pos.x, this.pos.z); } catch (_) { s = null; }
+    if (!s || typeof s !== 'object' || !Number.isFinite(s.y)) s = { y: 0, type: 'ground' };
     return {
       tas: V, ias, kt: ias * KT, kmh: ias * KMH, tasKt: V * KT, mach: this.M || 0, alt, altFt: alt * FT, agl: this.pos.y - s.y - this.P.gearH, vs, vsFpm: vs * FT * 60,
       heading: hdg, pitch: Math.asin(clamp(f.x * up.x + f.y * up.y + f.z * up.z, -1, 1)) * R2D,
@@ -322,6 +332,16 @@ export class JetSim {
 
 /** Steady level-flight trim speed (m/s TAS) for mass m at altitude h, solving L = W with CL ≤ CL_lin (analytic, M≈0 slope). */
 export function levelTrimSpeed(P, m, h, alphaDeg) {
-  const rho = isa(h).rho, cl = liftCoef(P, alphaDeg * D2R, 0); return Math.sqrt((2 * m * G0) / (rho * P.S * cl));
+  P = P && typeof P === 'object' && Number.isFinite(P.S) && P.S > 0 ? P : FIGHTER;
+  if (!Number.isFinite(m) || m <= 0 || !Number.isFinite(alphaDeg)) return 0;
+  const rho = isa(Number.isFinite(h) ? h : 0).rho, cl = liftCoef(P, alphaDeg * D2R, 0);
+  if (!(rho > 0) || !(cl > 0)) return 0;
+  return Math.sqrt((2 * m * G0) / (rho * P.S * cl));
 }
-export function stallSpeed(P, m, h) { const rho = isa(h).rho; return Math.sqrt((2 * m * G0) / (rho * P.S * clMaxOf(P, 0))); }
+export function stallSpeed(P, m, h) {
+  P = P && typeof P === 'object' && Number.isFinite(P.S) && P.S > 0 ? P : FIGHTER;
+  if (!Number.isFinite(m) || m <= 0) return 0;
+  const rho = isa(Number.isFinite(h) ? h : 0).rho, cm = clMaxOf(P, 0);
+  if (!(rho > 0) || !(cm > 0)) return 0;
+  return Math.sqrt((2 * m * G0) / (rho * P.S * cm));
+}

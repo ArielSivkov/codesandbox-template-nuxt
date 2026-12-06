@@ -17,14 +17,15 @@
  *   Validated against pyproj 3.8 (see test/geo.test.mjs): < 0.5 m.
  */
 export const D2R = Math.PI / 180, R2D = 180 / Math.PI;
-export const WGS84 = { a: 6378137, f: 1 / 298.257223563 };
-export const GRS80 = { a: 6378137, f: 1 / 298.257222101 };
+export const WGS84 = Object.freeze({ a: 6378137, f: 1 / 298.257223563 });
+export const GRS80 = Object.freeze({ a: 6378137, f: 1 / 298.257222101 });
 export const MU_EARTH = 3.986004418e14;          // m³/s² (IERS)
 
 const e2of = el => el.f * (2 - el.f);
+const validEllipsoid = el => (el && Number.isFinite(el.a) && el.a > 0 && Number.isFinite(el.f) && el.f >= 0 && el.f < 0.5) ? el : WGS84;
 
 export function llaToEcef(lat, lon, h = 0, el = WGS84) {
-  const E = el && Number.isFinite(el.a) && Number.isFinite(el.f) ? el : WGS84;
+  const E = validEllipsoid(el);
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [E.a, 0, 0];
   const hh = Number.isFinite(h) ? h : 0;
   const e2 = e2of(E), p = lat * D2R, l = lon * D2R, s = Math.sin(p), c = Math.cos(p);
@@ -33,7 +34,7 @@ export function llaToEcef(lat, lon, h = 0, el = WGS84) {
 }
 /** ECEF → geodetic (Bowring start + 3 Newton-like iterations; mm accuracy for |h| < 1e7 m). */
 export function ecefToLla(x, y, z, el = WGS84) {
-  const E = el && Number.isFinite(el.a) && Number.isFinite(el.f) ? el : WGS84;
+  const E = validEllipsoid(el);
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return { lat: 0, lon: 0, h: 0 };
   const e2 = e2of(E), a = E.a, b = a * (1 - E.f), p = Math.hypot(x, y), lon = Math.atan2(y, x);
   if (p < 1e-6) return { lat: z >= 0 ? 90 : -90, lon: 0, h: Math.abs(z) - b };
@@ -116,7 +117,7 @@ export function itmConvergence(lat, lon) {
 }
 
 // ---------------------------------------------------------------- the twin's local frame
-export const ASHDOD_ORIGIN_ITM = { E: 166265, N: 634406 };   // = round(centre of twin/game Ashdod bbox_itm), as world.js
+export const ASHDOD_ORIGIN_ITM = Object.freeze({ E: 166265, N: 634406 });   // = round(centre of twin/game Ashdod bbox_itm), as world.js
 export class LocalFrame {
   constructor(E0 = ASHDOD_ORIGIN_ITM.E, N0 = ASHDOD_ORIGIN_ITM.N) {
     this.E0 = Number.isFinite(E0) ? E0 : ASHDOD_ORIGIN_ITM.E;
@@ -152,8 +153,9 @@ export class LocalFrame {
   height(x, y, z, exact) { const lx = Number.isFinite(x) ? x : 0, ly = Number.isFinite(y) ? y : 0, lz = Number.isFinite(z) ? z : 0; if (exact) return this.localToLla(lx, ly, lz).h; const c = this.center; return Math.hypot(lx - c.x, ly - c.y, lz - c.z) - this.R; }
   /** Unit "up" (radial from the sphere centre) at a local point. */
   up(x, y, z, out = {}) {
-    if (!out || typeof out !== 'object') out = {};
-    const c = this.center, dx = x - c.x, dy = y - c.y, dz = z - c.z, l = Math.hypot(dx, dy, dz);
+    if (!out || typeof out !== 'object' || Object.isFrozen(out)) out = {};
+    const lx = Number.isFinite(x) ? x : 0, ly = Number.isFinite(y) ? y : 0, lz = Number.isFinite(z) ? z : 0;
+    const c = this.center, dx = lx - c.x, dy = ly - c.y, dz = lz - c.z, l = Math.hypot(dx, dy, dz);
     if (!Number.isFinite(l) || l < 1e-9) { out.x = 0; out.y = 1; out.z = 0; return out; }
     out.x = dx / l; out.y = dy / l; out.z = dz / l; return out;
   }

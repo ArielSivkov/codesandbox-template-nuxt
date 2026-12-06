@@ -177,7 +177,7 @@
     const HL = new Int32Array(2048), HH = new Int32Array(2048);
     let sp = 0, gply = 0;
     function make(m) {
-      if (!m) return false;
+      if (typeof m !== 'number' || !Number.isFinite(m) || !m || sp >= 1023 || gply >= 2047) return false;
       const from = mFrom(m), to = mTo(m), pro = mPro(m), fl = mFlag(m), pc = board[from], us = side;
       if (!pc || from === to || (from & 0x88) || (to & 0x88)) return false;
       U_CAS[sp] = castle; U_EP[sp] = ep; U_HALF[sp] = half; U_LO[sp] = hLo; U_HI[sp] = hHi; U_MV[sp] = m;
@@ -216,7 +216,7 @@
     function unmakeNull() { sp--; gply--; side ^= 1; castle = U_CAS[sp]; ep = U_EP[sp]; half = U_HALF[sp]; hLo = U_LO[sp]; hHi = U_HI[sp]; }
 
     function perft(d) {
-      if (!Number.isFinite(d) || d < 0) return 0;
+      if (!Number.isFinite(d) || d < 0 || d > MAXPLY - 1) return 0;
       d = d | 0;
       if (d === 0) return 1; const base = d * 256, end = gen(base, false); let n = 0;
       for (let i = base; i < end; i++) { if (!make(MV[i])) continue; n += d === 1 ? 1 : perft(d - 1); unmake(); }
@@ -329,6 +329,7 @@
     }
     const seeSq = new Int16Array(40), seePc = new Int8Array(40), gain = new Int32Array(40);
     function see(m) { // מאזן החלפות על משבצת היעד (מבט הצד שזז)
+      if (typeof m !== 'number' || !Number.isFinite(m) || !m) return 0;
       const from = mFrom(m), to = mTo(m); let victim = board[to];
       if (mFlag(m) === 1) victim = P;
       let d = 0, n = 0; gain[0] = SEEV[victim & 7];
@@ -527,7 +528,7 @@
         }
         if (stopFlag) { if (pvLen[0] && pvTab[0] && d > 1) bestMove = pvTab[0]; /* חלקי: מהלך ששיפר את אלפא בעומק הזה, עם תוצאות ילדים שלמות */ break; }
         bestScore = sc; done = d; if (pvLen[0]) { bestMove = pvTab[0]; pv = Array.from(pvTab.subarray(0, pvLen[0])); }
-        if (opt.onInfo) opt.onInfo({ depth: d, score: sc, nodes, ms: now() - t0, pv: pv.map(moveToUci) });
+        if (typeof opt.onInfo === 'function') { try { opt.onInfo({ depth: d, score: sc, nodes, ms: now() - t0, pv: pv.map(moveToUci) }); } catch (_) {} }
         if (Math.abs(sc) > MATE_BOUND && d > 4 && MATE - Math.abs(sc) < d) break;
         if (now() - t0 > time * 0.55) break;
       }
@@ -537,10 +538,10 @@
     }
 
     /* ---------- UCI / SAN ---------- */
-    function moveToUci(m) { return sqName(mFrom(m)) + sqName(mTo(m)) + (mPro(m) ? ' pnbrqk'[mPro(m)] : ''); }
-    function uciToMove(u) { const ms = legalMoves(); for (const m of ms) if (moveToUci(m) === u) return m; return 0; }
+    function moveToUci(m) { if (typeof m !== 'number' || !Number.isFinite(m) || !m) return ''; return sqName(mFrom(m)) + sqName(mTo(m)) + (mPro(m) ? ' pnbrqk'[mPro(m)] : ''); }
+    function uciToMove(u) { if (typeof u !== 'string') return 0; const ms = legalMoves(); for (const m of ms) if (moveToUci(m) === u) return m; return 0; }
     function san(m) {
-      if (!m) return '';
+      if (typeof m !== 'number' || !Number.isFinite(m) || !m) return '';
       const from = mFrom(m), to = mTo(m), pc = board[from];
       if (!pc) return '';
       const t = pc & 7, fl = mFlag(m); let s;
@@ -598,14 +599,14 @@
   }
 
   // רמות היריב: זמן חיפוש, עומק מרבי ורעש אקראי בסנטי-רגלי. שמות בלבד — בלי טענת דירוג.
-  const LEVELS = [
-    { id: 'easy', name: 'קל', time: 300, maxDepth: 2, noise: 140 },
-    { id: 'mid', name: 'בינוני', time: 1000, maxDepth: 4, noise: 35 },
-    { id: 'strong', name: 'חזק', time: 3000, maxDepth: 64, noise: 0 },
-    { id: 'champ', name: 'חיפוש ארוך ביותר', time: 6000, maxDepth: 64, noise: 0 }
-  ];
+  const LEVELS = Object.freeze([
+    Object.freeze({ id: 'easy', name: 'קל', time: 300, maxDepth: 2, noise: 140 }),
+    Object.freeze({ id: 'mid', name: 'בינוני', time: 1000, maxDepth: 4, noise: 35 }),
+    Object.freeze({ id: 'strong', name: 'חזק', time: 3000, maxDepth: 64, noise: 0 }),
+    Object.freeze({ id: 'champ', name: 'חיפוש ארוך ביותר', time: 6000, maxDepth: 64, noise: 0 })
+  ]);
 
   const api = { ENGINE, WORKER_MAIN, LEVELS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else { root.ESH27Chess = root.ESH27Chess || {}; Object.assign(root.ESH27Chess, api); }
+  else if (root) { root.ESH27Chess = root.ESH27Chess || {}; Object.assign(root.ESH27Chess, api); }
 })(typeof window !== 'undefined' ? window : typeof self !== 'undefined' ? self : this);

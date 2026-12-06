@@ -966,6 +966,36 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'ראשון לציון דרום / רמת אליהו-שיכון המזרח', slug: 'rlz_ramateliyahu_181_649', lat: 31.94476, lon: 34.81895, inLocalNat: true },
       { name: 'לוד מרכז-צפון / רמת אשכול-נווה זית', slug: 'lod_nevezait_187_651', lat: 31.96297, lon: 34.88235, inLocalNat: true },
     ],
+    block117: [
+      { name: 'הרצליה / גליל ים-מוטה גור', slug: 'herzliya_glilyam_181_673', lat: 32.1612, lon: 34.8180, inLocalNat: true },
+      { name: 'נתניה / עיר ימים מזרח-ג׳ו עמר', slug: 'netanya_iryamim_e_183_686', lat: 32.2785, lon: 34.8388, inLocalNat: true },
+      { name: 'איירפורט סיטי / קריית שדה התעופה', slug: 'airport_city_188_654', lat: 31.9901, lon: 34.8928, inLocalNat: true },
+      { name: 'רחובות / פארק המדע', slug: 'rehovot_sciencepark_180_646', lat: 31.9177, lon: 34.8085, inLocalNat: true },
+    ],
+    block118: [
+      { name: 'תל אביב / שדרות רוקח-פארק הירקון', slug: 'tlv_rokach_180_666', lat: 32.0980, lon: 34.8077, inLocalNat: true },
+      { name: 'תל אביב / כוכב הצפון-איינשטיין', slug: 'tlv_einstein_178_668', lat: 32.1160, lon: 34.7864, inLocalNat: true },
+      { name: 'רעננה / אזור התעשייה-רננים', slug: 'raanana_renanim_187_677', lat: 32.1974, lon: 34.8815, inLocalNat: true },
+      { name: 'ראש העין / נווה אפק-השריון', slug: 'roshhaayin_neveafek_193_667', lat: 32.1074, lon: 34.9454, inLocalNat: true },
+    ],
+    block119: [
+      { name: 'רעננה מזרח / צומת רעננה', slug: 'raanana_junction_188_677', lat: 32.1975, lon: 34.8921, inLocalNat: true },
+      { name: 'תל אביב / נווה אביבים-דרך נמיר', slug: 'tlv_neveavivim_179_669', lat: 32.1250, lon: 34.7970, inLocalNat: true },
+      { name: 'יבנה / נאות רבין-צבי גוב-ארי', slug: 'yavne_neotrabin_172_639', lat: 31.8543, lon: 34.7242, inLocalNat: true },
+      { name: 'פתח תקווה / קריית אריה-גיסין', slug: 'pt_gisin_185_666', lat: 32.0982, lon: 34.8607, inLocalNat: true },
+    ],
+    block120: [
+      { name: 'ג׳לג׳וליה / כפר ברא', slug: 'jaljulia_kafrbara_196_670', lat: 32.1345, lon: 34.9771, inLocalNat: true },
+      { name: 'גבעת ברנר / כפר ביל״ו מערב', slug: 'givatbrenner_w_176_642', lat: 31.8815, lon: 34.7664, inLocalNat: true },
+      { name: 'נתניה / קריית ספיר-הרכבת', slug: 'netanya_train_e_186_691', lat: 32.3237, lon: 34.8705, inLocalNat: true },
+      { name: 'יבנה צפון / שדרות הרצל', slug: 'yavne_herzl_n_172_640', lat: 31.8633, lon: 34.7242, inLocalNat: true },
+    ],
+    block121: [
+      { name: 'רמלה / נווה דוד-דוד רזיאל', slug: 'ramla_nevedavid_185_646', lat: 31.9178, lon: 34.8614, inLocalNat: true },
+      { name: 'שוהם דרום / שכונת נגב-ערבה', slug: 'shoham_south_190_654', lat: 31.9901, lon: 34.9140, inLocalNat: true },
+      { name: 'גדרה / ביג-יצחק רבין', slug: 'gedera_big_177_633', lat: 31.8003, lon: 34.7773, inLocalNat: true },
+      { name: 'יבנה מערב / שדרות הסנהדרין', slug: 'yavne_sanhedrin_173_643', lat: 31.8904, lon: 34.7346, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

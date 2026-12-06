@@ -18,11 +18,11 @@ export const MU = 3.986004418e14;
 const clamp = (x, a, b) => (!Number.isFinite(x) ? a : x < a ? a : x > b ? b : x);
 const fin0 = x => (Number.isFinite(x) ? x : 0);
 
-export const SHIP = {
+export const SHIP = Object.freeze({
   name: 'חללית ניסיונית (בדיונית)', mass: 20000, accMain: 30, accBoost: 120, accRcs: 12, accRev: 15,
   angAcc: 1.6, rateMax: 1.4, tauRate: 0.25, CdA: 18, noseR: 1.0, gearH: 2.2,
   vmaxLow: 350, // m/s near the ground with dampers
-};
+});
 
 function rot(q, x, y, z, o) {
   const ix = q.w * x + q.y * z - q.z * y, iy = q.w * y + q.z * x - q.x * z, iz = q.w * z + q.x * y - q.y * x, iw = -q.x * x - q.y * y - q.z * z;
@@ -37,7 +37,12 @@ function integ(q, wx, wy, wz, h) {
 export class ShipSim {
   /** world: { center:{x,y,z}, R, mu?, surface(x,z) → {y,type} } */
   constructor(params = SHIP, world) {
-    this.P = { ...SHIP, ...(params && typeof params === 'object' ? params : {}) };
+    const p = { ...SHIP, ...(params && typeof params === 'object' ? params : {}) };
+    if (!(Number.isFinite(p.mass) && p.mass > 0)) p.mass = SHIP.mass;
+    if (!(Number.isFinite(p.accBoost) && p.accBoost > 0)) p.accBoost = SHIP.accBoost;
+    if (!(Number.isFinite(p.noseR) && p.noseR > 0)) p.noseR = SHIP.noseR;
+    if (!(Number.isFinite(p.tauRate) && p.tauRate > 0)) p.tauRate = SHIP.tauRate;
+    this.P = p;
     this.world = world && world.center && Number.isFinite(world.R) ? world : { center: { x: 0, y: -6371000, z: 0 }, R: 6371000, surface: () => ({ y: 0, type: 'ground' }) };
     this.h = 1 / 120; this.acc = 0; this.t = 0;
     this.dampers = true; this.newtonian = false; this.aero = true; this.warp = 1;
@@ -61,7 +66,13 @@ export class ShipSim {
     this.prev = { pos: { ...this.pos }, q: { ...this.q } }; this.acc = 0; return this;
   }
   get mu() { return this.world.mu || MU; }
-  up(p, o) { if (!o || typeof o !== 'object') o = {}; const c = this.world.center; const dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, l = Math.hypot(dx, dy, dz); if (!Number.isFinite(l) || l < 1e-9) { o.x = 0; o.y = 1; o.z = 0; return o; } o.x = dx / l; o.y = dy / l; o.z = dz / l; return o; }
+  up(p, o) {
+    if (!o || typeof o !== 'object' || Object.isFrozen(o)) o = {};
+    if (!p || typeof p !== 'object' || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) { o.x = 0; o.y = 1; o.z = 0; return o; }
+    const c = this.world.center; const dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, l = Math.hypot(dx, dy, dz);
+    if (!Number.isFinite(l) || l < 1e-9) { o.x = 0; o.y = 1; o.z = 0; return o; }
+    o.x = dx / l; o.y = dy / l; o.z = dz / l; return o;
+  }
   r() { const c = this.world.center; return Math.hypot(this.pos.x - c.x, this.pos.y - c.y, this.pos.z - c.z); }
   altitude() { return this.r() - this.world.R; }
   energy() { const v = this.vel, rr = this.r(); return rr > 1e-6 ? 0.5 * (v.x * v.x + v.y * v.y + v.z * v.z) - this.mu / rr : 0; }   // specific orbital energy (J/kg)
@@ -122,7 +133,9 @@ export class ShipSim {
       this.heat = 1.7415e-4 * Math.sqrt(rho / P.noseR) * V ** 3; this.maxHeat = Math.max(this.maxHeat, this.heat);
     }
     // ---- ground
-    const s = this.world.surface ? this.world.surface(p.x, p.z) : { y: -Infinity, type: 'ground' };
+    let s = null;
+    if (typeof this.world.surface === 'function') { try { s = this.world.surface(p.x, p.z); } catch (_) { s = null; } }
+    if (!s || typeof s !== 'object' || !Number.isFinite(s.y)) s = { y: -Infinity, type: 'ground' };
     const near = Math.hypot(p.x, p.z) < 300000 && p.y > -100000, gy = near ? s.y + P.gearH : -Infinity, u = this.up(p, {});
     const alt = this.altitude();
     if ((near && p.y < gy) || alt < (near ? -50 : P.gearH)) {
@@ -134,8 +147,9 @@ export class ShipSim {
     } else if (this.landed && (inp.strafeY > 0 || (inp.thrust || 0) > 0.05)) { this.landed = false; this.events.push('liftoff'); }
   }
   renderPose(out = { pos: {}, q: {} }) {
-    if (!out || typeof out !== 'object') out = { pos: {}, q: {} };
-    if (!out.pos) out.pos = {}; if (!out.q) out.q = {};
+    if (!out || typeof out !== 'object' || Object.isFrozen(out)) out = { pos: {}, q: {} };
+    if (!out.pos || typeof out.pos !== 'object' || Object.isFrozen(out.pos)) out.pos = {};
+    if (!out.q || typeof out.q !== 'object' || Object.isFrozen(out.q)) out.q = {};
     const a = this.alpha_r || 0, P0 = this.prev.pos, P1 = this.pos; out.pos.x = P0.x + (P1.x - P0.x) * a; out.pos.y = P0.y + (P1.y - P0.y) * a; out.pos.z = P0.z + (P1.z - P0.z) * a;
     const q0 = this.prev.q, q1 = this.q, sg = q0.x * q1.x + q0.y * q1.y + q0.z * q1.z + q0.w * q1.w < 0 ? -1 : 1;
     out.q.x = q0.x + (sg * q1.x - q0.x) * a; out.q.y = q0.y + (sg * q1.y - q0.y) * a; out.q.z = q0.z + (sg * q1.z - q0.z) * a; out.q.w = q0.w + (sg * q1.w - q0.w) * a;

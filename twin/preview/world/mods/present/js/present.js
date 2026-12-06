@@ -5,15 +5,18 @@
  */
 (function (root) {
   'use strict';
-  const G = root.PGEO;
+  const G = root ? root.PGEO : null;
   const BAY = 3.4;
 
   async function createPresenter(opts) {
-    const T = opts.THREE || root.THREE;
+    if (!opts || typeof opts !== 'object') return null;
+    const _G = opts.PGEO || G || (root ? root.PGEO : null);
+    const T = opts.THREE || (root ? root.THREE : null);
     const canvas = opts.canvas;
-    const isTouch = matchMedia('(pointer:coarse)').matches;
+    if (!_G || !T || typeof T.WebGLRenderer !== 'function' || !canvas) return null;
+    const isTouch = typeof matchMedia === 'function' ? matchMedia('(pointer:coarse)').matches : false;
     const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.preserveDrawingBuffer });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 2 : 2));
+    renderer.setPixelRatio(Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, isTouch ? 2 : 2));
     renderer.outputColorSpace = T.SRGBColorSpace;
     renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;            // r186: PCFSoft הוסר; PCF + radius
@@ -24,8 +27,8 @@
 
     // ---- שמיים, ערפל, אור
     const SKY_TOP = '#8fb3d6', SKY_BOT = '#e6edf2';
-    { const c = document.createElement('canvas'); c.width = 2; c.height = 256; const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 0, 256);
-      g.addColorStop(0, SKY_TOP); g.addColorStop(0.62, '#cfdde9'); g.addColorStop(1, SKY_BOT); x.fillStyle = g; x.fillRect(0, 0, 2, 256);
+    { const c = document.createElement('canvas'); c.width = 2; c.height = 256; const x = c.getContext('2d');
+      if (x) { const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, SKY_TOP); g.addColorStop(0.62, '#cfdde9'); g.addColorStop(1, SKY_BOT); x.fillStyle = g; x.fillRect(0, 0, 2, 256); }
       const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; scene.background = t; }
     scene.fog = new T.Fog(SKY_BOT, 1400, 5200);
     const hemi = new T.HemisphereLight(0xe4eef8, 0xbfae92, 1.25); scene.add(hemi);
@@ -36,11 +39,14 @@
     scene.add(sun); scene.add(sun.target);
 
     // ---- עולם
-    const world = opts.world || await root.PDATA.loadWorld({ base: opts.base || 'data/', city: opts.city || 'ashdod', siteId: opts.siteId, siteTile: opts.siteTile, radius_m: opts.radius_m || 1100 });
-    const latlon = G.itmToWgs84(world.origin.E, world.origin.N);
+    const world = opts.world || (root && root.PDATA ? await root.PDATA.loadWorld({ base: opts.base || 'data/', city: opts.city || 'ashdod', siteId: opts.siteId, siteTile: opts.siteTile, radius_m: opts.radius_m || 1100 }) : null);
+    if (!world || !world.origin) return null;
+    const latlon = _G.itmToWgs84(world.origin.E, world.origin.N);
     const P = { THREE: T, renderer, scene, camera, world, latlon, S, L, state: { view: 'after', swipe: 0.5, date: '2026-12-21', hour: 12, site: null, proposal: null, heat: false, fan: false } };
     let dirty = 2; const invalidate = () => { dirty = 2; };      // רינדור לפי דרישה: חוסך סוללה בטלפון
-    const listeners = {}; P.on = (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); }; const emit = (ev, a) => { if (ev !== 'frame') invalidate(); (listeners[ev] || []).forEach(f => f(a)); };
+    const listeners = Object.create(null);
+    P.on = (ev, fn) => { if (typeof ev !== 'string' || typeof fn !== 'function') return; (listeners[ev] = listeners[ev] || []).push(fn); };
+    const emit = (ev, a) => { if (ev !== 'frame') invalidate(); const arr = listeners[ev]; if (!arr) return; for (const f of arr) { try { f(a); } catch (_) {} } };
 
     // ---- קרקע
     const groundGroup = new T.Group(); scene.add(groundGroup);
@@ -278,7 +284,7 @@
     }
     function makeTextSprite(text, x, y, z, color) {
       const c = document.createElement('canvas'); c.width = 128; c.height = 48; const g = c.getContext('2d');
-      g.fillStyle = 'rgba(255,255,255,.88)'; g.beginPath(); g.roundRect(4, 6, 120, 36, 12); g.fill(); g.fillStyle = color || '#333'; g.font = 'bold 24px system-ui,Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 64, 25);
+      if (g) { g.fillStyle = 'rgba(255,255,255,.88)'; g.beginPath(); if (typeof g.roundRect === 'function') g.roundRect(4, 6, 120, 36, 12); else g.rect(4, 6, 120, 36); g.fill(); g.fillStyle = color || '#333'; g.font = 'bold 24px system-ui,Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 64, 25); }
       const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const s = new T.Sprite(new T.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
       s.position.set(x, y, z); s.scale.set(16, 6, 1); s.renderOrder = 10; return s;
     }
@@ -557,5 +563,7 @@
     rafId = requestAnimationFrame(frame);
     return P;
   }
-  root.ESHPresent = { createPresenter };
+  const API = { createPresenter };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+  else if (root) root.ESHPresent = API;
 })(typeof self !== 'undefined' ? self : this);

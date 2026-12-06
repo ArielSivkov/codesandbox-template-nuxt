@@ -1,12 +1,13 @@
 /* present/app.js — חיווט ממשק ההדגמה (עברית, RTL) מעל ESHPresent + ESHStory. */
 (async function () {
   'use strict';
+  if (typeof window === 'undefined' || typeof document === 'undefined' || !window.PGEO || typeof ESHPresent === 'undefined' || !ESHPresent || typeof ESHPresent.createPresenter !== 'function') return;
   const G = window.PGEO, $ = id => document.getElementById(id);
   const DEF = { site: 'w552921285', floors: 14, floorHeight: 3.1, groundFloorHeight: 4.5, setbacks: [{ fromFloor: 11, inset: 2 }], date: '2026-12-21', hour: 12, view: 'after', swipe: 0.5 };
-  const sc = Object.assign({}, DEF, G.decodeScenario(location.hash));
-  const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const toast = (t, ms = 2200) => { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', ms); };
-  const f1 = n => (n == null || !Number.isFinite(+n)) ? '—' : (+n).toFixed(1).replace(/\.0$/, ''), fmt = n => (n == null || !Number.isFinite(+n)) ? '—' : Math.round(+n).toLocaleString('he-IL');
+  const sc = Object.assign({}, DEF, G.decodeScenario(typeof location !== 'undefined' ? location.hash : ''));
+  const esc = s => (s == null || typeof s === 'symbol' ? '' : String(s)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const toast = (t, ms = 2200) => { const el = $('toast'); if (!el) return; el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => { el.style.display = 'none'; }, ms); };
+  const f1 = n => (n == null || typeof n === 'symbol' || !Number.isFinite(+n)) ? '—' : (+n).toFixed(1).replace(/\.0$/, ''), fmt = n => (n == null || typeof n === 'symbol' || !Number.isFinite(+n)) ? '—' : Math.round(+n).toLocaleString('he-IL');
   const hhmm = h => {
     if (!Number.isFinite(h)) return '00:00';
     const totalMin = Math.round(h * 60);
@@ -17,8 +18,9 @@
 
   let P;
   try {
-    P = await ESHPresent.createPresenter({ canvas: $('cv'), base: 'data/', siteId: DEF.site, siteTile: '165_631', radius_m: 2600, labelLayer: $('labels'), preserveDrawingBuffer: /[?&]shot=1/.test(location.search) });
-  } catch (e) { $('busy').innerHTML = '<div>שגיאה בטעינה: ' + String(e.message || e).replace(/</g, '&lt;') + '</div>'; throw e; }
+    P = await ESHPresent.createPresenter({ canvas: $('cv'), base: 'data/', siteId: DEF.site, siteTile: '165_631', radius_m: 2600, labelLayer: $('labels'), preserveDrawingBuffer: /[?&]shot=1/.test(typeof location !== 'undefined' ? location.search : '') });
+  } catch (e) { const busyEl = $('busy'); if (busyEl) busyEl.innerHTML = '<div>שגיאה בטעינה: ' + esc(e && e.message || e) + '</div>'; throw e; }
+  if (!P || !P.state || !P.world) return;
   window.P = P;
   if (sc.site !== DEF.site && P.world.byId.has(sc.site)) await P.setSite(sc.site);
   P.state.date = sc.date; P.state.hour = sc.hour; P.setSun(sc.date, sc.hour);
@@ -28,7 +30,7 @@
     : { type: 'massing', footprint: sc.footprint || 'site', floors: sc.floors, floorHeight: sc.floorHeight, groundFloorHeight: sc.groundFloorHeight, setbacks: sc.setbacks || [], rotation: sc.rotation || 0 };
   await P.setProposal(specFromSc());
   P.setView(sc.view, sc.swipe);
-  $('busy').remove();
+  const busyDone = $('busy'); if (busyDone) busyDone.remove();
 
   // ---------- כתובת (hash) – תמיד משקפת את התרחיש
   let story = null, storyOpen = false;
@@ -41,7 +43,7 @@
     return Object.assign(s, extra || {});
   }
   let hashT = 0;
-  function syncHash() { clearTimeout(hashT); hashT = setTimeout(() => { const h = '#' + G.encodeScenario(currentScenario()); history.replaceState(null, '', h); $('link').value = location.href; }, 250); }
+  function syncHash() { clearTimeout(hashT); hashT = setTimeout(() => { const h = '#' + G.encodeScenario(currentScenario()); try { history.replaceState(null, '', h); } catch (_) {} const lk = $('link'); if (lk) lk.value = location.href; }, 250); }
   const linkFor = extra => location.href.split('#')[0] + '#' + G.encodeScenario(currentScenario(extra));
 
   // ---------- תצוגה

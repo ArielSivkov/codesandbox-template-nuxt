@@ -9,8 +9,9 @@
  */
 (function (root) {
   'use strict';
+  const deepFreeze = o => { if (o && typeof o === 'object') { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; };
   const BEST_DEPTH = 6, SOUND_LOSS = 50, MATE = 31000;
-  const PATH = [
+  const PATH = deepFreeze([
     { id: 'rules', name: 'חוקים', goal: 'מהלכים מיוחדים, מט ופט.', ex: [
       { id: 'r1', type: 'mate', n: 1, title: 'מט במהלך אחד', fen: 'k7/8/1K6/8/8/8/8/7Q w - - 0 1', task: 'הלבן בתור. תן מט במהלך אחד.', solutions: ['h1h8'],
         why: 'המלכה נותנת שח על השורה האחרונה, והמלך שלך שומר על a7 ו-b7. מט = שח שאין ממנו מוצא.' },
@@ -65,17 +66,17 @@
       { id: 'c4', type: 'best', title: 'לחשב עד הסוף', fen: '3r2k1/5ppp/8/8/3q4/8/5PPP/3QR1K1 w - - 0 1', task: 'המלכות עומדות זו מול זו. חשב שני מהלכים קדימה: מה קורה אחרי Qxd4 ו-Rxd4?', solutions: ['d1d4', 'e1e8'], minScore: 300,
         why: 'Qxd4! אם Rxd4 – Re8 מט בשורה האחרונה, ולכן השחור פשוט מפסיד מלכה. גם Re8+ קודם מרוויח אותה. מי שעוצר את החישוב אחרי "הוא לוכד בחזרה" מפספס את זה.' },
     ] },
-  ];
+  ]);
 
   /** בדיקת תשובה. E = מנוע (ישתנה: setFen). מחזיר {ok, legal, stalemate}.
    *  strict (בבדיקות): גם פתרון שברשימה חייב אישור מהמנוע, בלי מגבלת זמן. בממשק: פתרון שברשימה מתקבל מיד, וחיפוש האימות מוגבל ל-400 מ"ש (רץ בחוט הראשי). */
   function check(E, ex, uci, strict) {
-    if (!E || typeof E.setFen !== 'function' || typeof E.uciToMove !== 'function' || typeof E.make !== 'function' || typeof E.unmake !== 'function' || typeof E.status !== 'function' || !ex || typeof ex.fen !== 'string' || typeof uci !== 'string' || !uci) return { ok: false, legal: false };
+    if (!E || typeof E.setFen !== 'function' || typeof E.uciToMove !== 'function' || typeof E.make !== 'function' || typeof E.unmake !== 'function' || typeof E.status !== 'function' || !ex || typeof ex.fen !== 'string' || !ex.fen.trim() || typeof uci !== 'string' || !uci) return { ok: false, legal: false };
     const sols = Array.isArray(ex.solutions) ? ex.solutions : [];
     E.setFen(ex.fen); const m = E.uciToMove(uci); if (!m) return { ok: false, legal: false };
     if (ex.type === 'mate') {
       const nMoves = Number.isFinite(ex.n) && ex.n >= 1 ? Math.min(6, ex.n | 0) : 1;
-      E.make(m);
+      if (E.make(m) === false) return { ok: false, legal: false };
       try {
         const st = E.status(); let ok = false, stalemate = st === 'stalemate';
         if (nMoves === 1) ok = st === 'mate';
@@ -92,7 +93,7 @@
     return { ok: sols.includes(uci), legal: true };
   }
 
-  const TEACHING = {
+  const TEACHING = deepFreeze({
     note: 'תוכן כתוב קבוע. לא נוצר ע"י המנוע ולא מותאם לתלמיד מסוים.',
     sections: [
       { h: 'השאלה הראשונה לתלמיד', items: [
@@ -125,9 +126,9 @@
         'מאמן אנושי ומועדון (כמו מועדון השחמט שמאחוריך) נותנים מה שמנוע לא נותן: שאלות, סבלנות ויריבים.',
         'המנטור כאן הוא עוזר מבוסס מנוע. חוזקו לא נמדד מול שחקנים מדורגים.' ] },
     ],
-  };
+  });
 
   const api = { PATH, TEACHING, check, BEST_DEPTH, SOUND_LOSS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else { root.ESH27Chess = root.ESH27Chess || {}; root.ESH27Chess.Lessons = api; }
+  else if (root) { root.ESH27Chess = root.ESH27Chess || {}; root.ESH27Chess.Lessons = api; }
 })(typeof window !== 'undefined' ? window : typeof self !== 'undefined' ? self : this);

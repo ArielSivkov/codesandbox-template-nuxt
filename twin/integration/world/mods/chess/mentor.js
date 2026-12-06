@@ -19,22 +19,23 @@
  */
 (function (root) {
   'use strict';
+  const deepFreeze = o => { if (o && typeof o === 'object') { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; };
   const DEPTH = 6, CLAMP = 1500;
-  const THRESHOLDS = { great: 15, good: 50, inacc: 120, mistake: 300 };
-  const CATS = {
+  const THRESHOLDS = deepFreeze({ great: 15, good: 50, inacc: 120, mistake: 300 });
+  const CATS = deepFreeze({
     best: { he: 'הכי טוב', icon: '★', rank: 0 }, great: { he: 'מצוין', icon: '✔', rank: 1 }, good: { he: 'טוב', icon: '✓', rank: 2 },
     inacc: { he: 'אי-דיוק', icon: '?!', rank: 3 }, mistake: { he: 'טעות', icon: '?', rank: 4 }, blunder: { he: 'טעות גסה', icon: '??', rank: 5 },
-  };
-  const ORDER = ['best', 'great', 'good', 'inacc', 'mistake', 'blunder'];
-  const PIECE = ['', 'רגלי', 'פרש', 'רץ', 'צריח', 'מלכה', 'מלך'];
-  const PRINCIPLES = {
+  });
+  const ORDER = deepFreeze(['best', 'great', 'good', 'inacc', 'mistake', 'blunder']);
+  const PIECE = deepFreeze(['', 'רגלי', 'פרש', 'רץ', 'צריח', 'מלכה', 'מלך']);
+  const PRINCIPLES = deepFreeze({
     'allows-mate': 'איום מט', 'missed-mate': 'מט שהוחמץ', hanging: 'כלי תלוי', 'missed-capture': 'לכידה שהוחמצה', 'missed-check': 'שח שהוחמץ',
     'king-safety': 'בטיחות המלך', development: 'פיתוח', centre: 'שליטה במרכז', 'pawn-structure': 'מבנה רגלים', none: '',
-  };
+  });
 
   /* שורות שנונות (טיוטה מ-Gemini, נבחרו ונערכו ידנית). כל שורה נצמדת רק לקטגוריה/עיקרון שהמנטור כבר הוכיח,
    * לא טוענת שום עובדה חדשה על העמדה, ובאה תמיד לצד ההסבר העובדתי. 'hanging-queen' = hanging כשהכלי התלוי הוא מלכה. */
-  const WITTY = {
+  const WITTY = deepFreeze({
     'hanging-queen': ['המלכה יצאה לטיול לבד…', 'הוד מלכותה הלכה בלי שומרי ראש.', 'המלכה החליטה לטייל לבד בסמטה.', 'המלכה שלך בחרה בפרישה מוקדמת.'],
     hanging: ['הכלי הזה פשוט אוהב מתנות חינם.', 'אופס, שכחנו לקשור אותו ללוח.', 'פילנתרופיה זה יפה, אבל לא ככה.', 'מישהו פה נפרד מחבר יקר.'],
     'allows-mate': ['השטיח האדום נפרש – לכלים של היריב.', 'הדלת נפתחה, והרוח כבר נכנסת.', 'זה מה שנקרא קבלת פנים חמה.'],
@@ -50,20 +51,21 @@
     blunder: ['בוא נעמיד פנים שזה לא קרה.', 'היד החליקה או שזה ניסוי?', 'נשימה עמוקה, וממשיכים.'],
     mistake: ['זה עבד יותר טוב בדמיון.', 'כוונה טובה, ביצוע פחות.'],
     inacc: ['כמעט, אבל רק כמעט.', 'שריטה קטנה בצבע, לא נורא.'],
-  };
+  });
   const HAS_OWN = Object.prototype.hasOwnProperty;
-  const WITTY_KEY = { 'hanging-queen': 'hanging' };   // מפתח מיוחד → העיקרון שהוא מחדד
+  const WITTY_KEY = deepFreeze({ 'hanging-queen': 'hanging' });   // מפתח מיוחד → העיקרון שהוא מחדד
   /** בוחר שורה שנונה לפי מה שכבר הוכח. state = {last, n} שמחזיק המשחק; אף פעם לא אותה שורה פעמיים ברצף. */
   function witty(res, state) {
     if (!res || typeof res.cat !== 'string' || !HAS_OWN.call(CATS, res.cat)) return '';
-    state = state || wittyState; state.n = (state.n || 0) + 1;
+    const st = (state && typeof state === 'object' && !Object.isFrozen(state)) ? state : wittyState;
+    st.n = (st.n || 0) + 1;
     let key = CATS[res.cat].rank >= 3 && typeof res.principle === 'string' && res.principle !== 'none' && HAS_OWN.call(WITTY, res.principle) ? res.principle : res.cat;   // על מהלך טוב עיקרון הוא שבח – לא בדיחת "לא פיתחת"
     if (key === 'hanging' && res.hanging && res.hanging.type === 5) key = 'hanging-queen';
     const pool = HAS_OWN.call(WITTY, key) ? WITTY[key] : null; if (!Array.isArray(pool) || !pool.length) return '';
-    if (CATS[res.cat].rank <= 2 && state.n % 3) return '';   // על מהלכים טובים – רק לפעמים, שלא יימאס
-    let i = state.n % pool.length; if (pool[i] === state.last) i = (i + 1) % pool.length;
-    if (pool[i] === state.last) return '';
-    state.last = pool[i]; return pool[i];
+    if (CATS[res.cat].rank <= 2 && st.n % 3) return '';   // על מהלכים טובים – רק לפעמים, שלא יימאס
+    let i = st.n % pool.length; if (pool[i] === st.last) i = (i + 1) % pool.length;
+    if (pool[i] === st.last) return '';
+    st.last = pool[i]; return pool[i];
   }
   const wittyState = {};
 
@@ -89,7 +91,7 @@
 
   const MATE = 31000, MATE_BOUND = 30000;
   const clampS = s => s > CLAMP ? CLAMP : s < -CLAMP ? -CLAMP : s;
-  const mateIn = s => Math.max(1, Math.ceil((MATE - Math.abs(s)) / 2));
+  const mateIn = s => Number.isFinite(s) ? Math.max(1, Math.ceil((MATE - Math.abs(s)) / 2)) : 1;
 
   /** קטגוריה + הפסד בסנטי-רגלי מתוך תוצאת ANALYSE */
   function classify(a) {
@@ -114,6 +116,8 @@
   const victimOf = (X, m) => X.mFlag(m) === 1 ? 1 : X.piece(X.mTo(m)) & 7;
   /** לכידות מרוויחות (SEE > 0) שיש לצד `by` בעמדה fen, גם אם התור אינו שלו. [{from,to,type,gain,undefended,uci}] מהגדול לקטן */
   function winningCaptures(X, fen, by) {
+    if (!X || typeof X.setFen !== 'function') return [];
+    fen = safeFen(fen);
     X.setFen(fenSide(fen) === by ? fen : flipFen(fen));
     if (fenSide(fen) !== by && X.attacked(X.kingSq[by ^ 1], by)) return [];   // הצד השני בשח – עמדה הפוכה לא חוקית, לא מסיקים ממנה
     const out = [];
@@ -126,13 +130,16 @@
   }
   /** מט במהלך אחד שיש לצד `by` (גם כשהתור אינו שלו) → SAN או '' */
   function mateInOne(X, fen, by) {
+    if (!X || typeof X.setFen !== 'function') return '';
+    fen = safeFen(fen);
     X.setFen(fenSide(fen) === by ? fen : flipFen(fen));
     if (fenSide(fen) !== by && X.attacked(X.kingSq[by ^ 1], by)) return '';
     for (const m of X.legalMoves()) { X.make(m); const mate = X.status() === 'mate'; X.unmake(); if (mate) return X.san(m); }
     return '';
   }
   function features(X, fen, uci) {
-    X.setFen(fen); const m = X.uciToMove(uci); if (!m) return null;
+    if (!X || typeof X.setFen !== 'function') return null;
+    X.setFen(safeFen(fen)); const m = X.uciToMove(uci); if (!m) return null;
     const from = X.mFrom(m), to = X.mTo(m), pc = X.piece(from), t = pc & 7, c = pc >> 3, home = c ? 7 : 0, san = X.san(m);
     const cap = isCap(X, m);
     return { m, uci, san, from, to, type: t, color: c, cap, victim: cap ? victimOf(X, m) : 0, see: cap ? X.see(m) : 0, victimUndefended: cap && X.mFlag(m) !== 1 ? !X.attacked(to, c ^ 1) : false,
@@ -142,7 +149,8 @@
       fromHome: (from >> 4) === home, toName: X.sqName(to), fromName: X.sqName(from) };
   }
   function pawnStruct(X, fen, color) {   // {doubled:[טורים], isolated:[טורים]}
-    X.setFen(fen); const cnt = new Array(8).fill(0);
+    if (!X || typeof X.setFen !== 'function') return { doubled: [], isolated: [] };
+    X.setFen(safeFen(fen)); const cnt = new Array(8).fill(0);
     for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) if (X.piece(r * 16 + f) === (1 | (color << 3))) cnt[f]++;
     const doubled = [], isolated = [];
     for (let f = 0; f < 8; f++) { if (cnt[f] > 1) doubled.push(f); if (cnt[f] && !(f > 0 && cnt[f - 1]) && !(f < 7 && cnt[f + 1])) isolated.push(f); }
@@ -159,8 +167,9 @@
   const the = t => 'ה' + PIECE[t];
   const gn = (t, m, f) => t === 5 ? f : m;   // מלכה = נקבה, שאר הכלים זכר
   const evalText = (score, side) => {   // ניקוד ממבט הצד שבתור → טקסט ממבט הלבן
-    if (Math.abs(score) >= MATE_BOUND) return 'המנוע רואה מט ב-' + mateIn(score) + ((score > 0) === (side === 0) ? ' ללבן' : ' לשחור');
-    const w = (side === 0 ? score : -score) / 100, a = Math.abs(w);
+    const sc = Number.isFinite(score) ? score : 0;
+    if (Math.abs(sc) >= MATE_BOUND) return 'המנוע רואה מט ב-' + mateIn(sc) + ((sc > 0) === (side === 0) ? ' ללבן' : ' לשחור');
+    const w = (side === 0 ? sc : -sc) / 100, a = Math.abs(w);
     return 'הערכת המנוע: ' + (a < 0.3 ? 'שוויון בערך' : (w > 0 ? 'יתרון ללבן' : 'יתרון לשחור') + ' ' + a.toFixed(1)) + ' (ביחידות רגלי של המנוע, עומק ' + DEPTH + ')';
   };
 
@@ -295,5 +304,5 @@
 
   const api = { DEPTH, CLAMP, THRESHOLDS, CATS, ORDER, PIECE, PRINCIPLES, WITTY, WITTY_KEY, witty, ANALYSE, classify, explain, hint, explainEngineMove, summary, winningCaptures, mateInOne, features, pawnStruct, sanLine, evalText, mateIn, flipFen };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else { root.ESH27Chess = root.ESH27Chess || {}; root.ESH27Chess.Mentor = api; }
+  else if (root) { root.ESH27Chess = root.ESH27Chess || {}; root.ESH27Chess.Mentor = api; }
 })(typeof window !== 'undefined' ? window : typeof self !== 'undefined' ? self : this);

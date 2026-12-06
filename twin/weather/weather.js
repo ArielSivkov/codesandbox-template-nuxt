@@ -11,64 +11,73 @@
 // אין עדיין מודול /home/claude/swarm/physics/ — אם צוות הפיזיקה יגדיר מוסכמה אחרת, משנים רק את windToVector/vectorToWind.
 // כיוון רוח מטאורולוגי = הכיוון שממנו הרוח נושבת (0 = מצפון, 90 = ממזרח). הווקטור מצביע לאן האוויר זז.
 
-export const ATTRIBUTION = { text: 'Weather data by Open-Meteo.com', href: 'https://open-meteo.com/', license: 'CC BY 4.0' };
+export const ATTRIBUTION = Object.freeze({ text: 'Weather data by Open-Meteo.com', href: 'https://open-meteo.com/', license: 'CC BY 4.0' });
 
-export const ENDPOINTS = {
+export const ENDPOINTS = Object.freeze({
   forecast: 'https://api.open-meteo.com/v1/forecast',
   forecastCommercial: 'https://customer-api.open-meteo.com/v1/forecast',
   archive: 'https://archive-api.open-meteo.com/v1/archive',            // ERA5 / ERA5-Land, השהיה ~5 ימים
   historicalForecast: 'https://historical-forecast-api.open-meteo.com/v1/forecast', // ריצות תחזית מאורכבות, אותו מבנה כמו forecast
-};
+});
 
-export const VARS = ['temperature_2m', 'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m',
-  'cloud_cover', 'precipitation', 'visibility', 'pressure_msl', 'is_day'];
+export const VARS = Object.freeze(['temperature_2m', 'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m',
+  'cloud_cover', 'precipitation', 'visibility', 'pressure_msl', 'is_day']);
 
 const DEG = Math.PI / 180;
 const HOUR = 3600e3;
 export const FOG_K = Math.sqrt(3.912); // ≈1.978, ראו weatherToVisual
 
+const _num = v => (v == null || typeof v === 'symbol') ? NaN : +v;
+const _str = (v, fb = '') => (v == null || typeof v === 'symbol') ? fb : String(v);
+
 // ---------- המרות יחידות ----------
-const SPEED_TO_MS = { 'm/s': 1, 'ms': 1, 'km/h': 1 / 3.6, 'kmh': 1 / 3.6, 'kn': 0.514444, 'knots': 0.514444, 'mph': 0.44704, 'mp/h': 0.44704 };
+const SPEED_TO_MS = Object.freeze({ 'm/s': 1, 'ms': 1, 'km/h': 1 / 3.6, 'kmh': 1 / 3.6, 'kn': 0.514444, 'knots': 0.514444, 'mph': 0.44704, 'mp/h': 0.44704 });
 export function speedToMs(v, unit = 'm/s') {
-  if (v == null || !Number.isFinite(+v)) return null;
-  const key = String(unit).trim().toLowerCase();
+  const n = _num(v);
+  if (!Number.isFinite(n)) return null;
+  const key = _str(unit, 'm/s').trim().toLowerCase();
   const k = Object.prototype.hasOwnProperty.call(SPEED_TO_MS, key) ? SPEED_TO_MS[key] : null;
-  if (k == null) throw new Error(`יחידת מהירות לא מוכרת: ${unit}`);
-  return +v * k;
+  if (k == null) throw new Error(`יחידת מהירות לא מוכרת: ${key}`);
+  return n * k;
 }
 export function tempToC(v, unit = '°C') {
-  if (v == null || !Number.isFinite(+v)) return null;
-  const u = String(unit).toLowerCase();
-  if (u.includes('f')) return (+v - 32) * 5 / 9;
-  if (u === 'k') return +v - 273.15;
-  return +v;
+  const n = _num(v);
+  if (!Number.isFinite(n)) return null;
+  const u = _str(unit, '°C').toLowerCase();
+  if (u.includes('f')) return (n - 32) * 5 / 9;
+  if (u === 'k') return n - 273.15;
+  return n;
 }
 export function lengthToMm(v, unit = 'mm') {
-  if (v == null || !Number.isFinite(+v)) return null;
-  const u = String(unit).toLowerCase();
-  return u.startsWith('inch') || u === 'in' ? +v * 25.4 : +v;
+  const n = _num(v);
+  if (!Number.isFinite(n)) return null;
+  const u = _str(unit, 'mm').toLowerCase();
+  return u.startsWith('inch') || u === 'in' ? n * 25.4 : n;
 }
 export function distToM(v, unit = 'm') {
-  if (v == null || !Number.isFinite(+v)) return null;
-  const u = String(unit).toLowerCase();
-  if (u === 'ft' || u === 'feet') return +v * 0.3048;
-  if (u === 'km') return +v * 1000;
-  return +v;
+  const n = _num(v);
+  if (!Number.isFinite(n)) return null;
+  const u = _str(unit, 'm').toLowerCase();
+  if (u === 'ft' || u === 'feet') return n * 0.3048;
+  if (u === 'km') return n * 1000;
+  return n;
 }
 export function pressureToHpa(v, unit = 'hPa') {
-  if (v == null || !Number.isFinite(+v)) return null;
-  const u = String(unit).toLowerCase();
-  if (u === 'pa') return +v / 100;
-  if (u === 'inhg') return +v * 33.8639;
-  return +v; // hPa == mb
+  const n = _num(v);
+  if (!Number.isFinite(n)) return null;
+  const u = _str(unit, 'hPa').toLowerCase();
+  if (u === 'pa') return n / 100;
+  if (u === 'inhg') return n * 33.8639;
+  return n; // hPa == mb
 }
 const normDeg = d => ((d % 360) + 360) % 360;
 
 // ---------- וקטור רוח ----------
 /** מהירות (מ/ש) + כיוון מטאורולוגי "מאיפה" → וקטור תנועת האוויר במוסכמת התאום {x: מזרח, y: למעלה, z: דרום}. */
 export function windToVector(speedMs, fromDeg) {
-  const s = Number.isFinite(+speedMs) ? Math.max(0, +speedMs) : 0;
-  const d = (Number.isFinite(+fromDeg) ? +fromDeg : 0) * DEG;
+  const sn = _num(speedMs), dn = _num(fromDeg);
+  const s = Number.isFinite(sn) ? Math.max(0, sn) : 0;
+  const d = (Number.isFinite(dn) ? dn : 0) * DEG;
   // האוויר נע לכיוון fromDeg+180: רכיב מזרח = -s·sin(d), רכיב צפון = -s·cos(d), z = -צפון
   const x = -s * Math.sin(d), z = s * Math.cos(d);
   return { x: Math.abs(x) < 1e-12 ? 0 : x, y: 0, z: Math.abs(z) < 1e-12 ? 0 : z };
@@ -76,7 +85,8 @@ export function windToVector(speedMs, fromDeg) {
 /** פעולה הפוכה: וקטור תאום → {speed_ms, from_deg}. */
 export function vectorToWind(v) {
   if (!v || typeof v !== 'object') return { speed_ms: 0, from_deg: 0 };
-  const x = Number.isFinite(+v.x) ? +v.x : 0, z = Number.isFinite(+v.z) ? +v.z : 0;
+  const xn = _num(v.x), zn = _num(v.z);
+  const x = Number.isFinite(xn) ? xn : 0, z = Number.isFinite(zn) ? zn : 0;
   const s = Math.hypot(x, z);
   if (s < 1e-9) return { speed_ms: 0, from_deg: 0 };
   return { speed_ms: s, from_deg: normDeg(Math.atan2(-x, z) / DEG) };
@@ -188,7 +198,7 @@ export function buildForecastUrl(opts) {
   return `${base}?${p}`;
 }
 // ERA5 (archive) אין בו visibility; is_day לא מתועד בטבלה — מבקשים רק משתנים מתועדים, אחרת Open-Meteo מחזיר 400.
-export const ARCHIVE_VARS = VARS.filter(v => v !== 'visibility' && v !== 'is_day');
+export const ARCHIVE_VARS = Object.freeze(VARS.filter(v => v !== 'visibility' && v !== 'is_day'));
 /** יום היסטורי ("שידור חוזר של יום אמיתי"). date = 'YYYY-MM-DD' (UTC).
  *  kind='historical-forecast' (ברירת מחדל: מ-~2022, אותו מבנה כמו forecast, כולל visibility) או 'archive' (ERA5, מ-1940, השהיה ~5 ימים). */
 export function buildHistoricalUrl(opts) {
@@ -205,7 +215,7 @@ export function buildHistoricalUrl(opts) {
 // ---------- מטמון ----------
 export function memoryStorage() {
   const m = new Map();
-  return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: k => { m.delete(k); }, _map: m };
+  return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, _str(v)); }, removeItem: k => { m.delete(k); }, _map: m };
 }
 function defaultStorage() {
   try { if (typeof localStorage !== 'undefined') { const k = '__wx_probe'; localStorage.setItem(k, '1'); localStorage.removeItem(k); return localStorage; } } catch (e) { /* מצב פרטי / חסום */ }
@@ -215,7 +225,9 @@ function defaultStorage() {
 export function cacheKey(kind, lat, lon, extra = '') {
   const la = Number.isFinite(lat) ? lat : 0;
   const lo = Number.isFinite(lon) ? lon : 0;
-  return `wx1:${kind || 'fc'}:${la.toFixed(2)}:${lo.toFixed(2)}${extra ? ':' + extra : ''}`;
+  const k = _str(kind, 'fc') || 'fc';
+  const ex = _str(extra, '');
+  return `wx1:${k}:${la.toFixed(2)}:${lo.toFixed(2)}${ex ? ':' + ex : ''}`;
 }
 export function createCache(opts) {
   const o = (opts && typeof opts === 'object') ? opts : {};
@@ -240,14 +252,14 @@ export function createCache(opts) {
 
 // ---------- ערכות ידניות (מצב לא מקוון) ----------
 // ערכים טיפוסיים לחוף אשדוד; לא מדידות. משמשים כשאין רשת ואין מטמון, או לבחירה ידנית בהדגמה.
-export const PRESETS = {
-  'calm-clear':   { label: 'בהיר ושקט',       temp_c: 24, wind_10m_ms: 1.5, wind_dir_deg: 300, gust_ms: 3,  cloud_cover: 5,   precip_mm: 0,   visibility_m: 30000, pressure_hpa: 1015 },
-  'sea-breeze':   { label: 'בריזת ים',         temp_c: 28, wind_10m_ms: 6,   wind_dir_deg: 290, gust_ms: 9,  cloud_cover: 15,  precip_mm: 0,   visibility_m: 20000, pressure_hpa: 1012 },
-  'sharav':       { label: 'שרב (מזרחית, אובך)', temp_c: 36, wind_10m_ms: 7,   wind_dir_deg: 100, gust_ms: 13, cloud_cover: 10,  precip_mm: 0,   visibility_m: 3000,  pressure_hpa: 1006 },
-  'winter-storm': { label: 'סערת חורף',       temp_c: 13, wind_10m_ms: 12,  wind_dir_deg: 235, gust_ms: 21, cloud_cover: 100, precip_mm: 6,   visibility_m: 4000,  pressure_hpa: 998 },
-  'drizzle':      { label: 'טפטוף מעונן',      temp_c: 16, wind_10m_ms: 4,   wind_dir_deg: 260, gust_ms: 7,  cloud_cover: 90,  precip_mm: 0.4, visibility_m: 9000,  pressure_hpa: 1010 },
-  'fog-morning':  { label: 'ערפל בוקר',        temp_c: 15, wind_10m_ms: 1,   wind_dir_deg: 20,  gust_ms: 2,  cloud_cover: 60,  precip_mm: 0,   visibility_m: 400,   pressure_hpa: 1018 },
-};
+export const PRESETS = Object.freeze({
+  'calm-clear':   Object.freeze({ label: 'בהיר ושקט',       temp_c: 24, wind_10m_ms: 1.5, wind_dir_deg: 300, gust_ms: 3,  cloud_cover: 5,   precip_mm: 0,   visibility_m: 30000, pressure_hpa: 1015 }),
+  'sea-breeze':   Object.freeze({ label: 'בריזת ים',         temp_c: 28, wind_10m_ms: 6,   wind_dir_deg: 290, gust_ms: 9,  cloud_cover: 15,  precip_mm: 0,   visibility_m: 20000, pressure_hpa: 1012 }),
+  'sharav':       Object.freeze({ label: 'שרב (מזרחית, אובך)', temp_c: 36, wind_10m_ms: 7,   wind_dir_deg: 100, gust_ms: 13, cloud_cover: 10,  precip_mm: 0,   visibility_m: 3000,  pressure_hpa: 1006 }),
+  'winter-storm': Object.freeze({ label: 'סערת חורף',       temp_c: 13, wind_10m_ms: 12,  wind_dir_deg: 235, gust_ms: 21, cloud_cover: 100, precip_mm: 6,   visibility_m: 4000,  pressure_hpa: 998 }),
+  'drizzle':      Object.freeze({ label: 'טפטוף מעונן',      temp_c: 16, wind_10m_ms: 4,   wind_dir_deg: 260, gust_ms: 7,  cloud_cover: 90,  precip_mm: 0.4, visibility_m: 9000,  pressure_hpa: 1010 }),
+  'fog-morning':  Object.freeze({ label: 'ערפל בוקר',        temp_c: 15, wind_10m_ms: 1,   wind_dir_deg: 20,  gust_ms: 2,  cloud_cover: 60,  precip_mm: 0,   visibility_m: 400,   pressure_hpa: 1018 }),
+});
 export function presetWeather(name = 'calm-clear', opts) {
   const o = (opts && typeof opts === 'object') ? opts : {};
   const { now = Date.now(), hours = 48, lat = null, lon = null } = o;
@@ -282,7 +294,7 @@ async function fetchJson(url, { fetchImpl, timeoutMs }) {
   try {
     let res;
     try { res = await f(url, ac ? { signal: ac.signal } : {}); }
-    catch (e) { throw Object.assign(new Error(ac && ac.signal.aborted ? `תם הזמן (${timeoutMs} ms)` : `שגיאת רשת: ${e.message}`), { code: ac && ac.signal.aborted ? 'TIMEOUT' : 'NETWORK' }); }
+    catch (e) { const em = (e && typeof e === 'object' && e.message) ? e.message : _str(e, 'unknown'); throw Object.assign(new Error(ac && ac.signal.aborted ? `תם הזמן (${timeoutMs} ms)` : `שגיאת רשת: ${em}`), { code: ac && ac.signal.aborted ? 'TIMEOUT' : 'NETWORK' }); }
     let body = null; try { body = await res.json(); } catch (e) { /* גוף לא JSON */ }
     if (!res.ok) {
       const code = res.status === 429 ? 'RATE_LIMIT' : res.status >= 500 ? 'SERVER' : 'HTTP';

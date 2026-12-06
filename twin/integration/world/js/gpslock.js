@@ -16,13 +16,14 @@
     NOFIX_S: 25,     // בלי אף קריאה 25 ש' (כולל זמן חלון ההרשאה) → מוותרים
     dist(a, b) {
       if (!a || !b || !Number.isFinite(a.lat) || !Number.isFinite(a.lon) || !Number.isFinite(b.lat) || !Number.isFinite(b.lon)) return 0;
+      if (Math.abs(a.lat) > 90 || Math.abs(b.lat) > 90 || Math.abs(a.lon) > 180 || Math.abs(b.lon) > 180) return 0;
       const k = 110900, c = Math.cos((a.lat + b.lat) / 2 * Math.PI / 180);
       return Math.hypot((a.lat - b.lat) * k, (a.lon - b.lon) * 111320 * c);
     },
     create(now) { return { t0: (typeof now === 'number' && Number.isFinite(now)) ? now : 0, tFirst: null, fixes: [] }; },
     push(st, f) {
       const ok = v => typeof v === 'number' && Number.isFinite(v);
-      if (!st || !Array.isArray(st.fixes) || !f || !ok(f.lat) || !ok(f.lon) || !ok(f.acc) || !ok(f.t) || f.acc <= 0 || Math.abs(f.lat) > 90 || Math.abs(f.lon) > 180) return false;
+      if (!st || typeof st !== 'object' || Object.isFrozen(st) || !Array.isArray(st.fixes) || Object.isFrozen(st.fixes) || !f || !ok(f.lat) || !ok(f.lon) || !ok(f.acc) || !ok(f.t) || f.acc <= 0 || Math.abs(f.lat) > 90 || Math.abs(f.lon) > 180) return false;
       if (st.tFirst === null || !ok(st.tFirst)) st.tFirst = f.t;
       st.fixes.push({ lat: f.lat, lon: f.lon, acc: f.acc, t: f.t }); if (st.fixes.length > 40) st.fixes.splice(0, st.fixes.length - 40);
       return true;
@@ -57,5 +58,6 @@
       return `🛰 ננעל על המיקום… ±${Math.round(s.e.acc)} מ' לפי הטלפון (${Number.isFinite(s.e.n) ? s.e.n : 0} קריאות)`;
     },
   };
-  if (typeof module !== 'undefined' && module.exports) module.exports = core; else root.GPSLock = core;
-})(typeof window !== 'undefined' ? window : globalThis);
+  Object.freeze(core);
+  if (typeof module !== 'undefined' && module.exports) module.exports = core; else if (root) root.GPSLock = core;
+})(typeof window !== 'undefined' ? window : typeof globalThis !== 'undefined' ? globalThis : this);

@@ -30,8 +30,9 @@ const EARTH_A = 6378.137, EARTH_F = 1 / 298.257223563;
 const mod = (a, n) => ((a % n) + n) % n;
 const sinD = d => Math.sin(d * D2R), cosD = d => Math.cos(d * D2R);
 const hasOwn = (obj, k) => !!obj && Object.prototype.hasOwnProperty.call(obj, k);
-export const PLANETS = ['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn'];
-export const PLANET_HE = { Sun: 'שמש', Moon: 'ירח', Mercury: 'כוכב (חמה)', Venus: 'נוגה', Mars: 'מאדים', Jupiter: 'צדק', Saturn: 'שבתאי' };
+const _num = (v, fb = 0) => { if (typeof v === 'symbol') return fb; const n = Number(v); return Number.isFinite(n) ? n : fb; };
+export const PLANETS = Object.freeze(['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn']);
+export const PLANET_HE = Object.freeze({ Sun: 'שמש', Moon: 'ירח', Mercury: 'כוכב (חמה)', Venus: 'נוגה', Mars: 'מאדים', Jupiter: 'צדק', Saturn: 'שבתאי' });
 
 // ---------------------------------------------------------------- time context
 /**
@@ -67,6 +68,7 @@ function nutationCached(jdTT) {
 }
 /** IAU 1980 nutation (Meeus ch.22, table 22.A). Returns degrees. */
 export function nutation(T) {
+  T = _num(T, 0);
   const D = 297.85036 + T * (445267.111480 + T * (-0.0019142 + T / 189474));
   const M = 357.52772 + T * (35999.050340 + T * (-0.0001603 - T / 300000));
   const Mp = 134.96298 + T * (477198.867398 + T * (0.0086972 + T / 56250));
@@ -81,7 +83,7 @@ export function nutation(T) {
 }
 /** Mean obliquity of the ecliptic, Laskar 1986 (Meeus 22.3), degrees. Valid ±10 000 years from J2000. */
 export function meanObliquity(T) {
-  const U = T / 100; const c = [-4680.93, -1.55, 1999.25, -51.38, -249.67, -39.05, 7.12, 27.87, 5.79, 2.45];
+  const U = _num(T, 0) / 100; const c = [-4680.93, -1.55, 1999.25, -51.38, -249.67, -39.05, 7.12, 27.87, 5.79, 2.45];
   let s = 0, p = U; for (const k of c) { s += k * p; p *= U; }
   return 23 + 26 / 60 + (21.448 + s) / 3600;
 }
@@ -238,12 +240,13 @@ export function topocentric(ra, dec, distKm, c, obs, o = {}) {
 }
 /** ITM (EPSG:2039) meridian convergence γ in degrees — same formula as physics/src/sun.js itmConvergence (grid az = true az − γ). */
 export function itmConvergenceDeg(lat, lon) {
-  const dl = (lon - (35 + 12 / 60 + 16.261 / 3600)) * D2R, p = lat * D2R;
+  const la = _num(lat, 0), lo = _num(lon, 0);
+  const dl = (lo - (35 + 12 / 60 + 16.261 / 3600)) * D2R, p = la * D2R;
   return R2D * dl * Math.sin(p) * (1 + (dl * Math.cos(p)) ** 2 / 3);
 }
 /** Unit vector in the twin frame (x east, y up, z south) for altitude/azimuth (true north), γ = ITM convergence. */
 export function twinVector(altDeg, azDeg, gammaDeg = 0) {
-  const a = (azDeg - gammaDeg) * D2R, e = altDeg * D2R;
+  const a = (_num(azDeg, 0) - _num(gammaDeg, 0)) * D2R, e = _num(altDeg, 0) * D2R;
   return { x: Math.cos(e) * Math.sin(a), y: Math.sin(e), z: -Math.cos(e) * Math.cos(a) };
 }
 
@@ -334,8 +337,8 @@ function earthVelEq(c) {
 /** Apparent geocentric RA/Dec (true of date) of a J2000 catalogue position with proper motion (mas/yr, μα* = μα·cosδ). */
 export function starApparent(raJ2000, decJ2000, pmRA, pmDec, t) {
   const c = time(t), M = mul3(nutationMatrix(c), precessionMatrix(c.T));
-  const v = starVecDate(raJ2000, decJ2000, pmRA, pmDec, c, M, earthVelEq(c));
-  return { ra: mod(Math.atan2(v[1], v[0]) * R2D, 360), dec: Math.asin(v[2]) * R2D };
+  const v = starVecDate(_num(raJ2000, 0), _num(decJ2000, 0), _num(pmRA, 0), _num(pmDec, 0), c, M, earthVelEq(c));
+  return { ra: mod(Math.atan2(v[1], v[0]) * R2D, 360), dec: Math.asin(Math.max(-1, Math.min(1, v[2]))) * R2D };
 }
 function starVecDate(ra, dec, pmRA, pmDec, c, M, vE) {
   const a = ra * D2R, d = dec * D2R, yrs = (c.jdTT - J2000) / 365.25, k = yrs / 3600000 * D2R;
@@ -404,13 +407,14 @@ export function star(id, t, obs, o = {}) {
 // Galactic → equatorial J2000 (transpose of the Hipparcos matrix ESA 1997, vol.1 §1.5.3).
 const GAL = [-0.0548755604, -0.8734370902, -0.4838350155, 0.4941094279, -0.4448296300, 0.7469822445, -0.8676661490, -0.1980763734, 0.4559837762];
 export function galacticToEquatorialJ2000(l, b) {
-  const x = cosD(b) * cosD(l), y = cosD(b) * sinD(l), z = sinD(b);
+  const ll = _num(l, 0), bb = _num(b, 0);
+  const x = cosD(bb) * cosD(ll), y = cosD(bb) * sinD(ll), z = sinD(bb);
   return [GAL[0] * x + GAL[3] * y + GAL[6] * z, GAL[1] * x + GAL[4] * y + GAL[7] * z, GAL[2] * x + GAL[5] * y + GAL[8] * z];
 }
 /** Points along the galactic plane (VISUAL, not a photometric model): [{v:[x,y,z] equatorial of date, w}] */
 export function milkyWay(t, n = 900, seed = 2711) {
   const count = Number.isFinite(n) ? Math.max(0, Math.min(10000, Math.floor(n))) : 900;
-  const c = time(t), M = mul3(nutationMatrix(c), precessionMatrix(c.T)); let s = seed >>> 0;
+  const c = time(t), M = mul3(nutationMatrix(c), precessionMatrix(c.T)); let s = _num(seed, 2711) >>> 0;
   const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
   const out = [];
   for (let i = 0; i < count; i++) {
@@ -449,7 +453,7 @@ export function riseSet(name, jdUT0, lat, lon, o = {}) {
   if (name !== 'Sun' && name !== 'Moon' && !hasOwn(PLANET_MAG, name)) return out;
   const obs = observer(lat, lon, o.elev || 0), opt = { refraction: false };
   const pos = jd => (name === 'Moon' ? moon({ jdUT: jd }, obs, opt) : body(name, { jdUT: jd }, obs, opt));
-  const h0 = p => (o.h0 != null ? o.h0 : name === 'Sun' ? -0.8333 : name === 'Moon' ? -34 / 60 - p.semidiameter : -34 / 60) - (o.dip || 0);
+  const h0 = p => (o.h0 != null && typeof o.h0 !== 'symbol' && Number.isFinite(o.h0) ? o.h0 : name === 'Sun' ? -0.8333 : name === 'Moon' ? -34 / 60 - p.semidiameter : -34 / 60) - _num(o.dip, 0);
   const f = jd => { const p = pos(jd); return p.alt - h0(p); };
   const step = 1 / 48;
   let ja = jdUT0, fa = f(ja), pa = pos(ja).hourAngle;

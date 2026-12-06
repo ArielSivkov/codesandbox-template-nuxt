@@ -28,11 +28,17 @@ export const D2R = Math.PI / 180;
 export const R2D = 180 / Math.PI;
 
 const mod = (a, n) => ((a % n) + n) % n;
+const MAX_DATE_MS = 8.6e15;
+function safeEpochMs(date, fallback = Date.now()) {
+  let raw = NaN;
+  if (typeof date === 'number') raw = date;
+  else if (date && typeof date.getTime === 'function') { try { raw = date.getTime(); } catch (_) { raw = NaN; } }
+  return (Number.isFinite(raw) && Math.abs(raw) <= MAX_DATE_MS) ? raw : fallback;
+}
 
 /** Julian Day from a JS Date / epoch milliseconds (UTC). */
 export function julianDay(date) {
-  const raw = typeof date === 'number' ? date : (date && typeof date.getTime === 'function' ? date.getTime() : NaN);
-  const ms = Number.isFinite(raw) ? raw : Date.now();
+  const ms = safeEpochMs(date);
   return ms / 86400000 + 2440587.5;
 }
 
@@ -90,10 +96,9 @@ export function refractionNOAA(elevDeg, pressureHPa = 1010, tempC = 10) {
  */
 export function sunPosition(date, lat, lon, o = {}) {
   const opt = o && typeof o === 'object' ? o : {};
-  const rawMs = typeof date === 'number' ? date : (date && typeof date.getTime === 'function' ? date.getTime() : NaN);
-  const ms = Number.isFinite(rawMs) ? rawMs : Date.now();
+  const ms = safeEpochMs(date);
   const la = Number.isFinite(lat) ? Math.max(-90, Math.min(90, lat)) : 0;
-  const lo = Number.isFinite(lon) ? lon : 0;
+  const lo = Number.isFinite(lon) ? (mod(lon + 180, 360) - 180) : 0;
   const sc = solarCoordinates(ms);
   const utcMin = mod(ms / 60000, 1440);
   const tst = mod(utcMin + sc.eqTime + 4 * lo, 1440);
@@ -133,8 +138,7 @@ export function itmConvergence(lat, lon) {
 // ---------------------------------------------------------------- time zones
 /** UTC offset (minutes) of an IANA zone at an instant, via Intl (full ICU in Node ≥13 and browsers). */
 export function tzOffsetMinutes(date, timeZone = 'Asia/Jerusalem') {
-  const raw = typeof date === 'number' ? date : (date && typeof date.getTime === 'function' ? date.getTime() : NaN);
-  const ms = (Number.isFinite(raw) && Math.abs(raw) <= 8.6e15) ? raw : Date.now();
+  const ms = safeEpochMs(date);
   const tz = (typeof timeZone === 'string' && timeZone) ? timeZone : 'Asia/Jerusalem';
   try {
     const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit',
@@ -152,11 +156,12 @@ export function tzOffsetMinutes(date, timeZone = 'Asia/Jerusalem') {
 /** Israel's statutory rule (Time Determination Law, amended 2013): DST from the Friday before the last
  *  Sunday of March, 02:00 local, until the last Sunday of October, 02:00 local. Fallback when Intl lacks ICU. */
 export function israelOffsetRule(ms) {
-  const y = new Date(ms).getUTCFullYear();
+  const safeMs = safeEpochMs(ms);
+  const y = new Date(safeMs).getUTCFullYear();
   const lastSunday = (month) => { const d = new Date(Date.UTC(y, month + 1, 0)); return d.getUTCDate() - d.getUTCDay(); };
   const start = Date.UTC(y, 2, lastSunday(2) - 2, 0, 0);       // Fri 02:00 IST = 00:00 UTC
   const end = Date.UTC(y, 9, lastSunday(9), -1, 0);           // Sun 02:00 IDT = 23:00 UTC Saturday
-  return ms >= start && ms < end ? 180 : 120;
+  return safeMs >= start && safeMs < end ? 180 : 120;
 }
 
 /** Convert a local wall-clock time in a zone to a UTC Date (handles DST; ambiguous hour → first). */
@@ -171,8 +176,7 @@ export function localToUtc(y, m, d, hh = 0, mm = 0, ss = 0, timeZone = 'Asia/Jer
 
 /** Format a UTC instant as local "HH:MM:SS" in the zone. */
 export function formatLocal(date, timeZone = 'Asia/Jerusalem') {
-  const raw = typeof date === 'number' ? date : (date && typeof date.getTime === 'function' ? date.getTime() : NaN);
-  const ms = Number.isFinite(raw) ? raw : Date.now();
+  const ms = safeEpochMs(date);
   const t = new Date(ms + tzOffsetMinutes(ms, timeZone) * 60000);
   const p = (n) => String(n).padStart(2, '0');
   return `${p(t.getUTCHours())}:${p(t.getUTCMinutes())}:${p(t.getUTCSeconds())}`;

@@ -3,11 +3,14 @@
            בכל פריים: npc.update(dt)    ·    הקשה: npc.tap(clientX, clientY) → true אם נתפסה */
 (function () {
 'use strict';
-const T = window.THREE, L = window.NPCLife, D = window.NPCDialogue;
-const NPC = window.NPC = {};
+const _win = typeof window !== 'undefined' ? window : null;
+const T = _win ? _win.THREE : null, L = _win ? _win.NPCLife : null, D = _win ? _win.NPCDialogue : null;
+const NPC = {};
+if (_win) _win.NPC = NPC;
 const YAZAM = 'https://yazam.esh27.com/#pre=';
-const fmt = n => Number(n).toLocaleString('he-IL', { maximumFractionDigits: 0 });
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safeStr = v => (v == null || typeof v === 'symbol') ? '' : String(v);
+const fmt = n => { const x = typeof n === 'symbol' ? NaN : Number(n); return (Number.isFinite(x) ? x : 0).toLocaleString('he-IL', { maximumFractionDigits: 0 }); };
+const esc = s => safeStr(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /** קישור הצעה ללוח היזם – אותו פורמט #pre כמו במשחק (game.js preLink), עם בסיס שמציין שהגיע מדמות */
 NPC.preLink = function (W, b, who) {
@@ -18,7 +21,7 @@ NPC.preLink = function (W, b, who) {
   const roof = Number.isFinite(b.area) && b.area >= 0 ? b.area : 0;
   const floors = Number.isFinite(b.floors) ? b.floors : 1;
   const st = (W && W.nearestStreet && Number.isFinite(b.cx) && Number.isFinite(b.cz)) ? W.nearestStreet(b.cx, b.cz, 250) : '';
-  const basis = `מעטפת בניין מתוך 27wrld (${who || ''}): היקף ${fmt(P)} מ', גובה ${Hb.toFixed(1)} מ' (${floors} קומות, ${b.conf >= 2 ? 'משוער' : 'מקור ' + (b.src || '')}), חזיתות ${fmt(gross)} מ"ר ברוטו / ${fmt(net)} מ"ר נטו, גג ${fmt(roof)} מ"ר. כמויות משוערות – לאימות במדידה. מזהה OSM ${b.id || ''}.`;
+  const basis = `מעטפת בניין מתוך 27wrld (${safeStr(who)}): היקף ${fmt(P)} מ', גובה ${Hb.toFixed(1)} מ' (${floors} קומות, ${b.conf >= 2 ? 'משוער' : 'מקור ' + safeStr(b.src)}), חזיתות ${fmt(gross)} מ"ר ברוטו / ${fmt(net)} מ"ר נטו, גג ${fmt(roof)} מ"ר. כמויות משוערות – לאימות במדידה. מזהה OSM ${safeStr(b.id)}.`;
   const pre = { lines: [{ id: 'P001', qty: 1 }, { id: 'P002', qty: Math.round(gross) }, { id: 'P037', qty: Math.round(net) }, { id: 'P031', qty: Math.round(roof) }, { id: 'P035', qty: 1 }, { id: 'P088', qty: 1 }], basis, hint: st };
   return YAZAM + encodeURIComponent(JSON.stringify(pre));
 };
@@ -49,13 +52,26 @@ function worldAdapter(W) {
 }
 
 NPC.create = async function (o) {
-  o = Object.assign({ maxAgents: /Android|iPhone|Mobi/i.test(navigator.userAgent) ? 700 : 1100, radius: 300, timeScale: 1 }, o);
+  if (!o || typeof o !== 'object' || !o.W || !o.W.tiles || typeof o.W.tiles.values !== 'function') return null;
+  const _L = L || (_win && _win.NPCLife), _D = D || (_win && _win.NPCDialogue);
+  const _Crowd = typeof NPCCrowd !== 'undefined' ? NPCCrowd : (_win && _win.NPCCrowd);
+  if (!_L || !_D || !_Crowd || typeof _Crowd.create !== 'function') return null;
+  const ua = (typeof navigator !== 'undefined' && navigator && typeof navigator.userAgent === 'string') ? navigator.userAgent : '';
+  o = Object.assign({ maxAgents: /Android|iPhone|Mobi/i.test(ua) ? 700 : 1100, radius: 300, timeScale: 1 }, o);
   const W = o.W;
-  const crowd = await NPCCrowd.create({ scene: o.scene, assets: o.assets, vendor: o.vendor, maxNear: o.maxNear || 80, maxFar: o.maxFar || 400 });
-  const data = o.dialogues || await (await fetch(o.data)).json();
-  const trees = {}; for (const t of data.trees) { const v = D.validate(t); if (!v.ok) console.warn('dialogue', t.id, v.errors); trees[t.id] = t; }
-  const npc = { crowd, sim: null, trees, data, named: {}, llm: D.LLMHook(o.llm || {}), o, ui: null, talking: null, stats: {} };
-  let world = null, center = null;
+  const crowd = await _Crowd.create({ scene: o.scene, assets: o.assets, vendor: o.vendor, maxNear: o.maxNear || 80, maxFar: o.maxFar || 400 });
+  if (!crowd) return null;
+  let data = o.dialogues;
+  if (!data) {
+    if (typeof fetch !== 'function' || !o.data) return null;
+    const resp = await fetch(o.data);
+    if (!resp || !resp.ok) return null;
+    data = await resp.json();
+  }
+  if (!data || !Array.isArray(data.trees)) return null;
+  const trees = {}; for (const t of data.trees) { if (!t || !t.id) continue; const v = _D.validate(t); if (!v.ok) console.warn('dialogue', t.id, v.errors); trees[t.id] = t; }
+  const npc = { crowd, sim: null, trees, data, named: {}, llm: _D.LLMHook(o.llm || {}), o, ui: null, talking: null, stats: {} };
+  let world = null, center = null, disposed = false;
 
   // ---------- אוכלוסייה סביב נקודה (בנייה מחדש כשמתרחקים 450 מ')
   // צוות תנועה וטעינה: הגרף נבנה מחדש רק כשסט האריחים עם כבישים השתנה (חוסך ~22 מ"ש ×6 בכל אכלוס מחדש),
@@ -77,7 +93,7 @@ NPC.create = async function (o) {
     j.sim.settle(npc.clock()); world = j.wd; center = { x: j.x, z: j.z }; npc.sim = j.sim; npc.graph = j.g; placeNamed(j.x, j.z);
     return { agents: j.sim.agents.length, nodes: j.g.n, open: j.sp.open.length, beach: j.sp.beach.length, buildings: j.wd.buildings.length };
   }
-  npc.spawnAround = function (x, z) { if (!Number.isFinite(x) || !Number.isFinite(z)) return null; npc._job = null; return finishSim(buildSim(x, z)); };
+  npc.spawnAround = function (x, z) { if (disposed || !Number.isFinite(x) || !Number.isFinite(z)) return null; npc._job = null; return finishSim(buildSim(x, z)); };
 
   // ---------- דמויות בעלות שם
   function nearestTyped(re, x, z, maxD) { let best = null, bd = (maxD || 4000) ** 2; for (const b of world.buildings) { if (!re.test(b.type)) continue; const d = (b.cx - x) ** 2 + (b.cz - z) ** 2; if (d < bd) { bd = d; best = b; } } return best; }
@@ -122,13 +138,15 @@ NPC.create = async function (o) {
   };
 
   // ---------- עדכון לפריים
-  const ndc = new T.Vector3();
+  const ndc = (T && typeof T.Vector3 === 'function') ? new T.Vector3() : { x: 0, y: 0, z: 0, set() { return this; }, project() { return this; } };
   npc.update = function (dt) {
+    if (disposed) return;
     const sim = npc.sim; if (!sim) return;
     const safeDt = (Number.isFinite(dt) && dt >= 0) ? Math.min(dt, 0.25) : 0;
-    const p = o.player(); if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
+    let p = null; try { p = typeof o.player === 'function' ? o.player() : null; } catch (_) { p = null; }
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
     sim.setPlayer(p);
-    if (o.weather) { const w = o.weather(); if (w) { npc._weather = w; if ((w.rain > 0.2) !== (sim.weather.rain > 0.2)) sim.setWeather(w); } }
+    if (typeof o.weather === 'function') { let w = null; try { w = o.weather(); } catch (_) { w = null; } if (w) { npc._weather = w; if ((w.rain > 0.2) !== (sim.weather.rain > 0.2)) sim.setWeather(w); } }
     if (npc._job) { const j = npc._job; npc._job = null; finishSim(j); }   // פריים 2: התיישבות והחלפה
     else if (center && Math.hypot(p.x - center.x, p.z - center.z) > 200 && W.pending && W.pending() === 0) npc._job = buildSim(p.x, p.z);   // פריים 1: בנייה
     sim.update(safeDt * (Number.isFinite(o.timeScale) && o.timeScale >= 0 ? o.timeScale : 1), npc.clock());
@@ -136,6 +154,7 @@ NPC.create = async function (o) {
   };
   /** רק הכנת ההמון לציור (בלי צעד סימולציה) */
   npc.draw = function (dt) {
+    if (disposed) return;
     const sim = npc.sim; if (!sim) return;
     crowd.begin();
     for (const a of sim.agents) {
@@ -146,9 +165,10 @@ NPC.create = async function (o) {
       crowd.push(a);
     }
     for (const n of sim.named) { if (!n.present) continue; if (n.y == null) n.y = W.H(n.x, n.z); crowd.push(n); }
-    if (o.extra) for (const e of o.extra()) crowd.push(e);
+    if (typeof o.extra === 'function') { try { for (const e of o.extra() || []) crowd.push(e); } catch (_) {} }
     crowd.end(o.camera, dt);
-    crowd.setLight(o.light ? o.light() : 1);
+    let lv = 1; if (typeof o.light === 'function') { try { lv = o.light(); } catch (_) { lv = 1; } }
+    crowd.setLight(lv);
     if (npc.ui) npc.ui.frame();
     npc.stats = { agents: sim.agents.length, outdoor: sim.stats.outdoor, near: crowd.stats.near, far: crowd.stats.far, crowdDraws: crowd.stats.drawCalls, simMs: +sim.stats.ms.toFixed(3), tiers: [sim.stats.t0, sim.stats.t1, sim.stats.t2], groups: sim.stats.groups, dayType: L.dayType(sim.clock) };
   };
@@ -209,6 +229,8 @@ NPC.create = async function (o) {
   npc.endTalk = function () { if (npc.talking) npc.talking.n.talking = false; npc.talking = null; };
   if (o.ui !== false) npc.ui = NPC.makeUI(npc, o);
   npc.dispose = function () {
+    if (disposed) return;
+    disposed = true;
     npc.talking = null; npc._job = null;
     if (npc.ui && npc.ui.dispose) npc.ui.dispose();
     if (crowd && crowd.dispose) crowd.dispose();
@@ -219,6 +241,7 @@ NPC.create = async function (o) {
 
 // ---------- ממשק: תגיות שם, בועות, חלון שיח (עברית, מימין לשמאל)
 NPC.makeUI = function (npc, o) {
+  if (typeof document === 'undefined' || !document || !document.head || !document.body || !npc || !o) return null;
   const prevCss = document.getElementById('npcUiCss'); if (prevCss) prevCss.remove();
   const css = document.createElement('style'); css.id = 'npcUiCss';
   css.textContent = `.npcTag{position:fixed;z-index:8;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;background:rgba(12,20,32,.85);color:#fff;border:1px solid #f2b84b;border-radius:10px;padding:2px 8px;font:600 12px system-ui,"Noto Sans Hebrew",sans-serif;white-space:nowrap;direction:rtl}
