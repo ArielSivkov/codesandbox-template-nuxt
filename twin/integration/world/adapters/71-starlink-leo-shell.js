@@ -63,11 +63,17 @@
     return r < 0 ? r + CONSTANTS.TWO_PI : r;
   }
 
+  const MAX_UNIX_MS = 8.64e15;
+  function clampUnixMs(unixMs, fallback) {
+    if (!Number.isFinite(unixMs)) return fallback;
+    return Math.max(-MAX_UNIX_MS, Math.min(MAX_UNIX_MS, unixMs));
+  }
+
   /**
    * Greenwich Mean Sidereal Time (IAU expression in radians) from Unix timestamp (ms).
    */
   function computeGmstRad(unixMs) {
-    const safeMs = Number.isFinite(unixMs) ? unixMs : CONSTANTS.J2000_UNIX_MS;
+    const safeMs = clampUnixMs(unixMs, CONSTANTS.J2000_UNIX_MS);
     const jd = safeMs / 86400000.0 + 2440587.5;
     const d = jd - 2451545.0;
     const t = d / 36525.0;
@@ -83,7 +89,7 @@
    * Approximate inertial ECI unit vector toward the Sun for umbra/twilight illumination.
    */
   function computeSunVectorEci(unixMs) {
-    const safeMs = Number.isFinite(unixMs) ? unixMs : CONSTANTS.J2000_UNIX_MS;
+    const safeMs = clampUnixMs(unixMs, CONSTANTS.J2000_UNIX_MS);
     const n = (safeMs - CONSTANTS.J2000_UNIX_MS) / 86400000.0;
     const L = wrapTwoPi((280.460 + 0.9856474 * n) * CONSTANTS.DEG2RAD);
     const g = wrapTwoPi((357.528 + 0.9856003 * n) * CONSTANTS.DEG2RAD);
@@ -105,7 +111,7 @@
   function geodeticToEcefAndBasis(latDeg, lonDeg, altM) {
     const safeLat = Number.isFinite(latDeg) ? Math.max(-90.0, Math.min(90.0, latDeg)) : ASHDOD_ORIGIN.latDeg;
     const safeLon = Number.isFinite(lonDeg) ? lonDeg : ASHDOD_ORIGIN.lonDeg;
-    const safeAlt = Number.isFinite(altM) ? altM : ASHDOD_ORIGIN.altAslM;
+    const safeAlt = Number.isFinite(altM) ? Math.max(-10000.0, Math.min(1000000.0, altM)) : ASHDOD_ORIGIN.altAslM;
     const lat = safeLat * CONSTANTS.DEG2RAD;
     const lon = safeLon * CONSTANTS.DEG2RAD;
     const sinLat = Math.sin(lat);
@@ -238,7 +244,7 @@
       if (!Number.isFinite(latDeg) || !Number.isFinite(lonDeg) || !Number.isFinite(altAslM)) return;
       obsCfg.latDeg = Math.max(-90.0, Math.min(90.0, latDeg));
       obsCfg.lonDeg = lonDeg;
-      obsCfg.altAslM = altAslM;
+      obsCfg.altAslM = Math.max(-10000.0, Math.min(1000000.0, altAslM));
       observer = geodeticToEcefAndBasis(obsCfg.latDeg, obsCfg.lonDeg, obsCfg.altAslM);
     }
 
@@ -246,7 +252,7 @@
      * Propagate all 1,584 satellites at unixMs and select optimal serving beam over Ashdod.
      */
     function propagate(unixMs, customMinElDeg) {
-      const safeUnixMs = Number.isFinite(unixMs) ? unixMs : epochUnixMs;
+      const safeUnixMs = clampUnixMs(unixMs, epochUnixMs);
       const dtSec = (safeUnixMs - epochUnixMs) * 0.001;
       const gmst = computeGmstRad(safeUnixMs);
       const cosGmst = Math.cos(gmst);
@@ -519,6 +525,9 @@
    */
   function createThreeLeoLayer(THREE, scene, engine, layerOptions) {
     if (!THREE || !scene || !engine || !engine.config || !engine.buffers) return null;
+    if (typeof THREE.OctahedronGeometry !== 'function' || typeof THREE.MeshBasicMaterial !== 'function' || typeof THREE.InstancedMesh !== 'function' || typeof THREE.Object3D !== 'function' || typeof THREE.Color !== 'function' || typeof THREE.BufferGeometry !== 'function' || typeof THREE.Vector3 !== 'function' || typeof THREE.LineBasicMaterial !== 'function' || typeof THREE.Line !== 'function' || typeof THREE.Group !== 'function') {
+      return null;
+    }
     const opts = Object.assign(
       {
         mode: 'sky-dome', // 'sky-dome' (over Ashdod city twin) or 'globe' (orbital earth view)
@@ -539,7 +548,9 @@
     });
 
     const instancedMesh = new THREE.InstancedMesh(geometry, material, count);
-    instancedMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if (instancedMesh.instanceMatrix && typeof instancedMesh.instanceMatrix.setUsage === 'function') {
+      instancedMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    }
     instancedMesh.name = 'StarlinkShell1_Instanced1584';
     instancedMesh.frustumCulled = false;
 
@@ -623,8 +634,10 @@
     }
 
     const tmpVec = new THREE.Vector3();
+    let disposed = false;
 
     function update(unixMs, anchorWorldPos, modeOverride) {
+      if (disposed) return null;
       const activeMode = modeOverride || opts.mode;
       const summary = engine.propagate(unixMs);
       const minEl = summary.minElevationDeg;
@@ -708,14 +721,18 @@
     }
 
     function dispose() {
+      if (disposed) return;
+      disposed = true;
+      group.userData = group.userData || {};
+      group.userData.__disposed = true;
       if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
       else if (typeof scene.remove === 'function') scene.remove(group);
-      geometry.dispose();
-      material.dispose();
-      primaryBeamGeom.dispose();
-      primaryBeamMat.dispose();
-      backupBeamGeom.dispose();
-      backupBeamMat.dispose();
+      if (typeof geometry.dispose === 'function') geometry.dispose();
+      if (typeof material.dispose === 'function') material.dispose();
+      if (typeof primaryBeamGeom.dispose === 'function') primaryBeamGeom.dispose();
+      if (typeof primaryBeamMat.dispose === 'function') primaryBeamMat.dispose();
+      if (typeof backupBeamGeom.dispose === 'function') backupBeamGeom.dispose();
+      if (typeof backupBeamMat.dispose === 'function') backupBeamMat.dispose();
       if (typeof instancedMesh.dispose === 'function') {
         instancedMesh.dispose();
       }

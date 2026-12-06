@@ -12,7 +12,7 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
-  } else {
+  } else if (root) {
     var api = factory();
     root.TwinSpacexA27Orchestrator = api;
     if (root.YZW && typeof root.YZW.register === 'function') {
@@ -90,7 +90,10 @@
       ? safeCall(function () { return gfoldMod.evaluatePadState('ktowers_helipad', safeSec); }, null)
       : null;
 
-    var bom = bina && Number.isFinite(Number(bina.serialBomIls)) ? Number(bina.serialBomIls) : 197800;
+    var rawBom = bina ? Number(bina.serialBomIls) : NaN;
+    var bom = Number.isFinite(rawBom) && rawBom >= 0 ? rawBom : 197800;
+    var rawHour = bina ? Number(bina.hour) : NaN;
+    var rawStep = bina ? Number(bina.stepGlbAssemblies) : NaN;
     var gsdVal = opticsRes && Number.isFinite(opticsRes.gsdEoMmPx) ? opticsRes.gsdEoMmPx : (opticsRes && Number.isFinite(opticsRes.eoGsdCrossMm) ? opticsRes.eoGsdCrossMm : 3.44);
     var meshLatVal = meshRes && Number.isFinite(meshRes.haerez4LatencyMs) ? meshRes.haerez4LatencyMs
       : (meshRes && Number.isFinite(meshRes.hqE2eLatencyMs) ? meshRes.hqE2eLatencyMs : 27.4);
@@ -103,8 +106,8 @@
       eoirGsdMmPx: Number(gsdVal.toFixed(2)),
       gfoldPadTarget: (padRes && padRes.pad && padRes.pad.id) ? padRes.pad.id : 'haerez4_roof_pad',
       rfReady: Boolean(rfMod),
-      a27Hour: bina && Number.isFinite(Number(bina.hour)) ? Number(bina.hour) : 83,
-      a27StepGlbCount: bina && Number.isFinite(Number(bina.stepGlbAssemblies)) ? Number(bina.stepGlbAssemblies) : 204,
+      a27Hour: Number.isFinite(rawHour) && rawHour >= 0 ? rawHour : 83,
+      a27StepGlbCount: Number.isFinite(rawStep) && rawStep >= 0 ? rawStep : 204,
       a27SerialBomIls: bom
     };
   }
@@ -275,11 +278,11 @@
 
   function closeOtherPanels() {
     var g = typeof globalThis !== 'undefined' ? globalThis : {};
-    if (g.YZW && typeof g.YZW.closeSheet === 'function') g.YZW.closeSheet();
-    if (g.YZAcct && typeof g.YZAcct.close === 'function') g.YZAcct.close();
-    if (g.YZMP && typeof g.YZMP.close === 'function') g.YZMP.close();
-    if (g.YZW_VersionHUD && typeof g.YZW_VersionHUD.closePanel === 'function') g.YZW_VersionHUD.closePanel();
-    if (g.G27NPC && g.G27NPC.ui && typeof g.G27NPC.ui.close === 'function') g.G27NPC.ui.close();
+    if (g.YZW && typeof g.YZW.closeSheet === 'function') safeCall(function () { g.YZW.closeSheet(); });
+    if (g.YZAcct && typeof g.YZAcct.close === 'function') safeCall(function () { g.YZAcct.close(); });
+    if (g.YZMP && typeof g.YZMP.close === 'function') safeCall(function () { g.YZMP.close(); });
+    if (g.YZW_VersionHUD && typeof g.YZW_VersionHUD.closePanel === 'function') safeCall(function () { g.YZW_VersionHUD.closePanel(); });
+    if (g.G27NPC && g.G27NPC.ui && typeof g.G27NPC.ui.close === 'function') safeCall(function () { g.G27NPC.ui.close(); });
     if (typeof document !== 'undefined') {
       ['menu', 'env', 'mine', 'card', 'npcDlg'].forEach(function (id) {
         var e = document.getElementById(id);
@@ -321,7 +324,7 @@
         S.scaleCtrl = safeCall(function () { return new g.TwinFloatingOriginLod.FloatingOriginScaleController({ rebaseThresholdM: 512.0 }); }, null);
       }
 
-      if (T && world && world.scene) {
+      if (T && typeof T.Group === 'function' && world && world.scene && typeof world.scene.add === 'function') {
         S.rootGroup = new T.Group();
         S.rootGroup.name = 'esh27-spacex-starlink-root';
 
@@ -377,7 +380,7 @@
 
       g.ESH27UnifiedSuite = {
         version: '0.5.0-build32',
-        getStatus: function () { return S.lastSummary || computeLiveSnapshot(S.simSec); },
+        getStatus: function () { return Object.assign({}, S.lastSummary || computeLiveSnapshot(S.simSec)); },
         setScenario: setScenario,
         closeHud: closeHud,
         leoEngine: S.leoEngine,
@@ -410,7 +413,7 @@
       if (S.gfoldLayer && typeof S.gfoldLayer.dispose === 'function') safeCall(function () { S.gfoldLayer.dispose(); });
 
       var targetWorld = world || S.world;
-      if (S.rootGroup && targetWorld && targetWorld.scene) {
+      if (S.rootGroup && targetWorld && targetWorld.scene && typeof targetWorld.scene.remove === 'function') {
         targetWorld.scene.remove(S.rootGroup);
       }
       if (S.pillEl && S.pillEl.parentNode) S.pillEl.parentNode.removeChild(S.pillEl);

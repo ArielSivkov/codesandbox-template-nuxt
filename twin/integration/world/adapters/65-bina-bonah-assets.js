@@ -643,6 +643,7 @@
         });
       } else if (m && Array.isArray(m.children)) {
         m.children.forEach(function (node) {
+          if (!node) return;
           if (node.geometry && !seenG.has(node.geometry) && typeof node.geometry.dispose === "function") { seenG.add(node.geometry); node.geometry.dispose(); }
           if (node.material && !seenM.has(node.material) && typeof node.material.dispose === "function") { seenM.add(node.material); node.material.dispose(); }
         });
@@ -652,6 +653,11 @@
       else if (initWorld && initWorld.scene && typeof initWorld.scene.remove === "function") initWorld.scene.remove(m);
     });
     spawned.length = 0;
+  }
+
+  function clampCoord(v) { return Math.max(-1e7, Math.min(1e7, v)); }
+  function hasFullThree(T) {
+    return !!(T && typeof T.Group === "function" && typeof T.Mesh === "function" && typeof T.BoxGeometry === "function" && typeof T.MeshStandardMaterial === "function");
   }
 
   window.YZW.register({
@@ -666,13 +672,20 @@
       window.ESHBinaBonah = {
         version: "1.2.0-hour83", hour: 83, globalSfMin: 2.1643, serialBomIls: 197800, coreUnitSerialIls: 53850, stepGlbAssemblies: 204,
         catalog: CATALOG,
-        getAsset: function (id) { return CATALOG.find(function (a) { return a.id === id; }); },
+        getAsset: function (id) {
+          var found = CATALOG.find(function (a) { return a.id === id; });
+          return found ? Object.assign({}, found) : undefined;
+        },
         spawnInScene: function (id, x, y, z) {
-          var item = this.getAsset(id) || CATALOG[0];
-          if (!active || !window.THREE || !world || !world.scene || typeof world.scene.add !== "function") return item;
+          var item = this.getAsset(id) || Object.assign({}, CATALOG[0]);
+          if (!active || !hasFullThree(window.THREE) || !world || !world.scene || typeof world.scene.add !== "function") return item;
           if (spawned.length >= 200) return item;
           var mesh = buildLowPolyUnit(window.THREE, item);
-          mesh.position.set(Number.isFinite(x) ? x : 0, Number.isFinite(y) ? y : 0, Number.isFinite(z) ? z : 0);
+          mesh.position.set(
+            Number.isFinite(x) ? clampCoord(x) : 0,
+            Number.isFinite(y) ? clampCoord(y) : 0,
+            Number.isFinite(z) ? clampCoord(z) : 0
+          );
           world.scene.add(mesh);
           spawned.push(mesh);
           return mesh;

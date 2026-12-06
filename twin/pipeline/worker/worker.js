@@ -18,39 +18,47 @@ function safeEqual(a, b) {               // constant-time string compare
 
 export default {
   async fetch(req, env, ctx) {
-    const url = new URL(req.url);
-    if (req.method === 'OPTIONS') return new Response(null, { headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET,POST' } });
-    if (!url.pathname.startsWith(PREFIX)) return new Response('not found', { status: 404 });
-    const key = url.pathname.slice(PREFIX.length);
-
-    if (key === 'api/corrections' && req.method === 'POST') {
-      const o = req.headers.get('origin');
-      if (o && !WRITE_ORIGINS.includes(o)) return json({ ok: false, error: 'origin' }, 403);
-      return saveCorrection(req, env);
+    if (!req || typeof req.url !== 'string' || !req.headers || typeof req.headers.get !== 'function') {
+      return json({ ok: false, error: 'bad request' }, 400);
     }
-    if (key === 'api/corrections/export' && req.method === 'GET') return exportCorrections(req, env, url);
-    if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('method', { status: 405, headers: CORS });
-    if (!/^(index\.json|cities\/[a-z0-9-]{1,64}\/manifest\.json|tiles\/(v\/-?\d{1,7}_-?\d{1,7}\.json\.gz|t\/-?\d{1,7}_-?\d{1,7}\.bin\.gz))$/.test(key))
-      return new Response('bad key', { status: 400, headers: CORS });
+    let url;
+    try { url = new URL(req.url); } catch (e) { return json({ ok: false, error: 'bad url' }, 400); }
+    try {
+      if (req.method === 'OPTIONS') return new Response(null, { headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET,POST' } });
+      if (!url.pathname.startsWith(PREFIX)) return new Response('not found', { status: 404 });
+      const key = url.pathname.slice(PREFIX.length);
 
-    if (!env || !env.BUCKET) return json({ ok: false, error: 'not configured' }, 503);
-    const cache = typeof caches !== 'undefined' && caches.default ? caches.default : null;
-    let res = cache ? await cache.match(req) : null;
-    if (res) return res;
-    const obj = await env.BUCKET.get(key);
-    if (!obj) return new Response('missing', { status: 404, headers: { ...CORS, 'Cache-Control': 'public, max-age=300' } });
-    const isTile = key.startsWith('tiles/');
-    const h = new Headers(CORS);
-    h.set('ETag', obj.httpEtag);
-    h.set('Cache-Control', isTile ? 'public, max-age=86400, stale-while-revalidate=604800' : 'public, max-age=300');
-    if (key.endsWith('.gz')) {
-      // stored gzipped: let the browser inflate it transparently
-      h.set('Content-Encoding', 'gzip');
-      h.set('Content-Type', key.includes('.json') ? 'application/json; charset=utf-8' : 'application/octet-stream');
-    } else h.set('Content-Type', 'application/json; charset=utf-8');
-    res = new Response(obj.body, { headers: h, encodeBody: 'manual' });
-    if (cache && ctx && ctx.waitUntil) ctx.waitUntil(cache.put(req, res.clone()));
-    return res;
+      if (key === 'api/corrections' && req.method === 'POST') {
+        const o = req.headers.get('origin');
+        if (o && !WRITE_ORIGINS.includes(o)) return json({ ok: false, error: 'origin' }, 403);
+        return await saveCorrection(req, env);
+      }
+      if (key === 'api/corrections/export' && req.method === 'GET') return await exportCorrections(req, env, url);
+      if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('method', { status: 405, headers: CORS });
+      if (!/^(index\.json|cities\/[a-z0-9-]{1,64}\/manifest\.json|tiles\/(v\/-?\d{1,7}_-?\d{1,7}\.json\.gz|t\/-?\d{1,7}_-?\d{1,7}\.bin\.gz))$/.test(key))
+        return new Response('bad key', { status: 400, headers: CORS });
+
+      if (!env || !env.BUCKET) return json({ ok: false, error: 'not configured' }, 503);
+      const cache = typeof caches !== 'undefined' && caches.default ? caches.default : null;
+      let res = cache ? await cache.match(req) : null;
+      if (res) return res;
+      const obj = await env.BUCKET.get(key);
+      if (!obj) return new Response('missing', { status: 404, headers: { ...CORS, 'Cache-Control': 'public, max-age=300' } });
+      const isTile = key.startsWith('tiles/');
+      const h = new Headers(CORS);
+      if (obj.httpEtag) h.set('ETag', obj.httpEtag);
+      h.set('Cache-Control', isTile ? 'public, max-age=86400, stale-while-revalidate=604800' : 'public, max-age=300');
+      if (key.endsWith('.gz')) {
+        // stored gzipped: let the browser inflate it transparently
+        h.set('Content-Encoding', 'gzip');
+        h.set('Content-Type', key.includes('.json') ? 'application/json; charset=utf-8' : 'application/octet-stream');
+      } else h.set('Content-Type', 'application/json; charset=utf-8');
+      res = new Response(obj.body, { headers: h, encodeBody: 'manual' });
+      if (cache && ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(cache.put(req, res.clone()));
+      return res;
+    } catch (e) {
+      return json({ ok: false, error: 'internal error' }, 500);
+    }
   }
 };
 
@@ -68,7 +76,7 @@ async function saveCorrection(req, env) {
   if (floors != null && !(Number.isInteger(floors) && floors >= 1 && floors <= 80)) return json({ ok: false, error: 'floors' }, 400);
   if (hm != null && !(Number.isFinite(hm) && hm >= 2 && hm <= 400)) return json({ ok: false, error: 'height_m' }, 400);
   if (floors == null && hm == null) return json({ ok: false, error: 'empty' }, 400);
-  const keys = String(env.CONTRACTOR_KEYS || '').split(',').map(k => k.trim()).filter(Boolean);
+  const keys = typeof env.CONTRACTOR_KEYS === 'string' ? env.CONTRACTOR_KEYS.split(',').map(k => k.trim()).filter(Boolean) : [];
   const ck = req.headers.get('x-contractor-key') || '';
   const trust = keys.some(k => safeEqual(k, ck)) ? 'contractor' : 'anon';
   if (trust === 'anon' && typeof caches !== 'undefined' && caches.default) {                // at most one anonymous correction per IP per building per day
@@ -77,10 +85,11 @@ async function saveCorrection(req, env) {
     const hb = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ip + '|' + id + '|' + day0));
     const rl = new Request('https://rl.yazam.invalid/' + [...new Uint8Array(hb)].map(x => x.toString(16).padStart(2, '0')).join(''));
     if (await caches.default.match(rl)) return json({ ok: false, error: 'rate' }, 429);
-    await caches.default.put(rl, new Response('1', { headers: { 'Cache-Control': 'max-age=86400' } }));
+    try { await caches.default.put(rl, new Response('1', { headers: { 'Cache-Control': 'max-age=86400' } })); } catch (e) {}
   }
   const method = ['manual', 'laser', 'lidar', 'photo_ai', 'plan'].includes(j.method) ? j.method : 'manual';
-  const rec = { osm_id: id, floors, height_m: hm, method, trust, note: String(j.note || '').slice(0, 300),
+  const note = typeof j.note === 'string' ? j.note.slice(0, 300) : '';
+  const rec = { osm_id: id, floors, height_m: hm, method, trust, note,
     date: new Date().toISOString(), contractor: trust === 'contractor' ? ck.slice(0, 6) : null };
   const day = rec.date.slice(0, 10);
   await env.BUCKET.put(`corrections/${day}/${crypto.randomUUID()}.json`, JSON.stringify(rec),
@@ -90,22 +99,26 @@ async function saveCorrection(req, env) {
 
 async function exportCorrections(req, env, url) {
   if (!env || !env.BUCKET) return json({ ok: false, error: 'not configured' }, 503);
-  if (!env.EXPORT_TOKEN || !safeEqual(req.headers.get('authorization') || '', `Bearer ${env.EXPORT_TOKEN}`)) return json({ ok: false }, 401);
+  if (typeof env.EXPORT_TOKEN !== 'string' || !env.EXPORT_TOKEN || !safeEqual(req.headers.get('authorization') || '', `Bearer ${env.EXPORT_TOKEN}`)) return json({ ok: false }, 401);
   const rawSince = url.searchParams.get('since') || '2000-01-01';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(rawSince)) return json({ ok: false, error: 'since' }, 400);
   const since = rawSince;
   const out = [];
   let cursor;
+  const MAX_PAGES = 50, MAX_ITEMS = 10000;
+  let pages = 0;
   do {
+    pages++;
     const l = await env.BUCKET.list({ prefix: 'corrections/', cursor, limit: 1000 });
-    for (const o of l.objects || []) {
-      if (o.key.slice(12, 22) < since) continue;
+    for (const o of (l && Array.isArray(l.objects) ? l.objects : [])) {
+      if (out.length >= MAX_ITEMS) break;
+      if (!o || typeof o.key !== 'string' || o.key.slice(12, 22) < since) continue;
       const b = await env.BUCKET.get(o.key);
       if (b) { try { out.push(await b.json()); } catch (e) { /* skip corrupt R2 record */ } }
     }
-    cursor = l.truncated ? l.cursor : undefined;
-  } while (cursor);
-  return json(out);
+    cursor = l && l.truncated && l.cursor ? l.cursor : undefined;
+  } while (cursor && pages < MAX_PAGES && out.length < MAX_ITEMS);
+  return new Response(JSON.stringify(out), { status: 200, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
 function json(o, status = 200) {

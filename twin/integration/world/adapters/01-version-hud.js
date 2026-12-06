@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var DEFAULT_VERSION_INFO = {
+  var DEFAULT_VERSION_INFO = Object.freeze({
     product: 'עולם 27',
     semver: '0.6.0',
     build_number: 35,
@@ -9,16 +9,16 @@
     branch: 'twin-world',
     released_at: '2026-11-30',
     environment: 'production',
-    budgets: {
+    budgets: Object.freeze({
       scene_max_triangles: 250000,
       scene_max_draw_calls: 120
-    },
-    highlights: [
+    }),
+    highlights: Object.freeze([
       'איחוד מלא: v0.4.7 + מרתון SpaceX/Starlink (HR-01..09) + A27 בינה בונה שעה 83',
       '1,584 לווייני Starlink LEO, כיפת RF, נחיתת G-FOLD (1.24 ס"מ) ורשת חירום 12 צמתים',
       'גשר HR-109 (+58 מ׳ / שלוחת 96 מ׳), מנהרת MUT 1,240 מ׳ ו-204 מכלולי STEP/GLB ב-<=85 DC'
-    ]
-  };
+    ])
+  });
 
   var SEMVER_REGEX = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
 
@@ -27,9 +27,10 @@
   }
 
   function formatBadgeLabel(info) {
-    var v = (info && info.semver) || DEFAULT_VERSION_INFO.semver;
-    var b = (info && info.build_number) ? ' · #' + info.build_number : '';
-    var c = (info && info.commit) ? ' (' + String(info.commit).slice(0, 7) + ')' : '';
+    var v = (info && typeof info.semver === 'string' && info.semver.trim()) ? info.semver.trim() : DEFAULT_VERSION_INFO.semver;
+    var bn = (info && (typeof info.build_number === 'number' || typeof info.build_number === 'string') && Number.isFinite(Number(info.build_number)) && Number(info.build_number) > 0) ? Number(info.build_number) : 0;
+    var b = bn ? ' · #' + bn : '';
+    var c = (info && typeof info.commit === 'string' && info.commit.trim()) ? ' (' + info.commit.trim().slice(0, 7) + ')' : '';
     return 'v' + v + b + c;
   }
 
@@ -73,13 +74,14 @@
     info: DEFAULT_VERSION_INFO
   };
 
+  function safeClose(fn) { try { fn(); } catch (_) { /* */ } }
   function closeOtherPanels() {
     if (typeof window !== 'undefined') {
-      if (window.YZW && typeof window.YZW.closeSheet === 'function') window.YZW.closeSheet();
-      if (window.YZAcct && typeof window.YZAcct.close === 'function') window.YZAcct.close();
-      if (window.YZMP && typeof window.YZMP.close === 'function') window.YZMP.close();
-      if (window.ESH27UnifiedSuite && typeof window.ESH27UnifiedSuite.closeHud === 'function') window.ESH27UnifiedSuite.closeHud();
-      if (window.G27NPC && window.G27NPC.ui && typeof window.G27NPC.ui.close === 'function') window.G27NPC.ui.close();
+      if (window.YZW && typeof window.YZW.closeSheet === 'function') safeClose(function () { window.YZW.closeSheet(); });
+      if (window.YZAcct && typeof window.YZAcct.close === 'function') safeClose(function () { window.YZAcct.close(); });
+      if (window.YZMP && typeof window.YZMP.close === 'function') safeClose(function () { window.YZMP.close(); });
+      if (window.ESH27UnifiedSuite && typeof window.ESH27UnifiedSuite.closeHud === 'function') safeClose(function () { window.ESH27UnifiedSuite.closeHud(); });
+      if (window.G27NPC && window.G27NPC.ui && typeof window.G27NPC.ui.close === 'function') safeClose(function () { window.G27NPC.ui.close(); });
     }
     if (typeof document !== 'undefined') {
       ['menu', 'env', 'mine', 'card'].forEach(function (id) {
@@ -218,16 +220,17 @@
       ADAPTER_SPEC.dispose();
       var myGen = ++S.gen;
       S.world = world || null;
-      var custom = (typeof window !== 'undefined' && window.YZW_VERSION && typeof window.YZW_VERSION === 'object') ? window.YZW_VERSION : null;
+      var custom = (typeof window !== 'undefined' && window.YZW_VERSION && typeof window.YZW_VERSION === 'object' && !Array.isArray(window.YZW_VERSION)) ? window.YZW_VERSION : null;
       S.info = Object.assign({}, DEFAULT_VERSION_INFO, custom || {});
+      if (!S.info.budgets || typeof S.info.budgets !== 'object' || Array.isArray(S.info.budgets)) S.info.budgets = DEFAULT_VERSION_INFO.budgets;
       if (!Array.isArray(S.info.highlights)) S.info.highlights = DEFAULT_VERSION_INFO.highlights;
       createDomHud(S.info);
       if (api && typeof api.on === 'function') api.on('mode', function () { if (myGen !== S.gen) return; closePanel(); });
       if (typeof window !== 'undefined') {
-        S.keyFn = function (e) { if (e && (e.code === 'Escape' || e.key === 'Escape') && S.panelOpen) { closePanel(); e._yzHandled = true; e.stopImmediatePropagation(); } };
-        window.addEventListener('keydown', S.keyFn, true);
+        S.keyFn = function (e) { if (e && (e.code === 'Escape' || e.key === 'Escape') && S.panelOpen) { closePanel(); e._yzHandled = true; if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation(); } };
+        if (typeof window.addEventListener === 'function') window.addEventListener('keydown', S.keyFn, true);
         window.YZW_VersionHUD = {
-          getVersionInfo: function () { return S.info; },
+          getVersionInfo: function () { return Object.assign({}, S.info, { budgets: Object.assign({}, S.info.budgets), highlights: S.info.highlights.slice() }); },
           formatBadgeLabel: function () { return formatBadgeLabel(S.info); },
           closePanel: closePanel
         };

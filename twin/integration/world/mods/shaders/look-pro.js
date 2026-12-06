@@ -26,11 +26,12 @@ const D2R = Math.PI / 180;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
-const qs = new URLSearchParams(location.search);
+const _root = typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : {});
+const qs = (() => { try { return new URLSearchParams((typeof location !== 'undefined' && location && location.search) || ''); } catch (e) { return { has: () => false, get: () => null }; } })();
 const hash32 = s => { s = String(s); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const hash01 = s => { let x = hash32(s) ^ 0x9e3779b9; x = Math.imul(x ^ (x >>> 16), 0x85ebca6b); x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35); x ^= x >>> 16; return (x >>> 0) / 4294967296; };
 const s2l = v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-const hexLin = h => { const n = parseInt(h.slice(1), 16); return [s2l((n >> 16 & 255) / 255), s2l((n >> 8 & 255) / 255), s2l((n & 255) / 255)]; };
+const hexLin = h => { const s = typeof h === 'string' && h.length >= 2 ? h : '#000000'; const n = parseInt(s.slice(1), 16) || 0; return [s2l((n >> 16 & 255) / 255), s2l((n >> 8 & 255) / 255), s2l((n & 255) / 255)]; };
 
 // ------------------------------------------------------------------ שכבות איכות
 // pr = תקרת יחס פיקסלים (min עם devicePixelRatio), prMin = רצפת הרזולוציה הדינמית
@@ -956,7 +957,7 @@ const L = {
   exp: 1, expTarget: 1, prCur: 0, dresT: 0, perf: { upd: 0, ren: 0, ao: 0, bloom: 0, style: 0, frames: 0 }, half: false, faults: 0,
   styleFn: null, roofTileMats: [],
 };
-window.LookPro = L.public = {};
+_root.LookPro = L.public = {};
 
 function hasHalfFloatRT(r) { const e = r.extensions; return !!(r.capabilities.isWebGL2 && (e.has('EXT_color_buffer_float') || e.has('EXT_color_buffer_half_float'))); }
 function mkFS(T) {
@@ -1619,7 +1620,8 @@ function dispose(world) {
   if (L._rs) { removeEventListener('resize', L._rs); L._rs = null; }
   L.sun = null; L.post = null; L.dome = null; L.heads = null; L.mats = {}; L.swap.clear(); L.unswap.clear(); L.prCur = 0; L.envDirty = true; L.lampCenter = null; L.world = null; L.api = null;
   if (L.U) { L.U.lpNoise.value = null; L.U.lpLampMap.value = null; }
-  if (L.handed) { const ids = [...L.handed]; L.handed = null; setTimeout(() => { if (L.on) return; ids.forEach(id => YZW.enable(id, true, true)); }, 0); }
+  if (L._handedTimer) { clearTimeout(L._handedTimer); L._handedTimer = 0; }
+  if (L.handed) { const ids = [...L.handed]; L.handed = null; L._handedTimer = setTimeout(() => { L._handedTimer = 0; if (L.on) return; if (typeof YZW !== 'undefined' && YZW && typeof YZW.enable === 'function') ids.forEach(id => YZW.enable(id, true, true)); }, 0); }
   L.atmoOn = false;
 }
 
@@ -1677,13 +1679,14 @@ async function bench(o) {
 }
 
 // ------------------------------------------------------------------ ממשק ציבורי
-function plugin(o = {}) {
+function plugin(o) {
+  o = (o && typeof o === 'object') ? o : {};
   return {
     id: 'look-pro', name: 'מראה מקצועי: תאורה, צללים, שמיים, חומרים, עיבוד-אחרי', dept: 'shaders', order: o.order || 33,
-    requires: () => !!(window.THREE && window.THREE.PMREMGenerator),
+    requires: () => !!(_root.THREE && _root.THREE.PMREMGenerator),
     timeoutMs: 40000,
     init, update, dispose, settings,
-    hudPanels: [{ id: 'lpq', render(el, world) { if (world.player.mode !== 'dev' || !L.prog || !L.post) return; const lv = L.prog.level;
+    hudPanels: [{ id: 'lpq', render(el, world) { if (!el || !world || !world.player || world.player.mode !== 'dev' || !L.prog || !L.post) return; const lv = L.prog.level;
       el.textContent = '✨ איכות: ' + (lv === 0 ? 'תנועה (מהיר)' : lv === 1 ? 'מתייצב (AO)' : 'מלאה · ' + Math.min(L.prog.n, 99) + ' דגימות') + (L.boost ? ' · גבוהה' : ''); } }],
     render(world, orig) { renderFrame(world, orig); },
   };
@@ -1692,7 +1695,7 @@ Object.assign(L.public, {
   version: VERSION, TIERS, plugin, bench, state: L,
   /** fn(b) → 'villa' | 'apartment' | 'industrial' | 'tower' | {style, family:'plaster'|'stone'|'shikun'|'accent'} | null (ברירת מחדל). מחיל על אריחים חדשים; refresh() לכולם. */
   setBuildingStyle(fn) { L.styleFn = fn; },
-  refresh() { if (!L.world) return; for (const t of L.world.data.tiles.values()) { for (const m of [t.hi, t.lo]) if (m && m.geometry.attributes.lpB) m.geometry.deleteAttribute('lpB'); onTile(t, 'lod'); } },
+  refresh() { if (!L.world || !L.world.data || !L.world.data.tiles) return; for (const t of L.world.data.tiles.values()) { for (const m of [t.hi, t.lo]) if (m && m.geometry && m.geometry.attributes && m.geometry.attributes.lpB) m.geometry.deleteAttribute('lpB'); onTile(t, 'lod'); } },
   /** חומר רעפים לגג משופע (נורמל אמיתי → שורות לאורך השיפוע). color = hex sRGB. דורש את התוסף פעיל (טקסטורת רעש + אחידים). */
   makeRoofTileMaterial(color) { const base = makeMat('rooftile'); if (!base || !L.THREE) return null; const m = base.clone(); m.onBeforeCompile = base.onBeforeCompile; m.customProgramCacheKey = base.customProgramCacheKey; m.userData.tint = { value: new L.THREE.Vector3(...hexLin(typeof color === 'string' && color ? color : '#B5643C')) };
     const ob = m.onBeforeCompile; m.onBeforeCompile = sh => { ob(sh); sh.uniforms.lpRoofTint = m.userData.tint; }; return m; },
@@ -1701,7 +1704,7 @@ Object.assign(L.public, {
   /** צילום פריים אחד באיכות מלאה ובסגנון נבחר (גם בחסכונית) → Promise<dataURL JPEG> */
   photo(o) { o = (o && typeof o === 'object') ? o : {}; return new Promise(ok => { L.photoReq = { style: o.style, ok }; }); },
   setOptions(o) { Object.assign(L.opts, o || {}); if (L.world && o && 'materials' in o) sweep(L.world, o.materials ? L.swap : L.unswap); },
-  perf() { const p = L.perf; return { updateMs: +p.upd.toFixed(3), renderJsMs: +p.ren.toFixed(3), aoJsMs: +(p.ao || 0).toFixed(3), bloomJsMs: +(p.bloom || 0).toFixed(3), envMs: +(p.envMs || 0).toFixed(2), lamps: L.lampCount || 0, tier: L.tierName, pr: L.world ? L.world.renderer.getPixelRatio() : 0, post: !!L.post, samples: L.post ? L.post.samples : 0, aug: L.stats && L.stats.aug, roofMiss: L.stats && L.stats.roofMiss }; },
+  perf() { const p = L.perf; return { updateMs: +p.upd.toFixed(3), renderJsMs: +p.ren.toFixed(3), aoJsMs: +(p.ao || 0).toFixed(3), bloomJsMs: +(p.bloom || 0).toFixed(3), envMs: +(p.envMs || 0).toFixed(2), lamps: L.lampCount || 0, tier: L.tierName, pr: (L.world && L.world.renderer && typeof L.world.renderer.getPixelRatio === 'function') ? L.world.renderer.getPixelRatio() : 0, post: !!L.post, samples: L.post ? L.post.samples : 0, aug: L.stats && L.stats.aug, roofMiss: L.stats && L.stats.roofMiss }; },
 });
-if (window.YZW && !window.LOOKPRO_MANUAL) YZW.register(plugin());
+if (_root.YZW && typeof _root.YZW.register === 'function' && !_root.LOOKPRO_MANUAL) _root.YZW.register(plugin());
 })();

@@ -5,28 +5,70 @@
  */
 (function () {
   'use strict';
-  let ovl = null;
+  let ovl = null, onKey = null, lastWorld = null, addedCoords = false;
+  const _win = typeof window !== 'undefined' ? window : null;
+  function closeOvl() { if (onKey) { if (typeof removeEventListener === 'function') removeEventListener('keydown', onKey, true); onKey = null; } if (ovl) { ovl.remove(); ovl = null; } }
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({
     id: 'present', name: 'מצגת יזם (שתילת פרויקט, צל, סיפור)', dept: 'present', order: 70, provides: ['present'],
     scripts: ['mods/present/js/geo.js'],
-    requires: () => !!window.PGEO,
-    init(world) { if (!world.coords.itmToWgs84) { world.coords.itmToWgs84 = PGEO.itmToWgs84; world.coords.wgs84ToItm = PGEO.wgs84ToItm; } },
-    dispose() { if (ovl) { ovl.remove(); ovl = null; } },
+    requires: () => !!(_win && _win.PGEO),
+    init(world) {
+      lastWorld = world || null;
+      addedCoords = false;
+      if (world && world.coords && !world.coords.itmToWgs84 && _win && _win.PGEO) {
+        world.coords.itmToWgs84 = _win.PGEO.itmToWgs84;
+        world.coords.wgs84ToItm = _win.PGEO.wgs84ToItm;
+        addedCoords = true;
+      }
+    },
+    dispose(world) {
+      closeOvl();
+      world = world || lastWorld;
+      if (world && 'presentFrom' in world) delete world.presentFrom;
+      if (addedCoords && world && world.coords) {
+        delete world.coords.itmToWgs84;
+        delete world.coords.wgs84ToItm;
+        addedCoords = false;
+      }
+      lastWorld = null;
+    },
     modes: [{
       id: 'present', name: 'מצגת יזם', icon: '🎬', sub: 'פרויקט מוצע', kind: 'overlay',
       enter(world, from, pos) {
-        const sel = world.player.selected || world.data.buildingAt(pos.x, pos.z, 30);
-        const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(world.clock.date);
-        const g = k => (p.find(x => x.type === k) || {}).value; const hour = (+g('hour') % 24) + (+g('minute')) / 60;
-        const sc = { date: `${g('year')}-${g('month')}-${g('day')}`, hour: +hour.toFixed(2) }; if (sel) sc.site = sel.id;
-        let hash = ''; try { hash = window.PGEO && PGEO.encodeScenario ? PGEO.encodeScenario(sc) : ''; } catch (e) { hash = ''; }
+        if (!world || typeof document === 'undefined' || !document.body) return;
+        lastWorld = world;
+        const sel = (world.player && world.player.selected) || (pos && Number.isFinite(pos.x) && Number.isFinite(pos.z) && world.data && typeof world.data.buildingAt === 'function' ? world.data.buildingAt(pos.x, pos.z, 30) : null);
+        const dtVal = world.clock && world.clock.date && Number.isFinite(+world.clock.date) ? world.clock.date : new Date();
+        let sc = { date: '2026-01-01', hour: 12 };
+        try {
+          const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(dtVal);
+          const g = k => (p.find(x => x.type === k) || {}).value;
+          const hour = (+g('hour') % 24) + (+g('minute')) / 60;
+          sc = { date: `${g('year') || '2026'}-${g('month') || '01'}-${g('day') || '01'}`, hour: Number.isFinite(hour) ? +hour.toFixed(2) : 12 };
+        } catch (e) { /* fallback date */ }
+        if (sel) sc.site = sel.id;
+        let hash = ''; try { hash = _win && _win.PGEO && _win.PGEO.encodeScenario ? String(_win.PGEO.encodeScenario(sc) || '') : ''; } catch (e) { hash = ''; }
+        closeOvl();
+        const stray = document.getElementById('yzOverlay'); if (stray) stray.remove();
+        if (_win && _win.YZW && YZW.closeSheet) YZW.closeSheet();
         ovl = document.createElement('div'); ovl.id = 'yzOverlay'; ovl.style.display = 'block';
-        ovl.innerHTML = `<iframe title="מצגת יזם" src="mods/present/index.html${hash ? '#' + hash : ''}" allow="clipboard-write"></iframe><button class="btn x" id="yzOvX">✕ חזרה לעולם</button>`;
-        document.body.appendChild(ovl); document.getElementById('yzOvX').onclick = () => YZW.setMode(from === 'present' || !from ? 'dev' : from);
-        YZW.world.presentFrom = from;
+        const ifr = document.createElement('iframe');
+        ifr.title = 'מצגת יזם';
+        ifr.src = 'mods/present/index.html' + (hash ? '#' + encodeURIComponent(hash) : '');
+        ifr.setAttribute('allow', 'clipboard-write');
+        const btn = document.createElement('button');
+        btn.className = 'btn x'; btn.id = 'yzOvX'; btn.textContent = '✕ חזרה לעולם';
+        let backed = false;
+        const back = () => { if (backed) return; backed = true; closeOvl(); if (_win && _win.YZW && typeof YZW.setMode === 'function') YZW.setMode(from === 'present' || !from ? 'dev' : from); };
+        btn.onclick = back;
+        ovl.appendChild(ifr); ovl.appendChild(btn);
+        document.body.appendChild(ovl);
+        onKey = e => { if (e && e.code === 'Escape') { e._yzHandled = true; if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation(); back(); } }; if (typeof addEventListener === 'function') addEventListener('keydown', onKey, true);
+        if (_win && _win.YZW && YZW.world) YZW.world.presentFrom = from;
       },
-      exit() { if (ovl) { ovl.remove(); ovl = null; } },
-      update(dt, world) { const p = world.player.pos; return { x: p.x, y: p.y, z: p.z, speed: 0 }; },
+      exit() { closeOvl(); },
+      update(dt, world) { const p = (world && world.player && world.player.pos) || { x: 0, y: 0, z: 0 }; return { x: Number.isFinite(p.x) ? p.x : 0, y: Number.isFinite(p.y) ? p.y : 0, z: Number.isFinite(p.z) ? p.z : 0, speed: 0 }; },
     }],
   });
 })();

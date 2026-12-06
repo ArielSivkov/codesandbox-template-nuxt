@@ -26,8 +26,14 @@ export function createYazamTiles(THREE, scene, camera, opts) {
   async function getJSON(p) { const r = await fetch(BASE + p); if (!r.ok) throw new Error(p + ' ' + r.status); return r.json(); }
   async function getBin(p) { const r = await fetch(BASE + p); if (!r.ok) throw new Error(p + ' ' + r.status); return r.arrayBuffer(); }
 
+  const SLUG_RE = /^[a-z0-9-]{1,64}$/;
+  const TILE_KEY_RE = /^-?\d{1,7}_-?\d{1,7}$/;
   async function openCity(slug) {
+    if (typeof slug !== 'string' || !SLUG_RE.test(slug)) throw new Error('invalid city slug');
     const m = await getJSON(`cities/${slug}/manifest.json`);
+    if (!m || typeof m !== 'object' || !Array.isArray(m.bbox_itm) || m.bbox_itm.length < 4 || !m.bbox_itm.slice(0, 4).every(Number.isFinite)) {
+      throw new Error('invalid city manifest');
+    }
     state.manifest = m;
     const [x0, y0, x1, y1] = m.bbox_itm;
     state.origin = { x: Math.round((x0 + x1) / 2), y: Math.round((y0 + y1) / 2) };
@@ -35,13 +41,22 @@ export function createYazamTiles(THREE, scene, camera, opts) {
   }
   const sx = x => x - state.origin.x, sz = y => -(y - state.origin.y);
 
-  function decodeRing(r, ox, oy) { const a = []; let x = ox, y = oy; for (let i = 0; i < r.length; i += 2) { x += r[i] / 10; y += r[i + 1] / 10; a.push([x, y]); } return a; }
+  function decodeRing(r, ox, oy) {
+    if (!Array.isArray(r) || r.length < 6 || !Number.isFinite(ox) || !Number.isFinite(oy)) return [];
+    const a = []; let x = ox, y = oy;
+    for (let i = 0; i + 1 < r.length; i += 2) {
+      const dx = Number(r[i]), dy = Number(r[i + 1]);
+      if (!Number.isFinite(dx) || !Number.isFinite(dy)) return [];
+      x += dx / 10; y += dy / 10; a.push([x, y]);
+    }
+    return a;
+  }
 
   function terrainMesh(buf) {
     if (!buf || buf.byteLength < 20) return null;
     const dv = new DataView(buf);
     const tx = dv.getInt32(6, true), ty = dv.getInt32(10, true), nt = dv.getUint16(14, true), step = dv.getUint16(18, true);
-    if (nt < 2 || step <= 0 || buf.byteLength < 20 + nt * nt * 2) return null;
+    if (nt < 2 || nt > 512 || step <= 0 || buf.byteLength < 20 + nt * nt * 2) return null;
     const z = new Int16Array(buf, 20, nt * nt);
     const x0 = tx * 1000, y1 = (ty + 1) * 1000;
     const pos = [], col = [], idx = [], vid = new Int32Array(nt * nt).fill(-1);
@@ -73,9 +88,12 @@ export function createYazamTiles(THREE, scene, camera, opts) {
   }
 
   function seaMesh(tile) {
+    if (!tile || !Array.isArray(tile.o) || tile.o.length < 2 || !Array.isArray(tile.sea)) return null;
     const shapes = [];
     for (const poly of tile.sea) {
-      const rings = poly.map(r => decodeRing(r, tile.o[0], tile.o[1]));
+      if (!Array.isArray(poly) || !poly.length) continue;
+      const rings = poly.map(r => decodeRing(r, tile.o[0], tile.o[1])).filter(r => r.length >= 3);
+      if (!rings.length) continue;
       const s = new THREE.Shape(rings[0].map(([x, y]) => new THREE.Vector2(sx(x), -sz(y))));
       for (const h of rings.slice(1)) s.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(sx(x), -sz(y)))));
       shapes.push(s);
@@ -87,9 +105,13 @@ export function createYazamTiles(THREE, scene, camera, opts) {
 
   const CONF_COL = [[0.22, 0.80, 0.45], [0.55, 0.80, 0.35], [0.97, 0.75, 0.30], [0.90, 0.40, 0.30]];
   function buildingsMesh(tile, mode) {
+    if (!tile || !Array.isArray(tile.o) || tile.o.length < 2 || !Array.isArray(tile.b)) return null;
     const pos = [], col = [], owner = [];
     tile.b.forEach((b, bi) => {
+      if (!b || !Array.isArray(b.r) || !b.r.length) return;
+      if (!Number.isFinite(b.z) || !Number.isFinite(b.h) || b.h <= 0) return;
       const ring = decodeRing(b.r[0], tile.o[0], tile.o[1]);
+      if (ring.length < 3) return;
       const y0 = b.z / 10 - 0.5, y1 = b.z / 10 + b.h / 10;
       const cc = mode === 'confidence' ? (CONF_COL[b.c] || [0.93, 0.91, 0.87]) : [0.93, 0.91, 0.87];
       const pts = ring.map(([x, y]) => new THREE.Vector2(sx(x), sz(y)));
@@ -101,6 +123,7 @@ export function createYazamTiles(THREE, scene, camera, opts) {
       const tri = THREE.ShapeUtils.triangulateShape(pts, []);          // roof
       for (const t of tri) for (const k of t) { pos.push(pts[k].x, y1, pts[k].y); col.push(...cc); owner.push(bi); }
     });
+    if (!pos.length) return null;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -109,7 +132,7 @@ export function createYazamTiles(THREE, scene, camera, opts) {
   }
 
   async function loadTile(key, mode) {
-    if (state.disposed || state.tiles.has(key) || state.loading.has(key)) return;
+    if (state.disposed || typeof key !== 'string' || !TILE_KEY_RE.test(key) || state.tiles.has(key) || state.loading.has(key)) return;
     state.loading.add(key);
     try {
       const [v, t] = await Promise.all([getJSON(`tiles/v/${key}.json.gz`), getBin(`tiles/t/${key}.bin.gz`)]);
@@ -117,23 +140,26 @@ export function createYazamTiles(THREE, scene, camera, opts) {
       const grp = new THREE.Group(); grp.name = key;
       const tm = terrainMesh(t); if (tm) grp.add(tm);
       const s = v && Array.isArray(v.sea) ? seaMesh(v) : null; if (s) grp.add(s);
-      if (v && Array.isArray(v.b) && v.b.length) grp.add(buildingsMesh(v, mode));
+      const bm = v && Array.isArray(v.b) && v.b.length ? buildingsMesh(v, mode) : null;
+      if (bm) grp.add(bm);
+      if (!grp.children.length) return;
       state.group.add(grp); state.tiles.set(key, { grp, v });
     } catch (e) { console.warn('tile', key, e); } finally { state.loading.delete(key); }
   }
 
   /** call on camera move: loads tiles within `radius` m of the look-at point, unloads far ones */
   function update(target, radius = 2500, mode = 'base') {
-    if (!state.manifest || !state.origin || !target || !Number.isFinite(target.x) || !Number.isFinite(target.z)) return;
+    if (!state.manifest || !Array.isArray(state.manifest.tiles) || !state.origin || !target || !Number.isFinite(target.x) || !Number.isFinite(target.z)) return;
     const rad = Number.isFinite(radius) && radius > 0 ? radius : 2500;
     const ex = target.x + state.origin.x, ny = -target.z + state.origin.y;
     const want = new Set(state.manifest.tiles.filter(k => {
+      if (typeof k !== 'string' || !TILE_KEY_RE.test(k)) return false;
       const [tx, ty] = k.split('_').map(Number);
       return Math.hypot((tx + 0.5) * 1000 - ex, (ty + 0.5) * 1000 - ny) < rad + 710;
     }));
     for (const k of want) loadTile(k, mode);
     for (const [k, t] of state.tiles) if (!want.has(k) && Math.hypot(...k.split('_').map(Number).map((v, i) => (v + 0.5) * 1000 - (i ? ny : ex))) > rad * 2) {
-      state.group.remove(t.grp); t.grp.traverse(o => o.geometry && o.geometry.dispose()); state.tiles.delete(k);
+      state.group.remove(t.grp); t.grp.traverse(o => o && o.geometry && typeof o.geometry.dispose === 'function' && o.geometry.dispose()); state.tiles.delete(k);
     }
   }
 
@@ -155,10 +181,12 @@ export function createYazamTiles(THREE, scene, camera, opts) {
   function dispose() {
     if (state.disposed) return;
     state.disposed = true;
-    for (const t of state.tiles.values()) { state.group.remove(t.grp); t.grp.traverse(o => o.geometry && o.geometry.dispose()); }
+    for (const t of state.tiles.values()) { state.group.remove(t.grp); t.grp.traverse(o => o && o.geometry && typeof o.geometry.dispose === 'function' && o.geometry.dispose()); }
     state.tiles.clear(); state.loading.clear();
-    if (state.group.parent) state.group.parent.remove(state.group);
-    landMat.dispose(); seaMat.dispose(); bMat.dispose();
+    if (state.group.parent && typeof state.group.parent.remove === 'function') state.group.parent.remove(state.group);
+    if (landMat && typeof landMat.dispose === 'function') landMat.dispose();
+    if (seaMat && typeof seaMat.dispose === 'function') seaMat.dispose();
+    if (bMat && typeof bMat.dispose === 'function') bMat.dispose();
   }
 
   return { openCity, update, tuneCamera, quoteBasis, dispose, state };

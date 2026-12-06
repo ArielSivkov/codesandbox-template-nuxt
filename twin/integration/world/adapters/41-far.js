@@ -46,8 +46,8 @@
       const colAttr = geo && geo.attributes && geo.attributes.color;
       for (const i of toFix) {
         h[i] = SEA_Y;
-        if (posAttr && posAttr.array) posAttr.array[i * 3 + 1] = SEA_Y;
-        if (colAttr && colAttr.array) { colAttr.array[i * 3] = 0.78; colAttr.array[i * 3 + 1] = 0.72; colAttr.array[i * 3 + 2] = 0.58; }
+        if (posAttr && posAttr.array && i * 3 + 2 < posAttr.array.length) posAttr.array[i * 3 + 1] = SEA_Y;
+        if (colAttr && colAttr.array && i * 3 + 2 < colAttr.array.length) { colAttr.array[i * 3] = 0.78; colAttr.array[i * 3 + 1] = 0.72; colAttr.array[i * 3 + 2] = 0.58; }
         fixed++;
       }
       if (posAttr) posAttr.needsUpdate = true;
@@ -73,6 +73,7 @@
   const drop = r => r <= R1 ? 0 : (r * r - R1 * R1) / (2 * RE);   // ירידת פני הכדור מעבר לאזור השטוח (קירוב פרבולי — מספיק עד 400 ק"מ)
 
   function load(world) {
+    if (typeof THREE === 'undefined' || !THREE || typeof THREE.TextureLoader !== 'function') { F.err = 'no THREE'; return Promise.resolve(); }
     F.loading = true; const myGen = F.gen; const L = new THREE.TextureLoader(), base = 'assets/far/';
     const ld = (n, data) => new Promise((ok, no) => L.load(base + n, t => { t.colorSpace = data ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = 4; ok(t); }, undefined, () => no(new Error(n))));
     return Promise.all([ld('far_ov.png', true), ld('region_day.jpg'), ld('earth_day_2k.jpg')]).then(([ov, reg, earth]) => {
@@ -162,7 +163,7 @@ uniform sampler2D uOv, uReg, uMask; uniform vec2 uMask0, uOrg; uniform vec3 uSea
     if (W.root && W.root.visible) for (const t of W.tiles.values()) { if (!t.terrain || !t.grp || !t.grp.parent || t.empty) continue; fixSeaBorderSpikes(t); const c = t.tx - F.mask0[0], r = t.ty - F.mask0[1]; if (c < 0 || r < 0 || c >= 128 || r >= 128) continue; d[(r * 128 + c) * 4] = 255; n++; }
     F.mask.needsUpdate = true; F.stats.maskTiles = n;
   }
-  function hideFlat(world, hide) { for (const t of world.data.W.tiles.values()) if (t.empty && t.grp) t.grp.visible = !hide; F.flatHidden = hide; }
+  function hideFlat(world, hide) { if (!world || !world.data || !world.data.W || !world.data.W.tiles) return; for (const t of world.data.W.tiles.values()) if (t.empty && t.grp) t.grp.visible = !hide; F.flatHidden = hide; }
 
   if (typeof YZW === 'undefined' || !YZW.register) return;
   YZW.register({
@@ -185,7 +186,7 @@ uniform sampler2D uOv, uReg, uMask; uniform vec2 uMask0, uOrg; uniform vec3 uSea
       const t0 = performance.now();
       if (!F.at || Math.hypot(v.tx - F.at[0], v.tz - F.at[1]) > Math.max(300, v.alt * 0.08) || F.at[2] !== world.data.W.radius) {
         F.cap.geometry.dispose(); F.cap.geometry = buildCap(world, v.tx, v.tz); placeGlobe(world, v.tx, v.tz); F.at = [v.tx, v.tz, world.data.W.radius]; F.stats.rebuilds = (F.stats.rebuilds || 0) + 1; }
-      if (F.rootVis !== world.data.W.root.visible) { F.rootVis = world.data.W.root.visible; F.maskT = 0; }
+      if (world.data.W.root && F.rootVis !== world.data.W.root.visible) { F.rootVis = world.data.W.root.visible; F.maskT = 0; }
       F.maskT -= dt; if (F.maskT <= 0) { F.maskT = 0.25; updMask(world); hideFlat(world, true); }
       if (!F.ocean && world.scene && typeof world.scene.getObjectByName === 'function') F.ocean = world.scene.getObjectByName('maritime-ocean') || null;
       if (F.ocean) { const hide = v.alt > 1500; if (hide && F.ocean.visible) { F.ocean.visible = false; F.oceanHidden = true; } else if (!hide && F.oceanHidden) { F.ocean.visible = true; F.oceanHidden = false; } }
@@ -201,6 +202,7 @@ uniform sampler2D uOv, uReg, uMask; uniform vec2 uMask0, uOrg; uniform vec3 uSea
     },
     dispose(world) {
       F.gen++;
+      world = world || F.world;
       if (F.oceanHidden && F.ocean) { F.ocean.visible = true; F.oceanHidden = false; }
       if (F.on && world && world.data && world.data.W) hideFlat(world, false);
       if (world && world.sky) world.sky.visible = true;

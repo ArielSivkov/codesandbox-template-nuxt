@@ -15,19 +15,24 @@
  */
 (function () {
   'use strict';
-  const qs = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
+  const qs = (() => { try { return new URLSearchParams(typeof location !== 'undefined' && location ? location.search : ''); } catch (e) { return { get: () => null, has: () => false }; } })();
   const OFF = qs.get('livestreet') === '0';
   const DEF = { walk: true, walls: true, poles: true, bins: true, cars: true, trees: true, bovr: true, facade: true, typo: false, people: true };
   const P = {}; for (const k in DEF) P[k] = !OFF && (qs.has('ls_' + k) ? qs.get('ls_' + k) !== '0' : DEF[k]);
   const WIN = typeof window !== 'undefined' ? window : {};
-  const DATA = WIN.YZ_LIVESTREET || { buildings: {}, trees: [], center: { E: 164750, N: 634161, r: 125 } };
-  const S = { world: null, api: null, root: null, built: false, fleet: null, mats: [], geos: [], insts: [], stats: {}, vegDone: false, t: 0, gen: 0 };
+  const rawData = (WIN.YZ_LIVESTREET && typeof WIN.YZ_LIVESTREET === 'object') ? WIN.YZ_LIVESTREET : {};
+  const DATA = Object.assign({ buildings: {}, trees: [], center: { E: 164750, N: 634161, r: 125 } }, rawData);
+  if (!DATA.buildings || typeof DATA.buildings !== 'object') DATA.buildings = {};
+  if (!Array.isArray(DATA.trees)) DATA.trees = [];
+  if (!DATA.center || typeof DATA.center !== 'object') DATA.center = { E: 164750, N: 634161, r: 125 };
+  const S = { world: null, api: null, root: null, built: false, fleet: null, mats: [], geos: [], insts: [], timers: [], stats: {}, vegDone: false, t: 0, gen: 0 };
   WIN.YZLiveStreet = S;
 
   // ---------- עקיפות בניינים (לפני פענוח האריחים): הסתרה / גובה / קומות דרך YZ_BOVR (תיקון BD1–BD3 ב-world.js)
   if (P.bovr) {
-    const ov = WIN.YZ_BOVR = WIN.YZ_BOVR || {};
-    for (const id in DATA.buildings) { const r = DATA.buildings[id]; if ((!r.hide && !r.h) || (r.optIn && qs.get('ls_' + r.optIn) !== '1')) continue; if (ov[id] && !r.hide) continue;
+    if (!WIN.YZ_BOVR || typeof WIN.YZ_BOVR !== 'object' || Array.isArray(WIN.YZ_BOVR)) WIN.YZ_BOVR = {};
+    const ov = WIN.YZ_BOVR;
+    for (const id in DATA.buildings) { if (!Object.prototype.hasOwnProperty.call(DATA.buildings, id)) continue; const r = DATA.buildings[id]; if (!r || (!r.hide && !r.h) || (r.optIn && qs.get('ls_' + r.optIn) !== '1')) continue; if (ov[id] && !r.hide) continue;
       ov[id] = Object.assign({}, ov[id] || {}, r.hide ? { hide: 1 } : { h: r.h, f: r.floors, ty: r.ty }, { note: (r.tag || '') + ': ' + r.reason + ' (' + (r.photos || []).join(',') + ')' }); }
   }
   const MATS = { plaster: 0, stone: 1, concrete: 2, glass: 3, club_plaster: 4, grey_render: 5, beige_block: 6, stone_stripe: 7 };
@@ -230,10 +235,12 @@
       const im = new T.InstancedMesh(g, m, hedge.length); im.name = 'livestreet:hedges'; const M = new T.Matrix4(), q = new T.Quaternion(), c = new T.Color();
       hedge.forEach((h, i) => { const sx = h[3] * (1.3 + h[5] * 0.6), sy = h[3] * (h[4] ? 0.75 : 1.0), sz = h[3] * 1.05; q.setFromAxisAngle(new T.Vector3(0, 1, 0), h[5] * 6.28); M.compose(new T.Vector3(h[0], h[1], h[2]), q, new T.Vector3(sx, sy, sz)); im.setMatrixAt(i, M);
         if (h[4]) c.setRGB(0.42 + 0.12 * h[5], 0.06, 0.13 + 0.06 * h[5]); else c.setRGB(0.16 + 0.08 * h[5], 0.30 + 0.12 * h[5], 0.10 + 0.04 * h[5]); im.setColorAt(i, c); });
+      if (im.instanceMatrix) im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.castShadow = world.quality.tier !== 'low'; im.receiveShadow = true; S.insts.push(im); parent.add(im); }
     if (bins.length) { const A = G(); obox(A, 0, 0, 0, 1, 0, 0.58, 0.72, 1.0, BIN); obox(A, 0, 1.0, -0.02, 1, 0, 0.62, 0.78, 0.06, BINL); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(A.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(A.n, 3)); g.setAttribute('color', new T.Float32BufferAttribute(A.c, 3)); S.geos.push(g);
       const m = new T.MeshLambertMaterial({ vertexColors: true }); S.mats.push(m); const im = new T.InstancedMesh(g, m, bins.length); im.name = 'livestreet:bins'; const M = new T.Matrix4(), q = new T.Quaternion();
-      bins.forEach((b, i) => { q.setFromAxisAngle(new T.Vector3(0, 1, 0), b[3]); M.compose(new T.Vector3(b[0], b[1], b[2]), q, new T.Vector3(1, 1, 1)); im.setMatrixAt(i, M); }); im.castShadow = world.quality.tier !== 'low'; S.insts.push(im); parent.add(im); }
+      bins.forEach((b, i) => { q.setFromAxisAngle(new T.Vector3(0, 1, 0), b[3]); M.compose(new T.Vector3(b[0], b[1], b[2]), q, new T.Vector3(1, 1, 1)); im.setMatrixAt(i, M); }); if (im.instanceMatrix) im.instanceMatrix.needsUpdate = true; im.castShadow = world.quality.tier !== 'low'; S.insts.push(im); parent.add(im); }
     };
     emit(SN.walk, SN.prop, SN.fence, wiresN, SN.hedge, SN.bins, S.root);
     S.dayGroup = new THREE.Group(); S.dayGroup.name = 'livestreet:dayOnly'; S.root.add(S.dayGroup);
@@ -283,11 +290,11 @@
   }
   // ---------- עצים לפי מין (מודול הצמחייה)
   function plantTrees(world) {
-    const VG = window.YZVeg && window.YZVeg.veg; if (!VG || S.vegDone) return false;
+    const VG = WIN.YZVeg && WIN.YZVeg.veg; if (!VG || S.vegDone || !world || !world.data || !world.data.W) return false;
     const list = []; const add = (x, z, sp, crown, h) => { if (inNightCorridor(world, x, z, 4)) { S.stats.treesSkippedNight = (S.stats.treesSkippedNight || 0) + 1; return; } list.push({ x, z, species: sp, maxCrown: crown, h }); };
     for (const t of S.trees || []) add(t.x, t.z, t.sp, t.crown);
-    for (const t of DATA.trees || []) { const s = world.coords.toScene(t.E, t.N); add(s.x, s.z, t.sp, t.crown, t.h); }
-    if (P.bovr) for (const id in DATA.buildings) { const r = DATA.buildings[id]; if (!r.hide || !r.replace || (r.optIn && qs.get('ls_' + r.optIn) !== '1')) continue; const b = findRaw(world, id); if (!b) continue;
+    for (const t of DATA.trees || []) { if (!world.coords || typeof world.coords.toScene !== 'function') break; const s = world.coords.toScene(t.E, t.N); if (s) add(s.x, s.z, t.sp, t.crown, t.h); }
+    if (P.bovr) for (const id in DATA.buildings) { if (!hasOwn(DATA.buildings, id)) continue; const r = DATA.buildings[id]; if (!r || !r.hide || !r.replace || (r.optIn && qs.get('ls_' + r.optIn) !== '1')) continue; const b = findRaw(world, id); if (!b) continue;
       for (const q of r.replace) add(b.x + q.dE, b.z - q.dN, q.sp, q.crown, q.h); }
     if (!list.length) { S.vegDone = true; return true; }
     const byKey = new Map(); for (const q of list) { const E = q.x + world.data.W.OX, N = world.data.W.OY - q.z, key = Math.floor(E / 1000) + '_' + Math.floor(N / 1000); if (!byKey.has(key)) byKey.set(key, []); byKey.get(key).push(q); }
@@ -295,8 +302,8 @@
     if (!n) return false; S.stats.trees = n; S.vegDone = true; return true;
   }
   function findRaw(world, id) {   // בניין מוסתר לא נמצא ב-t.blds — המרכז נשמר ב-YZ_BOVR_HIDDEN (תיקון BD3)
-    const h = window.YZ_BOVR_HIDDEN && window.YZ_BOVR_HIDDEN[id]; if (h) return h;
-    const b = world.data.buildingById(id); return b ? { x: b.cx, z: b.cz } : null;
+    const h = WIN.YZ_BOVR_HIDDEN && WIN.YZ_BOVR_HIDDEN[id]; if (h) return h;
+    const b = world && world.data && typeof world.data.buildingById === 'function' ? world.data.buildingById(id) : null; return b ? { x: b.cx, z: b.cz } : null;
   }
   // ---------- הולכי רגל: כמה אנשים על המדרכות ביום (מודול הדמויות)
   // ביום (שמש > 4°): אם פחות מ-3 הולכי רגל עד 55 מ' מהשחקן — מעבירים עד 2 הולכים רחוקים (>150 מ') לנקודת מדרכה מאחורי המצלמה, עם יעד לאורך הרחוב.
@@ -322,7 +329,7 @@
       if (hookHints(world)) api.emit('buildingHints', { src: 'livestreet' });
       S.t0 = performance.now();   // הבנייה (וטעינת הרכבים) נדחית ל-6 ש' אחרי העלייה — לא לגזול פריימים בהפעלה (בדיקת העשן: "העולם ממשיך לצייר")
       const tryBuild = () => { if (g !== S.gen || !S.root || S.built || performance.now() - S.t0 < 6000) return; try { if (build(world)) { S.built = true; if (P.cars) cars(world, api, g).catch(e => console.warn('[livestreet] cars', e)); api.emit('livestreet', S.stats); } } catch (e) { console.warn('[livestreet] build', e); S.built = true; } };
-      S.tryBuild = tryBuild; api.eachTile((t, kind) => { if (kind === 'add' && !S.built) setTimeout(tryBuild, 0); });
+      S.tryBuild = tryBuild; api.eachTile((t, kind) => { if (kind === 'add' && !S.built) { const tid = setTimeout(() => { const idx = S.timers.indexOf(tid); if (idx >= 0) S.timers.splice(idx, 1); tryBuild(); }, 0); S.timers.push(tid); } });
       WIN.YZLiveStreet = S;
     },
     update(dt, world) {
@@ -337,6 +344,6 @@
       if (!Number.isFinite(S.t)) S.t = 0;
       S.t += safeDt; if (S.t > 1) { S.t = 0; if (!S.built && S.tryBuild) S.tryBuild(); if (S.built && P.trees && !S.vegDone) plantTrees(world); }
     },
-    dispose() { S.gen++; for (const k of ['fleet', 'fleetDay']) if (S[k]) { try { S[k].dispose(); } catch (e) { /* */ } S[k] = null; } if (S.root && S.root.parent && typeof S.root.parent.remove === 'function') S.root.parent.remove(S.root); for (const im of S.insts) { try { if (typeof im.dispose === 'function') im.dispose(); } catch (e) { /* */ } } const tex = new Set(); for (const m of S.mats) { if (m && m.map) tex.add(m.map); if (m && typeof m.dispose === 'function') m.dispose(); } for (const t of tex) { try { t.dispose(); } catch (e) { /* */ } } for (const g of S.geos) if (g && typeof g.dispose === 'function') g.dispose(); S.insts = []; S.mats = []; S.geos = []; S.built = false; S.vegDone = false; S.dayGroup = null; S.root = null; S.world = null; S.api = null; S.tryBuild = null; S.cars = null; S.trees = null; S.walkPts = null; S.t = 0; S.tp = 0; },
+    dispose() { S.gen++; for (const tid of S.timers) { try { clearTimeout(tid); } catch (e) { /* */ } } S.timers = []; for (const k of ['fleet', 'fleetDay']) if (S[k]) { try { S[k].dispose(); } catch (e) { /* */ } S[k] = null; } if (S.root && S.root.parent && typeof S.root.parent.remove === 'function') S.root.parent.remove(S.root); for (const im of S.insts) { try { if (typeof im.dispose === 'function') im.dispose(); } catch (e) { /* */ } } const tex = new Set(); for (const m of S.mats) { if (m && m.map) tex.add(m.map); if (m && typeof m.dispose === 'function') m.dispose(); } for (const t of tex) { try { t.dispose(); } catch (e) { /* */ } } for (const g of S.geos) if (g && typeof g.dispose === 'function') g.dispose(); S.insts = []; S.mats = []; S.geos = []; S.built = false; S.vegDone = false; S.dayGroup = null; S.root = null; S.world = null; S.api = null; S.tryBuild = null; S.cars = null; S.trees = null; S.walkPts = null; S.t = 0; S.tp = 0; },
   });
 })();

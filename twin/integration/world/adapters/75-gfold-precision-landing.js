@@ -56,9 +56,10 @@
     })
   });
 
+  function clampV(x) { return Math.max(-1e6, Math.min(1e6, x)); }
   function safeVec3(v, fallback) {
     if (Array.isArray(v) && v.length >= 3 && Number.isFinite(v[0]) && Number.isFinite(v[1]) && Number.isFinite(v[2])) {
-      return [v[0], v[1], v[2]];
+      return [clampV(v[0]), clampV(v[1]), clampV(v[2])];
     }
     return [fallback[0], fallback[1], fallback[2]];
   }
@@ -77,7 +78,7 @@
     const heaveZ = pad.heaveAmpM * Math.sin(pad.heaveOmegaRadS * tSafe);
     const heaveVz = pad.heaveAmpM * pad.heaveOmegaRadS * Math.cos(pad.heaveOmegaRadS * tSafe);
     return {
-      pad,
+      pad: Object.assign({}, pad, { posScene: Object.assign({}, pad.posScene), posEnu: pad.posEnu.slice() }),
       pPadEnu: [pad.posEnu[0], pad.posEnu[1], pad.posEnu[2] + heaveZ],
       vPadEnu: [0.0, 0.0, heaveVz],
       pPadScene: {
@@ -323,6 +324,9 @@
 
   function createThreeGfoldLayer(THREE, scene, options = {}) {
     if (!THREE || !scene) return null;
+    if (typeof THREE.Group !== 'function' || typeof THREE.ConeGeometry !== 'function' || typeof THREE.RingGeometry !== 'function' || typeof THREE.MeshBasicMaterial !== 'function' || typeof THREE.Mesh !== 'function' || typeof THREE.BufferGeometry !== 'function' || typeof THREE.BufferAttribute !== 'function' || typeof THREE.LineBasicMaterial !== 'function' || typeof THREE.Line !== 'function') {
+      return null;
+    }
     const opts = (options && typeof options === 'object') ? options : {};
     const group = new THREE.Group();
     group.name = 'HR05_GFOLD_Precision_Landing_Layer';
@@ -372,18 +376,20 @@
     let activePadKey = opts.padKey || 'ashdod_port_barge';
     let lastBench = null;
     let cycleSec = 0.0;
+    let disposed = false;
 
     function rebuildTrajectories(padKey, windSpeedMps = 14.0) {
-      activePadKey = padKey;
+      if (disposed) return null;
+      const padInfo = evaluatePadState(padKey, 0);
+      activePadKey = padInfo.pad.id;
       const safeWind = Number.isFinite(windSpeedMps) ? Math.max(0.0, Math.min(200.0, windSpeedMps)) : 14.0;
       const windScale = Math.max(0.2, safeWind / 14.0);
       lastBench = runAshdodGfoldLandingBenchmark({
-        padKey,
+        padKey: activePadKey,
         N,
         windAcc: [1.45 * windScale, -1.10 * windScale, -0.35 * windScale]
       });
 
-      const padInfo = evaluatePadState(padKey, 0);
       const px = padInfo.pPadScene.x;
       const py = padInfo.pPadScene.y;
       const pz = padInfo.pPadScene.z;
@@ -403,6 +409,7 @@
     }
 
     function updateLandingStep(tSec, dtSec, windSpeedMps = 14.0) {
+      if (disposed) return null;
       const safeDt = Number.isFinite(dtSec) ? Math.max(0.0, dtSec) : 0.0;
       const safeT = Number.isFinite(tSec) ? tSec : 0.0;
       cycleSec = (cycleSec + safeDt) % 14.0;
@@ -438,16 +445,20 @@
     }
 
     function dispose() {
+      if (disposed) return;
+      disposed = true;
+      group.userData = group.userData || {};
+      group.userData.__disposed = true;
       if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
       else if (scene && typeof scene.remove === 'function') scene.remove(group);
-      coneGeo.dispose();
-      coneMat.dispose();
-      padGeo.dispose();
-      padMat.dispose();
-      gfoldGeo.dispose();
-      gfoldMat.dispose();
-      uncompGeo.dispose();
-      uncompMat.dispose();
+      if (typeof coneGeo.dispose === 'function') coneGeo.dispose();
+      if (typeof coneMat.dispose === 'function') coneMat.dispose();
+      if (typeof padGeo.dispose === 'function') padGeo.dispose();
+      if (typeof padMat.dispose === 'function') padMat.dispose();
+      if (typeof gfoldGeo.dispose === 'function') gfoldGeo.dispose();
+      if (typeof gfoldMat.dispose === 'function') gfoldMat.dispose();
+      if (typeof uncompGeo.dispose === 'function') uncompGeo.dispose();
+      if (typeof uncompMat.dispose === 'function') uncompMat.dispose();
     }
 
     rebuildTrajectories(activePadKey, opts.windSpeedMps ?? 14.0);

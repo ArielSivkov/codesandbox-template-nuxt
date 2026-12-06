@@ -12,7 +12,7 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
-  } else {
+  } else if (root) {
     root.TwinMissionControlHud = factory();
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
@@ -76,7 +76,8 @@
     const fx = ax;
     const fy = ay;
     const fz = az + g0;
-    const properGLoad = Math.hypot(fx, fy, fz) / g0;
+    const rawG = Math.hypot(fx, fy, fz) / g0;
+    const properGLoad = Number.isFinite(rawG) ? Math.min(1e6, rawG) : 1.0;
 
     const snrLin = Math.pow(10.0, Math.max(-15.0, Math.min(35.0, fin(snrDb, 0.0))) / 10.0);
     const shannonEfficiencyBpsHz = Math.log2(1.0 + snrLin);
@@ -97,8 +98,10 @@
     const fin = (v, fb = 0.0) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
     const qIn = Array.isArray(quat) ? quat : [1, 0, 0, 0];
     const q0 = fin(qIn[0], 1.0), q1 = fin(qIn[1], 0.0), q2 = fin(qIn[2], 0.0), q3 = fin(qIn[3], 0.0);
-    const nq = Math.hypot(q0, q1, q2, q3) || 1.0;
-    const qw = q0 / nq, qx = q1 / nq, qy = q2 / nq, qz = q3 / nq;
+    const qMax = Math.max(Math.abs(q0), Math.abs(q1), Math.abs(q2), Math.abs(q3));
+    const qs0 = qMax > 1e100 ? q0 / qMax : q0, qs1 = qMax > 1e100 ? q1 / qMax : q1, qs2 = qMax > 1e100 ? q2 / qMax : q2, qs3 = qMax > 1e100 ? q3 / qMax : q3;
+    const nq = Math.hypot(qs0, qs1, qs2, qs3) || 1.0;
+    const qw = qs0 / nq, qx = qs1 / nq, qy = qs2 / nq, qz = qs3 / nq;
 
     // Exact Euler extraction for horizon line & pitch ladder rendering, while markers use full rotation matrix R^T
     const sinr_cosp = 2 * (qw * qx + qy * qz);
@@ -126,9 +129,11 @@
     function projectEnuVecToNavball(vec) {
       if (!Array.isArray(vec)) return { x: 0.0, y: 0.0, visible: true };
       const vx = fin(vec[0], 0.0), vy = fin(vec[1], 0.0), vz = fin(vec[2], 0.0);
-      const nv = Math.hypot(vx, vy, vz);
+      const vMax = Math.max(Math.abs(vx), Math.abs(vy), Math.abs(vz));
+      const sx = vMax > 1e100 ? vx / vMax : vx, sy = vMax > 1e100 ? vy / vMax : vy, sz = vMax > 1e100 ? vz / vMax : vz;
+      const nv = Math.hypot(sx, sy, sz);
       if (nv < 1e-6) return { x: 0.0, y: 0.0, visible: true };
-      const ux = vx / nv, uy = vy / nv, uz = vz / nv;
+      const ux = sx / nv, uy = sy / nv, uz = sz / nv;
       // Transform into body frame: v_B = R^T * u_ENU
       const bx = R00 * ux + R10 * uy + R20 * uz;
       const by = R01 * ux + R11 * uy + R21 * uz;

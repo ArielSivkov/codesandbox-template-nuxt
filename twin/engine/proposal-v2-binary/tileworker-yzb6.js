@@ -19,6 +19,7 @@ async function fetchBin(url) {
   const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url); return await r.arrayBuffer();
 }
 const HAS_OWN = Object.prototype.hasOwnProperty;
+const TILE_KEY_RE = /^-?\d{1,7}_-?\d{1,7}$/;
 function parseContainer(buf) {
   if (!buf || buf.byteLength < 20) throw new Error('truncated container');
   const dv = new DataView(buf);
@@ -68,38 +69,49 @@ function decodeLo(c) {
   }
   if (s.SEA_ && s.SEA_.len >= 8) { const o = s.SEA_.off, dv = new DataView(buf), nv = dv.getUint32(o, true), ni = dv.getUint32(o + 4, true);
     if (8 + nv * 4 + ni * 2 <= s.SEA_.len) out.sea = { v: new Int16Array(buf.slice(o + 8, o + 8 + nv * 4)), i: new Uint16Array(buf.slice(o + 8 + nv * 4, o + 8 + nv * 4 + ni * 2)) }; }
-  if (s.ROAD && s.ROAD.len >= 4) out.roads = decodeRoads(buf, s.ROAD.off);
+  if (s.ROAD && s.ROAD.len >= 4) out.roads = decodeRoads(buf, s.ROAD.off, s.ROAD.len);
   if (s.HEAT && s.HEAT.len >= 200) out.heat = new Uint16Array(buf.slice(s.HEAT.off, s.HEAT.off + 200));
   return out;
 }
 function countLod(c) { // n = מספר הבניינים: גודל BLDG = 22n מרופד; פותרים מתוך האורך
   const L = c.s.BLDG.len; for (let n = Math.floor(L / 22); n >= 0; n--) if (al4(22 * n) === L) return n; return 0;
 }
-function decodeRoads(buf, o) {
+function decodeRoads(buf, o, secLen) {
+  const end = secLen != null ? Math.min(buf.byteLength, o + secLen) : buf.byteLength;
+  if (o < 0 || o + 4 > end) return null;
   const dv = new DataView(buf), n = dv.getUint32(o, true); let p = o + 4;
+  if (n > 200000 || p + al4(n) + al4(2 * n) + al4(2 * n) > end) return null;
   const cls = new Uint8Array(buf.slice(p, p + n)); p += al4(n);
   const nm = new Int16Array(buf.slice(p, p + 2 * n)); p += al4(2 * n);
   const np = new Uint16Array(buf.slice(p, p + 2 * n)); p += al4(2 * n);
   let tot = 0; for (let i = 0; i < n; i++) tot += np[i];
+  if (tot > 2000000 || p + tot * 4 > end) return null;
   const co = new Int16Array(buf.slice(p, p + tot * 4));
   return { n, cls, nm, np, co };
 }
 function decodeHi(c) {
   const { buf, s } = c, out = {};
-  if (s.RING && s.VERT && s.TRI_) {
-    const dv = new DataView(buf); let p = s.RING.off; const nd = dv.getUint32(p, true); p += 4;
-    const idx = new Uint16Array(buf.slice(p, p + 2 * nd)); p += al4(2 * nd);
-    const nr = new Uint16Array(buf.slice(p, p + 2 * nd)); p += al4(2 * nd);
-    let tr = 0; for (let i = 0; i < nd; i++) tr += nr[i];
-    const rl = new Uint16Array(buf.slice(p, p + 2 * tr));
-    let tv = 0; for (let i = 0; i < tr; i++) tv += rl[i];
-    const v = new Int16Array(buf.slice(s.VERT.off, s.VERT.off + tv * 4));
-    let q = s.TRI_.off; const tc = new Uint16Array(buf.slice(q, q + 2 * nd)); q += al4(2 * nd);
-    let tt = 0; for (let i = 0; i < nd; i++) tt += tc[i];
-    const t = new Uint16Array(buf.slice(q, q + tt * 6));
-    out.det = { nd, idx, nr, rl, v, tc, t };
+  if (s.RING && s.VERT && s.TRI_ && s.RING.len >= 4) {
+    const dv = new DataView(buf); let p = s.RING.off; const rEnd = s.RING.off + s.RING.len;
+    const nd = dv.getUint32(p, true); p += 4;
+    if (nd <= 200000 && p + al4(2 * nd) * 2 <= rEnd && s.TRI_.len >= al4(2 * nd)) {
+      const idx = new Uint16Array(buf.slice(p, p + 2 * nd)); p += al4(2 * nd);
+      const nr = new Uint16Array(buf.slice(p, p + 2 * nd)); p += al4(2 * nd);
+      let tr = 0; for (let i = 0; i < nd; i++) tr += nr[i];
+      if (tr <= 1000000 && p + 2 * tr <= rEnd) {
+        const rl = new Uint16Array(buf.slice(p, p + 2 * tr));
+        let tv = 0; for (let i = 0; i < tr; i++) tv += rl[i];
+        let q = s.TRI_.off; const tc = new Uint16Array(buf.slice(q, q + 2 * nd)); q += al4(2 * nd);
+        let tt = 0; for (let i = 0; i < nd; i++) tt += tc[i];
+        if (tv * 4 <= s.VERT.len && q + tt * 6 <= s.TRI_.off + s.TRI_.len) {
+          const v = new Int16Array(buf.slice(s.VERT.off, s.VERT.off + tv * 4));
+          const t = new Uint16Array(buf.slice(q, q + tt * 6));
+          out.det = { nd, idx, nr, rl, v, tc, t };
+        }
+      }
+    }
   }
-  if (s.ROAD) out.roads = decodeRoads(buf, s.ROAD.off);
+  if (s.ROAD && s.ROAD.len >= 4) out.roads = decodeRoads(buf, s.ROAD.off, s.ROAD.len);
   return out;
 }
 async function getTile(key, lvl) {
@@ -318,11 +330,22 @@ function streetSegs(lo, R, ni, out, ox, on) {
 
 async function handle(m) {
   if (!m || typeof m !== 'object') return { ok: false, error: 'bad message' };
-  if (m.type === 'init') { if (m.cfg && typeof m.cfg === 'object') Object.assign(CFG, m.cfg); return { ok: true }; }
+  if (m.type === 'init') {
+    const c = m.cfg;
+    if (c && typeof c === 'object') {
+      if (typeof c.base === 'string' && c.base.length > 0 && c.base.length <= 256) CFG.base = c.base;
+      if (Number.isFinite(c.tile) && c.tile > 0 && c.tile <= 100000) CFG.tile = c.tile;
+      if (Number.isFinite(c.q) && c.q > 0 && c.q <= 1000) CFG.q = c.q;
+      if (Number.isFinite(c.tstep) && c.tstep > 0 && c.tstep <= 10000) CFG.tstep = c.tstep;
+      if (Number.isInteger(c.tn) && c.tn >= 2 && c.tn <= 513) CFG.tn = c.tn;
+      if (typeof c.gz === 'boolean') CFG.gz = c.gz;
+    }
+    return { ok: true };
+  }
   if (m.type === 'meas') { MEAS = (m.meas && typeof m.meas === 'object') ? m.meas : {}; return { ok: true }; }
   if (m.type === 'roofdemo') { ROOF_DEMO = !!m.on; return { ok: true }; }
   if (m.type === 'build') {
-    if (typeof m.key !== 'string' || !m.key) return { ok: false, error: 'bad key' };
+    if (typeof m.key !== 'string' || !TILE_KEY_RE.test(m.key)) return { ok: false, error: 'bad key' };
     const t0 = performance.now();
     const lo = await getTile(m.key, 'lo'), hi = m.lod >= 1 && m.hasHi ? await getTile(m.key, 'hi') : null;
     const res = { key: m.key, lod: m.lod, bytes: lo.bytes + (hi && hi.bytes || 0) };
@@ -349,6 +372,7 @@ async function handle(m) {
     return [res, tr];
   }
   if (m.type === 'geom') { // טבעות מדויקות של בניין אחד (לכרטיס ולמדידות)
+    if (typeof m.key !== 'string' || !TILE_KEY_RE.test(m.key)) return { ok: false, error: 'bad key' };
     const lo = await getTile(m.key, 'lo'), hi = await getTile(m.key, 'hi').catch(() => null);
     const S = buildingShapes(lo, hi, true)[m.k];
     if (!S) return { key: m.key, k: m.k, rings: [] };
@@ -356,7 +380,7 @@ async function handle(m) {
   }
   if (m.type === 'street') { // מקטעי רחוב מכל האריחים שבמטמון
     const out = [];
-    for (const [ck, d] of cache) { const [key, lvl] = ck.split('.'); const lo = lvl === 'lo' ? d : cache.get(key + '.lo'); if (!lo || !d.roads) continue;
+    for (const [ck, d] of cache) { const [key, lvl] = ck.split('.'); const lo = lvl === 'lo' ? d : cache.get(key + '.lo'); if (!lo || !d.roads || !TILE_KEY_RE.test(key)) continue;
       const [tx, ty] = key.split('_').map(Number); streetSegs(lo, d.roads, m.ni, out, tx * CFG.tile, ty * CFG.tile); }
     return { segs: out };
   }
@@ -364,7 +388,16 @@ async function handle(m) {
 }
 const api = { handle };
 if (typeof document === 'undefined') {
-  self.onmessage = async e => { const m = e.data; try { const r = await handle(m); if (Array.isArray(r)) self.postMessage({ id: m.id, res: r[0] }, r[1]); else self.postMessage({ id: m.id, res: r }); }
-    catch (err) { self.postMessage({ id: m.id, err: String(err && err.message || err) }); } };
-} else G.YZWorkerLocal = api;
-})(typeof self !== 'undefined' ? self : window);
+  if (typeof self !== 'undefined' && self && typeof self.postMessage === 'function') {
+    self.onmessage = async e => {
+      const m = e && e.data;
+      const id = m && typeof m === 'object' ? m.id : undefined;
+      try {
+        const r = await handle(m);
+        if (Array.isArray(r)) self.postMessage({ id, res: r[0] }, r[1]);
+        else self.postMessage({ id, res: r });
+      } catch (err) { self.postMessage({ id, err: String(err && err.message || err) }); }
+    };
+  }
+} else if (G) G.YZWorkerLocal = api;
+})(typeof self !== 'undefined' ? self : (typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null)));

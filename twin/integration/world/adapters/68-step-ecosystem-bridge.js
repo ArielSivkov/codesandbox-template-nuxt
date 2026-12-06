@@ -6,6 +6,7 @@
     group: null,
     disposables: [],
     beacons: null,
+    registry: null,
     time: 0,
     world: null
   };
@@ -27,7 +28,8 @@
     order: 68,
     init: function (world) {
       var T = window.THREE;
-      if (!T || !world || !world.scene || typeof world.scene.add !== 'function') return;
+      if (!T || typeof T.Group !== 'function' || typeof T.CylinderGeometry !== 'function' || typeof T.MeshStandardMaterial !== 'function' || typeof T.InstancedMesh !== 'function' || typeof T.Object3D !== 'function' || typeof T.Color !== 'function') return;
+      if (!world || !world.scene || typeof world.scene.add !== 'function') return;
       if (S.group) this.dispose(S.world || world);
       S.world = world;
       S.group = new T.Group();
@@ -50,13 +52,15 @@
         var n = ECOSYSTEM_NODES[i];
         var px = n.E - 166263.8, py = 0, pz = -(n.N - 634919.8);
         if (W && typeof W.toScene === 'function' && window.ITM && typeof window.ITM.itmToSample === 'function') {
-          var smp = window.ITM.itmToSample(n.E, n.N);
-          var sc = (smp && Number.isFinite(smp.E) && Number.isFinite(smp.N)) ? W.toScene(smp.E, smp.N) : null;
-          if (sc && Number.isFinite(sc.x) && Number.isFinite(sc.z)) {
-            px = sc.x; pz = sc.z;
-            var hv = typeof W.H === 'function' ? W.H(px, pz) : 0;
-            py = Number.isFinite(hv) ? Math.max(hv, 0) : 0;
-          }
+          try {
+            var smp = window.ITM.itmToSample(n.E, n.N);
+            var sc = (smp && Number.isFinite(smp.E) && Number.isFinite(smp.N)) ? W.toScene(smp.E, smp.N) : null;
+            if (sc && Number.isFinite(sc.x) && Number.isFinite(sc.z)) {
+              px = sc.x; pz = sc.z;
+              var hv = typeof W.H === 'function' ? W.H(px, pz) : 0;
+              py = Number.isFinite(hv) ? Math.max(hv, 0) : 0;
+            }
+          } catch (_) { /* keep fallback ITM offset */ }
         }
         dummy.position.set(px, py + n.h + 3.0, pz);
         dummy.updateMatrix();
@@ -67,12 +71,14 @@
       }
       inst.instanceMatrix.needsUpdate = true;
       if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-      inst.userData = { ecosystemNodes: ECOSYSTEM_NODES, rev: '8.3-hour83', assembliesCount: 204 };
+      var regCopy = ECOSYSTEM_NODES.map(function (item) { return Object.assign({}, item); });
+      inst.userData = { ecosystemNodes: regCopy, rev: '8.3-hour83', assembliesCount: 204 };
 
       S.beacons = inst;
+      S.registry = regCopy;
       S.group.add(inst);
       world.scene.add(S.group);
-      world.ecosystemRegistry = ECOSYSTEM_NODES;
+      world.ecosystemRegistry = regCopy;
     },
     update: function (dt) {
       if (!S.beacons || !Number.isFinite(dt) || dt <= 0) return;
@@ -81,6 +87,10 @@
     },
     dispose: function (world) {
       world = world || S.world;
+      if (S.group) {
+        S.group.userData = S.group.userData || {};
+        S.group.userData.__disposed = true;
+      }
       if (S.group && world && world.scene && typeof world.scene.remove === 'function') {
         world.scene.remove(S.group);
       } else if (S.group && S.group.parent && typeof S.group.parent.remove === 'function') {
@@ -98,7 +108,8 @@
       S.beacons = null;
       S.group = null;
       S.time = 0;
-      if (world) world.ecosystemRegistry = null;
+      if (world && world.ecosystemRegistry === S.registry) world.ecosystemRegistry = null;
+      S.registry = null;
       S.world = null;
     }
   });

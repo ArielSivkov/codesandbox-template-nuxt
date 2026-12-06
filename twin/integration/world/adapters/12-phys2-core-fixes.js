@@ -418,14 +418,10 @@
         for (let i = 0; i < poly.length; i++) {
           const a = poly[i];
           const b = poly[(i + 1) % poly.length];
-          segs.push({
-            ax: a.x ?? a[0],
-            az: a.z ?? a[1],
-            bx: b.x ?? b[0],
-            bz: b.z ?? b[1],
-            baseY,
-            topY,
-          });
+          if (!a || !b || typeof a !== 'object' || typeof b !== 'object') continue;
+          const ax = a.x ?? a[0], az = a.z ?? a[1], bx = b.x ?? b[0], bz = b.z ?? b[1];
+          if (!isFiniteNum(ax) || !isFiniteNum(az) || !isFiniteNum(bx) || !isFiniteNum(bz)) continue;
+          segs.push({ ax, az, bx, bz, baseY, topY });
         }
       } else if (
         isFiniteNum(item.minX) &&
@@ -649,7 +645,38 @@
   }
 
   function stepVehicleSubstep60Hz(vehicle, input = {}, walls = []) {
-    const p = vehicle.params || DEFAULT_VEHICLE_PARAMS;
+    if (!vehicle || typeof vehicle !== 'object') vehicle = createVehicleState();
+    input = (input && typeof input === 'object') ? input : {};
+    walls = Array.isArray(walls) ? walls : [];
+    const rp = (vehicle.params && typeof vehicle.params === 'object') ? vehicle.params : {};
+    const posNum = (v, fb) => (isFiniteNum(v) && v > 0 ? v : fb);
+    const nonNeg = (v, fb) => (isFiniteNum(v) && v >= 0 ? v : fb);
+    const p = {
+      ...DEFAULT_VEHICLE_PARAMS,
+      ...rp,
+      massKg: posNum(rp.massKg, DEFAULT_VEHICLE_PARAMS.massKg),
+      wheelbaseM: posNum(rp.wheelbaseM, DEFAULT_VEHICLE_PARAMS.wheelbaseM),
+      trackWidthM: posNum(rp.trackWidthM, DEFAULT_VEHICLE_PARAMS.trackWidthM),
+      cgHeightM: nonNeg(rp.cgHeightM, DEFAULT_VEHICLE_PARAMS.cgHeightM),
+      brakeRampTauS: posNum(rp.brakeRampTauS, DEFAULT_VEHICLE_PARAMS.brakeRampTauS),
+      maxSpeedKmh: posNum(rp.maxSpeedKmh, DEFAULT_VEHICLE_PARAMS.maxSpeedKmh),
+      suspMaxTravelM: posNum(rp.suspMaxTravelM, DEFAULT_VEHICLE_PARAMS.suspMaxTravelM),
+    };
+    if (!vehicle.suspension || typeof vehicle.suspension !== 'object') {
+      vehicle.suspension = { fl: { z: 0, vz: 0 }, fr: { z: 0, vz: 0 }, rl: { z: 0, vz: 0 }, rr: { z: 0, vz: 0 } };
+    } else {
+      for (const k of ['fl', 'fr', 'rl', 'rr']) {
+        if (!vehicle.suspension[k] || typeof vehicle.suspension[k] !== 'object') vehicle.suspension[k] = { z: 0, vz: 0 };
+      }
+    }
+    if (!isFiniteNum(vehicle.x)) vehicle.x = 0;
+    if (!isFiniteNum(vehicle.y)) vehicle.y = 0;
+    if (!isFiniteNum(vehicle.z)) vehicle.z = 0;
+    if (!isFiniteNum(vehicle.yaw)) vehicle.yaw = 0;
+    if (!isFiniteNum(vehicle.brakeHoldTimeS)) vehicle.brakeHoldTimeS = 0;
+    if (!isFiniteNum(vehicle.distanceTraveledM)) vehicle.distanceTraveledM = 0;
+    if (!isFiniteNum(vehicle.fixedTicks)) vehicle.fixedTicks = 0;
+    if (!isFiniteNum(vehicle.maxPenetrationM)) vehicle.maxPenetrationM = 0;
     const dt = FIXED_DT;
 
     vehicle.prevX = vehicle.x;
@@ -1216,18 +1243,21 @@
       order: 12,
       scripts: [],
       init(world, hostApi) {
+        if (!world || typeof world !== 'object') return null;
         if (handle && typeof handle.restore === 'function') {
           handle.restore();
           handle = null;
         }
         handle = applyAllFixesToWorld(world);
         if (hostApi && typeof hostApi.emit === 'function') {
-          hostApi.emit('phys2:ready', {
-            G_FOOT,
-            fixedHz: FIXED_HZ,
-            driverSeatSide: DRIVER_SEAT_SIDE,
-            seaLevel: SEA_LEVEL,
-          });
+          try {
+            hostApi.emit('phys2:ready', {
+              G_FOOT,
+              fixedHz: FIXED_HZ,
+              driverSeatSide: DRIVER_SEAT_SIDE,
+              seaLevel: SEA_LEVEL,
+            });
+          } catch (_) {}
         }
         return handle;
       },

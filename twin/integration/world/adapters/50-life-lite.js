@@ -24,16 +24,21 @@
   // ---------- רשת כבישים: מקטעים קרובים + חיבורי קצוות (פנייה בסוף כביש) + רמזורים
   const RCACHE = new WeakMap();   // אותו מערך נקודות → אותו אובייקט כביש (רכב לא "מאבד" את הכביש שלו בבנייה מחדש)
   function roadObj(r) { let o = RCACHE.get(r.p); if (o) return o; const p = r.p, seg = []; let len = 0;
-    for (let i = 0; i < p.length / 2 - 1; i++) { const l = Math.hypot(p[i * 2 + 2] - p[i * 2], p[i * 2 + 3] - p[i * 2 + 1]); seg.push(l); len += l; }
-    o = { p, seg, len, w: r.w, c: r.c, ends: [[], []] }; RCACHE.set(r.p, o); return o; }
+    for (let i = 0; i < p.length / 2 - 1; i++) {
+      const dx = p[i * 2 + 2] - p[i * 2], dz = p[i * 2 + 3] - p[i * 2 + 1];
+      const l = Number.isFinite(dx) && Number.isFinite(dz) ? Math.hypot(dx, dz) : 0;
+      seg.push(l); len += l;
+    }
+    o = { p, seg, len, w: Number.isFinite(r.w) && r.w > 0 ? r.w : 6, c: r.c || 0, ends: [[], []] }; RCACHE.set(r.p, o); return o; }
   const ek = (x, z) => Math.round(x / 2.5) + ',' + Math.round(z / 2.5);
   function collectRoads(world) {
     if (!world || !world.player || !world.player.pos || !world.data || !world.data.tiles) return;
+    if (!Number.isFinite(world.player.pos.x) || !Number.isFinite(world.player.pos.z)) return;
     const P = world.player.pos, R2 = 900 * 900, out = [], net = [];
-    for (const t of world.data.tiles.values()) for (const r of t.roads || []) { const p = r.p; if (p.length < 4) continue;
+    for (const t of world.data.tiles.values()) if (t) for (const r of t.roads || []) { if (!r || !r.p || r.p.length < 4) continue; const p = r.p;
       let near = false; for (let i = 0; i < p.length; i += 6) if ((p[i] - P.x) ** 2 + (p[i + 1] - P.z) ** 2 < R2) { near = true; break; }
       if (!near && !((p[p.length - 2] - P.x) ** 2 + (p[p.length - 1] - P.z) ** 2 < R2)) continue;
-      const o = roadObj(r); if (o.len < 0.5) continue; if (o.c >= 1) net.push(o); if (o.len > 25) out.push(o); }
+      const o = roadObj(r); if (!Number.isFinite(o.len) || o.len < 0.5) continue; if (o.c >= 1) net.push(o); if (o.len > 25) out.push(o); }
     // קצוות: מפתח רשת 2.5 מ' + שכנים (קצוות של אותו צומת / גבול אריח)
     const M = new Map(); const put = (k, v) => { let a = M.get(k); if (!a) M.set(k, a = []); a.push(v); };
     for (const o of net) { o.ends = [[], []]; const p = o.p, n = p.length; put(ek(p[0], p[1]), [o, 0]); put(ek(p[n - 2], p[n - 1]), [o, 1]); }
@@ -43,7 +48,7 @@
           const q = o2.p, m = q.length, x2 = e2 ? q[m - 2] : q[0], z2 = e2 ? q[m - 1] : q[1]; if ((x2 - x) ** 2 + (z2 - z) ** 2 > 2.2 * 2.2) continue; seen.add(o2); o.ends[e].push([o2, e2]); } } }
     L.roads = out; L.net = net;
     // רמזורים (נתוני world.js: עמוד בצד ימין של כל זרוע נכנסת, מחזור 60 ש') → רשת 40 מ'
-    const PG = new Map(); for (const t of world.data.tiles.values()) for (const s of t.sigPoles || []) { const k = Math.floor(s.x / 40) + ',' + Math.floor(s.z / 40); let a = PG.get(k); if (!a) PG.set(k, a = []); a.push({ x: s.x, z: s.z, dx: Math.sin(s.yaw), dz: Math.cos(s.yaw), axis: s.axis, ph: s.ph }); }
+    const PG = new Map(); for (const t of world.data.tiles.values()) if (t) for (const s of t.sigPoles || []) { if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.z)) continue; const k = Math.floor(s.x / 40) + ',' + Math.floor(s.z / 40); let a = PG.get(k); if (!a) PG.set(k, a = []); const yaw = Number.isFinite(s.yaw) ? s.yaw : 0; a.push({ x: s.x, z: s.z, dx: Math.sin(yaw), dz: Math.cos(yaw), axis: s.axis, ph: s.ph }); }
     L.poles = PG;
   }
   function nearPole(x, z, r) { const gx = Math.floor(x / 40), gz = Math.floor(z / 40); for (let a = gx - 1; a <= gx + 1; a++) for (let b = gz - 1; b <= gz + 1; b++) for (const p of L.poles.get(a + ',' + b) || []) if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) return true; return false; }
@@ -57,7 +62,7 @@
   }
   /** בטווח הראייה: קרוב לשחקן, או בחזית המצלמה עד 260 מ' */
   function seen(world, x, z) { const P = world.player.pos, d = Math.hypot(x - P.x, z - P.z); if (d < 70) return true; if (d > 420) return false;
-    const cam = world.camera; if (!cam) return d < VIS; const e = cam.matrixWorld.elements, fx = -e[8], fz = -e[10], ox = x - cam.position.x, oz = z - cam.position.z;
+    const cam = world.camera; if (!cam || !cam.matrixWorld || !cam.matrixWorld.elements || !cam.position) return d < VIS; const e = cam.matrixWorld.elements, fx = -e[8], fz = -e[10], ox = x - cam.position.x, oz = z - cam.position.z;
     const dot = (ox * fx + oz * fz) / (Math.hypot(ox, oz) * (Math.hypot(fx, fz) || 1) || 1); return dot > 0.35 && d < 300 || d < VIS && dot > -0.2; }
   function pickRoad(world, wantCars, init) {
     if (!L.roads.length) return null; const sc = world.showcase, P = world.player.pos;
@@ -152,7 +157,7 @@
       L.carMesh = new THREE.InstancedMesh(cg, new THREE.MeshLambertMaterial({ color: 0xffffff }), MAXC); L.carMesh.castShadow = false; L.carMesh.frustumCulled = false; g.add(L.carMesh);
       const pgm = merge([box(0.42, 0.85, 0.26, 1.05), box(0.36, 0.8, 0.22, 0.4), box(0.24, 0.26, 0.24, 1.62)]);
       L.pedMesh = new THREE.InstancedMesh(pgm, new THREE.MeshLambertMaterial({ color: 0xffffff }), MAXP); L.pedMesh.frustumCulled = false; g.add(L.pedMesh);
-      const c = new THREE.Color(); for (let i = 0; i < MAXC; i++) { c.setHex(PALETTE[i % PALETTE.length]); L.carMesh.setColorAt(i, c); }
+      const c = new THREE.Color(); for (let i = 0; i < MAXC; i++) { c.setHex(PALETTE[i % PALETTE.length]); L.carMesh.setColorAt(i, c); } if (L.carMesh.instanceColor) L.carMesh.instanceColor.needsUpdate = true;
       const dot = (() => { if (typeof document === 'undefined') return null; const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); if (x) { const gr = x.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, '#fff'); gr.addColorStop(0.4, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 32, 32); } return new THREE.CanvasTexture(c); })();
       L._dotTex = dot;
       const mk = (col, size) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAXC * 2 * 3), 3)); const p = new THREE.Points(geo, new THREE.PointsMaterial({ color: col, size, map: dot, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));   /* נקודות עגולות (לא ריבועים אדומים ליד המצלמה) */ p.frustumCulled = false; g.add(p); return p; };
@@ -165,7 +170,8 @@
       L.night = Math.max(0, Math.min(1, (2 - sunEl()) / 8));
     },
     update(dt, world) {
-      if (!Number.isFinite(dt) || dt <= 0 || !world || !world.data || !world.player || !world.G27 || !world.G27.S || !L.carMesh || !L.pedMesh) return;
+      if (!Number.isFinite(dt) || dt <= 0 || !world || !world.data || !world.player || !world.player.pos || !Number.isFinite(world.player.pos.x) || !Number.isFinite(world.player.pos.z) || !world.G27 || !world.G27.S || !L.carMesh || !L.pedMesh) return;
+      dt = Math.min(dt, 0.25);
       const H = world.data.H, P = world.player.pos, [nc, np] = counts(world);
       L.roadT -= dt; if (L.roadT <= 0) { L.roadT = world.G27.S.t < 15 ? 0.7 : 3; collectRoads(world); }   // בהתחלה בתדירות גבוהה: הרמזורים של האריחים נבנים אחרי האתחול
       // רכב שיוצא מהספירה (שבת/צפיפות): נעלם רק מחוץ לטווח הראייה
@@ -173,8 +179,8 @@
       L.carMesh.count = Math.max(nc, Math.min(show, L.carMesh.count)); L.pedMesh.count = np;
       const n = L.carMesh.count;
       // רשת הולכי רגל בחוץ (10 מ') — לעצירה לפני הולך רגל שחוצה
-      if (((L.fr = (L.fr || 0) + 1) & 3) === 1 || !L.pg) { const sim = window.G27NPC && window.G27NPC.sim; if (sim) { const pg = L.pg || (L.pg = new Map()); pg.clear();   // כל פריים רביעי (חוסך ~0.15 מ"ש)
-        for (const q of sim.agents) { if (q.state !== 'walk') continue; if (Math.abs(q.x - P.x) > 260 || Math.abs(q.z - P.z) > 260) continue; const k = Math.floor(q.x / 10) * 7919 + Math.floor(q.z / 10); let a = pg.get(k); if (!a) pg.set(k, a = []); a.push(q); } } else L.pg = null; }
+      if (((L.fr = (L.fr || 0) + 1) & 3) === 1 || !L.pg) { const sim = typeof window !== 'undefined' && window.G27NPC && window.G27NPC.sim; if (sim && Array.isArray(sim.agents)) { const pg = L.pg || (L.pg = new Map()); pg.clear();   // כל פריים רביעי (חוסך ~0.15 מ"ש)
+        for (const q of sim.agents) { if (!q || q.state !== 'walk') continue; if (Math.abs(q.x - P.x) > 260 || Math.abs(q.z - P.z) > 260) continue; const k = Math.floor(q.x / 10) * 7919 + Math.floor(q.z / 10); let a = pg.get(k); if (!a) pg.set(k, a = []); a.push(q); } } else L.pg = null; }
       const hp = L.heads.geometry.attributes.position, tp = L.tails.geometry.attributes.position;
       for (let i = 0; i < n; i++) { const c = L.cars[i]; if (!c.r) { spawnCar(world, c); if (!c.r) { c.px = null; M.makeScale(0, 0, 0); L.carMesh.setMatrixAt(i, M); continue; } }
         if (i >= nc && c.px != null && !seen(world, c.px, c.pz)) { c.r = null; c.px = null; M.makeScale(0, 0, 0); L.carMesh.setMatrixAt(i, M); continue; }
@@ -185,7 +191,7 @@
         else { lim = limit(world, c, i, n, a0, fx0, fz0, x0, z0);
           if (world.player.mode === 'car' && c.px != null && world.G27.S.car) { const SC = world.G27.S.car; if (Math.hypot(SC.x - c.px, SC.z - c.pz) < 2.6 && Math.abs(SC.v) > 3) {
             c.crash = 10; c.yaw = (Math.random() - 0.5) * 0.9; const kmh = Math.round(Math.abs(SC.v) * 3.6); SC.v *= -0.25; c.v = 0;
-            if (navigator.vibrate) navigator.vibrate([60, 40, 120]); try { YZW.notice('💥 תאונה! פגעת ברכב ב-' + kmh + ' קמ"ש', { kind: 'warn' }); } catch (e) { /* */ } } } }
+            if (typeof navigator !== 'undefined' && navigator && navigator.vibrate) navigator.vibrate([60, 40, 120]); try { YZW.notice('💥 תאונה! פגעת ברכב ב-' + kmh + ' קמ"ש', { kind: 'warn' }); } catch (e) { /* */ } } } }
         // מהירות: תאוצה/בלימה מוגבלות (בלי עצירה מיידית)
         c.why = lim.why; const vt = lim.v; c.v = vt > c.v ? Math.min(vt, c.v + ACC * dt) : Math.max(vt, c.v - (vt < c.v - 3 ? HARD : DEC) * dt);
         // בתור (ברמזור, או מאחורי רכב שבתור) = המתנה רגילה, לא "תקוע"

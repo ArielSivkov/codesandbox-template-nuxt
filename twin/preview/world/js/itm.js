@@ -52,26 +52,28 @@
   function fromECEF(X, Y, Z, f) { const e2 = f * (2 - f), p = Math.hypot(X, Y);
     if (p < 1e-9) return { phi: Z >= 0 ? Math.PI / 2 : -Math.PI / 2, lam: 0 };
     let phi = Math.atan2(Z, p * (1 - e2));
-    for (let i = 0; i < 6; i++) { const cp = Math.cos(phi); if (Math.abs(cp) < 1e-12) break; const N = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2), h = p / cp - N; phi = Math.atan2(Z, p * (1 - e2 * N / (N + h))); }
+    for (let i = 0; i < 6; i++) { const cp = Math.cos(phi); if (Math.abs(cp) < 1e-12) break; const N = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2), h = p / cp - N; phi = Math.atan2(Z, p * (1 - e2 * N / Math.max(1, N + h))); }
     return { phi, lam: Math.atan2(Y, X) }; }
   function helmert(P, sign) {   // sign=+1: Israel1993→WGS84, −1: הפוך (קירוב ליניארי, שגיאה < 0.1 מ"מ)
     const k = 1 + sign * H.s, rx = sign * H.rx, ry = sign * H.ry, rz = sign * H.rz, [x, y, z] = P;
     return [sign * H.tx + k * (x - rz * y + ry * z), sign * H.ty + k * (rz * x + y - rx * z), sign * H.tz + k * (-ry * x + rx * y + z)];
   }
+  const clampCoord = v => (Number.isFinite(v) ? Math.max(-1e8, Math.min(1e8, v)) : 0);
   const ITM = {
-    SAMPLE_OFFSET: { dE: 1507.82, dN: 757.76 },   // נמדד מ-7,427 בניינים משותפים לאריחי הדגימה ול-national-v1 (EPSG:2039), ±0.56 מ'; אומת מול מפ"י (ג'מיני 23.11). הקודם 1524.6/753.6 כויל מעוגן מעוגל
+    SAMPLE_OFFSET: Object.freeze({ dE: 1507.82, dN: 757.76 }),   // נמדד מ-7,427 בניינים משותפים לאריחי הדגימה ול-national-v1 (EPSG:2039), ±0.56 מ'; אומת מול מפ"י (ג'מיני 23.11). הקודם 1524.6/753.6 כויל מעוגן מעוגל
     wgs84ToItm(lat, lon) {
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) return { E: FE, N: FN };
       const la = Math.max(-89.999, Math.min(89.999, lat));
-      const P = helmert(toECEF(la * D2R, lon * D2R, fW), -1), g = fromECEF(P[0], P[1], P[2], fG); return geoToTM(g.phi, g.lam);
+      const lo = (((lon + 180) % 360) + 360) % 360 - 180;
+      const P = helmert(toECEF(la * D2R, lo * D2R, fW), -1), g = fromECEF(P[0], P[1], P[2], fG); return geoToTM(g.phi, g.lam);
     },
     itmToWgs84(E, N) {
       if (!Number.isFinite(E) || !Number.isFinite(N)) return { lat: lat0 / D2R, lon: lon0 / D2R };
       const g = tmToGeo(E, N), P = helmert(toECEF(g.phi, g.lam, fG), +1), w = fromECEF(P[0], P[1], P[2], fW); return { lat: w.phi / D2R, lon: w.lam / D2R };
     },
-    sampleToItm(E, N) { return { E: (Number.isFinite(E) ? E : 0) + ITM.SAMPLE_OFFSET.dE, N: (Number.isFinite(N) ? N : 0) + ITM.SAMPLE_OFFSET.dN }; },
-    itmToSample(E, N) { return { E: (Number.isFinite(E) ? E : 0) - ITM.SAMPLE_OFFSET.dE, N: (Number.isFinite(N) ? N : 0) - ITM.SAMPLE_OFFSET.dN }; },
+    sampleToItm(E, N) { return { E: clampCoord(E) + ITM.SAMPLE_OFFSET.dE, N: clampCoord(N) + ITM.SAMPLE_OFFSET.dN }; },
+    itmToSample(E, N) { return { E: clampCoord(E) - ITM.SAMPLE_OFFSET.dE, N: clampCoord(N) - ITM.SAMPLE_OFFSET.dN }; },
   };
-  G.ITM = ITM;
+  if (G) G.ITM = ITM;
   if (typeof module !== 'undefined') module.exports = ITM;
 })(typeof window !== 'undefined' ? window : globalThis);

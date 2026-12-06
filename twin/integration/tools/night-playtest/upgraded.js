@@ -834,6 +834,48 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'תל אביב / בבלי-פארק הירקון', slug: 'bavli_yarkon_tlv', lat: 32.08898, lon: 34.79716, inLocalNat: true },
       { name: 'ראש העין מערב / גבעת טל', slug: 'givat_tal_roshhaayin', lat: 32.08937, lon: 34.94546, inLocalNat: true },
     ],
+    block95: [
+      { name: 'ראשון לציון מערב / נאות שקמה-קריית גנים', slug: 'rlz_neotshikma_177_652', lat: 31.97168, lon: 34.77652, inLocalNat: true },
+      { name: 'נתניה דרום / עיר ימים-רמת פולג', slug: 'netanya_poleg_184_686', lat: 32.27851, lon: 34.84939, inLocalNat: true },
+      { name: 'הרצליה צפון-מערב / הרצליה הירוקה', slug: 'herzliya_green_182_674', lat: 32.17024, lon: 34.82861, inLocalNat: true },
+      { name: 'רמלה מזרח / קריית האמנים-נאות בגין', slug: 'ramla_east_188_649', lat: 31.94496, lon: 34.89299, inLocalNat: true },
+    ],
+    block96: [
+      { name: 'תל אביב / רמת אביב', slug: 'ramataviv_tlv_179_667', lat: 32.10702, lon: 34.79708, inLocalNat: true },
+      { name: 'מודיעין מערב / כרמים-הציפורים', slug: 'modiin_birds_198_644', lat: 31.90009, lon: 34.99885, inLocalNat: true },
+      { name: 'תל אביב / הצפון הישן-בבלי מערב', slug: 'oldnorth_tlv_179_666', lat: 32.09800, lon: 34.79712, inLocalNat: true },
+      { name: 'רעננה צפון-מערב / פארק רעננה', slug: 'raanana_park_184_676', lat: 32.18834, lon: 34.84974, inLocalNat: true },
+    ],
+    block97: [
+      { name: 'הרצליה מערב / שבעת הכוכבים-נווה עמל', slug: 'herzliya_7stars_182_673', lat: 32.16122, lon: 34.82865, inLocalNat: true },
+      { name: 'רעננה צפון / נווה זמר', slug: 'raanana_nevezemer_186_677', lat: 32.19741, lon: 34.87092, inLocalNat: true },
+      { name: 'תל אביב / פארק הירקון-אוסישקין', slug: 'usishkin_tlv_178_666', lat: 32.09796, lon: 34.78653, inLocalNat: true },
+      { name: 'תל אביב / הדר יוסף-מעוז אביב', slug: 'hadaryosef_tlv_182_666', lat: 32.09810, lon: 34.82890, inLocalNat: true },
+    ],
+    block98: [
+      { name: 'רחובות צפון / מכון ויצמן-הנשיא הראשון', slug: 'rehovot_weizmann_181_645', lat: 31.90869, lon: 34.81910, inLocalNat: true },
+      { name: 'רמת גן צפון / שיכון ותיקים-השושנים', slug: 'ramatgan_shoshanim_181_666', lat: 32.09807, lon: 34.81831, inLocalNat: true },
+      { name: 'ראשון לציון דרום-מערב / רמת אליהו-נווה ים', slug: 'rlz_neveyam_177_651', lat: 31.96266, lon: 34.77657, inLocalNat: true },
+      { name: 'רעננה צפון / קריית שרת-לב הפארק', slug: 'raanana_levpark_184_677', lat: 32.19735, lon: 34.84971, inLocalNat: true },
+    ],
+    block99: [
+      { name: 'כפר סבא מרכז-מזרח / הראשונים-יוספטל', slug: 'kfarsaba_rishonim_191_674', lat: 32.17049, lon: 34.92403, inLocalNat: true },
+      { name: 'הרצליה פיתוח / אזור ההייטק', slug: 'herzliya_pituach_180_673', lat: 32.16116, lon: 34.80744, inLocalNat: true },
+      { name: 'קריית אונו / רמת גן מזרח-תל השומר', slug: 'kiryatono_sheba_184_661', lat: 32.05307, lon: 34.85027, inLocalNat: true },
+      { name: 'יבנה מערב / נווה אילן-נאות שמיר', slug: 'yavne_west_173_640', lat: 31.86332, lon: 34.73476, inLocalNat: true },
+    ],
+    block100: [
+      { name: 'רחובות דרום / רחובות ההולנדית-אושיות', slug: 'rehovot_south_181_641', lat: 31.87262, lon: 34.81925, inLocalNat: true },
+      { name: 'ראשון לציון צפון-מזרח / המושבה-מרכז', slug: 'rlz_moshava_180_653', lat: 31.98080, lon: 34.80822, inLocalNat: true },
+      { name: 'ראשון לציון מערב / נווה דקלים-קריית ראשון', slug: 'rlz_nevedekalim_176_652', lat: 31.97164, lon: 34.76594, inLocalNat: true },
+      { name: 'רמלה מרכז / אזור התעשייה-רמלה דרום', slug: 'ramla_center_187_648', lat: 31.93592, lon: 34.88244, inLocalNat: true },
+    ],
+    block101: [
+      { name: 'תל אביב / רמת אביב ג׳-נווה אביבים', slug: 'ramatavivg_tlv_179_668', lat: 32.11603, lon: 34.79704, inLocalNat: true },
+      { name: 'חולון מזרח / ג׳סי כהן-נאות שושנים', slug: 'holon_east_179_656', lat: 32.00782, lon: 34.79752, inLocalNat: true },
+      { name: 'פתח תקווה מערב / קריית מטלון-שחם', slug: 'pt_matalon_185_665', lat: 32.08917, lon: 34.86072, inLocalNat: true },
+      { name: 'כפר סבא צפון-מערב / השכונה הירוקה 80', slug: 'kfarsaba_green80_188_676', lat: 32.18845, lon: 34.89216, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

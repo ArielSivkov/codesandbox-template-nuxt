@@ -27,7 +27,7 @@ export function rng(seed = 27) {
 // ---------- מצבי תנועה ----------
 export const MODES = ['walk', 'car', 'helicopter', 'jetpack', 'drone', 'jet', 'spaceship', 'boat'];
 export const MODE_ALIAS = { heli: 'helicopter', chopper: 'helicopter', foot: 'walk', ship: 'spaceship', plane: 'jet', uav: 'drone' };
-export const normMode = m => { const k = String(m || '').toLowerCase(); return _hasOwn.call(MODE_ALIAS, k) ? MODE_ALIAS[k] : k; };
+export const normMode = m => { const k = typeof m === 'string' ? m.toLowerCase() : (typeof m === 'number' ? String(m) : ''); return _hasOwn.call(MODE_ALIAS, k) ? MODE_ALIAS[k] : k; };
 
 /** פרמטרי מרחב לכל רכב: refDistance (בו העוצמה = 1), maxDistance, עדיפות, עוצמה בסיסית. */
 export const VEHICLE_SPATIAL = {
@@ -173,11 +173,11 @@ export function weatherToAudio(w) {
 export function daylightOf(sunElevationDeg) { return typeof sunElevationDeg === 'number' && Number.isFinite(sunElevationDeg) ? clamp((sunElevationDeg + 6) / 12, 0, 1) : 1; }
 /** רוח: שקט מתחת ל-1 מ/ש, רוויה ~18 מ/ש. מחזיר עוצמה ומרכז מסנן (משב מעלה את הגובה). gustPhase 0..1. */
 export function windParams(windMs, gustMs, gustPhase = 0) {
-  const wS = Number.isFinite(windMs) ? Math.max(0, windMs) : 0;
-  const gS = Number.isFinite(gustMs) ? Math.max(gS_fallback(wS), gustMs) : wS;
+  const wS = Number.isFinite(windMs) ? Math.min(200, Math.max(0, windMs)) : 0;
+  const gS = Number.isFinite(gustMs) ? Math.min(200, Math.max(gS_fallback(wS), gustMs)) : wS;
   const v = Math.max(0, wS + (Math.max(gS, wS) - wS) * clamp(gustPhase, 0, 1));
   const gain = clamp(Math.pow(Math.max(0, v - 0.8) / 17, 1.3), 0, 1) * 0.55;
-  return { gain, cutoff: 250 + 95 * v, whistle: clamp((v - 9) / 10, 0, 1) * 0.12, v };
+  return { gain, cutoff: clamp(250 + 95 * v, 250, 20000), whistle: clamp((v - 9) / 10, 0, 1) * 0.12, v };
 }
 function gS_fallback(w) { return w; }
 export const rainGain = r => 0.38 * Math.pow(clamp(r, 0, 1), 0.7);
@@ -232,12 +232,18 @@ export function allocateVoices(candidates, opts) {
   const prevActive = o.prevActive instanceof Set ? o.prevActive : new Set();
   const hysteresis = Number.isFinite(o.hysteresis) && o.hysteresis > 0 ? o.hysteresis : 1.25;
   const minScore = Number.isFinite(o.minScore) ? o.minScore : 1e-3;
-  const fixed = Number.isFinite(o.fixed) ? o.fixed : 0;
+  const fixed = Number.isFinite(o.fixed) ? Math.max(0, o.fixed) : 0;
   const slots = Math.max(0, Math.floor(max - fixed));
   const clean = Array.isArray(candidates) ? candidates.filter(c => c && typeof c === 'object' && c.id != null) : [];
+  const cmpId = (a, b) => {
+    if (a === b) return 0;
+    const sa = typeof a === 'symbol' ? a.toString() : (typeof a === 'string' || typeof a === 'number' ? String(a) : '');
+    const sb = typeof b === 'symbol' ? b.toString() : (typeof b === 'string' || typeof b === 'number' ? String(b) : '');
+    return sa < sb ? -1 : sa > sb ? 1 : 0;
+  };
   const list = clean.filter(c => Number.isFinite(c.score) && c.score >= minScore)
     .map(c => ({ ...c, eff: prevActive.has(c.id) ? c.score * hysteresis : c.score }))
-    .sort((a, b) => b.eff - a.eff || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort((a, b) => b.eff - a.eff || cmpId(a.id, b.id));
   const active = new Set(list.slice(0, slots).map(c => c.id));
   const virtual = new Set(clean.filter(c => !active.has(c.id)).map(c => c.id));
   return { active, virtual };
@@ -275,8 +281,9 @@ function pip(p, n, x, z) {
 export function countOccluders(a, b, buildings) {
   if (!a || !b || !Number.isFinite(a.x) || !Number.isFinite(a.y) || !Number.isFinite(a.z) ||
       !Number.isFinite(b.x) || !Number.isFinite(b.y) || !Number.isFinite(b.z)) return 0;
+  if (!buildings || typeof buildings[Symbol.iterator] !== 'function') return 0;
   let n = 0;
-  for (const B of buildings || []) {
+  for (const B of buildings) {
     if (!B || !Number.isFinite(B.minx) || !Number.isFinite(B.maxx) || !Number.isFinite(B.minz) || !Number.isFinite(B.maxz)) continue;
     const t = segAabb2(a.x, a.z, b.x, b.z, B);
     if (!t) continue;

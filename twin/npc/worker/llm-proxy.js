@@ -14,25 +14,36 @@ const ALLOWED = ['https://yazam.esh27.com', 'https://esh27.com', 'https://raw.gi
 const hits = new Map();   // זמני – לא משותף בין מופעים
 export default {
   async fetch(req, env) {
+    if (!req || !req.headers || typeof req.headers.get !== 'function') {
+      return new Response('bad request', { status: 400 });
+    }
     const origin = req.headers.get('origin') || '';
     const cors = { 'access-control-allow-origin': ALLOWED.includes(origin) ? origin : ALLOWED[0], 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type', 'vary': 'origin' };
+    const jsonHdr = Object.assign({ 'content-type': 'application/json; charset=utf-8' }, cors);
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     if (req.method !== 'POST' || !ALLOWED.includes(origin)) return new Response('forbidden', { status: 403, headers: cors });
-    const ip = req.headers.get('cf-connecting-ip') || 'x', now = Date.now(), h = (hits.get(ip) || []).filter(t => now - t < 60000);
-    if (h.length >= 6) return new Response(JSON.stringify({ error: 'rate' }), { status: 429, headers: cors }); h.push(now); hits.set(ip, h);
-    if (hits.size > 1000) { for (const [k, arr] of hits) { const alive = arr.filter(t => now - t < 60000); if (alive.length) hits.set(k, alive); else hits.delete(k); } }
+    const ip = String(req.headers.get('cf-connecting-ip') || 'x').slice(0, 64), now = Date.now(), h = (hits.get(ip) || []).filter(t => now - t < 60000);
+    if (h.length >= 6) return new Response(JSON.stringify({ error: 'rate' }), { status: 429, headers: jsonHdr });
+    h.push(now); hits.delete(ip); hits.set(ip, h);
+    if (hits.size > 1000) {
+      for (const [k, arr] of hits) { const alive = arr.filter(t => now - t < 60000); if (alive.length) hits.set(k, alive); else hits.delete(k); }
+      while (hits.size >= 1000) { hits.delete(hits.keys().next().value); }
+    }
     let body; try { body = await req.json(); } catch (e) { return new Response('bad json', { status: 400, headers: cors }); }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return new Response('bad request', { status: 400, headers: cors });
     const sys = typeof body.role === 'string' && Object.prototype.hasOwnProperty.call(ROLES, body.role) ? ROLES[body.role] : '';
-    const q = String(body.q || '').slice(0, 300).trim();
+    const q = typeof body.q === 'string' ? body.q.replace(/[\x00-\x1f\x7f]/g, '').slice(0, 300).trim() : '';
     if (!sys || !q) return new Response('bad request', { status: 400, headers: cors });
+    if (!env || !env.AI || typeof env.AI.run !== 'function') {
+      return new Response(JSON.stringify({ error: 'ai_unavailable' }), { status: 503, headers: jsonHdr });
+    }
     try {
       const r = await env.AI.run('@cf/meta/llama-3.1-8b-instruct-fp8', { max_tokens: 120, temperature: 0.6,
         messages: [{ role: 'system', content: sys + ' ענה בשני משפטים לכל היותר. זה משחק; אל תמציא עובדות על אנשים אמיתיים.' }, { role: 'user', content: q }] });
       const answer = String((r && r.response) || '').slice(0, 600);
-      return new Response(JSON.stringify({ answer }), { headers: Object.assign({ 'content-type': 'application/json; charset=utf-8' }, cors) });
+      return new Response(JSON.stringify({ answer }), { headers: jsonHdr });
     } catch (e) {
-      return new Response(JSON.stringify({ error: 'ai_unavailable' }), { status: 503, headers: Object.assign({ 'content-type': 'application/json; charset=utf-8' }, cors) });
+      return new Response(JSON.stringify({ error: 'ai_unavailable' }), { status: 503, headers: jsonHdr });
     }
   },
 };

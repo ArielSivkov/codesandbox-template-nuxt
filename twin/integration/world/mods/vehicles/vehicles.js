@@ -236,13 +236,18 @@ metalnessFactor = vMat.z;
     g.computeBoundingBox(); g.computeBoundingSphere(); return g;
   }
   function partOf(o, stop) { let p = o; while (p.parent && p.parent !== stop) p = p.parent; return p; }
+  const TYPE_RE = /^[a-z0-9_]{1,32}$/;
   async function load(types) {
-    await (S.ready || init()); types = types ? [].concat(types) : Object.keys(S.manifest.types);
+    await (S.ready || init());
+    const manifestTypes = (S.manifest && S.manifest.types && typeof S.manifest.types === 'object') ? S.manifest.types : {};
+    types = types ? [].concat(types) : Object.keys(manifestTypes);
     return Promise.all(types.map(loadOne));
   }
   function loadOne(type) {
+    if (typeof type !== 'string' || !TYPE_RE.test(type)) return Promise.reject(new Error('invalid vehicle type: ' + String(type)));
     if (S.kits.has(type)) return Promise.resolve(S.kits.get(type));
     if (S.loading.has(type)) return S.loading.get(type);
+    if (!S.loader || typeof S.loader.load !== 'function') return Promise.reject(new Error('vehicle loader not initialized'));
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const p = new Promise((ok, no) => S.loader.load(S.base + type + '.glb', ok, undefined, no)).then(gltf => {
       const root = gltf && gltf.scene ? (gltf.scene.getObjectByName(type) || gltf.scene.children[0]) : null;
@@ -354,12 +359,15 @@ metalnessFactor = vMat.z;
         this.cap.v += g.attributes.position.count * 3; this.cap.i += g.index.count * 3; bm.setGeometrySize(this.cap.v, this.cap.i); id = bm.addGeometry(g); }
       this.geoIds.set(k, id); this.kitsUsed.add(type); return id; }
     has(type) { return S.kits.has(type); }
-    add(type, o = {}) {
+    add(type, o) {
+      o = (o && typeof o === 'object') ? o : {};
       const kit = S.kits.get(type); if (!kit) { console.warn('[vehicles] not loaded', type); return -1; }
       const gid = this._geo(type, 2); if (gid < 0) return -1;
       let iid; try { iid = this.bm.addInstance(gid); } catch (e) { console.warn('[vehicles] fleet full', e.message); return -1; }
-      const it = this.items[iid] = { iid, type, kit, lod: 2, x: o.x || 0, y: o.y || 0, z: o.z || 0, h: o.h || 0, speed: 0, spin: 0, steer: 0, bits: o.parked ? 0 : LIGHT.RUN, turn: 0, parked: !!o.parked, R: kit.meta.wr || 0.32, live: true,
-        lamps: kit.meta.lamps || null, foot: [kit.meta.W || 1.8, kit.meta.L || 4.5], visible: true };
+      const fx = Number.isFinite(o.x) ? o.x : 0, fy = Number.isFinite(o.y) ? o.y : 0, fz = Number.isFinite(o.z) ? o.z : 0, fh = Number.isFinite(o.h) ? o.h : 0;
+      const meta = (kit.meta && typeof kit.meta === 'object') ? kit.meta : {};
+      const it = this.items[iid] = { iid, type, kit, lod: 2, x: fx, y: fy, z: fz, h: fh, speed: 0, spin: 0, steer: 0, bits: o.parked ? 0 : LIGHT.RUN, turn: 0, parked: !!o.parked, R: (Number.isFinite(meta.wr) && meta.wr > 0) ? meta.wr : 0.32, live: true,
+        lamps: meta.lamps || null, foot: [meta.W || 1.8, meta.L || 4.5], visible: true };
       this.bm.setColorAt(iid, o.colour ? this._c.set(o.colour) : randomColour(type, o.rnd || Math.random));
       this.set(iid, it.x, it.y, it.z, it.h); this._writeState(it); return iid;
     }
@@ -386,14 +394,20 @@ metalnessFactor = vMat.z;
         if (bp && vis && d < 140) { const f = it.foot; this._q.setFromAxisAngle(this._up, it.h); this._p.set(it.x, it.y + 0.03, it.z); this._s.set(f[0] * 1.25, 1, f[1] * 1.12); this._m.compose(this._p, this._q, this._s); bp.setMatrixAt(nb++, this._m); this._s.set(1, 1, 1); }
         if (gp && night && vis && it.lamps && (it.bits & LIGHT.HEAD) && d < 420 && ng < this.o.max * 4 - 4) {
           const c = Math.cos(it.h), s = Math.sin(it.h);
-          for (const [arr, col] of [[it.lamps.head, [1.0, 0.86, 0.62]], [it.lamps.tail, [1.0, 0.07, 0.03]]]) for (const p of arr) {
-            gp.setXYZ(ng, it.x + p[0] * c + p[2] * s, it.y + p[1], it.z - p[0] * s + p[2] * c); gc.setXYZ(ng, col[0] * S.night, col[1] * S.night, col[2] * S.night); ng++; } }
+          for (const [arr, col] of [[it.lamps.head, [1.0, 0.86, 0.62]], [it.lamps.tail, [1.0, 0.07, 0.03]]]) {
+            if (!Array.isArray(arr)) continue;
+            for (const p of arr) {
+              if (!Array.isArray(p) || p.length < 3 || ng >= this.o.max * 4) continue;
+              gp.setXYZ(ng, it.x + p[0] * c + p[2] * s, it.y + p[1], it.z - p[0] * s + p[2] * c); gc.setXYZ(ng, col[0] * S.night, col[1] * S.night, col[2] * S.night); ng++;
+            }
+          }
+        }
       }
       if (bp) { bp.count = nb; bp.instanceMatrix.needsUpdate = true; }
       if (gp) { this.glow.geometry.setDrawRange(0, ng); gp.needsUpdate = gc.needsUpdate = true; this.glow.visible = ng > 0; }
       this.count = cnt;
     }
-    stats() { let tri = 0, n = 0; const by = [0, 0, 0]; for (const it of this.items) { if (!it || !it.live || !it.visible) continue; n++; by[it.lod]++; tri += it.kit.lods[Math.min(it.lod, it.kit.lods.length - 1)].tris; }
+    stats() { let tri = 0, n = 0; const by = [0, 0, 0]; for (const it of this.items) { if (!it || !it.live || !it.visible) continue; n++; by[it.lod]++; const lods = it.kit && Array.isArray(it.kit.lods) ? it.kit.lods : []; const lv = lods[Math.min(it.lod, lods.length - 1)]; if (lv && Number.isFinite(lv.tris)) tri += lv.tris; }
       return { vehicles: n, byLod: by, tris: tri, drawCalls: 1 + (this.blobs && this.blobs.count ? 1 : 0) + (this.glow && this.glow.visible ? 1 : 0), types: [...this.kitsUsed] }; }
     dispose() { this.object.parent && this.object.parent.remove(this.object); if (this._disposed) return; this._disposed = true; if (this.bm) this.bm.dispose(); if (this.mat && this.mat.userData && this.mat.userData.u && this.mat.userData.u.uVehState && this.mat.userData.u.uVehState.value === this.stateTex) this.mat.userData.u.uVehState.value = null; if (this.stateTex) this.stateTex.dispose(); if (this.blobs) { this.blobs.geometry.dispose(); if (this.blobs.material.map) this.blobs.material.map.dispose(); this.blobs.material.dispose(); if (typeof this.blobs.dispose === 'function') this.blobs.dispose(); this.blobs = null; } if (this.glow) { this.glow.geometry.dispose(); if (this.glow.material.map) this.glow.material.map.dispose(); this.glow.material.dispose(); this.glow = null; } S.fleets.delete(this); }
   }
@@ -413,15 +427,16 @@ metalnessFactor = vMat.z;
     o = (o && typeof o === 'object') ? o : {};
     const map = Array.isArray(o.types) && o.types.length ? o.types : ['sedan', 'hatch', 'suv', 'mini', 'taxi', 'van', 'mpv', 'pickup', 'bus', 'minibus'];
     return function factory(T_, max) {
-      const f = new Fleet(Object.assign({ max: max + 4, types: map }, o)); const ids = new Array(max).fill(-1), last = new Float32Array(max), rnd = mulberry(o.seed || 9);
+      const safeMax = Number.isFinite(max) && max > 0 ? Math.min(4096, Math.floor(max)) : 32;
+      const f = new Fleet(Object.assign({ max: safeMax + 4, types: map }, o)); const ids = new Array(safeMax).fill(-1), last = new Float32Array(safeMax), rnd = mulberry(o.seed || 9);
       load(map).catch(e => console.warn('[vehicles] transport load', e));
       const nowFn = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
       let tPrev = nowFn();
       return { object: f.object, fleet: f, tris: 0,
         update(out, n) {
           const now = nowFn(), dt = Math.max(0, Math.min(0.1, (now - tPrev) / 1000)); tPrev = now;
-          if (!out || !(n > 0)) { for (let i = 0; i < max; i++) { if (ids[i] >= 0) { f.remove(ids[i]); ids[i] = -1; } } if (S.camera) f.update(dt, S.camera); return; }
-          for (let i = 0; i < max; i++) { const o8 = i * 8; const active = i < n && out[o8 + 7] > 0.5;
+          if (!out || !(n > 0)) { for (let i = 0; i < safeMax; i++) { if (ids[i] >= 0) { f.remove(ids[i]); ids[i] = -1; } } if (S.camera) f.update(dt, S.camera); return; }
+          for (let i = 0; i < safeMax; i++) { const o8 = i * 8; const active = i < n && out[o8 + 7] > 0.5;
             if (!active) { if (ids[i] >= 0) { f.remove(ids[i]); ids[i] = -1; } continue; }
             const type = map[((out[o8 + 5] | 0) % map.length + map.length) % map.length]; if (!f.has(type)) continue;
             if (ids[i] < 0 || !f.items[ids[i]] || f.items[ids[i]].type !== type) { if (ids[i] >= 0) f.remove(ids[i]); ids[i] = f.add(type, { rnd }); last[i] = out[o8 + 4]; }
@@ -429,7 +444,8 @@ metalnessFactor = vMat.z;
             f.set(id, out[o8], out[o8 + 1], out[o8 + 2], out[o8 + 3]);
             f.state(id, { speed: sp, brake: sp < last[i] - 0.6 * dt * 10 || (sp < 0.3 && sp >= 0), head: S.night > 0.15 }); last[i] = sp; }
           if (S.camera) f.update(dt, S.camera);
-        } };
+        },
+        dispose() { f.dispose(); } };
     };
   }
   // ---------------------------------------------------------------- global clock / night
@@ -443,10 +459,10 @@ metalnessFactor = vMat.z;
   }
   function setNight(n) { if (!Number.isFinite(n)) return; S.night = Math.max(0, Math.min(1, n)); envFor(S.night); }
   function budget() {
-    const rows = []; if (!S.manifest) return rows;
-    for (const t of TYPES) { const m = S.manifest.types[t]; if (!m) continue; rows.push({ type: t, he: HE[t], tris: m.tris, kb: m.kb, kind: m.kind }); }
+    const rows = []; if (!S.manifest || !S.manifest.types || typeof S.manifest.types !== 'object') return rows;
+    for (const t of TYPES) { const m = HAS_OWN.call(S.manifest.types, t) ? S.manifest.types[t] : null; if (!m) continue; rows.push({ type: t, he: HE[t], tris: m.tris, kb: m.kb, kind: m.kind }); }
     return rows;
   }
   _root.ESH_VEHICLES = { version: VERSION, TYPES, HE, LIGHT, PAINTS, MIX_TRAFFIC, MIX_PARKED, init, load, create, createSync, fleet, parked, transportVisual, randomColour, pickType, mulberry, setNight, tick, info, budget, material,
-    get types() { return S.manifest ? TYPES.filter(t => S.manifest.types[t]) : TYPES; }, get tier() { return S.tier; }, set tier(v) { S.tier = v; }, get night() { return S.night; }, _S: S, Vehicle, Fleet };
+    get types() { return (S.manifest && S.manifest.types && typeof S.manifest.types === 'object') ? TYPES.filter(t => HAS_OWN.call(S.manifest.types, t) && S.manifest.types[t]) : TYPES; }, get tier() { return S.tier; }, set tier(v) { S.tier = v; }, get night() { return S.night; }, _S: S, Vehicle, Fleet };
 })();

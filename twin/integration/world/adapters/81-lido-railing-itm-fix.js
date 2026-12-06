@@ -8,7 +8,8 @@
   }
   if (root) {
     root.YZW_LidoFix = api;
-    if (root.YZW && typeof root.YZW.register === 'function') {
+    if (root.YZW && typeof root.YZW.register === 'function' && !root.YZW.__yzLidoFixRegistered) {
+      root.YZW.__yzLidoFixRegistered = true;
       root.YZW.register(api.ADAPTER_SPEC);
     }
   }
@@ -33,13 +34,17 @@
 
   function patchLidoRailingAndGovernor(registry) {
     registry = (registry && typeof registry === 'object') ? registry : {};
-    if (registry.lidoRailing && typeof registry.lidoRailing === 'object') {
-      registry.lidoRailing.itmE = LIDO_RAILING_ANCHOR_ITM.itmE;
-      registry.lidoRailing.itmN = LIDO_RAILING_ANCHOR_ITM.itmN;
-      registry.lidoRailing.elevationM = LIDO_RAILING_ANCHOR_ITM.elevationM;
+    if (registry.lidoRailing && typeof registry.lidoRailing === 'object' && !Object.isFrozen(registry.lidoRailing)) {
+      try {
+        registry.lidoRailing.itmE = LIDO_RAILING_ANCHOR_ITM.itmE;
+        registry.lidoRailing.itmN = LIDO_RAILING_ANCHOR_ITM.itmN;
+        registry.lidoRailing.elevationM = LIDO_RAILING_ANCHOR_ITM.elevationM;
+      } catch (_) {}
     }
-    if (registry.seaLodGovernor && typeof registry.seaLodGovernor === 'object') {
-      registry.seaLodGovernor.SCENE_DRAW_CALL_BUDGET = UNIFIED_STUDIO_BUDGETS.STUDIO_RELEASE_GATE_CAP;
+    if (registry.seaLodGovernor && typeof registry.seaLodGovernor === 'object' && !Object.isFrozen(registry.seaLodGovernor)) {
+      try {
+        registry.seaLodGovernor.SCENE_DRAW_CALL_BUDGET = UNIFIED_STUDIO_BUDGETS.STUDIO_RELEASE_GATE_CAP;
+      } catch (_) {}
     }
     return UNIFIED_STUDIO_BUDGETS;
   }
@@ -67,24 +72,31 @@
         : (typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function' ? window.YZW_placeITM : null);
       if (placeFn && world.scene && typeof world.scene.traverse === 'function') {
         world.scene.traverse(function (n) {
-          if (n && /lido[-_]?railing/i.test(String(n.name || ''))) {
-            placeFn(n, LIDO_RAILING_ANCHOR_ITM.itmE, LIDO_RAILING_ANCHOR_ITM.itmN, LIDO_RAILING_ANCHOR_ITM.elevationM);
+          if (n && typeof n.name === 'string' && /lido[-_]?railing/i.test(n.name)) {
+            try {
+              placeFn(n, LIDO_RAILING_ANCHOR_ITM.itmE, LIDO_RAILING_ANCHOR_ITM.itmN, LIDO_RAILING_ANCHOR_ITM.elevationM);
+            } catch (_) {}
           }
         });
       }
     },
+    update: function () {},
     dispose: function (world) {
       var w = (world && typeof world === 'object') ? world : (savedFallback && savedFallback.world);
       if (!w || typeof w !== 'object') return;
       var entry = savedMap ? savedMap.get(w) : (savedFallback && savedFallback.world === w ? savedFallback : null);
       if (!entry) return;
-      if (entry.lido && w.lidoRailing && typeof w.lidoRailing === 'object') {
-        w.lidoRailing.itmE = entry.lido.itmE;
-        w.lidoRailing.itmN = entry.lido.itmN;
-        w.lidoRailing.elevationM = entry.lido.elevationM;
+      if (entry.lido && w.lidoRailing && typeof w.lidoRailing === 'object' && !Object.isFrozen(w.lidoRailing)) {
+        try {
+          w.lidoRailing.itmE = entry.lido.itmE;
+          w.lidoRailing.itmN = entry.lido.itmN;
+          w.lidoRailing.elevationM = entry.lido.elevationM;
+        } catch (_) {}
       }
-      if (entry.govBudget !== undefined && w.seaLodGovernor && typeof w.seaLodGovernor === 'object') {
-        w.seaLodGovernor.SCENE_DRAW_CALL_BUDGET = entry.govBudget;
+      if (entry.govBudget !== undefined && w.seaLodGovernor && typeof w.seaLodGovernor === 'object' && !Object.isFrozen(w.seaLodGovernor)) {
+        try {
+          w.seaLodGovernor.SCENE_DRAW_CALL_BUDGET = entry.govBudget;
+        } catch (_) {}
       }
       if (savedMap) savedMap.delete(w);
       if (savedFallback && savedFallback.world === w) savedFallback = null;

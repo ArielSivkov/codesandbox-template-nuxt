@@ -6,7 +6,7 @@
   'use strict';
   const D2R = Math.PI / 180, R2D = 180 / Math.PI;
   const WGS = { a: 6378137, f: 1 / 298.257223563 }, GRS = { a: 6378137, f: 1 / 298.257222101 };
-  const ITM = { lat0: 31.7343936111111, lon0: 35.2045169444444, k0: 1.0000067, x0: 219529.584, y0: 626907.39 };
+  const ITM = Object.freeze({ lat0: 31.7343936111111, lon0: 35.2045169444444, k0: 1.0000067, x0: 219529.584, y0: 626907.39 });
   // EPSG "Israel 1993 to WGS 84 (2)" – 7 פרמטרים, coordinate frame (כמו ש-PROJ בוחר כברירת מחדל). ISR→WGS: X_w = T + (1+s)·R·X_i
   const H7 = { t: [23.772, 17.49, 17.859], r: [0.3132, 1.85274, -1.67299].map(v => v / 3600 * D2R), s: -5.4262e-6 };
 
@@ -41,8 +41,10 @@
 
   function wgs84ToITM(lat, lon, h = 0) {
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [ITM.x0, ITM.y0];
-    const latC = Math.max(-89.999, Math.min(89.999, lat)), hC = Number.isFinite(h) ? h : 0;
-    const [X, Y, Z] = toECEF(latC, lon, hC, WGS);
+    const latC = Math.max(-89.999, Math.min(89.999, lat));
+    const lonC = (((lon + 180) % 360) + 360) % 360 - 180;
+    const hC = Number.isFinite(h) ? Math.max(-10000, Math.min(1e6, h)) : 0;
+    const [X, Y, Z] = toECEF(latC, lonC, hC, WGS);
     const [rx, ry, rz] = H7.r, k = 1 + H7.s, a = X - H7.t[0], b = Y - H7.t[1], c = Z - H7.t[2];
     // היפוך: X_i = Rᵀ·(X_w − T)/(1+s)  (R ≈ אורתוגונלית; שגיאת הקירוב < 1 מ"מ)
     const Xi = (a - rz * b + ry * c) / k, Yi = (rz * a + b - rx * c) / k, Zi = (-ry * a + rx * b + c) / k;
@@ -59,8 +61,9 @@
   }
 
   // כיוון המצלמה האחורית מ-DeviceOrientation (W3C: R = Rz(α)·Rx(β)·Ry(γ); מצלמה = −Z של המכשיר)
+  const wrapDeg = v => (Number.isFinite(v) ? (((v % 360) + 360) % 360) : 0);
   function cameraPose(alpha, beta, gamma) {
-    const a = (Number.isFinite(alpha) ? alpha : 0) * D2R, b = (Number.isFinite(beta) ? beta : 0) * D2R, g = (Number.isFinite(gamma) ? gamma : 0) * D2R;
+    const a = wrapDeg(alpha) * D2R, b = wrapDeg(beta) * D2R, g = wrapDeg(gamma) * D2R;
     const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g);
     const R = [[ca * cg - sa * sb * sg, -sa * cb, ca * sg + sa * sb * cg], [sa * cg + ca * sb * sg, ca * cb, sa * sg - ca * sb * cg], [-cb * sg, sb, cb * cg]];
     const d = [-R[0][2], -R[1][2], -R[2][2]];   // −Z במערכת כדור הארץ (X מזרח, Y צפון, Z למעלה)
@@ -73,5 +76,5 @@
   const iosAlpha = wch => (Number.isFinite(wch) ? (((360 - wch) % 360) + 360) % 360 : 0);
 
   const API = { wgs84ToITM, magToTrue, cameraPose, iosAlpha, DECL_DEFAULT, ITM };
-  if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.ESH_ITM = API;
+  if (typeof module !== 'undefined' && module.exports) module.exports = API; else if (root) root.ESH_ITM = API;
 })(typeof self !== 'undefined' ? self : this);
