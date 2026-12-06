@@ -36,19 +36,20 @@
 
   // Synthetic 8-Satellite Medium-Earth Orbit (MEO ~20,200 km) GPS Constellation over Ashdod
   const GPS_MEO_SATS = Object.freeze([
-    { prn: 'G04', azDeg: 28.0,  elDeg: 34.0, rangeM: 21450000.0 },
-    { prn: 'G09', azDeg: 74.0,  elDeg: 62.0, rangeM: 20480000.0 },
-    { prn: 'G12', azDeg: 132.0, elDeg: 41.0, rangeM: 21120000.0 },
-    { prn: 'G17', azDeg: 185.0, elDeg: 29.0, rangeM: 21890000.0 },
-    { prn: 'G22', azDeg: 224.0, elDeg: 51.0, rangeM: 20760000.0 },
-    { prn: 'G26', azDeg: 278.0, elDeg: 37.0, rangeM: 21310000.0 },
-    { prn: 'G29', azDeg: 315.0, elDeg: 68.0, rangeM: 20340000.0 },
-    { prn: 'G31', azDeg: 352.0, elDeg: 27.0, rangeM: 22010000.0 }
+    Object.freeze({ prn: 'G04', azDeg: 28.0,  elDeg: 34.0, rangeM: 21450000.0 }),
+    Object.freeze({ prn: 'G09', azDeg: 74.0,  elDeg: 62.0, rangeM: 20480000.0 }),
+    Object.freeze({ prn: 'G12', azDeg: 132.0, elDeg: 41.0, rangeM: 21120000.0 }),
+    Object.freeze({ prn: 'G17', azDeg: 185.0, elDeg: 29.0, rangeM: 21890000.0 }),
+    Object.freeze({ prn: 'G22', azDeg: 224.0, elDeg: 51.0, rangeM: 20760000.0 }),
+    Object.freeze({ prn: 'G26', azDeg: 278.0, elDeg: 37.0, rangeM: 21310000.0 }),
+    Object.freeze({ prn: 'G29', azDeg: 315.0, elDeg: 68.0, rangeM: 20340000.0 }),
+    Object.freeze({ prn: 'G31', azDeg: 352.0, elDeg: 27.0, rangeM: 22010000.0 })
   ]);
 
   // Deterministic pseudo-random normal generator (Box-Muller with seeded LCG for reproducible V&V)
   function createSeededRng(seedInput) {
-    let state = (seedInput || 272026) >>> 0;
+    const raw = (typeof seedInput === 'number' && Number.isFinite(seedInput)) ? seedInput : 272026;
+    let state = (raw || 272026) >>> 0;
     function nextUniform() {
       state = (1664525 * state + 1013904223) >>> 0;
       return (state + 0.5) / 4294967296.0;
@@ -599,7 +600,10 @@
    * Uses 3 lightweight Line trails + 1 3-Sigma Ellipsoid Mesh (4 Draw Calls total).
    */
   function createThreeEkfLayer(THREE, scene, ekfOptions) {
-    if (!THREE || !scene) return null;
+    if (!THREE || !scene || typeof THREE.Group !== 'function' || typeof THREE.BufferGeometry !== 'function'
+      || typeof THREE.BufferAttribute !== 'function' || typeof THREE.LineBasicMaterial !== 'function'
+      || typeof THREE.Line !== 'function' || typeof THREE.SphereGeometry !== 'function'
+      || typeof THREE.MeshBasicMaterial !== 'function' || typeof THREE.Mesh !== 'function') return null;
     const opts = Object.assign({ historyPoints: 90 }, (ekfOptions && typeof ekfOptions === 'object') ? ekfOptions : {});
     const maxPts = Number.isFinite(opts.historyPoints) ? Math.max(2, Math.min(2000, Math.floor(opts.historyPoints))) : 90;
 
@@ -658,8 +662,10 @@
       trail.geom.attributes.position.needsUpdate = true;
     }
 
+    let disposed = false;
+
     function updateVisuals(navStep) {
-      if (!navStep || !navStep.truthPos || !navStep.naiveGpsPos || !navStep.ekfPos) return;
+      if (disposed || !navStep || !navStep.truthPos || !navStep.naiveGpsPos || !navStep.ekfPos) return;
       pushPoint(truthTrail, navStep.truthPos);
       pushPoint(naiveTrail, navStep.naiveGpsPos);
       pushPoint(ekfTrail, navStep.ekfPos);
@@ -679,7 +685,6 @@
       ellipsoidMesh.scale.set(sx, sy, sz);
     }
 
-    let disposed = false;
     function dispose() {
       if (disposed) return;
       disposed = true;
@@ -703,7 +708,7 @@
     };
   }
 
-  return {
+  return Object.freeze({
     EKF_CONSTANTS,
     GPS_MEO_SATS,
     createIdentity15,
@@ -711,5 +716,5 @@
     evaluateCanyonTrajectory,
     createNavigationEkfEngine,
     createThreeEkfLayer
-  };
+  });
 });

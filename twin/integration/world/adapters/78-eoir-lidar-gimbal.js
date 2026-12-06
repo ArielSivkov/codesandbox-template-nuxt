@@ -38,7 +38,7 @@
   });
 
   const SENSOR_SPECS = Object.freeze({
-    eo4k: {
+    eo4k: Object.freeze({
       name: 'EO 4K Global-Shutter CMOS',
       widthPx: 3840,
       heightPx: 2160,
@@ -48,8 +48,8 @@
       defaultFocalLengthM: 0.072,
       apertureDiameterM: 0.030,
       wavelengthM: 550.0e-9
-    },
-    lwir: {
+    }),
+    lwir: Object.freeze({
       name: 'LWIR Uncooled VOx Microbolometer (8-14 µm)',
       widthPx: 640,
       heightPx: 512,
@@ -61,18 +61,18 @@
       lambdaCenterM: 10.0e-6,
       netdKelvin: 0.035,
       atmAttenuationPerM: 1.15e-4
-    },
-    lidar905: {
+    }),
+    lidar905: Object.freeze({
       name: '905 nm Direct-ToF Solid-State LiDAR',
       wavelengthM: 905.0e-9,
       timingJitterSec: 85.0e-12,
       beamDivergenceRad: 0.15e-3,
       pointsPerSweep: 640
-    }
+    })
   });
 
   const PERMIT_TARGETS_ASHDOD = Object.freeze({
-    hadekel_skeleton: {
+    hadekel_skeleton: Object.freeze({
       id: 'hadekel_skeleton',
       nameHe: 'מגדלי הדקל / הארז — שלד קומות 1–20 מול היתר בנייה',
       centerX: 18.0,
@@ -84,8 +84,8 @@
       floors: 20,
       boqTotalConcreteM3: 4040.0,
       boqPouredConcreteM3: 3418.0
-    },
-    haerez4_tama: {
+    }),
+    haerez4_tama: Object.freeze({
       id: 'haerez4_tama',
       nameHe: 'הארז 4 — חזית ותוספת בנייה מול היתר תמ"א/פינוי-בינוי',
       centerX: 0.0,
@@ -97,10 +97,11 @@
       floors: 5,
       boqTotalConcreteM3: 820.0,
       boqPouredConcreteM3: 795.0
-    }
+    })
   });
 
   function safeFinite(v, fb) {
+    if (typeof v === 'symbol') return fb;
     const n = Number(v);
     return Number.isFinite(n) ? n : fb;
   }
@@ -389,7 +390,11 @@
    * Color-Coded Synthetic LiDAR As-Built vs. Permit Point Cloud.
    */
   function createThreeEoirLidarLayer(THREE, parentGroup, options = {}) {
-    if (!THREE) return null;
+    if (!THREE || typeof THREE.Group !== 'function' || typeof THREE.BoxGeometry !== 'function'
+      || typeof THREE.MeshBasicMaterial !== 'function' || typeof THREE.InstancedMesh !== 'function'
+      || typeof THREE.BufferGeometry !== 'function' || typeof THREE.BufferAttribute !== 'function'
+      || typeof THREE.LineBasicMaterial !== 'function' || typeof THREE.LineSegments !== 'function'
+      || typeof THREE.Object3D !== 'function' || typeof THREE.Color !== 'function') return null;
     const opts = (options && typeof options === 'object') ? options : {};
     const group = new THREE.Group();
     if (parentGroup && typeof parentGroup.add === 'function') parentGroup.add(group);
@@ -487,7 +492,11 @@
 
     applyPointCloud(currentScanReport, currentSpectrumMode);
 
+    let disposed = false;
+
     function dispose() {
+      if (disposed) return;
+      disposed = true;
       if (group.parent) group.parent.remove(group);
       else if (parentGroup && typeof parentGroup.remove === 'function') parentGroup.remove(group);
       ptGeo.dispose();
@@ -620,7 +629,7 @@
     ctx.fillText(`MAX DEV: +${maxDevCm.toFixed(1)}cm`, rx, h - 5);
   }
 
-  return {
+  return Object.freeze({
     CODATA_CONSTANTS,
     SENSOR_SPECS,
     PERMIT_TARGETS_ASHDOD,
@@ -632,5 +641,5 @@
     runLidarPermitComparisonScan,
     createThreeEoirLidarLayer,
     renderEoirLidarPipCanvas
-  };
+  });
 });

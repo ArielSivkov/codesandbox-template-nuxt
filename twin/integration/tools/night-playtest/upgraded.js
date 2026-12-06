@@ -1026,6 +1026,36 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'קדימה-צורן דרום / לב השרון-השקמה', slug: 'kadima_south_190_684', lat: 32.2588, lon: 34.9167, inLocalNat: true },
       { name: 'ג׳לג׳וליה מערב / חורשים-נירית', slug: 'jaljulia_nirit_193_672', lat: 32.1525, lon: 34.9453, inLocalNat: true },
     ],
+    block127: [
+      { name: 'תל אביב מזרח / ביצרון-רמת ישראל', slug: 'tlv_bitzaron_180_664', lat: 32.0731, lon: 34.7919, inLocalNat: true },
+      { name: 'נס ציונה מרכז / סביוני נצר סרני', slug: 'nessziona_center_179_647', lat: 31.92867, lon: 34.79978, inLocalNat: true },
+      { name: 'הרצליה דרום / נווה אמירים-צמרות', slug: 'herzliya_neveamirim_184_673', lat: 32.1544, lon: 34.8339, inLocalNat: true },
+      { name: 'ראשון לציון מערב / כרמים-רמת אליהו', slug: 'rlz_kramim_179_652', lat: 31.9649, lon: 34.7818, inLocalNat: true },
+    ],
+    block128: [
+      { name: 'תל אביב דרום-מזרח / כפר שלם-התקווה', slug: 'tlv_kfarshalem_180_663', lat: 32.0641, lon: 34.7919, inLocalNat: true },
+      { name: 'בת ים מערב / רמת יוסף-חוף הסלע', slug: 'batyam_hasela_174_657', lat: 32.01319, lon: 34.74761, inLocalNat: true },
+      { name: 'קדימה-צורן מערב / אבן יהודה מזרח', slug: 'kadima_west_190_683', lat: 32.2447, lon: 34.8972, inLocalNat: true },
+      { name: 'תל אביב מרכז / לב העיר-דיזנגוף דרום', slug: 'tlv_levhair_178_664', lat: 32.0730, lon: 34.7707, inLocalNat: true },
+    ],
+    block129: [
+      { name: 'יבנה מרכז-מערב / נווה אילן-נאות שז״ר', slug: 'yavne_shazar_173_642', lat: 31.88038, lon: 34.73400, inLocalNat: true },
+      { name: 'חולון מרכז / אגרובנק-שנקר', slug: 'holon_agrobank_178_657', lat: 32.0099, lon: 34.7710, inLocalNat: true },
+      { name: 'רמת השרון מערב / נווה רסקו-הדר', slug: 'ramathasharon_rasko_183_671', lat: 32.1363, lon: 34.8234, inLocalNat: true },
+      { name: 'פרדסיה דרום / צור משה-קדימה צפון', slug: 'pardesiya_tzurmoshe_190_686', lat: 32.27423, lon: 34.91680, inLocalNat: true },
+    ],
+    block130: [
+      { name: 'רמלה מערב / קריית האמנים-נאות בגין', slug: 'ramla_haomanim_186_647', lat: 31.9200, lon: 34.8560, inLocalNat: true },
+      { name: 'נתניה מרכז-דרום / נאות הרצל-חוף סירונית', slug: 'netanya_sironit_185_692', lat: 32.32842, lon: 34.86315, inLocalNat: true },
+      { name: 'רמת גן מזרח / רמת עמידר-בר אילן', slug: 'ramatgan_amidar_184_662', lat: 32.0552, lon: 34.8343, inLocalNat: true },
+      { name: 'ראש העין מערב / גבעת הסלעים-נחלים', slug: 'roshhaayin_haslaim_194_666', lat: 32.10087, lon: 34.95159, inLocalNat: true },
+    ],
+    block131: [
+      { name: 'קריית עקרון / גני יוחנן-עקרון', slug: 'kiryatekron_181_640', lat: 31.8567, lon: 34.8034, inLocalNat: true },
+      { name: 'נס ציונה צפון / שמורת מליבו-ארגמן', slug: 'nessziona_malibu_179_648', lat: 31.9288, lon: 34.7819, inLocalNat: true },
+      { name: 'רעננה מרכז-מערב / לב הפארק-שכונת 2005', slug: 'raanana_levhapark_186_676', lat: 32.1815, lon: 34.8550, inLocalNat: true },
+      { name: 'מודיעין מרכז / עמק החולה-פרחים', slug: 'modiin_hula_199_644', lat: 31.8932, lon: 34.9935, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

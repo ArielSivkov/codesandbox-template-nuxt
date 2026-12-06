@@ -38,7 +38,7 @@
   });
 
   const SCALE_TIERS_7 = Object.freeze([
-    {
+    Object.freeze({
       tier: 0,
       id: 'TIER_0_LEO_ORBIT',
       nameHe: 'קליפת חלל LEO (550 ק"מ)',
@@ -47,8 +47,8 @@
       nominalDistM: 550000.0,
       geomErrorM: 250.0,
       activeDetail: '1,584 לווייני Starlink Shell 1 + כדור הארץ WGS84 ואטמוספרת ריילי'
-    },
-    {
+    }),
+    Object.freeze({
       tier: 1,
       id: 'TIER_1_STRATOSPHERE',
       nameHe: 'סטרטוספרה ורשת ישראל (80 ק"מ)',
@@ -57,8 +57,8 @@
       nominalDistM: 80000.0,
       geomErrorM: 35.0,
       activeDetail: 'קו חוף הים התיכון, רשת EPSG:2039 ארצית וערפל אופטי מעל מישור החוף'
-    },
-    {
+    }),
+    Object.freeze({
       tier: 2,
       id: 'TIER_2_ASHDOD_METRO',
       nameHe: 'מטרופולין ונמל אשדוד (12 ק"מ)',
@@ -67,8 +67,8 @@
       nominalDistM: 12000.0,
       geomErrorM: 4.5,
       activeDetail: 'נמל אשדוד, גבעת יונה (+53m), רובעי העיר, חרוט הגבהה 25° ורשת DTM'
-    },
-    {
+    }),
+    Object.freeze({
       tier: 3,
       id: 'TIER_3_URBAN_TOWERS',
       nameHe: 'מגדלי אשדוד וקניון עירוני (1.5 ק"מ)',
@@ -77,8 +77,8 @@
       nominalDistM: 1500.0,
       geomErrorM: 0.45,
       activeDetail: 'מגדלי K (148m), דמרי (141.5m), הדקל, כיפת חסימות RF ומסלול נחיתת G-FOLD'
-    },
-    {
+    }),
+    Object.freeze({
       tier: 4,
       id: 'TIER_4_STREET_BLOCK',
       nameHe: 'מתחם רחוב הארז וחזיתות (180 מ\')',
@@ -87,8 +87,8 @@
       nominalDistM: 180.0,
       geomErrorM: 0.04,
       activeDetail: 'חזיתות מרפסות, קווי מגרש קדסטרליים, מערבולות רוח ורחפן ORB-249 ב-6-DOF'
-    },
-    {
+    }),
+    Object.freeze({
       tier: 5,
       id: 'TIER_5_PARCEL_ENTRANCE',
       nameHe: 'כניסת מגרש הארז 4 ומדרכה (15 מ\')',
@@ -97,8 +97,8 @@
       nominalDistM: 15.0,
       geomErrorM: 0.004,
       activeDetail: 'מדרכת אקרשטיין, אבני שפה ת"י 19, תאורת רחוב ונקודת גובה +13.17m ASL'
-    },
-    {
+    }),
+    Object.freeze({
       tier: 6,
       id: 'TIER_6_CURBSTONE_1CM',
       nameHe: 'מיקרו-הנדסה: אבן השפה ומסמר מודד (1 ס"מ)',
@@ -107,11 +107,12 @@
       nominalDistM: 0.01,
       geomErrorM: 0.0001,
       activeDetail: 'אבן שפה תקנית ת"י 19 (פאזה 2×2 ס"מ), מסמר מודד פליז BM-2039-A4 ורשת ניקוז במילימטרים'
-    }
+    })
   ]);
 
   const f32Scratch = new Float32Array(1);
   function safeFinite(v, fb) {
+    if (typeof v === 'symbol') return fb;
     const n = Number(v);
     return Number.isFinite(n) ? n : fb;
   }
@@ -190,7 +191,7 @@
     const betaR0 = [5.802e-6, 13.558e-6, 33.100e-6];
     const betaM0 = [21.0e-6, 21.0e-6, 21.0e-6];
 
-    const hStart = Math.max(0.0, Math.min(H_TOP, Number(hCamMeters) || 0.0));
+    const hStart = Math.max(0.0, Math.min(H_TOP, safeFinite(hCamMeters, 0.0)));
     if (hStart >= H_TOP) {
       return {
         altitudeM: hStart,
@@ -514,7 +515,11 @@
    * drainage grate slots, and Ackerstein paving stones, plus a Brass Survey Nail mesh (BM-2039-A4).
    */
   function createThreeCurbstoneMicroLayer(THREE, parentGroup) {
-    if (!THREE) return null;
+    if (!THREE || typeof THREE.Group !== 'function' || typeof THREE.BoxGeometry !== 'function'
+      || typeof THREE.MeshLambertMaterial !== 'function' || typeof THREE.InstancedMesh !== 'function'
+      || typeof THREE.Object3D !== 'function' || typeof THREE.Color !== 'function'
+      || typeof THREE.CylinderGeometry !== 'function' || typeof THREE.MeshBasicMaterial !== 'function'
+      || typeof THREE.Mesh !== 'function') return null;
     const group = new THREE.Group();
     if (parentGroup && typeof parentGroup.add === 'function') parentGroup.add(group);
 
@@ -571,7 +576,10 @@
     nailMesh.position.set(0.0, 0.153, 0.0);
     group.add(nailMesh);
 
+    let disposed = false;
+
     function applyJitterSimulation(floatingOriginEnabled, timeSec) {
+      if (disposed) return;
       const tSafe = safeFinite(timeSec, 0.0);
       if (floatingOriginEnabled) {
         group.position.set(0, 0, 0);
@@ -586,6 +594,8 @@
     }
 
     function dispose() {
+      if (disposed) return;
+      disposed = true;
       if (group.parent) group.parent.remove(group);
       else if (parentGroup && typeof parentGroup.remove === 'function') parentGroup.remove(group);
       unitBox.dispose();
@@ -604,7 +614,7 @@
     };
   }
 
-  return {
+  return Object.freeze({
     HAEREZ4_ANCHOR_WGS84,
     SCALE_TIERS_7,
     toFloat32,
@@ -617,5 +627,5 @@
     runCurbstoneJitterBenchmark,
     FloatingOriginScaleController,
     createThreeCurbstoneMicroLayer
-  };
+  });
 });

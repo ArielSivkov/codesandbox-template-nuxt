@@ -23,7 +23,7 @@
     const cur = r => r.ovr || r.def;
     const fire = (r, nw, old) => { if (nw === old) return; for (const fn of [...r.subs]) { try { fn(nw, old); } catch (e) { console.warn('[yzmat]', kind, e); } } };
     const okSlot = s => typeof s === 'string' && s.length > 0;
-    const normMeta = m => (m && typeof m === 'object' && !Array.isArray(m)) ? Object.assign({}, m) : {};
+    const normMeta = m => { if (!m || typeof m !== 'object' || Array.isArray(m)) return {}; try { return Object.assign({}, m); } catch (_) { return {}; } };
     return {
       provide(slot, obj, meta) { if (!okSlot(slot)) return obj; const r = rec(slot), old = cur(r); r.def = obj; r.meta = normMeta(meta); if (!r.ovr) fire(r, obj, old); return obj; },
       override(slot, v) {
@@ -39,13 +39,13 @@
       },
       get(slot) { if (!okSlot(slot)) return null; const r = S.get(slot); return r ? cur(r) : null; },
       meta(slot) { if (!okSlot(slot)) return null; const r = S.get(slot); return r ? Object.assign({}, r.meta) : null; },
-      on(slot, fn) { if (!okSlot(slot) || typeof fn !== 'function') return () => {}; const r = rec(slot); r.subs.add(fn); return () => r.subs.delete(fn); },
+      on(slot, fn) { if (!okSlot(slot) || typeof fn !== 'function') return () => {}; const r = rec(slot); r.subs.add(fn); return () => { r.subs.delete(fn); if (!r.def && !r.ovr && !r.subs.size) S.delete(slot); }; },
       withdraw(slot) { if (!okSlot(slot)) return; const r = S.get(slot); if (!r) return; const old = cur(r); r.def = null; r.meta = {}; if (!r.ovr) fire(r, cur(r), old); if (!r.ovr && !r.subs.size) S.delete(slot); },
       slots() { return [...S.entries()].map(([k, r]) => ({ slot: k, owner: r.meta.owner || '', overridden: !!r.ovr, has: !!cur(r), note: r.meta.note || '' })); },
     };
   }
   const M = registry('material');
-  M.geometry = registry('geometry');
+  M.geometry = Object.freeze(registry('geometry'));
   M.version = '1.0';
-  G.YZMAT = M;
+  try { G.YZMAT = Object.freeze(M); } catch (_) {}
 })();

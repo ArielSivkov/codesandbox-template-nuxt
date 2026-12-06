@@ -22,14 +22,15 @@
   let texPlateCache = null, texRimCache = null, texEnvCache = null, texShadowCache = null, texBeamCache = null;
   const hasDoc = () => typeof document !== 'undefined' && document.createElement;
   const canvas2d = (w, h) => { if (!hasDoc()) return null; const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const x = cv.getContext && cv.getContext('2d'); return x ? { cv, x } : null; };
-  const srgb = t => { if ('colorSpace' in t && THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace; return t; };
-  const dataTex = rgba => { const t = new THREE.DataTexture(new Uint8Array(rgba), 1, 1); t.needsUpdate = true; return t; };
+  const srgb = t => { if (t && 'colorSpace' in t && typeof THREE !== 'undefined' && THREE && THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const dataTex = rgba => { if (typeof THREE === 'undefined' || !THREE || typeof THREE.DataTexture !== 'function') return null; const t = new THREE.DataTexture(new Uint8Array(rgba), 1, 1); t.needsUpdate = true; return t; };
 
   // ---------- טקסטורות (קנבס; בלי קבצים)
   function plateTex() {                       // לוחית ישראלית צהובה + פס כחול IL + מסגרת סוכנות "GOOD CAR" (כמו בצילומים)
     if (texPlateCache) return texPlateCache;
+    if (typeof THREE === 'undefined' || !THREE) return null;
     const c = canvas2d(512, 128);
-    if (c) {
+    if (c && typeof THREE.CanvasTexture === 'function') {
       const x = c.x;
       x.fillStyle = '#101215'; x.fillRect(0, 0, 512, 128);
       x.fillStyle = '#f4be18'; x.fillRect(8, 8, 496, 98);
@@ -47,8 +48,9 @@
 
   function rimTex() {                         // חישוק 10 חישורים כטקסטורה – נשמר מגרסה 4 בגלל הממשק (module.exports); החישוק עצמו עכשיו תלת-ממדי
     if (texRimCache) return texRimCache;
+    if (typeof THREE === 'undefined' || !THREE) return null;
     const c = canvas2d(256, 256);
-    if (c) {
+    if (c && typeof THREE.CanvasTexture === 'function') {
       const x = c.x, cx = 128, cy = 128;
       x.fillStyle = '#101318'; x.fillRect(0, 0, 256, 256);
       x.beginPath(); x.arc(cx, cy, 88, 0, Math.PI * 2); x.fillStyle = '#282d35'; x.fill(); x.lineWidth = 14; x.strokeStyle = '#434b56'; x.stroke();
@@ -779,12 +781,14 @@
     const d = clamp(day, 0, 1);
     if (Math.abs(d - ST.day) < 0.01 && lightsOn === ST.lights) return; ST.day = d; ST.lights = lightsOn;
     const M = ST.model.userData.mats, env = 0.25 + 0.75 * d, n = lightsOn ? 1 - d : 0;
-    M.paint.envMapIntensity = 0.95 * env; if (ST.paintStd) ST.paintStd.envMapIntensity = 0.95 * env;
-    M.glass.envMapIntensity = 1.1 * env; M.black.envMapIntensity = 0.9 * env; M.chrome.envMapIntensity = 1.35 * env; M.alloy.envMapIntensity = 1.15 * env;
-    M.lamp.envMapIntensity = 1.3 * env; M.tail.envMapIntensity = 1.1 * env; M.plastic.envMapIntensity = 0.3 * env;
-    M.tail.emissiveIntensity = 0.10 + 0.95 * n; M.tailGlow.emissiveIntensity = 0.55 + 2.2 * n;
-    M.lamp.emissiveIntensity = 0.0 + 1.1 * n; M.drl.emissiveIntensity = 0.6 + 1.4 * n;
-    M.shadow.opacity = 0.85 - 0.25 * (1 - d); M.plate.emissiveIntensity = 0.22 * n;   // תאורת לוחית
+    if (M.paint) M.paint.envMapIntensity = 0.95 * env; if (ST.paintStd) ST.paintStd.envMapIntensity = 0.95 * env;
+    if (M.glass) M.glass.envMapIntensity = 1.1 * env; if (M.black) M.black.envMapIntensity = 0.9 * env; if (M.chrome) M.chrome.envMapIntensity = 1.35 * env; if (M.alloy) M.alloy.envMapIntensity = 1.15 * env;
+    if (M.lamp) { M.lamp.envMapIntensity = 1.3 * env; M.lamp.emissiveIntensity = 0.0 + 1.1 * n; }
+    if (M.tail) { M.tail.envMapIntensity = 1.1 * env; M.tail.emissiveIntensity = 0.10 + 0.95 * n; }
+    if (M.plastic) M.plastic.envMapIntensity = 0.3 * env;
+    if (M.tailGlow) M.tailGlow.emissiveIntensity = 0.55 + 2.2 * n;
+    if (M.drl) M.drl.emissiveIntensity = 0.6 + 1.4 * n;
+    if (M.shadow) M.shadow.opacity = 0.85 - 0.25 * (1 - d); if (M.plate) M.plate.emissiveIntensity = 0.22 * n;   // תאורת לוחית
     if (ST.beam) { ST.beam.material.opacity = 0.95 * n; ST.beam.visible = n > 0.04; }
   }
   const adapter = {
@@ -804,7 +808,7 @@
       ST.car.add(m); ST.model = m;
       ST.wheelsOrig = ST.car.userData.wheels; ST.car.userData.wheels = m.userData.ownWheels;
       ST.beam = makeBeam(); ST.car.add(ST.beam);   // אור על הכביש – אפקט עולם, לא חלק ממידות הרכב (לכן לא בתוך build)
-      world.arielCar = { plate: PLATE, model: 'Audi A1 8X 3-door', source: 'photos 075–082', version: 'car-battalion-5' };
+      try { world.arielCar = { plate: PLATE, model: 'Audi A1 8X 3-door', source: 'photos 075–082', version: 'car-battalion-5' }; } catch (_) {}
       setTier(world.quality && world.quality.tier); applyLight(daylight(world), driving(world));
       if (api && typeof api.on === 'function') ST.unsub = api.on('quality', q => { if (gen !== ST.gen) return; setTier(q && q.tier); });
     },
@@ -865,7 +869,7 @@
       texPlateCache = null; texRimCache = null; texEnvCache = null; texShadowCache = null; texBeamCache = null;
       if (ST.car && ST.wheelsOrig) ST.car.userData.wheels = ST.wheelsOrig;
       for (const c of ST.hidden) c.visible = true;
-      if (ST.world && ST.world.arielCar) delete ST.world.arielCar;
+      try { if (ST.world && ST.world.arielCar) delete ST.world.arielCar; } catch (_) {}
       if (typeof ST.unsub === 'function') try { ST.unsub(); } catch (e) { /* */ }
       ST.lift = 0; ST.liftCur = 0; ST.roadT = 0;
       ST.hidden = []; ST.model = null; ST.beam = null; ST.car = null; ST.wheelsOrig = null; ST.world = null; ST.day = -1; ST.lights = null; ST.tier = null; ST.paintStd = null; ST.unsub = null;
@@ -876,6 +880,6 @@
     YZW.register(adapter);
   }
   if (typeof module === 'object' && module && module.exports) {
-    module.exports = { plateTex, rimTex, build, adapter };
+    module.exports = Object.freeze({ plateTex, rimTex, build, adapter });
   }
 })();

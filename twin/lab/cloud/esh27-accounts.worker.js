@@ -19,11 +19,12 @@ async function pbkdf2(pw, salt) {
 }
 function eq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
 function cors(req) {
-  const o = req.headers.get('origin') || '';
+  const o = (req && req.headers && req.headers.get('origin')) || '';
   return ORIGINS.some(r => r.test(o)) ? { 'access-control-allow-origin': o, 'access-control-allow-headers': 'content-type, authorization', 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS', vary: 'origin' } : {};
 }
 const J = (req, o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...cors(req) } });
-const cleanName = s => String(s || '').trim().slice(0, 40);
+const cleanName = s => (typeof s === 'string' ? s.trim().slice(0, 40) : '');
+const strField = v => (typeof v === 'string' ? v : '');
 const USER_RE = /^[\p{L}\p{N}_.-]{3,24}$/u;
 function cleanAvatar(a) {   // רק שדות מוכרים, ערכים מוגבלים
   a = a && typeof a === 'object' && !Array.isArray(a) ? a : {}; const col = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined;
@@ -56,7 +57,8 @@ async function me(db, uid) {
   return { user: u, profiles: p.map(x => ({ id: x.id, name: x.name, avatar: parseObj(x.avatar), state: parseObj(x.state), updated: x.updated })) };
 }
 async function newProfile(db, uid, name, avatar) {
-  const n = (await db.prepare('SELECT COUNT(*) AS c FROM profiles WHERE user_id=?').bind(uid).first()).c;
+  const row = await db.prepare('SELECT COUNT(*) AS c FROM profiles WHERE user_id=?').bind(uid).first();
+  const n = row && Number.isFinite(+row.c) ? +row.c : 0;
   if (n >= MAX_PROFILES) return null;
   const id = rnd(8), now = Date.now();
   await db.prepare('INSERT INTO profiles (id,user_id,name,avatar,state,created,updated) VALUES (?,?,?,?,?,?,?)').bind(id, uid, cleanName(name) || 'פרופיל ' + (n + 1), cleanAvatar(avatar), '{}', now, now).run();
@@ -66,14 +68,22 @@ async function body(req) { try { const v = await req.json(); return v && typeof 
 
 export default {
   async fetch(req, env) {
+    if (!req || typeof req.url !== 'string') return J(null, { error: 'בקשה לא תקינה' }, 400);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
-    const url = new URL(req.url), p = url.pathname, db = env && env.DB;
+    let url;
+    try { url = new URL(req.url); } catch (e) { return J(req, { error: 'כתובת לא תקינה' }, 400); }
+    const p = url.pathname, db = env && env.DB;
     if (!db) return J(req, { error: 'מסד הנתונים אינו זמין' }, 503);
     try {
       await init(db);
-      if (p === '/api/health') return J(req, { ok: true, google: !!env.GOOGLE_CLIENT_ID });
+      if (p === '/api/health') {
+        if (req.method !== 'GET' && req.method !== 'HEAD') return J(req, { error: 'שיטה לא נתמכת' }, 405);
+        return J(req, { ok: true, google: !!env.GOOGLE_CLIENT_ID });
+      }
       if (p === '/api/signup' && req.method === 'POST') {
-        const b = await body(req), un = String(b.username || '').trim().toLowerCase(), pw = String(b.password || '');
+        const b = await body(req);
+        if (typeof b.username !== 'string' || typeof b.password !== 'string') return J(req, { error: 'שם משתמש וסיסמה חייבים להיות מחרוזת' }, 400);
+        const un = b.username.trim().toLowerCase(), pw = b.password;
         if (!USER_RE.test(un)) return J(req, { error: 'שם משתמש: 3–24 תווים, אותיות/מספרים/_.-' }, 400);
         if (pw.length < 8 || pw.length > 256) return J(req, { error: 'סיסמה: 8–256 תווים' }, 400);
         if (await db.prepare('SELECT 1 FROM users WHERE username=?').bind(un).first()) return J(req, { error: 'שם המשתמש תפוס' }, 409);
@@ -83,14 +93,17 @@ export default {
         return J(req, { token: await session(db, id), ...(await me(db, id)) });
       }
       if (p === '/api/login' && req.method === 'POST') {
-        const b = await body(req), un = String(b.username || '').trim().toLowerCase(), pw = String(b.password || ''), k = 'u:' + un;
+        const b = await body(req);
+        if (typeof b.username !== 'string' || typeof b.password !== 'string' || b.password.length > 256) return J(req, { error: 'שם משתמש או סיסמה לא תקינים' }, 400);
+        const un = b.username.trim().toLowerCase(), pw = b.password, k = 'u:' + un;
+        if (un.length > 64) return J(req, { error: 'שם משתמש לא תקין' }, 400);
         if (await limited(db, k)) return J(req, { error: 'יותר מדי ניסיונות. נסה שוב בעוד 15 דקות' }, 429);
         const u = await db.prepare('SELECT id, pw_hash, pw_salt FROM users WHERE username=?').bind(un).first();
         if (!u || !u.pw_hash || !eq(await pbkdf2(pw, u.pw_salt), u.pw_hash)) { await fail(db, k); return J(req, { error: 'שם משתמש או סיסמה שגויים' }, 401); }
         return J(req, { token: await session(db, u.id), ...(await me(db, u.id)) });
       }
       if (p === '/api/device' && req.method === 'POST') {   // כל טלפון = חשבון משלו אוטומטית (סוד אקראי שנשמר רק בטלפון)
-        const b = await body(req), sec = String(b.secret || '');
+        const b = await body(req), sec = strField(b.secret);
         if (!/^[0-9a-f]{64}$/.test(sec)) return J(req, { error: 'סוד מכשיר לא תקין' }, 400);
         const dh = await sha('dev:' + sec); let u = await db.prepare('SELECT id FROM users WHERE device_hash=?').bind(dh).first();
         if (!u) { const id = rnd(8); await db.prepare('INSERT INTO users (id,device_hash,created) VALUES (?,?,?)').bind(id, dh, Date.now()).run(); await newProfile(db, id, b.profileName || 'אני', b.avatar); u = { id }; }
@@ -98,7 +111,9 @@ export default {
       }
       if (p === '/api/google' && req.method === 'POST') {
         if (!env.GOOGLE_CLIENT_ID) return J(req, { error: 'התחברות עם גוגל עוד לא הוגדרה' }, 501);
-        const b = await body(req), r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(b.credential || ''));
+        const b = await body(req), cred = strField(b.credential).trim();
+        if (!cred || cred.length > 8192) return J(req, { error: 'אסימון גוגל חסר או לא תקין' }, 400);
+        const r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(cred));
         const t = r.ok ? await r.json() : null;
         const validIss = t && (t.iss === 'accounts.google.com' || t.iss === 'https://accounts.google.com');
         if (!t || t.aud !== env.GOOGLE_CLIENT_ID || !validIss || typeof t.sub !== 'string' || !t.sub || !Number.isFinite(+t.exp) || +t.exp * 1000 < Date.now()) return J(req, { error: 'אסימון גוגל לא תקף' }, 401);
@@ -108,9 +123,14 @@ export default {
       }
       const uid = await auth(req, db);
       if (!uid) return J(req, { error: 'צריך להתחבר' }, 401);
-      if (p === '/api/me') return J(req, await me(db, uid));
+      if (p === '/api/me') {
+        if (req.method !== 'GET' && req.method !== 'HEAD') return J(req, { error: 'שיטה לא נתמכת' }, 405);
+        return J(req, await me(db, uid));
+      }
       if (p === '/api/claim' && req.method === 'POST') {   // חשבון מכשיר מקבל שם משתמש וסיסמה – כדי להיכנס גם מטלפון אחר
-        const b = await body(req), un = String(b.username || '').trim().toLowerCase(), pw = String(b.password || '');
+        const b = await body(req);
+        if (typeof b.username !== 'string' || typeof b.password !== 'string') return J(req, { error: 'שם משתמש וסיסמה חייבים להיות מחרוזת' }, 400);
+        const un = b.username.trim().toLowerCase(), pw = b.password;
         if (!USER_RE.test(un)) return J(req, { error: 'שם משתמש: 3–24 תווים, אותיות/מספרים/_.-' }, 400);
         if (pw.length < 8 || pw.length > 256) return J(req, { error: 'סיסמה: 8–256 תווים' }, 400);
         const cur = await db.prepare('SELECT username FROM users WHERE id=?').bind(uid).first();
@@ -137,7 +157,8 @@ export default {
           return J(req, await me(db, uid));
         }
         if (req.method === 'DELETE') {
-          const n = (await db.prepare('SELECT COUNT(*) AS c FROM profiles WHERE user_id=?').bind(uid).first()).c;
+          const row = await db.prepare('SELECT COUNT(*) AS c FROM profiles WHERE user_id=?').bind(uid).first();
+          const n = row && Number.isFinite(+row.c) ? +row.c : 0;
           if (n <= 1) return J(req, { error: 'חייב להישאר פרופיל אחד' }, 400);
           await db.prepare('DELETE FROM profiles WHERE id=?').bind(m[1]).run(); return J(req, await me(db, uid));
         }

@@ -5,15 +5,17 @@
      mode=classic  → WebGLRenderer הישן + onBeforeCompile (כמו גדוד 6 והמשחק היום) + סימולציה על המעבד
    קואורדינטות כמו גדוד 6: x = מזרח, y = מעלה, z = −צפון, יחסית למרכז התחום (VO). */
 
-const DEF = { walkers: 20000, trees: 20000, rain: 200000 };
+const DEF = Object.freeze({ walkers: 20000, trees: 20000, rain: 200000 });
 
 export async function startLab(opt) {
-  const o = Object.assign({ mode: 'webgpu', city: true, crowd: false, trees: false, rain: false, cull: true, dpr: 1, cam: 'orbit', data: null, onStatus: () => {} }, opt);
+  const o = Object.assign({ mode: 'webgpu', city: true, crowd: false, trees: false, rain: false, cull: true, dpr: 1, cam: 'orbit', data: null, onStatus: () => {} }, (opt && typeof opt === 'object') ? opt : {});
+  if (typeof o.onStatus !== 'function') o.onStatus = () => {};
   const N = Object.assign({}, DEF, o.counts || {});
+  const canvas = o.canvas;
+  if (!canvas || typeof canvas !== 'object') throw new Error('startLab: canvas is required');
   const NODE = o.mode !== 'classic';
   const T = NODE ? await import('../vendor/three/three.webgpu.js') : await import('../vendor/three/three.module.js');
   const L = NODE ? await import('../vendor/three/three.tsl.js') : null;
-  const canvas = o.canvas;
   const errors = [];
 
   // ---------- רנדרר ----------
@@ -112,6 +114,7 @@ export async function startLab(opt) {
     stats(windowMs) { const from = windowMs ? performance.now() - windowMs : st.mark; let i = 0; while (i < st.tms.length && st.tms[i] < from) i++;
       return summarize(st.dts.slice(i), st.cpu.slice(i), st.frames, info()); },
     stop() {
+      if (!st.running) return;
       st.running = false;
       removeEventListener('resize', onResize);
       if (offControls) offControls();
@@ -127,12 +130,15 @@ export async function startLab(opt) {
 }
 
 export function summarize(dts, cpu, frames, inf) {
-  const a = Array.isArray(dts) ? dts.filter(Number.isFinite).sort((x, y) => x - y) : [], n = a.length;
+  const a = Array.isArray(dts) ? dts.filter(v => typeof v === 'number' && Number.isFinite(v) && v >= 0).sort((x, y) => x - y) : [], n = a.length;
   const q = p => n ? a[Math.min(n - 1, Math.floor(p * n))] : 0;
   const mean = n ? a.reduce((s, v) => s + v, 0) / n : 0;
-  const c = Array.isArray(cpu) ? cpu.filter(Number.isFinite).sort((x, y) => x - y) : [];
+  const c = Array.isArray(cpu) ? cpu.filter(v => typeof v === 'number' && Number.isFinite(v) && v >= 0).sort((x, y) => x - y) : [];
   const r = inf && typeof inf === 'object' ? inf : {};
-  return { n, frames: Number.isFinite(frames) ? frames : 0, fps: mean > 0 ? 1000 / mean : 0, mean, p50: q(0.5), p95: q(0.95), p99: q(0.99), long: a.filter(v => v > 50).length, cpu50: c.length ? c[Math.floor(c.length / 2)] : 0, calls: r.calls || 0, tris: r.tris || 0 };
+  const safeCalls = typeof r.calls === 'number' && Number.isFinite(r.calls) ? r.calls : 0;
+  const safeTris = typeof r.tris === 'number' && Number.isFinite(r.tris) ? r.tris : 0;
+  const safeFrames = typeof frames === 'number' && Number.isFinite(frames) ? frames : 0;
+  return { n, frames: safeFrames, fps: mean > 0 ? 1000 / mean : 0, mean, p50: q(0.5), p95: q(0.95), p99: q(0.99), long: a.filter(v => v > 50).length, cpu50: c.length ? c[Math.floor(c.length / 2)] : 0, calls: safeCalls, tris: safeTris };
 }
 
 // =====================================================================================

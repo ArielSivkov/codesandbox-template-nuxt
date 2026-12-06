@@ -2,16 +2,17 @@
  * בלי שרת: הורדה / שיתוף בלבד. טקסטים רק דרך textContent. */
 (function () {
   'use strict';
+  if (typeof window === 'undefined' || typeof document === 'undefined' || !window.ESH_ITM) return;
   const I = window.ESH_ITM, $ = id => document.getElementById(id);
   let savedN = 0; try { savedN = +(localStorage.getItem('esh_cap_n') || 0); } catch (e) { savedN = 0; }
-  const S = { geo: null, ori: null, iosHeading: null, absolute: false, decl: I.DECL_DEFAULT, n: Number.isFinite(savedN) && savedN >= 0 ? Math.floor(savedN) : 0 };
+  const S = { geo: null, ori: null, iosHeading: null, absolute: false, decl: Number.isFinite(I.DECL_DEFAULT) ? I.DECL_DEFAULT : 5, n: Number.isFinite(savedN) && savedN >= 0 ? Math.floor(savedN) : 0 };
   if (!Number.isFinite(S.n)) S.n = 0;
   let geoWatchId = null, oriEvent = null;
   const activeUrls = [];
   const trackUrl = u => { activeUrls.push(u); return u; };
   const clearUrls = () => { while (activeUrls.length) { try { URL.revokeObjectURL(activeUrls.pop()); } catch (e) {} } };
   const SAMPLE_TO_ITM = [1507.82, 757.76];   // twin/pipeline/frame.py (הישן 1524.6/753.6 הזיז כל צילום GPS ב-17.29 מ')
-  const set = (id, txt, cls) => { const e = $(id); e.textContent = txt; e.className = cls || ''; };
+  const set = (id, txt, cls) => { const e = $(id); if (!e) return; e.textContent = txt; e.className = cls || ''; };
 
   function startGeo() {
     if (!navigator.geolocation) { set('gps', 'אין תמיכה במיקום', 'bad'); return; }
@@ -36,7 +37,8 @@
     oriEvent = ('ondeviceorientationabsolute' in window) ? 'deviceorientationabsolute' : 'deviceorientation';
     window.addEventListener(oriEvent, onOri);
   }
-  $('perm').onclick = () => { startGeo(); startOri(); $('perm').textContent = 'חיישנים פעילים'; loadSky(); };
+  const permBtn = $('perm');
+  if (permBtn) permBtn.onclick = () => { startGeo(); startOri(); permBtn.textContent = 'חיישנים פעילים'; loadSky(); };
 
   // שמש/ירח (מחלקת השמיים, sky.js) – בדיקת שפיות למצפן
   let SKY = null;
@@ -48,11 +50,14 @@
       const m = SKY.moon(t, obs, { apparent: true }), s = SKY.body('Sun', t, obs, { apparent: true });
       const vis = [m && m.alt > 0 ? `ירח ${m.az.toFixed(0)}° בגובה ${m.alt.toFixed(0)}°` : null, s && s.alt > 0 ? `שמש ${s.az.toFixed(0)}° בגובה ${s.alt.toFixed(0)}°` : null].filter(Boolean);
       set('sky', vis.join(' · ') || 'אין ירח/שמש מעל האופק', 'mut'); S.sky = { moon: { az: m.az, alt: m.alt }, sun: { az: s.az, alt: s.alt } };
-      $('skyHint').textContent = vis.length ? 'כוון את מרכז המסך אל הירח/השמש: הכיוון למעלה צריך להראות את אותו אזימוט (±5°). אחרת – כיול בצורת 8.' : '';
+      const sh = $('skyHint'); if (sh) sh.textContent = vis.length ? 'כוון את מרכז המסך אל הירח/השמש: הכיוון למעלה צריך להראות את אותו אזימוט (±5°). אחרת – כיול בצורת 8.' : '';
     } catch (e) {}
   }
-  setInterval(updSky, 30000);
-  function drawCompass() { const c = $('compass'), x = c.getContext('2d'), W = c.width; x.clearRect(0, 0, W, W); x.save(); x.translate(W / 2, W / 2);
+  const skyTimer = setInterval(updSky, 30000);
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('pagehide', () => { clearInterval(skyTimer); clearUrls(); if (geoWatchId != null && navigator.geolocation) { try { navigator.geolocation.clearWatch(geoWatchId); } catch (e) {} geoWatchId = null; } if (oriEvent) { window.removeEventListener(oriEvent, onOri); oriEvent = null; } });
+  }
+  function drawCompass() { const c = $('compass'); const x = c && c.getContext && c.getContext('2d'); if (!x) return; const W = c.width; x.clearRect(0, 0, W, W); x.save(); x.translate(W / 2, W / 2);
     x.strokeStyle = '#33435f'; x.lineWidth = 4; x.beginPath(); x.arc(0, 0, W / 2 - 6, 0, 6.283); x.stroke();
     const h = S.ori ? S.ori.heading : 0; x.rotate(-h * Math.PI / 180); x.fillStyle = '#e63946'; x.beginPath(); x.moveTo(0, -W / 2 + 14); x.lineTo(-10, -W / 2 + 40); x.lineTo(10, -W / 2 + 40); x.fill();
     x.fillStyle = '#fff'; x.font = 'bold 22px system-ui'; x.textAlign = 'center'; x.fillText('צ', 0, -W / 2 + 64);
@@ -62,10 +67,11 @@
   // צילום
   let pre = null;
   const snap = () => ({ t_iso: new Date().toISOString(), geo: S.geo && Object.assign({}, S.geo), ori: S.ori && Object.assign({}, S.ori) });
-  $('shutter').onclick = () => { pre = snap(); $('file').click(); };
-  $('file').onchange = async () => {
-    const f = $('file').files[0]; if (!f) return; const post = snap(); const buf = await f.arrayBuffer();
-    const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const shutterBtn = $('shutter'), fileEl = $('file');
+  if (shutterBtn && fileEl) shutterBtn.onclick = () => { pre = snap(); fileEl.click(); };
+  if (fileEl) fileEl.onchange = async () => {
+    const f = fileEl.files && fileEl.files[0]; if (!f) return; const post = snap(); const buf = await f.arrayBuffer();
+    const sha = (typeof crypto !== 'undefined' && crypto && crypto.subtle) ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map(b => b.toString(16).padStart(2, '0')).join('') : '';
     S.n = (Number.isFinite(S.n) ? S.n : 0) + 1; try { localStorage.setItem('esh_cap_n', String(S.n)); } catch (e) {}
     const d = new Date(), pad = v => String(v).padStart(2, '0'), id = String(900 + (S.n % 100)).padStart(3, '0');   // 9xx = צילומי מצלמת השטח (לא מתנגש ב-001–899)
     const name = `${id}_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.jpg`;

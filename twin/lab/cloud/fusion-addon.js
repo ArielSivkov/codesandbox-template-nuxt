@@ -5,28 +5,34 @@ async function gzJSON(url) { try { const r = await fetch(url, { cf: { cacheTtl: 
   const ds = r.body.pipeThrough(new DecompressionStream('gzip')); return JSON.parse(await new Response(ds).text()); } catch (e) { return null; } }
 async function ashKeys(env) {
   if (!env || !env.KV) return new Set();
-  try { let k = await env.KV.get('ashkeys'); if (k) return new Set(JSON.parse(k)); } catch (e) {}
-  const r = await fetch('https://raw.githubusercontent.com/ArielSivkov/codesandbox-template-nuxt/twin-world/twin/integration/world/data/cities/ashdod/manifest.json'); if (!r.ok) return new Set();
-  const m = await r.json(); const tiles = Array.isArray(m && m.tiles) ? m.tiles : []; await env.KV.put('ashkeys', JSON.stringify(tiles), { expirationTtl: 86400 }); return new Set(tiles); }
+  try { let k = await env.KV.get('ashkeys'); if (k) { const parsed = JSON.parse(k); if (Array.isArray(parsed)) return new Set(parsed); } } catch (e) {}
+  try {
+    const r = await fetch('https://raw.githubusercontent.com/ArielSivkov/codesandbox-template-nuxt/twin-world/twin/integration/world/data/cities/ashdod/manifest.json'); if (!r.ok) return new Set();
+    const m = await r.json(); const tiles = Array.isArray(m && m.tiles) ? m.tiles : []; await env.KV.put('ashkeys', JSON.stringify(tiles), { expirationTtl: 86400 }); return new Set(tiles);
+  } catch (e) { return new Set(); }
+}
 async function inView(env, sensors) {
   const pos = sensors && (sensors.pos || sensors.gps), head = sensors && sensors.heading;
   if (!pos || !Number.isFinite(pos.lat) || !Number.isFinite(pos.lon) || !Number.isFinite(head)) return null;
-  const it = wgs84ToItm(pos.lat, pos.lon), cam = { E: it.E - OFFSET[0], N: it.N - OFFSET[1], heading: head, hfov: hfovDeg((sensors.video && sensors.video.width) || 2160, (sensors.video && sensors.video.height) || 3840) };
+  const vw = sensors.video && typeof sensors.video.width === 'number' && Number.isFinite(sensors.video.width) && sensors.video.width > 0 ? sensors.video.width : 2160;
+  const vh = sensors.video && typeof sensors.video.height === 'number' && Number.isFinite(sensors.video.height) && sensors.video.height > 0 ? sensors.video.height : 3840;
+  const it = wgs84ToItm(pos.lat, pos.lon), cam = { E: it.E - OFFSET[0], N: it.N - OFFSET[1], heading: head, hfov: hfovDeg(vw, vh) };
   const tx = Math.floor(cam.E / 1000), ty = Math.floor(cam.N / 1000), ak = await ashKeys(env), tiles = new Map();
   for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const k = (tx + dx) + '_' + (ty + dy); const t = await gzJSON((ak.has(k) ? ASH_BASE : IL_BASE) + k + '.json.gz'); if (t) tiles.set(k, t); }
   return { cam: { E: +cam.E.toFixed(1), N: +cam.N.toFixed(1), heading: head, hfov: +cam.hfov.toFixed(1), acc: pos.acc }, buildings: visible(tiles, cam).slice(0, 8) };
 }
 function viewPrompt(v) {
-  if (!v || !Array.isArray(v.buildings) || !v.buildings.length) return '';
+  const list = (v && Array.isArray(v.buildings)) ? v.buildings.filter(b => b && typeof b === 'object' && typeof b.id === 'string') : [];
+  if (!list.length) return '';
   return '\n\nThe map says these buildings should be in the photo, listed left to right with their horizontal position as % of image width:\n' +
-    v.buildings.map(b => `- ${b.id}: from ${b.from_pct}% to ${b.to_pct}%, about ${Math.round(b.dist_m)} m away`).join('\n') +
+    list.map(b => `- ${b.id}: from ${b.from_pct}% to ${b.to_pct}%, about ${Math.round(Number.isFinite(b.dist_m) ? b.dist_m : 0)} m away`).join('\n') +
     '\nAdd to the JSON a field "buildings": [{"id":"<id from the list>","floors_counted":<integer or null if you cannot see it>,"roof_visible":true|false,"ground_visible":true|false,"confidence":0..1}]. Count only floors you can actually see; do not guess from the map.';
 }
 async function fuse(env, photoId, v, parsed) {
   if (!env || !env.KV || !v || !Array.isArray(v.buildings) || !parsed || !Array.isArray(parsed.buildings)) return 0; let n = 0;
   for (const o of parsed.buildings) {
-    if (!o || typeof o !== 'object') continue;
-    const ref = v.buildings.find(b => b.id === o.id); const f = parseInt(o.floors_counted, 10);
+    if (!o || typeof o !== 'object' || typeof o.id !== 'string' || !o.id || o.id.length > 120 || /\.\.|[\/\\]/.test(o.id)) continue;
+    const ref = v.buildings.find(b => b && b.id === o.id); const f = parseInt(o.floors_counted, 10);
     if (!ref || !(f >= 1 && f <= 80)) continue;
     let rec; try { rec = JSON.parse(await env.KV.get('bld:' + o.id) || '{"obs":[]}'); } catch (e) { rec = { obs: [] }; }
     if (!rec || !Array.isArray(rec.obs)) rec = { obs: [] };

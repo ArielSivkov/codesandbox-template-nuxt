@@ -1,15 +1,18 @@
 // אילו בניינים רואים בצילום: מיקום GPS + כיוון מצפן + שדה ראייה → בניינים מהאריחים, עם מיקום אופקי בתמונה (% משמאל).
 // קואורדינטות: GPS → ITM (GRS80 + Helmert, כמו itm.js במשחק) → מסגרת האריחים (sample) = ITM − (1507.82, 757.76), נמדד מ-7,386 בניינים ±0.56 מ'.
 // הסתרה: חלוקה לפרוסות של 0.5°; כל פרוסה שייכת לבניין הקרוב ביותר בה. בניין "נראה" אם יש לו ≥ 4 פרוסות (2°).
-export const OFFSET = [1507.82, 757.76];
+export const OFFSET = Object.freeze([1507.82, 757.76]);
 const D2R = Math.PI / 180;
 // ITM: אותו קוד בדיוק כמו במשחק (js/itm.js נטען לפני הקובץ הזה ומגדיר globalThis.ITM)
 export function wgs84ToItm(lat, lon) {
-  if (!globalThis.ITM || !Number.isFinite(lat) || !Number.isFinite(lon)) return { E: 0, N: 0 };
-  return globalThis.ITM.wgs84ToItm(lat, lon);
+  if (!globalThis.ITM || typeof globalThis.ITM.wgs84ToItm !== 'function' || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return { E: 0, N: 0 };
+  try {
+    const r = globalThis.ITM.wgs84ToItm(lat, lon);
+    return (r && Number.isFinite(r.E) && Number.isFinite(r.N)) ? r : { E: 0, N: 0 };
+  } catch (e) { return { E: 0, N: 0 }; }
 }
 
-function rings(b) { if (!b || !b.r) return []; const r = b.r; return Array.isArray(r[0]) ? r : [r]; }
+function rings(b) { if (!b || !Array.isArray(b.r)) return []; const r = b.r; return Array.isArray(r[0]) ? r : [r]; }
 function dec(r, o) {
   if (!Array.isArray(r) || !Array.isArray(o) || o.length < 2 || !Number.isFinite(o[0]) || !Number.isFinite(o[1])) return [];
   const out = []; let x = o[0], y = o[1];
@@ -25,9 +28,11 @@ function dec(r, o) {
 export function visible(tiles, cam, opts = {}) {
   const o = (opts && typeof opts === 'object') ? opts : {};
   if (!tiles || typeof tiles.values !== 'function' || !cam || !Number.isFinite(cam.E) || !Number.isFinite(cam.N) || !Number.isFinite(cam.heading) || !Number.isFinite(cam.hfov) || cam.hfov <= 0) return [];
-  const R = (Number.isFinite(o.range) && o.range > 0) ? o.range : 350, step = 0.5, hf = Math.min(179, cam.hfov), half = hf / 2, nb = Math.max(1, Math.ceil(hf / step));
+  const R = (Number.isFinite(o.range) && o.range > 0) ? Math.min(50000, o.range) : 350, step = 0.5, hf = Math.min(179, cam.hfov), half = hf / 2, nb = Math.max(1, Math.ceil(hf / step));
   const owner = new Array(nb).fill(null), dist = new Array(nb).fill(Infinity), B = new Map();
-  for (const t of tiles.values()) for (const b of (t && t.b) || []) {
+  for (const t of tiles.values()) {
+    const bList = t && Array.isArray(t.b) ? t.b : [];
+    for (const b of bList) {
     const r0 = rings(b)[0];
     const P = dec(r0, t.o); if (!P.length) continue;
     let cx = 0, cy = 0; for (const p of P) { cx += p[0]; cy += p[1]; } cx /= P.length; cy /= P.length;
@@ -39,6 +44,7 @@ export function visible(tiles, cam, opts = {}) {
         if (rel < -half || rel >= half) continue; const s = Math.min(nb - 1, Math.max(0, Math.floor((rel + half) / step))); if (d < dist[s]) { dist[s] = d; owner[s] = b; } }
     }
     B.set(b, { id: b.i, name: b.n || '', h: Number.isFinite(b.h) ? b.h / 10 : 0, f: b.f || null, cx, cy });
+    }
   }
   const seen = new Map();
   owner.forEach((b, s) => { if (!b) return; const v = seen.get(b) || { s0: s, s1: s, d: Infinity, n: 0 }; v.s0 = Math.min(v.s0, s); v.s1 = Math.max(v.s1, s); v.d = Math.min(v.d, dist[s]); v.n++; seen.set(b, v); });
@@ -52,5 +58,7 @@ export function visible(tiles, cam, opts = {}) {
 export function hfovDeg(w, h, f35 = 24) {
   if (!Number.isFinite(w) || !Number.isFinite(h) || !(w > 0) || !(h > 0)) return 60;
   if (!Number.isFinite(f35) || !(f35 > 0)) f35 = 24;
-  const diag = Math.hypot(w, h); return 2 * Math.atan((w / diag) * 21.63 / f35) / D2R;
+  const s = Math.max(w, h), wn = w / s, hn = h / s;
+  const diag = Math.hypot(wn, hn);
+  return 2 * Math.atan((wn / diag) * 21.63 / f35) / D2R;
 }

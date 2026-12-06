@@ -12,6 +12,8 @@
  *    או אפורה בשפת הכביש, אבן גן בשוליים. כיוון הריצוף לאורך הרחוב.
  *  · פנסי רחוב: אור אמיתי בשיידר (K הפנסים הקרובים, Lambert + ברק GGX עמום עם חספוס מהמפה – בלי "פלסטיק") על כביש/מדרכה/קרקע;
  *    כתמי האור השטוחים של atmo-lite דועכים ליד המצלמה (נשארים רחוק). מיקומי הפנסים = אותם של atmo-lite / procgen.
+ *    בלי ספירה כפולה (01.12, משימה 8 ①): פנס שמואר בשיידר במשקל w מקבל כתם שטוח במשקל (1−w) בלבד; w דועך ברכות בקצה בחירת K
+ *    (לפי מרחק הפנס ה-K+1). לפני: K הפנסים הקרובים קיבלו גם אור בשיידר וגם כתם מלא ממבט על → כתמים לבנים רוויים.
  *  · קרקע (W.MAT.terrain + עותקי הצמחייה): פרטי דשא/עשב יבש/חול לפי הגוון, ליד המצלמה; אור פנסים.
  *  · חזיתות (תוסף הבניינים, YZMAT 'buildings.facade'): טיח, חיפוי אבן וגג – אותו ממשק uniforms, רזולוציה גבוהה יותר.
  * תכונת קודקוד חדשה aEsh (2 בתים לקודקוד) על רשתות הכביש: רוחב (דצ"מ) וזרע לרחוב – לחישוב סימונים ואבני שפה.
@@ -20,7 +22,8 @@
 (function () {
   'use strict';
   const BASE = 'assets/tex-hd/';
-  const H = window.YZHd = window.YZHd || {};
+  const WIN = typeof window !== 'undefined' ? window : globalThis;
+  const H = WIN.YZHd = WIN.YZHd || {};
   const P = H.params = Object.assign({
     lampI: 380,              // עוצמת פנס (יחידות three; מכויל מול תמונת הלילה 097: אספלט מואר ~(186,162,134))
     lampR: 42,               // טווח השפעה (מ')
@@ -56,15 +59,19 @@
   const COLOR = new Set(['asphC', 'pavG', 'pavR', 'conC', 'curbRW', 'curbG', 'plaster', 'stone', 'roof']);   // sRGB; השאר נתונים ליניאריים
   const RAW = new Set(['plaster', 'stone', 'roof']);   // תוסף הבניינים קורא .g גולמי (כמו הטקסטורות המקוריות שלו, בלי המרת צבע)
 
-  const S = { world: null, api: null, tier: null, want: null, gen: 0, tex: {}, pend: [], groups: {}, orig: null, mat: {}, patched: new Set(), fac: null,
+  const S = { world: null, api: null, tier: null, want: null, gen: 0, initGen: 0, tex: {}, pend: [], groups: {}, orig: null, mat: {}, patched: new Set(), fac: null,
     pool: null, beautySaved: null, scanT: 0, lampT: 0, startAt: 0, started: false, qT: 0, errors: [], timings: {}, lampsUsed: 0 };
-  const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+  const clamp = (x, a, b) => (!Number.isFinite(x) ? a : x < a ? a : x > b ? b : x);
+  const tierOf = t => (typeof t === 'string' && Object.prototype.hasOwnProperty.call(TIERS, t) ? t : 'medium');
+  const pushErr = msg => { S.errors.push(String(msg)); if (S.errors.length > 50) S.errors.splice(0, S.errors.length - 50); };
+  if (typeof THREE === 'undefined' || !THREE || typeof THREE.Vector2 !== 'function' || typeof THREE.Vector3 !== 'function' || typeof THREE.Color !== 'function' || typeof YZW === 'undefined' || !YZW.register) return;
 
   // ------------------------------------------------------------------ uniforms משותפים (עדכון אחד לכל החומרים)
   const KMAX = 12;
   const SH = {
     uEshOrigin: { value: new THREE.Vector2() },
     uEshLampP: { value: Array.from({ length: KMAX }, () => new THREE.Vector3()) },
+    uEshLampW: { value: new Array(KMAX).fill(1) },   // משקל כל פנס בשיידר (דעיכה בקצה הבחירה; הכתם השטוח מקבל 1−w)
     uEshLampN: { value: 0 }, uEshLampC: { value: new THREE.Color(1, 1, 1) }, uEshLampI: { value: 0 }, uEshLampR: { value: 42 },
     uEshSpecK: { value: 1 }, uEshEmisK: { value: 0.35 }, uEshNrmK: { value: 1 }, uEshAmbK: { value: 1 }, uEshCone: { value: new THREE.Vector2(0.42, 0.78) },
   };
@@ -77,7 +84,7 @@ varying vec3 vEshW; varying vec2 vEshP; varying vec2 vEshUv; varying vec2 vEshA;
   const V_BODY = `
 { vec4 eshWP = modelMatrix * vec4(transformed, 1.0); vEshW = eshWP.xyz; vEshP = vec2(eshWP.x, -eshWP.z) - uEshOrigin; vEshUv = uv; vEshA = vec2(aEsh.x * 0.1, aEsh.y / 255.0); }`;
   const F_COMMON = `
-uniform vec3 uEshLampP[ESH_KMAX1]; uniform int uEshLampN; uniform vec3 uEshLampC; uniform float uEshLampI, uEshLampR, uEshSpecK, uEshEmisK, uEshNrmK, uEshAmbK; uniform vec2 uEshCone;
+uniform vec3 uEshLampP[ESH_KMAX1]; uniform float uEshLampW[ESH_KMAX1]; uniform int uEshLampN; uniform vec3 uEshLampC; uniform float uEshLampI, uEshLampR, uEshSpecK, uEshEmisK, uEshNrmK, uEshAmbK; uniform vec2 uEshCone;
 varying vec3 vEshW; varying vec2 vEshP; varying vec2 vEshUv; varying vec2 vEshA;
 float eshRough = 0.9;
 float eshLine(float x, float c, float hw) { float aa = fwidth(x) * 0.8 + 1e-4; return 1.0 - smoothstep(-aa, aa, abs(x - c) - hw); }
@@ -89,8 +96,10 @@ mat3 eshTBN(vec3 eye_pos, vec3 surf_norm, vec2 uv) {   // כמו getTangentFrame
   // פנסים: K הקרובים, Lambert + GGX עמום (F0=0.04, חספוס מהמפה) – אותו קוד לכביש, מדרכה וקרקע
   const F_LAMPS = `
 #if ESH_KMAX > 0
+float eFade = 1.0;
 #ifdef ESH_NEAR_ONLY
-if (length(vEshW - cameraPosition) < 90.0)
+float eCamD = length(vEshW - cameraPosition); eFade = 1.0 - smoothstep(70.0, 90.0, eCamD);   // קרקע: חיתוך ביצועים ב-90 מ' – בדעיכה רכה 70→90 (היה גבול חד)
+if (eCamD < 90.0)
 #endif
 {
   vec3 eNw = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
@@ -102,7 +111,7 @@ if (length(vEshW - cameraPosition) < 90.0)
     vec3 Lv = uEshLampP[i] - vEshW; float d2 = dot(Lv, Lv);
     if (d2 > eR2) continue;
     float win = 1.0 - d2 / eR2; win *= win;
-    float E = uEshLampI * win / (d2 + 1.0);
+    float E = uEshLampI * uEshLampW[i] * win * eFade / (d2 + 1.0);
     vec3 L = Lv * inversesqrt(d2); float nl = max(dot(eNw, L), 0.0);
     E *= smoothstep(uEshCone.x, uEshCone.y, L.y);   // פנס רחוב מכוון מטה (חיתוך ~70° מהאנך) – כתמי אור כמו בתמונה 097
     reflectedLight.directDiffuse += uEshLampC * (E * nl) * BRDF_Lambert(material.diffuseColor);
@@ -205,7 +214,7 @@ varying vec3 vEshW; varying vec2 vEshP;`;
   const G_V_BODY = `
 { vec4 eshWP = modelMatrix * vec4(transformed, 1.0); vEshW = eshWP.xyz; vEshP = vec2(eshWP.x, -eshWP.z) - uEshOrigin; }`;
   const G_F_HEAD = `
-uniform vec3 uEshLampP[ESH_KMAX1]; uniform int uEshLampN; uniform vec3 uEshLampC; uniform float uEshLampI, uEshLampR, uEshSpecK, uEshEmisK, uEshGroundK, uEshAmbK; uniform vec2 uEshCone;
+uniform vec3 uEshLampP[ESH_KMAX1]; uniform float uEshLampW[ESH_KMAX1]; uniform int uEshLampN; uniform vec3 uEshLampC; uniform float uEshLampI, uEshLampR, uEshSpecK, uEshEmisK, uEshGroundK, uEshAmbK; uniform vec2 uEshCone;
 uniform sampler2D uEshGround;
 varying vec3 vEshW; varying vec2 vEshP;
 float eshRough = 0.95;`;
@@ -299,8 +308,10 @@ float eshRough = 0.95;`;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vEshD;').replace('#include <project_vertex>', '#include <project_vertex>\nvEshD = -mvPosition.z;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vEshD; uniform vec2 uEshPoolNear;').replace('#include <opaque_fragment>', 'diffuseColor.a *= smoothstep(uEshPoolNear.x, uEshPoolNear.y, vEshD);\n#include <opaque_fragment>'); };
     m.customProgramCacheKey = () => 'yz-hd-pool-v1'; m.needsUpdate = true; S.pool = m;
+    A.onRebuild = (world) => { POOLT.length = 0; if (S.tier && TIERS[S.tier].k > 0) updateLamps(world, TIERS[S.tier].k); };   // atmo-lite מאפס את צבעי הכתמים בכל בנייה
   }
-  function unpatchPools() { const m = S.pool; if (!m) return; const u = m.userData.yzHd; if (u) { if (u.own) m.onBeforeCompile = u.prev; else delete m.onBeforeCompile; delete m.customProgramCacheKey; delete m.userData.yzHd; m.needsUpdate = true; } S.pool = null; }
+  function unpatchPools() { const m = S.pool; if (!m) return; const u = m.userData.yzHd; if (u) { if (u.own) m.onBeforeCompile = u.prev; else delete m.onBeforeCompile; delete m.customProgramCacheKey; delete m.userData.yzHd; m.needsUpdate = true; } S.pool = null;
+    const A = window.YZAtmoLite; if (A) { delete A.onRebuild; if (POOLT.length) poolSplit(A, BI, LW, 0, POOLT); } }
 
   // ------------------------------------------------------------------ תכונת aEsh על רשתות הכביש (רוחב בדצ"מ + זרע לרחוב)
   function seedOf(x, z) { let h = 2166136261; const s = Math.round(x * 2) + ',' + Math.round(z * 2); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) % 251; }
@@ -336,12 +347,13 @@ float eshRough = 0.95;`;
   }
   function maxAniso() { try { return S.world.renderer.capabilities.getMaxAnisotropy(); } catch (e) { return 1; } }
   async function loadTier(tier) {
-    const tc = TIERS[tier], gen = ++S.gen; S.want = tier; const out = {}, res = {};
+    tier = tierOf(tier);
+    const tc = TIERS[tier] || TIERS.medium, gen = ++S.gen; S.want = tier; const out = {}, res = {};
     if (S.pend) { for (const it of S.pend) it.t.dispose(); S.pend = null; }   // העלאה ישנה שלא הסתיימה
     const jobs = Object.entries(GROUPS).map(async ([g, keys]) => {
       if ((g === 'ground' && !tc.ground) || (g === 'facade' && !tc.facade)) { res[g] = 'skip'; return; }
       try { const ts = await Promise.all(keys.map(k => loadTex(k, tc.f[k], tc, gen))); keys.forEach((k, i) => { out[k] = ts[i]; }); res[g] = 'ok'; }
-      catch (e) { res[g] = 'failed'; S.errors.push(g + ': ' + e.message); keys.forEach(k => { if (out[k]) { out[k].dispose(); delete out[k]; } }); }
+      catch (e) { res[g] = 'failed'; pushErr(g + ': ' + e.message); keys.forEach(k => { if (out[k]) { out[k].dispose(); delete out[k]; } }); }
     });
     await Promise.all(jobs);
     if (gen !== S.gen) { for (const t of Object.values(out)) t.dispose(); return; }
@@ -359,7 +371,7 @@ float eshRough = 0.95;`;
 
   // ------------------------------------------------------------------ החלה / החזרה
   function applyTier(tier, res, gen) {
-    if (gen !== S.gen) return;
+    if (gen !== S.gen || !S.world || !S.world.data || !S.world.data.W) return;
     const W = S.world.data.W, tc = TIERS[tier], old = S.tex, oldMat = Object.assign({}, S.mat);
     const nt = {}; for (const k of Object.keys(old)) nt[k] = old[k];
     // קבוצה שנכשלה: נשאר מה שהיה (גם אם זו הדרגה הקודמת); קבוצה שהצליחה: מחליפה
@@ -386,7 +398,7 @@ float eshRough = 0.95;`;
     H.applied = { tier, at: Math.round(performance.now()), res };
     if (S.api) S.api.emit('hd', { tier, res });
   }
-  function scanGround(tc) { const W = S.world.data.W; for (const t of W.tiles.values()) if (t.terrain && t.terrain.material) patchGround(t.terrain.material, tc || TIERS[S.tier]); }
+  function scanGround(tc) { const W = S.world && S.world.data && S.world.data.W; if (!W || !W.tiles) return; for (const t of W.tiles.values()) if (t && t.terrain && t.terrain.material) patchGround(t.terrain.material, tc || TIERS[tierOf(S.tier)]); }
   function facadeApply() {
     const m = window.YZMAT && YZMAT.get('buildings.facade'), U = m && m.userData && m.userData.uniforms;
     if (!U || !U.uTexP || !S.tex.plaster) return false;
@@ -401,46 +413,89 @@ float eshRough = 0.95;`;
     if (!on && S.beautySaved) { B.day.road = S.beautySaved.road; B.day.walk = S.beautySaved.walk; S.beautySaved = null; }
   }
   function restoreAll() {
-    const W = S.world && S.world.data && S.world.data.W; if (!W) return;
-    if (S.orig) { for (const t of W.tiles.values()) eachRoadMesh(t, m => { if (m.material === S.mat.road) m.material = S.orig.road; else if (m.material === S.mat.walk) m.material = S.orig.walk; if (m.geometry && m.geometry.attributes.aEsh) m.geometry.deleteAttribute('aEsh'); });
+    const W = S.world && S.world.data && S.world.data.W;
+    if (W && S.orig) { for (const t of W.tiles.values()) eachRoadMesh(t, m => { if (m.material === S.mat.road) m.material = S.orig.road; else if (m.material === S.mat.walk) m.material = S.orig.walk; if (m.geometry && m.geometry.attributes.aEsh) m.geometry.deleteAttribute('aEsh'); });
       W.MAT.road = S.orig.road; W.MAT.walk = S.orig.walk; }
     for (const m of [...S.patched]) unpatchGround(m);
+    if (POOLT.length) poolSplit(window.YZAtmoLite, BI, LW, 0, POOLT);
     unpatchPools(); facadeRestore(); beautyNeutral(false);
     if (S.mat.road) S.mat.road.dispose(); if (S.mat.walk) S.mat.walk.dispose(); S.mat = {};
-    for (const t of Object.values(S.tex)) if (t) t.dispose(); S.tex = {}; S.tier = null; S.groups = {};
-    if (S.pend) for (const it of S.pend) it.t.dispose(); S.pend = null; S.gen++;
+    for (const t of Object.values(S.tex)) if (t) t.dispose(); S.tex = {}; S.tier = null; S.want = null; S.groups = {};
+    if (S.pend) for (const it of S.pend) it.t.dispose();
+    if (S.tmp) for (const t of Object.values(S.tmp)) if (t) t.dispose();
+    S.pend = null; S.tmp = null; S.orig = null; S.lastL = null;
+    S.started = false; S.startAt = 0; S.qT = 0; S.lampT = 0; S.scanT = 0; S.lampsUsed = 0;
+    S.world = null; S.api = null; S.gen++; S.initGen++;
   }
 
   // ------------------------------------------------------------------ פנסים: K הקרובים לנקודה שלפני המצלמה
   // בחירה בסריקה אחת עם רשימה קצרה ממוינת (בלי מיון של כל הפנסים ובלי הקצאות – חשוב למעבד של טלפון)
-  const _f = new THREE.Vector3(), BD = new Float64Array(KMAX), BX = new Float64Array(KMAX), BY = new Float64Array(KMAX), BZ = new Float64Array(KMAX);
+  const _f = new THREE.Vector3(), BD = new Float64Array(KMAX + 1), BX = new Float64Array(KMAX + 1), BY = new Float64Array(KMAX + 1), BZ = new Float64Array(KMAX + 1), BI = new Int32Array(KMAX + 1);
   let nB = 0, atmoOnT = 0, atmoOn = false;
-  function keep(K, d, x, y, z) {
+  // שומרים K+1 מועמדים: ה-K+1 מגדיר את קצה הבחירה לדעיכה (בלי קפיצה 1→0 כשפנס נכנס/יוצא מהקבוצה)
+  function keep(K, d, x, y, z, idx) {
     if (nB === K && d >= BD[K - 1]) return;
     let i = nB < K ? nB++ : K - 1;
-    while (i > 0 && BD[i - 1] > d) { BD[i] = BD[i - 1]; BX[i] = BX[i - 1]; BY[i] = BY[i - 1]; BZ[i] = BZ[i - 1]; i--; }
-    BD[i] = d; BX[i] = x; BY[i] = y; BZ[i] = z;
+    while (i > 0 && BD[i - 1] > d) { BD[i] = BD[i - 1]; BX[i] = BX[i - 1]; BY[i] = BY[i - 1]; BZ[i] = BZ[i - 1]; BI[i] = BI[i - 1]; i--; }
+    BD[i] = d; BX[i] = x; BY[i] = y; BZ[i] = z; BI[i] = idx == null ? -1 : idx;
   }
+  // משקלי השיידר: d2 = מדד הבחירה (ריבוע מרחק) של K הנבחרים, edge2 = של המועמד ה-K+1 (Infinity אם אין). אותה דעיכה כמו atmo-lite (75%→100%).
+  function lampWeights(d2, n, edge2, out) {
+    if (!out || typeof out !== 'object' || Object.isFrozen(out)) out = [];
+    if (!d2 || !Number.isFinite(n) || n <= 0) return out;
+    const e = Number.isFinite(edge2) && edge2 >= 0 ? Math.sqrt(edge2) : Infinity, a = 0.75 * e;
+    for (let i = 0; i < n; i++) {
+      const dv = d2[i];
+      if (!Number.isFinite(dv) || dv < 0 || !Number.isFinite(e)) { out[i] = 1; continue; }
+      const t = clamp((Math.sqrt(dv) - a) / Math.max(1e-6, e - a), 0, 1); out[i] = 1 - t * t * (3 - 2 * t);
+    }
+    return out;
+  }
+  H.lampWeights = lampWeights;
+  // כתמי atmo-lite: פנס מואר בשיידר במשקל w → כתם במשקל בסיס×(1−w). touched = אינדקסים ששונו בסבב הקודם (מוחזרים לבסיס).
+  const _pc = new THREE.Color();
+  function poolSplit(A, idx, w, n, touched) {
+    const pl = A && A.pools, base = A && A.lamps && A.lamps.geometry && A.lamps.geometry.attributes && A.lamps.geometry.attributes.color;
+    if (!Array.isArray(touched) || Object.isFrozen(touched)) touched = [];
+    if (!pl || !pl.setColorAt || !base) { touched.length = 0; return 0; }
+    const setS = v => _pc.setScalar(v), b = base.array; let ch = 0;
+    for (const j of touched) if (j >= 0 && j < A.cnt) { pl.setColorAt(j, setS(b[j * 3])); ch++; }
+    touched.length = 0;
+    const cnt = idx && w && Number.isFinite(n) && n > 0 ? Math.min(n, idx.length, w.length) : 0;
+    for (let i = 0; i < cnt; i++) { const j = idx[i]; if (!Number.isFinite(j) || j < 0 || j >= A.cnt) continue; const wi = clamp(w[i], 0, 1); pl.setColorAt(j, setS(b[j * 3] * (1 - wi))); touched.push(j); ch++; }
+    if (ch && pl.instanceColor) pl.instanceColor.needsUpdate = true;
+    return ch;
+  }
+  H.poolSplit = poolSplit;
+  const LW = new Array(KMAX).fill(1), POOLT = [];
   function nightK(world) {
     const A = window.YZAtmoLite, now = performance.now();
-    if (now > atmoOnT) { atmoOnT = now + 2000; atmoOn = YZW.plugins().some(p => p.id === 'atmo-lite' && p.state === 'on'); }
-    if (A && typeof A.night === 'number' && atmoOn) return A.night; return clamp((2 - world.sun.elevation) / 8, 0, 1);
+    if (now > atmoOnT) { atmoOnT = now + 2000; atmoOn = !!(window.YZW && YZW.plugins && YZW.plugins().some(p => p.id === 'atmo-lite' && p.state === 'on')); }
+    if (A && typeof A.night === 'number' && Number.isFinite(A.night) && atmoOn) return A.night;
+    if (!world || !world.sun) return 0;
+    return clamp((2 - world.sun.elevation) / 8, 0, 1);
   }
   function updateLamps(world, K) {
-    const night = nightK(world); SH.uEshLampI.value = P.lampI * night;
-    SH.uEshLampR.value = P.lampR; SH.uEshLampC.value.setRGB(P.lampC[0], P.lampC[1], P.lampC[2]);
+    if (!world || !world.camera || !world.camera.position) return;
+    const night = nightK(world); SH.uEshLampI.value = (Number.isFinite(P.lampI) ? P.lampI : 380) * night;
+    SH.uEshLampR.value = Number.isFinite(P.lampR) && P.lampR > 0 ? P.lampR : 42;
+    const lc = Array.isArray(P.lampC) && P.lampC.length >= 3 ? P.lampC : [1.0, 0.76, 0.54];
+    SH.uEshLampC.value.setRGB(lc[0], lc[1], lc[2]);
     if (P.k != null) K = Math.min(K, P.k);
-    SH.uEshAmbK.value = K > 0 && P.lamps ? 1 - night * (1 - P.ambNight) : 1;   // בלי פנסים בשיידר (חסכונית) – האיזון הישן נשאר
-    if (night < 0.02 || !K || !P.lamps) { SH.uEshLampN.value = 0; S.lampsUsed = 0; return; }
+    SH.uEshAmbK.value = K > 0 && P.lamps ? 1 - night * (1 - (Number.isFinite(P.ambNight) ? P.ambNight : 0.3)) : 1;   // בלי פנסים בשיידר (חסכונית) – האיזון הישן נשאר
+    if (night < 0.02 || !K || !P.lamps) { SH.uEshLampN.value = 0; S.lampsUsed = 0; if (POOLT.length) poolSplit(window.YZAtmoLite, BI, LW, 0, POOLT); return; }
+    const K1 = K + 1;
     const cam = world.camera.position; world.camera.getWorldDirection(_f); _f.y = 0; if (_f.lengthSq() < 1e-6) _f.set(0, 0, -1); _f.normalize();
     const px = cam.x + _f.x * 22, pz = cam.z + _f.z * 22, fx = _f.x, fz = _f.z; nB = 0;
     const A = window.YZAtmoLite;
     if (A && A.lamps && A.cnt > 0 && A.lamps.visible !== false) { const p = A.lamps.geometry.attributes.position.array;
-      for (let i = 0; i < A.cnt; i++) { const x = p[i * 3], z = p[i * 3 + 2]; let d = (x - px) * (x - px) + (z - pz) * (z - pz); if ((x - cam.x) * fx + (z - cam.z) * fz < -12) d *= 4; keep(K, d, x, p[i * 3 + 1], z); } }
-    else if (world.providers.lamps && world.providers.lamps.length) { for (const l of world.providers.lamps) { let d = (l.x - px) * (l.x - px) + (l.z - pz) * (l.z - pz); if ((l.x - cam.x) * fx + (l.z - cam.z) * fz < -12) d *= 4;
-      if (nB === K && d >= BD[K - 1]) continue; keep(K, d, l.x, (l.y != null ? l.y : Math.max(0, world.data.H(l.x, l.z))) + P.lampH, l.z); } }
-    for (let i = 0; i < nB; i++) SH.uEshLampP.value[i].set(BX[i], BY[i], BZ[i]);
-    SH.uEshLampN.value = nB; S.lampsUsed = nB;
+      for (let i = 0; i < A.cnt; i++) { const x = p[i * 3], z = p[i * 3 + 2]; let d = (x - px) * (x - px) + (z - pz) * (z - pz); if ((x - cam.x) * fx + (z - cam.z) * fz < -12) d *= 4; keep(K1, d, x, p[i * 3 + 1], z, i); } }
+    else if (world.providers && world.providers.lamps && world.providers.lamps.length) { for (const l of world.providers.lamps) { if (!l || !Number.isFinite(l.x) || !Number.isFinite(l.z)) continue; let d = (l.x - px) * (l.x - px) + (l.z - pz) * (l.z - pz); if ((l.x - cam.x) * fx + (l.z - cam.z) * fz < -12) d *= 4;
+      if (nB === K1 && d >= BD[K1 - 1]) continue; keep(K1, d, l.x, (l.y != null ? l.y : Math.max(0, world.data && world.data.H ? world.data.H(l.x, l.z) : 0)) + P.lampH, l.z); } }
+    const n = Math.min(nB, K); lampWeights(BD, n, nB > K ? BD[K] : Infinity, LW);
+    for (let i = 0; i < n; i++) { SH.uEshLampP.value[i].set(BX[i], BY[i], BZ[i]); SH.uEshLampW.value[i] = LW[i]; }
+    SH.uEshLampN.value = n; S.lampsUsed = n;
+    if (A && A.lamps && A.cnt > 0 && A.lamps.visible !== false) poolSplit(A, BI, LW, n, POOLT); else if (POOLT.length) poolSplit(A, BI, LW, 0, POOLT);
   }
 
   // ------------------------------------------------------------------ מדדים לדוח
@@ -449,29 +504,36 @@ float eshRough = 0.95;`;
     for (const [k, t] of Object.entries(S.tex)) { if (!t || !t.userData.px) continue; const [w, h] = t.userData.px; const b = w * h * 4 * 4 / 3; bytes += b; list.push({ k, w, h, mb: +(b / 1048576).toFixed(2) }); }
     return { tier: S.tier, want: S.want, groups: Object.assign({}, S.groups), gpuMB: +(bytes / 1048576).toFixed(1), textures: list, lamps: S.lampsUsed, patchedGround: S.patched.size, errors: S.errors.slice(-5), timings: S.timings, started: S.started };
   };
-  H.reload = () => { if (S.world) { S.started = true; loadTier(S.world.quality.tier).then(() => {}); } };
+  H.reload = () => { if (S.world) { S.started = true; loadTier(S.world.quality && S.world.quality.tier).catch(e => pushErr(e)); } };
 
   YZW.register({
     id: 'hd', name: 'חומרים חדים: כביש, סימונים, מדרכות, אבני שפה, קרקע, חזיתות (גדוד טקסטורות)', dept: 'textures', order: 53,
     init(world, api) {
+      restoreAll();
+      if (!world || !api) return;
+      const myInitGen = ++S.initGen;
       S.world = world; S.api = api; S.started = false; S.startAt = 0;
       const miss = selfTest(); if (miss.length) throw new Error('תבנית השיידר של three השתנתה: ' + miss.join(','));
-      api.eachTile((t, kind) => { if (kind === 'add' && S.mat.road) { eachRoadMesh(t, m => { tagGeo(m.geometry); if (S.orig && m.material === S.orig.road) m.material = S.mat.road; else if (S.orig && m.material === S.orig.walk) m.material = S.mat.walk; }); if (t.terrain && (TIERS[S.tier].k > 0 || S.tex.ground)) patchGround(t.terrain.material, TIERS[S.tier]); } });
-      api.on('quality', () => { S.qT = 1.2; });
+      api.eachTile((t, kind) => { if (myInitGen !== S.initGen) return; if (kind === 'add' && S.mat.road && S.tier) { const tc = TIERS[tierOf(S.tier)]; eachRoadMesh(t, m => { tagGeo(m.geometry); if (S.orig && m.material === S.orig.road) m.material = S.mat.road; else if (S.orig && m.material === S.orig.walk) m.material = S.mat.walk; }); if (t.terrain && (tc.k > 0 || S.tex.ground)) patchGround(t.terrain.material, tc); } });
+      api.on('quality', () => { if (myInitGen !== S.initGen) return; S.qT = 1.2; });
     },
     update(dt, world) {
-      if (!S.started) { if (!world.stats.startMs) return; if (!S.startAt) S.startAt = performance.now() + 1200; if (performance.now() < S.startAt) return;
-        S.started = true; S.t0 = performance.now(); loadTier(world.quality.tier).catch(e => S.errors.push(String(e))); return; }
+      if (!world) return;
+      const safeDt = typeof dt === 'number' && Number.isFinite(dt) && dt > 0 ? Math.min(dt, 1) : 0;
+      if (!S.started) { if (!world.stats || !world.stats.startMs) return; if (!S.startAt) S.startAt = performance.now() + 1200; if (performance.now() < S.startAt) return;
+        S.started = true; S.t0 = performance.now(); loadTier(world.quality && world.quality.tier).catch(e => pushErr(e)); return; }
       uploadStep();
-      if (S.qT > 0) { S.qT -= dt; if (S.qT <= 0 && world.quality.tier !== S.want) loadTier(world.quality.tier).catch(e => S.errors.push(String(e))); }
-      const cam = world.camera.position; SH.uEshOrigin.value.set(Math.round(cam.x / 64) * 64, Math.round(-cam.z / 64) * 64);
-      SH.uEshSpecK.value = P.specK; SH.uEshCone.value.set(P.cone[0], P.cone[1]); SH.uEshEmisK.value = P.emisK; SH.uEshNrmK.value = P.nrmK; { const pn = P.poolNear || (S.tier ? TIERS[S.tier].pool : [0, 0]); PU.uEshPoolNear.value.set(pn[0], pn[1]); } GU.uEshGroundK.value = P.groundK;
-      if (S.mat.road) { const a = P.roadK, b = P.walkK, c = P.paint; S.mat.road.userData.uniforms.uEshK.value.set(a[0], a[1], a[2]); S.mat.walk.userData.uniforms.uEshK.value.set(b[0], b[1], b[2]); S.mat.road.userData.uniforms.uEshPaint.value.set(c[0], c[1], c[2]); }
-      if (!S.tier) return;
-      S.lampT -= dt; if (S.lampT <= 0) { S.lampT = 0.25; const c = world.camera.position, L = S.lastL;   // מחשבים מחדש רק אם המצלמה זזה 3 מ' / הסתובבה, או כל 2 ש'
+      if (S.qT > 0) { S.qT -= safeDt; if (S.qT <= 0 && tierOf(world.quality && world.quality.tier) !== S.want) loadTier(world.quality && world.quality.tier).catch(e => pushErr(e)); }
+      const tc = S.tier ? TIERS[tierOf(S.tier)] : null;
+      if (!world.camera || !world.camera.position) return;
+      const cam = world.camera.position; if (!Number.isFinite(cam.x) || !Number.isFinite(cam.z)) return; SH.uEshOrigin.value.set(Math.round(cam.x / 64) * 64, Math.round(-cam.z / 64) * 64);
+      SH.uEshSpecK.value = P.specK; const cn = Array.isArray(P.cone) && P.cone.length >= 2 ? P.cone : [0.42, 0.78]; SH.uEshCone.value.set(cn[0], cn[1]); SH.uEshEmisK.value = P.emisK; SH.uEshNrmK.value = P.nrmK; { const pn = Array.isArray(P.poolNear) && P.poolNear.length >= 2 ? P.poolNear : (tc ? tc.pool : [0, 0]); PU.uEshPoolNear.value.set(pn[0], pn[1]); } GU.uEshGroundK.value = P.groundK;
+      if (S.mat.road) { const a = Array.isArray(P.roadK) && P.roadK.length >= 3 ? P.roadK : [1, 1, 1], b = Array.isArray(P.walkK) && P.walkK.length >= 3 ? P.walkK : [1, 1, 1], c = Array.isArray(P.paint) && P.paint.length >= 3 ? P.paint : [0.62, 0.62, 0.6]; S.mat.road.userData.uniforms.uEshK.value.set(a[0], a[1], a[2]); S.mat.walk.userData.uniforms.uEshK.value.set(b[0], b[1], b[2]); S.mat.road.userData.uniforms.uEshPaint.value.set(c[0], c[1], c[2]); }
+      if (!tc) return;
+      S.lampT -= safeDt; if (S.lampT <= 0) { S.lampT = 0.25; const c = world.camera.position, L = S.lastL;   // מחשבים מחדש רק אם המצלמה זזה 3 מ' / הסתובבה, או כל 2 ש'
         world.camera.getWorldDirection(_f); const moved = !L || (c.x - L.x) ** 2 + (c.z - L.z) ** 2 > 9 || _f.x * L.fx + _f.z * L.fz < 0.995 || performance.now() - L.t > 2000;
-        if (moved) { S.lastL = { x: c.x, z: c.z, fx: _f.x, fz: _f.z, t: performance.now() }; updateLamps(world, TIERS[S.tier].k); } }
-      S.scanT -= dt; if (S.scanT <= 0) { S.scanT = 1.5; if (S.mat.road && (TIERS[S.tier].k > 0 || S.tex.ground)) { scanGround(); if (TIERS[S.tier].k > 0) patchPools(); } if (S.groups.facade === 'waiting' || S.groups.facade === 'on') S.groups.facade = facadeApply() ? 'on' : 'waiting'; }
+        if (moved) { S.lastL = { x: c.x, z: c.z, fx: _f.x, fz: _f.z, t: performance.now() }; updateLamps(world, tc.k); } }
+      S.scanT -= safeDt; if (S.scanT <= 0) { S.scanT = 1.5; if (S.mat.road && (tc.k > 0 || S.tex.ground)) { scanGround(); if (tc.k > 0) patchPools(); } if (S.groups.facade === 'waiting' || S.groups.facade === 'on') S.groups.facade = facadeApply() ? 'on' : 'waiting'; }
     },
     dispose() { restoreAll(); },
   });

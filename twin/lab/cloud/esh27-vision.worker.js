@@ -24,7 +24,17 @@ Do NOT guess heights in meters; heights come from measurement, not from you.`;
 const CODE_SYS = `You write browser JavaScript for a three.js game (global THREE, plugin host YZW.register({id,order,init(world),update(dt,world),dispose()})).
 world.scene is a THREE.Scene. Coordinates: x east, z south, y up, meters. Output ONLY the complete file content, no markdown fences, no explanations.`;
 
-const json = (o, s = 200) => new Response(JSON.stringify(o, null, 1), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' } });
+const json = (o, s = 200) => new Response(JSON.stringify(o, null, 1), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' } });
+const SAFE_HOSTS = Object.freeze(['raw.githubusercontent.com', 'api.github.com', 'raw.githack.com', 'esh27.com']);
+function isSafeRemoteUrl(raw) {
+  if (typeof raw !== 'string' || !raw || raw.length > 2048) return false;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'https:') return false;
+    const h = u.hostname.toLowerCase();
+    return SAFE_HOSTS.includes(h) || h.endsWith('.esh27.com');
+  } catch (e) { return false; }
+}
 const now = () => new Date().toISOString();
 async function getJ(kv, k, d) { const v = await kv.get(k); if (!v) return d; try { const p = JSON.parse(v); return p == null ? d : p; } catch (e) { return d; } }
 // סטטוס המשימה נשמר ב-metadata של המפתח: list מחזיר אותו בחינם, בלי get לכל משימה (חיסכון במכסת הקריאות)
@@ -38,9 +48,14 @@ async function examples(env, type) {
 }
 
 async function runPhoto(env, t) {
+  if (!t || !t.input || typeof t.input !== 'object') throw new Error('missing input');
+  if (!env || !env.AI) throw new Error('ai unavailable');
   let buf;
-  if (t.input.kv) { buf = await env.SCAN.get(t.input.kv, 'arrayBuffer'); if (!buf) throw new Error('kv missing'); }
-  else { const r = await fetch(t.input.url, { headers: { 'user-agent': 'esh27-vision' } }); if (!r.ok) throw new Error('fetch ' + r.status); buf = await r.arrayBuffer(); }
+  if (t.input.kv) { if (!env.SCAN) throw new Error('scan missing'); buf = await env.SCAN.get(t.input.kv, 'arrayBuffer'); if (!buf) throw new Error('kv missing'); }
+  else {
+    if (!isSafeRemoteUrl(t.input.url)) throw new Error('disallowed url');
+    const r = await fetch(t.input.url, { headers: { 'user-agent': 'esh27-vision' } }); if (!r.ok) throw new Error('fetch ' + r.status); buf = await r.arrayBuffer();
+  }
   if (buf.byteLength > 9e6) throw new Error('too big');
   const uri = 'data:image/jpeg;base64,' + Buffer.from(buf).toString('base64');
   const ex = await examples(env, 'photo');
@@ -53,18 +68,23 @@ async function runPhoto(env, t) {
   return { model: M.vision, parsed, raw: parsed ? undefined : txt, view, fused };
 }
 async function runCode(env, t) {
+  if (!t || !t.input || typeof t.input !== 'object') throw new Error('missing input');
+  if (!env || !env.AI) throw new Error('ai unavailable');
   let ctx = '';
-  for (const u of (t.input.context_urls || []).slice(0, 3)) { const r = await fetch(u); if (r.ok) ctx += `\n// ---- ${u.split('/').pop()} ----\n` + (await r.text()).slice(0, 6000); }
+  const urls = Array.isArray(t.input.context_urls) ? t.input.context_urls : [];
+  for (const u of urls.slice(0, 3)) { if (!isSafeRemoteUrl(u)) continue; const r = await fetch(u); if (r.ok) ctx += `\n// ---- ${u.split('/').pop()} ----\n` + (await r.text()).slice(0, 6000); }
   const ex = await examples(env, 'code');
-  const out = await env.AI.run(M.code, { messages: [{ role: 'system', content: CODE_SYS + (ex ? '\nLessons from review:\n' + ex : '') }, { role: 'user', content: t.input.spec + (ctx ? '\nReference code:' + ctx : '') }], max_tokens: 3500, temperature: 0.2 });
+  const out = await env.AI.run(M.code, { messages: [{ role: 'system', content: CODE_SYS + (ex ? '\nLessons from review:\n' + ex : '') }, { role: 'user', content: String(t.input.spec || '') + (ctx ? '\nReference code:' + ctx : '') }], max_tokens: 3500, temperature: 0.2 });
   return { model: M.code, file: t.input.file, content: (out.response || '').replace(/^```[a-z]*\n?|```\s*$/gm, '') };
 }
 async function runText(env, t) {
+  if (!t || !t.input || !env || !env.AI) throw new Error('missing input or ai');
   const out = await env.AI.run(M.text, { input: t.input.prompt, reasoning: { effort: 'low' } });
   const text = out.output_text || (out.output || []).flatMap(o => o.content || []).map(c => c.text || '').join('') || out.response || JSON.stringify(out).slice(0, 4000);
   return { model: M.text, text };
 }
 async function runTexture(env, t) {
+  if (!t || !t.input || !env || !env.AI) throw new Error('missing input or ai');
   const out = await env.AI.run(M.texture, { prompt: t.input.prompt, steps: 6 });
   await env.KV.put('img:' + t.id, out.image);   // base64 jpeg
   return { model: M.texture, image_key: 'img:' + t.id };
@@ -72,7 +92,16 @@ async function runTexture(env, t) {
 const IL_BASE = 'https://raw.githubusercontent.com/ArielSivkov/codesandbox-template-nuxt/cedaa5b8cbec3a1c1488e30f5241f9b770e3015a/il/tiles/v/';
 const ASH_BASE = 'https://raw.githubusercontent.com/ArielSivkov/codesandbox-template-nuxt/twin-world/twin/integration/world/data/tiles/v/';
 async function gzJSON(url) { try { const r = await fetch(url, { cf: { cacheTtl: 86400 } }); if (!r.ok || !r.body) return null; const ds = r.body.pipeThrough(new DecompressionStream('gzip')); return JSON.parse(await new Response(ds).text()); } catch (e) { return null; } }
-async function ashKeys(env) { try { let k = await env.KV.get('ashkeys'); if (k) return new Set(JSON.parse(k)); } catch (e) {} const r = await fetch('https://raw.githubusercontent.com/ArielSivkov/codesandbox-template-nuxt/twin-world/twin/integration/world/data/cities/ashdod/manifest.json'); if (!r.ok) return new Set(); const m = await r.json(); const tiles = Array.isArray(m && m.tiles) ? m.tiles : []; await env.KV.put('ashkeys', JSON.stringify(tiles), { expirationTtl: 86400 }); return new Set(tiles); }
+async function ashKeys(env) {
+  try { let k = await env.KV.get('ashkeys'); if (k) { const parsed = JSON.parse(k); if (Array.isArray(parsed)) return new Set(parsed); } } catch (e) {}
+  try {
+    const r = await fetch('https://raw.githubusercontent.com/ArielSivkov/codesandbox-template-nuxt/twin-world/twin/integration/world/data/cities/ashdod/manifest.json');
+    if (!r.ok) return new Set();
+    const m = await r.json(); const tiles = Array.isArray(m && m.tiles) ? m.tiles : [];
+    await env.KV.put('ashkeys', JSON.stringify(tiles), { expirationTtl: 86400 });
+    return new Set(tiles);
+  } catch (e) { return new Set(); }
+}
 async function inView(env, sensors) {
   const pos = sensors && (sensors.pos || sensors.gps), head = sensors && sensors.heading;
   if (!pos || !Number.isFinite(pos.lat) || !Number.isFinite(pos.lon) || !Number.isFinite(head)) return null;
@@ -111,9 +140,11 @@ const RUN = { photo: runPhoto, code: runCode, text: runText, texture: runTexture
 async function syncPhotos(env, have) {   // כל תמונה חדשה בתיקיית הריפו נכנסת לתור אוטומטית
   const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${PHOTO_DIR}?ref=${BR}`, { headers: { 'user-agent': 'esh27-vision', accept: 'application/vnd.github+json' } });
   if (!r.ok) return 'gh ' + r.status;
+  const files = await r.json();
+  if (!Array.isArray(files)) return 0;
   let n = 0;
-  for (const f of await r.json()) {
-    if (!/\.(jpe?g)$/i.test(f.name)) continue;
+  for (const f of files) {
+    if (!f || typeof f.name !== 'string' || typeof f.sha !== 'string' || !/\.(jpe?g)$/i.test(f.name)) continue;
     const id = 'photo-' + f.name.replace(/\.[^.]+$/, '') + '-' + f.sha.slice(0, 7);
     if (have.has('t:' + id)) continue;
     await putT(env, ({ id, type: 'photo', status: 'pending', prio: 5, created: now(), input: { name: f.name, url: f.download_url } }));
@@ -172,16 +203,21 @@ async function tick(env) {
 export default {
   async scheduled(ev, env, ctx) { if (!env || !env.KV) return; try { await radar(env, M.text); await radarSummary(env, M.text); } catch (e) {} await tick(env); },
   async fetch(req, env) {   // לקריאה בלבד: מצב התור ותוצאות
-    const u = new URL(req.url);
+    if (!req || typeof req.url !== 'string') return json({ error: 'bad request' }, 400);
+    if (req.method !== 'GET' && req.method !== 'HEAD') return json({ error: 'method not allowed' }, 405);
+    let u;
+    try { u = new URL(req.url); } catch (e) { return json({ error: 'bad request' }, 400); }
     if (!env || !env.KV) return json({ error: 'storage unavailable' }, 503);
-    if (u.pathname === '/status') {
-      const list = await env.KV.list({ prefix: 't:' }); const c = Object.create(null);
-      for (const k of list.keys) { const x = String((k.metadata && k.metadata.s) || 'לא מסומן'); c[x] = (c[x] || 0) + 1; }
-      return json({ status: await getJ(env.KV, 'status', {}), counts: c });
-    }
-    if (u.pathname === '/task') { const id = u.searchParams.get('id') || ''; if (!id || id.length > 200 || /\.\./.test(id) || /^scan-/.test(id)) return json({ error: 'not found' }, 404); return json(await getJ(env.KV, 't:' + id, { error: 'not found' })); }
-    if (u.pathname === '/radar') { const d = u.searchParams.get('d') || 'latest'; if (!/^(latest|\d{4}-\d{2}-\d{2})$/.test(d)) return json({ error: 'bad date' }, 400); return new Response((await env.KV.get('radar:' + d)) || '{"error":"not yet"}', { headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' } }); }
-    if (u.pathname === '/img') { const id = u.searchParams.get('id') || ''; if (!id || id.length > 200 || /\.\./.test(id)) return json({ error: 'not found' }, 404); const b = await env.KV.get('img:' + id); return b ? new Response(Buffer.from(b, 'base64'), { headers: { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff' } }) : json({ error: 'not found' }, 404); }
-    return json({ name: 'esh27-vision', endpoints: ['/status', '/task?id=', '/img?id='] });
+    try {
+      if (u.pathname === '/status') {
+        const list = await env.KV.list({ prefix: 't:' }); const c = Object.create(null);
+        for (const k of list.keys) { const x = String((k.metadata && k.metadata.s) || 'לא מסומן'); c[x] = (c[x] || 0) + 1; }
+        return json({ status: await getJ(env.KV, 'status', {}), counts: c });
+      }
+      if (u.pathname === '/task') { const id = u.searchParams.get('id') || ''; if (!id || id.length > 200 || /\.\./.test(id) || /^scan-/.test(id)) return json({ error: 'not found' }, 404); return json(await getJ(env.KV, 't:' + id, { error: 'not found' })); }
+      if (u.pathname === '/radar') { const d = u.searchParams.get('d') || 'latest'; if (!/^(latest|\d{4}-\d{2}-\d{2})$/.test(d)) return json({ error: 'bad date' }, 400); return new Response((await env.KV.get('radar:' + d)) || '{"error":"not yet"}', { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' } }); }
+      if (u.pathname === '/img') { const id = u.searchParams.get('id') || ''; if (!id || id.length > 200 || /\.\./.test(id)) return json({ error: 'not found' }, 404); const b = await env.KV.get('img:' + id); return b ? new Response(Buffer.from(b, 'base64'), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } }) : json({ error: 'not found' }, 404); }
+      return json({ name: 'esh27-vision', endpoints: ['/status', '/task?id=', '/img?id='] });
+    } catch (e) { return json({ error: 'server error' }, 500); }
   }
 };

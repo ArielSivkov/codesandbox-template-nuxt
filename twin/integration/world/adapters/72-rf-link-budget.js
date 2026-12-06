@@ -38,27 +38,27 @@
 
   // DVB-S2X Adaptive Coding & Modulation (ACM) table (sorted high -> low spectral efficiency)
   const DVBS2X_MODCODS = Object.freeze([
-    { name: '64APSK 5/6', minSnrDb: 16.5, specEffBpsHz: 4.90, userShareFactor: 0.25 },
-    { name: '32APSK 5/6', minSnrDb: 13.8, specEffBpsHz: 4.10, userShareFactor: 0.25 },
-    { name: '16APSK 4/5', minSnrDb: 10.6, specEffBpsHz: 3.15, userShareFactor: 0.25 },
-    { name: '8PSK 3/4',   minSnrDb: 7.9,  specEffBpsHz: 2.22, userShareFactor: 0.25 },
-    { name: 'QPSK 3/5',   minSnrDb: 2.3,  specEffBpsHz: 1.18, userShareFactor: 0.25 },
-    { name: 'QPSK 1/4',   minSnrDb: -2.3, specEffBpsHz: 0.49, userShareFactor: 0.25 }
+    Object.freeze({ name: '64APSK 5/6', minSnrDb: 16.5, specEffBpsHz: 4.90, userShareFactor: 0.25 }),
+    Object.freeze({ name: '32APSK 5/6', minSnrDb: 13.8, specEffBpsHz: 4.10, userShareFactor: 0.25 }),
+    Object.freeze({ name: '16APSK 4/5', minSnrDb: 10.6, specEffBpsHz: 3.15, userShareFactor: 0.25 }),
+    Object.freeze({ name: '8PSK 3/4',   minSnrDb: 7.9,  specEffBpsHz: 2.22, userShareFactor: 0.25 }),
+    Object.freeze({ name: 'QPSK 3/5',   minSnrDb: 2.3,  specEffBpsHz: 1.18, userShareFactor: 0.25 }),
+    Object.freeze({ name: 'QPSK 1/4',   minSnrDb: -2.3, specEffBpsHz: 0.49, userShareFactor: 0.25 })
   ]);
 
   // Default Ashdod 3D Urban Obstacle Catalog (in local Twin meters relative to HaErez 4 origin)
   // Coordinates match the scene scale (1 scene unit = 2.5m horizontal) and real metric heights AGL
   const DEFAULT_ASHDOD_OBSTACLES = Object.freeze([
-    { id: 'ktower_1',   name: 'מגדלי K (מגדל מערבי)', minX: -54, maxX: -42, minZ: 28,  maxZ: 40,  maxY: 51.3 },
-    { id: 'ktower_2',   name: 'מגדלי K (מגדל מזרחי)', minX: -42, maxX: -30, minZ: 32,  maxZ: 44,  maxY: 51.3 },
-    { id: 'dimri',      name: 'מגדל דמרי (41 קומות)', minX: 18,  maxX: 30,  minZ: 40,  maxZ: 52,  maxY: 49.1 },
-    { id: 'hadekel_1',  name: 'מגדלי הדקל 1–3',       minX: -24, maxX: -12, minZ: -28, maxZ: -16, maxY: 35.0 },
-    { id: 'hadekel_4',  name: 'מגדל הדקל 4 (שלד)',    minX: -11, maxX: -3,  minZ: -26, maxZ: -18, maxY: 21.0 },
-    { id: 'rogozin_27', name: 'רוגוזין 27 (24 קומות)', minX: 10,  maxX: 20,  minZ: -18, maxZ: -8,  maxY: 29.0 },
-    { id: 'canyon_n',   name: 'בלוק מגורים צפוני',     minX: -8,  maxX: 8,   minZ: -15, maxZ: -7,  maxY: 16.5 },
-    { id: 'canyon_w',   name: 'בלוק מגורים מערבי',     minX: -16, maxX: -7,  minZ: -6,  maxZ: 6,   maxY: 18.0 },
-    { id: 'givatyona',  name: 'גבעת יונה והמגדלור',   minX: -36, maxX: -24, minZ: -111,maxZ: -99, maxY: 28.5 },
-    { id: 'port_crane', name: 'מנופי נמל אשדוד',      minX: -76, maxX: -60, minZ: -156,maxZ: -144,maxY: 22.0 }
+    Object.freeze({ id: 'ktower_1',   name: 'מגדלי K (מגדל מערבי)', minX: -54, maxX: -42, minZ: 28,  maxZ: 40,  maxY: 51.3 }),
+    Object.freeze({ id: 'ktower_2',   name: 'מגדלי K (מגדל מזרחי)', minX: -42, maxX: -30, minZ: 32,  maxZ: 44,  maxY: 51.3 }),
+    Object.freeze({ id: 'dimri',      name: 'מגדל דמרי (41 קומות)', minX: 18,  maxX: 30,  minZ: 40,  maxZ: 52,  maxY: 49.1 }),
+    Object.freeze({ id: 'hadekel_1',  name: 'מגדלי הדקל 1–3',       minX: -24, maxX: -12, minZ: -28, maxZ: -16, maxY: 35.0 }),
+    Object.freeze({ id: 'hadekel_4',  name: 'מגדל הדקל 4 (שלד)',    minX: -11, maxX: -3,  minZ: -26, maxZ: -18, maxY: 21.0 }),
+    Object.freeze({ id: 'rogozin_27', name: 'רוגוזין 27 (24 קומות)', minX: 10,  maxX: 20,  minZ: -18, maxZ: -8,  maxY: 29.0 }),
+    Object.freeze({ id: 'canyon_n',   name: 'בלוק מגורים צפוני',     minX: -8,  maxX: 8,   minZ: -15, maxZ: -7,  maxY: 16.5 }),
+    Object.freeze({ id: 'canyon_w',   name: 'בלוק מגורים מערבי',     minX: -16, maxX: -7,  minZ: -6,  maxZ: 6,   maxY: 18.0 }),
+    Object.freeze({ id: 'givatyona',  name: 'גבעת יונה והמגדלור',   minX: -36, maxX: -24, minZ: -111,maxZ: -99, maxY: 28.5 }),
+    Object.freeze({ id: 'port_crane', name: 'מנופי נמל אשדוד',      minX: -76, maxX: -60, minZ: -156,maxZ: -144,maxY: 22.0 })
   ]);
 
   /**
@@ -435,7 +435,8 @@
    * Renders all 468 polar sky sectors (Az 0..360, El 25..90) in 1 THREE.Mesh (1 Draw Call).
    */
   function createThreeObstructionDome(THREE, scene, domeOptions) {
-    if (!THREE || !scene) return null;
+    if (!THREE || !scene || typeof THREE.BufferGeometry !== 'function' || typeof THREE.BufferAttribute !== 'function'
+      || typeof THREE.MeshBasicMaterial !== 'function' || typeof THREE.Mesh !== 'function') return null;
     const opts = Object.assign(
       {
         radiusUnits: 28.0,
@@ -500,7 +501,10 @@
     domeMesh.frustumCulled = false;
     if (typeof scene.add === 'function') scene.add(domeMesh);
 
+    let disposed = false;
+
     function updateDome(terminalPos, cellStates) {
+      if (disposed) return;
       if (terminalPos && Number.isFinite(terminalPos.x) && Number.isFinite(terminalPos.y) && Number.isFinite(terminalPos.z)) {
         domeMesh.position.set(terminalPos.x, terminalPos.y, terminalPos.z);
       }
@@ -534,7 +538,6 @@
       colAttr.needsUpdate = true;
     }
 
-    let disposed = false;
     function dispose() {
       if (disposed) return;
       disposed = true;
@@ -551,7 +554,7 @@
     };
   }
 
-  return {
+  return Object.freeze({
     RF_CONSTANTS,
     DVBS2X_MODCODS,
     DEFAULT_ASHDOD_OBSTACLES,
@@ -563,5 +566,5 @@
     evaluateSatelliteLink,
     analyzeAshdodSkyAndSelectBeam,
     createThreeObstructionDome
-  };
+  });
 });

@@ -12355,6 +12355,272 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       ok(bldDisp120 && bldSrc120 === read116('preview/world/mods/plugins/buildings/plugin.js'),
         'סבב 120 / F518 (ג): mods/plugins/buildings/plugin.js מגדר dispose() ב-headless ומסונכרן אל preview');
     }
+
+    // ===== סבבים 121-125 (F519-F538): גל 1 משמרת בוקר =====
+    {
+      const { pathToFileURL: toURL121 } = require('url');
+      const vm121 = require('vm');
+      const TWIN121 = path.resolve(WORLD, '../..');
+      const read121 = rel => fs.readFileSync(path.join(TWIN121, rel), 'utf8');
+
+      // ---- סבב 121 (F519-F522) ----
+      const acc121 = (await import(toURL121(path.join(TWIN121, 'lab/cloud/esh27-accounts.worker.js')).href + '?r121=' + Date.now())).default;
+      let pbkdfQ121 = 0;
+      const fakeDb121 = {
+        prepare(q) {
+          const st = { bind() { return st; }, async run() { return {}; }, async all() { return { results: [] }; },
+            async first() { if (/SELECT id, pw_hash/.test(q)) { pbkdfQ121++; return { id: 'u1', pw_hash: '0'.repeat(64), pw_salt: 's1' }; } return null; } };
+          return st;
+        },
+      };
+      const rLong121 = await acc121.fetch(new Request('https://x/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'a', password: 'x'.repeat(500) }) }), { DB: fakeDb121 });
+      const rArr121 = await acc121.fetch(new Request('https://x/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: ['a'], password: 'Secret-pass-1' }) }), { DB: fakeDb121 });
+      ok(rLong121.status === 400 && pbkdfQ121 === 0 && rArr121.status === 400,
+        'סבב 121 / F519 (א): esh27-accounts.worker.js חוסם DoS סיסמה >256 תווים ושדות לא-מחרוזתיים לפני PBKDF2');
+      const rPostH121 = await acc121.fetch(new Request('https://x/api/health', { method: 'POST' }), { DB: fakeDb121 });
+      const rNull121 = await acc121.fetch(null, { DB: fakeDb121 });
+      ok(rPostH121.status === 405 && rNull121.status === 400,
+        'סבב 121 / F519 (ב): esh27-accounts.worker.js אוכף שיטת HTTP ב-/api/health ומגדר req=null');
+      let gFetch121 = false;
+      const origF121 = globalThis.fetch;
+      globalThis.fetch = async () => { gFetch121 = true; return new Response('{}', { status: 200 }); };
+      try {
+        const rg1 = await acc121.fetch(new Request('https://x/api/google', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential: '' }) }), { DB: fakeDb121, GOOGLE_CLIENT_ID: 'c1' });
+        const rg2 = await acc121.fetch(new Request('https://x/api/google', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential: 'x'.repeat(9000) }) }), { DB: fakeDb121, GOOGLE_CLIENT_ID: 'c1' });
+        ok(rg1.status === 400 && rg2.status === 400 && !gFetch121,
+          'סבב 121 / F519 (ג): esh27-accounts.worker.js חוסם credential ריק או >8192 תווים לפני פנייה לגוגל');
+      } finally { globalThis.fetch = origF121; }
+
+      const scan121 = (await import(toURL121(path.join(TWIN121, 'lab/cloud/esh27-scan.worker.js')).href + '?r121=' + Date.now())).default;
+      const scanEnv121 = { SCAN_KEY: 'k-secret-1234', SCAN: { async put() { throw new Error('kv down'); } } };
+      let ab121 = false;
+      const rBig121 = await scan121.fetch({ url: 'https://scan.esh27.com/api/upload?session=s1&name=a.jpg', method: 'POST', headers: new Headers({ 'X-Key': 'k-secret-1234', 'Content-Length': '99999999' }), async arrayBuffer() { ab121 = true; return new ArrayBuffer(2000); } }, scanEnv121);
+      ok(rBig121.status === 413 && !ab121, 'סבב 121 / F520 (א): esh27-scan.worker.js דוחה Content-Length > 24MB לפני קריאת arrayBuffer');
+      const rPr121 = await scan121.fetch(new Request('https://scan.esh27.com/', { method: 'POST' }), scanEnv121);
+      const rPp121 = await scan121.fetch(new Request('https://scan.esh27.com/api/ping', { method: 'POST' }), scanEnv121);
+      const rPg121 = await scan121.fetch(new Request('https://scan.esh27.com/api/ping', { method: 'GET' }), scanEnv121);
+      ok(rPr121.status === 405 && rPp121.status === 405 && /no-store/i.test(rPg121.headers.get('cache-control') || ''),
+        'סבב 121 / F520 (ב): esh27-scan.worker.js אוכף שיטות HTTP ומוסיף cache-control: no-store');
+      const rKv121 = await scan121.fetch(new Request('https://scan.esh27.com/api/upload?session=s1&name=a.jpg', { method: 'POST', headers: { 'X-Key': 'k-secret-1234' }, body: new Uint8Array(1500) }), scanEnv121);
+      ok(rKv121.status === 503, 'סבב 121 / F520 (ג): esh27-scan.worker.js מחזיר 503 מבוקר בכשל כתיבה ל-KV');
+
+      const visSrc121 = read121('lab/cloud/esh27-vision.worker.js');
+      ok(/function\s+isSafeRemoteUrl/.test(visSrc121) && /isSafeRemoteUrl\(/.test(visSrc121),
+        'סבב 121 / F521 (א): esh27-vision.worker.js אוכף רשימת דומיינים מותרים נגד SSRF');
+      ok(/Array\.isArray\(files\)/.test(visSrc121) && /typeof f\.name !== 'string'/.test(visSrc121) && /Array\.isArray\(parsed\)/.test(visSrc121),
+        'סבב 121 / F521 (ב): esh27-vision.worker.js מאמת מערך ב-syncPhotos ו-ashKeys');
+      ok(/req\.method !== 'GET' && req\.method !== 'HEAD'/.test(visSrc121) && /'cache-control':\s*'no-store'/.test(visSrc121),
+        'סבב 121 / F521 (ג): esh27-vision.worker.js אוכף GET/HEAD (405) ו-no-store');
+
+      const fr121 = await import(toURL121(path.join(TWIN121, 'lab/cloud/frustum.js')).href + '?r121=' + Date.now());
+      ok(Object.isFrozen(fr121.OFFSET), 'סבב 121 / F522 (א): lab/cloud/frustum.js מקפיא את OFFSET');
+      const prevItm121 = globalThis.ITM;
+      let frRng121 = false;
+      try {
+        globalThis.ITM = { wgs84ToItm() { throw new Error('boom'); } };
+        const a = fr121.wgs84ToItm(31.8, 34.65);
+        globalThis.ITM = { wgs84ToItm() { return { E: 1, N: 1 }; } };
+        const b = fr121.wgs84ToItm(95, 200);
+        frRng121 = a.E === 0 && a.N === 0 && b.E === 0 && b.N === 0;
+      } finally { globalThis.ITM = prevItm121; }
+      ok(frRng121, 'סבב 121 / F522 (ב): lab/cloud/frustum.js חוסם קואורדינטות חריגות ומבודד wgs84ToItm זורק');
+      const vis121 = fr121.visible(new Map([['k', { o: [0, 0], b: 999 }], ['k2', { o: [0, 0], b: [{ i: 'x', r: 'bad' }] }]]), { E: 0, N: 0, heading: 0, hfov: 60 }, { range: 1e12 });
+      const hf121 = fr121.hfovDeg(1e308, 1e308, 24);
+      ok(Array.isArray(vis121) && vis121.length === 0 && Number.isFinite(hf121) && hf121 > 0 && hf121 < 180,
+        'סבב 121 / F522 (ג): lab/cloud/frustum.js מגדר t.b לא-איטרבילי וגלישת hypot ב-hfovDeg');
+
+      // ---- סבב 122 (F523-F526) ----
+      const fusCtx122 = {
+        OFFSET: [1507.82, 757.76], wgs84ToItm: () => ({ E: 166000, N: 634000 }), hfovDeg: () => 60, visible: () => [],
+        fetch: async () => { throw new Error('offline'); }, DecompressionStream: globalThis.DecompressionStream, Response: globalThis.Response,
+        Map, Set, Array, Object, Math, Number, String, JSON, Date, parseInt, console,
+      };
+      vm121.runInNewContext(read121('lab/cloud/fusion-addon.js'), fusCtx122);
+      const ash122 = await fusCtx122.ashKeys({ KV: { async get() { return '123'; }, async put() {} } });
+      ok(ash122 instanceof Set && ash122.size === 0, 'סבב 122 / F523 (א): lab/cloud/fusion-addon.js מגדר ashKeys מול JSON לא-מערך ושגיאת רשת');
+      const symId122 = Symbol('id');
+      const fusN122 = await fusCtx122.fuse({ KV: { async get() { return null; }, async put() {} } }, 'p1', { buildings: [{ id: symId122, dist_m: 10 }, { id: '../x', dist_m: 10 }] }, { buildings: [{ id: symId122, floors_counted: 3 }, { id: '../x', floors_counted: 3 }] });
+      ok(fusN122 === 0, 'סבב 122 / F523 (ב): lab/cloud/fusion-addon.js דוחה o.id מסוג Symbol או traversal ב-fuse');
+      const vp122 = fusCtx122.viewPrompt({ buildings: [null, { id: 'w1', from_pct: 10, to_pct: 20, dist_m: 30 }] });
+      const iv122 = await fusCtx122.inView({ KV: { async get() { return '[]'; }, async put() {} } }, { pos: { lat: 31.8, lon: 34.65 }, heading: 90, video: { width: Symbol('w'), height: Symbol('h') } });
+      ok(vp122.includes('w1') && iv122 && Number.isFinite(iv122.cam.hfov),
+        'סבב 122 / F523 (ג): lab/cloud/fusion-addon.js מסנן null ב-viewPrompt ומגדר Symbol ב-inView');
+
+      const radSrc122 = read121('lab/cloud/radar.js');
+      const rad122 = await import(toURL121(path.join(TWIN121, 'lab/cloud/radar.js')).href + '?r122=' + Date.now());
+      ok(/HF_TAGS\s*=\s*Object\.freeze\(/.test(radSrc122) && /GH_TOPICS\s*=\s*Object\.freeze\(/.test(radSrc122) && /UA\s*=\s*Object\.freeze\(/.test(radSrc122),
+        'סבב 122 / F524 (א): lab/cloud/radar.js מקפיא את HF_TAGS/GH_TOPICS/UA');
+      const radErr122 = await rad122.radar({ KV: { async get() { throw new Error('down'); }, async put() { throw new Error('down'); } } }, 'm', true);
+      ok(radErr122 === null && /!rep\s*\|\|\s*typeof rep !== 'object'\s*\|\|\s*Array\.isArray\(rep\)/.test(radSrc122),
+        'סבב 122 / F524 (ב): lab/cloud/radar.js מגדר שגיאות KV וערכי לא-אובייקט ב-radarSummary');
+      let radSaved122 = null;
+      await rad122.radarSummary({ KV: { async get(k) { return k === 'status' ? '{}' : JSON.stringify({ date: '2026-12-06', fresh: 1, tries: -4, items: [] }); }, async put(k, v) { if (k === 'radar:latest') radSaved122 = JSON.parse(v); } }, AI: { async run() { return { output_text: 'ok' }; } } }, Symbol('m'));
+      ok(radSaved122 && radSaved122.tries === 1, 'סבב 122 / F524 (ג): lab/cloud/radar.js מאפס tries שלילי ומגדר Symbol בשם המודל');
+
+      const capSrc122 = read121('procgen/js/capture.js');
+      let capHl122 = false, capNull122 = false;
+      try { const w = { Math, Number, String, Object, Array, Date, console, setInterval: () => 1 }; w.window = w; vm121.runInNewContext(capSrc122, w); capHl122 = true; } catch (_e) {}
+      try { const w = { ESH_ITM: { DECL_DEFAULT: 5 }, document: { getElementById: () => null }, setInterval: () => 1, Math, Number, String, Object, Array, Date, console }; w.window = w; vm121.runInNewContext(capSrc122, w); capNull122 = true; } catch (_e) {}
+      ok(capHl122, 'סבב 122 / F525 (א): procgen/js/capture.js בטוח בטעינת headless ללא ESH_ITM/document');
+      ok(capNull122, 'סבב 122 / F525 (ב): procgen/js/capture.js מגדר צמתי DOM חסרים ב-set ו-drawCompass');
+      ok(/const x = c && c\.getContext && c\.getContext\('2d'\);\s*if\s*\(!x\)\s*return/.test(capSrc122) && /crypto\s*&&\s*crypto\.subtle/.test(capSrc122) && /pagehide/.test(capSrc122) && /clearInterval/.test(capSrc122),
+        'סבב 122 / F525 (ג): procgen/js/capture.js מגדר ctx/crypto.subtle ומנקה טיימר ב-pagehide');
+
+      const vwSrc122 = read121('procgen/js/viewer.js');
+      let vwHl122 = false;
+      try { const w = { document: { getElementById: () => null }, Math, Number, String, Object, Array, console }; w.window = w; vm121.runInNewContext(vwSrc122, w); vwHl122 = true; } catch (_e) {}
+      ok(vwHl122, 'סבב 122 / F526 (א): procgen/js/viewer.js בטוח בטעינת headless ללא THREE/ESH_PROCGEN/canvas');
+      ok(/perf\.gaps\.length\s*>\s*600\)\s*perf\.gaps\.shift\(\)/.test(vwSrc122),
+        'סבב 122 / F526 (ב): procgen/js/viewer.js תוחם perf.gaps ל-600 למניעת דליפת זיכרון');
+      ok(/if\s*\(!Array\.isArray\(r\)\)\s*return\s*\[\]/.test(vwSrc122) && /const\s+bn\s*=\s*\$\('bNight'\)/.test(vwSrc122) && /const\s+stEl\s*=\s*\$\('status'\)/.test(vwSrc122),
+        'סבב 122 / F526 (ג): procgen/js/viewer.js מגדר decode() וצמתי DOM חסרים ב-setNight/boot');
+
+      // ---- סבב 123 (F527-F530) ----
+      delete require.cache[require.resolve(path.join(WORLD, 'adapters/77-floating-origin-lod.js'))];
+      const fo123 = require(path.join(WORLD, 'adapters/77-floating-origin-lod.js'));
+      ok(Object.isFrozen(fo123) && fo123.SCALE_TIERS_7.every(t => Object.isFrozen(t)),
+        'סבב 123 / F527 (א): adapters/77-floating-origin-lod.js מקפיא עמוק את SCALE_TIERS_7 והייצוא');
+      const foSym123 = fo123.toFloat32(Symbol('x')) === 0 && Number.isFinite(fo123.computeDepthBufferPrecision(Symbol('z')).logMinDeltaM) && Number.isFinite(fo123.computeAtmosphericScattering(Symbol('h')).spaceBlendFactor);
+      ok(foSym123, 'סבב 123 / F527 (ב): adapters/77-floating-origin-lod.js מגדר Symbol ב-safeFinite ובפיזור אטמוספרי');
+      let foDisp123 = 0;
+      const foT123 = { Group: class { constructor() { this.position = { set() {} }; } add() {} remove() {} }, BoxGeometry: class { dispose() { foDisp123++; } }, MeshLambertMaterial: class { dispose() { foDisp123++; } }, InstancedMesh: class { constructor() { this.instanceMatrix = { needsUpdate: false }; } setMatrixAt() {} setColorAt() {} dispose() { foDisp123++; } }, Object3D: class { constructor() { this.position = { set() {} }; this.scale = { set() {} }; this.matrix = {}; } updateMatrix() {} }, Color: class { setHex() {} }, CylinderGeometry: class { dispose() { foDisp123++; } }, MeshBasicMaterial: class { dispose() { foDisp123++; } }, Mesh: class { constructor() { this.position = { set() {} }; } } };
+      const foL123 = fo123.createThreeCurbstoneMicroLayer(foT123);
+      foL123.dispose(); const foC1 = foDisp123; foL123.dispose();
+      ok(fo123.createThreeCurbstoneMicroLayer({}) === null && foC1 > 0 && foDisp123 === foC1,
+        'סבב 123 / F527 (ג): adapters/77-floating-origin-lod.js מגדר THREE חלקי ו-dispose אידמפוטנטי');
+
+      delete require.cache[require.resolve(path.join(WORLD, 'adapters/78-eoir-lidar-gimbal.js'))];
+      const eo123 = require(path.join(WORLD, 'adapters/78-eoir-lidar-gimbal.js'));
+      ok(Object.isFrozen(eo123) && Object.isFrozen(eo123.SENSOR_SPECS.eo4k) && Object.isFrozen(eo123.PERMIT_TARGETS_ASHDOD.hadekel_skeleton),
+        'סבב 123 / F528 (א): adapters/78-eoir-lidar-gimbal.js מקפיא עמוק את SENSOR_SPECS/PERMIT_TARGETS והייצוא');
+      ok(Number.isFinite(eo123.computeGimbalOpticsAndGsd(Symbol('h')).gsdEoMmPx) && Number.isFinite(eo123.planckSpectralRadiance(Symbol('l'), Symbol('t'))) && Number.isFinite(eo123.computeLidarRangeUncertainty(Symbol('r')).sigmaRangeCm),
+        'סבב 123 / F528 (ב): adapters/78-eoir-lidar-gimbal.js מגדר Symbol ב-safeFinite');
+      eo123.renderEoirLidarPipCanvas(null, 'EO', {}, {}, 0);
+      eo123.renderEoirLidarPipCanvas({ width: 0, height: 0, getContext: () => null }, 'EO', {}, {}, Symbol('t'));
+      ok(eo123.createThreeEoirLidarLayer({}) === null, 'סבב 123 / F528 (ג): adapters/78-eoir-lidar-gimbal.js מגדר THREE חלקי ו-PiP חסר קונטקסט');
+
+      delete require.cache[require.resolve(path.join(WORLD, 'adapters/55-aviation.js'))];
+      const av123 = require(path.join(WORLD, 'adapters/55-aviation.js'));
+      const avSrc123 = read121('integration/world/adapters/55-aviation.js');
+      const avFrz123 = Object.freeze({ thr: 0.6, camFar0: 2000, fogNear0: 100, fogFar0: 2000 });
+      const avRes123 = av123.mapInput('ship', avFrz123, { up: true, down: true }, 0.1, 100);
+      av123.saveEnv(avFrz123, Object.freeze({ camera: Object.freeze({ far: 1000 }) }));
+      av123.restoreEnv(avFrz123, Object.freeze({ camera: Object.freeze({ far: 1000, updateProjectionMatrix() { throw new Error('b'); } }) }));
+      ok(Object.isFrozen(av123) && typeof avRes123.brake === 'boolean',
+        'סבב 123 / F529 (א): adapters/55-aviation.js מקפיא ייצוא ומגדר state/camera קפואים');
+      ok(/typeof h\.G !== 'symbol'/.test(avSrc123) && /Number\.isFinite\(\+h\.G\)/.test(avSrc123),
+        'סבב 123 / F529 (ב): adapters/55-aviation.js מגדר Symbol ב-h.G בלוח התעופה');
+      ok(/try\s*\{[\s\S]*world\.data\.H\(/.test(avSrc123) && avSrc123 === read121('preview/world/adapters/55-aviation.js'),
+        'סבב 123 / F529 (ג): adapters/55-aviation.js מבודד world.data.H זורק ומסונכרן אל preview');
+
+      const hdSrc123 = read121('integration/world/adapters/53-materials-hd.js');
+      let hdPart123 = false;
+      try { const w = { THREE: {}, YZW: { register() {} }, Map, Set, Math, Number, String, Object, Array, console }; w.window = w; vm121.runInNewContext(hdSrc123, w); hdPart123 = true; } catch (_e) {}
+      ok(hdPart123, 'סבב 123 / F530 (א): adapters/53-materials-hd.js מגדר THREE חלקי בטעינה');
+      const hdW123 = { THREE: { Vector2: class { set() {} }, Vector3: class { set() {} }, Color: class { setScalar() { return this; } setRGB() { return this; } } }, YZW: { register() {} }, Map, Set, Math, Number, String, Object, Array, Float64Array, Int32Array, console };
+      hdW123.window = hdW123; vm121.runInNewContext(hdSrc123, hdW123);
+      ok(Array.isArray(hdW123.YZHd.lampWeights([4, 9], 2, 16, Object.freeze([]))) && hdW123.YZHd.poolSplit(null, [0], [1], 1, Object.freeze([])) === 0,
+        'סבב 123 / F530 (ב): adapters/53-materials-hd.js מגדר מערכים קפואים ב-lampWeights ו-poolSplit');
+      ok(/Array\.isArray\(P\.lampC\)/.test(hdSrc123) && /Array\.isArray\(P\.cone\)/.test(hdSrc123) && hdSrc123 === read121('preview/world/adapters/53-materials-hd.js'),
+        'סבב 123 / F530 (ג): adapters/53-materials-hd.js מגדר מערכי פרמטרים ומסונכרן אל preview');
+
+      // ---- סבב 124 (F531-F534) ----
+      delete require.cache[require.resolve(path.join(WORLD, 'adapters/57-ariel-car.js'))];
+      const car124 = require(path.join(WORLD, 'adapters/57-ariel-car.js'));
+      const carSrc124 = read121('integration/world/adapters/57-ariel-car.js');
+      ok(Object.isFrozen(car124) && car124.plateTex() === null && car124.rimTex() === null,
+        'סבב 124 / F531 (א): adapters/57-ariel-car.js מקפיא ייצוא ומחזיר null בלי THREE');
+      ok(/try\s*\{\s*world\.arielCar\s*=/.test(carSrc124) && /try\s*\{\s*if\s*\(ST\.world && ST\.world\.arielCar\)\s*delete ST\.world\.arielCar;\s*\}/.test(carSrc124),
+        'סבב 124 / F531 (ב): adapters/57-ariel-car.js מגדר world קפוא ב-init ו-dispose');
+      ok(/if\s*\(M\.paint\)\s*M\.paint\.envMapIntensity/.test(carSrc124) && carSrc124 === read121('preview/world/adapters/57-ariel-car.js'),
+        'סבב 124 / F531 (ג): adapters/57-ariel-car.js מגדר חומרים חסרים ב-applyLight ומסונכרן אל preview');
+
+      const mhSrc124 = read121('integration/world/mods/plugins/_common/mathooks.js');
+      const mhW124 = { Map, Set, Object, Array, console }; mhW124.window = mhW124;
+      vm121.runInNewContext(mhSrc124, mhW124);
+      const mhF124 = Object.freeze({ Map, Set, Object, Array, console });
+      vm121.runInNewContext(mhSrc124, Object.assign(Object.create(null), { window: mhF124, globalThis: mhF124, Map, Set, Object, Array, console }));
+      ok(Object.isFrozen(mhW124.YZMAT) && Object.isFrozen(mhW124.YZMAT.geometry),
+        'סבב 124 / F532 (א): mathooks.js מקפיא את YZMAT/geometry ובטוח על גלובל קפוא');
+      const badMeta124 = {}; Object.defineProperty(badMeta124, 'owner', { enumerable: true, get() { throw new Error('boom'); } });
+      mhW124.YZMAT.provide('s124', { v: 1 }, badMeta124);
+      const off124 = mhW124.YZMAT.on('ephem124', () => {}); off124();
+      ok(mhW124.YZMAT.get('s124').v === 1 && !mhW124.YZMAT.slots().some(s => s.slot === 'ephem124'),
+        'סבב 124 / F532 (ב): mathooks.js מבודד meta getter זורק ומנקה חריץ ריק בהסרת מאזין');
+      ok(mhSrc124 === read121('preview/world/mods/plugins/_common/mathooks.js'),
+        'סבב 124 / F532 (ג): mathooks.js מסונכרן בייט-לבייט אל preview');
+
+      const mapAppSrc124 = read121('engine/map/js/app.js');
+      let mapHl124 = false;
+      try { const w = { Math, Number, String, Object, Array, Map, Set, console }; w.window = w; await vm121.runInNewContext(mapAppSrc124, w); mapHl124 = true; } catch (_e) {}
+      ok(mapHl124, 'סבב 124 / F533 (א): engine/map/js/app.js בטוח בטעינת headless');
+      ok(/typeof v === 'symbol'/.test(mapAppSrc124) && /const t = \$\('toast'\);\s*if\s*\(!t\)\s*return/.test(mapAppSrc124) && /if\s*\(P\)\s*\{[\s\S]*טוען אריחים/.test(mapAppSrc124),
+        'סבב 124 / F533 (ב): engine/map/js/app.js מגדר Symbol ב-fmt וצמתי DOM חסרים');
+      ok(/!INDEX\s*\|\|\s*!INDEX\.cities/.test(mapAppSrc124) && /!MAN\s*\|\|\s*!Array\.isArray\(MAN\.bbox_itm\)/.test(mapAppSrc124),
+        'סבב 124 / F533 (ג): engine/map/js/app.js מאמת INDEX.cities ו-MAN.bbox_itm/tiles');
+
+      const wgpuSrc124 = read121('webgpu-lab/js/lab.js');
+      const wgpu124 = await import(toURL121(path.join(TWIN121, 'webgpu-lab/js/lab.js')).href + '?r124=' + Date.now());
+      const wsum124 = wgpu124.summarize([16, NaN, -2], [3], Symbol('f'), { calls: Symbol('c'), tris: NaN });
+      ok(/const DEF = Object\.freeze\(/.test(wgpuSrc124) && wsum124.frames === 0 && wsum124.calls === 0 && wsum124.tris === 0,
+        'סבב 124 / F534 (א): webgpu-lab/js/lab.js מקפיא DEF ומגדר Symbol/NaN ב-summarize');
+      let wRej124 = false;
+      try { await wgpu124.startLab(null); } catch (e) { wRej124 = /canvas/i.test(String(e && e.message)); }
+      ok(wRej124, 'סבב 124 / F534 (ב): webgpu-lab/js/lab.js דוחה startLab(null) בשגיאת canvas מפורשת');
+      ok(/typeof o\.onStatus !== 'function'/.test(wgpuSrc124) && /stop\(\)\s*\{\s*if\s*\(!st\.running\)\s*return;/.test(wgpuSrc124),
+        'סבב 124 / F534 (ג): webgpu-lab/js/lab.js מנרמל onStatus והופך stop() לאידמפוטנטי');
+
+      // ---- סבב 125 (F535-F538) ----
+      delete require.cache[require.resolve(path.join(WORLD, 'adapters/72-rf-link-budget.js'))];
+      const rf125 = require(path.join(WORLD, 'adapters/72-rf-link-budget.js'));
+      ok(Object.isFrozen(rf125) && rf125.DVBS2X_MODCODS.every(m => Object.isFrozen(m)) && rf125.DEFAULT_ASHDOD_OBSTACLES.every(o => Object.isFrozen(o)),
+        'סבב 125 / F535 (א): adapters/72-rf-link-budget.js מקפיא עמוק את MODCODS/OBSTACLES והייצוא');
+      ok(rf125.createThreeObstructionDome({}, { add() {} }) === null,
+        'סבב 125 / F535 (ב): adapters/72-rf-link-budget.js מגדר THREE חלקי ב-createThreeObstructionDome');
+      let rfSets125 = 0;
+      const rfDome125 = rf125.createThreeObstructionDome({ DoubleSide: 2, BufferGeometry: class { constructor() { this.attributes = {}; } setAttribute(k, v) { this.attributes[k] = v; } dispose() {} }, BufferAttribute: class { constructor(a) { this.array = a; } }, MeshBasicMaterial: class { dispose() {} }, Mesh: class { constructor() { this.position = { set() { rfSets125++; } }; } } }, { add() {}, remove() {} }, { azBins: 4, elBins: 2 });
+      rfDome125.dispose(); rfDome125.updateDome({ x: 1, y: 2, z: 3 }, [1]);
+      ok(rfSets125 === 0, 'סבב 125 / F535 (ג): adapters/72-rf-link-budget.js הופך updateDome לסרק לאחר dispose()');
+
+      delete require.cache[require.resolve(path.join(WORLD, 'adapters/73-gnss-leo-ekf.js'))];
+      const ekf125 = require(path.join(WORLD, 'adapters/73-gnss-leo-ekf.js'));
+      ok(Object.isFrozen(ekf125) && ekf125.GPS_MEO_SATS.every(s => Object.isFrozen(s)),
+        'סבב 125 / F536 (א): adapters/73-gnss-leo-ekf.js מקפיא עמוק את GPS_MEO_SATS והייצוא');
+      const ekfEng125 = ekf125.createNavigationEkfEngine({ seed: Symbol('s') });
+      ok(Number.isFinite(ekfEng125.stepNavigation(0.1, 0, { x: 0, y: 10, z: 0 }).ekfPos.x),
+        'סבב 125 / F536 (ב): adapters/73-gnss-leo-ekf.js מגדר seed מסוג Symbol');
+      let ekfSets125 = 0;
+      const ekfL125 = ekf125.createThreeEkfLayer({ Group: class { add() {} remove() {} }, BufferGeometry: class { constructor() { this.attributes = {}; } setAttribute(k, v) { this.attributes[k] = v; } dispose() {} }, BufferAttribute: class { constructor(a) { this.array = a; } }, LineBasicMaterial: class { dispose() {} }, Line: class {}, SphereGeometry: class { dispose() {} }, MeshBasicMaterial: class { dispose() {} }, Mesh: class { constructor() { this.position = { set() { ekfSets125++; } }; this.scale = { set() {} }; } } }, { add() {}, remove() {} }, { historyPoints: 4 });
+      ekfL125.dispose(); ekfL125.updateVisuals({ truthPos: { x: 1, y: 2, z: 3 }, naiveGpsPos: { x: 1, y: 2, z: 3 }, ekfPos: { x: 1, y: 2, z: 3 } });
+      ok(ekf125.createThreeEkfLayer({}, { add() {} }) === null && ekfSets125 === 0,
+        'סבב 125 / F536 (ג): adapters/73-gnss-leo-ekf.js מגדר THREE חלקי ו-updateVisuals לאחר dispose()');
+
+      delete require.cache[require.resolve(path.join(WORLD, 'adapters/71-starlink-leo-shell.js'))];
+      const sl125 = require(path.join(WORLD, 'adapters/71-starlink-leo-shell.js'));
+      const slSrc125 = read121('integration/world/adapters/71-starlink-leo-shell.js');
+      const slG1 = sl125.geodeticToEcefAndBasis(31.8, 34.65, 13), slG2 = sl125.geodeticToEcefAndBasis(31.8, 34.65 + 360 * 1e6, 13);
+      ok(Object.isFrozen(sl125) && Math.abs(slG1.x - slG2.x) < 0.05 && /%\s*360\.0/.test(slSrc125),
+        'סבב 125 / F537 (א): adapters/71-starlink-leo-shell.js מקפיא ייצוא ומנרמל קו אורך מודולו 360');
+      ok(sl125.createThreeLeoLayer({}, { add() {} }, sl125.createConstellationEngine({ planes: 2, satsPerPlane: 2 })) === null,
+        'סבב 125 / F537 (ב): adapters/71-starlink-leo-shell.js מגדר THREE חלקי ב-createThreeLeoLayer');
+      ok(/!Object\.isFrozen\(group\.userData\)/.test(slSrc125),
+        'סבב 125 / F537 (ג): adapters/71-starlink-leo-shell.js מגדר group.userData קפוא ב-dispose()');
+
+      const sbSrc125 = read121('integration/world/adapters/68-step-ecosystem-bridge.js');
+      ok(/ECOSYSTEM_NODES\s*=\s*Object\.freeze\(/.test(sbSrc125) && /Object\.freeze\(\{\s*id:\s*'HR-109'/.test(sbSrc125),
+        'סבב 125 / F538 (א): adapters/68-step-ecosystem-bridge.js מקפיא עמוק את ECOSYSTEM_NODES');
+      let sbReg125 = null, sbFrz125 = false;
+      try {
+        const w = { YZW: { register: d => { sbReg125 = d; } }, THREE: { Group: class { constructor() { this.userData = Object.freeze({}); } add() {} remove() {} }, CylinderGeometry: class { translate() {} dispose() { throw new Error('d'); } }, MeshStandardMaterial: class { dispose() {} }, InstancedMesh: class { constructor() { this.instanceMatrix = { needsUpdate: false }; } setMatrixAt() {} setColorAt() {} dispose() {} }, Object3D: class { constructor() { this.position = { set() {} }; this.matrix = {}; } updateMatrix() {} }, Color: class { setHex() { return this; } } }, Math, Number, String, Object, Array, console };
+        w.window = w; vm121.runInNewContext(sbSrc125, w);
+        const fw = Object.freeze({ scene: { add() {}, remove() {} } });
+        sbReg125.init(fw); sbReg125.dispose(fw); sbFrz125 = true;
+      } catch (_e) {}
+      ok(sbFrz125, 'סבב 125 / F538 (ב): adapters/68-step-ecosystem-bridge.js מגדר world/userData קפואים ו-dispose זורק');
+      let sbSym125 = false;
+      try { sbReg125.update(Symbol('dt')); sbSym125 = true; } catch (_e) {}
+      ok(sbSym125, 'סבב 125 / F538 (ג): adapters/68-step-ecosystem-bridge.js מגדר Symbol dt ב-update()');
+    }
   }
 
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');

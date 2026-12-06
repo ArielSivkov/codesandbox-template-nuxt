@@ -110,7 +110,8 @@
    */
   function geodeticToEcefAndBasis(latDeg, lonDeg, altM) {
     const safeLat = Number.isFinite(latDeg) ? Math.max(-90.0, Math.min(90.0, latDeg)) : ASHDOD_ORIGIN.latDeg;
-    const safeLon = Number.isFinite(lonDeg) ? lonDeg : ASHDOD_ORIGIN.lonDeg;
+    const rawLon = Number.isFinite(lonDeg) ? lonDeg : ASHDOD_ORIGIN.lonDeg;
+    const safeLon = ((rawLon + 180.0) % 360.0 + 360.0) % 360.0 - 180.0;
     const safeAlt = Number.isFinite(altM) ? Math.max(-10000.0, Math.min(1000000.0, altM)) : ASHDOD_ORIGIN.altAslM;
     const lat = safeLat * CONSTANTS.DEG2RAD;
     const lon = safeLon * CONSTANTS.DEG2RAD;
@@ -723,8 +724,10 @@
     function dispose() {
       if (disposed) return;
       disposed = true;
-      group.userData = group.userData || {};
-      group.userData.__disposed = true;
+      try {
+        group.userData = group.userData || {};
+        if (!Object.isFrozen(group.userData)) group.userData.__disposed = true;
+      } catch (_) {}
       if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
       else if (typeof scene.remove === 'function') scene.remove(group);
       if (typeof geometry.dispose === 'function') geometry.dispose();
@@ -749,7 +752,7 @@
     };
   }
 
-  return {
+  return Object.freeze({
     CONSTANTS,
     ASHDOD_ORIGIN,
     SHELL1_CONFIG,
@@ -759,5 +762,5 @@
     solveKeplerRad,
     createConstellationEngine,
     createThreeLeoLayer
-  };
+  });
 });

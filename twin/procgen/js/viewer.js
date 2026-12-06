@@ -3,10 +3,13 @@
  * כל הנתיבים קבועים ובאותו מקור. כל ערך מוצג עם תווית נצפה / נגזר / משוער. */
 (function () {
   'use strict';
+  if (typeof window === 'undefined' || typeof document === 'undefined' || !window.THREE || !window.ESH_PROCGEN) return;
   const T = window.THREE, PG = window.ESH_PROCGEN;
   const CFG = { tiles: '../b6/map/data/tiles/v/', assets: '../assets/pack/', data: 'data/', thumbs: 'thumbs/',
     keys: ['163_633', '163_634', '164_633', '164_634', '164_635', '165_633', '165_634', '165_635'], O: [164720, 634120] };
   const $ = id => document.getElementById(id);
+  const canvas = $('cv');
+  if (!canvas) return;
   const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = String(txt); if (cls) e.className = cls; return e; };
   const toV = (x, y, z = 0) => new T.Vector3(x - CFG.O[0], z, -(y - CFG.O[1]));
   const PROVCLS = { 'נצפה': 't-obs', 'ודאי': 't-obs', 'נגזר': 't-der', 'משוער': 't-est', 'נגזר מסגנון השכונה': 't-gen' };
@@ -18,7 +21,6 @@
   const SHOP_COL = [0xffd24a, 0x4fd1ff, 0xff6b6b, 0x8cff7a, 0xffffff, 0xff9a3c];
 
   // ---------- רנדרר ----------
-  const canvas = $('cv');
   const R = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   R.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
   R.outputColorSpace = T.SRGBColorSpace; R.toneMapping = T.ACESFilmicToneMapping;
@@ -32,10 +34,11 @@
   ['bld', 'roads', 'photos', 'route', 'disc', 'ghost', 'gen', 'facade', 'pools'].forEach(k => { G[k] = new T.Group(); scene.add(G[k]); });
 
   function setNight(on) {
-    night = on; $('bNight').setAttribute('aria-pressed', String(on)); $('bNight').textContent = on ? 'לילה' : 'יום';
+    night = on;
+    const bn = $('bNight'); if (bn) { bn.setAttribute('aria-pressed', String(on)); bn.textContent = on ? 'לילה' : 'יום'; }
     scene.background = new T.Color(on ? 0x0d1730 : 0xb8d4ee); scene.fog = new T.Fog(scene.background, 900, 2600);
     hemi.intensity = on ? 0.55 : 0.95; sun.intensity = on ? 0.25 : 1.7; sun.color.set(on ? 0x8fa8ff : 0xffffff);
-    U.uNight.value = on ? 1 : 0; G.pools.visible = on && $('lGen').checked; for (const m of emissiveMats) m.emissiveIntensity = on ? 1.6 : 0.15;
+    U.uNight.value = on ? 1 : 0; const lg = $('lGen'); G.pools.visible = on && (!lg || lg.checked); for (const m of emissiveMats) m.emissiveIntensity = on ? 1.6 : 0.15;
     dirty = true;
   }
   const emissiveMats = [];
@@ -90,7 +93,7 @@
     if (b[0] === 0x1f && b[1] === 0x8b) { const s = new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip')); return JSON.parse(await new Response(s).text()); }
     return JSON.parse(new TextDecoder().decode(b));
   }
-  const decode = r => { const a = []; let x = 0, y = 0; for (let i = 0; i < r.length; i += 2) { x += r[i]; y += r[i + 1]; a.push(x / 10, y / 10); } return a; };
+  const decode = r => { if (!Array.isArray(r)) return []; const a = []; let x = 0, y = 0; for (let i = 0; i + 1 < r.length; i += 2) { const dx = r[i], dy = r[i + 1]; if (!Number.isFinite(dx) || !Number.isFinite(dy)) return []; x += dx; y += dy; a.push(x / 10, y / 10); } return a; };
 
   const DATA = { obs: null, rules: null, disc: null, route: null, tiles: [], gen: [], blds: [], roads: [] };
   const STATS = { genMs: 0, genN: 0 };
@@ -415,23 +418,24 @@
     if (!dirty && !bench) return; dirty = false;
     if (bench) { bench--; ctl.yaw += 0.01; }
     const t0 = performance.now(); updCam(); R.render(scene, curCam()); const dt = performance.now() - t0; placeLabels(curCam());
-    const now = performance.now(); if (bench || perf.gaps.length) perf.gaps.push(now - lastT); lastT = now;
+    const now = performance.now(); if (bench || perf.gaps.length) { perf.gaps.push(now - lastT); if (perf.gaps.length > 600) perf.gaps.shift(); } lastT = now;
     perf.frames.push(dt); if (perf.frames.length > 600) perf.frames.shift(); perf.calls = R.info.render.calls; perf.tris = R.info.render.triangles;
   }
 
   async function boot() {
     R.setSize(canvas.clientWidth, canvas.clientHeight, false); setNight(true); legend();
+    const stEl = $('status');
     try {
       const [obs, rules, disc] = await Promise.all([getJSON(CFG.data + 'observations.json'), getJSON(CFG.data + 'style_rules.json'), getJSON(CFG.data + 'discrepancies.json')]);
       DATA.obs = obs; DATA.rules = rules; DATA.disc = disc; try { DATA.route = await getJSON(CFG.data + 'route_photos.json'); } catch (e) { DATA.route = null; }
-      for (const d of disc.items) if (d.building) discByBld[d.building] = d;
+      for (const d of (disc && Array.isArray(disc.items) ? disc.items : [])) if (d && d.building) discByBld[d.building] = d;
       DATA.tiles = (await Promise.all(CFG.keys.map(getTile))).filter(Boolean);
       buildBuildings(); buildRoads(); genAll(); buildPhotos(); buildRoute(); buildDisc(); buildLabels(); vis();
       const n = DATA.obs.photos.filter(p => p.pos.x != null).length;
-      $('status').textContent = `אריחים ${DATA.tiles.length} · בניינים ${DATA.blds.length} · תמונות ממוקמות ${n}/${DATA.obs.photos.length} · נוצרו ${STATS.genN.toLocaleString('he-IL')} אובייקטים ב-${STATS.genMs} מ"ש · OSM © תורמים`;
+      if (stEl) stEl.textContent = `אריחים ${DATA.tiles.length} · בניינים ${DATA.blds.length} · תמונות ממוקמות ${n}/${DATA.obs.photos.length} · נוצרו ${STATS.genN.toLocaleString('he-IL')} אובייקטים ב-${STATS.genMs} מ"ש · OSM © תורמים`;
       window.__ready = { tiles: DATA.tiles.length, blds: DATA.blds.length, gen: STATS.genN, genMs: STATS.genMs };
       loop(); loadGLBs().then(() => { window.__glb = STATS.glb; });
-    } catch (e) { $('status').textContent = 'שגיאה בטעינה: ' + e.message; window.__err = e.message; }
+    } catch (e) { if (stEl) stEl.textContent = 'שגיאה בטעינה: ' + e.message; window.__err = e.message; }
   }
   boot();
 })();

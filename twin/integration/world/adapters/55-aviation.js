@@ -10,45 +10,60 @@
   function mapInput(key, state, inp, dt, speedMs) {
     inp = inp || {};
     dt = Number.isFinite(dt) && dt >= 0 ? dt : 0;
-    if (!state || typeof state !== 'object') state = { thr: 0.5 };
-    if (!Number.isFinite(state.thr)) state.thr = 0.5;
+    const st = (state && typeof state === 'object') ? state : { thr: 0.5 };
+    const mutable = !Object.isFrozen(st);
+    let thr = Number.isFinite(st.thr) ? st.thr : 0.5;
     const ix = Number.isFinite(inp.x) ? inp.x : 0;
     const iy = Number.isFinite(inp.y) ? inp.y : 0;
     const spd = Number.isFinite(speedMs) ? speedMs : null;
     const keys = inp.keys;
     const shipBrakeKey = key === 'ship' && !!(inp.down || (keys && typeof keys.has === 'function' && (keys.has('KeyS') || keys.has('ArrowDown'))));
-    if (inp.up) state.thr = Math.min(1, state.thr + dt * 0.5);
+    if (inp.up) thr = Math.min(1, thr + dt * 0.5);
     if (shipBrakeKey) {
-      state.thr = Math.max(0, state.thr - dt * 1.5);
+      thr = Math.max(0, thr - dt * 1.5);
+      if (mutable) try { st.thr = thr; } catch (_) {}
       // Active reverse braking while moving fast, smoothly clamping to 0 (hover stop) below 15 m/s
       const brakeThrust = (spd == null || spd > 15) ? -0.35 : 0;
-      return { pitch: 0, roll: ix, yaw: (inp.yawR ? 1 : 0) - (inp.yawL ? 1 : 0), throttle: state.thr, thrust: brakeThrust, boost: false, brake: true, edges: new Set() };
+      return { pitch: 0, roll: ix, yaw: (inp.yawR ? 1 : 0) - (inp.yawL ? 1 : 0), throttle: thr, thrust: brakeThrust, boost: false, brake: true, edges: new Set() };
     }
-    if (inp.down) state.thr = Math.max(0, state.thr - dt * 0.5);
-    return { pitch: -iy, roll: ix, yaw: (inp.yawR ? 1 : 0) - (inp.yawL ? 1 : 0), throttle: state.thr, thrust: state.thr, boost: false, brake: !!inp.down && state.thr <= 0.05, edges: new Set() };
+    if (inp.down) thr = Math.max(0, thr - dt * 0.5);
+    if (mutable) try { st.thr = thr; } catch (_) {}
+    return { pitch: -iy, roll: ix, yaw: (inp.yawR ? 1 : 0) - (inp.yawL ? 1 : 0), throttle: thr, thrust: thr, boost: false, brake: !!inp.down && thr <= 0.05, edges: new Set() };
   }
   function saveEnv(state, world) {
-    if (!state || !world) return;
-    if (state.camFar0 == null && world.camera) state.camFar0 = world.camera.far;
-    const f = world.scene && world.scene.fog;
-    if (f && state.fogFar0 == null) {
-      const bf = world.weather && world.weather._baseFog;
-      state.fogNear0 = bf ? bf.near : f.near;
-      state.fogFar0 = bf ? bf.far : f.far;
-    }
+    if (!state || typeof state !== 'object' || Object.isFrozen(state) || !world) return;
+    try {
+      if (state.camFar0 == null && world.camera) state.camFar0 = world.camera.far;
+      const f = world.scene && world.scene.fog;
+      if (f && state.fogFar0 == null) {
+        const bf = world.weather && world.weather._baseFog;
+        state.fogNear0 = bf ? bf.near : f.near;
+        state.fogFar0 = bf ? bf.far : f.far;
+      }
+    } catch (_) {}
   }
   function restoreEnv(state, world) {
-    if (!state || !world) return;
-    if (state.camFar0 != null && world.camera) { world.camera.far = state.camFar0; if (world.camera.updateProjectionMatrix) world.camera.updateProjectionMatrix(); state.camFar0 = null; }
+    if (!state || typeof state !== 'object' || !world) return;
+    if (state.camFar0 != null && world.camera) {
+      try {
+        if (!Object.isFrozen(world.camera)) world.camera.far = state.camFar0;
+        if (typeof world.camera.updateProjectionMatrix === 'function') world.camera.updateProjectionMatrix();
+      } catch (_) {}
+      if (!Object.isFrozen(state)) try { state.camFar0 = null; } catch (_) {}
+    }
     const f = world.scene && world.scene.fog;
     if (f && state.fogFar0 != null) {
-      const v = world.weather && world.weather.visibility;
-      if (Number.isFinite(v) && v > 0 && v < 15000) { const far = Math.min(state.fogFar0, Math.max(120, v * 1.0)); f.far = far; f.near = far * 0.25; }
-      else { f.near = state.fogNear0; f.far = state.fogFar0; }
-      state.fogNear0 = null; state.fogFar0 = null;
+      try {
+        if (!Object.isFrozen(f)) {
+          const v = world.weather && world.weather.visibility;
+          if (Number.isFinite(v) && v > 0 && v < 15000) { const far = Math.min(state.fogFar0, Math.max(120, v * 1.0)); f.far = far; f.near = far * 0.25; }
+          else { f.near = state.fogNear0; f.far = state.fogFar0; }
+        }
+      } catch (_) {}
+      if (!Object.isFrozen(state)) try { state.fogNear0 = null; state.fogFar0 = null; } catch (_) {}
     }
   }
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { mapInput, saveEnv, restoreEnv }; return; }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = Object.freeze({ mapInput, saveEnv, restoreEnv }); return; }
   if (!root.YZW) return;
   function mkMode(id, name, icon, key) {
     return { id, name, icon, sub: key === 'jet' ? 'F-16 (פיזיקה)' : 'מסלול',
@@ -57,7 +72,9 @@
         saveEnv(A, world);
         const px = Number.isFinite(pos.x) ? pos.x : 0, pz = Number.isFinite(pos.z) ? pos.z : 0;
         const yaw = Number.isFinite(G.S && G.S.cam && G.S.cam.yaw) ? G.S.cam.yaw : 0;
-        const hd = (180 - yaw * 180 / Math.PI + 360) % 360, gy = Math.max(0, typeof world.data.H === 'function' ? world.data.H(px, pz) : 0);
+        const hd = (180 - yaw * 180 / Math.PI + 360) % 360;
+        let hv = 0; try { hv = typeof world.data.H === 'function' ? world.data.H(px, pz) : 0; } catch (_) { hv = 0; }
+        const gy = Math.max(0, Number.isFinite(hv) ? hv : 0);
         const rad = hd * Math.PI / 180, spd = key === 'jet' ? 190 : 400;
         const vel = key === 'ship' ? { vx: Math.sin(rad) * spd, vy: 0, vz: -Math.cos(rad) * spd } : {};
         m.enter(Object.assign({ x: px, y: gy + (key === 'jet' ? 450 : 1500), z: pz, heading: hd, speed: spd, onGround: false, throttle: A.thr }, vel));
@@ -66,7 +83,9 @@
       exit(world) { if (A[key]) A[key].exit(); if (A.radius0 && world && world.data && world.data.W) { world.data.W.hiRadius = A.radius0; A.radius0 = null; } restoreEnv(A, world); },
       update(dt, world, inp) { const m = A[key]; if (!m || !m.sim || !world) return null; dt = Number.isFinite(dt) && dt >= 0 ? dt : 0; const v0 = m.sim.vel || { x: 0, y: 0, z: 0 }; m.update(dt, mapInput(key, A, inp, dt, Math.hypot(v0.x, v0.y, v0.z))); if (world.camera) m.updateCamera(dt, world.camera);
         const cam = world.camera; if (cam && cam.far < 8000) { cam.far = 8000; cam.updateProjectionMatrix(); } const f = world.scene && world.scene.fog; if (f && f.far < 6000) { f.far = 6000; f.near = 2000; }
-        const p = m.sim.pos, v = m.sim.vel || { x: 0, y: 0, z: 0 }; return { x: p.x, y: p.y, z: p.z, speed: Math.hypot(v.x, v.y, v.z), alt: Math.max(0, p.y - Math.max(0, world.data && typeof world.data.H === 'function' ? world.data.H(p.x, p.z) : 0)) }; } };
+        const p = m.sim.pos, v = m.sim.vel || { x: 0, y: 0, z: 0 };
+        let gh = 0; try { gh = world.data && typeof world.data.H === 'function' ? world.data.H(p.x, p.z) : 0; } catch (_) { gh = 0; }
+        return { x: p.x, y: p.y, z: p.z, speed: Math.hypot(v.x, v.y, v.z), alt: Math.max(0, p.y - Math.max(0, Number.isFinite(gh) ? gh : 0)) }; } };
   }
   YZW.register({
     id: 'aviation', name: 'תעופה: מטוס סילון וחללית', dept: 'aviation', order: 55, provides: ['jet', 'spaceship'],
@@ -95,6 +114,6 @@
     },
     modes: [mkMode('jet', 'מטוס סילון', '✈', 'jet'), mkMode('spaceship', 'חללית', '🚀', 'ship')],
     hudPanels: [{ id: 'av', render(el, world) { if (!el || !world || !world.player) return; const m = world.player.mode === 'jet' ? A.jet : world.player.mode === 'spaceship' ? A.ship : null; if (!m) return;
-      let h = {}; try { h = m.hudData() || {}; } catch (e) { /* */ } el.textContent = `${world.player.mode === 'jet' ? '✈' : '🚀'} מצערת ${(A.thr * 100) | 0}%` + (h.G != null && Number.isFinite(+h.G) ? ` · G ${(+h.G).toFixed(1)}` : '') + (h.stall ? ' · ⚠ הזדקרות' : ''); } }],
+      let h = {}; try { h = m.hudData() || {}; } catch (e) { /* */ } el.textContent = `${world.player.mode === 'jet' ? '✈' : '🚀'} מצערת ${(A.thr * 100) | 0}%` + (typeof h.G !== 'symbol' && h.G != null && Number.isFinite(+h.G) ? ` · G ${(+h.G).toFixed(1)}` : '') + (h.stall ? ' · ⚠ הזדקרות' : ''); } }],
   });
 })(typeof window !== 'undefined' ? window : globalThis);

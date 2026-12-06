@@ -3,21 +3,24 @@
    נתונים: data/manifest.json + data/t/<tx>_<ty>.{lo,hi}.bin(.gz) בפורמט YZT1 (ראו report.md). */
 (async function () {
 'use strict';
+if (typeof window === 'undefined' || typeof document === 'undefined' || typeof location === 'undefined' || !window.THREE) return;
 const T = window.THREE;
 const $ = id => document.getElementById(id);
-const fmt = (v, d = 0) => Number(v).toLocaleString('he-IL', { maximumFractionDigits: d, minimumFractionDigits: d });
+const fmt = (v, d = 0) => { const n = typeof v === 'symbol' ? NaN : Number(v); return (Number.isFinite(n) ? n : 0).toLocaleString('he-IL', { maximumFractionDigits: d, minimumFractionDigits: d }); };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const qs = new URLSearchParams(location.search);
 let toastT = null;
-function toast(msg, ms = 2600) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => { t.style.display = 'none'; }, ms); }
+function toast(msg, ms = 2600) { const t = $('toast'); if (!t) return; t.textContent = msg; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => { t.style.display = 'none'; }, ms); }
 const PERF = { t0: performance.now(), firstFrame: 0, allVisible: 0, bytes: 0, tilesBuilt: 0, buildMs: 0 };
 async function getJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); }
 // פורמט גדוד 5: index.json → cities/<slug>/manifest.json → tiles/v + tiles/t (אריחי ITM של 1 ק"מ)
 const BASE = new URL(qs.get('data') || 'data/', location.href).href;
-$('loadTxt').textContent = 'אינדקס ערים';
+const lt = $('loadTxt'); if (lt) lt.textContent = 'אינדקס ערים';
 const INDEX = await getJSON(BASE + 'index.json');
+if (!INDEX || !INDEX.cities || !Object.keys(INDEX.cities).length) throw new Error('אינדקס ערים ריק');
 const SLUG = qs.get('city') && INDEX.cities[qs.get('city')] ? qs.get('city') : Object.keys(INDEX.cities)[0];
 const MAN = await getJSON(BASE + INDEX.cities[SLUG].manifest);
+if (!MAN || !Array.isArray(MAN.bbox_itm) || MAN.bbox_itm.length < 4 || !Array.isArray(MAN.tiles)) throw new Error('מניפסט עיר לא תקין');
 if (MAN.crs !== 'EPSG:2039') console.warn('crs', MAN.crs);
 const TILE = MAN.tile_m;
 const [GX0, GY0, GX1, GY1] = MAN.bbox_itm;
@@ -30,7 +33,7 @@ const MKEY = 'yazam3d.v2.measurements';
 let MEAS = {}; try { MEAS = JSON.parse(localStorage.getItem(MKEY) || '{}') || {}; } catch (e) { MEAS = {}; }
 const measMap = () => { const o = {}; for (const [id, m] of Object.entries(MEAS)) if (m && m.floors) o[String(id).replace(/^w/, '')] = { floors: m.floors, source: m.source }; return o; };
 const mid = id => String(id).replace(/^w/, '');   // מזהה OSM של גדוד 5 (w123) ↔ המפה המקורית (123)
-function saveMeas() { try { localStorage.setItem(MKEY, JSON.stringify(MEAS)); } catch (e) { /* אין אחסון */ } $('mCount').textContent = Object.keys(MEAS).length; }
+function saveMeas() { try { localStorage.setItem(MKEY, JSON.stringify(MEAS)); } catch (e) { /* אין אחסון */ } const mc = $('mCount'); if (mc) mc.textContent = Object.keys(MEAS).length; }
 
 // ---------- Worker ----------
 let W = null, LOCAL = null, msgId = 0; const pending = new Map();
@@ -129,7 +132,8 @@ function scheduleTiles() {
     for (const t of ev) { if (gpuVerts <= GPU_BUDGET * 0.85) break; dropTile(t); }
   }
   const P = $('prog');
-  if (missing) { P.style.display = 'block'; P.textContent = `טוען אריחים… ${missing}`; } else { P.style.display = 'none'; if (!PERF.allVisible) PERF.allVisible = performance.now() - PERF.t0; }
+  if (P) { if (missing) { P.style.display = 'block'; P.textContent = `טוען אריחים… ${missing}`; } else { P.style.display = 'none'; } }
+  if (!missing && !PERF.allVisible) PERF.allVisible = performance.now() - PERF.t0;
   return missing;
 }
 function disposeMesh(t, k) { const m = t.mesh[k]; if (!m) return; m.parent && m.parent.remove(m); m.geometry.dispose(); t.mesh[k] = null; }

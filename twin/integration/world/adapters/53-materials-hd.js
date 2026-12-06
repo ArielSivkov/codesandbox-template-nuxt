@@ -64,7 +64,7 @@
   const clamp = (x, a, b) => (!Number.isFinite(x) ? a : x < a ? a : x > b ? b : x);
   const tierOf = t => (typeof t === 'string' && Object.prototype.hasOwnProperty.call(TIERS, t) ? t : 'medium');
   const pushErr = msg => { S.errors.push(String(msg)); if (S.errors.length > 50) S.errors.splice(0, S.errors.length - 50); };
-  if (typeof THREE === 'undefined' || typeof YZW === 'undefined' || !YZW.register) return;
+  if (typeof THREE === 'undefined' || !THREE || typeof THREE.Vector2 !== 'function' || typeof THREE.Vector3 !== 'function' || typeof THREE.Color !== 'function' || typeof YZW === 'undefined' || !YZW.register) return;
 
   // ------------------------------------------------------------------ uniforms משותפים (עדכון אחד לכל החומרים)
   const KMAX = 12;
@@ -441,7 +441,7 @@ float eshRough = 0.95;`;
   }
   // משקלי השיידר: d2 = מדד הבחירה (ריבוע מרחק) של K הנבחרים, edge2 = של המועמד ה-K+1 (Infinity אם אין). אותה דעיכה כמו atmo-lite (75%→100%).
   function lampWeights(d2, n, edge2, out) {
-    if (!out || typeof out !== 'object') out = [];
+    if (!out || typeof out !== 'object' || Object.isFrozen(out)) out = [];
     if (!d2 || !Number.isFinite(n) || n <= 0) return out;
     const e = Number.isFinite(edge2) && edge2 >= 0 ? Math.sqrt(edge2) : Infinity, a = 0.75 * e;
     for (let i = 0; i < n; i++) {
@@ -456,7 +456,7 @@ float eshRough = 0.95;`;
   const _pc = new THREE.Color();
   function poolSplit(A, idx, w, n, touched) {
     const pl = A && A.pools, base = A && A.lamps && A.lamps.geometry && A.lamps.geometry.attributes && A.lamps.geometry.attributes.color;
-    if (!Array.isArray(touched)) touched = [];
+    if (!Array.isArray(touched) || Object.isFrozen(touched)) touched = [];
     if (!pl || !pl.setColorAt || !base) { touched.length = 0; return 0; }
     const setS = v => _pc.setScalar(v), b = base.array; let ch = 0;
     for (const j of touched) if (j >= 0 && j < A.cnt) { pl.setColorAt(j, setS(b[j * 3])); ch++; }
@@ -478,7 +478,9 @@ float eshRough = 0.95;`;
   function updateLamps(world, K) {
     if (!world || !world.camera || !world.camera.position) return;
     const night = nightK(world); SH.uEshLampI.value = (Number.isFinite(P.lampI) ? P.lampI : 380) * night;
-    SH.uEshLampR.value = Number.isFinite(P.lampR) && P.lampR > 0 ? P.lampR : 42; SH.uEshLampC.value.setRGB(P.lampC[0], P.lampC[1], P.lampC[2]);
+    SH.uEshLampR.value = Number.isFinite(P.lampR) && P.lampR > 0 ? P.lampR : 42;
+    const lc = Array.isArray(P.lampC) && P.lampC.length >= 3 ? P.lampC : [1.0, 0.76, 0.54];
+    SH.uEshLampC.value.setRGB(lc[0], lc[1], lc[2]);
     if (P.k != null) K = Math.min(K, P.k);
     SH.uEshAmbK.value = K > 0 && P.lamps ? 1 - night * (1 - (Number.isFinite(P.ambNight) ? P.ambNight : 0.3)) : 1;   // בלי פנסים בשיידר (חסכונית) – האיזון הישן נשאר
     if (night < 0.02 || !K || !P.lamps) { SH.uEshLampN.value = 0; S.lampsUsed = 0; if (POOLT.length) poolSplit(window.YZAtmoLite, BI, LW, 0, POOLT); return; }
@@ -525,8 +527,8 @@ float eshRough = 0.95;`;
       const tc = S.tier ? TIERS[tierOf(S.tier)] : null;
       if (!world.camera || !world.camera.position) return;
       const cam = world.camera.position; if (!Number.isFinite(cam.x) || !Number.isFinite(cam.z)) return; SH.uEshOrigin.value.set(Math.round(cam.x / 64) * 64, Math.round(-cam.z / 64) * 64);
-      SH.uEshSpecK.value = P.specK; SH.uEshCone.value.set(P.cone[0], P.cone[1]); SH.uEshEmisK.value = P.emisK; SH.uEshNrmK.value = P.nrmK; { const pn = P.poolNear || (tc ? tc.pool : [0, 0]); PU.uEshPoolNear.value.set(pn[0], pn[1]); } GU.uEshGroundK.value = P.groundK;
-      if (S.mat.road) { const a = P.roadK, b = P.walkK, c = P.paint; S.mat.road.userData.uniforms.uEshK.value.set(a[0], a[1], a[2]); S.mat.walk.userData.uniforms.uEshK.value.set(b[0], b[1], b[2]); S.mat.road.userData.uniforms.uEshPaint.value.set(c[0], c[1], c[2]); }
+      SH.uEshSpecK.value = P.specK; const cn = Array.isArray(P.cone) && P.cone.length >= 2 ? P.cone : [0.42, 0.78]; SH.uEshCone.value.set(cn[0], cn[1]); SH.uEshEmisK.value = P.emisK; SH.uEshNrmK.value = P.nrmK; { const pn = Array.isArray(P.poolNear) && P.poolNear.length >= 2 ? P.poolNear : (tc ? tc.pool : [0, 0]); PU.uEshPoolNear.value.set(pn[0], pn[1]); } GU.uEshGroundK.value = P.groundK;
+      if (S.mat.road) { const a = Array.isArray(P.roadK) && P.roadK.length >= 3 ? P.roadK : [1, 1, 1], b = Array.isArray(P.walkK) && P.walkK.length >= 3 ? P.walkK : [1, 1, 1], c = Array.isArray(P.paint) && P.paint.length >= 3 ? P.paint : [0.62, 0.62, 0.6]; S.mat.road.userData.uniforms.uEshK.value.set(a[0], a[1], a[2]); S.mat.walk.userData.uniforms.uEshK.value.set(b[0], b[1], b[2]); S.mat.road.userData.uniforms.uEshPaint.value.set(c[0], c[1], c[2]); }
       if (!tc) return;
       S.lampT -= safeDt; if (S.lampT <= 0) { S.lampT = 0.25; const c = world.camera.position, L = S.lastL;   // מחשבים מחדש רק אם המצלמה זזה 3 מ' / הסתובבה, או כל 2 ש'
         world.camera.getWorldDirection(_f); const moved = !L || (c.x - L.x) ** 2 + (c.z - L.z) ** 2 > 9 || _f.x * L.fx + _f.z * L.fz < 0.995 || performance.now() - L.t > 2000;

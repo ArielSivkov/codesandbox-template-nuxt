@@ -12,15 +12,15 @@
   };
 
   // Canonical ITM EPSG:2039 anchors in Ashdod synced to A27 Construction Hour 83/100 (Rev 8.3 · 204 STEP/GLB)
-  var ECOSYSTEM_NODES = [
-    { id: 'HR-109', kind: 'invention', title: 'גשר מעוגן-כבלים HR-109 (+58 מ׳, שלוחת 96 מ׳)', E: 166410.0, N: 635210.0, h: 58.0, spanM: 96.0, w: 14.0, glb: 'assets/glb_public_twin_world/HR-109-ASM_public_shell.glb', color: 0x38bdf8 },
-    { id: 'HR-086', kind: 'invention', title: 'מגדל בינה בונה 30 קומות (LRB + סוכות)', E: 166520.0, N: 634680.0, h: 108.0, w: 20.0, glb: 'assets/glb_public_twin_world/HR-086-ASM_public_shell.glb', color: 0x0284c7 },
-    { id: 'HR-114', kind: 'invention', title: 'מנהרת תשתיות אל-חפירה MUT (1,240 מ׳ + 4 צווארוני גזירה)', E: 166074.0, N: 634956.0, h: 6.4, lengthM: 1240.0, w: 6.0, glb: 'assets/glb_public_twin_world/HR-114-ASM_public_shell.glb', color: 0x10b981 },
-    { id: 'E27-BOT', kind: 'robotics', title: 'רובוט בינה בונה 68 ס"מ (BOM סדרתי 53,850 ₪)', E: 166263.8, N: 634919.8, h: 1.52, w: 0.68, glb: 'assets/glb_public_twin_world/E27-BOT-ASM_public_shell.glb', color: 0xf97316 },
-    { id: 'HR-124', kind: 'manufacturing', title: 'תא ייצור D&A Rev 8.3 (204 מכלולי STEP/GLB · OEE 98.68%)', E: 166790.0, N: 635640.0, h: 14.0, assemblies: 204, w: 18.0, glb: 'assets/glb_public_twin_world/HR-124-ASM_public_shell.glb', color: 0xa855f7 },
-    { id: 'HR-125', kind: 'aerospace', title: 'תורן וקן רחפן D&A 38cc + ממסר ORB-249', E: 166617.1, N: 635832.2, h: 42.0, w: 6.0, glb: 'assets/glb_public_twin_world/HR-125-ASM_public_shell.glb', color: 0xf59e0b },
-    { id: 'BIZ-LIDO-01', kind: 'business_ad', title: 'מתחם מסעדות ועסקים – טיילת לידו (עולם היזמים)', E: 165695.0, N: 635150.0, h: 4.5, w: 12.0, glb: null, color: 0xec4899 }
-  ];
+  var ECOSYSTEM_NODES = Object.freeze([
+    Object.freeze({ id: 'HR-109', kind: 'invention', title: 'גשר מעוגן-כבלים HR-109 (+58 מ׳, שלוחת 96 מ׳)', E: 166410.0, N: 635210.0, h: 58.0, spanM: 96.0, w: 14.0, glb: 'assets/glb_public_twin_world/HR-109-ASM_public_shell.glb', color: 0x38bdf8 }),
+    Object.freeze({ id: 'HR-086', kind: 'invention', title: 'מגדל בינה בונה 30 קומות (LRB + סוכות)', E: 166520.0, N: 634680.0, h: 108.0, w: 20.0, glb: 'assets/glb_public_twin_world/HR-086-ASM_public_shell.glb', color: 0x0284c7 }),
+    Object.freeze({ id: 'HR-114', kind: 'invention', title: 'מנהרת תשתיות אל-חפירה MUT (1,240 מ׳ + 4 צווארוני גזירה)', E: 166074.0, N: 634956.0, h: 6.4, lengthM: 1240.0, w: 6.0, glb: 'assets/glb_public_twin_world/HR-114-ASM_public_shell.glb', color: 0x10b981 }),
+    Object.freeze({ id: 'E27-BOT', kind: 'robotics', title: 'רובוט בינה בונה 68 ס"מ (BOM סדרתי 53,850 ₪)', E: 166263.8, N: 634919.8, h: 1.52, w: 0.68, glb: 'assets/glb_public_twin_world/E27-BOT-ASM_public_shell.glb', color: 0xf97316 }),
+    Object.freeze({ id: 'HR-124', kind: 'manufacturing', title: 'תא ייצור D&A Rev 8.3 (204 מכלולי STEP/GLB · OEE 98.68%)', E: 166790.0, N: 635640.0, h: 14.0, assemblies: 204, w: 18.0, glb: 'assets/glb_public_twin_world/HR-124-ASM_public_shell.glb', color: 0xa855f7 }),
+    Object.freeze({ id: 'HR-125', kind: 'aerospace', title: 'תורן וקן רחפן D&A 38cc + ממסר ORB-249', E: 166617.1, N: 635832.2, h: 42.0, w: 6.0, glb: 'assets/glb_public_twin_world/HR-125-ASM_public_shell.glb', color: 0xf59e0b }),
+    Object.freeze({ id: 'BIZ-LIDO-01', kind: 'business_ad', title: 'מתחם מסעדות ועסקים – טיילת לידו (עולם היזמים)', E: 165695.0, N: 635150.0, h: 4.5, w: 12.0, glb: null, color: 0xec4899 })
+  ]);
 
   window.YZW.register({
     id: 'step-ecosystem-bridge',
@@ -78,7 +78,7 @@
       S.registry = regCopy;
       S.group.add(inst);
       world.scene.add(S.group);
-      world.ecosystemRegistry = regCopy;
+      try { if (!Object.isFrozen(world)) world.ecosystemRegistry = regCopy; } catch (_) {}
     },
     update: function (dt) {
       if (!S.beacons || !Number.isFinite(dt) || dt <= 0) return;
@@ -88,27 +88,29 @@
     dispose: function (world) {
       world = world || S.world;
       if (S.group) {
-        S.group.userData = S.group.userData || {};
-        S.group.userData.__disposed = true;
+        try {
+          S.group.userData = S.group.userData || {};
+          if (!Object.isFrozen(S.group.userData)) S.group.userData.__disposed = true;
+        } catch (_) {}
       }
       if (S.group && world && world.scene && typeof world.scene.remove === 'function') {
-        world.scene.remove(S.group);
+        try { world.scene.remove(S.group); } catch (_) {}
       } else if (S.group && S.group.parent && typeof S.group.parent.remove === 'function') {
-        S.group.parent.remove(S.group);
+        try { S.group.parent.remove(S.group); } catch (_) {}
       }
       if (S.beacons && typeof S.beacons.dispose === 'function') {
         try { S.beacons.dispose(); } catch (_) {}
       }
       for (var i = 0; i < S.disposables.length; i++) {
         if (S.disposables[i] && typeof S.disposables[i].dispose === 'function') {
-          S.disposables[i].dispose();
+          try { S.disposables[i].dispose(); } catch (_) {}
         }
       }
       S.disposables = [];
       S.beacons = null;
       S.group = null;
       S.time = 0;
-      if (world && world.ecosystemRegistry === S.registry) world.ecosystemRegistry = null;
+      try { if (world && !Object.isFrozen(world) && world.ecosystemRegistry === S.registry) world.ecosystemRegistry = null; } catch (_) {}
       S.registry = null;
       S.world = null;
     }
