@@ -1827,3 +1827,15 @@
 | יעד city:מתחם המסגר / מגדל סונול-נצבא (תל אביב) | PASS | loaded=true ground=1m nearBlds=58 walk=2.8m dark=0% shot=shots/stageb_city_hamasgertlv.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-06 00:01:17 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:אוניברסיטת תל אביב / רמת אביב | PASS | loaded=true ground=1m nearBlds=10 walk=3.8m dark=0.2% shot=shots/stageb_city_tau_ramataviv.jpg |
+| יעד city:מדיטק / מוזיאון העיצוב (חולון) | PASS | loaded=true ground=1m nearBlds=63 walk=3m dark=0% shot=shots/stageb_city_meditecholon.jpg |
+| יעד city:אם המושבות החדשה / תיכון גולדה (פתח תקווה) | PASS | loaded=true ground=1m nearBlds=51 walk=4.1m dark=0% shot=shots/stageb_city_goldapt.jpg |
+| יעד city:כפר סבא מרכז / ששת הימים | PASS | loaded=true ground=1m nearBlds=128 walk=2.8m dark=0% shot=shots/stageb_city_sheshethayamimks.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

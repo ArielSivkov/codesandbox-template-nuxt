@@ -9582,6 +9582,67 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       'סבב 76 / F342 (ג): plugins/buildings/plugin.js תוחם patchHeight, מגדר W.H=NaN ב-standalone ומסונכרן 2×');
   }
 
+  // ---- סבב 77 (F343–F346): adapters/lab/{59-agents,60-kav,93-chess-station,69-place-itm}.js ----
+  {
+    const vm77 = require('vm');
+    const LAB77 = path.join(WORLD, 'adapters/lab');
+
+    // --- F343 (א,ב,ג): adapters/lab/59-agents.js ---
+    const agSrc77 = fs.readFileSync(path.join(LAB77, '59-agents.js'), 'utf8');
+    ok(/let\s+M\s*=/.test(agSrc77) && /new\s+(?:THREE|T)\.Matrix4\(\)/.test(agSrc77.slice(agSrc77.indexOf('update('))),
+      'סבב 77 / F343 (א): adapters/lab/59-agents.js יוצר Matrix4 בצורה עצלה גם כשה-THREE נטען מאוחר');
+    ok(/tracks\.slice\(\s*0\s*,\s*2000\s*\)|Math\.min\(\s*2000/.test(agSrc77) && /instanceColor\.needsUpdate\s*=\s*true/.test(agSrc77),
+      'סבב 77 / F343 (ב): adapters/lab/59-agents.js תוחם agents_tracks<=2000 מפני OOM ומסמן instanceColor.needsUpdate');
+    const agHud77 = agSrc77.slice(agSrc77.indexOf('hudPanels:'));
+    ok(/Number\.isFinite\(S\.run\.crd_total\)/.test(agHud77) && /S\.run\.brain\s*\|\|/.test(agHud77),
+      'סבב 77 / F343 (ג): adapters/lab/59-agents.js מגדר שדות crd_total/brain חסרים ב-hudPanels');
+
+    // --- F344 (א,ב,ג): adapters/lab/60-kav.js ---
+    const kvSrc77 = fs.readFileSync(path.join(LAB77, '60-kav.js'), 'utf8');
+    const kvPull77 = kvSrc77.slice(kvSrc77.indexOf('async function pull'), kvSrc77.indexOf('YZW.register({'));
+    ok(/pulling/.test(kvPull77) && /finally/.test(kvPull77),
+      'סבב 77 / F344 (א): adapters/lab/60-kav.js מונע קריאות pull מקבילות (in-flight dedup)');
+    const kvUpd77 = kvSrc77.slice(kvSrc77.indexOf('update(dt'), kvSrc77.indexOf('hudPanels:'));
+    ok(/Math\.abs\(x\)\s*>\s*1e7/.test(kvUpd77) && /Math\.min\(\s*dt\s*,\s*5\s*\)/.test(kvUpd77),
+      'סבב 77 / F344 (ב): adapters/lab/60-kav.js תוחם dt<=5 וקואורדינטות קיצון ב-put()');
+    const kvHud77 = kvSrc77.slice(kvSrc77.indexOf('hudPanels:'), kvSrc77.lastIndexOf('dispose(world)'));
+    ok(/Array\.isArray\(s\.log\)/.test(kvHud77),
+      'סבב 77 / F344 (ג): adapters/lab/60-kav.js מגדר Array.isArray(s.log) ב-hudPanels');
+
+    // --- F345 (א,ב,ג): adapters/lab/93-chess-station.js ---
+    const chSrc77 = fs.readFileSync(path.join(LAB77, '93-chess-station.js'), 'utf8');
+    let chHeadless77 = false;
+    try { vm77.runInContext(chSrc77, vm77.createContext({ console, Math, Number, Object, Array, Promise }), { filename: '93-chess-station.js' }); chHeadless77 = true; } catch (_) {}
+    ok(chHeadless77, 'סבב 77 / F345 (א): adapters/lab/93-chess-station.js מגדר טעינה headless ללא YZW');
+    ok(!/\bcam\.fov\s*=\s*innerWidth\b/.test(chSrc77) && /window\.addEventListener/.test(chSrc77) && /window\.removeEventListener/.test(chSrc77),
+      'סבב 77 / F345 (ב): adapters/lab/93-chess-station.js מגדר innerWidth ומאזיני window.addEventListener/removeEventListener');
+    const chUpd77 = chSrc77.slice(chSrc77.indexOf('update(dt, w)'), chSrc77.indexOf('dispose()'));
+    ok(!/\|\|\s*YZW\.paused\b/.test(chUpd77) && /w\.player\s*&&\s*w\.player\.mode/.test(chUpd77),
+      'סבב 77 / F345 (ג): adapters/lab/93-chess-station.js מגדר w.player ו-YZW.paused ב-update()');
+
+    // --- F346 (א,ב,ג): adapters/lab/69-place-itm.js ---
+    const piSrc77 = fs.readFileSync(path.join(LAB77, '69-place-itm.js'), 'utf8');
+    const piTr77 = piSrc77.slice(piSrc77.indexOf('function tileReady'), piSrc77.indexOf('function place'));
+    ok(/!Number\.isFinite\(W\.OX\)\s*\|\|\s*!Number\.isFinite\(W\.OY\)/.test(piTr77),
+      'סבב 77 / F346 (א): adapters/lab/69-place-itm.js מגדר W.OX/W.OY לא סופיים ב-tileReady()');
+    let piExtOk = false, piUpdQOk = false;
+    try {
+      let reg77 = null; const added77 = [];
+      const win77 = { W27: { OX: 160000, OY: 630000, tiles: new Map(), toScene: (e, n) => ({ x: e - 160000, z: 630000 - n }), H: () => 12 } };
+      vm77.runInContext(piSrc77, vm77.createContext({ window: win77, ITM: { itmToSample: (E, N) => ({ E: E - 1507.82, N: N - 757.76 }) }, YZW: { register(r) { reg77 = r; } }, Math, Number, console, Array, Object }));
+      const oQ = { position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } } };
+      const oBad = { position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } } };
+      win77.YZW_placeITM(oQ, 166000, 635000); win77.YZW_placeITM(oQ, 166500, 635500);
+      win77.YZW_placeITM(oBad, 1e200, -1e200);
+      reg77.init({ scene: { add(o) { added77.push(o); } } }); reg77.update();
+      win77.YZW_placeITM({ position: { x: 0, y: 0, z: 0 } }, 166100, 635100);
+      piExtOk = !added77.includes(oBad);
+      piUpdQOk = !!(oQ.userData && oQ.userData.itm && oQ.userData.itm.E === 166500 && oQ.userData.itm.N === 635500);
+    } catch (_) {}
+    ok(piExtOk, 'סבב 77 / F346 (ב): adapters/lab/69-place-itm.js דוחה קואורדינטות קיצון ומגדר חוסר position.set');
+    ok(piUpdQOk, 'סבב 77 / F346 (ג): adapters/lab/69-place-itm.js מעדכן קואורדינטות בתור כשאותו עצם ממוקם מחדש לפני init');
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

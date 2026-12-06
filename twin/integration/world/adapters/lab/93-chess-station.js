@@ -72,7 +72,13 @@
       closePanelsForChess();
       seated = { override: G.input.override, yaw: S.cam.yaw, pitch: S.cam.pitch, dist: S.cam.dist, p: S.p.clone(), heading: S.heading, camPos: cam.position.clone(), camQuat: cam.quaternion.clone(), camNear: cam ? cam.near : null, camFov: cam ? cam.fov : null, pl, plVis: pl ? pl.visible : null };
       G.input.override = ZERO; G.input.keys.clear(); showPrompt(false); if (HAS_DOM && document.body) document.body.classList.add('yz-chess');
-      if (cam && cam.near < 0.2) { cam.near = 0.3; cam.fov = innerWidth < innerHeight ? 72 : 60; cam.updateProjectionMatrix(); }
+      if (cam && cam.near < 0.2) {
+        cam.near = 0.3;
+        const iw = typeof window !== 'undefined' && Number.isFinite(window.innerWidth) ? window.innerWidth : 1280;
+        const ih = typeof window !== 'undefined' && Number.isFinite(window.innerHeight) ? window.innerHeight : 720;
+        cam.fov = iw < ih ? 72 : 60;
+        if (typeof cam.updateProjectionMatrix === 'function') cam.updateProjectionMatrix();
+      }
       ui.open(); return true;
     });
   }
@@ -119,6 +125,7 @@
     if (prompt) prompt.style.display = on ? 'block' : 'none';
   }
 
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({ id: 'lab-chess-station', name: 'עמדת שחמט והמנטור', dept: 'lab', order: 93, late: true,
     init(w, a) {
       if (g) teardown();
@@ -139,11 +146,11 @@
       const inner = new T.Group(); inner.rotation.y = ROT; inner.add(body, dark, men);
       g = new T.Group(); g.name = 'lab-chess-station'; g.add(inner);
       if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else w.scene.add(g);
-      if (HAS_DOM) {
+      if (HAS_DOM && typeof window !== 'undefined') {
         keyFn = e => { if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
           if (seated) { if (e.code === 'Escape') leave(); e.stopImmediatePropagation(); return; }   // בזמן המשחק מקשי העולם (F, 1–5, E) לא פעילים
           if (e.code === 'KeyG' && near && !overlayOpen()) { e.stopImmediatePropagation(); sit(); } };
-        addEventListener('keydown', keyFn, true);
+        if (typeof window.addEventListener === 'function') window.addEventListener('keydown', keyFn, true);
         window.YZChess = { sit, leave, E, N, get seated() { return !!seated; }, get near() { return near; }, get ui() { return ui; }, get group() { return g; } };
       }
     },
@@ -151,12 +158,12 @@
       if (!g || !HAS_DOM || !w || !w.G27 || !w.G27.S || !w.G27.S.p) return;
       const S = w.G27.S;
       if (seated) {
-        if (S.mode !== 'foot' || S.inside || YZW.paused || (window.YZW && YZW.mode && YZW.mode() !== 'walk')) { leave(); return; }   // העולם החליף מצב מתחתינו – קמים
+        if (S.mode !== 'foot' || S.inside || (typeof YZW !== 'undefined' && YZW && (YZW.paused || (YZW.mode && YZW.mode() !== 'walk')))) { leave(); return; }   // העולם החליף מצב מתחתינו – קמים
         if (seated.pl) seated.pl.visible = false;
-        seatCam(w.camera); if (w.sky) w.sky.position.copy(w.camera.position); return;
+        seatCam(w.camera); if (w.sky && w.camera) w.sky.position.copy(w.camera.position); return;
       }
       const dx = S.p.x - g.position.x, dz = S.p.z - g.position.z, d2 = dx * dx + dz * dz;
-      near = !!S.started && w.player.mode === 'walk' && !S.inside && !overlayOpen() && d2 < NEAR * NEAR;
+      near = !!S.started && !!(w.player && w.player.mode === 'walk') && !S.inside && !overlayOpen() && d2 < NEAR * NEAR;
       if (d2 < 144 && !loading && S.started) load().catch(() => {});   // טעינה מוקדמת רק מ-12 מ' – בנקודת הפתיחה (כ-29 מ') המודול לא נטען
       if (near || prompt) showPrompt(near);
     },
@@ -165,7 +172,7 @@
   function teardown() {
     gen++;
     if (seated) leave();
-    if (HAS_DOM && keyFn) { removeEventListener('keydown', keyFn, true); keyFn = null; if (window.YZChess) delete window.YZChess; }
+    if (HAS_DOM && typeof window !== 'undefined' && keyFn) { if (typeof window.removeEventListener === 'function') window.removeEventListener('keydown', keyFn, true); keyFn = null; if (window.YZChess) delete window.YZChess; }
     if (prompt) { prompt.remove(); prompt = null; }
     const css = HAS_DOM && document.getElementById('yzChessSitCss'); if (css) css.remove();
     if (ui) { ui.destroy(); ui = null; } loading = null; near = false;

@@ -756,6 +756,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'שכונת השמשוני / קייזר סנטר (מודיעין)', slug: 'shimshonimodiin', lat: 31.90911, lon: 34.99883, inLocalNat: true },
       { name: 'מתחם המסגר / מגדל סונול-נצבא (תל אביב)', slug: 'hamasgertlv', lat: 32.06189, lon: 34.78669, inLocalNat: true },
     ],
+    block82: [
+      { name: 'אוניברסיטת תל אביב / רמת אביב', slug: 'tau_ramataviv', lat: 32.10705, lon: 34.80768, inLocalNat: true },
+      { name: 'מדיטק / מוזיאון העיצוב (חולון)', slug: 'meditecholon', lat: 32.00775, lon: 34.77635, inLocalNat: true },
+      { name: 'אם המושבות החדשה / תיכון גולדה (פתח תקווה)', slug: 'goldapt', lat: 32.09824, lon: 34.88187, inLocalNat: true },
+      { name: 'כפר סבא מרכז / ששת הימים', slug: 'sheshethayamimks', lat: 32.17948, lon: 34.91340, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

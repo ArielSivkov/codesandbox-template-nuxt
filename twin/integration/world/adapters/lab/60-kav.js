@@ -7,11 +7,13 @@
   if (QS.get('kav') === '0' || QS.has('auto')) return;   // ?auto = ריצת בדיקה: בלי רשת חיצונית
   const URL_STATE = 'https://esh27-kav-agent.ariel-sivkov.workers.dev/state';
   const O = [162358, 629696];          // מוצא city_v0 (מטרים מקומיים), כמו 59-agents
-  const S = { st: null, g: null, marks: [], last: 0, gen: 0 };
+  const S = { st: null, g: null, marks: [], last: 0, gen: 0, pulling: false };
   function mk(T, color, h) { const m = new T.Mesh(new T.CylinderGeometry(0.6, 0.6, h, 10).translate(0, h / 2, 0), new T.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35 })); m.castShadow = true; return m; }
   async function pull(gen) {
-    if (typeof fetch !== 'function') return;
+    if (typeof fetch !== 'function' || S.pulling) return;
+    S.pulling = true;
     try { const r = await fetch(URL_STATE, { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (j && j.ok && (gen == null || gen === S.gen)) S.st = j; } catch (e) { /* בלי רשת: נשאר המצב הקודם */ }
+    finally { S.pulling = false; }
   }
   YZW.register({
     id: 'lab-kav', name: 'קַו בעולם', dept: 'world-lab', order: 60, timeoutMs: 20000,
@@ -28,15 +30,16 @@
     },
     update(dt, world) {
       const W = typeof window !== 'undefined' ? window.W27 : null; if (!W || !W.toScene || !world || !S.st || !S.st.kav || !S.kav || !S.home || !S.g || typeof THREE === 'undefined') return;
-      if (Number.isFinite(dt) && dt > 0) S.last += dt;
+      if (Number.isFinite(dt) && dt > 0) S.last += Math.min(dt, 5);
       if (S.last > 300) { S.last = 0; pull(S.gen); }
       const cam = world.camera, k = (cam && cam.position && Number.isFinite(cam.position.y)) ? Math.min(12, Math.max(1, (cam.position.y - 20) / 25)) : 1;
       const put = (o, x, y) => {
-        if (!o || !Number.isFinite(x) || !Number.isFinite(y)) return;
+        if (!o || !Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 1e7 || Math.abs(y) > 1e7) return;
         const s = W.toScene(O[0] + x, O[1] + y);
         if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.z)) return;
         const hVal = W.H ? W.H(s.x, s.z) : 0;
-        o.position.set(s.x, Number.isFinite(hVal) ? Math.max(hVal, 0) : 0, s.z); o.scale.setScalar(k);
+        o.position.set(s.x, Number.isFinite(hVal) ? Math.max(hVal, 0) : 0, s.z);
+        if (o.scale && typeof o.scale.setScalar === 'function') o.scale.setScalar(k);
       };
       put(S.kav, S.st.kav.x, S.st.kav.y); if (S.st.home) put(S.home, S.st.home.x, S.st.home.y);
       const kids = Array.isArray(S.st.children) ? S.st.children : [];
@@ -48,7 +51,7 @@
     hudPanels: [{ id: 'kav', render(el) {
       if (!el) return;
       const s = S.st; if (!s) { el.textContent = '📏 קַו: מתחבר…'; return; }
-      const last = s.log && s.log.length ? String((s.log[s.log.length - 1] && s.log[s.log.length - 1].msg) || '') : '';
+      const last = Array.isArray(s.log) && s.log.length ? String((s.log[s.log.length - 1] && s.log[s.log.length - 1].msg) || '') : '';
       const jobs = Array.isArray(s.open_jobs) ? s.open_jobs.length : 0;
       const kids = Array.isArray(s.children) ? s.children.length : 0;
       el.textContent = `📏 קַו · ${jobs} עבודות מדידה · ${kids} ילדים · ${last.slice(0, 70)}`;

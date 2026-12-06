@@ -2002,3 +2002,23 @@
 | שכונת השמשוני / קייזר סנטר (מודיעין) | מיקום `31.90911, 34.99883` במפה | אריח `198_645` במאגר | כמות `73` מבנים | מרחק `2.8m` בהליכה | חושך `0.2%` בפריים | תקין — צולם ואומת ויזואלית |
 | מתחם המסגר / מגדל סונול-נצבא (תל אביב) | מיקום `32.06189, 34.78669` במפה | אריח `178_662` במאגר | כמות `58` מבנים | מרחק `2.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
 - **אימותים מלאים:** `test-night-fixes` ציון דרך **`920/920 PASS`** (כולל `F223 (ג)` סנכרון `2×`), `buildings/tests/{typology,decorate}` `12/12`, `test-lab-{checks,dispose,drawcalls}` `15/15`, `sync-copies --check` **`48/48` (`0` הבדלים)**, `shots/` = `121 (< 200)` צילומים.
+
+
+## ציד עומק סבב `77` — `932/932` יחידה ו־`324` יישובים ישראליים (`06.12.2026 01:54–02:04`, ענף `ag/night-playtest`)
+- **ציד עומק `deep_hunt_r77.js` (`4` מתאמי מעבדה חיים: `adapters/lab/{59-agents,60-kav,93-chess-station,69-place-itm}.js`):**
+  - **לפני תיקון (`before`):** אותרו **`12` ממצאים (`RED 12`)**, כולל אתחול חד־פעמי של `Matrix4` בטעינה ראשונית, חוסר תקרת OOM ל־`agents_tracks`, חוסר `instanceColor.needsUpdate` ושדות `undefined` ב־`hudPanels` של `59-agents.js`; חוסר הגנת `pull` מקבילים (`in-flight`), אי־תחימת `dt`/קואורדינטות קיצון ב־`put()`, וחוסר `Array.isArray(s.log)` ב־`60-kav.js`; קריסת `ReferenceError: YZW is not defined` בטעינה headless, גישות חשופות ל־`innerWidth`/`addEventListener`/`removeEventListener` וגישה ל־`w.player.mode`/`YZW.paused` ללא גידור ב־`93-chess-station.js`; וחוסר גידור `W.OX`/`W.OY` לא סופיים ב־`tileReady`, קבלת קואורדינטות `1e200`, קריסה על חוסר `position.set` ואי־עדכון קואורדינטות בתור כפול לאותו עצם ב־`69-place-itm.js`.
+  - **תיקוני שורש בשיטת `TDD` (`RED 12 -> GREEN 932/932 PASS`):**
+    1. **ממצא `F343` (`adapters/lab/59-agents.js`):** אתחול עצל של `Matrix4` ב־`init`/`update`, תקרת `2000` סוכנים ב־`agents_tracks`, סימון `instanceColor.needsUpdate = true` עם גידור `setColorAt`, וגידור `crd_total`/`brain` ב־`hudPanels`.
+    2. **ממצא `F344` (`adapters/lab/60-kav.js`):** דגל `S.pulling` עם `try/finally` למניעת `pull` מקבילים, תחימת `dt<=5` ו־`|x|,|y|<=1e7` ב־`put()`, וגידור `Array.isArray(s.log)` ב־`hudPanels`.
+    3. **ממצא `F345` (`adapters/lab/93-chess-station.js`):** גידור `typeof YZW` לפני `YZW.register`, מעבר ל־`window.innerWidth`/`window.addEventListener`/`window.removeEventListener` מגודרים, וגידור `typeof YZW` + `w.player && w.player.mode` ב־`update()` (תוך שמירת `ממצא 50 (ב)`).
+    4. **ממצא `F346` (`adapters/lab/69-place-itm.js`):** גידור `Number.isFinite(W.OX/OY)` ב־`tileReady()`, דחיית `|E|,|N|>1e7` וגידור `typeof obj.position.set === 'function'` ב־`place()`, ועדכון קואורדינטות בתור `Q` עבור עצם שכבר ממתין לפני `init` (תוך שמירת `F162 (ג)`).
+  - **אחרי תיקון (`deep_hunt_r77.js --after`):** **`0 findings`** (`PASS=13/13`, `ERRS=0`, `faults=0`, `hasChess=true`, `hasPlaceItm=true`), אומת ויזואלית ב־`shots/dh77_world_after.jpg`.
+- **סריקת `4` שכונות צפופות נוספות (`upgraded.js --phase cities --cities-set block82`, `4/4 PASS`, `0` שגיאות JS → `324` יישובים ישראליים אמיתיים!):**
+
+| יישוב / שכונה | קואורדינטות | אריח | מבנים קרובים | מרחק הליכה | חושך | סטטוס |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| אוניברסיטת תל אביב / רמת אביב | מיקום `32.10705, 34.80768` במפה | אריח `180_667` במאגר | כמות `10` מבנים | מרחק `3.8m` בהליכה | חושך `0.2%` בפריים | תקין — צולם ואומת ויזואלית |
+| מדיטק / מוזיאון העיצוב (חולון) | מיקום `32.00775, 34.77635` במפה | אריח `177_656` במאגר | כמות `63` מבנים | מרחק `3m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| אם המושבות החדשה / תיכון גולדה (פתח תקווה) | מיקום `32.09824, 34.88187` במפה | אריח `187_666` במאגר | כמות `51` מבנים | מרחק `4.1m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+| כפר סבא מרכז / ששת הימים | מיקום `32.17948, 34.91340` במפה | אריח `190_675` במאגר | כמות `128` מבנים | מרחק `2.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ואומת ויזואלית |
+- **אימותים מלאים:** `test-night-fixes` **`932/932 PASS`**, `test-lab-{checks,dispose,drawcalls}` `15/15`, `test-chess-engine` `16/16`, `test-chess-lessons` `22/22`, `test-map2d` `22/22`, `test-gates`/`test-globe`/`test-compare-pose`, `test-mp` `81/81`, `sky/tools/build.mjs --check` תקין, `studio-release-gate` **`RELEASE_GATE_PASSED`**, `sync-copies --check` **`48/48` (`0` הבדלים)**, `decisions_ledger.py verify` **`OK (6 records, head=96d08dd9fa8b)`**, `shots/` = `121 (< 200)` צילומים.

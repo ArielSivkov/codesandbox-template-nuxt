@@ -8,7 +8,7 @@
   const qs = new URLSearchParams(typeof location !== 'undefined' && location ? (location.search || '') : '');
   if (qs.get('agents') === '0') return;
   const S = { run: null, mesh: null, n: 0, ticks: 0, tickS: 10, cols: null, ready: false, gen: 0 };
-  const M = (typeof window !== 'undefined' && window.THREE && window.THREE.Matrix4) ? new window.THREE.Matrix4()
+  let M = (typeof window !== 'undefined' && window.THREE && window.THREE.Matrix4) ? new window.THREE.Matrix4()
     : (typeof THREE !== 'undefined' && THREE && THREE.Matrix4 ? new THREE.Matrix4() : null);
 
   function posAt(track, tick) {
@@ -43,10 +43,11 @@
       if (!run || typeof run !== 'object') return;
       if (S.mesh) this.dispose();
       S.run = run;
-      const tracks = Array.isArray(run.agents_tracks) ? run.agents_tracks : [];
+      const tracks = Array.isArray(run.agents_tracks) ? run.agents_tracks.slice(0, 2000) : [];
       S.n = tracks.length; S.ticks = (Number.isFinite(run.ticks) && run.ticks > 0) ? run.ticks : 1; S.tickS = (Number.isFinite(run.tick_s) && run.tick_s > 0) ? run.tick_s : 10;
       if (!S.n) { S.ready = true; if (typeof window !== 'undefined') window.YZW_AGENTS = S; return; }
-      const T = THREE, geo = new T.CylinderGeometry(0.35, 0.35, 1.7, 8).translate(0, 0.85, 0);
+      const T = THREE; if (!M && T && T.Matrix4) M = new T.Matrix4();
+      const geo = new T.CylinderGeometry(0.35, 0.35, 1.7, 8).translate(0, 0.85, 0);
       const mat = new T.MeshStandardMaterial({ roughness: 0.6 });
       S.mesh = new T.InstancedMesh(geo, mat, S.n); S.mesh.castShadow = true; S.mesh.frustumCulled = false;
       let max = 1;
@@ -55,11 +56,13 @@
         if (Number.isFinite(crd) && crd > max) max = crd;
       }
       const c = new T.Color();
-      tracks.forEach((a, i) => { const crd = (a && Number.isFinite(a.crd) && a.crd > 0) ? a.crd : 0; const k = crd / max; c.setRGB(0.55 + 0.45 * k, 0.55 + 0.25 * k, 0.55 - 0.45 * k); S.mesh.setColorAt(i, c); });
+      tracks.forEach((a, i) => { const crd = (a && Number.isFinite(a.crd) && a.crd > 0) ? a.crd : 0; const k = crd / max; c.setRGB(0.55 + 0.45 * k, 0.55 + 0.25 * k, 0.55 - 0.45 * k); if (S.mesh.setColorAt) S.mesh.setColorAt(i, c); });
+      if (S.mesh.instanceColor) S.mesh.instanceColor.needsUpdate = true;
       (api && api.group ? api.group() : world.scene).add(S.mesh);
       S.ready = true; if (typeof window !== 'undefined') window.YZW_AGENTS = S;
     },
     update(dt, world) {
+      if (!M && typeof THREE !== 'undefined' && THREE && THREE.Matrix4) M = new THREE.Matrix4();
       if (!S.ready || !S.mesh || !(S.ticks > 0) || !S.run || !world || !M) return;
       const W = typeof window !== 'undefined' ? window.W27 : null; if (!W || !W.toScene) return;
       const d = (world.clock && world.clock.date) || new Date();
@@ -84,7 +87,9 @@
     hudPanels: [{ id: 'agents', render(el) {
       if (!el) return;
       if (!S.run) { el.textContent = 'סוכנים: נטען…'; return; }
-      el.textContent = `🤖 ${S.n} סוכנים · ${S.run.crd_total} CRD · פנקס ${S.run.ledger_ok ? '✓' : '✗'} · מוח: ${S.run.brain}`;
+      const crdTot = Number.isFinite(S.run.crd_total) ? S.run.crd_total : 0;
+      const brain = S.run.brain || 'מקומי';
+      el.textContent = `🤖 ${S.n} סוכנים · ${crdTot} CRD · פנקס ${S.run.ledger_ok ? '✓' : '✗'} · מוח: ${brain}`;
     } }],
     dispose() { S.gen++; if (S.mesh) { S.mesh.parent && S.mesh.parent.remove(S.mesh); S.mesh.geometry.dispose(); S.mesh.material.dispose(); if (typeof S.mesh.dispose === 'function') S.mesh.dispose(); S.mesh = null; } S.run = null; S.n = 0; S.ready = false; if (typeof window !== 'undefined' && window.YZW_AGENTS === S) window.YZW_AGENTS = null; },
   });

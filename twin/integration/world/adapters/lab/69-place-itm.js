@@ -3,9 +3,13 @@
 (function () {
   'use strict';
   const Q = [], G = []; let scene = null;
-  function tileReady(W, x, z) { const E = x + W.OX, N = W.OY - z, t = W.tiles && W.tiles.get(Math.floor(E / 1000) + '_' + Math.floor(N / 1000)); return !!(t && t.hgt); }
+  function tileReady(W, x, z) {
+    if (!W || !Number.isFinite(W.OX) || !Number.isFinite(W.OY) || !Number.isFinite(x) || !Number.isFinite(z)) return false;
+    const E = x + W.OX, N = W.OY - z, t = W.tiles && W.tiles.get(Math.floor(E / 1000) + '_' + Math.floor(N / 1000));
+    return !!(t && t.hgt);
+  }
   function place(obj, E, N) {
-    if (!obj || !obj.position || !Number.isFinite(E) || !Number.isFinite(N)) return false;
+    if (!obj || !obj.position || typeof obj.position.set !== 'function' || !Number.isFinite(E) || !Number.isFinite(N) || Math.abs(E) > 1e7 || Math.abs(N) > 1e7) return false;
     const W = typeof window !== 'undefined' ? window.W27 : null; if (!W || !W.toScene || !scene || typeof ITM === 'undefined' || !ITM.itmToSample) return false;
     const s = ITM.itmToSample(E, N);
     if (!s || !Number.isFinite(s.E) || !Number.isFinite(s.N)) return false;
@@ -20,7 +24,12 @@
   }
   if (typeof window !== 'undefined') window.YZW_placeITM = (obj, E, N) => {
     if (!obj || !Number.isFinite(E) || !Number.isFinite(N)) return;
-    if (!place(obj, E, N) && !Q.some(q => q[0] === obj) && Q.length < 500) Q.push([obj, E, N]);
+    if (Math.abs(E) > 1e7 || Math.abs(N) > 1e7) return;
+    if (!place(obj, E, N)) {
+      const existing = Q.find(q => q[0] === obj);
+      if (existing) { existing[1] = E; existing[2] = N; }
+      else if (Q.length < 500) Q.push([obj, E, N]);
+    }
   };
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({ id: 'lab-place-itm', order: 0,
