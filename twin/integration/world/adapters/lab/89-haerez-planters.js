@@ -4,11 +4,13 @@
   'use strict';
   const E = 168110, N = 632716, COUNT = 5, GAP = 3;
   let g = null;
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({ id: 'lab-haerez-planters', order: 89,
     init(world) {
       if (g) this.dispose();
       const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
-      if (!hasPlace && (!world || !world.scene || typeof world.scene.add !== 'function')) return;
+      const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
+      if (typeof THREE === 'undefined' || (!hasPlace && !hasScene)) return;
       // כל המידות משוער
       const T = THREE, m = new T.Matrix4();
       const box = new T.InstancedMesh(new T.BoxGeometry(0.8, 0.5, 0.8), new T.MeshStandardMaterial({ color: 0xb8b2a6, roughness: 0.95 }), COUNT);
@@ -22,15 +24,25 @@
       }
       const inner = new T.Group(); inner.add(box, soil, shrub);
       g = new T.Group(); g.name = 'lab-haerez-planters'; g.add(inner);
-      g.traverse(c => { if (c.isInstancedMesh) c.frustumCulled = false; });
-      if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else world.scene.add(g);
+      g.traverse(c => { if (c.isInstancedMesh) { c.frustumCulled = false; if (c.instanceMatrix) c.instanceMatrix.needsUpdate = true; } });
+      if (hasPlace) window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
     dispose() {
       if (!g) return;
+      if (!g.userData) g.userData = {};
+      g.userData.__disposed = true;
       if (g.parent) g.parent.remove(g);
-      const gs = new Set(), ms = new Set();
-      g.traverse(c => { if (c.isMesh) { if (c.geometry) gs.add(c.geometry); if (c.material) ms.add(c.material); if (c.isInstancedMesh && typeof c.dispose === 'function') c.dispose(); } });
+      const gs = new Set(), ms = new Set(), ts = new Set();
+      g.traverse(c => {
+        if (c.isMesh) {
+          if (c.geometry) gs.add(c.geometry);
+          const mats = Array.isArray(c.material) ? c.material : (c.material ? [c.material] : []);
+          for (const mat of mats) if (mat) { ms.add(mat); if (mat.map) ts.add(mat.map); }
+          if (c.isInstancedMesh && typeof c.dispose === 'function') c.dispose();
+        }
+      });
       gs.forEach(x => x.dispose && x.dispose());
+      ts.forEach(x => x.dispose && x.dispose());
       ms.forEach(x => x.dispose && x.dispose());
       g = null;
     } });

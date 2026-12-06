@@ -26,22 +26,25 @@
       }
       const inner = new T.Group(); inner.add(bodies, lids, wheels);
       g = new T.Group(); g.name = 'lab-haerez-bins'; g.add(inner);
-      g.traverse(c => { if (c.isInstancedMesh) c.frustumCulled = false; });
-      if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else if (world && world.scene) world.scene.add(g);
+      g.traverse(c => { if (c.isInstancedMesh) { c.frustumCulled = false; if (c.instanceMatrix) c.instanceMatrix.needsUpdate = true; } });
+      if (typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else if (world && world.scene && typeof world.scene.add === 'function') world.scene.add(g);
     },
     dispose() {
       if (!g) return;
+      if (!g.userData) g.userData = {};
+      g.userData.__disposed = true;
       if (g.parent) g.parent.remove(g);
-      const gs = new Set(), ms = new Set();
+      const gs = new Set(), ms = new Set(), ts = new Set();
       g.traverse(c => {
         if (c.isMesh) {
           if (c.geometry) gs.add(c.geometry);
           const mats = Array.isArray(c.material) ? c.material : (c.material ? [c.material] : []);
-          for (const m of mats) if (m) ms.add(m);
+          for (const m of mats) if (m) { ms.add(m); if (m.map) ts.add(m.map); }
         }
         if (c.isInstancedMesh && typeof c.dispose === 'function') c.dispose();
       });
       gs.forEach(x => x.dispose && x.dispose());
+      ts.forEach(x => x.dispose && x.dispose());
       ms.forEach(x => x.dispose && x.dispose());
       g = null;
     } });

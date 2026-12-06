@@ -7,12 +7,14 @@
   let grp = null;
   function free(root) {
     if (!root) return;
+    if (!root.userData) root.userData = {};
+    root.userData.__disposed = true;
     if (root.parent) root.parent.remove(root);
     const seen = new Set();
     root.traverse(o => {
-      if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+      if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); if (typeof o.geometry.dispose === 'function') o.geometry.dispose(); }
       const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-      for (const m of ms) if (m && !seen.has(m)) { seen.add(m); m.dispose(); }
+      for (const m of ms) if (m && !seen.has(m)) { seen.add(m); if (m.map && !seen.has(m.map)) { seen.add(m.map); if (typeof m.map.dispose === 'function') m.map.dispose(); } if (typeof m.dispose === 'function') m.dispose(); }
       if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
     });
   }
@@ -40,7 +42,7 @@
           m.makeTranslation(x + dx * (L / 2 - 0.1), SH + BR / 2, bz - s * SL); post.setMatrixAt(pi++, m);
         }
       });
-      for (const o of [seat, back, leg, post]) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; g.add(o); }
+      for (const o of [seat, back, leg, post]) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (o.instanceMatrix) o.instanceMatrix.needsUpdate = true; g.add(o); }
       if (hasPlace) window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
     update() {}, dispose() { free(grp); grp = null; } });

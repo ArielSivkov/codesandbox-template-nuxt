@@ -19,22 +19,25 @@
       const rot = new T.Matrix4().makeRotationX(Math.PI / 2);
       [-0.5, -0.17, 0.17, 0.5].forEach((x, i) => meters.setMatrixAt(i, m.makeTranslation(x, 0.5, 0.2).multiply(rot)));
       g = new T.Group(); g.name = 'lab-haerez-water-meters'; g.add(niche, meters);
-      g.traverse(c => { if (c.isInstancedMesh) c.frustumCulled = false; });
+      g.traverse(c => { if (c.isInstancedMesh) { c.frustumCulled = false; if (c.instanceMatrix) c.instanceMatrix.needsUpdate = true; } });
       if (hasPlace) window.YZW_placeITM(g, E, N); else world.scene.add(g);
     },
     dispose() {
       if (!g) return;
+      if (!g.userData) g.userData = {};
+      g.userData.__disposed = true;
       if (g.parent) g.parent.remove(g);
-      const gs = new Set(), ms = new Set();
+      const gs = new Set(), ms = new Set(), ts = new Set();
       g.traverse(c => {
         if (c.isMesh) {
           if (c.geometry) gs.add(c.geometry);
           const mats = Array.isArray(c.material) ? c.material : (c.material ? [c.material] : []);
-          for (const mat of mats) if (mat) ms.add(mat);
+          for (const mat of mats) if (mat) { ms.add(mat); if (mat.map) ts.add(mat.map); }
         }
         if (c.isInstancedMesh && typeof c.dispose === 'function') c.dispose();
       });
       gs.forEach(x => x.dispose && x.dispose());
+      ts.forEach(x => x.dispose && x.dispose());
       ms.forEach(x => x.dispose && x.dispose());
       g = null;
     } });

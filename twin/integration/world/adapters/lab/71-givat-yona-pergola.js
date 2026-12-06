@@ -34,18 +34,20 @@
       m4.makeScale(1, h, 1).setPosition(-L / 2 - (STEPS - i - 0.5) * TREAD, h / 2, 0); steps.setMatrixAt(i, m4);
     }
     g.add(steps);
-    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.isInstancedMesh) o.frustumCulled = false; } });
+    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.isInstancedMesh) { o.frustumCulled = false; if (o.instanceMatrix) o.instanceMatrix.needsUpdate = true; } } });
     return g;
   }
   let grp = null;
   function free(root) {
     if (!root) return;
+    if (!root.userData) root.userData = {};
+    root.userData.__disposed = true;
     if (root.parent) root.parent.remove(root);
     const seen = new Set();
     root.traverse(o => {
-      if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+      if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); if (typeof o.geometry.dispose === 'function') o.geometry.dispose(); }
       const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-      for (const m of ms) if (m && !seen.has(m)) { seen.add(m); if (m.map && !seen.has(m.map)) { seen.add(m.map); m.map.dispose(); } m.dispose(); }
+      for (const m of ms) if (m && !seen.has(m)) { seen.add(m); if (m.map && !seen.has(m.map)) { seen.add(m.map); if (typeof m.map.dispose === 'function') m.map.dispose(); } if (typeof m.dispose === 'function') m.dispose(); }
       if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
     });
   }

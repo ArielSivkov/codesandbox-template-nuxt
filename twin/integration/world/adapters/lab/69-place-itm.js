@@ -9,7 +9,7 @@
     return !!(t && t.hgt);
   }
   function place(obj, E, N) {
-    if (!obj || !obj.position || typeof obj.position.set !== 'function' || !Number.isFinite(E) || !Number.isFinite(N) || Math.abs(E) > 1e7 || Math.abs(N) > 1e7) return false;
+    if (!obj || (obj.userData && obj.userData.__disposed) || !obj.position || typeof obj.position.set !== 'function' || !Number.isFinite(E) || !Number.isFinite(N) || Math.abs(E) > 1e7 || Math.abs(N) > 1e7) return false;
     const W = typeof window !== 'undefined' ? window.W27 : null; if (!W || !W.toScene || !scene || typeof ITM === 'undefined' || !ITM.itmToSample) return false;
     const s = ITM.itmToSample(E, N);
     if (!s || !Number.isFinite(s.E) || !Number.isFinite(s.N)) return false;
@@ -24,6 +24,7 @@
   }
   if (typeof window !== 'undefined') window.YZW_placeITM = (obj, E, N) => {
     if (!obj || !Number.isFinite(E) || !Number.isFinite(N)) return;
+    if (obj.userData && obj.userData.__disposed) return;
     if (Math.abs(E) > 1e7 || Math.abs(N) > 1e7) return;
     if (!place(obj, E, N)) {
       const existing = Q.find(q => q[0] === obj);
@@ -35,11 +36,14 @@
   YZW.register({ id: 'lab-place-itm', order: 0,
     init(world) { scene = (world && world.scene && typeof world.scene.add === 'function') ? world.scene : null; },
     update() {
-      for (let i = Q.length - 1; i >= 0; i--) if (place(...Q[i])) Q.splice(i, 1);
+      for (let i = Q.length - 1; i >= 0; i--) {
+        const q = Q[i];
+        if (!q || !q[0] || (q[0].userData && q[0].userData.__disposed) || place(...q)) Q.splice(i, 1);
+      }
       const W = typeof window !== 'undefined' ? window.W27 : null; if (!W) return;
       for (let i = G.length - 1; i >= 0; i--) {
         const o = G[i];
-        if (!o || !o.parent || !o.position) { G.splice(i, 1); continue; }
+        if (!o || (o.userData && o.userData.__disposed) || !o.parent || !o.position) { G.splice(i, 1); continue; }
         if (tileReady(W, o.position.x, o.position.z)) {
           if (typeof W.H === 'function') {
             const h = W.H(o.position.x, o.position.z);

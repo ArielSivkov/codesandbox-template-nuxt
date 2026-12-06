@@ -750,28 +750,32 @@
 /* ---- חיבור לעולם (כמו גרסה 2): מסתירים את רכב המשחק, מוסיפים את האאודי, הגלגלים נכנסים ל-userData.wheels ---- */
 (function () {
   'use strict';
-  if (typeof YZW === 'undefined' || typeof THREE === 'undefined') return;
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function' || typeof THREE === 'undefined') return;
   const A = globalThis.ESHArielCar57, T = THREE;
+  if (!A) return;
   const S = { car: null, model: null, hidden: [], wheelsOrig: null, world: null };
   /** נפח מסומן (מ"ק) של רשת סגורה: חיובי = הפאות פונות החוצה (סדר נגד כיוון השעון מבחוץ). */
   function signedVolume(g) {
     if (!g || !g.attributes || !g.attributes.position || !g.attributes.position.array) return 0;
     const p = g.attributes.position.array, ix = g.index ? g.index.array : null, n = ix ? ix.length : p.length / 3; let v = 0;
-    for (let t = 0; t < n; t += 3) { const a = 3 * (ix ? ix[t] : t), b = 3 * (ix ? ix[t + 1] : t + 1), c = 3 * (ix ? ix[t + 2] : t + 2);
-      v += (p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) - p[a + 1] * (p[b] * p[c + 2] - p[b + 2] * p[c]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c])) / 6; }
-    return v;
+    for (let t = 0; t + 2 < n; t += 3) { const a = 3 * (ix ? ix[t] : t), b = 3 * (ix ? ix[t + 1] : t + 1), c = 3 * (ix ? ix[t + 2] : t + 2);
+      const dv = (p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) - p[a + 1] * (p[b] * p[c + 2] - p[b + 2] * p[c]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c])) / 6;
+      if (Number.isFinite(dv)) v += dv; }
+    return Number.isFinite(v) ? v : 0;
   }
   function flipWinding(g) {
-    if (g.index) { const ix = g.index.array; for (let t = 0; t < ix.length; t += 3) { const k = ix[t + 1]; ix[t + 1] = ix[t + 2]; ix[t + 2] = k; } g.index.needsUpdate = true; }
-    else { const p = g.attributes.position.array; for (let t = 0; t < p.length; t += 9) for (let j = 0; j < 3; j++) { const k = p[t + 3 + j]; p[t + 3 + j] = p[t + 6 + j]; p[t + 6 + j] = k; } }
-    g.computeVertexNormals();
+    if (!g || !g.attributes || !g.attributes.position || !g.attributes.position.array) return;
+    if (g.index && g.index.array) { const ix = g.index.array; for (let t = 0; t + 2 < ix.length; t += 3) { const k = ix[t + 1]; ix[t + 1] = ix[t + 2]; ix[t + 2] = k; } g.index.needsUpdate = true; }
+    else { const p = g.attributes.position.array; for (let t = 0; t + 8 < p.length; t += 9) for (let j = 0; j < 3; j++) { const k = p[t + 3 + j]; p[t + 3 + j] = p[t + 6 + j]; p[t + 6 + j] = k; } }
+    if (typeof g.computeVertexNormals === 'function') g.computeVertexNormals();
   }
   A.signedVolume = signedVolume;
   /** איחוד תת-עץ לרשת אחת לכל חומר, במסגרת של root (העתק לא-מאונדקס; uv חסר → אפסים). */
   function mergeByMaterial(root, remap) {
+    if (!root) return [];
     root.updateMatrixWorld(true);
     const inv = new T.Matrix4().copy(root.matrixWorld).invert(), groups = new Map(), m = new T.Matrix4();
-    root.traverse(o => { if (!o.isMesh) return; let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    root.traverse(o => { if (!o.isMesh || !o.geometry) return; let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
       m.multiplyMatrices(inv, o.matrixWorld); g.applyMatrix4(m); if (!g.attributes.normal) g.computeVertexNormals();
       const mat = (remap && remap(o.material)) || o.material; if (!groups.has(mat)) groups.set(mat, { gs: [], shadow: false }); const e = groups.get(mat); e.gs.push(g); e.shadow = e.shadow || o.castShadow; });
     const out = [];
@@ -789,11 +793,12 @@
     const src = A.buildAudiA1Mesh(T), g = new T.Group(), wheels = [];
     // תיקון: מעטפות הגוף והזכוכית של גרסה 3 בנויות הפוך (נפח מסומן שלילי −4.66 / −1.07 מ"ק → הפאות פונות פנימה,
     // והמנוע מעלים אותן מבחוץ: רואים את המושבים דרך הקיר). הופכים את סדר הקודקודים ומחשבים נורמלים מחדש.
-    src.traverse(o => { if (o.isMesh && o.geometry.type === 'BufferGeometry' && signedVolume(o.geometry) < 0) flipWinding(o.geometry); });
+    src.traverse(o => { if (o.isMesh && o.geometry && o.geometry.type === 'BufferGeometry' && signedVolume(o.geometry) < 0) flipWinding(o.geometry); });
     // איחוד חומרים כמעט זהים כדי לא לעבור את גרסה 2 (34 קריאות): בגלגל – דיסק בלם → מתכת כהה, כובע כרום → חישורים;
     // בגוף – מחזיר אור → פנס אחורי (שניהם אדומים). שינוי מראה זעיר, מסומן.
-    const byColor = {}; src.traverse(o => { if (o.isMesh) byColor[o.material.color.getHexString()] = o.material; });
-    const M = n => byColor[n], wheelMap = m => ({ '64748b': M('1f242d'), 'e8eef5': M('e2e8f0') })[m.color.getHexString()], bodyMap = m => ({ '991b1b': M('b91c1c') })[m.color.getHexString()];
+    const byColor = {}; src.traverse(o => { const m = o.isMesh && !Array.isArray(o.material) ? o.material : null; if (m && m.color && typeof m.color.getHexString === 'function') byColor[m.color.getHexString()] = m; });
+    const M = n => byColor[n], hexOf = m => (m && m.color && typeof m.color.getHexString === 'function') ? m.color.getHexString() : '';
+    const wheelMap = m => ({ '64748b': M('1f242d'), 'e8eef5': M('e2e8f0') })[hexOf(m)], bodyMap = m => ({ '991b1b': M('b91c1c') })[hexOf(m)];
     const spin = [];                                   // קבוצות הגלגלים (ילד יחיד של כל ציר היגוי)
     src.traverse(o => { if (o.isGroup && o.parent && o.parent !== src && o.parent.parent === src && o.children.some(c => c.isMesh)) spin.push(o); });
     for (const w of spin) {                            // גלגל: מאחדים בתוך הגלגל, מחברים ציר → גלגל → רשתות
@@ -810,9 +815,10 @@
     id: 'ariel-car', name: 'הרכב של אריאל (אאודי A1, גרסה 3 אטומה)', dept: 'assets', order: 57,
     init(world) {
       if (S.model) this.dispose();
-      S.world = world || null;
-      if (world && world.scene) world.scene.traverse(o => { if (!S.car && o.userData && o.userData.wheels && o.isGroup) S.car = o; });
-      if (!S.car) throw new Error('רכב המשחק לא נמצא');
+      if (!world || !world.scene || typeof world.scene.traverse !== 'function') return;
+      S.world = world;
+      world.scene.traverse(o => { if (!S.car && o.userData && o.userData.wheels && o.isGroup) S.car = o; });
+      if (!S.car) return;
       const m = build();
       for (const c of S.car.children) { if (c.visible) { c.visible = false; S.hidden.push(c); } }
       S.car.add(m); S.model = m;

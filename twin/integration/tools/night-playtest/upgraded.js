@@ -762,6 +762,42 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'אם המושבות החדשה / תיכון גולדה (פתח תקווה)', slug: 'goldapt', lat: 32.09824, lon: 34.88187, inLocalNat: true },
       { name: 'כפר סבא מרכז / ששת הימים', slug: 'sheshethayamimks', lat: 32.17948, lon: 34.91340, inLocalNat: true },
     ],
+    block83: [
+      { name: 'בני ברק צפון / רבי עקיבא צפון', slug: 'bbnorth_183_665', lat: 32.08911, lon: 34.83953, inLocalNat: true },
+      { name: 'פתח תקווה מרכז / מחנה יהודה-עין גנים', slug: 'ptcenter_187_664', lat: 32.08021, lon: 34.88193, inLocalNat: true },
+      { name: 'פתח תקווה דרום-מזרח / הדר גנים', slug: 'hadarganim_pt', lat: 32.07121, lon: 34.89256, inLocalNat: true },
+      { name: 'ראש העין מרכז / שכונת שבזי', slug: 'roshhaayin_shabazi', lat: 32.08939, lon: 34.95605, inLocalNat: true },
+    ],
+    block84: [
+      { name: 'רעננה מרכז-מזרח / אחוזה מזרח', slug: 'raanana_ahuzae', lat: 32.17937, lon: 34.87098, inLocalNat: true },
+      { name: 'עמק חפר מזרח / חניאל-בורגתא', slug: 'emekhefer_haniel', lat: 32.31481, lon: 34.94482, inLocalNat: true },
+      { name: 'באר יעקב מרכז / תלמי מנשה', slug: 'beeryaakov_center', lat: 31.95381, lon: 34.82949, inLocalNat: true },
+      { name: 'יהוד-מונוסון מרכז / ויצמן', slug: 'yehud_center', lat: 32.03512, lon: 34.88209, inLocalNat: true },
+    ],
+    block85: [
+      { name: 'הרצליה פיתוח צפון / חוף השרון', slug: 'herzliyapituah_n', lat: 32.17919, lon: 34.80736, inLocalNat: true },
+      { name: 'גבעת שמואל דרום / קריית אונו צפון', slug: 'givatshmuel_s', lat: 32.06211, lon: 34.86082, inLocalNat: true },
+      { name: 'טייבה מרכז', slug: 'tayibe_center', lat: 32.27880, lon: 34.97677, inLocalNat: true },
+      { name: 'טייבה צפון-מערב / קלנסווה דרום', slug: 'tayibe_nw', lat: 32.28780, lon: 34.96613, inLocalNat: true },
+    ],
+    block86: [
+      { name: 'כפר קאסם מזרח / פארק אפק מזרח', slug: 'kfarqasim_e', lat: 32.11650, lon: 34.98777, inLocalNat: true },
+      { name: 'הרצליה מרכז / ויצמן-ירוחם', slug: 'herzliya_weizmann', lat: 32.16125, lon: 34.83924, inLocalNat: true },
+      { name: 'חולון מרכז / סוקולוב-ויצמן', slug: 'holon_sokolov', lat: 32.01673, lon: 34.76573, inLocalNat: true },
+      { name: 'גדרה מרכז / הביל״ויים', slug: 'gedera_center', lat: 31.80935, lon: 34.77727, inLocalNat: true },
+    ],
+    block87: [
+      { name: 'אבן יהודה מרכז', slug: 'evenyehuda_c', lat: 32.26958, lon: 34.88127, inLocalNat: true },
+      { name: 'גבעת שמואל צפון / פ״ת מערב', slug: 'givatshmuel_n', lat: 32.08015, lon: 34.86075, inLocalNat: true },
+      { name: 'תל מונד מרכז / כפר הס', slug: 'telmond_center', lat: 32.25164, lon: 34.92378, inLocalNat: true },
+      { name: 'ראש העין צפון / מצפה אפק', slug: 'roshhaayin_afek', lat: 32.09843, lon: 34.96662, inLocalNat: true },
+    ],
+    block88: [
+      { name: 'נתניה מזרח / כפר נטר-אביחיל', slug: 'netanya_east_187_690', lat: 32.31466, lon: 34.88111, inLocalNat: true },
+      { name: 'דרום תל אביב / קריית שלום-אבו כביר', slug: 'kiryatshalom_tlv', lat: 32.04382, lon: 34.77619, inLocalNat: true },
+      { name: 'גדרה מזרח / קדרון', slug: 'gedera_east_kidron', lat: 31.80939, lon: 34.78783, inLocalNat: true },
+      { name: 'רמת השרון מערב / מורשה מערב', slug: 'ramathasharon_w', lat: 32.14318, lon: 34.82872, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

@@ -5,12 +5,14 @@
   let g = null;
   function free(root) {
     if (!root) return;
+    if (!root.userData) root.userData = {};
+    root.userData.__disposed = true;
     if (root.parent) root.parent.remove(root);
     const seen = new Set();
     root.traverse(o => {
-      if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+      if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); if (typeof o.geometry.dispose === 'function') o.geometry.dispose(); }
       const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-      for (const m of ms) if (m && !seen.has(m)) { seen.add(m); m.dispose(); }
+      for (const m of ms) if (m && !seen.has(m)) { seen.add(m); if (m.map && !seen.has(m.map)) { seen.add(m.map); if (typeof m.map.dispose === 'function') m.map.dispose(); } if (typeof m.dispose === 'function') m.dispose(); }
       if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
     });
   }
@@ -29,7 +31,7 @@
       for (const y of [0.1, 1.8]) { const r = new T.Mesh(railGeo, metal); r.position.set(0, y, 0); r.castShadow = true; g.add(r); }
       const bars = new T.InstancedMesh(new T.BoxGeometry(0.04, 1.7, 0.04), metal, 33), m = new T.Matrix4();
       for (let i = 0; i < 33; i++) { m.makeTranslation(-1.94 + i * 0.12, 0.95, 0); bars.setMatrixAt(i, m); }
-      bars.castShadow = true; bars.frustumCulled = false; g.add(bars);
+      bars.castShadow = true; bars.frustumCulled = false; if (bars.instanceMatrix) bars.instanceMatrix.needsUpdate = true; g.add(bars);
       const pav = new T.Mesh(new T.PlaneGeometry(6, 4), new T.MeshStandardMaterial({ color: 0x786c3b, roughness: 0.95 }));
       pav.rotation.x = -Math.PI / 2; pav.position.set(0, 0.02, 2.2); pav.receiveShadow = true; g.add(pav);
       if (hasPlace) window.YZW_placeITM(g, E, N); else world.scene.add(g);

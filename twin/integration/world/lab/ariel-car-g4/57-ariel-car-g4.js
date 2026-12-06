@@ -72,6 +72,7 @@
         return t;
       }
     }
+    if (typeof THREE.DataTexture !== 'function') return null;
     const data = new Uint8Array([244, 190, 24, 255]);
     const t = new THREE.DataTexture(data, 1, 1);
     t.needsUpdate = true;
@@ -169,6 +170,7 @@
         return t;
       }
     }
+    if (typeof THREE.DataTexture !== 'function') return null;
     const data = new Uint8Array([210, 216, 224, 255]);
     const t = new THREE.DataTexture(data, 1, 1);
     t.needsUpdate = true;
@@ -1591,13 +1593,18 @@
       if (!SRef || !SRef.car || typeof THREE === 'undefined') return;
 
       hostCarRef = SRef.car;
+      if (!Array.isArray(hostCarRef.children) || typeof hostCarRef.add !== 'function') { hostCarRef = null; return; }
       oldChildren = [...hostCarRef.children];
       oldWheels = hostCarRef.userData ? hostCarRef.userData.wheels : undefined;
       for (const ch of oldChildren) {
-        hostCarRef.remove(ch);
+        if (ch && typeof hostCarRef.remove === 'function') hostCarRef.remove(ch);
       }
 
       mountedMesh = build();
+      if (!mountedMesh) {
+        for (const ch of oldChildren) if (ch) hostCarRef.add(ch);
+        hostCarRef = null; oldChildren = []; oldWheels = null; return;
+      }
       hostCarRef.add(mountedMesh);
       if (!hostCarRef.userData) hostCarRef.userData = {};
       hostCarRef.userData.wheels = mountedMesh.userData.ownWheels;
@@ -1613,27 +1620,29 @@
     },
     dispose() {
       if (hostCarRef && mountedMesh) {
-        hostCarRef.remove(mountedMesh);
-        for (const ch of oldChildren) {
-          hostCarRef.add(ch);
+        if (typeof hostCarRef.remove === 'function') hostCarRef.remove(mountedMesh);
+        if (typeof hostCarRef.add === 'function') {
+          for (const ch of oldChildren) {
+            if (ch) hostCarRef.add(ch);
+          }
         }
         if (hostCarRef.userData) {
           hostCarRef.userData.wheels = oldWheels;
         }
       }
       const seenT = new Set();
-      if (mountedMesh) {
+      if (mountedMesh && typeof mountedMesh.traverse === 'function') {
         const seenG = new Set(), seenM = new Set();
         mountedMesh.traverse(o => {
-          if (o.geometry && !seenG.has(o.geometry)) { seenG.add(o.geometry); o.geometry.dispose && o.geometry.dispose(); }
+          if (o.geometry && !seenG.has(o.geometry)) { seenG.add(o.geometry); if (typeof o.geometry.dispose === 'function') o.geometry.dispose(); }
           const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
           for (const m of ms) {
             if (m && !seenM.has(m)) {
               seenM.add(m);
               for (const k of ['map', 'roughnessMap', 'metalnessMap', 'normalMap', 'envMap']) {
-                if (m[k] && !seenT.has(m[k])) { seenT.add(m[k]); m[k].dispose && m[k].dispose(); }
+                if (m[k] && !seenT.has(m[k])) { seenT.add(m[k]); if (typeof m[k].dispose === 'function') m[k].dispose(); }
               }
-              m.dispose && m.dispose();
+              if (typeof m.dispose === 'function') m.dispose();
             }
           }
           if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();

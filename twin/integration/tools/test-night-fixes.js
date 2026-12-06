@@ -9643,6 +9643,450 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
     ok(piUpdQOk, 'סבב 77 / F346 (ג): adapters/lab/69-place-itm.js מעדכן קואורדינטות בתור כשאותו עצם ממוקם מחדש לפני init');
   }
 
+  // ---- סבב 78 (F347–F350): adapters/lab/{85-haerez-bollards,86-haerez-blue-gate,87-haerez-white-fence,88-haerez-pergola-led}.js ----
+  {
+    const vm78 = require('vm');
+    const LAB78 = path.join(WORLD, 'adapters/lab');
+    function mkT78() {
+      const st = { geos: [], mats: [], maps: [], insts: [] };
+      class Obj {
+        constructor() {
+          this.children = []; this.parent = null; this.userData = {};
+          this.position = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } };
+          this.rotation = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } };
+          this.scale = { x: 1, y: 1, z: 1, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } };
+        }
+        add(...xs) { for (const x of xs) if (x) { x.parent = this; this.children.push(x); } return this; }
+        remove(x) { const i = this.children.indexOf(x); if (i >= 0) { this.children.splice(i, 1); x.parent = null; } return this; }
+        traverse(fn) { fn(this); for (const c of this.children.slice()) if (c.traverse) c.traverse(fn); }
+      }
+      class Geo { constructor() { this.disposed = false; st.geos.push(this); } translate() { return this; } rotateZ() { return this; } scale() { return this; } clone() { return new Geo(); } dispose() { this.disposed = true; } }
+      class Tex { constructor() { this.disposed = false; st.maps.push(this); } dispose() { this.disposed = true; } }
+      class Mat { constructor() { this.disposed = false; this.map = new Tex(); st.mats.push(this); } clone() { return new Mat(); } dispose() { this.disposed = true; } }
+      class Mesh extends Obj { constructor(g, m) { super(); this.isMesh = true; this.geometry = g; this.material = m; } }
+      class InstancedMesh extends Mesh {
+        constructor(g, m, n) { super(g, m); this.isInstancedMesh = true; this.count = n; this.instanceMatrix = { needsUpdate: false }; this.disposed = false; st.insts.push(this); }
+        setMatrixAt() {} dispose() { this.disposed = true; }
+      }
+      class Matrix4 { makeTranslation() { return this; } makeRotationX() { return this; } multiply() { return this; } makeScale() { return this; } setPosition() { return this; } }
+      return { THREE: { Group: Obj, Mesh, InstancedMesh, Matrix4, BoxGeometry: Geo, CylinderGeometry: Geo, SphereGeometry: Geo, PlaneGeometry: Geo, MeshStandardMaterial: Mat, MeshBasicMaterial: Mat }, st, Mat };
+    }
+    const batch78 = [
+      ['F347', '85-haerez-bollards.js'],
+      ['F348', '86-haerez-blue-gate.js'],
+      ['F349', '87-haerez-white-fence.js'],
+      ['F350', '88-haerez-pergola-led.js'],
+    ];
+    for (const [fid, lf] of batch78) {
+      const s78 = fs.readFileSync(path.join(LAB78, lf), 'utf8');
+      let aOk = false, bOk = false, cOk = false;
+      try {
+        vm78.runInContext(s78, vm78.createContext({ console, Math, Number, Object, Array }));
+        let r = null;
+        vm78.runInContext(s78, vm78.createContext({ YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        r.init({ scene: { add() {} } }); r.dispose();
+        aOk = true;
+      } catch (_) {}
+      ok(aOk, `סבב 78 / ${fid} (א): adapters/lab/${lf} מגדר טעינה headless ללא YZW ו-init() ללא THREE`);
+      try {
+        const { THREE } = mkT78(); let r = null;
+        vm78.runInContext(s78, vm78.createContext({ THREE, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        bOk = sc.children.length === 1;
+        r.dispose();
+        bOk = bOk && sc.children.length === 0;
+      } catch (_) {}
+      ok(bOk, `סבב 78 / ${fid} (ב): adapters/lab/${lf} משתמש ב-hasPlace ולא קורס כש-window חסר`);
+      try {
+        const { THREE, st, Mat } = mkT78(); let r = null;
+        vm78.runInContext(s78, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        const root = sc.children[0];
+        const nu = st.insts.length > 0 && st.insts.every(im => im.instanceMatrix.needsUpdate === true);
+        const ex = new Mat(); let fm = null;
+        root.traverse(c => { if (!fm && c.isMesh) fm = c; });
+        if (fm) fm.material = [fm.material, ex];
+        r.dispose(); r.dispose();
+        cOk = nu && ex.disposed && ex.map.disposed && st.maps.every(t => t.disposed) && st.geos.every(g => g.disposed) && st.insts.every(im => im.disposed) && !!(root.userData && root.userData.__disposed === true);
+      } catch (_) {}
+      ok(cOk, `סבב 78 / ${fid} (ג): adapters/lab/${lf} מסמן instanceMatrix.needsUpdate, משחרר מערך חומרים/map ומסמן __disposed`);
+    }
+
+    // ---- סבב 79 (F351–F354): adapters/lab/{89-haerez-planters,92-haerez-gate-pillars,93-haerez-electric-cabinet,94-haerez-mailboxes}.js ----
+    for (const [fid, lf] of [['F351', '89-haerez-planters.js'], ['F352', '92-haerez-gate-pillars.js'], ['F354', '94-haerez-mailboxes.js']]) {
+      const s79 = fs.readFileSync(path.join(LAB78, lf), 'utf8');
+      let aOk = false, bOk = false, cOk = false;
+      try {
+        vm78.runInContext(s79, vm78.createContext({ console, Math, Number, Object, Array }));
+        let r = null;
+        vm78.runInContext(s79, vm78.createContext({ YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        r.init({ scene: { add() {} } }); r.dispose();
+        aOk = true;
+      } catch (_) {}
+      ok(aOk, `סבב 79 / ${fid} (א): adapters/lab/${lf} מגדר טעינה headless ללא YZW ו-init() ללא THREE`);
+      try {
+        const { THREE } = mkT78(); let r = null;
+        vm78.runInContext(s79, vm78.createContext({ THREE, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        bOk = sc.children.length === 1;
+        r.dispose();
+        bOk = bOk && sc.children.length === 0;
+      } catch (_) {}
+      ok(bOk, `סבב 79 / ${fid} (ב): adapters/lab/${lf} משתמש ב-hasPlace ולא קורס כש-window חסר`);
+      try {
+        const { THREE, st, Mat } = mkT78(); let r = null;
+        vm78.runInContext(s79, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        const root = sc.children[0];
+        const nu = st.insts.length > 0 && st.insts.every(im => im.instanceMatrix.needsUpdate === true);
+        const ex = new Mat(); let fm = null;
+        root.traverse(c => { if (!fm && c.isMesh) fm = c; });
+        if (fm) fm.material = [fm.material, ex];
+        r.dispose(); r.dispose();
+        cOk = nu && ex.disposed && ex.map.disposed && st.maps.every(t => t.disposed) && st.geos.every(g => g.disposed) && st.insts.every(im => im.disposed) && !!(root.userData && root.userData.__disposed === true);
+      } catch (_) {}
+      ok(cOk, `סבב 79 / ${fid} (ג): adapters/lab/${lf} מסמן instanceMatrix.needsUpdate, משחרר מערך חומרים/map ומסמן __disposed`);
+    }
+    // F353: 93-haerez-electric-cabinet.js
+    {
+      const s93 = fs.readFileSync(path.join(LAB78, '93-haerez-electric-cabinet.js'), 'utf8');
+      let a93 = false, b93 = false, c93 = false;
+      try {
+        const { THREE } = mkT78(); let r = null;
+        vm78.runInContext(s93, vm78.createContext({ THREE, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        a93 = sc.children.length === 1;
+        r.dispose(); a93 = a93 && sc.children.length === 0;
+      } catch (_) {}
+      ok(a93, 'סבב 79 / F353 (א): adapters/lab/93-haerez-electric-cabinet.js משתמש ב-hasPlace ולא קורס כש-window חסר');
+      try {
+        const { THREE, st, Mat } = mkT78(); let r = null;
+        vm78.runInContext(s93, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        const root = sc.children[0]; const ex = new Mat(); let fm = null;
+        root.traverse(c => { if (!fm && c.isMesh) fm = c; });
+        if (fm) fm.material = [fm.material, ex];
+        r.dispose();
+        b93 = ex.disposed && ex.map.disposed && st.maps.every(t => t.disposed) && st.geos.every(g => g.disposed);
+      } catch (_) {}
+      ok(b93, 'סבב 79 / F353 (ב): adapters/lab/93-haerez-electric-cabinet.js משחרר mat.map במערך חומרים ויחיד ב-dispose()');
+      try {
+        const { THREE } = mkT78(); let r = null;
+        vm78.runInContext(s93, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        const g1 = sc.children[0]; r.init({ scene: sc }); const g2 = sc.children[0];
+        r.dispose(); r.dispose();
+        c93 = !!(g1.userData.__disposed === true && g2.userData.__disposed === true && sc.children.length === 0);
+      } catch (_) {}
+      ok(c93, 'סבב 79 / F353 (ג): adapters/lab/93-haerez-electric-cabinet.js מסמן __disposed באתחול חוזר ושחרור אידמפוטנטי');
+    }
+
+    // ---- סבב 80 (F355–F358): adapters/lab/{95-haerez-curb-paint,96-haerez-bike-rack,97-haerez-tree-guards,71-givat-yona-pergola}.js ----
+    for (const [fid, lf] of [['F355', '95-haerez-curb-paint.js'], ['F356', '96-haerez-bike-rack.js'], ['F357', '97-haerez-tree-guards.js']]) {
+      const s80 = fs.readFileSync(path.join(LAB78, lf), 'utf8');
+      let aOk = false, bOk = false, cOk = false;
+      try {
+        vm78.runInContext(s80, vm78.createContext({ console, Math, Number, Object, Array }));
+        let r = null;
+        vm78.runInContext(s80, vm78.createContext({ YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        r.init({ scene: { add() {} } }); r.dispose();
+        aOk = true;
+      } catch (_) {}
+      ok(aOk, `סבב 80 / ${fid} (א): adapters/lab/${lf} מגדר טעינה headless ללא YZW ו-init() ללא THREE`);
+      try {
+        const { THREE } = mkT78(); let r = null;
+        vm78.runInContext(s80, vm78.createContext({ THREE, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        bOk = sc.children.length === 1;
+        r.dispose();
+        bOk = bOk && sc.children.length === 0;
+      } catch (_) {}
+      ok(bOk, `סבב 80 / ${fid} (ב): adapters/lab/${lf} משתמש ב-hasPlace ולא קורס כש-window חסר`);
+      try {
+        const { THREE, st, Mat } = mkT78(); let r = null;
+        vm78.runInContext(s80, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        const root = sc.children[0];
+        const nu = st.insts.length > 0 && st.insts.every(im => im.instanceMatrix.needsUpdate === true);
+        const ex = new Mat(); let fm = null;
+        root.traverse(c => { if (!fm && c.isMesh) fm = c; });
+        if (fm) fm.material = [fm.material, ex];
+        r.dispose(); r.dispose();
+        cOk = nu && ex.disposed && ex.map.disposed && st.maps.every(t => t.disposed) && st.geos.every(g => g.disposed) && st.insts.every(im => im.disposed) && !!(root.userData && root.userData.__disposed === true);
+      } catch (_) {}
+      ok(cOk, `סבב 80 / ${fid} (ג): adapters/lab/${lf} מסמן instanceMatrix.needsUpdate, משחרר מערך חומרים/map ומסמן __disposed`);
+    }
+    // F358: 71-givat-yona-pergola.js
+    {
+      const s71 = fs.readFileSync(path.join(LAB78, '71-givat-yona-pergola.js'), 'utf8');
+      let a71 = false, b71 = false, c71 = false;
+      try {
+        const { THREE, st } = mkT78(); let r = null;
+        vm78.runInContext(s71, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        a71 = st.insts.length === 3 && st.insts.every(im => im.instanceMatrix.needsUpdate === true);
+        r.dispose();
+      } catch (_) {}
+      ok(a71, 'סבב 80 / F358 (א): adapters/lab/71-givat-yona-pergola.js מסמן instanceMatrix.needsUpdate בכל 3 ה-InstancedMesh');
+      try {
+        const { THREE } = mkT78(); let r = null;
+        vm78.runInContext(s71, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        sc.children[0].add(new THREE.Mesh({}, { map: {} }));
+        r.dispose();
+        b71 = sc.children.length === 0;
+      } catch (_) {}
+      ok(b71, 'סבב 80 / F358 (ב): adapters/lab/71-givat-yona-pergola.js מגדר typeof dispose === function ב-free()');
+      try {
+        const { THREE } = mkT78(); let r = null;
+        vm78.runInContext(s71, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        const root = sc.children[0]; delete root.userData;
+        r.dispose(); r.dispose();
+        c71 = !!(root.userData && root.userData.__disposed === true);
+      } catch (_) {}
+      ok(c71, 'סבב 80 / F358 (ג): adapters/lab/71-givat-yona-pergola.js מסמן __disposed ב-free() ומגדר userData חסר');
+    }
+
+    // ---- סבב 81 (F359–F362): adapters/lab/{72-givat-yona-water-towers,75-promenade-bollards,76-givat-yona-benches,78-street-gate}.js ----
+    for (const [fid, lf, expInst] of [
+      ['F359', '72-givat-yona-water-towers.js', 0],
+      ['F360', '75-promenade-bollards.js', 2],
+      ['F361', '76-givat-yona-benches.js', 4],
+      ['F362', '78-street-gate.js', 1],
+    ]) {
+      const s81 = fs.readFileSync(path.join(LAB78, lf), 'utf8');
+      let aOk = false, bOk = false, cOk = false;
+      try {
+        const { THREE, st, Mat } = mkT78(); let r = null;
+        vm78.runInContext(s81, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        if (expInst > 0) {
+          aOk = st.insts.length === expInst && st.insts.every(im => im.instanceMatrix.needsUpdate === true);
+          r.dispose();
+        } else {
+          const root = sc.children[0]; const ex = new Mat(); let fm = null;
+          root.traverse(c => { if (!fm && c.isMesh) fm = c; });
+          if (fm) fm.material = [fm.material, ex];
+          r.dispose();
+          aOk = ex.disposed && ex.map.disposed && st.maps.every(t => t.disposed) && st.geos.every(g => g.disposed);
+        }
+      } catch (_) {}
+      ok(aOk, `סבב 81 / ${fid} (א): adapters/lab/${lf} ${expInst > 0 ? 'מסמן instanceMatrix.needsUpdate בכל ה-InstancedMesh' : 'משחרר mat.map במערך חומרים ויחיד'}`);
+      try {
+        const { THREE, st } = mkT78(); let r = null;
+        vm78.runInContext(s81, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        sc.children[0].add(new THREE.Mesh({}, { map: {} }));
+        r.dispose();
+        bOk = sc.children.length === 0 && st.maps.every(t => t.disposed);
+      } catch (_) {}
+      ok(bOk, `סבב 81 / ${fid} (ב): adapters/lab/${lf} מגדר typeof dispose === function ומשחרר map ב-free()`);
+      try {
+        const { THREE } = mkT78(); let r = null;
+        vm78.runInContext(s81, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        const root = sc.children[0]; delete root.userData;
+        r.dispose(); r.dispose();
+        cOk = !!(root.userData && root.userData.__disposed === true);
+      } catch (_) {}
+      ok(cOk, `סבב 81 / ${fid} (ג): adapters/lab/${lf} מסמן __disposed ב-free() ומגדר userData חסר`);
+    }
+
+    // ---- סבב 82 (F363–F366): adapters/lab/{80-home-playground,81-lido-railing,69-place-itm} + lab/ariel-car-v3/57-ariel-car-v3.js ----
+    {
+      // F363: 80-home-playground.js
+      const s80p = fs.readFileSync(path.join(LAB78, '80-home-playground.js'), 'utf8');
+      let a80 = false, b80 = false, c80 = false;
+      try {
+        const { THREE, st, Mat } = mkT78(); let r = null;
+        vm78.runInContext(s80p, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        const exMat = new Mat(); const im = new THREE.InstancedMesh(new THREE.BoxGeometry(), exMat, 1);
+        sc.children[0].add(im); r.dispose();
+        a80 = im.disposed && exMat.disposed && exMat.map.disposed && st.maps.every(t => t.disposed);
+      } catch (_) {}
+      ok(a80, 'סבב 82 / F363 (א): adapters/lab/80-home-playground.js משחרר mat.map ו-InstancedMesh ב-free()');
+      try {
+        const { THREE } = mkT78(); let r = null;
+        vm78.runInContext(s80p, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        sc.children[0].add(new THREE.Mesh({}, { map: {} })); r.dispose();
+        b80 = sc.children.length === 0;
+      } catch (_) {}
+      ok(b80, 'סבב 82 / F363 (ב): adapters/lab/80-home-playground.js מגדר typeof dispose === function ב-free()');
+      try {
+        const { THREE } = mkT78(); let r = null;
+        vm78.runInContext(s80p, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        const root = sc.children[0]; delete root.userData; r.dispose(); r.dispose();
+        c80 = !!(root.userData && root.userData.__disposed === true);
+      } catch (_) {}
+      ok(c80, 'סבב 82 / F363 (ג): adapters/lab/80-home-playground.js מסמן __disposed ב-free() ומגדר userData חסר');
+
+      // F364: 81-lido-railing.js
+      const s81r = fs.readFileSync(path.join(LAB78, '81-lido-railing.js'), 'utf8');
+      let a81 = false, b81 = false, c81 = false;
+      try {
+        const { THREE, st } = mkT78(); let r = null;
+        vm78.runInContext(s81r, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        a81 = st.insts.length === 1 && st.insts[0].instanceMatrix.needsUpdate === true;
+        r.dispose();
+      } catch (_) {}
+      ok(a81, 'סבב 82 / F364 (א): adapters/lab/81-lido-railing.js מסמן instanceMatrix.needsUpdate ב-posts');
+      try {
+        const { THREE, st } = mkT78(); let r = null;
+        vm78.runInContext(s81r, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        sc.children[0].add(new THREE.Mesh({}, { map: {} })); r.dispose();
+        b81 = sc.children.length === 0 && st.maps.every(t => t.disposed);
+      } catch (_) {}
+      ok(b81, 'סבב 82 / F364 (ב): adapters/lab/81-lido-railing.js מגדר typeof dispose === function ומשחרר map ב-free()');
+      try {
+        const { THREE } = mkT78(); let r = null;
+        vm78.runInContext(s81r, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        const root = sc.children[0]; delete root.userData; r.dispose(); r.dispose();
+        c81 = !!(root.userData && root.userData.__disposed === true);
+      } catch (_) {}
+      ok(c81, 'סבב 82 / F364 (ג): adapters/lab/81-lido-railing.js מסמן __disposed ב-free() ומגדר userData חסר');
+
+      // F365: 69-place-itm.js — פרוטוקול __disposed נגד עצמי זומבי בתורי Q ו-G
+      const s69 = fs.readFileSync(path.join(LAB78, '69-place-itm.js'), 'utf8');
+      let pA = false, pB = false, pC = false;
+      try {
+        let r = null; const added = []; let hCalls = 0; const tiles = new Map();
+        const win = { W27: { OX: 160000, OY: 630000, tiles, toScene: (e, n) => ({ x: e - 160000, z: 630000 - n }), H: () => { hCalls++; return 15; } } };
+        vm78.runInContext(s69, vm78.createContext({ window: win, ITM: { itmToSample: (E, N) => ({ E: E - 1507.82, N: N - 757.76 }) }, YZW: { register(x) { r = x; } }, Math, Number, console, Array, Object, Map }));
+        const dead0 = { userData: { __disposed: true }, position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } } };
+        const qDead = { userData: {}, position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } } };
+        win.YZW_placeITM(dead0, 166000, 635000); win.YZW_placeITM(qDead, 166100, 635100);
+        qDead.userData.__disposed = true;
+        r.init({ scene: { add(o) { o.parent = {}; added.push(o); } } }); r.update();
+        pA = !added.includes(dead0); pB = !added.includes(qDead);
+        const gDead = { userData: {}, position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } } };
+        win.YZW_placeITM(gDead, 166200, 635200); gDead.position.y = 99; gDead.userData.__disposed = true;
+        const s = { E: 166200 - 1507.82, N: 635200 - 757.76 };
+        tiles.set(Math.floor(s.E / 1000) + '_' + Math.floor(s.N / 1000), { hgt: new Float32Array(4) });
+        const h0 = hCalls; r.update();
+        pC = gDead.position.y === 99 && hCalls === h0;
+      } catch (_) {}
+      ok(pA, 'סבב 82 / F365 (א): adapters/lab/69-place-itm.js דוחה עצם שכבר שוחרר (__disposed) ב-YZW_placeITM');
+      ok(pB, 'סבב 82 / F365 (ב): adapters/lab/69-place-itm.js מנקה עצם ששוחרר מתור Q בלי להוסיפו לסצנה');
+      ok(pC, 'סבב 82 / F365 (ג): adapters/lab/69-place-itm.js מנקה עצם ששוחרר מתור הגובה G בלי לדרוס מיקום');
+
+      // F366: lab/ariel-car-v3/57-ariel-car-v3.js
+      const sV3 = fs.readFileSync(path.join(WORLD, 'lab/ariel-car-v3/57-ariel-car-v3.js'), 'utf8');
+      let v3A = false, v3B = false;
+      try {
+        const c1 = vm78.createContext({ THREE: {}, YZW: {}, console, Math, Number, Object, Array, Float32Array, Map, Set, globalThis: {} }); c1.globalThis = c1;
+        vm78.runInContext(sV3, c1);
+        let r = null; const c2 = vm78.createContext({ THREE: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array, Float32Array, Map, Set, globalThis: {} }); c2.globalThis = c2;
+        vm78.runInContext(sV3, c2);
+        r.init(null); r.dispose(); v3A = true;
+        const v = c2.ESHArielCar57.signedVolume({ attributes: { position: { array: new Float32Array([0, 0, 0, NaN, 1, 0, 0, 1, 1]) } } });
+        v3B = Number.isFinite(v) && v === 0 && /function flipWinding\(g\)\s*\{\s*if\s*\(!g\s*\|\|\s*!g\.attributes\s*\|\|\s*!g\.attributes\.position/.test(sV3);
+      } catch (_) {}
+      ok(v3A, 'סבב 82 / F366 (א): lab/ariel-car-v3/57-ariel-car-v3.js מגדר YZW.register ו-init(null)');
+      ok(v3B, 'סבב 82 / F366 (ב): lab/ariel-car-v3/57-ariel-car-v3.js מגדר NaN ב-signedVolume ו-null ב-flipWinding');
+      const v3Tail = sV3.slice(sV3.indexOf('function mergeByMaterial'));
+      ok(/o\.geometry\s*&&/.test(v3Tail) && /m\s*&&\s*m\.color\s*&&\s*typeof m\.color\.getHexString/.test(v3Tail) && /if\s*\(!root\)\s*return\s*\[\]/.test(v3Tail),
+        'סבב 82 / F366 (ג): lab/ariel-car-v3/57-ariel-car-v3.js מגדר geometry/material/color חסרים ב-mergeByMaterial וב-build');
+    }
+
+    // ---- סבב 83 (F367–F370 — ציון דרך 1,000+ בדיקות יחידה!): 84-haerez-bins, 98-haerez-water-meters, ariel-car-v2, ariel-car-g4 ----
+    {
+      // F367: 84-haerez-bins.js
+      const s84 = fs.readFileSync(path.join(LAB78, '84-haerez-bins.js'), 'utf8');
+      let a84 = false, b84 = false, c84 = false;
+      try {
+        const { THREE } = mkT78(); let r = null;
+        vm78.runInContext(s84, vm78.createContext({ THREE, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc }); a84 = sc.children.length === 1;
+        r.dispose(); a84 = a84 && sc.children.length === 0;
+      } catch (_) {}
+      ok(a84, 'סבב 83 / F367 (א): adapters/lab/84-haerez-bins.js מגדר typeof window !== undefined ב-init()');
+      try {
+        const { THREE, st } = mkT78(); let r = null;
+        vm78.runInContext(s84, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        b84 = st.insts.length === 3 && st.insts.every(im => im.instanceMatrix.needsUpdate === true);
+        r.dispose();
+      } catch (_) {}
+      ok(b84, 'סבב 83 / F367 (ב): adapters/lab/84-haerez-bins.js מסמן instanceMatrix.needsUpdate בכל 3 ה-InstancedMesh');
+      try {
+        const { THREE, st } = mkT78(); let r = null;
+        vm78.runInContext(s84, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        const root = sc.children[0]; delete root.userData; r.dispose(); r.dispose();
+        c84 = st.maps.every(t => t.disposed) && !!(root.userData && root.userData.__disposed === true);
+      } catch (_) {}
+      ok(c84, 'סבב 83 / F367 (ג): adapters/lab/84-haerez-bins.js משחרר mat.map ומסמן __disposed ב-dispose()');
+
+      // F368: 98-haerez-water-meters.js
+      const s98 = fs.readFileSync(path.join(LAB78, '98-haerez-water-meters.js'), 'utf8');
+      let a98 = false, b98 = false, c98 = false;
+      try {
+        const { THREE, st } = mkT78(); let r = null;
+        vm78.runInContext(s98, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        a98 = st.insts.length === 1 && st.insts[0].instanceMatrix.needsUpdate === true;
+        r.dispose();
+      } catch (_) {}
+      ok(a98, 'סבב 83 / F368 (א): adapters/lab/98-haerez-water-meters.js מסמן instanceMatrix.needsUpdate ב-meters');
+      try {
+        const { THREE, st } = mkT78(); let r = null;
+        vm78.runInContext(s98, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc }); r.dispose();
+        b98 = st.maps.every(t => t.disposed) && st.geos.every(g => g.disposed);
+      } catch (_) {}
+      ok(b98, 'סבב 83 / F368 (ב): adapters/lab/98-haerez-water-meters.js משחרר mat.map ב-dispose()');
+      try {
+        const { THREE } = mkT78(); let r = null;
+        vm78.runInContext(s98, vm78.createContext({ THREE, window: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array }));
+        const sc = new THREE.Group(); r.init({ scene: sc });
+        const root = sc.children[0]; delete root.userData; r.dispose(); r.dispose();
+        c98 = !!(root.userData && root.userData.__disposed === true);
+      } catch (_) {}
+      ok(c98, 'סבב 83 / F368 (ג): adapters/lab/98-haerez-water-meters.js מסמן __disposed ב-dispose() ומגדר userData חסר');
+
+      // F369: lab/ariel-car-v2/57-ariel-car-v2.js
+      const sV2 = fs.readFileSync(path.join(WORLD, 'lab/ariel-car-v2/57-ariel-car-v2.js'), 'utf8');
+      let v2A = false;
+      try {
+        let r = null;
+        vm78.runInContext(sV2, vm78.createContext({ THREE: {}, YZW: { register(x) { r = x; } }, console, Math, Number, Object, Array, Uint8Array, Float32Array, Set }));
+        r.init({ scene: {} }); r.init({ scene: { traverse() {} } }); r.dispose();
+        v2A = true;
+      } catch (_) {}
+      ok(v2A, 'סבב 83 / F369 (א): lab/ariel-car-v2/57-ariel-car-v2.js מגדר scene ללא traverse ורכב חסר ב-init()');
+      const v2Tex = sV2.slice(sV2.indexOf('function plateTex'), sV2.indexOf('function build'));
+      ok((v2Tex.match(/typeof THREE\.DataTexture\s*===\s*'function'/g) || []).length >= 2,
+        'סבב 83 / F369 (ב): lab/ariel-car-v2/57-ariel-car-v2.js מגדר THREE.DataTexture חסר ב-plateTex/rimTex');
+      const v2Tail = sV2.slice(sV2.indexOf('update()'));
+      ok(/Array\.isArray\(S\.car\.children\)/.test(v2Tail) && /for\s*\(const c of S\.hidden\)\s*if\s*\(c\)/.test(v2Tail),
+        'סבב 83 / F369 (ג): lab/ariel-car-v2/57-ariel-car-v2.js מגדר S.car.children ו-null ב-update/dispose');
+
+      // F370: lab/ariel-car-g4/57-ariel-car-g4.js
+      const sG4 = fs.readFileSync(path.join(WORLD, 'lab/ariel-car-g4/57-ariel-car-g4.js'), 'utf8');
+      let g4A = false, g4B = false;
+      try {
+        const mod = { exports: {} };
+        vm78.runInContext(sG4, vm78.createContext({ THREE: {}, module: mod, exports: mod.exports, console, Math, Number, Object, Array, Uint8Array, Float32Array, Set }));
+        g4A = mod.exports.plateTex() === null && mod.exports.rimTex() === null;
+        mod.exports.adapter.init({ S: { car: { children: null } } });
+        mod.exports.adapter.dispose();
+        g4B = true;
+      } catch (_) {}
+      ok(g4A, 'סבב 83 / F370 (א): lab/ariel-car-g4/57-ariel-car-g4.js מגדר THREE.DataTexture חסר ב-plateTex/rimTex');
+      ok(g4B, 'סבב 83 / F370 (ב): lab/ariel-car-g4/57-ariel-car-g4.js מגדר hostCarRef.children לא-מערך ב-update()');
+      const g4Disp = sG4.slice(sG4.indexOf('dispose() {'));
+      ok(/typeof hostCarRef\.remove\s*===\s*'function'/.test(g4Disp) && /typeof hostCarRef\.add\s*===\s*'function'/.test(g4Disp) && /typeof o\.geometry\.dispose\s*===\s*'function'/.test(g4Disp),
+        'סבב 83 / F370 (ג): lab/ariel-car-g4/57-ariel-car-g4.js מגדר מתודות remove/add/dispose ב-dispose()');
+    }
+  }
+
   console.log(fails ? `\n${fails} כישלונות` : '\nכל בדיקות תיקוני הלילה עברו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

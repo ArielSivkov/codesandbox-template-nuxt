@@ -14,7 +14,7 @@
     const c = (typeof document !== 'undefined' && document.createElement) ? document.createElement('canvas') : null;
     if (c) { c.width = 512; c.height = 112; }
     const x = c && c.getContext && c.getContext('2d');
-    if (!x) return new THREE.DataTexture(new Uint8Array([245, 196, 0, 255]), 1, 1);
+    if (!x) return typeof THREE.DataTexture === 'function' ? new THREE.DataTexture(new Uint8Array([245, 196, 0, 255]), 1, 1) : null;
     x.fillStyle = '#f5c400'; x.fillRect(0, 0, 512, 112);
     x.fillStyle = '#1d4fa3'; x.fillRect(0, 0, 58, 112);
     x.fillStyle = '#fff'; x.font = 'bold 30px Arial'; x.textAlign = 'center'; x.fillText('IL', 29, 92);
@@ -26,7 +26,7 @@
     const c = (typeof document !== 'undefined' && document.createElement) ? document.createElement('canvas') : null;
     if (c) { c.width = c.height = 128; }
     const x = c && c.getContext && c.getContext('2d');
-    if (!x) return new THREE.DataTexture(new Uint8Array([201, 206, 211, 255]), 1, 1);
+    if (!x) return typeof THREE.DataTexture === 'function' ? new THREE.DataTexture(new Uint8Array([201, 206, 211, 255]), 1, 1) : null;
     x.fillStyle = '#16191c'; x.fillRect(0, 0, 128, 128);
     x.translate(64, 64); x.fillStyle = '#c9ced3'; x.beginPath(); x.arc(0, 0, 50, 0, Math.PI * 2); x.fill();
     x.fillStyle = '#2a2f34'; for (let i = 0; i < 10; i++) { x.save(); x.rotate(i * Math.PI / 5); x.beginPath(); x.moveTo(-5, -12); x.lineTo(5, -12); x.lineTo(13, -46); x.lineTo(-13, -46); x.closePath(); x.fill(); x.restore(); }
@@ -133,22 +133,23 @@
     id: 'ariel-car', name: 'הרכב של אריאל (אאודי A1)', dept: 'assets', order: 57,
     init(world) {
       if (S.model) this.dispose();
-      if (typeof THREE === 'undefined' || !world || !world.scene) return;
+      if (typeof THREE === 'undefined' || !world || !world.scene || typeof world.scene.traverse !== 'function') return;
       S.world = world;
       world.scene.traverse(o => { if (!S.car && o.userData && o.userData.wheels && o.isGroup) S.car = o; });
-      if (!S.car) throw new Error('רכב המשחק לא נמצא');
+      if (!S.car) return;
       const m = build();
-      for (const c of S.car.children) { if (c.visible) { c.visible = false; S.hidden.push(c); } }
+      if (Array.isArray(S.car.children)) for (const c of S.car.children) { if (c && c.visible) { c.visible = false; S.hidden.push(c); } }
       S.car.add(m); S.model = m;
       S.wheelsOrig = S.car.userData.wheels; S.car.userData.wheels = m.userData.ownWheels;
       world.arielCar = { plate: PLATE, model: 'Audi A1 8X 3-door', source: 'photos 075–082' };
     },
     update() {   // המתאם של נכסי CC0 עשוי להיטען אחרינו – מוודאים שהוא נשאר מוסתר
       if (!S.car || !S.model) return; if (!S.model.visible) S.model.visible = true;   // נכסי CC0 נטענים באיחור ומסתירים את כל הילדים
-      for (const c of S.car.children) if (c !== S.model && c.visible) { c.visible = false; if (!S.hidden.includes(c)) S.hidden.push(c); }
+      if (!Array.isArray(S.car.children)) return;
+      for (const c of S.car.children) if (c && c !== S.model && c.visible) { c.visible = false; if (!S.hidden.includes(c)) S.hidden.push(c); }
     },
     dispose() {
-      if (S.model && S.car) S.car.remove(S.model);
+      if (S.model && S.car && typeof S.car.remove === 'function') S.car.remove(S.model);
       if (S.model) {
         const seenG = new Set(), seenM = new Set(), seenT = new Set();
         S.model.traverse(o => {
@@ -166,8 +167,8 @@
           if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
         });
       }
-      if (S.car && S.wheelsOrig) S.car.userData.wheels = S.wheelsOrig;
-      for (const c of S.hidden) c.visible = true;
+      if (S.car && S.wheelsOrig && S.car.userData) S.car.userData.wheels = S.wheelsOrig;
+      for (const c of S.hidden) if (c) c.visible = true;
       if (S.world && S.world.arielCar) delete S.world.arielCar;
       S.hidden = []; S.model = null; S.car = null; S.wheelsOrig = null; S.world = null;
     },
