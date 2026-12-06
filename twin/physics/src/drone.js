@@ -36,19 +36,19 @@
 
 const G = 9.80665;
 
-export const PRESETS = {
-  phantom4pro: {
+export const PRESETS = Object.freeze({
+  phantom4pro: Object.freeze({
     name: 'DJI Phantom 4 Pro V2.0 class (1.375 kg)',
     mass: 1.375, arm: 0.175, rho: 1.225,
     thrustToWeight: 2.0, omegaMax: 1000, kQoverkT: 0.016, motorTau: 0.03,
-    inertia: [0.0083, 0.0147, 0.0083], angDamp: 0.002,
+    inertia: Object.freeze([0.0083, 0.0147, 0.0083]), angDamp: 0.002,
     cdaSide: 0.0495, cdaTop: 0.06,
     propRadius: 0.119, figureOfMerit: 0.6, etaElec: 0.85,
     batteryWh: 89.2, vFull: 16.8, vEmpty: 14.0,
     // controller limits (S-mode values from DJI spec)
     maxTiltDeg: 42, maxSpeed: 20, maxUp: 6, maxDown: 4, maxRateDeg: 250, yawRateDeg: 150,
-  },
-};
+  }),
+});
 
 // ------------------------------------------------------------------ small vector / quaternion helpers
 const v3 = (x = 0, y = 0, z = 0) => ({ x, y, z });
@@ -241,9 +241,11 @@ export function createDrone(opts = {}) {
   /** One fixed physics step of length h. wind: createWind() object or null. collide(p, r) optional. */
   D.step = function (h, inp = {}, wind = null, collide = null) {
     if (!Number.isFinite(h) || h <= 0) return s;
+    h = Math.min(h, 0.1);
     const rawIn = inp || {};
     inp = { throttle: clamp(fin0(rawIn.throttle), -1, 1), pitch: clamp(fin0(rawIn.pitch), -1, 1), roll: clamp(fin0(rawIn.roll), -1, 1), yaw: clamp(fin0(rawIn.yaw), -1, 1) };
-    const wvRaw = (wind && typeof wind.at === 'function') ? wind.at(s.p.x, s.p.y, s.p.z) : null;
+    let wvRaw = null;
+    if (wind && typeof wind.at === 'function') { try { wvRaw = wind.at(s.p.x, s.p.y, s.p.z); } catch { wvRaw = null; } }
     const wv = wvRaw ? v3(fin0(wvRaw.x), fin0(wvRaw.y), fin0(wvRaw.z)) : v3();
     D.lastWind = wv;
     // ---- controller → motor commands
@@ -289,7 +291,12 @@ export function createDrone(opts = {}) {
       const yaw = D.heading(); s.q = qFromAxisAngle(v3(0, 1, 0), -yaw);
       s.landed = true;
     }
-    if (collide) { const c = collide(s.p, 0.3, s.v); if (c) { s.p = c.p; s.v = c.v; s.collided = Math.max(s.collided, c.impact || 0); } }
+    if (typeof collide === 'function') {
+      try {
+        const c = collide(s.p, 0.3, s.v);
+        if (c && c.p && c.v) { s.p = c.p; s.v = c.v; s.collided = Math.max(s.collided, fin0(c.impact)); }
+      } catch { /* ignore faulty collider */ }
+    }
     // ---- battery
     D.lastPower = power; // [D4] hover-type induced power of each rotor at its current thrust (no forward-flight benefit)
     s.energyWh += (power * h) / 3600;
@@ -314,11 +321,12 @@ export function createDrone(opts = {}) {
  * — the ONLY case where determinism across frame rates is given up.
  */
 export function createStepper(drone, opts) {
+  if (!drone || !drone.s || !drone.s.p || !drone.s.q || typeof drone.step !== 'function') return null;
   const o = (opts && typeof opts === 'object') ? opts : {};
-  const h = (Number.isFinite(o.h) && o.h > 1e-6) ? o.h : (1 / 250);
+  const h = (Number.isFinite(o.h) && o.h > 1e-6) ? Math.max(1 / 2000, Math.min(0.1, o.h)) : (1 / 250);
   const wind = o.wind ?? null;
   const collide = o.collide ?? null;
-  const maxFrame = (Number.isFinite(o.maxFrame) && o.maxFrame > 0) ? o.maxFrame : 0.25;
+  const maxFrame = (Number.isFinite(o.maxFrame) && o.maxFrame > 0) ? Math.min(2, o.maxFrame) : 0.25;
   const input = o.input ?? null;
   let simTime = 0, steps = 0;
   const prev = { p: { ...drone.s.p }, q: { ...drone.s.q } };
@@ -329,15 +337,17 @@ export function createStepper(drone, opts) {
       const dt = Number.isFinite(frameDt) ? Math.max(0, Math.min(frameDt, maxFrame)) : 0;
       simTime += dt;
       const target = Math.floor(simTime / h + 1e-7);
-      while (steps < target) {
+      let n = 0;
+      while (steps < target && n < 2000) {
         prev.p = { ...drone.s.p }; prev.q = { ...drone.s.q };
         const src = input || inp || {};
         const sticks = typeof src === 'function' ? (src(steps * h) || {}) : src;
         if (wind && typeof wind.step === 'function') wind.step(h, Math.max(drone.s.p.y - drone.groundY, 3));
         drone.step(h, sticks, wind, collide);
-        steps++;
+        steps++; n++;
       }
-      return (simTime - steps * h) / h; // interpolation alpha in [0,1)
+      if (steps < target) simTime = steps * h;
+      return Math.max(0, Math.min(1, (simTime - steps * h) / h)); // interpolation alpha in [0,1)
     },
     /** interpolated pose for rendering */
     pose(alpha) {
@@ -358,7 +368,8 @@ export function boxCollider(buildings, groundY = 0) {
   return (p, r, v) => {
     if (!p || !v || !Number.isFinite(r)) return null;
     for (const b of list) {
-      const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0);
+      const rot = (typeof b.rot === 'number' && Number.isFinite(b.rot)) ? b.rot : 0;
+      const c = Math.cos(rot), s = Math.sin(rot);
       const dx = p.x - b.x, dz = p.z - b.z;
       const lx = dx * c + dz * s, lz = -dx * s + dz * c, ly = p.y - gY;
       const qx = clamp(lx, -b.sx / 2, b.sx / 2), qz = clamp(lz, -b.sz / 2, b.sz / 2), qy = clamp(ly, 0, b.h);

@@ -8,19 +8,32 @@ import { contour, smoothLine, resample, sampleGrid, pointInPoly, lineLength } fr
 import { rng } from './waves.js';
 
 export function createBeach(T, opts) {
-  if (!T || !opts || typeof opts !== 'object' || !opts.grid) return null;
+  if (!T || typeof T.Group !== 'function' || typeof T.Object3D !== 'function' || !opts || typeof opts !== 'object' || !opts.grid) return null;
+  const kit = makeKit(T);
+  if (!kit) return null;
   const { grid, groundH = null, isBuilding = null, seaHeight = null, focus = null } = opts;
   const features = Array.isArray(opts.features) ? opts.features : [];
   const exclude = Array.isArray(opts.exclude) ? opts.exclude : [];
   const umbrellasPerTower = Number.isFinite(opts.umbrellasPerTower) && opts.umbrellasPerTower >= 0 ? Math.min(200, Math.floor(opts.umbrellasPerTower)) : 26;
   const swimmersPerTower = Number.isFinite(opts.swimmersPerTower) && opts.swimmersPerTower >= 0 ? Math.min(50, Math.floor(opts.swimmersPerTower)) : 3;
   const maxTowers = Number.isFinite(opts.maxTowers) && opts.maxTowers >= 0 ? Math.min(200, Math.floor(opts.maxTowers)) : 14;
-  const kit = makeKit(T), group = new T.Group(); group.name = 'maritime-beach';
+  const group = new T.Group(); group.name = 'maritime-beach';
   const R = rng(1948);
   const gH = (x, z) => { const v = typeof groundH === 'function' ? groundH(x, z) : Math.max(0, -sampleGrid(grid, x, z).depth); return Number.isFinite(v) ? v : 0; };
-  const ex = [...exclude, ...features.filter(f => f && ['port_area', 'basin', 'marina'].includes(f.kind) && Array.isArray(f.pts)).map(f => f.pts)];
-  const excluded = (x, z) => !grid.knownAt(x, z) || ex.some(p => pointInPoly(p, x, z) || nearPoly(p, x, z, 350));
-  function nearPoly(p, x, z, r) { for (let i = 0; i < p.length; i++) { const [ax, az] = p[i], [bx, bz] = p[(i + 1) % p.length]; const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz; const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)) : 0; if (Math.hypot(x - ax - dx * t, z - az - dz * t) < r) return true; } return false; }
+  const ex = [...exclude, ...features.filter(f => f && ['port_area', 'basin', 'marina'].includes(f.kind) && Array.isArray(f.pts)).map(f => f.pts)].filter(Array.isArray);
+  const knownAt = typeof grid.knownAt === 'function' ? (x, z) => grid.knownAt(x, z) : () => true;
+  const excluded = (x, z) => !knownAt(x, z) || ex.some(p => pointInPoly(p, x, z) || nearPoly(p, x, z, 350));
+  function nearPoly(p, x, z, r) {
+    if (!Array.isArray(p) || !p.length) return false;
+    for (let i = 0; i < p.length; i++) {
+      const a = p[i], b = p[(i + 1) % p.length];
+      if (!Array.isArray(a) || !Array.isArray(b) || !Number.isFinite(a[0]) || !Number.isFinite(a[1]) || !Number.isFinite(b[0]) || !Number.isFinite(b[1])) continue;
+      const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz;
+      const t = L2 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / L2)) : 0;
+      if (Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < r) return true;
+    }
+    return false;
+  }
   const landN = (x, z) => { const e = 10, gx = sampleGrid(grid, x + e, z).depth - sampleGrid(grid, x - e, z).depth, gz = sampleGrid(grid, x, z + e).depth - sampleGrid(grid, x, z - e).depth, l = Math.hypot(gx, gz) || 1; return [-gx / l, -gz / l]; };
 
   const lines = contour(grid, 0).map(l => smoothLine(l, 2)).filter(l => lineLength(l) > 600);
@@ -109,8 +122,9 @@ void main(){
     swimmers.forEach((s, i) => swimMesh.setCol(i, skin[Math.floor(s.c * skin.length)]));
     swimMesh.name = 'swimmers'; group.add(swimMesh);
   }
+  let disposed = false;
   function update(t, uOpts) {
-    if (!Number.isFinite(t)) return;
+    if (disposed || !Number.isFinite(t)) return;
     const { swash = 0.5, lit = 1 } = (uOpts && typeof uOpts === 'object') ? uOpts : {};
     const sw = Number.isFinite(swash) ? Math.max(0, Math.min(2, swash)) : 0.5;
     const lt = Number.isFinite(lit) ? Math.max(0, Math.min(2, lit)) : 1;
@@ -124,7 +138,6 @@ void main(){
       swimMesh.instanceMatrix.needsUpdate = true;
     }
   }
-  let disposed = false;
   function dispose() {
     if (disposed) return;
     disposed = true;

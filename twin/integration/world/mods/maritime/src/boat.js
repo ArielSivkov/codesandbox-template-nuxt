@@ -20,13 +20,13 @@
 export const HZ = 120;
 const G = 9.80665, RHO = 1025;
 
-export const SPEEDBOAT = {
+export const SPEEDBOAT = Object.freeze({
   name: 'סירת מנוע 6.5 מ\' (150 כ"ס) – פרמטרים משוערים',
   m: 1400, L: 6.5, B: 2.4, Cwp: 0.75, addedMass: 0.4,
   P: 112e3, eta: 0.55, Tstatic: 5200, boostP: 1.15, reverseFrac: 0.35,
   zetaHeave: 0.35, pitchW: 6.5, zetaPitch: 0.4, rollW: 3.4, zetaRoll: 0.18,
   yawMax: 0.75, yawLag: 3.0, swayDamp: 2.2,
-};
+});
 
 // resistance / weight vs volumetric Froude number — shape only (labelled)
 const RW = [[0, 0], [0.5, 0.012], [1.0, 0.05], [1.6, 0.14], [2.2, 0.13], [3.0, 0.11], [4.0, 0.12], [5.0, 0.155], [6.0, 0.2], [7.0, 0.26], [9, 0.4]];
@@ -46,7 +46,8 @@ const wrap = a => Number.isFinite(a) ? ((a + Math.PI) % TAU + TAU) % TAU - Math.
  */
 export function createBoat(o) {
   o = (o && typeof o === 'object') ? o : {};
-  const heightAt = typeof o.heightAt === 'function' ? o.heightAt : () => 0;
+  const rawHeightAt = typeof o.heightAt === 'function' ? o.heightAt : () => 0;
+  const heightAt = (x, z, t) => { try { const v = rawHeightAt(x, z, t); return Number.isFinite(v) ? v : 0; } catch { return 0; } };
   const p = Object.assign({}, SPEEDBOAT, o.params || {});
   p.m = (Number.isFinite(p.m) && p.m > 1 && p.m <= 1e9) ? p.m : SPEEDBOAT.m;
   p.L = (Number.isFinite(p.L) && p.L > 0.5 && p.L <= 1000) ? p.L : SPEEDBOAT.L;
@@ -66,13 +67,17 @@ export function createBoat(o) {
   p.yawMax = (Number.isFinite(p.yawMax) && p.yawMax >= 0 && p.yawMax <= 10) ? p.yawMax : SPEEDBOAT.yawMax;
   p.yawLag = (Number.isFinite(p.yawLag) && p.yawLag >= 0 && p.yawLag <= 30) ? p.yawLag : SPEEDBOAT.yawLag;
   p.swayDamp = (Number.isFinite(p.swayDamp) && p.swayDamp >= 0 && p.swayDamp <= 30) ? p.swayDamp : SPEEDBOAT.swayDamp;
-  const solidFn = typeof o.solid === 'function' ? o.solid : null;
-  const depthFn = typeof o.depthAt === 'function' ? o.depthAt : null;
+  const rawSolid = typeof o.solid === 'function' ? o.solid : null;
+  const solidFn = rawSolid ? (x, z) => { try { return !!rawSolid(x, z); } catch { return false; } } : null;
+  const rawDepth = typeof o.depthAt === 'function' ? o.depthAt : null;
+  const depthFn = rawDepth ? (x, z) => { try { const v = rawDepth(x, z); return Number.isFinite(v) ? v : Infinity; } catch { return Infinity; } } : null;
+  const clampTime = t => (Number.isFinite(t) ? Math.max(-1e11, Math.min(1e11, t)) : 0);
   const vol = p.m / RHO, Lv = Math.cbrt(vol), Awp = p.Cwp * p.L * p.B;
   const w2 = RHO * G * Awp / (p.m * (1 + p.addedMass)), wH = Math.sqrt(w2), d0 = G / w2;
+  const initT = clampTime(o.t);
   const s = {
     x: Number.isFinite(o.x) ? o.x : 0, z: Number.isFinite(o.z) ? o.z : 0, y: 0, vy: 0, h: wrap(Number.isFinite(o.h) ? o.h : 0), u: 0, v: 0, r: 0,
-    pitch: 0, pr: 0, roll: 0, rr: 0, time: Number.isFinite(o.t) ? o.t : 0, ticks: 0, t0: Number.isFinite(o.t) ? o.t : 0,
+    pitch: 0, pr: 0, roll: 0, rr: 0, time: initT, ticks: 0, t0: initT,
     Fv: 0, planing: 0, wet: 1, thrust: 0, resist: 0, airborne: false, bumped: 0, grounded: false,
   };
   s.ticks = Math.floor(s.time * HZ + 1e-6);
@@ -161,7 +166,8 @@ export function createBoat(o) {
     if (Number.isFinite(z)) s.z = z;
     s.h = wrap(Number.isFinite(h) ? h : 0);
     s.u = s.v = s.r = s.vy = s.pr = s.rr = s.pitch = s.roll = 0;
-    if (t != null && Number.isFinite(t)) { s.time = t; s.ticks = Math.floor(t * HZ + 1e-6); }
+    s.bumped = 0; s.grounded = false; s.airborne = false;
+    if (t != null && Number.isFinite(t)) { s.time = clampTime(t); s.ticks = Math.floor(s.time * HZ + 1e-6); }
     const yh = heightAt(s.x, s.z, s.time);
     s.y = Number.isFinite(yh) ? yh : 0;
   }

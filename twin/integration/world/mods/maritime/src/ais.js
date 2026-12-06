@@ -14,13 +14,14 @@
  *   type ('cargo'|'tanker'|'passenger'|'pleasure'|'tug'|'other'), length (m|null), ts (ms UTC), src }
  */
 
-export const AIS_STATUS_HE = {
+export const AIS_STATUS_HE = Object.freeze({
   fixture: 'נתוני AIS לדוגמה (קובץ קבוע) – לא חי',
   connecting: 'מתחבר לשרת AIS…', live: 'AIS חי דרך השרת שלנו', stale: 'AIS – הנתונים ישנים', offline: 'AIS לא זמין – מוצג מצב לדוגמה', error: 'שגיאת AIS',
-};
+});
 
 /** AIS ship type code (ITU-R M.1371) → our class */
 export function shipClass(code) {
+  if (typeof code !== 'number' || !Number.isFinite(code)) return 'other';
   if (code >= 70 && code <= 79) return 'cargo';
   if (code >= 80 && code <= 89) return 'tanker';
   if (code >= 60 && code <= 69) return 'passenger';
@@ -40,16 +41,32 @@ export function deadReckon(v, tMs) {
   return { lat: v.lat + dN / 111320, lon: v.lon + dE / (111320 * cosLat) };
 }
 
+const MAX_VESSELS = 2000;
+
 /** base class: subclasses call this._emit(list) */
 export class AISAdapter {
   constructor() { this.status = 'offline'; this.listeners = new Set(); this.vessels = new Map(); this.lastUpdate = 0; }
   on(fn) { if (typeof fn !== 'function') return () => {}; this.listeners.add(fn); return () => this.listeners.delete(fn); }
   _emit(list, status) {
-    if (Array.isArray(list)) for (const v of list) if (v && v.mmsi != null) this.vessels.set(v.mmsi, v);
-    if (status) this.status = status; this.lastUpdate = Date.now();
-    for (const fn of this.listeners) fn([...this.vessels.values()], this.status);
+    if (Array.isArray(list)) {
+      for (const v of list) {
+        if (!v || v.mmsi == null || typeof v.mmsi === 'symbol') continue;
+        if (!this.vessels.has(v.mmsi) && this.vessels.size >= MAX_VESSELS) {
+          const oldest = this.vessels.keys().next().value;
+          if (oldest !== undefined) this.vessels.delete(oldest);
+        }
+        this.vessels.set(v.mmsi, v);
+      }
+    }
+    if (typeof status === 'string' && status) this.status = status;
+    this.lastUpdate = Date.now();
+    const snap = [...this.vessels.values()];
+    for (const fn of [...this.listeners]) { try { fn(snap, this.status); } catch {} }
   }
-  get label() { return Object.prototype.hasOwnProperty.call(AIS_STATUS_HE, this.status) ? AIS_STATUS_HE[this.status] : String(this.status == null ? '' : this.status); }
+  get label() {
+    if (typeof this.status === 'string' && Object.prototype.hasOwnProperty.call(AIS_STATUS_HE, this.status)) return AIS_STATUS_HE[this.status];
+    return (this.status == null || typeof this.status === 'symbol') ? '' : String(this.status);
+  }
   get isLive() { return this.status === 'live'; }
   start() {} stop() {}
 }
@@ -58,9 +75,12 @@ export class AISAdapter {
 export class FixtureAIS extends AISAdapter {
   constructor(fixture, opts) { super(); this.fixture = fixture || { t0: 0, vessels: [] }; this.now = (opts && typeof opts.now === 'function') ? opts.now : () => Date.now(); this.status = 'fixture'; }
   start() {
-    const t0 = this.now(), fx = this.fixture || {}, base = Number.isFinite(fx.t0) ? fx.t0 : 0;
+    let rawT0 = Date.now();
+    try { const n = this.now(); if (typeof n === 'number' && Number.isFinite(n)) rawT0 = n; } catch {}
+    const t0 = rawT0, fx = (this.fixture && typeof this.fixture === 'object') ? this.fixture : {};
+    const base = (typeof fx.t0 === 'number' && Number.isFinite(fx.t0)) ? fx.t0 : 0;
     const raw = Array.isArray(fx.vessels) ? fx.vessels : [];
-    const list = raw.filter(Boolean).map(v => ({ ...v, ts: t0 + ((Number.isFinite(v.ts) ? v.ts : base) - base), src: 'fixture' }));
+    const list = raw.filter(v => v && typeof v === 'object').map(v => ({ ...v, ts: t0 + (((typeof v.ts === 'number' && Number.isFinite(v.ts)) ? v.ts : base) - base), src: 'fixture' }));
     this._emit(list, 'fixture');
   }
 }
@@ -83,11 +103,11 @@ export class ServerProxyAIS extends AISAdapter {
   }
   start() {
     this.stop();
-    if (typeof this.url !== 'string' || !this.url || typeof this.WS !== 'function') { this.status = 'offline'; this._emit([], 'offline'); return; }
+    if (typeof this.url !== 'string' || !/^wss?:\/\//i.test(this.url) || typeof this.WS !== 'function') { this.status = 'offline'; this._emit([], 'offline'); return; }
     this.status = 'connecting';
     try {
       const ws = this.ws = new this.WS(this.url);
-      ws.onmessage = ev => { if (this.ws !== ws) return; try { const m = JSON.parse(ev.data); if (m && Array.isArray(m.vessels)) this._emit(m.vessels.filter(Boolean).map(v => ({ ...v, src: 'live' })), 'live'); } catch { /* ignore bad frame */ } };
+      ws.onmessage = ev => { if (this.ws !== ws || !ev || typeof ev.data !== 'string') return; try { const m = JSON.parse(ev.data); if (m && Array.isArray(m.vessels)) this._emit(m.vessels.filter(v => v && typeof v === 'object').map(v => ({ ...v, src: 'live' })), 'live'); } catch { /* ignore bad frame */ } };
       ws.onerror = () => { if (this.ws !== ws) return; this._emit([], 'error'); };
       ws.onclose = () => { if (this.ws !== ws) return; if (this.status !== 'error') this._emit([], 'offline'); };
       this.timer = setInterval(() => { if (this.ws !== ws) return; if (this.status === 'live' && Date.now() - this.lastUpdate > this.staleMs) this._emit([], 'stale'); }, 5000);

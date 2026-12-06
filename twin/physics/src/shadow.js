@@ -24,6 +24,7 @@ export function shadowFromSun(h, sun, gammaDeg = 0) {
   const el = Math.min(89.999, sun.elevation);
   const t = Math.tan(el * D2R);
   const L = h / t;
+  if (!Number.isFinite(L)) return null;
   const dirAz = ((sun.azimuth + 180) % 360 + 360) % 360;  // true azimuth of the shadow direction [0,360)
   const a = (dirAz - (Number.isFinite(gammaDeg) ? gammaDeg : 0)) * D2R;                      // grid azimuth if gamma given
   // ground vector in the twin frame (x east, z south)
@@ -44,12 +45,13 @@ export function penumbraWidth(L, elevationDeg, sunDiamDeg = 0.533) {
   const sd = Number.isFinite(sunDiamDeg) ? sunDiamDeg : 0.533;
   const c = Math.max(1e-4, Math.cos(Math.max(-89.9, Math.min(89.9, elevationDeg)) * D2R));
   const slant = L / c;
-  return slant * sd * D2R;
+  const out = slant * sd * D2R;
+  return Number.isFinite(out) ? out : 0;
 }
 
 /** Inverse: height from a measured shadow length (mirrors shadow.py height_from_shadow). */
 export function heightFromShadow(L, date, lat, lon, lenSigma = 0.5, elevSigmaDeg = 0.1, opts = { refraction: false }) {
-  if (!Number.isFinite(L) || L < 0) throw new Error('invalid shadow length (must be finite and non-negative)');
+  if (!Number.isFinite(L) || L < 0 || L > 1e12) throw new Error('invalid shadow length (must be finite and non-negative)');
   const o = opts && typeof opts === 'object' ? opts : { refraction: false };
   const ls = Number.isFinite(lenSigma) ? lenSigma : 0.5;
   const es = Number.isFinite(elevSigmaDeg) ? elevSigmaDeg : 0.1;
@@ -67,7 +69,10 @@ export function projectToGround(p, sunDir, groundY = 0) {
       !Number.isFinite(sunDir.x) || !Number.isFinite(sunDir.y) || !Number.isFinite(sunDir.z) ||
       !(sunDir.y > 1e-6) || !Number.isFinite(groundY)) return null;
   const k = (p.y - groundY) / sunDir.y;
-  return { x: p.x - sunDir.x * k, y: groundY, z: p.z - sunDir.z * k };
+  if (!Number.isFinite(k)) return null;
+  const rx = p.x - sunDir.x * k, rz = p.z - sunDir.z * k;
+  if (!Number.isFinite(rx) || !Number.isFinite(rz)) return null;
+  return { x: rx, y: groundY, z: rz };
 }
 
 /** Shadow polygon of a prism building (footprint [[x,z],...], height h above ground) [S3]. */
@@ -77,8 +82,13 @@ export function shadowPolygon(footprint, h, sunDir) {
   const valid = footprint.filter(q => Array.isArray(q) && q.length >= 2 && Number.isFinite(q[0]) && Number.isFinite(q[1]));
   if (!valid.length) return [];
   const k = h / sunDir.y;
+  if (!Number.isFinite(k)) return null;
   const pts = valid.map(([x, z]) => [x, z]);
-  for (const [x, z] of valid) pts.push([x - sunDir.x * k, z - sunDir.z * k]);
+  for (const [x, z] of valid) {
+    const sx = x - sunDir.x * k, sz = z - sunDir.z * k;
+    if (!Number.isFinite(sx) || !Number.isFinite(sz)) return null;
+    pts.push([sx, sz]);
+  }
   return convexHull(pts);
 }
 

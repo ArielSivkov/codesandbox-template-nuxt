@@ -61,7 +61,7 @@ const FT = 0.3048;
 
 /** Deterministic PRNG (mulberry32) + Box–Muller normal. */
 export function makeRng(seed = 1) {
-  let a = seed >>> 0;
+  let a = (typeof seed === 'number' && Number.isFinite(seed)) ? (seed >>> 0) : 1;
   const u = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   let spare = null;
@@ -139,8 +139,8 @@ export function createWind(o = {}) {
   const rawB = Array.isArray(opt.buildings) ? opt.buildings.filter(b => b && typeof b === 'object' &&
     Number.isFinite(b.x) && Number.isFinite(b.z) && Number.isFinite(b.sx) && Number.isFinite(b.sz) && Number.isFinite(b.h)) : [];
   const W = {
-    speed10: Math.max(0, fin(opt.speed10, 5)), fromDeg: fin(opt.fromDeg, 270), gammaDeg: fin(opt.gammaDeg, 0),
-    buildings: rawB, gusts: opt.gusts ?? true, turbulenceScale: Math.max(0, fin(opt.turbulenceScale, 1)),
+    speed10: Math.max(0, Math.min(200, fin(opt.speed10, 5))), fromDeg: fin(opt.fromDeg, 270), gammaDeg: fin(opt.gammaDeg, 0),
+    buildings: rawB, gusts: opt.gusts ?? true, turbulenceScale: Math.max(0, Math.min(20, fin(opt.turbulenceScale, 1))),
     groundY: fin(opt.groundY, 0), zb: 60, z0open: 0.03, canopyA: 2, urbanEffects: opt.urbanEffects ?? true,
     sea: !!opt.sea,
   };
@@ -186,13 +186,14 @@ export function createWind(o = {}) {
   /** Advance turbulence by dt at reference height h (call once per physics step). [W3][W4][W5] */
   W.step = function (dt, h = 10) {
     if (!Number.isFinite(dt) || dt < 0) return;
+    const sdt = Math.min(dt, 60);
     const hh = Number.isFinite(h) ? Math.max(h, 3) : 10;
-    gs.t += dt;
+    gs.t += sdt;
     if (!W.gusts || !(W.speed10 > 0)) { gs.u = gs.v = gs.w = 0; return; }
     const V = Math.max(1, meanSpeed(hh));
     const p = drydenParams(hh, W.W20());
     for (const [k, L] of [['u', p.Lu], ['v', p.Lv], ['w', p.Lw]]) {
-      const a = Math.exp(-(V * dt) / Math.max(L, 1e-6));
+      const a = Math.exp(-(V * sdt) / Math.max(L, 1e-6));
       gs[k] = a * gs[k] + Math.sqrt(Math.max(0, 1 - a * a)) * rng.normal();      // unit-variance process
     }
   };
@@ -205,7 +206,8 @@ export function createWind(o = {}) {
     const px = -fl.z, pz = fl.x; // cross-wind unit vector
     for (const b of W.buildings) {
       if (!(b.h > 0) || !(b.sx > 0) || !(b.sz > 0)) continue;
-      const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0);
+      const rot = (typeof b.rot === 'number' && Number.isFinite(b.rot)) ? b.rot : 0;
+      const c = Math.cos(rot), s = Math.sin(rot);
       const dx = x - b.x, dz = z - b.z;
       const lx = dx * c + dz * s, lz = -dx * s + dz * c;
       const inFoot = Math.abs(lx) <= b.sx / 2 && Math.abs(lz) <= b.sz / 2;
@@ -265,7 +267,8 @@ export function createWind(o = {}) {
     let best = null;
     for (const b of W.buildings) {
       if (b.h <= yy) continue;
-      const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0);
+      const rot = (typeof b.rot === 'number' && Number.isFinite(b.rot)) ? b.rot : 0;
+      const c = Math.cos(rot), s = Math.sin(rot);
       const ox = (x - b.x) * c + (z - b.z) * s, oz = -(x - b.x) * s + (z - b.z) * c;
       const vx = dx * c + dz * s, vz = -dx * s + dz * c;
       let t0 = 0, t1 = 60, nAxis = -1, nSign = 0;
@@ -288,7 +291,7 @@ export function createWind(o = {}) {
    * Wind vector (m/s) at a point in the twin frame. out = {x,y,z, speed, mean, zone, gust:{u,v,w}}
    */
   W.at = function (x, y, z, out = {}) {
-    if (!out || typeof out !== 'object') out = {};
+    if (!out || typeof out !== 'object' || !Object.isExtensible(out) || Object.isFrozen(out)) out = {};
     const px0 = Number.isFinite(x) ? x : 0, py0 = Number.isFinite(y) ? y : W.groundY, pz0 = Number.isFinite(z) ? z : 0;
     const fl = flow();
     const zz = Math.max(0, py0 - W.groundY);

@@ -8,7 +8,13 @@
   else if (root) { root.ESHBuildings = root.ESHBuildings || {}; root.ESHBuildings.landmarks = api; }
 })(typeof self !== 'undefined' ? self : this, function () {
 'use strict';
-const GEOREF = { dx: 1507.82, dy: 757.76 };   // twin/groundtruth/ashdod_reference.json → georef_offset_itm_m
+function deepFreeze(obj) {
+  if (!obj || typeof obj !== 'object') return obj;
+  Object.freeze(obj);
+  for (const k of Object.keys(obj)) deepFreeze(obj[k]);
+  return obj;
+}
+const GEOREF = Object.freeze({ dx: 1507.82, dy: 757.76 });   // twin/groundtruth/ashdod_reference.json → georef_offset_itm_m
 
 // על בניין קיים באריח (לפי מזהה OSM): תיקון גובה + תווית + צורה מיוחדת אופציונלית
 const ON_TILE = [
@@ -44,11 +50,18 @@ const STANDALONE = [
     proc: 'גובה השרידים 4.5 מ\', 4 מגדלי פינה עגולים וכיוון הציר המקביל לקו החוף (~24° מזרחית לצפון) – הנחות חזותיות' },
 ];
 STANDALONE.forEach(s => { s.itm = toSample(s.itm_real); });
+deepFreeze(ON_TILE);
+deepFreeze(STANDALONE);
 
 const byId = new Map(ON_TILE.map(l => [l.id, l]));
-function landmarkOf(id) { if ((typeof id !== 'string' && typeof id !== 'number') || id === '') return null; const s = String(id); return byId.get(s.startsWith('w') || s.startsWith('r') ? s : 'w' + s) || null; }
+function landmarkOf(id) {
+  if (typeof id === 'number') { if (!Number.isFinite(id)) return null; }
+  else if (typeof id !== 'string' || id === '') return null;
+  const s = String(id);
+  return byId.get(s.startsWith('w') || s.startsWith('r') ? s : 'w' + s) || null;
+}
 /* גובה יעד לציון דרך: h מצוטט, אחרת קומות × 3.3 (מסומן proc), אחרת null */
-function targetHeight(l) { if (!l) return null; if (Number.isFinite(l.h) && l.h > 0) return { h: Math.min(1000, l.h), basis: 'data' }; if (Number.isFinite(l.floors) && l.floors > 0) return { h: Math.min(1000, Math.min(250, l.floors) * 3.3 + 1), basis: 'proc' }; return null; }
+function targetHeight(l) { if (!l || typeof l !== 'object') return null; if (Number.isFinite(l.h) && l.h > 0) return { h: Math.min(1000, l.h), basis: 'data' }; if (Number.isFinite(l.floors) && l.floors > 0) return { h: Math.min(1000, Math.min(250, l.floors) * 3.3 + 1), basis: 'proc' }; return null; }
 
 return { GEOREF, ON_TILE, STANDALONE, landmarkOf, targetHeight, toSample };
 });

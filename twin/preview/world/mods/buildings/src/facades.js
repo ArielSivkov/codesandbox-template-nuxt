@@ -154,13 +154,14 @@ vec3 eshEmit = vec3(0.0);
 `; }
 
 function createFacadeMaterial(THREE, opts) {
-  if (!THREE) return null;
+  if (!THREE || typeof THREE.MeshLambertMaterial !== 'function') return null;
   opts = (opts && typeof opts === 'object') ? opts : {};
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const U = { uHide: { value: -1 }, uNight: { value: 0 }, uLit: { value: 0.4 }, uNear: { value: LOD.NEAR }, uFar: { value: LOD.FAR }, uHasTex: { value: 0 }, uDetail: { value: 1 },
     uTexP: { value: null }, uTexS: { value: null }, uTexR: { value: null } };
   mat.userData.uniforms = U; mat.name = 'esh-facade';
   mat.onBeforeCompile = sh => {
+    if (!sh || !sh.uniforms || typeof sh.vertexShader !== 'string' || typeof sh.fragmentShader !== 'string') return;
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 afl;\nattribute vec4 afc;\nvarying vec2 vFl; varying float vY; varying float vDist; varying vec4 vAfc; varying float vNy; varying vec2 vWxz;')
@@ -173,7 +174,7 @@ function createFacadeMaterial(THREE, opts) {
   };
   mat.defines = mat.defines || {}; if (opts.lite) mat.defines.ESH_LITE = 1;
   mat.customProgramCacheKey = () => 'esh-facade-v4' + (mat.defines.ESH_HIDE ? 'h' : '') + (mat.defines.ESH_LITE ? 'l' : '');
-  if (opts.texBase) {   // CC0 מחבילת הנכסים (assets/pack/textures, נוצרו ע"י צוות הנכסים) – אופציונלי; בלעדיהם רעש פרוצדורלי בלבד
+  if (typeof opts.texBase === 'string' && opts.texBase && typeof THREE.TextureLoader === 'function') {   // CC0 מחבילת הנכסים (assets/pack/textures, נוצרו ע"י צוות הנכסים) – אופציונלי; בלעדיהם רעש פרוצדורלי בלבד
     const L = new THREE.TextureLoader(); let n = 0;
     const load = (file, key) => L.load(opts.texBase + file, tx => { tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.anisotropy = 2; U[key].value = tx; if (++n === 3) { U.uHasTex.value = 1; opts.onReady && opts.onReady(); } }, undefined, () => {});
     load('plaster_light_albedo_512.webp', 'uTexP'); load('limestone_albedo_512.webp', 'uTexS'); load('roof_flat_albedo_512.webp', 'uTexR');
@@ -242,6 +243,7 @@ function fixHeight(mesh, k, H, floors) {
 
 // ---------- ציוד גג: ערכת גאומטריות פרוצדורליות (proc – לא מודלים של יצרן) ----------
 function kitGeometry(THREE, kind) {
+  if (!THREE || typeof THREE.Vector3 !== 'function' || typeof THREE.BufferGeometry !== 'function' || typeof THREE.Float32BufferAttribute !== 'function') return null;
   const P = [], C = [], N = [];
   const quad = (a, b, c, d, col) => { const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(d, a)).normalize();
     for (const p of [a, b, c, a, c, d]) { P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z); C.push(col[0], col[1], col[2]); } };
@@ -312,6 +314,7 @@ function roofProps(mesh, k, I) {
 
 // ---------- מודלים עצמאיים לציוני דרך (מש אחד, צבעי קודקוד) ----------
 function standaloneGeometry(THREE) {
+  if (!THREE || typeof THREE.Vector3 !== 'function') return null;
   const P = [], N = [], C = [];
   const tri = (a, b, c, col) => { const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).normalize(); for (const p of [a, b, c]) { P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z); C.push(...col); } };
   const quad = (a, b, c, d, col) => { tri(a, b, c, col); tri(a, c, d, col); };
@@ -343,7 +346,10 @@ function standaloneGeometry(THREE) {
      texBase: נתיב לתיקיית הטקסטורות (אופציונלי) · clutter: true · standalone: true · adjustLights: true (לילה: עמעום תאורה ורקע)
    מחזיר API: setTime(date) · setHour(h) · setDetail(0|1) · typologyOf(key,k) · labels(w,h) · stats() · dispose() */
 function attach(THREE, YZ, opts) {
-  if (!THREE || !YZ || !YZ.engine || !YZ.engine.scene) return null;
+  if (!THREE || typeof THREE.MeshLambertMaterial !== 'function' || typeof THREE.Group !== 'function' ||
+      typeof THREE.InstancedMesh !== 'function' || typeof THREE.BufferGeometry !== 'function' ||
+      typeof THREE.Float32BufferAttribute !== 'function' || typeof THREE.Vector3 !== 'function' ||
+      typeof THREE.Color !== 'function' || !YZ || !YZ.engine || !YZ.engine.scene) return null;
   opts = (opts && typeof opts === 'object') ? opts : {};
   const E = YZ.engine, scene = E.scene, camera = E.camera, TILE_M = (YZ.MAN && YZ.MAN.tile_m) || 1000;
   const mat = createFacadeMaterial(THREE, { texBase: opts.lite ? null : opts.texBase, lite: opts.lite, onReady: () => E.requestRender() });
@@ -365,8 +371,10 @@ function attach(THREE, YZ, opts) {
   let groupB = null, clutterKey = '', standalone = null, decorated = 0, lastSync = 0;
   const active = new Map();   // mesh → props לבניינים
   const st = { tilesDecorated: 0, buildings: 0, byCode: {}, byBasis: {}, instances: {} };
+  let disposed = false;
   function findGroup() { for (const c of scene.children) if (c.isGroup && c.children.some(m => m.userData && m.userData.towner)) return c; return null; }
   function sync() {
+    if (disposed) return;
     if (!groupB || !groupB.children.length) groupB = findGroup() || groupB; if (!groupB) return;
     for (const m of groupB.children) if (!m.userData.esh && m.userData.t && m.userData.t.meta) {
       const info = decorateMesh(THREE, m, opts); if (!info) continue; decorated++;
@@ -415,6 +423,7 @@ function attach(THREE, YZ, opts) {
   scene.traverse(o => { if (o.isHemisphereLight && !hemi) { hemi = o; hemiI = o.intensity; } if (o.isDirectionalLight && !sunL) { sunL = o; sunI = o.intensity; } });
   const NIGHT_BG = new THREE.Color().setRGB(0.035, 0.05, 0.09, THREE.SRGBColorSpace);
   function applyNight(night, hour) {
+    if (disposed) return;
     night = Number.isFinite(night) ? Math.max(0, Math.min(1, night)) : 0;
     hour = Number.isFinite(hour) ? hour : 12;
     U.uNight.value = night; U.uLit.value = TY.litFraction(hour);
@@ -443,9 +452,8 @@ function attach(THREE, YZ, opts) {
   function findBuilding(id) { if (!groupB) return null; for (const m of groupB.children) { const es = m.userData.esh; if (!es) continue; const M = m.userData.t.meta, k = M.ids.indexOf(id); if (k < 0) continue;
     const I = es.info[k], t = m.userData.t; return { key: t.key, k, info: I, base: M.base[k], h: M.h[k], dims: Object.assign({}, I.dims, { cx: I.dims.cx + t.tx * TILE_M, cn: I.dims.cn + t.ty * TILE_M }) }; } return null; }
   /* hideBuilding(osmId|null): חתך – מסתיר בניין אחד בשיידר (בלי לבנות גאומטריה מחדש) */
-  function hideBuilding(id) { U.uHide.value = id ? TY.seedOf(id) : -1; const want = !!id; if (!!mat.defines.ESH_HIDE !== want) { if (want) mat.defines.ESH_HIDE = 1; else delete mat.defines.ESH_HIDE; mat.needsUpdate = true; } clutterKey = ''; E.requestRender(); }
+  function hideBuilding(id) { if (disposed) return; U.uHide.value = id ? TY.seedOf(id) : -1; const want = !!id; if (!!mat.defines.ESH_HIDE !== want) { if (want) mat.defines.ESH_HIDE = 1; else delete mat.defines.ESH_HIDE; mat.needsUpdate = true; } clutterKey = ''; E.requestRender(); }
   function stats() { const r = E.info(); return Object.assign({ calls: r.calls, tris: r.tris, heapMB: r.heap, gpuVerts: r.gpuVerts, decoratedMeshes: decorated }, JSON.parse(JSON.stringify(st))); }
-  let disposed = false;
   function dispose() {
     if (disposed) return;
     disposed = true;
@@ -463,9 +471,9 @@ function attach(THREE, YZ, opts) {
     kitMat.dispose(); mat.dispose();
   }
   sync(); E.requestRender();
-  return { material: mat, uniforms: U, setTime, findBuilding, hideBuilding, setHour(h) { if (!Number.isFinite(h)) { applyNight(0, 12); return; } const hh = ((h % 24) + 24) % 24; applyNight(hh >= 6 && hh < 17.5 ? 0 : hh >= 17.5 && hh < 18.6 ? (hh - 17.5) / 1.1 : hh >= 5 && hh < 6 ? 6 - hh : 1, hh); }, applyNight,
-    setQuality(q) { const lite = q === 'lite'; if (!!mat.defines.ESH_LITE !== lite) { if (lite) mat.defines.ESH_LITE = 1; else delete mat.defines.ESH_LITE; mat.needsUpdate = true; E.requestRender(); } },
-    setDetail(on) { U.uDetail.value = on ? 1 : 0; root.visible = !!on; E.requestRender(); }, typologyOf, labels, stats, dispose, sync, root, instances: inst };
+  return { material: mat, uniforms: U, setTime, findBuilding, hideBuilding, setHour(h) { if (disposed) return; if (!Number.isFinite(h)) { applyNight(0, 12); return; } const hh = ((h % 24) + 24) % 24; applyNight(hh >= 6 && hh < 17.5 ? 0 : hh >= 17.5 && hh < 18.6 ? (hh - 17.5) / 1.1 : hh >= 5 && hh < 6 ? 6 - hh : 1, hh); }, applyNight,
+    setQuality(q) { if (disposed) return; const lite = q === 'lite'; if (!!mat.defines.ESH_LITE !== lite) { if (lite) mat.defines.ESH_LITE = 1; else delete mat.defines.ESH_LITE; mat.needsUpdate = true; E.requestRender(); } },
+    setDetail(on) { if (disposed) return; U.uDetail.value = on ? 1 : 0; root.visible = !!on; E.requestRender(); }, typologyOf, labels, stats, dispose, sync, root, instances: inst };
 }
 
 NS.facades = { createFacadeMaterial, decorateMesh, fixHeight, kitGeometry, roofProps, standaloneGeometry, attach, glslParams };

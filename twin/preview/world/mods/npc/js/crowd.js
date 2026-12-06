@@ -15,11 +15,11 @@ const CLIPS = [
   ['sit', 'Sitting_Idle_Loop', 12, 0], ['sittalk', 'Sitting_Talking_Loop', 20, 0], ['arms', 'Idle_FoldArms_Loop', 12, 0],
   ['kneel', 'Fixing_Kneeling', 20, 0], ['carry', 'Walk_Carry_Loop', 18, 0.72],
 ];
-C.CLIPS = CLIPS.map(c => c[0]);
+C.CLIPS = Object.freeze(CLIPS.map(c => c[0]));
 // אזורים (צבע) וחלקים (נראות לפי מסכה)
-const RG = { skin: 0, torso: 1, uarm: 2, larm: 3, hand: 4, pelvis: 5, thigh: 6, calf: 7, foot: 8, eyes: 9, brow: 10, hair: 11, beard: 12, stripe: 13,
-  kippa: 20, cap: 21, sunhat: 22, scarf: 23, hardhat: 24, umb: 25, stick: 26, chair: 27, blob: 28 };
-const PT = { hairA: 1, hairB: 2, beard: 3, kippa: 4, cap: 5, sunhat: 6, scarf: 7, hardhat: 8, umb: 9, chair: 10 };
+const RG = Object.freeze({ skin: 0, torso: 1, uarm: 2, larm: 3, hand: 4, pelvis: 5, thigh: 6, calf: 7, foot: 8, eyes: 9, brow: 10, hair: 11, beard: 12, stripe: 13,
+  kippa: 20, cap: 21, sunhat: 22, scarf: 23, hardhat: 24, umb: 25, stick: 26, chair: 27, blob: 28 });
+const PT = Object.freeze({ hairA: 1, hairB: 2, beard: 3, kippa: 4, cap: 5, sunhat: 6, scarf: 7, hardhat: 8, umb: 9, chair: 10 });
 C.RG = RG; C.PT = PT;
 function boneRegion(n) {
   if (/^(Head|neck)/.test(n)) return RG.skin;
@@ -65,7 +65,7 @@ function chairGeo(seatY) {
 // ---------- אפייה
 /** body: gltf.scene של UBC, anims: animations של UAL. מחזיר {geo, posTex, nrmTex, clips, verts} */
 C.bake = function (body, anims, VW) {
-  if (!body || !Array.isArray(anims) || !anims.length) return null;
+  if (!body || !Array.isArray(anims) || !anims.length || typeof T.Box3 !== 'function' || typeof T.Vector3 !== 'function' || typeof T.AnimationMixer !== 'function' || typeof T.BufferGeometry !== 'function') return null;
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now(); VW = (Number.isFinite(VW) && VW > 0) ? Math.min(4096, Math.floor(VW)) : 2048;
   const root = body; root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); root.scale.set(1, 1, 1); root.updateMatrixWorld(true);
   const meshes = []; root.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
@@ -312,10 +312,12 @@ C.create = async function (opts) {
   const _m = new T.Matrix4(), _q = new T.Quaternion(), _p = new T.Vector3(), _s = new T.Vector3(), _up = new T.Vector3(0, 1, 0);
   const frustum = new T.Frustum(), _pm = new T.Matrix4(), _sph = new T.Sphere();
 
-  cr.begin = () => { cr.list.length = 0; };
+  let disposed = false;
+  cr.begin = () => { if (disposed) return; cr.list.length = 0; };
   /** פריט: {x,y,z,heading,anim,speed,look,seed} (y אופציונלי: גובה הקרקע) */
-  cr.push = it => { if (it && Number.isFinite(it.x) && Number.isFinite(it.z)) cr.list.push(it); };
+  cr.push = it => { if (!disposed && it && Number.isFinite(it.x) && Number.isFinite(it.z)) cr.list.push(it); };
   cr.end = function (camera, dt) {
+    if (disposed) return;
     if (!camera || !camera.position) return;
     const d = (Number.isFinite(dt) && dt >= 0) ? Math.min(dt, 0.25) : 0.016;
     cr.time += d;
@@ -360,8 +362,7 @@ C.create = async function (opts) {
     cr.stats.near = cnt[0] + cnt[1]; cr.stats.far = nf; cr.stats.culled = culled; cr.stats.drawCalls = (cnt[0] ? 1 : 0) + (cnt[1] ? 1 : 0) + (nf ? 1 : 0);
     cr.drawn = vis;
   };
-  cr.setLight = v => { if (Number.isFinite(v)) cr.far.material.uniforms.uLight.value = Math.max(0, v); };
-  let disposed = false;
+  cr.setLight = v => { if (!disposed && Number.isFinite(v)) cr.far.material.uniforms.uLight.value = Math.max(0, v); };
   cr.dispose = () => {
     if (disposed) return;
     disposed = true;
@@ -375,7 +376,10 @@ C.create = async function (opts) {
 };
 /** מראה אקראי מתוך זרע (לצוות התחבורה, אם אין להם מראה משלהם) */
 C.randomLook = function (seed) {
-  const L = window.NPCLife; const R = L.rng(seed >>> 0); const sex = R() < 0.5 ? 'm' : 'f';
+  const L = _root && _root.NPCLife;
+  if (!L || typeof L.rng !== 'function' || typeof L.makeLook !== 'function') return null;
+  const s = (typeof seed === 'number' && Number.isFinite(seed)) ? (seed >>> 0) : 0;
+  const R = L.rng(s); const sex = R() < 0.5 ? 'm' : 'f';
   const look = L.makeLook(R, { sex, persona: 'worker', child: false }); look.body = sex === 'f' ? 1 : 0; return look;
 };
 })();

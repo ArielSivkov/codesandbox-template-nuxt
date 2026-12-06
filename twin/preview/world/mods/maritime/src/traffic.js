@@ -62,14 +62,17 @@ void main(){
  * opts: { features (scene coords), seaHeight(x,z,t), windDir: {x,z} (air moves to), oceanUniforms, llToScene?(lat,lon) }
  */
 export function createTraffic(T, opts) {
-  if (!T) return null;
+  if (!T || typeof T.Group !== 'function' || typeof T.Object3D !== 'function' || typeof T.PlaneGeometry !== 'function' ||
+      typeof T.ShaderMaterial !== 'function' || typeof T.InstancedMesh !== 'function' || typeof T.InstancedBufferAttribute !== 'function') return null;
+  const kit = makeKit(T);
+  if (!kit) return null;
   const o = (opts && typeof opts === 'object') ? opts : {};
   const { features = [], oceanUniforms = { uTime: { value: 0 } }, llToScene = null } = o;
   const seaHeight = typeof o.seaHeight === 'function' ? o.seaHeight : () => 0;
   const nAnchored = (Number.isFinite(o.nAnchored) && o.nAnchored >= 0) ? Math.min(50, Math.floor(o.nAnchored)) : 7;
   const nYachts = (Number.isFinite(o.nYachts) && o.nYachts >= 0) ? Math.min(50, Math.floor(o.nYachts)) : 5;
   const featList = Array.isArray(features) ? features : [];
-  const kit = makeKit(T), group = new T.Group(); group.name = 'maritime-traffic';
+  const group = new T.Group(); group.name = 'maritime-traffic';
   const byKind = k => featList.filter(f => f && f.kind === k);
   const R = rng(2711);
   const ships = [];        // {type:'cont'|'tank', x,z,h, L, mode:'anchor'|'path'|'ais', ...}
@@ -91,8 +94,11 @@ export function createTraffic(T, opts) {
   }
   const yachts = [];
   if (marina && Array.isArray(marina.pts) && marina.pts.length > 0) {
-    let cx = 0, cz = 0; for (const q of marina.pts) { cx += q[0]; cz += q[1]; } cx /= marina.pts.length; cz /= marina.pts.length;
-    for (let i = 0; i < nYachts; i++) yachts.push({ cx: cx - 650 - R() * 500, cz: cz + (R() - 0.5) * 1400, rx: 220 + R() * 260, rz: 140 + R() * 200, ph: R() * 6.28, w: (R() < 0.5 ? 1 : -1) * (0.008 + R() * 0.008), len: 10 + R() * 8, sail: R() < 0.6, x: 0, z: 0, h: 0, col: [0xffffff, 0xf2efe6, 0x1f3550][i % 3] });
+    const mpts = marina.pts.filter(q => Array.isArray(q) && q.length >= 2 && Number.isFinite(q[0]) && Number.isFinite(q[1]));
+    if (mpts.length > 0) {
+      let cx = 0, cz = 0; for (const q of mpts) { cx += q[0]; cz += q[1]; } cx /= mpts.length; cz /= mpts.length;
+      for (let i = 0; i < nYachts; i++) yachts.push({ cx: cx - 650 - R() * 500, cz: cz + (R() - 0.5) * 1400, rx: 220 + R() * 260, rz: 140 + R() * 200, ph: R() * 6.28, w: (R() < 0.5 ? 1 : -1) * (0.008 + R() * 0.008), len: 10 + R() * 8, sail: R() < 0.6, x: 0, z: 0, h: 0, col: [0xffffff, 0xf2efe6, 0x1f3550][i % 3] });
+    }
   }
   // meshes: container ships, tankers, yachts (instanced); wakes
   const mk = (geo, n, name) => { const m = instanced(T, geo, tintMaterial(T), Math.max(1, n)); m.count = n; m.name = name; group.add(m); return m; };   // far away: no shadow pass
@@ -102,12 +108,21 @@ export function createTraffic(T, opts) {
   const yachtMesh = mk(kit.yacht(12, 3.8, true, 8), yachts.length + MAXAIS, 'yachts');
   const wakes = wakeMesh(T, oceanUniforms, ships.length + yachts.length + MAXAIS + 2);
   group.add(wakes);
-  let ais = [], aisStatus = null;
+  let ais = [], aisStatus = null, disposed = false;
   const d = new T.Object3D();
 
   function setAIS(list, status) {
+    if (disposed) return;
     aisStatus = status;
-    ais = (llToScene && Array.isArray(list) ? list.filter(v => v && Number.isFinite(v.lat) && Number.isFinite(v.lon)) : []).map(v => ({ ...v, p: llToScene(v.lat, v.lon) })).filter(v => v.p && Number.isFinite(v.p.x) && Number.isFinite(v.p.z));
+    if (typeof llToScene !== 'function' || !Array.isArray(list)) { ais = []; return; }
+    const out = [];
+    for (const v of list) {
+      if (!v || !Number.isFinite(v.lat) || !Number.isFinite(v.lon)) continue;
+      let p = null;
+      try { p = llToScene(v.lat, v.lon); } catch { p = null; }
+      if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) out.push({ ...v, p });
+    }
+    ais = out;
   }
 
   const draft = L => L > 60 ? 0.045 * L : 0.25;      // laden draught ≈ L/22 (approx)
@@ -123,6 +138,7 @@ export function createTraffic(T, opts) {
 
   /** extra: [{x,z,h,speed,len}] e.g. the player's boat, gets a wake */
   function update(t, wind, extra = []) {
+    if (disposed) return;
     const tt = Number.isFinite(t) ? t : 0;
     const wx = (wind && Number.isFinite(wind.x)) ? wind.x : 1, wz = (wind && Number.isFinite(wind.z)) ? wind.z : 0;
     const wl = Math.hypot(wx, wz) || 1, windH = Math.atan2(-wx / wl, -wz / wl);   // bow into the wind
@@ -169,7 +185,6 @@ export function createTraffic(T, opts) {
     contMesh.count = ic; tankMesh.count = it; yachtMesh.count = iy; wakes.count = iw;
     for (const m of [contMesh, tankMesh, yachtMesh, wakes]) m.instanceMatrix.needsUpdate = true;
   }
-  let disposed = false;
   function dispose() {
     if (disposed) return;
     disposed = true;

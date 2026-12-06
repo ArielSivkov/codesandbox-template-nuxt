@@ -28,6 +28,7 @@ export function frictionVelocity(U10) {
 export function fetchLimited(U10, X) {
   if (!(Number.isFinite(U10) && U10 > 0.05)) return { Hs: 0, Tp: 0, fullyDeveloped: false, ustar: 0, cd: 0.0011 };
   const { ustar, cd } = frictionVelocity(U10), u2 = ustar * ustar;
+  if (X === Infinity) return { Hs: 211.5 * u2 / G, Tp: 239.8 * ustar / G, fullyDeveloped: true, ustar, cd };
   const xf = Number.isFinite(X) ? Math.max(X, 1) : 1;
   const xi = G * xf / u2;
   let h = 4.13e-2 * Math.sqrt(xi), tp = 0.651 * Math.cbrt(xi), fd = false;
@@ -57,9 +58,13 @@ export function seaStateFromWind(windVec, opts = {}) {
   const swellOpt = (o.swell !== undefined) ? o.swell : { Hs: 0.4, Tp: 7, fromDeg: 285 };
   const wv = windVec || {};
   const wx = Number.isFinite(wv.x) ? wv.x : 0, wz = Number.isFinite(wv.z) ? wv.z : 0;
-  const U = Math.min(200, Math.hypot(wx, wz));
+  const rawU = Math.hypot(wx, wz);
+  const U = Math.min(200, Number.isFinite(rawU) ? rawU : 200);
   const cf = coastFrame(coastB);
-  const dirX = U > 1e-6 ? wx / Math.hypot(wx, wz) : -cf.seaX, dirZ = U > 1e-6 ? wz / Math.hypot(wx, wz) : -cf.seaZ;
+  let dirX, dirZ;
+  if (Number.isFinite(rawU) && rawU > 1e-6) { dirX = wx / rawU; dirZ = wz / rawU; }
+  else if (rawU === Infinity) { const ang = Math.atan2(wz, wx); dirX = Math.cos(ang); dirZ = Math.sin(ang); }
+  else { dirX = -cf.seaX; dirZ = -cf.seaZ; }
   // onshore if the air moves toward land (against the seaward normal)
   const onshore = -(dirX * cf.seaX + dirZ * cf.seaZ);
   const fetch = onshore > 0.05 ? openFetchM : offshoreRefM;
@@ -84,6 +89,7 @@ export function seaStateFromWind(windVec, opts = {}) {
 
 /** Beaufort number from U10 (WMO table) — handy for the UI */
 export function beaufort(U) {
+  if (typeof U !== 'number' || Number.isNaN(U)) return 0;
   const lim = [0.5, 1.6, 3.4, 5.5, 8.0, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7];
   let b = 0; while (b < lim.length && U >= lim[b]) b++; return b;
 }

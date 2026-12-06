@@ -12,33 +12,40 @@ const KIND_COLORS = { red: 0xd23a2a, green: 0x2f9e44, yellow: 0xe8c547, white: 0
 const kindColOf = (k, fb) => (typeof k === 'string' && Object.prototype.hasOwnProperty.call(KIND_COLORS, k)) ? KIND_COLORS[k] : fb;
 
 export function createPort(T, opts) {
-  if (!T || !opts || typeof opts !== 'object' || !opts.grid) return null;
+  if (!T || typeof T.Group !== 'function' || typeof T.Object3D !== 'function' || !opts || typeof opts !== 'object' || !opts.grid) return null;
+  const kit = makeKit(T);
+  if (!kit) return null;
   const { features: rawFeatures, grid, groundH = null, isBuilding = null, seaHeight = null, coastAlong: rawCoastAlong = [0.415, -0.91] } = opts;
   const coastAlong = (Array.isArray(rawCoastAlong) && rawCoastAlong.length >= 2 && Number.isFinite(rawCoastAlong[0]) && Number.isFinite(rawCoastAlong[1]) && Math.hypot(rawCoastAlong[0], rawCoastAlong[1]) > 1e-6) ? rawCoastAlong : [0.415, -0.91];
   const features = Array.isArray(rawFeatures) ? rawFeatures : [];
-  const kit = makeKit(T), group = new T.Group(); group.name = 'maritime-port';
+  const group = new T.Group(); group.name = 'maritime-port';
   const stats = { breakwaterM: 0, containers: 0, cranes: 0, moored: 0, buoys: 0, lights: 0 };
   const byKind = k => features.filter(f => f && f.kind === k);
+  const cleanPts = pts => Array.isArray(pts) ? pts.filter(p => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1])) : [];
   const gH = (x, z) => { const v = typeof groundH === 'function' ? groundH(x, z) : Math.max(0, -sampleGrid(grid, x, z).depth); return Number.isFinite(v) ? v : 0; };
   const segs = [];               // solid segments for the boat: [ax, az, bx, bz, halfWidth]
 
   // ------------------------------------------------------------ breakwaters (rubble mound, jittered, merged)
-  const basins = [...byKind('basin'), ...byKind('marina')];
-  const centroid = p => { if (!p || !p.length) return [0, 0]; let x = 0, z = 0; for (const q of p) { x += q[0]; z += q[1]; } return [x / p.length, z / p.length]; };
+  const basins = [...byKind('basin'), ...byKind('marina')].map(b => ({ ...b, pts: cleanPts(b.pts) })).filter(b => b.pts.length >= 3);
+  const centroid = p => { if (!p || !p.length) return [0, 0]; const cp = cleanPts(p); if (!cp.length) return [0, 0]; let x = 0, z = 0; for (const q of cp) { x += q[0]; z += q[1]; } return [x / cp.length, z / cp.length]; };
   {
     const pos = [], col = [], R = rng(41);
     const rock = [[0.55, 0.53, 0.5], [0.62, 0.6, 0.56], [0.7, 0.68, 0.63], [0.5, 0.49, 0.47]];
     const toLin = c => new T.Color().setRGB(c[0], c[1], c[2], T.SRGBColorSpace);
     for (const f of byKind('breakwater').concat(byKind('groyne'))) {
-      const w = f.width || 20, crest = f.crest || 5, wt = Math.max(4, w * 0.32), bot = -7;
-      const line = resample(f.pts, 6);
+      const fpts = cleanPts(f.pts);
+      if (fpts.length < 2) continue;
+      const w = (Number.isFinite(f.width) && f.width > 0) ? Math.min(200, f.width) : 20;
+      const crest = (Number.isFinite(f.crest) && f.crest > 0) ? Math.min(50, f.crest) : 5;
+      const wt = Math.max(4, w * 0.32), bot = -7;
+      const line = resample(fpts, 6);
       if (line.length < 2) continue;
       let L = 0; for (let i = 1; i < line.length; i++) L += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
       stats.breakwaterM += L;
-      for (let i = 0; i < f.pts.length - 1; i++) segs.push([...f.pts[i], ...f.pts[i + 1], w * 0.5]);
+      for (let i = 0; i < fpts.length - 1; i++) segs.push([...fpts[i], ...fpts[i + 1], w * 0.5]);
       // wall on the side facing away from the sheltered basin
       let wallSide = 1;
-      const b = basins.find(B => f.pts.some(p => pointInPoly(B.pts, p[0], p[1]) || Math.min(...B.pts.map(q => Math.hypot(q[0] - p[0], q[1] - p[1]))) < 60));
+      const b = basins.find(B => fpts.some(p => pointInPoly(B.pts, p[0], p[1]) || Math.min(...B.pts.map(q => Math.hypot(q[0] - p[0], q[1] - p[1]))) < 60));
       const cen = b ? centroid(b.pts) : null;
       const prof = [[-w / 2, bot], [-wt / 2 - w * 0.12, crest * 0.5], [-wt / 2, crest], [wt / 2, crest], [wt / 2 + w * 0.12, crest * 0.5], [w / 2, bot]];
       const ring = [];
@@ -87,9 +94,12 @@ export function createPort(T, opts) {
   if (piers.length) {
     const P = [];
     for (const f of piers) {
-      const w = f.width || 3, y = f.floating ? 0.45 : 2.2;
-      for (let i = 0; i < f.pts.length - 1; i++) {
-        const [ax, az] = f.pts[i], [bx, bz] = f.pts[i + 1], L = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az);
+      const fpts = cleanPts(f.pts);
+      if (fpts.length < 2) continue;
+      const w = (Number.isFinite(f.width) && f.width > 0) ? Math.min(100, f.width) : 3, y = f.floating ? 0.45 : 2.2;
+      for (let i = 0; i < fpts.length - 1; i++) {
+        const [ax, az] = fpts[i], [bx, bz] = fpts[i + 1], L = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az);
+        if (!(L > 1e-4)) continue;
         P.push(kit.part(new T.BoxGeometry(w, f.floating ? 0.5 : 4, L), f.floating ? 0x8d7b63 : 0xb5b0a6, { pos: [(ax + bx) / 2, y - (f.floating ? 0.25 : 2), (az + bz) / 2], rot: [0, ang, 0] }));
         segs.push([ax, az, bx, bz, w / 2 + 0.5]);
         if (f.floating) {   // berths both sides every 6.5 m (procedural occupancy ~75 %)
@@ -176,12 +186,16 @@ float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 4375
   }
 
   // ------------------------------------------------------------ port apron (concrete/asphalt overlay on the port land, on the terrain lattice)
-  if (areas.length) {
+  if (areas.length && Number.isFinite(grid.cs) && grid.cs > 0 && Number.isFinite(grid.x0) && Number.isFinite(grid.z0)) {
     const pos = [], col = [], c = grid.cs, R2 = rng(77);
     for (const f of areas) {
-      const [x0, z0, x1, z1] = polyBounds(f.pts);
+      const fpts = cleanPts(f.pts);
+      if (fpts.length < 3) continue;
+      const [x0, z0, x1, z1] = polyBounds(fpts);
+      if (!Number.isFinite(x0) || !Number.isFinite(x1) || !Number.isFinite(z0) || !Number.isFinite(z1)) continue;
+      if (((x1 - x0) / c) * ((z1 - z0) / c) > 250000) continue;
       for (let z = Math.floor((z0 - grid.z0) / c) * c + grid.z0; z < z1; z += c) for (let x = Math.floor((x0 - grid.x0) / c) * c + grid.x0; x < x1; x += c) {
-        if (!pointInPoly(f.pts, x + c / 2, z + c / 2) || sampleGrid(grid, x + c / 2, z + c / 2).depth > -0.2) continue;
+        if (!pointInPoly(fpts, x + c / 2, z + c / 2) || sampleGrid(grid, x + c / 2, z + c / 2).depth > -0.2) continue;
         const v = [[x, z], [x + c, z], [x + c, z + c], [x, z + c]].map(([X, Z]) => [X, Math.max(0.3, gH(X, Z)) + 0.12, Z]);
         const g = 0.5 + R2() * 0.06, cc = new T.Color().setRGB(g, g, g * 0.98, T.SRGBColorSpace);
         for (const k of [0, 3, 2, 0, 2, 1]) { pos.push(...v[k]); col.push(cc.r, cc.g, cc.b); }
@@ -283,18 +297,18 @@ float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 4375
     return false;
   }
 
+  let disposed = false;
   function update(t) {
-    if (!Number.isFinite(t)) return;
+    if (disposed || !Number.isFinite(t)) return;
     if (buoyMesh && typeof seaHeight === 'function') {
+      const safeSea = (x, z, tt) => { try { const v = seaHeight(x, z, tt); return Number.isFinite(v) ? v : 0; } catch { return 0; } };
       buoys.forEach((b, i) => {
-        const [x, z] = b.pts[0], y0 = seaHeight(x, z, t), yx0 = seaHeight(x + 1, z, t), yz0 = seaHeight(x, z + 1, t);
-        const y = Number.isFinite(y0) ? y0 : 0, yx = Number.isFinite(yx0) ? yx0 : y, yz = Number.isFinite(yz0) ? yz0 : y;
+        const [x, z] = b.pts[0], y = safeSea(x, z, t), yx = safeSea(x + 1, z, t), yz = safeSea(x, z + 1, t);
         dummy.position.set(x, y - 0.3, z); dummy.rotation.set((yz - y) * 0.8, 0, -(yx - y) * 0.8); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); buoyMesh.setMatrixAt(i, dummy.matrix);
       });
       buoyMesh.instanceMatrix.needsUpdate = true;
     }
   }
-  let disposed = false;
   function dispose() {
     if (disposed) return;
     disposed = true;

@@ -4,9 +4,9 @@
  * הקלטת וידאו מהמסך – מחוץ לתחום (אפשר להקליט עם מקליט המסך של הטלפון). */
 (function (root) {
   'use strict';
-  const G = root.PGEO;
-  const fmt = n => (n == null || !Number.isFinite(+n)) ? '—' : Math.round(+n).toLocaleString('he-IL');
-  const f1 = n => (n == null || !Number.isFinite(+n)) ? '—' : (+n).toFixed(1).replace(/\.0$/, '');
+  const G = root && root.PGEO;
+  const fmt = n => (n == null || typeof n === 'symbol' || !Number.isFinite(+n)) ? '—' : Math.round(+n).toLocaleString('he-IL');
+  const f1 = n => (n == null || typeof n === 'symbol' || !Number.isFinite(+n)) ? '—' : (+n).toFixed(1).replace(/\.0$/, '');
   const hhmm = h => {
     if (!Number.isFinite(h)) return '00:00';
     const tot = ((Math.round(h * 60) % 1440) + 1440) % 1440;
@@ -18,26 +18,37 @@
   };
 
   function nearestStreet(P, c) {
-    if (!P || !P.world || !Array.isArray(P.world.roads) || !Array.isArray(c) || c.length < 2) return null;
+    if (!P || !P.world || !Array.isArray(P.world.roads) || !Array.isArray(c) || c.length < 2 || !Number.isFinite(c[0]) || !Number.isFinite(c[1])) return null;
     let best = null;
-    for (const r of P.world.roads) { if (!r || !r.name || r.cls < 2 || !Array.isArray(r.pts)) continue;
-      for (let i = 0; i + 1 < r.pts.length; i++) { const a = r.pts[i], b = r.pts[i + 1], ex = b[0] - a[0], ey = b[1] - a[1], L2 = ex * ex + ey * ey; if (L2 < 1e-6) continue;
+    for (const r of P.world.roads) {
+      if (!r || !r.name || r.cls < 2 || !Array.isArray(r.pts)) continue;
+      const pts = r.pts.filter(p => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+      if (pts.length < 2) continue;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const a = pts[i], b = pts[i + 1], ex = b[0] - a[0], ey = b[1] - a[1], L2 = ex * ex + ey * ey; if (L2 < 1e-6) continue;
         const t = Math.max(0, Math.min(1, ((c[0] - a[0]) * ex + (c[1] - a[1]) * ey) / L2)), d = Math.hypot(a[0] + ex * t - c[0], a[1] + ey * t - c[1]);
-        if (!best || d < best.d) best = { d, road: r, i, t }; } }
+        if (!best || d < best.d) best = { d, road: r, pts, i, t };
+      }
+    }
     return best;
   }
   /** מסלול הליכה ~220 מ' לאורך הרחוב הקרוב, בגובה עיניים מעל הקרקע */
   function walkPath(P, c, len = 220) {
     const ns = nearestStreet(P, c); if (!ns) return null;
-    const safeLen = Number.isFinite(len) && len > 0 ? len : 220;
-    const pts = ns.road.pts, cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const safeLen = Number.isFinite(len) && len > 0 ? Math.min(len, 5000) : 220;
+    const pts = ns.pts || (Array.isArray(ns.road.pts) ? ns.road.pts.filter(p => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1])) : []);
+    if (pts.length < 2) return null;
+    const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     const s0 = cum[ns.i] + ns.t * (cum[ns.i + 1] - cum[ns.i]), a = Math.max(0, s0 - safeLen / 2), b = Math.min(cum[cum.length - 1], s0 + safeLen / 2);
     const at = s => { let i = 1; while (i < cum.length - 1 && cum[i] < s) i++; const k = (s - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]); return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k]; };
-    const out = []; for (let s = a; s <= b + 1e-6; s += Math.max(5, (b - a) / 24)) { const p = at(s); out.push([p[0], p[1], (P.world.ground(p[0], p[1]) ?? 0) + 1.7]); }
+    const safeGround = (x, y) => { if (!P.world || typeof P.world.ground !== 'function') return 0; try { const v = P.world.ground(x, y); return Number.isFinite(v) ? v : 0; } catch { return 0; } };
+    const out = []; for (let s = a; s <= b + 1e-6; s += Math.max(5, (b - a) / 24)) { const p = at(s); out.push([p[0], p[1], safeGround(p[0], p[1]) + 1.7]); }
     return out.length ? { name: ns.road.name, dist: ns.d, pts: out } : null;
   }
 
   function createStory(P, ui = {}) {
+    if (!P || !P.state || !P.world || !P.camera) return null;
+    ui = (ui && typeof ui === 'object') ? ui : {};
     const st = { index: -1, playing: false, token: 0, waitTimer: null };
     const clearWait = () => { if (st.waitTimer != null) { clearTimeout(st.waitTimer); st.waitTimer = null; } };
     const wait = ms => new Promise(r => { clearWait(); st.waitTimer = setTimeout(() => { st.waitTimer = null; r(); }, ms); });
@@ -123,5 +134,5 @@
     };
     return api;
   }
-  root.ESHStory = { createStory, walkPath, nearestStreet };
+  if (root) root.ESHStory = { createStory, walkPath, nearestStreet };
 })(typeof self !== 'undefined' ? self : this);

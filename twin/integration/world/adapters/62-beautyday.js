@@ -10,7 +10,9 @@
  */
 (function () {
   'use strict';
-  const qs = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
+  let _search = '';
+  try { if (typeof location !== 'undefined' && typeof location.search === 'string') _search = location.search; } catch (e) { _search = ''; }
+  const qs = new URLSearchParams(_search);
   const OFF = qs.get('beautyday') === '0';
   const _rawBdTree = qs.has('bd_tree') ? +qs.get('bd_tree') : 0.035;
   const WIN = typeof window !== 'undefined' ? window : {};
@@ -88,7 +90,10 @@
   function obb(b) {
     if (!b || !b.p || !Number.isInteger(b.n) || b.n < 3 || b.p.length < b.n * 2) return null;
     const p = b.p, n = b.n; let best = 0, bi = 0;
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n, l = Math.hypot(p[j * 2] - p[i * 2], p[j * 2 + 1] - p[i * 2 + 1]); if (l > best) { best = l; bi = i; } }
+    for (let i = 0; i < n; i++) {
+      if (!Number.isFinite(p[i * 2]) || !Number.isFinite(p[i * 2 + 1])) return null;
+      const j = (i + 1) % n, l = Math.hypot(p[j * 2] - p[i * 2], p[j * 2 + 1] - p[i * 2 + 1]); if (l > best) { best = l; bi = i; }
+    }
     if (!(best > 1e-6)) return null;
     const j = (bi + 1) % n, ux = (p[j * 2] - p[bi * 2]) / best, uz = (p[j * 2 + 1] - p[bi * 2 + 1]) / best, vx = -uz, vz = ux;
     let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
@@ -153,8 +158,8 @@
 
   // ---------- עצי תוסף הקרקע בלילה
   function treeLift(world) {
-    if (!WIN.YZMAT || !D.treeNight || !world || !world.sun) return; const el = world.sun.elevation; if (!Number.isFinite(el)) return; const night = clamp((2 - el) / 8, 0, 1);
-    for (const slot of ['ground.trees', 'ground.impostors']) { const m = WIN.YZMAT.get(slot); if (m && m.emissive) m.emissive.setRGB(0.16, 0.15, 0.10).multiplyScalar(D.treeNight * night * 3.0); }
+    if (!WIN.YZMAT || typeof WIN.YZMAT.get !== 'function' || !D.treeNight || !world || !world.sun) return; const el = world.sun.elevation; if (!Number.isFinite(el)) return; const night = clamp((2 - el) / 8, 0, 1);
+    for (const slot of ['ground.trees', 'ground.impostors']) { let m = null; try { m = WIN.YZMAT.get(slot); } catch (e) { m = null; } if (m && m.emissive && typeof m.emissive.setRGB === 'function') m.emissive.setRGB(0.16, 0.15, 0.10).multiplyScalar(D.treeNight * night * 3.0); }
   }
 
   if (typeof YZW !== 'undefined' && typeof YZW.register === 'function') YZW.register({
@@ -169,15 +174,15 @@
       WIN.YZBeautyDay = S;
     },
     update(dt, world) { if (!Number.isFinite(dt) || dt <= 0) return; if (S._t === undefined || !Number.isFinite(S._t)) S._t = 0; S._t += dt; if (S._t > 2) { S._t = 0; treeLift(world); } },
-    dispose() { S.gen++; clearTimers(); freeClub(); if (S.root && S.root.parent && typeof S.root.parent.remove === 'function') S.root.parent.remove(S.root); S.world = null; S.api = null; S.root = null; S._t = 0; if (WIN.YZMAT) for (const slot of ['ground.trees', 'ground.impostors']) { const m = WIN.YZMAT.get(slot); if (m && m.emissive) m.emissive.setRGB(0, 0, 0); } },
+    dispose() { S.gen++; clearTimers(); freeClub(); if (S.root && S.root.parent && typeof S.root.parent.remove === 'function') S.root.parent.remove(S.root); S.world = null; S.api = null; S.root = null; S._t = 0; if (WIN.YZMAT && typeof WIN.YZMAT.get === 'function') for (const slot of ['ground.trees', 'ground.impostors']) { let m = null; try { m = WIN.YZMAT.get(slot); } catch (e) { m = null; } if (m && m.emissive && typeof m.emissive.setRGB === 'function') m.emissive.setRGB(0, 0, 0); } },
   });
   function freeClub() {
     if (S.club) {
-      S.club.traverse(o => { if (o.geometry && o.geometry.dispose) o.geometry.dispose(); });
-      if (S.root) S.root.remove(S.club);
+      if (typeof S.club.traverse === 'function') S.club.traverse(o => { if (o && o.geometry && typeof o.geometry.dispose === 'function') o.geometry.dispose(); });
+      if (S.root && typeof S.root.remove === 'function') S.root.remove(S.club);
       S.club = null;
     }
-    for (const m of S.mats) { if (m.map && m.map.dispose) m.map.dispose(); if (m.dispose) m.dispose(); }
+    for (const m of S.mats) { if (m && m.map && typeof m.map.dispose === 'function') m.map.dispose(); if (m && typeof m.dispose === 'function') m.dispose(); }
     S.mats = [];
   }
 })();

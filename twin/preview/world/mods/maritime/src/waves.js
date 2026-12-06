@@ -60,7 +60,7 @@ export function groupSpeed(k, h = Infinity) {
 }
 
 // ------------------------------------------------------------------ deterministic RNG
-export function rng(seed) { let s = seed >>> 0; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; }
+export function rng(seed) { let s = (typeof seed === 'number' && Number.isFinite(seed)) ? (seed >>> 0) : 0; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; }
 
 /**
  * Build a small wave set (phone-cheap: ≤ 8 components) from a sea state.
@@ -102,7 +102,8 @@ export function buildWaveSet(opts) {
 
 /** phases ψi(t) = φi − ωi·t wrapped to [0, 2π) — computed in double precision, uploaded as uniforms */
 export function phasesAt(set, t, out) {
-  const ws = (set && Array.isArray(set.waves)) ? set.waves : []; out = out || new Float64Array(ws.length);
+  const ws = (set && Array.isArray(set.waves)) ? set.waves : [];
+  if (!out || typeof out !== 'object' || Object.isFrozen(out) || (ArrayBuffer.isView(out) && out.length < ws.length)) out = new Float64Array(ws.length);
   const tt = Number.isFinite(t) ? t : 0;
   for (let i = 0; i < ws.length; i++) {
     const w = ws[i];
@@ -127,9 +128,11 @@ export function createSurface(set, atten = null) {
   let tCached = NaN;
   const phases = t => { const tt = Number.isFinite(t) ? t : 0; if (tt !== tCached) { phasesAt(cleanSet, tt, ph); tCached = tt; } return ph; };
 
+  const safeOut = o => (o && typeof o === 'object' && Object.isExtensible(o) && !Object.isFrozen(o)) ? o : {};
+
   /** forward map: grid point (x0,z0) → displaced point; out = {x,y,z, jac} */
   function displace(x0, z0, t, out = {}) {
-    out = out || {};
+    out = safeOut(out);
     const x = Number.isFinite(x0) ? x0 : 0, z = Number.isFinite(z0) ? z0 : 0;
     const p = phases(t), a = safeAtten(x, z);
     let dx = 0, dy = 0, dz = 0, j = 0;
@@ -145,7 +148,7 @@ export function createSurface(set, atten = null) {
   /** inverse map by fixed-point iteration: find p0 with displace(p0).xz = (x,z); returns {x0,z0,y,err,iters} */
   const tmp = {};
   function solve(x, z, t, out = {}, maxIt = 12, tol = 1e-6) {
-    out = out || {};
+    out = safeOut(out);
     const tx = Number.isFinite(x) ? x : 0, tz = Number.isFinite(z) ? z : 0;
     const lim = Number.isFinite(maxIt) ? Math.max(1, Math.min(64, Math.floor(maxIt))) : 12;
     const eps = (Number.isFinite(tol) && tol > 1e-12) ? tol : 1e-12;
@@ -167,16 +170,17 @@ export function createSurface(set, atten = null) {
 
   /** surface normal at world (x,z) by central differences of height() (robust, includes attenuation) */
   function normal(x, z, t, e = 0.35, out = {}) {
-    out = out || {};
+    out = safeOut(out);
+    const tx = Number.isFinite(x) ? x : 0, tz = Number.isFinite(z) ? z : 0;
     const eps = (Number.isFinite(e) && e > 1e-6) ? e : 0.35;
-    const hx = height(x + eps, z, t) - height(x - eps, z, t), hz = height(x, z + eps, t) - height(x, z - eps, t);
+    const hx = height(tx + eps, tz, t) - height(tx - eps, tz, t), hz = height(tx, tz + eps, t) - height(tx, tz - eps, t);
     const nx = -hx / (2 * eps), nz = -hz / (2 * eps), l = Math.hypot(nx, 1, nz);
     out.x = nx / l; out.y = 1 / l; out.z = nz / l; return out;
   }
 
   /** orbital velocity of the water surface at (x,z) (for wakes / drift) — approx: time derivative of displacement */
   function surfaceVelocity(x, z, t, out = {}) {
-    out = out || {};
+    out = safeOut(out);
     const s0 = solve(x, z, t, {}), p = phases(t), a = safeAtten(s0.x0, s0.z0);
     let vx = 0, vy = 0, vz = 0;
     for (let i = 0; i < n; i++) {
