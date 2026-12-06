@@ -11,7 +11,7 @@
   const fin = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v)) ? v : d;
   const norm360 = a => Number.isFinite(a) ? ((a % 360) + 360) % 360 : 0;
   /** ההפרש הקצר מ-a אל b, בתחום (−180, 180] */
-  const angDiff = (a, b) => { if (!Number.isFinite(a) || !Number.isFinite(b)) return 0; let d = norm360(b - a); if (d > 180) d -= 360; return d; };
+  const angDiff = (a, b) => { if (!Number.isFinite(a) || !Number.isFinite(b)) return 0; let d = norm360(norm360(b) - norm360(a)); if (d > 180) d -= 360; return d; };
   const clamp = (x, a, b) => !Number.isFinite(x) ? a : x < a ? a : x > b ? b : x;
 
   const core = {
@@ -66,7 +66,7 @@
       if (!raw) return { state: 'none', text: 'אין מצפן בדפדפן הזה' };
       if (raw.source === 'relative' || (typeof raw.accuracy === 'number' && raw.accuracy < 0)) return { state: 'uncal', text: 'המצפן לא מכויל' };
       if (raw.accuracy == null || !Number.isFinite(raw.accuracy)) return { state: 'unknown', text: 'המצפן לא מכויל? הדפדפן לא מדווח דיוק' };
-      return { state: 'ok', text: `מצפן ±${Math.round(raw.accuracy)}° לפי הטלפון` };
+      return { state: 'ok', text: `מצפן ±${Math.round(clamp(raw.accuracy, 0, 180))}° לפי הטלפון` };
     },
     /** מסנן מעגלי: צעד אחד מ-prev אל target (מעלות). קבוע הזמן מתקצר כשההפרש גדל – רעד קטן מוחלק, סיבוב אמיתי לא נגרר.
      *  תמיד בדרך הקצרה (359→1 עובר דרך 0), ואף פעם לא חוצה את היעד. */
@@ -111,7 +111,11 @@
       if (!Number.isFinite(vw) || !Number.isFinite(vh) || vw <= 0 || vh <= 0 || !Number.isFinite(pw) || !Number.isFinite(ph) || pw <= 0 || ph <= 0) {
         return { x: 0, y: 0, w: (Number.isFinite(vw) && vw > 0) ? vw : 0, h: (Number.isFinite(vh) && vh > 0) ? vh : 0 };
       }
-      const s = Math.max(pw / vw, ph / vh), w = pw / s, h = ph / s; return { x: (vw - w) / 2, y: (vh - h) / 2, w, h };
+      const s = Math.max(pw / vw, ph / vh);
+      if (!(s > 0) || !Number.isFinite(s)) return { x: 0, y: 0, w: vw, h: vh };
+      const w = pw / s, h = ph / s;
+      if (!Number.isFinite(w) || !Number.isFinite(h)) return { x: 0, y: 0, w: vw, h: vh };
+      return { x: (vw - w) / 2, y: (vh - h) / 2, w, h };
     },
     /** שדה הראייה האנכי והאופקי של החלון, כשלצלע הארוכה של הווידאו יש fovLong מעלות (מודל חריר, בלי עיוות עדשה – משוער) */
     paneFov(vw, vh, fovLong, pw, ph) {
@@ -122,5 +126,7 @@
       return { v: 2 * Math.atan(c.h / 2 / f) * R2D, h: 2 * Math.atan(c.w / 2 / f) * R2D };
     },
   };
-  if (typeof module !== 'undefined' && module.exports) module.exports = core; else root.ComparePose = core;
-})(typeof window !== 'undefined' ? window : globalThis);
+  Object.freeze(core);
+  if (typeof module !== 'undefined' && module && module.exports) module.exports = core;
+  else if (root) try { root.ComparePose = core; } catch (_) {}
+})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null));

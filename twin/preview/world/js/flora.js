@@ -25,24 +25,25 @@ const TOUCH = !!(_mm && _mm.matches) || (typeof window !== 'undefined' && 'ontou
 
 // ------------------------------------------------------------------ עזר
 function rng(seed) { let s = seed >>> 0; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; }
-function hash32(s) { const str = s == null ? '' : String(s); let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function hash32(s) { const str = (s == null || typeof s === 'symbol') ? '' : String(s); let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 const clamp = (x, a, b) => !Number.isFinite(x) ? a : x < a ? a : x > b ? b : x;
 
 // ------------------------------------------------------------------ פריסת האטלס (יחידות של 1024; y למטה כמו בקנבס)
-const CELL = {
-  ficus: [0, 0, 256, 256], broad: [256, 0, 256, 256], pinnate: [512, 0, 256, 256], narrow: [768, 0, 256, 256],
-  needle: [0, 256, 256, 256], fan: [256, 256, 256, 256], scale: [512, 256, 256, 256], grass: [768, 256, 256, 256],
-  frond: [0, 512, 1024, 128],
-  skirt: [0, 640, 512, 128], dates: [512, 640, 128, 128], broom: [640, 640, 128, 128],
-};
+const CELL = Object.freeze({
+  ficus: Object.freeze([0, 0, 256, 256]), broad: Object.freeze([256, 0, 256, 256]), pinnate: Object.freeze([512, 0, 256, 256]), narrow: Object.freeze([768, 0, 256, 256]),
+  needle: Object.freeze([0, 256, 256, 256]), fan: Object.freeze([256, 256, 256, 256]), scale: Object.freeze([512, 256, 256, 256]), grass: Object.freeze([768, 256, 256, 256]),
+  frond: Object.freeze([0, 512, 1024, 128]),
+  skirt: Object.freeze([0, 640, 512, 128]), dates: Object.freeze([512, 640, 128, 128]), broom: Object.freeze([640, 640, 128, 128]),
+});
 // רצועות קליפה: [y0, גובה, מטרים לחזרה לאורך הגזע]. x = לאורך הגזע (חוזר), y = היקף. אזור 768–1023 אטום (שוליים בלי חורים).
-const BARK = { smooth: [776, 60, 4.0], fissured: [836, 60, 3.0], wash: [896, 60, 7.0], phoe: [956, 60, 5.4] };
+const BARK = Object.freeze({ smooth: Object.freeze([776, 60, 4.0]), fissured: Object.freeze([836, 60, 3.0]), wash: Object.freeze([896, 60, 7.0]), phoe: Object.freeze([956, 60, 5.4]) });
 const FAN = { c: [128, 146], r: 108, a0: -200 * Math.PI / 180, a1: 20 * Math.PI / 180 };   // מניפה בתא (מרכז, רדיוס, טווח זווית בקנבס)
 F.CELL = CELL; F.BARK = BARK;
 
 // ------------------------------------------------------------------ ציור האטלס
 function paintAtlas(S) {
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return { col: { width: S, height: S }, hgt: { width: S, height: S } };
   const k = S / 1024, R = rng(27027);
   const col = document.createElement('canvas'); col.width = col.height = S;
   const hgt = document.createElement('canvas'); hgt.width = hgt.height = S;
@@ -217,6 +218,7 @@ function paintAtlas(S) {
 
 /** normal ממפת גובה (סובל), במרחב משיק (OpenGL: +v למעלה) */
 function normalFromHeight(hgt, S, strength) {
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return { width: S, height: S };
   const out = document.createElement('canvas'); out.width = out.height = S;
   const hctx = hgt && hgt.getContext ? hgt.getContext('2d') : null;
   const ox = out.getContext ? out.getContext('2d') : null;
@@ -247,7 +249,8 @@ F.init = function (opts) {
   if (F.ok) return F; opts = opts || {};
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const defS = (TOUCH || (typeof navigator !== 'undefined' && navigator.deviceMemory && navigator.deviceMemory < 6)) ? 1024 : 2048;
-  const rawS = Number(qs.get('flora_tex') || opts.size);
+  const rawQ = qs.get('flora_tex');
+  const rawS = rawQ != null && rawQ !== '' ? Number(rawQ) : (typeof opts.size === 'number' ? opts.size : typeof opts.size === 'string' ? Number(opts.size) : NaN);
   const S = Number.isFinite(rawS) && rawS >= 256 && rawS <= 2048 ? Math.round(rawS) : defS;
   const { col, hgt } = paintAtlas(S);
   const nrm = normalFromHeight(hgt, S, 2.4 * S / 1024);
@@ -316,19 +319,20 @@ F.patch = function (sh, o) {
 };
 /** חומר עלים+קליפה (אטלס אחד = קריאת ציור אחת לעץ). gain: הטקסטורה ניטרלית-בהירה, הגוון מצבע הקודקוד/המין */
 F.material = function (o) {
-  o = o || {}; if (!F.ok) F.init();
-  const m = new T.MeshLambertMaterial({ map: F.tex.map, normalMap: F.tex.normal, normalScale: new T.Vector2(0.9, 0.9), alphaTest: 0.5, side: T.DoubleSide, vertexColors: true, color: new T.Color().setScalar(o.gain || F.gain) });
-  const extra = o.onBeforeCompile;
+  o = (o && typeof o === 'object') ? o : {}; if (!F.ok) F.init();
+  const gain = Number.isFinite(o.gain) && o.gain > 0 ? o.gain : F.gain;
+  const m = new T.MeshLambertMaterial({ map: F.tex.map, normalMap: F.tex.normal, normalScale: new T.Vector2(0.9, 0.9), alphaTest: 0.5, side: T.DoubleSide, vertexColors: true, color: new T.Color().setScalar(gain) });
+  const extra = typeof o.onBeforeCompile === 'function' ? o.onBeforeCompile : null;
   m.onBeforeCompile = sh => { if (extra) extra(sh); F.patch(sh, { wind: !!o.wind }); };
-  const key = 'flora1' + (o.wind ? 'w' : '') + (o.key || ''); m.customProgramCacheKey = () => key; m.name = o.name || 'flora';
+  const key = 'flora1' + (o.wind ? 'w' : '') + (typeof o.key === 'string' ? o.key : ''); m.customProgramCacheKey = () => key; m.name = typeof o.name === 'string' && o.name ? o.name : 'flora';
   return m;
 };
 F.depthMaterial = function (o) {
-  o = o || {}; if (!F.ok) F.init();
+  o = (o && typeof o === 'object') ? o : {}; if (!F.ok) F.init();
   const m = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map: F.tex.map, alphaTest: 0.5, side: T.DoubleSide });
-  const extra = o.onBeforeCompile;
+  const extra = typeof o.onBeforeCompile === 'function' ? o.onBeforeCompile : null;
   m.onBeforeCompile = sh => { if (extra) extra(sh); F.patch(sh, { depth: true, wind: !!o.wind }); };
-  const key = 'flora1d' + (o.wind ? 'w' : '') + (o.key || ''); m.customProgramCacheKey = () => key;
+  const key = 'flora1d' + (o.wind ? 'w' : '') + (typeof o.key === 'string' ? o.key : ''); m.customProgramCacheKey = () => key;
   return m;
 };
 
@@ -536,7 +540,7 @@ function buildModel(o) {
 F.speciesModel = function (sp, detail) {
   if (!sp || typeof sp !== 'object' || !Array.isArray(sp.h) || !Array.isArray(sp.crown)) return null;
   if (!F.ok) F.init();
-  const look = Object.prototype.hasOwnProperty.call(LOOK, sp.code) ? LOOK[sp.code] : [sp.arch === 'pine' ? 'needle' : sp.arch === 'olive' ? 'narrow' : 'broad', sp.arch === 'eucalyptus' ? 'smooth' : 'fissured'];
+  const look = (typeof sp.code === 'string' && Object.prototype.hasOwnProperty.call(LOOK, sp.code)) ? LOOK[sp.code] : [sp.arch === 'pine' ? 'needle' : sp.arch === 'olive' ? 'narrow' : 'broad', sp.arch === 'eucalyptus' ? 'smooth' : 'fissured'];
   const h0 = Number.isFinite(+sp.h[0]) ? +sp.h[0] : 4, h1 = Number.isFinite(+sp.h[1]) ? +sp.h[1] : 6;
   const cw0 = Number.isFinite(+sp.crown[0]) ? +sp.crown[0] : 2, cw1 = Number.isFinite(+sp.crown[1]) ? +sp.crown[1] : 3;
   const H = clamp((h0 + h1) / 2, 0.5, 100), CW = clamp((cw0 + cw1) / 2, 0.5, 100);

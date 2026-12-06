@@ -56,6 +56,7 @@
     return { lat: LAT, lon: LON };
   }
   const p2 = n => String(n).padStart(2, '0');
+  const esc = s => (s == null || typeof s === 'symbol') ? '' : String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function ilYMD(world, d) {
     let off = 120;
     try {
@@ -91,12 +92,14 @@
       K.mw = buildMilkyWay(THREE, S, date); K.g.add(K.mw);
       K.moon = buildMoon(THREE); K.g.add(K.moon);
       K.planets = buildPlanets(THREE); K.g.add(K.planets);
-      if (world.providers) {
-        world.providers.sky = K.st; world.providers.starsReal = 'sky';
-        world.providers.moon = () => K.st && K.st.bodies && K.st.bodies.Moon;
-        world.providers.skyAt = (d, lat = pl.lat, lon = pl.lon) => S.skyAt(d, lat, lon, { gammaDeg: gamma });
-        world.providers.zmanim = (y, m, d, lat = pl.lat, lon = pl.lon, o) => S.zmanim(y, m, d, lat, lon, o);
-        world.providers.hebrewDate = (d, o = {}) => S.hebrew.hebrewDate(S.jdFromDate(d), Object.assign({ tzHours: 2 }, o));
+      if (world.providers && Object.isExtensible(world.providers)) {
+        try {
+          world.providers.sky = K.st; world.providers.starsReal = 'sky';
+          world.providers.moon = () => K.st && K.st.bodies && K.st.bodies.Moon;
+          world.providers.skyAt = (d, lat = pl.lat, lon = pl.lon) => S.skyAt(d, lat, lon, { gammaDeg: gamma });
+          world.providers.zmanim = (y, m, d, lat = pl.lat, lon = pl.lon, o) => S.zmanim(y, m, d, lat, lon, o);
+          world.providers.hebrewDate = (d, o) => S.hebrew && typeof S.hebrew.hebrewDate === 'function' ? S.hebrew.hebrewDate(S.jdFromDate(d), Object.assign({ tzHours: 2 }, (o && typeof o === 'object') ? o : {})) : null;
+        } catch (_) {}
       }
       if (typeof api.on === 'function') api.on('env', () => { if (myGen !== K.gen) return; K.zmKey = ''; });
     },
@@ -138,7 +141,7 @@
       }
       if (K.g && K.g.parent) K.g.parent.remove(K.g);
       world = world || K.world;
-      if (world && world.providers) for (const k of ['sky', 'moon', 'skyAt', 'zmanim', 'hebrewDate', 'starsReal']) world.providers[k] = null;
+      if (world && world.providers) for (const k of ['sky', 'moon', 'skyAt', 'zmanim', 'hebrewDate', 'starsReal']) { try { if (k in world.providers) world.providers[k] = null; } catch (_) {} }
       K.S = null; K.st = null; K.g = null; K.world = null; K.m4 = null; K.zm = null; K.lastStars = null; K.zmKey = ''; K.stars = null; K.mw = null; K.moon = null; K.planets = null;
     },
     hudPanels: [{ id: 'sky', render(el, world) {
@@ -161,14 +164,14 @@
       } catch (_) { hd = null; }
       const rows = (z.list || []).filter(r => ['alos16_1', 'misheyakir11_5', 'sunrise', 'sofZmanShmaMGA72', 'sofZmanShmaGRA', 'sofZmanTfilaGRA', 'chatzos', 'minchaGedola', 'minchaKetana', 'plagHamincha', 'sunset', 'tzeis8_5', 'tzeisRT72'].includes(r.key));
       const altTxt = Number.isFinite(moon.altApparent) ? moon.altApparent.toFixed(1) : '?';
-      el.innerHTML = `<div dir="rtl"><b>${(hd && hd.text) || '—'}</b> · ירח: ${moon.phase != null ? Math.round(moon.phase * 100) : '?'}% ${moon.waxing ? 'מתמלא' : 'מתמעט'} · גובה ${altTxt}°</div>` +
-        `<table dir="rtl" style="font-size:12px">${rows.map(r => `<tr><td>${r.he}</td><td style="direction:ltr">${r.local ? String(r.local).slice(0, 5) : '—'}</td></tr>`).join('')}</table>` +
+      el.innerHTML = `<div dir="rtl"><b>${esc((hd && hd.text) || '—')}</b> · ירח: ${moon.phase != null ? Math.round(moon.phase * 100) : '?'}% ${moon.waxing ? 'מתמלא' : 'מתמעט'} · גובה ${altTxt}°</div>` +
+        `<table dir="rtl" style="font-size:12px">${rows.map(r => `<tr><td>${esc(r.he)}</td><td style="direction:ltr">${r.local ? esc(String(r.local).slice(0, 5)) : '—'}</td></tr>`).join('')}</table>` +
         `<div style="font-size:11px;opacity:.7" dir="rtl">חישוב, לא פסק הלכה. ${p2(dd)}.${p2(m)}.${y}</div>`;
     } }],
     settings: [
       { id: 'sky.stars', label: 'כוכבים אמיתיים (BSC5)', type: 'toggle', get: () => K.opts.stars, set: v => { K.opts.stars = !!v; } },
       { id: 'sky.mw', label: 'שביל החלב (חזותי)', type: 'toggle', get: () => K.opts.mw, set: v => { K.opts.mw = !!v; } },
-      { id: 'sky.moonScale', label: 'הגדלת הירח (1 = גודל אמיתי 0.5°)', type: 'select', options: [1, 2, 4], get: () => K.opts.moonScale, set: v => { const n = +v; K.opts.moonScale = (Number.isFinite(n) && n > 0) ? clamp(n, 0.5, 10) : 1; } },
+      { id: 'sky.moonScale', label: 'הגדלת הירח (1 = גודל אמיתי 0.5°)', type: 'select', options: [1, 2, 4], get: () => K.opts.moonScale, set: v => { const n = (typeof v === 'number' || typeof v === 'string') ? +v : NaN; K.opts.moonScale = (Number.isFinite(n) && n > 0) ? clamp(n, 0.5, 10) : 1; } },
     ],
   });
 })();

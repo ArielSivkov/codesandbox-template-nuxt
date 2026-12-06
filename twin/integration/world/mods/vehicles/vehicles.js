@@ -23,27 +23,28 @@
   const T = _root && _root.THREE; if (!T) { if (typeof console !== 'undefined') console.warn('[vehicles] THREE missing'); return; }
   const VERSION = '1.0.0';
   // ---------------------------------------------------------------- catalogue
-  const TYPES = ['mini', 'hatch', 'sedan', 'suv', 'mpv', 'pickup', 'taxi', 'bus', 'minibus', 'van', 'garbage', 'mixer', 'excavator', 'crane', 'moto', 'scooter', 'escooter', 'bicycle', 'player', 'taxi_fpv'];
-  const HE = { mini: 'מיני', hatch: 'האצ׳בק', sedan: 'סדאן', suv: 'קרוסאובר', mpv: 'מיניוואן', pickup: 'טנדר', taxi: 'מונית', bus: 'אוטובוס עירוני', minibus: 'מיניבוס', van: 'מסחרית',
-    garbage: 'משאית זבל', mixer: 'מערבל בטון', excavator: 'מחפר', crane: 'עגורן צריח', moto: 'אופנוע', scooter: 'קטנוע שליחויות', escooter: 'קורקינט חשמלי', bicycle: 'אופניים', player: 'רכב השחקן', taxi_fpv: 'מונית (נהיגה)' };
+  const TYPES = Object.freeze(['mini', 'hatch', 'sedan', 'suv', 'mpv', 'pickup', 'taxi', 'bus', 'minibus', 'van', 'garbage', 'mixer', 'excavator', 'crane', 'moto', 'scooter', 'escooter', 'bicycle', 'player', 'taxi_fpv']);
+  const HE = Object.freeze({ mini: 'מיני', hatch: 'האצ׳בק', sedan: 'סדאן', suv: 'קרוסאובר', mpv: 'מיניוואן', pickup: 'טנדר', taxi: 'מונית', bus: 'אוטובוס עירוני', minibus: 'מיניבוס', van: 'מסחרית',
+    garbage: 'משאית זבל', mixer: 'מערבל בטון', excavator: 'מחפר', crane: 'עגורן צריח', moto: 'אופנוע', scooter: 'קטנוע שליחויות', escooter: 'קורקינט חשמלי', bicycle: 'אופניים', player: 'רכב השחקן', taxi_fpv: 'מונית (נהיגה)' });
   // Israeli street colour mix (estimate — white dominates in the hot climate; refine from photolearn/look-library.json)
-  const PAINTS = [ // [weight, sRGB hex, name]
-    [30, '#e9ebec', 'לבן'], [6, '#f1efe8', 'לבן פנינה'], [16, '#a9adb1', 'כסוף'], [10, '#8b9096', 'אפור'], [8, '#4a4e53', 'אפור כהה'], [11, '#151618', 'שחור'],
-    [6, '#1f355e', 'כחול כהה'], [2, '#4f7fb5', 'כחול'], [4, '#8f1d1d', 'אדום'], [3, '#b9ab8f', 'בז׳'], [1.5, '#2f4a3c', 'ירוק כהה'], [1, '#5a4535', 'חום'], [1, '#c96f1e', 'כתום'], [0.5, '#d9b21c', 'צהוב']];
-  const FIXED = { bus: '#f0f0ee', minibus: '#eeeeec', garbage: '#eeeeec', mixer: '#eeeeec', excavator: '#e2a214', crane: '#b51c17', taxi: null, taxi_fpv: null, van: null };
-  const TAXI_PAINTS = [[55, '#eceeef'], [25, '#b6babe'], [12, '#8b9096'], [8, '#151618']];
-  const VAN_PAINTS = [[78, '#eeeeec'], [10, '#a9adb1'], [6, '#1f355e'], [6, '#151618']];
-  const TWO_PAINTS = [[25, '#151618'], [20, '#e9ebec'], [15, '#8b9096'], [12, '#8f1d1d'], [10, '#1f355e'], [8, '#2f4a3c'], [10, '#c96f1e']];
+  const PAINTS = Object.freeze([ // [weight, sRGB hex, name]
+    Object.freeze([30, '#e9ebec', 'לבן']), Object.freeze([6, '#f1efe8', 'לבן פנינה']), Object.freeze([16, '#a9adb1', 'כסוף']), Object.freeze([10, '#8b9096', 'אפור']), Object.freeze([8, '#4a4e53', 'אפור כהה']), Object.freeze([11, '#151618', 'שחור']),
+    Object.freeze([6, '#1f355e', 'כחול כהה']), Object.freeze([2, '#4f7fb5', 'כחול']), Object.freeze([4, '#8f1d1d', 'אדום']), Object.freeze([3, '#b9ab8f', 'בז׳']), Object.freeze([1.5, '#2f4a3c', 'ירוק כהה']), Object.freeze([1, '#5a4535', 'חום']), Object.freeze([1, '#c96f1e', 'כתום']), Object.freeze([0.5, '#d9b21c', 'צהוב'])]);
+  const FIXED = Object.freeze({ bus: '#f0f0ee', minibus: '#eeeeec', garbage: '#eeeeec', mixer: '#eeeeec', excavator: '#e2a214', crane: '#b51c17', taxi: null, taxi_fpv: null, van: null });
+  const TAXI_PAINTS = Object.freeze([[55, '#eceeef'], [25, '#b6babe'], [12, '#8b9096'], [8, '#151618']].map(Object.freeze));
+  const VAN_PAINTS = Object.freeze([[78, '#eeeeec'], [10, '#a9adb1'], [6, '#1f355e'], [6, '#151618']].map(Object.freeze));
+  const TWO_PAINTS = Object.freeze([[25, '#151618'], [20, '#e9ebec'], [15, '#8b9096'], [12, '#8f1d1d'], [10, '#1f355e'], [8, '#2f4a3c'], [10, '#c96f1e']].map(Object.freeze));
   // traffic mix (estimate for an Israeli city street); parked mix excludes buses/heavy
-  const MIX_TRAFFIC = { mini: 13, hatch: 19, sedan: 17, suv: 19, mpv: 4, pickup: 4, taxi: 6, van: 6, minibus: 2, bus: 3, garbage: 0.6, mixer: 0.6, scooter: 3, moto: 2 };
-  const MIX_PARKED = { mini: 15, hatch: 22, sedan: 18, suv: 20, mpv: 5, pickup: 5, taxi: 3, van: 6, scooter: 3, moto: 1.5, bicycle: 1, escooter: 0.5 };
-  const LIGHT = { HEAD: 1, BRAKE: 2, REVERSE: 4, HAZARD: 8, RUN: 16, BEACON: 32 };
+  const MIX_TRAFFIC = Object.freeze({ mini: 13, hatch: 19, sedan: 17, suv: 19, mpv: 4, pickup: 4, taxi: 6, van: 6, minibus: 2, bus: 3, garbage: 0.6, mixer: 0.6, scooter: 3, moto: 2 });
+  const MIX_PARKED = Object.freeze({ mini: 15, hatch: 22, sedan: 18, suv: 20, mpv: 5, pickup: 5, taxi: 3, van: 6, scooter: 3, moto: 1.5, bicycle: 1, escooter: 0.5 });
+  const LIGHT = Object.freeze({ HEAD: 1, BRAKE: 2, REVERSE: 4, HAZARD: 8, RUN: 16, BEACON: 32 });
 
   const S = { single: new Set(), base: 'mods/vehicles/models/', manifest: null, kits: new Map(), loading: new Map(), renderer: null, tier: 'medium', night: 0, time: 0, env: null, envNight: -1, mats: new Map(), loader: null, ready: null, fleets: new Set(), stats: { loadMs: 0, kb: 0 } };
   const C = new T.Color();
   const HAS_OWN = Object.prototype.hasOwnProperty;
   function hexLin(h) { return new T.Color(h); }      // THREE.Color(hex) converts sRGB → linear (ColorManagement on)
-  function wpick(list, rnd) { const fn = typeof rnd === 'function' ? rnd : Math.random; let tot = 0; for (const e of list) tot += e[0]; const rv = fn(); let r = (Number.isFinite(rv) ? Math.max(0, Math.min(1, rv)) : 0) * tot; for (const e of list) { r -= e[0]; if (r <= 0) return e; } return list[list.length - 1]; }
+  function safeRnd(fn) { try { const v = fn(); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0; } catch (_) { return 0; } }
+  function wpick(list, rnd) { const fn = typeof rnd === 'function' ? rnd : Math.random; let tot = 0; for (const e of list) tot += e[0]; let r = safeRnd(fn) * tot; for (const e of list) { r -= e[0]; if (r <= 0) return e; } return list[list.length - 1]; }
   function randomColour(type, rnd) {
     const fn = typeof rnd === 'function' ? rnd : Math.random;
     const t = typeof type === 'string' ? type : '';
@@ -59,12 +60,11 @@
     let tot = 0;
     for (const k in m) if (HAS_OWN.call(m, k) && Number.isFinite(m[k]) && m[k] > 0) tot += m[k];
     if (!(tot > 0)) return 'sedan';
-    const rv = fn();
-    let r = (Number.isFinite(rv) ? Math.max(0, Math.min(1, rv)) : 0) * tot;
+    let r = safeRnd(fn) * tot;
     for (const k in m) { if (!HAS_OWN.call(m, k) || !Number.isFinite(m[k]) || !(m[k] > 0)) continue; r -= m[k]; if (r <= 0) return k; }
     return 'sedan';
   }
-  function mulberry(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function mulberry(seed) { let a = (typeof seed === 'number' && Number.isFinite(seed) ? seed : 27) >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
   // ---------------------------------------------------------------- environment (reflections) — own PMREM, not scene.environment
   function allMats() { return [...S.mats.values(), ...S.single]; }
@@ -244,7 +244,7 @@ metalnessFactor = vMat.z;
     return Promise.all(types.map(loadOne));
   }
   function loadOne(type) {
-    if (typeof type !== 'string' || !TYPE_RE.test(type)) return Promise.reject(new Error('invalid vehicle type: ' + String(type)));
+    if (typeof type !== 'string' || !TYPE_RE.test(type)) return Promise.reject(new Error('invalid vehicle type: ' + (typeof type === 'symbol' ? 'symbol' : String(type))));
     if (S.kits.has(type)) return Promise.resolve(S.kits.get(type));
     if (S.loading.has(type)) return S.loading.get(type);
     if (!S.loader || typeof S.loader.load !== 'function') return Promise.reject(new Error('vehicle loader not initialized'));
@@ -360,6 +360,7 @@ metalnessFactor = vMat.z;
       this.geoIds.set(k, id); this.kitsUsed.add(type); return id; }
     has(type) { return S.kits.has(type); }
     add(type, o) {
+      if (this._disposed) return -1;
       o = (o && typeof o === 'object') ? o : {};
       const kit = S.kits.get(type); if (!kit) { console.warn('[vehicles] not loaded', type); return -1; }
       const gid = this._geo(type, 2); if (gid < 0) return -1;
@@ -371,16 +372,16 @@ metalnessFactor = vMat.z;
       this.bm.setColorAt(iid, o.colour ? this._c.set(o.colour) : randomColour(type, o.rnd || Math.random));
       this.set(iid, it.x, it.y, it.z, it.h); this._writeState(it); return iid;
     }
-    set(id, x, y, z, h) { const it = this.items[id]; if (!it || !it.live || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || !Number.isFinite(h)) return; it.x = x; it.y = y; it.z = z; it.h = h;
+    set(id, x, y, z, h) { if (this._disposed) return; const it = this.items[id]; if (!it || !it.live || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || !Number.isFinite(h)) return; it.x = x; it.y = y; it.z = z; it.h = h;
       this._q.setFromAxisAngle(this._up, h); this._p.set(x, y, z); this._m.compose(this._p, this._q, this._s); this.bm.setMatrixAt(id, this._m); }
-    state(id, s) { const it = this.items[id]; if (!it || !it.live || !s || typeof s !== 'object') return; if (Number.isFinite(s.speed)) it.speed = s.speed; if (Number.isFinite(s.steer)) it.steer = s.steer; if (Number.isFinite(s.turn)) it.turn = s.turn;
+    state(id, s) { if (this._disposed) return; const it = this.items[id]; if (!it || !it.live || !s || typeof s !== 'object') return; if (Number.isFinite(s.speed)) it.speed = s.speed; if (Number.isFinite(s.steer)) it.steer = s.steer; if (Number.isFinite(s.turn)) it.turn = s.turn;
       let b = it.bits; const fl = (k, v) => { if (v === true) b |= k; else if (v === false) b &= ~k; };
       fl(LIGHT.HEAD, s.head); fl(LIGHT.BRAKE, s.brake); fl(LIGHT.REVERSE, s.reverse); fl(LIGHT.HAZARD, s.hazard); fl(LIGHT.RUN, s.running); fl(LIGHT.BEACON, s.beacon); it.bits = b; this._writeState(it); }
     _writeState(it) { const o = it.iid * 4; this.stateData[o] = it.bits; this.stateData[o + 1] = it.turn; this.stateData[o + 2] = it.spin; this.stateData[o + 3] = it.steer; this.stateTex.needsUpdate = true; }
     remove(id) { const it = this.items[id]; if (!it || !it.live) return; it.live = false; try { this.bm.deleteInstance(id); } catch (e) { /* */ } this.items[id] = null; }
     clear() { for (const it of this.items) if (it && it.live) this.remove(it.iid); }
     update(dt, camera) {
-      if (!camera || !camera.position) return;
+      if (this._disposed || !camera || !camera.position) return;
       const safeDt = Number.isFinite(dt) && dt >= 0 ? Math.min(dt, 0.25) : 0;
       const cp = camera.position, L0 = this.o.lod[0], L1 = this.o.lod[1], cull = this.o.cull; let nb = 0, ng = 0, cnt = 0;
       const night = S.night > 0.05, bp = this.blobs, gp = this.glow && this.glow.geometry.attributes.position, gc = this.glow && this.glow.geometry.attributes.color;
@@ -464,5 +465,5 @@ metalnessFactor = vMat.z;
     return rows;
   }
   _root.ESH_VEHICLES = { version: VERSION, TYPES, HE, LIGHT, PAINTS, MIX_TRAFFIC, MIX_PARKED, init, load, create, createSync, fleet, parked, transportVisual, randomColour, pickType, mulberry, setNight, tick, info, budget, material,
-    get types() { return (S.manifest && S.manifest.types && typeof S.manifest.types === 'object') ? TYPES.filter(t => HAS_OWN.call(S.manifest.types, t) && S.manifest.types[t]) : TYPES; }, get tier() { return S.tier; }, set tier(v) { S.tier = v; }, get night() { return S.night; }, _S: S, Vehicle, Fleet };
+    get types() { return (S.manifest && S.manifest.types && typeof S.manifest.types === 'object') ? TYPES.filter(t => HAS_OWN.call(S.manifest.types, t) && S.manifest.types[t]) : TYPES; }, get tier() { return S.tier; }, set tier(v) { if (v === 'low' || v === 'medium' || v === 'high') S.tier = v; }, get night() { return S.night; }, _S: S, Vehicle, Fleet };
 })();

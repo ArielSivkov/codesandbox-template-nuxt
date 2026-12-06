@@ -24,40 +24,53 @@
   const D2R = Math.PI / 180, R2D = 180 / Math.PI, RE = 6371;   // ק"מ
 
   // ------------------------------------------------------------------ מתמטיקה טהורה (נבדקת ב-Node: twin/integration/tools/test-globe.js)
-  const MATH = {
+  const MATH = Object.freeze({
     RE_KM: RE,
-    ll2v(lat, lon, r = 1) { const p = lat * D2R, l = lon * D2R; return [r * Math.cos(l) * Math.cos(p), r * Math.sin(p), -r * Math.sin(l) * Math.cos(p)]; },
-    v2ll(x, y, z) { const r = Math.hypot(x, y, z); return { lat: Math.asin(Math.max(-1, Math.min(1, y / r))) * R2D, lon: Math.atan2(-z, x) * R2D, r }; },
-    enu(lat, lon) { const p = lat * D2R, l = lon * D2R;
+    ll2v(lat, lon, r = 1) { lat = Number.isFinite(lat) ? lat : 0; lon = Number.isFinite(lon) ? lon : 0; r = Number.isFinite(r) ? r : 1; const p = lat * D2R, l = lon * D2R; return [r * Math.cos(l) * Math.cos(p), r * Math.sin(p), -r * Math.sin(l) * Math.cos(p)]; },
+    v2ll(x, y, z) { if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return { lat: 0, lon: 0, r: 0 }; const r = Math.hypot(x, y, z); if (!Number.isFinite(r) || r < 1e-12) return { lat: 0, lon: 0, r: 0 }; return { lat: Math.asin(Math.max(-1, Math.min(1, y / r))) * R2D, lon: Math.atan2(-z, x) * R2D, r }; },
+    enu(lat, lon) { lat = Number.isFinite(lat) ? lat : 0; lon = Number.isFinite(lon) ? lon : 0; const p = lat * D2R, l = lon * D2R;
       return { e: [-Math.sin(l), 0, -Math.cos(l)], n: [-Math.sin(p) * Math.cos(l), Math.cos(p), Math.sin(p) * Math.sin(l)], u: [Math.cos(l) * Math.cos(p), Math.sin(p), -Math.sin(l) * Math.cos(p)] }; },
-    gcKm(a, b) { const p1 = a.lat * D2R, p2 = b.lat * D2R, dl = (b.lon - a.lon) * D2R;   // haversine על הכדור העגול
-      const h = Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2; return 2 * RE * Math.asin(Math.min(1, Math.sqrt(h))); },
+    gcKm(a, b) { if (!a || !b || !Number.isFinite(a.lat) || !Number.isFinite(a.lon) || !Number.isFinite(b.lat) || !Number.isFinite(b.lon)) return 0; const p1 = a.lat * D2R, p2 = b.lat * D2R, dl = (b.lon - a.lon) * D2R;   // haversine על הכדור העגול
+      const h = Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2; return 2 * RE * Math.asin(Math.min(1, Math.sqrt(Math.max(0, h)))); },
     /** נקודת התת־שמש מתוך SIM.sunPosition (NOAA): רוחב = נטיית השמש; אורך = איפה שהשעה הסולרית האמיתית 12:00 */
-    subsolar(date, SIM) { const s = SIM.sunPosition(date, 0, 0); const utcMin = date.getUTCHours() * 60 + date.getUTCMinutes() + date.getUTCSeconds() / 60;
-      let lon = (720 - utcMin - s.eot) / 4; lon = ((lon + 540) % 360 + 360) % 360 - 180; return { lat: s.declination, lon }; },
+    subsolar(date, SIM) { const d = (date instanceof Date && Number.isFinite(date.getTime())) ? date : new Date(Date.UTC(2026, 5, 21, 12, 0, 0));
+      if (!SIM || typeof SIM.sunPosition !== 'function') return { lat: 0, lon: 0 };
+      let s; try { s = SIM.sunPosition(d, 0, 0); } catch (_) { return { lat: 0, lon: 0 }; }
+      if (!s || typeof s !== 'object') return { lat: 0, lon: 0 };
+      const utcMin = d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60;
+      let lon = (720 - utcMin - (Number.isFinite(s.eot) ? s.eot : 0)) / 4; lon = ((lon + 540) % 360 + 360) % 360 - 180; return { lat: Number.isFinite(s.declination) ? s.declination : 0, lon }; },
     /** קרן מול כדור ברדיוס R סביב הראשית → t הקרוב או null */
-    raySphere(o, d, R) { const b = o[0] * d[0] + o[1] * d[1] + o[2] * d[2], c = o[0] * o[0] + o[1] * o[1] + o[2] * o[2] - R * R, h = b * b - c; if (h < 0) return null; const t = -b - Math.sqrt(h); return t > 0 ? t : null; },
-  };
+    raySphere(o, d, R) { if (!o || !d || !Number.isFinite(R) || R <= 0 || !Number.isFinite(o[0]) || !Number.isFinite(o[1]) || !Number.isFinite(o[2]) || !Number.isFinite(d[0]) || !Number.isFinite(d[1]) || !Number.isFinite(d[2])) return null; const b = o[0] * d[0] + o[1] * d[1] + o[2] * d[2], c = o[0] * o[0] + o[1] * o[1] + o[2] * o[2] - R * R, h = b * b - c; if (!Number.isFinite(h) || h < 0) return null; const t = -b - Math.sqrt(h); return t > 0 ? t : null; },
+    /** האם נקודה על פני הכדור (p) גלויה מעל האופק ממצלמה (cam) ברדיוס R */
+    isHorizonVisible(p, cam, R = RE) {
+      if (!p || !cam || !Number.isFinite(R) || !Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !Number.isFinite(p[2]) || !Number.isFinite(cam[0]) || !Number.isFinite(cam[1]) || !Number.isFinite(cam[2])) return false;
+      const rp = Math.hypot(p[0], p[1], p[2]), rc = Math.hypot(cam[0], cam[1], cam[2]);
+      if (!Number.isFinite(rp) || !Number.isFinite(rc) || rp < 1e-12 || rc < 1e-12) return false;
+      const cosAng = (p[0] * cam[0] + p[1] * cam[1] + p[2] * cam[2]) / (rp * rc);
+      return cosAng > Math.min(1, R / rc);
+    },
+  });
   if (typeof module !== 'undefined' && module.exports) module.exports = MATH;
   if (!root.YZW || /[?&]globe=0\b/.test(root.location ? root.location.search : '')) return;
 
-  const qs = new URLSearchParams(location.search);
+  const qs = new URLSearchParams(root.location ? root.location.search : '');
   const ISRAEL = { lat: 31.4, lon: 35.0 };
   const ENTER_KM = 700, BACK_KM = 650, MIN_KM = 250;   // מרחקים מפני הקרקע (ק"מ); מבט הבית מחושב לפי יחס המסך
   const HOME = { lat: 25, lon: 31 };
-  function homeKm() { const a = innerWidth / innerHeight, v = 42 * D2R / 2, h = Math.atan(Math.tan(v) * Math.min(1, a)); return RE / Math.sin(h * 0.9) - RE; }   // כל הכדור נכנס ברוחב המסך (טלפון לאורך: ~37 אלף ק"מ)
+  const wrapLon = x => Number.isFinite(x) ? ((((x + 180) % 360) + 360) % 360 - 180) : 0;
+  function homeKm() { const w = Math.max(1, innerWidth || 1), hh = Math.max(1, innerHeight || 1), a = w / hh, v = 42 * D2R / 2, h = Math.atan(Math.tan(v) * Math.min(1, a)); return RE / Math.sin(Math.max(1e-3, h * 0.9)) - RE; }   // כל הכדור נכנס ברוחב המסך (טלפון לאורך: ~37 אלף ק"מ)
   const maxKm = () => homeKm() * 1.8;
-  const S = { on: false, built: false, W: null, scene: null, cam: null, U: null, earth: null, objs: [], tex: [],
+  const S = { on: false, built: false, buildGen: 0, W: null, scene: null, cam: null, U: null, earth: null, objs: [], tex: [],
     C: { lat: ISRAEL.lat, lon: ISRAEL.lon, dist: 20000 }, fly: null, fade: { a: 0, b: 0, t: 1, dur: 0.3, cb: null },
-    origin: null, ptr: new Map(), gest: null, intent: { wheel: 0, wheelT: 0, pinch0: 0, hold: 0 }, ui: {}, stats: { calls: 0, tris: 0, frames: 0, ms: 0, buildMs: 0 }, busy: false, labels: [] };
+    origin: null, ptr: new Map(), gest: null, intent: { wheel: 0, wheelT: 0, pinch0: 0, hold: 0 }, ui: {}, stats: { calls: 0, tris: 0, frames: 0, ms: 0, buildMs: 0 }, busy: false, labels: [], ivs: [], tos: [] };
   const $ = id => document.getElementById(id);
   const dev = () => root.YZDev && root.YZDev.D;
   const eio = t => t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
 
   // ------------------------------------------------------------------ סצנה ⇄ WGS84 (רשת ישראל כמתאם)
-  function sceneToLL(x, z) { const c = S.W.coords; if (!c.toITM || !c.itmToWgs84) return null; const s = c.toITM(x, z), o = c.sampleOffset || { dE: 0, dN: 0 }; return c.itmToWgs84(s.E + o.dE, s.N + o.dN); }
-  function llToScene(lat, lon) { const c = S.W.coords; if (!c.wgs84ToItm || !c.fromRealITM) return null; const t = c.wgs84ToItm(lat, lon); return c.fromRealITM(t.E, t.N); }
-  function inBounds(p) { const B = S.W.data && S.W.data.bounds; return !!(p && B && p.x >= B.minx && p.x <= B.maxx && p.z >= B.minz && p.z <= B.maxz); }
+  function sceneToLL(x, z) { if (!Number.isFinite(x) || !Number.isFinite(z)) return null; const c = S.W && S.W.coords; if (!c || !c.toITM || !c.itmToWgs84) return null; const s = c.toITM(x, z); if (!s || !Number.isFinite(s.E) || !Number.isFinite(s.N)) return null; const o = c.sampleOffset || { dE: 0, dN: 0 }; const ll = c.itmToWgs84(s.E + (Number.isFinite(o.dE) ? o.dE : 0), s.N + (Number.isFinite(o.dN) ? o.dN : 0)); return (ll && Number.isFinite(ll.lat) && Number.isFinite(ll.lon)) ? ll : null; }
+  function llToScene(lat, lon) { if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null; const c = S.W && S.W.coords; if (!c || !c.wgs84ToItm || !c.fromRealITM) return null; const t = c.wgs84ToItm(lat, lon); if (!t || !Number.isFinite(t.E) || !Number.isFinite(t.N)) return null; return c.fromRealITM(t.E, t.N); }
+  function inBounds(p) { const B = S.W && S.W.data && S.W.data.bounds; return !!(p && B && Number.isFinite(p.x) && Number.isFinite(p.z) && p.x >= B.minx && p.x <= B.maxx && p.z >= B.minz && p.z <= B.maxz); }
 
   // ------------------------------------------------------------------ בנייה (רק כשנכנסים) ושחרור (ביציאה)
   function labelSprite(text, color) {
@@ -67,14 +80,14 @@
     c2.fillStyle = 'rgba(8,12,22,.72)'; const r = h / 2; c2.beginPath(); c2.moveTo(r, 0); c2.lineTo(w - r, 0); c2.arc(w - r, r, r, -Math.PI / 2, Math.PI / 2); c2.lineTo(r, h); c2.arc(r, r, r, Math.PI / 2, Math.PI * 1.5); c2.fill();
     c2.fillStyle = color; c2.fillText(text, w / 2, h / 2 + dpr);
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; S.tex.push(t);
-    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthWrite: false, transparent: true }));
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, depthWrite: false, transparent: true }));
     m.userData.px = [w / dpr, h / dpr]; m.renderOrder = 5; return m;
   }
   function build(lowTier) {
     const t0 = performance.now(), T = THREE;
     const cv = document.createElement('canvas'); cv.id = 'yzGlobeCv'; cv.setAttribute('aria-label', 'כדור הארץ'); document.body.appendChild(cv);
     const R = new T.WebGLRenderer({ canvas: cv, antialias: false, alpha: false, powerPreference: 'high-performance' });
-    R.setPixelRatio(S.W.renderer.getPixelRatio()); R.setSize(innerWidth, innerHeight, false); R.outputColorSpace = T.SRGBColorSpace; R.toneMapping = T.NoToneMapping;
+    R.setPixelRatio(Math.min(S.W.renderer.getPixelRatio(), lowTier ? 1 : 1.15)); R.setSize(innerWidth, innerHeight, false); R.outputColorSpace = T.SRGBColorSpace; R.toneMapping = T.NoToneMapping;
     cv.addEventListener('pointerdown', onDown); cv.addEventListener('wheel', onWheel, { passive: true }); S.R = R; S.cv = cv;
     const scene = new T.Scene(); scene.background = new T.Color(0x02040a);
     const cam = new T.PerspectiveCamera(42, 1, 10, 200000);
@@ -127,13 +140,15 @@
     const lA = labelSprite(o.name, '#ffd08a'); lA.position.fromArray(MATH.ll2v(o.lat, o.lon, RE * 1.01)); lA.center.set(1.08, 0.5);
     scene.add(lI, lA); S.labels = [lI, lA];
     // טקסטורות
+    const myGen = ++S.buildGen;
     const dir = 'mods/globe/', sz = lowTier ? '1k' : '2k', L = new T.TextureLoader();
-    const ld = (k, url) => L.load(url, t => { t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; U[k].value = t; t.needsUpdate = true; }, undefined, () => YZW.notice('🌍 טקסטורת כדור לא נטענה: ' + url, { ms: 3000 }));
+    const ld = (k, url) => L.load(url, t => { if (myGen !== S.buildGen || !S.built) { t.dispose(); return; } t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; U[k].value = t; t.needsUpdate = true; }, undefined, () => { if (myGen === S.buildGen && S.built) YZW.notice('🌍 טקסטורת כדור לא נטענה: ' + url, { ms: 3000 }); });
     ld('day', dir + 'earth_day_' + sz + '.jpg'); ld('night', dir + 'earth_night_' + sz + '.jpg');
     S.stats.tex = sz;
     Object.assign(S, { scene, cam, U, earth, built: true }); S.stats.buildMs = Math.round(performance.now() - t0);
   }
   function teardown() {
+    S.buildGen++;
     if (!S.built) return;
     S.scene.traverse(n => { if (n.geometry) n.geometry.dispose(); if (n.material) { for (const k of ['map']) if (n.material[k]) n.material[k].dispose(); n.material.dispose(); } });
     for (const k of ['day', 'night']) if (S.U[k].value) { S.U[k].value.dispose(); S.U[k].value = null; }
@@ -144,26 +159,31 @@
 
   // ------------------------------------------------------------------ מצלמה, טיסה, ציור
   function placeCam() {
-    const C = S.C, cam = S.cam, w = innerWidth, h = innerHeight;
+    const C = S.C, cam = S.cam, w = Math.max(1, innerWidth || 1), h = Math.max(1, innerHeight || 1);
+    if (!cam || !S.R) return;
+    if (!Number.isFinite(C.dist) || C.dist <= 0) C.dist = ENTER_KM;
     if (S.size !== w + 'x' + h) { S.size = w + 'x' + h; S.R.setSize(w, h, false); }
     const dir = MATH.ll2v(C.lat, C.lon, 1); cam.position.set(dir[0] * (RE + C.dist), dir[1] * (RE + C.dist), dir[2] * (RE + C.dist));
     cam.up.set(0, 1, 0); cam.lookAt(0, 0, 0);
     cam.aspect = w / h; cam.near = Math.max(1, C.dist * 0.2); cam.far = C.dist + RE * 3 + 160000; cam.updateProjectionMatrix();
     S.U.camPos.value.copy(cam.position);
-    const f = 1 / Math.tan(cam.fov * D2R / 2); for (const s of S.labels) { const [pw, ph] = s.userData.px; s.scale.set(pw * 2 / (f * h), ph * 2 / (f * h), 1); }
+    const f = 1 / Math.tan(cam.fov * D2R / 2), cp = [cam.position.x, cam.position.y, cam.position.z];
+    for (const s of S.labels) { const [pw, ph] = s.userData.px; s.scale.set(pw * 2 / (f * h), ph * 2 / (f * h), 1); s.visible = MATH.isHorizonVisible([s.position.x, s.position.y, s.position.z], cp, RE); }
   }
-  function flyTo(b, dur, cb) { const a = { lat: S.C.lat, lon: S.C.lon, dist: S.C.dist }; let dl = b.lon - a.lon; dl = ((dl + 540) % 360) - 180; S.fly = { a, b: { lat: b.lat, lon: a.lon + dl, dist: b.dist }, t: 0, dur, cb }; }
+  function flyTo(b, dur, cb) { const a = { lat: S.C.lat, lon: S.C.lon, dist: S.C.dist }; const dl = wrapLon(b.lon - a.lon); S.fly = { a, b: { lat: b.lat, lon: a.lon + dl, dist: b.dist }, t: 0, dur, cb }; }
   function stepFly(dt) {
-    const F = S.fly; if (!F) return; F.t = Math.min(1, F.t + dt / F.dur); const e = eio(F.t), la = Math.log(F.a.dist), lb = Math.log(F.b.dist), zin = lb < la;
+    const F = S.fly; if (!F) return; if (!Number.isFinite(dt) || dt < 0) dt = 0; F.t = Math.min(1, F.t + dt / Math.max(1e-3, F.dur)); const e = eio(F.t), la = Math.log(Math.max(1, F.a.dist)), lb = Math.log(Math.max(1, F.b.dist)), zin = lb < la;
     const ep = zin ? 1 - (1 - e) ** 2.2 : e ** 1.6;       // בהתקרבות: "נופלים" אל היעד; בהתרחקות: קודם עולים
-    S.C.dist = Math.exp(la + (lb - la) * e); S.C.lat = F.a.lat + (F.b.lat - F.a.lat) * ep; S.C.lon = ((F.a.lon + (F.b.lon - F.a.lon) * ep + 540) % 360) - 180;
+    S.C.dist = Math.exp(la + (lb - la) * e); S.C.lat = F.a.lat + (F.b.lat - F.a.lat) * ep; S.C.lon = wrapLon(F.a.lon + (F.b.lon - F.a.lon) * ep);
     if (F.t >= 1) { S.fly = null; F.cb && F.cb(); }
   }
-  function fadeTo(b, dur, cb) { const el = S.ui.fade; S.fade = { a: el ? +el.style.opacity || 0 : 0, b, t: 0, dur, cb }; }
-  function stepFade(dt) { const F = S.fade; if (F.t >= 1) return; F.t = Math.min(1, F.t + dt / F.dur); const v = F.a + (F.b - F.a) * F.t; if (S.ui.fade) { S.ui.fade.style.opacity = v.toFixed(3); S.ui.fade.style.display = v > 0.002 ? 'block' : 'none'; } if (F.t >= 1 && F.cb) { const cb = F.cb; F.cb = null; cb(); } }
+  function fadeTo(b, dur, cb) { const el = S.ui.fade; S.fade = { a: el ? +el.style.opacity || 0 : 0, b, t: 0, t0: performance.now(), dur, cb }; }
+  function clearFade() { S.fade = { a: 0, b: 0, t: 1, t0: 0, dur: 0.3, cb: null }; S.busy = false; if (S.ui.fade) { S.ui.fade.style.opacity = '0'; S.ui.fade.style.display = 'none'; } }
+  function stepFade(dt) { const F = S.fade; if (F.t >= 1) return; if (!Number.isFinite(dt) || dt < 0) dt = 0; F.t = Math.min(1, F.t0 ? (performance.now() - F.t0) / Math.max(1, F.dur * 1000) : F.t + dt / Math.max(1e-3, F.dur)); const v = F.a + (F.b - F.a) * F.t; if (S.ui.fade) { S.ui.fade.style.opacity = v.toFixed(3); S.ui.fade.style.display = v > 0.002 ? 'block' : 'none'; } if (F.t >= 1 && F.cb) { const cb = F.cb; F.cb = null; cb(); } }
   function draw() {
     const W = S.W, r = S.R, t0 = performance.now();
-    const ss = MATH.subsolar(W.clock.date || new Date(), W.G27.SIM); S.U.sunDir.value.fromArray(MATH.ll2v(ss.lat, ss.lon, 1)); S.sub = ss;
+    if (!W || !r || !S.scene || !S.cam || !S.U) return;
+    const ss = MATH.subsolar((W.clock && W.clock.date) || new Date(), W.G27 && W.G27.SIM); S.U.sunDir.value.fromArray(MATH.ll2v(ss.lat, ss.lon, 1)); S.sub = ss;
     placeCam();
     r.render(S.scene, S.cam);
     S.stats.calls = r.info.render.calls; S.stats.tris = r.info.render.triangles; S.stats.geoms = r.info.memory.geometries; S.stats.texs = r.info.memory.textures; S.stats.frames++;
@@ -179,10 +199,10 @@
     S.busy = true; fadeTo(1, 0.25, () => { S.busy = false; if (!YZW.setMode('globe', false, { x, y: S.origin.y, z })) fadeTo(0, 0.3); });
   }
   function landAt(p) {   // p = {x,z,lat,lon} בתוך העולם
-    if (S.busy || !S.on) return; S.busy = true; S.target = p;
+    if (S.busy || !S.on || !p || !Number.isFinite(p.lat) || !Number.isFinite(p.lon) || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return; S.busy = true; S.target = p;
     flyTo({ lat: p.lat, lon: p.lon, dist: ENTER_KM }, 2.6, () => fadeTo(1, 0.3, () => {
       const W = S.W, card = $('card'), cardWas = card && card.style.display === 'block';
-      S.busy = false; YZW.setMode('dev', false, { x: p.x, y: Math.max(0, W.data.H(p.x, p.z)), z: p.z });
+      S.busy = false; S.landing = true; try { YZW.setMode('dev', false, { x: p.x, y: Math.max(0, W.data.H(p.x, p.z)), z: p.z }); } finally { S.landing = false; }
       const D = dev(); if (D && D.on) { D.dist = 6000; D.fly = { a: { x: p.x, z: p.z, d: 6000 }, b: { x: p.x, z: p.z, d: 1100 }, t: 0 }; }
       if (card && !cardWas && card.style.display === 'block') card.style.display = 'none';
       fadeTo(0, 0.7);
@@ -191,11 +211,12 @@
   function backToCity() { const o = S.origin; if (o) landAt(o); }
 
   // ------------------------------------------------------------------ קלט בכדור: גרירה = סיבוב, צביטה/גלגלת = זום, הקשה = בחירה
-  function kmPerPx() { const h = innerHeight; return S.C.dist * 2 * Math.tan(21 * D2R) / h; }
-  function rotateBy(dx, dy) { const k = kmPerPx() / 111.2; S.C.lat = Math.max(-80, Math.min(80, S.C.lat + dy * k)); S.C.lon -= dx * k / Math.max(0.2, Math.cos(S.C.lat * D2R)); S.C.lon = ((S.C.lon + 540) % 360) - 180; }
-  function zoomBy(f) { if (S.busy) return; S.fly = null; S.C.dist = Math.max(MIN_KM, Math.min(maxKm(), S.C.dist * f)); if (S.C.dist < BACK_KM) backToCity(); }
+  function kmPerPx() { const h = Math.max(1, innerHeight || 1); return S.C.dist * 2 * Math.tan(21 * D2R) / h; }
+  function rotateBy(dx, dy) { if (!Number.isFinite(dx) || !Number.isFinite(dy)) return; const k = kmPerPx() / 111.2; S.C.lat = Math.max(-80, Math.min(80, S.C.lat + dy * k)); S.C.lon = wrapLon(S.C.lon - dx * k / Math.max(0.2, Math.cos(S.C.lat * D2R))); }
+  function zoomBy(f) { if (S.busy || !Number.isFinite(f) || f <= 0) return; S.fly = null; S.C.dist = Math.max(MIN_KM, Math.min(maxKm(), S.C.dist * f)); if (S.C.dist < BACK_KM) backToCity(); }
   function tap(cx, cy) {
-    const cv = S.cv, r = cv.getBoundingClientRect(), cam = S.cam; if (!cam) return;
+    const cv = S.cv, cam = S.cam; if (!cv || !cam || !Number.isFinite(cx) || !Number.isFinite(cy)) return;
+    const r = cv.getBoundingClientRect(); if (!r || !(r.width > 0) || !(r.height > 0)) return;
     const v = new THREE.Vector3((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1, 0.5).unproject(cam).sub(cam.position).normalize();
     const o = cam.position.toArray(), d = v.toArray(), t = MATH.raySphere(o, d, RE); if (t == null) return;
     const ll = MATH.v2ll(o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t);
@@ -228,7 +249,7 @@
 body[data-yz-mode=dev] #yzGlobeB,body[data-yz-mode=globe] #yzGlobeB{display:block}
 #yzGlobeCv{position:fixed;inset:0;width:100vw;height:100vh;z-index:10;display:block;touch-action:none}
 #yzGlobeFade{position:fixed;inset:0;z-index:11;background:#02040a;opacity:0;display:none;pointer-events:none}
-#yzGlobeInfo{position:fixed;z-index:12;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 10px);max-width:440px;margin:0 auto;background:rgba(10,14,24,.72);border:1px solid #ffffff1f;border-radius:14px;padding:7px 11px;color:#eef3f8;font-size:12px;direction:rtl;display:none;backdrop-filter:blur(8px)}
+#yzGlobeInfo{position:fixed;z-index:12;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 10px);max-width:440px;margin:0 auto;background:rgba(10,14,24,.88);border:1px solid #ffffff1f;border-radius:14px;padding:7px 11px;color:#eef3f8;font-size:12px;direction:rtl;display:none}
 body[data-yz-mode=globe] #yzGlobeInfo{display:block}
 #yzGlobeInfo b{font-size:14px}#yzGlobeInfo .m{color:#9aa6b6;font-size:11px;margin-top:2px}#yzGlobeInfo .a{color:#7d8a9a;font-size:10px;margin-top:3px}
 #yzGlobeZ{position:fixed;z-index:12;left:8px;top:calc(env(safe-area-inset-top) + 224px);display:none;flex-direction:column;gap:6px}
@@ -245,8 +266,11 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
   function label() { if (S.ui.btn) S.ui.btn.textContent = S.on ? '🏙 לעיר' : '🌍 כדור'; }
   let infoT = 0;
   function info(dt) {
-    infoT -= dt; if (infoT > 0 || !S.ui.info) return; infoT = 0.5; const W = S.W, d = W.clock.date || new Date();
-    const hm = d.toLocaleTimeString('he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' }), el = W.sun.elevation;
+    if (!Number.isFinite(dt) || dt < 0) dt = 0;
+    if (!Number.isFinite(infoT)) infoT = 0;
+    infoT -= dt; if (infoT > 0 || !S.ui.info || !S.W) return; infoT = 0.5; const W = S.W, rawD = W.clock && W.clock.date;
+    const d = (rawD instanceof Date && Number.isFinite(rawD.getTime())) ? rawD : new Date();
+    const hm = d.toLocaleTimeString('he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' }), el = W.sun ? W.sun.elevation : 0;
     const km = S.C.dist >= 10000 ? Math.round(S.C.dist).toLocaleString('he-IL') : S.C.dist.toFixed(0);
     S.ui.info.innerHTML = `<b>🌍 כדור הארץ</b> · ${hm} בישראל · ${el > 0 ? 'יום' : el > -6 ? 'דמדומים' : 'לילה'} באשדוד · גובה ${km} ק״מ`
       + '<div class="m">גרירה = סיבוב · צביטה = זום · הקשה על ישראל = נחיתה בעיר</div><div class="a">כדור הארץ: תצלומי נאס״א (Blue Marble / Black Marble) · יום/לילה לפי השעון של העולם</div>';
@@ -254,38 +278,59 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
 
   // ------------------------------------------------------------------ רישום
   root.YZGlobe = { S, MATH, enter: enterGlobe, back: backToCity, landAt, stats: () => Object.assign({ on: S.on, dist: S.C.dist, lat: S.C.lat, lon: S.C.lon, sub: S.sub }, S.stats) };
-  YZW.register({
+  root.YZW.register({
     id: 'globe', name: 'כדור הארץ → ישראל → העיר (קומה 1 של המנוע הגלובלי)', dept: 'globe (גדוד בנייה – כדור הארץ)', order: 67, provides: ['globe'],
     requires: () => !!(window.THREE && THREE.WebGLRenderer && window.YZW),
     init(world) {
+      if (!world || !world.renderer || !world.renderer.domElement) return;
+      if (S.W || S.ui.btn || S.keyFn) this.dispose(S.W || world);
       S.W = world; ui();
       const cv = world.renderer.domElement;
       addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp);
+      S.keyFn = e => { if (e.code === 'Escape' && S.on && !S.busy) { e._yzHandled = true; e.stopImmediatePropagation(); backToCity(); } }; addEventListener('keydown', S.keyFn, true);
+      S.blurFn = () => { S.ptr.clear(); S.gest = null; };
+      S.visFn = () => { if (document.hidden) S.blurFn(); };
+      addEventListener('blur', S.blurFn); document.addEventListener('visibilitychange', S.visFn);
       cv.addEventListener('wheel', onWheel, { passive: true }); cv.addEventListener('touchmove', onTouchMove, { passive: true }); cv.addEventListener('touchend', onTouchEnd, { passive: true });
-      if (qs.get('globe') === '1') { const t0 = performance.now(), iv = setInterval(() => { if (world.stats.startMs && YZW.mode && YZW.ready) { clearInterval(iv); setTimeout(() => { if (YZW.mode() !== 'dev') YZW.setMode('dev'); setTimeout(enterGlobe, 300); }, 400); } else if (performance.now() - t0 > 30000) clearInterval(iv); }, 100); }
+      if (YZW.bus && YZW.bus.on) S.unMode = YZW.bus.on('mode', e => { const next = e && (e.id || e.to); if (next && next !== 'globe' && next !== 'dev' && (S.busy || S.fade.t < 1)) clearFade(); });
+      if (qs.get('globe') === '1') { const t0 = performance.now(), iv = setInterval(() => { if (!S.W) { clearInterval(iv); return; } if (world.stats.startMs && YZW.mode && YZW.ready) { clearInterval(iv); S.tos.push(setTimeout(() => { if (!S.W) return; if (YZW.mode() !== 'dev') YZW.setMode('dev'); S.tos.push(setTimeout(() => { if (S.W) enterGlobe(); }, 300)); }, 400)); } else if (performance.now() - t0 > 30000) clearInterval(iv); }, 100); S.ivs.push(iv); }
     },
     update(dt, world) {
+      if (!Number.isFinite(dt) || dt < 0) dt = 0;
       stepFade(dt);
       if (S.on && S.built) { stepFly(dt); draw(); info(dt); return; }
       const D = dev(); // ▼ בעין הגדולה כשכבר בתקרה, החזקה של חצי שנייה → כדור
       if (D && D.on && D.dist >= 5950 && !S.busy) { const inp = YZW.readInput(); S.intent.hold = inp.down ? S.intent.hold + dt : 0; if (S.intent.hold > 0.5) { S.intent.hold = 0; enterGlobe(); } }
     },
     dispose(world) {
-      const cv = world.renderer.domElement; removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp);
-      cv.removeEventListener('wheel', onWheel); cv.removeEventListener('touchmove', onTouchMove); cv.removeEventListener('touchend', onTouchEnd);
-      S.on = false; teardown(); for (const k of ['btn', 'fade', 'info', 'zoom', 'style']) if (S.ui[k]) S.ui[k].remove(); S.ui = {};
+      for (const iv of S.ivs) clearInterval(iv); S.ivs = [];
+      for (const to of S.tos) clearTimeout(to); S.tos = [];
+      const w = world || S.W;
+      const cv = w && w.renderer && w.renderer.domElement;
+      if (typeof removeEventListener === 'function') {
+        removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp);
+        if (S.keyFn) removeEventListener('keydown', S.keyFn, true);
+        if (S.blurFn) removeEventListener('blur', S.blurFn);
+      }
+      S.keyFn = null; S.blurFn = null;
+      if (S.visFn) { document.removeEventListener('visibilitychange', S.visFn); S.visFn = null; }
+      if (cv) { cv.removeEventListener('wheel', onWheel); cv.removeEventListener('touchmove', onTouchMove); cv.removeEventListener('touchend', onTouchEnd); }
+      if (S.unMode) { S.unMode(); S.unMode = null; }
+      S.ptr.clear(); S.gest = null;
+      clearFade(); S.on = false; S.fly = null; S.origin = null; S.target = null; teardown(); for (const k of ['btn', 'fade', 'info', 'zoom', 'style']) if (S.ui[k]) S.ui[k].remove(); S.ui = {}; S.W = null;
     },
     modes: [{
       id: 'globe', name: 'כדור הארץ', icon: '🌍', sub: 'כדור → ישראל → עיר', kind: 'overlay', group: 'dev',
       enter(world, from, pos) {
-        if (!S.origin) { const ll = sceneToLL(pos.x, pos.z); if (!ll) throw new Error('אין המרת קואורדינטות'); S.origin = { x: pos.x, z: pos.z, y: pos.y || 0, lat: ll.lat, lon: ll.lon, name: 'אשדוד' }; }
-        build(world.quality.tier === 'low'); S.on = true; S.ptr.clear(); S.gest = null;
+        if (!S.origin) { const px = pos && Number.isFinite(pos.x) ? pos.x : 0, pz = pos && Number.isFinite(pos.z) ? pos.z : 0, py = pos && Number.isFinite(pos.y) ? pos.y : 0; const ll = sceneToLL(px, pz); if (!ll) throw new Error('אין המרת קואורדינטות'); S.origin = { x: px, z: pz, y: py, lat: ll.lat, lon: ll.lon, name: 'אשדוד' }; }
+        build(!!(world && world.quality && world.quality.tier === 'low')); S.on = true; S.ptr.clear(); S.gest = null;
+        { const t = $('toast'); if (t) t.style.display = 'none'; document.body.classList.remove('yz-toast-open'); }
         S.C = { lat: S.origin.lat, lon: S.origin.lon, dist: ENTER_KM };
         flyTo({ lat: HOME.lat, lon: HOME.lon, dist: homeKm() }, 2.8);
         fadeTo(0, 0.6); label(); infoT = 0;
       },
-      exit() { S.on = false; S.fly = null; S.busy = false; teardown(); S.origin = null; label(); },
-      update(dt, world) { const o = S.origin || world.player.pos; return { x: o.x, y: o.y || 0, z: o.z, speed: 0 }; },
+      exit() { S.on = false; S.fly = null; S.busy = false; if (!S.landing) clearFade(); teardown(); S.origin = null; label(); },
+      update(dt, world) { const o = S.origin || (world && world.player && world.player.pos) || { x: 0, y: 0, z: 0 }; return { x: o.x, y: o.y || 0, z: o.z, speed: 0 }; },
     }],
   });
 })(typeof window !== 'undefined' ? window : globalThis);

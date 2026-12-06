@@ -25,23 +25,35 @@ export { decodeTerrainBin, terrainSampler, FixtureAIS, ServerProxyAIS, AIS_STATU
 export const VERSION = '0.1.0';
 
 /** pipeline 'mar' layer of a vector tile (see pipeline_patch) → features in ITM (same shape as the fixture) */
-export const MAR_KINDS = ['breakwater', 'groyne', 'pier', 'quay_line', 'port_area', 'basin', 'marina', 'crane', 'buoy', 'beacon', 'light', 'lighthouse', 'river', 'beach', 'anchorage', 'fairway'];
+export const MAR_KINDS = Object.freeze(['breakwater', 'groyne', 'pier', 'quay_line', 'port_area', 'basin', 'marina', 'crane', 'buoy', 'beacon', 'light', 'lighthouse', 'river', 'beach', 'anchorage', 'fairway']);
 export function decodeMarLayer(vt) {
   const out = [];
-  if (!vt || !Array.isArray(vt.mar) || !Array.isArray(vt.o) || vt.o.length < 2) return out;
+  if (!vt || !Array.isArray(vt.mar) || !Array.isArray(vt.o) || vt.o.length < 2 || !Number.isFinite(vt.o[0]) || !Number.isFinite(vt.o[1])) return out;
   for (const r of vt.mar) {
-    if (!r) continue;
+    if (!r || typeof r !== 'object') continue;
     let x = vt.o[0], y = vt.o[1]; const pts = [];
     const ring = r.g === 'p' ? r.p : r.r;
     if (!Array.isArray(ring) || ring.length < 2) continue;
-    for (let i = 0; i + 1 < ring.length; i += 2) { x += ring[i] / 10; y += ring[i + 1] / 10; pts.push([x, y]); }
-    out.push({ id: r.i, kind: MAR_KINDS[r.k] || 'other', geom: r.g === 'a' ? 'area' : r.g === 'l' ? 'line' : 'point', coords: r.g === 'p' ? pts[0] : pts, tags: r.t || {}, src: 'osm', ...(r.w ? { width: r.w } : {}) });
+    let bad = false;
+    for (let i = 0; i + 1 < ring.length; i += 2) {
+      const dx = ring[i], dy = ring[i + 1];
+      if (typeof dx !== 'number' || !Number.isFinite(dx) || typeof dy !== 'number' || !Number.isFinite(dy)) { bad = true; break; }
+      x += dx / 10; y += dy / 10; pts.push([x, y]);
+    }
+    if (bad || !pts.length) continue;
+    const kind = (Number.isInteger(r.k) && r.k >= 0 && r.k < MAR_KINDS.length) ? MAR_KINDS[r.k] : 'other';
+    out.push({ id: r.i, kind, geom: r.g === 'a' ? 'area' : r.g === 'l' ? 'line' : 'point', coords: r.g === 'p' ? pts[0] : pts, tags: (r.t && typeof r.t === 'object') ? r.t : {}, src: 'osm', ...(Number.isFinite(r.w) && r.w > 0 ? { width: r.w } : {}) });
   }
   return out;
 }
 
 export function createMaritime(T, o) {
-  if (!T || !o || typeof o !== 'object') throw new TypeError('createMaritime requires (THREE, options)');
+  if (!T || !o || typeof o !== 'object') {
+    throw new TypeError('createMaritime requires (THREE, options)');
+  }
+  if (!o.scene || typeof o.scene.add !== 'function' || !o.tileFrame || typeof o.tileFrame.toScene !== 'function' || typeof o.tileFrame.toITM !== 'function') {
+    throw new TypeError('createMaritime requires (THREE, options with scene and tileFrame)');
+  }
   const {
     scene, toScene, features: featuresITM = [], groundH = null, isBuilding = null, llToScene = null,
     cs: rawCs = 25, coastB = 0.45566, coastA = -125006.9, seaPadM = 6000, padNS = 1000, tileFrame = null,
@@ -94,7 +106,9 @@ export function createMaritime(T, o) {
   { const c = tileFrame.toITM(0, 0); ocean.uniforms.uCoast.value.set(1, coastB, coastA + coastB * c.N - c.E + 300); }
   scene.add(ocean.mesh);
 
+  let disposed = false;
   function setWind(windVec, opts) {
+    if (disposed) return st.sea;
     const o2 = (opts && typeof opts === 'object') ? opts : {};
     const wv = windVec || {};
     st.wind = { x: Number.isFinite(wv.x) ? wv.x : 0, y: 0, z: Number.isFinite(wv.z) ? wv.z : 0 };
@@ -125,6 +139,7 @@ export function createMaritime(T, o) {
   // ---------------------------------------------------------------- AIS
   let ais = null;
   function useAIS(adapter) {
+    if (disposed) return null;
     if (ais && typeof ais.stop === 'function') ais.stop();
     ais = (adapter && typeof adapter.on === 'function' && typeof adapter.start === 'function') ? adapter : null;
     if (!ais) return null;
@@ -138,6 +153,7 @@ export function createMaritime(T, o) {
   let boatGeo = null;
   const boats = new Set();
   function createBoat(x, z, h = 0) {
+    if (disposed) return null;
     const bx = Number.isFinite(x) ? x : 0, bz = Number.isFinite(z) ? z : 0, bh = Number.isFinite(h) ? h : 0;
     const phys = createBoatPhysics({ heightAt: (X, Z, t) => st.surf.height(X, Z, t), solid, depthAt, x: bx, z: bz, h: bh, t: st.time });
     boatGeo = boatGeo || kit.speedboat();
@@ -158,7 +174,7 @@ export function createMaritime(T, o) {
 
   // ---------------------------------------------------------------- environment
   function setSun(v, opts) {
-    if (!v) return;
+    if (disposed || !v) return;
     const { color = null, visibility = null } = (opts && typeof opts === 'object') ? opts : {};
     const vx = Number.isFinite(v.x) ? v.x : 0, vy = Number.isFinite(v.y) ? v.y : 1, vz = Number.isFinite(v.z) ? v.z : 0;
     const u = ocean.uniforms;
@@ -168,6 +184,7 @@ export function createMaritime(T, o) {
     u.uSunVis.value = (visibility != null && Number.isFinite(visibility)) ? visibility : Math.max(0, Math.min(1, (u.uSun.value.y + 0.02) * 12));
   }
   function setSky(opts) {
+    if (disposed) return;
     const { top, hor, fogColor, fogNear, fogFar } = (opts && typeof opts === 'object') ? opts : {};
     const u = ocean.uniforms;
     if (top) u.uSkyTop.value.set(top); if (hor) u.uSkyHor.value.set(hor);
@@ -176,6 +193,7 @@ export function createMaritime(T, o) {
 
   const extra = [];
   function update(dt, camera, opts) {
+    if (disposed) return;
     const { boats = [] } = (opts && typeof opts === 'object') ? opts : {};
     const d = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0;
     st.time += d;
@@ -201,7 +219,6 @@ export function createMaritime(T, o) {
       ships: traffic.ships.length, yachts: traffic.yachts.length, towers: beach.towers.length, umbrellas: beach.umbrellas.length, swimmers: beach.swimmers.length,
       Hs: st.sea.HsTotal, Tp: st.sea.wind.Tp, waves: st.set.waves.length };
   }
-  let disposed = false;
   function dispose() {
     if (disposed) return;
     disposed = true;

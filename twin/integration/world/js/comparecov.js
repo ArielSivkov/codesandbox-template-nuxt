@@ -8,7 +8,10 @@
   const D2R = Math.PI / 180, R2D = 180 / Math.PI;
   const norm360 = a => Number.isFinite(a) ? ((a % 360) + 360) % 360 : 0;
   const angDiff = (a, b) => { if (!Number.isFinite(a) || !Number.isFinite(b)) return 0; let d = norm360(b - a); if (d > 180) d -= 360; return d; };
-  const SECTORS = ['הצפונית', 'הצפון־מזרחית', 'המזרחית', 'הדרום־מזרחית', 'הדרומית', 'הדרום־מערבית', 'המערבית', 'הצפון־מערבית'];
+  const SECTORS = Object.freeze(['הצפונית', 'הצפון־מזרחית', 'המזרחית', 'הדרום־מזרחית', 'הדרומית', 'הדרום־מערבית', 'המערבית', 'הצפון־מערבית']);
+  let _crcT = null;
+  const safeNum = v => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+  const safeStr = v => (v == null || typeof v === 'symbol' ? '' : String(v));
 
   const core = {
     // ---- ספים (כולם משוערים)
@@ -37,16 +40,16 @@
     /** טבעת הכיוונים: כמה צילומים מכסים כל תא, מתוך הצילומים שצולמו עד SPOT_M מ' מ-here.
      *  תא מכוסה כשהמרכז שלו בתוך שדה הראייה האופקי של הצילום (hfov; בלי hfov – רק התא של הכיוון עצמו). */
     ring(caps, here, o) {
-      o = o || {};
-      const rawBd = Number(o.binDeg);
+      o = (o && typeof o === 'object') ? o : {};
+      const rawBd = safeNum(o.binDeg);
       const bd = Number.isFinite(rawBd) && rawBd > 0 ? Math.max(1, rawBd) : core.BIN_DEG;
       const n = Math.max(1, Math.round(360 / bd)), out = new Array(n).fill(0);
       if (!Array.isArray(caps) || !here || !Number.isFinite(here.x) || !Number.isFinite(here.z)) return out;
-      const rawR = o.radius == null ? core.SPOT_M : Number(o.radius);
+      const rawR = o.radius == null ? core.SPOT_M : safeNum(o.radius);
       const R = Number.isFinite(rawR) && rawR >= 0 ? rawR : core.SPOT_M;
       for (const c of caps) {
         if (!c || !Number.isFinite(c.heading) || !Number.isFinite(c.x) || !Number.isFinite(c.z) || Math.hypot(c.x - here.x, c.z - here.z) > R) continue;
-        const half = (c.hfov || 0) / 2; let any = false;
+        const half = (Number.isFinite(c.hfov) && c.hfov > 0 ? c.hfov : 0) / 2; let any = false;
         for (let i = 0; i < n; i++) if (Math.abs(angDiff(c.heading, (i + 0.5) * bd)) <= half) { out[i]++; any = true; }
         if (!any) out[core.bin(c.heading, bd)]++;
       }
@@ -96,6 +99,8 @@
       return out;
     },
     segHit(ax, az, bx, bz, cx, cz, dx, dz) {   // קטעים נחתכים ממש (לא רק נוגעים בקצה)
+      if (!Number.isFinite(ax) || !Number.isFinite(az) || !Number.isFinite(bx) || !Number.isFinite(bz) ||
+          !Number.isFinite(cx) || !Number.isFinite(cz) || !Number.isFinite(dx) || !Number.isFinite(dz)) return false;
       const d = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx); if (Math.abs(d) < 1e-12) return false;
       const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / d, u = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / d;
       return t > 1e-6 && t < 1 - 1e-6 && u > 1e-6 && u < 1 - 1e-6;
@@ -137,8 +142,8 @@
     },
     /** צבירת כיסוי: cov = Map(id → Map(i → {q, d, f})). לכל קיר נשמר הטוב ביותר שנראה. */
     accumulate(cov, vis) {
-      if (!cov || typeof cov.get !== 'function') return cov;
-      for (const v of vis || []) { if (!v || !Array.isArray(v.edges)) continue; let m = cov.get(v.id); if (!m) cov.set(v.id, m = new Map());
+      if (!cov || typeof cov.get !== 'function' || !Array.isArray(vis)) return cov;
+      for (const v of vis) { if (!v || !Array.isArray(v.edges)) continue; let m = cov.get(v.id); if (!m) cov.set(v.id, m = new Map());
         for (const e of v.edges) {
           if (!e || e.i == null || !Number.isFinite(e.q) || !Number.isFinite(e.d) || !Number.isFinite(e.f)) continue;
           const o = m.get(e.i);
@@ -204,21 +209,25 @@
     // ---- zip בלי דחיסה (JPEG כבר דחוס), בלי קוד צד שלישי. files = [{name (ASCII), data: Uint8Array, date?: Date}] → Uint8Array
     crc32(u8) {
       if (!u8 || typeof u8.length !== 'number') return 0;
-      let t = core._crcT; if (!t) { t = core._crcT = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } }
+      let t = _crcT; if (!t) { t = _crcT = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } }
       let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = t[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0;
     },
     zip(files) {
       const enc = s => {
-        const clean = String(s == null ? '' : s).replace(/\\/g, '/').split('/').filter(seg => seg && seg !== '.' && seg !== '..').join('/').slice(0, 255) || 'file';
+        const clean = safeStr(s).replace(/\\/g, '/').split('/').filter(seg => seg && seg !== '.' && seg !== '..').join('/').slice(0, 255) || 'file';
         const u = new Uint8Array(clean.length);
         for (let i = 0; i < clean.length; i++) u[i] = clean.charCodeAt(i) & 0x7F;
         return u;
+      };
+      const safeDate = v => {
+        if (v instanceof Date) { try { const ms = v.getTime(); if (Number.isFinite(ms)) return v; } catch (_) {} }
+        return new Date();
       };
       const recs = []; let size = 22;
       for (const f of Array.isArray(files) ? files : []) {
         if (!f) continue;
         const data = f.data instanceof Uint8Array ? f.data : new Uint8Array(0);
-        const name = enc(f.name || 'file'), d = f.date instanceof Date && Number.isFinite(f.date.getTime()) ? f.date : new Date(), crc = core.crc32(data);
+        const name = enc(f.name || 'file'), d = safeDate(f.date), crc = core.crc32(data);
         const yr = Math.min(2107, Math.max(1980, d.getFullYear()));
         const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date = ((yr - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
         recs.push({ name, data, crc, time, date }); size += 30 + name.length + data.length + 46 + name.length;
@@ -237,5 +246,7 @@
       return out;
     },
   };
-  if (typeof module !== 'undefined' && module.exports) module.exports = core; else root.CompareCov = core;
-})(typeof window !== 'undefined' ? window : globalThis);
+  Object.freeze(core);
+  if (typeof module !== 'undefined' && module && module.exports) module.exports = core;
+  else if (root) try { root.CompareCov = core; } catch (_) {}
+})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null));

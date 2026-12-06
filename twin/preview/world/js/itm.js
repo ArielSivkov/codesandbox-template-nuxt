@@ -59,7 +59,7 @@
     return [sign * H.tx + k * (x - rz * y + ry * z), sign * H.ty + k * (rz * x + y - rx * z), sign * H.tz + k * (-ry * x + rx * y + z)];
   }
   const clampCoord = v => (Number.isFinite(v) ? Math.max(-1e8, Math.min(1e8, v)) : 0);
-  const ITM = {
+  const ITM = Object.freeze({
     SAMPLE_OFFSET: Object.freeze({ dE: 1507.82, dN: 757.76 }),   // נמדד מ-7,427 בניינים משותפים לאריחי הדגימה ול-national-v1 (EPSG:2039), ±0.56 מ'; אומת מול מפ"י (ג'מיני 23.11). הקודם 1524.6/753.6 כויל מעוגן מעוגל
     wgs84ToItm(lat, lon) {
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) return { E: FE, N: FN };
@@ -73,7 +73,7 @@
     },
     sampleToItm(E, N) { return { E: clampCoord(E) + ITM.SAMPLE_OFFSET.dE, N: clampCoord(N) + ITM.SAMPLE_OFFSET.dN }; },
     itmToSample(E, N) { return { E: clampCoord(E) - ITM.SAMPLE_OFFSET.dE, N: clampCoord(N) - ITM.SAMPLE_OFFSET.dN }; },
-  };
-  if (G) G.ITM = ITM;
-  if (typeof module !== 'undefined') module.exports = ITM;
-})(typeof window !== 'undefined' ? window : globalThis);
+  });
+  if (G) try { G.ITM = ITM; } catch (_) {}
+  if (typeof module !== 'undefined' && module && module.exports) module.exports = ITM;
+})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null));

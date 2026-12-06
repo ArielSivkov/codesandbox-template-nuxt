@@ -48,23 +48,27 @@
   /** העתקה אפינית סצנה(x,z) → מרקטור מנורמל [0..1], מ-3 נקודות סביב (x0,z0). toLL = (x,z) → {lat,lon} */
   L.affine = (toLL, x0, z0, d = 200) => {   // נגזרות מרכזיות (±d/2) – משיק במרכז האריח
     if (typeof toLL !== 'function' || !Number.isFinite(x0) || !Number.isFinite(z0) || !Number.isFinite(d) || d <= 0) return null;
-    const h = d / 2, m = (x, z) => { const ll = toLL(x, z); return ll ? L.merc(ll.lat, ll.lon) : null; };
+    const h = d / 2, m = (x, z) => { try { const ll = toLL(x, z); return (ll && Number.isFinite(ll.lat) && Number.isFinite(ll.lon)) ? L.merc(ll.lat, ll.lon) : null; } catch (_) { return null; } };
     const P = m(x0, z0), xa = m(x0 - h, z0), xb = m(x0 + h, z0), za = m(x0, z0 - h), zb = m(x0, z0 + h); if (!P || !xa || !xb || !za || !zb) return null;
     return { x0, z0, X0: P.X, Y0: P.Y, Xx: (xb.X - xa.X) / d, Yx: (xb.Y - xa.Y) / d, Xz: (zb.X - za.X) / d, Yz: (zb.Y - za.Y) / d };
   };
-  L.apply = (A, x, z) => { if (!A) return { X: 0.5, Y: 0.5 }; const dx = (Number.isFinite(x) ? x : 0) - A.x0, dz = (Number.isFinite(z) ? z : 0) - A.z0; return { X: A.X0 + dx * A.Xx + dz * A.Xz, Y: A.Y0 + dx * A.Yx + dz * A.Yz }; };
+  L.apply = (A, x, z) => {
+    if (!A || !Number.isFinite(A.x0) || !Number.isFinite(A.z0) || !Number.isFinite(A.X0) || !Number.isFinite(A.Y0) || !Number.isFinite(A.Xx) || !Number.isFinite(A.Xz) || !Number.isFinite(A.Yx) || !Number.isFinite(A.Yz)) return { X: 0.5, Y: 0.5 };
+    const dx = (Number.isFinite(x) ? x : 0) - A.x0, dz = (Number.isFinite(z) ? z : 0) - A.z0;
+    return { X: A.X0 + dx * A.Xx + dz * A.Xz, Y: A.Y0 + dx * A.Yx + dz * A.Yz };
+  };
   /** מטרים לפיקסל במרקטור בזום z */
-  L.mpp = (lat, z) => { const la = Number.isFinite(lat) ? Math.max(-MAX_LAT, Math.min(MAX_LAT, lat)) : 0, zz = Number.isFinite(z) ? z : 0; return 156543.03392 * Math.cos(la * Math.PI / 180) / 2 ** zz; };
+  L.mpp = (lat, z) => { const la = Number.isFinite(lat) ? Math.max(-MAX_LAT, Math.min(MAX_LAT, lat)) : 0, zz = Number.isFinite(z) ? Math.max(-20, Math.min(30, z)) : 0; return 156543.03392 * Math.cos(la * Math.PI / 180) / 2 ** zz; };
   // מדרג גובה – זהה ל-ramp של 40-dev.js (שכבת "גובה", 0–60 מ'), ב-8 דליים כדי לצייר מעט מסלולים
   const STOPS = [[0.18, 0.42, 0.85], [0.2, 0.75, 0.6], [0.98, 0.83, 0.3], [0.93, 0.36, 0.25]], NB = 8, HMAX = 60;
   L.bucket = h => { const v = Number.isFinite(h) && h > 0 ? h : 0; return Math.max(0, Math.min(NB - 1, Math.floor(v / HMAX * NB))); };
   L.bucketColor = i => { const ii = Number.isFinite(i) ? Math.max(0, Math.min(NB - 1, i)) : 0; const t = (ii + 0.5) / NB, f = t * 3, k = Math.max(0, Math.min(2, Math.floor(f))), u = f - k, c = [0, 1, 2].map(j => Math.round(255 * (STOPS[k][j] + (STOPS[k + 1][j] - STOPS[k][j]) * u))); return `rgb(${c[0]},${c[1]},${c[2]})`; };
-  L.norm = s => String(s || '').replace(/[֑-ׇ]/g, '').replace(/["'`״׳]/g, '').replace(/[-–־_.,()]/g, ' ').replace(/^(רח|רחוב|שד|שדרות)\s+/, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  L.norm = s => (s == null || typeof s === 'symbol' ? '' : String(s)).replace(/[֑-ׇ]/g, '').replace(/["'`״׳]/g, '').replace(/[-–־_.,()]/g, ' ').replace(/^(רח|רחוב|שד|שדרות)\s+/, '').replace(/\s+/g, ' ').trim().toLowerCase();
   L.pip = (p, n, x, z) => { if (!p || !Number.isInteger(n) || n < 3 || typeof p.length !== 'number' || p.length < n * 2 || !Number.isFinite(x) || !Number.isFinite(z)) return false; let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1]; if (!Number.isFinite(ax) || !Number.isFinite(az) || !Number.isFinite(bx) || !Number.isFinite(bz)) return false; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; } return c; };
   /** אינדקס חיפוש מאריחים: רחובות (נקודה על הרחוב הקרובה למרכז) + בניינים עם שם */
   L.buildIndex = tiles => {
     const S = new Map(), out = [];
-    if (!tiles) return out;
+    if (!tiles || typeof tiles[Symbol.iterator] !== 'function') return out;
     for (const t of tiles) {
       if (!t) continue;
       for (const r of t.roads || []) { if (!r || !r.name || !r.p) continue; const o = S.get(r.name) || { sx: 0, sz: 0, w: 0, pts: [] };
@@ -86,8 +90,11 @@
   };
   L.inIL = s => !!s && Number.isFinite(s.trueE) && Number.isFinite(s.trueN) && s.trueE > IL.E0 && s.trueE < IL.E1 && s.trueN > IL.N0 && s.trueN < IL.N1;
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = L;
-  if (typeof window !== 'undefined') window.YZMapLayers = L;
+  let _browserS = null;
+  Object.defineProperty(L, 'S', { get: () => _browserS, enumerable: true });
+  Object.freeze(L);
+  if (typeof module !== 'undefined' && module && module.exports) module.exports = L;
+  if (typeof window !== 'undefined') try { window.YZMapLayers = L; } catch (_) {}
   if (typeof YZW === 'undefined' || typeof document === 'undefined') return;
   if (/[?&](map|maplayers)=0\b/.test(location.search)) return;
 
@@ -304,5 +311,5 @@
       if (ui) { ['tools', 'srch', 'card', 'draw', 'leg', 'css'].forEach(k => ui[k].remove()); ui = null; }
       W = null; M = null; },
   });
-  window.YZMapLayers.S = S;
+  _browserS = S;
 })();

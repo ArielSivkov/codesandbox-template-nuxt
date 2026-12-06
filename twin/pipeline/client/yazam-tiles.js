@@ -12,7 +12,7 @@
  * Coordinates: scene x = ITM east - origin.x, z = -(ITM north - origin.y), y = up (metres).
  */
 export function createYazamTiles(THREE, scene, camera, opts) {
-  if (!THREE || !scene || !camera) return null;
+  if (!THREE || !THREE.Group || !scene || typeof scene.add !== 'function' || !camera) return null;
   opts = (opts && typeof opts === 'object') ? opts : {};
   const BASE = opts.base || '/map-data/';
   const SEA = -32768, OUT = -32767;
@@ -29,6 +29,7 @@ export function createYazamTiles(THREE, scene, camera, opts) {
   const SLUG_RE = /^[a-z0-9-]{1,64}$/;
   const TILE_KEY_RE = /^-?\d{1,7}_-?\d{1,7}$/;
   async function openCity(slug) {
+    if (state.disposed) throw new Error('yazam-tiles disposed');
     if (typeof slug !== 'string' || !SLUG_RE.test(slug)) throw new Error('invalid city slug');
     const m = await getJSON(`cities/${slug}/manifest.json`);
     if (!m || typeof m !== 'object' || !Array.isArray(m.bbox_itm) || m.bbox_itm.length < 4 || !m.bbox_itm.slice(0, 4).every(Number.isFinite)) {
@@ -45,7 +46,7 @@ export function createYazamTiles(THREE, scene, camera, opts) {
     if (!Array.isArray(r) || r.length < 6 || !Number.isFinite(ox) || !Number.isFinite(oy)) return [];
     const a = []; let x = ox, y = oy;
     for (let i = 0; i + 1 < r.length; i += 2) {
-      const dx = Number(r[i]), dy = Number(r[i + 1]);
+      const dx = typeof r[i] === 'number' ? r[i] : NaN, dy = typeof r[i + 1] === 'number' ? r[i + 1] : NaN;
       if (!Number.isFinite(dx) || !Number.isFinite(dy)) return [];
       x += dx / 10; y += dy / 10; a.push([x, y]);
     }
@@ -149,7 +150,7 @@ export function createYazamTiles(THREE, scene, camera, opts) {
 
   /** call on camera move: loads tiles within `radius` m of the look-at point, unloads far ones */
   function update(target, radius = 2500, mode = 'base') {
-    if (!state.manifest || !Array.isArray(state.manifest.tiles) || !state.origin || !target || !Number.isFinite(target.x) || !Number.isFinite(target.z)) return;
+    if (state.disposed || !state.manifest || !Array.isArray(state.manifest.tiles) || !state.origin || !target || !Number.isFinite(target.x) || !Number.isFinite(target.z)) return;
     const rad = Number.isFinite(radius) && radius > 0 ? radius : 2500;
     const ex = target.x + state.origin.x, ny = -target.z + state.origin.y;
     const want = new Set(state.manifest.tiles.filter(k => {
@@ -164,7 +165,7 @@ export function createYazamTiles(THREE, scene, camera, opts) {
   }
 
   /** near plane follows the camera distance -> depth precision stays high on 16/24-bit phones */
-  function tuneCamera(dist) { if (!Number.isFinite(dist) || dist < 0) return; camera.near = Math.max(1, dist / 400); camera.far = Math.max(20000, dist * 12); camera.updateProjectionMatrix(); }
+  function tuneCamera(dist) { if (state.disposed || !Number.isFinite(dist) || dist < 0 || typeof camera.updateProjectionMatrix !== 'function') return; camera.near = Math.max(1, dist / 400); camera.far = Math.max(20000, dist * 12); camera.updateProjectionMatrix(); }
 
   /** quote basis with uncertainty: facade range instead of a single guessed number */
   const CONF_HE = ['מאומת', 'גבוה', 'בינוני', 'נמוך'];
@@ -172,7 +173,7 @@ export function createYazamTiles(THREE, scene, camera, opts) {
     if (!b) return null;
     if (typeof b !== 'object') return null;
     const per = Number.isFinite(perimeter) && perimeter >= 0 ? perimeter : 0;
-    const h = Number.isFinite(b.h) ? b.h / 10 : 0, s = Number.isFinite(b.s) ? b.s / 10 : 0;
+    const h = Number.isFinite(b.h) && b.h > 0 ? b.h / 10 : 0, s = Number.isFinite(b.s) && b.s > 0 ? b.s / 10 : 0;
     const conf = (Number.isInteger(b.c) && b.c >= 0 && b.c < CONF_HE.length) ? CONF_HE[b.c] : 'נמוך';
     return { height_m: h, sigma_m: s, floors: b.f, floors_range: [b.fl, b.fh], confidence: conf, source: b.src,
       facade_gross_m2: Math.round(per * h), facade_range_m2: [Math.round(per * Math.max(0, h - s)), Math.round(per * (h + s))] };

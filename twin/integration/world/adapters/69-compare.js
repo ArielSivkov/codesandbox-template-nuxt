@@ -9,7 +9,8 @@
 (function () {
   'use strict';
   if (typeof location === 'undefined' || typeof window === 'undefined' || typeof document === 'undefined' || typeof YZW === 'undefined') return;
-  const qs = new URLSearchParams(location.search), $ = id => document.getElementById(id);
+  const qs = (() => { try { return new URLSearchParams((location && location.search) || ''); } catch (_) { return { get: () => null }; } })(), $ = id => document.getElementById(id);
+  const safeNum = v => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
   const now = () => performance.now() / 1000;
   const MAX_PAIRS = 500;   // בלם לצילום האוטומטי (משוער: כ-100–200KB לזוג)
   let P = null, V = null, W0 = null, API = null;
@@ -322,10 +323,10 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     C.saved = { css: cv.style.cssText, w: sz.x, h: sz.y, fov: cam.fov, aspect: cam.aspect, near: cam.near, order: cam.rotation.order, camPitch: S.cam.pitch, camDist: S.cam.dist };
     C.on = true; C.raw = null; C.sawAbs = false; C.p = 0; C.r = 0; C.last = null; C.busy = false; C.inB = null; C.camErr = ''; C.target = null; C.badges = [];
     C.pos = { x: pos.x, z: pos.z }; C.h = P.headingFromGameYaw(S.cam.yaw);
-    const rawFov = +API.store.get('fov', P.DEFAULT_FOV_LONG);
-    C.fovLong = Number.isFinite(rawFov) ? Math.max(40, Math.min(110, rawFov)) : P.DEFAULT_FOV_LONG; C.fovSrc = API.store.get('fov', null) == null ? `ברירת מחדל ${P.DEFAULT_FOV_LONG}° (משוער: עדשה שקולה ל-26 מ"מ)` : 'מחוון ידני (משוער)';
-    const rawOff = +API.store.get('offset', 0);
-    C.offset = Number.isFinite(rawOff) ? Math.max(-45, Math.min(45, rawOff)) : 0; C.auto = API.store.get('auto', true) !== false; C.roll = API.store.get('roll', true) !== false;
+    const rawFov = safeNum(API && API.store ? API.store.get('fov', P.DEFAULT_FOV_LONG) : P.DEFAULT_FOV_LONG);
+    C.fovLong = Number.isFinite(rawFov) ? Math.max(40, Math.min(110, rawFov)) : P.DEFAULT_FOV_LONG; C.fovSrc = (API && API.store ? API.store.get('fov', null) : null) == null ? `ברירת מחדל ${P.DEFAULT_FOV_LONG}° (משוער: עדשה שקולה ל-26 מ"מ)` : 'מחוון ידני (משוער)';
+    const rawOff = safeNum(API && API.store ? API.store.get('offset', 0) : 0);
+    C.offset = Number.isFinite(rawOff) ? Math.max(-45, Math.min(45, rawOff)) : 0; C.auto = (API && API.store ? API.store.get('auto', true) : true) !== false; C.roll = (API && API.store ? API.store.get('roll', true) : true) !== false;
     const ll = toLatLon(pos.x, pos.z); C.conv = ll && world.coords.wgs84ToItm ? P.gridConvergence(world.coords.wgs84ToItm, ll.lat, ll.lon) : 0;
     C.h = P.norm360(C.h - C.conv - C.offset);   // עד שהמצפן מדווח: ממשיכים מהכיוון שהדמות הביטה אליו
     C.player = world.scene.getObjectByName('player') || null;
@@ -377,13 +378,13 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
       if (W0 || $('yzCmpCss')) this.dispose(W0 || world);
       const myGen = ++C.gen;
       P = window.ComparePose; V = window.CompareCov; W0 = world; API = api;
-      const st = document.createElement('style'); st.id = 'yzCmpCss'; st.textContent = CSS; document.head.appendChild(st);
+      const st = document.createElement('style'); st.id = 'yzCmpCss'; st.textContent = CSS; if (document.head) document.head.appendChild(st);
       // "כבוי כברירת מחדל": המצב לא נשמר כמצב הפתיחה של הביקור הבא
       api.on('mode', m => { if (myGen !== C.gen) return; if (m && m.id === 'compare') { try { localStorage.setItem('yzw.mode', JSON.stringify(C.from || 'walk')); } catch (e) { /* */ } } });
       if (qs.get('compare') === '1') { const go = () => { if (myGen !== C.gen) return; if (C.bootT) clearTimeout(C.bootT); C.bootT = setTimeout(() => { C.bootT = null; if (myGen === C.gen && W0 && YZW.mode() !== 'compare') YZW.setMode('compare'); }, 300); }; if (world.stats && world.stats.startMs) go(); else api.on('started', go); }
     },
     update() { if (C.on) applyCamera(); },   // late: אחרי כל מי שנוגע במצלמה (המשחק, תוסף המצלמה)
-    dispose(world) { C.gen++; if (C.bootT) { clearTimeout(C.bootT); C.bootT = null; } if (C.on) exit(world || W0); const st = $('yzCmpCss'); if (st) st.remove(); W0 = null; API = null; },
+    dispose(world) { C.gen++; if (C.bootT) { clearTimeout(C.bootT); C.bootT = null; } if (C.on) exit(world || W0); const st = $('yzCmpCss'); if (st) st.remove(); C.caps = []; C.cov = new Map(); C.ringKey = ''; C.bytes = 0; C.seq = 0; C.raw = null; C.busy = false; W0 = null; API = null; },
     modes: [{ id: 'compare', name: 'השוואה למציאות', icon: '📷', sub: 'מצלמה מול העולם', kind: 'plugin', enter, exit, update: modeUpdate }],
   });
   window.YZCompare = {

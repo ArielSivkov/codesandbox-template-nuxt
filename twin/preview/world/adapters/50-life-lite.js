@@ -53,7 +53,7 @@
   }
   function nearPole(x, z, r) { const gx = Math.floor(x / 40), gz = Math.floor(z / 40); for (let a = gx - 1; a <= gx + 1; a++) for (let b = gz - 1; b <= gz + 1; b++) for (const p of L.poles.get(a + ',' + b) || []) if ((p.x - x) ** 2 + (p.z - z) ** 2 < r * r) return true; return false; }
   /** מצב הרמזור כמו W.updateSignals: 2 ירוק, 1 צהוב, 0 אדום */
-  const sigState = (p, t) => { if (!p || !Number.isFinite(t)) return 2; const ph = Number.isFinite(p.ph) ? p.ph : 0; const c = ((t + ph) % 60 + 60) % 60, tc = p.axis ? (c + 30) % 60 : c; return tc < 27 ? 2 : tc < 30 ? 1 : 0; };
+  const sigState = (p, t) => { if (!p || typeof t !== 'number' || !Number.isFinite(t)) return 2; const ph = (typeof p.ph === 'number' && Number.isFinite(p.ph)) ? p.ph : 0; const c = ((t + ph) % 60 + 60) % 60, tc = p.axis ? (c + 30) % 60 : c; return tc < 27 ? 2 : tc < 30 ? 1 : 0; };
   L.sigState = sigState;
   function at(r, s) { // מיקום וכיוון לאורך הכביש במרחק s
     s = Math.max(0, Math.min(r.len, s)); let i = 0; while (i < r.seg.length - 1 && s > r.seg[i]) { s -= r.seg[i]; i++; }
@@ -92,14 +92,21 @@
     c.dir = -c.dir; c.s = end ? r.len - 0.5 : 0.5; c.v = Math.min(c.v, 2.5); L.stats.uturns++; return true;
   }
   function counts(world) { const tk = world && world.quality ? world.quality.tier : 'medium'; const t = Object.prototype.hasOwnProperty.call(TIER, tk) ? TIER[tk] : TIER.medium; const sh = !!(world && world.shabbat && world.shabbat.active);
-    let carK = sh ? 0.12 : 1; if (world && world.providers && world.providers.density) { try { carK = world.providers.density().cars; } catch (e) { /* */ } }
+    let carK = sh ? 0.12 : 1; if (world && world.providers && typeof world.providers.density === 'function') { try { const d = world.providers.density(); if (d && Number.isFinite(d.cars)) carK = d.cars; } catch (e) { /* */ } }
     if (sh) carK = Math.min(carK, 0.12);   // שבת ידנית (או לפי השעון) גוברת על הצפיפות של מחלקת הדמויות
     return [Math.round(t[0] * Math.max(0.05, Math.min(1.5, Number.isFinite(carK) ? carK : 1))), (world && world.providers && world.providers.pedestrians === 'npc') ? 0 : t[1]]; }   // הדמויות של מחלקת ה-NPC מחליפות את הקופסאות
   function recolorPeds(world) { if (!L.pedMesh) return; const sh = !!(world && world.shabbat && world.shabbat.active), c = new THREE.Color();
     for (let i = 0; i < L.pedMesh.count; i++) { c.setHex(sh ? (i % 3 === 0 ? 0x22252a : 0xf4f4f0) : CLOTH[i % CLOTH.length]); L.pedMesh.setColorAt(i, c); } if (L.pedMesh.instanceColor) L.pedMesh.instanceColor.needsUpdate = true; }
   let M = null, Q = null, V = null, S1 = null, UP = null;
   function ensureScratch() {
-    if (!M && typeof THREE !== 'undefined') {
+    if (typeof THREE === 'undefined' || !THREE ||
+        typeof THREE.Matrix4 !== 'function' || typeof THREE.Quaternion !== 'function' ||
+        typeof THREE.Vector3 !== 'function' || typeof THREE.BoxGeometry !== 'function' ||
+        typeof THREE.InstancedMesh !== 'function' || typeof THREE.MeshLambertMaterial !== 'function' ||
+        typeof THREE.BufferGeometry !== 'function' || typeof THREE.BufferAttribute !== 'function' ||
+        typeof THREE.Points !== 'function' || typeof THREE.PointsMaterial !== 'function' ||
+        typeof THREE.Color !== 'function') return false;
+    if (!M) {
       M = new THREE.Matrix4(); Q = new THREE.Quaternion(); V = new THREE.Vector3(); S1 = new THREE.Vector3(1, 1, 1); UP = new THREE.Vector3(0, 1, 0);
     }
     return !!M;
@@ -247,7 +254,7 @@
       if (L.root && L.root.parent && L.root.parent.remove) { try { L.root.parent.remove(L.root); } catch (e) {} }
       L.root = null;
       if (L._dotTex) { try { L._dotTex.dispose(); } catch (e) {} L._dotTex = null; }
-      if (typeof window !== 'undefined' && window.YZTraffic === L) delete window.YZTraffic;
+      try { if (typeof window !== 'undefined' && window.YZTraffic === L) delete window.YZTraffic; } catch (e) {}
       L.cars = []; L.peds = []; L.roads = []; L.net = []; L.poles = null; L.roadT = 0; L.pg = null; L.carMesh = null; L.pedMesh = null; L.heads = null; L.tails = null;
     },
     hudPanels: [{ id: 'life', render(el, world) { if (!world || !world.player || world.player.mode === 'dev') return; } }],

@@ -17,18 +17,22 @@
       lastWorld = world || null;
       addedCoords = false;
       if (world && world.coords && !world.coords.itmToWgs84 && _win && _win.PGEO) {
-        world.coords.itmToWgs84 = _win.PGEO.itmToWgs84;
-        world.coords.wgs84ToItm = _win.PGEO.wgs84ToItm;
-        addedCoords = true;
+        try {
+          if (Object.isExtensible(world.coords)) {
+            world.coords.itmToWgs84 = _win.PGEO.itmToWgs84;
+            world.coords.wgs84ToItm = _win.PGEO.wgs84ToItm;
+            addedCoords = true;
+          }
+        } catch (_) { addedCoords = false; }
       }
     },
     dispose(world) {
       closeOvl();
       world = world || lastWorld;
-      if (world && 'presentFrom' in world) delete world.presentFrom;
+      try { if (world && 'presentFrom' in world) delete world.presentFrom; } catch (_) {}
       if (addedCoords && world && world.coords) {
-        delete world.coords.itmToWgs84;
-        delete world.coords.wgs84ToItm;
+        try { delete world.coords.itmToWgs84; } catch (_) {}
+        try { delete world.coords.wgs84ToItm; } catch (_) {}
         addedCoords = false;
       }
       lastWorld = null;
@@ -38,8 +42,13 @@
       enter(world, from, pos) {
         if (!world || typeof document === 'undefined' || !document.body) return;
         lastWorld = world;
-        const sel = (world.player && world.player.selected) || (pos && Number.isFinite(pos.x) && Number.isFinite(pos.z) && world.data && typeof world.data.buildingAt === 'function' ? world.data.buildingAt(pos.x, pos.z, 30) : null);
-        const dtVal = world.clock && world.clock.date && Number.isFinite(+world.clock.date) ? world.clock.date : new Date();
+        let bldAt = null;
+        if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.z) && world.data && typeof world.data.buildingAt === 'function') {
+          try { bldAt = world.data.buildingAt(pos.x, pos.z, 30); } catch (_) { bldAt = null; }
+        }
+        const sel = (world.player && world.player.selected) || bldAt;
+        const rawDt = world.clock && world.clock.date;
+        const dtVal = (rawDt != null && typeof rawDt !== 'symbol' && Number.isFinite(+rawDt)) ? rawDt : new Date();
         let sc = { date: '2026-01-01', hour: 12 };
         try {
           const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(dtVal);
@@ -65,7 +74,7 @@
         ovl.appendChild(ifr); ovl.appendChild(btn);
         document.body.appendChild(ovl);
         onKey = e => { if (e && e.code === 'Escape') { e._yzHandled = true; if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation(); back(); } }; if (typeof addEventListener === 'function') addEventListener('keydown', onKey, true);
-        if (_win && _win.YZW && YZW.world) YZW.world.presentFrom = from;
+        try { if (_win && _win.YZW && YZW.world && Object.isExtensible(YZW.world)) YZW.world.presentFrom = from; } catch (_) {}
       },
       exit() { closeOvl(); },
       update(dt, world) { const p = (world && world.player && world.player.pos) || { x: 0, y: 0, z: 0 }; return { x: Number.isFinite(p.x) ? p.x : 0, y: Number.isFinite(p.y) ? p.y : 0, z: Number.isFinite(p.z) ? p.z : 0, speed: 0 }; },

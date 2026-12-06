@@ -7,8 +7,9 @@
 (function () {
   'use strict';
   const D = { on: false, gen: 0, tx: 0, tz: 0, dist: 260, layer: 'none', draw: false, pts: [], ov: new Map(), grp: null, plotObj: null, pinch: null, ui: null, search: '' };
-  const fmt = (n, d = 0) => Number(n).toLocaleString('he-IL', { maximumFractionDigits: d, minimumFractionDigits: d });
-  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const safeNum = v => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+  const fmt = (n, d = 0) => { const v = typeof n === 'symbol' ? 0 : Number(n); return (Number.isFinite(v) ? v : 0).toLocaleString('he-IL', { maximumFractionDigits: d, minimumFractionDigits: d }); };
+  const esc = s => (s == null || typeof s === 'symbol') ? '' : String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let WLD = null;
   const $ = id => document.getElementById(id);
 
@@ -63,7 +64,9 @@
     g.children.forEach(c => c.renderOrder = 3); D.plotObj = g; D.grp.add(g);
   }
   function plotStats() {
-    const p = D.pts, n = p.length; let a = 0, per = 0; for (let i = 0; i < n; i++) { const q = p[i], r = p[(i + 1) % n]; a += q.x * r.z - r.x * q.z; per += Math.hypot(r.x - q.x, r.z - q.z); }
+    const p = (Array.isArray(D.pts) ? D.pts : []).filter(q => q && Number.isFinite(q.x) && Number.isFinite(q.z)), n = p.length;
+    if (!n) return { area: 0, per: 0, nb: 0, foot: 0, avgF: 0 };
+    let a = 0, per = 0; for (let i = 0; i < n; i++) { const q = p[i], r = p[(i + 1) % n]; a += q.x * r.z - r.x * q.z; per += Math.hypot(r.x - q.x, r.z - q.z); }
     const area = Math.abs(a / 2); let nb = 0, foot = 0, ff = 0;
     const pin = (x, z) => { let c = false; for (let i = 0, j = n - 1; i < n; j = i++) { const A = p[i], B = p[j]; if ((A.z > z) !== (B.z > z) && x < (B.x - A.x) * (z - A.z) / (B.z - A.z) + A.x) c = !c; } return c; };
     if (WLD && WLD.data && WLD.data.tiles) for (const t of WLD.data.tiles.values()) for (const b of t.blds || []) if (pin(b.cx, b.cz)) { nb++; foot += b.area || 0; ff += (b.area || 0) * (b.floors || 1); }
@@ -186,6 +189,7 @@
   }
   // מיקום המצלמה מתוך המצב (נקרא גם מתוך מחוות, כדי שהקרן הבאה תחושב מול המצלמה המעודכנת)
   function placeCam() {
+    if (!WLD || !WLD.G27 || !WLD.G27.S || !WLD.G27.S.cam || !WLD.camera || !WLD.data || typeof WLD.data.H !== 'function') return;
     const G = WLD.G27, cam = WLD.camera, yaw = G.S.cam.yaw;
     D.dist = clampD(D.dist); D.phi = Math.max(phiMin(D.dist), Math.min(PHI_MAX, D.phi));
     const lim = D.dist > 2e4 ? 1.5e6 : null, B = WLD.data.bounds;
@@ -315,7 +319,7 @@
 
   if (typeof window === 'undefined' || typeof YZW === 'undefined') return;
   window.YZDev = { D, GS, drop: (x, y) => dropHere(x, y), addPoint: (...a) => addPoint(...a), finish: () => finishPlot(), stats: () => plotStats(), validate: (p, c) => validate(p, c), setLayer: l => setLayer(l), startDraw: () => { D.draw = true; D.pts = []; drawPlot(); renderBar(); },
-    set(o) { if (!o || typeof o !== 'object') return; if (o.dist != null && Number.isFinite(+o.dist)) D.dist = clampD(+o.dist); if (o.tilt != null && Number.isFinite(+o.tilt)) D.phi = Math.max(phiMin(D.dist), Math.min(PHI_MAX, +o.tilt * Math.PI / 180)); if (o.yaw != null && Number.isFinite(+o.yaw) && WLD && WLD.G27 && WLD.G27.S && WLD.G27.S.cam) WLD.G27.S.cam.yaw = +o.yaw * Math.PI / 180; kill(); if (D.on && WLD) placeCam(); },
+    set(o) { if (!o || typeof o !== 'object') return; const nd = o.dist != null ? safeNum(o.dist) : NaN, nt = o.tilt != null ? safeNum(o.tilt) : NaN, ny = o.yaw != null ? safeNum(o.yaw) : NaN; if (Number.isFinite(nd)) D.dist = clampD(nd); if (Number.isFinite(nt)) D.phi = Math.max(phiMin(D.dist), Math.min(PHI_MAX, nt * Math.PI / 180)); if (Number.isFinite(ny) && WLD && WLD.G27 && WLD.G27.S && WLD.G27.S.cam) WLD.G27.S.cam.yaw = ny * Math.PI / 180; kill(); if (D.on && WLD) placeCam(); },
     get() { const yaw = (WLD && WLD.G27 && WLD.G27.S && WLD.G27.S.cam && Number.isFinite(WLD.G27.S.cam.yaw)) ? WLD.G27.S.cam.yaw * 180 / Math.PI : 0; const camY = (WLD && WLD.camera && WLD.camera.position && Number.isFinite(WLD.camera.position.y)) ? WLD.camera.position.y : 0; return { dist: D.dist, tilt: D.phi * 180 / Math.PI, yaw, tx: D.tx, tz: D.tz, camY }; }, place: () => placeCam(), phiMin, pick: (x, y) => pickBuilding(x, y) };
   YZW.register({
     id: 'dev', name: 'העין הגדולה ⇄ הדמות (מפה, שכבות, כרטיס, מגרש)', dept: 'integration (תכונות מגדוד 6)', order: 40, provides: ['dev'],

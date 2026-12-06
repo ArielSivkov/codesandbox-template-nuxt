@@ -15,7 +15,7 @@
  */
 (function () {
   'use strict';
-  const SRC = (document.currentScript && document.currentScript.src) || location.href;
+  const SRC = (typeof document !== 'undefined' && document && document.currentScript && document.currentScript.src) || (typeof location !== 'undefined' && location && location.href) || '';
   const BASE = SRC.replace(/[^/]*$/, '');
   const ID = 'buildings';
   const S = { on: false, gen: 0, world: null, api: null, TY: null, LM: null, FX: null, mats: null, MATS: null, U: null, tiles: new Map(), kit: {}, balc: null,
@@ -23,14 +23,14 @@
     tileHints: new Map(), hintSrc: null,
     capScale: 1, capT: 0,
     stats: { tiles: 0, buildings: 0, byCode: {}, byBasis: {}, villas: 0, yards: 0, pitched: 0, shops: 0, landmarks: 0, dekel: 0, buildMs: 0 }, unsub: [] };
-  const CAPS = {
-    low:    { kitR: 90,  balcR: 60,  solar: 150,  tank: 60,  ac: 120, stair: 70,  balc: 160,  wallac: 120, awn: 60,  yard: true, lite: false },   // חלונות/תריסים/מרפסות בשיידר גם בשכבה הנמוכה (הרדמי עובד בה)
-    medium: { kitR: 200, balcR: 140, solar: 700,  tank: 200, ac: 500, stair: 220, balc: 700,  wallac: 450, awn: 220, yard: true, lite: false },
-    high:   { kitR: 380, balcR: 260, solar: 2200, tank: 600, ac: 1500, stair: 600, balc: 2200, wallac: 1400, awn: 600, yard: true, lite: false },
-  };
-  const cap = () => { const c = CAPS[S.world.quality.tier] || CAPS.medium, k = S.capScale; if (k >= 0.999) return c; const o = {}; for (const x in c) o[x] = typeof c[x] === 'number' ? Math.round(c[x] * (x.endsWith('R') ? Math.sqrt(k) : k)) : c[x]; return o; };
+  const CAPS = Object.freeze({
+    low:    Object.freeze({ kitR: 90,  balcR: 60,  solar: 150,  tank: 60,  ac: 120, stair: 70,  balc: 160,  wallac: 120, awn: 60,  yard: true, lite: false }),   // חלונות/תריסים/מרפסות בשיידר גם בשכבה הנמוכה (הרדמי עובד בה)
+    medium: Object.freeze({ kitR: 200, balcR: 140, solar: 700,  tank: 200, ac: 500, stair: 220, balc: 700,  wallac: 450, awn: 220, yard: true, lite: false }),
+    high:   Object.freeze({ kitR: 380, balcR: 260, solar: 2200, tank: 600, ac: 1500, stair: 600, balc: 2200, wallac: 1400, awn: 600, yard: true, lite: false }),
+  });
+  const cap = () => { const tier = S.world && S.world.quality ? S.world.quality.tier : 'medium'; const c = Object.prototype.hasOwnProperty.call(CAPS, tier) ? CAPS[tier] : CAPS.medium, k = S.capScale; if (k >= 0.999) return c; const o = {}; for (const x in c) o[x] = typeof c[x] === 'number' ? Math.round(c[x] * (x.endsWith('R') ? Math.sqrt(k) : k)) : c[x]; return o; };
   const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
-  const hash32 = s => { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const hash32 = s => { let h = 2166136261; s = typeof s === 'symbol' ? (s.description || '') : String(s == null ? '' : s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
   // אותו גיבוב כמו eh() בשיידר של מחלקת הבניינים (דיוק float — התאמה כמעט תמיד; אי־התאמה היא קוסמטית בלבד)
   const fr = x => x - Math.floor(x), F = Math.fround;
   function eh(px, py) { let x = fr(F(px * 0.1031)), y = fr(F(py * 0.1031)), z = fr(F(px * 0.1031)); const d = x * (y + 33.33) + y * (z + 33.33) + z * (x + 33.33); x += d; y += d; z += d; return fr((x + y) * z); }
@@ -665,10 +665,11 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
   // ------------------------------------------------------------ זמן ולילה
   function israelHour(d) { try { const off = S.world.G27.SIM.israelOffsetMin(d); return (((d.getTime() / 60000 + off) / 60) % 24 + 24) % 24; } catch (e) { return d.getHours() + d.getMinutes() / 60; } }
 
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({
     id: ID, name: 'בניינים: חזיתות, טיפוסים (וילות/שיכונים/מגדלים), ציוד גג, מגדלי הדקל', dept: 'plugins/buildings', order: 47,
     scripts: [BASE + '../_common/mathooks.js', BASE + 'dept/typology.js', BASE + 'dept/landmarks.js', BASE + 'dept/facades.js'],
-    requires: () => !!(window.ESHBuildings && ESHBuildings.typology && ESHBuildings.landmarks && ESHBuildings.facades && window.YZMAT),
+    requires: () => !!(typeof window !== 'undefined' && window.ESHBuildings && ESHBuildings.typology && ESHBuildings.landmarks && ESHBuildings.facades && window.YZMAT),
     async init(world, api) {
       if (!world || !api || !world.THREE) return;
       if (S.on || S.mats || S.cardObs || S.lblBox || S.stand) this.dispose(S.world || world);
@@ -721,7 +722,7 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
         for (const k of ['solar', 'palms']) if (t[k]) { t.grp.remove(t[k]); t[k].traverse(o => { if (o.isInstancedMesh) o.dispose(); }); t[k] = null; }
         if (t.blds) for (const b of t.blds) delete b._yz; t.lod = -1; }
       S.tiles.clear();
-      const Y = window.YZMAT; if (Y) for (const s of ['buildings.facade', 'buildings.roofTile', 'buildings.yard', 'buildings.kit', 'buildings.rail', 'buildings.awning']) Y.withdraw(s);
+      const Y = typeof window !== 'undefined' ? window.YZMAT : null; if (Y && typeof Y.withdraw === 'function') for (const s of ['buildings.facade', 'buildings.roofTile', 'buildings.yard', 'buildings.kit', 'buildings.rail', 'buildings.awning']) Y.withdraw(s);
       for (const k in S.kit || {}) { try { if (S.kit[k].parent) S.kit[k].parent.remove(S.kit[k]); if (S.kit[k].geometry) S.kit[k].geometry.dispose(); if (S.kit[k].dispose) S.kit[k].dispose(); } catch (e) { /* */ } }
       for (const im of [S.balc, S.bars, S.wallac, S.awn]) { if (!im) continue; try { if (im.parent) im.parent.remove(im); if (im.geometry) im.geometry.dispose(); if (im.dispose) im.dispose(); } catch (e) { /* */ } }
       if (S.stand) { try { if (S.stand.parent) S.stand.parent.remove(S.stand); if (S.stand.geometry) S.stand.geometry.dispose(); } catch (e) { /* */ } }
@@ -729,7 +730,7 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
       if (sc) for (const gn of ['kit', 'standalone']) { const g = sc.getObjectByName(gn); if (g && g.parent) g.parent.remove(g); }
       for (const k in S.mats || {}) { try { if (S.mats[k].map && typeof S.mats[k].map.dispose === 'function') S.mats[k].map.dispose(); S.mats[k].dispose(); } catch (e) { /* */ } }
       S.kit = {}; S.balc = S.bars = S.wallac = S.awn = null; S.stand = null; S.U = null; S.mats = null; S.dekelById = null; S.hintSrc = null; S.world = null; S.api = null;
-      delete window.YZBuildings;
+      try { if (typeof window !== 'undefined' && 'YZBuildings' in window) delete window.YZBuildings; } catch (_) {}
     },
     settings: [
       { id: 'detail', label: 'פרטי חזית (חלונות, מרפסות)', type: 'toggle', get: () => !S.U || S.U.uDetail.value > 0.5, set: v => { if (S.U) S.U.uDetail.value = v ? 1 : 0; } },

@@ -22,26 +22,27 @@
     // שרת מותר: שלנו (workers.dev של החשבון, esh27.com) ב-wss בלבד, או המחשב הזה (בדיקות). קישור עם ?mpsrv= לשרת זר היה שולח לו מיקום וכינוי.
     srvOk(u) { return typeof u === 'string' && (/^wss:\/\/([a-z0-9-]+\.)?(ariel-sivkov\.workers\.dev|esh27\.com)(\/[\w\-./]*)?$/.test(u) || /^wss?:\/\/(127\.0\.0\.1|localhost)(:\d{1,5})?(\/[\w\-./]*)?$/.test(u)); },
     // כינוי: אותו ניקוי כמו cleanName בשרת (תווי בקרה, HTML, תווי כיוון ורוחב-אפס; עד 24 תווים שלמים)
-    cleanNick(s) { return Array.from(String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb<>"'&]/g, '').replace(/\s+/g, ' ').trim()).slice(0, 24).join('').trim(); },
+    cleanNick(s) { const str = (s == null || typeof s === 'symbol') ? '' : String(s); return Array.from(str.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb<>"'&]/g, '').replace(/\s+/g, ' ').trim()).slice(0, 24).join('').trim(); },
     // הטקסט הקצר בתג: מצב החיבור + כמה בחדר
     label(st, peers, muted) {
       const MAP = { off: 'כבוי', none: 'אין תמיכה בדפדפן', connecting: 'מתחבר…', down: 'מתחבר מחדש…', full: 'החדר מלא', bad: 'קישור לא תקין' };
       const np = Number.isFinite(peers) ? Math.max(0, Math.floor(peers)) : 0;
-      const t = st === 'open' ? (np > 0 ? (np + 1) + ' בחדר' : 'לבד בחדר') : (Object.prototype.hasOwnProperty.call(MAP, st) ? MAP[st] : String(st == null ? '' : st));
+      const t = st === 'open' ? (np > 0 ? (np + 1) + ' בחדר' : 'לבד בחדר') : (typeof st === 'string' && Object.prototype.hasOwnProperty.call(MAP, st) ? MAP[st] : (st == null || typeof st === 'symbol' ? '' : String(st)));
       return t + (muted && st === 'open' ? ' · לא משדר (GPS)' : '');
     },
     // קישור לשיתוף: רק החדר (ושרת, אם הוחלף). בלי מיקום, בלי כינוי, בלי שאר הפרמטרים של הדף.
     shareUrl(href, room, srv) {
       try {
         const u = new URL(href); u.search = ''; u.hash = '';
-        if (room != null && String(room)) u.searchParams.set('mp', String(room));
-        if (srv && srv !== core.DEFAULT_SRV) u.searchParams.set('mpsrv', srv);
+        const rm = (room == null || typeof room === 'symbol') ? '' : String(room);
+        if (rm) u.searchParams.set('mp', rm);
+        if (typeof srv === 'string' && srv && srv !== core.DEFAULT_SRV) u.searchParams.set('mpsrv', srv);
         return u.toString();
       } catch (e) { return ''; }
     },
     // חיבור "מת": נשלח ping ולא חזר שום דבר DEAD_S שניות (טלפון שעבר רשת – onclose לא תמיד מגיע)
     linkDead(quiet) { return Number.isFinite(quiet) && quiet >= core.DEAD_S; },
-    MODES: ['walk', 'car', 'heli', 'jetpack', 'drone', 'jet', 'spaceship', 'boat', 'dev', 'present'],
+    MODES: Object.freeze(['walk', 'car', 'heli', 'jetpack', 'drone', 'jet', 'spaceship', 'boat', 'dev', 'present']),
     wrap(a) { return Number.isFinite(a) ? ((a + Math.PI) % TAU + TAU) % TAU - Math.PI : 0; },
     lerpAngle(a, b, k) {
       const aa = Number.isFinite(a) ? a : 0, bb = Number.isFinite(b) ? b : aa, kk = Number.isFinite(k) ? k : 0;
@@ -57,9 +58,10 @@
     },
     push(buf, t, s) {   // s = מצב נקי; t = זמן הגעה (ש')
       if (!Array.isArray(buf)) return [];
-      if (!s || typeof s !== 'object' || !Number.isFinite(t)) return buf;
-      const last = buf[buf.length - 1]; if (last && t <= last.t) t = last.t + 1e-3;
-      buf.push(Object.assign({ t }, s)); if (buf.length > core.MAXBUF) buf.splice(0, buf.length - core.MAXBUF); return buf;
+      const arr = Object.isExtensible(buf) ? buf : buf.slice();
+      if (!s || typeof s !== 'object' || !Number.isFinite(t)) return arr;
+      const last = arr[arr.length - 1]; if (last && t <= last.t) t = last.t + 1e-3;
+      arr.push(Object.assign({ t }, s)); if (arr.length > core.MAXBUF) arr.splice(0, arr.length - core.MAXBUF); return arr;
     },
     // מיקום מוחלק לזמן ההצגה rt (= עכשיו − DELAY). מחזיר {E,N,y,h,m,v,w,ext} או null.
     sample(buf, rt) {
@@ -78,7 +80,7 @@
       if (Math.hypot(b.E - a.E, b.N - a.N) > 200) return Object.assign({}, k < 0.5 ? a : b, { ext: 0 });   // קפיצה – בלי "מעוף" באמצע
       return { E: a.E + (b.E - a.E) * k, N: a.N + (b.N - a.N) * k, y: a.y + (b.y - a.y) * k, h: core.lerpAngle(a.h, b.h, k), m: k < 0.5 ? a.m : b.m, v: a.v + (b.v - a.v) * k, w: b.w, nm: b.nm, ext: 0 };
     },
-    prune(buf, rt) { if (!Array.isArray(buf)) return []; if (!Number.isFinite(rt)) return buf; while (buf.length > 2 && buf[1].t < rt) buf.shift(); return buf; },
+    prune(buf, rt) { if (!Array.isArray(buf)) return []; const arr = Object.isExtensible(buf) ? buf : buf.slice(); if (!Number.isFinite(rt)) return arr; while (arr.length > 2 && arr[1] && arr[1].t < rt) arr.shift(); return arr; },
     backoff(n, r) {
       const nn = Number.isFinite(n) ? Math.max(0, Math.min(30, n)) : 0;
       const rr = Number.isFinite(r) ? Math.max(0, Math.min(1, r)) : 0.5;
@@ -89,10 +91,12 @@
     shouldSend(last, s, since) {
       if (!s || typeof s !== 'object' || !Number.isFinite(since)) return false;
       if (since < 1 / core.RATE_HZ - 1e-3) return false; if (!last || typeof last !== 'object') return true; if (since >= 2) return true;
-      return Math.hypot(s.E - last.E, s.N - last.N) > 0.05 || Math.abs(s.y - last.y) > 0.05 || Math.abs(core.wrap(s.h - last.h)) > 0.01 || s.m !== last.m || s.w !== last.w;
+      if (!Number.isFinite(s.E) || !Number.isFinite(s.N) || !Number.isFinite(s.y) || !Number.isFinite(last.E) || !Number.isFinite(last.N) || !Number.isFinite(last.y)) return true;
+      return Math.hypot(s.E - last.E, s.N - last.N) > 0.05 || Math.abs(s.y - last.y) > 0.05 || Math.abs(core.wrap((Number.isFinite(s.h) ? s.h : 0) - (Number.isFinite(last.h) ? last.h : 0))) > 0.01 || s.m !== last.m || s.w !== last.w;
     },
   };
-  if (typeof module !== 'undefined' && module.exports) module.exports = core;
+  Object.freeze(core);
+  if (typeof module !== 'undefined' && module && module.exports) module.exports = core;
   if (!root || !root.YZW || typeof location === 'undefined') return;
 
   const qs = new URLSearchParams(location.search), ROOM = (qs.get('mp') || '').trim().slice(0, 32);

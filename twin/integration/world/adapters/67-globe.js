@@ -24,10 +24,10 @@
   const D2R = Math.PI / 180, R2D = 180 / Math.PI, RE = 6371;   // ק"מ
 
   // ------------------------------------------------------------------ מתמטיקה טהורה (נבדקת ב-Node: twin/integration/tools/test-globe.js)
-  const MATH = {
+  const MATH = Object.freeze({
     RE_KM: RE,
     ll2v(lat, lon, r = 1) { lat = Number.isFinite(lat) ? lat : 0; lon = Number.isFinite(lon) ? lon : 0; r = Number.isFinite(r) ? r : 1; const p = lat * D2R, l = lon * D2R; return [r * Math.cos(l) * Math.cos(p), r * Math.sin(p), -r * Math.sin(l) * Math.cos(p)]; },
-    v2ll(x, y, z) { const r = Math.hypot(x, y, z); if (!Number.isFinite(r) || r < 1e-12) return { lat: 0, lon: 0, r: 0 }; return { lat: Math.asin(Math.max(-1, Math.min(1, y / r))) * R2D, lon: Math.atan2(-z, x) * R2D, r }; },
+    v2ll(x, y, z) { if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return { lat: 0, lon: 0, r: 0 }; const r = Math.hypot(x, y, z); if (!Number.isFinite(r) || r < 1e-12) return { lat: 0, lon: 0, r: 0 }; return { lat: Math.asin(Math.max(-1, Math.min(1, y / r))) * R2D, lon: Math.atan2(-z, x) * R2D, r }; },
     enu(lat, lon) { lat = Number.isFinite(lat) ? lat : 0; lon = Number.isFinite(lon) ? lon : 0; const p = lat * D2R, l = lon * D2R;
       return { e: [-Math.sin(l), 0, -Math.cos(l)], n: [-Math.sin(p) * Math.cos(l), Math.cos(p), Math.sin(p) * Math.sin(l)], u: [Math.cos(l) * Math.cos(p), Math.sin(p), -Math.sin(l) * Math.cos(p)] }; },
     gcKm(a, b) { if (!a || !b || !Number.isFinite(a.lat) || !Number.isFinite(a.lon) || !Number.isFinite(b.lat) || !Number.isFinite(b.lon)) return 0; const p1 = a.lat * D2R, p2 = b.lat * D2R, dl = (b.lon - a.lon) * D2R;   // haversine על הכדור העגול
@@ -35,19 +35,21 @@
     /** נקודת התת־שמש מתוך SIM.sunPosition (NOAA): רוחב = נטיית השמש; אורך = איפה שהשעה הסולרית האמיתית 12:00 */
     subsolar(date, SIM) { const d = (date instanceof Date && Number.isFinite(date.getTime())) ? date : new Date(Date.UTC(2026, 5, 21, 12, 0, 0));
       if (!SIM || typeof SIM.sunPosition !== 'function') return { lat: 0, lon: 0 };
-      const s = SIM.sunPosition(d, 0, 0); const utcMin = d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60;
+      let s; try { s = SIM.sunPosition(d, 0, 0); } catch (_) { return { lat: 0, lon: 0 }; }
+      if (!s || typeof s !== 'object') return { lat: 0, lon: 0 };
+      const utcMin = d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60;
       let lon = (720 - utcMin - (Number.isFinite(s.eot) ? s.eot : 0)) / 4; lon = ((lon + 540) % 360 + 360) % 360 - 180; return { lat: Number.isFinite(s.declination) ? s.declination : 0, lon }; },
     /** קרן מול כדור ברדיוס R סביב הראשית → t הקרוב או null */
-    raySphere(o, d, R) { if (!o || !d || !Number.isFinite(R) || R <= 0) return null; const b = o[0] * d[0] + o[1] * d[1] + o[2] * d[2], c = o[0] * o[0] + o[1] * o[1] + o[2] * o[2] - R * R, h = b * b - c; if (!Number.isFinite(h) || h < 0) return null; const t = -b - Math.sqrt(h); return t > 0 ? t : null; },
+    raySphere(o, d, R) { if (!o || !d || !Number.isFinite(R) || R <= 0 || !Number.isFinite(o[0]) || !Number.isFinite(o[1]) || !Number.isFinite(o[2]) || !Number.isFinite(d[0]) || !Number.isFinite(d[1]) || !Number.isFinite(d[2])) return null; const b = o[0] * d[0] + o[1] * d[1] + o[2] * d[2], c = o[0] * o[0] + o[1] * o[1] + o[2] * o[2] - R * R, h = b * b - c; if (!Number.isFinite(h) || h < 0) return null; const t = -b - Math.sqrt(h); return t > 0 ? t : null; },
     /** האם נקודה על פני הכדור (p) גלויה מעל האופק ממצלמה (cam) ברדיוס R */
     isHorizonVisible(p, cam, R = RE) {
-      if (!p || !cam) return false;
+      if (!p || !cam || !Number.isFinite(R) || !Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !Number.isFinite(p[2]) || !Number.isFinite(cam[0]) || !Number.isFinite(cam[1]) || !Number.isFinite(cam[2])) return false;
       const rp = Math.hypot(p[0], p[1], p[2]), rc = Math.hypot(cam[0], cam[1], cam[2]);
       if (!Number.isFinite(rp) || !Number.isFinite(rc) || rp < 1e-12 || rc < 1e-12) return false;
       const cosAng = (p[0] * cam[0] + p[1] * cam[1] + p[2] * cam[2]) / (rp * rc);
       return cosAng > Math.min(1, R / rc);
     },
-  };
+  });
   if (typeof module !== 'undefined' && module.exports) module.exports = MATH;
   if (!root.YZW || /[?&]globe=0\b/.test(root.location ? root.location.search : '')) return;
 

@@ -21,22 +21,24 @@
   function fixSeaBorderSpikes(t) {
     if (!t || t.empty || !t.hgt || t.hgt.length !== 1681 || t._seaBorderFixed) return 0;
     const NT = 41, SEA_Y = -2.5, h = t.hgt;
+    const isSea = idx => { const v = h[idx]; return typeof v === 'number' && Number.isFinite(v) && v <= -2.0; };
     let fixed = 0;
     const toFix = [];
     for (let r = 0; r < NT; r++) for (let k = 0; k < NT; k++) {
       if (r !== 0 && r !== NT - 1 && k !== 0 && k !== NT - 1) continue;
       const i = r * NT + k;
-      if (h[i] <= -0.5) continue;
+      const hv = h[i];
+      if (typeof hv !== 'number' || !Number.isFinite(hv) || hv <= -0.5) continue;
       const ri = r === 0 ? 1 : (r === NT - 1 ? NT - 2 : r);
       const ki = k === 0 ? 1 : (k === NT - 1 ? NT - 2 : k);
-      if (h[ri * NT + ki] > -2.0) continue;
+      if (!isSea(ri * NT + ki)) continue;
       const ri2 = r === 0 ? 2 : (r === NT - 1 ? NT - 3 : r);
       const ki2 = k === 0 ? 2 : (k === NT - 1 ? NT - 3 : k);
-      let seaSupport = h[ri2 * NT + ki2] <= -2.0;
+      let seaSupport = isSea(ri2 * NT + ki2);
       if (!seaSupport && (r === 0 || r === NT - 1)) {
-        seaSupport = (k > 0 && h[ri * NT + k - 1] <= -2.0) || (k < NT - 1 && h[ri * NT + k + 1] <= -2.0);
+        seaSupport = (k > 0 && isSea(ri * NT + k - 1)) || (k < NT - 1 && isSea(ri * NT + k + 1));
       } else if (!seaSupport) {
-        seaSupport = (r > 0 && h[(r - 1) * NT + ki] <= -2.0) || (r < NT - 1 && h[(r + 1) * NT + ki] <= -2.0);
+        seaSupport = (r > 0 && isSea((r - 1) * NT + ki)) || (r < NT - 1 && isSea((r + 1) * NT + ki));
       }
       if (seaSupport) toFix.push(i);
     }
@@ -45,29 +47,43 @@
       const posAttr = geo && geo.attributes && geo.attributes.position;
       const colAttr = geo && geo.attributes && geo.attributes.color;
       for (const i of toFix) {
-        h[i] = SEA_Y;
-        if (posAttr && posAttr.array && i * 3 + 2 < posAttr.array.length) posAttr.array[i * 3 + 1] = SEA_Y;
-        if (colAttr && colAttr.array && i * 3 + 2 < colAttr.array.length) { colAttr.array[i * 3] = 0.78; colAttr.array[i * 3 + 1] = 0.72; colAttr.array[i * 3 + 2] = 0.58; }
-        fixed++;
+        try {
+          h[i] = SEA_Y;
+          if (h[i] !== SEA_Y) continue;
+          if (posAttr && posAttr.array && i * 3 + 2 < posAttr.array.length) posAttr.array[i * 3 + 1] = SEA_Y;
+          if (colAttr && colAttr.array && i * 3 + 2 < colAttr.array.length) { colAttr.array[i * 3] = 0.78; colAttr.array[i * 3 + 1] = 0.72; colAttr.array[i * 3 + 2] = 0.58; }
+          fixed++;
+        } catch (_) { /* read-only/frozen height array */ }
       }
-      if (posAttr) posAttr.needsUpdate = true;
-      if (colAttr) colAttr.needsUpdate = true;
-      if (geo && typeof geo.computeVertexNormals === 'function') geo.computeVertexNormals();
+      if (fixed) {
+        if (posAttr) posAttr.needsUpdate = true;
+        if (colAttr) colAttr.needsUpdate = true;
+        if (geo && typeof geo.computeVertexNormals === 'function') geo.computeVertexNormals();
+      }
     }
-    t._seaBorderFixed = true;
+    try { if (Object.isExtensible(t)) t._seaBorderFixed = true; } catch (_) {}
     return fixed;
   }
 
   function computeSeaBox(sea, ocean, camPos) {
-    const sx = sea && sea.position && Number.isFinite(sea.position.x) ? sea.position.x : 0;
-    const sz = sea && sea.position && Number.isFinite(sea.position.z) ? sea.position.z : 0;
-    if (sea && sea.visible) return [sx, sz, 7990];
-    if (ocean && ocean.visible && camPos) return [Number.isFinite(camPos.x) ? camPos.x : 0, Number.isFinite(camPos.z) ? camPos.z : 0, 14700];
+    let sx = 0, sz = 0;
+    try {
+      sx = sea && sea.position && typeof sea.position.x === 'number' && Number.isFinite(sea.position.x) ? sea.position.x : 0;
+      sz = sea && sea.position && typeof sea.position.z === 'number' && Number.isFinite(sea.position.z) ? sea.position.z : 0;
+      if (sea && sea.visible) return [sx, sz, 7990];
+    } catch (_) { sx = 0; sz = 0; }
+    try {
+      if (ocean && ocean.visible && camPos) {
+        const cx = typeof camPos.x === 'number' && Number.isFinite(camPos.x) ? camPos.x : 0;
+        const cz = typeof camPos.z === 'number' && Number.isFinite(camPos.z) ? camPos.z : 0;
+        return [cx, cz, 14700];
+      }
+    } catch (_) { /* ignore throwing getters */ }
     return [sx, sz, 0];
   }
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { fixSeaBorderSpikes, computeSeaBox };
+    module.exports = Object.freeze({ fixSeaBorderSpikes, computeSeaBox });
     return;
   }
   const drop = r => r <= R1 ? 0 : (r * r - R1 * R1) / (2 * RE);   // ירידת פני הכדור מעבר לאזור השטוח (קירוב פרבולי — מספיק עד 400 ק"מ)
