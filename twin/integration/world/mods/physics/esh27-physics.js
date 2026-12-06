@@ -12,7 +12,7 @@ __m.sun = (function () {
  *   https://gml.noaa.gov/grad/solcalc/calcdetails.html  (spreadsheet NOAA_Solar_Calculations_day.xls)
  *   NOAA states ~1 min accuracy for sunrise/sunset within +/-72 deg latitude; the angle accuracy of
  *   this low-precision theory is ~0.01 deg for 1800–2100 (validated here against USNO and NREL SPA,
- *   see test/sun.test.js).
+ *   see test/sun.test.mjs + test/spa_reference.json: max 0.013°, median 0.0036°, rise/set ≤ 3 s).
  *
  * APPROXIMATIONS (labeled):
  *   [A1] ΔT (TT−UT ≈ 69 s) is ignored: shifts solar longitude by ~0.0008 deg — negligible.
@@ -311,7 +311,6 @@ function convexHull(points) {
   return lower.concat(upper);
 }
 
-
 return { shadowFromSun, shadowAt, penumbraWidth, heightFromShadow, projectToGround, shadowPolygon, pointInPolygon, convexHull };
 })();
 
@@ -354,6 +353,11 @@ __m.wind = (function () {
  *   turbulence may halve the coefficients.
  *   H1 inside a building: 0.
  *   H2 lee cavity (0 < s < Lr, below roof): speed × 0.15; then linear recovery to × 1 at s = Lr + 4R.
+ *      Lr = LEE_LR·R with LEE_LR = 1.4 — CALIBRATED (03.12.2026) to a measurement, not ASHRAE's 1.0: mean
+ *      reattachment 1.4h behind the rear face of a wall-mounted cube (R = h) in a turbulent boundary layer,
+ *      h/δ ≈ 0.47, x_R/h = 1.87–1.90 from the cube centre in 4 cases, independent of free-stream turbulence
+ *      (Hearst, Gomit & Ganapathisubramani 2016, J. Fluid Mech. 804, doi:10.1017/jfm.2016.565, table 2).
+ *      One experiment (n = 1, cube only); other aspect ratios rely on the R scaling (approximation).
  *   H3 windward face (upwind, s < 0.5R): speed reduced to × 0.5 at the face, upwash above 0.6h,
  *      downwash below (the "standing vortex" that brings roof-level wind to the street).
  *   H4 roof: within Hc of the roof near the upwind edge → × 0.3 (separation bubble); above that
@@ -363,7 +367,16 @@ __m.wind = (function () {
  *      along the canyon ("channelling", Oke 1988, Energy & Buildings 11:103). Perpendicular canyons
  *      are covered by H2 (Oke's skimming / wake-interference regimes, qualitatively).
  *   The numeric factors 0.15, 0.5, 0.3, 0.25, 0.3 are ASSUMED round numbers, not fitted to data.
+ *
+ * SEA SURFACE (option sea: true, no buildings):
+ *   z0 = α·u*²/g + 0.11·ν/u*,  α = 0.011, ν = 1.5e-5 m²/s  (Charnock 1955, QJRMS 81:639; smooth-flow term and
+ *   α from Smith 1988, JGR 93(C12):15467). u* is solved implicitly with the log law. The land station wind is
+ *   carried to the sea through the same blending height zb (Wieringa 1986), so at zb sea = land.
+ *   Checked against the bulk drag coefficient of Smith 1980 (JPO 10:709) CD10 = (0.61 + 0.063·U10)·1e-3.
+ *   [W7] APPROXIMATION: equilibrium sea (no fetch / internal boundary layer at the coast, no wave age:
+ *        α ranges 0.011–0.018 in the literature), neutral stability.
  */
+const CHARNOCK_ALPHA = 0.011, NU_AIR = 1.5e-5, G0 = 9.81;
 
 const D2R = Math.PI / 180;
 const KAPPA = 0.4;
@@ -388,6 +401,24 @@ function logLaw(z, uStar, z0, d = 0) {
   return (uStar / KAPPA) * Math.log(zz / z0);
 }
 
+/** Sea roughness length (m) for friction velocity uStar (Charnock + smooth flow). [W7] */
+function seaZ0(uStar) {
+  const u = Math.max(uStar, 1e-3);
+  return CHARNOCK_ALPHA * u * u / G0 + 0.11 * NU_AIR / u;
+}
+
+/** Friction velocity over the sea such that the log law gives speed U at height z (fixed point, |Δ| < 1e-12). */
+function seaUstar(U, z) {
+  if (!(U > 0)) return 0;
+  let us = Math.max(0.04 * U, 1e-3);
+  for (let i = 0; i < 100; i++) {
+    const n = (KAPPA * U) / Math.log(z / seaZ0(us));
+    if (Math.abs(n - us) < 1e-12) return n;
+    us = n;
+  }
+  return us;
+}
+
 /** Dryden low-altitude intensities and scales (SI in, SI out). h in metres (clamped ≥ 3 m). */
 function drydenParams(hMeters, W20) {
   const hf = Math.max(10, Math.min(1000, hMeters / FT));            // MIL spec low-alt formulas, ft
@@ -399,6 +430,9 @@ function drydenParams(hMeters, W20) {
 }
 
 /** ASHRAE / Wilson scaling length R for an upwind face of height h and cross-wind width w. */
+/** H2 cavity length in units of R — calibrated to the cube measurement (see H2 above); ASHRAE gives 1.0. */
+const LEE_LR = 1.4;
+
 function ashraeR(h, w) {
   const bs = Math.min(h, w), bl = Math.max(h, w);
   return Math.pow(bs, 0.67) * Math.pow(bl, 0.33);
@@ -421,6 +455,7 @@ function createWind(o = {}) {
     speed10: o.speed10 ?? 5, fromDeg: o.fromDeg ?? 270, gammaDeg: o.gammaDeg ?? 0,
     buildings: o.buildings || [], gusts: o.gusts ?? true, turbulenceScale: o.turbulenceScale ?? 1,
     groundY: o.groundY ?? 0, zb: 60, z0open: 0.03, canopyA: 2, urbanEffects: o.urbanEffects ?? true,
+    sea: !!o.sea,
   };
   const hs = W.buildings.map((b) => b.h);
   const Hm = o.meanHeight ?? (hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : 0);
@@ -436,6 +471,10 @@ function createWind(o = {}) {
   function meanSpeed(z) {
     const uStarOpen = (W.speed10 * KAPPA) / Math.log(10 / W.z0open);
     const ub = logLaw(W.zb, uStarOpen, W.z0open);                   // [W1] speed at blending height
+    if (W.sea && !(W.Hm > 0)) {                                     // [W7] open sea, Charnock roughness
+      const us = seaUstar(ub, W.zb), z0s = seaZ0(us);
+      return logLaw(Math.max(z, z0s * 1.0001), us, z0s);
+    }
     const uStar = (ub * KAPPA) / Math.log((W.zb - W.d) / W.z0);
     const Hc = Math.max(W.Hm, W.d + W.z0 * 1.5);
     if (z >= Hc || W.d === 0) return logLaw(Math.max(z, W.d + W.z0 * 1.0001), uStar, W.z0, W.d);
@@ -479,7 +518,7 @@ function createWind(o = {}) {
       const along = dx * fl.x + dz * fl.z, cross = dx * px + dz * pz;
       const R = ashraeR(b.h, 2 * hw);
       const latFade = Math.max(0, Math.min(1, (hw + 0.25 * R - Math.abs(cross)) / (0.5 * R)));  // soft lateral edge
-      if (inFoot) { // H4 roof
+      if (inFoot) { // H4 roof. Lc = 0.9R checked (06.12.2026) vs cube roof attachment 0.85–0.98h from the leading edge (Hearst et al. 2016, JFM 804, table 2) – see physics/test/wind_cube_roof_attachment.json
         const dzRoof = yy - b.h, fromUpwind = along + hl;
         if (dzRoof < 0.22 * R && fromUpwind < 0.9 * R) { f = Math.min(f, 0.3); zone = 'roof-separation'; }
         else if (dzRoof < 3 * R) { const k = 1 + 0.25 * Math.exp(-dzRoof / (0.3 * R)); if (zone === 'free' || k > f) { f = Math.max(f, k); zone = 'roof-speedup'; } }
@@ -489,7 +528,7 @@ function createWind(o = {}) {
       const sLee = along - hl;     // distance behind leeward face
       const sUp = -along - hl;     // distance in front of windward face
       if (sLee > 0 && yy < b.h) {  // H2
-        const Lr = R, Lrec = R + 4 * R;
+        const Lr = LEE_LR * R, Lrec = Lr + 4 * R;
         let k;
         if (sLee < Lr) k = 0.15; else if (sLee < Lrec) k = 0.15 + 0.85 * (sLee - Lr) / (Lrec - Lr); else k = 1;
         k = 1 - (1 - k) * latFade * Math.min(1, (b.h - yy) / (0.2 * b.h) + 0.0);
@@ -571,7 +610,7 @@ function createWind(o = {}) {
   return W;
 }
 
-return { makeRng, logLaw, drydenParams, ashraeR, createWind };
+return { CHARNOCK_ALPHA, NU_AIR, G0, makeRng, logLaw, seaZ0, seaUstar, drydenParams, LEE_LR, ashraeR, createWind };
 })();
 
 // ===== src/drone.js
