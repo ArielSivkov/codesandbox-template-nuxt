@@ -450,20 +450,25 @@
           if (obj.isInstancedMesh && typeof obj.dispose === 'function') {
             obj.dispose();
           }
-          if (obj.parent) obj.parent.remove(obj);
+          if (obj.parent && typeof obj.parent.remove === 'function') obj.parent.remove(obj);
         }
-        if (batchRoot && batchRoot.children && batchRoot.children.length === 0 && batchRoot.parent) {
+        if (batchRoot && batchRoot.children && batchRoot.children.length === 0 && batchRoot.parent && typeof batchRoot.parent.remove === 'function') {
           batchRoot.parent.remove(batchRoot);
         }
         for (var s = 0; s < hiddenOriginals.length; s++) {
-          hiddenOriginals[s].visible = true;
+          if (hiddenOriginals[s]) hiddenOriginals[s].visible = true;
         }
+        createdObjects.length = 0;
+        hiddenOriginals.length = 0;
       }
     };
   }
 
   var activeHandles = [];
   var hookInstalled = false;
+  var hookedProto = null;
+  var hookedOrigRender = null;
+  var hookedWrappedRender = null;
 
   function installRendererAutoCoalesceHook(THREE) {
     if (hookInstalled || !THREE || !THREE.WebGLRenderer || !THREE.WebGLRenderer.prototype) return;
@@ -484,7 +489,7 @@
             var activeCalls = countActiveDrawCalls(scene);
             if (activeCalls > 92) {
               var handle = coalesceIntegrationScene(THREE, scene);
-              if (handle.coalescedSourceMeshes > 0) activeHandles.push(handle);
+              if (handle.coalescedSourceMeshes > 0 && activeHandles.length < 200) activeHandles.push(handle);
             }
             scene.__yzw14LastFrame = scene.__yzw14Frames;
           }
@@ -498,6 +503,9 @@
     };
     wrappedRender.__yzw14Hooked = true;
     THREE.WebGLRenderer.prototype.render = wrappedRender;
+    hookedProto = THREE.WebGLRenderer.prototype;
+    hookedOrigRender = origRender;
+    hookedWrappedRender = wrappedRender;
     hookInstalled = true;
   }
 
@@ -511,7 +519,7 @@
       if (T) installRendererAutoCoalesceHook(T);
       if (T && world && world.scene) {
         var h = coalesceIntegrationScene(T, world.scene);
-        if (h.coalescedSourceMeshes > 0) activeHandles.push(h);
+        if (h.coalescedSourceMeshes > 0 && activeHandles.length < 200) activeHandles.push(h);
       }
     },
     tick: function (world, dt) {
@@ -522,7 +530,7 @@
       var T = (typeof window !== 'undefined' && window.THREE) || (world && world.THREE);
       if (T && world && world.scene && countActiveDrawCalls(world.scene) > 92) {
         var h = coalesceIntegrationScene(T, world.scene);
-        if (h.coalescedSourceMeshes > 0) activeHandles.push(h);
+        if (h.coalescedSourceMeshes > 0 && activeHandles.length < 200) activeHandles.push(h);
       }
     },
     dispose: function () {
@@ -531,6 +539,13 @@
         var h = activeHandles.pop();
         if (h && typeof h.dispose === 'function') h.dispose();
       }
+      if (hookInstalled && hookedProto && hookedProto.render === hookedWrappedRender && typeof hookedOrigRender === 'function') {
+        hookedProto.render = hookedOrigRender;
+      }
+      hookInstalled = false;
+      hookedProto = null;
+      hookedOrigRender = null;
+      hookedWrappedRender = null;
     }
   };
 

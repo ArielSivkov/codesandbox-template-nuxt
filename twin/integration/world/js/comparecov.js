@@ -109,7 +109,7 @@
           if (core.segHit(cx, cz, tx, tz, p[i * 2], p[i * 2 + 1], p[j * 2], p[j * 2 + 1])) return true; } }
       return false;
     },
-    quality(d, inc) { return d <= core.GOOD_M && inc <= core.GOOD_INC ? 2 : d <= core.PART_M && inc <= core.PART_INC ? 1 : 0; },
+    quality(d, inc) { if (!Number.isFinite(d) || !Number.isFinite(inc) || d < 0 || inc < 0) return 0; return d <= core.GOOD_M && inc <= core.GOOD_INC ? 2 : d <= core.PART_M && inc <= core.PART_INC ? 1 : 0; },
     /** אילו חזיתות נראות בצילום. cam = {x, z, heading, hfov}; blds = [{id, p, …}].
      *  לכל קיר דוגמים 3 נקודות (¼, ½, ¾): בתוך שדה הראייה, פונה למצלמה, לא נחסם. f = החלק שנראה (0..1), d = מרחק לאמצע, inc = זווית מהניצב.
      *  מחזיר [{id, edges: [{i, d, inc, f, q, sector}]}] – רק קירות עם q>0. */
@@ -139,7 +139,12 @@
     accumulate(cov, vis) {
       if (!cov || typeof cov.get !== 'function') return cov;
       for (const v of vis || []) { if (!v || !Array.isArray(v.edges)) continue; let m = cov.get(v.id); if (!m) cov.set(v.id, m = new Map());
-        for (const e of v.edges) { if (!e) continue; const o = m.get(e.i); if (!o) m.set(e.i, { q: e.q, d: e.d, f: e.f }); else { if (e.q > o.q) o.q = e.q; if (e.d < o.d) o.d = e.d; if (e.f > o.f) o.f = e.f; } } }
+        for (const e of v.edges) {
+          if (!e || e.i == null || !Number.isFinite(e.q) || !Number.isFinite(e.d) || !Number.isFinite(e.f)) continue;
+          const o = m.get(e.i);
+          if (!o) m.set(e.i, { q: e.q, d: e.d, f: e.f });
+          else { if (e.q > o.q) o.q = e.q; if (e.d < o.d) o.d = e.d; if (e.f > o.f) o.f = e.f; }
+        } }
       return cov;
     },
     /** מצב בניין: {status: 'good'|'partial'|'missing', label, good, any (חלק מאורך הקירות 0..1), minD, hint, sectors: [{sector, len, good, any}]} */
@@ -203,7 +208,12 @@
       let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = t[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0;
     },
     zip(files) {
-      const enc = s => { const str = String(s == null ? '' : s); const u = new Uint8Array(str.length); for (let i = 0; i < str.length; i++) u[i] = str.charCodeAt(i) & 0x7F; return u; };
+      const enc = s => {
+        const clean = String(s == null ? '' : s).replace(/\\/g, '/').split('/').filter(seg => seg && seg !== '.' && seg !== '..').join('/').slice(0, 255) || 'file';
+        const u = new Uint8Array(clean.length);
+        for (let i = 0; i < clean.length; i++) u[i] = clean.charCodeAt(i) & 0x7F;
+        return u;
+      };
       const recs = []; let size = 22;
       for (const f of Array.isArray(files) ? files : []) {
         if (!f) continue;

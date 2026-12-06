@@ -798,6 +798,42 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'גדרה מזרח / קדרון', slug: 'gedera_east_kidron', lat: 31.80939, lon: 34.78783, inLocalNat: true },
       { name: 'רמת השרון מערב / מורשה מערב', slug: 'ramathasharon_w', lat: 32.14318, lon: 34.82872, inLocalNat: true },
     ],
+    block89: [
+      { name: 'טייבה צפון-מזרח / קלאנסווה מזרח', slug: 'tayibe_ne_197_687', lat: 32.28784, lon: 34.98736, inLocalNat: true },
+      { name: 'ראשון לציון צפון / נחלת יהודה', slug: 'nahalatyehuda_rlz', lat: 31.98073, lon: 34.78706, inLocalNat: true },
+      { name: 'חולון דרום-מזרח / קריית שרת', slug: 'kiryatsharet_holon', lat: 32.00778, lon: 34.78694, inLocalNat: true },
+      { name: 'רמת השרון מרכז / מורשה-נווה מגן', slug: 'ramathasharon_magen', lat: 32.13420, lon: 34.83935, inLocalNat: true },
+    ],
+    block90: [
+      { name: 'ראש העין מזרח / נווה אפק', slug: 'neveafek_roshhaayin', lat: 32.08941, lon: 34.96665, inLocalNat: true },
+      { name: 'נתניה מרכז-מזרח / נאות הרצל', slug: 'neotherzl_netanya', lat: 32.33267, lon: 34.87042, inLocalNat: true },
+      { name: 'הוד השרון מערב / מגדיאל מערב', slug: 'hodhasharon_magdielw', lat: 32.15235, lon: 34.88168, inLocalNat: true },
+      { name: 'כפר סבא מערב / גאולים-רעננה מזרח', slug: 'kfarsaba_geulim', lat: 32.17943, lon: 34.89219, inLocalNat: true },
+    ],
+    block91: [
+      { name: 'חולון מזרח / תל גיבורים-אזור', slug: 'azor_holoneast', lat: 32.01684, lon: 34.79748, inLocalNat: true },
+      { name: 'צפון תל אביב / צהלה-נאות אפקה', slug: 'tzahala_neotafeka', lat: 32.11616, lon: 34.83942, inLocalNat: true },
+      { name: 'רמלה צפון / גני דן-לוד דרום', slug: 'ganedan_ramla', lat: 31.93589, lon: 34.87186, inLocalNat: true },
+      { name: 'אבן יהודה צפון / כפר נטר דרום', slug: 'evenyehuda_north', lat: 32.27859, lon: 34.88123, inLocalNat: true },
+    ],
+    block92: [
+      { name: 'פתח תקווה דרום-מזרח / כפר סירקין דרום', slug: 'pt_sirkin_s', lat: 32.07126, lon: 34.91374, inLocalNat: true },
+      { name: 'תל אביב / יד אליהו מרכז', slug: 'yadeliyahu_tlv', lat: 32.06193, lon: 34.79728, inLocalNat: true },
+      { name: 'פתח תקווה צפון-מזרח / סגולה-עמישב', slug: 'pt_segula_n', lat: 32.09829, lon: 34.90306, inLocalNat: true },
+      { name: 'יפו דרום / יפו ג׳-גבעת עלייה', slug: 'jaffa_south_g', lat: 32.03473, lon: 34.75506, inLocalNat: true },
+    ],
+    block93: [
+      { name: 'רעננה מערב / קריית גנים-הרצליה צפון', slug: 'raanana_west_184_675', lat: 32.17932, lon: 34.84978, inLocalNat: true },
+      { name: 'כפר שמריהו / רשפון דרום', slug: 'kfarshmariahu_n', lat: 32.18821, lon: 34.80732, inLocalNat: true },
+      { name: 'נתניה צפון / עין התכלת-קריית צאנז מזרח', slug: 'netanya_north_186_693', lat: 32.34169, lon: 34.87039, inLocalNat: true },
+      { name: 'בת ים מרכז-מזרח / בלפור-רמת יוסף', slug: 'batyam_ramatyosef', lat: 32.01669, lon: 34.75514, inLocalNat: true },
+    ],
+    block94: [
+      { name: 'תל אביב מזרח / רמת ישראל-גבעתיים דרום', slug: 'ramatisrael_tlv', lat: 32.06196, lon: 34.80787, inLocalNat: true },
+      { name: 'כפר סבא מזרח / קפלן-הדרים', slug: 'kfarsaba_kaplan', lat: 32.17950, lon: 34.92400, inLocalNat: true },
+      { name: 'תל אביב / בבלי-פארק הירקון', slug: 'bavli_yarkon_tlv', lat: 32.08898, lon: 34.79716, inLocalNat: true },
+      { name: 'ראש העין מערב / גבעת טל', slug: 'givat_tal_roshhaayin', lat: 32.08937, lon: 34.94546, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

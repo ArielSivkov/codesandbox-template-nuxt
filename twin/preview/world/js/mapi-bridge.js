@@ -17,14 +17,36 @@
     var api = factory();
     root.ESHMapiBridge = api;
     if (root.YZW && typeof root.YZW.register === 'function') {
+      var lastWorld = null;
       root.YZW.register({
         id: 'mapi-itm-dem-bridge',
         order: 5,
         init: function (world) {
+          lastWorld = world || null;
           if (world) {
             world.coords = world.coords || {};
+            if (!world._mapiBridgeInit) {
+              world._mapiBridgePrevOffset = world.coords.sampleOffset;
+              world._mapiBridgeHasPrevOffset = Object.prototype.hasOwnProperty.call(world.coords, 'sampleOffset');
+              world._mapiBridgeInit = true;
+            }
             world.coords.sampleOffset = { dE: api.SAMPLE_TO_ITM_OFFSET.dE, dN: api.SAMPLE_TO_ITM_OFFSET.dN };
             world.mapiBridge = api;
+          }
+        },
+        update: function () {},
+        dispose: function (world) {
+          world = world || lastWorld;
+          lastWorld = null;
+          if (world) {
+            if (world._mapiBridgeInit && world.coords) {
+              if (world._mapiBridgeHasPrevOffset) world.coords.sampleOffset = world._mapiBridgePrevOffset;
+              else delete world.coords.sampleOffset;
+              delete world._mapiBridgePrevOffset;
+              delete world._mapiBridgeHasPrevOffset;
+              delete world._mapiBridgeInit;
+            }
+            if (world.mapiBridge === api) delete world.mapiBridge;
           }
         }
       });
@@ -48,6 +70,9 @@
 
   // המרה ממסגרת המשחק המקומית (sample) ל-ITM EPSG:2039 (עם אופציה לתיקון סיבוב התכנסות המרידיאנים)
   function sampleToItm(sampleE, sampleN, applyConvergence) {
+    if (!Number.isFinite(sampleE) || !Number.isFinite(sampleN) || Math.abs(sampleE) > 1e9 || Math.abs(sampleN) > 1e9) {
+      return { easting: 0, northing: 0 };
+    }
     var dE = SAMPLE_TO_ITM_OFFSET.dE;
     var dN = SAMPLE_TO_ITM_OFFSET.dN;
     if (applyConvergence) {
@@ -65,6 +90,9 @@
   }
 
   function itmToSample(itmE, itmN, applyConvergence) {
+    if (!Number.isFinite(itmE) || !Number.isFinite(itmN) || Math.abs(itmE) > 1e9 || Math.abs(itmN) > 1e9) {
+      return { sampleE: 0, sampleN: 0 };
+    }
     var dE = SAMPLE_TO_ITM_OFFSET.dE;
     var dN = SAMPLE_TO_ITM_OFFSET.dN;
     if (applyConvergence) {
@@ -109,7 +137,11 @@
   var M0 = meridianArc(ITM.lat0);
 
   function wgs84ToItm(latDeg, lonDeg) {
-    var lat = latDeg * DEG2RAD, lon = lonDeg * DEG2RAD;
+    if (!Number.isFinite(latDeg) || !Number.isFinite(lonDeg) || Math.abs(latDeg) > 90 || Math.abs(lonDeg) > 180) {
+      return { easting: 0, northing: 0 };
+    }
+    var clampedLat = Math.max(-89.999, Math.min(89.999, latDeg));
+    var lat = clampedLat * DEG2RAD, lon = lonDeg * DEG2RAD;
     var sLat = Math.sin(lat), cLat = Math.cos(lat);
     var N_w = WGS84.a / Math.sqrt(1 - WGS84.e2 * sLat * sLat);
     var X = N_w * cLat * Math.cos(lon);
@@ -149,6 +181,7 @@
 
   // תבליט גבעת יונה ללא חיתוך (משמר 49.0 מ' בפסגת מפ"י ו-53.0 מ' בתל המגדלור)
   function evalGivatYonaUnclippedASL(itmE, itmN) {
+    if (!Number.isFinite(itmE) || !Number.isFinite(itmN)) return 0.0;
     var coastE = 165960.0 + 0.16 * (itmN - 635250.0);
     if (itmE <= coastE) return 0.0;
     var distBeach = Math.max(0.0, itmE - coastE);
@@ -169,6 +202,7 @@
   // מיזוג כל DEM גס (כגון Open-Meteo 90m שחותך ב-34.8 מ' או SRTM 30m) עם פסגות הבקרה של מפ"י (גבעת יונה + גבעת קוזלובסקי)
   function fuseCoarseDemWithMapiPeaks(itmE, itmN, coarseDemMeters) {
     var z = Number.isFinite(coarseDemMeters) ? coarseDemMeters : 0.0;
+    if (!Number.isFinite(itmE) || !Number.isFinite(itmN)) return z;
     // גבעת יונה באשדוד (E=165950..167300, N=635250..636350)
     if (itmE >= 165950 && itmE <= 167300 && itmN >= 635250 && itmN <= 636350) {
       var gy = evalGivatYonaUnclippedASL(itmE, itmN);
@@ -185,7 +219,9 @@
 
   // פענוח פיקסל RGB מאריח גובה חינמי של AWS Terrain Tiles (Terrarium PNG)
   function decodeTerrariumRGB(r, g, b) {
-    return (r * 256.0 + g + b / 256.0) - 32768.0;
+    if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return 0.0;
+    var cr = Math.max(0, Math.min(255, r)), cg = Math.max(0, Math.min(255, g)), cb = Math.max(0, Math.min(255, b));
+    return (cr * 256.0 + cg + cb / 256.0) - 32768.0;
   }
 
   return {

@@ -11,12 +11,14 @@ var KV_DB = 'esh27_scan_kv';
 var SYNC_TAG = 'esh27-upload';
 var BUDGET_MS = 150000; // Chrome עוצר אירוע sync אחרי ~3 דקות; ממשיכים באירוע חדש
 
-self.addEventListener('install', function () { self.skipWaiting(); });
-self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
+if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') {
+  self.addEventListener('install', function () { self.skipWaiting(); });
+  self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
 
-self.addEventListener('sync', function (e) {
-  if (e.tag === SYNC_TAG) e.waitUntil(flushQueue());
-});
+  self.addEventListener('sync', function (e) {
+    if (e.tag === SYNC_TAG) e.waitUntil(flushQueue());
+  });
+}
 
 function idbOpen(name, upgrade) {
   return new Promise(function (resolve, reject) {
@@ -61,11 +63,11 @@ function itemSession(item) {
   return m ? m[1] : 'bg_' + new Date().toISOString().slice(0, 10);
 }
 function dataUrlToBytes(dataUrl) {
-  var s = String(dataUrl || '');
-  var idx = s.indexOf(',');
+  if (typeof dataUrl !== 'string' || dataUrl.length > 36000000 || dataUrl.slice(0, 5).toLowerCase() !== 'data:') return new Uint8Array(0);
+  var idx = dataUrl.indexOf(',');
   if (idx < 0) return new Uint8Array(0);
   try {
-    var bin = atob(s.slice(idx + 1));
+    var bin = atob(dataUrl.slice(idx + 1));
     var u8 = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     return u8;
@@ -85,14 +87,18 @@ function metaB64Url(obj) {
 }
 
 async function uploadOne(item, key, left) {
-  var u = new URL('/api/upload', self.location.origin);
+  if (!item || typeof item !== 'object' || typeof item.dataUrl !== 'string') return null;
+  var body = dataUrlToBytes(item.dataUrl);
+  if (!body.byteLength) return null;
+  var origin = (typeof self !== 'undefined' && self.location && self.location.origin) ? self.location.origin : 'https://scan.esh27.com';
+  var u = new URL('/api/upload', origin);
   u.searchParams.set('session', itemSession(item));
   u.searchParams.set('name', String((item && (item.name || item.id)) || 'frame.jpg'));
   var rawMeta = item && item.meta && typeof item.meta === 'object' && !Array.isArray(item.meta) ? item.meta : {};
   var meta = Object.assign({}, rawMeta, { uploadedBy: 'sw-' + SW_VERSION });
   var headers = { 'Content-Type': 'image/jpeg', 'X-Meta': metaB64Url(meta), 'X-Queue-Depth': String(left) };
   if (key) headers['X-Key'] = key;
-  return fetch(u.href, { method: 'POST', headers: headers, body: dataUrlToBytes(item.dataUrl) });
+  return fetch(u.href, { method: 'POST', headers: headers, body: body });
 }
 
 async function flushQueue() {
@@ -101,6 +107,7 @@ async function flushQueue() {
   var db = await openQueue();
   try {
     var ids = await reqP(db.transaction('frames').objectStore('frames').getAllKeys());
+    if (!Array.isArray(ids)) return;
     ids.sort(function (a, b) { var sa = String(a), sb = String(b); return sa < sb ? -1 : sa > sb ? 1 : 0; });
     var t0 = Date.now(), failures = 0, ranOut = false;
     for (var i = 0; i < ids.length; i++) {

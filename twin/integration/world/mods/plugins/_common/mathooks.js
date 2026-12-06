@@ -22,10 +22,12 @@
     const rec = slot => { let r = S.get(slot); if (!r) S.set(slot, r = { def: null, meta: {}, ovr: null, subs: new Set() }); return r; };
     const cur = r => r.ovr || r.def;
     const fire = (r, nw, old) => { if (nw === old) return; for (const fn of [...r.subs]) { try { fn(nw, old); } catch (e) { console.warn('[yzmat]', kind, e); } } };
+    const okSlot = s => typeof s === 'string' && s.length > 0;
+    const normMeta = m => (m && typeof m === 'object' && !Array.isArray(m)) ? Object.assign({}, m) : {};
     return {
-      provide(slot, obj, meta) { if (!slot) return obj; const r = rec(slot), old = cur(r); r.def = obj; r.meta = Object.assign({}, meta || {}); if (!r.ovr) fire(r, obj, old); return obj; },
+      provide(slot, obj, meta) { if (!okSlot(slot)) return obj; const r = rec(slot), old = cur(r); r.def = obj; r.meta = normMeta(meta); if (!r.ovr) fire(r, obj, old); return obj; },
       override(slot, v) {
-        if (!slot) return () => {};
+        if (!okSlot(slot)) return () => {};
         const r = rec(slot), old = cur(r);
         let o = v;
         if (typeof v === 'function') {
@@ -33,12 +35,12 @@
         }
         const norm = o == null ? null : o;
         r.ovr = norm; fire(r, cur(r), old);
-        return () => { if (norm == null || r.ovr !== norm) return; const was = cur(r); r.ovr = null; fire(r, cur(r), was); };
+        return () => { if (norm == null || r.ovr !== norm) return; const was = cur(r); r.ovr = null; fire(r, cur(r), was); if (!r.def && !r.subs.size) S.delete(slot); };
       },
-      get(slot) { const r = S.get(slot); return r ? cur(r) : null; },
-      meta(slot) { const r = S.get(slot); return r ? r.meta : null; },
-      on(slot, fn) { if (!slot || typeof fn !== 'function') return () => {}; const r = rec(slot); r.subs.add(fn); return () => r.subs.delete(fn); },
-      withdraw(slot) { const r = S.get(slot); if (!r) return; const old = cur(r); r.def = null; if (!r.ovr) fire(r, cur(r), old); },
+      get(slot) { if (!okSlot(slot)) return null; const r = S.get(slot); return r ? cur(r) : null; },
+      meta(slot) { if (!okSlot(slot)) return null; const r = S.get(slot); return r ? Object.assign({}, r.meta) : null; },
+      on(slot, fn) { if (!okSlot(slot) || typeof fn !== 'function') return () => {}; const r = rec(slot); r.subs.add(fn); return () => r.subs.delete(fn); },
+      withdraw(slot) { if (!okSlot(slot)) return; const r = S.get(slot); if (!r) return; const old = cur(r); r.def = null; r.meta = {}; if (!r.ovr) fire(r, cur(r), old); if (!r.ovr && !r.subs.size) S.delete(slot); },
       slots() { return [...S.entries()].map(([k, r]) => ({ slot: k, owner: r.meta.owner || '', overridden: !!r.ovr, has: !!cur(r), note: r.meta.note || '' })); },
     };
   }

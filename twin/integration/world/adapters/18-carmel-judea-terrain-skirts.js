@@ -122,20 +122,20 @@ function createTerrainSampler(demConfig) {
       assertFinite(n, 'northing');
       let weightedSum = 0;
       let weightTotal = 0;
-      let nearestDistSq = Infinity;
+      let nearestDist = Infinity;
       let nearestZ = pts[0].z;
       for (let i = 0; i < pts.length; i++) {
         const dx = e - pts[i].e;
         const dy = n - pts[i].n;
-        const distSq = dx * dx + dy * dy;
-        if (distSq < nearestDistSq) {
-          nearestDistSq = distSq;
+        const dist = Math.hypot(dx, dy);
+        if (dist < nearestDist) {
+          nearestDist = dist;
           nearestZ = pts[i].z;
         }
-        if (distSq < 1e-8) {
+        if (dist < 1e-4) {
           return pts[i].z;
         }
-        const w = 1.0 / Math.pow(Math.sqrt(distSq), power);
+        const w = 1.0 / Math.pow(dist, power);
         if (Number.isFinite(w) && w > 0) {
           weightedSum += w * pts[i].z;
           weightTotal += w;
@@ -153,9 +153,11 @@ function createTerrainSampler(demConfig) {
 function signedPolygonArea2D(ring) {
   let area2 = 0;
   const n = ring.length;
+  if (n < 3) return 0;
+  const x0 = ring[0][0], y0 = ring[0][1];
   for (let i = 0; i < n; i++) {
-    const [x1, y1] = ring[i];
-    const [x2, y2] = ring[(i + 1) % n];
+    const x1 = ring[i][0] - x0, y1 = ring[i][1] - y0;
+    const x2 = ring[(i + 1) % n][0] - x0, y2 = ring[(i + 1) % n][1] - y0;
     area2 += x1 * y2 - x2 * y1;
   }
   return 0.5 * area2;
@@ -568,16 +570,21 @@ if (typeof module === 'object' && module.exports) {
 } else if (root) {
   root.TwinCarmelJudeaSkirts = exportedApi;
   if (root.YZW && typeof root.YZW.register === 'function') {
+    let lastWorld = null;
     root.YZW.register({
       id: 'carmel-judea-terrain-skirts',
       name: 'חצאיות ביסוס טופוגרפיות – כרמל והרי יהודה',
       order: 18,
       init: function (world) {
+        lastWorld = world || null;
         if (world) world.terrainSkirts = exportedApi;
         return exportedApi;
       },
+      update: function () {},
       dispose: function (world) {
-        if (world && world.terrainSkirts) delete world.terrainSkirts;
+        const w = world || lastWorld;
+        if (w && w.terrainSkirts === exportedApi) delete w.terrainSkirts;
+        lastWorld = null;
       }
     });
   }

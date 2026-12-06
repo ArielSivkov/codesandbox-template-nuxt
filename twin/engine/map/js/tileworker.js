@@ -6,7 +6,8 @@
 (function (G) {
 'use strict';
 const IN_WORKER = typeof document === 'undefined';
-if (IN_WORKER) { self.window = self; importScripts('../vendor/three.min.js'); }   // רק בשביל earcut (THREE.ShapeUtils); הקובץ כבר במטמון הדפדפן
+if (IN_WORKER) { self.window = self; if (typeof importScripts === 'function') importScripts('../vendor/three.min.js'); }   // רק בשביל earcut (THREE.ShapeUtils); הקובץ כבר במטמון הדפדפן
+const TILE_KEY_RE = /^-?\d+_-?\d+$/;
 const earcut = (contour, holes) => (G.THREE || self.THREE).ShapeUtils.triangulateShape(contour, holes);
 let CFG = { base: 'data/', tile: 1000 };
 let MEAS = {};               // osmId (בלי קידומת w) → {floors, source}
@@ -49,7 +50,7 @@ function decodeB5(v, t, key) {
   M.src = new Array(n); M.used = new Array(n); M.typ = new Array(n); M.names = new Array(n); M.cen = new Float32Array(2 * n); M.rings = new Array(n);
   bArr.forEach((b, k) => {
     if (!b || typeof b !== 'object') { M.rings[k] = []; return; }
-    M.ids[k] = b.i; M.area[k] = b.a; M.base[k] = b.z / Q; M.h[k] = b.h / Q; M.sg[k] = b.s / Q; M.f[k] = b.f; M.flo[k] = b.fl; M.fhi[k] = b.fh; M.conf[k] = b.c == null ? -1 : b.c;
+    M.ids[k] = b.i; M.area[k] = Number.isFinite(b.a) ? b.a : 0; M.base[k] = Number.isFinite(b.z) ? b.z / Q : 0; M.h[k] = Number.isFinite(b.h) && b.h > 0 ? b.h / Q : 3; M.sg[k] = Number.isFinite(b.s) && b.s >= 0 ? b.s / Q : 0; M.f[k] = Number.isFinite(b.f) ? b.f : 0; M.flo[k] = Number.isFinite(b.fl) ? b.fl : 0; M.fhi[k] = Number.isFinite(b.fh) ? b.fh : 0; M.conf[k] = b.c == null || !Number.isFinite(b.c) ? -1 : b.c;
     M.src[k] = b.src || ''; M.used[k] = b.u || ''; M.typ[k] = b.t || ''; M.names[k] = b.n || '';
     M.roof[k] = b.rs === 'gabled' || b.rs === 'gable' ? 2 : b.rs === 'hipped' || b.rs === 'hip' ? 3 : b.t === 'roof' ? 1 : 0;   // rs = roof:shape (הצעה לגדוד 5); אחרת שטוח + מעקה
     const rings = (b.r || []).map((r, i) => orient(dedupe(decodeRing(r, Q)), i === 0)).filter(r => r.length >= 6);
@@ -252,11 +253,17 @@ function seaEdge(M) { // לחיבור "הים הרחוק": האם יש ים בק
 }
 async function handle(m) {
   if (!m || typeof m !== 'object') return { ok: false, err: 'bad-message' };
-  if (m.type === 'init') { if (m.cfg && typeof m.cfg === 'object') Object.assign(CFG, m.cfg); return { ok: true }; }
+  if (m.type === 'init') {
+    if (m.cfg && typeof m.cfg === 'object') {
+      if (typeof m.cfg.base === 'string' && m.cfg.base) CFG.base = m.cfg.base;
+      if (Number.isFinite(m.cfg.tile) && m.cfg.tile > 0) CFG.tile = m.cfg.tile;
+    }
+    return { ok: true };
+  }
   if (m.type === 'meas') { MEAS = (m.meas && typeof m.meas === 'object') ? m.meas : {}; return { ok: true }; }
   if (m.type === 'roofdemo') { ROOF_DEMO = !!m.on; return { ok: true }; }
   if (m.type === 'build') {
-    if (typeof m.key !== 'string' || !m.key) return { ok: false, err: 'bad-key' };
+    if (typeof m.key !== 'string' || !TILE_KEY_RE.test(m.key)) return { ok: false, err: 'bad-key' };
     const t0 = performance.now(), M = await getModel(m.key), [tx, ty] = m.key.split('_').map(Number), tr = [];
     const res = { key: m.key, lod: m.lod, bytes: M.bytes };
     if (m.wantMeta) {
@@ -279,7 +286,7 @@ async function handle(m) {
     res.ms = performance.now() - t0;
     return [res, tr];
   }
-  if (m.type === 'geom') { if (typeof m.key !== 'string' || !m.key) return { ok: false, err: 'bad-key' }; const M = await getModel(m.key); const R = M.rings && M.rings[m.k]; return { key: m.key, k: m.k, rings: Array.isArray(R) ? R.map(r => Array.from(r)) : [] }; }
+  if (m.type === 'geom') { if (typeof m.key !== 'string' || !TILE_KEY_RE.test(m.key)) return { ok: false, err: 'bad-key' }; const M = await getModel(m.key); const R = M.rings && M.rings[m.k]; return { key: m.key, k: m.k, rings: Array.isArray(R) ? R.map(r => Array.from(r)) : [] }; }
   if (m.type === 'street') { const out = [];
     for (const [key, M] of cache) { const [tx, ty] = key.split('_').map(Number), ox = tx * CFG.tile, on = ty * CFG.tile;
       for (const r of M.roads) if (r.name === m.name) { const p = r.pts; for (let k = 2; k < p.length; k += 2) out.push(ox + p[k - 2], on + p[k - 1], terrH(M, p[k - 2], p[k - 1]), ox + p[k], on + p[k + 1], terrH(M, p[k], p[k + 1])); } }

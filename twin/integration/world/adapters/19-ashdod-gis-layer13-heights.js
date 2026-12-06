@@ -61,7 +61,8 @@
       if (seen[c[5]]) continue;
       seen[c[5]] = true;
       var dtm = c[8] !== undefined && Number.isFinite(c[8]) ? c[8] : 12.5;
-      merged.push([c[0], c[1], c[2], Number.isFinite(c[3]) && c[3] > 0 ? c[3] : 1, Number.isFinite(c[4]) && c[4] > 0 ? c[4] : 100, c[5], c[6], Number.isFinite(c[7]) && c[7] >= 0 ? c[7] : 0.55, dtm]);
+      var tier = Number.isFinite(c[6]) ? c[6] : 2;
+      merged.push([c[0], c[1], c[2], Number.isFinite(c[3]) && c[3] > 0 ? c[3] : 1, Number.isFinite(c[4]) && c[4] > 0 ? c[4] : 100, c[5], tier, Number.isFinite(c[7]) && c[7] >= 0 ? c[7] : 0.55, dtm]);
     }
     activeRecords = merged;
     spatialHash = buildSpatialHash(activeRecords);
@@ -234,6 +235,7 @@
     dispose(S.world || world);
     S.world = world;
     var THREE = root.THREE;
+    if (typeof THREE.Group !== 'function') return;
     S.group = new THREE.Group();
     S.group.name = 'ashdod-gis-layer13-heights-b33';
 
@@ -256,39 +258,42 @@
       }
     });
 
-    var count = Math.min(96, HAEREZ_FUSED_RECORDS.length);
-    S.geo = new THREE.BoxGeometry(0.85, 0.32, 0.85);
-    S.mat = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      roughness: 0.45,
-      metalness: 0.25
-    });
-    S.instMesh = new THREE.InstancedMesh(S.geo, S.mat, count);
-    S.instMesh.name = 'gis-layer13-survey-pins-instanced';
-    S.instMesh.castShadow = false;
-    S.instMesh.receiveShadow = false;
-    S.instMesh.frustumCulled = false;
-
-    var dummy = new THREE.Object3D();
-    var col = new THREE.Color();
     var anchorE = 166263.82;
     var anchorN = 634919.76;
-    for (var i = 0; i < count; i++) {
-      var rec = HAEREZ_FUSED_RECORDS[i];
-      dummy.position.set(rec[0] - anchorE, rec[2] + 0.2, -(rec[1] - anchorN));
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      S.instMesh.setMatrixAt(i, dummy.matrix);
-      col.setHex(rec[6] === 1 ? 0x34d399 : 0x38bdf8);
-      if (typeof S.instMesh.setColorAt === 'function') {
-        S.instMesh.setColorAt(i, col);
-      }
-    }
-    S.instMesh.instanceMatrix.needsUpdate = true;
-    if (S.instMesh.instanceColor) S.instMesh.instanceColor.needsUpdate = true;
+    if (typeof THREE.BoxGeometry === 'function' && typeof THREE.MeshStandardMaterial === 'function' &&
+        typeof THREE.InstancedMesh === 'function' && typeof THREE.Object3D === 'function' && typeof THREE.Color === 'function') {
+      var count = Math.min(96, HAEREZ_FUSED_RECORDS.length);
+      S.geo = new THREE.BoxGeometry(0.85, 0.32, 0.85);
+      S.mat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        roughness: 0.45,
+        metalness: 0.25
+      });
+      S.instMesh = new THREE.InstancedMesh(S.geo, S.mat, count);
+      S.instMesh.name = 'gis-layer13-survey-pins-instanced';
+      S.instMesh.castShadow = false;
+      S.instMesh.receiveShadow = false;
+      S.instMesh.frustumCulled = false;
 
-    S.group.add(S.instMesh);
+      var dummy = new THREE.Object3D();
+      var col = new THREE.Color();
+      for (var i = 0; i < count; i++) {
+        var rec = HAEREZ_FUSED_RECORDS[i];
+        dummy.position.set(rec[0] - anchorE, rec[2] + 0.2, -(rec[1] - anchorN));
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        S.instMesh.setMatrixAt(i, dummy.matrix);
+        col.setHex(rec[6] === 1 ? 0x34d399 : 0x38bdf8);
+        if (typeof S.instMesh.setColorAt === 'function') {
+          S.instMesh.setColorAt(i, col);
+        }
+      }
+      if (S.instMesh.instanceMatrix) S.instMesh.instanceMatrix.needsUpdate = true;
+      if (S.instMesh.instanceColor) S.instMesh.instanceColor.needsUpdate = true;
+
+      S.group.add(S.instMesh);
+    }
     if (typeof root.YZW_placeITM === 'function') {
       root.YZW_placeITM(S.group, anchorE, anchorN);
     } else {
@@ -301,6 +306,9 @@
 
   function dispose(world) {
     world = world || S.world;
+    if (S.group) {
+      (S.group.userData = S.group.userData || {}).__disposed = true;
+    }
     if (S.group && S.group.parent && typeof S.group.parent.remove === 'function') {
       S.group.parent.remove(S.group);
     } else if (S.group && world && world.scene && typeof world.scene.remove === 'function') {
@@ -310,17 +318,17 @@
       S.instMesh.dispose();
     }
     if (S.geo) {
-      S.geo.dispose();
+      if (typeof S.geo.dispose === 'function') S.geo.dispose();
       S.geo = null;
     }
     if (S.mat) {
-      S.mat.dispose();
+      if (typeof S.mat.dispose === 'function') S.mat.dispose();
       S.mat = null;
     }
     S.instMesh = null;
     S.group = null;
     S.patchedMeshCount = 0;
-    if (world && world.ashdodGisHeights) delete world.ashdodGisHeights;
+    if (world && world.ashdodGisHeights === api) delete world.ashdodGisHeights;
     S.world = null;
   }
 

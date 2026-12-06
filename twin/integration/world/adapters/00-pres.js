@@ -6,8 +6,11 @@
 (function () {
   'use strict';
   if (typeof window === 'undefined' || typeof document === 'undefined' || typeof location === 'undefined') return;
-  var qs = new URLSearchParams(location.search || '');
+  if (typeof URLSearchParams !== 'function' || window.__yzPresBooted) return;
+  var qs;
+  try { qs = new URLSearchParams(location.search || ''); } catch (_e) { return; }
   if (!qs.has('pres') || qs.get('pres') === '0') return;
+  window.__yzPresBooted = true;
   // מתאמי מעבדה שלא שייכים להצגה: סוכני המעבדה (59), קַו (60, פונה לשרת חיצוני), מתזמר SpaceX/A27 (80)
   var off = { agents: '0', kav: '0', 'spacex-a27-world-orchestrator': '0', nointro: '' };
   var changed = false;
@@ -46,7 +49,8 @@
           '<li>שמש וצל לפי תאריך ושעה, ושעות שמש בכל חזית</li>' +
           '<li>אומדן כמויות למעטפת בניין, ושרטוט מגרש על המפה</li>' +
           '<li>מה שמשוער – מסומן "משוער" על המסך</li>';
-        p.after(ul);
+        if (typeof p.after === 'function') p.after(ul);
+        else if (p.parentNode && typeof p.parentNode.insertBefore === 'function') p.parentNode.insertBefore(ul, p.nextSibling || null);
       }
     }
     var foot = L.querySelector('p[style]');
@@ -65,7 +69,7 @@
   // כניסה "ברמת הרחוב": נקודת ההתחלה הרגילה עומדת מול גזע עץ על המדרכה. בהצגה – 15% מתחילת מקטע הארז
   // (164765.1,634196.2)→(164737.0,634132.0) מסגרת האריחים, אותו כיוון: מבט פתוח לאורך הרחוב (נבדק בצילום, 30.11.2026).
   function street() {
-    if (!window.YZW || !YZW.bus) return false;
+    if (!window.YZW || !YZW.bus || typeof YZW.bus.on !== 'function') return false;
     YZW.bus.on('started', function (e) {
       if (!e || e.mode !== 'walk' || qs.has('at') || !(YZW.world && YZW.world.home)) return;
       var A = [164765.1, 634196.2], B = [164737.0, 634132.0], t = 0.15;
@@ -75,6 +79,6 @@
   }
   function boot() { splash(); var n = 0, t = setInterval(function () { if (buttons() || ++n > 400) clearInterval(t); }, 50);
     var m = 0, u = setInterval(function () { if (street() || ++m > 400) clearInterval(u); }, 20);
-    if (window.addEventListener) window.addEventListener('pagehide', function () { clearInterval(t); clearInterval(u); }); }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+    if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', function () { clearInterval(t); clearInterval(u); }); }
+  if (document.readyState === 'loading' && typeof document.addEventListener === 'function') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

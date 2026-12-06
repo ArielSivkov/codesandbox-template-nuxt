@@ -64,7 +64,7 @@
     /** מצב המצפן לתצוגה: {state: 'ok'|'unknown'|'uncal'|'none', text} */
     compassState(raw) {
       if (!raw) return { state: 'none', text: 'אין מצפן בדפדפן הזה' };
-      if (raw.source === 'relative' || raw.accuracy === -1) return { state: 'uncal', text: 'המצפן לא מכויל' };
+      if (raw.source === 'relative' || (typeof raw.accuracy === 'number' && raw.accuracy < 0)) return { state: 'uncal', text: 'המצפן לא מכויל' };
       if (raw.accuracy == null || !Number.isFinite(raw.accuracy)) return { state: 'unknown', text: 'המצפן לא מכויל? הדפדפן לא מדווח דיוק' };
       return { state: 'ok', text: `מצפן ±${Math.round(raw.accuracy)}° לפי הטלפון` };
     },
@@ -87,8 +87,9 @@
     },
     /** התכנסות הרשת במעלות: כיוון רשת = כיוון אמיתי + c. מחושב מספרית מההמרה עצמה (itm.js), בלי קבוע. */
     gridConvergence(wgs84ToItm, lat, lon) {
-      if (typeof wgs84ToItm !== 'function' || !Number.isFinite(lat) || !Number.isFinite(lon)) return 0;
-      const a = wgs84ToItm(lat, lon), b = wgs84ToItm(lat + 0.001, lon);
+      if (typeof wgs84ToItm !== 'function' || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return 0;
+      let a, b;
+      try { a = wgs84ToItm(lat, lon); b = wgs84ToItm(lat + 0.001, lon); } catch (_) { return 0; }
       if (!a || !b || !Number.isFinite(a.E) || !Number.isFinite(a.N) || !Number.isFinite(b.E) || !Number.isFinite(b.N)) return 0;
       return Math.atan2(b.E - a.E, b.N - a.N) * R2D;
     },
@@ -117,6 +118,7 @@
       const fov = Number.isFinite(fovLong) ? clamp(fovLong, 1, 179) : core.DEFAULT_FOV_LONG;
       if (!Number.isFinite(vw) || !Number.isFinite(vh) || vw <= 0 || vh <= 0 || !Number.isFinite(pw) || !Number.isFinite(ph) || pw <= 0 || ph <= 0) return { v: fov, h: fov };
       const f = Math.max(vw, vh) / 2 / Math.tan(fov * D2R / 2), c = core.cropRect(vw, vh, pw, ph);
+      if (!(f > 0) || !Number.isFinite(f) || !(c.w > 0) || !(c.h > 0)) return { v: fov, h: fov };
       return { v: 2 * Math.atan(c.h / 2 / f) * R2D, h: 2 * Math.atan(c.w / 2 / f) * R2D };
     },
   };

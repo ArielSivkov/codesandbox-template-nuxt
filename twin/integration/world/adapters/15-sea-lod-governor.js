@@ -101,9 +101,10 @@
     const cellSize = (2 * halfExt) / N;
     const snapGrid = Math.max(cellSize, isFiniteNum(opts.minSnapM) && opts.minSnapM > 0 ? opts.minSnapM : cellSize);
 
-    const cx = snapToStep(isFiniteNum(center?.x) ? center.x : 0, snapGrid);
-    const cz = snapToStep(isFiniteNum(center?.z) ? center.z : 0, snapGrid);
-    const seaY = isFiniteNum(opts.seaLevel) ? opts.seaLevel : 0.0;
+    const clampCoord = (v) => Math.max(-1e7, Math.min(1e7, v));
+    const cx = snapToStep(isFiniteNum(center?.x) ? clampCoord(center.x) : 0, snapGrid);
+    const cz = snapToStep(isFiniteNum(center?.z) ? clampCoord(center.z) : 0, snapGrid);
+    const seaY = isFiniteNum(opts.seaLevel) ? clampCoord(opts.seaLevel) : 0.0;
     const coastEastX = isFiniteNum(opts.coastEastX) ? opts.coastEastX : Infinity;
 
     const vertsPerSide = N + 1;
@@ -231,18 +232,18 @@
     const cx = 0.5 * (minX + maxX);
     const cy = 0.5 * (minY + maxY);
     const cz = 0.5 * (minZ + maxZ);
-    let maxR2 = 0;
+    let maxR = 0;
     for (let i = 0; i < lim; i += 3) {
       const dx = positions[i] - cx;
       const dy = positions[i + 1] - cy;
       const dz = positions[i + 2] - cz;
-      const r2 = dx * dx + dy * dy + dz * dz;
-      if (r2 > maxR2) maxR2 = r2;
+      const r = Math.hypot(dx, dy, dz);
+      if (r > maxR) maxR = r;
     }
 
     return {
       center: { x: cx, y: cy, z: cz },
-      radius: Math.sqrt(maxR2),
+      radius: maxR,
       hasNaN: false,
     };
   }
@@ -428,17 +429,23 @@
       scripts: [],
       init(world, hostApi) {
         cleanup();
+        if (!world || typeof world !== 'object') return null;
         instance = attachGovernorToWorld(world);
         if (hostApi && typeof hostApi.on === 'function') {
           boundHost = hostApi;
           tierHandler = (tier) => {
             if (instance) instance.setTier(tier);
           };
-          const ret = hostApi.on('quality:tier', tierHandler);
-          if (typeof ret === 'function') unsubTier = ret;
+          try {
+            const ret = hostApi.on('quality:tier', tierHandler);
+            if (typeof ret === 'function') unsubTier = ret;
+          } catch (_) {
+            boundHost = null;
+            tierHandler = null;
+          }
         }
         if (hostApi && typeof hostApi.emit === 'function') {
-          hostApi.emit('sea-lod:ready', instance.getReport());
+          try { hostApi.emit('sea-lod:ready', instance.getReport()); } catch (_) {}
         }
         return instance;
       },

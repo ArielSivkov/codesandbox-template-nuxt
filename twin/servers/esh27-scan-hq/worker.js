@@ -17,7 +17,7 @@ export default {
       if (p === '/' && req.method === 'GET') return new Response(PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
         'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'self'; base-uri 'none'; form-action 'none'", 'Permissions-Policy': 'geolocation=(), microphone=()' } });
       if (p === '/health') return json({ ok: true, service: 'esh27-scan-hq', v: V });
-      if (!env || !env.HQ_KEY || env.HQ_KEY.length < 32 || !env.DB) return json({ ok: false, error: 'not configured' }, 503);
+      if (!env || typeof env.HQ_KEY !== 'string' || env.HQ_KEY.length < 32 || !env.DB) return json({ ok: false, error: 'not configured' }, 503);
       if (!eq(req.headers.get('X-Key') || '', env.HQ_KEY)) return json({ ok: false, error: 'Unauthorized' }, 401);
       const session = u.searchParams.get('session') || '', name = u.searchParams.get('name') || '';
       if (!safeName(session)) return json({ ok: false, error: 'session' }, 400);
@@ -28,7 +28,9 @@ export default {
       }
       if (p === '/api/chunk' && req.method === 'POST') {
         if (!safeName(name)) return json({ ok: false, error: 'name' }, 400);
-        const idx = parseInt(u.searchParams.get('idx'), 10), total = parseInt(u.searchParams.get('total'), 10);
+        const rawIdx = u.searchParams.get('idx') || '', rawTotal = u.searchParams.get('total') || '';
+        if (!/^\d+$/.test(rawIdx) || !/^\d+$/.test(rawTotal)) return json({ ok: false, error: 'idx/total' }, 400);
+        const idx = Number(rawIdx), total = Number(rawTotal);
         if (!(total >= 1 && total <= 40 && idx >= 0 && idx < total)) return json({ ok: false, error: 'idx/total' }, 400);
         const body = await req.arrayBuffer();
         if (!body.byteLength || body.byteLength > CHUNK_MAX) return json({ ok: false, error: 'chunk size' }, 413);
@@ -36,7 +38,9 @@ export default {
         if (idx === total - 1) {
           const c = await env.DB.prepare('SELECT COUNT(*) n, SUM(LENGTH(data)) bytes FROM hq_chunks WHERE session = ?1 AND name = ?2 AND idx < ?3').bind(session, name, total).first();
           if (!c || c.n !== total) return json({ ok: false, error: 'missing chunks', have: c ? c.n : 0, total }, 409);
-          const rw = parseInt(u.searchParams.get('w'), 10), rh = parseInt(u.searchParams.get('h'), 10);
+          if (!(Number.isInteger(c.bytes) && c.bytes > 0 && c.bytes <= total * CHUNK_MAX)) return json({ ok: false, error: 'invalid chunk bytes' }, 500);
+          const rawW = u.searchParams.get('w') || '', rawH = u.searchParams.get('h') || '';
+          const rw = /^\d+$/.test(rawW) ? Number(rawW) : NaN, rh = /^\d+$/.test(rawH) ? Number(rawH) : NaN;
           const w = Number.isInteger(rw) && rw > 0 && rw <= 20000 ? rw : null;
           const h = Number.isInteger(rh) && rh > 0 && rh <= 20000 ? rh : null;
           let meta = '{}';
@@ -50,7 +54,7 @@ export default {
         return json({ ok: true, done: false });
       }
       return json({ ok: false, error: 'not found' }, 404);
-    } catch (e) { return json({ ok: false, error: 'guarded', detail: String(e).slice(0, 200) }, 500); }
+    } catch (e) { return json({ ok: false, error: 'guarded' }, 500); }
   },
 };
 const PAGE = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ESH27 scan HQ</title>

@@ -22,12 +22,15 @@ const FLOOR_H = 3.0, PAR_B5 = 1.0;   // גדוד 5: h = קומות × 3 + מעק
 
 async function fetchBuf(url) {
   const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url);
-  const buf = await r.arrayBuffer(), u8 = new Uint8Array(buf, 0, 2);
+  const buf = await r.arrayBuffer();
   const net = +r.headers.get('content-length') || buf.byteLength;   // בייטים ברשת (דחוסים)
   // השרת עשוי להגיש עם Content-Encoding: gzip (ואז הדפדפן כבר פרס) – בודקים חתימת gzip לפני פריסה
-  if (u8[0] === 0x1f && u8[1] === 0x8b) {
-    if (typeof DecompressionStream === 'undefined') throw new Error('no DecompressionStream');
-    return { buf: await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), net };
+  if (buf.byteLength >= 2) {
+    const u8 = new Uint8Array(buf, 0, 2);
+    if (u8[0] === 0x1f && u8[1] === 0x8b) {
+      if (typeof DecompressionStream === 'undefined') throw new Error('no DecompressionStream');
+      return { buf: await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), net };
+    }
   }
   return { buf, net };
 }
@@ -45,7 +48,8 @@ function decodeB5(v, t, key) {
   M.f = new Uint8Array(n); M.flo = new Uint8Array(n); M.fhi = new Uint8Array(n); M.conf = new Int8Array(n); M.roof = new Uint8Array(n);
   M.src = new Array(n); M.used = new Array(n); M.typ = new Array(n); M.names = new Array(n); M.cen = new Float32Array(2 * n); M.rings = new Array(n);
   rawB.forEach((b, k) => {
-    M.ids[k] = b.i; M.area[k] = b.a; M.base[k] = b.z / Q; M.h[k] = b.h / Q; M.sg[k] = b.s / Q; M.f[k] = b.f; M.flo[k] = b.fl; M.fhi[k] = b.fh; M.conf[k] = b.c == null ? -1 : b.c;
+    if (!b || typeof b !== 'object') { M.rings[k] = []; return; }
+    M.ids[k] = b.i; M.area[k] = Number.isFinite(b.a) ? b.a : 0; M.base[k] = Number.isFinite(b.z) ? b.z / Q : 0; M.h[k] = Number.isFinite(b.h) && b.h > 0 ? b.h / Q : 3; M.sg[k] = Number.isFinite(b.s) && b.s >= 0 ? b.s / Q : 0; M.f[k] = Number.isFinite(b.f) ? b.f : 0; M.flo[k] = Number.isFinite(b.fl) ? b.fl : 0; M.fhi[k] = Number.isFinite(b.fh) ? b.fh : 0; M.conf[k] = b.c == null || !Number.isFinite(b.c) ? -1 : b.c;
     M.src[k] = b.src || ''; M.used[k] = b.u || ''; M.typ[k] = b.t || ''; M.names[k] = b.n || '';
     M.roof[k] = b.rs === 'gabled' || b.rs === 'gable' ? 2 : b.rs === 'hipped' || b.rs === 'hip' ? 3 : b.t === 'roof' ? 1 : 0;   // rs = roof:shape (הצעה לגדוד 5); אחרת שטוח + מעקה
     const rings = (Array.isArray(b.r) ? b.r : []).map((r, i) => orient(dedupe(decodeRing(r, Q)), i === 0)).filter(r => r.length >= 6);
@@ -240,7 +244,7 @@ function buildRoads(M, minCls) {
   return { pos, col };
 }
 function names(M, ox, on) { // אינדקס חיפוש מצטבר מהאריחים (לגדוד 5 אין עדיין קובץ חיפוש)
-  const st = {}; for (const r of M.roads) { if (!r.name) continue; const p = r.pts, o = st[r.name] || (st[r.name] = []); for (let k = 0; k < p.length; k += 2) o.push(ox + p[k], on + p[k + 1]); }
+  const st = Object.create(null); for (const r of M.roads) { if (!r || !r.name || !r.pts) continue; const p = r.pts, o = st[r.name] || (st[r.name] = []); for (let k = 0; k < p.length; k += 2) o.push(ox + p[k], on + p[k + 1]); }
   const streets = Object.entries(st).map(([nm, a]) => { let sx = 0, sy = 0; const n = a.length / 2; for (let i = 0; i < a.length; i += 2) { sx += a[i]; sy += a[i + 1]; }
     return [nm, sx / n, sy / n, n, a.filter((_, i) => i % Math.max(2, (a.length / 16 | 0) * 2) < 2)]; });   // [שם, מרכז x, מרכז n, משקל, דגימת נקודות]
   const blds = []; for (let k = 0; k < M.n; k++) if (M.names[k]) blds.push([M.names[k], ox + M.cen[2 * k], on + M.cen[2 * k + 1], k, M.typ[k]]);
@@ -254,7 +258,13 @@ function seaEdge(M) { // לחיבור "הים הרחוק": האם יש ים בק
 }
 async function handle(m) {
   if (!m || typeof m !== 'object') return { ok: false, error: 'bad message' };
-  if (m.type === 'init') { Object.assign(CFG, m.cfg || {}); return { ok: true }; }
+  if (m.type === 'init') {
+    if (m.cfg && typeof m.cfg === 'object') {
+      if (typeof m.cfg.base === 'string' && m.cfg.base) CFG.base = m.cfg.base;
+      if (Number.isFinite(m.cfg.tile) && m.cfg.tile > 0) CFG.tile = m.cfg.tile;
+    }
+    return { ok: true };
+  }
   if (m.type === 'meas') { MEAS = m.meas || {}; return { ok: true }; }
   if (m.type === 'roofdemo') { ROOF_DEMO = !!m.on; return { ok: true }; }
   if (m.type === 'build') {
@@ -281,7 +291,7 @@ async function handle(m) {
     res.ms = performance.now() - t0;
     return [res, tr];
   }
-  if (m.type === 'geom') { const M = await getModel(m.key); const rings = (M.rings && Array.isArray(M.rings[m.k])) ? M.rings[m.k].map(r => Array.from(r)) : []; return { key: m.key, k: m.k, rings }; }
+  if (m.type === 'geom') { if (typeof m.key !== 'string' || !/^-?\d+_-?\d+$/.test(m.key)) throw new Error('bad tile key'); const M = await getModel(m.key); const rings = (M.rings && Array.isArray(M.rings[m.k])) ? M.rings[m.k].map(r => Array.from(r)) : []; return { key: m.key, k: m.k, rings }; }
   if (m.type === 'street') { const out = [];
     for (const [key, M] of cache) { const [tx, ty] = key.split('_').map(Number), ox = tx * CFG.tile, on = ty * CFG.tile;
       for (const r of M.roads) if (r.name === m.name) { const p = r.pts; for (let k = 2; k < p.length; k += 2) out.push(ox + p[k - 2], on + p[k - 1], terrH(M, p[k - 2], p[k - 1]), ox + p[k], on + p[k + 1], terrH(M, p[k], p[k + 1])); } }

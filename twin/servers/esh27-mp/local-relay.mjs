@@ -17,8 +17,8 @@ const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', MAX_FRAME = 1 << 20;
 class Sock {
   constructor(sock, hooks) { this.sock = sock; this.hooks = hooks; this.closed = false; this.att = null; this.buf = Buffer.alloc(0); this.frag = null; this.frozen = false; this.sentN = 0;
     sock.on('data', d => this.onData(d)); sock.on('close', () => this.gone(1006)); sock.on('error', () => this.gone(1006)); }
-  serializeAttachment(a) { this.att = a == null ? null : JSON.parse(JSON.stringify(a)); }
-  deserializeAttachment() { return this.att == null ? null : JSON.parse(JSON.stringify(this.att)); }
+  serializeAttachment(a) { try { this.att = a == null ? null : JSON.parse(JSON.stringify(a)); } catch (_) { this.att = null; } }
+  deserializeAttachment() { try { return this.att == null ? null : JSON.parse(JSON.stringify(this.att)); } catch (_) { return null; } }
   frame(op, payload) {
     const n = payload.length, h = n < 126 ? Buffer.from([0x80 | op, n]) : n < 65536 ? Buffer.from([0x80 | op, 126, n >> 8, n & 255]) : (() => { const b = Buffer.alloc(10); b[0] = 0x80 | op; b[1] = 127; b.writeBigUInt64BE(BigInt(n), 2); return b; })();
     if (!this.sock.destroyed && !this.frozen) this.sock.write(Buffer.concat([h, payload]));
@@ -32,7 +32,8 @@ class Sock {
   }
   gone(code) { if (this.closed) return; this.closed = true; this.hooks.close(this, code); }
   onData(d) {
-    if (this.frozen || this.closed) return;
+    if (this.frozen || this.closed || d == null) return;
+    if (!Buffer.isBuffer(d)) d = Buffer.from(d);
     this.buf = this.buf.length ? Buffer.concat([this.buf, d]) : d;
     if (this.buf.length > MAX_FRAME + 64) { this.buf = Buffer.alloc(0); this.fail(1009); return; }
     for (;;) {
@@ -58,7 +59,9 @@ class Sock {
 
 /** מפעיל ממסר. מחזיר { port, url, rooms, stop(), hibernate(חדר), kick(חדר, מזהה, קוד), freeze(חדר, מזהה), stats } */
 export async function createRelay(opts) {
-  const { port = 0, host = '127.0.0.1' } = (opts && typeof opts === 'object') ? opts : {};
+  const raw = (opts && typeof opts === 'object') ? opts : {};
+  const port = Number.isInteger(raw.port) && raw.port >= 0 && raw.port <= 65535 ? raw.port : 0;
+  const host = typeof raw.host === 'string' && raw.host.trim() ? raw.host.trim() : '127.0.0.1';
   const rooms = new Map(), stats = { conns: 0, msgsIn: 0, rejected: 0 }, all = new Set();
   const getRoom = name => {
     let r = rooms.get(name); if (r) return r;
@@ -73,7 +76,7 @@ export async function createRelay(opts) {
   // env.ROOMS כמו בקלאודפלייר: ה-worker מחליט (מקור, שם חדר, שדרוג) ורק אז פונה לחדר; כאן "הפנייה לחדר" מחזירה סימון שהשדרוג אושר
   const env = { ROOMS: { idFromName: n => n, get: name => ({ fetch: async () => ({ status: 101, roomName: name }) }) } };
   const toReq = req => {
-    const rawUrl = typeof req.url === 'string' ? req.url.replace(/^\/+/, '/') : '/';
+    const rawUrl = typeof req.url === 'string' && req.url.startsWith('/') ? req.url.replace(/^\/+/, '/') : '/';
     const u = new URL(rawUrl, 'http://127.0.0.1');
     return new Request(u.href, { method: 'GET', headers: Object.entries(req.headers || {}).filter(([k]) => !/^(connection|sec-websocket-|host$)/.test(k)).map(([k, v]) => [k, String(v)]) });
   };
@@ -82,9 +85,11 @@ export async function createRelay(opts) {
     catch (e) { res.writeHead(500); res.end(); }
   });
   server.on('upgrade', async (req, sock) => {
+    sock.on('error', () => { try { sock.destroy(); } catch (_) {} });
     let r; try { r = await worker.fetch(toReq(req), env); } catch (e) { sock.destroy(); return; }
     const key = req.headers['sec-websocket-key'];
-    if (r.status !== 101 || !key) { stats.rejected++; const body = r.text ? await r.text() : ''; const st = r.status === 101 ? 400 : r.status;
+    const keyOk = typeof key === 'string' && /^[A-Za-z0-9+/=]{16,64}$/.test(key);
+    if (r.status !== 101 || !keyOk) { stats.rejected++; const body = r.text ? await r.text() : ''; const st = r.status === 101 ? 400 : r.status;
       sock.end(`HTTP/1.1 ${st} ${http.STATUS_CODES[st] || ''}\r\ncontent-type: application/json; charset=utf-8\r\ncontent-length: ${Buffer.byteLength(body)}\r\nconnection: close\r\n\r\n${body}`); return; }
     const accept = crypto.createHash('sha1').update(key + GUID).digest('base64');
     sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`); sock.setNoDelay(true);

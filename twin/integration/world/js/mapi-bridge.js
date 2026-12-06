@@ -17,10 +17,12 @@
     var api = factory();
     root.ESHMapiBridge = api;
     if (root.YZW && typeof root.YZW.register === 'function') {
+      var lastWorld = null;
       root.YZW.register({
         id: 'mapi-itm-dem-bridge',
         order: 5,
         init: function (world) {
+          lastWorld = world || null;
           if (world) {
             world.coords = world.coords || {};
             if (!world._mapiBridgeInit) {
@@ -32,7 +34,10 @@
             world.mapiBridge = api;
           }
         },
+        update: function () {},
         dispose: function (world) {
+          world = world || lastWorld;
+          lastWorld = null;
           if (world) {
             if (world._mapiBridgeInit && world.coords) {
               if (world._mapiBridgeHasPrevOffset) world.coords.sampleOffset = world._mapiBridgePrevOffset;
@@ -41,7 +46,7 @@
               delete world._mapiBridgeHasPrevOffset;
               delete world._mapiBridgeInit;
             }
-            if (world.mapiBridge) delete world.mapiBridge;
+            if (world.mapiBridge === api) delete world.mapiBridge;
           }
         }
       });
@@ -65,7 +70,7 @@
 
   // המרה ממסגרת המשחק המקומית (sample) ל-ITM EPSG:2039 (עם אופציה לתיקון סיבוב התכנסות המרידיאנים)
   function sampleToItm(sampleE, sampleN, applyConvergence) {
-    if (!Number.isFinite(sampleE) || !Number.isFinite(sampleN)) {
+    if (!Number.isFinite(sampleE) || !Number.isFinite(sampleN) || Math.abs(sampleE) > 1e9 || Math.abs(sampleN) > 1e9) {
       return { easting: 0, northing: 0 };
     }
     var dE = SAMPLE_TO_ITM_OFFSET.dE;
@@ -85,7 +90,7 @@
   }
 
   function itmToSample(itmE, itmN, applyConvergence) {
-    if (!Number.isFinite(itmE) || !Number.isFinite(itmN)) {
+    if (!Number.isFinite(itmE) || !Number.isFinite(itmN) || Math.abs(itmE) > 1e9 || Math.abs(itmN) > 1e9) {
       return { sampleE: 0, sampleN: 0 };
     }
     var dE = SAMPLE_TO_ITM_OFFSET.dE;
@@ -215,7 +220,8 @@
   // פענוח פיקסל RGB מאריח גובה חינמי של AWS Terrain Tiles (Terrarium PNG)
   function decodeTerrariumRGB(r, g, b) {
     if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return 0.0;
-    return (r * 256.0 + g + b / 256.0) - 32768.0;
+    var cr = Math.max(0, Math.min(255, r)), cg = Math.max(0, Math.min(255, g)), cb = Math.max(0, Math.min(255, b));
+    return (cr * 256.0 + cg + cb / 256.0) - 32768.0;
   }
 
   return {

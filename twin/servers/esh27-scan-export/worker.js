@@ -12,7 +12,13 @@ const SESSION_RE = /^[a-zA-Z0-9._-]{1,128}$/;
 const safeSeg = s => typeof s === 'string' && SESSION_RE.test(s) && s !== '.' && s !== '..';
 const MAX_FRAME_BYTES = 50 * 1024 * 1024, MAX_CHUNKS = 100;
 const SAFE_IMG_MIME = /^image\/(jpeg|jpg|png|webp|gif|avif|heic|heif)$/i;
-export async function tokenFor(secret, session, exp) { return `${session}~${exp}~${await sign(secret, session + '|' + exp)}`; }
+const toBytes = v => (ArrayBuffer.isView(v) || v instanceof ArrayBuffer || Array.isArray(v)) ? new Uint8Array(v) : null;
+export async function tokenFor(secret, session, exp) {
+  if (typeof secret !== 'string' || !secret.length) throw new TypeError('invalid secret');
+  if (!safeSeg(session)) throw new TypeError('invalid session');
+  if (typeof exp !== 'number' || !Number.isInteger(exp) || exp <= 0) throw new TypeError('invalid exp');
+  return `${session}~${exp}~${await sign(secret, session + '|' + exp)}`;
+}
 export async function sessionOfToken(secret, tok, nowS) {
   if (typeof secret !== 'string' || !secret.length || typeof nowS !== 'number' || !Number.isFinite(nowS)) return null;
   const m = /^([a-zA-Z0-9._-]{1,128})~(\d{9,11})~([0-9a-f]{64})$/.exec(tok || ''); if (!m || !safeSeg(m[1])) return null;
@@ -24,7 +30,7 @@ export default {
       const u = new URL(req.url), p = u.pathname;
       if (p === '/health') return json({ ok: true, service: 'esh27-scan-export', v: V, readOnly: true });
       if (req.method !== 'GET') return json({ ok: false, error: 'method' }, 405);
-      if (!env || !env.EXPORT_KEY || env.EXPORT_KEY.length < 32 || !env.DB) return json({ ok: false, error: 'not configured' }, 503);
+      if (!env || typeof env.EXPORT_KEY !== 'string' || env.EXPORT_KEY.length < 32 || !env.DB) return json({ ok: false, error: 'not configured' }, 503);
       const master = eq(req.headers.get('X-Key') || '', env.EXPORT_KEY);
       const tokSession = master ? null : await sessionOfToken(env.EXPORT_KEY, req.headers.get('X-Token') || u.searchParams.get('t') || '', Math.floor(Date.now() / 1000));
       if (!master && !tokSession) return json({ ok: false, error: 'Unauthorized' }, 401);
@@ -32,20 +38,23 @@ export default {
       if (p === '/sessions') {
         if (!master) return json({ ok: false, error: 'master key required' }, 403);
         const r = await env.DB.prepare("SELECT session, COUNT(*) n, SUM(byte_size) bytes, MIN(created_at) first, MAX(created_at) last, AVG(lat) lat, AVG(lon) lon FROM scan_frames GROUP BY session ORDER BY last DESC LIMIT 200").all();
-        let hq = []; try { hq = (await env.DB.prepare("SELECT session, COUNT(*) n, SUM(bytes) bytes, MIN(created_at) first, MAX(created_at) last FROM hq_photos WHERE done = 1 GROUP BY session ORDER BY last DESC LIMIT 200").all()).results; } catch (e) { /* הטבלה נוצרת בהעלאה הראשונה */ }
-        return json({ ok: true, sessions: r.results, hq });
+        let hq = []; try { const hqRes = await env.DB.prepare("SELECT session, COUNT(*) n, SUM(bytes) bytes, MIN(created_at) first, MAX(created_at) last FROM hq_photos WHERE done = 1 GROUP BY session ORDER BY last DESC LIMIT 200").all(); hq = (hqRes && Array.isArray(hqRes.results)) ? hqRes.results : []; } catch (e) { /* הטבלה נוצרת בהעלאה הראשונה */ }
+        return json({ ok: true, sessions: (r && Array.isArray(r.results)) ? r.results : [], hq });
       }
       if (!safeSeg(session)) return json({ ok: false, error: 'session' }, 400);
       if (!master && session !== tokSession) return json({ ok: false, error: 'token is for another session' }, 403);
       if (p === '/mint') {
         if (!master) return json({ ok: false, error: 'master key required' }, 403);
-        const ttl = Math.max(60, Math.min(6 * 3600, parseInt(u.searchParams.get('ttl') || '7200', 10) || 7200)), exp = Math.floor(Date.now() / 1000) + ttl;
+        const rawTtl = u.searchParams.get('ttl');
+        const parsedTtl = rawTtl !== null && /^-?\d+$/.test(rawTtl) ? Number(rawTtl) : 7200;
+        const ttl = Math.max(60, Math.min(6 * 3600, parsedTtl)), exp = Math.floor(Date.now() / 1000) + ttl;
         return json({ ok: true, session, exp, token: await tokenFor(env.EXPORT_KEY, session, exp) });
       }
       const HQ = session.startsWith('hq_');
       if (p === '/frames' && HQ) {
         const r = await env.DB.prepare('SELECT name, created_at, bytes AS byte_size, w, h, nchunks, meta_json FROM hq_photos WHERE session = ?1 AND done = 1 ORDER BY name LIMIT 2000').bind(session).all();
-        return json({ ok: true, session, n: r.results.length, frames: r.results });
+        const frames = (r && Array.isArray(r.results)) ? r.results : [];
+        return json({ ok: true, session, n: frames.length, frames });
       }
       if (p === '/frame' && HQ) {
         const name = u.searchParams.get('name') || ''; if (!safeSeg(name)) return json({ ok: false, error: 'name' }, 400);
@@ -56,28 +65,33 @@ export default {
         for (let i = 0; i < ph.nchunks; i++) {   // חתיכה אחת בכל שאילתה: שורה ב-D1 מוגבלת בגודלה
           const c = await env.DB.prepare('SELECT data FROM hq_chunks WHERE session = ?1 AND name = ?2 AND idx = ?3').bind(session, name, i).first();
           if (!c || !c.data) return json({ ok: false, error: 'chunk missing', idx: i }, 500);
-          const b = new Uint8Array(c.data); if (off + b.length > out.length) return json({ ok: false, error: 'size mismatch' }, 500); out.set(b, off); off += b.length;
+          const b = toBytes(c.data); if (!b) return json({ ok: false, error: 'corrupt chunk data', idx: i }, 500);
+          if (off + b.length > out.length) return json({ ok: false, error: 'size mismatch' }, 500); out.set(b, off); off += b.length;
         }
         if (off !== out.length) return json({ ok: false, error: 'size mismatch' }, 500);
         return new Response(out, { status: 200, headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
       }
       if (p === '/frames') {
         const r = await env.DB.prepare('SELECT name, created_at, content_type, byte_size, lat, lon, heading_deg, mode, meta_json FROM scan_frames WHERE session = ?1 ORDER BY created_at LIMIT 2000').bind(session).all();
-        return json({ ok: true, session, n: r.results.length, frames: r.results });
+        const frames = (r && Array.isArray(r.results)) ? r.results : [];
+        return json({ ok: true, session, n: frames.length, frames });
       }
       if (p === '/frame') {
         const name = u.searchParams.get('name') || ''; if (!safeSeg(name)) return json({ ok: false, error: 'name' }, 400);
         const id = `${session}:${name}`, row = await env.DB.prepare('SELECT content_type, byte_size, image_blob FROM scan_frames WHERE id = ?1').bind(id).first();
         if (!row) return json({ ok: false, error: 'not found' }, 404);
         let b;
-        if (row.image_blob) b = new Uint8Array(row.image_blob);
-        else {   // סורק 3.2: צילום מעל 1.8MB נשמר בחתיכות ב-scan_frame_chunks (image_blob ריק); חתיכה אחת בכל שאילתה
+        if (row.image_blob) {
+          b = toBytes(row.image_blob);
+          if (!b) return json({ ok: false, error: 'corrupt image_blob' }, 500);
+        } else {   // סורק 3.2: צילום מעל 1.8MB נשמר בחתיכות ב-scan_frame_chunks (image_blob ריק); חתיכה אחת בכל שאילתה
           const wantBytes = Number(row.byte_size);
           if (!(Number.isInteger(wantBytes) && wantBytes > 0 && wantBytes <= MAX_FRAME_BYTES)) return json({ ok: false, error: 'invalid byte_size' }, 500);
           b = new Uint8Array(wantBytes); let off = 0;
           for (let i = 0; i < MAX_CHUNKS; i++) {
             const c = await env.DB.prepare('SELECT data FROM scan_frame_chunks WHERE frame_id = ?1 AND idx = ?2').bind(id, i).first();
-            if (!c || !c.data) break; const d = new Uint8Array(c.data);
+            if (!c || !c.data) break; const d = toBytes(c.data);
+            if (!d) return json({ ok: false, error: 'corrupt chunk data', idx: i }, 500);
             if (off + d.length > b.length) return json({ ok: false, error: 'size mismatch' }, 500); b.set(d, off); off += d.length;
           }
           if (!off || off !== b.length) return json({ ok: false, error: 'incomplete frame', got: off, want: b.length }, 500);
@@ -85,6 +99,6 @@ export default {
         return new Response(b, { status: 200, headers: { 'Content-Type': SAFE_IMG_MIME.test(row.content_type || '') ? row.content_type : 'image/jpeg', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
       }
       return json({ ok: false, error: 'not found' }, 404);
-    } catch (e) { return json({ ok: false, error: 'guarded', detail: String(e).slice(0, 200) }, 500); }
+    } catch (e) { return json({ ok: false, error: 'guarded' }, 500); }
   },
 };

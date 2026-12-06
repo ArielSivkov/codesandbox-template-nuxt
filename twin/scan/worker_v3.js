@@ -71,18 +71,27 @@ await db.prepare('INSERT OR REPLACE INTO scan_frames VALUES (?1,?2,?3,?4,?5,?6,?
 .bind(id, f.session, f.name, f.now, f.ct, u8.byteLength, meta.gps?.lat ?? null, meta.gps?.lon ?? null, meta.headingDeg ?? null, String(meta.mode || 'unknown'), JSON.stringify(meta), chunked ? null : f.body).run();
 return { chunked, chunks: n };
 }
-const toU8 = (v) => (v instanceof Uint8Array ? v : new Uint8Array(v || []));
+const toU8 = (v) => (v instanceof Uint8Array ? v : (ArrayBuffer.isView(v) || v instanceof ArrayBuffer || Array.isArray(v)) ? new Uint8Array(v) : null);
 async function readFrameD1(db, session, name) {
 await ensureTables(db);
 const id = `${session}:${name}`;
 const row = await db.prepare('SELECT content_type, byte_size, meta_json, image_blob FROM scan_frames WHERE id = ?1').bind(id).first();
 if (!row) return null;
 let bytes;
-if (row.image_blob !== null && row.image_blob !== undefined) bytes = toU8(row.image_blob);
-else {
+if (row.image_blob !== null && row.image_blob !== undefined) {
+bytes = toU8(row.image_blob);
+if (!bytes || bytes.byteLength > MAX_FRAME_BYTES) return { bytes: new Uint8Array(0), complete: false, contentType: row.content_type || 'image/jpeg', metaJson: row.meta_json };
+} else {
 const r = await db.prepare('SELECT idx, data FROM scan_frame_chunks WHERE frame_id = ?1 ORDER BY idx').bind(id).all();
-const parts = (r.results || []).map((x) => toU8(x.data));
-bytes = new Uint8Array(parts.reduce((a, p) => a + p.byteLength, 0));
+const parts = [];
+let totalLen = 0;
+for (const x of (r && Array.isArray(r.results) ? r.results : [])) {
+const p = toU8(x && x.data);
+if (!p || totalLen + p.byteLength > MAX_FRAME_BYTES) return { bytes: new Uint8Array(0), complete: false, contentType: row.content_type || 'image/jpeg', metaJson: row.meta_json };
+parts.push(p);
+totalLen += p.byteLength;
+}
+bytes = new Uint8Array(totalLen);
 let o = 0;
 for (const p of parts) { bytes.set(p, o); o += p.byteLength; }
 }
@@ -228,6 +237,9 @@ throw new Error(`Failed to fetch pinned ${kind}`);
 export default {
 async fetch(req, env) {
 try {
+if (!req || typeof req.url !== 'string' || !req.headers || typeof req.headers.get !== 'function') {
+return jsonRes({ ok: false, code: 'BAD_REQUEST' }, 400);
+}
 env = env && typeof env === 'object' ? env : {};
 if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 const url = new URL(req.url);
@@ -270,6 +282,7 @@ const ct = req.headers.get('Content-Type') || 'image/jpeg';
 const tooLarge = () => jsonRes({ ok: false, code: 'FRAME_TOO_LARGE', maxFrameBytes: MAX_FRAME_BYTES, keepInClientIdb: true }, 413);
 if (Number(req.headers.get('Content-Length') || '0') > MAX_FRAME_BYTES) return tooLarge();
 const body = await req.arrayBuffer();
+if (!body.byteLength) return jsonRes({ ok: false, code: 'EMPTY_BODY' }, 400);
 if (body.byteLength > MAX_FRAME_BYTES) return tooLarge(); // הדף מקטין ושולח שוב; הצילום נשאר בטלפון
 const now = new Date().toISOString();
 let d1Error = null;
