@@ -22,17 +22,17 @@
 (function (root) {
   'use strict';
 
-  const GATES = [
-    { id: 'jaffa-gate',     city: 'jerusalem', name: 'שער יפו',               lat: 31.77668, lon: 35.22735, face: 100, near: 'מגדל דוד · קניון ממילא' },
-    { id: 'kotel',          city: 'jerusalem', name: 'רחבת הכותל',            lat: 31.77670, lon: 35.23395, face: 90,  near: 'הכותל המערבי' },
-    { id: 'safra',          city: 'jerusalem', name: 'כיכר ספרא',             lat: 31.77975, lon: 35.22465, face: 0,   near: 'בנייני העירייה 5–9' },
-    { id: 'chords-bridge',  city: 'jerusalem', name: 'הכניסה לעיר · גשר המיתרים', lat: 31.78890, lon: 35.19990, face: 90, near: 'מלון שערי ירושלים · מגדל מרום' },
-    { id: 'olives-lookout', city: 'jerusalem', name: 'מצפה הר הזיתים',        lat: 31.77430, lon: 35.24380, face: 280, near: 'מלון שבע הקשתות' },
-    { id: 'first-station',  city: 'jerusalem', name: 'התחנה הראשונה',         lat: 31.76720, lon: 35.22470, face: 180, near: 'תחנת הרכבת הישנה' },
-    { id: 'gonen',          city: 'jerusalem', name: 'גונן (הקטמונים)',       lat: 31.75550, lon: 35.19750, face: 0,   near: 'נקודה שכונתית · אזור התחדשות' },
-    { id: 'kiryat-yovel',   city: 'jerusalem', name: 'קריית יובל',            lat: 31.76520, lon: 35.17520, face: 0,   near: 'נקודה שכונתית · אזור התחדשות' },
-  ];
-  const ALIAS = { jerusalem: 'jaffa-gate', jlm: 'jaffa-gate', 'ירושלים': 'jaffa-gate', 'old-city': 'jaffa-gate', katamonim: 'gonen' };
+  const GATES = Object.freeze([
+    Object.freeze({ id: 'jaffa-gate',     city: 'jerusalem', name: 'שער יפו',               lat: 31.77668, lon: 35.22735, face: 100, near: 'מגדל דוד · קניון ממילא' }),
+    Object.freeze({ id: 'kotel',          city: 'jerusalem', name: 'רחבת הכותל',            lat: 31.77670, lon: 35.23395, face: 90,  near: 'הכותל המערבי' }),
+    Object.freeze({ id: 'safra',          city: 'jerusalem', name: 'כיכר ספרא',             lat: 31.77975, lon: 35.22465, face: 0,   near: 'בנייני העירייה 5–9' }),
+    Object.freeze({ id: 'chords-bridge',  city: 'jerusalem', name: 'הכניסה לעיר · גשר המיתרים', lat: 31.78890, lon: 35.19990, face: 90, near: 'מלון שערי ירושלים · מגדל מרום' }),
+    Object.freeze({ id: 'olives-lookout', city: 'jerusalem', name: 'מצפה הר הזיתים',        lat: 31.77430, lon: 35.24380, face: 280, near: 'מלון שבע הקשתות' }),
+    Object.freeze({ id: 'first-station',  city: 'jerusalem', name: 'התחנה הראשונה',         lat: 31.76720, lon: 35.22470, face: 180, near: 'תחנת הרכבת הישנה' }),
+    Object.freeze({ id: 'gonen',          city: 'jerusalem', name: 'גונן (הקטמונים)',       lat: 31.75550, lon: 35.19750, face: 0,   near: 'נקודה שכונתית · אזור התחדשות' }),
+    Object.freeze({ id: 'kiryat-yovel',   city: 'jerusalem', name: 'קריית יובל',            lat: 31.76520, lon: 35.17520, face: 0,   near: 'נקודה שכונתית · אזור התחדשות' }),
+  ]);
+  const ALIAS = Object.freeze({ jerusalem: 'jaffa-gate', jlm: 'jaffa-gate', 'ירושלים': 'jaffa-gate', 'old-city': 'jaffa-gate', katamonim: 'gonen' });
   const D2R = Math.PI / 180;
 
   const core = {
@@ -42,6 +42,7 @@
     find(id) { if (typeof id !== 'string' || !id) return null; const k = id.trim().toLowerCase(); const real = Object.prototype.hasOwnProperty.call(ALIAS, k) ? ALIAS[k] : k; return GATES.find(g => g.id === real) || null; },
     /** ?gate=<מזהה> או ?ll=<lat>,<lon> → { gate } / { error, value } / null (אין בקשה) */
     parse(search) {
+      if (search != null && typeof search !== 'string') return null;
       const q = new URLSearchParams(search || ''); const g = q.get('gate');
       if (g !== null) { const x = core.find(g); return x ? { gate: x } : { error: 'unknown-gate', value: g }; }
       const ll = q.get('ll');
@@ -56,11 +57,13 @@
     inBounds(sc, B) { return !!(sc && B && Number.isFinite(sc.x) && Number.isFinite(sc.z) && Number.isFinite(B.minx) && Number.isFinite(B.maxx) && Number.isFinite(B.minz) && Number.isFinite(B.maxz) && sc.x >= B.minx && sc.x <= B.maxx && sc.z >= B.minz && sc.z <= B.maxz); },
     /** נקודה בתוך בניין → PUSH_M מעבר לנקודה הקרובה על הקיר (e = { px, pz }) */
     pushOut(x, z, e) { x = Number.isFinite(x) ? x : 0; z = Number.isFinite(z) ? z : 0; if (!e || !Number.isFinite(e.px) || !Number.isFinite(e.pz)) return { x, z }; const dx = e.px - x, dz = e.pz - z, l = Math.hypot(dx, dz) || 1; return { x: e.px + dx / l * core.PUSH_M, z: e.pz + dz / l * core.PUSH_M }; },
-    label(g) { if (!g || typeof g !== 'object') return ''; return (g.city === 'jerusalem' ? 'ירושלים · ' : '') + (g.name || ''); },
+    label(g) { if (!g || typeof g !== 'object') return ''; const nm = typeof g.name === 'string' ? g.name : ''; return (g.city === 'jerusalem' ? 'ירושלים · ' : '') + nm; },
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
-  if (!root.YZW || !root.document) return;
-  if (/[?&]gates=0\b/.test(root.location.search)) return;
+  if (!root || !root.YZW || typeof root.YZW.register !== 'function' || !root.document) return;
+  let bootSearch = '';
+  try { bootSearch = (root.location && root.location.search) || ''; } catch (_) { return; }
+  if (/[?&]gates=0\b/.test(bootSearch)) return;
 
   // ------------------------------------------------------------------ דפדפן
   let W = null, busy = false, active = false, aborted = false, obs = null, urlHandled = false, gen = 0;
@@ -92,14 +95,14 @@
     try {
       const yaw = core.yaw(g.face), t0 = performance.now(), S = G.S;
       if (YZW.intro) { YZW.intro.on = false; YZW.intro.arc = null; }
-      if (root.YZMap && root.YZMap.open && root.YZMap.close) root.YZMap.close();
-      if (YZW.closeSheet) YZW.closeSheet();
-      if (root.YZChess && root.YZChess.seated && root.YZChess.leave) root.YZChess.leave();
-      if (root.YZAcct && root.YZAcct.close) root.YZAcct.close();
-      if (root.YZMP && root.YZMP.close) root.YZMP.close();
-      if (root.YZW_VersionHUD && root.YZW_VersionHUD.closePanel) root.YZW_VersionHUD.closePanel();
-      if (root.ESH27UnifiedSuite && root.ESH27UnifiedSuite.closeHud) root.ESH27UnifiedSuite.closeHud();
-      if (root.G27NPC && root.G27NPC.ui) root.G27NPC.ui.close();
+      try { if (root.YZMap && root.YZMap.open && root.YZMap.close) root.YZMap.close(); } catch (_) { /* */ }
+      try { if (YZW.closeSheet) YZW.closeSheet(); } catch (_) { /* */ }
+      try { if (root.YZChess && root.YZChess.seated && root.YZChess.leave) root.YZChess.leave(); } catch (_) { /* */ }
+      try { if (root.YZAcct && root.YZAcct.close) root.YZAcct.close(); } catch (_) { /* */ }
+      try { if (root.YZMP && root.YZMP.close) root.YZMP.close(); } catch (_) { /* */ }
+      try { if (root.YZW_VersionHUD && root.YZW_VersionHUD.closePanel) root.YZW_VersionHUD.closePanel(); } catch (_) { /* */ }
+      try { if (root.ESH27UnifiedSuite && root.ESH27UnifiedSuite.closeHud) root.ESH27UnifiedSuite.closeHud(); } catch (_) { /* */ }
+      try { if (root.G27NPC && root.G27NPC.ui && root.G27NPC.ui.close) root.G27NPC.ui.close(); } catch (_) { /* */ }
       ['menu', 'env', 'mine', 'card', 'npcDlg'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
       document.body.classList.remove('yz-card-open');
       const mr = document.getElementById('yzMore'), mb = document.getElementById('yzMoreB');
@@ -156,7 +159,8 @@
       if (plApi && plApi.on) plApi.on('mode', () => { if (myGen === gen && busy) aborted = true; });
       if (!hookMenu()) { const t = setInterval(() => { if (!active || hookMenu()) clearInterval(t); }, 500); timers.ivs.push(t); timers.tos.push(setTimeout(() => clearInterval(t), 20000)); }
       if (urlHandled) return;
-      const search = root.location ? root.location.search : '';
+      let search = '';
+      try { search = root.location ? root.location.search : ''; } catch (_) { search = ''; }
       const want = core.parse(search); if (!want) return;
       urlHandled = true;
       const delay = /[?&](auto|nointro)/.test(search) ? 400 : 3600;   // אחרי מעוף הפתיחה

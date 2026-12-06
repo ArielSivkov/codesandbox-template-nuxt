@@ -6,8 +6,12 @@
  */
 (function () {
   if (typeof location === 'undefined' || typeof document === 'undefined') return;
-  if (/[?&]hud=old\b/.test(location.search || '')) return;
-  const qs = new URLSearchParams(location.search || '');
+  if (typeof window !== 'undefined' && window.__yzHudClean) return;
+  let rawSearch = '';
+  try { rawSearch = location.search || ''; } catch (_) { return; }
+  if (/[?&]hud=old\b/.test(rawSearch)) return;
+  if (typeof window !== 'undefined') window.__yzHudClean = true;
+  const qs = new URLSearchParams(rawSearch);
   // #bMine נשאר ב-#top (מוסתר): מודולים אחרים עושים insertBefore(…, bMine) – העברה שלו הפילה את מודול המצלמה (צוות אדום א1/א2)
   const KEEP = new Set(['mode', 'bMenu', 'yzMoreB', 'bMine']);
   const NAMES = { bMine: 'הנכסים שלי', bEnv: 'זמן ומזג אוויר', yzSnd: 'קול', yzMods: 'מודולים וביצועים', yzAcct: 'חשבון ודמות', yzHome: 'השכונה שלי', yzCam: 'מבט מצלמה' };
@@ -49,7 +53,7 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
       more = document.createElement('div'); more.id = 'yzMore'; more.setAttribute('role', 'menu'); document.body.appendChild(more);
       const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzMoreB'; b.textContent = '⋯'; b.setAttribute('aria-label', 'עוד'); b.setAttribute('aria-expanded', 'false');
       const shut = () => { more.classList.remove('open'); b.classList.remove('on'); b.setAttribute('aria-expanded', 'false'); };
-      b.onclick = e => { e.stopPropagation(); const o = more.classList.toggle('open'); if (o) { if (window.YZW && YZW.closeSheet) YZW.closeSheet(); if (window.YZAcct && YZAcct.close) YZAcct.close(); if (window.YZMP && YZMP.close) YZMP.close(); if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); if (window.G27NPC && G27NPC.ui && G27NPC.ui.close) G27NPC.ui.close(); ['menu', 'env', 'mine', 'card', 'npcDlg'].forEach(id => { const x = document.getElementById(id); if (x) x.style.display = 'none'; }); document.body.classList.remove('yz-card-open'); } b.setAttribute('aria-expanded', o ? 'true' : 'false'); b.classList.toggle('on', o); };
+      b.onclick = e => { if (e && typeof e.stopPropagation === 'function') e.stopPropagation(); const o = more.classList.toggle('open'); if (o) { try { if (window.YZW && YZW.closeSheet) YZW.closeSheet(); } catch (_) { /* */ } try { if (window.YZAcct && YZAcct.close) YZAcct.close(); } catch (_) { /* */ } try { if (window.YZMP && YZMP.close) YZMP.close(); } catch (_) { /* */ } try { if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); } catch (_) { /* */ } try { if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); } catch (_) { /* */ } try { if (window.G27NPC && G27NPC.ui && G27NPC.ui.close) G27NPC.ui.close(); } catch (_) { /* */ } ['menu', 'env', 'mine', 'card', 'npcDlg'].forEach(id => { const x = document.getElementById(id); if (x) x.style.display = 'none'; }); document.body.classList.remove('yz-card-open'); } b.setAttribute('aria-expanded', o ? 'true' : 'false'); b.classList.toggle('on', o); };
       const bm = document.getElementById('bMenu');
       top.insertBefore(b, bm && bm.parentNode === top ? bm : null);
       const info = document.createElement('button'); info.className = 'btn'; info.id = 'yzInfoB'; info.textContent = 'ℹ'; info.dataset.name = 'פסי מידע';
@@ -63,8 +67,8 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
       more.appendChild(mine);
       // לחיצה על כפתור במגירה סוגרת אותה (חוץ מ-ℹ וקול, שמחליפים מצב)
       more.addEventListener('click', e => { const t = e.target && e.target.closest ? e.target.closest('button') : null; if (t && t.id !== 'yzInfoB' && t.id !== 'yzSnd') shut(); });
-      if (typeof addEventListener === 'function') addEventListener('keydown', onKey = e => { if (e.code === 'Escape' && more.classList.contains('open')) { shut(); e._yzHandled = true; e.stopImmediatePropagation(); } }, true);
-      document.addEventListener('pointerdown', onDown = e => { if (more.classList.contains('open') && !more.contains(e.target) && e.target !== b) { shut(); e._yzDismissed = true; } }, true);
+      if (typeof addEventListener === 'function') addEventListener('keydown', onKey = e => { if (!e) return; if (typeof e.stopImmediatePropagation !== 'function') e.stopImmediatePropagation = () => {}; if (e.code === 'Escape' && more.classList.contains('open')) { shut(); e._yzHandled = true; e.stopImmediatePropagation(); } }, true);
+      document.addEventListener('pointerdown', onDown = e => { if (!e) return; if (more.classList.contains('open') && !more.contains(e.target) && e.target !== b) { shut(); e._yzDismissed = true; } }, true);
     }
     for (const el of [...top.children]) {
       if (KEEP.has(el.id) || el.tagName !== 'BUTTON') continue;
@@ -86,5 +90,6 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
     if (onDown) { document.removeEventListener('pointerdown', onDown, true); onDown = null; }
     if (obsNm) { obsNm.disconnect(); obsNm = null; }
     if (obsTop) { obsTop.disconnect(); obsTop = null; }
+    if (typeof window !== 'undefined') window.__yzHudClean = false;
   });
 })();

@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const N = { npc: null, root: null, world: null, cv: null, gen: 0 };
-  if (typeof YZW === 'undefined') return;
+  if (typeof YZW === 'undefined' || typeof YZW.register !== 'function') return;
   YZW.register({
     id: 'npc', name: 'דמויות: אנשים, שגרות, שבת, שיח', dept: 'npc', order: 58, timeoutMs: 90000,
     scripts: ['mods/npc/js/life.js', 'mods/npc/js/dialogue.js', 'mods/npc/js/crowd.js', 'mods/npc/js/npc.js'], requires: () => !!(window.NPC && window.NPC.create),
@@ -26,7 +26,7 @@
       N.root = root;
       const created = await NPC.create({ scene: root, camera: world.camera, renderer: world.renderer, W: world.data && world.data.W, assets: 'assets/', vendor: 'vendor/', data: 'mods/npc/data/dialogues.json',
         player: posOf, clock: () => world.clock && world.clock.date, weather: () => ({ rain: (world.weather && world.weather.rain) || 0 }) });
-      if (gen !== N.gen) {
+      if (gen !== N.gen || !created) {
         try { created && created.ui && created.ui.close && created.ui.close(); } catch (e) { /* */ }
         try { created && created.dispose && created.dispose(); } catch (e) { /* */ }
         if (root && root.parent) root.parent.remove(root);
@@ -41,6 +41,7 @@
         if (world.player && world.player.inside) return false;
         const m = world.player && world.player.mode;
         if (m === 'dev' || m === 'globe' || m === 'compare' || m === 'present') return false;
+        if (typeof document === 'undefined') return true;
         const cl = document.body && document.body.classList;
         if (cl && (cl.contains('yz-ovl') || cl.contains('yz-map-open') || cl.contains('yz-cmp') || cl.contains('yz-acct-open') || cl.contains('yz-card-open') || cl.contains('yz-chess'))) return false;
         const vis = id => { const el = document.getElementById(id); return !!(el && typeof getComputedStyle === 'function' && getComputedStyle(el).display !== 'none'); };
@@ -49,9 +50,9 @@
         const mp = document.getElementById('yzMpP'); if (mp && !mp.hidden) return false;
         return true;
       };
-      const closeDlg = () => { if (N.npc && N.npc.talking && N.npc.ui) N.npc.ui.close(); };
-      N.pd = e => { down = (!e._yzDismissed && canTap()) ? { x: e.clientX, y: e.clientY } : null; }; N.pu = e => { const d0 = down; down = null; if (!d0 || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 8 || !canTap() || !N.npc || typeof N.npc.tap !== 'function') return; try { if (N.npc.tap(e.clientX, e.clientY)) { e.stopImmediatePropagation(); e.preventDefault(); } } catch (er) { /* */ } };
-      N.kd = e => { if (e.code === 'Escape' && N.npc && N.npc.talking && N.npc.ui) { N.npc.ui.close(); e._yzHandled = true; e.stopImmediatePropagation(); } };
+      const closeDlg = () => { try { if (N.npc && N.npc.talking && N.npc.ui && typeof N.npc.ui.close === 'function') N.npc.ui.close(); } catch (er) { /* */ } };
+      N.pd = e => { if (!e) return; down = (!e._yzDismissed && canTap()) ? { x: e.clientX, y: e.clientY } : null; }; N.pu = e => { const d0 = down; down = null; if (!e || !d0 || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 8 || !canTap() || !N.npc || typeof N.npc.tap !== 'function') return; try { if (N.npc.tap(e.clientX, e.clientY)) { if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation(); if (typeof e.preventDefault === 'function') e.preventDefault(); } } catch (er) { /* */ } };
+      N.kd = e => { if (!e) return; if (e.code === 'Escape' && N.npc && N.npc.talking && N.npc.ui) { try { if (typeof N.npc.ui.close === 'function') N.npc.ui.close(); } catch (er) { /* */ } e._yzHandled = true; if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation(); } };
       if (N.cv) { N.cv.addEventListener('pointerdown', N.pd, true); N.cv.addEventListener('pointerup', N.pu, true); }
       if (typeof addEventListener === 'function') addEventListener('keydown', N.kd, true);
       if (typeof api.on === 'function') api.on('mode', () => { if (gen !== N.gen) return; closeDlg(); });
@@ -59,18 +60,18 @@
     },
     update(dt, world) {
       if (!N.npc || !world || !world.player) return;
-      if (world.player.inside) { if (N.npc.talking && N.npc.ui) N.npc.ui.close(); return; }
+      if (world.player.inside) { try { if (N.npc.talking && N.npc.ui && typeof N.npc.ui.close === 'function') N.npc.ui.close(); } catch (er) { /* */ } return; }
       const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(0.05, dt) : 0;
       N.npc.update(safeDt);
     },
     dispose(world) { N.gen++; if (N.cv) { N.cv.removeEventListener('pointerdown', N.pd, true); N.cv.removeEventListener('pointerup', N.pu, true); N.cv = null; }
       if (N.kd) { if (typeof removeEventListener === 'function') removeEventListener('keydown', N.kd, true); N.kd = null; }
       N.pd = null; N.pu = null;
-      if (N.npc && N.npc.ui) N.npc.ui.close();
       if (typeof document !== 'undefined') {
         const st = document.getElementById('npcUiCss'); if (st) st.remove();
         document.querySelectorAll('.npcTag,.npcBub,#npcDlg').forEach(el => el.remove());
       }
+      try { N.npc && N.npc.ui && N.npc.ui.close && N.npc.ui.close(); } catch (_) {}
       world = world || N.world; N.world = null;
       if (world && world.providers) { world.providers.pedestrians = null; world.providers.density = null; } try { N.npc && N.npc.dispose && N.npc.dispose(); } catch (e) { /* */ } if (N.root && N.root.parent) N.root.parent.remove(N.root); N.root = null; N.npc = null; if (typeof window !== 'undefined') window.G27NPC = null; },
   });

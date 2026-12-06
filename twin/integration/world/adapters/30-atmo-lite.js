@@ -9,8 +9,9 @@
 (function () {
   'use strict';
   // פרמטרי לילה – מכוילים מול תמונות השטח של אריאל (סבבי שימור-שיפור, rounds/*.json)
-  const WIN = typeof window !== 'undefined' ? window : globalThis;
-  const NIGHT = WIN.YZNight = Object.assign({ amb: 0.95, sky: 0x8c8678, gnd: 0x6e5c48, ev: 0.25, pool: 26, poolOp: 0.85, win: 0.9, lamp: 4.5, lampY: 8, ground: 0x3a3022 }, WIN.YZNight || {});
+  const WIN = typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null);
+  const NIGHT = Object.assign({ amb: 0.95, sky: 0x8c8678, gnd: 0x6e5c48, ev: 0.25, pool: 26, poolOp: 0.85, win: 0.9, lamp: 4.5, lampY: 8, ground: 0x3a3022 }, (WIN && WIN.YZNight) || {});
+  if (WIN) WIN.YZNight = NIGHT;
   // זוהר ראש הפנס (01.12, משימה 8 ②): נמדד בצילומי הלילה של אריאל (data/photo-analysis/night-2026-11-30.json → lamp_core,
   // tools/night_halo.py): טבעת 40–80 פיקס' ממוצע 1/0.949/0.838, טבעת 80–120 ‏1/0.905/0.756 (ליניארי, כולל איזון לבן של המצלמה –
   // משוער, 2 צילומים). היה 255,245,220 → 255,190,110 (כתום, ΔE 51 בטבעת החיצונית). הטבעת החיצונית מוקטנת לבהירות הקודמת (Y 0.575).
@@ -19,7 +20,7 @@
   // לכן הכתמים נשארים כתומים (1.8/1.4/1.0 × טקסטורה) – פער ידוע: גוון הכתם הרחוק ≠ גוון אור השיידר הקרוב; תיקון דורש כיול עוצמה מול צילום.
   const HALO = { inner: [255, 249, 236], outer: [207, 199, 184] };   // sRGB 0–255
   const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
-  const A = { night: 0, golden: 0, lamps: null, pools: null, stars: null, lampT: 0, mask: null, wallE: null, cnt: 0, gen: 0, root: null };
+  const A = { night: 0, golden: 0, lamps: null, pools: null, stars: null, lampT: 0, mask: null, wallE: null, cnt: 0, gen: 0, root: null, world: null };
   const clamp = (x, a, b) => !Number.isFinite(x) ? a : x < a ? a : x > b ? b : x;
   const C = (h) => new THREE.Color(h);
   function glowTex(inner, outer) {
@@ -47,8 +48,9 @@
     if (world.providers && world.providers.lamps && world.providers.lamps.length) {   // פנסים אמיתיים-בסגנון מהריהוט הנגזר (procgen)
       const L = world.providers.lamps.filter(l => l && Number.isFinite(l.x) && Number.isFinite(l.z)).map(l => [(l.x - P.x) ** 2 + (l.z - P.z) ** 2, l.x, l.z]).filter(a => a[0] < R2).sort((a, b) => a[0] - b[0]);
       const out = []; for (let i = 0; i < Math.min(max, L.length); i++) out.push(L[i][1], L[i][2]); return out; }
-    for (const t of world.data.tiles.values()) for (const r of t.roads || []) {
-      const p = r.p, off = r.w / 2 + 1.2; let acc = 0, side = 1;
+    for (const t of world.data.tiles.values()) if (t) for (const r of t.roads || []) {
+      if (!r || !r.p || r.p.length < 4) continue;
+      const p = r.p, off = (Number.isFinite(r.w) ? r.w : 6) / 2 + 1.2; let acc = 0, side = 1;
       for (let i = 0; i < p.length / 2 - 1; i++) { const ax = p[i * 2], az = p[i * 2 + 1], dx = p[i * 2 + 2] - ax, dz = p[i * 2 + 3] - az, L = Math.hypot(dx, dz) || 1;
         for (let s = (28 - acc); s < L; s += 28) { const x = ax + dx * s / L, z = az + dz * s / L, d2 = (x - P.x) ** 2 + (z - P.z) ** 2; side = -side; if (d2 > R2) continue;
           cand.push([d2, x - dz / L * side * off, z + dx / L * side * off]); }
@@ -65,7 +67,7 @@
     if (!world || !world.player || !world.player.pos) return;
     const tk = world.quality && typeof world.quality.tier === 'string' ? world.quality.tier : 'medium';
     const max = Object.prototype.hasOwnProperty.call(TIER_MAX, tk) ? TIER_MAX[tk] : 300;
-    const pos = lampPositions(world, max), n = pos.length / 2, H = world.data.H;
+    const pos = lampPositions(world, max), n = pos.length / 2, H = (world.data && typeof world.data.H === 'function') ? world.data.H : () => 0;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), s = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
     A.pools.count = n; const lp = A.lamps.geometry.attributes.position, lc = A.lamps.geometry.attributes.color, P = world.player.pos, c = new THREE.Color();
     // קצה הבחירה = המרחק של הפנס הרחוק שנבחר (התקרה כאן, התקרה של הספק – procgen ‏400 בבינונית – או סוף האריחים שנטענו).
@@ -110,14 +112,15 @@
   }
   A.rebuild = rebuildLamps;   // לבדיקה (integration/tools/test-night-fade.js)
   A.HALO = HALO;              // לבדיקה (integration/tools/test-night-color.js)
-  WIN.YZAtmoLite = A;
-  if (typeof YZW === 'undefined' || !YZW.register) return;
+  if (WIN) WIN.YZAtmoLite = A;
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({
     id: 'atmo-lite', name: 'אווירה: יום/לילה, אורות עיר, אובך (גישור)', dept: 'integration → atmosphere', order: 30,
     init(world, api) {
-      if (!world || !api || typeof THREE === 'undefined') return;
+      if (!world || !api || typeof THREE === 'undefined' || typeof THREE.PlaneGeometry !== 'function' || typeof THREE.InstancedMesh !== 'function' || typeof THREE.BufferGeometry !== 'function' || typeof THREE.Points !== 'function' || typeof THREE.Color !== 'function') return;
       this.dispose(world);
       const gen = ++A.gen;
+      A.world = world;
       const g = api.group(); A.root = g; const MAX = 700;
       const pg = new THREE.PlaneGeometry(NIGHT.pool, NIGHT.pool);
       A.pools = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.4, 1.0), map: glowTex('rgba(255,214,150,1)', 'rgba(255,186,110,0.5)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true }), MAX);
@@ -133,16 +136,20 @@
       grade(world);
     },
     update(dt, world) {
-      if (!world || !A.stars || !world.camera) return;
+      if (!world || !A.stars || !world.camera || !world.camera.position) return;
       const safeDt = Number.isFinite(dt) && dt >= 0 ? Math.min(dt, 0.25) : 0;
-      A.stars.position.copy(world.camera.position);
-      if (A.night > 0.05 && world.player && world.player.pos) { A.lampT -= safeDt; const P = world.player.pos; const moved = !A.lp || Math.hypot(P.x - A.lp.x, P.z - A.lp.z) > 150;
+      const cp = world.camera.position;
+      if (Number.isFinite(cp.x) && Number.isFinite(cp.y) && Number.isFinite(cp.z)) A.stars.position.copy(cp);
+      if (A.night > 0.05 && world.player && world.player.pos && Number.isFinite(world.player.pos.x) && Number.isFinite(world.player.pos.z)) { A.lampT -= safeDt; const P = world.player.pos; const moved = !A.lp || Math.hypot(P.x - A.lp.x, P.z - A.lp.z) > 150;
         if (A.lampT <= 0 && (moved || A.lampDirty)) { A.lampT = 2; A.lampDirty = false; A.lp = { x: P.x, z: P.z }; rebuildLamps(world); } }
       if (A.haze > 0 && world.scene && world.scene.fog && (!world.player || world.player.mode !== 'dev')) { const f = world.scene.fog; // תקרה (אידמפוטנטית – לא מצטברת מול הריכוך של המשחק)
-        const cap = Math.min(3000, 1150 + Math.max(0, world.camera.position.y - 30) * 7) / (1 + A.haze * 1.6); if (f.far > cap) { f.far = cap; f.near = cap * 0.2; } }
+        const camY = Number.isFinite(cp.y) ? cp.y : 30;
+        const cap = Math.min(3000, 1150 + Math.max(0, camY - 30) * 7) / (1 + A.haze * 1.6); if (f.far > cap) { f.far = cap; f.near = cap * 0.2; } }
     },
     dispose(world) {
       A.gen++;
+      world = world || A.world;
+      A.world = null;
       const MAT = world && world.data && world.data.MAT;
       if (MAT && MAT.wall) { MAT.wall.emissiveMap = null; MAT.wall.emissive.set(0); MAT.wall.needsUpdate = true; }
       for (const k of ['road', 'walk', 'terrain']) { const m = MAT && MAT[k]; if (m && m.emissive) m.emissive.setHex(0); }

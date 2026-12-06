@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const SHIFT = { dE: 1507.82, dN: 757.76 };
-  const X = { M: null, root: null, boat: null, mod: null, seaWas: true, gen: 0 };
+  const X = { M: null, root: null, boat: null, mod: null, seaWas: true, gen: 0, world: null };
   const angDiff = (a, b) => { if (!Number.isFinite(a) || !Number.isFinite(b)) return 0; const tau = 2 * Math.PI; return ((b - a + Math.PI) % tau + tau) % tau - Math.PI; };
   function disposeBoatMesh(b) {
     if (!b || !b.mesh) return;
@@ -17,13 +17,14 @@
   function sky(world) { const M = X.M; if (!M || !world) return; const u = world.sky && world.sky.material && world.sky.material.uniforms, f = world.scene && world.scene.fog;
     if (world.weather) M.setWind(world.weather.wind); if (world.sun) M.setSun(world.sun.dir);
     M.setSky({ top: u && u.top && u.top.value, hor: u && u.hor && u.hor.value, fogColor: f && f.color, fogNear: f && f.near, fogFar: f && f.far }); }
-  if (typeof YZW === 'undefined') return;
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({
     id: 'maritime', name: 'ים, נמל, מרינה, אוניות, סירה', dept: 'maritime', order: 45, provides: ['boat'], timeoutMs: 40000,
     async init(world, api) {
       if (!world || !api || !world.data || !world.data.W) return;
       if (X.M || X.boat) this.dispose(world);
       const myGen = ++X.gen;
+      X.world = world;
       const W = world.data, WW = W.W;
       const mod = await import(new URL('mods/maritime/maritime.js', location.href).href);
       if (myGen !== X.gen) return;
@@ -41,7 +42,7 @@
     },
     update(dt, world) { if (!X.M || !world) return; const safeDt = Number.isFinite(dt) && dt >= 0 ? dt : 0; if (world.data && world.data.W && world.data.W.sea) world.data.W.sea.visible = false; const cam = world.camera; if (cam && cam.far < 4500) { cam.far = 4500; cam.updateProjectionMatrix(); }   // ים עד האופק (המשחק חותך ב-fog+600)
       X.M.update(safeDt, cam, { boats: X.boat ? [X.boat] : [] }); },
-    dispose(world) { X.gen++; const WW = world && world.data && world.data.W; if (WW && WW.sea) WW.sea.visible = X.seaWas; if (X.boat) { disposeBoatMesh(X.boat); X.boat = null; } if (X.M && X.M.dispose) X.M.dispose(); if (X.root && X.root.parent) X.root.parent.remove(X.root); X.root = null; X.M = null; },
+    dispose(world) { X.gen++; world = world || X.world; X.world = null; const WW = world && world.data && world.data.W; if (WW && WW.sea) WW.sea.visible = X.seaWas; if (X.boat) { disposeBoatMesh(X.boat); X.boat = null; } if (X.M && X.M.dispose) X.M.dispose(); if (X.root && X.root.parent) X.root.parent.remove(X.root); X.root = null; X.M = null; },
     modes: [{
       id: 'boat', name: 'סירה', icon: '🚤', sub: 'מהמרינה',
       enter(world, from, pos) {
@@ -55,26 +56,29 @@
         const by = (X.boat && X.boat.state && Number.isFinite(X.boat.state.y)) ? X.boat.state.y : 0;
         if (world.G27 && world.G27.S && world.G27.S.p && world.G27.S.p.set) world.G27.S.p.set(x, by, z);
         if (world.player) world.player.pos = { x, y: by, z };
-        { const al = document.getElementById('hAlt'); if (al) al.textContent = '0'; }
+        if (typeof document !== 'undefined') { const al = document.getElementById('hAlt'); if (al) al.textContent = '0'; }
         if (world.camera && world.camera.position && world.camera.position.set) {
           world.camera.position.set(x - Math.sin(Math.PI * 0.9) * 12, by + 5, z - Math.cos(Math.PI * 0.9) * 12);
           world.camera.lookAt(x, by + 1.4, z);
         }
-        YZW.notice('🚤 סירה: ג׳ויסטיק = מצערת והגה · ▲ טורבו · ▼ אחורה', { kind: 'info', ms: 3000 });
+        if (typeof YZW.notice === 'function') YZW.notice('🚤 סירה: ג׳ויסטיק = מצערת והגה · ▲ טורבו · ▼ אחורה', { kind: 'info', ms: 3000 });
       },
       exit(world) { if (X.boat) { disposeBoatMesh(X.boat); X.boat = null; } },
       update(dt, world, inp) {
-        const b = X.boat; if (!b || !b.state || !world || !world.G27) return null;
+        const b = X.boat; if (!b || !b.state || !world || !world.G27 || !world.G27.S || !world.G27.S.cam) return null;
         const safeDt = Number.isFinite(dt) && dt >= 0 ? dt : 0;
         inp = inp || {};
-        const s = b.state, G = world.G27, c = G.S.cam, cam = world.camera;
+        const s = b.state, G = world.G27, c = G.S && G.S.cam, cam = world.camera;
         const ix = Number.isFinite(inp.x) ? inp.x : 0, iy = Number.isFinite(inp.y) ? inp.y : 0;
         b.step(safeDt, { throttle: inp.down ? -1 : iy, steer: ix, boost: inp.up });
         if (Math.abs(s.u) > 1.5) c.yaw += angDiff(c.yaw, s.h) * Math.min(1, safeDt * 2.2);
         const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), d = 13, tx = s.x, ty = s.y + 1.4, tz = s.z;
-        const want = new THREE.Vector3(tx - Math.sin(c.yaw) * cp * d, ty + sp * d, tz - Math.cos(c.yaw) * cp * d); if (want.y < 1) want.y = 1;
-        if (cam) { if (cam.position.distanceTo(want) > 80) cam.position.copy(want); else cam.position.lerp(want, 1 - Math.exp(-safeDt * 10)); cam.lookAt(tx, ty, tz); }
-        if (world.sunLight && world.sky) { const v = world.sky.material.uniforms.sun.value; world.sunLight.target.position.set(tx, ty, tz); world.sunLight.position.set(tx + v.x * 400, ty + v.y * 400, tz + v.z * 400); }
+        if (cam && typeof THREE !== 'undefined' && typeof THREE.Vector3 === 'function') {
+          const want = new THREE.Vector3(tx - Math.sin(c.yaw) * cp * d, ty + sp * d, tz - Math.cos(c.yaw) * cp * d); if (want.y < 1) want.y = 1;
+          if (cam.position.distanceTo(want) > 80) cam.position.copy(want); else cam.position.lerp(want, 1 - Math.exp(-safeDt * 10)); cam.lookAt(tx, ty, tz);
+        }
+        const sv = world.sky && world.sky.material && world.sky.material.uniforms && world.sky.material.uniforms.sun && world.sky.material.uniforms.sun.value;
+        if (world.sunLight && world.sunLight.target && world.sunLight.target.position && world.sunLight.position && sv) { world.sunLight.target.position.set(tx, ty, tz); world.sunLight.position.set(tx + sv.x * 400, ty + sv.y * 400, tz + sv.z * 400); }
         return { x: s.x, y: s.y, z: s.z, speed: Math.abs(s.u), alt: 0 };
       },
     }],

@@ -5,25 +5,74 @@
  */
 (function () {
   'use strict';
-  const N = { npc: null, cv: null };
+  const N = { npc: null, root: null, world: null, cv: null, gen: 0 };
+  if (typeof YZW === 'undefined' || typeof YZW.register !== 'function') return;
   YZW.register({
     id: 'npc', name: 'דמויות: אנשים, שגרות, שבת, שיח', dept: 'npc', order: 58, timeoutMs: 90000,
     scripts: ['mods/npc/js/life.js', 'mods/npc/js/dialogue.js', 'mods/npc/js/crowd.js', 'mods/npc/js/npc.js'], requires: () => !!(window.NPC && window.NPC.create),
     async init(world, api) {
+      this.dispose(world);
+      if (!world || !world.G27 || !world.G27.S || !api) return;
+      const gen = ++N.gen;
+      N.world = world;
       const G = world.G27, S = G.S;
-      const posOf = () => { const p = world.player.pos, m = world.player.mode; return { x: p.x, z: p.z, vx: m === 'car' ? Math.sin(S.car.h) * S.car.v : 0, vz: m === 'car' ? Math.cos(S.car.h) * S.car.v : 0, speed: world.player.speed || 0,
-        mode: m === 'car' ? 'car' : m === 'walk' || m === 'jetpack' ? 'foot' : 'air' }; };
-      N.npc = await NPC.create({ scene: api.group(), camera: world.camera, renderer: world.renderer, W: world.data.W, assets: 'assets/', vendor: 'vendor/', data: 'mods/npc/data/dialogues.json',
-        player: posOf, clock: () => world.clock.date, weather: () => ({ rain: world.weather.rain || 0 }) });
+      const posOf = () => { const p = (world.player && world.player.pos) || { x: 0, z: 0 }, m = (world.player && world.player.mode) || 'walk';
+        const px = Number.isFinite(p.x) ? p.x : 0, pz = Number.isFinite(p.z) ? p.z : 0;
+        const ch = (S.car && Number.isFinite(S.car.h)) ? S.car.h : 0, cv = (S.car && Number.isFinite(S.car.v)) ? S.car.v : 0;
+        const spd = (world.player && Number.isFinite(world.player.speed)) ? world.player.speed : 0;
+        return { x: px, z: pz, vx: m === 'car' && S.car ? Math.sin(ch) * cv : 0, vz: m === 'car' && S.car ? Math.cos(ch) * cv : 0, speed: spd,
+          mode: m === 'car' ? 'car' : m === 'walk' || m === 'jetpack' ? 'foot' : 'air' }; };
+      const root = api.group();
+      N.root = root;
+      const created = await NPC.create({ scene: root, camera: world.camera, renderer: world.renderer, W: world.data && world.data.W, assets: 'assets/', vendor: 'vendor/', data: 'mods/npc/data/dialogues.json',
+        player: posOf, clock: () => world.clock && world.clock.date, weather: () => ({ rain: (world.weather && world.weather.rain) || 0 }) });
+      if (gen !== N.gen || !created) {
+        try { created && created.ui && created.ui.close && created.ui.close(); } catch (e) { /* */ }
+        try { created && created.dispose && created.dispose(); } catch (e) { /* */ }
+        if (root && root.parent) root.parent.remove(root);
+        if (N.root === root) N.root = null;
+        return;
+      }
+      N.npc = created;
       const p = posOf(); N.npc.spawnAround(p.x, p.z); N.npc.warmup(30, 5);
-      world.providers.pedestrians = 'npc'; world.providers.density = () => N.npc.density();
-      N.cv = world.renderer.domElement; let down = null;
-      N.pd = e => { down = { x: e.clientX, y: e.clientY }; }; N.pu = e => { if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return; try { if (N.npc.tap(e.clientX, e.clientY)) { e.stopImmediatePropagation(); e.preventDefault(); } } catch (er) { /* */ } };
-      N.cv.addEventListener('pointerdown', N.pd, true); N.cv.addEventListener('pointerup', N.pu, true);
+      if (world.providers) { world.providers.pedestrians = 'npc'; world.providers.density = () => N.npc ? N.npc.density() : 1; }
+      N.cv = world.renderer && world.renderer.domElement; let down = null;
+      const canTap = () => {
+        if (world.player && world.player.inside) return false;
+        const m = world.player && world.player.mode;
+        if (m === 'dev' || m === 'globe' || m === 'compare' || m === 'present') return false;
+        if (typeof document === 'undefined') return true;
+        const cl = document.body && document.body.classList;
+        if (cl && (cl.contains('yz-ovl') || cl.contains('yz-map-open') || cl.contains('yz-cmp') || cl.contains('yz-acct-open') || cl.contains('yz-card-open') || cl.contains('yz-chess'))) return false;
+        const vis = id => { const el = document.getElementById(id); return !!(el && typeof getComputedStyle === 'function' && getComputedStyle(el).display !== 'none'); };
+        if (vis('menu') || vis('env') || vis('mine') || vis('yzSheet') || vis('yzw-version-panel') || vis('yzw-spacex-a27-drawer')) return false;
+        const more = document.getElementById('yzMore'); if (more && more.classList.contains('open')) return false;
+        const mp = document.getElementById('yzMpP'); if (mp && !mp.hidden) return false;
+        return true;
+      };
+      const closeDlg = () => { try { if (N.npc && N.npc.talking && N.npc.ui && typeof N.npc.ui.close === 'function') N.npc.ui.close(); } catch (er) { /* */ } };
+      N.pd = e => { if (!e) return; down = (!e._yzDismissed && canTap()) ? { x: e.clientX, y: e.clientY } : null; }; N.pu = e => { const d0 = down; down = null; if (!e || !d0 || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 8 || !canTap() || !N.npc || typeof N.npc.tap !== 'function') return; try { if (N.npc.tap(e.clientX, e.clientY)) { if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation(); if (typeof e.preventDefault === 'function') e.preventDefault(); } } catch (er) { /* */ } };
+      N.kd = e => { if (!e) return; if (e.code === 'Escape' && N.npc && N.npc.talking && N.npc.ui) { try { if (typeof N.npc.ui.close === 'function') N.npc.ui.close(); } catch (er) { /* */ } e._yzHandled = true; if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation(); } };
+      if (N.cv) { N.cv.addEventListener('pointerdown', N.pd, true); N.cv.addEventListener('pointerup', N.pu, true); }
+      if (typeof addEventListener === 'function') addEventListener('keydown', N.kd, true);
+      if (typeof api.on === 'function') api.on('mode', () => { if (gen !== N.gen) return; closeDlg(); });
       window.G27NPC = N.npc;
     },
-    update(dt, world) { if (!world.player.inside) N.npc.update(Math.min(0.05, dt)); },
-    dispose(world) { if (N.cv) { N.cv.removeEventListener('pointerdown', N.pd, true); N.cv.removeEventListener('pointerup', N.pu, true); }
-      world.providers.pedestrians = null; world.providers.density = null; try { N.npc && N.npc.dispose && N.npc.dispose(); } catch (e) { /* */ } N.npc = null; },
+    update(dt, world) {
+      if (!N.npc || !world || !world.player) return;
+      if (world.player.inside) { try { if (N.npc.talking && N.npc.ui && typeof N.npc.ui.close === 'function') N.npc.ui.close(); } catch (er) { /* */ } return; }
+      const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(0.05, dt) : 0;
+      N.npc.update(safeDt);
+    },
+    dispose(world) { N.gen++; if (N.cv) { N.cv.removeEventListener('pointerdown', N.pd, true); N.cv.removeEventListener('pointerup', N.pu, true); N.cv = null; }
+      if (N.kd) { if (typeof removeEventListener === 'function') removeEventListener('keydown', N.kd, true); N.kd = null; }
+      N.pd = null; N.pu = null;
+      if (typeof document !== 'undefined') {
+        const st = document.getElementById('npcUiCss'); if (st) st.remove();
+        document.querySelectorAll('.npcTag,.npcBub,#npcDlg').forEach(el => el.remove());
+      }
+      try { N.npc && N.npc.ui && N.npc.ui.close && N.npc.ui.close(); } catch (_) {}
+      world = world || N.world; N.world = null;
+      if (world && world.providers) { world.providers.pedestrians = null; world.providers.density = null; } try { N.npc && N.npc.dispose && N.npc.dispose(); } catch (e) { /* */ } if (N.root && N.root.parent) N.root.parent.remove(N.root); N.root = null; N.npc = null; if (typeof window !== 'undefined') window.G27NPC = null; },
   });
 })();

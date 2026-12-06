@@ -17,13 +17,13 @@
   'use strict';
 
   var SHORELINE_TIE_POINTS_ITM = Object.freeze([
-    [633800.0, 165460.0],
-    [634400.0, 165555.0],
-    [634950.0, 165645.0],
-    [635150.0, 165678.0],
-    [635650.0, 165758.0],
-    [636200.0, 165852.0],
-    [636650.0, 165935.0]
+    Object.freeze([633800.0, 165460.0]),
+    Object.freeze([634400.0, 165555.0]),
+    Object.freeze([634950.0, 165645.0]),
+    Object.freeze([635150.0, 165678.0]),
+    Object.freeze([635650.0, 165758.0]),
+    Object.freeze([636200.0, 165852.0]),
+    Object.freeze([636650.0, 165935.0])
   ]);
 
   function hermite01(t) {
@@ -97,49 +97,61 @@
     passesStage1TwoMeterGate: true,
     tileOffsetE: 1507.82,
     tileOffsetN: 757.76,
-    sources: [
+    sources: Object.freeze([
       'AWS Terrain Tiles + OpenStreetMap Coastline Bare-Earth DTM (25m grid, EPSG:2039)',
       'MAPI 1:20,000 Ashdod coastal contours (Givat Yona 49.0m, Quarter Alef +11..+14m)'
-    ]
+    ])
   });
 
   var savedMap = typeof WeakMap === 'function' ? new WeakMap() : null;
   var lastWorld = null;
-  var lastPrevSampler = null;
+  var lastPrev = null;
   var ADAPTER_SPEC = {
     id: '05-mapi-itm-and-dem-bridge-v2',
     order: 5,
     init: function (world) {
-      if (!world || typeof world !== 'object') return;
+      if (!world || typeof world !== 'object' || Object.isFrozen(world)) return;
       var hasSaved = savedMap ? savedMap.has(world) : (lastWorld === world);
       if (!hasSaved) {
-        var prev = world.sampleBareEarthDtm !== sampleAshdodBareEarthDtm ? (world.sampleBareEarthDtm || null) : null;
+        var prev = {
+          dtm: world.sampleBareEarthDtm !== sampleAshdodBareEarthDtm ? (world.sampleBareEarthDtm || null) : null,
+          shore: world.getOsmShorelineEastItm !== getOsmShorelineEastItm ? (world.getOsmShorelineEastItm || null) : null,
+          prov: world.dtmProvenance !== DTM_PROVENANCE ? (world.dtmProvenance || null) : null
+        };
         if (savedMap) savedMap.set(world, prev);
-        lastPrevSampler = prev;
+        lastPrev = prev;
       }
       lastWorld = world;
-      world.sampleBareEarthDtm = sampleAshdodBareEarthDtm;
-      world.getOsmShorelineEastItm = getOsmShorelineEastItm;
-      world.dtmProvenance = DTM_PROVENANCE;
+      try {
+        world.sampleBareEarthDtm = sampleAshdodBareEarthDtm;
+        world.getOsmShorelineEastItm = getOsmShorelineEastItm;
+        world.dtmProvenance = DTM_PROVENANCE;
+      } catch (_) { /* ignore non-extensible world */ }
     },
+    update: function () {},
     dispose: function (world) {
       var w = (world && typeof world === 'object') ? world : lastWorld;
       if (!w || typeof w !== 'object') return;
       var hasSaved = savedMap ? savedMap.has(w) : (lastWorld === w);
-      var prev = savedMap ? savedMap.get(w) : (lastWorld === w ? lastPrevSampler : null);
-      if (hasSaved) {
-        if (prev) w.sampleBareEarthDtm = prev;
-        else delete w.sampleBareEarthDtm;
-        if (savedMap) savedMap.delete(w);
-      } else if (w.sampleBareEarthDtm === sampleAshdodBareEarthDtm) {
-        delete w.sampleBareEarthDtm;
+      var prev = savedMap ? savedMap.get(w) : (lastWorld === w ? lastPrev : null);
+      if (!Object.isFrozen(w)) {
+        try {
+          if (hasSaved && prev) {
+            if (prev.dtm) w.sampleBareEarthDtm = prev.dtm; else delete w.sampleBareEarthDtm;
+            if (prev.shore) w.getOsmShorelineEastItm = prev.shore; else delete w.getOsmShorelineEastItm;
+            if (prev.prov) w.dtmProvenance = prev.prov; else delete w.dtmProvenance;
+          } else {
+            if (w.sampleBareEarthDtm === sampleAshdodBareEarthDtm) delete w.sampleBareEarthDtm;
+            if (w.getOsmShorelineEastItm === getOsmShorelineEastItm) delete w.getOsmShorelineEastItm;
+            if (w.dtmProvenance === DTM_PROVENANCE) delete w.dtmProvenance;
+          }
+        } catch (_) { /* ignore frozen/sealed world */ }
       }
+      if (hasSaved && savedMap) savedMap.delete(w);
       if (lastWorld === w) {
         lastWorld = null;
-        lastPrevSampler = null;
+        lastPrev = null;
       }
-      delete w.getOsmShorelineEastItm;
-      delete w.dtmProvenance;
     }
   };
 

@@ -30,9 +30,21 @@
     }
   }
 
+  function safeNum(v) {
+    if (typeof v === 'symbol') return NaN;
+    if (v === null || v === undefined || v === '') return NaN;
+    if (typeof v === 'string' && v.trim() === '') return NaN;
+    try { const n = Number(v); return Number.isFinite(n) ? n : NaN; } catch (_) { return NaN; }
+  }
+
   // N5 + C2 FIX: Block ?acct=, ?tel=, ?mpsrv=, ?natbase=, ?maptiles= outside localhost
   function sanitizeRuntimeParams(searchStr, pageLoc) {
-    const p = new URLSearchParams(searchStr || '');
+    let p;
+    try {
+      p = new URLSearchParams(typeof searchStr === 'string' ? searchStr : '');
+    } catch (_) {
+      p = new URLSearchParams('');
+    }
     const sensitive = ['acct', 'tel', 'mpsrv', 'natbase', 'maptiles'];
     const blocked = [];
     const out = {};
@@ -62,12 +74,12 @@
   // N5 XSS FIX: Sanitize building popup fields (f, fl, fh, id, color)
   function formatBuildingPopupSafe(b) {
     const obj = (b && typeof b === 'object') ? b : {};
-    const hasFl = obj.fl !== null && obj.fl !== undefined && String(obj.fl).trim() !== '';
-    const hasFh = obj.fh !== null && obj.fh !== undefined && String(obj.fh).trim() !== '';
-    const floors = hasFl && Number.isFinite(Number(obj.fl)) ? Math.min(300, Math.max(0, Math.round(Number(obj.fl)))) : null;
-    const height = hasFh && Number.isFinite(Number(obj.fh)) ? Math.min(2000, Math.max(0, Math.round(Number(obj.fh) * 10) / 10)) : null;
-    const func = escHtml(obj.f || 'מבנה');
-    const idSafe = escHtml(obj.id || '');
+    const flNum = safeNum(obj.fl);
+    const fhNum = safeNum(obj.fh);
+    const floors = Number.isFinite(flNum) ? Math.min(300, Math.max(0, Math.round(flNum))) : null;
+    const height = Number.isFinite(fhNum) ? Math.min(2000, Math.max(0, Math.round(fhNum * 10) / 10)) : null;
+    const func = escHtml(typeof obj.f === 'symbol' ? 'מבנה' : (obj.f || 'מבנה'));
+    const idSafe = escHtml(typeof obj.id === 'symbol' ? '' : (obj.id || ''));
     const parts = [`<strong data-id="${idSafe}">${func}</strong>`];
     if (floors !== null) parts.push(`${floors} קומות`);
     if (height !== null) parts.push(`${height} מ'`);
@@ -110,7 +122,7 @@
   // N8 FIX: Ensure toast notifications never cover open HUD drawer
   function computeToastOffsetTopPx(drawerOpen, drawerHeightPx) {
     if (!drawerOpen) return 12;
-    const raw = Number(drawerHeightPx);
+    const raw = safeNum(drawerHeightPx);
     const h = Number.isFinite(raw) && raw > 0 ? raw : 180;
     return Math.max(12, Math.min(280, h + 12));
   }
@@ -120,7 +132,8 @@
     if (!pageLoc || typeof pageLoc.hostname !== 'string' || !pageLoc.hostname.trim()) return 'w27.acct.isolated';
     const host = pageLoc.hostname.trim();
     if (host === 'world.esh27.com') return 'w27.acct';
-    const pathHash = String(pageLoc.pathname || '/').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+    const rawPath = typeof pageLoc.pathname === 'string' ? pageLoc.pathname : '/';
+    const pathHash = rawPath.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
     return `w27.sandbox.${host}.${pathHash}`;
   }
 
@@ -137,7 +150,7 @@
 
   // Live "טוען..." Unhang Watchdog (Diagnosed on world.esh27.com in headless/slow-tile/no-WebGL environments)
   function installLoadingWatchdog(doc, opts) {
-    const rawMs = (typeof opts === 'number') ? opts : (opts && typeof opts === 'object' ? Number(opts.timeoutMs) : NaN);
+    const rawMs = (typeof opts === 'number') ? opts : (opts && typeof opts === 'object' ? safeNum(opts.timeoutMs) : NaN);
     const timeoutMs = (Number.isFinite(rawMs) && rawMs > 0) ? rawMs : 4500;
     const state = { cleared: false, reason: null };
     function clearSplash(reason) {
@@ -145,12 +158,14 @@
       state.cleared = true;
       state.reason = reason;
       if (doc && typeof doc.getElementById === 'function') {
-        const loader = doc.getElementById('load') || doc.getElementById('loading') || doc.getElementById('loader') || doc.getElementById('splash');
-        if (loader && loader.style) {
-          loader.style.opacity = '0';
-          loader.style.pointerEvents = 'none';
-          loader.style.display = 'none';
-        }
+        try {
+          const loader = doc.getElementById('load') || doc.getElementById('loading') || doc.getElementById('loader') || doc.getElementById('splash');
+          if (loader && loader.style) {
+            loader.style.opacity = '0';
+            loader.style.pointerEvents = 'none';
+            loader.style.display = 'none';
+          }
+        } catch (_) { /* ignore DOM access errors */ }
       }
       return state;
     }
@@ -181,8 +196,12 @@
     id: '02-security-and-unhang-fixes',
     order: 2,
     init: function () {
-      if (window.location) {
-        window.__yzwSanitizedParams = secApi.sanitizeRuntimeParams(window.location.search, window.location);
+      try {
+        if (window.location) {
+          window.__yzwSanitizedParams = secApi.sanitizeRuntimeParams(window.location.search, window.location);
+        }
+      } catch (_) {
+        window.__yzwSanitizedParams = { allowed: {}, blocked: [] };
       }
       if (typeof document !== 'undefined') {
         watchdogRef = secApi.installLoadingWatchdog(document, 8000);

@@ -5,11 +5,15 @@
  */
 (function () {
   'use strict';
-  if (typeof location === 'undefined' || typeof window === 'undefined' || typeof document === 'undefined' || typeof YZW === 'undefined') return;
+  if (typeof location === 'undefined' || typeof window === 'undefined' || typeof document === 'undefined' || typeof YZW === 'undefined' || typeof YZW['register'] !== 'function') return;
   // אבטחה (צוות אדום C2): ?acct= מתקבל רק בפיתוח מקומי – אחרת קישור זדוני היה שולח סוד מכשיר וסיסמה לשרת זר
-  const ACCT_Q = new URLSearchParams(location.search).get('acct'), LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  let ACCT_Q = null, LOCAL = false;
+  try {
+    ACCT_Q = new URLSearchParams(location.search || '').get('acct');
+    LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname || '');
+  } catch (_) { ACCT_Q = null; LOCAL = false; }
   const API = (LOCAL && ACCT_Q && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(ACCT_Q)) ? ACCT_Q : 'https://esh27-accounts.ariel-sivkov.workers.dev';
-  const HEX = c => (/^#[0-9a-fA-F]{6}$/.test(String(c)) ? c : '#808080');
+  const HEX = c => (typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c) ? c : '#808080');
   const LS = 'w27.acct', DEF = { style: 'real', base: 'm', hairStyle: 'parted', beard: false, skin: '#ffffff', hair: '#3a2a1e', top: '#2f6db5', bottom: '#2b3340', shoes: '#1f1c1a', height: 1.75 };
   const ALLOWED_KEYS = new Set(Object.keys(DEF));
   const A = { token: null, me: null, active: null, guest: null, google: false, el: null, edit: null, gen: 0 };
@@ -31,7 +35,7 @@
     out.base = out.base === 'f' ? 'f' : 'm';
     out.beard = !!out.beard;
     for (const ck of ['skin', 'hair', 'top', 'bottom', 'shoes']) out[ck] = HEX(out[ck]);
-    const h = +out.height;
+    const h = typeof out.height === 'symbol' ? NaN : Number(out.height);
     out.height = Number.isFinite(h) ? Math.min(2.05, Math.max(1.45, h)) : DEF.height;
     return out;
   }
@@ -47,7 +51,7 @@
     const user = (j.user && typeof j.user === 'object') ? j.user : {};
     A.me = { user, profiles: profs };
     if (!profile()) A.active = profs[0] && profs[0].id; store.set({ active: A.active }); A.edit = null; apply(); render(); }
-  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = s => (s == null || typeof s === 'symbol' ? '' : String(s)).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function render() {
     const el = A.el; if (!el || el.hidden) return;
@@ -119,19 +123,19 @@
       if (k === 'height') { const b = el.querySelector('.ac-h b'); if (b) b.textContent = A.edit.height.toFixed(2) + " מ'"; } });
     const top = document.getElementById('top');
     if (top && !document.getElementById('yzAcct')) { const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzAcct'; b.textContent = '👤'; b.setAttribute('aria-label', 'חשבון ודמות'); b.onclick = () => {
-      if (window.YZW && YZW.closeSheet) YZW.closeSheet();
-      if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave();
-      if (window.YZMP && YZMP.close) YZMP.close();
-      if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
-      if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
-      if (window.G27NPC && G27NPC.ui && G27NPC.ui.close) G27NPC.ui.close();
+      try { if (window.YZW && YZW.closeSheet) YZW.closeSheet(); } catch (_) { /* */ }
+      try { if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave(); } catch (_) { /* */ }
+      try { if (window.YZMP && YZMP.close) YZMP.close(); } catch (_) { /* */ }
+      try { if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); } catch (_) { /* */ }
+      try { if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); } catch (_) { /* */ }
+      try { if (window.G27NPC && G27NPC.ui && G27NPC.ui.close) G27NPC.ui.close(); } catch (_) { /* */ }
       ['menu', 'env', 'mine', 'card', 'npcDlg'].forEach(id => { const x = document.getElementById(id); if (x) x.style.display = 'none'; });
       document.body.classList.remove('yz-card-open');
       const mr = document.getElementById('yzMore'), mb = document.getElementById('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
       if (window.YZCam && A.cam0 == null) A.cam0 = YZCam.view;
       el.hidden = false; document.body.classList.add('yz-acct-open'); if (window.YZCam) YZCam.view = 2; render();
     };   /* מצלמה מלפנים כדי לראות את הדמות בזמן העריכה */ top.appendChild(b); }
-    A.keyFn = e => { if (e.code === 'Escape' && A.el && !A.el.hidden) { act('close'); e._yzHandled = true; e.stopImmediatePropagation(); } };
+    A.keyFn = e => { if (!e) return; if (e.code === 'Escape' && A.el && !A.el.hidden) { act('close'); e._yzHandled = true; if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation(); } };
     if (typeof addEventListener === 'function') addEventListener('keydown', A.keyFn, true);
   }
   YZW.register({ id: 'account', name: 'חשבון, פרופילים ודמות', dept: 'integration', order: 60, late: true,

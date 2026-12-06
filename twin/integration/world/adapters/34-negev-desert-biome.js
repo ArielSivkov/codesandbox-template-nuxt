@@ -19,22 +19,26 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
-  } else {
+  } else if (root) {
     root.ESHNegevBiome = factory();
     if (root.YZW && typeof root.YZW.register === 'function') {
+      var lastWorld = null;
       root.YZW.register({
         id: 'negev-desert-biome',
         name: 'ביומת מדבר הנגב ובקעת באר שבע (מופעלת דרומית ל-N=605000)',
         dept: 'spatial-south',
         order: 34,
         init: function (world) {
-          if (world) {
+          if (world && typeof world === 'object' && !Object.isFrozen(world)) {
             if (world._negevBiomeActive) {
               root.ESHNegevBiome.disposeNegevLookFromWorld(world);
               world._negevBiomeActive = false;
             }
-            world.negevBiome = root.ESHNegevBiome;
-            world._negevBiomeActive = false;
+            try {
+              world.negevBiome = root.ESHNegevBiome;
+              world._negevBiomeActive = false;
+              lastWorld = world;
+            } catch (_) { /* ignore non-extensible world */ }
           }
         },
         update: function (_dt, world) {
@@ -51,20 +55,22 @@
           if (inNegev && !world._negevBiomeActive) {
             var sunDeg = world.sun && Number.isFinite(world.sun.elevation) ? world.sun.elevation : 35;
             root.ESHNegevBiome.applyNegevLookToWorld(world, { solarElevationDeg: sunDeg });
-            world._negevBiomeActive = true;
+            if (!Object.isFrozen(world)) world._negevBiomeActive = true;
           } else if (!inNegev && world._negevBiomeActive) {
             root.ESHNegevBiome.disposeNegevLookFromWorld(world);
-            world._negevBiomeActive = false;
+            if (!Object.isFrozen(world)) world._negevBiomeActive = false;
           }
         },
         dispose: function (world) {
-          if (world) {
+          world = (world && typeof world === 'object') ? world : lastWorld;
+          if (world && typeof world === 'object' && !Object.isFrozen(world)) {
             if (world._negevBiomeActive) {
               root.ESHNegevBiome.disposeNegevLookFromWorld(world);
               world._negevBiomeActive = false;
             }
-            delete world.negevBiome;
+            try { delete world.negevBiome; } catch (_) { /* */ }
           }
+          if (lastWorld === world) lastWorld = null;
         }
       });
     }
@@ -72,10 +78,10 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var DEFAULT_LOOK = {
+  var DEFAULT_LOOK = Object.freeze({
     profileId: 'negev_desert_v1',
-    elevationBandM: { min: 255.0, mean: 291.0, max: 325.0 },
-    paletteHex: {
+    elevationBandM: Object.freeze({ min: 255.0, mean: 291.0, max: 325.0 }),
+    paletteHex: Object.freeze({
       loessBase: '#D4BA8E',
       loessDryCrust: '#DFC9A3',
       limestonePale: '#E8DFCC',
@@ -86,22 +92,22 @@
       horizonDustGolden: '#E5B582',
       skyZenithDay: '#3C78B8',
       skyZenithNight: '#0B1326'
-    },
-    albedo: {
+    }),
+    albedo: Object.freeze({
       loess: 0.35,
       limestone: 0.43,
       wadiBed: 0.31,
       meanBasin: 0.36
-    },
-    fog: {
+    }),
+    fog: Object.freeze({
       betaDay: 0.000145,
       betaNight: 0.000065,
       mieTurbidityDay: 3.8,
       mieDirectionalG: 0.76,
       baseElevM: 260.0,
       falloffM: 180.0
-    },
-    thermal: {
+    }),
+    thermal: Object.freeze({
       summerPeakC: 36.5,
       summerMinC: 20.5,
       winterPeakC: 18.5,
@@ -109,9 +115,9 @@
       bloomNight: 0.40,
       middayExposureEvOffset: -0.35,
       groundBounceDay: 0.42
-    },
-    species: [
-      {
+    }),
+    species: Object.freeze([
+      Object.freeze({
         id: 'vachellia_tortilis_raddiana',
         nameHe: 'שיטה סלילנית',
         minH: 4.0,
@@ -121,8 +127,8 @@
         maxWadiDistM: 65.0,
         wadiWeight: 0.32,
         plainWeight: 0.04
-      },
-      {
+      }),
+      Object.freeze({
         id: 'tamarix_nilotica',
         nameHe: 'אשל היאור',
         minH: 3.5,
@@ -132,8 +138,8 @@
         maxWadiDistM: 90.0,
         wadiWeight: 0.45,
         plainWeight: 0.08
-      },
-      {
+      }),
+      Object.freeze({
         id: 'retama_raetam',
         nameHe: 'רותם המדבר',
         minH: 1.2,
@@ -143,9 +149,9 @@
         maxWadiDistM: 250.0,
         wadiWeight: 0.85,
         plainWeight: 0.22
-      }
-    ]
-  };
+      })
+    ])
+  });
 
   function clamp(val, min, max) {
     if (!Number.isFinite(val)) return min;
@@ -153,7 +159,7 @@
   }
 
   function hexToRgbLinear(hex) {
-    var clean = String(hex == null ? '#D4BA8E' : hex).trim().replace(/^#/, '');
+    var clean = (typeof hex === 'string' ? hex : '#D4BA8E').trim().replace(/^#/, '');
     if (!/^[0-9a-fA-F]{6}$/.test(clean)) clean = 'D4BA8E';
     var r = parseInt(clean.slice(0, 2), 16) / 255;
     var g = parseInt(clean.slice(2, 4), 16) / 255;
@@ -169,9 +175,11 @@
   }
 
   function fin(val, def) {
-    if (val === null || val === undefined) return def;
-    var n = Number(val);
-    return Number.isFinite(n) ? n : def;
+    if (val === null || val === undefined || typeof val === 'symbol') return def;
+    try {
+      var n = Number(val);
+      return Number.isFinite(n) ? n : def;
+    } catch (_) { return def; }
   }
 
   function lerp(a, b, t) {
@@ -310,12 +318,9 @@
    */
   function generateWadiFloraPlacements(tileOpts) {
     var opts = (tileOpts && typeof tileOpts === 'object') ? tileOpts : {};
-    var rawE = Number(opts.tileE_km ?? 180);
-    var rawN = Number(opts.tileN_km ?? 572);
-    var tileE = Math.floor(Number.isFinite(rawE) ? rawE : 180);
-    var tileN = Math.floor(Number.isFinite(rawN) ? rawN : 572);
-    var rawMax = Number(opts.maxInstances ?? 48);
-    var maxCount = clamp(Math.floor(Number.isFinite(rawMax) ? rawMax : 48), 0, 250);
+    var tileE = Math.floor(fin(opts.tileE_km, 180));
+    var tileN = Math.floor(fin(opts.tileN_km, 572));
+    var maxCount = clamp(Math.floor(fin(opts.maxInstances, 48)), 0, 250);
     var wadiLine = Array.isArray(opts.wadiPolylineItm)
       ? opts.wadiPolylineItm.slice(0, 2000).filter(function (pt) {
           if (!Array.isArray(pt) || pt.length < 2) return false;

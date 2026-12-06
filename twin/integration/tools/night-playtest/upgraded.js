@@ -876,6 +876,36 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'פתח תקווה מערב / קריית מטלון-שחם', slug: 'pt_matalon_185_665', lat: 32.08917, lon: 34.86072, inLocalNat: true },
       { name: 'כפר סבא צפון-מערב / השכונה הירוקה 80', slug: 'kfarsaba_green80_188_676', lat: 32.18845, lon: 34.89216, inLocalNat: true },
     ],
+    block102: [
+      { name: 'רחובות מזרח / שעריים-חבצלת', slug: 'rehovot_shaarayim_182_642', lat: 31.88166, lon: 34.82978, inLocalNat: true },
+      { name: 'באר יעקב מזרח / פארק המושבה', slug: 'beeryaacov_east_184_646', lat: 31.91780, lon: 34.85078, inLocalNat: true },
+      { name: 'אבן יהודה צפון / קדימה מערב', slug: 'evenyehuda_north_188_686', lat: 32.27862, lon: 34.89185, inLocalNat: true },
+      { name: 'רמת גן דרום / רמת חן-כפר שלם', slug: 'ramatchen_rg_180_660', lat: 32.04392, lon: 34.80795, inLocalNat: true },
+    ],
+    block103: [
+      { name: 'הוד השרון דרום / גיל עמל-מגדיאל', slug: 'hodhasharon_south_187_671', lat: 32.14333, lon: 34.88171, inLocalNat: true },
+      { name: 'ראשון לציון צפון-מערב / נווה חוף', slug: 'rlz_nevehof_177_654', lat: 31.98971, lon: 34.77644, inLocalNat: true },
+      { name: 'קריית עקרון / מזכרת בתיה צפון', slug: 'kiryatekron_182_640', lat: 31.86363, lon: 34.82986, inLocalNat: true },
+      { name: 'רמת השרון מזרח / מורשה-נווה נאמן', slug: 'ramathasharon_east_185_670', lat: 32.13426, lon: 34.86055, inLocalNat: true },
+    ],
+    block104: [
+      { name: 'הרצליה דרום-מזרח / נווה ישראל-שביב', slug: 'herzliya_se_184_672', lat: 32.15226, lon: 34.84988, inLocalNat: true },
+      { name: 'רחובות מזרח / מילצ׳ן-יובל', slug: 'rehovot_east_182_643', lat: 31.89068, lon: 34.82975, inLocalNat: true },
+      { name: 'לוד צפון / רמת אשכול-גני אביב', slug: 'lod_north_188_651', lat: 31.96300, lon: 34.89292, inLocalNat: true },
+      { name: 'רמת השרון דרום / צהלה-נווה שרת', slug: 'ramathasharon_south_183_669', lat: 32.12518, lon: 34.83939, inLocalNat: true },
+    ],
+    block105: [
+      { name: 'ראשון לציון מרכז-דרום / אברמוביץ-רמז', slug: 'rlz_remez_178_651', lat: 31.96269, lon: 34.78714, inLocalNat: true },
+      { name: 'ראש העין מזרח / פסגות אפק', slug: 'roshhaayin_afek_197_667', lat: 32.10748, lon: 34.98779, inLocalNat: true },
+      { name: 'חולון צפון / תל גיבורים-נאות רחל', slug: 'holon_north_178_658', lat: 32.02582, lon: 34.78686, inLocalNat: true },
+      { name: 'גני תקווה-סביון / פתח תקווה דרום', slug: 'ganeitiqva_savyon_187_662', lat: 32.06217, lon: 34.88200, inLocalNat: true },
+    ],
+    block106: [
+      { name: 'נס ציונה מערב / גבעת התור-טירת שלום', slug: 'nessziona_west_178_645', lat: 31.90859, lon: 34.78739, inLocalNat: true },
+      { name: 'כוכב יאיר-טייבה דרום / צור יגאל', slug: 'tayibe_south_198_687', lat: 32.28786, lon: 34.99798, inLocalNat: true },
+      { name: 'כפר סבא דרום-מערב / תקומה-הדרים', slug: 'kfarsaba_sw_190_673', lat: 32.16144, lon: 34.91345, inLocalNat: true },
+      { name: 'קדימה-צורן מזרח / עין שריד', slug: 'kadimazoran_east_192_685', lat: 32.26970, lon: 34.93434, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

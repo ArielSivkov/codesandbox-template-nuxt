@@ -5,19 +5,26 @@
  * לא נוגע בקוד של מודולים אחרים: רק מזיז את הכפתורים שלהם (המטפלים שלהם נשארים). ?hud=old מבטל הכול.
  */
 (function () {
-  if (/[?&]hud=old\b/.test(location.search)) return;
-  const qs = new URLSearchParams(location.search);
+  if (typeof location === 'undefined' || typeof document === 'undefined') return;
+  if (typeof window !== 'undefined' && window.__yzHudClean) return;
+  let rawSearch = '';
+  try { rawSearch = location.search || ''; } catch (_) { return; }
+  if (/[?&]hud=old\b/.test(rawSearch)) return;
+  if (typeof window !== 'undefined') window.__yzHudClean = true;
+  const qs = new URLSearchParams(rawSearch);
   // #bMine נשאר ב-#top (מוסתר): מודולים אחרים עושים insertBefore(…, bMine) – העברה שלו הפילה את מודול המצלמה (צוות אדום א1/א2)
   const KEEP = new Set(['mode', 'bMenu', 'yzMoreB', 'bMine']);
   const NAMES = { bMine: 'הנכסים שלי', bEnv: 'זמן ומזג אוויר', yzSnd: 'קול', yzMods: 'מודולים וביצועים', yzAcct: 'חשבון ודמות', yzHome: 'השכונה שלי', yzCam: 'מבט מצלמה' };
 
-  const st = document.createElement('style'); st.id = 'yzHudCleanCss';
-  st.textContent = `
+  if (document.head && !document.getElementById('yzHudCleanCss')) {
+    const st = document.createElement('style'); st.id = 'yzHudCleanCss';
+    st.textContent = `
 #top{flex-wrap:nowrap!important}
 #top #bMine{display:none!important}
 #yzMoreB{font-size:17px;min-width:42px}
-#yzMore{position:fixed;z-index:22;top:calc(env(safe-area-inset-top) + 54px);right:8px;width:min(300px,calc(100vw - 150px));display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;background:rgba(12,20,32,.95);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:8px;box-shadow:0 10px 26px #000a}
+#yzMore{position:fixed;z-index:32;top:calc(env(safe-area-inset-top) + 54px);right:8px;width:min(320px,calc(100vw - 150px));max-height:calc(100dvh - 68px);overflow-y:auto;display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;background:rgba(12,20,32,.95);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:8px;box-shadow:0 10px 26px #000a}
 #yzMore.open{display:grid}
+@media (max-width:440px){#yzMore{grid-template-columns:1fr;width:min(215px,calc(100vw - 148px));max-height:calc(100vh - 110px);overflow-y:auto}}
 #yzMore .btn{width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px;justify-content:flex-start;min-height:42px;font-size:13px}
 #yzMore .btn .lbl{display:inline!important}
 #yzMore .btn[data-name]::after{content:attr(data-name);font-size:12px;color:#cfd9e4}
@@ -30,12 +37,14 @@ body.yz-info #yzHUDp{top:calc(env(safe-area-inset-top) + 56px)!important}
 #yzDevBar:has(#yzSrch[style*="block"]){flex-wrap:wrap!important}
 #yzDevBar #yzSrch{flex:1 1 100%}
 #mm{cursor:pointer}
-body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzMoreB{display:none!important}
+body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzMoreB,body.yz-map-open #yzMore,body.yz-cmp #yzMore,body.yz-chess #yzMore{display:none!important}
 `;
-  document.head.appendChild(st);
+    document.head.appendChild(st);
+  }
 
   const fps = document.getElementById('fps');
   if (fps && qs.get('fps') !== '1') fps.classList.add('hidden');
+  let obsNm = null, obsTop = null, onKey = null, onDown = null;
 
   function build() {
     const top = document.getElementById('top'); if (!top) return false;
@@ -44,8 +53,9 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
       more = document.createElement('div'); more.id = 'yzMore'; more.setAttribute('role', 'menu'); document.body.appendChild(more);
       const b = document.createElement('button'); b.className = 'btn'; b.id = 'yzMoreB'; b.textContent = '⋯'; b.setAttribute('aria-label', 'עוד'); b.setAttribute('aria-expanded', 'false');
       const shut = () => { more.classList.remove('open'); b.classList.remove('on'); b.setAttribute('aria-expanded', 'false'); };
-      b.onclick = e => { e.stopPropagation(); const o = more.classList.toggle('open'); b.setAttribute('aria-expanded', o ? 'true' : 'false'); b.classList.toggle('on', o); };
-      top.insertBefore(b, document.getElementById('bMenu'));
+      b.onclick = e => { if (e && typeof e.stopPropagation === 'function') e.stopPropagation(); const o = more.classList.toggle('open'); if (o) { try { if (window.YZW && YZW.closeSheet) YZW.closeSheet(); } catch (_) { /* */ } try { if (window.YZAcct && YZAcct.close) YZAcct.close(); } catch (_) { /* */ } try { if (window.YZMP && YZMP.close) YZMP.close(); } catch (_) { /* */ } try { if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); } catch (_) { /* */ } try { if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); } catch (_) { /* */ } try { if (window.G27NPC && G27NPC.ui && G27NPC.ui.close) G27NPC.ui.close(); } catch (_) { /* */ } ['menu', 'env', 'mine', 'card', 'npcDlg'].forEach(id => { const x = document.getElementById(id); if (x) x.style.display = 'none'; }); document.body.classList.remove('yz-card-open'); } b.setAttribute('aria-expanded', o ? 'true' : 'false'); b.classList.toggle('on', o); };
+      const bm = document.getElementById('bMenu');
+      top.insertBefore(b, bm && bm.parentNode === top ? bm : null);
       const info = document.createElement('button'); info.className = 'btn'; info.id = 'yzInfoB'; info.textContent = 'ℹ'; info.dataset.name = 'פסי מידע';
       info.onclick = () => { const on = document.body.classList.toggle('yz-info'); info.classList.toggle('on', on); try { localStorage.setItem('yz.info', on ? '1' : '0'); } catch (e) { /* */ } };
       try { if (localStorage.getItem('yz.info') === '1') { document.body.classList.add('yz-info'); info.classList.add('on'); } } catch (e) { /* */ }
@@ -53,16 +63,16 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
       const mine = document.createElement('button'); mine.className = 'btn'; mine.id = 'yzMineP';
       const syncMine = () => { const n = document.getElementById('nMine'); mine.textContent = '⭐ הנכסים שלי ' + (n ? n.textContent : ''); };
       mine.onclick = () => { const b0 = document.getElementById('bMine'); if (b0) b0.click(); }; syncMine();
-      const nm = document.getElementById('nMine'); if (nm) new MutationObserver(syncMine).observe(nm, { childList: true, characterData: true, subtree: true });
+      const nm = document.getElementById('nMine'); if (nm && typeof MutationObserver === 'function') { obsNm = new MutationObserver(syncMine); obsNm.observe(nm, { childList: true, characterData: true, subtree: true }); }
       more.appendChild(mine);
       // לחיצה על כפתור במגירה סוגרת אותה (חוץ מ-ℹ וקול, שמחליפים מצב)
-      more.addEventListener('click', e => { const t = e.target.closest('button'); if (t && t.id !== 'yzInfoB' && t.id !== 'yzSnd') shut(); });
-      addEventListener('keydown', e => { if (e.code === 'Escape' && more.classList.contains('open')) shut(); });
-      document.addEventListener('pointerdown', e => { if (more.classList.contains('open') && !more.contains(e.target) && e.target !== b) shut(); }, true);
+      more.addEventListener('click', e => { const t = e.target && e.target.closest ? e.target.closest('button') : null; if (t && t.id !== 'yzInfoB' && t.id !== 'yzSnd') shut(); });
+      if (typeof addEventListener === 'function') addEventListener('keydown', onKey = e => { if (!e) return; if (typeof e.stopImmediatePropagation !== 'function') e.stopImmediatePropagation = () => {}; if (e.code === 'Escape' && more.classList.contains('open')) { shut(); e._yzHandled = true; e.stopImmediatePropagation(); } }, true);
+      document.addEventListener('pointerdown', onDown = e => { if (!e) return; if (more.classList.contains('open') && !more.contains(e.target) && e.target !== b) { shut(); e._yzDismissed = true; } }, true);
     }
     for (const el of [...top.children]) {
       if (KEEP.has(el.id) || el.tagName !== 'BUTTON') continue;
-      if (NAMES[el.id] && !el.querySelector('.lbl')) el.dataset.name = NAMES[el.id];
+      if (Object.prototype.hasOwnProperty.call(NAMES, el.id) && !el.querySelector('.lbl')) el.dataset.name = NAMES[el.id];
       more.appendChild(el);
     }
     return true;
@@ -71,7 +81,15 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
   const t = setInterval(() => {
     if (!build()) return; clearInterval(t);
     const top = document.getElementById('top');
-    new MutationObserver(() => build()).observe(top, { childList: true });
+    if (top && typeof MutationObserver === 'function') { obsTop = new MutationObserver(() => build()); obsTop.observe(top, { childList: true }); }
   }, 50);
-  setTimeout(() => clearInterval(t), 20000);
+  const tEnd = setTimeout(() => clearInterval(t), 20000);
+  if (typeof addEventListener === 'function') addEventListener('pagehide', () => {
+    clearInterval(t); clearTimeout(tEnd);
+    if (onKey) { if (typeof removeEventListener === 'function') removeEventListener('keydown', onKey, true); onKey = null; }
+    if (onDown) { document.removeEventListener('pointerdown', onDown, true); onDown = null; }
+    if (obsNm) { obsNm.disconnect(); obsNm = null; }
+    if (obsTop) { obsTop.disconnect(); obsTop = null; }
+    if (typeof window !== 'undefined') window.__yzHudClean = false;
+  });
 })();

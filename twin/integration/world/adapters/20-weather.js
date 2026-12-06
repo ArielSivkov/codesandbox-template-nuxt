@@ -5,8 +5,9 @@
  */
 (function (root) {
   'use strict';
-  let WX = null, data = null, lastSampleT = 0, fetching = false, savedFog = null, gen = 0;
+  let WX = null, data = null, lastSampleT = 0, fetching = false, savedFog = null, gen = 0, lastWorld = null;
   function restoreFog(world) {
+    world = world || lastWorld;
     if (!savedFog) { if (world && world.weather) world.weather._baseFog = null; return; }
     const f = world && world.scene && world.scene.fog;
     if (f) { f.far = savedFog.far; f.near = savedFog.near; }
@@ -14,14 +15,15 @@
     if (world && world.weather) world.weather._baseFog = null;
   }
   function syncFog(world) {
+    if (world) lastWorld = world;
     const v = world && world.weather && world.weather.visibility;
     if (!Number.isFinite(v) || v <= 0 || v >= 15000) { restoreFog(world); return; }
     const f = world && world.scene && world.scene.fog; if (!f) return;
     const far = Math.max(120, v * 1.0);
-    if (!savedFog && f.far > far) {
+    if (!savedFog && Number.isFinite(f.far) && f.far > far) {
       const hiMode = world.player && (world.player.mode === 'spaceship' || world.player.mode === 'jet' || world.player.mode === 'dev');
       const baseFar = hiMode && f.far > 2500 ? 1500 : f.far;
-      const baseNear = hiMode && f.far > 2500 ? 450 : f.near;
+      const baseNear = hiMode && f.far > 2500 ? 450 : (Number.isFinite(f.near) ? f.near : baseFar * 0.25);
       savedFog = { near: baseNear, far: baseFar };
       world.weather._baseFog = { near: baseNear, far: baseFar };
     }
@@ -31,7 +33,7 @@
     }
   }
   if (typeof module !== 'undefined' && module.exports) { module.exports = { syncFog, restoreFog }; return; }
-  if (!root.YZW) return;
+  if (!root || !root.YZW || typeof root.YZW.register !== 'function') return;
   const LAT = 31.8014, LON = 34.6435;
   async function pull(world) {
     if (fetching || !WX) return; fetching = true;
@@ -61,6 +63,7 @@
     async init(world, api) {
       if (!world || !api) return;
       const myGen = ++gen;
+      lastWorld = world;
       const mod = await import(new URL('mods/weather/weather.js', location.href).href);
       if (myGen !== gen) return;
       WX = mod;
@@ -73,6 +76,6 @@
       // ראות → ערפל. המשחק קובע fog.far לפי גובה המצלמה; כאן מקטינים כשהראות נמוכה ומשחזרים כשהיא חוזרת לתקינה
       syncFog(world);
     },
-    dispose(world) { gen++; fetching = false; lastSampleT = 0; restoreFog(world); WX = null; data = null; if (world && world.weather) world.weather.attribution = null; },
+    dispose(world) { gen++; fetching = false; lastSampleT = 0; world = world || lastWorld; restoreFog(world); WX = null; data = null; if (world && world.weather) world.weather.attribution = null; lastWorld = null; },
   });
 })(typeof window !== 'undefined' ? window : globalThis);

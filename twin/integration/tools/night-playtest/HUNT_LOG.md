@@ -2203,3 +2203,64 @@
 
 - **בדיקה תקנית נקייה (`standard.js --settle-gc`, `04:32`, `RAM 3210MB`):** **`16/16 (100%)`** — טעינה **`5.95s < 20s`**, הליכה `9.86m`, רכב `11.49m` (`dark=14.3%`), רחפן `32.5m -> 20.4m`, העין הגדולה (`dark=22%, uniform=18.7%`), גלובוס (`israelVis=true`), בלימת חללית (`1407.6 -> 1353.6 km/h`), שחמט (`PASS`), השוואה (`PASS`), זיכרון **`78.5MB -> 105.1MB (1.34x < 1.5x)`**, אפס תקלות (`faults=0`) ואפס שגיאות (`errors=0`).
 - **אימותים מלאים:** `test-night-fixes` **`1,148/1,148 PASS`**, `audio.test.mjs` `22/22`, `sky/test/*` `42/42`, `test-lab-{checks,dispose,drawcalls}` `15/15`, `test-map2d` `22/22`, `test-chess-engine` `16/16`, `test-chess-lessons` `22/22`, `test-mp` `81/81`, `studio-release-gate` **`RELEASE_GATE_PASSED`** (`60` מתאמים), `sync-copies --check` **`48/48` (`0` הבדלים)**, `sky/tools/build.mjs --check` תקין, `decisions_ledger.py verify` **`OK (6 records, head=96d08dd9fa8b)`**, `shots/` = `121 (< 200)` צילומים.
+
+
+## סבבי ציד עומק 96–100 — ציון דרך היסטורי סבב 100 + `1,208/1,208` יחידה + `420` יישובים ושכונות (`06.12.2026 04:35–05:05`, ענף `ag/night-playtest`)
+
+### סבב 96 (`deep_hunt_r96.js`: `RED 12/12 -> GREEN 13/13`, `findings=0`, `errors=0`, צילום `dh96_world_after.jpg` אומת)
+- **ממצא `F419` (`adapters/02-security-and-unhang-fixes.js`):** הוספת פונקציית `safeNum()` בטוחה מול ערכי `Symbol` ב־`formatBuildingPopupSafe`/`computeToastOffsetTopPx`/`installLoadingWatchdog`, גידור `sanitizeRuntimeParams` ו־`pathname` לא־מחרוזתי ב־`getIsolatedAccountStorageKey`, ובידוד חריגות ב־`clearSplash()` וב־`ADAPTER_02.init()`.
+- **ממצא `F420` (`adapters/05-mapi-itm-and-dem-bridge-v2.js`):** הקפאה עמוקה של זוגות `SHORELINE_TIE_POINTS_ITM` ושל `DTM_PROVENANCE.sources`, גידור `Object.isFrozen(world)` ב־`init`/`dispose`, שמירה ושחזור מטפלים קודמים (`getOsmShorelineEastItm`/`dtmProvenance`) והוספת `update()`.
+- **ממצא `F421` (`adapters/05-safety.js` + סנכרון `preview/`):** בידוד `try/catch` סביב המרת `W.W.toITM`/`toScene` וגידור `YZW.notice`, מונה דור `gen` על מאזין אריחים לחסימת פעולות לאחר `dispose()`, וגידור `world.camera.position.set`/`quaternion.set`.
+- **ממצא `F422` (`adapters/10-physics.js` + סנכרון `preview/`):** גידור `YZW.register`/`YZW.setTime`/`PH.itmConvergence`, גידור `SIM.sunPosition`/`W.H`/`W.floorAt`/`G.S.cam`/`YZW.notice` ב־`enter()`, וגידור `THREE.Vector3` ו־`world.sky.material.uniforms.sun` ב־`drone.update()`.
+
+### סבב 97 (`deep_hunt_r97.js`: `RED 12/12 -> GREEN 13/13`, `findings=0`, `errors=0`, צילום `dh97_world_after.jpg` אומת)
+- **ממצא `F423` (`adapters/20-weather.js` + סנכרון `preview/`):** גידור `root=null` ו־`root.YZW.register`, שמירת `lastWorld` לשחזור ערפל וניקוי `attribution` ב־`dispose()` ללא ארגומנט, וגידור `NaN` ב־`f.near`/`f.far` בתוך `syncFog()`.
+- **ממצא `F424` (`adapters/30-atmo-lite.js` + סנכרון `preview/`):** גידור `WIN=null` ובנאי `THREE` חלקיים ב־`init()`, גידור `world.data.H`/אריחים ריקים/`r.p` ב־`rebuildLamps()` ו־`lampPositions()`, שמירת `A.world` ל־`dispose()` ללא ארגומנט וגידור מצלמת `NaN` ב־`update()`.
+- **ממצא `F425` (`adapters/32-atmosphere.js` + סנכרון `preview/`):** גידור `YZW.register` ו־`YZW.plugins()` לא־מערך, גידור אריחים ריקים ו־`P` מסוג `NaN` ב־`lamps()` ו־`m.userData` ב־`patchAll()`, וגידור `THREE.Vector3` ו־`YZW.enable` ב־`update()`/`dispose()`.
+- **ממצא `F426` (`adapters/34-negev-desert-biome.js`):** גידור `root=null`, הקפאה עמוקה של `DEFAULT_LOOK` ותתי־האובייקטים, בטיחות מול `Symbol` ב־`fin()`/`hexToRgbLinear()`/`generateWadiFloraPlacements()`, גידור `Object.isFrozen(world)` ושמירת `lastWorld` ל־`dispose()` ללא ארגומנט.
+
+### סבב 98 (`deep_hunt_r98.js`: `RED 12/12 -> GREEN 13/13`, `findings=0`, `errors=0`, צילום `dh98_world_after.jpg` אומת)
+- **ממצא `F427` (`adapters/35-camera.js` + סנכרון `preview/`):** גידור `YZW.register`, גידור `document` חסר ב־`syncIcon()`, בטיחות מול `Symbol` ב־`normView()`, גידור `innerWidth`/`innerHeight` ב־`isPortrait()`, גידור `e=null` ב־`C.key` ו־`THREE.Vector3` ב־`update()`.
+- **ממצא `F428` (`adapters/45-maritime.js` + סנכרון `preview/`):** גידור `YZW.register`, שמירת `X.world` ל־`dispose()` ללא ארגומנט, גידור `document`/`YZW.notice` ב־`boat.enter()`, וגידור `G.S.cam`/`THREE.Vector3`/`sky.material.uniforms.sun` ב־`boat.update()`.
+- **ממצא `F429` (`adapters/52-procgen.js` + סנכרון `preview/`):** גידור `YZW.register`, שמירת `G.world` ל־`dispose()` ללא ארגומנט, גידור `THREE` חלקי לפני `fetch` ב־`init()`, אימות `typeof .dispose === 'function'` ב־`disposeMeshes()` וגידור `NaN` ב־`P.x`/`P.z` ב־`update()`.
+- **ממצא `F430` (`adapters/56-assets.js` + סנכרון `preview/`):** גידור `m.traverse` ו־`typeof .dispose === 'function'` ב־`disposeModel()`, גידור `api.loadScript` ו־`THREE.Box3` חסר עם שחרור GLTF ללא דליפה, וגידור `S.car.remove` ב־`dispose()`.
+
+### סבב 99 (`deep_hunt_r99.js`: `RED 12/12 -> GREEN 13/13`, `findings=0`, `errors=0`, צילום `dh99_world_after.jpg` אומת)
+- **ממצא `F431` (`adapters/58-npc.js` + סנכרון `preview/`):** גידור `YZW.register`, ניקוי `N.root` כאשר `NPC.create()` מחזיר `null`, גידור `document` ב־`canTap()` ואירועי `e=null`/חסר `stopImmediatePropagation` ב־`pd`/`pu`/`kd`, ובידוד `ui.close()` ב־`dispose()`.
+- **ממצא `F432` (`adapters/60-audio.js` + סנכרון `preview/`):** גידור `YZW.register` ו־`attachToVehicle` חסר/זורק, גידור `setEnvironment`/`update` חלקיים במנוע הקול, והוספת גיבוי `const w = world || A.world` ב־`dispose(world)`.
+- **ממצא `F433` (`adapters/62-telemetry.js` + סנכרון `preview/`):** אידמפוטנטיות בטעינה כפולה (`window.__w27tel`), בידוד `location.search` זורק, גידור אירועי `error`/`unhandledrejection` ריקים וגידור משתני תצוגה חסרים (`innerWidth`/`innerHeight`/`devicePixelRatio`).
+- **ממצא `F434` (`adapters/66-wanted.js` + סנכרון `preview/`):** בטיחות מול `Symbol` ב־`levelOf`/`stars`/`add`/`WD.add`, גידור `YZW.register` ו־`document` חסר ב־`init`/`dispose`, גידור `YZTraffic.cars` לא־איטרבילי ובידוד `YZW.bus.emit`.
+
+### סבב 100 ההיסטורי (`deep_hunt_r100.js`: `RED 12/12 -> GREEN 13/13`, `findings=0`, `errors=0`, צילום `dh100_world_after.jpg` אומת)
+- **ממצא `F435` (`adapters/63-hud-clean.js` + סנכרון `preview/`):** אידמפוטנטיות בטעינה כפולה (`window.__yzHudClean`), בידוד `location.search` זורק, בידוד סגירת לוחות חיצוניים בפתיחת מגירת "עוד", וגידור אירועי `null` וחסר `stopImmediatePropagation` ב־`onKey`/`onDown`.
+- **ממצא `F436` (`adapters/69-gates.js`):** הקפאה עמוקה של רשימת השערים `GATES` וטבלת הכינויים `ALIAS`, בטיחות מול `Symbol` ב־`parse()` וב־`label()`, גידור `root.YZW.register` ו־`location.search` זורק, ובידוד סגירת לוחות חיצוניים ב־`go()`.
+- **ממצא `F437` (`adapters/60-account.js` + סנכרון `preview/`):** גידור `YZW.register` ו־`location.search` זורק, בטיחות מול `Symbol` ב־`HEX()`/`esc()` ובגובה הדמות ב־`avatar()`, בידוד סגירת לוחות חיצוניים בפתיחת חשבון וגידור `e=null`/חסר `stopImmediatePropagation` ב־`A.keyFn`.
+- **ממצא `F438` (`adapters/60-missions-and-avatar-style.js`):** הקפאה עמוקה של `AVATAR_STYLE_PROFILES` ושל `ASHDOD_YAZAM_MISSIONS`, בטיחות מול `Symbol` ב־`evaluateMissionStep()` וב־`estimateHeightFromReference()`, גידור בנאי `THREE` חלקיים ב־`buildProceduralStyleAvatar()` וב־`ADAPTER_SPEC.init()`, ובידוד `.dispose()` ב־`disposeObject3D()`.
+
+### סריקת `20` שכונות ישראליות צפופות חדשות (`block102..block106`, `20/20 PASS` → **`420` יישובים ושכונות ישראליים!**)
+
+| שכונה / יישוב | בלוק | קואורדינטות | אריח | מבנים קרובים | הליכה | חושך | סטטוס |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| רחובות מזרח / שעריים-חבצלת | חבילה `block102` | מיקום `31.88166, 34.82978` במפה | אריח `182_642` במאגר | כמות `33` מבנים | מרחק `4.5m` בהליכה | חושך `0%` בפריים | תקין — צולם ועבר |
+| באר יעקב מזרח / פארק המושבה | חבילה `block102` | מיקום `31.91780, 34.85078` במפה | אריח `184_646` במאגר | כמות `71` מבנים | מרחק `2.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ועבר |
+| אבן יהודה צפון / קדימה מערב | חבילה `block102` | מיקום `32.27862, 34.89185` במפה | אריח `188_686` במאגר | כמות `73` מבנים | מרחק `6.5m` בהליכה | חושך `0%` בפריים | תקין — אומת ויזואלית |
+| רמת גן דרום / רמת חן-כפר שלם | חבילה `block102` | מיקום `32.04392, 34.80795` במפה | אריח `180_660` במאגר | כמות `69` מבנים | מרחק `5.5m` בהליכה | חושך `0%` בפריים | תקין — צולם ועבר |
+| הוד השרון דרום / גיל עמל-מגדיאל | חבילה `block103` | מיקום `32.14333, 34.88171` במפה | אריח `187_671` במאגר | כמות `77` מבנים | מרחק `4.5m` בהליכה | חושך `0%` בפריים | תקין — צולם ועבר |
+| ראשון לציון צפון-מערב / נווה חוף | חבילה `block103` | מיקום `31.98971, 34.77644` במפה | אריח `177_654` במאגר | כמות `9` מבנים | מרחק `6m` בהליכה | חושך `0%` בפריים | תקין — צולם ועבר |
+| קריית עקרון / מזכרת בתיה צפון | חבילה `block103` | מיקום `31.86363, 34.82986` במפה | אריח `182_640` במאגר | כמות `57` מבנים | מרחק `6m` בהליכה | חושך `0.1%` בפריים | תקין — צולם ועבר |
+| רמת השרון מזרח / מורשה-נווה נאמן | חבילה `block103` | מיקום `32.13426, 34.86055` במפה | אריח `185_670` במאגר | כמות `102` מבנים | מרחק `4.4m` בהליכה | חושך `0%` בפריים | תקין — אומת ויזואלית |
+| הרצליה דרום-מזרח / נווה ישראל-שביב | חבילה `block104` | מיקום `32.15226, 34.84988` במפה | אריח `184_672` במאגר | כמות `73` מבנים | מרחק `3.3m` בהליכה | חושך `0%` בפריים | תקין — צולם ועבר |
+| רחובות מזרח / מילצ׳ן-יובל | חבילה `block104` | מיקום `31.89068, 34.82975` במפה | אריח `182_643` במאגר | כמות `37` מבנים | מרחק `3.2m` בהליכה | חושך `0%` בפריים | תקין — צולם ועבר |
+| לוד צפון / רמת אשכול-גני אביב | חבילה `block104` | מיקום `31.96300, 34.89292` במפה | אריח `188_651` במאגר | כמות `36` מבנים | מרחק `7.1m` בהליכה | חושך `0%` בפריים | תקין — אומת ויזואלית |
+| רמת השרון דרום / צהלה-נווה שרת | חבילה `block104` | מיקום `32.12518, 34.83939` במפה | אריח `183_669` במאגר | כמות `49` מבנים | מרחק `5.5m` בהליכה | חושך `0%` בפריים | תקין — צולם ועבר |
+| ראשון לציון מרכז-דרום / אברמוביץ-רמז | חבילה `block105` | מיקום `31.96269, 34.78714` במפה | אריח `178_651` במאגר | כמות `22` מבנים | מרחק `2.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ועבר |
+| ראש העין מזרח / פסגות אפק | חבילה `block105` | מיקום `32.10748, 34.98779` במפה | אריח `197_667` במאגר | כמות `34` מבנים | מרחק `5.5m` בהליכה | חושך `0%` בפריים | תקין — צולם ועבר |
+| חולון צפון / תל גיבורים-נאות רחל | חבילה `block105` | מיקום `32.02582, 34.78686` במפה | אריח `178_658` במאגר | כמות `12` מבנים | מרחק `5.5m` בהליכה | חושך `0%` בפריים | תקין — צולם ועבר |
+| גני תקווה-סביון / פתח תקווה דרום | חבילה `block105` | מיקום `32.06217, 34.88200` במפה | אריח `187_662` במאגר | כמות `55` מבנים | מרחק `6m` בהליכה | חושך `0%` בפריים | תקין — אומת ויזואלית |
+| נס ציונה מערב / גבעת התור-טירת שלום | חבילה `block106` | מיקום `31.90859, 34.78739` במפה | אריח `178_645` במאגר | כמות `74` מבנים | מרחק `3.8m` בהליכה | חושך `0%` בפריים | תקין — צולם ועבר |
+| כוכב יאיר-טייבה דרום / צור יגאל | חבילה `block106` | מיקום `32.28786, 34.99798` במפה | אריח `198_687` במאגר | כמות `49` מבנים | מרחק `5.5m` בהליכה | חושך `0%` בפריים | תקין — צולם ועבר |
+| כפר סבא דרום-מערב / תקומה-הדרים | חבילה `block106` | מיקום `32.16144, 34.91345` במפה | אריח `190_673` במאגר | כמות `20` מבנים | מרחק `7.6m` בהליכה | חושך `0%` בפריים | תקין — צולם ועבר |
+| קדימה-צורן מזרח / עין שריד | חבילה `block106` | מיקום `32.26970, 34.93434` במפה | אריח `192_685` במאגר | כמות `43` מבנים | מרחק `7.1m` בהליכה | חושך `0%` בפריים | תקין — אומת ויזואלית |
+
+- **בדיקה תקנית נקייה (`standard.js --settle-gc`, `05:01`, `RAM 3967MB`):** **`16/16 (100%)`** — טעינה **`6.61s < 20s`**, הליכה `8.96m`, רכב `11.49m` (`dark=14.4%`), רחפן `32.6m -> 20.5m`, העין הגדולה (`dark=2.2%, uniform=8.8%`), גלובוס (`israelVis=true`), בלימת חללית (`1407.6 -> 1321.2 km/h`), שחמט (`PASS`), השוואה (`PASS`), זיכרון **`72.4MB -> 103.6MB (1.43x < 1.5x)`**, אפס תקלות (`faults=0`) ואפס שגיאות (`errors=0`).
+- **אימותים מלאים:** `test-night-fixes` **`1,208/1,208 PASS`**, `audio.test.mjs` `22/22`, `sky/test/*` `42/42`, `test-lab-{checks,dispose,drawcalls}` `15/15`, `test-gates` תקין, `test-map2d` `22/22`, `test-chess-engine` `16/16`, `test-chess-lessons` `22/22`, `test-mp` `81/81`, `studio-release-gate` **`RELEASE_GATE_PASSED`** (`60` מתאמים), `sync-copies --check` **`48/48` (`0` הבדלים)**, `sky/tools/build.mjs --check` תקין (`2` קבצים), `decisions_ledger.py verify` **`OK (6 records, head=96d08dd9fa8b)`**, `shots/` = `121 (< 200)` צילומים.

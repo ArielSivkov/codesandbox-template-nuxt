@@ -36,26 +36,30 @@
     };
   }
 
-  if (typeof YZW === 'undefined') return;
+  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({
     id: 'physics', name: 'פיזיקה (שמש NOAA, רחפן, רוח)', dept: 'physics', order: 10, provides: [],
     scripts: ['mods/physics/esh27-physics.js'],
-    requires: () => !!window.ESH27Physics,
+    requires: () => typeof window !== 'undefined' && !!window.ESH27Physics,
     init(world) {
-      if (!world || !world.providers || !window.ESH27Physics) return;
+      if (!world || !world.providers || typeof window === 'undefined' || !window.ESH27Physics) return;
       D.world = world;
-      PH = window.ESH27Physics; GAMMA = PH.itmConvergence(LAT, LON);
+      PH = window.ESH27Physics; GAMMA = typeof PH.itmConvergence === 'function' ? PH.itmConvergence(LAT, LON) : 0;
       world.providers.sun = (date, lat, lon, o) => PH.sunPosition(date, lat, lon, o);   // o = {pressure, temperature} מהמארח – שבירה לפי מזג האוויר
       world.providers.sunVector = sp => PH.sunVector(sp && Number.isFinite(sp.elevation) ? sp.elevation : 0, sp && Number.isFinite(sp.azimuth) ? sp.azimuth : 0, GAMMA);
       world.providers.sunTimes = (y, mo, d, lat, lon) => PH.sunTimes(y, mo + 1, d, lat, lon);
       world.providers.gammaDeg = GAMMA; if (world.sun) world.sun.source = 'physics ' + (PH.VERSION || '') + ' (NOAA, ±0.005°)';
       // בדיקת עקביות מול המשחק (מתועד ביומן)
-      if (world.G27 && world.G27.SIM && world.sun) {
-        const d = new Date(), a = PH.sunPosition(d, LAT, LON), b = world.G27.SIM.sunPosition(d, LAT, LON);
-        world.sun.crossCheck = { dEl: +(a.elevation - b.elevation).toFixed(4), dAz: +(a.azimuth - b.azimuth).toFixed(4) };
+      if (world.G27 && world.G27.SIM && typeof world.G27.SIM.sunPosition === 'function' && typeof PH.sunPosition === 'function' && world.sun) {
+        try {
+          const d = new Date(), a = PH.sunPosition(d, LAT, LON), b = world.G27.SIM.sunPosition(d, LAT, LON);
+          if (a && b && Number.isFinite(a.elevation) && Number.isFinite(b.elevation)) {
+            world.sun.crossCheck = { dEl: +(a.elevation - b.elevation).toFixed(4), dAz: +(a.azimuth - b.azimuth).toFixed(4) };
+          }
+        } catch (_) { /* ignore cross-check errors */ }
       }
       D.collide = collider(world);
-      if (world.clock && world.clock.date) YZW.setTime({ date: world.clock.date });  // מחשב מחדש עם המקור החדש
+      if (world.clock && world.clock.date && typeof YZW.setTime === 'function') YZW.setTime({ date: world.clock.date });  // מחשב מחדש עם המקור החדש
     },
     dispose(world) {
       if (D.mesh) { D.mesh.visible = false; D.mesh = null; }
@@ -72,15 +76,17 @@
         const G = world.G27, W = world.data; const yaw = Number.isFinite(G.S && G.S.heading) ? G.S.heading : 0;
         const px = Number.isFinite(pos.x) ? pos.x : 0, py = Number.isFinite(pos.y) ? pos.y : 0, pz = Number.isFinite(pos.z) ? pos.z : 0;
         let x = px + Math.sin(yaw) * 2, z = pz + Math.cos(yaw) * 2;
-        const gTry = Math.max(W.H(x, z), 0);
-        if (W.collide) { const col = W.collide(x, z, 0.55, gTry + 0.1, gTry + 1.2); if (col) { x = col.x; z = col.z; } }
-        if (W.buildingAt && W.buildingAt(x, z, 0)) { x = px; z = pz; }
-        const gy = Math.max(W.floorAt(x, z, py + 0.5), 0);
+        const hFn = typeof W.H === 'function' ? W.H : () => 0;
+        const flFn = typeof W.floorAt === 'function' ? W.floorAt : hFn;
+        const gTry = Math.max(hFn(x, z), 0);
+        if (typeof W.collide === 'function') { const col = W.collide(x, z, 0.55, gTry + 0.1, gTry + 1.2); if (col) { x = col.x; z = col.z; } }
+        if (typeof W.buildingAt === 'function' && W.buildingAt(x, z, 0)) { x = px; z = pz; }
+        const gy = Math.max(flFn(x, z, py + 0.5), 0);
         D.drone = PH.createDrone({ position: [x, gy + 0.2, z], yaw: Math.PI - yaw, mode: 'gps', groundY: gy });
         buildWind(world, x, z); D.stepper = PH.createStepper(D.drone, { wind: D.wind, collide: D.collide });
-        D.mesh = G.drone; if (D.mesh) { D.mesh.position.set(x, gy + 0.2, z); D.mesh.visible = true; } G.S.cam.yaw = yaw; D.camD = 3.4; D.windT = 0; D.hitT = 0;
-        world.player.pos = { x, y: gy + 0.2, z };
-        YZW.notice('🛸 רחפן פיזיקלי (DJI Phantom 4): ▲ המראה · ג׳ויסטיק תנועה · גרירה לסיבוב · רוח אמיתית עם משבים', { kind: 'info', ms: 3500 });
+        D.mesh = G.drone; if (D.mesh) { D.mesh.position.set(x, gy + 0.2, z); D.mesh.visible = true; } if (G.S && G.S.cam) G.S.cam.yaw = yaw; D.camD = 3.4; D.windT = 0; D.hitT = 0;
+        if (world.player) world.player.pos = { x, y: gy + 0.2, z };
+        if (typeof YZW.notice === 'function') YZW.notice('🛸 רחפן פיזיקלי (DJI Phantom 4): ▲ המראה · ג׳ויסטיק תנועה · גרירה לסיבוב · רוח אמיתית עם משבים', { kind: 'info', ms: 3500 });
       },
       exit(world) { if (D.mesh) D.mesh.visible = false; D.drone = null; D.stepper = null; },
       update(dt, world, inp) {
@@ -100,15 +106,17 @@
         if (D.mesh) { D.mesh.position.set(pose.p.x, pose.p.y, pose.p.z); D.mesh.quaternion.set(pose.q.x, pose.q.y, pose.q.z, pose.q.w);
           for (const pr of (D.mesh.userData && D.mesh.userData.props) || []) pr.visible = !s.landed; }
         if (!Number.isFinite(D.hitT)) D.hitT = 0;
-        if (s.collided > 3 && D.hitT <= 0) { YZW.notice('💥 פגיעה במבנה (' + s.collided.toFixed(1) + ' מ׳/ש׳)', { ms: 1500 }); D.hitT = 1.5; } D.hitT -= safeDt;
+        if (s.collided > 3 && D.hitT <= 0) { if (typeof YZW.notice === 'function') YZW.notice('💥 פגיעה במבנה (' + s.collided.toFixed(1) + ' מ׳/ש׳)', { ms: 1500 }); D.hitT = 1.5; } D.hitT -= safeDt;
         // מצלמה עוקבת מאחור
-        const pitch = Number.isFinite(G.S.cam.pitch) ? G.S.cam.pitch : 0.3;
+        const pitch = (G.S && G.S.cam && Number.isFinite(G.S.cam.pitch)) ? G.S.cam.pitch : 0.3;
         const cp = Math.cos(pitch), sp = Math.sin(pitch), d = D.camD;
         const tx = pose.p.x, ty = pose.p.y + 0.25, tz = pose.p.z;
-        const want = new THREE.Vector3(tx - Math.sin(camYaw) * cp * d, ty + sp * d, tz - Math.cos(camYaw) * cp * d);
-        const g = Math.max(W.H(want.x, want.z), 0) + 0.5; if (want.y < g) want.y = g;
-        if (cam) { cam.position.lerp(want, 1 - Math.exp(-safeDt * 12)); cam.lookAt(tx, ty, tz); }
-        if (world.sunLight && world.sky) { const sd = world.sky.material.uniforms.sun.value; world.sunLight.target.position.set(tx, ty, tz); world.sunLight.position.set(tx + sd.x * 400, ty + sd.y * 400, tz + sd.z * 400); }
+        const wx = tx - Math.sin(camYaw) * cp * d, wz = tz - Math.cos(camYaw) * cp * d;
+        const hFnU = typeof W.H === 'function' ? W.H : () => 0;
+        const g = Math.max(hFnU(wx, wz), 0) + 0.5, wy = Math.max(ty + sp * d, g);
+        if (cam && typeof THREE !== 'undefined' && typeof THREE.Vector3 === 'function') { const want = new THREE.Vector3(wx, wy, wz); cam.position.lerp(want, 1 - Math.exp(-safeDt * 12)); cam.lookAt(tx, ty, tz); }
+        const sd = world.sky && world.sky.material && world.sky.material.uniforms && world.sky.material.uniforms.sun && world.sky.material.uniforms.sun.value;
+        if (world.sunLight && world.sunLight.target && world.sunLight.target.position && world.sunLight.position && sd) { world.sunLight.target.position.set(tx, ty, tz); world.sunLight.position.set(tx + sd.x * 400, ty + sd.y * 400, tz + sd.z * 400); }
         const lw = D.drone.lastWind || { x: 0, z: 0 }; const wh = G.windHere; if (wh) { wh.x = lw.x || 0; wh.z = lw.z || 0; wh.speed = Math.hypot(wh.x, wh.z); }
         const sp2 = Math.hypot(s.v.x, s.v.z);
         return { x: pose.p.x, y: pose.p.y, z: pose.p.z, speed: sp2, alt: Math.max(0, pose.p.y - D.drone.groundY), soc: D.drone.soc ? D.drone.soc() : null };

@@ -8,31 +8,49 @@
  */
 (function (root) {
   'use strict';
+  const safeNum = v => { if (typeof v === 'symbol') return NaN; try { return Number(v); } catch (_) { return NaN; } };
+  const safeStr = v => { if (typeof v === 'string') return v; if (v == null || typeof v === 'symbol') return ''; try { return String(v); } catch (_) { return ''; } };
   // ---------------------------------------------------------------- לוגיקה טהורה (נבדקת ב-node: tools/test-mp.js)
   const core = {
     PER_STAR: 100, MAX: 5, COOLDOWN: 20, DECAY: 2.5, FOOT_MULT: 2, CHAIN_WIN: 30, CHAIN_MULT: 1.5,
     create() { return { heat: 0, level: 0, since: 1e9, t: 0, lastOff: -1e9, count: 0 }; },
-    levelOf(heat) { return Math.max(0, Math.min(core.MAX, Math.ceil(heat / core.PER_STAR - 1e-9))); },
+    levelOf(heat) { const h = safeNum(heat); if (!Number.isFinite(h) || h <= 0) return 0; return Math.max(0, Math.min(core.MAX, Math.ceil(h / core.PER_STAR - 1e-9))); },
     crashHeat(kmh) { const k = Number.isFinite(kmh) ? Math.max(11, Math.min(200, kmh)) : 11; return Math.round(60 + k * 0.8); },   // 11 קמ"ש → 69 (כוכב 1), 50 → 100, 100 → 140 (2)
     add(w, amount, reason) {
-      if (!(amount > 0)) return { from: w.level, to: w.level };
-      if (w.t - w.lastOff < core.CHAIN_WIN) amount *= core.CHAIN_MULT;
-      const from = w.level; w.heat = Math.min(w.heat + amount, core.PER_STAR * core.MAX); w.since = 0; w.lastOff = w.t; w.count++; w.reason = reason || '';
+      if (!w || typeof w !== 'object') return { from: 0, to: 0 };
+      if (!Number.isFinite(w.heat) || w.heat < 0) w.heat = 0;
+      if (!Number.isFinite(w.t)) w.t = 0;
+      if (!Number.isFinite(w.since) || w.since < 0) w.since = 1e9;
+      if (!Number.isFinite(w.lastOff)) w.lastOff = -1e9;
+      if (!Number.isFinite(w.count) || w.count < 0) w.count = 0;
+      w.level = core.levelOf(w.heat);
+      let amt = safeNum(amount);
+      if (!Number.isFinite(amt) || !(amt > 0)) return { from: w.level, to: w.level };
+      if (w.t - w.lastOff < core.CHAIN_WIN) amt *= core.CHAIN_MULT;
+      const from = w.level; w.heat = Math.min(w.heat + amt, core.PER_STAR * core.MAX); w.since = 0; w.lastOff = w.t; w.count++; w.reason = safeStr(reason);
       w.level = core.levelOf(w.heat); return { from, to: w.level };
     },
     tick(w, dt, onFoot) {
+      if (!w || typeof w !== 'object') return { from: 0, to: 0 };
+      if (!Number.isFinite(w.heat) || w.heat < 0) w.heat = 0;
+      if (!Number.isFinite(w.t)) w.t = 0;
+      if (!Number.isFinite(w.since) || w.since < 0) w.since = 1e9;
+      if (!Number.isFinite(w.lastOff)) w.lastOff = -1e9;
+      if (!Number.isFinite(w.count) || w.count < 0) w.count = 0;
+      w.level = core.levelOf(w.heat);
+      if (!Number.isFinite(dt) || dt <= 0) return { from: w.level, to: w.level };
       w.t += dt; w.since += dt; const from = w.level;
       if (w.heat > 0 && w.since > core.COOLDOWN) { const e = Math.min(dt, w.since - core.COOLDOWN); w.heat = Math.max(0, w.heat - core.DECAY * (onFoot ? core.FOOT_MULT : 1) * e); w.level = core.levelOf(w.heat); }   // רק החלק שאחרי ההמתנה
       return { from, to: w.level };
     },
-    stars(n) { return '★'.repeat(n) + '☆'.repeat(core.MAX - n); },
+    stars(n) { const v = safeNum(n); const k = Number.isFinite(v) ? Math.max(0, Math.min(core.MAX, Math.floor(v))) : 0; return '★'.repeat(k) + '☆'.repeat(core.MAX - k); },
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = core;
-  if (!root || !root.YZW || typeof location === 'undefined') return;
+  if (!root || !root.YZW || typeof root.YZW.register !== 'function' || typeof location === 'undefined') return;
   if (/[?&]wanted=0\b/.test(location.search)) return;
 
   const st = core.create(), prev = new WeakMap();
-  const WD = { core, st, el: null, level: () => st.level, add: null, offenses: [] };
+  const WD = { core, st, el: null, active: false, gen: 0, level: () => st.level, add: null, offenses: [] };
   root.YZWanted = WD;
   function show(flash) {
     const el = WD.el; if (!el) return;
@@ -41,30 +59,45 @@
     if (flash) { el.classList.remove('fl'); void el.offsetWidth; el.classList.add('fl'); }
   }
   function offense(heat, reason) {
-    const h0 = st.heat, r = core.add(st, heat, reason); WD.offenses.push({ t: Math.round(st.t * 10) / 10, heat: Math.round(st.heat - h0), reason: reason || '', level: st.level }); if (WD.offenses.length > 50) WD.offenses.shift();   // heat = מה שנוסף בפועל (כולל מכפיל שרשרת ותקרה); תקרת 50 עבירות
-    if (r.to > r.from) { try { YZW.notice('🚨 מבוקש: ' + core.stars(r.to) + (reason ? ' (' + reason + ')' : ''), { kind: 'info', ms: 2600 }); } catch (e) { /* */ } }
-    show(true); YZW.bus.emit('wanted', { level: st.level, heat: st.heat, reason });
+    if (!WD.active) return;
+    if (!Number.isFinite(heat) || !(heat > 0)) return;
+    const cleanReason = safeStr(reason).slice(0, 60);
+    const h0 = st.heat, r = core.add(st, heat, cleanReason); WD.offenses.push({ t: Math.round(st.t * 10) / 10, heat: Math.round(st.heat - h0), reason: cleanReason, level: st.level }); if (WD.offenses.length > 50) WD.offenses.shift();   // heat = מה שנוסף בפועל (כולל מכפיל שרשרת ותקרה); תקרת 50 עבירות
+    if (r.to > r.from) { try { if (YZW.notice) YZW.notice('🚨 מבוקש: ' + core.stars(r.to) + (cleanReason ? ' (' + cleanReason + ')' : ''), { kind: 'info', ms: 2600 }); } catch (e) { /* */ } }
+    show(true); if (YZW.bus && typeof YZW.bus.emit === 'function') { try { YZW.bus.emit('wanted', { level: st.level, heat: st.heat, reason: cleanReason }); } catch (e) { /* */ } }
   }
-  WD.add = (heat, reason) => offense(+heat || 0, reason);
-  YZW.register({
+  WD.add = (heat, reason) => { const h = safeNum(heat); offense(Number.isFinite(h) ? h : 0, reason); };
+  root.YZW.register({
     id: 'wanted', name: 'מבוקש (כוכבים)', dept: 'integration', order: 66,
     init(world, api) {
-      const css = document.createElement('style'); css.id = 'yzWantedCss';
-      css.textContent = '#yzWanted{position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 206px);z-index:11;font:13px system-ui,sans-serif;letter-spacing:1px;background:rgba(12,20,32,.78);border:1px solid #f2b84b;border-radius:9px;padding:1px 7px;color:#f6cf7f;pointer-events:none}#yzWanted[hidden]{display:none}#yzWanted.fl{animation:yzWfl .45s ease-in-out 3}@keyframes yzWfl{50%{background:#f2b84b;color:#1b0d03}}@media (prefers-reduced-motion:reduce){#yzWanted.fl{animation:none}}';
-      document.head.appendChild(css); const el = document.createElement('div'); el.id = 'yzWanted'; el.hidden = true; el.setAttribute('role', 'status'); document.body.appendChild(el); WD.el = el;
-      api.on('offense', o => { if (o && o.heat > 0) offense(+o.heat, String(o.reason || '').slice(0, 40)); });
+      this.dispose();
+      const myGen = ++WD.gen;
+      WD.active = true;
+      if (typeof document !== 'undefined') {
+        const oldCss = document.getElementById('yzWantedCss'); if (oldCss) oldCss.remove();
+        const oldEl = document.getElementById('yzWanted'); if (oldEl) oldEl.remove();
+        const css = document.createElement('style'); css.id = 'yzWantedCss';
+        css.textContent = '#yzWanted{position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 206px);z-index:11;font:13px system-ui,sans-serif;letter-spacing:1px;background:rgba(12,20,32,.78);border:1px solid #f2b84b;border-radius:9px;padding:1px 7px;color:#f6cf7f;pointer-events:none}body[data-yz-mode=dev] #yzWanted{top:calc(env(safe-area-inset-top) + 224px)}@media (max-height:520px){#yzWanted,body[data-yz-mode=dev] #yzWanted{top:calc(env(safe-area-inset-top) + 186px)}}body[data-yz-mode=globe] #yzWanted{display:none}body.yz-map-open #yzWanted,body.yz-cmp #yzWanted,body.inside #yzWanted,body.yz-ovl #yzWanted,body.yz-clean #yzWanted,body.yz-acct-open #yzWanted,body.yz-chess #yzWanted{display:none}#yzWanted[hidden]{display:none}#yzWanted.fl{animation:yzWfl .45s ease-in-out 3}@keyframes yzWfl{50%{background:#f2b84b;color:#1b0d03}}@media (prefers-reduced-motion:reduce){#yzWanted.fl{animation:none}}';
+        if (document.head) document.head.appendChild(css);
+        const el = document.createElement('div'); el.id = 'yzWanted'; el.hidden = true; el.setAttribute('role', 'status');
+        if (document.body) document.body.appendChild(el);
+        WD.el = el;
+      }
+      show(false);
+      if (api && typeof api.on === 'function') api.on('offense', o => { if (myGen !== WD.gen) return; const oh = o ? safeNum(o.heat) : NaN; if (Number.isFinite(oh) && oh > 0) offense(oh, safeStr(o.reason).slice(0, 40)); });
     },
     update(dt, world) {
+      if (!world || !world.player) return;
       // זיהוי תאונה: life-lite מסמן c.crash = 10 ברגע הפגיעה ואז סופר לאחור
       const L = root.YZTraffic, cars = L && L.cars;
-      if (cars) for (const c of cars) { const cr = +c.crash || 0, p = prev.get(c) || 0;
-        if (cr > 9 && cr > p + 0.5) { const S = world.G27.S, kmh = Math.abs(S.car.v) / 0.25 * 3.6;   // life-lite הכפיל את המהירות ב-−0.25 ברגע הפגיעה
+      if (cars && typeof cars[Symbol.iterator] === 'function') for (const c of cars) { if (!c || typeof c !== 'object') continue; const cr = +c.crash || 0, p = prev.get(c) || 0;
+        if (cr > 9 && cr > p + 0.5) { const S = world.G27 && world.G27.S, v = (S && S.car && Number.isFinite(S.car.v)) ? S.car.v : 0, kmh = Math.abs(v) / 0.25 * 3.6;   // life-lite הכפיל את המהירות ב-−0.25 ברגע הפגיעה
           offense(core.crashHeat(kmh), 'תאונה ' + Math.round(Math.max(11, Math.min(200, kmh))) + ' קמ"ש'); }
         prev.set(c, cr); }
       const m = world.player.mode, r = core.tick(st, dt, m === 'walk' || m === 'jetpack');
-      if (r.to !== r.from) { show(false); YZW.bus.emit('wanted', { level: st.level, heat: st.heat }); if (r.to === 0) { try { YZW.notice('✓ כבר לא מבוקש', { kind: 'info', ms: 1800 }); } catch (e) { /* */ } } }
+      if (r.to !== r.from) { show(false); if (YZW.bus && typeof YZW.bus.emit === 'function') { try { YZW.bus.emit('wanted', { level: st.level, heat: st.heat }); } catch (e) { /* */ } } if (r.to === 0) { try { YZW.notice('✓ כבר לא מבוקש', { kind: 'info', ms: 1800 }); } catch (e) { /* */ } } }
     },
-    hudPanels: [{ id: 'wanted', render(el) { if (!st.level && !st.count) return; el.innerHTML = '🚨 מבוקש ' + core.stars(st.level) + ' <small>חום ' + Math.round(st.heat) + ' · עבירות ' + st.count + (st.heat > 0 ? ' · דעיכה ' + (st.since > core.COOLDOWN ? 'פעילה' : 'בעוד ' + Math.ceil(core.COOLDOWN - st.since) + ' ש׳') : '') + '</small>'; } }],
-    dispose() { if (WD.el) WD.el.remove(); WD.el = null; const c = document.getElementById('yzWantedCss'); if (c) c.remove(); },
+    hudPanels: [{ id: 'wanted', render(el) { if (!el || (!st.level && !st.count)) return; el.innerHTML = '🚨 מבוקש ' + core.stars(st.level) + ' <small>חום ' + Math.round(st.heat) + ' · עבירות ' + st.count + (st.heat > 0 ? ' · דעיכה ' + (st.since > core.COOLDOWN ? 'פעילה' : 'בעוד ' + Math.ceil(core.COOLDOWN - st.since) + ' ש׳') : '') + '</small>'; } }],
+    dispose() { WD.gen++; WD.active = false; if (WD.el) WD.el.remove(); WD.el = null; if (typeof document !== 'undefined') { const c = document.getElementById('yzWantedCss'); if (c) c.remove(); } },
   });
 })(typeof window !== 'undefined' ? window : globalThis);

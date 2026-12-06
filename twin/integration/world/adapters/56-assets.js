@@ -5,16 +5,17 @@
   'use strict';
   const S = { car: null, model: null, hidden: [], gen: 0 };
   function disposeModel(m) {
-    if (!m) return;
+    if (!m || typeof m.traverse !== 'function') return;
     m.traverse(o => {
-      if (o.geometry && o.geometry.dispose) o.geometry.dispose();
+      if (!o) return;
+      if (o.geometry && typeof o.geometry.dispose === 'function') o.geometry.dispose();
       const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
       ms.forEach(mm => {
         if (!mm) return;
         for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
-          if (mm[k] && mm[k].dispose) mm[k].dispose();
+          if (mm[k] && typeof mm[k].dispose === 'function') mm[k].dispose();
         }
-        if (mm.dispose) mm.dispose();
+        if (typeof mm.dispose === 'function') mm.dispose();
       });
     });
   }
@@ -24,14 +25,13 @@
       if (!world || !api) return;
       this.dispose();
       const myGen = ++S.gen;
-      if (!window.ESH_GLTF) await api.loadScript('vendor/loaders.js');
+      if (!window.ESH_GLTF) { if (typeof api.loadScript !== 'function') return; await api.loadScript('vendor/loaders.js'); }
       if (myGen !== S.gen) return;
-      const G = window.ESH_GLTF; if (!G || !G.GLTFLoader) return;
-      const L = new G.GLTFLoader(); if (G.MeshoptDecoder) L.setMeshoptDecoder(G.MeshoptDecoder);
+      const G = window.ESH_GLTF; if (!G || !G.GLTFLoader) return; if (typeof G.GLTFLoader !== 'function') return;
+      const L = new G.GLTFLoader(); if (G.MeshoptDecoder && typeof L.setMeshoptDecoder === 'function') L.setMeshoptDecoder(G.MeshoptDecoder);
       const gltf = await new Promise((ok, no) => L.load('mods/assets/models/car_sedan.glb', ok, undefined, no));
       if (!gltf || !gltf.scene) return;
-      if (myGen !== S.gen) { disposeModel(gltf.scene); return; }
-      if (!world || !world.scene) { disposeModel(gltf.scene); return; }
+      if (myGen !== S.gen || !world || !world.scene || typeof world.scene.traverse !== 'function' || typeof THREE === 'undefined' || typeof THREE.Box3 !== 'function' || typeof THREE.Vector3 !== 'function') { disposeModel(gltf.scene); return; }
       world.scene.traverse(o => { if (!S.car && o.userData && o.userData.wheels && o.isGroup) S.car = o; });
       if (!S.car) { disposeModel(gltf.scene); throw new Error('רכב המשחק לא נמצא'); }
       const m = gltf.scene; const box = new THREE.Box3().setFromObject(m), sz = box.getSize(new THREE.Vector3());
@@ -47,10 +47,10 @@
     dispose() {
       S.gen++;
       if (S.model) {
-        if (S.car) S.car.remove(S.model);
+        if (S.car && typeof S.car.remove === 'function') S.car.remove(S.model);
         disposeModel(S.model);
       }
-      const hasAriel = !!(S.car && S.car.children.some(c => c && c.name === 'ariel-a1'));
+      const hasAriel = !!(S.car && Array.isArray(S.car.children) && S.car.children.some(c => c && c.name === 'ariel-a1'));
       if (!hasAriel) for (const c of S.hidden) if (c) c.visible = true;
       S.hidden = []; S.model = null; S.car = null;
     },

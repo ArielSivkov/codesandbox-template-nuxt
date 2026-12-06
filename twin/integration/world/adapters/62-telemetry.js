@@ -5,7 +5,10 @@
 (function () {
   'use strict';
   if (typeof location === 'undefined' || typeof window === 'undefined' || typeof document === 'undefined') return;
-  const q = new URLSearchParams(location.search), name = (q.get('p') || '').trim().slice(0, 40);
+  if (window.__w27tel) return;
+  let q;
+  try { q = new URLSearchParams(location.search); } catch (_) { return; }
+  const name = (q.get('p') || '').trim().slice(0, 40);
   if (!name) return;
   // אבטחה (בדיקת מעבדת הפנים, אותה משפחה כמו C2): ?tel= מתקבל רק בפיתוח מקומי – אחרת קישור זדוני היה שולח שם, מיקום ושגיאות לשרת זר
   const TEL_Q = q.get('tel'), LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -34,12 +37,12 @@
       if (typeof fetch === 'function') fetch(API, { method: 'POST', body, headers: { 'content-type': 'text/plain' }, keepalive: true }).then(() => { T.sent++; }).catch(() => { });
     } catch (_) { /* ignore serialization/beacon errors */ }
   }
-  window.addEventListener('error', e => push('err', { msg: String(e.message || '').slice(0, 200), src: String(e.filename || '').split('/').pop(), line: e.lineno }));
-  window.addEventListener('unhandledrejection', e => push('err', { msg: String((e.reason && e.reason.message) || e.reason || '').slice(0, 200) }));
+  window.addEventListener('error', e => { if (!e) return; push('err', { msg: String(e.message || '').slice(0, 200), src: String(e.filename || '').split('/').pop(), line: e.lineno }); });
+  window.addEventListener('unhandledrejection', e => { if (!e) return; push('err', { msg: String((e.reason && e.reason.message) || e.reason || '').slice(0, 200) }); });
   document.addEventListener('visibilitychange', () => { push(document.hidden ? 'hide' : 'show'); if (document.hidden) flush(true); });
   const sampleIv = setInterval(sample, 2000), flushIv = setInterval(() => { if (!document.hidden) flush(false); }, 15000);
   window.addEventListener('pagehide', () => { clearInterval(sampleIv); clearInterval(flushIv); flush(true); });
-  push('start', { w: innerWidth, h: innerHeight, dpr: devicePixelRatio, touch: 'ontouchstart' in window ? 1 : 0 });
+  push('start', { w: typeof innerWidth === 'number' ? innerWidth : 0, h: typeof innerHeight === 'number' ? innerHeight : 0, dpr: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, touch: 'ontouchstart' in window ? 1 : 0 });
   const tag = () => { if (document.getElementById('w27tel')) return; const d = document.createElement('div'); d.id = 'w27tel'; d.textContent = '🧪 בדיקה: ' + name;
     d.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:9999;font:12px sans-serif;background:#0008;color:#fff;padding:2px 6px;border-radius:8px;pointer-events:none'; document.body.appendChild(d); };
   if (document.body) tag(); else addEventListener('DOMContentLoaded', tag);

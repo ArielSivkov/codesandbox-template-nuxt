@@ -3,21 +3,56 @@
  */
 (function () {
   'use strict';
-  const S = { car: null, model: null, hidden: [] };
-  YZW.register({
+  const S = { car: null, model: null, hidden: [], gen: 0 };
+  function disposeModel(m) {
+    if (!m || typeof m.traverse !== 'function') return;
+    m.traverse(o => {
+      if (!o) return;
+      if (o.geometry && typeof o.geometry.dispose === 'function') o.geometry.dispose();
+      const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      ms.forEach(mm => {
+        if (!mm) return;
+        for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+          if (mm[k] && typeof mm[k].dispose === 'function') mm[k].dispose();
+        }
+        if (typeof mm.dispose === 'function') mm.dispose();
+      });
+    });
+  }
+  if (typeof window !== 'undefined' && typeof YZW !== 'undefined' && typeof YZW.register === 'function') YZW.register({
     id: 'assets', name: 'נכסי CC0: דגם רכב', dept: 'assets', order: 56,
     async init(world, api) {
-      if (!window.ESH_GLTF) await api.loadScript('vendor/loaders.js');
-      const G = window.ESH_GLTF, L = new G.GLTFLoader(); if (G.MeshoptDecoder) L.setMeshoptDecoder(G.MeshoptDecoder);
+      if (!world || !api) return;
+      this.dispose();
+      const myGen = ++S.gen;
+      if (!window.ESH_GLTF) { if (typeof api.loadScript !== 'function') return; await api.loadScript('vendor/loaders.js'); }
+      if (myGen !== S.gen) return;
+      const G = window.ESH_GLTF; if (!G || !G.GLTFLoader) return; if (typeof G.GLTFLoader !== 'function') return;
+      const L = new G.GLTFLoader(); if (G.MeshoptDecoder && typeof L.setMeshoptDecoder === 'function') L.setMeshoptDecoder(G.MeshoptDecoder);
       const gltf = await new Promise((ok, no) => L.load('mods/assets/models/car_sedan.glb', ok, undefined, no));
+      if (!gltf || !gltf.scene) return;
+      if (myGen !== S.gen || !world || !world.scene || typeof world.scene.traverse !== 'function' || typeof THREE === 'undefined' || typeof THREE.Box3 !== 'function' || typeof THREE.Vector3 !== 'function') { disposeModel(gltf.scene); return; }
       world.scene.traverse(o => { if (!S.car && o.userData && o.userData.wheels && o.isGroup) S.car = o; });
-      if (!S.car) throw new Error('רכב המשחק לא נמצא');
+      if (!S.car) { disposeModel(gltf.scene); throw new Error('רכב המשחק לא נמצא'); }
       const m = gltf.scene; const box = new THREE.Box3().setFromObject(m), sz = box.getSize(new THREE.Vector3());
-      const k = 4.3 / Math.max(sz.x, sz.z); m.scale.setScalar(k); if (sz.x > sz.z) m.rotation.y = Math.PI / 2;
-      box.setFromObject(m); m.position.y -= box.min.y; m.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
-      for (const c of S.car.children) { if (c.visible) { c.visible = false; S.hidden.push(c); } }
+      const maxDim = Math.max(1e-3, Number.isFinite(sz.x) ? sz.x : 0, Number.isFinite(sz.z) ? sz.z : 0);
+      const k = 4.3 / maxDim; m.scale.setScalar(k); if (Number.isFinite(sz.x) && Number.isFinite(sz.z) && sz.x > sz.z) m.rotation.y = Math.PI / 2;
+      box.setFromObject(m); if (Number.isFinite(box.min.y)) m.position.y -= box.min.y; m.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+      const isAriel = c => c && (c.name === 'ariel-a1' || c.name === 'ariel-a1-beam');
+      const hasAriel = !!(world.arielCar || S.car.children.some(isAriel));
+      for (const c of S.car.children) { if (c.visible && !isAriel(c)) { c.visible = false; S.hidden.push(c); } }
+      if (hasAriel) m.visible = false;
       S.car.add(m); S.model = m;
     },
-    dispose() { if (S.model && S.car) S.car.remove(S.model); for (const c of S.hidden) c.visible = true; S.hidden = []; S.model = null; },
+    dispose() {
+      S.gen++;
+      if (S.model) {
+        if (S.car && typeof S.car.remove === 'function') S.car.remove(S.model);
+        disposeModel(S.model);
+      }
+      const hasAriel = !!(S.car && Array.isArray(S.car.children) && S.car.children.some(c => c && c.name === 'ariel-a1'));
+      if (!hasAriel) for (const c of S.hidden) if (c) c.visible = true;
+      S.hidden = []; S.model = null; S.car = null;
+    },
   });
 })();

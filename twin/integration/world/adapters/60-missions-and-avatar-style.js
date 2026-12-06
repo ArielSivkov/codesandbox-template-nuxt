@@ -3,8 +3,20 @@
 
   var MOBILE_MAX_TRIANGLES = 15000;
 
+  function safeNum(v) {
+    if (typeof v === 'symbol') return NaN;
+    try { return Number(v); } catch (_) { return NaN; }
+  }
+  function deepFreeze(obj) {
+    if (!obj || typeof obj !== 'object') return obj;
+    Object.freeze(obj);
+    var keys = Object.keys(obj);
+    for (var i = 0; i < keys.length; i++) deepFreeze(obj[keys[i]]);
+    return obj;
+  }
+
   // Dual-style character presets (Ariel's runtime choice: 'realistic' vs 'stylized')
-  var AVATAR_STYLE_PROFILES = {
+  var AVATAR_STYLE_PROFILES = deepFreeze({
     realistic: {
       id: 'realistic',
       labelHe: 'מציאותי (MPFB2 CC0 + 100STYLE CC-BY-4.0)',
@@ -35,10 +47,10 @@
         helmet: { color: 0xffffff, roughness: 0.25, metalness: 0.05 }
       }
     }
-  };
+  });
 
   // 10 First Missions anchored in verified Ashdod EPSG:2039 coordinates + Luach HaYazam modules
-  var ASHDOD_YAZAM_MISSIONS = [
+  var ASHDOD_YAZAM_MISSIONS = deepFreeze([
     { id: 'M01', code: 'haerez4_morning_rollout', title: 'יציאת שחר מהארז 4 וכיול רכב הסיור', e: 166263.8, n: 634919.8, targetE: 166018.5, targetN: 635078.2, radiusM: 4.0, xp: 100, yazamGate: 'anchor_registered' },
     { id: 'M02', code: 'haerez_mapillary_blindspot_scan', title: 'סגירת החור העיוור ברחוב הארז–האורן', e: 166145.0, n: 635010.0, targetE: 166210.0, targetN: 635095.0, radiusM: 12.0, xp: 180, yazamGate: 'batch_scan_4_views' },
     { id: 'M03', code: 'givat_yona_lighthouse_triangulation', title: 'טריאנגולציית קו הרקיע מגבעת יונה (53 מ\')', e: 166617.1, n: 635832.2, targetE: 166611.5, targetN: 635818.8, radiusM: 10.0, xp: 220, yazamGate: 'horizon_3_locks' },
@@ -49,7 +61,7 @@
     { id: 'M08', code: 'seaport_lachish_park_market_comp', title: 'בית סי פורט וקריית פארק לכיש תמ"ל/1062', e: 167361.6, n: 635642.2, targetE: 167576.3, targetN: 635957.1, radiusM: 25.0, xp: 300, yazamGate: 'comps_floor_delta_logged' },
     { id: 'M09', code: 'lido_marina_water_damage_insurtech', title: 'שמאות נזקי מים מצולמת בלידו והמרינה', e: 166420.0, n: 636150.0, targetE: 166010.0, targetN: 634120.0, radiusM: 15.0, xp: 340, yazamGate: 'sisi1555_6pct_moisture_6photos' },
     { id: 'M10', code: 'k_towers_dimri_master_syndicate_close', title: 'עסקת העוגן במגדלי K ומגדל דמרי', e: 166042.6, n: 633588.6, targetE: 166028.0, targetN: 633571.1, radiusM: 15.0, xp: 500, yazamGate: 'iron_rule1_25pct_advance' }
-  ];
+  ]);
 
   function countGeometryTriangles(geom) {
     if (!geom) return 0;
@@ -81,7 +93,7 @@
   // Builds a procedural fallback / proxy rigged character around local (0,0,0)
   // matching the chosen style ('realistic' vs 'stylized') while external CC0 GLB loads.
   function buildProceduralStyleAvatar(THREE, styleKey, includeHardHat) {
-    if (!THREE || typeof THREE.Group !== 'function') return null;
+    if (!THREE || typeof THREE.Group !== 'function' || typeof THREE.MeshStandardMaterial !== 'function' || typeof THREE.CylinderGeometry !== 'function' || typeof THREE.BoxGeometry !== 'function' || typeof THREE.SphereGeometry !== 'function' || typeof THREE.Mesh !== 'function') return null;
     var profile = getStyleProfile(styleKey);
     var seg = profile.id === 'realistic' ? 14 : 8;
     var p = profile.proportions;
@@ -168,8 +180,8 @@
     }
     if (!m) return { ok: false, reason: 'unknown_mission' };
     if (!telemetry || typeof telemetry !== 'object') return { ok: false, reason: 'missing_telemetry', missionId: m.id, xpAwarded: 0 };
-    var te = Number(telemetry.e);
-    var tn = Number(telemetry.n);
+    var te = safeNum(telemetry.e);
+    var tn = safeNum(telemetry.n);
     if (!Number.isFinite(te) || !Number.isFinite(tn)) {
       return { ok: false, reason: 'invalid_coordinates', missionId: m.id, distanceToTargetM: 999999, requiredRadiusM: m.radiusM, inRange: false, gatePassed: false, xpAwarded: 0 };
     }
@@ -195,11 +207,11 @@
     if (!params || typeof params !== 'object') {
       return { valid: false, reason: 'missing_params' };
     }
-    var hRefM = Number(params.refHeightM);
-    var sigmaRefM = params.refSigmaM === undefined ? 0.01 : Number(params.refSigmaM);
-    var pxObj = Number(params.objectPixelsRectified);
-    var pxRef = Number(params.refPixelsRectified);
-    var sigmaPx = params.pixelSigma === undefined ? 1.5 : Number(params.pixelSigma);
+    var hRefM = safeNum(params.refHeightM);
+    var sigmaRefM = params.refSigmaM === undefined ? 0.01 : safeNum(params.refSigmaM);
+    var pxObj = safeNum(params.objectPixelsRectified);
+    var pxRef = safeNum(params.refPixelsRectified);
+    var sigmaPx = params.pixelSigma === undefined ? 1.5 : safeNum(params.pixelSigma);
 
     if (!(Number.isFinite(hRefM) && Number.isFinite(pxObj) && Number.isFinite(pxRef) && Number.isFinite(sigmaRefM) && Number.isFinite(sigmaPx) && hRefM > 0 && pxObj > 0 && pxRef > 4 && sigmaRefM >= 0 && sigmaPx >= 0)) {
       return { valid: false, reason: 'insufficient_reference_pixels' };
@@ -224,8 +236,9 @@
     if (!root || typeof root.traverse !== 'function') return;
     var mats = new Set();
     root.traverse(function (node) {
-      if (node.geometry && typeof node.geometry.dispose === 'function') node.geometry.dispose();
-      if (node.isInstancedMesh && typeof node.dispose === 'function') node.dispose();
+      if (!node) return;
+      try { if (node.geometry && typeof node.geometry.dispose === 'function') node.geometry.dispose(); } catch (_) {}
+      try { if (node.isInstancedMesh && typeof node.dispose === 'function') node.dispose(); } catch (_) {}
       if (node.material) {
         if (Array.isArray(node.material)) {
           node.material.forEach(function (m) { if (m && typeof m.dispose === 'function') mats.add(m); });
@@ -234,7 +247,7 @@
         }
       }
     });
-    mats.forEach(function (m) { m.dispose(); });
+    mats.forEach(function (m) { try { m.dispose(); } catch (_) {} });
   }
 
   var S = {
@@ -282,7 +295,7 @@
     init: function (world) {
       ADAPTER_SPEC.dispose(S.worldRef || world);
       var THREE = (world && world.THREE) || (typeof window !== 'undefined' ? window.THREE : null);
-      if (!THREE || !world || !world.scene) return;
+      if (!THREE || !world || !world.scene || typeof THREE.Group !== 'function' || typeof THREE.CylinderGeometry !== 'function' || typeof THREE.MeshStandardMaterial !== 'function' || typeof THREE.InstancedMesh !== 'function' || typeof THREE.Object3D !== 'function') return;
 
       S.group = new THREE.Group();
       S.group.name = 'esh27-mission-b-hub';
@@ -318,8 +331,10 @@
       S.activeStyle = savedStyle;
 
       S.previewAvatar = buildProceduralStyleAvatar(THREE, S.activeStyle, true);
-      S.previewAvatar.position.set(1.5, 0, 1.5);
-      S.group.add(S.previewAvatar);
+      if (S.previewAvatar) {
+        S.previewAvatar.position.set(1.5, 0, 1.5);
+        S.group.add(S.previewAvatar);
+      }
 
       if (typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function') {
         window.YZW_placeITM(S.group, originE, originN);
@@ -396,8 +411,10 @@
             disposeObject3D(S.previewAvatar);
           }
           S.previewAvatar = buildProceduralStyleAvatar(THREE, styleKey, true);
-          S.previewAvatar.position.set(1.5, 0, 1.5);
-          S.group.add(S.previewAvatar);
+          if (S.previewAvatar) {
+            S.previewAvatar.position.set(1.5, 0, 1.5);
+            S.group.add(S.previewAvatar);
+          }
         }
         return true;
       },

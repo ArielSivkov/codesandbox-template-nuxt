@@ -19,7 +19,7 @@
     const mode = world.player.mode;
     const m = (typeof mode === 'string' && Object.prototype.hasOwnProperty.call(MAP, mode)) ? MAP[mode] : null; if (m === A.vehMode) return;
     if (A.veh) { try { A.veh.detach(); } catch (e) { /* */ } A.veh = null; } A.vehMode = m;
-    if (m) A.veh = A.au.attachToVehicle(m, stateFn(world), { player: true });
+    if (m && typeof A.au.attachToVehicle === 'function') { try { A.veh = A.au.attachToVehicle(m, stateFn(world), { player: true }); } catch (e) { A.veh = null; } }
   }
   function cleanup() {
     if (A.veh) { try { A.veh.detach(); } catch (e) { /* */ } A.veh = null; }
@@ -29,7 +29,7 @@
     if (stray) stray.remove();
     A.vehMode = null; A.pushEnv = null; A.vol = 0; A.muted = false; A.envT = 0;
   }
-  if (typeof YZW === 'undefined' || !YZW.register) return;
+  if (typeof YZW === 'undefined' || typeof YZW.register !== 'function') return;
   YZW.register({
     id: 'audio', name: 'קול: עיר, ים, רוח, מנועים', dept: 'audio', order: 60,
     async init(world, api) {
@@ -43,7 +43,7 @@
       api.on('user-gesture', () => { if (gen !== A.gen) return; try { A.au && A.au.unlock && A.au.unlock(); } catch (e) { /* */ } });
       api.on('mode', () => { if (gen !== A.gen) return; bindVehicle(world); }); api.on('shabbat', s => { if (gen !== A.gen) return; if (A.au && s) A.au.setShabbat(!!s.active); });
       // יום/לילה לפי גובה השמש בעולם: בלי זה מנוע הקול הניח תמיד "יום" והציפורים צייצו גם בלילה (עד 01.12.2026)
-      const pushEnv = () => { if (!A.au) return null; if (gen !== A.gen) return null; if (!world || !world.weather) return null; const w = world.weather, rawEl = world.sun && world.sun.elevation, el = Number.isFinite(rawEl) ? rawEl : 30; const ws = Number.isFinite(w.windSpeed) ? w.windSpeed : 0; const wg = Number.isFinite(w.gust) ? w.gust : 1; const wx = { wind_10m_ms: ws, gust_ms: ws * wg, precip_mm: Number.isFinite(w.rain) ? w.rain : 0, day: !(el < 0), daylight: mod.daylightOf ? mod.daylightOf(el) : (el < 0 ? 0 : 1) }; A.au.setEnvironment({ weather: wx }); return wx; };
+      const pushEnv = () => { if (!A.au) return null; if (gen !== A.gen) return null; if (!world || !world.weather) return null; const w = world.weather, rawEl = world.sun && world.sun.elevation, el = Number.isFinite(rawEl) ? rawEl : 30; const ws = Number.isFinite(w.windSpeed) ? w.windSpeed : 0; const wg = Number.isFinite(w.gust) ? w.gust : 1; const wx = { wind_10m_ms: ws, gust_ms: ws * wg, precip_mm: Number.isFinite(w.rain) ? w.rain : 0, day: !(el < 0), daylight: mod.daylightOf ? mod.daylightOf(el) : (el < 0 ? 0 : 1) }; if (typeof A.au.setEnvironment === 'function') A.au.setEnvironment({ weather: wx }); return wx; };
       A.pushEnv = pushEnv; api.on('env', () => { if (gen !== A.gen) return; pushEnv(); }); pushEnv(); world.audio = { env: () => pushEnv() };   // לבדיקות: מה שנמסר למנוע הקול
       bindVehicle(world);
       A.vol = 0; A.muted = false;
@@ -61,11 +61,11 @@
       A.envT -= safeDt; if (A.envT <= 0) { A.envT = 1; if (A.pushEnv) A.pushEnv(); const p = world.player && world.player.pos;
         if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) {
           const road = world.data && typeof world.data.onRoad === 'function' ? world.data.onRoad(p.x, p.z) : false;
-          A.au.setEnvironment({ shoreDist: shoreDist(world, p.x, p.z), areaDist: { mainRoad: road ? 10 : 60, park: 300, port: Math.hypot(p.x - 600, p.z + 2600) } });
+          if (typeof A.au.setEnvironment === 'function') A.au.setEnvironment({ shoreDist: shoreDist(world, p.x, p.z), areaDist: { mainRoad: road ? 10 : 60, park: 300, port: Math.hypot(p.x - 600, p.z + 2600) } });
         }
       }
-      A.au.update(safeDt);
+      if (typeof A.au.update === 'function') A.au.update(safeDt);
     },
-    dispose() { A.gen++; cleanup(); A.pushEnv = null; if (A.world && A.world.audio) A.world.audio = null; A.world = null; },
+    dispose(world) { A.gen++; cleanup(); A.pushEnv = null; const w = world || A.world; if (w && w.audio) w.audio = null; A.world = null; },
   });
 })();
