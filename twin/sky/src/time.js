@@ -19,14 +19,21 @@ const mod = (a, n) => ((a % n) + n) % n;
 
 /** JD (UT) from a JS Date or epoch ms (proleptic Gregorian, as JS). */
 export function jdFromDate(date) {
-  if (date == null) return J2000;
+  if (date == null || typeof date === 'symbol') return J2000;
   const ms = typeof date === 'number' ? date : (typeof date.getTime === 'function' ? date.getTime() : NaN);
   return Number.isFinite(ms) ? ms / 86400000 + 2440587.5 : J2000;
 }
-export function dateFromJd(jd) { return new Date(Math.round(((Number.isFinite(jd) ? jd : J2000) - 2440587.5) * 86400000)); }
+export function dateFromJd(jd) {
+  const safeJd = Number.isFinite(jd) ? jd : J2000;
+  const ms = Math.max(-8.64e15, Math.min(8.64e15, Math.round((safeJd - 2440587.5) * 86400000)));
+  return new Date(ms);
+}
 
 /** Is (y,m,d) before the Gregorian reform (1582-10-15)? */
-export function isJulianDate(y, m, d) { return y < 1582 || (y === 1582 && (m < 10 || (m === 10 && d < 15))); }
+export function isJulianDate(y, m, d) {
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return false;
+  return y < 1582 || (y === 1582 && (m < 10 || (m === 10 && d < 15)));
+}
 
 /**
  * Calendar date → JD (Meeus ch.7). day may be fractional; hours etc. via the fraction.
@@ -34,15 +41,19 @@ export function isJulianDate(y, m, d) { return y < 1582 || (y === 1582 && (m < 1
  */
 export function jdFromCalendar(y, m, d, cal = 'auto') {
   if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return J2000;
-  const julian = cal === 'julian' || (cal === 'auto' && isJulianDate(y, m, Math.floor(d)));
-  let Y = y, M = m; if (M <= 2) { Y -= 1; M += 12; }
+  const yc = Math.max(-1e7, Math.min(1e7, y));
+  const mc = Math.max(-1e5, Math.min(1e5, m));
+  const dc = Math.max(-1e6, Math.min(1e6, d));
+  const julian = cal === 'julian' || (cal === 'auto' && isJulianDate(yc, mc, Math.floor(dc)));
+  let Y = yc, M = mc; if (M <= 2) { Y -= 1; M += 12; }
   const A = Math.floor(Y / 100), B = julian ? 0 : 2 - A + Math.floor(A / 4);
-  return Math.floor(365.25 * (Y + 4716)) + Math.floor(30.6001 * (M + 1)) + d + B - 1524.5;
+  return Math.floor(365.25 * (Y + 4716)) + Math.floor(30.6001 * (M + 1)) + dc + B - 1524.5;
 }
 /** JD → {y, m, d, h, mi, s, cal} (Meeus ch.7). cal 'auto' = Julian for JD < 2299160.5. */
 export function calendarFromJd(jd, cal = 'auto') {
   if (!Number.isFinite(jd)) return { y: 2000, m: 1, d: 1, h: 12, mi: 0, s: 0, cal: cal === 'julian' ? 'julian' : 'gregorian', dow: 6 };
-  const z = Math.floor(jd + 0.5), f = jd + 0.5 - z;
+  const jdc = Math.max(-1e8, Math.min(1e8, jd));
+  const z = Math.floor(jdc + 0.5), f = jdc + 0.5 - z;
   const julian = cal === 'julian' || (cal === 'auto' && z < 2299161);
   let A = z; if (!julian) { const al = Math.floor((z - 1867216.25) / 36524.25); A = z + 1 + al - Math.floor(al / 4); }
   const B = A + 1524, C = Math.floor((B - 122.1) / 365.25), D = Math.floor(365.25 * C), E = Math.floor((B - D) / 30.6001);
@@ -50,7 +61,7 @@ export function calendarFromJd(jd, cal = 'auto') {
   const m = E < 14 ? E - 1 : E - 13, y = m > 2 ? C - 4716 : C - 4715;
   let secs = Math.round((dayF - d) * 86400); let dd = d;
   if (secs >= 86400) { secs -= 86400; dd += 1; }   // rare rounding spill; caller formats, month overflow ignored (sub-second)
-  return { y, m, d: dd, h: Math.floor(secs / 3600), mi: Math.floor(secs / 60) % 60, s: secs % 60, cal: julian ? 'julian' : 'gregorian', dow: mod(Math.floor(jd + 1.5), 7) };
+  return { y, m, d: dd, h: Math.floor(secs / 3600), mi: Math.floor(secs / 60) % 60, s: secs % 60, cal: julian ? 'julian' : 'gregorian', dow: mod(Math.floor(jdc + 1.5), 7) };
 }
 /** Year label: astronomical year → "763 לפנה״ס" / "2026". */
 export function yearLabelHe(y) { if (!Number.isFinite(y)) return '—'; return y <= 0 ? `${1 - y} לפנה״ס` : String(y); }
@@ -66,6 +77,7 @@ const longTerm = y => { const u = (y - 1820) / 100; return -20 + 32 * u * u; };
  */
 export function deltaT(y) {
   if (!Number.isFinite(y)) return DT_MEAS[DT_MEAS.length - 1];
+  y = Math.max(-1e7, Math.min(1e7, y));
   let t, u;
   if (y < -500) return longTerm(y);
   if (y < 500) { u = y / 100; return 10583.6 + u * (-1014.41 + u * (33.78311 + u * (-5.952053 + u * (-0.1798452 + u * (0.022174192 + u * 0.0090316521))))); }
@@ -87,13 +99,21 @@ export function deltaT(y) {
 /** 1-σ uncertainty of ΔT (s) — see header. */
 export function deltaTSigma(y) {
   if (!Number.isFinite(y)) return 0.1;
+  y = Math.max(-1e7, Math.min(1e7, y));
   if (y >= 1955 && y <= DT_Y1) return 0.1;
   if (y > DT_Y1) { const t = y - DT_Y1; return 0.1 + 0.008 * t * t; }        // extrapolation: ≈ ±5 s by 2050, ±44 s by 2100
   if (y >= 1900) return 0.5;
   if (y >= 1600) return 1 + (1900 - y) * 0.06;                               // ≈ ±1 s (1900) … ±19 s (1600)
   const t = (y - 1820) / 100; return Math.max(20, 0.8 * t * t);
 }
-export function decimalYear(jd) { if (!Number.isFinite(jd)) return 2000; const c = calendarFromJd(jd, 'gregorian'); const j0 = jdFromCalendar(c.y, 1, 1, 'gregorian'), j1 = jdFromCalendar(c.y + 1, 1, 1, 'gregorian'); return c.y + (jd - j0) / (j1 - j0); }
+export function decimalYear(jd) {
+  if (!Number.isFinite(jd)) return 2000;
+  const jdc = Math.max(-1e8, Math.min(1e8, jd));
+  const c = calendarFromJd(jdc, 'gregorian');
+  const j0 = jdFromCalendar(c.y, 1, 1, 'gregorian'), j1 = jdFromCalendar(c.y + 1, 1, 1, 'gregorian');
+  const span = j1 - j0;
+  return span > 0 ? c.y + (jdc - j0) / span : c.y;
+}
 /** TT Julian Day from UT Julian Day. */
 export function jdTT(jdUT) { if (!Number.isFinite(jdUT)) return J2000; return jdUT + deltaT(decimalYear(jdUT)) / 86400; }
 

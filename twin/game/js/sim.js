@@ -62,9 +62,13 @@ SIM.itmConvergence = (latDeg, lonDeg) => (Number.isFinite(latDeg) && Number.isFi
 SIM.cloudFactor = cover => { const c = Number.isFinite(cover) ? Math.max(0, Math.min(1, cover)) : 0; return 1 - 0.75 * Math.pow(c, 3.4); };
 /** הפרש שעון ישראל (דקות) לתאריך נתון – מהדפדפן (Intl), כולל שעון קיץ */
 SIM.israelOffsetMin = function (date) {
+  if (!(date instanceof Date) || !Number.isFinite(date.getTime())) return 120;
   try { const f = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
     const p = Object.fromEntries(f.formatToParts(date).map(x => [x.type, x.value]));
-    const asUTC = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute); return Math.round((asUTC - date.getTime()) / 60000); } catch (e) { return 120; }
+    const asUTC = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute);
+    const diff = Math.round((asUTC - date.getTime()) / 60000);
+    return Number.isFinite(diff) ? diff : 120;
+  } catch (e) { return 120; }
 };
 
 // ---------------- 1ב. שעות שמש ישירה בנקודה (חזית / קרקע) – הצללה מבניינים שכנים, עם טווח מאי־ודאות הגובה
@@ -203,11 +207,20 @@ SIM.airDensity = function (h, w) {
 };
 /** מתאם ל-Open-Meteo (חינמי, בלי מפתח). כבוי בגרסה הלא-מקוונת: נקרא רק כשמפעילים במפורש (?live=1). */
 SIM.openMeteoURL = (lat, lon) => `https://api.open-meteo.com/v1/forecast?latitude=${(Number.isFinite(lat) ? lat : 31.8).toFixed(4)}&longitude=${(Number.isFinite(lon) ? lon : 34.65).toFixed(4)}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,precipitation,temperature_2m,relative_humidity_2m,pressure_msl&wind_speed_unit=ms&timezone=Asia%2FJerusalem`;
+const finOr = (v, fb) => { if (typeof v === 'symbol' || v == null) return fb; const n = +v; return Number.isFinite(n) ? n : fb; };
 SIM.fromOpenMeteo = function (j) {
-  const c = j && j.current; if (!c) throw new Error('תשובה בלי current');
-  return { windSpeed: +c.wind_speed_10m, windFrom: +c.wind_direction_10m, gust: c.wind_speed_10m > 0.3 ? Math.min(3, c.wind_gusts_10m / c.wind_speed_10m) : 1.3, cloud: (+c.cloud_cover) / 100, rain: +c.precipitation,
-    temperature: c.temperature_2m == null ? undefined : +c.temperature_2m, humidity: c.relative_humidity_2m == null ? undefined : +c.relative_humidity_2m, pressureMSL: c.pressure_msl == null ? undefined : +c.pressure_msl, elev: isFinite(+j.elevation) ? +j.elevation : 0,
-    source: 'Open-Meteo ' + (c.time || '') };
+  const c = j && j.current; if (!c || typeof c !== 'object') throw new Error('תשובה בלי current');
+  const ws = Math.max(0, finOr(c.wind_speed_10m, 0));
+  const wd = finOr(c.wind_direction_10m, 270);
+  const wg = finOr(c.wind_gusts_10m, ws * 1.3);
+  const cc = Math.max(0, Math.min(100, finOr(c.cloud_cover, 0)));
+  const rn = Math.max(0, finOr(c.precipitation, 0));
+  const temp = c.temperature_2m == null ? undefined : finOr(c.temperature_2m, undefined);
+  const hum = c.relative_humidity_2m == null ? undefined : finOr(c.relative_humidity_2m, undefined);
+  const pmsl = c.pressure_msl == null ? undefined : finOr(c.pressure_msl, undefined);
+  return { windSpeed: ws, windFrom: wd, gust: ws > 0.3 ? Math.max(1, Math.min(3, wg / ws)) : 1.3, cloud: cc / 100, rain: rn,
+    temperature: temp, humidity: hum, pressureMSL: pmsl, elev: finOr(j.elevation, 0),
+    source: 'Open-Meteo ' + (typeof c.time === 'string' ? c.time : '') };
 };
 SIM.fetchWeather = async function (lat, lon) { const r = await fetch(SIM.openMeteoURL(lat, lon)); if (!r.ok) throw new Error('HTTP ' + r.status); return SIM.fromOpenMeteo(await r.json()); };
 
@@ -259,7 +272,7 @@ SIM.drydenParams = function (hMeters, W20) {
   const Lw = hf * FT, Lu = (hf / Math.pow(k, 1.2)) * FT;
   return { sigmaU: su, sigmaV: su, sigmaW: sw, Lu, Lv: Lu, Lw };
 };
-SIM.W20 = (u10) => lawLog(20 * FT, u10 * KAPPA / Math.log(10 / Z0_OPEN), Z0_OPEN, 0);   // רוח בגובה 20 רגל בשטח פתוח
+SIM.W20 = (u10) => (Number.isFinite(u10) && u10 > 0) ? lawLog(20 * FT, u10 * KAPPA / Math.log(10 / Z0_OPEN), Z0_OPEN, 0) : 0;   // רוח בגובה 20 רגל בשטח פתוח
 SIM.GUST_PEAK = 3;                                                     // g – מקדם שיא למשב 3 ש' (מקורב, 2.5–3.5 בספרות)
 SIM.turbScale = function (G, u10) {
   if (!(G > 1) || !(u10 > 0)) return 0;
@@ -276,8 +289,10 @@ const GC = [new Float64Array(NK), new Float64Array(NK), new Float64Array(NK)], G
 const gAmp = [new Float64Array(NK), new Float64Array(NK), new Float64Array(NK)];
 /** משב (u לאורך הרוח, v רוחבי, w אנכי), מ'/ש', בנקודה: ξ לאורך הרוח, η רוחבי, y גובה מוחלט, zag גובה מעל הקרקע. */
 SIM.gustAt = function (xi, eta, y, zag, t, u10, scale, out) {
-  out = out || {}; out.u = out.v = out.w = 0;
-  if (!(scale > 0) || !(u10 > 0)) return out;
+  out = (out && typeof out === 'object') ? out : {}; out.u = out.v = out.w = 0;
+  if (!Number.isFinite(scale) || !(scale > 0) || !Number.isFinite(u10) || !(u10 > 0)) return out;
+  xi = Number.isFinite(xi) ? xi : 0; eta = Number.isFinite(eta) ? eta : 0;
+  y = Number.isFinite(y) ? y : 0; zag = Number.isFinite(zag) ? Math.max(0, zag) : 3; t = Number.isFinite(t) ? t : 0;
   const p = SIM.drydenParams(Math.max(zag, 3), SIM.W20(u10)), Uc = Math.max(1, u10), s0 = xi - Uc * t;
   const Ls = [p.Lu, p.Lv, p.Lw], sg = [p.sigmaU * scale, p.sigmaV * scale, p.sigmaW * scale], res = [0, 0, 0];
   for (let c = 0; c < 3; c++) {
@@ -349,13 +364,17 @@ SIM.tiltFromStick = function (ix, iy, max) {
   const th = Math.min(1, m) * max, uf = Math.sin(th) * iy / m, ur = Math.max(-1, Math.min(1, Math.sin(th) * ix / m));
   return [Math.atan2(-uf, Math.cos(th)), Math.asin(ur)];
 };
-SIM.newDrone = (x, y, z, yaw) => ({ x, y, z, vx: 0, vy: 0, vz: 0, yaw: yaw || 0, pitch: 0, roll: 0, thrust: 0, landed: true, gps: true, wind: { x: 0, y: 0, z: 0, speed: 0 }, air: 0, hit: 0, acc: 0 });
+SIM.newDrone = (x, y, z, yaw) => ({ x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0, z: Number.isFinite(z) ? z : 0, vx: 0, vy: 0, vz: 0, yaw: Number.isFinite(yaw) ? yaw : 0, pitch: 0, roll: 0, thrust: 0, landed: true, gps: true, wind: { x: 0, y: 0, z: 0, speed: 0 }, air: 0, hit: 0, acc: 0 });
 /** צעד רחפן. inp: {x,y (−1..1 מקל), up, down, yawIn}. world כמו ב-windAt + collide(x,z,r,y0,y1), floor(x,z,y) */
 SIM.stepDrone = function (s, inp, dt, t, world) {
   if (!s || typeof s !== 'object') return null;
   inp = (inp && typeof inp === 'object') ? inp : {};
   const dtSafe = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
   t = Number.isFinite(t) ? t : 0;
+  if (!Number.isFinite(s.x)) s.x = 0; if (!Number.isFinite(s.y)) s.y = 0; if (!Number.isFinite(s.z)) s.z = 0;
+  if (!Number.isFinite(s.vx)) s.vx = 0; if (!Number.isFinite(s.vy)) s.vy = 0; if (!Number.isFinite(s.vz)) s.vz = 0;
+  if (!Number.isFinite(s.yaw)) s.yaw = 0; if (!Number.isFinite(s.pitch)) s.pitch = 0; if (!Number.isFinite(s.roll)) s.roll = 0;
+  const inX = Number.isFinite(inp.x) ? inp.x : 0, inY = Number.isFinite(inp.y) ? inp.y : 0, inYaw = Number.isFinite(inp.yawIn) ? inp.yawIn : 0;
   const P = SIM.DRONE, g = 9.81, h = 1 / 120;
   const rho = SIM.airDensity(s.y).rho, sg = rho / P.rho; s.rho = rho;   // פעם אחת לקריאה (הגובה משתנה בס"מ בין צעדים)
   if (!Number.isFinite(s.acc)) s.acc = 0;
@@ -363,7 +382,7 @@ SIM.stepDrone = function (s, inp, dt, t, world) {
   while (s.acc >= h) { s.acc -= h; t += h;
     SIM.windAt(s.x, s.y, s.z, t, world, s.wind);
     // מקל עגול: עוצמה ≤ 1 (אלכסון במקלדת לא נותן √2)
-    const sm = Math.hypot(inp.x || 0, inp.y || 0), sk = sm > 1 ? 1 / sm : 1, ix = (inp.x || 0) * sk, iy = (inp.y || 0) * sk;
+    const sm = Math.hypot(inX, inY), sk = sm > 1 ? 1 / sm : 1, ix = inX * sk, iy = inY * sk;
     // יעדי זווית: GPS = בקר מהירות (כמו מצב "רגיל" ברחפנים מסחריים), ATTI = המקל קובע זווית ישירות (הרוח מסיחה)
     const cy = Math.cos(s.yaw), sy = Math.sin(s.yaw);
     let tp, tr;
@@ -376,7 +395,7 @@ SIM.stepDrone = function (s, inp, dt, t, world) {
       [tp, tr] = SIM.tiltFromStick(ix, iy, P.maxTilt); }
     [tp, tr] = SIM.limitTilt(tp, tr, P.maxTilt);
     const a = 1 - Math.exp(-h / P.tau); s.pitch += (tp - s.pitch) * a; s.roll += (tr - s.roll) * a;   // תגובת זווית מסדר ראשון
-    s.yaw -= (inp.yawIn || 0) * P.yawRate * h;
+    s.yaw -= inYaw * P.yawRate * h;
     // דחף: בקר מהירות אנכית, מוגבל ל-T/W
     const vzT = inp.up ? P.vUp : inp.down ? -P.vDn : 0;
     const cosT = Math.cos(s.pitch) * Math.cos(s.roll);

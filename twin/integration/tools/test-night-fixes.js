@@ -11236,6 +11236,266 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
         f438c = av === null;
       } catch (_) {}
       ok(f438c, 'סבב 100 / F438 (ג): adapters/60-missions-and-avatar-style.js מגדר THREE חלקי בבניית הדמות וב-init()');
+
+      // === סבבים 101–105 (F439–F458) ===
+      const { pathToFileURL: toUrl101 } = require('url');
+      const TWIN101 = path.resolve(WORLD, '..', '..');
+      const sameMod3 = rel => {
+        const a = fs.readFileSync(path.join(TWIN101, rel));
+        return ['integration/world/mods', 'preview/world/mods'].every(m => Buffer.compare(a, fs.readFileSync(path.join(TWIN101, m, rel))) === 0);
+      };
+      const mkFakeThree101 = () => {
+        const st = { gd: 0, md: 0, tc: 0 };
+        class V2 { constructor(x = 0, y = 0) { this.x = x; this.y = y; } set(x, y) { this.x = x; this.y = y; return this; } fromArray(a, o = 0) { this.x = a[o]; this.y = a[o + 1]; return this; } }
+        class V3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } }
+        class V4 { constructor(x = 0, y = 0, z = 0, w = 0) { this.x = x; this.y = y; this.z = z; this.w = w; } set(x, y, z, w) { this.x = x; this.y = y; this.z = z; this.w = w; return this; } fromArray(a, o = 0) { this.x = a[o]; this.y = a[o + 1]; this.z = a[o + 2]; this.w = a[o + 3]; return this; } }
+        class E { set() { return this; } }
+        class Q { setFromEuler() { return this; } }
+        class M4 { compose() { return this; } makeTranslation() { return this; } }
+        class C { constructor() { this.isColor = true; this.r = 1; this.g = 1; this.b = 1; } setHex() {} }
+        class Sp { constructor(c, r) { this.center = c; this.radius = r; } }
+        class At { constructor(a, n) { this.array = a instanceof Float32Array ? a : new Float32Array(a); this.itemSize = n; this.count = this.array.length / n; this.needsUpdate = false; } getZ() { return 5; } getY() { return 1; } setXY() {} setXYZ() {} }
+        class Ge {
+          constructor() { this.attributes = { position: new At(new Float32Array(24), 3), uv: new At(new Float32Array(16), 2) }; this.index = null; }
+          setAttribute(k, a) { this.attributes[k] = a; } getAttribute(k) { return this.attributes[k]; } setIndex(idx) { this.index = { count: idx.length, array: idx }; }
+          applyMatrix4() { return this; } rotateX() { return this; } rotateY() { return this; } rotateZ() { return this; } translate() { return this; } scale() { return this; }
+          computeVertexNormals() { this.attributes.normal = new At(new Float32Array((this.attributes.position ? this.attributes.position.count : 0) * 3), 3); }
+          computeBoundingSphere() {} computeBoundingBox() {}
+          clone() { const g = new Ge(); for (const k of Object.keys(this.attributes)) { const a = this.attributes[k]; g.attributes[k] = new At(new Float32Array(a.array), a.itemSize); } g.index = this.index; return g; }
+          toNonIndexed() { return this.clone(); } dispose() { st.gd++; }
+        }
+        class Sh { moveTo() {} lineTo() {} }
+        class Ma { constructor(o = {}) { Object.assign(this, o); this.color = new C(); } clone() { return new Ma(this); } dispose() { st.md++; } }
+        class Tx { constructor() { st.tc++; } dispose() {} }
+        class Ob { constructor() { this.children = []; this.parent = null; this.position = new V3(); this.rotation = { x: 0, y: 0, z: 0, set() {} }; this.scale = new V3(1, 1, 1); this.quaternion = { set() { return this; }, normalize() { return this; } }; this.userData = {}; this.matrix = new M4(); } add(...cs) { cs.forEach(c => { if (c) { c.parent = this; this.children.push(c); } }); } remove(c) { const i = this.children.indexOf(c); if (i >= 0) { this.children.splice(i, 1); c.parent = null; } } traverse(fn) { fn(this); this.children.slice().forEach(c => c.traverse(fn)); } updateMatrix() {} }
+        class Me extends Ob { constructor(g, m) { super(); this.isMesh = true; this.geometry = g; this.material = m; } }
+        class IM extends Me { constructor(g, m, c) { super(g, m); this.isInstancedMesh = true; this.count = c; this.instanceMatrix = { setUsage() {}, needsUpdate: false }; this.instanceColor = { needsUpdate: false }; } setMatrixAt() {} setColorAt() {} dispose() {} }
+        return {
+          st, Vector2: V2, Vector3: V3, Vector4: V4, Euler: E, Quaternion: Q, Matrix4: M4, Color: C, Sphere: Sp, Shape: Sh,
+          BufferAttribute: At, Float32BufferAttribute: At, InstancedBufferAttribute: At,
+          BufferGeometry: Ge, BoxGeometry: Ge, CylinderGeometry: Ge, ConeGeometry: Ge, SphereGeometry: Ge, LatheGeometry: Ge, ExtrudeGeometry: Ge, CircleGeometry: Ge, PlaneGeometry: Ge, OctahedronGeometry: Ge,
+          MeshLambertMaterial: Ma, MeshBasicMaterial: Ma, MeshStandardMaterial: Ma, ShaderMaterial: Ma, LineBasicMaterial: Ma, PointsMaterial: Ma,
+          DataTexture: Tx, CanvasTexture: Tx, Object3D: Ob, Group: Ob, Scene: Ob, Mesh: Me, InstancedMesh: IM, Points: Me, LineSegments: Me,
+          DoubleSide: 2, DynamicDrawUsage: 1, AdditiveBlending: 2, RGBAFormat: 1, RGFormat: 2, FloatType: 3, RepeatWrapping: 4, LinearFilter: 5, LinearMipmapLinearFilter: 6, NearestFilter: 7, NoColorSpace: 8, SRGBColorSpace: 'srgb',
+        };
+      };
+
+      // --- סבב 101 (F439–F442): maritime/{geom,grid,ocean} + buildings/interiors ---
+      const geom101 = await import(toUrl101(path.join(TWIN101, 'maritime/src/geom.js')).href);
+      const grid101 = await import(toUrl101(path.join(TWIN101, 'maritime/src/grid.js')).href);
+      const ocean101 = await import(toUrl101(path.join(TWIN101, 'maritime/src/ocean.js')).href);
+      const pInt101 = path.join(TWIN101, 'buildings/src/interiors.js');
+      delete require.cache[require.resolve(pInt101)];
+      const int101 = require(pInt101);
+      const T101 = mkFakeThree101();
+
+      const kit101 = geom101.makeKit(T101);
+      ok(!!(kit101 && kit101.containerShip(50000, 30, 14).attributes.position.count < 50000 && kit101.tanker(50000, 32, 15).attributes.position.count < 50000 && kit101.lighthouse(NaN).attributes.position.count > 0 && kit101.part(null, 0xffffff) === null),
+        'סבב 101 / F439 (א): maritime/src/geom.js תוחם מידות אונייה/מגדלור נגד OOM ומגדר part(null)');
+      const tm101 = geom101.tintMaterial(T101, null); tm101.onBeforeCompile(null);
+      ok(geom101.tintMaterial(null) === null && geom101.tintMaterial({}) === null && !!tm101,
+        'סבב 101 / F439 (ב): maritime/src/geom.js מגדר THREE חלקי ו-shader ריק ב-tintMaterial');
+      const im101 = geom101.instanced(T101, new T101.BoxGeometry(), new T101.MeshLambertMaterial(), 250000);
+      ok(geom101.makeKit({}) === null && !!im101 && im101.count <= 100000 && sameMod3('maritime/src/geom.js'),
+        'סבב 101 / F439 (ג): maritime/src/geom.js תוחם count <= 100000 ב-instanced, מגדר makeKit({}) ומסונכרן 3x');
+
+      const gBuild101 = grid101.buildGrid({ x0: 0, z0: 0, nx: 4, nz: 4, cs: 25, classify: () => ({ land: false, h: 0 }), profile: [[0, 0], [500000, 500]] });
+      ok(grid101.fillFromTiles([], { E0: 0, N1: 0, nx: 3000, nz: 3000, cs: 25 }) === null && grid101.fillFromTiles([], { E0: NaN, N1: 0, nx: 4, nz: 4, cs: 25 }) === null && grid101.buildGrid({ x0: 0, z0: 0, nx: 3000, nz: 3000, cs: 25, classify: () => ({ land: false, h: 0 }) }) === null && !!gBuild101,
+        'סבב 101 / F440 (א): maritime/src/grid.js אוכף חסמי OOM על nx*nz ו-profile LMAX ומאמת ראשית סופית');
+      let dec101Threw = false;
+      try { const ab = new ArrayBuffer(20), dv = new DataView(ab); dv.setUint8(0, 89); dv.setUint8(1, 90); dv.setUint8(2, 84); dv.setUint8(3, 49); grid101.decodeTerrainBin(new Uint8Array(ab)); } catch (_) { dec101Threw = true; }
+      ok(dec101Threw && grid101.terrainSampler([{ tx: 0, ty: 0, nt: 41, step: 25, z: new Int16Array(2) }])(500, 500).state.startsWith('unknown-'),
+        'סבב 101 / F440 (ב): maritime/src/grid.js דוחה nt=0/step=0 ב-decodeTerrainBin ומאמת z.length ב-terrainSampler');
+      ok(typeof grid101.pointInPoly([null, [0, 0], [10, 0], [0, 10]], 1, 1) === 'boolean' && grid101.polyBounds([null, [1, 2], [3, 4]])[0] === 1 && Number.isFinite(grid101.lineLength([[0, 0], null, [3, 4]])) && grid101.sampleGrid(null, 0, 0, null).depth === 250 && sameMod3('maritime/src/grid.js'),
+        'סבב 101 / F440 (ג): maritime/src/grid.js מגדר קודקודי null ו-out=null ומסונכרן 3x');
+
+      const gOc101 = { x0: 0, z0: 0, nx: 4, nz: 4, cs: 25, depth: new Float32Array(16).fill(10), shelter: new Float32Array(16).fill(1) };
+      const ocBad101 = ocean101.createOcean(T101, { grid: gOc101, levels: [null, { s: -1, n: 1000 }, { s: 4, n: 8 }] });
+      ok(ocean101.createOcean({}, { grid: gOc101 }) === null && !!ocBad101 && ocBad101.vertices < 50000,
+        'סבב 101 / F441 (א): maritime/src/ocean.js מגדר THREE חלקי ותוחם levels נגד OOM');
+      if (ocBad101) ocBad101.dispose();
+      ok(ocean101.gridTexture(T101, { nx: 2500, nz: 2500, depth: new Float32Array(4), shelter: new Float32Array(4) }) === null && ocean101.gridTexture(T101, { nx: 10, nz: 10, depth: new Float32Array(4), shelter: new Float32Array(4) }) === null && ocean101.gridTexture(T101, { nx: 2.5, nz: 2.5, depth: new Float32Array(16), shelter: new Float32Array(16) }) === null,
+        'סבב 101 / F441 (ב): maritime/src/ocean.js מאמת ממדים שלמים, חסם OOM ואורך חוצץ ב-gridTexture');
+      const T101b = mkFakeThree101();
+      const ocId101 = ocean101.createOcean(T101b, { grid: gOc101, levels: [{ s: 4, n: 4 }] });
+      ocId101.dispose(); const ocG1 = T101b.st.gd, ocT1 = T101b.st.tc; ocId101.dispose(); ocId101.setGrid(gOc101);
+      ok(T101b.st.gd === ocG1 && T101b.st.tc === ocT1 && sameMod3('maritime/src/ocean.js'),
+        'סבב 101 / F441 (ג): maritime/src/ocean.js הופך dispose() לאידמפוטנטי, מונע דליפה ב-setGrid ומסונכרן 3x');
+
+      ok(Object.isFrozen(int101.MIN) && Object.isFrozen(int101.MIN.salon) && Object.isFrozen(int101.TEMPLATES[4][0]) && int101.planApartment(Symbol('r')).n === 4,
+        'סבב 101 / F442 (א): buildings/src/interiors.js מקפיא לעומק קבועים ובטוח מול Symbol ב-planApartment');
+      const pSym101 = int101.buildProperty(T101, { rooms: Symbol('r'), floor: Symbol('f'), entranceWidth: Symbol('w') });
+      ok(int101.buildProperty(null, {}) === null && int101.buildProperty({}, {}) === null && !!pSym101 && pSym101.plan.n === 4,
+        'סבב 101 / F442 (ב): buildings/src/interiors.js מגדר THREE חלקי ו-Symbol באפשרויות buildProperty');
+      const gInt0 = T101.st.gd; pSym101.dispose(); const gInt1 = T101.st.gd; pSym101.dispose();
+      ok(gInt1 > gInt0 && T101.st.gd === gInt1 && /if\s*\(root\)/.test(fs.readFileSync(pInt101, 'utf8')) && sameMod3('buildings/src/interiors.js'),
+        'סבב 101 / F442 (ג): buildings/src/interiors.js אידמפוטנטי ב-dispose(), מגדר UMD root ומסונכרן 3x');
+
+      // --- סבב 102 (F443–F446): aviation/{atmo,models,ui} + lab/{82,83,93} ---
+      const atmo102 = await import(toUrl101(path.join(TWIN101, 'aviation/src/atmo.js')).href);
+      const models102 = await import(toUrl101(path.join(TWIN101, 'aviation/src/models.js')).href);
+      const ui102 = await import(toUrl101(path.join(TWIN101, 'aviation/src/ui.js')).href);
+      ok(atmo102.isa(Infinity).rho === 0 && atmo102.isa(Infinity).p === 0 && atmo102.isa(-Infinity).rho > 1.25,
+        'סבב 102 / F443 (א): aviation/src/atmo.js מחזיר ואקום ב-+Infinity ותוחם -Infinity ל-(-2000m)');
+      ok(Number.isFinite(atmo102.isa(1000, Object.freeze({})).rho),
+        'סבב 102 / F443 (ב): aviation/src/atmo.js מגדר אובייקט פלט קפוא ב-isa()');
+      ok(Number.isFinite(atmo102.isa(Symbol('h')).rho) && atmo102.density(Infinity) === 0 && sameMod3('aviation/src/atmo.js'),
+        'סבב 102 / F443 (ג): aviation/src/atmo.js בטוח מול Symbol ומסונכרן 3x');
+
+      const jet102 = models102.makeJet(T101), rwy102 = models102.makeRunway(T101, 2000, 45, '27');
+      ok(!!(jet102 && rwy102), 'סבב 102 / F444 (א): aviation/src/models.js פועל ב-headless ללא document');
+      if (jet102) jet102.userData.dispose(); if (rwy102) rwy102.userData.dispose();
+      const rwySym102 = models102.makeRunway(T101, 1e9, 1e9, Symbol('27'));
+      ok(models102.makeJet({ Group: T101.Group }) === null && models102.makeShip({ Group: T101.Group }) === null && models102.makeRunway({ Group: T101.Group }) === null && !!rwySym102,
+        'סבב 102 / F444 (ב): aviation/src/models.js מגדר THREE חלקי ו-Symbol/מידות קיצון במסלול');
+      if (rwySym102) rwySym102.userData.dispose();
+      const T102m = mkFakeThree101(); const fNullMat = new T102m.Group(); fNullMat.add(new T102m.Mesh(new T102m.BoxGeometry(), [null, new T102m.MeshBasicMaterial()]));
+      models102.disposeModel(fNullMat);
+      const sh102 = models102.makeShip(T102m); sh102.userData.dispose(); const shG1 = T102m.st.gd; sh102.userData.dispose();
+      ok(T102m.st.gd === shG1 && sameMod3('aviation/src/models.js'),
+        'סבב 102 / F444 (ג): aviation/src/models.js מגדר null במערך חומרים, אידמפוטנטי ב-dispose ומסונכרן 3x');
+
+      ok(ui102.createControls() === null && ui102.createHUD() === null,
+        'סבב 102 / F445 (א): aviation/src/ui.js מגדר היעדר document ב-headless');
+      const sUi102 = fs.readFileSync(path.join(TWIN101, 'aviation/src/ui.js'), 'utf8');
+      ok(/B\.warp\.textContent = '⏩×'/.test(sUi102) && /const span = r\.height - 22; if \(!\(span > 0\)\) return/.test(sUi102),
+        'סבב 102 / F445 (ב): aviation/src/ui.js מונע XSS ב-warp ומגדר מלבני אפס ואירועי null');
+      ok(/if \(!hx\) return/.test(sUi102) && /wp > 1 \? `<span>⏩×\$\{wp\}<\/span>`/.test(sUi102) && sameMod3('aviation/src/ui.js'),
+        'סבב 102 / F445 (ג): aviation/src/ui.js מגדר הקשר 2D ריק, מונע XSS ב-HUD ומסונכרן 3x');
+
+      const s82l = fs.readFileSync(path.join(WORLD, 'adapters/lab/82-haerez-construction.js'), 'utf8');
+      const p83l = path.join(WORLD, 'adapters/lab/83-sean-orbital-datacenter.js');
+      delete require.cache[require.resolve(p83l)]; const M83l = require(p83l);
+      const s93l = fs.readFileSync(path.join(WORLD, 'adapters/lab/93-iriya-scan-cloud.js'), 'utf8');
+      ok(/slab\.instanceMatrix\.needsUpdate = true/.test(s82l) && /col\.instanceMatrix\.needsUpdate = true/.test(s82l) && /g\.__disposed = true/.test(s82l),
+        'סבב 102 / F446 (א): adapters/lab/82-haerez-construction.js מסמן instanceMatrix.needsUpdate ו-__disposed ומגדר THREE חלקי');
+      ok(M83l.createOrbitalDataCenterLayer({ Group: T101.Group }, null, {}) === null && Number.isFinite(M83l.computeFlatPillowVsSphere({ tempC: Symbol('t') }).m2PerKwPillow) && /else if\s*\(root\)/.test(fs.readFileSync(p83l, 'utf8')),
+        'סבב 102 / F446 (ב): adapters/lab/83-sean-orbital-datacenter.js מגדר THREE חלקי, Symbol ו-UMD root');
+      ok(/g\.__disposed = true/.test(s93l) && /typeof THREE\.Points !== 'function'/.test(s93l) && /e && e\.message/.test(s93l),
+        'סבב 102 / F446 (ג): adapters/lab/93-iriya-scan-cloud.js מסמן __disposed, מגדר THREE חלקי ודחיית fetch ריקה');
+
+      // --- סבב 103 (F447–F450): sky/src/{time,hebrew,zmanim,calib,state} + dist ---
+      const time103 = await import(toUrl101(path.join(TWIN101, 'sky/src/time.js')).href);
+      const heb103 = await import(toUrl101(path.join(TWIN101, 'sky/src/hebrew.js')).href);
+      const zman103 = await import(toUrl101(path.join(TWIN101, 'sky/src/zmanim.js')).href);
+      const cal103 = await import(toUrl101(path.join(TWIN101, 'sky/src/calib.js')).href);
+      const st103 = await import(toUrl101(path.join(TWIN101, 'sky/src/state.js')).href);
+      ok(Number.isFinite(time103.dateFromJd(1e12).getTime()) && Number.isFinite(time103.dateFromJd(-1e12).getTime()),
+        'סבב 103 / F447 (א): sky/src/time.js תוחם JD קיצוני ב-dateFromJd למניעת Invalid Date');
+      ok(time103.isJulianDate(Symbol('y'), 1, 1) === false && Math.abs(time103.calendarFromJd(1e16).y) <= 1e7 && Number.isFinite(time103.jdFromDate(Symbol('d'))),
+        'סבב 103 / F447 (ב): sky/src/time.js מגדר Symbol ב-isJulianDate/jdFromDate ו-JD קיצוני ב-calendarFromJd');
+      ok(Number.isFinite(time103.decimalYear(1e16)) && Number.isFinite(time103.jdFromCalendar(1e10, 1, 1)) && Number.isFinite(time103.deltaT(1e10)),
+        'סבב 103 / F447 (ג): sky/src/time.js מונע 0/0 ב-decimalYear ותוחם שנים קיצוניות');
+
+      ok(Object.isFrozen(heb103.MONTHS_HE) && Object.isFrozen(heb103.DAYS_HE) && heb103.isLeap(Symbol('y')) === false && Number.isFinite(heb103.newYear(NaN)) && Number.isFinite(heb103.rdFromJd(NaN)),
+        'סבב 103 / F448 (א): sky/src/hebrew.js מקפיא מערכי שמות ומגדר NaN/Symbol בלוח העברי');
+      ok(Number.isInteger(heb103.hebrewFromRd(738000.5).d) && Number.isInteger(heb103.hebrewFromRd(738000.99).d),
+        'סבב 103 / F448 (ב): sky/src/hebrew.js מעגל מטה RD שברי ב-hebrewFromRd כך שיום החודש תמיד שלם');
+      ok(Number.isFinite(heb103.molad(1e15, 7).hours) && heb103.molad(5786, 99).m <= 13,
+        'סבב 103 / F448 (ג): sky/src/hebrew.js תוחם שנה וחודש חריגים ב-molad()');
+
+      ok(Object.isFrozen(zman103.ZMAN_LABELS) && Object.isFrozen(zman103.ZMAN_ORDER),
+        'סבב 103 / F449 (א): sky/src/zmanim.js מקפיא ZMAN_LABELS ו-ZMAN_ORDER');
+      ok(zman103.zmanim(Symbol('y'), 1, 1, 31.8, 34.65).times.sunrise === null && zman103.elevationDip(Symbol('e')) === 0,
+        'סבב 103 / F449 (ב): sky/src/zmanim.js מגדר Symbol בשנה ובגובה לפני השוואות מספריות');
+      ok(zman103.shaahZmanitOf(2451545.2, { times: { sunrise: NaN, sunset: NaN } }) === null && !!zman103.zmanim(2026, 6, 21, 999, 35).times,
+        'סבב 103 / F449 (ג): sky/src/zmanim.js דוחה NaN ב-shaahZmanitOf() ותוחם קו רוחב חריג');
+
+      const calRes103 = cal103.calibrateFromPhoto({ date: Date.UTC(2026, 5, 21, 9, 0, 0), lat: 31.8, lon: 34.65, W: 1000, H: 1000, fovDeg: 66, marks: [{ body: 'Sun', u: 500, v: 500 }], pixelSigma: Symbol('s'), gammaDeg: Symbol('g') });
+      ok(!!(calRes103 && Number.isFinite(calRes103.sigmaHeading) && Number.isFinite(calRes103.headingGrid)),
+        'סבב 103 / F450 (א): sky/src/calib.js מגדר Symbol/NaN ב-pixelSigma וב-gammaDeg ותוחם תצפיות');
+      const skyS103 = st103.createSkyState({ lat: undefined, lon: undefined, gammaDeg: NaN, maxRefreshPerFrame: NaN });
+      skyS103.update(Date.UTC(2026, 5, 21, 9, 0, 0), NaN);
+      const r0_103 = skyS103.refreshed;
+      skyS103.update(Date.UTC(2026, 5, 25, 9, 0, 0), NaN);
+      ok(skyS103.matrix.every(Number.isFinite) && skyS103.refreshed > r0_103,
+        'סבב 103 / F450 (ב): sky/src/state.js מסנן obs.lat/lon/gammaDeg למטריצה סופית ותקציב רענון סופי');
+      const dSky103 = fs.readFileSync(path.join(TWIN101, 'sky/dist/esh27-sky.js'));
+      ok(Buffer.compare(dSky103, fs.readFileSync(path.join(TWIN101, 'integration/world/mods/sky/esh27-sky.js'))) === 0 && Buffer.compare(dSky103, fs.readFileSync(path.join(TWIN101, 'preview/world/mods/sky/esh27-sky.js'))) === 0 && /8\.64e15/.test(dSky103.toString('utf8')),
+        'סבב 103 / F450 (ג): sky/dist/esh27-sky.js בנוי ומסונכרן בייט-לבייט עם כל העותקים');
+
+      // --- סבב 104 (F451–F454): vegetation + audio + sim + 74-uav-6dof ---
+      const veg104 = await import(toUrl101(path.join(TWIN101, 'vegetation/vegetation.js')).href);
+      const aud104 = await import(toUrl101(path.join(TWIN101, 'audio/audio.js')).href);
+      const pSim104 = path.join(WORLD, 'js/sim.js'); delete require.cache[require.resolve(pSim104)]; const SIM104 = require(pSim104);
+      const pUav104 = path.join(WORLD, 'adapters/74-uav-6dof-aerospace.js'); delete require.cache[require.resolve(pUav104)]; const UAV104 = require(pUav104);
+
+      ok(Object.isFrozen(veg104.LC) && Object.isFrozen(veg104.BUDGETS.phone) && veg104.monthly([0.5], new Date(Date.UTC(2026, 6, 15))) === 0.5 && Number.isFinite(veg104.monthly([1], Symbol('d'))),
+        'סבב 104 / F451 (א): vegetation/vegetation.js מקפיא קבועים ומגדר מערך קצר ו-Symbol ב-monthly()');
+      ok(Number.isFinite(veg104.hash32(Symbol('k'))) && veg104.pickWeighted({ a: Symbol('w'), b: 1 }, 0.5) === 'b' && Number.isFinite(veg104.decodeGreenTile({ k: '0_0', o: [NaN, NaN], t: [10, 20, 1, 50, 0] }).ox),
+        'סבב 104 / F451 (ב): vegetation/vegetation.js מגדר Symbol ב-hash32/pickWeighted וראשית NaN ב-decodeGreenTile');
+      ok(veg104.buildSpeciesGeometry({}, { code: 'x', arch: 'palm_fan', h: [Symbol('h'), 6], crown: [2, 3] }) === null && sameMod3('vegetation/vegetation.js'),
+        'סבב 104 / F451 (ג): vegetation/vegetation.js מגדר THREE חלקי ב-buildSpeciesGeometry ומסונכרן 3x');
+
+      ok(aud104.synthFootstep('asphalt', Symbol('v'), 24000, Symbol('s')).length > 0 && aud104.synthDust(0.1, 24000, Symbol('d'), Symbol('s')).length > 0 && aud104.synthNoise('white', Symbol('t'), 24000, Symbol('s')).length > 0,
+        'סבב 104 / F452 (א): audio/audio.js מגדר ערכי Symbol בסינתזת צעדים/אבק/רעש');
+      const a104 = aud104.createAudio({ shabbat: false }); a104.setListener({ x: Symbol('x'), y: 1, z: 2 });
+      let a104Err = ''; try { a104.attachToVehicle(Symbol('bad'), () => ({})); } catch (e) { a104Err = String(e.message); }
+      ok(a104.playUI(Symbol('c')) === false && /unknown mode/.test(a104Err),
+        'סבב 104 / F452 (ב): audio/audio.js מגדר Symbol ב-setListener/playUI/attachToVehicle');
+      const uBad104 = a104.installUnlock({}); a104.dispose(); a104.dispose();
+      ok(uBad104 === undefined && (await a104.unlock()) === false && sameMod3('audio/audio.js'),
+        'סבב 104 / F452 (ג): audio/audio.js מגדר installUnlock חלקי, חוסם unlock אחרי dispose ומסונכרן 3x');
+
+      const om104 = SIM104.fromOpenMeteo({ current: { wind_speed_10m: Symbol('w'), wind_direction_10m: NaN, cloud_cover: undefined, precipitation: null } });
+      ok(Number.isFinite(om104.windSpeed) && Number.isFinite(om104.cloud) && SIM104.israelOffsetMin(null) === 120 && SIM104.israelOffsetMin(new Date(NaN)) === 120,
+        'סבב 104 / F453 (א): js/sim.js מסנן Open-Meteo שבור/Symbol ומחזיר גיבוי סופי ב-israelOffsetMin');
+      const g104 = SIM104.gustAt(NaN, NaN, NaN, NaN, NaN, 10, 1);
+      ok(SIM104.W20(NaN) === 0 && SIM104.W20(Infinity) === 0 && SIM104.W20(-5) === 0 && Number.isFinite(g104.u) && Number.isFinite(g104.v),
+        'סבב 104 / F453 (ב): js/sim.js מגדר u10 לא תקין ב-W20 וקואורדינטות NaN ב-gustAt');
+      const dr104 = SIM104.newDrone(NaN, NaN, NaN, NaN); SIM104.stepDrone(dr104, { x: NaN, y: NaN, yawIn: NaN, up: true }, 0.05, 0, null);
+      ok(Number.isFinite(dr104.x) && Number.isFinite(dr104.y) && Number.isFinite(dr104.yaw) && Buffer.compare(fs.readFileSync(pSim104), fs.readFileSync(path.join(TWIN101, 'game/js/sim.js'))) === 0 && Buffer.compare(fs.readFileSync(pSim104), fs.readFileSync(path.join(TWIN101, 'preview/world/js/sim.js'))) === 0,
+        'סבב 104 / F453 (ג): js/sim.js מגדר NaN ברחפן ומסונכרן 3x');
+
+      ok(Object.isFrozen(UAV104.HR04_6DOF_CONSTANTS.ASHDOD_TOWERS_ENU[0]) && UAV104.quatNormalize([Symbol('w'), 0, 0, 0])[0] === 1 && Number.isFinite(UAV104.evaluateAshdodWindField([Symbol('x'), 0, 10], Symbol('t'), Symbol('w')).windSpeedMps),
+        'סבב 104 / F454 (א): adapters/74-uav-6dof-aerospace.js מקפיא לעומק מגדלים ובטוח מול Symbol');
+      const uLyr104 = UAV104.createThreeUav6DofLayer(T101, {}); uLyr104.dispose(); const uG1 = T101.st.gd; uLyr104.dispose();
+      ok(UAV104.createThreeUav6DofLayer({}) === null && T101.st.gd === uG1,
+        'סבב 104 / F454 (ב): adapters/74-uav-6dof-aerospace.js מגדר THREE חלקי ו-dispose() אידמפוטנטי');
+      uLyr104.updateWindVectors(1, 15); uLyr104.updateUavPose({ p: [1, 2, 3], q: [1, 0, 0, 0] });
+      ok(/else if\s*\(root\)/.test(fs.readFileSync(pUav104, 'utf8')) && /if\s*\(disposed\)\s*return/.test(fs.readFileSync(pUav104, 'utf8')),
+        'סבב 104 / F454 (ג): adapters/74-uav-6dof-aerospace.js חוסם עדכונים אחרי dispose ומגדר UMD root');
+
+      // --- סבב 105 (F455–F458): npc/{life,dialogue} + present/geo + 79-starlink-mesh ---
+      const pLife105 = path.join(TWIN101, 'npc/js/life.js'); delete require.cache[require.resolve(pLife105)]; const L105 = require(pLife105);
+      const pDlg105 = path.join(TWIN101, 'npc/js/dialogue.js'); delete require.cache[require.resolve(pDlg105)]; const D105 = require(pDlg105);
+      const pGeo105 = path.join(TWIN101, 'present/js/geo.js'); delete require.cache[require.resolve(pGeo105)]; const G105 = require(pGeo105);
+      const pM79 = path.join(WORLD, 'adapters/79-starlink-mesh-resilience.js'); delete require.cache[require.resolve(pM79)]; const M79_105 = require(pM79);
+
+      ok(Number.isFinite(L105.hash32(Symbol('s'))) && Number.isFinite(L105.hash2(Symbol('a'), Symbol('b'))) && Number.isFinite(L105.rng(Symbol('r'))()) && /else if\s*\(root\)/.test(fs.readFileSync(pLife105, 'utf8')),
+        'סבב 105 / F455 (א): npc/js/life.js בטוח מול Symbol ב-hash/rng ומגדר UMD root');
+      const ip105 = L105.israelParts(1e18);
+      ok(Number.isFinite(ip105.y) && Number.isFinite(ip105.min) && Number.isFinite(L105.density(L105.clockAt(1, 720), { rain: Symbol('r') }).pedestrians),
+        'סבב 105 / F455 (ב): npc/js/life.js תוחם ms קיצוני ב-israelParts ומגדר Symbol בגשם ב-density');
+      const gr105 = L105.buildGraph([{ p: [0, 0, 10, 0], w: 6 }]);
+      ok(L105.sidewalkPath(gr105, [-1, 0, 999, 1], { x: 0, z: 0 }, { x: 10, z: 0 }).every(Number.isFinite) && L105.classifyBuilding({ area: Symbol('a') }).kind === 'none' && sameMod3('npc/js/life.js'),
+        'סבב 105 / F455 (ג): npc/js/life.js מגדר אינדקס צומת חורג ב-sidewalkPath, Symbol ב-classifyBuilding ומסונכרן 3x');
+
+      const v105 = D105.validate({ id: 't', start: 'a', nodes: { a: { text: Symbol('hi'), options: [null, { text: 'ok', end: true }] } } });
+      ok(!!(v105 && v105.ok === false && v105.errors.length >= 2),
+        'סבב 105 / F456 (א): npc/js/dialogue.js validate() מתמודד בלי קריסה עם אפשרות null ו-Symbol');
+      const r105 = D105.Runner({ id: 't', start: 'a', nodes: { a: { text: 'hi', options: [null, { text: 'ok', end: true }] } } }, {});
+      ok(typeof D105.fill(Symbol('t'), { x: Symbol('v') }) === 'string' && r105.node().options.length === 1,
+        'סבב 105 / F456 (ב): npc/js/dialogue.js fill() בטוח מול Symbol ו-Runner מדלג על אפשרויות null');
+      ok(/else if\s*\(root\)/.test(fs.readFileSync(pDlg105, 'utf8')) && /e && e\.name === 'AbortError'/.test(fs.readFileSync(pDlg105, 'utf8')) && sameMod3('npc/js/dialogue.js'),
+        'סבב 105 / F456 (ג): npc/js/dialogue.js מגדר דחיית fetch/json ריקה ב-LLMHook, UMD root ומסונכרן 3x');
+
+      const dp105 = [null, [0, 0], [10, 0], [10, 10], [0, 10]];
+      ok(G105.signedArea(dp105) > 0 && G105.pointInPolygon(5, 5, dp105) === true && G105.isConvex(dp105) === true && G105.rotate(dp105, 45).length === 4,
+        'סבב 105 / F457 (א): present/js/geo.js מגדר קודקודי null בכל עזרי הפוליגונים');
+      ok(Number.isFinite(G105.solarPosition(NaN, NaN, NaN).azimuth) && G105.itmToWgs84(NaN, NaN).every(Number.isFinite) && G105.buildMassing({ footprint: [[0, 0], [10, 0], [10, 10], [0, 10]], floors: 50000 }).floorsBuilt <= 200 && G105.buildMassing({ footprint: [[0, 0], [10, 0], [10, 10], [0, 10]], floors: Symbol('f') }).floorsBuilt === 1,
+        'סבב 105 / F457 (ב): present/js/geo.js מגדר NaN בשמש/ITM ותוחם קומות + Symbol ב-buildMassing');
+      ok(G105.surfaceSamples([[0, 0], [10, 0], [10, 10], [0, 10]], 0, 500, 0.2, 0.5).length <= 20000 && G105.prismShadow(null, 0, 10, 0, 180, 45) === null && G105.rayPrism(null, null, null, 0, 10) === -1 && sameMod3('present/js/geo.js'),
+        'סבב 105 / F457 (ג): present/js/geo.js תוחם surfaceSamples נגד OOM, מגדר prism/ray null ומסונכרן 3x');
+
+      ok(Object.isFrozen(M79_105.ASHDOD_MESH_NODES[0]) && Object.isFrozen(M79_105.ASHDOD_MESH_NODES[0].enu) && Object.isFrozen(M79_105.EMERGENCY_SCENARIOS.NOMINAL_FIBER_AND_STARLINK.failedNodes),
+        'סבב 105 / F458 (א): adapters/79-starlink-mesh-resilience.js מקפיא לעומק צמתים ותרחישים');
+      const mLyr105 = M79_105.createThreeMeshResilienceLayer(T101, null, {}); mLyr105.dispose(); const mG1 = T101.st.gd; mLyr105.dispose();
+      ok(M79_105.createThreeMeshResilienceLayer({}, null, {}) === null && T101.st.gd === mG1,
+        'סבב 105 / F458 (ב): adapters/79-starlink-mesh-resilience.js מגדר THREE חלקי ו-dispose() אידמפוטנטי');
+      mLyr105.applyScenario('nominal'); mLyr105.updatePulse(5);
+      ok(/else if\s*\(root\)/.test(fs.readFileSync(pM79, 'utf8')) && /if\s*\(disposed\)\s*return/.test(fs.readFileSync(pM79, 'utf8')),
+        'סבב 105 / F458 (ג): adapters/79-starlink-mesh-resilience.js חוסם כתיבה אחרי dispose ומגדר UMD root');
     }
   }
 

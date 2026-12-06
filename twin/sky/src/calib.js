@@ -62,7 +62,7 @@ export function solveOne(az, alt, u, v, W, H, f, rollDeg = 0) {
  */
 export function solveCamera(obs, o) {
   if (!Array.isArray(obs) || !obs.length || !o) return null;
-  const validObs = obs.filter(b => b && Number.isFinite(b.az) && Number.isFinite(b.alt) && Number.isFinite(b.u) && Number.isFinite(b.v));
+  const validObs = obs.filter(b => b && Number.isFinite(b.az) && Number.isFinite(b.alt) && Number.isFinite(b.u) && Number.isFinite(b.v)).slice(0, 500);
   if (!validObs.length) return null;
   const W = Number.isFinite(o.W) ? o.W : 0, H = Number.isFinite(o.H) ? o.H : 0;
   const fRaw = (Number.isFinite(o.f) && o.f > 0) ? o.f : focalPx(W, o.fovDeg || 66);
@@ -109,10 +109,12 @@ export function calibrateFromPhoto(a) {
     if (!b) throw new Error('גוף לא מוכר: ' + m.body);
     return { body: m.body, az: b.az, alt: b.altApparent, u: m.u, v: m.v };
   });
-  const f = a.f || focalPx(a.W, a.fovDeg || 66);
-  const s = solveCamera(bodies, { W: a.W, H: a.H, f, roll: a.roll || 0, solveRoll: bodies.length >= 2, solveFocal: bodies.length >= 3 || (bodies.length >= 2 && a.solveFocal) });
+  const f = (Number.isFinite(a.f) && a.f > 0) ? a.f : focalPx(a.W, a.fovDeg || 66);
+  const s = solveCamera(bodies, { W: a.W, H: a.H, f, roll: Number.isFinite(a.roll) ? a.roll : 0, solveRoll: bodies.length >= 2, solveFocal: bodies.length >= 3 || (bodies.length >= 2 && a.solveFocal) });
   if (!s || !(s.f > 0)) return null;
-  const sig = (a.pixelSigma ?? 3) / s.f * R2D;
-  return { heading: s.yaw, headingGrid: mod(s.yaw - (a.gammaDeg || 0), 360), pitch: s.pitch, roll: s.roll, f: s.f, rmsPx: s.rmsPx,
+  const pxSig = (Number.isFinite(a.pixelSigma) && a.pixelSigma >= 0) ? a.pixelSigma : 3;
+  const gammaDeg = Number.isFinite(a.gammaDeg) ? a.gammaDeg : 0;
+  const sig = pxSig / s.f * R2D;
+  return { heading: s.yaw, headingGrid: mod(s.yaw - gammaDeg, 360), pitch: s.pitch, roll: s.roll, f: s.f, rmsPx: s.rmsPx,
     sigmaHeading: sig, bodies: bodies.map(b => ({ body: b.body, az: b.az, alt: b.alt })) };
 }

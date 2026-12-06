@@ -20,6 +20,7 @@
 
   function build(d) {
     if (!(d && d.n > 0 && typeof d.xyz === 'string' && typeof d.rgb === 'string')) return;
+    if (typeof THREE === 'undefined' || !THREE || typeof THREE.BufferGeometry !== 'function' || typeof THREE.BufferAttribute !== 'function' || typeof THREE.PointsMaterial !== 'function' || typeof THREE.Points !== 'function') return;
     if (pts) { if (pts.parent) pts.parent.remove(pts); pts.geometry.dispose(); pts.material.dispose(); pts = null; }
     const T = THREE, n = Math.min(200000, Math.floor(Number(d.n) || 0));
     if (n <= 0) return;
@@ -45,22 +46,22 @@
     init(world) {
       const myGen = ++gen;
       if (pts) { if (pts.parent) pts.parent.remove(pts); pts.geometry.dispose(); pts.material.dispose(); pts = null; }
-      if (g) { if (g.parent) g.parent.remove(g); g = null; }
+      if (g) { g.__disposed = true; if (g.parent) g.parent.remove(g); g = null; }
       const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
       const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
-      if (typeof THREE === 'undefined' || (!hasPlace && !hasScene)) { alive = false; return; }
+      if (typeof THREE === 'undefined' || !THREE || typeof THREE.Group !== 'function' || (!hasPlace && !hasScene)) { alive = false; return; }
       g = new THREE.Group(); g.name = 'lab-iriya-scan-cloud (משוער)'; alive = true;
       if (hasPlace) window.YZW_placeITM(g, E, N); else world.scene.add(g);
       const f = typeof window !== 'undefined' && window.fetch;
       if (typeof f !== 'function') return;
-      f.call(window, SRC).then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))
+      f.call(window, SRC).then(r => (r && r.ok) ? r.json() : Promise.reject(new Error('HTTP ' + (r ? r.status : 'no-response'))))
         .then(d => { if (alive && g && myGen === gen) build(d); })
-        .catch(e => console.warn('iriya scan cloud:', e.message));
+        .catch(e => { if (typeof console !== 'undefined' && console.warn) console.warn('iriya scan cloud:', e && e.message ? e.message : String(e)); });
     },
     dispose() {
       gen++;
       alive = false;
       if (pts) { if (pts.parent) pts.parent.remove(pts); pts.geometry.dispose(); pts.material.dispose(); pts = null; }
-      if (g) { if (g.parent) g.parent.remove(g); g = null; }
+      if (g) { g.__disposed = true; if (g.parent) g.parent.remove(g); g = null; }
     } });
 })();

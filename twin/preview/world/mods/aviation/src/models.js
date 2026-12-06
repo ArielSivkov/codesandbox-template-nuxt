@@ -5,11 +5,15 @@
  * userData hooks: flame (afterburner cone), gear (group), plasma (re-entry glow), thrusters. */
 export function disposeModel(root) {
   if (!root || typeof root.traverse !== 'function') return;
+  if (root.userData && root.userData.__disposed) return;
+  if (root.userData) root.userData.__disposed = true;
   const geos = new Set(), mats = new Set(), texs = new Set();
   root.traverse(o => {
+    if (!o) return;
     if (o.geometry) geos.add(o.geometry);
     const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
     for (const m of ms) {
+      if (!m) continue;
       mats.add(m);
       for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap']) {
         if (m[k] && typeof m[k].dispose === 'function') texs.add(m[k]);
@@ -20,8 +24,9 @@ export function disposeModel(root) {
   for (const g of geos) try { g.dispose(); } catch (_) {}
   for (const m of mats) try { m.dispose(); } catch (_) {}
 }
+const hasCore = (T, names) => !!T && names.every(k => typeof T[k] === 'function');
 export function makeJet(T) {
-  if (!T || !T.Group) return null;
+  if (!hasCore(T, ['Group', 'Mesh', 'Vector2', 'Vector3', 'Shape', 'LatheGeometry', 'SphereGeometry', 'ExtrudeGeometry', 'CylinderGeometry', 'BoxGeometry', 'ConeGeometry', 'MeshLambertMaterial', 'MeshBasicMaterial'])) return null;
   const g = new T.Group(); g.name = 'jet';
   const grey = new T.MeshLambertMaterial({ color: 0x8e9aa6 }), dark = new T.MeshLambertMaterial({ color: 0x3a4048 }), glass = new T.MeshLambertMaterial({ color: 0x2c4a63, emissive: 0x0a1622 }), black = new T.MeshLambertMaterial({ color: 0x1b1d20 });
   // fuselage: lathe profile (radius vs length), built along +Y then turned so the nose points −Z
@@ -37,14 +42,17 @@ export function makeJet(T) {
     const hs = flat([[0.7, 5.6], [3.0, 7.2], [3.0, 7.9], [0.7, 8.0]].map(([x, y]) => [x * sx, -y]), 0.1, grey); hs.rotation.x = -Math.PI / 2; hs.position.y = -0.2; g.add(hs);
     const tip = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 3.0, 6), dark); tip.rotation.x = Math.PI / 2; tip.position.set(4.75 * sx, -0.1, 2.4); g.add(tip);
   }
-  // vertical fin with a "27" tail mark (canvas texture)
-  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128; const c = cv.getContext('2d');
-  if (c) { c.fillStyle = '#8e9aa6'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#f2b84b'; c.font = 'bold 54px Arial'; c.textAlign = 'center'; c.fillText('27', 70, 88); }
-  const finTex = new T.CanvasTexture(cv); finTex.colorSpace = T.SRGBColorSpace;
+  // vertical fin with a "27" tail mark (canvas texture when DOM is available)
+  let finTex = null;
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function' && typeof T.CanvasTexture === 'function') {
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128; const c = cv.getContext && cv.getContext('2d');
+    if (c) { c.fillStyle = '#8e9aa6'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#f2b84b'; c.font = 'bold 54px Arial'; c.textAlign = 'center'; c.fillText('27', 70, 88); }
+    finTex = new T.CanvasTexture(cv); finTex.colorSpace = T.SRGBColorSpace;
+  }
   const fs = new T.Shape(); [[4.4, 0.7], [6.6, 3.9], [7.6, 3.9], [7.6, 0.7]].forEach(([z, y], i) => i ? fs.lineTo(z, y) : fs.moveTo(z, y));
   const fg = new T.ExtrudeGeometry(fs, { depth: 0.12, bevelEnabled: false }); fg.translate(0, 0, -0.06); fg.rotateY(-Math.PI / 2);
   { const uv = fg.attributes.uv, p = fg.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, (p.getZ(i) - 4.4) / 3.2, (p.getY(i) - 0.7) / 3.2); }
-  g.add(new T.Mesh(fg, new T.MeshLambertMaterial({ map: finTex })));
+  g.add(new T.Mesh(fg, finTex ? new T.MeshLambertMaterial({ map: finTex }) : new T.MeshLambertMaterial({ color: 0x8e9aa6 })));
   const intake = new T.Mesh(new T.BoxGeometry(1.1, 0.7, 3.4), dark); intake.position.set(0, -0.85, -0.6); g.add(intake);
   const lip = new T.Mesh(new T.BoxGeometry(1.15, 0.75, 0.15), black); lip.position.set(0, -0.85, -2.3); g.add(lip);
   const noz = new T.Mesh(new T.CylinderGeometry(0.58, 0.66, 1.0, 12, 1, true), dark); noz.rotation.x = Math.PI / 2; noz.position.z = 7.9; g.add(noz);
@@ -63,7 +71,7 @@ export function makeJet(T) {
   return g;
 }
 export function makeShip(T) {
-  if (!T || !T.Group) return null;
+  if (!hasCore(T, ['Group', 'Mesh', 'Vector2', 'Vector3', 'Shape', 'LatheGeometry', 'SphereGeometry', 'ExtrudeGeometry', 'CylinderGeometry', 'BoxGeometry', 'ConeGeometry', 'CircleGeometry', 'MeshLambertMaterial', 'MeshBasicMaterial'])) return null;
   const g = new T.Group(); g.name = 'ship';
   const hull = new T.MeshLambertMaterial({ color: 0xe4e8ec }), belly = new T.MeshLambertMaterial({ color: 0x24282e }), dark = new T.MeshLambertMaterial({ color: 0x2a2f36 }), gold = new T.MeshLambertMaterial({ color: 0xf2b84b }), glass = new T.MeshLambertMaterial({ color: 0x0f2233, emissive: 0x06111a });
   const prof = [[0, 0], [0.35, 0.6], [0.8, 2.0], [1.25, 4.5], [1.5, 7.5], [1.55, 12], [1.45, 16.5], [1.2, 18]].map(([r, y]) => new T.Vector2(r, y));
@@ -94,23 +102,27 @@ export function makeShip(T) {
 }
 /** Runway strip (fictional) with markings, as a flat mesh. len/width metres, built along −Z (threshold "27" at +Z end). */
 export function makeRunway(T, len = 2400, wid = 45, label = '27') {
-  if (!T || !T.Group) return null;
-  const L = Number.isFinite(len) && len > 0 ? len : 2400;
-  const W = Number.isFinite(wid) && wid > 0 ? wid : 45;
-  const lbl = label != null ? String(label) : '27';
-  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 2048; const c = cv.getContext('2d');
-  if (c) {
-    c.fillStyle = '#3b3e42'; c.fillRect(0, 0, 128, 2048);
-    for (let i = 0; i < 4000; i++) { c.fillStyle = `rgba(${Math.random() < 0.5 ? 255 : 0},${Math.random() < 0.5 ? 255 : 0},255,0.03)`; c.fillRect(Math.random() * 128, Math.random() * 2048, 2, 2); }
-    c.fillStyle = '#e8e8e2'; for (let y = 120; y < 1930; y += 52) c.fillRect(62, y, 4, 28);           // centreline
-    c.fillRect(4, 0, 3, 2048); c.fillRect(121, 0, 3, 2048);                                          // edge lines
-    for (const yy of [8, 2008]) for (let k = 0; k < 8; k++) c.fillRect(10 + k * 14, yy, 8, 32);       // threshold bars
-    c.save(); c.font = 'bold 36px Arial'; c.textAlign = 'center'; c.fillText(lbl === '27' ? '27' : lbl, 64, 2000 - 40); c.translate(64, 90); c.rotate(Math.PI); c.fillText('09', 0, 0); c.restore();
-    c.fillStyle = '#f2b84b'; c.font = 'bold 13px Arial'; c.save(); c.translate(64, 1024); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.fillText('FICTIONAL · מסלול בדיוני', 0, 40); c.restore();
+  if (!hasCore(T, ['Group', 'Mesh', 'PlaneGeometry', 'BoxGeometry', 'MeshLambertMaterial', 'MeshBasicMaterial'])) return null;
+  const L = Number.isFinite(len) && len > 0 ? Math.min(20000, len) : 2400;
+  const W = Number.isFinite(wid) && wid > 0 ? Math.min(500, wid) : 45;
+  const lbl = (label != null && typeof label !== 'symbol') ? String(label).slice(0, 8) : '27';
+  let tex = null;
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function' && typeof T.CanvasTexture === 'function') {
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 2048; const c = cv.getContext && cv.getContext('2d');
+    if (c) {
+      c.fillStyle = '#3b3e42'; c.fillRect(0, 0, 128, 2048);
+      for (let i = 0; i < 4000; i++) { c.fillStyle = `rgba(${Math.random() < 0.5 ? 255 : 0},${Math.random() < 0.5 ? 255 : 0},255,0.03)`; c.fillRect(Math.random() * 128, Math.random() * 2048, 2, 2); }
+      c.fillStyle = '#e8e8e2'; for (let y = 120; y < 1930; y += 52) c.fillRect(62, y, 4, 28);           // centreline
+      c.fillRect(4, 0, 3, 2048); c.fillRect(121, 0, 3, 2048);                                          // edge lines
+      for (const yy of [8, 2008]) for (let k = 0; k < 8; k++) c.fillRect(10 + k * 14, yy, 8, 32);       // threshold bars
+      c.save(); c.font = 'bold 36px Arial'; c.textAlign = 'center'; c.fillText(lbl === '27' ? '27' : lbl, 64, 2000 - 40); c.translate(64, 90); c.rotate(Math.PI); c.fillText('09', 0, 0); c.restore();
+      c.fillStyle = '#f2b84b'; c.font = 'bold 13px Arial'; c.save(); c.translate(64, 1024); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.fillText('FICTIONAL · מסלול בדיוני', 0, 40); c.restore();
+    }
+    tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
   }
-  const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
   const geo = new T.PlaneGeometry(W, L); geo.rotateX(-Math.PI / 2);
-  const m = new T.Mesh(geo, new T.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.receiveShadow = true; m.renderOrder = 3;
+  const rwyMat = tex ? new T.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) : new T.MeshLambertMaterial({ color: 0x3b3e42, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const m = new T.Mesh(geo, rwyMat); m.receiveShadow = true; m.renderOrder = 3;
   const g = new T.Group(); g.add(m);
   const shoulder = new T.Mesh(new T.PlaneGeometry(W + 40, L + 120).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: 0x8b8a73, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); shoulder.position.y = -0.05; shoulder.renderOrder = 2; g.add(shoulder);
   // approach lights + a sign

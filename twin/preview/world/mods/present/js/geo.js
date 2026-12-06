@@ -7,43 +7,49 @@
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.PGEO = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+  else if (root) root.PGEO = factory();
+})(typeof self !== 'undefined' ? self : (typeof globalThis !== 'undefined' ? globalThis : this), function () {
   'use strict';
   const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+  const isPt = q => Array.isArray(q) && q.length >= 2 && Number.isFinite(q[0]) && Number.isFinite(q[1]);
+  const cleanPoly = p => (!Array.isArray(p) ? [] : (p.every(isPt) ? p : p.filter(isPt)));
+  const toNum = v => (typeof v === 'symbol' ? NaN : +v);
 
   // ---------------------------------------------------------------- פוליגונים
-  function signedArea(p) { if (!Array.isArray(p) || p.length < 3) return 0; let a = 0; for (let i = 0, n = p.length; i < n; i++) { const q = p[i], r = p[(i + 1) % n]; a += q[0] * r[1] - r[0] * q[1]; } return a / 2; }
+  function signedArea(p) { const P = cleanPoly(p); if (P.length < 3) return 0; let a = 0; for (let i = 0, n = P.length; i < n; i++) { const q = P[i], r = P[(i + 1) % n]; a += q[0] * r[1] - r[0] * q[1]; } return a / 2; }
   const area = p => Math.abs(signedArea(p));
-  function ccw(p) { if (!Array.isArray(p)) return []; return signedArea(p) < 0 ? p.slice().reverse() : p.slice(); }
+  function ccw(p) { const P = cleanPoly(p); return signedArea(P) < 0 ? P.slice().reverse() : P.slice(); }
   function dedupe(p, eps = 1e-6) {
     if (!Array.isArray(p)) return [];
-    const o = []; for (const q of p) { if (!q || !Number.isFinite(q[0]) || !Number.isFinite(q[1])) continue; const l = o[o.length - 1]; if (!l || Math.hypot(q[0] - l[0], q[1] - l[1]) > eps) o.push([q[0], q[1]]); }
+    const o = []; for (const q of p) { if (!isPt(q)) continue; const l = o[o.length - 1]; if (!l || Math.hypot(q[0] - l[0], q[1] - l[1]) > eps) o.push([q[0], q[1]]); }
     if (o.length > 1 && Math.hypot(o[0][0] - o[o.length - 1][0], o[0][1] - o[o.length - 1][1]) <= eps) o.pop();
     return o;
   }
   function centroid(p) {
-    if (!Array.isArray(p) || !p.length) return [0, 0];
+    const P = cleanPoly(p);
+    if (!P.length) return [0, 0];
     let a = 0, cx = 0, cy = 0;
-    for (let i = 0, n = p.length; i < n; i++) { const q = p[i], r = p[(i + 1) % n], c = q[0] * r[1] - r[0] * q[1]; a += c; cx += (q[0] + r[0]) * c; cy += (q[1] + r[1]) * c; }
-    if (Math.abs(a) < 1e-12) { let sx = 0, sy = 0; for (const q of p) { sx += q[0]; sy += q[1]; } return [sx / p.length, sy / p.length]; }
+    for (let i = 0, n = P.length; i < n; i++) { const q = P[i], r = P[(i + 1) % n], c = q[0] * r[1] - r[0] * q[1]; a += c; cx += (q[0] + r[0]) * c; cy += (q[1] + r[1]) * c; }
+    if (Math.abs(a) < 1e-12) { let sx = 0, sy = 0; for (const q of P) { sx += q[0]; sy += q[1]; } return [sx / P.length, sy / P.length]; }
     return [cx / (3 * a), cy / (3 * a)];
   }
-  function bbox(p) { if (!Array.isArray(p) || !p.length) return [0, 0, 0, 0]; let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const q of p) { if (q[0] < a) a = q[0]; if (q[1] < b) b = q[1]; if (q[0] > c) c = q[0]; if (q[1] > d) d = q[1]; } return [a, b, c, d]; }
-  function perimeter(p) { if (!Array.isArray(p) || p.length < 2) return 0; let s = 0; for (let i = 0; i < p.length; i++) { const q = p[i], r = p[(i + 1) % p.length]; s += Math.hypot(r[0] - q[0], r[1] - q[1]); } return s; }
+  function bbox(p) { const P = cleanPoly(p); if (!P.length) return [0, 0, 0, 0]; let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const q of P) { if (q[0] < a) a = q[0]; if (q[1] < b) b = q[1]; if (q[0] > c) c = q[0]; if (q[1] > d) d = q[1]; } return [a, b, c, d]; }
+  function perimeter(p) { const P = cleanPoly(p); if (P.length < 2) return 0; let s = 0; for (let i = 0; i < P.length; i++) { const q = P[i], r = P[(i + 1) % P.length]; s += Math.hypot(r[0] - q[0], r[1] - q[1]); } return s; }
   function pointInPolygon(x, y, p) {
-    if (!Array.isArray(p) || p.length < 3 || !Number.isFinite(x) || !Number.isFinite(y)) return false;
+    const P = cleanPoly(p);
+    if (P.length < 3 || !Number.isFinite(x) || !Number.isFinite(y)) return false;
     let ins = false;
-    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
-      const xi = p[i][0], yi = p[i][1], xj = p[j][0], yj = p[j][1];
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+      const xi = P[i][0], yi = P[i][1], xj = P[j][0], yj = P[j][1];
       if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) ins = !ins;
     }
     return ins;
   }
   function isConvex(p) {
-    if (!Array.isArray(p) || p.length < 3) return false;
-    let s = 0; for (let i = 0, n = p.length; i < n; i++) {
-      const a = p[i], b = p[(i + 1) % n], c = p[(i + 2) % n];
+    const P = cleanPoly(p);
+    if (P.length < 3) return false;
+    let s = 0; for (let i = 0, n = P.length; i < n; i++) {
+      const a = P[i], b = P[(i + 1) % n], c = P[(i + 2) % n];
       const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
       if (Math.abs(cr) < 1e-9) continue; const sg = Math.sign(cr); if (!s) s = sg; else if (sg !== s) return false;
     } return true;
@@ -81,10 +87,10 @@
     if (signedArea(out) <= 0 || area(out) < 1e-6) return null;  // הנסיגה גדולה מהבניין
     return out;
   }
-  function rotate(p, deg, cx = 0, cy = 0) { if (!Array.isArray(p)) return []; const a = Number.isFinite(deg) ? deg : 0; const c = Math.cos(a * D2R), s = Math.sin(a * D2R); return p.map(q => [cx + (q[0] - cx) * c - (q[1] - cy) * s, cy + (q[0] - cx) * s + (q[1] - cy) * c]); }
-  function translate(p, dx, dy) { if (!Array.isArray(p)) return []; const ox = Number.isFinite(dx) ? dx : 0, oy = Number.isFinite(dy) ? dy : 0; return p.map(q => [q[0] + ox, q[1] + oy]); }
+  function rotate(p, deg, cx = 0, cy = 0) { const P = cleanPoly(p); const a = Number.isFinite(deg) ? deg : 0; const c = Math.cos(a * D2R), s = Math.sin(a * D2R); return P.map(q => [cx + (q[0] - cx) * c - (q[1] - cy) * s, cy + (q[0] - cx) * s + (q[1] - cy) * c]); }
+  function translate(p, dx, dy) { const P = cleanPoly(p); const ox = Number.isFinite(dx) ? dx : 0, oy = Number.isFinite(dy) ? dy : 0; return P.map(q => [q[0] + ox, q[1] + oy]); }
   /** כיוון הצלע הארוכה (מעלות, מזרח=0, נגד כיוון השעון) – ליישור מודל glTF לחלקה */
-  function principalAngle(p) { if (!Array.isArray(p) || p.length < 2) return 0; let best = 0, ang = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > best) { best = l; ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * R2D; } } return ang; }
+  function principalAngle(p) { const P = cleanPoly(p); if (P.length < 2) return 0; let best = 0, ang = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > best) { best = l; ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * R2D; } } return ang; }
 
   // ---------------------------------------------------------------- מסה (massing)
   /** spec: { footprint:[[x,y]..] (מ'), floors, floorHeight, groundFloorHeight?, setbacks:[{fromFloor, inset}] }
@@ -92,10 +98,11 @@
    *  מחזיר קומות (שטח ברוטו לכל קומה = שטח הקונטור החיצוני), מדרגות (tiers) לגאומטריה ולצל, גובה. */
   function buildMassing(spec) {
     if (!spec || !Array.isArray(spec.footprint)) return { floors: [], tiers: [], height: 0, grossArea: 0, footprintArea: 0, footprint: [], floorsBuilt: 0, floorsAsked: 0 };
-    const fp = ccw(dedupe(spec.footprint)), N = Math.max(1, Math.round(Number.isFinite(+spec.floors) ? +spec.floors : 1));
+    const rawFl = toNum(spec.floors);
+    const fp = ccw(dedupe(spec.footprint)), N = Math.max(1, Math.min(200, Math.round(Number.isFinite(rawFl) ? rawFl : 1)));
     if (fp.length < 3) return { floors: [], tiers: [], height: 0, grossArea: 0, footprintArea: 0, footprint: fp, floorsBuilt: 0, floorsAsked: N };
-    const rawFh = +spec.floorHeight, fh = Number.isFinite(rawFh) && rawFh > 0 ? rawFh : 3.0;
-    const rawGf = +spec.groundFloorHeight, gf = Number.isFinite(rawGf) && rawGf > 0 ? rawGf : fh;
+    const rawFh = toNum(spec.floorHeight), fh = Number.isFinite(rawFh) && rawFh > 0 ? Math.min(50, rawFh) : 3.0;
+    const rawGf = toNum(spec.groundFloorHeight), gf = Number.isFinite(rawGf) && rawGf > 0 ? Math.min(50, rawGf) : fh;
     const sbs = (spec.setbacks || []).filter(s => s && s.fromFloor >= 1 && s.inset > 0).sort((a, b) => a.fromFloor - b.fromFloor);
     const floors = []; let z = 0;
     for (let k = 1; k <= N; k++) {
@@ -117,6 +124,9 @@
   /** NOAA Solar Calculator (Meeus). ms = זמן UTC. lat/lon במעלות (מזרח חיובי).
    *  מחזיר azimuth (מצפון, עם כיוון השעון), elevation גאומטרי, apparentElevation (עם שבירה אטמוספרית מקורבת של NOAA). */
   function solarPosition(ms, lat, lon) {
+    ms = Number.isFinite(ms) ? ms : Date.UTC(2026, 5, 21, 9, 0, 0);
+    lat = Number.isFinite(lat) ? Math.max(-90, Math.min(90, lat)) : 31.8014;
+    lon = Number.isFinite(lon) ? Math.max(-180, Math.min(180, lon)) : 34.6435;
     const jd = julianDay(ms), T = (jd - 2451545) / 36525;
     const L0 = ((280.46646 + T * (36000.76983 + T * 0.0003032)) % 360 + 360) % 360;
     const M = 357.52911 + T * (35999.05029 - 0.0001537 * T);
@@ -151,7 +161,7 @@
     return { azimuth: az, elevation: el, apparentElevation: el + refr, declination: decl * R2D, eqTimeMin: eqt, hourAngle: ha };
   }
   /** וקטור יחידה לכיוון השמש: [מזרח, צפון, מעלה] */
-  function sunVector(azDeg, elDeg) { const a = azDeg * D2R, e = elDeg * D2R; return [Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e)]; }
+  function sunVector(azDeg, elDeg) { const a = (Number.isFinite(azDeg) ? azDeg : 0) * D2R, e = (Number.isFinite(elDeg) ? elDeg : 45) * D2R; return [Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e)]; }
 
   // ---------------------------------------------------------------- שעון ישראל
   function lastSunday(y, m) { const d = new Date(Date.UTC(y, m + 1, 0)); return d.getUTCDate() - d.getUTCDay(); } // m: 0-based
@@ -174,6 +184,8 @@
 
   // ---------------------------------------------------------------- ITM → WGS84 (מקורב, ראו כותרת)
   function itmToWgs84(E, N) {
+    if (!Number.isFinite(E) || !Number.isFinite(N)) return [31.8014, 34.6435];
+    E = Math.max(-1e7, Math.min(1e7, E)); N = Math.max(-1e7, Math.min(1e7, N));
     const a = 6378137, f = 1 / 298.257222101, k0 = 1.0000067, lat0 = (31 + 44 / 60 + 3.817 / 3600) * D2R, lon0 = (35 + 12 / 60 + 16.261 / 3600) * D2R;
     const FE = 219529.584, FN = 626907.390, e2 = f * (2 - f), ep2 = e2 / (1 - e2);
     const Mf = phi => a * ((1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * e2 ** 3 / 256) * phi - (3 * e2 / 8 + 3 * e2 * e2 / 32 + 45 * e2 ** 3 / 1024) * Math.sin(2 * phi) + (15 * e2 * e2 / 256 + 45 * e2 ** 3 / 1024) * Math.sin(4 * phi) - (35 * e2 ** 3 / 3072) * Math.sin(6 * phi));
@@ -195,16 +207,18 @@
   /** צל של מנסרה (poly, z0..z1) על מישור zg. קמור → מעטפת קמורה (מדויק). קעור → איחוד של בסיס+רביעיות לכל צלע (מדויק כאיחוד).
    *  מחזיר { polys:[...], convex } או null כשהשמש מתחת לאופק */
   function prismShadow(poly, z0, z1, zg, azDeg, elDeg) {
-    if (elDeg <= 0.1) return null;
+    const P = cleanPoly(poly);
+    if (P.length < 3 || !Number.isFinite(elDeg) || elDeg <= 0.1 || !Number.isFinite(z0) || !Number.isFinite(z1) || !Number.isFinite(zg)) return null;
     const sv = sunVector(azDeg, elDeg);
-    const lo = poly.map(q => projectToPlane(q[0], q[1], Math.max(z0, zg), zg, sv)), hi = poly.map(q => projectToPlane(q[0], q[1], z1, zg, sv));
-    if (isConvex(poly)) return { convex: true, polys: [convexHull(lo.concat(hi))] };
-    const polys = [lo]; for (let i = 0; i < poly.length; i++) { const j = (i + 1) % poly.length; polys.push(ccw([lo[i], lo[j], hi[j], hi[i]])); }
+    const lo = P.map(q => projectToPlane(q[0], q[1], Math.max(z0, zg), zg, sv)), hi = P.map(q => projectToPlane(q[0], q[1], z1, zg, sv));
+    if (isConvex(P)) return { convex: true, polys: [convexHull(lo.concat(hi))] };
+    const polys = [lo]; for (let i = 0; i < P.length; i++) { const j = (i + 1) % P.length; polys.push(ccw([lo[i], lo[j], hi[j], hi[i]])); }
     return { convex: false, polys };
   }
   /** קרן p + t·d (t>0, d[2]>0) פוגעת במנסרה? חיתוך מדויק: מרווחי t שבהם ההיטל האופקי בתוך הפוליגון ∩ מרווח הגובה. מחזיר t של הכניסה או -1 */
   function rayPrism(p, d, poly, z0, z1, bb) {
-    if (d[2] <= 0) return -1;
+    if (!Array.isArray(p) || !Array.isArray(d) || p.length < 3 || d.length < 3 || !Number.isFinite(d[2]) || d[2] <= 0) return -1;
+    const P = cleanPoly(poly); if (P.length < 3) return -1;
     let tz0 = (z0 - p[2]) / d[2], tz1 = (z1 - p[2]) / d[2]; if (tz1 <= 1e-9) return -1; if (tz0 < 0) tz0 = 0;
     if (bb) {                                                      // דחייה מהירה מול תיבה תוחמת (slab)
       let t0 = tz0, t1 = tz1;
@@ -212,9 +226,9 @@
         if (Math.abs(d[k]) < 1e-12) { if (p[k] < lo || p[k] > hi) return -1; }
         else { let a = (lo - p[k]) / d[k], b = (hi - p[k]) / d[k]; if (a > b) { const s = a; a = b; b = s; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) return -1; } }
     }
-    const ts = [], n = poly.length;
+    const ts = [], n = P.length;
     for (let i = 0; i < n; i++) {
-      const A = poly[i], B = poly[(i + 1) % n], ex = B[0] - A[0], ey = B[1] - A[1];
+      const A = P[i], B = P[(i + 1) % n], ex = B[0] - A[0], ey = B[1] - A[1];
       const den = d[0] * ey - d[1] * ex; if (Math.abs(den) < 1e-12) continue;
       const wx = A[0] - p[0], wy = A[1] - p[1];
       const t = (wx * ey - wy * ex) / den, s = (wx * d[1] - wy * d[0]) / den;
@@ -222,27 +236,30 @@
     }
     ts.sort((a, b) => a - b);
     const intervals = []; let i = 0;
-    if (pointInPolygon(p[0], p[1], poly)) { intervals.push([0, ts.length ? ts[0] : Infinity]); i = 1; }
+    if (pointInPolygon(p[0], p[1], P)) { intervals.push([0, ts.length ? ts[0] : Infinity]); i = 1; }
     for (; i + 1 < ts.length; i += 2) intervals.push([ts[i], ts[i + 1]]);
     for (const [a, b] of intervals) { const lo = Math.max(a, tz0), hi = Math.min(b, tz1); if (hi - lo > 1e-6) return lo; }
     return -1;
   }
   /** דגימות על חזיתות ועל הגג של מנסרה: נקודות 5 ס"מ מחוץ לחזית + נורמל חיצוני. step = מרווח אופקי, levels = גבהים יחסיים */
   function surfaceSamples(poly, z0, z1, step = 4, levelStep = 3, roof = true) {
-    step = Number.isFinite(step) && step > 0 ? step : 4;
-    levelStep = Number.isFinite(levelStep) && levelStep > 0 ? levelStep : 3;
-    if (!Array.isArray(poly) || poly.length < 3) return [];
-    const P = ccw(poly), out = [], H = z1 - z0;
-    const levels = []; for (let h = Math.min(1.5, H / 2); h < H - 0.5; h += levelStep) levels.push(z0 + h); if (!levels.length) levels.push(z0 + H / 2);
-    for (let i = 0; i < P.length; i++) {
+    step = Number.isFinite(step) && step > 0 ? Math.max(0.25, step) : 4;
+    levelStep = Number.isFinite(levelStep) && levelStep > 0 ? Math.max(0.25, levelStep) : 3;
+    if (!Number.isFinite(z0) || !Number.isFinite(z1) || z1 <= z0) return [];
+    const P = ccw(poly);
+    if (P.length < 3) return [];
+    const MAX_SAMPLES = 20000;
+    const out = [], H = Math.min(2000, z1 - z0);
+    const levels = []; for (let h = Math.min(1.5, H / 2); h < H - 0.5 && levels.length < 500; h += levelStep) levels.push(z0 + h); if (!levels.length) levels.push(z0 + H / 2);
+    for (let i = 0; i < P.length && out.length < MAX_SAMPLES; i++) {
       const a = P[i], b = P[(i + 1) % P.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 1) continue;
       const nx = (b[1] - a[1]) / len, ny = -(b[0] - a[0]) / len;   // נורמל חיצוני ל-CCW
-      const k = Math.max(1, Math.round(len / step));
-      for (let j = 0; j < k; j++) { const u = (j + 0.5) / k, x = a[0] + (b[0] - a[0]) * u + nx * 0.05, y = a[1] + (b[1] - a[1]) * u + ny * 0.05;
-        for (const z of levels) out.push({ p: [x, y, z], n: [nx, ny, 0], kind: 'facade' }); }
+      const k = Math.max(1, Math.min(2000, Math.round(len / step)));
+      for (let j = 0; j < k && out.length < MAX_SAMPLES; j++) { const u = (j + 0.5) / k, x = a[0] + (b[0] - a[0]) * u + nx * 0.05, y = a[1] + (b[1] - a[1]) * u + ny * 0.05;
+        for (const z of levels) { if (out.length >= MAX_SAMPLES) break; out.push({ p: [x, y, z], n: [nx, ny, 0], kind: 'facade' }); } }
     }
-    if (roof) { const c = centroid(P); out.push({ p: [c[0], c[1], z1 + 0.05], n: [0, 0, 1], kind: 'roof' });
-      for (const q of P) out.push({ p: [c[0] + (q[0] - c[0]) * 0.6, c[1] + (q[1] - c[1]) * 0.6, z1 + 0.05], n: [0, 0, 1], kind: 'roof' }); }
+    if (roof && out.length < MAX_SAMPLES) { const c = centroid(P); out.push({ p: [c[0], c[1], z1 + 0.05], n: [0, 0, 1], kind: 'roof' });
+      for (const q of P) { if (out.length >= MAX_SAMPLES) break; out.push({ p: [c[0] + (q[0] - c[0]) * 0.6, c[1] + (q[1] - c[1]) * 0.6, z1 + 0.05], n: [0, 0, 1], kind: 'roof' }); } }
     return out;
   }
 

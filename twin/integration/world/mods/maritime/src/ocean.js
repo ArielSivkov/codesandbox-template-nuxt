@@ -178,8 +178,12 @@ function detailNormalTexture(T, size = 256, seed = 7) {
   return t;
 }
 
+const MAX_GRID_TEX_CELLS = 4000000;
 export function gridTexture(T, g) {
-  if (!T || !g || !g.depth || !g.shelter || !(g.nx > 0) || !(g.nz > 0)) return null;
+  if (!T || typeof T.DataTexture !== 'function' || !g || !g.depth || !g.shelter
+    || !Number.isInteger(g.nx) || !Number.isInteger(g.nz) || g.nx <= 0 || g.nz <= 0
+    || g.nx * g.nz > MAX_GRID_TEX_CELLS
+    || g.depth.length < g.nx * g.nz || g.shelter.length < g.nx * g.nz) return null;
   const data = new Float32Array(g.nx * g.nz * 2);
   for (let k = 0; k < g.nx * g.nz; k++) { data[k * 2] = g.depth[k]; data[k * 2 + 1] = g.shelter[k]; }
   const t = new T.DataTexture(data, g.nx, g.nz, T.RGFormat, T.FloatType);
@@ -188,12 +192,31 @@ export function gridTexture(T, g) {
 }
 
 export function createOcean(T, opts) {
-  if (!T || !opts || typeof opts !== 'object') return null;
+  if (!T || typeof T.BufferGeometry !== 'function' || typeof T.ShaderMaterial !== 'function'
+    || typeof T.Mesh !== 'function' || typeof T.DataTexture !== 'function' || typeof T.Vector3 !== 'function'
+    || typeof T.Vector4 !== 'function' || typeof T.Vector2 !== 'function' || typeof T.Color !== 'function'
+    || typeof T.Sphere !== 'function' || typeof T.Float32BufferAttribute !== 'function'
+    || !opts || typeof opts !== 'object') return null;
   let { grid, levels, fadeNear = 380, fadeFar = 950 } = opts;
-  if (!grid || !grid.depth || !grid.shelter || !(grid.nx > 0) || !(grid.nz > 0)) return null;
+  if (!grid || !grid.depth || !grid.shelter || !Number.isInteger(grid.nx) || !Number.isInteger(grid.nz)
+    || grid.nx <= 0 || grid.nz <= 0 || grid.nx * grid.nz > MAX_GRID_TEX_CELLS
+    || grid.depth.length < grid.nx * grid.nz || grid.shelter.length < grid.nx * grid.nz) return null;
   fadeNear = Number.isFinite(fadeNear) && fadeNear >= 0 ? fadeNear : 380;
   fadeFar = Number.isFinite(fadeFar) && fadeFar > fadeNear ? fadeFar : Math.max(fadeNear + 1, 950);
-  levels = (Array.isArray(levels) && levels.length) ? levels : [{ s: 2.5, n: 64 }, { s: 10, n: 64 }, { s: 40, n: 48 }, { s: 160, n: 48 }, { s: 640, n: 48 }];
+  const DEFAULT_LEVELS = [{ s: 2.5, n: 64 }, { s: 10, n: 64 }, { s: 40, n: 48 }, { s: 160, n: 48 }, { s: 640, n: 48 }];
+  if (Array.isArray(levels) && levels.length) {
+    const clean = [];
+    for (const L of levels) {
+      if (!L || typeof L !== 'object') continue;
+      const s = Number(L.s), n = Math.floor(Number(L.n));
+      if (!Number.isFinite(s) || s <= 0 || !Number.isFinite(n) || n < 2) continue;
+      clean.push({ s: Math.min(1e5, s), n: Math.min(256, n) });
+      if (clean.length >= 16) break;
+    }
+    levels = clean.length ? clean : DEFAULT_LEVELS;
+  } else {
+    levels = DEFAULT_LEVELS;
+  }
   const geo = ringGeometry(T, levels);
   const C = c => new T.Color(c);
   const uniforms = {
@@ -217,7 +240,9 @@ export function createOcean(T, opts) {
   const mesh = new T.Mesh(geo, mat);
   mesh.frustumCulled = false; mesh.name = 'maritime-ocean'; mesh.renderOrder = 1;
 
+  let disposed = false;
   function setWaves(set, t) {
+    if (disposed) return;
     if (!set || !Array.isArray(set.waves)) return;
     const tt = Number.isFinite(t) ? t : 0;
     const u = packUniforms(set, tt, MAXW);
@@ -225,13 +250,19 @@ export function createOcean(T, opts) {
     uniforms.uN.value = u.n;
   }
   function setGrid(g) {
-    if (!g || !g.depth || !g.shelter || !(g.nx > 0) || !(g.nz > 0)) return;
+    if (disposed) return;
+    if (!g || !g.depth || !g.dist) return;
+    const tex = gridTexture(T, g);
+    if (!tex) return;
     if (uniforms.uGrid.value) uniforms.uGrid.value.dispose();
-    uniforms.uGrid.value = gridTexture(T, g); uniforms.uGridInfo.value.set(g.x0, g.z0, g.cs, 0); uniforms.uGridN.value.set(g.nx, g.nz);
+    uniforms.uGrid.value = tex; uniforms.uGridInfo.value.set(g.x0, g.z0, g.cs, 0); uniforms.uGridN.value.set(g.nx, g.nz);
   }
   function dispose() {
+    if (disposed) return;
+    disposed = true;
     if (mesh.parent) mesh.parent.remove(mesh);
-    geo.dispose(); mat.dispose();
+    if (geo && typeof geo.dispose === 'function') geo.dispose();
+    if (mat && typeof mat.dispose === 'function') mat.dispose();
     if (uniforms.uGrid.value) { uniforms.uGrid.value.dispose(); uniforms.uGrid.value = null; }
     if (uniforms.uNorm.value) { uniforms.uNorm.value.dispose(); uniforms.uNorm.value = null; }
   }

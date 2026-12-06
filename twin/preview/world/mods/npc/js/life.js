@@ -3,7 +3,7 @@
    גרף רחובות + A*, הליכה על המדרכה, הימנעות הדדית, תגובה לשחקן (זז הצידה, מסתכל, בורח מרכב מהיר),
    מזג אוויר (מטריה בגשם, חוף ריק), שלוש רמות סימולציה לפי מרחק, וממשק צפיפות לצוות התחבורה.
    צירים כמו בעולם: x = מזרח, y = מעלה, z = דרום (מטרים). */
-(function (root, factory) { const L = factory(); if (typeof module === 'object' && module.exports) module.exports = L; else root.NPCLife = L; })(typeof self !== 'undefined' ? self : this, function () {
+(function (root, factory) { const L = factory(); if (typeof module === 'object' && module.exports) module.exports = L; else if (root) root.NPCLife = L; })(typeof self !== 'undefined' ? self : (typeof globalThis !== 'undefined' ? globalThis : this), function () {
 'use strict';
 const L = { version: 1 };
 const D2R = Math.PI / 180;
@@ -11,12 +11,12 @@ const LAT = 31.8014, LON = 34.6435;            // אשדוד
 L.CANDLE_MIN = 20; L.TZEIT_MIN = 40;           // כניסת שבת: 20 דק' לפני השקיעה · יציאה: 40 דק' אחרי (מקורב, משתנה לפי מנהג)
 
 // ---------------- עזר
-function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function rng(seed) { let s = (typeof seed === 'symbol' ? 0 : seed) >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 L.rng = rng;
-const hash32 = s => { s = String(s); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+const hash32 = s => { s = (s == null || typeof s === 'symbol') ? '' : String(s); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 L.hash32 = hash32;
 /** ערבוב מספרים מהיר בלי הקצאה (32 ביט) */
-const hash2 = (a, b) => { let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15; return h >>> 0; };
+const hash2 = (a, b) => { const ia = (typeof a === 'symbol' ? 0 : a) | 0, ib = (typeof b === 'symbol' ? 0 : b) | 0; let h = Math.imul(ia ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(ib + 0x632be5ab, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15; return h >>> 0; };
 L.hash2 = hash2;
 const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 const angD = (a, b) => { if (!Number.isFinite(a) || !Number.isFinite(b)) return 0; const tau = Math.PI * 2; return ((b - a + Math.PI) % tau + tau) % tau - Math.PI; };
@@ -30,11 +30,12 @@ let _fmt = null, _offKey = -1, _off = 120;
 L.israelParts = function (date) {
   // היסט שעון ישראל: מחושב פעם בשעה (Intl יקר), השאר חשבון
   const ms = date instanceof Date ? date.getTime() : (typeof date === 'number' ? date : NaN);
-  const safeDate = Number.isFinite(ms) ? new Date(ms) : new Date(Date.UTC(2026, 10, 25, 10, 0, 0));
+  const clampedMs = Number.isFinite(ms) ? Math.max(-8.63e15, Math.min(8.63e15, ms)) : Date.UTC(2026, 10, 25, 10, 0, 0);
+  const safeDate = new Date(clampedMs);
   const safeMs = safeDate.getTime();
   const hk = Math.floor(safeMs / 3600000);
   if (hk !== _offKey) { _offKey = hk; _off = L._offsetMin(safeDate); }
-  const off = _off;
+  const off = Number.isFinite(_off) ? _off : 120;
   const il = new Date(safeMs + off * 60000);
   const y = il.getUTCFullYear(), doy = Math.floor((Date.UTC(y, il.getUTCMonth(), il.getUTCDate()) - Date.UTC(y, 0, 1)) / 86400000) + 1;
   return { y, mo: il.getUTCMonth() + 1, d: il.getUTCDate(), dow: il.getUTCDay(), min: il.getUTCHours() * 60 + il.getUTCMinutes() + il.getUTCSeconds() / 60 + il.getUTCMilliseconds() / 60000, doy, off };
@@ -92,7 +93,7 @@ L.dayType = function (c) { if (!c || typeof c !== 'object') return 'weekday'; co
 L.density = function (c, weather) {
   if (!c || typeof c !== 'object') c = L.clockAt(0, 720);
   const min = Number.isFinite(c.min) ? c.min : 720;
-  const h = min / 60, dt = L.dayType(c), rain = weather && weather.rain > 0.2;
+  const h = min / 60, dt = L.dayType(c), rain = !!(weather && Number.isFinite(weather.rain) && weather.rain > 0.2);
   const bump = (x, m, w) => Math.exp(-((x - m) * (x - m)) / (2 * w * w));
   let ped, car;
   if (dt === 'shabbat') {
@@ -122,10 +123,12 @@ L.classifyBuilding = function (b, opts) {
   if (!b || typeof b !== 'object') return { kind: 'none', inferred: false };
   const t = typeof b.type === 'string' ? b.type : '';
   if (Object.prototype.hasOwnProperty.call(TAG, t)) { let k = TAG[t]; if (k === 'industry' && opts && opts.isPort && opts.isPort(b)) k = 'port'; return { kind: k, inferred: false }; }
-  if (t === 'roof' || t === 'cowshed' || !(b.area >= 50)) return { kind: 'none', inferred: false };
+  const area = Number.isFinite(b.area) ? b.area : 0;
+  const floors = Number.isFinite(b.floors) && b.floors > 0 ? b.floors : 1;
+  if (t === 'roof' || t === 'cowshed' || !(area >= 50)) return { kind: 'none', inferred: false };
   let k = 'home';
-  if (b.area >= 2500 && (b.floors || 1) <= 3) k = 'industry';
-  else if (b.area >= 600 && (b.floors || 1) <= 2) k = 'shop';
+  if (area >= 2500 && floors <= 3) k = 'industry';
+  else if (area >= 600 && floors <= 2) k = 'shop';
   if (k === 'industry' && opts && opts.isPort && opts.isPort(b)) k = 'port';
   return { kind: k, inferred: true };
 };
@@ -200,13 +203,15 @@ L.astar = function (g, s, t, maxIter) {
 /** מסלול צמתים → קו הליכה במדרכה הימנית (היסט רוחב/2 + 1.4 מ'), עם חיבור מנקודת המוצא ולנקודת היעד */
 L.sidewalkPath = function (g, nodes, from, to, side, jitter, blocked) {
   if (!from || !to || !Number.isFinite(from.x) || !Number.isFinite(from.z) || !Number.isFinite(to.x) || !Number.isFinite(to.z)) return [];
-  if (!g || !Array.isArray(nodes) || !nodes.length) return [from.x, from.z, to.x, to.z];
-  const out = [from.x, from.z]; side = side || 1; jitter = jitter || 0;
-  const n = nodes.length;
+  if (!g || !g.xs || !g.zs || !g.ws || !Array.isArray(nodes) || !nodes.length) return [from.x, from.z, to.x, to.z];
+  const validNodes = nodes.filter(idx => Number.isInteger(idx) && idx >= 0 && idx < g.n);
+  if (!validNodes.length) return [from.x, from.z, to.x, to.z];
+  const out = [from.x, from.z]; side = Number.isFinite(side) && side ? side : 1; jitter = Number.isFinite(jitter) ? jitter : 0;
+  const n = validNodes.length;
   for (let i = 0; i < n; i++) {
-    const a = nodes[i], x = g.xs[a], z = g.zs[a];
-    const px = i > 0 ? g.xs[nodes[i - 1]] : from.x, pz = i > 0 ? g.zs[nodes[i - 1]] : from.z;
-    const nx = i < n - 1 ? g.xs[nodes[i + 1]] : to.x, nz = i < n - 1 ? g.zs[nodes[i + 1]] : to.z;
+    const a = validNodes[i], x = g.xs[a], z = g.zs[a];
+    const px = i > 0 ? g.xs[validNodes[i - 1]] : from.x, pz = i > 0 ? g.zs[validNodes[i - 1]] : from.z;
+    const nx = i < n - 1 ? g.xs[validNodes[i + 1]] : to.x, nz = i < n - 1 ? g.zs[validNodes[i + 1]] : to.z;
     let d1x = x - px, d1z = z - pz, l1 = Math.hypot(d1x, d1z) || 1; d1x /= l1; d1z /= l1;
     let d2x = nx - x, d2z = nz - z, l2 = Math.hypot(d2x, d2z) || 1; d2x /= l2; d2z /= l2;
     if (l1 < 0.01 || i === 0) { d1x = d2x; d1z = d2z; } if (l2 < 0.01 || i === n - 1) { d2x = d1x; d2z = d1z; }

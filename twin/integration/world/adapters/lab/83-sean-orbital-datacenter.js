@@ -27,14 +27,14 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
-  } else {
+  } else if (root) {
     var api = factory();
     root.ESH27SeanOrbitalAdapter = api;
     if (root.YZW && typeof root.YZW.register === 'function') {
       root.YZW.register({ id: '83-sean-orbital-datacenter', version: '0.5.0-t12', api: api });
     }
   }
-})(typeof self !== 'undefined' ? self : this, function () {
+})(typeof self !== 'undefined' ? self : (typeof globalThis !== 'undefined' ? globalThis : this), function () {
   'use strict';
 
   var SIGMA_SB = 5.670374419e-8;
@@ -114,7 +114,11 @@
   }
 
   function createOrbitalDataCenterLayer(THREE, scene, options) {
-    if (!THREE || typeof THREE.Group !== 'function') return null;
+    if (!THREE || typeof THREE.Group !== 'function' || typeof THREE.BoxGeometry !== 'function'
+      || typeof THREE.MeshStandardMaterial !== 'function' || typeof THREE.InstancedMesh !== 'function'
+      || typeof THREE.Object3D !== 'function' || typeof THREE.BufferGeometry !== 'function'
+      || typeof THREE.BufferAttribute !== 'function' || typeof THREE.LineBasicMaterial !== 'function'
+      || typeof THREE.LineSegments !== 'function') return null;
     var opts = options && typeof options === 'object' ? options : {};
     var rawCount = typeof opts.stationCount === 'number' && Number.isFinite(opts.stationCount) ? Math.floor(opts.stationCount) : 12;
     var stationCount = rawCount >= 1 ? Math.min(2000, rawCount) : 1;

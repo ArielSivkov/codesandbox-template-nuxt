@@ -18,39 +18,46 @@
    תקציב: ≤ 3 קריאות ציור למין (קרוב + צל קרוב + רחוק), סכום משולשים בטווח ראייה ≤ budget.tris. */
 import SPECIES_DB from './species.data.js';
 
-export const LC = { NONE: 0, LAWN: 1, PARK: 2, WOOD: 3, SCRUB: 4, SAND: 5, BEACH: 6, DUNE: 7, FARM: 8, ORCHARD: 9,
-  CEMETERY: 10, PITCH: 11, GARDEN: 12, MEADOW: 13, SEA: 14, MOBILE: 15 };
+export const LC = Object.freeze({ NONE: 0, LAWN: 1, PARK: 2, WOOD: 3, SCRUB: 4, SAND: 5, BEACH: 6, DUNE: 7, FARM: 8, ORCHARD: 9,
+  CEMETERY: 10, PITCH: 11, GARDEN: 12, MEADOW: 13, SEA: 14, MOBILE: 15 });
 export const EST = 0x80;
-export const SRC_HE = ['OSM עץ בודד', 'OSM שורת עצים', 'משבצת תחבורה', 'משבצת רחוב משוערת', 'לפי פוליגון OSM', 'כיסוי קרקע משוער', 'NDVI'];
-export const BUDGETS = {
-  phone: { tris: 30000, nearTris: 23000, farMax: 3500, near: 150, far: 1100, shrubNear: 70, dwarfNear: 60, shadows: true, atlasCell: 128 },
-  desktop: { tris: 160000, nearTris: 130000, farMax: 15000, near: 260, far: 2200, shrubNear: 140, dwarfNear: 90, shadows: true, atlasCell: 192 },
-};
+export const SRC_HE = Object.freeze(['OSM עץ בודד', 'OSM שורת עצים', 'משבצת תחבורה', 'משבצת רחוב משוערת', 'לפי פוליגון OSM', 'כיסוי קרקע משוער', 'NDVI']);
+export const BUDGETS = Object.freeze({
+  phone: Object.freeze({ tris: 30000, nearTris: 23000, farMax: 3500, near: 150, far: 1100, shrubNear: 70, dwarfNear: 60, shadows: true, atlasCell: 128 }),
+  desktop: Object.freeze({ tris: 160000, nearTris: 130000, farMax: 15000, near: 260, far: 2200, shrubNear: 140, dwarfNear: 90, shadows: true, atlasCell: 192 }),
+});
 // עם flora (כרטיסי עלים): מרחק הרשת הקרובה קצר יותר — הכרטיס הרחוק נאפה מאותו מודל ונראה כמעט אותו דבר, והחיסכון הולך לפרטים מקרוב
-export const FLORA_BUDGETS = {
-  phone: { nearTris: 26000, near: 120, palmNear: 70, shrubNear: 55, dwarfNear: 40 },
-  desktop: { nearTris: 60000, near: 170, palmNear: 95, shrubNear: 90, dwarfNear: 60, atlasCell: 256 },
-};
+export const FLORA_BUDGETS = Object.freeze({
+  phone: Object.freeze({ nearTris: 26000, near: 120, palmNear: 70, shrubNear: 55, dwarfNear: 40 }),
+  desktop: Object.freeze({ nearTris: 60000, near: 170, palmNear: 95, shrubNear: 90, dwarfNear: 60, atlasCell: 256 }),
+});
 export { SPECIES_DB };
 
 // ------------------------------------------------------------------ phenology (pure, testable)
 const MDAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const toNum = v => (typeof v === 'symbol' ? NaN : +v);
+const safeDate = date => {
+  if (date instanceof Date && Number.isFinite(date.getTime())) return date;
+  if (typeof date === 'symbol' || date == null) return new Date(Date.UTC(2026, 5, 15));
+  const d = new Date(date);
+  return Number.isFinite(d.getTime()) ? d : new Date(Date.UTC(2026, 5, 15));
+};
 /** monthly value table (12) sampled at a date, linear between mid-months */
 export function monthly(arr, date) {
   if (!Array.isArray(arr) || !arr.length) return 0;
-  let d = date instanceof Date ? date : new Date(date);
-  if (!Number.isFinite(d.getTime())) d = new Date(Date.UTC(2026, 5, 15));
+  const d = safeDate(date);
   const m = d.getUTCMonth(), day = d.getUTCDate();
   const f = m + (day - 0.5) / MDAYS[m] - 0.5;           // 0 = mid-January
   const i0 = Math.floor(f), t = f - i0;
-  const a = arr[(i0 + 12) % 12], b = arr[(i0 + 13) % 12];
+  const len = arr.length;
+  const rawA = toNum(arr[((i0 % len) + len) % len]), rawB = toNum(arr[(((i0 + 1) % len) + len) % len]);
+  const a = Number.isFinite(rawA) ? rawA : 0, b = Number.isFinite(rawB) ? rawB : a;
   return a + (b - a) * t;
 }
 /** season state of one species at a date: leaf 0..1, flower 0..1, autumn 0..1 (leaf colouring before drop) */
 export function phenology(sp, date) {
   if (!sp || typeof sp !== 'object') return { leaf: 1, flower: 0, autumn: 0 };
-  let d = date instanceof Date ? date : new Date(date);
-  if (!Number.isFinite(d.getTime())) d = new Date(Date.UTC(2026, 5, 15));
+  const d = safeDate(date);
   const leaf = monthly(sp.leaf, d), flower = monthly(sp.flower, d);
   const next = monthly(sp.leaf, new Date(d.getTime() + 30 * 864e5));
   const autumn = sp.autumn_c ? Math.min(1, Math.max(0, (leaf - next) * 2.5)) : 0;
@@ -68,23 +75,24 @@ function b64bytes(s) {
 }
 /** tiles/g JSON -> { key, ox, oy, lc: Uint8Array(100*100, row0=north), n, E,N (Float64), code[], h, src } */
 export function decodeGreenTile(g) {
-  if (!g || typeof g !== 'object' || !Array.isArray(g.o) || g.o.length < 2) {
-    return { key: (g && g.k) || '', ox: 0, oy: 0, step: 10, lc: new Uint8Array(10000), n: 0, E: new Float64Array(0), N: new Float64Array(0), h: new Float32Array(0), sp: new Uint8Array(0), src: new Uint8Array(0), codes: [], stats: {} };
+  if (!g || typeof g !== 'object' || !Array.isArray(g.o) || g.o.length < 2 || !Number.isFinite(g.o[0]) || !Number.isFinite(g.o[1])) {
+    return { key: (g && typeof g.k === 'string') ? g.k : '', ox: 0, oy: 0, step: 10, lc: new Uint8Array(10000), n: 0, E: new Float64Array(0), N: new Float64Array(0), h: new Float32Array(0), sp: new Uint8Array(0), src: new Uint8Array(0), codes: [], stats: {} };
   }
-  const t = Array.isArray(g.t) ? g.t : [], n = (t.length / 5) | 0;
+  const t = Array.isArray(g.t) ? g.t : [], n = Math.min(200000, (t.length / 5) | 0);
   const E = new Float64Array(n), N = new Float64Array(n), h = new Float32Array(n), sp = new Uint8Array(n), src = new Uint8Array(n);
   for (let i = 0; i < n; i++) { E[i] = g.o[0] + t[i * 5] / 10; N[i] = g.o[1] + t[i * 5 + 1] / 10; sp[i] = t[i * 5 + 2]; h[i] = t[i * 5 + 3] / 10; src[i] = t[i * 5 + 4]; }
   return { key: g.k, ox: g.o[0], oy: g.o[1], step: g.lc_step || 10, lc: g.lc ? b64bytes(g.lc) : g.lc === null ? null : new Uint8Array(10000), n, E, N, h, sp, src, codes: g.sp || [], stats: g.stats || {} };
 }
 /** street-tree slot -> species code. Deterministic: one species per street (85%), mixed 15%. */
-export function hash32(s) { const str = s == null ? '' : String(s); let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+export function hash32(s) { const str = (s == null || typeof s === 'symbol') ? '' : String(s); let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function hashXY(x, y, salt) { let h = Math.imul((x | 0) ^ 0x27d4eb2d, 0x165667b1) ^ Math.imul((y | 0) + salt * 374761393, 0x27d4eb2f); h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; return (h >>> 0) / 4294967296; }
 export function pickWeighted(pal, u) {
   if (!pal || typeof pal !== 'object') return null;
   const ks = Object.keys(pal).filter(k => k[0] !== '_'); if (!ks.length) return null;
-  let tot = 0; for (const k of ks) { const w = +pal[k]; if (Number.isFinite(w) && w > 0) tot += w; }
+  const uu = toNum(u); const uSafe = Number.isFinite(uu) ? uu : 0;
+  let tot = 0; for (const k of ks) { const w = toNum(pal[k]); if (Number.isFinite(w) && w > 0) tot += w; }
   if (!(tot > 0)) return ks[0];
-  let acc = 0; for (const k of ks) { const w = +pal[k]; if (Number.isFinite(w) && w > 0) acc += w / tot; if (u < acc) return k; } return ks[ks.length - 1];
+  let acc = 0; for (const k of ks) { const w = toNum(pal[k]); if (Number.isFinite(w) && w > 0) acc += w / tot; if (uSafe < acc) return k; } return ks[ks.length - 1];
 }
 export function slotSpecies(slot) {
   if (!slot || typeof slot !== 'object') return null;
@@ -101,9 +109,13 @@ function rngF(seed) { let s = seed >>> 0; return () => ((s = (Math.imul(s, 16645
 /** builds a species model. Returns { geo, tris, H, box:{w,h,cy} }. Attributes: position, normal, color (AO grey),
     aPart (0 wood, 1 crown, 2 fruit, 3 dry frond), aCenter (collapse point), aBend (0 ground → 1 top), aMask (flower dither) */
 export function buildSpeciesGeometry(THREE, sp) {
-  if (!THREE || !sp || typeof sp !== 'object' || !Array.isArray(sp.h) || !Array.isArray(sp.crown)) return null;
+  if (!THREE || typeof THREE.Vector3 !== 'function' || typeof THREE.IcosahedronGeometry !== 'function'
+    || typeof THREE.BufferGeometry !== 'function' || typeof THREE.Float32BufferAttribute !== 'function'
+    || !sp || typeof sp !== 'object' || !Array.isArray(sp.h) || !Array.isArray(sp.crown)) return null;
   const R = rngF(hash32(sp.code || 'sp'));
-  const H = Math.max(0.5, ((+sp.h[0] || 4) + (+sp.h[1] || 6)) / 2), CW = Math.max(0.5, ((+sp.crown[0] || 2) + (+sp.crown[1] || 3)) / 2);
+  const h0 = toNum(sp.h[0]), h1 = toNum(sp.h[1]), c0 = toNum(sp.crown[0]), c1 = toNum(sp.crown[1]);
+  const H = Math.max(0.5, ((Number.isFinite(h0) ? h0 : 4) + (Number.isFinite(h1) ? h1 : 6)) / 2);
+  const CW = Math.max(0.5, ((Number.isFinite(c0) ? c0 : 2) + (Number.isFinite(c1) ? c1 : 3)) / 2);
   const P = [], Nn = [], C = [], PART = [], CEN = [], MASK = [];
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const vmask = p => { const q = Math.sin(p.x * 1.9 + p.y * 2.3) * 0.5 + Math.sin(p.z * 2.1 - p.y * 1.3 + p.x * 0.7) * 0.5; return Math.min(1, Math.max(0, 0.5 + q * 0.45 + (hashXY(Math.round(p.x * 3), Math.round(p.z * 3) + Math.round(p.y * 3) * 7919, 21) - 0.5) * 0.3)); };

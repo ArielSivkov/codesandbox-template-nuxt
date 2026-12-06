@@ -4,14 +4,22 @@
  */
 
 export function makeKit(T) {
-  if (!T) return null;
+  if (!T || typeof T.Matrix4 !== 'function' || typeof T.Quaternion !== 'function' || typeof T.Euler !== 'function'
+    || typeof T.Vector3 !== 'function' || typeof T.BufferGeometry !== 'function' || typeof T.BufferAttribute !== 'function'
+    || typeof T.Float32BufferAttribute !== 'function' || typeof T.Color !== 'function') return null;
   const tmpM = new T.Matrix4(), tmpQ = new T.Quaternion(), tmpE = new T.Euler(), tmpS = new T.Vector3(), tmpP = new T.Vector3();
+  const fin = (v, d) => (typeof v === 'number' && Number.isFinite(v)) ? v : d;
+  const clampDim = (v, lo, hi, d) => Math.max(lo, Math.min(hi, fin(v, d)));
+  const vec3 = (a, d) => (Array.isArray(a) && a.length >= 3) ? [fin(a[0], d), fin(a[1], d), fin(a[2], d)] : [d, d, d];
 
-  function part(geo, color, { pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1], tint = 0 } = {}) {
-    tmpE.set(rot[0], rot[1], rot[2]); tmpQ.setFromEuler(tmpE); tmpP.set(...pos); tmpS.set(...scale);
+  function part(geo, color, opts) {
+    if (!geo || typeof geo.clone !== 'function') return null;
+    const o = (opts && typeof opts === 'object') ? opts : {};
+    const pos = vec3(o.pos, 0), rot = vec3(o.rot, 0), scale = vec3(o.scale, 1), tint = fin(o.tint, 0);
+    tmpE.set(rot[0], rot[1], rot[2]); tmpQ.setFromEuler(tmpE); tmpP.set(pos[0], pos[1], pos[2]); tmpS.set(scale[0], scale[1], scale[2]);
     tmpM.compose(tmpP, tmpQ, tmpS);
-    const g = (geo.index ? geo.toNonIndexed() : geo.clone()); g.applyMatrix4(tmpM);
-    if (!g.attributes.normal) g.computeVertexNormals();
+    const g = (geo.index && typeof geo.toNonIndexed === 'function' ? geo.toNonIndexed() : geo.clone()); g.applyMatrix4(tmpM);
+    if (g.attributes && !g.attributes.normal && typeof g.computeVertexNormals === 'function') g.computeVertexNormals();
     return { g, color: new T.Color(color), tint };
   }
 
@@ -32,8 +40,8 @@ export function makeKit(T) {
     g.computeBoundingSphere(); g.computeBoundingBox();
     return g;
   }
-  const box = (w, h, d) => new T.BoxGeometry(w, h, d);
-  const cyl = (rt, rb, h, s = 8) => new T.CylinderGeometry(rt, rb, h, s, 1);
+  const box = (w, h, d) => (typeof T.BoxGeometry === 'function') ? new T.BoxGeometry(w, h, d) : null;
+  const cyl = (rt, rb, h, s = 8) => (typeof T.CylinderGeometry === 'function') ? new T.CylinderGeometry(rt, rb, h, s, 1) : null;
 
   /** hull from a plan-view outline (half-breadths along length) extruded with deadrise; L along +z (bow at +z) */
   function hullGeo(L, B, D, bowFrac = 0.22, sternB = 0.92, keel = 0.5, N = 10) {
@@ -67,6 +75,7 @@ export function makeKit(T) {
   // --------------------------------------------------------------- models
   /** container ship, unit = metres, L ≈ 200 m, bow +z. Hull + deck stacks tinted per instance (aTint) */
   function containerShip(L = 200, B = 30, D = 14) {
+    L = clampDim(L, 20, 450, 200); B = clampDim(B, 5, 70, 30); D = clampDim(D, 3, 40, 14);
     const P = [part(hullGeo(L, B, D, 0.18, 0.95, 0.35), 0xffffff, { tint: 1 })];
     P.push(part(box(B * 0.98, 0.6, L * 0.95), 0x8a2a22, { pos: [0, 0.3, 0] }));               // boot-top (red antifouling at waterline)
     P.push(part(box(B * 0.8, 14, 14), 0xf2f2f0, { pos: [0, D + 7, -L * 0.38] }));             // accommodation block (aft)
@@ -83,6 +92,7 @@ export function makeKit(T) {
   }
   /** bulk / tanker variant (no containers) */
   function tanker(L = 180, B = 32, D = 15) {
+    L = clampDim(L, 20, 450, 180); B = clampDim(B, 5, 80, 32); D = clampDim(D, 3, 40, 15);
     const P = [part(hullGeo(L, B, D, 0.16, 0.95, 0.3), 0xffffff, { tint: 1 })];
     P.push(part(box(B * 0.98, 0.6, L * 0.95), 0x8a2a22, { pos: [0, 0.3, 0] }));
     P.push(part(box(B * 0.75, 13, 12), 0xf2f2f0, { pos: [0, D + 6.5, -L * 0.4] }));
@@ -93,6 +103,7 @@ export function makeKit(T) {
   }
   /** motor / sailing yacht ~12 m, bow +z */
   function yacht(L = 12, B = 3.8, mast = true, stations = 10, cheap = false) {
+    L = clampDim(L, 3, 120, 12); B = clampDim(B, 1.2, 25, 3.8);
     const P = [part(hullGeo(L, B, 1.6, 0.3, 0.9, 0.6, stations), 0xffffff, { tint: 1 })];
     P.push(part(box(B * 0.6, 1.4, L * 0.35), 0xf4f4f4, { pos: [0, 2.2, -L * 0.05] }));
     if (!cheap) P.push(part(box(B * 0.58, 0.5, L * 0.3), 0x26343f, { pos: [0, 2.6, -L * 0.04] }));          // windows band
@@ -160,6 +171,7 @@ export function makeKit(T) {
       part(new T.ConeGeometry(0.5, 0.9, 6), 0xffffff, { pos: [0, 3.5, 0], tint: 1 })]);
   }
   function lighthouse(h = 16, band = 0xc23a2b) {
+    h = clampDim(h, 4, 120, 16);
     const P = [];
     const n = 4;
     for (let i = 0; i < n; i++) P.push(part(cyl(1.3 - (i + 1) * 0.12, 1.3 - i * 0.12, h / n, 10), i % 2 ? band : 0xf2f2ee, { pos: [0, h / n * (i + 0.5), 0] }));
@@ -173,8 +185,11 @@ export function makeKit(T) {
 
 /** Lambert material whose per-instance colour (attribute aCol) only applies to vertices with aTint = 1 */
 export function tintMaterial(T, extra = {}) {
-  const m = new T.MeshLambertMaterial(Object.assign({ vertexColors: true, side: T.DoubleSide }, extra));
+  if (!T || typeof T.MeshLambertMaterial !== 'function') return null;
+  const ex = (extra && typeof extra === 'object') ? extra : {};
+  const m = new T.MeshLambertMaterial(Object.assign({ vertexColors: true, side: T.DoubleSide }, ex));
   m.onBeforeCompile = sh => {
+    if (!sh || typeof sh.vertexShader !== 'string') return;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aTint;\nattribute vec3 aCol;')
       .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING\n vColor.xyz = mix(vColor.xyz, vColor.xyz * aCol, aTint);\n#endif');
@@ -185,8 +200,8 @@ export function tintMaterial(T, extra = {}) {
 
 /** InstancedMesh with an aCol attribute (default white) */
 export function instanced(T, geo, mat, count) {
-  if (!T || !geo) return null;
-  count = Math.max(0, Math.floor(Number.isFinite(count) ? count : 0));
+  if (!T || !geo || typeof geo.clone !== 'function' || typeof T.InstancedMesh !== 'function' || typeof T.InstancedBufferAttribute !== 'function') return null;
+  count = Math.max(0, Math.min(100000, Math.floor(Number.isFinite(count) ? count : 0)));
   const g = geo.clone();
   const col = new Float32Array(Math.max(1, count) * 3).fill(1);
   g.setAttribute('aCol', new T.InstancedBufferAttribute(col, 3));

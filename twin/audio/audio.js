@@ -14,8 +14,10 @@ export * from './audio-core.js';
 const isOffline = ctx => !!ctx && typeof ctx.startRendering === 'function';
 const AC = () => (typeof window !== 'undefined' ? window.AudioContext || window.webkitAudioContext : null);
 const HAS_OWN = Object.prototype.hasOwnProperty;
-function safeSr(sr) { return Number.isFinite(sr) && sr > 0 ? Math.max(8000, Math.min(192000, sr)) : 24000; }
-function safeSec(sec, def = 1, max = 30) { return Number.isFinite(sec) && sec > 0 ? Math.max(0.05, Math.min(max, sec)) : def; }
+const toNum = v => (typeof v === 'symbol' ? NaN : +v);
+function safeSr(sr) { const v = toNum(sr); return Number.isFinite(v) && v > 0 ? Math.max(8000, Math.min(192000, v)) : 24000; }
+function safeSec(sec, def = 1, max = 30) { const v = toNum(sec); return Number.isFinite(v) && v > 0 ? Math.max(0.05, Math.min(max, v)) : def; }
+function safeSeed(seed, def = 1) { const v = toNum(seed); return Number.isFinite(v) ? v : def; }
 
 // ======================= יצירת באפרים פרוצדורליים (דטרמיניסטי) =======================
 function onePoleLP(x, f, sr) { const a = Math.exp(-2 * Math.PI * f / sr); let y = 0; for (let i = 0; i < x.length; i++) { y = (1 - a) * x[i] + a * y; x[i] = y; } return x; }
@@ -37,7 +39,7 @@ function toBuffer(ctx, data, sr) { const b = ctx.createBuffer(1, data.length, sr
 
 export function synthNoise(kind, seconds, sr, seed) {
   sr = safeSr(sr); seconds = safeSec(seconds, 1);
-  const r = C.rng(seed), n = Math.round(seconds * sr) + 2048, x = new Float32Array(n);
+  const r = C.rng(safeSeed(seed, 1)), n = Math.round(seconds * sr) + 2048, x = new Float32Array(n);
   if (kind === 'white') { for (let i = 0; i < n; i++) x[i] = r() * 2 - 1; normPeak(x, 0.95); }
   else if (kind === 'pink') { // Paul Kellet
     let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
@@ -48,14 +50,15 @@ export function synthNoise(kind, seconds, sr, seed) {
 }
 export function synthDust(seconds, sr, density, seed) {
   sr = safeSr(sr); seconds = safeSec(seconds, 1);
-  const dens = Number.isFinite(density) && density >= 0 ? density : 200;
-  const r = C.rng(seed), x = new Float32Array(Math.round(seconds * sr)), p = dens / sr;
+  const dVal = toNum(density);
+  const dens = Number.isFinite(dVal) && dVal >= 0 ? dVal : 200;
+  const r = C.rng(safeSeed(seed, 1)), x = new Float32Array(Math.round(seconds * sr)), p = dens / sr;
   for (let i = 0; i < x.length; i++) if (r() < p) { const a = (r() * 2 - 1); const L = Math.min(x.length - i, 48); for (let k = 0; k < L; k++) x[i + k] += a * Math.exp(-k / 6); }
   return normPeak(x, 0.9);
 }
 export function synthRain(seconds, sr, seed) {
   sr = safeSr(sr); seconds = safeSec(seconds, 1);
-  const r = C.rng(seed), n = Math.round(seconds * sr) + 4096, x = new Float32Array(n);
+  const r = C.rng(safeSeed(seed, 1)), n = Math.round(seconds * sr) + 4096, x = new Float32Array(n);
   for (let i = 0; i < n; i++) x[i] = (r() * 2 - 1) * 0.3;
   onePoleHP(x, 700, sr); onePoleLP(x, 9000, sr);
   const drops = Math.round(seconds * 160);
@@ -67,7 +70,7 @@ export function synthRain(seconds, sr, seed) {
 }
 export function synthFootstep(surface, variant, sr, seed) {
   sr = safeSr(sr);
-  const surf = C.surfaceOf(surface), vNum = Number.isFinite(+variant) ? +variant : 0, sd = Number.isFinite(+seed) ? +seed : 1;
+  const surf = C.surfaceOf(surface), vv = toNum(variant), vNum = Number.isFinite(vv) ? vv : 0, sd = safeSeed(seed, 1);
   const S = C.SURFACES[surf], r = C.rng(sd + vNum * 101 + surf.length * 7);
   const n = Math.round(0.4 * sr), x = new Float32Array(n);
   const burst = (t0, amp) => {
@@ -106,7 +109,7 @@ function synthUI(name, sr) {
 }
 export function synthChatter(sr, seed) { // "קשר רדיו" סינתטי (לא דיבור אמיתי) — מדגים את אפיק voice וה-ducking
   sr = safeSr(sr);
-  const r = C.rng(seed), n = Math.round(1.8 * sr), src = new Float32Array(n);
+  const r = C.rng(safeSeed(seed, 1)), n = Math.round(1.8 * sr), src = new Float32Array(n);
   let ph = 0; for (let i = 0; i < n; i++) { const t = i / sr, f = 125 + 18 * Math.sin(2 * Math.PI * 1.3 * t) + 10 * Math.sin(2 * Math.PI * 4.7 * t); ph += f / sr; src[i] = 2 * (ph % 1) - 1; }
   const out = new Float32Array(n), seg = Math.max(1, Math.round(0.19 * sr));
   for (let s = 0; s * seg < n; s++) {
@@ -573,6 +576,7 @@ export function createAudio(opts = {}) {
     get unlocked() { return eng.unlocked; },
     /** חייב להיקרא מתוך מחוות משתמש (נגיעה/לחיצה). יוצר/מחדש AudioContext ומעלה עוצמה. */
     async unlock() {
+      if (eng._disposed) return false;
       const ctx = ensureCtx(); if (!ctx) return false;
       if (!eng.unlocked) {
         eng.unlocked = true;
@@ -596,7 +600,7 @@ export function createAudio(opts = {}) {
     },
     /** מאזין חד-פעמי לנגיעה הראשונה. */
     installUnlock(target = typeof document !== 'undefined' ? document : null) {
-      if (!target) return;
+      if (eng._disposed || !target || typeof target.addEventListener !== 'function' || typeof target.removeEventListener !== 'function') return;
       if (eng._unlockOff) { try { eng._unlockOff(); } catch (_e) {} eng._unlockOff = null; }
       const evs = ['pointerdown', 'touchend', 'keydown', 'click'];
       const off = () => evs.forEach(ev => target.removeEventListener(ev, h, true));
@@ -625,7 +629,7 @@ export function createAudio(opts = {}) {
      * opts: {player, gain, priority, doppler:false, spatial:false}
      */
     attachToVehicle(mode, stateFn, opts) {
-      const m = C.normMode(mode); if (!C.MODES.includes(m)) throw new Error('unknown mode ' + mode);
+      const m = C.normMode(mode); if (!C.MODES.includes(m)) throw new Error('unknown mode ' + (typeof mode === 'symbol' ? 'Symbol' : String(mode)));
       if (typeof stateFn !== 'function') { const o = stateFn; stateFn = () => o; }
       const safeOpts = (opts && typeof opts === 'object') ? opts : {};
       const e = { mode: m, stateFn, opts: safeOpts, voice: null, occ: 0 };
@@ -658,7 +662,7 @@ export function createAudio(opts = {}) {
     setListener(l) {
       if (!l || typeof l !== 'object') return;
       for (const k of ['x', 'y', 'z', 'fx', 'fy', 'fz', 'ux', 'uy', 'uz', 'vx', 'vy', 'vz']) {
-        if (k in l && Number.isFinite(+l[k])) eng.listener[k] = +l[k];
+        if (k in l) { const v = toNum(l[k]); if (Number.isFinite(v)) eng.listener[k] = v; }
       }
       eng.listenerSet = true;
     },
@@ -684,7 +688,7 @@ export function createAudio(opts = {}) {
     },
     update,
     /** צלילי ממשק/התראות — נחסמים במצב שבת (מחזיר false). name: click|notify|confirm */
-    playUI(name = 'click') { return eng._oneShot('ui:' + name, 'ui', { gain: 1, priority: 8 }); },
+    playUI(name = 'click') { if (typeof name !== 'string' || !name) return false; return eng._oneShot('ui:' + name, 'ui', { gain: 1, priority: 8 }); },
     /** אפיק קול (דיבור/קשר). buffer אופציונלי (AudioBuffer); אחרת "קשר רדיו" סינתטי. מנמיך מנועים ואווירה בזמן הניגון. */
     playVoice(buffer = null, opts) {
       const { duckEnginesDb = -9, duckAmbienceDb = -6 } = (opts && typeof opts === 'object') ? opts : {};

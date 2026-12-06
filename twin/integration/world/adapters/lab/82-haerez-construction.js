@@ -7,6 +7,7 @@
   function freeAll() {
     const seen = new Set();
     for (const g of S.groups) {
+      g.__disposed = true;
       if (g.parent) g.parent.remove(g);
       g.traverse(o => {
         if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
@@ -24,7 +25,10 @@
       freeAll();
       const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
       const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
-      if (typeof THREE === 'undefined' || !world || (!hasPlace && !hasScene)) return;
+      if (typeof THREE === 'undefined' || !THREE || typeof THREE.Group !== 'function' || typeof THREE.Mesh !== 'function'
+        || typeof THREE.InstancedMesh !== 'function' || typeof THREE.BoxGeometry !== 'function'
+        || typeof THREE.SphereGeometry !== 'function' || typeof THREE.Matrix4 !== 'function'
+        || typeof THREE.MeshStandardMaterial !== 'function' || !world || (!hasPlace && !hasScene)) return;
       const T = THREE;
       const concrete = new T.MeshStandardMaterial({ color: 0x9a968e, roughness: 0.9 });
       const red = new T.MeshStandardMaterial({ color: 0xc8372d, roughness: 0.5 });
@@ -36,10 +40,12 @@
       const slab = new T.InstancedMesh(new T.BoxGeometry(W, 0.3, D).translate(0, 0.15, 0), concrete, FL + 1);
       const m = new T.Matrix4();
       for (let i = 0; i <= FL; i++) slab.setMatrixAt(i, m.makeTranslation(0, i * FH, 0));
+      if (slab.instanceMatrix) slab.instanceMatrix.needsUpdate = true;
       const cols = [], nx = 5, nz = 4;
       for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) cols.push([-W / 2 + 0.4 + a * (W - 0.8) / (nx - 1), -D / 2 + 0.4 + b * (D - 0.8) / (nz - 1)]);
       const col = new T.InstancedMesh(new T.BoxGeometry(0.5, FL * FH, 0.5).translate(0, FL * FH / 2, 0), concrete, cols.length);
       cols.forEach(([x, z], i) => col.setMatrixAt(i, m.makeTranslation(x, 0, z)));
+      if (col.instanceMatrix) col.instanceMatrix.needsUpdate = true;
       slab.castShadow = col.castShadow = true; slab.frustumCulled = col.frustumCulled = false; sk.add(slab, col);
       if (hasPlace) window.YZW_placeITM(sk, 166175.0, 635072.0); else world.scene.add(sk); S.groups.push(sk);
 

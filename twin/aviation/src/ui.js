@@ -42,25 +42,30 @@ const CSS = `
 
 function el(tag, cls, parent, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; if (parent) parent.appendChild(e); return e; }
 
-export function createControls(root = document.body, opts = {}) {
+export function createControls(root, opts = {}) {
+  if (typeof document === 'undefined' || !document) return null;
+  if (root === undefined) root = document.body;
+  if (!root) return null;
   opts = opts && typeof opts === 'object' ? opts : {};
-  if (!document.getElementById('av-css')) { const s = el('style', null, document.head); s.id = 'av-css'; s.textContent = CSS; }
+  const addEv = typeof addEventListener === 'function' ? addEventListener : () => {};
+  const remEv = typeof removeEventListener === 'function' ? removeEventListener : () => {};
+  if (document.head && !document.getElementById('av-css')) { const s = el('style', null, document.head); s.id = 'av-css'; s.textContent = CSS; }
   const ui = el('div', 'av-ui', root), st = { mode: 'jet', invert: !!opts.invert, tilt: false, tilt0: null };
   const I = { stickX: 0, stickY: 0, throttle: 0, thrust: 0, rudder: 0, brake: false, boost: false, strafeY: 0, edges: new Set(), keys: new Set(), look: { dx: 0, dy: 0 } };
   // stick
   const stick = el('div', 'av-stick av-p', ui), knob = el('i', null, stick); let sid = null, sc = null;
-  stick.addEventListener('pointerdown', e => { sid = e.pointerId; stick.setPointerCapture(sid); const r = stick.getBoundingClientRect(); sc = { x: r.left + r.width / 2, y: r.top + r.height / 2, R: r.width / 2 * 0.78 }; mv(e); e.preventDefault(); });
-  stick.addEventListener('pointermove', e => { if (e.pointerId === sid) mv(e); });
-  const end = e => { if (e.pointerId !== sid) return; sid = null; I.stickX = I.stickY = 0; knob.style.transform = ''; };
+  stick.addEventListener('pointerdown', e => { if (!e) return; sid = e.pointerId; if (typeof stick.setPointerCapture === 'function') try { stick.setPointerCapture(sid); } catch (_) {} const r = stick.getBoundingClientRect(); sc = { x: r.left + r.width / 2, y: r.top + r.height / 2, R: Math.max(1, r.width / 2 * 0.78) }; mv(e); if (typeof e.preventDefault === 'function') e.preventDefault(); });
+  stick.addEventListener('pointermove', e => { if (e && e.pointerId === sid && sc) mv(e); });
+  const end = e => { if (!e || e.pointerId !== sid) return; sid = null; I.stickX = I.stickY = 0; knob.style.transform = ''; };
   stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end);
-  function mv(e) { let dx = e.clientX - sc.x, dy = e.clientY - sc.y; const l = Math.hypot(dx, dy); if (l > sc.R) { dx *= sc.R / l; dy *= sc.R / l; } knob.style.transform = `translate(${dx}px,${dy}px)`; I.stickX = dx / sc.R; I.stickY = -dy / sc.R; }
+  function mv(e) { if (!e || !sc || !(sc.R > 0)) return; let dx = (Number.isFinite(e.clientX) ? e.clientX : sc.x) - sc.x, dy = (Number.isFinite(e.clientY) ? e.clientY : sc.y) - sc.y; const l = Math.hypot(dx, dy); if (l > sc.R) { dx *= sc.R / l; dy *= sc.R / l; } knob.style.transform = `translate(${dx}px,${dy}px)`; I.stickX = dx / sc.R; I.stickY = -dy / sc.R; }
   // throttle slider (0..1.1; top 1/11 = afterburner) — ship: 0..1 main engine
   const thr = el('div', 'av-thr av-p', ui), ab = el('div', 'ab', thr, 'AB'), fill = el('div', 'fill', thr), tk = el('div', 'knob', thr), tl = el('div', 'lbl', thr, '0%'); let tid = null;
   const setT = v => { I.throttle = Number.isFinite(v) ? Math.max(0, Math.min(1.1, v)) : 0; draw(); };
   function draw() { const f = I.throttle / 1.1, h = thr.clientHeight || 170; tk.style.bottom = (f * (h - 26) + 2) + 'px'; fill.style.height = (f * 100) + '%'; tl.textContent = st.mode === 'jet' ? (I.throttle > 1.001 ? 'AB' : Math.round(I.throttle * 100) + '%') : Math.round(Math.min(1, I.throttle) * 100) + '%'; }
-  const tmv = e => { const r = thr.getBoundingClientRect(); setT((1 - (e.clientY - r.top - 11) / (r.height - 22)) * 1.1); };
-  thr.addEventListener('pointerdown', e => { tid = e.pointerId; thr.setPointerCapture(tid); tmv(e); e.preventDefault(); });
-  thr.addEventListener('pointermove', e => { if (e.pointerId === tid) tmv(e); });
+  const tmv = e => { if (!e) return; const r = thr.getBoundingClientRect(); const span = r.height - 22; if (!(span > 0)) return; setT((1 - (e.clientY - r.top - 11) / span) * 1.1); };
+  thr.addEventListener('pointerdown', e => { if (!e) return; tid = e.pointerId; if (typeof thr.setPointerCapture === 'function') try { thr.setPointerCapture(tid); } catch (_) {} tmv(e); if (typeof e.preventDefault === 'function') e.preventDefault(); });
+  thr.addEventListener('pointermove', e => { if (e && e.pointerId === tid) tmv(e); });
   thr.addEventListener('pointerup', () => tid = null); thr.addEventListener('pointercancel', () => tid = null);
   // bottom-right buttons (rudder etc.) and top buttons
   const btns = el('div', 'av-btns av-p', ui), top = el('div', 'av-top av-p', ui);
@@ -90,18 +95,18 @@ export function createControls(root = document.body, opts = {}) {
     let p = e.beta, r = e.gamma; if (ang === 90) { p = -e.gamma; r = e.beta; } else if (ang === -90 || ang === 270) { p = e.gamma; r = -e.beta; }
     if (!st.tilt0) st.tilt0 = { p, r }; st.tiltV = { x: Math.max(-1, Math.min(1, (r - st.tilt0.r) / 25)), y: Math.max(-1, Math.min(1, -(p - st.tilt0.p) / 25)) }; }
   async function toggleTilt() {
-    if (!st.tilt) { try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch (e) { /* denied */ }
-      st.tilt = true; st.tilt0 = null; addEventListener('deviceorientation', onOri); } else { st.tilt = false; st.tiltV = null; removeEventListener('deviceorientation', onOri); }
+    if (!st.tilt) { try { if (typeof window !== 'undefined' && window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch (e) { /* denied */ }
+      st.tilt = true; st.tilt0 = null; addEv('deviceorientation', onOri); } else { st.tilt = false; st.tiltV = null; remEv('deviceorientation', onOri); }
     B.tilt.classList.toggle('on', st.tilt);
   }
   // keyboard
-  const kd = e => { if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return; I.keys.add(e.code); const m = { KeyG: 'gear', KeyV: 'view', KeyX: st.mode === 'jet' ? 'fbw' : null, KeyH: 'dampers', KeyN: 'newton', KeyM: 'warp', Backspace: 'reset' }[e.code]; if (m) I.edges.add(m); if (/^(Space|Arrow)/.test(e.code)) e.preventDefault(); };
-  const ku = e => I.keys.delete(e.code), bl = () => I.keys.clear();
-  addEventListener('keydown', kd); addEventListener('keyup', ku); addEventListener('blur', bl);
+  const kd = e => { if (!e) return; if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return; if (typeof e.code === 'string') { I.keys.add(e.code); const m = { KeyG: 'gear', KeyV: 'view', KeyX: st.mode === 'jet' ? 'fbw' : null, KeyH: 'dampers', KeyN: 'newton', KeyM: 'warp', Backspace: 'reset' }[e.code]; if (m) I.edges.add(m); if (/^(Space|Arrow)/.test(e.code) && typeof e.preventDefault === 'function') e.preventDefault(); } };
+  const ku = e => { if (e && typeof e.code === 'string') I.keys.delete(e.code); }, bl = () => I.keys.clear();
+  addEv('keydown', kd); addEv('keyup', ku); addEv('blur', bl);
   // drag on the free screen area = look around (camera), released → springs back
   let drag = null; const cv = opts.canvas;
-  const cvDown = e => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; };
-  const cvMove = e => { if (drag && e.pointerId === drag.id) { I.look.dx += e.clientX - drag.x; I.look.dy += e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; } };
+  const cvDown = e => { if (!e) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; };
+  const cvMove = e => { if (e && drag && e.pointerId === drag.id) { I.look.dx += e.clientX - drag.x; I.look.dy += e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; } };
   const cvEnd = () => { drag = null; };
   if (cv) { cv.addEventListener('pointerdown', cvDown); cv.addEventListener('pointermove', cvMove);
     cv.addEventListener('pointerup', cvEnd); cv.addEventListener('pointercancel', cvEnd); }
@@ -129,8 +134,8 @@ export function createControls(root = document.body, opts = {}) {
     root: ui, poll, buttons: B,
     setMode(m) { st.mode = m; I.throttle = m === 'jet' ? I.throttle : 0; layout(); },
     setThrottle: setT, get throttle() { return I.throttle; },
-    sync(state) { if (!state || typeof state !== 'object') return; if (B.gear) B.gear.classList.toggle('on', !!state.gear); if (B.fbw) B.fbw.classList.toggle('on', !!state.fbw); if (B.dam) B.dam.classList.toggle('on', !!state.dampers); if (B.newt) B.newt.classList.toggle('on', !!state.newtonian); if (B.warp && state.warp) B.warp.innerHTML = '⏩×' + state.warp; if (B.view && state.view) B.view.classList.toggle('on', state.view === 'cockpit'); },
-    destroy() { removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('blur', bl); if (st.tilt) removeEventListener('deviceorientation', onOri); if (cv) { cv.removeEventListener('pointerdown', cvDown); cv.removeEventListener('pointermove', cvMove); cv.removeEventListener('pointerup', cvEnd); cv.removeEventListener('pointercancel', cvEnd); } ui.remove(); },
+    sync(state) { if (!state || typeof state !== 'object') return; if (B.gear) B.gear.classList.toggle('on', !!state.gear); if (B.fbw) B.fbw.classList.toggle('on', !!state.fbw); if (B.dam) B.dam.classList.toggle('on', !!state.dampers); if (B.newt) B.newt.classList.toggle('on', !!state.newtonian); if (B.warp && Number.isFinite(Number(state.warp)) && Number(state.warp) > 0) B.warp.textContent = '⏩×' + Math.round(Number(state.warp)); if (B.view && state.view) B.view.classList.toggle('on', state.view === 'cockpit'); },
+    destroy() { remEv('keydown', kd); remEv('keyup', ku); remEv('blur', bl); if (st.tilt) { st.tilt = false; remEv('deviceorientation', onOri); } if (cv) { cv.removeEventListener('pointerdown', cvDown); cv.removeEventListener('pointermove', cvMove); cv.removeEventListener('pointerup', cvEnd); cv.removeEventListener('pointercancel', cvEnd); } ui.remove(); },
   };
 }
 
@@ -138,19 +143,22 @@ const f0 = n => Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '0'
 const fx = (n, k) => Number.isFinite(n) ? n.toFixed(k) : (0).toFixed(k);
 const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LAYER_MAP = { city: 'עיר: <b>אשדוד</b> (פרט מלא)', israel: '<b>ישראל</b>: קו חוף + תבליט מקורב', globe: '<b>כדור הארץ</b>: Natural Earth 1:50m' };
-export function createHUD(root = document.body) {
-  if (!document.getElementById('av-css')) { const s = el('style', null, document.head); s.id = 'av-css'; s.textContent = CSS; }
+export function createHUD(root) {
+  if (typeof document === 'undefined' || !document) return null;
+  if (root === undefined) root = document.body;
+  if (!root) return null;
+  if (document.head && !document.getElementById('av-css')) { const s = el('style', null, document.head); s.id = 'av-css'; s.textContent = CSS; }
   const h = el('div', 'av-ui av-hud', root);
-  const ladder = el('canvas', 'av-ladder', h), lc = ladder.getContext('2d'); ladder.dir = 'ltr';
+  const ladder = el('canvas', 'av-ladder', h), lc = ladder.getContext ? ladder.getContext('2d') : null; ladder.dir = 'ltr';
   const spd = el('div', 'av-box av-spd', h), alt = el('div', 'av-box av-alt', h);
-  const hdgW = el('div', 'av-hdg', h), hc = el('canvas', null, hdgW); hc.width = 440; hc.height = 60; hc.dir = 'ltr'; hc.style.width = '220px'; hc.style.height = '30px'; const hx = hc.getContext('2d');
+  const hdgW = el('div', 'av-hdg', h), hc = el('canvas', null, hdgW); hc.width = 440; hc.height = 60; hc.dir = 'ltr'; hc.style.width = '220px'; hc.style.height = '30px'; const hx = hc.getContext ? hc.getContext('2d') : null;
   const mid = el('div', 'av-mid', h), warn = el('div', 'av-warn', h), bot = el('div', 'av-bot', h), layer = el('div', 'av-layer', h), note = el('div', 'av-note', h);
   note.textContent = 'פרט עירוני: אשדוד בלבד · מחוץ לה: קו חוף Natural Earth (נחלת הכלל) ותבליט מקורב (לא מודל גבהים) · שמש: NOAA לפי התאריך · מסלול ההמראה בדיוני';
-  function heading(deg) { const W = 440, H = 60; hx.clearRect(0, 0, W, H); hx.strokeStyle = '#9ff0c8'; hx.fillStyle = '#d8fff0'; hx.lineWidth = 2; hx.font = '600 22px ui-monospace,monospace'; hx.textAlign = 'center';
+  function heading(deg) { if (!hx) return; const W = 440, H = 60; hx.clearRect(0, 0, W, H); hx.strokeStyle = '#9ff0c8'; hx.fillStyle = '#d8fff0'; hx.lineWidth = 2; hx.font = '600 22px ui-monospace,monospace'; hx.textAlign = 'center';
     for (let d = Math.floor(deg - 40); d <= deg + 40; d++) { if (d % 5) continue; const x = W / 2 + (d - deg) * 5.5, dd = ((d % 360) + 360) % 360; hx.beginPath(); hx.moveTo(x, H); hx.lineTo(x, H - (d % 10 ? 10 : 18)); hx.stroke();
       if (d % 10 === 0) hx.fillText(dd === 0 ? 'N' : dd === 90 ? 'E' : dd === 180 ? 'S' : dd === 270 ? 'W' : String(dd / 10).padStart(2, '0'), x, 24); }
     hx.fillStyle = '#f2b84b'; hx.beginPath(); hx.moveTo(W / 2 - 9, 0); hx.lineTo(W / 2 + 9, 0); hx.lineTo(W / 2, 12); hx.fill(); }
-  function drawLadder(d, view) { const dpr = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? Math.min(devicePixelRatio, 2) : 1; const W = ladder.width = Math.max(1, Math.round((innerWidth || 1) * dpr)), H = ladder.height = Math.max(1, Math.round((innerHeight || 1) * dpr)); if (!lc) return; lc.clearRect(0, 0, W, H); lc.direction = 'ltr';
+  function drawLadder(d, view) { const rawDpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1; const dpr = Number.isFinite(rawDpr) && rawDpr > 0 ? Math.min(rawDpr, 2) : 1; const iw = typeof innerWidth === 'number' && innerWidth > 0 ? innerWidth : 1; const ih = typeof innerHeight === 'number' && innerHeight > 0 ? innerHeight : 1; const W = ladder.width = Math.max(1, Math.round(iw * dpr)), H = ladder.height = Math.max(1, Math.round(ih * dpr)); if (!lc) return; lc.clearRect(0, 0, W, H); lc.direction = 'ltr';
     if (view !== 'cockpit' || !Number.isFinite(d.pitch)) return; const s = dpr, cx = W / 2, cy = H / 2, fov = Number.isFinite(d.fov) && d.fov > 1 ? d.fov : 60, ppd = (H / fov); lc.save(); lc.translate(cx, cy); lc.rotate(-(Number.isFinite(d.bank) ? d.bank : 0) * Math.PI / 180);
     lc.strokeStyle = 'rgba(120,255,180,.85)'; lc.fillStyle = 'rgba(160,255,200,.9)'; lc.lineWidth = 2 * s; lc.font = `${11 * s}px ui-monospace,monospace`;
     for (let p = -90; p <= 90; p += 10) { const y = (d.pitch - p) * ppd; if (Math.abs(y) > H * 0.42) continue; const w = p === 0 ? W * 0.5 : 70 * s; lc.setLineDash(p < 0 ? [8 * s, 6 * s] : []); lc.beginPath(); lc.moveTo(-w / 2, y); lc.lineTo(-24 * s, y); lc.moveTo(24 * s, y); lc.lineTo(w / 2, y); lc.stroke(); if (p) { lc.fillText(String(p), w / 2 + 6 * s, y + 4 * s); } }
@@ -176,13 +184,13 @@ export function createHUD(root = document.body) {
         const o = d.orbit || { apo: 0, peri: 0, vCirc: 0 }; spd.innerHTML = `SPD<b>${d.speed > 2000 ? fx(d.speed / 1000, 2) + ' km/s' : f0(d.speed) + ' m/s'}</b>${f0(d.kmh)} km/h`;
         alt.innerHTML = `ALT<b>${d.alt > 100000 ? f0(d.alt / 1000) + ' km' : f0(d.alt) + ' m'}</b>VS ${f0(d.vs)} m/s`;
         mid.innerHTML = `<span>${d.newtonian ? 'NEWTON' : 'ASSIST'}</span><span>Ap ${Number.isFinite(o.apo) ? f0(o.apo / 1000) + ' km' : '∞'}</span><span>Pe ${f0(o.peri / 1000)} km</span><span>v_orb ${fx(o.vCirc / 1000, 2)} km/s</span><span>HDG ${f0(d.heading)}°</span>`;
-        const hk = Number.isFinite(d.heatKW) ? d.heatKW : 0; bot.innerHTML = `<span>חום</span><span class="av-bar"><i style="width:${Math.min(100, Math.max(0, hk / 20))}%"></i></span><span>${hk > 1 ? f0(hk) + ' kW/m²' : '—'}</span><span>${d.inOrbit ? 'במסלול ✓' : ''}</span>${d.warp > 1 ? `<span>⏩×${d.warp}</span>` : ''}`;
+        const hk = Number.isFinite(d.heatKW) ? d.heatKW : 0; const wp = Number.isFinite(Number(d.warp)) && Number(d.warp) > 1 ? Math.round(Number(d.warp)) : 0; bot.innerHTML = `<span>חום</span><span class="av-bar"><i style="width:${Math.min(100, Math.max(0, hk / 20))}%"></i></span><span>${hk > 1 ? f0(hk) + ' kW/m²' : '—'}</span><span>${d.inOrbit ? 'במסלול ✓' : ''}</span>${wp > 1 ? `<span>⏩×${wp}</span>` : ''}`;
         let w = ''; if (d.crashed) w = '💥 ' + d.crashed; else if (hk > 800) w = 'חימום כניסה לאטמוספרה'; warn.style.display = w ? 'block' : 'none'; warn.textContent = w; warn.classList.toggle('blink', hk > 1500);
       }
       const L = Object.prototype.hasOwnProperty.call(LAYER_MAP, d.layer) ? LAYER_MAP[d.layer] : '';
       layer.innerHTML = `${L}<br>${escHtml(d.sunText || '')}`;
       drawLadder(d, d.view);
     },
-    destroy() { h.remove(); },
+    destroy() { if (h && typeof h.remove === 'function') h.remove(); },
   };
 }

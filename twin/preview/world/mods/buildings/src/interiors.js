@@ -10,28 +10,35 @@
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else { root.ESHBuildings = root.ESHBuildings || {}; root.ESHBuildings.interiors = api; }
-})(typeof self !== 'undefined' ? self : this, function () {
+  else if (root) { root.ESHBuildings = root.ESHBuildings || {}; root.ESHBuildings.interiors = api; }
+})(typeof self !== 'undefined' ? self : (typeof globalThis !== 'undefined' ? globalThis : this), function () {
 'use strict';
+const deepFreeze = o => {
+  if (!o || typeof o !== 'object') return o;
+  Object.freeze(o);
+  for (const k of Object.keys(o)) deepFreeze(o[k]);
+  return o;
+};
 // מינימום חוקי לכל סוג חדר: שטח (מ"ר) ומידה קצרה (מ')
-const MIN = { salon: [12, 2.6], bed: [8, 2.6], mamad: [9, 2.0], kitchen: [6, 1.7], bath: [2.5, 1.45], wc: [1.1, 0.8], hall: [3, 1.0], suite: [1.8, 0.9] };
-const HE = { salon: 'סלון ופינת אוכל', bed: 'חדר שינה', master: 'חדר הורים', mamad: 'ממ"ד', kitchen: 'מטבח', bath: 'אמבטיה', wc: 'שירותי אורחים', hall: 'כניסה ומסדרון', suite: 'מקלחת הורים' };
-const SHORT = { salon: 'סלון', bed: 'שינה', master: 'הורים', mamad: 'ממ"ד', kitchen: 'מטבח', bath: 'אמבטיה', wc: 'שירותים', hall: 'מבואה', suite: 'מקלחון' };
+const MIN = deepFreeze({ salon: [12, 2.6], bed: [8, 2.6], mamad: [9, 2.0], kitchen: [6, 1.7], bath: [2.5, 1.45], wc: [1.1, 0.8], hall: [3, 1.0], suite: [1.8, 0.9] });
+const HE = deepFreeze({ salon: 'סלון ופינת אוכל', bed: 'חדר שינה', master: 'חדר הורים', mamad: 'ממ"ד', kitchen: 'מטבח', bath: 'אמבטיה', wc: 'שירותי אורחים', hall: 'כניסה ומסדרון', suite: 'מקלחת הורים' });
+const SHORT = deepFreeze({ salon: 'סלון', bed: 'שינה', master: 'הורים', mamad: 'ממ"ד', kitchen: 'מטבח', bath: 'אמבטיה', wc: 'שירותים', hall: 'מבואה', suite: 'מקלחון' });
 // תבניות (נטו, מ"ר) – proc. band: f = חזית (סלון/מטבח, מול המרפסת), m = אמצע (רטוב + מסדרון), b = אחור (חדרים)
-const TEMPLATES = {
+const TEMPLATES = deepFreeze({
   3: [['salon', 24, 'f'], ['kitchen', 9, 'f'], ['hall', 6, 'm'], ['bath', 4.5, 'm'], ['wc', 1.6, 'm'], ['master', 12, 'b'], ['mamad', 9.5, 'b']],
   4: [['salon', 28, 'f'], ['kitchen', 10, 'f'], ['hall', 7, 'm'], ['bath', 4.5, 'm'], ['wc', 1.6, 'm'], ['suite', 3.5, 'm'], ['master', 13, 'b'], ['bed', 10.5, 'b'], ['mamad', 10, 'b']],
   5: [['salon', 32, 'f'], ['kitchen', 12, 'f'], ['hall', 9, 'm'], ['bath', 5, 'm'], ['wc', 1.6, 'm'], ['suite', 4, 'm'], ['master', 14, 'b'], ['bed', 11, 'b'], ['bed', 11, 'b'], ['mamad', 10.5, 'b']],
-};
-const BALCONY = { 3: 10, 4: 12, 5: 14 };   // מ"ר (טווח 10–14 לפי המקור; 3 חד' – הנחה)
+});
+const BALCONY = deepFreeze({ 3: 10, 4: 12, 5: 14 });   // מ"ר (טווח 10–14 לפי המקור; 3 חד' – הנחה)
 const NET_TO_GROSS = 1 / 0.82;             // 100 ברוטו ≈ 80–85 נטו
 const minOf = key => MIN[key === 'master' ? 'bed' : key];
 
 /* planApartment(rooms) → { W, D, rooms[{key,he,x,z,w,d,area,ok}], net, gross, balcony, worstSlack }
    פריסה בשלוש רצועות לרוחב W: כל חדר ברוחב area/depth. W נבחר בחיפוש כך שהמרווח מעל המינימום (יחס מידה/מינימום) מקסימלי. */
-const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+const hasOwn = (o, k) => !!o && typeof k !== 'symbol' && Object.prototype.hasOwnProperty.call(o, k);
+const toNum = v => (typeof v === 'symbol' ? NaN : Number(v));
 function planApartment(n = 4) {
-  const roomsN = hasOwn(TEMPLATES, n) ? n : 4;
+  const roomsN = (typeof n !== 'symbol' && hasOwn(TEMPLATES, n)) ? Number(n) : 4;
   const tpl = TEMPLATES[roomsN], bands = { f: [], m: [], b: [] };
   tpl.forEach(([key, area, band]) => bands[band].push({ key, area }));
   const A = tpl.reduce((s, r) => s + r[1], 0);
@@ -56,9 +63,12 @@ function planApartment(n = 4) {
    מחזיר { group, plan, labels[{he,x,y,z}], drawCalls }. קואורדינטות מקומיות: x לרוחב החזית, z = 0 קו החזית לרחוב (z שלילי = מרפסת/רחוב), y למעלה.
    הדירה בקומה floor; גרעין המדרגות מאחורי הלובי. כל האטום במש אחד (צבעי קודקוד) + זכוכית במש שני = 2 קריאות ציור. */
 function buildProperty(THREE, opts = {}) {
+  if (!THREE || typeof THREE.BufferGeometry !== 'function' || typeof THREE.Float32BufferAttribute !== 'function'
+    || typeof THREE.Mesh !== 'function' || typeof THREE.MeshLambertMaterial !== 'function'
+    || typeof THREE.Group !== 'function') return null;
   const o = opts && typeof opts === 'object' ? opts : {};
-  const plan = planApartment(o.rooms || 4), after = o.state === 'after', FH = plan.floorH;
-  const rawFl = o.floor == null ? 2 : Number(o.floor);
+  const plan = planApartment(o.rooms === undefined ? 4 : o.rooms), after = o.state === 'after', FH = plan.floorH;
+  const rawFl = o.floor == null ? 2 : toNum(o.floor);
   const fl = Number.isFinite(rawFl) ? Math.max(0, Math.min(60, Math.floor(rawFl))) : 2;
   const y0 = fl * FH;
   const P = [], N = [], C = [], G = { P: [], N: [], C: [] };
@@ -75,7 +85,7 @@ function buildProperty(THREE, opts = {}) {
   // ---- לובי (קומת קרקע): רצפה, קירות עם פתח דלת לרחוב, תיבות דואר, מעלית, מדרגות עד קומת הדירה ----
   const LW = 5.0, LD = 6.0, lx = W + 0.6;   // הלובי והגרעין צמודים לדירה מצד ימין (proc)
   box(lx, -0.05, 0, lx + LW, 0, LD, col.lobby);
-  const rawDoor = Number(o.entranceWidth);
+  const rawDoor = toNum(o.entranceWidth);
   const door = Number.isFinite(rawDoor) && rawDoor > 0 ? Math.max(0.8, Math.min(LW - 0.4, rawDoor)) : 1.2;
   box(lx, 0, -EXT, lx + (LW - door) / 2, CEIL, 0, col.ext); box(lx + (LW + door) / 2, 0, -EXT, lx + LW, CEIL, 0, col.ext); box(lx + (LW - door) / 2, 2.2, -EXT, lx + (LW + door) / 2, CEIL, 0, col.ext);
   box(lx + (LW - door) / 2, 0, -0.06, lx + (LW + door) / 2, 2.2, -0.02, [0.3, 0.35, 0.38], G);   // דלת זכוכית
@@ -133,7 +143,10 @@ function buildProperty(THREE, opts = {}) {
   const group = new THREE.Group(); group.name = 'esh-property'; group.add(mOpaque); group.add(mGlass);
   const labels = plan.rooms.filter(r => r.area >= 4).map(r => ({ he: SHORT[r.key] + ' ' + Math.round(r.w * r.d) + ' מ"ר', x: r.x + r.w / 2, y: y0 + 1.4, z: r.z + r.d / 2 }));
   labels.push({ he: 'מרפסת ' + B.area + (after ? ' מ"ר' : ' (סגורה)'), x: B.x + B.w / 2, y: y0 + 1.2, z: B.z / 2 }, { he: 'לובי · דלת לרחוב', x: lx + LW / 2, y: 1.5, z: 1.5 });
+  let disposed = false;
   function dispose() {
+    if (disposed) return;
+    disposed = true;
     for (const m of [mOpaque, mGlass]) {
       if (m.geometry && m.geometry.dispose) m.geometry.dispose();
       if (m.material && m.material.dispose) m.material.dispose();

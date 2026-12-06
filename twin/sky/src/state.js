@@ -19,8 +19,10 @@ const mod = (a, n) => ((a % n) + n) % n;
  */
 export function createSkyState(o) {
   o = o && typeof o === 'object' ? o : {};
-  const obs = observer(o.lat, o.lon, o.elev || 0);
-  const opt = { refraction: o.refraction !== false, pressure: o.pressure, temperature: o.temperature, gammaDeg: o.gammaDeg || 0 };
+  const obs = observer(o.lat, o.lon, Number.isFinite(o.elev) ? o.elev : 0);
+  const gammaDeg = Number.isFinite(o.gammaDeg) ? o.gammaDeg : 0;
+  const defaultMaxRefresh = (Number.isFinite(o.maxRefreshPerFrame) && o.maxRefreshPerFrame >= 0) ? Math.floor(o.maxRefreshPerFrame) : 1;
+  const opt = { refraction: o.refraction !== false, pressure: o.pressure, temperature: o.temperature, gammaDeg };
   const cache = {};   // name → {jd, ra, dec, dist(km), dra, ddec, ddist (per day), tau, lam, extra}
   const S = { obs, opt, bodies: {}, matrix: null, stars: null, ctx: null, refreshed: 0, stale: 0 };
   function sample(name, c) {
@@ -38,13 +40,13 @@ export function createSkyState(o) {
     S.refreshed++;
   }
   /** Advance to an instant (Date | ms | {jdUT}). Returns S (positions in S.bodies[name]). */
-  S.update = function (t, maxRefresh = o.maxRefreshPerFrame ?? 1) {
+  S.update = function (t, maxRefresh = defaultMaxRefresh) {
     if (t == null || (typeof t === 'number' && !Number.isFinite(t)) || (t instanceof Date && !Number.isFinite(t.getTime())) ||
       (typeof t === 'object' && !(t instanceof Date) && ((t.jdUT !== undefined && !Number.isFinite(t.jdUT)) || (t.jdTT !== undefined && !Number.isFinite(t.jdTT))))) {
       return S;
     }
     const c = time(t); if (!c || !Number.isFinite(c.jdTT) || !Number.isFinite(c.jdUT)) return S;
-    S.ctx = c; let budget = maxRefresh; S.stale = 0;
+    S.ctx = c; let budget = (Number.isFinite(maxRefresh) && maxRefresh >= 0) ? Math.floor(maxRefresh) : defaultMaxRefresh; S.stale = 0;
     for (const n of BODIES) {
       const k = cache[n];
       const need = !k || Math.abs(c.jdTT - k.jd) > WINDOW_D[n];
@@ -68,7 +70,7 @@ export function createSkyState(o) {
       const denom = 2 * r * D;
       const ci = denom > 0 ? Math.max(-1, Math.min(1, (r * r + D * D - R * R) / denom)) : 1;
       b.phase = (1 + ci) / 2; b.phaseAngle = Math.acos(ci) * 180 / Math.PI; }
-    S.matrix = equatorialToTwinMatrix(c, o.lat, o.lon, o.gammaDeg || 0);
+    S.matrix = equatorialToTwinMatrix(c, obs.lat, obs.lon, gammaDeg);
     if (!S.stars || Math.abs(S.stars.jdTT - c.jdTT) > 0.5) S.stars = starField(c);
     return S;
   };

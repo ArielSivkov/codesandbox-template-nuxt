@@ -8,11 +8,18 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
-  } else {
+  } else if (root) {
     root.TwinStarlinkMeshResilience = factory();
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+
+  const deepFreeze = o => {
+    if (!o || typeof o !== 'object') return o;
+    Object.freeze(o);
+    for (const k of Object.keys(o)) deepFreeze(o[k]);
+    return o;
+  };
 
   const C_LIGHT = 299792458.0;
   const MESH_RF_CONFIG = Object.freeze({
@@ -40,7 +47,7 @@
     inverterEfficiency: 0.94
   });
 
-  const ASHDOD_MESH_NODES = Object.freeze([
+  const ASHDOD_MESH_NODES = deepFreeze([
     { id: 0,  code: 'GW_KTOWERS',        role: 'GATEWAY', nameHe: 'שער Starlink מגדלי K (+148m)',          enu: [-160.0, 148.0,  110.0], scene: [-48.0, 53.0,  34.0] },
     { id: 1,  code: 'GW_PORT_BARGE',     role: 'GATEWAY', nameHe: 'שער Starlink נמל אשדוד (+18m)',         enu: [-420.0,  18.0, -340.0], scene: [-95.0,  8.0, -88.0] },
     { id: 2,  code: 'GW_GIVAT_YONA',     role: 'GATEWAY', nameHe: 'שער Starlink גבעת יונה (+53m)',         enu: [ 310.0,  53.0, -290.0], scene: [ 82.0, 26.0, -76.0] },
@@ -55,7 +62,7 @@
     { id: 11, code: 'EDGE_NORTH_INDUST', role: 'EDGE',    nameHe: 'מוקד Edge-AI אזור תעשייה צפוני',        enu: [ 210.0,  16.0, -140.0], scene: [ 58.0,  8.0, -42.0] }
   ]);
 
-  const EMERGENCY_SCENARIOS = Object.freeze({
+  const EMERGENCY_SCENARIOS = deepFreeze({
     NOMINAL_FIBER_AND_STARLINK: {
       id: 'NOMINAL_FIBER_AND_STARLINK',
       nameHe: 'שגרה: סיבים אופטיים + חשמל רציף + גיבוי Starlink',
@@ -361,8 +368,13 @@
   }
 
   function createThreeMeshResilienceLayer(THREE, parentGroup, options = {}) {
-    if (!THREE) return null;
+    if (!THREE || typeof THREE.Group !== 'function' || typeof THREE.OctahedronGeometry !== 'function'
+      || typeof THREE.MeshBasicMaterial !== 'function' || typeof THREE.InstancedMesh !== 'function'
+      || typeof THREE.BufferGeometry !== 'function' || typeof THREE.BufferAttribute !== 'function'
+      || typeof THREE.LineBasicMaterial !== 'function' || typeof THREE.LineSegments !== 'function'
+      || typeof THREE.Object3D !== 'function' || typeof THREE.Color !== 'function') return null;
     const opts = (options && typeof options === 'object') ? options : {};
+    let disposed = false;
     const group = new THREE.Group();
     if (parentGroup && typeof parentGroup.add === 'function') parentGroup.add(group);
 
@@ -392,6 +404,7 @@
     let currentReport = evaluateEmergencyMeshScenario(opts.scenarioKey || 'BLACKOUT_AND_FIBER_CUT');
 
     function applyScenario(scenarioKey) {
+      if (disposed) return currentReport;
       currentReport = evaluateEmergencyMeshScenario(scenarioKey);
 
       for (let i = 0; i < ASHDOD_MESH_NODES.length; i++) {
@@ -452,6 +465,7 @@
     }
 
     function updatePulse(timeSec) {
+      if (disposed) return;
       const t = Number.isFinite(timeSec) ? timeSec : 0;
       for (let i = 0; i < ASHDOD_MESH_NODES.length; i++) {
         const nd = ASHDOD_MESH_NODES[i];
@@ -469,13 +483,15 @@
     applyScenario(opts.scenarioKey || 'BLACKOUT_AND_FIBER_CUT');
 
     function dispose() {
+      if (disposed) return;
+      disposed = true;
       if (group.parent) group.parent.remove(group);
       else if (parentGroup && typeof parentGroup.remove === 'function') parentGroup.remove(group);
-      nodeGeo.dispose();
-      nodeMat.dispose();
-      if (typeof nodeInst.dispose === 'function') nodeInst.dispose();
-      lineGeo.dispose();
-      lineMat.dispose();
+      if (nodeGeo && typeof nodeGeo.dispose === 'function') nodeGeo.dispose();
+      if (nodeMat && typeof nodeMat.dispose === 'function') nodeMat.dispose();
+      if (nodeInst && typeof nodeInst.dispose === 'function') nodeInst.dispose();
+      if (lineGeo && typeof lineGeo.dispose === 'function') lineGeo.dispose();
+      if (lineMat && typeof lineMat.dispose === 'function') lineMat.dispose();
     }
 
     return {

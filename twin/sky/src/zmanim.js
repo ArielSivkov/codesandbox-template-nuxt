@@ -33,7 +33,7 @@ export function tzOffsetHours(jdUT, tz, lon) {
     return Math.round((asUTC - Math.floor(d.getTime() / 1000) * 1000) / 60000) / 60;
   } catch (e) { return safeLon / 15; }
 }
-export function elevationDip(elevM) { return elevM > 0 ? Math.acos(R_KJ / (R_KJ + elevM / 1000)) * 180 / Math.PI : 0; }
+export function elevationDip(elevM) { return Number.isFinite(elevM) && elevM > 0 ? Math.acos(R_KJ / (R_KJ + elevM / 1000)) * 180 / Math.PI : 0; }
 
 function sunAlt(jd, obs) { return body('Sun', { jdUT: jd }, obs, { refraction: false }).alt; }
 function sunHA(jd, obs) { return body('Sun', { jdUT: jd }, obs, { refraction: false }).hourAngle; }
@@ -43,7 +43,7 @@ function solve(f, a, b, target) {   // f increasing or decreasing on [a,b]; retu
   return (a + b) / 2;
 }
 
-export const ZMAN_LABELS = {
+export const ZMAN_LABELS = Object.freeze({
   alos16_1: 'עלות השחר (16.1°)', alos72: 'עלות השחר (72 דק׳ לפני הנץ)',
   misheyakir11_5: 'משיכיר – טלית ותפילין (11.5°)', misheyakir11: 'משיכיר (11°)', misheyakir10_2: 'משיכיר (10.2°)',
   sunrise: 'הנץ החמה', sofZmanShmaMGA16_1: 'סוף זמן ק״ש – מג״א (16.1°)', sofZmanShmaMGA72: 'סוף זמן ק״ש – מג״א (72 דק׳)',
@@ -52,10 +52,10 @@ export const ZMAN_LABELS = {
   plagHamincha: 'פלג המנחה', sunset: 'שקיעה', tzeis8_5: 'צאת הכוכבים (8.5°)', tzeis13_5: 'צאת הכוכבים (13.5 דק׳)',
   tzeis18: 'צאת הכוכבים (18 דק׳)', tzeis24: 'צאת הכוכבים (24 דק׳)', tzeis16_1: 'צאת הכוכבים (16.1°)', tzeisRT72: 'צאת – רבנו תם (72 דק׳)',
   chatzosLayla: 'חצות הלילה',
-};
-export const ZMAN_ORDER = ['alos16_1', 'alos72', 'misheyakir11_5', 'misheyakir11', 'misheyakir10_2', 'sunrise', 'sofZmanShmaMGA16_1', 'sofZmanShmaMGA72',
+});
+export const ZMAN_ORDER = Object.freeze(['alos16_1', 'alos72', 'misheyakir11_5', 'misheyakir11', 'misheyakir10_2', 'sunrise', 'sofZmanShmaMGA16_1', 'sofZmanShmaMGA72',
   'sofZmanShmaGRA', 'sofZmanTfilaMGA16_1', 'sofZmanTfilaMGA72', 'sofZmanTfilaGRA', 'chatzos', 'minchaGedola', 'minchaKetana', 'plagHamincha', 'sunset',
-  'tzeis8_5', 'tzeis13_5', 'tzeis18', 'tzeis24', 'tzeis16_1', 'tzeisRT72', 'chatzosLayla'];
+  'tzeis8_5', 'tzeis13_5', 'tzeis18', 'tzeis24', 'tzeis16_1', 'tzeisRT72', 'chatzosLayla']);
 
 /**
  * Zmanim for a LOCAL civil date.
@@ -66,7 +66,7 @@ export const ZMAN_ORDER = ['alos16_1', 'alos72', 'misheyakir11_5', 'misheyakir11
  */
 export function zmanim(y, m, d, lat, lon, o = {}) {
   const opt = (o && typeof o === 'object') ? o : {};
-  const tz = opt.tz ?? (y >= 1918 ? 'Asia/Jerusalem' : 'lmt');
+  const tz = opt.tz ?? (Number.isFinite(y) && y >= 1918 ? 'Asia/Jerusalem' : 'lmt');
   if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d) || !Number.isFinite(lat) || !Number.isFinite(lon)) {
     const emptyT = {}, emptyLocal = {}, emptyList = [];
     for (const k of ZMAN_ORDER) { emptyT[k] = null; emptyLocal[k] = '—'; emptyList.push({ key: k, he: ZMAN_LABELS[k], jd: null, local: '—' }); }
@@ -74,11 +74,12 @@ export function zmanim(y, m, d, lat, lon, o = {}) {
       shaahZmanitGRA: null, shaahZmanitMGA72: null,
       params: { elev: 0, useElevation: false, dip: 0, horizonDeg: 0, sunriseAltitude: -50 / 60 } };
   }
-  const obs = observer(lat, lon, 0);
+  const latC = Math.max(-90, Math.min(90, lat)), lonC = Math.max(-180, Math.min(180, lon));
+  const obs = observer(latC, lonC, 0);
   const jd0 = jdFromCalendar(y, m, d, opt.calendar || 'auto');             // 00:00 UT of that calendar day
-  const off = tzOffsetHours(jd0 + 0.5 - lon / 360, tz, lon) / 24;
+  const off = tzOffsetHours(jd0 + 0.5 - lonC / 360, tz, lonC) / 24;
   // meridian transit near local noon (Newton on the hour angle)
-  let tr = jd0 + 0.5 - lon / 360;
+  let tr = jd0 + 0.5 - lonC / 360;
   for (let i = 0; i < 4; i++) tr -= sunHA(tr, obs) / 360 * 0.99727;
   const alt = jd => sunAlt(jd, obs);
   const am = h => solve(alt, tr - 0.5, tr, h), pm = h => solve(alt, tr, tr + 0.5, h);
@@ -99,7 +100,7 @@ export function zmanim(y, m, d, lat, lon, o = {}) {
   T.minchaGedola = zm(T.sunrise, T.sunset, 6.5); T.minchaKetana = zm(T.sunrise, T.sunset, 9.5); T.plagHamincha = zm(T.sunrise, T.sunset, 10.75);
   T.chatzosLayla = tr + 0.5;
   const local = {}, list = [];
-  for (const k of Object.keys(T)) local[k] = fmtLocal(T[k], tz, lon);
+  for (const k of Object.keys(T)) local[k] = fmtLocal(T[k], tz, lonC);
   for (const k of ZMAN_ORDER) list.push({ key: k, he: ZMAN_LABELS[k], jd: T[k], local: local[k] });
   return { times: T, local, list, tz, utcOffsetHours: off * 24, transit: tr,
     shaahZmanitGRA: (T.sunrise != null && T.sunset != null) ? (T.sunset - T.sunrise) * 1440 / 12 : null,
@@ -114,7 +115,8 @@ export function fmtLocal(jd, tz, lon) {
 /** Seasonal ("zmanit") hour of an instant: {hour 0..12 since sunrise (day) or since sunset (night), isDay} */
 export function shaahZmanitOf(jdUT, z) {
   if (!z || !z.times || !Number.isFinite(jdUT)) return null;
-  const T = z.times; if (T.sunrise == null || T.sunset == null || T.sunset <= T.sunrise) return null;
+  const T = z.times;
+  if (!Number.isFinite(T.sunrise) || !Number.isFinite(T.sunset) || T.sunset <= T.sunrise) return null;
   if (jdUT >= T.sunrise && jdUT < T.sunset) return { isDay: true, hour: (jdUT - T.sunrise) / (T.sunset - T.sunrise) * 12 };
   const nightLen = 1 - (T.sunset - T.sunrise);
   if (nightLen <= 1e-9) return null;

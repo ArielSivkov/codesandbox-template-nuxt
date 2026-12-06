@@ -9,23 +9,27 @@
 const EPOCH = -1373427;                      // R.D. of 1 Tishrei AM 1 (Julian 7 Oct 3761 BCE)
 const RD_JD = 1721424.5;                     // JD = RD + RD_JD (RD counts from midnight)
 const floor = Math.floor, mod = (a, n) => ((a % n) + n) % n;
-export const MONTHS_HE = ['', 'ניסן', 'אייר', 'סיוון', 'תמוז', 'אב', 'אלול', 'תשרי', 'חשוון', 'כסלו', 'טבת', 'שבט', 'אדר', 'אדר ב׳'];
-export const DAYS_HE = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+export const MONTHS_HE = Object.freeze(['', 'ניסן', 'אייר', 'סיוון', 'תמוז', 'אב', 'אלול', 'תשרי', 'חשוון', 'כסלו', 'טבת', 'שבט', 'אדר', 'אדר ב׳']);
+export const DAYS_HE = Object.freeze(['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת']);
 
-export const isLeap = y => mod(7 * y + 1, 19) < 7;
+const safeYear = y => Number.isFinite(y) ? Math.max(-100000, Math.min(100000, floor(y))) : 5760;
+export const isLeap = y => Number.isFinite(y) && mod(7 * floor(y) + 1, 19) < 7;
 export const lastMonth = y => (isLeap(y) ? 13 : 12);
 function elapsedDays(y) {
-  const months = floor((235 * y - 234) / 19), parts = 12084 + 13753 * months, days = 29 * months + floor(parts / 25920);
+  const yi = safeYear(y);
+  const months = floor((235 * yi - 234) / 19), parts = 12084 + 13753 * months, days = 29 * months + floor(parts / 25920);
   return mod(3 * (days + 1), 7) < 3 ? days + 1 : days;
 }
 function yearCorrection(y) {
-  const ny0 = elapsedDays(y - 1), ny1 = elapsedDays(y), ny2 = elapsedDays(y + 1);
+  const yi = safeYear(y);
+  const ny0 = elapsedDays(yi - 1), ny1 = elapsedDays(yi), ny2 = elapsedDays(yi + 1);
   return ny2 - ny1 === 356 ? 2 : ny1 - ny0 === 382 ? 1 : 0;
 }
-export const newYear = y => EPOCH + elapsedDays(y) + yearCorrection(y);
-export const daysInYear = y => newYear(y + 1) - newYear(y);
+export const newYear = y => { const yi = safeYear(y); return EPOCH + elapsedDays(yi) + yearCorrection(yi); };
+export const daysInYear = y => { const yi = safeYear(y); return newYear(yi + 1) - newYear(yi); };
 const longHeshvan = y => mod(daysInYear(y), 10) === 5, shortKislev = y => mod(daysInYear(y), 10) === 3;
 export function monthLength(m, y) {
+  if (!Number.isFinite(m) || !Number.isFinite(y)) return 29;
   if (m === 2 || m === 4 || m === 6 || m === 10 || m === 13 || (m === 12 && !isLeap(y)) || (m === 8 && !longHeshvan(y)) || (m === 9 && shortKislev(y))) return 29;
   return 30;
 }
@@ -43,6 +47,7 @@ export function rdFromHebrew(y, m, d) {
 }
 export function hebrewFromRd(rd) {
   if (!Number.isFinite(rd) || Math.abs(rd) > 1e8) return { y: 5760, m: 10, d: 23 };
+  rd = floor(rd);
   const approx = floor((rd - EPOCH) / (35975351 / 98496)) + 1;
   let y = approx - 1;
   for (let guard = 0; newYear(y + 1) <= rd && guard < 16; guard++) y++;          // R-D: MAX y ≥ approx−1 with new-year(y) ≤ date
@@ -50,8 +55,8 @@ export function hebrewFromRd(rd) {
   for (let g = 0; rd > rdFromHebrew(y, m, monthLength(m, y)); g++) { if (g > 13) throw new Error('hebrewFromRd: no month for ' + rd); m = m === lastMonth(y) ? 1 : m + 1; }
   return { y, m, d: rd - rdFromHebrew(y, m, 1) + 1 };
 }
-export const rdFromJd = jd => floor(jd - RD_JD);
-export const jdFromRd = rd => rd + RD_JD;      // midnight starting that civil day (UT-based, not local!)
+export const rdFromJd = jd => Number.isFinite(jd) ? floor(jd - RD_JD) : 730120;
+export const jdFromRd = rd => Number.isFinite(rd) ? rd + RD_JD : 2451544.5;      // midnight starting that civil day (UT-based, not local!)
 
 /**
  * Hebrew date of an instant (JD UT) at a place: local civil day by lon/15 (local mean time), +1 after sunset.
@@ -82,12 +87,14 @@ export function molad(y, m) {
     return { y: 5760, m: 7, moment: fallbackRd, dow: mod(fallbackRd, 7), hours: 0, chalakim: 0, minutes: 0, chalakimRem: 0,
       jdUT: fallbackRd + RD_JD - 35.2354 / 360, text: '' };
   }
-  const yy = m < 7 ? y + 1 : y, monthsElapsed = m - 7 + floor((235 * yy - 234) / 19);
+  const yi = safeYear(y);
+  const mi = Math.max(1, Math.min(lastMonth(yi), floor(m)));
+  const yy = mi < 7 ? yi + 1 : yi, monthsElapsed = mi - 7 + floor((235 * yy - 234) / 19);
   const moment = EPOCH - 876 / 25920 + monthsElapsed * (29 + 12 / 24 + 793 / 25920);
   const t = moment + 0.25;                         // day count starting 18:00 the evening before
   const day = floor(t), frac = t - day, partsTotal = Math.round(frac * 25920);
   const hours = floor(partsTotal / 1080), chalakim = partsTotal % 1080;
-  return { y, m, moment, dow: mod(day, 7), hours, chalakim, minutes: floor(chalakim / 18), chalakimRem: chalakim % 18,
+  return { y: yi, m: mi, moment, dow: mod(day, 7), hours, chalakim, minutes: floor(chalakim / 18), chalakimRem: chalakim % 18,
     jdUT: moment + RD_JD - 35.2354 / 360,
     text: `יום ${DAYS_HE[mod(day, 7)]}, ${hours} שעות ו-${chalakim} חלקים (מ-18:00 בערב הקודם, שעון ירושלים)` };
 }

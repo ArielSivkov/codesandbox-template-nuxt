@@ -11,7 +11,7 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
-  } else {
+  } else if (root) {
     root.TwinUav6DofAerospace = factory();
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
@@ -36,14 +36,15 @@
     PA12CF_MAX_SAFE_TEMP_C: 110.0,
     PA12CF_ANNEAL_TEMP_C: 95.0,
     ASHDOD_TOWERS_ENU: Object.freeze([
-      { id: 'Rogozin27', name: 'רוגוזין 27', x: 18.0, y: 24.0, w: 22.0, h: 52.0 },
-      { id: 'HaErez4', name: 'הארז 4', x: -12.0, y: -10.0, w: 18.0, h: 30.0 },
-      { id: 'KTowerA', name: 'מגדלי K', x: -85.0, y: 65.0, w: 32.0, h: 160.0 },
-      { id: 'DimriTower', name: 'מגדל דמרי', x: 75.0, y: -55.0, w: 28.0, h: 142.0 }
+      Object.freeze({ id: 'Rogozin27', name: 'רוגוזין 27', x: 18.0, y: 24.0, w: 22.0, h: 52.0 }),
+      Object.freeze({ id: 'HaErez4', name: 'הארז 4', x: -12.0, y: -10.0, w: 18.0, h: 30.0 }),
+      Object.freeze({ id: 'KTowerA', name: 'מגדלי K', x: -85.0, y: 65.0, w: 32.0, h: 160.0 }),
+      Object.freeze({ id: 'DimriTower', name: 'מגדל דמרי', x: 75.0, y: -55.0, w: 28.0, h: 142.0 })
     ])
   });
 
   function safeNum(v, fb) {
+    if (typeof v === 'symbol' || v == null) return fb;
     const n = Number(v);
     return Number.isFinite(n) ? n : fb;
   }
@@ -55,7 +56,7 @@
 
   function safeQuat(q) {
     if (!q || typeof q.length !== 'number' || q.length < 4) return [1, 0, 0, 0];
-    const w = Number(q[0]), x = Number(q[1]), y = Number(q[2]), z = Number(q[3]);
+    const w = safeNum(q[0], NaN), x = safeNum(q[1], NaN), y = safeNum(q[2], NaN), z = safeNum(q[3], NaN);
     if (!Number.isFinite(w) || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return [1, 0, 0, 0];
     return [w, x, y, z];
   }
@@ -504,8 +505,12 @@
   }
 
   function createThreeUav6DofLayer(THREE, options = {}) {
-    if (!THREE) return null;
+    if (!THREE || typeof THREE.Group !== 'function' || typeof THREE.ConeGeometry !== 'function'
+      || typeof THREE.MeshStandardMaterial !== 'function' || typeof THREE.Mesh !== 'function'
+      || typeof THREE.BufferGeometry !== 'function' || typeof THREE.BufferAttribute !== 'function'
+      || typeof THREE.LineBasicMaterial !== 'function' || typeof THREE.LineSegments !== 'function') return null;
     const opts = (options && typeof options === 'object') ? options : {};
+    let disposed = false;
     const group = new THREE.Group();
     group.name = 'HR04_UAV_6DOF_Aerospace_Layer';
 
@@ -538,6 +543,7 @@
     group.add(windLines);
 
     function updateWindVectors(tSec, baseWindMps = 14.0) {
+      if (disposed) return;
       const posAttr = windGeom.getAttribute('position');
       const colAttr = windGeom.getAttribute('color');
       let idx = 0;
@@ -571,7 +577,7 @@
     }
 
     function updateUavPose(state6Dof) {
-      if (!state6Dof || typeof state6Dof !== 'object') return;
+      if (disposed || !state6Dof || typeof state6Dof !== 'object') return;
       const [e, n, u] = safeVec3(state6Dof.p, [0, 38, 42]);
       uavMesh.position.set(e, u, -n);
       const [qw, qx, qy, qz] = quatNormalize(state6Dof.q);
@@ -579,11 +585,13 @@
     }
 
     function dispose() {
+      if (disposed) return;
+      disposed = true;
       if (group.parent) group.parent.remove(group);
-      uavGeom.dispose();
-      uavMat.dispose();
-      windGeom.dispose();
-      windMat.dispose();
+      if (uavGeom && typeof uavGeom.dispose === 'function') uavGeom.dispose();
+      if (uavMat && typeof uavMat.dispose === 'function') uavMat.dispose();
+      if (windGeom && typeof windGeom.dispose === 'function') windGeom.dispose();
+      if (windMat && typeof windMat.dispose === 'function') windMat.dispose();
     }
 
     updateWindVectors(0, Math.min(200.0, Math.max(0.0, safeNum(opts.baseWindMps, 14.0))));
