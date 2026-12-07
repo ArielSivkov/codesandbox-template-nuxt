@@ -12,20 +12,38 @@ var SYNC_TAG = 'esh27-upload';
 var BUDGET_MS = 150000; // Chrome עוצר אירוע sync אחרי ~3 דקות; ממשיכים באירוע חדש
 
 if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') {
-  self.addEventListener('install', function () { self.skipWaiting(); });
-  self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
+  self.addEventListener('install', function () { try { if (typeof self.skipWaiting === 'function') self.skipWaiting(); } catch (_) {} });
+  self.addEventListener('activate', function (e) {
+    try {
+      if (e && typeof e.waitUntil === 'function' && self.clients && typeof self.clients.claim === 'function') e.waitUntil(self.clients.claim());
+    } catch (_) {}
+  });
 
   self.addEventListener('sync', function (e) {
-    if (e.tag === SYNC_TAG) e.waitUntil(flushQueue());
+    try {
+      if (e && e.tag === SYNC_TAG && typeof e.waitUntil === 'function') e.waitUntil(flushQueue());
+    } catch (_) {}
   });
+}
+
+function safeStr(v, fb) {
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+  return fb || '';
 }
 
 function idbOpen(name, upgrade) {
   return new Promise(function (resolve, reject) {
-    var r = indexedDB.open(name, 1);
-    r.onupgradeneeded = function (ev) { upgrade(ev.target.result); };
-    r.onsuccess = function () { resolve(r.result); };
-    r.onerror = function () { reject(r.error); };
+    try {
+      if (typeof indexedDB === 'undefined' || !indexedDB || typeof indexedDB.open !== 'function') {
+        reject(new Error('indexedDB unavailable'));
+        return;
+      }
+      var r = indexedDB.open(name, 1);
+      r.onupgradeneeded = function (ev) { upgrade(ev.target.result); };
+      r.onsuccess = function () { resolve(r.result); };
+      r.onerror = function () { reject(r.error); };
+    } catch (err) { reject(err); }
   });
 }
 function openQueue() {
@@ -47,19 +65,22 @@ async function readKey() {
     var v = await reqP(db.transaction('kv').objectStore('kv').get('upload_key'));
     return typeof v === 'string' ? v : '';
   } catch (_) { return ''; }
-  finally { if (db) db.close(); }
+  finally { if (db) try { db.close(); } catch (_) {} }
 }
 
 async function pageIsVisible() {
-  var list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  return list.some(function (c) { return c.visibilityState === 'visible'; });
+  try {
+    if (typeof self === 'undefined' || !self.clients || typeof self.clients.matchAll !== 'function') return false;
+    var list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    return Array.isArray(list) && list.some(function (c) { return c && c.visibilityState === 'visible'; });
+  } catch (_) { return false; }
 }
 
 function itemSession(item) {
   if (!item || typeof item !== 'object') return 'bg_' + new Date().toISOString().slice(0, 10);
   if (typeof item.session === 'string' && item.session.trim()) return item.session.trim();
   if (item.meta && typeof item.meta === 'object' && typeof item.meta.session === 'string' && item.meta.session.trim()) return item.meta.session.trim();
-  var m = /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})_\d{5}$/.exec(String(item.id || ''));
+  var m = /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})_\d{5}$/.exec(safeStr(item.id, ''));
   return m ? m[1] : 'bg_' + new Date().toISOString().slice(0, 10);
 }
 function dataUrlToBytes(dataUrl) {
@@ -90,14 +111,16 @@ async function uploadOne(item, key, left) {
   if (!item || typeof item !== 'object' || typeof item.dataUrl !== 'string') return null;
   var body = dataUrlToBytes(item.dataUrl);
   if (!body.byteLength) return null;
-  var origin = (typeof self !== 'undefined' && self.location && self.location.origin) ? self.location.origin : 'https://scan.esh27.com';
+  var origin = (typeof self !== 'undefined' && self.location && typeof self.location.origin === 'string' && self.location.origin) ? self.location.origin : 'https://scan.esh27.com';
   var u = new URL('/api/upload', origin);
   u.searchParams.set('session', itemSession(item));
-  u.searchParams.set('name', String((item && (item.name || item.id)) || 'frame.jpg'));
+  var nm = safeStr(item.name, '') || safeStr(item.id, '') || 'frame.jpg';
+  u.searchParams.set('name', nm);
   var rawMeta = item && item.meta && typeof item.meta === 'object' && !Array.isArray(item.meta) ? item.meta : {};
   var meta = Object.assign({}, rawMeta, { uploadedBy: 'sw-' + SW_VERSION });
-  var headers = { 'Content-Type': 'image/jpeg', 'X-Meta': metaB64Url(meta), 'X-Queue-Depth': String(left) };
-  if (key) headers['X-Key'] = key;
+  var qDepth = (typeof left === 'number' && Number.isFinite(left) && left >= 0) ? String(Math.floor(left)) : '0';
+  var headers = { 'Content-Type': 'image/jpeg', 'X-Meta': metaB64Url(meta), 'X-Queue-Depth': qDepth };
+  if (typeof key === 'string' && key) headers['X-Key'] = key;
   return fetch(u.href, { method: 'POST', headers: headers, body: body });
 }
 
@@ -108,7 +131,7 @@ async function flushQueue() {
   try {
     var ids = await reqP(db.transaction('frames').objectStore('frames').getAllKeys());
     if (!Array.isArray(ids)) return;
-    ids.sort(function (a, b) { var sa = String(a), sb = String(b); return sa < sb ? -1 : sa > sb ? 1 : 0; });
+    ids.sort(function (a, b) { var sa = safeStr(a, ''), sb = safeStr(b, ''); return sa < sb ? -1 : sa > sb ? 1 : 0; });
     var t0 = Date.now(), failures = 0, ranOut = false;
     for (var i = 0; i < ids.length; i++) {
       if (Date.now() - t0 > BUDGET_MS) { ranOut = true; break; }
@@ -130,6 +153,6 @@ async function flushQueue() {
     if (failures > 0) throw new Error('upload failed, browser will retry later'); // הדפדפן ינסה שוב עם המתנה
     if (ranOut && self.registration && self.registration.sync && typeof self.registration.sync.register === 'function') await self.registration.sync.register(SYNC_TAG); // נגמר הזמן – ממשיכים באירוע חדש
   } finally {
-    db.close();
+    try { db.close(); } catch (_) {}
   }
 }

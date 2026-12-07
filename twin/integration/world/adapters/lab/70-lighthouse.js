@@ -4,6 +4,35 @@
   'use strict';
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   const S = { group: null };
+  function getPlaceFn() {
+    try { return typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function' ? window.YZW_placeITM : null; } catch (_) { return null; }
+  }
+  function hasThree(T) {
+    return !!(T && typeof T.Group === 'function' && typeof T.Mesh === 'function'
+      && typeof T.CylinderGeometry === 'function' && typeof T.TorusGeometry === 'function'
+      && typeof T.SphereGeometry === 'function' && typeof T.MeshStandardMaterial === 'function');
+  }
+  function free(root) {
+    if (!root) return;
+    try {
+      if (!root.userData) root.userData = {};
+      if (!Object.isFrozen(root.userData)) root.userData.__disposed = true;
+    } catch (_) {}
+    try { if (root.parent && typeof root.parent.remove === 'function') root.parent.remove(root); } catch (_) {}
+    const gs = new Set(), ms = new Set(), ts = new Set();
+    try {
+      if (typeof root.traverse === 'function') {
+        root.traverse(o => {
+          if (!o) return;
+          if (o.geometry) gs.add(o.geometry);
+          if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m) { ms.add(m); if (m.map) ts.add(m.map); } });
+        });
+      }
+    } catch (_) {}
+    gs.forEach(x => { try { if (typeof x.dispose === 'function') x.dispose(); } catch (_) {} });
+    ts.forEach(x => { try { if (typeof x.dispose === 'function') x.dispose(); } catch (_) {} });
+    ms.forEach(x => { try { if (typeof x.dispose === 'function') x.dispose(); } catch (_) {} });
+  }
   function checker() {
     const mkFallback = () => {
       if (typeof THREE.DataTexture !== 'function') return null;
@@ -11,12 +40,14 @@
       dt.needsUpdate = true;
       return dt;
     };
-    if (typeof document === 'undefined' || !document.createElement) return mkFallback();
-    const c = document.createElement('canvas'); c.width = 256; c.height = 320; const x = c.getContext && c.getContext('2d');
-    if (!x) return mkFallback();
-    for (let i = 0; i < 8; i++) for (let j = 0; j < 10; j++) { x.fillStyle = (i + j) % 2 ? '#ffffff' : '#c8262b'; x.fillRect(i * 32, j * 32, 32, 32); }
-    if (typeof THREE.CanvasTexture !== 'function') return mkFallback();
-    const t = new THREE.CanvasTexture(c); t.anisotropy = 4; if ('colorSpace' in t) t.colorSpace = THREE.SRGBColorSpace; return t;
+    try {
+      if (typeof document === 'undefined' || !document || !document.createElement) return mkFallback();
+      const c = document.createElement('canvas'); c.width = 256; c.height = 320; const x = c && c.getContext && c.getContext('2d');
+      if (!x) return mkFallback();
+      for (let i = 0; i < 8; i++) for (let j = 0; j < 10; j++) { x.fillStyle = (i + j) % 2 ? '#ffffff' : '#c8262b'; x.fillRect(i * 32, j * 32, 32, 32); }
+      if (typeof THREE.CanvasTexture !== 'function') return mkFallback();
+      const t = new THREE.CanvasTexture(c); t.anisotropy = 4; if ('colorSpace' in t) t.colorSpace = THREE.SRGBColorSpace; return t;
+    } catch (_) { return mkFallback(); }
   }
   function build() {
     const T = THREE, g = new T.Group(); g.name = 'lab-lighthouse';
@@ -37,31 +68,21 @@
   }
   YZW.register({ id: 'lab-lighthouse', order: 70,
     init(world) {
-      if (S.group) this.dispose();
+      free(S.group); S.group = null;
       if (!world || !world.scene || typeof THREE === 'undefined') return;
-      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      const placeFn = getPlaceFn();
       const hasAdd = typeof world.scene.add === 'function';
-      if (!hasPlace && !hasAdd) return;
-      S.group = build();
-      if (hasPlace) window.YZW_placeITM(S.group, 166612, 635819);
-      else world.scene.add(S.group);
+      if (!hasThree(THREE) || (!placeFn && !hasAdd)) return;
+      let built = null;
+      try {
+        built = build();
+        if (placeFn) placeFn(built, 166612, 635819);
+        else world.scene.add(built);
+        S.group = built;
+      } catch (_) {
+        free(built); S.group = null;
+      }
     },
     update() {},
-    dispose() {
-      if (!S.group) return;
-      const root = S.group;
-      S.group = null;
-      (root.userData = root.userData || {}).__disposed = true;
-      if (root.parent && typeof root.parent.remove === 'function') root.parent.remove(root);
-      const gs = new Set(), ms = new Set(), ts = new Set();
-      if (typeof root.traverse === 'function') {
-        root.traverse(o => {
-          if (o.geometry) gs.add(o.geometry);
-          if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m) { ms.add(m); if (m.map) ts.add(m.map); } });
-        });
-      }
-      gs.forEach(x => typeof x.dispose === 'function' && x.dispose());
-      ts.forEach(x => typeof x.dispose === 'function' && x.dispose());
-      ms.forEach(x => typeof x.dispose === 'function' && x.dispose());
-    } });
+    dispose() { free(S.group); S.group = null; } });
 })();

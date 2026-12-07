@@ -4,17 +4,24 @@
 
 export const SPEED_OF_SOUND = 343;
 const _hasOwn = Object.prototype.hasOwnProperty;
-export const clamp = (v, a, b) => (!Number.isFinite(v) ? a : v < a ? a : v > b ? b : v);
+const _deepFreeze = o => {
+  if (!o || typeof o !== 'object' || Object.isFrozen(o)) return o;
+  Object.freeze(o);
+  for (const k of Object.keys(o)) _deepFreeze(o[k]);
+  return o;
+};
+const _num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+export const clamp = (v, a, b) => (typeof v !== 'number' || !Number.isFinite(v) ? a : v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => {
-  const aS = Number.isFinite(a) ? a : 0, bS = Number.isFinite(b) ? b : aS, tS = Number.isFinite(t) ? t : 0;
+  const aS = _num(a, 0), bS = _num(b, aS), tS = _num(t, 0);
   return aS + (bS - aS) * tS;
 };
-export const dbToGain = db => (!Number.isFinite(db) ? 1 : Math.pow(10, clamp(db, -240, 60) / 20));
-export const gainToDb = g => 20 * Math.log10(Math.max(1e-12, Number.isFinite(g) ? g : 1e-12));
+export const dbToGain = db => (typeof db !== 'number' || !Number.isFinite(db) ? 1 : Math.pow(10, clamp(db, -240, 60) / 20));
+export const gainToDb = g => 20 * Math.log10(Math.max(1e-12, _num(g, 1e-12)));
 
 /** PRNG דטרמיניסטי (mulberry32) — כל הרעש והאירועים האקראיים נגזרים ממנו, אין Math.random. */
 export function rng(seed = 27) {
-  let a = seed >>> 0;
+  let a = (typeof seed === 'number' && Number.isFinite(seed) ? seed : 27) >>> 0;
   return function () {
     a = (a + 0x6D2B79F5) >>> 0;
     let t = a;
@@ -25,12 +32,12 @@ export function rng(seed = 27) {
 }
 
 // ---------- מצבי תנועה ----------
-export const MODES = ['walk', 'car', 'helicopter', 'jetpack', 'drone', 'jet', 'spaceship', 'boat'];
-export const MODE_ALIAS = { heli: 'helicopter', chopper: 'helicopter', foot: 'walk', ship: 'spaceship', plane: 'jet', uav: 'drone' };
+export const MODES = _deepFreeze(['walk', 'car', 'helicopter', 'jetpack', 'drone', 'jet', 'spaceship', 'boat']);
+export const MODE_ALIAS = _deepFreeze({ heli: 'helicopter', chopper: 'helicopter', foot: 'walk', ship: 'spaceship', plane: 'jet', uav: 'drone' });
 export const normMode = m => { const k = typeof m === 'string' ? m.toLowerCase() : (typeof m === 'number' ? String(m) : ''); return _hasOwn.call(MODE_ALIAS, k) ? MODE_ALIAS[k] : k; };
 
 /** פרמטרי מרחב לכל רכב: refDistance (בו העוצמה = 1), maxDistance, עדיפות, עוצמה בסיסית. */
-export const VEHICLE_SPATIAL = {
+export const VEHICLE_SPATIAL = _deepFreeze({
   walk:       { ref: 1.5, max: 60,   priority: 2, loud: 0.5 },
   car:        { ref: 6,   max: 600,  priority: 3, loud: 1.0 },
   helicopter: { ref: 40,  max: 4000, priority: 4, loud: 1.0 },
@@ -39,13 +46,13 @@ export const VEHICLE_SPATIAL = {
   jet:        { ref: 80,  max: 9000, priority: 5, loud: 1.0 },
   spaceship:  { ref: 25,  max: 3000, priority: 4, loud: 0.9 },
   boat:       { ref: 10,  max: 1500, priority: 3, loud: 1.0 },
-};
+});
 
 // ---------- רכב: מהירות → הילוך → סל"ד → תדר הצתה ----------
-export const CAR = {
+export const CAR = _deepFreeze({
   wheelR: 0.31, finalDrive: 3.9, gears: [3.5, 2.1, 1.45, 1.1, 0.87, 0.7],
   idle: 800, redline: 6500, shiftUp: 5600, shiftDown: 1900, cylinders: 4,
-};
+});
 /** מחזיר {gear (1..6), rpm}. הילוך אוטומטי עם היסטרזיס (prevGear). מתחת ל-5 מ/ש — מצמד מחליק: הגז מעלה סל"ד. */
 export function carRpm(speed, throttle = 0, prevGear = 1, cfg = CAR) {
   const C = (cfg && typeof cfg === 'object') ? cfg : CAR;
@@ -73,7 +80,7 @@ export const firingHz4 = (rpm, cyl = 4) => ((Number.isFinite(rpm) ? Math.max(0, 
 export const firingHz2 = (rpm, cyl = 3) => ((Number.isFinite(rpm) ? Math.max(0, rpm) : 0) / 60) * (Number.isFinite(cyl) && cyl > 0 ? cyl : 3);
 
 // ---------- מסוק ----------
-export const HELI = { rotorRpm: 390, blades: 4, tailRatio: 5.4, tailBlades: 2 };
+export const HELI = _deepFreeze({ rotorRpm: 390, blades: 4, tailRatio: 5.4, tailBlades: 2 });
 /** סל"ד רוטור: במצב פעיל קבוע כמעט (גוברנר), יורד קלות בקולקטיב גבוה. spool 0..1 בזמן הנעה. */
 export const heliRotorRpm = (collective = 0.5, spool = 1, cfg = HELI) => {
   const C = (cfg && typeof cfg === 'object') ? cfg : HELI;
@@ -83,7 +90,7 @@ export const heliRotorRpm = (collective = 0.5, spool = 1, cfg = HELI) => {
 export const bladePassHz = (rotorRpm, blades = HELI.blades) => ((Number.isFinite(rotorRpm) ? Math.max(0, rotorRpm) : 0) / 60) * (Number.isFinite(blades) && blades > 0 ? blades : HELI.blades);
 
 // ---------- רחפן ----------
-export const DRONE = { rpmMax: 14000, blades: 2, idleThrust: 0.06 };
+export const DRONE = _deepFreeze({ rpmMax: 14000, blades: 2, idleThrust: 0.06 });
 /** דחף ∝ rpm² ⇒ rpm ∝ √דחף. thrust 0..1 של דחף מקסימלי; מחזיר תדר מעבר להבים. */
 export function droneMotorHz(thrust, cfg = DRONE) {
   const C = (cfg && typeof cfg === 'object') ? cfg : DRONE;
@@ -103,7 +110,7 @@ export function jetSpool(n1, throttle, dt) {
 export const jetWhineHz = n1 => 700 + 3300 * clamp(n1, 0, 1.1);
 
 // ---------- סירה (מנוע חיצוני 3 צילינדרים, 2 פעימות) ----------
-export const BOAT = { idle: 900, max: 5800, cylinders: 3 };
+export const BOAT = _deepFreeze({ idle: 900, max: 5800, cylinders: 3 });
 export function boatRpm(throttle, cfg = BOAT) {
   const C = (cfg && typeof cfg === 'object') ? cfg : BOAT;
   const idle = Number.isFinite(C.idle) ? C.idle : BOAT.idle;
@@ -140,12 +147,14 @@ export const occlusionGain = occ => (!Number.isFinite(occ) || occ <= 0 ? 1 : cla
 /** דופלר: f' = f·(c + vL·u)/(c + vS·u), u = וקטור יחידה מהמאזין אל המקור. מוגבל ל-[0.5, 2]. */
 export function dopplerFactor(sp, sv, lp, lv, c = SPEED_OF_SOUND) {
   if (!sp || !lp || !sv || !lv) return 1;
+  if (!Number.isFinite(sp.x) || !Number.isFinite(sp.y) || !Number.isFinite(sp.z)
+    || !Number.isFinite(lp.x) || !Number.isFinite(lp.y) || !Number.isFinite(lp.z)) return 1;
   const cSafe = Number.isFinite(c) && c > 0 ? c : SPEED_OF_SOUND;
   const dx = sp.x - lp.x, dy = sp.y - lp.y, dz = sp.z - lp.z;
   const d = Math.hypot(dx, dy, dz);
   if (!Number.isFinite(d) || d < 1e-3) return 1;
   const ux = dx / d, uy = dy / d, uz = dz / d;
-  const fn = v => (Number.isFinite(v) ? v : 0);
+  const fn = v => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
   const vl = clamp(fn(lv.x) * ux + fn(lv.y) * uy + fn(lv.z) * uz, -0.9 * cSafe, 0.9 * cSafe);
   const vs = clamp(fn(sv.x) * ux + fn(sv.y) * uy + fn(sv.z) * uz, -0.9 * cSafe, 0.9 * cSafe);
   return clamp((cSafe + vl) / (cSafe + vs), 0.5, 2);
@@ -183,8 +192,8 @@ function gS_fallback(w) { return w; }
 export const rainGain = r => 0.38 * Math.pow(clamp(r, 0, 1), 0.7);
 /** גלים: עוצמה ~1 עד 25 מ' מקו המים, ~−20dB ב-300 מ'; הגבוהים נבלעים במרחק. */
 export function waveParams(shoreDist) {
-  const d = Math.max(0, shoreDist ?? Infinity);
-  if (!isFinite(d)) return { gain: 0, cutoff: 400 };
+  if (typeof shoreDist !== 'number' || !Number.isFinite(shoreDist)) return { gain: 0, cutoff: 400 };
+  const d = Math.max(0, shoreDist);
   return { gain: 0.42 / (1 + Math.max(0, d - 25) / 33), cutoff: clamp(4200 / (1 + d / 120), 300, 4200) };
 }
 /** שכבות עיר לפי מרחק לכביש ראשי / פארק / נמל (מטרים). */
@@ -196,7 +205,7 @@ export function areaMix(opts) {
 }
 
 // ---------- צעדים ----------
-export const SURFACES = {
+export const SURFACES = _deepFreeze({
   asphalt:  { lp: 2400, hp: 200, decay: 0.04,  thump: 85,  thumpAmt: 0.6, grit: 0.06, ring: 0,    gain: 0.8 },
   concrete: { lp: 2800, hp: 220, decay: 0.035, thump: 100, thumpAmt: 0.55, grit: 0.05, ring: 0,    gain: 0.8 },
   tile:     { lp: 3600, hp: 300, decay: 0.03,  thump: 130, thumpAmt: 0.6, grit: 0.03, ring: 0.06, gain: 0.7 },
@@ -205,14 +214,14 @@ export const SURFACES = {
   sand:     { lp: 2800, hp: 500, decay: 0.16,  thump: 60,  thumpAmt: 0.2, grit: 1.0,  ring: 0,    gain: 0.6 },
   metal:    { lp: 9000, hp: 500, decay: 0.05,  thump: 120, thumpAmt: 0.4, grit: 0.05, ring: 0.6,  gain: 0.75 },
   water:    { lp: 2200, hp: 200, decay: 0.2,   thump: 50,  thumpAmt: 0.2, grit: 0.4,  ring: 0,    gain: 0.6, bubbles: 1 },
-};
+});
 export const surfaceOf = s => (typeof s === 'string' && _hasOwn.call(SURFACES, s) ? s : 'asphalt');
 /** אורך צעד: 0.7 מ' בהליכה → ~1.4 מ' בריצה (6 מ/ש). */
-export const strideLength = speed => clamp(0.55 + 0.15 * Math.abs(speed), 0.6, 1.5);
+export const strideLength = speed => clamp(0.55 + 0.15 * Math.abs(_num(speed, 0)), 0.6, 1.5);
 
 // ---------- שבת ----------
 /** מצב שבת: רק אווירה (רוח, גשם, ים, ציפורים, עיר, צעדים). אין מוזיקה, התראות, ממשק, קול, מנועים. */
-export const BUSES = ['engines', 'ambience', 'ui', 'voice', 'music'];
+export const BUSES = _deepFreeze(['engines', 'ambience', 'ui', 'voice', 'music']);
 export const SHABBAT_ALLOWED = Object.freeze({ ambience: true, engines: false, ui: false, voice: false, music: false });
 export function busAllowed(bus, shabbat, allowed = SHABBAT_ALLOWED) {
   if (!shabbat) return true;
@@ -261,6 +270,7 @@ function segAabb2(ax, az, bx, bz, b) {
   return [t0, t1];
 }
 function segSeg(ax, az, bx, bz, cx, cz, dx, dz) {
+  if (!Number.isFinite(cx) || !Number.isFinite(cz) || !Number.isFinite(dx) || !Number.isFinite(dz)) return false;
   const r1 = bx - ax, r2 = bz - az, s1 = dx - cx, s2 = dz - cz, den = r1 * s2 - r2 * s1;
   if (Math.abs(den) < 1e-12) return false;
   const t = ((cx - ax) * s2 - (cz - az) * s1) / den, u = ((cx - ax) * r2 - (cz - az) * r1) / den;
@@ -270,6 +280,7 @@ function pip(p, n, x, z) {
   let inside = false;
   for (let i = 0, j = n - 1; i < n; j = i++) {
     const xi = p[2 * i], zi = p[2 * i + 1], xj = p[2 * j], zj = p[2 * j + 1];
+    if (!Number.isFinite(xi) || !Number.isFinite(zi) || !Number.isFinite(xj) || !Number.isFinite(zj)) continue;
     if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
   }
   return inside;

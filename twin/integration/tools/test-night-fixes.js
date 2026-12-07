@@ -13041,6 +13041,116 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
         f562c = !!r1 && !!r2 && r1.n <= 12 && r2.n <= 12;
       } catch (_e) {}
       ok(f562c, 'סבב 131 / F562 (ג): scan/{measure,measure-site}.js תוחמים מספר נקודות מדידה ב-computePlane נגד DoS');
+
+      // ---- סבבים 132-136 (F563-F582): 18 מתאמי מעבדה + audio-core (x3) + scan_sw ----
+      const { makeTHREE: mkT132 } = require('./lab-fake-three');
+      const labDir132 = path.join(WORLD, 'adapters/lab');
+      const loadLab132 = (file, T, win, doc) => {
+        const src = fs.readFileSync(path.join(labDir132, file), 'utf8');
+        const defs = [];
+        vm126.runInNewContext(src, { THREE: T, YZW: { register(d) { defs.push(d); } }, window: win, document: doc, Uint8Array, console, Object, Math, Array, Set, Number, String, isFinite });
+        return defs[0];
+      };
+      const checkLabHardened = (round, fId, file, withDocThrow) => {
+        let aOk = false, bOk = false, cOk = false;
+        try {
+          const d1 = loadLab132(file, {}, {}, undefined);
+          d1.init({ scene: { add() {} } });
+          const badWin = { get YZW_placeITM() { throw new Error('w'); } };
+          const cr = []; const T = mkT132(cr);
+          const d2 = loadLab132(file, T, badWin, withDocThrow ? { createElement() { throw new Error('d'); } } : undefined);
+          const sc = new T.Group();
+          const { init, dispose } = d2;
+          init({ scene: sc }); init({ scene: sc }); dispose({ scene: sc });
+          aOk = sc.children.length === 0 && cr.length > 0 && cr.every(c => c.obj.disposed);
+        } catch (_e) {}
+        ok(aOk, `סבב ${round} / ${fId} (א): adapters/lab/${file} עמיד ל-THREE חלקי, גטר זורק ו-init לא-כרוך`);
+        try {
+          const cr = []; const T = mkT132(cr);
+          const d = loadLab132(file, T, { YZW_placeITM() { throw new Error('p'); } }, undefined);
+          const sc = new T.Group(); d.init({ scene: sc }); d.dispose({ scene: sc });
+          bOk = cr.length > 0 && cr.every(c => c.obj.disposed) && sc.children.length === 0;
+        } catch (_e) {}
+        ok(bOk, `סבב ${round} / ${fId} (ב): adapters/lab/${file} משחרר כל משאבי GPU בעת שגיאת השמה`);
+        try {
+          const cr = []; const T = mkT132(cr);
+          const d = loadLab132(file, T, {}, undefined);
+          const sc = new T.Group(); d.init({ scene: sc });
+          const grp = sc.children[0];
+          grp.userData = Object.freeze({});
+          grp.parent = { remove() { throw new Error('r'); } };
+          let hit = false;
+          for (const c of cr) if (c.name.includes('Geometry') && !hit) { hit = true; c.obj.dispose = () => { throw new Error('g'); }; }
+          d.dispose({ scene: sc }); d.dispose({ scene: sc });
+          const mats = cr.filter(c => c.name.includes('Material'));
+          cOk = mats.length > 0 && mats.every(c => c.obj.disposed);
+        } catch (_e) {}
+        ok(cOk, `סבב ${round} / ${fId} (ג): adapters/lab/${file} מבודד שגיאות dispose/remove ו-userData קפוא`);
+      };
+
+      // סבב 132 (F563-F566)
+      checkLabHardened(132, 'F563', '71-givat-yona-pergola.js', false);
+      checkLabHardened(132, 'F564', '72-givat-yona-water-towers.js', false);
+      checkLabHardened(132, 'F565', '75-promenade-bollards.js', false);
+      checkLabHardened(132, 'F566', '76-givat-yona-benches.js', false);
+      // סבב 133 (F567-F570)
+      checkLabHardened(133, 'F567', '78-street-gate.js', false);
+      checkLabHardened(133, 'F568', '85-haerez-bollards.js', false);
+      checkLabHardened(133, 'F569', '86-haerez-blue-gate.js', false);
+      checkLabHardened(133, 'F570', '87-haerez-white-fence.js', false);
+      // סבב 134 (F571-F574)
+      checkLabHardened(134, 'F571', '88-haerez-pergola-led.js', false);
+      checkLabHardened(134, 'F572', '89-haerez-planters.js', false);
+      checkLabHardened(134, 'F573', '92-haerez-gate-pillars.js', false);
+      checkLabHardened(134, 'F574', '93-haerez-electric-cabinet.js', false);
+      // סבב 135 (F575-F578)
+      checkLabHardened(135, 'F575', '94-haerez-mailboxes.js', false);
+      checkLabHardened(135, 'F576', '95-haerez-curb-paint.js', false);
+      checkLabHardened(135, 'F577', '96-haerez-bike-rack.js', false);
+      checkLabHardened(135, 'F578', '97-haerez-tree-guards.js', false);
+
+      // סבב 136 (F579-F582)
+      const ac1 = read126('audio/audio-core.js'), ac2 = read126('integration/world/mods/audio/audio-core.js'), ac3 = read126('preview/world/mods/audio/audio-core.js');
+      const acMod = await import(pathToFileURL(path.join(WORLD, 'mods/audio/audio-core.js')).href);
+      ok(Object.isFrozen(acMod.MODES) && Object.isFrozen(acMod.MODE_ALIAS) && Object.isFrozen(acMod.VEHICLE_SPATIAL.car) && Object.isFrozen(acMod.CAR.gears) && Object.isFrozen(acMod.SURFACES.asphalt) && Object.isFrozen(acMod.BUSES),
+        'סבב 136 / F579 (א): audio-core.js מקפיא עמוק את כל טבלאות הקבועים');
+      let f579b = false, f579c = false;
+      try {
+        f579b = Number.isFinite(acMod.rng(Symbol('x'))()) && acMod.waveParams(Symbol('x')).gain === 0
+          && Number.isFinite(acMod.strideLength(Symbol('x')))
+          && acMod.dopplerFactor({ x: Symbol('x'), y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }) === 1
+          && acMod.clamp(Symbol('x'), 0, 1) === 0;
+        const occ = acMod.countOccluders({ x: 0, y: 1, z: 0 }, { x: 10, y: 1, z: 0 }, [{ minx: 2, maxx: 6, minz: -2, maxz: 2, top: 20, p: [Symbol('x'), 0, 5, 0, 5, 5], n: 3 }]);
+        f579c = Number.isFinite(occ) && ac1 === ac2 && ac2 === ac3;
+      } catch (_e) {}
+      ok(f579b, 'סבב 136 / F579 (ב): audio-core.js מגדר קלט Symbol ב-rng/waveParams/strideLength/dopplerFactor/clamp');
+      ok(f579c, 'סבב 136 / F579 (ג): audio-core.js מגדר Symbol ב-countOccluders ומסונכרן ב-3 עותקים');
+
+      const swSrc136 = read126('scan/scan_sw.js');
+      let f580a = false, f580b = false, f580c = false;
+      try {
+        const ls = {}, fc = [];
+        const sc = vm126.createContext({
+          self: { location: { origin: 'https://scan.esh27.com' }, addEventListener(t, fn) { ls[t] = fn; }, skipWaiting() {}, clients: { claim() { return Promise.resolve(); }, matchAll() { return Promise.reject(new Error('c')); } } },
+          URL, atob, btoa, encodeURIComponent, Uint8Array, Promise, Date, String, JSON, Object, Math, Error, parseInt,
+          fetch: async (u, opt) => { fc.push({ u, opt }); return { ok: true, status: 200 }; }
+        });
+        vm126.runInContext(swSrc136, sc);
+        const s = sc.itemSession({ id: Symbol('id'), session: Symbol('s') });
+        const jpg = 'data:image/jpeg;base64,' + Buffer.from('abc').toString('base64');
+        const r = await sc.uploadOne({ id: Symbol('id'), name: Symbol('n'), dataUrl: jpg, meta: {} }, Symbol('k'), Symbol('l'));
+        const u = fc[0] && new URL(fc[0].u);
+        f580a = typeof s === 'string' && !s.includes('Symbol') && r && r.ok && !!u && u.searchParams.get('name') === 'frame.jpg' && fc[0].opt.headers['X-Queue-Depth'] === '0' && fc[0].opt.headers['X-Key'] === undefined;
+        ls.install(null); ls.activate(null); ls.activate({}); ls.sync(null); ls.sync({ tag: 'esh27-upload' });
+        f580b = true;
+        f580c = (await sc.pageIsVisible()) === false && (await sc.readKey()) === '';
+      } catch (_e) {}
+      ok(f580a, 'סבב 136 / F580 (א): scan/scan_sw.js מגדר Symbol ב-itemSession/uploadOne ללא דליפת מחרוזת Symbol');
+      ok(f580b, 'סבב 136 / F580 (ב): scan/scan_sw.js עמיד לאירועי SW ריקים או חלקיים (install/activate/sync)');
+      ok(f580c, 'סבב 136 / F580 (ג): scan/scan_sw.js מגדר שגיאות clients.matchAll וחסר indexedDB');
+
+      checkLabHardened(136, 'F581', '70-lighthouse.js', true);
+      checkLabHardened(136, 'F582', '77-givat-yona-graffiti-wall.js', true);
     }
   }
 

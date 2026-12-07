@@ -17,27 +17,50 @@
     return g;
   }
   let grp = null;
+  function getPlaceFn() {
+    try { return typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function' ? window.YZW_placeITM : null; } catch (_) { return null; }
+  }
+  function hasThree(T) {
+    return !!(T && typeof T.Group === 'function' && typeof T.Mesh === 'function'
+      && typeof T.CylinderGeometry === 'function' && typeof T.MeshStandardMaterial === 'function');
+  }
   function free(root) {
     if (!root) return;
-    if (!root.userData) root.userData = {};
-    root.userData.__disposed = true;
-    if (root.parent) root.parent.remove(root);
+    try {
+      if (!root.userData) root.userData = {};
+      if (!Object.isFrozen(root.userData)) root.userData.__disposed = true;
+    } catch (_) {}
+    try { if (root.parent && typeof root.parent.remove === 'function') root.parent.remove(root); } catch (_) {}
     const seen = new Set();
-    root.traverse(o => {
-      if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); if (typeof o.geometry.dispose === 'function') o.geometry.dispose(); }
-      const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-      for (const m of ms) if (m && !seen.has(m)) { seen.add(m); if (m.map && !seen.has(m.map)) { seen.add(m.map); if (typeof m.map.dispose === 'function') m.map.dispose(); } if (typeof m.dispose === 'function') m.dispose(); }
-      if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
-    });
+    try {
+      if (typeof root.traverse === 'function') root.traverse(o => {
+        if (!o) return;
+        if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); try { if (typeof o.geometry.dispose === 'function') o.geometry.dispose(); } catch (_) {} }
+        const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+        for (const m of ms) if (m && !seen.has(m)) {
+          seen.add(m);
+          if (m.map && !seen.has(m.map)) { seen.add(m.map); try { if (typeof m.map.dispose === 'function') m.map.dispose(); } catch (_) {} }
+          try { if (typeof m.dispose === 'function') m.dispose(); } catch (_) {}
+        }
+        if (o.isInstancedMesh && typeof o.dispose === 'function') try { o.dispose(); } catch (_) {}
+      });
+    } catch (_) {}
   }
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({ id: 'lab-water-towers', order: 72,
     init(world) {
       free(grp); grp = null;
-      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      const placeFn = getPlaceFn();
       const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
-      if (typeof THREE === 'undefined' || (!hasPlace && !hasScene)) return;
-      grp = build(); if (hasPlace) window.YZW_placeITM(grp, E, N); else world.scene.add(grp);
+      if (typeof THREE === 'undefined' || !hasThree(THREE) || (!placeFn && !hasScene)) return;
+      let built = null;
+      try {
+        built = build();
+        if (placeFn) placeFn(built, E, N); else world.scene.add(built);
+        grp = built;
+      } catch (_) {
+        free(built); grp = null;
+      }
     },
     update() {}, dispose() { free(grp); grp = null; } });
 })();
