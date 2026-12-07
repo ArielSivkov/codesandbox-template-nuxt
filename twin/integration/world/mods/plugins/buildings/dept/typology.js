@@ -5,15 +5,16 @@
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else { root.ESHBuildings = root.ESHBuildings || {}; root.ESHBuildings.typology = api; }
+  else if (root && typeof root === 'object') { try { root.ESHBuildings = root.ESHBuildings || {}; root.ESHBuildings.typology = api; } catch (_) {} }
 })(typeof self !== 'undefined' ? self : this, function () {
 'use strict';
 
 // ---------- קודי טיפולוגיה (4 ביטים בשיידר) ----------
-const T = { GROUND: 0, VILLA: 1, WALKUP: 2, RAKEVET: 3, BLOCK: 4, TOWER: 5, COMMERCIAL: 6, PUBLIC: 7, INDUSTRIAL: 8, ANNEX: 9, LANDMARK: 10 };
-const T_HE = ['קרקע', 'צמוד קרקע / קוטג\'', 'שיכון 3–4 קומות', 'בניין רכבת (בלוק ארוך)', 'בלוק 5–10 קומות', 'מגדל מגורים / משרדים', 'מסחר / קניון', 'מבנה ציבור', 'תעשייה / מחסן', 'מבנה עזר', 'ציון דרך'];
-const MAT = { PLASTER: 0, STONE: 1, CONCRETE: 2, GLASS: 3 };
-const MAT_HE = ['שליכט / טיח', 'חיפוי אבן', 'בטון / פח', 'קיר מסך זכוכית'];
+const T = Object.freeze({ GROUND: 0, VILLA: 1, WALKUP: 2, RAKEVET: 3, BLOCK: 4, TOWER: 5, COMMERCIAL: 6, PUBLIC: 7, INDUSTRIAL: 8, ANNEX: 9, LANDMARK: 10 });
+const T_HE = Object.freeze(['קרקע', 'צמוד קרקע / קוטג\'', 'שיכון 3–4 קומות', 'בניין רכבת (בלוק ארוך)', 'בלוק 5–10 קומות', 'מגדל מגורים / משרדים', 'מסחר / קניון', 'מבנה ציבור', 'תעשייה / מחסן', 'מבנה עזר', 'ציון דרך']);
+const MAT = Object.freeze({ PLASTER: 0, STONE: 1, CONCRETE: 2, GLASS: 3 });
+const MAT_HE = Object.freeze(['שליכט / טיח', 'חיפוי אבן', 'בטון / פח', 'קיר מסך זכוכית']);
+const posNum = v => { if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? v : 0; if (typeof v === 'string' && v.trim() !== '') { const n = +v; return Number.isFinite(n) && n > 0 ? n : 0; } return 0; };
 
 const RE_PUBLIC = /בית ?כנסת|בית ?ספר|גן ילדים|היכל|מוזיאון|מתנ"?ס|בית ?חולים|מכללה|ישיבה|עירי|מונארט|synagog|school|museum/i;
 const RE_COMM = /קניון|מרכז מסחרי|מרכזון|mall|seamall|סי טאוור/i;
@@ -29,11 +30,11 @@ const TYP_ANNEX = new Set(['roof', 'shed', 'garage', 'garages', 'carport', 'hut'
 function classify(b) {
   b = (b && typeof b === 'object') ? b : {};
   const typ = typeof b.typ === 'string' ? b.typ.toLowerCase() : '', name = typeof b.name === 'string' ? b.name : '';
-  const area = Number.isFinite(+b.area) && +b.area > 0 ? +b.area : 0;
-  const f = Number.isFinite(+b.floors) && +b.floors > 0 ? +b.floors : 0;
-  const h = Number.isFinite(+b.h) && +b.h > 0 ? +b.h : f * 3;
-  const len = Number.isFinite(+b.len) && +b.len > 0 ? +b.len : 0;
-  const wid = Number.isFinite(+b.wid) && +b.wid > 0 ? +b.wid : 0;
+  const area = posNum(b.area);
+  const f = posNum(b.floors);
+  const h = posNum(b.h) || f * 3;
+  const len = posNum(b.len);
+  const wid = posNum(b.wid);
   const elong = len && wid ? len / Math.max(wid, 0.5) : 1;
   const est = !b.floorsSrc || b.floorsSrc === 'R';            // קומות מכלל אצבע של גדוד 5
   const R = (code, basis, why) => ({ code, he: T_HE[code], basis, why });
@@ -46,7 +47,7 @@ function classify(b) {
   if (area > 0 && area < 40) return R(T.ANNEX, 'shape', 'שטח < 40 מ"ר');
   if (f >= 11 || h >= 35 || (RE_TOWER.test(name) && f >= 8)) return R(T.TOWER, est && !RE_TOWER.test(name) ? 'rule' : 'data', f >= 11 ? f + ' קומות' : 'שם: ' + name);
   if (f > 0 && f <= 2 && area < 300) return R(T.VILLA, est ? 'rule' : 'data', f + ' קומות, ' + Math.round(area) + ' מ"ר');
-  if (f >= 3 && f <= 9 && elong >= 2.6 && (b.len || 0) >= 40) return R(T.RAKEVET, 'shape', 'יחס אורך/רוחב ' + elong.toFixed(1) + ', אורך ' + Math.round(b.len) + ' מ\'');
+  if (f >= 3 && f <= 9 && elong >= 2.6 && len >= 40) return R(T.RAKEVET, 'shape', 'יחס אורך/רוחב ' + elong.toFixed(1) + ', אורך ' + Math.round(len) + ' מ\'');
   if (f >= 5) return R(T.BLOCK, est ? 'rule' : 'data', f + ' קומות');
   if (area >= 3000 && f <= 3) return R(T.COMMERCIAL, 'shape', 'טביעה גדולה ונמוכה ' + Math.round(area) + ' מ"ר');
   return R(T.WALKUP, est ? 'rule' : 'data', (f || '?') + ' קומות');
@@ -68,11 +69,25 @@ const FACADE = {
   [T.LANDMARK]:   { bay: 3.6, ww: 0.60, wh: 0.55, sill: 0.22, pil: 1.00, balc: 0.25, closed: 0.0, shut: 0.1, ac: 0.0, shop: 0, mat: [0.1, 0.6, 0, 0.3] },
 };
 
-// ---------- גיבוב יציב (FNV-1a) → זרע 0..32767 ----------
-function seedOf(id) { let h = 2166136261; const s = String(id); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) & 32767; }
-const rnd = (seed, k) => { let x = Math.imul(seed ^ Math.imul(k + 1, 0x9E3779B1), 0x85EBCA6B) >>> 0; x ^= x >>> 13; x = Math.imul(x, 0xC2B2AE35) >>> 0; x ^= x >>> 16; return (x >>> 0) / 4294967296; };
+for (const k of Object.keys(FACADE)) { Object.freeze(FACADE[k].mat); Object.freeze(FACADE[k]); }
+Object.freeze(FACADE);
 
-const facadeOf = code => (Object.prototype.hasOwnProperty.call(FACADE, code) ? FACADE[code] : FACADE[T.WALKUP]);
+// ---------- גיבוב יציב (FNV-1a) → זרע 0..32767 ----------
+function seedOf(id) {
+  let h = 2166136261, s = '';
+  if (typeof id !== 'symbol') { try { s = String(id); } catch (_) { s = ''; } }
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0) & 32767;
+}
+const rnd = (seed, k) => {
+  const sd = (typeof seed === 'number' && Number.isFinite(seed)) ? (seed | 0) : 0;
+  const kk = (typeof k === 'number' && Number.isFinite(k)) ? (k | 0) : 0;
+  let x = Math.imul(sd ^ Math.imul(kk + 1, 0x9E3779B1), 0x85EBCA6B) >>> 0;
+  x ^= x >>> 13; x = Math.imul(x, 0xC2B2AE35) >>> 0; x ^= x >>> 16;
+  return (x >>> 0) / 4294967296;
+};
+
+const facadeOf = code => ((typeof code === 'number' || typeof code === 'string') && Object.prototype.hasOwnProperty.call(FACADE, code) ? FACADE[code] : FACADE[T.WALKUP]);
 /* facadeFlags — בוחר דגלים פרוצדורליים יציבים לבניין: עמודים, חנויות בקומת קרקע, חומר.
    shopsData: true/false אם יש נתון (למשל shop=* מ-OSM או building=retail) — גובר על ההסתברות. */
 function facadeFlags(code, seed, shopsData) {
@@ -121,21 +136,21 @@ function footprintDims(segs) {
 // ---------- רמות פירוט (LOD) ----------
 /* שלוש רמות: 2 = קרוב (חזית מלאה + ציוד גג), 1 = בינוני (חלונות בלי פרטים קטנים, בלי ציוד גג), 0 = רחוק (צבע ממוצע שטוח).
    היסטרזיס 15% – לא מהבהב בגבול. אותם קבועים נשלחים לשיידר (uNear/uFar). */
-const LOD = { NEAR: 450, FAR: 1400, CLUTTER: 420, HYST: 1.15 };
+const LOD = Object.freeze({ NEAR: 450, FAR: 1400, CLUTTER: 420, HYST: 1.15 });
 function lodFor(dist, prev) {
-  if (!Number.isFinite(dist) || dist < 0) return 0;
+  if (typeof dist !== 'number' || !Number.isFinite(dist) || dist < 0) return 0;
   let w = dist < LOD.NEAR ? 2 : dist < LOD.FAR ? 1 : 0;
   if ((prev === 1 || prev === 2) && prev > w) { const lim = prev === 2 ? LOD.NEAR : LOD.FAR; if (dist < lim * LOD.HYST) w = prev; }
   return w;
 }
-function clutterOn(dist, wasOn) { return dist < LOD.CLUTTER * (wasOn ? LOD.HYST : 1); }
+function clutterOn(dist, wasOn) { return typeof dist === 'number' && Number.isFinite(dist) && dist < LOD.CLUTTER * (wasOn ? LOD.HYST : 1); }
 
 // ---------- אורות לילה ----------
 /* חלק החלונות הדולקים לפי שעה מקומית (פרוצדורלי – אין מקור מדוד; עקומה סבירה למגורים). */
-const LIT = [[0, 0.22], [1, 0.14], [3, 0.07], [5, 0.08], [6, 0.18], [7, 0.20], [8, 0.10], [16, 0.10], [17, 0.25], [18, 0.45], [19, 0.60], [21, 0.65], [22, 0.55], [23, 0.38], [24, 0.22]];
-function litFraction(hour) { const h = Number.isFinite(hour) ? ((hour % 24) + 24) % 24 : 12; for (let i = 1; i < LIT.length; i++) if (h <= LIT[i][0]) { const [h0, v0] = LIT[i - 1], [h1, v1] = LIT[i]; return v0 + (v1 - v0) * (h - h0) / (h1 - h0); } return LIT[0][1]; }
+const LIT = Object.freeze([[0, 0.22], [1, 0.14], [3, 0.07], [5, 0.08], [6, 0.18], [7, 0.20], [8, 0.10], [16, 0.10], [17, 0.25], [18, 0.45], [19, 0.60], [21, 0.65], [22, 0.55], [23, 0.38], [24, 0.22]].map(p => Object.freeze(p)));
+function litFraction(hour) { const h = (typeof hour === 'number' && Number.isFinite(hour)) ? ((hour % 24) + 24) % 24 : 12; for (let i = 1; i < LIT.length; i++) if (h <= LIT[i][0]) { const [h0, v0] = LIT[i - 1], [h1, v1] = LIT[i]; return v0 + (v1 - v0) * (h - h0) / (h1 - h0); } return LIT[0][1]; }
 /* night = 0 ביום, 1 בלילה, לפי גובה השמש (מעלות): דמדומים אזרחיים עד −6°. */
-function nightFactor(sunAltDeg) { return Number.isFinite(sunAltDeg) ? Math.min(1, Math.max(0, (4 - sunAltDeg) / 10)) : 0; }
+function nightFactor(sunAltDeg) { return (typeof sunAltDeg === 'number' && Number.isFinite(sunAltDeg)) ? Math.min(1, Math.max(0, (4 - sunAltDeg) / 10)) : 0; }
 
 // ---------- ציוד גג (דודי שמש, מיכלי מים, מזגנים, חדר מדרגות) ----------
 /* חוק דודי השמש (1980): חובה בבנייני מגורים חדשים עד 27 מ'; הרחבה 2012: מעל 27 מ' – לשבע הקומות העליונות (solarthermalworld.org).
@@ -173,18 +188,18 @@ function pack(code, floors, flags) {
   const mat = Number.isFinite(flags.mat) ? Math.min(7, Math.max(0, Math.floor(flags.mat))) : 0;
   return c | (f << 4) | (pil << 10) | (shop << 11) | (mat << 12);
 }
-function unpack(p) { return { code: p & 15, floors: (p >> 4) & 63, pil: (p >> 10) & 1, shop: (p >> 11) & 1, mat: (p >> 12) & 7 }; }
+function unpack(p) { const n = (typeof p === 'number' && Number.isFinite(p)) ? (p | 0) : 0; return { code: n & 15, floors: (n >> 4) & 63, pil: (n >> 10) & 1, shop: (n >> 11) & 1, mat: (n >> 12) & 7 }; }
 
 // ---------- רובעים ----------
 /* אין גבולות רובעים באריחים הנוכחיים – לכן quarterOf מחזיר null עד שהצינור יוסיף שדה q (ראו pipeline/typology.py).
    עובדות מצוטטות לרובעים (ללא קואורדינטות): */
-const QUARTERS = {
-  "רובע א'": { era: 'הרובע הראשון והוותיק', src: 'https://www.nadlancenter.co.il/article/8384' },
-  "רובע ה'": { era: 'מבנים בני 4 קומות (אבן עזרא, פינוי-בינוי)', src: 'https://www.nadlancenter.co.il/article/7731' },
-  'הדקל': { era: '9 בנייני מגורים שנבנו בתחילת שנות ה-60', src: 'https://www.nadlancenter.co.il/article/7731' },
-  'רובע י"א': { era: 'בניין 8 קומות על עמודים + 2 דירות גג', src: 'https://www.ynet.co.il/articles/mobile/0,7340,L-4190171,00.html' },
-  'הסיטי': { era: 'מגדלים 2014–2021 (מגדלי K, מגדל דמרי)', src: 'https://www.skyscrapercenter.com/building/dimri-tower/49478' },
-};
+const QUARTERS = Object.freeze({
+  "רובע א'": Object.freeze({ era: 'הרובע הראשון והוותיק', src: 'https://www.nadlancenter.co.il/article/8384' }),
+  "רובע ה'": Object.freeze({ era: 'מבנים בני 4 קומות (אבן עזרא, פינוי-בינוי)', src: 'https://www.nadlancenter.co.il/article/7731' }),
+  'הדקל': Object.freeze({ era: '9 בנייני מגורים שנבנו בתחילת שנות ה-60', src: 'https://www.nadlancenter.co.il/article/7731' }),
+  'רובע י"א': Object.freeze({ era: 'בניין 8 קומות על עמודים + 2 דירות גג', src: 'https://www.ynet.co.il/articles/mobile/0,7340,L-4190171,00.html' }),
+  'הסיטי': Object.freeze({ era: 'מגדלים 2014–2021 (מגדלי K, מגדל דמרי)', src: 'https://www.skyscrapercenter.com/building/dimri-tower/49478' }),
+});
 
-return { T, T_HE, MAT, MAT_HE, FACADE, classify, facadeFlags, facadeLayout, footprintDims, seedOf, rnd, LOD, lodFor, clutterOn, litFraction, nightFactor, roofKit, pack, unpack, QUARTERS, RESID };
+return Object.freeze({ T, T_HE, MAT, MAT_HE, FACADE, classify, facadeFlags, facadeLayout, footprintDims, seedOf, rnd, LOD, lodFor, clutterOn, litFraction, nightFactor, roofKit, pack, unpack, QUARTERS, RESID });
 });

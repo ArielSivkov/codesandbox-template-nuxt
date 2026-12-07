@@ -3,7 +3,7 @@
 //   מפתח ראשי (כותרת X-Key, סוד EXPORT_KEY) – רשימת סשנים, הנפקת אסימון.
 //   אסימון לסשן אחד (כותרת X-Token או ?t=) – תוקף קצר (ברירת מחדל שעתיים, עד 6), קורא רק את הסשן שלו. זה מה שמקבלת מחברת השחזור.
 const V = '1.2.0';   // 1.1.0: גם סשנים של הסורק המהיר (esh27-scan-hq): שם שמתחיל ב-hq_ נקרא מהטבלאות hq_photos/hq_chunks
-const H = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
+const H = Object.freeze({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: H });
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 function eq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length || !a.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
@@ -20,16 +20,19 @@ export async function tokenFor(secret, session, exp) {
   return `${session}~${exp}~${await sign(secret, session + '|' + exp)}`;
 }
 export async function sessionOfToken(secret, tok, nowS) {
-  if (typeof secret !== 'string' || !secret.length || typeof nowS !== 'number' || !Number.isFinite(nowS)) return null;
-  const m = /^([a-zA-Z0-9._-]{1,128})~(\d{9,11})~([0-9a-f]{64})$/.exec(tok || ''); if (!m || !safeSeg(m[1])) return null;
+  if (typeof secret !== 'string' || !secret.length || typeof tok !== 'string' || typeof nowS !== 'number' || !Number.isFinite(nowS)) return null;
+  const m = /^([a-zA-Z0-9._-]{1,128})~(\d{9,11})~([0-9a-f]{64})$/.exec(tok); if (!m || !safeSeg(m[1])) return null;
   if (+m[2] < nowS) return null; return eq(m[3], await sign(secret, m[1] + '|' + m[2])) ? m[1] : null;
 }
 export default {
   async fetch(req, env) {
     try {
-      const u = new URL(req.url), p = u.pathname;
+      if (!req || typeof req.url !== 'string' || !req.headers || typeof req.headers.get !== 'function') return json({ ok: false, error: 'bad request' }, 400);
+      let u;
+      try { u = new URL(req.url); } catch (_) { return json({ ok: false, error: 'bad request' }, 400); }
+      const p = u.pathname;
+      if (req.method !== 'GET' && req.method !== 'HEAD') return json({ ok: false, error: 'method' }, 405);
       if (p === '/health') return json({ ok: true, service: 'esh27-scan-export', v: V, readOnly: true });
-      if (req.method !== 'GET') return json({ ok: false, error: 'method' }, 405);
       if (!env || typeof env.EXPORT_KEY !== 'string' || env.EXPORT_KEY.length < 32 || !env.DB) return json({ ok: false, error: 'not configured' }, 503);
       const master = eq(req.headers.get('X-Key') || '', env.EXPORT_KEY);
       const tokSession = master ? null : await sessionOfToken(env.EXPORT_KEY, req.headers.get('X-Token') || u.searchParams.get('t') || '', Math.floor(Date.now() / 1000));
@@ -83,7 +86,7 @@ export default {
         let b;
         if (row.image_blob) {
           b = toBytes(row.image_blob);
-          if (!b) return json({ ok: false, error: 'corrupt image_blob' }, 500);
+          if (!b || b.byteLength > MAX_FRAME_BYTES) return json({ ok: false, error: 'corrupt image_blob' }, 500);
         } else {   // סורק 3.2: צילום מעל 1.8MB נשמר בחתיכות ב-scan_frame_chunks (image_blob ריק); חתיכה אחת בכל שאילתה
           const wantBytes = Number(row.byte_size);
           if (!(Number.isInteger(wantBytes) && wantBytes > 0 && wantBytes <= MAX_FRAME_BYTES)) return json({ ok: false, error: 'invalid byte_size' }, 500);

@@ -17,31 +17,31 @@ const SCAN_COMMIT = 'de9a6aec917e0d3eec0d99424e541010b4d0de3e';
 const HTML_SHA256_16 = '76333383993a0956';
 const SW_SHA256_16 = '762c897510327777';
 const REPO = 'ArielSivkov/codesandbox-template-nuxt';
-const PINS = {
-  html: { path: 'twin/scan/scan_esh27_v3.html', sha16: HTML_SHA256_16, test: '__TEST_HTML' },
-  sw: { path: 'twin/scan/scan_sw.js', sha16: SW_SHA256_16, test: '__TEST_SW' }
-};
-const CORS = {
+const PINS = Object.freeze({
+  html: Object.freeze({ path: 'twin/scan/scan_esh27_v3.html', sha16: HTML_SHA256_16, test: '__TEST_HTML' }),
+  sw: Object.freeze({ path: 'twin/scan/scan_sw.js', sha16: SW_SHA256_16, test: '__TEST_SW' })
+});
+const CORS = Object.freeze({
 'Access-Control-Allow-Origin': '*',
 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 'Access-Control-Allow-Headers': 'Content-Type, X-Key, X-Meta, X-Session-Final, X-Queue-Depth',
 'Access-Control-Expose-Headers': 'Retry-After',
 'Access-Control-Max-Age': '86400'
-};
-const HTML_HEADERS = {
+});
+const HTML_HEADERS = Object.freeze({
 'Content-Type': 'text/html; charset=utf-8',
 'Cache-Control': 'no-cache, must-revalidate',
 'Content-Security-Policy': "default-src 'self' blob: data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://cdn.jsdelivr.net; media-src 'self' blob:; connect-src 'self' https://scan.esh27.com; worker-src 'self'; frame-ancestors 'none'",
 'Permissions-Policy': 'camera=(self), geolocation=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self), screen-wake-lock=(self)',
 'X-Content-Type-Options': 'nosniff',
 'Referrer-Policy': 'strict-origin-when-cross-origin'
-};
-const SW_HEADERS = {
+});
+const SW_HEADERS = Object.freeze({
 'Content-Type': 'application/javascript; charset=utf-8',
 'Cache-Control': 'no-cache, must-revalidate',
 'Service-Worker-Allowed': '/',
 'X-Content-Type-Options': 'nosniff'
-};
+});
 const mem = {};
 const d1Ready = new WeakSet();
 async function ensureTables(db) {
@@ -97,7 +97,7 @@ for (const p of parts) { bytes.set(p, o); o += p.byteLength; }
 }
 return { bytes, complete: bytes.byteLength === row.byte_size, contentType: row.content_type || 'image/jpeg', metaJson: row.meta_json };
 }
-const LIMITS = { d1RowLimitBytes: D1_ROW_LIMIT_BYTES, inlineMaxBytes: INLINE_MAX_BYTES, chunkBytes: CHUNK_BYTES, maxFrameBytes: MAX_FRAME_BYTES };
+const LIMITS = Object.freeze({ d1RowLimitBytes: D1_ROW_LIMIT_BYTES, inlineMaxBytes: INLINE_MAX_BYTES, chunkBytes: CHUNK_BYTES, maxFrameBytes: MAX_FRAME_BYTES });
 // סוד מנהל לפרופילים: נפרד ממפתחות ההעלאה. קצר מדי או זהה למפתח העלאה = לא מוגדר (503), כדי שמפתח העלאה לעולם לא יוכל לשנות פרופיל.
 function adminState(req, env, uploadKeys) {
 const admin = typeof env.PROFILE_ADMIN_KEY === 'string' ? env.PROFILE_ADMIN_KEY : '';
@@ -242,7 +242,8 @@ return jsonRes({ ok: false, code: 'BAD_REQUEST' }, 400);
 }
 env = env && typeof env === 'object' ? env : {};
 if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-const url = new URL(req.url);
+let url;
+try { url = new URL(req.url); } catch (_) { return jsonRes({ ok: false, code: 'BAD_REQUEST' }, 400); }
 const p = url.pathname;
 const isGet = req.method === 'GET' || req.method === 'HEAD';
 if ((p === '/' || p === '/index.html') && isGet) {
@@ -255,6 +256,7 @@ return new Response(req.method === 'HEAD' ? null : js, { status: 200, headers: S
 }
 if (p === '/favicon.ico') return new Response(null, { status: 204 });
 if (p === '/api/health' || p === '/health') {
+if (!isGet) return jsonRes({ ok: false, code: 'METHOD_NOT_ALLOWED' }, 405);
 return jsonRes({ ok: true, service: 'esh27-scan', version: WORKER_VERSION, commit: SCAN_COMMIT, sw: true, tiers: { r2: !!findR2(env), d1: !!findD1(env), kv: !!findKv(env) } });
 }
 const expectedKey = env.SCAN_KEY || env.KEY || env.AUTH_KEY || env.API_KEY || env.UPLOAD_KEY || env.TOKEN;
@@ -370,7 +372,7 @@ return jsonRes({ ok: true, storage: 'ack-zero-kv' });
 }
 return new Response('404 Not Found – scan.esh27.com', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } });
 } catch (err) {
-return jsonRes({ ok: false, code: 'WORKER_GUARDED_EXCEPTION', error: String(err), keepInClientIdb: true, retryAfterSec: 120 }, 503, { 'Retry-After': '120' });
+return jsonRes({ ok: false, code: 'WORKER_GUARDED_EXCEPTION', error: 'internal error', keepInClientIdb: true, retryAfterSec: 120 }, 503, { 'Retry-After': '120' });
 }
 }
 };

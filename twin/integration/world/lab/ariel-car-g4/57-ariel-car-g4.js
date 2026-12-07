@@ -178,8 +178,18 @@
     return t;
   }
 
+  function isDisabled() {
+    try { return typeof location !== 'undefined' && location && /[?&]ariel-car=0(?:&|$)/.test(location.search || ''); } catch (_) { return false; }
+  }
+  function hasThree(T) {
+    return !!(T && typeof T.Group === 'function' && typeof T.Mesh === 'function' && typeof T.BufferGeometry === 'function'
+      && typeof T.Float32BufferAttribute === 'function' && typeof T.MeshStandardMaterial === 'function'
+      && typeof T.Matrix4 === 'function' && typeof T.Matrix3 === 'function' && typeof T.Vector3 === 'function'
+      && typeof T.Raycaster === 'function');
+  }
+
   function build() {
-    if (typeof THREE === 'undefined') return null;
+    if (typeof THREE === 'undefined' || !hasThree(THREE)) return null;
     const hz = L / 2; // 1.977
     const hw = Wd / 2; // 0.870
     const zF = WB / 2; // +1.2345
@@ -1578,81 +1588,93 @@
     dept: 'assets',
     order: 57,
     init(world) {
-      if (typeof location !== 'undefined' && /[?&]ariel-car=0(?:&|$)/.test(location.search)) return;
-      if (mountedMesh) this.dispose();
+      if (isDisabled()) return;
+      if (mountedMesh) adapter.dispose();
       activeWorld = world || null;
-      this.update();
+      adapter.update();
     },
     update() {
       if (mountedMesh) return;
-      if (typeof location !== 'undefined' && /[?&]ariel-car=0(?:&|$)/.test(location.search)) return;
+      if (isDisabled()) return;
       const SRef =
         (typeof S !== 'undefined' && S) ||
         (activeWorld && activeWorld.S) ||
         (typeof window !== 'undefined' && window.S);
-      if (!SRef || !SRef.car || typeof THREE === 'undefined') return;
+      if (!SRef || !SRef.car || typeof THREE === 'undefined' || !hasThree(THREE)) return;
 
       hostCarRef = SRef.car;
       if (!Array.isArray(hostCarRef.children) || typeof hostCarRef.add !== 'function') { hostCarRef = null; return; }
       oldChildren = [...hostCarRef.children];
       oldWheels = hostCarRef.userData ? hostCarRef.userData.wheels : undefined;
       for (const ch of oldChildren) {
-        if (ch && typeof hostCarRef.remove === 'function') hostCarRef.remove(ch);
+        try { if (ch && typeof hostCarRef.remove === 'function') hostCarRef.remove(ch); } catch (_) {}
       }
 
-      mountedMesh = build();
+      try { mountedMesh = build(); } catch (_) { mountedMesh = null; }
       if (!mountedMesh) {
-        for (const ch of oldChildren) if (ch) hostCarRef.add(ch);
+        for (const ch of oldChildren) { try { if (ch) hostCarRef.add(ch); } catch (_) {} }
         hostCarRef = null; oldChildren = []; oldWheels = null; return;
       }
-      hostCarRef.add(mountedMesh);
-      if (!hostCarRef.userData) hostCarRef.userData = {};
-      hostCarRef.userData.wheels = mountedMesh.userData.ownWheels;
+      try { hostCarRef.add(mountedMesh); } catch (_) {
+        adapter.dispose();
+        return;
+      }
+      try {
+        if (!hostCarRef.userData) hostCarRef.userData = {};
+        hostCarRef.userData.wheels = mountedMesh.userData.ownWheels;
+      } catch (_) {}
 
       if (activeWorld) {
-        activeWorld.arielCar = {
-          plate: PLATE,
-          model: 'Audi A1 8X 3-door',
-          source: 'photos 075-082',
-          mesh: mountedMesh
-        };
+        try {
+          activeWorld.arielCar = {
+            plate: PLATE,
+            model: 'Audi A1 8X 3-door',
+            source: 'photos 075-082',
+            mesh: mountedMesh
+          };
+        } catch (_) {}
       }
     },
     dispose() {
       if (hostCarRef && mountedMesh) {
-        if (typeof hostCarRef.remove === 'function') hostCarRef.remove(mountedMesh);
+        try { if (typeof hostCarRef.remove === 'function') hostCarRef.remove(mountedMesh); } catch (_) {}
         if (typeof hostCarRef.add === 'function') {
           for (const ch of oldChildren) {
-            if (ch) hostCarRef.add(ch);
+            try { if (ch) hostCarRef.add(ch); } catch (_) {}
           }
         }
-        if (hostCarRef.userData) {
-          hostCarRef.userData.wheels = oldWheels;
-        }
+        try {
+          if (hostCarRef.userData) {
+            hostCarRef.userData.wheels = oldWheels;
+          }
+        } catch (_) {}
       }
       const seenT = new Set();
       if (mountedMesh && typeof mountedMesh.traverse === 'function') {
         const seenG = new Set(), seenM = new Set();
-        mountedMesh.traverse(o => {
-          if (o.geometry && !seenG.has(o.geometry)) { seenG.add(o.geometry); if (typeof o.geometry.dispose === 'function') o.geometry.dispose(); }
-          const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-          for (const m of ms) {
-            if (m && !seenM.has(m)) {
-              seenM.add(m);
-              for (const k of ['map', 'roughnessMap', 'metalnessMap', 'normalMap', 'envMap']) {
-                if (m[k] && !seenT.has(m[k])) { seenT.add(m[k]); if (typeof m[k].dispose === 'function') m[k].dispose(); }
+        try {
+          mountedMesh.traverse(o => {
+            if (!o) return;
+            if (o.geometry && !seenG.has(o.geometry)) { seenG.add(o.geometry); try { if (typeof o.geometry.dispose === 'function') o.geometry.dispose(); } catch (_) {} }
+            const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+            for (const m of ms) {
+              if (m && !seenM.has(m)) {
+                seenM.add(m);
+                for (const k of ['map', 'roughnessMap', 'metalnessMap', 'normalMap', 'envMap']) {
+                  if (m[k] && !seenT.has(m[k])) { seenT.add(m[k]); try { if (typeof m[k].dispose === 'function') m[k].dispose(); } catch (_) {} }
+                }
+                try { if (typeof m.dispose === 'function') m.dispose(); } catch (_) {}
               }
-              if (typeof m.dispose === 'function') m.dispose();
             }
-          }
-          if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
-        });
+            try { if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose(); } catch (_) {}
+          });
+        } catch (_) {}
       }
-      if (texPlateCache) { if (!seenT.has(texPlateCache)) texPlateCache.dispose && texPlateCache.dispose(); texPlateCache = null; }
-      if (texRimCache) { if (!seenT.has(texRimCache)) texRimCache.dispose && texRimCache.dispose(); texRimCache = null; }
-      if (texEnvCache) { if (!seenT.has(texEnvCache)) texEnvCache.dispose && texEnvCache.dispose(); texEnvCache = null; }
+      if (texPlateCache) { try { if (!seenT.has(texPlateCache) && texPlateCache.dispose) texPlateCache.dispose(); } catch (_) {} texPlateCache = null; }
+      if (texRimCache) { try { if (!seenT.has(texRimCache) && texRimCache.dispose) texRimCache.dispose(); } catch (_) {} texRimCache = null; }
+      if (texEnvCache) { try { if (!seenT.has(texEnvCache) && texEnvCache.dispose) texEnvCache.dispose(); } catch (_) {} texEnvCache = null; }
       if (activeWorld && activeWorld.arielCar) {
-        delete activeWorld.arielCar;
+        try { delete activeWorld.arielCar; } catch (_) {}
       }
       activeWorld = null;
       mountedMesh = null;

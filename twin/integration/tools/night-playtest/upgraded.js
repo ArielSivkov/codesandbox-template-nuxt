@@ -1122,6 +1122,36 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'רמת גן צפון / נחלת גנים-אבא הלל', slug: 'ramatgan_abahillel_181_665', lat: 32.08905, lon: 34.81835, inLocalNat: true },
       { name: 'רחובות צפון / הנשיא הראשון-אחוזת הנשיא', slug: 'rehovot_hanasi_180_644', lat: 31.89964, lon: 34.80857, inLocalNat: true },
     ],
+    block143: [
+      { name: 'כפר סבא מרכז / בית רייזל-מרכז אהרוני', slug: 'kfarsaba_reizel_189_675', lat: 32.18154, lon: 34.90620, inLocalNat: true },
+      { name: 'ראשון לציון מערב / גן סיפור-נווה חוף', slug: 'rlz_gansipur_177_653', lat: 31.98210, lon: 34.77719, inLocalNat: true },
+      { name: 'ראש העין מזרח / קניון ג׳י אפק', slug: 'roshhaayin_gafek_196_665', lat: 32.09134, lon: 34.97425, inLocalNat: true },
+      { name: 'בני ברק מזרח / קריית אריה מערב-בית מגדל', slug: 'bneibrak_migdal_184_665', lat: 32.09079, lon: 34.84960, inLocalNat: true },
+    ],
+    block144: [
+      { name: 'רחובות מערב / קריית ההגנה-שערי צדק', slug: 'rehovot_hagana_177_643', lat: 31.89055, lon: 34.77767, inLocalNat: true },
+      { name: 'גני תקווה / שכונת רביבים', slug: 'ganeitikva_revivim_186_662', lat: 32.05880, lon: 34.87195, inLocalNat: true },
+      { name: 'אבן יהודה צפון / קניון אבן יהודה', slug: 'evenyehuda_mall_188_685', lat: 32.27129, lon: 34.89165, inLocalNat: true },
+      { name: 'בית דגן מרכז / המועצה המקומית', slug: 'beitdagan_center_182_655', lat: 32.00044, lon: 34.82729, inLocalNat: true },
+    ],
+    block145: [
+      { name: 'גבעת שמואל צפון / מרכז העיר', slug: 'givatshmuel_center_184_664', lat: 32.07787, lon: 34.84980, inLocalNat: true },
+      { name: 'אור יהודה צפון / נווה סביון', slug: 'oryehuda_nevesavyon_185_658', lat: 32.02538, lon: 34.86396, inLocalNat: true },
+      { name: 'באר יעקב מרכז / שכונת צמרות צפון', slug: 'beeryaakov_tzamarot_183_649', lat: 31.94434, lon: 34.83919, inLocalNat: true },
+      { name: 'רמלה מערב / קריית האמנים דרום', slug: 'ramla_amanim_185_647', lat: 31.92943, lon: 34.85786, inLocalNat: true },
+    ],
+    block146: [
+      { name: 'הוד השרון מרכז / מגדיאל-מועצת הנוער', slug: 'hodhasharon_magdiel_188_672', lat: 32.15229, lon: 34.88921, inLocalNat: true },
+      { name: 'גדרה מרכז / המועצה המקומית-מצודת טגארט', slug: 'gedera_tegart_177_635', lat: 31.81549, lon: 34.77488, inLocalNat: true },
+      { name: 'רחובות מערב / דרך הים-אחדותי', slug: 'rehovot_derechhayam_178_643', lat: 31.88871, lon: 34.79121, inLocalNat: true },
+      { name: 'כפר יונה מרכז / שכונת הוותיקים', slug: 'kfaryona_vatikim_191_690', lat: 32.31167, lon: 34.92621, inLocalNat: true },
+    ],
+    block147: [
+      { name: 'לוד מרכז / שכונת חיסכון-ההסתדרות', slug: 'lod_histadrut_188_650', lat: 31.95413, lon: 34.89618, inLocalNat: true },
+      { name: 'בני ברק צפון / פרדס כץ-גני הפרחים', slug: 'bneibrak_pardeskatz_183_666', lat: 32.09531, lon: 34.83689, inLocalNat: true },
+      { name: 'תל אביב-יפו / אבו כביר-יד שפירא', slug: 'tlv_abukabir_176_660', lat: 32.04571, lon: 34.76230, inLocalNat: true },
+      { name: 'אזור מרכז / מוזיאון אזור', slug: 'azor_museum_180_658', lat: 32.02313, lon: 34.80771, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

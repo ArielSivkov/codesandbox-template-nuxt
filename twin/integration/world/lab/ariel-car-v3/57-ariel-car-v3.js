@@ -29,12 +29,13 @@
  *   7. מפרץ החניה ממרצפות כהות ברחוב האורן (ITM E=166022.4, N=635073.7 ב-EPSG:2039 מיושר לעוגן K Towers 2).
  */
 (function (root, factory) {
+  var api = factory();
   if (typeof module === 'object' && module.exports) {
-    module.exports = root.ESHArielCar57 = factory();
-  } else {
-    var api = factory();
-    root.ESHArielCar57 = api;
-    root.ArielCar = api;
+    module.exports = api;
+    try { if (root && typeof root === 'object') root.ESHArielCar57 = api; } catch (_) {}
+  } else if (root && typeof root === 'object') {
+    try { root.ESHArielCar57 = api; } catch (_) {}
+    try { root.ArielCar = api; } catch (_) {}
     // [Claude 23.11 18:30] בלי רישום אוטומטי: mountInWorld של החבילה מחפש world.playerCar (לא קיים אצלנו) וממקם רכב חונה
     // לפי מסגרת שאינה מסגרת העולם. הרישום נעשה בסוף הקובץ דרך החיבור הקיים (userData.wheels).
   }
@@ -754,14 +755,40 @@
   const A = globalThis.ESHArielCar57, T = THREE;
   if (!A) return;
   const S = { car: null, model: null, hidden: [], wheelsOrig: null, world: null };
+  function hasThree(Th) {
+    return !!(Th && typeof Th.Group === 'function' && typeof Th.Mesh === 'function' && typeof Th.BufferGeometry === 'function'
+      && typeof Th.BufferAttribute === 'function' && typeof Th.Matrix4 === 'function' && typeof Th.MeshStandardMaterial === 'function');
+  }
   /** נפח מסומן (מ"ק) של רשת סגורה: חיובי = הפאות פונות החוצה (סדר נגד כיוון השעון מבחוץ). */
   function signedVolume(g) {
-    if (!g || !g.attributes || !g.attributes.position || !g.attributes.position.array) return 0;
-    const p = g.attributes.position.array, ix = g.index ? g.index.array : null, n = ix ? ix.length : p.length / 3; let v = 0;
-    for (let t = 0; t + 2 < n; t += 3) { const a = 3 * (ix ? ix[t] : t), b = 3 * (ix ? ix[t + 1] : t + 1), c = 3 * (ix ? ix[t + 2] : t + 2);
-      const dv = (p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) - p[a + 1] * (p[b] * p[c + 2] - p[b + 2] * p[c]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c])) / 6;
-      if (Number.isFinite(dv)) v += dv; }
-    return Number.isFinite(v) ? v : 0;
+    if (!g || !g.attributes || !g.attributes.position) return 0;
+    const pos = g.attributes.position;
+    if (pos.array) {
+      const p = pos.array, ix = g.index ? g.index.array : null, n = ix ? ix.length : Math.floor(p.length / 3); let v = 0;
+      for (let t = 0; t + 2 < n; t += 3) {
+        const a = 3 * (ix ? ix[t] : t), b = 3 * (ix ? ix[t + 1] : t + 1), c = 3 * (ix ? ix[t + 2] : t + 2);
+        const ax = p[a], ay = p[a + 1], az = p[a + 2], bx = p[b], by = p[b + 1], bz = p[b + 2], cx = p[c], cy = p[c + 1], cz = p[c + 2];
+        if (typeof ax !== 'number' || typeof ay !== 'number' || typeof az !== 'number' || typeof bx !== 'number' || typeof by !== 'number' || typeof bz !== 'number' || typeof cx !== 'number' || typeof cy !== 'number' || typeof cz !== 'number') continue;
+        const dv = (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+        if (Number.isFinite(dv)) v += dv;
+      }
+      return Number.isFinite(v) ? v : 0;
+    }
+    if (typeof pos.getX === 'function' && typeof pos.getY === 'function' && typeof pos.getZ === 'function' && typeof pos.count === 'number' && Number.isFinite(pos.count)) {
+      const n = Math.floor(pos.count); let v = 0;
+      for (let t = 0; t + 2 < n; t += 3) {
+        try {
+          const ax = pos.getX(t), ay = pos.getY(t), az = pos.getZ(t);
+          const bx = pos.getX(t + 1), by = pos.getY(t + 1), bz = pos.getZ(t + 1);
+          const cx = pos.getX(t + 2), cy = pos.getY(t + 2), cz = pos.getZ(t + 2);
+          if (typeof ax !== 'number' || typeof ay !== 'number' || typeof az !== 'number' || typeof bx !== 'number' || typeof by !== 'number' || typeof bz !== 'number' || typeof cx !== 'number' || typeof cy !== 'number' || typeof cz !== 'number') continue;
+          const dv = (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+          if (Number.isFinite(dv)) v += dv;
+        } catch (_) {}
+      }
+      return Number.isFinite(v) ? v : 0;
+    }
+    return 0;
   }
   function flipWinding(g) {
     if (!g || !g.attributes || !g.attributes.position || !g.attributes.position.array) return;
@@ -790,6 +817,7 @@
     return out;
   }
   function build() {
+    if (!hasThree(T)) return null;
     const src = A.buildAudiA1Mesh(T), g = new T.Group(), wheels = [];
     // תיקון: מעטפות הגוף והזכוכית של גרסה 3 בנויות הפוך (נפח מסומן שלילי −4.66 / −1.07 מ"ק → הפאות פונות פנימה,
     // והמנוע מעלים אותן מבחוץ: רואים את המושבים דרך הקיר). הופכים את סדר הקודקודים ומחשבים נורמלים מחדש.
@@ -810,48 +838,60 @@
     g.userData.ownWheels = wheels; g.userData.specs = A.SPECS;
     return g;
   }
-  globalThis.ESHArielCar57.buildMerged = build;
-  YZW.register({
+  try { globalThis.ESHArielCar57.buildMerged = build; } catch (_) {}
+  const desc = {
     id: 'ariel-car', name: 'הרכב של אריאל (אאודי A1, גרסה 3 אטומה)', dept: 'assets', order: 57,
     init(world) {
-      if (S.model) this.dispose();
-      if (!world || !world.scene || typeof world.scene.traverse !== 'function') return;
+      if (S.model) desc.dispose();
+      if (!world || !world.scene || typeof world.scene.traverse !== 'function' || !hasThree(T)) return;
       S.world = world;
-      world.scene.traverse(o => { if (!S.car && o.userData && o.userData.wheels && o.isGroup) S.car = o; });
-      if (!S.car) return;
-      const m = build();
-      for (const c of S.car.children) { if (c.visible) { c.visible = false; S.hidden.push(c); } }
-      S.car.add(m); S.model = m;
-      S.wheelsOrig = S.car.userData.wheels; S.car.userData.wheels = m.userData.ownWheels;
-      world.arielCar = { plate: A.SPECS.licensePlate, model: A.SPECS.model, version: 3, source: 'photos 075–083 (Gemini v3, merged by Claude)' };
+      try { world.scene.traverse(o => { if (!S.car && o && o.userData && o.userData.wheels && o.isGroup) S.car = o; }); } catch (_) {}
+      if (!S.car || typeof S.car.add !== 'function') return;
+      let m = null;
+      try { m = build(); } catch (_) { m = null; }
+      if (!m) { S.car = null; S.world = null; return; }
+      if (Array.isArray(S.car.children)) for (const c of S.car.children) { if (c && c.visible) { c.visible = false; S.hidden.push(c); } }
+      try { S.car.add(m); } catch (_) {
+        S.model = m;
+        desc.dispose();
+        return;
+      }
+      S.model = m;
+      try { S.wheelsOrig = S.car.userData.wheels; S.car.userData.wheels = m.userData.ownWheels; } catch (_) {}
+      try { world.arielCar = { plate: A.SPECS.licensePlate, model: A.SPECS.model, version: 3, source: 'photos 075–083 (Gemini v3, merged by Claude)' }; } catch (_) {}
     },
     update() {
       if (!S.car || !S.model) return; if (!S.model.visible) S.model.visible = true;
-      for (const c of S.car.children) if (c !== S.model && c.visible) { c.visible = false; if (!S.hidden.includes(c)) S.hidden.push(c); }
+      if (!Array.isArray(S.car.children)) return;
+      for (const c of S.car.children) if (c && c !== S.model && c.visible) { c.visible = false; if (!S.hidden.includes(c)) S.hidden.push(c); }
     },
     dispose() {
-      if (S.model && S.car) S.car.remove(S.model);
-      if (S.model) {
+      if (S.model && S.car) { try { if (typeof S.car.remove === 'function') S.car.remove(S.model); } catch (_) {} }
+      if (S.model && typeof S.model.traverse === 'function') {
         const seenG = new Set(), seenM = new Set(), seenT = new Set();
-        S.model.traverse(o => {
-          if (o.geometry && !seenG.has(o.geometry)) { seenG.add(o.geometry); o.geometry.dispose && o.geometry.dispose(); }
-          const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-          for (const m of ms) {
-            if (m && !seenM.has(m)) {
-              seenM.add(m);
-              for (const k of ['map', 'roughnessMap', 'metalnessMap', 'normalMap', 'envMap']) {
-                if (m[k] && !seenT.has(m[k])) { seenT.add(m[k]); m[k].dispose && m[k].dispose(); }
+        try {
+          S.model.traverse(o => {
+            if (!o) return;
+            if (o.geometry && !seenG.has(o.geometry)) { seenG.add(o.geometry); try { if (typeof o.geometry.dispose === 'function') o.geometry.dispose(); } catch (_) {} }
+            const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+            for (const m of ms) {
+              if (m && !seenM.has(m)) {
+                seenM.add(m);
+                for (const k of ['map', 'roughnessMap', 'metalnessMap', 'normalMap', 'envMap']) {
+                  if (m[k] && !seenT.has(m[k])) { seenT.add(m[k]); try { if (typeof m[k].dispose === 'function') m[k].dispose(); } catch (_) {} }
+                }
+                try { if (typeof m.dispose === 'function') m.dispose(); } catch (_) {}
               }
-              m.dispose && m.dispose();
             }
-          }
-          if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
-        });
+            try { if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose(); } catch (_) {}
+          });
+        } catch (_) {}
       }
-      if (S.car && S.wheelsOrig) S.car.userData.wheels = S.wheelsOrig;
-      for (const c of S.hidden) c.visible = true;
-      if (S.world && S.world.arielCar) delete S.world.arielCar;
+      try { if (S.car && S.wheelsOrig && S.car.userData) S.car.userData.wheels = S.wheelsOrig; } catch (_) {}
+      for (const c of S.hidden) { try { if (c) c.visible = true; } catch (_) {} }
+      if (S.world && S.world.arielCar) { try { delete S.world.arielCar; } catch (_) {} }
       S.hidden = []; S.model = null; S.car = null; S.wheelsOrig = null; S.world = null;
     },
-  });
+  };
+  YZW.register(desc);
 })();

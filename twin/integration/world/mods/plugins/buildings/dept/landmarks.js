@@ -5,10 +5,10 @@
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else if (root) { root.ESHBuildings = root.ESHBuildings || {}; root.ESHBuildings.landmarks = api; }
+  else if (root) { if (typeof root === 'object') { try { root.ESHBuildings = root.ESHBuildings || {}; root.ESHBuildings.landmarks = api; } catch (_) {} } }
 })(typeof self !== 'undefined' ? self : this, function () {
 'use strict';
-const GEOREF = { dx: 1507.82, dy: 757.76 };   // twin/groundtruth/ashdod_reference.json → georef_offset_itm_m
+const GEOREF = Object.freeze({ dx: 1507.82, dy: 757.76 });   // twin/groundtruth/ashdod_reference.json → georef_offset_itm_m
 
 // על בניין קיים באריח (לפי מזהה OSM): תיקון גובה + תווית + צורה מיוחדת אופציונלית
 const ON_TILE = [
@@ -30,7 +30,7 @@ const ON_TILE = [
 ];
 
 // מודלים עצמאיים (אין טביעה באריח או שהיא לא מתאימה)
-function toSample(itm) { if (!Array.isArray(itm) || itm.length < 2 || !Number.isFinite(itm[0]) || !Number.isFinite(itm[1]) || Math.abs(itm[0]) > 1e8 || Math.abs(itm[1]) > 1e8) return [0, 0]; return [itm[0] - GEOREF.dx, itm[1] - GEOREF.dy]; }
+function toSample(itm) { if (!Array.isArray(itm) || itm.length < 2 || typeof itm[0] !== 'number' || !Number.isFinite(itm[0]) || typeof itm[1] !== 'number' || !Number.isFinite(itm[1]) || Math.abs(itm[0]) > 1e8 || Math.abs(itm[1]) > 1e8) return [0, 0]; return [itm[0] - GEOREF.dx, itm[1] - GEOREF.dy]; }
 const STANDALONE = [
   { key: 'light', he: 'מגדלור אשדוד – גבעת יונה', h: 42, year: 1966, conf: 'high',
     itm_real: [166617.0, 635816.8],                     // מ-31°48′50″N 34°38′47″E (pyproj, EPSG:2039)
@@ -57,12 +57,35 @@ const BY_POINT = [
   { key: 'yahad-maar', he: 'יחד במע"ר', floors: 25, h: 85, itm_real: [165951.8, 633115.6], r: 30, conf: 'estimated', src: ['https://y-hb.co.il/maar/'] },
   { key: 'the-lux', he: 'THE LUX – גבאי', floors: 14, h: 50, itm_real: [165838.1, 634923.7], r: 30, conf: 'estimated', src: ['https://gabaygroup.com/projects/the-lux/'] },
 ];
-BY_POINT.forEach(s => { s.itm = toSample(s.itm_real); });
+BY_POINT.forEach(s => { s.itm = Object.freeze(toSample(s.itm_real)); });
+const deepFreezeList = arr => {
+  for (const item of arr) {
+    if (!item || typeof item !== 'object') continue;
+    for (const k of Object.keys(item)) { if (Array.isArray(item[k])) Object.freeze(item[k]); }
+    Object.freeze(item);
+  }
+  return Object.freeze(arr);
+};
+deepFreezeList(ON_TILE);
+deepFreezeList(STANDALONE);
+deepFreezeList(BY_POINT);
 
 const byId = new Map(ON_TILE.map(l => [l.id, l]));
-function landmarkOf(id) { if (id == null) return null; const s = String(id); return byId.get(s.startsWith('w') || s.startsWith('r') ? s : 'w' + s) || null; }
+function landmarkOf(id) {
+  if (id == null || typeof id === 'symbol') return null;
+  let s;
+  try { s = String(id); } catch (_) { return null; }
+  return byId.get(s.startsWith('w') || s.startsWith('r') ? s : 'w' + s) || null;
+}
 /* גובה יעד לציון דרך: h מצוטט, אחרת קומות × 3.3 (מסומן proc), אחרת null */
-function targetHeight(l) { if (!l) return null; if (Number.isFinite(l.h) && l.h > 0) return { h: Math.min(1000, l.h), basis: 'data' }; if (Number.isFinite(l.floors) && l.floors > 0) return { h: Math.min(1000, Math.min(250, l.floors) * 3.3 + 1), basis: 'proc' }; return null; }
+function targetHeight(l) {
+  if (!l || typeof l !== 'object') return null;
+  let h, fl;
+  try { h = l.h; fl = l.floors; } catch (_) { return null; }
+  if (typeof h === 'number' && Number.isFinite(h) && h > 0) return { h: Math.min(1000, h), basis: 'data' };
+  if (typeof fl === 'number' && Number.isFinite(fl) && fl > 0) return { h: Math.min(1000, Math.min(250, fl) * 3.3 + 1), basis: 'proc' };
+  return null;
+}
 
-return { GEOREF, ON_TILE, STANDALONE, BY_POINT, landmarkOf, targetHeight, toSample };
+return Object.freeze({ GEOREF, ON_TILE, STANDALONE, BY_POINT, landmarkOf, targetHeight, toSample });
 });

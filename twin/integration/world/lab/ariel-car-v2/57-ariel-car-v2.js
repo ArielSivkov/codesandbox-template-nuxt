@@ -10,31 +10,52 @@
   const L = 3.954, Wd = 1.740, H = 1.416, WB = 2.469, TRK = 1.477, R = 0.305;   // מטרים
   const PLATE = '73-464-53';
 
+  function hasThree(T) {
+    return !!(T && typeof T.Group === 'function' && typeof T.Mesh === 'function' && typeof T.BufferGeometry === 'function'
+      && typeof T.Float32BufferAttribute === 'function' && typeof T.MeshStandardMaterial === 'function'
+      && typeof T.MeshLambertMaterial === 'function' && typeof T.MeshBasicMaterial === 'function'
+      && typeof T.PlaneGeometry === 'function' && typeof T.BoxGeometry === 'function'
+      && typeof T.Shape === 'function' && typeof T.ShapeGeometry === 'function' && typeof T.Vector2 === 'function'
+      && typeof T.TorusGeometry === 'function' && typeof T.CylinderGeometry === 'function' && typeof T.CircleGeometry === 'function');
+  }
   function plateTex() {
-    const c = (typeof document !== 'undefined' && document.createElement) ? document.createElement('canvas') : null;
-    if (c) { c.width = 512; c.height = 112; }
-    const x = c && c.getContext && c.getContext('2d');
+    let c = null, x = null;
+    try {
+      c = (typeof document !== 'undefined' && document && document.createElement) ? document.createElement('canvas') : null;
+      if (c) { c.width = 512; c.height = 112; }
+      x = c && c.getContext && c.getContext('2d');
+    } catch (_) { x = null; }
     if (!x) return typeof THREE.DataTexture === 'function' ? new THREE.DataTexture(new Uint8Array([245, 196, 0, 255]), 1, 1) : null;
-    x.fillStyle = '#f5c400'; x.fillRect(0, 0, 512, 112);
-    x.fillStyle = '#1d4fa3'; x.fillRect(0, 0, 58, 112);
-    x.fillStyle = '#fff'; x.font = 'bold 30px Arial'; x.textAlign = 'center'; x.fillText('IL', 29, 92);
-    x.fillStyle = '#111'; x.font = 'bold 84px Arial'; x.fillText(PLATE, 290, 86);
-    x.strokeStyle = '#111'; x.lineWidth = 6; x.strokeRect(3, 3, 506, 106);
+    try {
+      x.fillStyle = '#f5c400'; x.fillRect(0, 0, 512, 112);
+      x.fillStyle = '#1d4fa3'; x.fillRect(0, 0, 58, 112);
+      x.fillStyle = '#fff'; x.font = 'bold 30px Arial'; x.textAlign = 'center'; x.fillText('IL', 29, 92);
+      x.fillStyle = '#111'; x.font = 'bold 84px Arial'; x.fillText(PLATE, 290, 86);
+      x.strokeStyle = '#111'; x.lineWidth = 6; x.strokeRect(3, 3, 506, 106);
+    } catch (_) {}
+    if (typeof THREE.CanvasTexture !== 'function') return typeof THREE.DataTexture === 'function' ? new THREE.DataTexture(new Uint8Array([245, 196, 0, 255]), 1, 1) : null;
     const t = new THREE.CanvasTexture(c); t.anisotropy = 4; if ('colorSpace' in t) t.colorSpace = THREE.SRGBColorSpace; return t;
   }
   function rimTex() {
-    const c = (typeof document !== 'undefined' && document.createElement) ? document.createElement('canvas') : null;
-    if (c) { c.width = c.height = 128; }
-    const x = c && c.getContext && c.getContext('2d');
+    let c = null, x = null;
+    try {
+      c = (typeof document !== 'undefined' && document && document.createElement) ? document.createElement('canvas') : null;
+      if (c) { c.width = c.height = 128; }
+      x = c && c.getContext && c.getContext('2d');
+    } catch (_) { x = null; }
     if (!x) return typeof THREE.DataTexture === 'function' ? new THREE.DataTexture(new Uint8Array([201, 206, 211, 255]), 1, 1) : null;
-    x.fillStyle = '#16191c'; x.fillRect(0, 0, 128, 128);
-    x.translate(64, 64); x.fillStyle = '#c9ced3'; x.beginPath(); x.arc(0, 0, 50, 0, Math.PI * 2); x.fill();
-    x.fillStyle = '#2a2f34'; for (let i = 0; i < 10; i++) { x.save(); x.rotate(i * Math.PI / 5); x.beginPath(); x.moveTo(-5, -12); x.lineTo(5, -12); x.lineTo(13, -46); x.lineTo(-13, -46); x.closePath(); x.fill(); x.restore(); }
-    x.fillStyle = '#d8dde2'; x.beginPath(); x.arc(0, 0, 11, 0, Math.PI * 2); x.fill();
+    try {
+      x.fillStyle = '#16191c'; x.fillRect(0, 0, 128, 128);
+      x.translate(64, 64); x.fillStyle = '#c9ced3'; x.beginPath(); x.arc(0, 0, 50, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#2a2f34'; for (let i = 0; i < 10; i++) { x.save(); x.rotate(i * Math.PI / 5); x.beginPath(); x.moveTo(-5, -12); x.lineTo(5, -12); x.lineTo(13, -46); x.lineTo(-13, -46); x.closePath(); x.fill(); x.restore(); }
+      x.fillStyle = '#d8dde2'; x.beginPath(); x.arc(0, 0, 11, 0, Math.PI * 2); x.fill();
+    } catch (_) {}
+    if (typeof THREE.CanvasTexture !== 'function') return typeof THREE.DataTexture === 'function' ? new THREE.DataTexture(new Uint8Array([201, 206, 211, 255]), 1, 1) : null;
     const t = new THREE.CanvasTexture(c); if ('colorSpace' in t) t.colorSpace = THREE.SRGBColorSpace; return t;
   }
 
   function build() {
+    if (typeof THREE === 'undefined' || !hasThree(THREE)) return null;
     const T = THREE, g = new T.Group(); g.name = 'ariel-a1';
     const paint = new T.MeshStandardMaterial({ color: 0xf4f5f2, roughness: 0.32, metalness: 0.05, emissive: 0x2a2a2a });
     const glass = new T.MeshStandardMaterial({ color: 0x0d1318, roughness: 0.08, metalness: 0.4, side: T.DoubleSide });
@@ -129,19 +150,26 @@
   }
 
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
-  YZW.register({
+  const desc = {
     id: 'ariel-car', name: 'הרכב של אריאל (אאודי A1)', dept: 'assets', order: 57,
     init(world) {
-      if (S.model) this.dispose();
-      if (typeof THREE === 'undefined' || !world || !world.scene || typeof world.scene.traverse !== 'function') return;
+      if (S.model) desc.dispose();
+      if (typeof THREE === 'undefined' || !hasThree(THREE) || !world || !world.scene || typeof world.scene.traverse !== 'function') return;
       S.world = world;
-      world.scene.traverse(o => { if (!S.car && o.userData && o.userData.wheels && o.isGroup) S.car = o; });
-      if (!S.car) return;
-      const m = build();
+      try { world.scene.traverse(o => { if (!S.car && o && o.userData && o.userData.wheels && o.isGroup) S.car = o; }); } catch (_) {}
+      if (!S.car || typeof S.car.add !== 'function') { S.car = null; S.world = null; return; }
+      let m = null;
+      try { m = build(); } catch (_) { m = null; }
+      if (!m) { S.car = null; S.world = null; return; }
       if (Array.isArray(S.car.children)) for (const c of S.car.children) { if (c && c.visible) { c.visible = false; S.hidden.push(c); } }
-      S.car.add(m); S.model = m;
-      S.wheelsOrig = S.car.userData.wheels; S.car.userData.wheels = m.userData.ownWheels;
-      world.arielCar = { plate: PLATE, model: 'Audi A1 8X 3-door', source: 'photos 075–082' };
+      try { S.car.add(m); } catch (_) {
+        S.model = m;
+        desc.dispose();
+        return;
+      }
+      S.model = m;
+      try { S.wheelsOrig = S.car.userData.wheels; S.car.userData.wheels = m.userData.ownWheels; } catch (_) {}
+      try { world.arielCar = { plate: PLATE, model: 'Audi A1 8X 3-door', source: 'photos 075–082' }; } catch (_) {}
     },
     update() {   // המתאם של נכסי CC0 עשוי להיטען אחרינו – מוודאים שהוא נשאר מוסתר
       if (!S.car || !S.model) return; if (!S.model.visible) S.model.visible = true;   // נכסי CC0 נטענים באיחור ומסתירים את כל הילדים
@@ -149,28 +177,32 @@
       for (const c of S.car.children) if (c && c !== S.model && c.visible) { c.visible = false; if (!S.hidden.includes(c)) S.hidden.push(c); }
     },
     dispose() {
-      if (S.model && S.car && typeof S.car.remove === 'function') S.car.remove(S.model);
-      if (S.model) {
+      if (S.model && S.car && typeof S.car.remove === 'function') { try { S.car.remove(S.model); } catch (_) {} }
+      if (S.model && typeof S.model.traverse === 'function') {
         const seenG = new Set(), seenM = new Set(), seenT = new Set();
-        S.model.traverse(o => {
-          if (o.geometry && !seenG.has(o.geometry)) { seenG.add(o.geometry); o.geometry.dispose && o.geometry.dispose(); }
-          const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-          for (const m of ms) {
-            if (m && !seenM.has(m)) {
-              seenM.add(m);
-              for (const k of ['map', 'roughnessMap', 'metalnessMap', 'normalMap', 'envMap']) {
-                if (m[k] && !seenT.has(m[k])) { seenT.add(m[k]); m[k].dispose && m[k].dispose(); }
+        try {
+          S.model.traverse(o => {
+            if (!o) return;
+            if (o.geometry && !seenG.has(o.geometry)) { seenG.add(o.geometry); try { if (typeof o.geometry.dispose === 'function') o.geometry.dispose(); } catch (_) {} }
+            const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+            for (const m of ms) {
+              if (m && !seenM.has(m)) {
+                seenM.add(m);
+                for (const k of ['map', 'roughnessMap', 'metalnessMap', 'normalMap', 'envMap']) {
+                  if (m[k] && !seenT.has(m[k])) { seenT.add(m[k]); try { if (typeof m[k].dispose === 'function') m[k].dispose(); } catch (_) {} }
+                }
+                try { if (typeof m.dispose === 'function') m.dispose(); } catch (_) {}
               }
-              m.dispose && m.dispose();
             }
-          }
-          if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
-        });
+            try { if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose(); } catch (_) {}
+          });
+        } catch (_) {}
       }
-      if (S.car && S.wheelsOrig && S.car.userData) S.car.userData.wheels = S.wheelsOrig;
-      for (const c of S.hidden) if (c) c.visible = true;
-      if (S.world && S.world.arielCar) delete S.world.arielCar;
+      try { if (S.car && S.wheelsOrig && S.car.userData) S.car.userData.wheels = S.wheelsOrig; } catch (_) {}
+      for (const c of S.hidden) if (c) { try { c.visible = true; } catch (_) {} }
+      if (S.world && S.world.arielCar) { try { delete S.world.arielCar; } catch (_) {} }
       S.hidden = []; S.model = null; S.car = null; S.wheelsOrig = null; S.world = null;
     },
-  });
+  };
+  YZW.register(desc);
 })();

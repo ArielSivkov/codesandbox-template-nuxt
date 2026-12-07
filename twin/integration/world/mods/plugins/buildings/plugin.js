@@ -20,7 +20,7 @@
   const ID = 'buildings';
   const S = { on: false, gen: 0, world: null, api: null, TY: null, LM: null, FX: null, mats: null, MATS: null, U: null, tiles: new Map(), kit: {}, balc: null,
     nearT: 0, nearKey: '', dekel: null, dekelObjs: [], dekelMesh: null, dekelLines: null, labels: [], origNear: null, patched: new Map(), cardObs: null,
-    tileHints: new Map(), hintSrc: null,
+    tileHints: new Map(), hintSrc: null, ptSc: new Map(), ptB: new Map(),
     capScale: 1, capT: 0,
     stats: { tiles: 0, buildings: 0, byCode: {}, byBasis: {}, villas: 0, yards: 0, pitched: 0, shops: 0, landmarks: 0, dekel: 0, buildMs: 0 }, unsub: [] };
   const CAPS = Object.freeze({
@@ -139,7 +139,7 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
     for (const k in per) { if (!hasOwn(per, k)) continue; const code = hasOwn(NAME, k) ? NAME[k] : (/^\d+$/.test(k) ? +k : null), P = code != null && hasOwn(TY.FACADE, code) ? TY.FACADE[code] : null, f = per[k]; if (!P || !f || typeof f !== 'object') continue;
       const g = (...ks) => { for (const kk of ks) { const v = f[kk]; if (v != null && isFinite(+(v.p != null ? v.p : v.freq != null ? v.freq : v))) return clamp(+(v.p != null ? v.p : v.freq != null ? v.freq : v), 0, 1); } return null; };
       const m = { balc: g('balcony', 'balconies', 'balc'), closed: g('closed_balcony', 'balcony_closed', 'closed'), shut: g('shutters_closed', 'shutter', 'shutters'), ac: g('ac_unit', 'ac', 'ac_units'), pil: g('pilotis', 'pil') };
-      for (const kk in m) if (m[kk] != null) { P[kk] = m[kk]; used.push(k + '.' + kk); }
+      for (const kk in m) if (m[kk] != null) { if (!Object.isFrozen(P)) P[kk] = m[kk]; used.push(k + '.' + kk); }
       const cl = g('stone_cladding', 'cladding', 'stone'); if (cl != null && U && U.uYzClad) { const v = U.uYzClad.value, k2 = cl / Math.max(0.01, v.w); v.set(v.x * k2, v.y * k2, v.z * k2, v.w * k2); used.push(k + '.cladding'); }
     }
     if (used.length && S.mats) S.mats.facade.needsUpdate = true;   // FACADE נאפה לשיידר בהרכבה → הרכבה מחדש
@@ -238,10 +238,14 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
     let lm = LM.landmarkOf(b.id), tgt = LM.targetHeight(lm);
     if (!lm && !D && LM.BY_POINT && !(hint && (+hint.h > 0 || +hint.height_m > 0 || +hint.floors > 0))) {   // מגדלים לפי נקודה (משוער)
       const W27 = window.W27; if (W27 && W27.toScene) {
-        for (const pt of LM.BY_POINT) { if (!pt._sc) pt._sc = W27.toScene(pt.itm[0], pt.itm[1]);
-          if (Math.hypot(b.cx - pt._sc.x, b.cz - pt._sc.z) > pt.r) continue;
-          if (pt._b && pt._b !== b && (pt._b.area || 0) >= (b.area || 0)) continue;   // רק הטביעה הגדולה ברדיוס
-          pt._b = b; lm = { id: b.id, he: pt.he, floors: pt.floors, h: pt.h, conf: pt.conf, src: pt.src, note: 'גובה משוער מקומות (ג׳מיני)' }; tgt = { h: pt.h, basis: 'proc' }; break; }
+        for (const pt of LM.BY_POINT) {
+          let sc = S.ptSc.get(pt);
+          if (!sc) { sc = W27.toScene(pt.itm[0], pt.itm[1]); S.ptSc.set(pt, sc); }
+          if (!sc || Math.hypot(b.cx - sc.x, b.cz - sc.z) > pt.r) continue;
+          const prevB = S.ptB.get(pt);
+          if (prevB && prevB !== b && (prevB.area || 0) >= (b.area || 0)) continue;   // רק הטביעה הגדולה ברדיוס
+          S.ptB.set(pt, b); lm = { id: b.id, he: pt.he, floors: pt.floors, h: pt.h, conf: pt.conf, src: pt.src, note: 'גובה משוער מקומות (ג׳מיני)' }; tgt = { h: pt.h, basis: 'proc' }; break;
+        }
       }
     }
     if (D) { lm = { id: b.id, he: D.he, floors: S.dekel.floors, h: S.dekel.h, conf: D.osm ? 'candidate' : 'estimated', src: S.dekel.sources.map(s => s.url), note: D.note }; tgt = { h: S.dekel.h, basis: 'data' }; }
@@ -721,7 +725,7 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
         if (t.hi) { t.grp.remove(t.hi); t.hi.geometry.dispose(); t.hi = null; }
         for (const k of ['solar', 'palms']) if (t[k]) { t.grp.remove(t[k]); t[k].traverse(o => { if (o.isInstancedMesh) o.dispose(); }); t[k] = null; }
         if (t.blds) for (const b of t.blds) delete b._yz; t.lod = -1; }
-      S.tiles.clear();
+      S.tiles.clear(); S.ptSc.clear(); S.ptB.clear();
       const Y = typeof window !== 'undefined' ? window.YZMAT : null; if (Y && typeof Y.withdraw === 'function') for (const s of ['buildings.facade', 'buildings.roofTile', 'buildings.yard', 'buildings.kit', 'buildings.rail', 'buildings.awning']) Y.withdraw(s);
       for (const k in S.kit || {}) { try { if (S.kit[k].parent) S.kit[k].parent.remove(S.kit[k]); if (S.kit[k].geometry) S.kit[k].geometry.dispose(); if (S.kit[k].dispose) S.kit[k].dispose(); } catch (e) { /* */ } }
       for (const im of [S.balc, S.bars, S.wallac, S.awn]) { if (!im) continue; try { if (im.parent) im.parent.remove(im); if (im.geometry) im.geometry.dispose(); if (im.dispose) im.dispose(); } catch (e) { /* */ } }

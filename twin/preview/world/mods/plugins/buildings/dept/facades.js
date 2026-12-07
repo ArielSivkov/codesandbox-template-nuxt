@@ -8,7 +8,9 @@
 (function (root) {
 'use strict';
 if (!root || typeof root !== 'object') return;
-const NS = root.ESHBuildings = root.ESHBuildings || {};
+let NS;
+try { NS = root.ESHBuildings = root.ESHBuildings || {}; } catch (_) { NS = root.ESHBuildings; }
+if (!NS || typeof NS !== 'object') return;
 const TY = NS.typology, LM = NS.landmarks;
 if (!TY || !TY.T || !TY.FACADE || !TY.LOD) return;
 const { T, FACADE, LOD } = TY;
@@ -160,6 +162,7 @@ vec3 eshEmit = vec3(0.0);
 `; }
 
 function createFacadeMaterial(THREE, opts = {}) {
+  if (!THREE || typeof THREE.MeshLambertMaterial !== 'function') return null;
   opts = (opts && typeof opts === 'object') ? opts : {};
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const U = { uHide: { value: -1 }, uNight: { value: 0 }, uLit: { value: 0.4 }, uNear: { value: LOD.NEAR }, uFar: { value: LOD.FAR }, uHasTex: { value: 0 }, uDetail: { value: 1 },
@@ -189,8 +192,9 @@ function createFacadeMaterial(THREE, opts = {}) {
 // ---------- קישוט מש של אריח: תכונת afc + טיפולוגיה לכל בניין ----------
 /* mesh.userData = { t, own, sh, towner, nib } כפי שהמנוע בונה (app.js applyTile). מחזיר מידע לכל בניין. */
 function decorateMesh(THREE, mesh, opts = {}) {
+  if (!THREE || typeof THREE.BufferAttribute !== 'function' || !mesh || !mesh.geometry || !mesh.userData) return null;
   const g = mesh.geometry, ud = mesh.userData, t = ud.t, M = t && t.meta;
-  if (!M || !ud.own || !g.attributes.afl) return null;
+  if (!M || !ud.own || !g.attributes || !g.attributes.afl || !g.attributes.position || !g.attributes.normal) return null;
   const own = ud.own, nb = own.length, pos = g.attributes.position.array, nrm = g.attributes.normal.array, fl = g.attributes.afl.array, nv = pos.length / 3;
   const afc = new Int16Array(nv * 4), segs = new Array(M.n), quads = [];
   for (let v = 0; v < nb;) {
@@ -230,9 +234,9 @@ function decorateMesh(THREE, mesh, opts = {}) {
 /* תיקון גובה לציון דרך מצוטט: מתיחה אנכית של קודקודי הבניין מעל הבסיס + עדכון גובה הקומה (afl) ומטא־הנתונים של הכרטיס */
 function fixHeight(mesh, k, H, floors) {
   if (!mesh || !mesh.geometry || !mesh.userData || !mesh.userData.t || !mesh.userData.t.meta || !mesh.userData.own) return;
-  if (!Number.isFinite(H) || !(H > 0)) return;
+  if (typeof H !== 'number' || !Number.isFinite(H) || !(H > 0)) return;
   H = Math.min(1000, H);
-  floors = Number.isFinite(floors) && floors > 0 ? Math.min(250, floors) : 1;
+  floors = (typeof floors === 'number' && Number.isFinite(floors) && floors > 0) ? Math.min(250, floors) : 1;
   const g = mesh.geometry, ud = mesh.userData, M = ud.t.meta, own = ud.own, pos = g.attributes.position.array, fl = g.attributes.afl.array;
   if (ud.eshFixed && ud.eshFixed[k]) return;
   // הגאומטריה נבנית ב-Worker מהגובה המקורי – לכן מודדים מול h0 השמור, גם אם המטא כבר תוקן ברמת פירוט קודמת
@@ -248,6 +252,7 @@ function fixHeight(mesh, k, H, floors) {
 
 // ---------- ציוד גג: ערכת גאומטריות פרוצדורליות (proc – לא מודלים של יצרן) ----------
 function kitGeometry(THREE, kind) {
+  if (!THREE || typeof THREE.Vector3 !== 'function' || typeof THREE.BufferGeometry !== 'function' || typeof THREE.Float32BufferAttribute !== 'function') return null;
   const P = [], C = [], N = [];
   const quad = (a, b, c, d, col) => { const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(d, a)).normalize();
     for (const p of [a, b, c, a, c, d]) { P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z); C.push(col[0], col[1], col[2]); } };
@@ -277,7 +282,10 @@ function kitGeometry(THREE, kind) {
 
 /* מיקומי ציוד לגג בניין k (מטריצות עולם). משולשי גג = 3 קודקודים עם נורמל מעלה בגובה הגג (בלי כרכוב המעקה). */
 function roofProps(mesh, k, I) {
-  const ud = mesh.userData, g = mesh.geometry, M = ud.t.meta, pos = g.attributes.position.array, nrm = g.attributes.normal.array, idx = g.index.array, tw = ud.towner;
+  if (!mesh || !mesh.userData || !mesh.geometry || !mesh.userData.t || !mesh.userData.t.meta || !mesh.userData.esh || !I || typeof I !== 'object') return null;
+  const ud = mesh.userData, g = mesh.geometry, M = ud.t.meta;
+  if (!g.attributes || !g.attributes.position || !g.attributes.normal || !g.index || !ud.towner) return null;
+  const pos = g.attributes.position.array, nrm = g.attributes.normal.array, idx = g.index.array, tw = ud.towner;
   if (!ud.esh.roofCache) { // משולשי גג לפי בניין – מעבר אחד על האינדקס
     const rc = new Map(); for (let tri = 0; tri < ud.nib / 3; tri++) { const kk = tw[tri]; if (kk === 65535) continue; const a = idx[tri * 3], b = idx[tri * 3 + 1], c = idx[tri * 3 + 2];
       if (nrm[a * 3 + 1] < 120 || nrm[b * 3 + 1] < 120 || nrm[c * 3 + 1] < 120) continue; (rc.get(kk) || rc.set(kk, []).get(kk)).push(a, b, c); }
@@ -315,6 +323,7 @@ function roofProps(mesh, k, I) {
 
 // ---------- מודלים עצמאיים לציוני דרך (מש אחד, צבעי קודקוד) ----------
 function standaloneGeometry(THREE) {
+  if (!THREE || typeof THREE.Vector3 !== 'function') return null;
   const P = [], N = [], C = [];
   const tri = (a, b, c, col) => { const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).normalize(); for (const p of [a, b, c]) { P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z); C.push(...col); } };
   const quad = (a, b, c, d, col) => { tri(a, b, c, col); tri(a, c, d, col); };
@@ -472,6 +481,7 @@ function attach(THREE, YZ, opts = {}) {
     setDetail(on) { U.uDetail.value = on ? 1 : 0; root.visible = !!on; E.requestRender(); }, typologyOf, labels, stats, dispose, sync, root, instances: inst };
 }
 
-NS.facades = { createFacadeMaterial, decorateMesh, fixHeight, kitGeometry, roofProps, standaloneGeometry, attach, glslParams };
-NS.attach = attach;
+const api = Object.freeze({ createFacadeMaterial, decorateMesh, fixHeight, kitGeometry, roofProps, standaloneGeometry, attach, glslParams });
+try { NS.facades = api; } catch (_) {}
+try { NS.attach = attach; } catch (_) {}
 })(typeof self !== 'undefined' ? self : this);

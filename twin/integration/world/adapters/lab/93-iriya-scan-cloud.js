@@ -7,8 +7,30 @@
   const SRC = 'data/scans/iriya-2026-12-02.json';
   let g = null, pts = null, alive = false, gen = 0;
 
+  function getPlaceFn() { try { return (typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function') ? window.YZW_placeITM : null; } catch (_) { return null; } }
+  function getFetchFn() { try { return (typeof window !== 'undefined' && typeof window.fetch === 'function') ? window.fetch : null; } catch (_) { return null; } }
+  function freePts() {
+    if (!pts) return;
+    const p = pts; pts = null;
+    try { if (p.parent && typeof p.parent.remove === 'function') p.parent.remove(p); } catch (_) {}
+    try { if (p.geometry && typeof p.geometry.dispose === 'function') p.geometry.dispose(); } catch (_) {}
+    try { if (p.material && typeof p.material.dispose === 'function') p.material.dispose(); } catch (_) {}
+  }
+  function freeAll() {
+    freePts();
+    if (g) {
+      try { g.__disposed = true; } catch (_) {}
+      try { if (g.userData && typeof g.userData === 'object') g.userData.__disposed = true; } catch (_) {}
+      try { if (g.parent && typeof g.parent.remove === 'function') g.parent.remove(g); } catch (_) {}
+      g = null;
+    }
+  }
+
   function bytes(b64) {
-    if (typeof window === 'undefined' || typeof window.atob !== 'function') {
+    if (typeof b64 !== 'string') return null;
+    let hasWinAtob = false;
+    try { hasWinAtob = typeof window !== 'undefined' && typeof window.atob === 'function'; } catch (_) {}
+    if (!hasWinAtob) {
       if (typeof atob !== 'function') return null;
       try { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; } catch (e) { return null; }
     }
@@ -19,17 +41,19 @@
   }
 
   function build(d) {
+    if (!d || typeof d !== 'object' || typeof d.n !== 'number') return;
     if (!(d && d.n > 0 && typeof d.xyz === 'string' && typeof d.rgb === 'string')) return;
     if (typeof THREE === 'undefined' || !THREE || typeof THREE.BufferGeometry !== 'function' || typeof THREE.BufferAttribute !== 'function' || typeof THREE.PointsMaterial !== 'function' || typeof THREE.Points !== 'function') return;
-    if (pts) { if (pts.parent) pts.parent.remove(pts); pts.geometry.dispose(); pts.material.dispose(); pts = null; }
-    const T = THREE, n = Math.min(200000, Math.floor(Number(d.n) || 0));
+    freePts();
+    const T = THREE, n = Math.min(200000, Math.floor(d.n));
     if (n <= 0) return;
     const xyzBytes = bytes(d.xyz), rgb = bytes(d.rgb);
     if (!xyzBytes || !rgb || xyzBytes.byteLength < n * 6 || rgb.byteLength < n * 3) return;
     const alignedXyz = (xyzBytes.byteOffset % 2 === 0) ? xyzBytes : xyzBytes.slice();
     const q = new Int16Array(alignedXyz.buffer, alignedXyz.byteOffset, n * 3);
     // אם העוגן בקובץ זז מעט מהקבוע – מזיזים את הנקודות (ס"מ → מ')
-    const e0 = Number.isFinite(d.E0) ? d.E0 : E, n0 = Number.isFinite(d.N0) ? d.N0 : N;
+    const e0 = (typeof d.E0 === 'number' && Number.isFinite(d.E0)) ? d.E0 : E;
+    const n0 = (typeof d.N0 === 'number' && Number.isFinite(d.N0)) ? d.N0 : N;
     const dx = e0 - E, dz = -(n0 - N), pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { pos[i * 3] = q[i * 3] / 100 + dx; pos[i * 3 + 1] = q[i * 3 + 1] / 100; pos[i * 3 + 2] = q[i * 3 + 2] / 100 + dz; }
     const geo = new T.BufferGeometry();
@@ -38,30 +62,33 @@
     geo.computeBoundingSphere();
     const mat = new T.PointsMaterial({ size: 0.12, sizeAttenuation: true, vertexColors: true });
     pts = new T.Points(geo, mat); pts.name = 'iriya-scan-points'; pts.frustumCulled = false;
-    g.add(pts);
+    try { if (g && typeof g.add === 'function') g.add(pts); else freePts(); } catch (_) { freePts(); }
   }
 
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({ id: 'lab-iriya-scan-cloud', order: 93,
     init(world) {
       const myGen = ++gen;
-      if (pts) { if (pts.parent) pts.parent.remove(pts); pts.geometry.dispose(); pts.material.dispose(); pts = null; }
-      if (g) { g.__disposed = true; if (g.parent) g.parent.remove(g); g = null; }
-      const hasPlace = typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function';
+      freeAll();
+      const placeFn = getPlaceFn();
       const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
-      if (typeof THREE === 'undefined' || !THREE || typeof THREE.Group !== 'function' || (!hasPlace && !hasScene)) { alive = false; return; }
+      if (typeof THREE === 'undefined' || !THREE || typeof THREE.Group !== 'function' || (!placeFn && !hasScene)) { alive = false; return; }
       g = new THREE.Group(); g.name = 'lab-iriya-scan-cloud (משוער)'; alive = true;
-      if (hasPlace) window.YZW_placeITM(g, E, N); else world.scene.add(g);
-      const f = typeof window !== 'undefined' && window.fetch;
+      try {
+        if (placeFn) placeFn(g, E, N); else world.scene.add(g);
+      } catch (_) { alive = false; freeAll(); return; }
+      let f = null;
+      try { f = typeof window !== 'undefined' && window.fetch; } catch (_) {}
       if (typeof f !== 'function') return;
-      f.call(window, SRC).then(r => (r && r.ok) ? r.json() : Promise.reject(new Error('HTTP ' + (r ? r.status : 'no-response'))))
-        .then(d => { if (alive && g && myGen === gen) build(d); })
-        .catch(e => { if (typeof console !== 'undefined' && console.warn) console.warn('iriya scan cloud:', e && e.message ? e.message : String(e)); });
+      try {
+        f.call(window, SRC).then(r => (r && r.ok) ? r.json() : Promise.reject(new Error('HTTP ' + (r ? r.status : 'no-response'))))
+          .then(d => { if (alive && g && myGen === gen) build(d); })
+          .catch(e => { try { if (typeof console !== 'undefined' && console.warn) console.warn('iriya scan cloud:', e && e.message ? e.message : String(e)); } catch (_) {} });
+      } catch (_) {}
     },
     dispose() {
       gen++;
       alive = false;
-      if (pts) { if (pts.parent) pts.parent.remove(pts); pts.geometry.dispose(); pts.material.dispose(); pts = null; }
-      if (g) { g.__disposed = true; if (g.parent) g.parent.remove(g); g = null; }
+      freeAll();
     } });
 })();
