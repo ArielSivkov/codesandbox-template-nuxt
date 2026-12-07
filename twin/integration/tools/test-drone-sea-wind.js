@@ -119,5 +119,22 @@ ok(last().w.coastFetch === null && near(last().w.meanSpeed(50), nofetch.meanSpee
 world.weather.windFrom = 270;
 d5.s.p.x = 2000; d5.s.p.y = 60; mode.update(2.1, world, { x: 0, y: 0 });
 ok(last().w.coastFetch === null && near(last().w.meanSpeed(30), canon({ buildings: last().w.buildings }).meanSpeed(30), 1e-9), 'שכונה 2 ק"מ מהחוף (δ ≥ zb): בדיוק המודל הקודם');
+
+// 7) חיספוס מצפיפות הבנייה (07.12.2026 ערב, wind.js [W10]): כשלבניינים יש טביעה אמיתית (p, n), d ו-z0 לפי Macdonald et al. 1998
+//    מ-λp ו-λf בדיסק של 160 מ', ולא 0.7H/0.1H. לפני התיקון: בשכונה הנמוכה d=7, z0=1 (כלל האצבע).
+for (const b of BOXES) { b.p = [b.minx, b.minz, b.maxx, b.minz, b.maxx, b.maxz, b.minx, b.maxz]; b.n = 4; }
+mode.enter(world, 'walk', { x: 1990, y: 5, z: 0 });
+const W7 = last().w, lot = Math.PI * 160 * 160;
+const ex = PH.macdonaldRoughness(9 * 256 / lot, W7.morph ? W7.morph.lambdaF : NaN, 10);
+ok(W7.roughness === 'macdonald1998' && W7.morph && W7.morph.n === 9 && near(W7.morph.lambdaP, 9 * 256 / lot, 1e-12),
+  `שכונה נמוכה: ${W7.morph ? W7.morph.n : 0} טביעות, λp ${W7.morph ? W7.morph.lambdaP.toFixed(4) : '-'} (צפוי ${(9 * 256 / lot).toFixed(4)})`);
+ok(W7.morph && Math.abs(W7.morph.lambdaF - 9 * 16 * 10 / lot) < 1e-4,
+  `λf ${W7.morph ? W7.morph.lambdaF.toFixed(4) : '-'} ≈ 9·16·10/שטח = ${(9 * 16 * 10 / lot).toFixed(4)} (רוח מערבית; GAMMA מסובב מעט)`);
+ok(near(W7.d, ex.d, 1e-12) && near(W7.z0, ex.z0, 1e-12) && W7.d < 7 - 1,
+  `d ${W7.d.toFixed(2)} מ', z0 ${W7.z0.toFixed(2)} מ' (Macdonald; כלל האצבע נתן 7 / 1)`);
+const d7 = drones[drones.length - 1], lf270 = W7.morph.lambdaF;
+world.weather.windFrom = 225; d7.s.p.x = 2000; d7.s.p.y = 30; mode.update(2.1, world, { x: 0, y: 0 });
+ok(last().w === W7 && W7.morph.lambdaF > lf270 * 1.3, `רוח בזווית 45°: λf ${lf270.toFixed(4)}→${W7.morph.lambdaF.toFixed(4)} (חזית רחבה יותר), מתעדכן כל 2 ש'`);
+world.weather.windFrom = 270;
 console.log(fails ? `\n${fails} כישלונות` : '\nרוח הים ברחפן: כל הבדיקות עברו');
 process.exit(fails ? 1 : 0);

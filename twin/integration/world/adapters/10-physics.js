@@ -17,7 +17,7 @@
     return out;
   }
   // משטר הרוח מתחת לרחפן (07.12.2026): 'sea' = אין בניינים ב-160 מ' והקרקע ≤ 0.3 מ' (אותו מסווג יבשה/ים של 45-maritime.js)
-  // → פרופיל צ'רנוק (wind.js [W7]); 'urban' = יש בניינים (H, z0=0.1H, d=0.7H מהבניינים הקרובים); 'open' = יבשה בלי בניינים.
+  // → פרופיל צ'רנוק (wind.js [W7]); 'urban' = יש בניינים (H, z0, d מצפיפות הבנייה – Macdonald 1998, ראו morphAt); 'open' = יבשה בלי בניינים.
   // עד היום העולם לא העביר sea:true, ו-H/z0/d נקבעו פעם אחת בכניסה: מעל הים ב-10 מ' ורוח 6 מ'/ש' הרחפן קיבל 4.42 במקום 6.83,
   // ואחרי טיסה ממגדלים לים 0.89 (חיספוס עירוני ישן מעל מים). מקורב: ים בשיווי משקל, בלי שכבת גבול פנימית בקו החוף (wind.js [W7]).
   // 07.12.2026 (א, ריצה שנייה): גם בתוך העיר החיספוס נשאר של נקודת ההמראה (רק רשימת הבניינים הוחלפה) – עכשיו setBuildings מחשב H/z0/d מחדש כל 2 ש'.
@@ -32,10 +32,19 @@
     for (let s = 10; s <= max; s += 10) if (world.data.H(x + ux * s, z + uz * s) <= 0.3) return s;
     return null;
   }
+  // חיספוס מצפיפות הבנייה (07.12.2026 ערב, wind.js [W10]): λp (שטח גגות/שטח) ו-λf (שטח חזיתות מול הרוח/שטח) מכל הטביעות
+  // האמיתיות שמרכזן בדיסק של 160 מ' (בלי התקרה של 61 הקופסאות), ומהן d ו-z0 לפי Macdonald et al. 1998 במקום 0.7H/0.1H.
+  // מתעדכן כל 2 ש' עם כיוון הרוח הנוכחי. מקורב: נוסחה לקוביות בגובה אחיד (שונות הגבהים לא נכנסת), גובה מעל הקרקע במרכז הטביעה.
+  function morphAt(world, x, z, fromDeg) {
+    if (!PH.urbanMorphometry) return null;
+    const a = ((fromDeg + 180) - GAMMA) * Math.PI / 180, W = world.data, F = [];
+    for (const b of W.near(x, z, 160) || []) if (b.p && b.n >= 3) F.push({ p: b.p, n: b.n, h: Math.max(3, b.top - Math.max(0, W.H(b.cx, b.cz))) });
+    return PH.urbanMorphometry(F, x, z, 160, Math.sin(a), -Math.cos(a));
+  }
   function updateCoast(world, x, z) { if (D.wind && D.wind.setCoast) D.wind.setCoast(coastFetch(world, x, z, D.wind)); }
   function buildWind(world, x, z, B) {
     const w = world.weather; B = B || nearBoxes(world, x, z, 160); const regime = windRegime(world, x, z, B);
-    const prev = D.wind; D.wind = PH.createWind({ speed10: w.windSpeed, fromDeg: w.windFrom, buildings: B, sea: regime === 'sea', gusts: true, seed: 2711, gammaDeg: GAMMA, groundY: Math.max(0, world.data.H(x, z)), turbulenceScale: Math.max(1, w.gust - 0.3) });
+    const prev = D.wind; D.wind = PH.createWind({ speed10: w.windSpeed, fromDeg: w.windFrom, buildings: B, sea: regime === 'sea', morph: regime === 'urban' ? morphAt(world, x, z, w.windFrom) : null, gusts: true, seed: 2711, gammaDeg: GAMMA, groundY: Math.max(0, world.data.H(x, z)), turbulenceScale: Math.max(1, w.gust - 0.3) });
     D.wind.regime = regime; updateCoast(world, x, z);
     if (D.stepper && prev) D.stepper = PH.createStepper(D.drone, { wind: D.wind, collide: D.collide });
   }
@@ -83,7 +92,7 @@
         const ww = world.weather; if (D.wind) { D.wind.speed10 = ww.windSpeed; D.wind.fromDeg = ww.windFrom; }
         D.windT -= dt; if (D.windT <= 0) { D.windT = 2; if (D.wind) { const B = nearBoxes(world, s.p.x, s.p.z, 160);
           if (windRegime(world, s.p.x, s.p.z, B) !== D.wind.regime) buildWind(world, s.p.x, s.p.z, B);   // מעבר יבשה↔ים↔עיר: חיספוס וגובה ממוצע מחדש
-          else { D.wind.setBuildings ? D.wind.setBuildings(B) : (D.wind.buildings = B); updateCoast(world, s.p.x, s.p.z); } } }   // בתוך העיר: H/z0/d מהבניינים של המקום הנוכחי, המשבים נמשכים (wind.js [W8])
+          else { D.wind.setBuildings ? D.wind.setBuildings(B, undefined, morphAt(world, s.p.x, s.p.z, D.wind.fromDeg)) : (D.wind.buildings = B); updateCoast(world, s.p.x, s.p.z); } } }   // בתוך העיר: H/z0/d מהבניינים של המקום הנוכחי, המשבים נמשכים (wind.js [W8])
         D.drone.groundY = Math.max(W.floorAt(s.p.x, s.p.z, s.p.y + 0.3), 0);
         const camYaw = G.S.cam.yaw, hd = D.drone.heading ? D.drone.heading() : 0;   // heading מצפון
         let yawIn = Math.max(-1, Math.min(1, angDiff(hd, Math.PI - camYaw) * 2.5)); if (inp.yawL) yawIn = -1; if (inp.yawR) yawIn = 1;

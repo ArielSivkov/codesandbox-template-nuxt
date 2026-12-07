@@ -117,6 +117,53 @@ export function seaUstar(U, z) {
   return us;
 }
 
+/**
+ * URBAN ROUGHNESS FROM BUILDING MORPHOMETRY (07.12.2026, evening) [W10]
+ *   Macdonald, Griffiths & Hall (1998), "An improved method for the estimation of surface roughness of obstacle
+ *   arrays", Atmos. Environ. 32(11):1857–1864, doi:10.1016/S1352-2310(97)00403-2 — one of the morphometric
+ *   methods reviewed by Grimmond & Oke (1999):
+ *     d/H  = 1 + A^(−λp)·(λp − 1)                                       A = 4.43 (staggered arrays)
+ *     z0/H = (1 − d/H)·exp{ −[0.5·β·(CD/κ²)·(1 − d/H)·λf]^(−1/2) }      β = 1.0, CD = 1.2, κ = 0.4
+ *   λp = building plan area / lot area, λf = frontal (wind-facing) area / lot area — so d and z0 depend on how
+ *   DENSE the neighbourhood is and on the wind DIRECTION, not only on the mean height (0.7H / 0.1H rule of thumb).
+ *   [W10] APPROXIMATIONS: derived for arrays of equal-height cubes (height variability ignored — mixed heights
+ *   raise d and z0); lot = disk of radius R around the point, a building counts wholly if its vertex-mean centre
+ *   is inside; frontal width = silhouette width of the footprint across the wind (gaps of concave shapes ignored).
+ */
+export const MACDONALD = { A: 4.43, beta: 1.0, CD: 1.2 };
+
+/** Macdonald et al. (1998) displacement d and roughness z0 (m) for plan/frontal area densities and height H. [W10] */
+export function macdonaldRoughness(lambdaP, lambdaF, H) {
+  if (!(H > 0)) return { d: 0, z0: 0.03 };
+  const lp = Math.min(Math.max(lambdaP || 0, 0), 0.99), lf = Math.max(lambdaF || 0, 0);
+  const dH = 1 + Math.pow(MACDONALD.A, -lp) * (lp - 1);
+  const k = 0.5 * MACDONALD.beta * (MACDONALD.CD / (KAPPA * KAPPA)) * (1 - dH) * lf;
+  const z0H = k > 0 ? (1 - dH) * Math.exp(-1 / Math.sqrt(k)) : 0;
+  return { d: dH * H, z0: Math.max(z0H * H, 0.03) };   // never smoother than open terrain (z0open)
+}
+
+/**
+ * λp, λf and mean height H in a disk of radius R around (cx, cz). footprints: [{p:[x0,z0,x1,z1,…], n?, h}]
+ * (twin frame, h = height above ground); flowX/flowZ = unit vector the wind blows TOWARD. [W10]
+ */
+export function urbanMorphometry(footprints, cx, cz, R, flowX, flowZ) {
+  const lot = Math.PI * R * R, px = -flowZ, pz = flowX;   // axis across the wind
+  let ap = 0, af = 0, hs = 0, n = 0;
+  for (const b of footprints || []) {
+    const p = b.p, m = b.n ?? (p ? p.length / 2 : 0);
+    if (!(m >= 3) || !(b.h > 0)) continue;
+    let a = 0, mx = 0, mz = 0, lo = Infinity, hi = -Infinity;
+    for (let i = 0, j = m - 1; i < m; j = i++) {
+      const xi = p[i * 2], zi = p[i * 2 + 1];
+      a += p[j * 2] * zi - xi * p[j * 2 + 1]; mx += xi; mz += zi;
+      const s = xi * px + zi * pz; if (s < lo) lo = s; if (s > hi) hi = s;
+    }
+    if (Math.hypot(mx / m - cx, mz / m - cz) > R) continue;
+    ap += Math.abs(a) / 2; af += (hi - lo) * b.h; hs += b.h; n++;
+  }
+  return { lambdaP: ap / lot, lambdaF: af / lot, H: n ? hs / n : 0, n, R };
+}
+
 /** Dryden low-altitude intensities and scales (SI in, SI out). h in metres (clamped ≥ 3 m). */
 export function drydenParams(hMeters, W20) {
   const hf = Math.max(10, Math.min(1000, hMeters / FT));            // MIL spec low-alt formulas, ft
@@ -143,6 +190,7 @@ export function ashraeR(h, w) {
  *   fromDeg   meteorological direction the wind blows FROM, degrees from true north (270 = westerly)
  *   gammaDeg  ITM convergence (sun.itmConvergence) if the twin is laid out on the ITM grid
  *   z0, d     urban roughness length and displacement (default from buildings: 0.1H / 0.7H, else 1.0 / 0)
+ *   morph     optional urbanMorphometry(...) result → d, z0 by Macdonald et al. 1998 instead of 0.1H / 0.7H [W10]
  *   buildings [{x, z, sx, sz, h, rot}]  boxes in the twin frame (x east, z south), rot (rad) about +y with
  *             local x axis = (cos rot, sin rot) in (x,z)  → three.js mesh.rotation.y = −rot
  *   gusts     true/false, seed, turbulenceScale (default 1)
@@ -156,15 +204,21 @@ export function createWind(o = {}) {
     sea: !!o.sea,
   };
   /** Roughness from the building set: Hm = mean height, z0 = 0.1Hm, d = 0.7Hm, zb ≥ 2Hm (see header). */
-  function geometry(buildings, meanHeight) {
+  //   With morph = urbanMorphometry(...) ({lambdaP, lambdaF, H, n}) d and z0 come from Macdonald et al. 1998 [W10]
+  //   and Hm = morph.H (all buildings in the disk, not only the boxes kept for the local effects).
+  function geometry(buildings, meanHeight, morph) {
     const hs = buildings.map((b) => b.h);
-    const Hm = meanHeight ?? (hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : 0);
+    const useM = !!(morph && morph.n > 0 && morph.H > 0);
+    const Hm = useM ? morph.H : (meanHeight ?? (hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : 0));
     W.buildings = buildings;
     W.Hm = Hm; W.zb = Math.max(60, 2 * Hm);   // blending height >= 2H (Grimmond & Oke 1999); with tall towers d > 60 m gave log(negative) = NaN
-    W.z0 = o.z0 ?? (Hm > 0 ? Math.max(0.1 * Hm, 0.03) : 1.0);
-    W.d = o.d ?? (Hm > 0 ? 0.7 * Hm : 0);
+    const M = useM ? macdonaldRoughness(morph.lambdaP, morph.lambdaF, Hm) : null;
+    W.roughness = useM ? 'macdonald1998' : 'thumb';
+    W.morph = useM ? morph : null;
+    W.z0 = o.z0 ?? (M ? M.z0 : Hm > 0 ? Math.max(0.1 * Hm, 0.03) : 1.0);
+    W.d = o.d ?? (M ? M.d : Hm > 0 ? 0.7 * Hm : 0);
   }
-  geometry(W.buildings, o.meanHeight);
+  geometry(W.buildings, o.meanHeight, o.morph);
   /**
    * Replace the local building set while flying (07.12.2026). Hm, z0, d and zb are recomputed from the new set
    * exactly as createWind does, and the gust state is KEPT (same random process, no restart). Before this the
@@ -172,7 +226,7 @@ export function createWind(o = {}) {
    * [W8] APPROXIMATION: the roughness switches at once (no internal-boundary-layer adjustment downwind of a
    *      roughness change); Hm is the plain mean of the nearby boxes (no plan-area weighting, no upwind fetch).
    */
-  W.setBuildings = (buildings, meanHeight) => geometry(buildings || [], meanHeight);
+  W.setBuildings = (buildings, meanHeight, morph) => geometry(buildings || [], meanHeight, morph);
   const rng = makeRng(o.seed ?? 12345);
   const gs = { u: 0, v: 0, w: 0, t: 0 };
 
