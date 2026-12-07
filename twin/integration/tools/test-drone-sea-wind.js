@@ -16,6 +16,10 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++
 // עולם מדומה: x < 0 ים (H = −1), x ≥ 0 יבשה (H = 5); מגדל 40 מ' ב-x=500
 const TOWER = { minx: 490, maxx: 510, minz: -10, maxz: 10, cx: 500, cz: 0, top: 45 };
 const H = (x) => (x < 0 ? -1 : 5);
+// שכונה נמוכה (07.12, ריצה שנייה): 9 בתים בני 10 מ' סביב x=2000 – רחוקה מהמגדל, כדי לבדוק שהחיספוס מתעדכן בתוך העיר
+const LOW = [];
+for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const cx = 2000 + 40 * i, cz = 40 * j; LOW.push({ minx: cx - 8, maxx: cx + 8, minz: cz - 8, maxz: cz + 8, cx, cz, top: 15 }); }
+const BOXES = [TOWER, ...LOW];
 const winds = [], drones = [];
 const PHw = Object.assign({}, PH, {
   createWind(o) { const w = PH.createWind(o); winds.push({ o, w }); return w; },
@@ -33,7 +37,7 @@ const world = {
   weather: { windSpeed: 6, windFrom: 270, gust: 1 },
   data: {
     H: (x, z) => H(x), floorAt: (x, z) => H(x),
-    near: (x, z, r) => (Math.hypot(x - TOWER.cx, z - TOWER.cz) < r + 15 ? [TOWER] : []),
+    near: (x, z, r) => BOXES.filter((b) => Math.hypot(x - b.cx, z - b.cz) < r + 15),
     collide: () => null, W: {},
   },
   G27: { S: { heading: Math.PI / 2, cam: { yaw: Math.PI / 2, pitch: 0.3 } }, SIM: { sunPosition: () => ({ elevation: 0, azimuth: 0 }) },
@@ -81,5 +85,25 @@ d.s.p.x = -900; for (let i = 0; i < 3; i++) mode.update(1, world, { x: 0, y: 0 }
 spec.hudPanels[0].render(hud, world);
 ok(/מעל הים, משוער/.test(hud.textContent), 'ה-HUD מסמן "מעל הים, משוער" (ים בשיווי משקל, בלי שכבת גבול בקו החוף)');
 
+// 5) בתוך העיר: המראה בשכונה נמוכה וטיסה אל המגדל → H/z0/d של המקום החדש, בלי לאפס את המשבים (wind.js [W8])
+//    לפני התיקון המתאם החליף רק את רשימת הבניינים, והחיספוס נשאר של נקודת ההמראה (H=10, z0=1, d=7 ליד מגדל של 40 מ').
+mode.enter(world, 'walk', { x: 1990, y: 5, z: 0 });
+const nW2 = winds.length, W5 = last().w;
+ok(W5.regime === 'urban' && Math.abs(W5.Hm - 10) < 1e-9, `המראה בשכונה נמוכה: משטר ${W5.regime}, גובה ממוצע ${W5.Hm.toFixed(1)} מ'`);
+const d5 = drones[drones.length - 1];
+for (let i = 0; i < 40; i++) W5.step(0.05, 30);
+const g0 = W5.gustState();
+d5.s.p.x = 560; d5.s.p.y = 60; d5.s.p.z = 0;
+mode.update(2.1, world, { x: 0, y: 0 });
+const Wn = last().w;
+const ref5 = canon({ buildings: Wn.buildings });
+ok(Wn === W5 && winds.length === nW2, 'אותו שדה רוח (בלי בנייה מחדש) – המשבים נמשכים');
+ok(Math.abs(Wn.Hm - 40) < 1e-9 && Math.abs(Wn.z0 - 4) < 1e-9 && Math.abs(Wn.d - 28) < 1e-9 && Wn.zb === 80,
+  `ליד המגדל: H ${Wn.Hm.toFixed(1)} מ', z0 ${Wn.z0.toFixed(2)}, d ${Wn.d.toFixed(1)}, zb ${Wn.zb} (צפוי 40 / 4 / 28 / 80 – Grimmond & Oke 1999)`);
+const v50 = Wn.meanSpeed(50), r50 = ref5.meanSpeed(50);
+ok(near(v50, r50, 1e-9), `רוח ממוצעת ב-50 מ' ליד המגדל ${v50.toFixed(2)} = שדה חדש מאותם בניינים ${r50.toFixed(2)} מ'/ש'`);
+const g1 = Wn.gustState();
+ok(g1.t > g0.t && Number.isFinite(g1.u), `מצב המשבים נשמר ונמשך (t ${g0.t.toFixed(2)}→${g1.t.toFixed(2)} ש')`);
+mode.update(0.05, world, { x: 0, y: 0 });
 console.log(fails ? `\n${fails} כישלונות` : '\nרוח הים ברחפן: כל הבדיקות עברו');
 process.exit(fails ? 1 : 0);

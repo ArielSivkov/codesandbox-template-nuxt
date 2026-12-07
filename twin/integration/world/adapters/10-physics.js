@@ -20,6 +20,7 @@
   // → פרופיל צ'רנוק (wind.js [W7]); 'urban' = יש בניינים (H, z0=0.1H, d=0.7H מהבניינים הקרובים); 'open' = יבשה בלי בניינים.
   // עד היום העולם לא העביר sea:true, ו-H/z0/d נקבעו פעם אחת בכניסה: מעל הים ב-10 מ' ורוח 6 מ'/ש' הרחפן קיבל 4.42 במקום 6.83,
   // ואחרי טיסה ממגדלים לים 0.89 (חיספוס עירוני ישן מעל מים). מקורב: ים בשיווי משקל, בלי שכבת גבול פנימית בקו החוף (wind.js [W7]).
+  // 07.12.2026 (א, ריצה שנייה): גם בתוך העיר החיספוס נשאר של נקודת ההמראה (רק רשימת הבניינים הוחלפה) – עכשיו setBuildings מחשב H/z0/d מחדש כל 2 ש'.
   function windRegime(world, x, z, B) { return B.length ? 'urban' : (world.data.H(x, z) > 0.3 ? 'open' : 'sea'); }
   function buildWind(world, x, z, B) {
     const w = world.weather; B = B || nearBoxes(world, x, z, 160); const regime = windRegime(world, x, z, B);
@@ -71,7 +72,7 @@
         const ww = world.weather; if (D.wind) { D.wind.speed10 = ww.windSpeed; D.wind.fromDeg = ww.windFrom; }
         D.windT -= dt; if (D.windT <= 0) { D.windT = 2; if (D.wind) { const B = nearBoxes(world, s.p.x, s.p.z, 160);
           if (windRegime(world, s.p.x, s.p.z, B) !== D.wind.regime) buildWind(world, s.p.x, s.p.z, B);   // מעבר יבשה↔ים↔עיר: חיספוס וגובה ממוצע מחדש
-          else D.wind.buildings = B; } }
+          else D.wind.setBuildings ? D.wind.setBuildings(B) : (D.wind.buildings = B); } }   // בתוך העיר: H/z0/d מהבניינים של המקום הנוכחי, המשבים נמשכים (wind.js [W8])
         D.drone.groundY = Math.max(W.floorAt(s.p.x, s.p.z, s.p.y + 0.3), 0);
         const camYaw = G.S.cam.yaw, hd = D.drone.heading ? D.drone.heading() : 0;   // heading מצפון
         let yawIn = Math.max(-1, Math.min(1, angDiff(hd, Math.PI - camYaw) * 2.5)); if (inp.yawL) yawIn = -1; if (inp.yawR) yawIn = 1;

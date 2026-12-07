@@ -57,6 +57,7 @@
  *   Checked against the bulk drag coefficient of Smith 1980 (JPO 10:709) CD10 = (0.61 + 0.063·U10)·1e-3.
  *   [W7] APPROXIMATION: equilibrium sea (no fetch / internal boundary layer at the coast, no wave age:
  *        α ranges 0.011–0.018 in the literature), neutral stability.
+ * MOVING THROUGH THE CITY: W.setBuildings(boxes) recomputes Hm/z0/d/zb for the new place, gusts continue. [W8]
  */
 export const CHARNOCK_ALPHA = 0.011, NU_AIR = 1.5e-5, G0 = 9.81;
 
@@ -139,11 +140,24 @@ export function createWind(o = {}) {
     groundY: o.groundY ?? 0, zb: 60, z0open: 0.03, canopyA: 2, urbanEffects: o.urbanEffects ?? true,
     sea: !!o.sea,
   };
-  const hs = W.buildings.map((b) => b.h);
-  const Hm = o.meanHeight ?? (hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : 0);
-  W.Hm = Hm; W.zb = Math.max(W.zb, 2 * Hm);   // blending height >= 2H (Grimmond & Oke 1999); with tall towers d > 60 m gave log(negative) = NaN
-  W.z0 = o.z0 ?? (Hm > 0 ? Math.max(0.1 * Hm, 0.03) : 1.0);
-  W.d = o.d ?? (Hm > 0 ? 0.7 * Hm : 0);
+  /** Roughness from the building set: Hm = mean height, z0 = 0.1Hm, d = 0.7Hm, zb ≥ 2Hm (see header). */
+  function geometry(buildings, meanHeight) {
+    const hs = buildings.map((b) => b.h);
+    const Hm = meanHeight ?? (hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : 0);
+    W.buildings = buildings;
+    W.Hm = Hm; W.zb = Math.max(60, 2 * Hm);   // blending height >= 2H (Grimmond & Oke 1999); with tall towers d > 60 m gave log(negative) = NaN
+    W.z0 = o.z0 ?? (Hm > 0 ? Math.max(0.1 * Hm, 0.03) : 1.0);
+    W.d = o.d ?? (Hm > 0 ? 0.7 * Hm : 0);
+  }
+  geometry(W.buildings, o.meanHeight);
+  /**
+   * Replace the local building set while flying (07.12.2026). Hm, z0, d and zb are recomputed from the new set
+   * exactly as createWind does, and the gust state is KEPT (same random process, no restart). Before this the
+   * world swapped W.buildings only, so the roughness stayed the one of the take-off point.
+   * [W8] APPROXIMATION: the roughness switches at once (no internal-boundary-layer adjustment downwind of a
+   *      roughness change); Hm is the plain mean of the nearby boxes (no plan-area weighting, no upwind fetch).
+   */
+  W.setBuildings = (buildings, meanHeight) => geometry(buildings || [], meanHeight);
   const rng = makeRng(o.seed ?? 12345);
   const gs = { u: 0, v: 0, w: 0, t: 0 };
 
