@@ -49,7 +49,7 @@ unit() {
   run "השוואה למציאות – תנוחה: מצפן+כובד → כיוון/עלרוד/גלגול (לאורך, לרוחב, מעבר 0/360, מבט למעלה/למטה), מסנן מעגלי, שדה ראייה" node integration/tools/test-compare-pose.js
   run "השוואה למציאות – כיסוי: טבעת כיוונים, חזיתות (גב/הסתרה/מרחק/זווית), ספי 'נסרק טוב', צילום אוטומטי, הבדל 3×3, zip מול פייתון" node integration/tools/test-compare-cov.js
   run "שמע (צעדים רגועים, מנועים, אווירה; העותקים בעולם זהים למקור)" bash -c 'cd audio && node --test test/audio.test.mjs && for f in audio.js audio-core.js; do cmp -s $f ../integration/world/mods/audio/$f && cmp -s $f ../preview/world/mods/audio/$f || { echo "‼ עותק שמע שונה: $f"; exit 1; }; done'
-  run "רחפן מעל הים: פרופיל רוח ימי (צ'רנוק) ומשטר רוח מתעדכן יבשה↔ים↔עיר" node integration/tools/test-drone-sea-wind.js
+  run "רחפן מעל הים: פרופיל רוח ימי (צ'רנוק), משטר רוח מתעדכן יבשה↔ים↔עיר, ושכבת גבול פנימית בקו החוף" node integration/tools/test-drone-sea-wind.js
   run "שפיות העולם: פנסים לא על הכביש, רוחב לכל סוג דרך (בקשת אריאל 02.12)" node integration/tools/test-sanity.js
   run "שחזור תלת־ממד, שלב 2 על CPU (מצלמות, PSNR, PLY, תשאול קגל עם נסיגה, ניקוי תהליכים; torch/pycolmap – רק אם מותקנים)" python3 -m pytest recon/tests -q -rs -p no:cacheprovider
   run "שרתי בדיקת הדפדפן נסגרים (בלי תקיעה בצינור)" servers_selftest

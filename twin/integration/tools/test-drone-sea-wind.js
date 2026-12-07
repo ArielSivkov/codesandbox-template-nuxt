@@ -75,7 +75,10 @@ ok(near(vAfter, vRef, 1e-9), `ב-10 מ' מעל הים אחרי הטיסה ${vAft
 d.s.p.x = 200; d.s.p.y = 30;
 for (let i = 0; i < 3; i++) mode.update(1, world, { x: 0, y: 0 });
 L = last();
-ok(L.w.regime === 'open' && L.o.sea === false && near(L.w.meanSpeed(10), vLand, 1e-9), `חזרה ליבשה בלי בניינים: משטר ${L.w.regime}, ${L.w.meanSpeed(10).toFixed(2)} מ'/ש'`);
+// 200 מ' מהחוף ורוח מערבית (מהים): שכבת גבול פנימית, fetch = 210 (צעדי 10 מ'), δ = 21 מ'; ב-10 מ' (מתחת ל-δ) צורת היבשה, מותאמת לימי ב-δ
+const vOpenCoast = (() => { const c = canon({}); c.setCoast(210); return c.meanSpeed(10); })();
+ok(L.w.regime === 'open' && L.o.sea === false && L.w.coastFetch === 210 && near(L.w.meanSpeed(10), vOpenCoast, 1e-9),
+  `חזרה ליבשה בלי בניינים 200 מ' מהחוף: משטר ${L.w.regime}, fetch ${L.w.coastFetch} מ', ${L.w.meanSpeed(10).toFixed(2)} מ'/ש' (קנוני עם חוף ${vOpenCoast.toFixed(2)}; בלי חוף ${vLand.toFixed(2)})`);
 
 // 4) הרחפן ממשיך לטוס אחרי החלפת הרוח (מצב תקין, בלי NaN)
 const r = mode.update(0.05, world, { x: 0, y: 0, up: true });
@@ -96,14 +99,25 @@ const g0 = W5.gustState();
 d5.s.p.x = 560; d5.s.p.y = 60; d5.s.p.z = 0;
 mode.update(2.1, world, { x: 0, y: 0 });
 const Wn = last().w;
-const ref5 = canon({ buildings: Wn.buildings });
+const ref5 = canon({ buildings: Wn.buildings }); ref5.setCoast(570);   // 560 מ' מקו החוף (x=0), צעדי 10 מ' → 570
 ok(Wn === W5 && winds.length === nW2, 'אותו שדה רוח (בלי בנייה מחדש) – המשבים נמשכים');
 ok(Math.abs(Wn.Hm - 40) < 1e-9 && Math.abs(Wn.z0 - 4) < 1e-9 && Math.abs(Wn.d - 28) < 1e-9 && Wn.zb === 80,
   `ליד המגדל: H ${Wn.Hm.toFixed(1)} מ', z0 ${Wn.z0.toFixed(2)}, d ${Wn.d.toFixed(1)}, zb ${Wn.zb} (צפוי 40 / 4 / 28 / 80 – Grimmond & Oke 1999)`);
 const v50 = Wn.meanSpeed(50), r50 = ref5.meanSpeed(50);
-ok(near(v50, r50, 1e-9), `רוח ממוצעת ב-50 מ' ליד המגדל ${v50.toFixed(2)} = שדה חדש מאותם בניינים ${r50.toFixed(2)} מ'/ש'`);
+ok(near(v50, r50, 1e-9) && Wn.coastFetch === 570, `רוח ממוצעת ב-50 מ' ליד המגדל ${v50.toFixed(2)} = שדה חדש מאותם בניינים עם חוף ב-570 מ' ${r50.toFixed(2)} מ'/ש'`);
 const g1 = Wn.gustState();
 ok(g1.t > g0.t && Number.isFinite(g1.u), `מצב המשבים נשמר ונמשך (t ${g0.t.toFixed(2)}→${g1.t.toFixed(2)} ש')`);
 mode.update(0.05, world, { x: 0, y: 0 });
+
+// 6) שכבת גבול פנימית בקו החוף (wind.js [W9], 07.12.2026 ריצה שלישית): רוח מהים → fetch מקו החוף; רוח מהיבשה או רחוק מהחוף → בלי
+const nofetch = canon({ buildings: Wn.buildings });
+ok(Wn.meanSpeed(50) > nofetch.meanSpeed(50) * 1.05, `ליד המגדל, 570 מ' מהחוף, ב-50 מ': ${Wn.meanSpeed(50).toFixed(2)} מול ${nofetch.meanSpeed(50).toFixed(2)} מ'/ש' בלי חוף (50 מ' מתחת ל-δ=57 מ': צורת העיר, מותאמת לרוח הימית ב-δ)`);
+hud = { textContent: '' }; spec.hudPanels[0].render(hud, world);
+ok(/רוח מהים, משוער/.test(hud.textContent), 'ה-HUD מסמן "רוח מהים, משוער" ליד החוף');
+world.weather.windFrom = 90; mode.update(2.1, world, { x: 0, y: 0 });
+ok(last().w.coastFetch === null && near(last().w.meanSpeed(50), nofetch.meanSpeed(50), 1e-9), 'רוח מזרחית (מהיבשה לים): בלי שכבת חוף – הפרופיל העירוני כמו קודם');
+world.weather.windFrom = 270;
+d5.s.p.x = 2000; d5.s.p.y = 60; mode.update(2.1, world, { x: 0, y: 0 });
+ok(last().w.coastFetch === null && near(last().w.meanSpeed(30), canon({ buildings: last().w.buildings }).meanSpeed(30), 1e-9), 'שכונה 2 ק"מ מהחוף (δ ≥ zb): בדיוק המודל הקודם');
 console.log(fails ? `\n${fails} כישלונות` : '\nרוח הים ברחפן: כל הבדיקות עברו');
 process.exit(fails ? 1 : 0);

@@ -376,7 +376,22 @@ __m.wind = (function () {
  *   [W7] APPROXIMATION: equilibrium sea (no fetch / internal boundary layer at the coast, no wave age:
  *        α ranges 0.011–0.018 in the literature), neutral stability.
  * MOVING THROUGH THE CITY: W.setBuildings(boxes) recomputes Hm/z0/d/zb for the new place, gusts continue. [W8]
+ *
+ * COASTAL INTERNAL BOUNDARY LAYER (onshore wind, 07.12.2026): W.setCoast(fetch) = distance (m) from the coastline
+ *   to the point, measured UPWIND over land (the wind arrives from the sea). Two-layer model of Elliott (1958):
+ *   above the IBL top δ the air still has the upwind (sea) profile; below δ it has the local (land/city) shape,
+ *   with its friction velocity set so both match at δ:  (u*1/κ)·ln(δ/z01) = (u*2/κ)·ln((δ−d)/z02)
+ *   (matching condition as written in Li et al. 2022, J. Fluid Mech. 949 A7, eq. 2.4).
+ *   δ = IBL_SLOPE·x with IBL_SLOPE = 0.1 — rule of thumb δi/x ≈ 1/10 (Rao et al. 1974, as quoted in
+ *   the same paper; reported power-law exponents range 0.2–1, so δ is uncertain by a factor ~2). [W9]
+ *   δ is kept ≥ the canopy top (the IBL cannot be thinner than the roughness elements) and ≤ zb: at and above
+ *   the blending height zb the local profile is unchanged, so far inland (δ ≥ zb) the result equals the old model
+ *   exactly and at the shoreline (x = 0) it equals the sea profile above the canopy.
+ *   [W9] APPROXIMATIONS: sharp two-layer IBL (no inner equilibrium sub-layer, no smooth blending), δ ∝ x linear,
+ *        neutral stability (a warm-land sea breeze grows a thicker, convective IBL), offshore wind (land→sea) is
+ *        NOT modelled — setCoast(null) there.
  */
+const IBL_SLOPE = 0.1;
 const CHARNOCK_ALPHA = 0.011, NU_AIR = 1.5e-5, G0 = 9.81;
 
 const D2R = Math.PI / 180;
@@ -482,7 +497,30 @@ function createWind(o = {}) {
   const flow = () => { const a = ((W.fromDeg + 180) - W.gammaDeg) * D2R; return { x: Math.sin(a), z: -Math.cos(a) }; };
 
   /** Mean (no gust, no buildings) horizontal speed at height above ground z. */
+  /** Open-sea profile carried from the land station through zb (Charnock, [W7]). */
+  function seaSpeed(z) {
+    const uStarOpen = (W.speed10 * KAPPA) / Math.log(10 / W.z0open);
+    const ub = logLaw(W.zb, uStarOpen, W.z0open);
+    const us = seaUstar(ub, W.zb), z0s = seaZ0(us);
+    return logLaw(Math.max(z, z0s * 1.0001), us, z0s);
+  }
+  W.coastFetch = Number.isFinite(o.coastFetch) ? o.coastFetch : null;
+  /** Onshore fetch (m) from the coastline, upwind; null = no coast upwind (or offshore wind). [W9] */
+  W.setCoast = (fetch) => { W.coastFetch = Number.isFinite(fetch) && fetch >= 0 ? fetch : null; };
+  /** IBL top actually used (m above ground), or null when no IBL applies. [W9] */
+  W.iblTop = () => {
+    if (W.coastFetch == null || (W.sea && !(W.Hm > 0))) return null;
+    const Hc = Math.max(W.Hm, W.d + W.z0 * 1.5);
+    return Math.min(Math.max(IBL_SLOPE * W.coastFetch, Hc), W.zb);
+  };
   function meanSpeed(z) {
+    const de = W.iblTop();
+    if (de == null || z >= W.zb || de >= W.zb) return localSpeed(z);   // δ ≥ zb: fully adjusted, the old model exactly
+    if (z >= de) return seaSpeed(z);                               // above the IBL: still marine air
+    const ul = localSpeed(de);
+    return ul > 0 ? localSpeed(z) * (seaSpeed(de) / ul) : localSpeed(z);   // inside: local shape, matched at δ
+  }
+  function localSpeed(z) {
     const uStarOpen = (W.speed10 * KAPPA) / Math.log(10 / W.z0open);
     const ub = logLaw(W.zb, uStarOpen, W.z0open);                   // [W1] speed at blending height
     if (W.sea && !(W.Hm > 0)) {                                     // [W7] open sea, Charnock roughness
@@ -496,6 +534,7 @@ function createWind(o = {}) {
     return uH * Math.exp(W.canopyA * (Math.max(z, 0) / Hc - 1)); // [W2]
   }
   W.meanSpeed = meanSpeed;
+  W.localSpeed = localSpeed;
   W.W20 = () => {                                                  // 20 ft wind over open terrain
     const uStarOpen = (W.speed10 * KAPPA) / Math.log(10 / W.z0open);
     return logLaw(6.096, uStarOpen, W.z0open);
@@ -624,7 +663,7 @@ function createWind(o = {}) {
   return W;
 }
 
-return { CHARNOCK_ALPHA, NU_AIR, G0, makeRng, logLaw, seaZ0, seaUstar, drydenParams, LEE_LR, ashraeR, createWind };
+return { IBL_SLOPE, CHARNOCK_ALPHA, NU_AIR, G0, makeRng, logLaw, seaZ0, seaUstar, drydenParams, LEE_LR, ashraeR, createWind };
 })();
 
 // ===== src/drone.js

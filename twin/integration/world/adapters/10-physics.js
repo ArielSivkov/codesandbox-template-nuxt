@@ -22,10 +22,21 @@
   // ואחרי טיסה ממגדלים לים 0.89 (חיספוס עירוני ישן מעל מים). מקורב: ים בשיווי משקל, בלי שכבת גבול פנימית בקו החוף (wind.js [W7]).
   // 07.12.2026 (א, ריצה שנייה): גם בתוך העיר החיספוס נשאר של נקודת ההמראה (רק רשימת הבניינים הוחלפה) – עכשיו setBuildings מחשב H/z0/d מחדש כל 2 ש'.
   function windRegime(world, x, z, B) { return B.length ? 'urban' : (world.data.H(x, z) > 0.3 ? 'open' : 'sea'); }
+  // שכבת גבול פנימית בקו החוף (07.12.2026, wind.js [W9]): כשהרוח מגיעה מהים, צועדים נגד הרוח בצעדי 10 מ' עד zb/0.1
+  // (מעבר לזה δ ≥ zb ואין השפעה) ומוצאים את קו החוף באותו מסווג (קרקע ≤ 0.3 מ'). המרחק = fetch; מעל δ = 0.1·fetch הרוח עדיין ימית.
+  // מקורב: δ ליניארי, ניטרלי, רוח מהיבשה לים לא מדומה (setCoast(null)).
+  function coastFetch(world, x, z, wind) {
+    if (!wind || !wind.setCoast || wind.regime === 'sea') return null;
+    const a = ((wind.fromDeg + 180) - GAMMA) * Math.PI / 180, ux = -Math.sin(a), uz = Math.cos(a);   // נגד כיוון הזרימה
+    const max = wind.zb / (PH.IBL_SLOPE || 0.1);
+    for (let s = 10; s <= max; s += 10) if (world.data.H(x + ux * s, z + uz * s) <= 0.3) return s;
+    return null;
+  }
+  function updateCoast(world, x, z) { if (D.wind && D.wind.setCoast) D.wind.setCoast(coastFetch(world, x, z, D.wind)); }
   function buildWind(world, x, z, B) {
     const w = world.weather; B = B || nearBoxes(world, x, z, 160); const regime = windRegime(world, x, z, B);
     const prev = D.wind; D.wind = PH.createWind({ speed10: w.windSpeed, fromDeg: w.windFrom, buildings: B, sea: regime === 'sea', gusts: true, seed: 2711, gammaDeg: GAMMA, groundY: Math.max(0, world.data.H(x, z)), turbulenceScale: Math.max(1, w.gust - 0.3) });
-    D.wind.regime = regime;
+    D.wind.regime = regime; updateCoast(world, x, z);
     if (D.stepper && prev) D.stepper = PH.createStepper(D.drone, { wind: D.wind, collide: D.collide });
   }
   function collider(world) {
@@ -72,7 +83,7 @@
         const ww = world.weather; if (D.wind) { D.wind.speed10 = ww.windSpeed; D.wind.fromDeg = ww.windFrom; }
         D.windT -= dt; if (D.windT <= 0) { D.windT = 2; if (D.wind) { const B = nearBoxes(world, s.p.x, s.p.z, 160);
           if (windRegime(world, s.p.x, s.p.z, B) !== D.wind.regime) buildWind(world, s.p.x, s.p.z, B);   // מעבר יבשה↔ים↔עיר: חיספוס וגובה ממוצע מחדש
-          else D.wind.setBuildings ? D.wind.setBuildings(B) : (D.wind.buildings = B); } }   // בתוך העיר: H/z0/d מהבניינים של המקום הנוכחי, המשבים נמשכים (wind.js [W8])
+          else { D.wind.setBuildings ? D.wind.setBuildings(B) : (D.wind.buildings = B); updateCoast(world, s.p.x, s.p.z); } } }   // בתוך העיר: H/z0/d מהבניינים של המקום הנוכחי, המשבים נמשכים (wind.js [W8])
         D.drone.groundY = Math.max(W.floorAt(s.p.x, s.p.z, s.p.y + 0.3), 0);
         const camYaw = G.S.cam.yaw, hd = D.drone.heading ? D.drone.heading() : 0;   // heading מצפון
         let yawIn = Math.max(-1, Math.min(1, angDiff(hd, Math.PI - camYaw) * 2.5)); if (inp.yawL) yawIn = -1; if (inp.yawR) yawIn = 1;
@@ -98,6 +109,6 @@
       },
     }],
     hudPanels: [{ id: 'drone', render(el, world) { if (world.player.mode !== 'drone' || !D.drone) return; const soc = D.drone.soc ? D.drone.soc() : 1;
-      el.textContent = `🔋 ${(soc * 100).toFixed(0)}% · ${D.drone.mode === 'atti' ? 'ATTI' : 'GPS'} · רוח מקומית ${(D.drone.lastWind ? Math.hypot(D.drone.lastWind.x, D.drone.lastWind.z) : 0).toFixed(1)} מ׳/ש׳${D.wind && D.wind.regime === 'sea' ? ' (מעל הים, משוער)' : ''}`; } }],
+      el.textContent = `🔋 ${(soc * 100).toFixed(0)}% · ${D.drone.mode === 'atti' ? 'ATTI' : 'GPS'} · רוח מקומית ${(D.drone.lastWind ? Math.hypot(D.drone.lastWind.x, D.drone.lastWind.z) : 0).toFixed(1)} מ׳/ש׳${D.wind && D.wind.regime === 'sea' ? ' (מעל הים, משוער)' : D.wind && D.wind.coastFetch != null ? ' (רוח מהים, משוער)' : ''}`; } }],
   });
 })();
