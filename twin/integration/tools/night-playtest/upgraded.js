@@ -1086,6 +1086,12 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'ניר צבי / דקל-ערבה', slug: 'nirzvi_dekel_186_650', lat: 31.95266, lon: 34.87277, inLocalNat: true },
       { name: 'ראשון לציון צפון-מערב / קריית חתני פרס נובל', slug: 'rlz_nobel_176_654', lat: 31.98966, lon: 34.76559, inLocalNat: true },
     ],
+    block137: [
+      { name: 'פתח תקווה מזרח / עין גנים-הדר גנים צפון', slug: 'pt_hadarganim_189_665', lat: 32.08928, lon: 34.90309, inLocalNat: true },
+      { name: 'תל אביב מרכז / רוטשילד-החשמונאים', slug: 'tlv_rothschild_177_663', lat: 32.07087, lon: 34.77606, inLocalNat: true },
+      { name: 'ראש העין מזרח / פסגות אפק צפון', slug: 'roshhaayin_psagot_196_668', lat: 32.11648, lon: 34.97717, inLocalNat: true },
+      { name: 'תל אביב דרום / יד אליהו-נווה שאנן', slug: 'tlv_neveshaanan_178_661', lat: 32.05287, lon: 34.78673, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

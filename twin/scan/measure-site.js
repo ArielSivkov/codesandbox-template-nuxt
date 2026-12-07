@@ -2,35 +2,36 @@
 // ===== מודול מדידה: מישור משבצות (הומוגרפיה) + גובה מצלמה/אופק, עם סטיית תקן מחושבת וכיול עצמי =====
 (function(){
 'use strict';
-var $=function(id){return document.getElementById(id);};
+var $=function(id){return typeof document!=='undefined'&&document&&typeof document.getElementById==='function'?document.getElementById(id):null;};
+var isFin=function(v){return typeof v==='number'&&isFinite(v);};
 var LOGF='13A1TiHDNsDw5nZTgVupR9qvYBxJXZaTG';
 var M={img:null,iw:0,ih:0,f35:26,fSrc:'ברירת מחדל',pts:[],mode:'plane',file:null,res:null};
 var cal=loadCal();
 
 // ---------- מתמטיקה ----------
 function gauss(){var u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
-function solve(A,b){if(!Array.isArray(A)||!Array.isArray(b)||!b.length||A.length<b.length)return null;var n=b.length,i,j,k;for(i=0;i<n;i++)if(!Array.isArray(A[i])||A[i].length<n)return null;for(i=0;i<n;i++){var p=i;for(j=i+1;j<n;j++)if(Math.abs(A[j][i])>Math.abs(A[p][i]))p=j;
-  var t=A[i];A[i]=A[p];A[p]=t;t=b[i];b[i]=b[p];b[p]=t;if(!isFinite(A[i][i])||Math.abs(A[i][i])<1e-12)return null;
+function solve(A,b){if(!Array.isArray(A)||!Array.isArray(b)||!b.length||A.length<b.length)return null;var n=b.length,i,j,k;for(i=0;i<n;i++){if(!Array.isArray(A[i])||A[i].length<n||!isFin(b[i]))return null;for(j=0;j<n;j++)if(!isFin(A[i][j]))return null;}for(i=0;i<n;i++){var p=i;for(j=i+1;j<n;j++)if(Math.abs(A[j][i])>Math.abs(A[p][i]))p=j;
+  var t=A[i];A[i]=A[p];A[p]=t;t=b[i];b[i]=b[p];b[p]=t;if(!isFin(A[i][i])||Math.abs(A[i][i])<1e-12)return null;
   for(j=i+1;j<n;j++){var f=A[j][i]/A[i][i];for(k=i;k<n;k++)A[j][k]-=f*A[i][k];b[j]-=f*b[i];}}
-  var x=new Array(n);for(i=n-1;i>=0;i--){var s=b[i];for(k=i+1;k<n;k++)s-=A[i][k]*x[k];x[i]=s/A[i][i];if(!isFinite(x[i]))return null;}return x;}
-function homog(src,dst){if(!Array.isArray(src)||!Array.isArray(dst)||src.length<4||dst.length<4)return null;var A=[],b=[];for(var i=0;i<4;i++){if(!src[i]||!dst[i])return null;var x=src[i][0],y=src[i][1],X=dst[i][0],Y=dst[i][1];if(!isFinite(x)||!isFinite(y)||!isFinite(X)||!isFinite(Y))return null;
+  var x=new Array(n);for(i=n-1;i>=0;i--){var s=b[i];for(k=i+1;k<n;k++)s-=A[i][k]*x[k];x[i]=s/A[i][i];if(!isFin(x[i]))return null;}return x;}
+function homog(src,dst){if(!Array.isArray(src)||!Array.isArray(dst)||src.length<4||dst.length<4)return null;var A=[],b=[];for(var i=0;i<4;i++){if(!src[i]||!dst[i])return null;var x=src[i][0],y=src[i][1],X=dst[i][0],Y=dst[i][1];if(!isFin(x)||!isFin(y)||!isFin(X)||!isFin(Y))return null;
   A.push([x,y,1,0,0,0,-x*X,-y*X]);b.push(X);A.push([0,0,0,x,y,1,-x*Y,-y*Y]);b.push(Y);}
   var h=solve(A,b);return h?h.concat(1):null;}
-function apply(H,p){if(!H||!p)return null;var w=H[6]*p[0]+H[7]*p[1]+1;if(!isFinite(w)||Math.abs(w)<1e-9)return null;return[(H[0]*p[0]+H[1]*p[1]+H[2])/w,(H[3]*p[0]+H[4]*p[1]+H[5])/w];}
-function stats(a){if(!Array.isArray(a)||!a.length)return{m:0,s:0};var v=[],i;for(i=0;i<a.length;i++)if(isFinite(a[i]))v.push(a[i]);var n=v.length;if(!n)return{m:0,s:0};var m=0,s=0;for(i=0;i<n;i++)m+=v[i];m/=n;if(n<2)return{m:m,s:0};for(i=0;i<n;i++)s+=(v[i]-m)*(v[i]-m);return{m:m,s:Math.sqrt(s/(n-1))};}
+function apply(H,p){if(!H||!p||!isFin(p[0])||!isFin(p[1])||!isFin(H[0])||!isFin(H[1])||!isFin(H[2])||!isFin(H[3])||!isFin(H[4])||!isFin(H[5])||!isFin(H[6])||!isFin(H[7]))return null;var w=H[6]*p[0]+H[7]*p[1]+1;if(!isFin(w)||Math.abs(w)<1e-9)return null;return[(H[0]*p[0]+H[1]*p[1]+H[2])/w,(H[3]*p[0]+H[4]*p[1]+H[5])/w];}
+function stats(a){if(!Array.isArray(a)||!a.length)return{m:0,s:0};var v=[],i;for(i=0;i<a.length;i++)if(isFin(a[i]))v.push(a[i]);var n=v.length;if(!n)return{m:0,s:0};var m=0,s=0;for(i=0;i<n;i++)m+=v[i];m/=n;if(n<2)return{m:m,s:0};for(i=0;i<n;i++)s+=(v[i]-m)*(v[i]-m);return{m:m,s:Math.sqrt(s/(n-1))};}
 function fpx(){return M.f35*Math.hypot(M.iw,M.ih)/43.27;}   // מוקד בפיקסלים מאורך מוקד שקול 35 מ"מ (אלכסון 43.27 מ"מ)
 
 // מונטה-קרלו: מרעיד כל נקודה בסטיית ההקשה, ואת הערכים הידועים בסטיית התקן שלהם
-function mc(fn,N){var out=[],i;for(i=0;i<(N||400);i++){var r=fn(function(p){if(!p||!isFinite(p[0])||!isFinite(p[1]))return null;var s=sigPx();return[p[0]+gauss()*s,p[1]+gauss()*s];});if(r!=null&&isFinite(r))out.push(r);}
+function mc(fn,N){var out=[],i;for(i=0;i<(N||400);i++){var r=fn(function(p){if(!p||!isFin(p[0])||!isFin(p[1]))return null;var s=sigPx();return[p[0]+gauss()*s,p[1]+gauss()*s];});if(r!=null&&isFin(r))out.push(r);}
   return out.length>20?stats(out):null;}
 function sigPx(){var el=$('mSigTap'),cv=$('mCv');return (+(el&&el.value)||2)*M.iw/Math.max(1,(cv&&cv.clientWidth)||1);}   // שגיאת הקשה במסך → פיקסלים בתמונה
 function num(id){var el=$(id);return el?+el.value:0;}
 
 function computePlane(){
-  var P=Array.isArray(M.pts)?M.pts.filter(function(p){return Array.isArray(p)&&isFinite(p[0])&&isFinite(p[1]);}):[];
+  var P=Array.isArray(M.pts)?M.pts.filter(function(p){return Array.isArray(p)&&isFin(p[0])&&isFin(p[1]);}):[];
   if(P.length<4)return null;var W=num('mW')/100,H=num('mH')/100,sW=num('mWs')/100,sH=num('mHs')/100;
   if(!(W>0)||!(H>0))return null;
-  var ref=P.slice(0,4),meas=P.slice(4),rows=[],i,j;
+  var ref=P.slice(0,4),meas=P.slice(4,16),rows=[],i,j;
   function Hm(jit,w,h){var s=ref.map(jit);return homog(s,[[0,0],[w,0],[w,h],[0,h]]);}
   for(i=0;i<meas.length;i++)for(j=i+1;j<meas.length;j++)(function(a,b){
     var st=mc(function(jit){var w=W+gauss()*sW,h=H+gauss()*sH,Hh=Hm(jit,w,h);if(!Hh)return null;var A=apply(Hh,jit(a)),B=apply(Hh,jit(b));if(!A||!B)return null;return Math.hypot(A[0]-B[0],A[1]-B[1]);});
@@ -39,7 +40,7 @@ function computePlane(){
   return{type:'plane',rows:rows,n:meas.length};
 }
 function computeHeight(){
-  var P=Array.isArray(M.pts)?M.pts.filter(function(p){return Array.isArray(p)&&isFinite(p[0])&&isFinite(p[1]);}):[];
+  var P=Array.isArray(M.pts)?M.pts.filter(function(p){return Array.isArray(p)&&isFin(p[0])&&isFin(p[1]);}):[];
   if(P.length<3)return null;var hz=P[0],h=num('mCam'),sh=num('mCams'),f0=fpx(),sf=f0*(num('mFs')/100),cy=M.ih/2,rows=[],k;
   if(!(f0>1e-6)||!(h>0))return null;
   for(k=1;k+1<P.length;k+=2)(function(base,top,idx){
@@ -114,17 +115,16 @@ function save(){if(!M.res||!window.__esh27upload){$('mSave').textContent='אין
   $('mSave').textContent='שומר…';
   window.__esh27upload('measure_'+ts+'.jpg',M.file,{kind:'measure',measurement:rec}).then(function(){$('mSave').textContent='✓ נשמר ונכנס לתור';},function(){$('mSave').textContent='השמירה נכשלה – ינסה שוב לבד';});}
 function mode(m){M.mode=m;M.pts=[];$('mmP').className=m==='plane'?'on':'';$('mmH').className=m==='height'?'on':'';$('mPlaneIn').hidden=m!=='plane';$('mHgtIn').hidden=m!=='height';$('mOut').innerHTML='';draw();hint();}
-$('mmP').onclick=function(){mode('plane');};$('mmH').onclick=function(){mode('height');};
-$('mFile').onchange=function(){if(this.files&&this.files[0])load(this.files[0]);this.value='';};
-$('mLast').onclick=function(){var L=window.__esh27sensors&&window.__esh27sensors().last;if(!L){$('mHint').textContent='עוד לא צילמת בטאב הסריקה';return;}M.sens=L.meta;load(L.blob);};
-$('mAutoH').onclick=function(){var t=(M.sens&&M.sens.tilt)||(window.__esh27sensors&&window.__esh27sensors().tilt);if(!t||!M.img){$('mHint').textContent='אין נתוני הטיה לתמונה הזאת – סמן אופק ידנית';return;}if(M.mode!=='height')mode('height');var f=fpx(),y=M.ih/2-f*Math.tan(t.pitch*Math.PI/180);M.pts=[[M.iw/2,y]];M.horizonFromSensor=true;draw();calc();};
-$('mUndo').onclick=function(){M.pts.pop();draw();calc();};$('mClear').onclick=function(){M.pts=[];draw();calc();};$('mSave').onclick=save;
-['mW','mH','mWs','mHs','mCam','mCams','mF','mFs','mSigTap'].forEach(function(id){$(id).oninput=calc;});
-var cv=$('mCv');cv.addEventListener('touchstart',down,{passive:false});cv.addEventListener('touchmove',move,{passive:false});cv.addEventListener('touchend',up);
-cv.addEventListener('mousedown',down);window.addEventListener('mousemove',function(e){if(drag>=0)move(e);});window.addEventListener('mouseup',up);
-window.addEventListener('resize',draw);
-window.addEventListener('pagehide',function(){if(M.img&&typeof M.img.close==='function')try{M.img.close();}catch(e){}M.img=null;});
-hint();
+var apiExport=Object.freeze({redraw:draw,homog:homog,apply:apply,M:M,computePlane:computePlane,computeHeight:computeHeight});
+if($('mmP'))$('mmP').onclick=function(){mode('plane');};if($('mmH'))$('mmH').onclick=function(){mode('height');};
+if($('mFile'))$('mFile').onchange=function(){if(this.files&&this.files[0])load(this.files[0]);this.value='';};
+if($('mLast'))$('mLast').onclick=function(){var L=window.__esh27sensors&&window.__esh27sensors().last;if(!L){if($('mHint'))$('mHint').textContent='עוד לא צילמת בטאב הסריקה';return;}M.sens=L.meta;load(L.blob);};
+if($('mAutoH'))$('mAutoH').onclick=function(){var t=(M.sens&&M.sens.tilt)||(window.__esh27sensors&&window.__esh27sensors().tilt);if(!t||!M.img){if($('mHint'))$('mHint').textContent='אין נתוני הטיה לתמונה הזאת – סמן אופק ידנית';return;}if(M.mode!=='height')mode('height');var f=fpx(),y=M.ih/2-f*Math.tan(t.pitch*Math.PI/180);M.pts=[[M.iw/2,y]];M.horizonFromSensor=true;draw();calc();};
+if($('mUndo'))$('mUndo').onclick=function(){M.pts.pop();draw();calc();};if($('mClear'))$('mClear').onclick=function(){M.pts=[];draw();calc();};if($('mSave'))$('mSave').onclick=save;
+['mW','mH','mWs','mHs','mCam','mCams','mF','mFs','mSigTap'].forEach(function(id){var el=$(id);if(el)el.oninput=calc;});
+var cv=$('mCv');if(cv&&typeof cv.addEventListener==='function'){cv.addEventListener('touchstart',down,{passive:false});cv.addEventListener('touchmove',move,{passive:false});cv.addEventListener('touchend',up);cv.addEventListener('mousedown',down);}
+if(typeof window!=='undefined'&&window&&typeof window.addEventListener==='function'){window.addEventListener('mousemove',function(e){if(drag>=0)move(e);});window.addEventListener('mouseup',up);window.addEventListener('resize',draw);window.addEventListener('pagehide',function(){if(M.img&&typeof M.img.close==='function')try{M.img.close();}catch(e){}M.img=null;});}
+if($('mHint'))hint();
 // חשיפה לבדיקות
-window.__esh27measure={redraw:draw,homog:homog,apply:apply,M:M,computePlane:computePlane,computeHeight:computeHeight};
+try{window.__esh27measure=apiExport;}catch(e){}
 })();

@@ -33,7 +33,7 @@
     { what: 'טביעת הרגל של הקיר', value: 'OSM way 817206833', src: '© OpenStreetMap contributors (ODbL)' },
   ];
 
-  function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function rng(seed) { let a = (typeof seed === 'number' && Number.isFinite(seed) ? seed : 1967) >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
   const core = {
     FACTS,
@@ -51,9 +51,9 @@
     /** 28 הנדבכים מלמטה למעלה: { kind: 'herod'|'umayyad'|'late', h }. הסכום = total בדיוק. גובה כל נדבך בנפרד [משוער]. */
     BELOW_H: 1.1,          // מ' [משוער] – גובה נדבך קבור (הרודיאני) שנחשף כשהקרקע בנתונים נמוכה מבסיס הקיר
     /** כמה נדבכים קבורים לצייר מתחת למפלס הרחבה כדי לכסות drop מטרים (עד 8; במציאות 17 קבורים) */
-    buried(drop) { if (!Number.isFinite(drop) || drop <= 0) return 0; return Math.max(0, Math.min(8, Math.ceil(drop / core.BELOW_H))); },
+    buried(drop) { if (typeof drop !== 'number' || !Number.isFinite(drop) || drop <= 0) return 0; return Math.max(0, Math.min(8, Math.ceil(drop / core.BELOW_H))); },
     courses(total) {
-      if (!Number.isFinite(total) || total <= 0) total = core.WALL_H;
+      if (typeof total !== 'number' || !Number.isFinite(total) || total <= 0) total = core.WALL_H;
       else if (total > 1e6) total = 1e6;
       const H = [1.10, 1.05, 1.12, 1.08, 1.02, 1.10, 1.05], U = [0.85, 0.80, 0.82, 0.78];
       const sH = H.reduce((a, b) => a + b, 0), sU = U.reduce((a, b) => a + b, 0), nL = core.SPLIT[2];
@@ -65,7 +65,7 @@
     },
     /** אורכי האבנים בנדבך אחד, סכום = period בדיוק (כדי שהמרקם ייסגר בלי תפר). [משוער] בתוך הממוצעים שמתפרסמים. */
     blocks(kind, period, rnd) {
-      if (!Number.isFinite(period) || period <= 0) return [];
+      if (typeof period !== 'number' || !Number.isFinite(period) || period <= 0) return [];
       if (period > 1e5) period = 1e5;
       if (typeof rnd !== 'function') rnd = rng(1967);
       const [lo, hi] = kind === 'herod' ? [2.0, 4.6] : kind === 'umayyad' ? [0.9, 1.9] : [0.45, 0.95];
@@ -126,14 +126,17 @@
       if (!Array.isArray(chain) || !chain.length) return null;
       const valid = chain.filter(e => e && Array.isArray(e.p) && Array.isArray(e.q) && Number.isFinite(e.L) && Number.isFinite(e.s0));
       if (!valid.length) return null;
-      if (!Number.isFinite(s)) s = 0;
+      if (typeof s !== 'number' || !Number.isFinite(s)) s = 0;
       for (const e of valid) if (s <= e.s0 + e.L || e === valid[valid.length - 1]) { const t = e.L > 1e-9 ? Math.max(0, Math.min(1, (s - e.s0) / e.L)) : 0;
         return { x: e.p[0] + (e.q[0] - e.p[0]) * t, z: e.p[1] + (e.q[1] - e.p[1]) * t, nx: e.nx, nz: e.nz }; } return null;
     },
   };
+  (function _df(o) { if (!o || typeof o !== 'object' || Object.isFrozen(o)) return; Object.freeze(o); for (const k of Object.keys(o)) _df(o[k]); })(core);
   if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
-  if (!root.YZW || !root.document || !root.THREE) return;
-  if (/[?&]kotel=0\b/.test(root.location.search)) return;
+  if (!root || !root.YZW || typeof root.YZW.register !== 'function' || !root.document || !root.THREE) return;
+  let _search = '';
+  try { _search = (root.location && typeof root.location.search === 'string') ? root.location.search : ''; } catch (_) {}
+  if (/[?&]kotel=0\b/.test(_search)) return;
 
   // ------------------------------------------------------------------ ציור המרקמים (מחולל, לא צילום)
   const T = root.THREE;
@@ -263,20 +266,23 @@
   function unhush() { if (!S.b) return; try { delete S.b._yz; if (S.keep) S.b._yz = S.keep; } catch (e) { /* */ } S.b = null; S.keep = null; }
   function dispose() {
     unhush(); S.tried = 0; S.tick = 0;
-    if (!S.group) return;
-    const seenG = new Set(), seenM = new Set(), seenT = new Set();
-    S.group.traverse(o => {
-      if (o.geometry && !seenG.has(o.geometry)) { seenG.add(o.geometry); o.geometry.dispose(); }
-      const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
-      for (const m of ms) if (m && !seenM.has(m)) { seenM.add(m); if (m.map && !seenT.has(m.map)) { seenT.add(m.map); m.map.dispose(); } m.dispose(); }
-    });
-    if (S.group.parent) S.group.parent.remove(S.group);
-    else if (W && W.scene) W.scene.remove(S.group);
+    const grp = S.group;
     S.group = null; S.built = false; S.why = 'שוחרר (רחוק)';
+    if (!grp) return;
+    const seenG = new Set(), seenM = new Set(), seenT = new Set();
+    try {
+      if (typeof grp.traverse === 'function') grp.traverse(o => {
+        if (!o) return;
+        if (o.geometry && !seenG.has(o.geometry)) { seenG.add(o.geometry); try { o.geometry.dispose(); } catch (_) {} }
+        const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+        for (const m of ms) if (m && !seenM.has(m)) { seenM.add(m); if (m.map && !seenT.has(m.map)) { seenT.add(m.map); try { m.map.dispose(); } catch (_) {} } try { m.dispose(); } catch (_) {} }
+      });
+    } catch (_) {}
+    try { if (grp.parent && typeof grp.parent.remove === 'function') grp.parent.remove(grp); else if (W && W.scene && typeof W.scene.remove === 'function') W.scene.remove(grp); } catch (_) {}
   }
 
-  root.YZKotel = { core, state: S, rebuild() { dispose(); if (!W) return false; S.tried = 0; return build(); } };
-  root.YZW.register({
+  try { root.YZKotel = Object.freeze({ core, state: S, rebuild() { dispose(); if (!W) return false; S.tried = 0; return build(); } }); } catch (_) {}
+  root.YZW.register(Object.freeze({
     id: 'jlm-kotel', name: 'ירושלים · סצנה 1: הכותל המערבי', dept: 'integration', order: 71,
     init(world) { dispose(); W = world || null; S.tried = 0; S.tick = 0; },
     update() {
@@ -289,5 +295,5 @@
       else if (S.built) { const b = W.G27.W.buildingAt(sc.x, sc.z); if (b && b !== S.b && String(b.id) === core.OSM_ID) hush(b); }   // האריח נטען מחדש → אובייקט בניין חדש
     },
     dispose() { dispose(); W = null; },
-  });
+  }));
 })(typeof window !== 'undefined' ? window : globalThis);

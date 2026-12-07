@@ -2559,3 +2559,15 @@
 | יעד city:ראשון לציון צפון-מערב / קריית חתני פרס נובל | PASS | loaded=true ground=1m nearBlds=37 walk=1.7m dark=4.3% shot=shots/stageb_city_rlz_nobel_176_654.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-07 16:29:36 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:פתח תקווה מזרח / עין גנים-הדר גנים צפון | PASS | loaded=true ground=1m nearBlds=206 walk=4.9m dark=0% shot=shots/stageb_city_pt_hadarganim_189_665.jpg |
+| יעד city:תל אביב מרכז / רוטשילד-החשמונאים | PASS | loaded=true ground=1m nearBlds=282 walk=1.7m dark=0.2% shot=shots/stageb_city_tlv_rothschild_177_663.jpg |
+| יעד city:ראש העין מזרח / פסגות אפק צפון | PASS | loaded=true ground=1m nearBlds=210 walk=1.7m dark=0% shot=shots/stageb_city_roshhaayin_psagot_196_668.jpg |
+| יעד city:תל אביב דרום / יד אליהו-נווה שאנן | PASS | loaded=true ground=1m nearBlds=283 walk=2.8m dark=0% shot=shots/stageb_city_tlv_neveshaanan_178_661.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

@@ -133,23 +133,29 @@ function formatLocal(date, timeZone = "Asia/Jerusalem") {
   return `${p(t.getUTCHours())}:${p(t.getUTCMinutes())}:${p(t.getUTCSeconds())}`;
 }
 function sunTimes(y, m, d, lat, lon, timeZone = "Asia/Jerusalem", zenithDeg = 90.833) {
-  const latr = lat * D2R;
+  const yy = typeof y === "number" && Number.isFinite(y) ? Math.max(-9999, Math.min(9999, Math.trunc(y))) : 2026;
+  const mm = typeof m === "number" && Number.isFinite(m) ? Math.max(1, Math.min(12, Math.trunc(m))) : 1;
+  const dd = typeof d === "number" && Number.isFinite(d) ? Math.max(1, Math.min(31, Math.trunc(d))) : 1;
+  const la = typeof lat === "number" && Number.isFinite(lat) ? Math.max(-89.9, Math.min(89.9, lat)) : 31.8014;
+  const lo = typeof lon === "number" && Number.isFinite(lon) ? (((lon + 180) % 360 + 360) % 360 - 180) : 34.6435;
+  const zd = typeof zenithDeg === "number" && Number.isFinite(zenithDeg) ? zenithDeg : 90.833;
+  const latr = la * D2R;
   const event = (kind) => {
-    let t = Date.UTC(y, m - 1, d, 12) - lon / 15 * 36e5;
+    let t = Date.UTC(yy, mm - 1, dd, 12) - lo / 15 * 36e5;
     for (let i = 0; i < 4; i++) {
       const sc = solarCoordinates(t);
       const dr = sc.declination * D2R;
       let haDeg = 0;
       if (kind !== 0) {
-        const c = Math.cos(zenithDeg * D2R) / (Math.cos(latr) * Math.cos(dr)) - Math.tan(latr) * Math.tan(dr);
-        if (c > 1 || c < -1) return null;
+        const c = Math.cos(zd * D2R) / (Math.cos(latr) * Math.cos(dr)) - Math.tan(latr) * Math.tan(dr);
+        if (c > 1 || c < -1 || !Number.isFinite(c)) return null;
         haDeg = Math.acos(c) * R2D * kind;
       }
       const utcDay = Math.floor(t / 864e5) * 864e5;
-      let minUTC = 720 - 4 * (lon - haDeg) - sc.eqTime;
+      let minUTC = 720 - 4 * (lo - haDeg) - sc.eqTime;
       let tn = utcDay + minUTC * 6e4;
-      while (tn - t > 432e5) tn -= 864e5;
-      while (t - tn > 432e5) tn += 864e5;
+      const diff = tn - t;
+      if (Math.abs(diff) > 432e5) tn -= Math.round(diff / 864e5) * 864e5;
       t = tn;
     }
     return new Date(Math.round(t));
@@ -264,7 +270,8 @@ var BRIGHT_STARS = [
   ["Bellatrix", 5.4189, 6.35, 1.64, -0.22]
 ];
 function bvToRgb(bv) {
-  const T = 4600 * (1 / (0.92 * bv + 1.7) + 1 / (0.92 * bv + 0.62));
+  const b = typeof bv === "number" && Number.isFinite(bv) ? Math.max(-0.4, Math.min(2.5, bv)) : 0.6;
+  const T = 4600 * (1 / (0.92 * b + 1.7) + 1 / (0.92 * b + 0.62));
   return kelvinToRgb(T);
 }
 function kelvinToRgb(K) {
@@ -291,12 +298,13 @@ function starField(nSynthetic = 1400, seed = 27) {
     const a = raH * 15 * D2R, d = dec * D2R;
     out.push({ name, v: [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)], mag, rgb: bvToRgb(bv), real: true });
   }
-  let s = seed >>> 0;
+  const nSyn = typeof nSynthetic === "number" && Number.isFinite(nSynthetic) ? Math.max(0, Math.min(20000, Math.floor(nSynthetic))) : 1400;
+  let s = (typeof seed === "number" && Number.isFinite(seed) ? seed : 27) >>> 0;
   const rnd = () => {
     s = Math.imul(s, 1664525) + 1013904223 >>> 0;
     return s / 4294967296;
   };
-  for (let i = 0; i < nSynthetic; i++) {
+  for (let i = 0; i < nSyn; i++) {
     const z = rnd() * 2 - 1, ph = rnd() * Math.PI * 2, r = Math.sqrt(1 - z * z);
     const mag = 5 - Math.log10(1 + rnd() * (Math.pow(10, 0.6 * 2.7) - 1)) / 0.6;
     out.push({ v: [r * Math.cos(ph), r * Math.sin(ph), z], mag, rgb: bvToRgb(rnd() * 1.6 - 0.1), real: false });
@@ -411,7 +419,14 @@ function streetLightsOn(sunElevDeg) {
 function cityAmbientLux(lightsOn, haze = 0) {
   return lightsOn * (0.9 + 1.2 * clamp(haze, 0, 1));
 }
-function adaptationLux({ sunElev, aer = CLEAN_AEROSOL, cloud = 0, moonElev = -90, moonPhaseAngle = 180, cityLux = 0 }) {
+function adaptationLux(opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const sunElev = typeof o.sunElev === "number" && Number.isFinite(o.sunElev) ? o.sunElev : 0;
+  const aer = o.aer && typeof o.aer === "object" ? o.aer : CLEAN_AEROSOL;
+  const cloud = typeof o.cloud === "number" && Number.isFinite(o.cloud) ? o.cloud : 0;
+  const moonElev = typeof o.moonElev === "number" && Number.isFinite(o.moonElev) ? o.moonElev : -90;
+  const moonPhaseAngle = typeof o.moonPhaseAngle === "number" && Number.isFinite(o.moonPhaseAngle) ? o.moonPhaseAngle : 180;
+  const cityLux = typeof o.cityLux === "number" && Number.isFinite(o.cityLux) ? o.cityLux : 0;
   const ss = sunSky(sunElev, aer, cloud);
   const mE = moonIlluminance(moonElev, moonPhaseAngle, aer) * Math.max(0, Math.sin(moonElev * D2R2)) * (1 - 0.8 * cloud);
   return ss.total + mE + cityLux;
@@ -591,7 +606,13 @@ function normalizeOpenMeteoAQ(j) {
   }
   return out;
 }
-function openMeteoAQUrl({ lat, lon, base = OPEN_METEO_AQ_URL, apikey, pastDays = 1, forecastDays = 2 }) {
+function openMeteoAQUrl(opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const lat = typeof o.lat === "number" && Number.isFinite(o.lat) ? Math.max(-90, Math.min(90, o.lat)) : 31.8014;
+  const lon = typeof o.lon === "number" && Number.isFinite(o.lon) ? Math.max(-180, Math.min(180, o.lon)) : 34.6435;
+  const base = typeof o.base === "string" && o.base ? o.base : OPEN_METEO_AQ_URL;
+  const pastDays = typeof o.pastDays === "number" && Number.isFinite(o.pastDays) ? Math.max(0, Math.min(92, Math.floor(o.pastDays))) : 1;
+  const forecastDays = typeof o.forecastDays === "number" && Number.isFinite(o.forecastDays) ? Math.max(1, Math.min(7, Math.floor(o.forecastDays))) : 2;
   const p = new URLSearchParams({
     latitude: lat.toFixed(4),
     longitude: lon.toFixed(4),
@@ -601,7 +622,7 @@ function openMeteoAQUrl({ lat, lon, base = OPEN_METEO_AQ_URL, apikey, pastDays =
     forecast_days: String(forecastDays),
     domains: "auto"
   });
-  if (apikey) p.set("apikey", apikey);
+  if (typeof o.apikey === "string" && o.apikey) p.set("apikey", o.apikey);
   return base + "?" + p.toString();
 }
 function normalizeSviva(j, stationName = "") {
@@ -783,11 +804,14 @@ function hashString(s) {
   return h >>> 0;
 }
 function buildingAlbedo(id, typ = "", h = 10, pitched = false) {
-  const s = typeof id === "number" ? id : hashString(String(id));
+  const idStr = typeof id === "symbol" ? "" : String(id == null ? "" : id);
+  const typStr = typeof typ === "string" ? typ : "";
+  const hn = typeof h === "number" && Number.isFinite(h) ? h : 10;
+  const s = typeof id === "number" && Number.isFinite(id) ? id : hashString(idStr);
   const a = hash01(s), b = hash01(s * 7 + 3), c = hash01(s * 13 + 5);
-  const tower = h > 40, block = h > 10 && h <= 30;
+  const tower = hn > 40, block = hn > 10 && hn <= 30;
   let set;
-  if (/industrial|warehouse|hangar|port/.test(typ)) set = a < 0.6 ? PALETTE.shikun : PALETTE.roofFlat;
+  if (/industrial|warehouse|hangar|port/.test(typStr)) set = a < 0.6 ? PALETTE.shikun : PALETTE.roofFlat;
   else if (tower) set = a < 0.55 ? PALETTE.stone : a < 0.9 ? PALETTE.plaster : PALETTE.shikun;
   else if (block) set = a < 0.4 ? PALETTE.plaster : a < 0.72 ? PALETTE.shikun : a < 0.92 ? PALETTE.stone : PALETTE.accentWall;
   else set = a < 0.6 ? PALETTE.plaster : a < 0.78 ? PALETTE.stone : a < 0.9 ? PALETTE.accentWall : PALETTE.shikun;
@@ -823,7 +847,7 @@ function grade(rgb) {
   return [r + toe * 0.6, g + toe * 0.8, b + toe * 1.4].map((v) => Math.min(1, Math.max(0, v)));
 }
 function buildLUT(size = 32) {
-  const s = Number.isFinite(size) ? Math.max(2, Math.floor(size)) : 32;
+  const s = typeof size === "number" && Number.isFinite(size) ? Math.max(2, Math.min(65, Math.floor(size))) : 32;
   const out = new Uint8Array(s * s * s * 4);
   let o = 0;
   for (let bi = 0; bi < s; bi++) for (let gi = 0; gi < s; gi++) for (let ri = 0; ri < s; ri++) {
@@ -836,8 +860,9 @@ function buildLUT(size = 32) {
   return out;
 }
 function buildCube(size = 33, title = "ESH27 Ashdod Mediterranean v1") {
-  const s = Number.isFinite(size) ? Math.max(2, Math.floor(size)) : 33;
-  const L = [`TITLE "${title}"`, `# ESH27 twin art direction. Display-referred (apply after ACES/AgX tone mapping, sRGB in/out).`, `LUT_3D_SIZE ${s}`, "DOMAIN_MIN 0.0 0.0 0.0", "DOMAIN_MAX 1.0 1.0 1.0"];
+  const s = typeof size === "number" && Number.isFinite(size) ? Math.max(2, Math.min(65, Math.floor(size))) : 33;
+  const safeTitle = typeof title === "string" ? title : "ESH27 Ashdod Mediterranean v1";
+  const L = [`TITLE "${safeTitle}"`, `# ESH27 twin art direction. Display-referred (apply after ACES/AgX tone mapping, sRGB in/out).`, `LUT_3D_SIZE ${s}`, "DOMAIN_MIN 0.0 0.0 0.0", "DOMAIN_MAX 1.0 1.0 1.0"];
   for (let bi = 0; bi < s; bi++) for (let gi = 0; gi < s; gi++) for (let ri = 0; ri < s; ri++) {
     const c = grade([ri / (s - 1), gi / (s - 1), bi / (s - 1)]);
     L.push(c.map((v) => v.toFixed(6)).join(" "));
@@ -845,8 +870,13 @@ function buildCube(size = 33, title = "ESH27 Ashdod Mediterranean v1") {
   return L.join("\n") + "\n";
 }
 function pregradeAlbedo(rgb, strength = 0.6) {
+  if (!Array.isArray(rgb) || rgb.length < 3) return [0, 0, 0];
+  const st = typeof strength === "number" && Number.isFinite(strength) ? strength : 0.6;
   const g = grade(rgb);
-  return rgb.map((v, i) => v + (g[i] - v) * strength);
+  return rgb.slice(0, 3).map((v, i) => {
+    const vn = typeof v === "number" && Number.isFinite(v) ? v : 0;
+    return vn + (g[i] - vn) * st;
+  });
 }
 var FIELD_NIGHT = {
   sky_between_clouds: "#0A0F1C",
@@ -917,7 +947,9 @@ var LAMP_TYPES = {
 var LAMP_OBSERVED = { "\u05D4\u05D0\u05E8\u05D6": "led", "\u05E8\u05D5\u05D2\u05D5\u05D6\u05D9\u05DF": "led", "\u05E8\u05D5\u05D2\u05D6\u05D9\u05DF": "led", "\u05D4\u05D0\u05D5\u05E8\u05DF": "led" };
 function lampTypeForStreet(name = "", ledShare = 0.55) {
   if (typeof name === "string" && Object.prototype.hasOwnProperty.call(LAMP_OBSERVED, name)) return LAMP_OBSERVED[name];
-  return hash01(hashString(String(name) || "unnamed")) < ledShare ? "led" : "sodium";
+  const nm = typeof name === "string" ? name : typeof name === "symbol" ? "" : String(name == null ? "" : name);
+  const sh = typeof ledShare === "number" && Number.isFinite(ledShare) ? ledShare : 0.55;
+  return hash01(hashString(nm || "unnamed")) < sh ? "led" : "sodium";
 }
 
 // src/look.js
@@ -962,7 +994,12 @@ var LOOK_TUNING = {
 function lightsOnFor(Elux) {
   return 1 - smooth2(25, 120, Elux);
 }
-function computeLook({ ms, site = ASHDOD, aq = AQ_PRESETS.clean, weather = {} }) {
+function computeLook(opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const ms = _safeMs(o.ms);
+  const site = o.site && typeof o.site === "object" ? o.site : ASHDOD;
+  const aq = o.aq && typeof o.aq === "object" ? o.aq : AQ_PRESETS.clean;
+  const weather = o.weather && typeof o.weather === "object" ? o.weather : {};
   const S = skyState(ms, site), atm = aqToAtmosphere(aq);
   const cloud = clamp(weather.cloud || 0, 0, 1), rain = clamp(weather.rain || 0, 0, 1);
   const aer = { tau550: atm.tau550, alpha: atm.alpha, no2: atm.no2, absorb: atm.absorb };
@@ -1401,8 +1438,10 @@ var FRAG_FOG = (
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, fogF) * uGrade; }`
 );
 function patchMaterial(material, S, opts = {}) {
+  if (!material || typeof material !== "object") return null;
+  const o = opts && typeof opts === "object" ? opts : {};
   const prev = material.onBeforeCompile;
-  const kind = opts.kind == null ? -1 : opts.kind | 0, floorDm = opts.floorHeight ? Math.round(opts.floorHeight * 10) : 0;
+  const kind = o.kind == null ? -1 : o.kind | 0, floorDm = o.floorHeight ? Math.round(o.floorHeight * 10) : 0;
   material.fog = false;
   material.onBeforeCompile = (sh, r) => {
     prev && prev(sh, r);
@@ -1848,7 +1887,10 @@ var TIERS = {
   mid: { post: "mid", shadows: 1024, lampMap: 2048, dprMax: 1.5, stars: 900 },
   high: { post: "high", shadows: 2048, lampMap: 2048, dprMax: 2, stars: 1400 }
 };
-function createAtmosphere({ THREE, renderer, scene, camera, site = ASHDOD, tier = "mid", profile = "physical", removeLights = true, shadowTarget = null, preExpose = true } = {}) {
+function createAtmosphere(opts) {
+  if (!opts || typeof opts !== "object") return null;
+  const { THREE, renderer, scene, camera, site = ASHDOD, tier = "mid", profile = "physical", removeLights = true, shadowTarget = null, preExpose = true } = opts;
+  if (!THREE || !renderer || !scene || typeof scene.add !== "function") return null;
   const T = THREE;
   const hiddenHostLights = [];
   if (removeLights) scene.traverse((o) => {
@@ -2190,6 +2232,11 @@ function createAtmosphere({ THREE, renderer, scene, camera, site = ASHDOD, tier 
 
 // src/index.js
 var VERSION = "0.1.0";
+(function _deepFreeze(o) {
+  if (!o || typeof o !== "object" || Object.isFrozen(o)) return;
+  Object.freeze(o);
+  for (const k of Object.keys(o)) _deepFreeze(o[k]);
+})([ASHDOD, AQ_PRESETS, ATTRIBUTION_AQ, BRIGHT_STARS, CLEAN_AEROSOL, EAQI_COLOR, EAQI_HE, EXPOSURE, FIELD_NIGHT, LAMBDA_UM, LAMP_OBSERVED, LAMP_TYPES, LOOK_TUNING, PALETTE, TIERS]);
 export {
   AQ_PRESETS,
   ASHDOD,

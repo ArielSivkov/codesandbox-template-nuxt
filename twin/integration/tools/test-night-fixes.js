@@ -12937,6 +12937,110 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
         a56 = md && hc.visible === true;
       } catch (_e) {}
       ok(a56, 'סבב 130 / F558 (ג): adapters/56-assets.js משחרר מודל ומשחזר ילדים בכישלון car.add');
+
+      // ---- סבב 131 (F559-F562) ----
+      const { pathToFileURL } = require('url');
+      const atmoPath = path.join(WORLD, 'mods/atmosphere/esh27-atmosphere.mjs');
+      const atmoPrev = path.join(TWIN126, 'preview/world/mods/atmosphere/esh27-atmosphere.mjs');
+      const atmoSrc = fs.readFileSync(atmoPath, 'utf8');
+      const atmo = await import(pathToFileURL(atmoPath).href);
+      let f559a = false, f559b = false;
+      try {
+        const noWhile = !/while\s*\(\s*tn\s*-\s*t/.test(atmoSrc);
+        const st = atmo.sunTimes(2026, 6, 21, 31.8, 1e12);
+        const sf = atmo.starField(25000);
+        const lut = atmo.buildLUT(70);
+        const cube = atmo.buildCube(70);
+        f559a = noWhile && !!st && sf.length <= 20100 && lut.length <= 65 * 65 * 65 * 4 && cube.includes('LUT_3D_SIZE 65');
+      } catch (_e) {}
+      ok(f559a, 'סבב 131 / F559 (א): mods/atmosphere/esh27-atmosphere.mjs מתקן O(1) ב-sunTimes ותוחם starField/buildLUT/buildCube נגד OOM');
+      try {
+        f559b = !!atmo.computeLook(null) && Number.isFinite(atmo.adaptationLux(null)) && typeof atmo.openMeteoAQUrl(null) === 'string'
+          && Array.isArray(atmo.pregradeAlbedo(null)) && Array.isArray(atmo.bvToRgb(Symbol('x')))
+          && !!atmo.buildingAlbedo(Symbol('x'), Symbol('t'), Symbol('h'))
+          && (atmo.lampTypeForStreet(Symbol('s')) === 'led' || atmo.lampTypeForStreet(Symbol('s')) === 'sodium')
+          && atmo.patchMaterial(null, {}) === null && atmo.createAtmosphere(null) === null;
+      } catch (_e) {}
+      ok(f559b, 'סבב 131 / F559 (ב): mods/atmosphere/esh27-atmosphere.mjs מגדר null ו-Symbol בכל נקודות הכניסה');
+      ok(Object.isFrozen(atmo.ASHDOD) && Object.isFrozen(atmo.AQ_PRESETS) && Object.isFrozen(atmo.AQ_PRESETS.clean) && Object.isFrozen(atmo.PALETTE) && Object.isFrozen(atmo.TIERS) && fs.readFileSync(atmoPrev, 'utf8') === atmoSrc,
+        'סבב 131 / F559 (ג): mods/atmosphere/esh27-atmosphere.mjs מקפיא קבועים ומסונכרן בייט-לבייט ל-preview');
+
+      const physSrc = read126('integration/world/mods/physics/esh27-physics.js');
+      const physPrev = read126('preview/world/mods/physics/esh27-physics.js');
+      let f560a = false, f560b = false, f560c = false;
+      try {
+        const ctx = { Object, Math, Number, Date, Intl, Array, Float32Array, Float64Array, String, Boolean, isFinite, isNaN, console };
+        ctx.window = ctx; ctx.globalThis = ctx;
+        vm126.runInNewContext(physSrc, ctx);
+        const P = ctx.ESH27Physics;
+        const dr = P.createDrone(null); const stp = P.createStepper(dr); stp.advance(1e9);
+        const st = P.sunTimes(1e9, 6, 21, 31.8, 34.65);
+        f560a = !!P && Object.isFrozen(P.PRESETS) && Object.isFrozen(P.PRESETS.quad450) && stp.steps <= 2000 && !!st && st.solarNoon instanceof Date;
+      } catch (_e) {}
+      ok(f560a, 'סבב 131 / F560 (א): mods/physics/esh27-physics.js נבנה מחדש מ-physics/src עם הקפאת PRESETS ותקרת stepper/sunTimes');
+      try {
+        const frzG = Object.freeze({}); const mo = { exports: {} };
+        vm126.runInNewContext(physSrc, { window: frzG, globalThis: frzG, module: mo, exports: mo.exports, Object, Math, Number, Date, Intl, Array, Float32Array, Float64Array, String, Boolean, isFinite, isNaN, console });
+        f560b = !!mo.exports && Object.isFrozen(mo.exports) && typeof mo.exports.sunPosition === 'function';
+      } catch (_e) {}
+      ok(f560b, 'סבב 131 / F560 (ב): mods/physics/esh27-physics.js מקפיא ייצוא ובטוח על גלובל קפוא');
+      try {
+        const mo = { exports: {} };
+        vm126.runInNewContext(physSrc, { window: {}, globalThis: {}, module: mo, exports: mo.exports, Object, Math, Number, Date, Intl, Array, Float32Array, Float64Array, String, Boolean, isFinite, isNaN, console });
+        const P = mo.exports;
+        f560c = physPrev === physSrc && Number.isFinite(P.sunPosition(null, Symbol('x'), NaN).elevation) && !!P.createDrone(null) && P.shadowFromSun(null) === null;
+      } catch (_e) {}
+      ok(f560c, 'סבב 131 / F560 (ג): mods/physics/esh27-physics.js מסונכרן בייט-לבייט ל-preview ומגדר Symbol/null');
+
+      const kotPath = path.join(WORLD, 'adapters/jlm/01-kotel.js');
+      delete require.cache[require.resolve(kotPath)];
+      const kotCore = require(kotPath);
+      const kotSrc = fs.readFileSync(kotPath, 'utf8');
+      let f561a = false, f561b = false, f561c = false;
+      try {
+        f561a = Object.isFrozen(kotCore) && Object.isFrozen(kotCore.FACTS) && Object.isFrozen(kotCore.FACTS[0]) && Object.isFrozen(kotCore.ANCHOR) && Object.isFrozen(kotCore.SPLIT)
+          && Number.isFinite(kotCore.rng(Symbol('x'))()) && kotCore.buried(Symbol('x')) === 0 && kotCore.courses(Symbol('x')).length === 28 && Array.isArray(kotCore.blocks(Symbol('k'), Symbol('p'), null));
+      } catch (_e) {}
+      ok(f561a, 'סבב 131 / F561 (א): adapters/jlm/01-kotel.js מקפיא עמוק את core/FACTS ומגדר Symbol בכל פונקציות המתמטיקה');
+      try {
+        let r = null; const fr = Object.freeze({ YZW: { register(d) { r = d; } }, document: {}, THREE: {}, location: { get search() { throw new Error('l'); } } });
+        vm126.runInNewContext(kotSrc, { window: fr, globalThis: fr, Object, Number, Math, Array, String, Set, console, isFinite });
+        f561b = !!r && Object.isFrozen(r);
+      } catch (_e) {}
+      ok(f561b, 'סבב 131 / F561 (ב): adapters/jlm/01-kotel.js בטוח על root קפוא ו-location.search זורק ומקפיא מתאר');
+      try {
+        let r = null, md = false;
+        const rt = { YZW: { register(d) { r = d; } }, document: { createElement() { return { getContext() { return null; } }; } }, THREE: { Group: class { constructor() { this.children = []; } add(o) { this.children.push(o); } traverse(fn) { fn(this); this.children.forEach(fn); } }, DataTexture: class {}, MeshStandardMaterial: class { dispose() { md = true; } }, BufferGeometry: class { setAttribute() {} setIndex() {} addGroup() {} computeVertexNormals() {} dispose() { throw new Error('g'); } }, Float32BufferAttribute: class {}, Mesh: class { constructor(g, m) { this.geometry = g; this.material = m; } }, Vector2: class { constructor(x, y) { this.x = x; this.y = y; } }, ShapeUtils: { triangulateShape() { return [[0, 1, 2]]; } }, DoubleSide: 2 }, location: { search: '' } };
+        vm126.runInNewContext(kotSrc, { window: rt, globalThis: rt, document: rt.document, Object, Number, Math, Array, String, Set, Uint8Array, console, isFinite });
+        const bb = { id: 'w817206833', n: 4, p: [0, 0, 10, 0, 10, -20, 0, -20], base: 700, top: 718.6 };
+        r.init({ scene: { add(g) { g.parent = { remove() { throw new Error('rm'); } }; }, remove() { throw new Error('srm'); } }, coords: { wgs84ToItm() { return { E: 172000, N: 631000 }; } }, G27: { W: { toScene() { return { x: 5, z: -10 }; }, buildingAt() { return bb; }, H() { return 700; } } } });
+        const bOk = rt.YZKotel.rebuild(); r.dispose();
+        f561c = bOk && md && rt.YZKotel.state.group === null && rt.YZKotel.state.built === false;
+      } catch (_e) {}
+      ok(f561c, 'סבב 131 / F561 (ג): adapters/jlm/01-kotel.js מבודד שגיאות dispose/remove בלי להשאיר קבוצה תלויה');
+
+      const ms1 = read126('scan/measure.js'), ms2 = read126('scan/measure-site.js');
+      let f562a = false, f562b = false, f562c = false;
+      try {
+        const w1 = {}, w2 = {}, frz = Object.freeze({});
+        for (const [s, w] of [[ms1, w1], [ms2, w2], [ms1, frz], [ms2, frz]]) vm126.runInNewContext(s, { window: w, Object, Array, Math, Number, String, Date, JSON, isFinite, DataView, console });
+        f562a = !!w1.__esh27measure && Object.isFrozen(w1.__esh27measure) && !!w2.__esh27measure && Object.isFrozen(w2.__esh27measure);
+        f562b = [w1.__esh27measure, w2.__esh27measure].every(a => a.homog([[Symbol('x'), 0], [1, 0], [1, 1], [0, 1]], [[0, 0], [1, 0], [1, 1], [0, 1]]) === null && a.apply([1, 0, 0, 0, 1, 0, 0, 0, 1], [Symbol('x'), 1]) === null);
+      } catch (_e) {}
+      ok(f562a, 'סבב 131 / F562 (א): scan/{measure,measure-site}.js בטוחים בטעינת headless ועל window קפוא ומקפיאים ייצוא');
+      ok(f562b, 'סבב 131 / F562 (ב): scan/{measure,measure-site}.js מגדרים קלט Symbol ב-homog/apply/computePlane');
+      try {
+        const fd = { getElementById(id) { return id === 'mW' || id === 'mH' ? { value: '30' } : id === 'mWs' || id === 'mHs' ? { value: '0.2' } : id === 'mSigTap' ? { value: '2' } : id === 'mCv' ? { clientWidth: 400 } : null; }, createElement() { return { style: {}, addEventListener() {} }; }, querySelector() { return null; }, head: { appendChild() {} } };
+        const w1 = {}, w2 = {};
+        vm126.runInNewContext(ms1, { window: w1, document: fd, Object, Array, Math, Number, String, Date, JSON, isFinite, DataView, console });
+        vm126.runInNewContext(ms2, { window: w2, document: fd, Object, Array, Math, Number, String, Date, JSON, isFinite, DataView, console });
+        const pts = [[0, 0], [100, 0], [100, 100], [0, 100]]; for (let i = 0; i < 40; i++) pts.push([10 + i, 10 + i]);
+        w1.__esh27measure.M.iw = 400; w1.__esh27measure.M.ih = 400; w1.__esh27measure.M.pts = pts.slice();
+        w2.__esh27measure.M.iw = 400; w2.__esh27measure.M.ih = 400; w2.__esh27measure.M.pts = pts.slice();
+        const r1 = w1.__esh27measure.computePlane(), r2 = w2.__esh27measure.computePlane();
+        f562c = !!r1 && !!r2 && r1.n <= 12 && r2.n <= 12;
+      } catch (_e) {}
+      ok(f562c, 'סבב 131 / F562 (ג): scan/{measure,measure-site}.js תוחמים מספר נקודות מדידה ב-computePlane נגד DoS');
     }
   }
 

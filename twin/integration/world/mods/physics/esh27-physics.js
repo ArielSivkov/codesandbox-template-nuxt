@@ -35,11 +35,17 @@ const D2R = Math.PI / 180;
 const R2D = 180 / Math.PI;
 
 const mod = (a, n) => ((a % n) + n) % n;
+const MAX_DATE_MS = 8.6e15;
+function safeEpochMs(date, fallback = Date.now()) {
+  let raw = NaN;
+  if (typeof date === 'number') raw = date;
+  else if (date && typeof date.getTime === 'function') { try { raw = date.getTime(); } catch (_) { raw = NaN; } }
+  return (Number.isFinite(raw) && Math.abs(raw) <= MAX_DATE_MS) ? raw : fallback;
+}
 
 /** Julian Day from a JS Date / epoch milliseconds (UTC). */
 function julianDay(date) {
-  const raw = typeof date === 'number' ? date : (date && typeof date.getTime === 'function' ? date.getTime() : NaN);
-  const ms = Number.isFinite(raw) ? raw : Date.now();
+  const ms = safeEpochMs(date);
   return ms / 86400000 + 2440587.5;
 }
 
@@ -97,10 +103,9 @@ function refractionNOAA(elevDeg, pressureHPa = 1010, tempC = 10) {
  */
 function sunPosition(date, lat, lon, o = {}) {
   const opt = o && typeof o === 'object' ? o : {};
-  const rawMs = typeof date === 'number' ? date : (date && typeof date.getTime === 'function' ? date.getTime() : NaN);
-  const ms = Number.isFinite(rawMs) ? rawMs : Date.now();
+  const ms = safeEpochMs(date);
   const la = Number.isFinite(lat) ? Math.max(-90, Math.min(90, lat)) : 0;
-  const lo = Number.isFinite(lon) ? lon : 0;
+  const lo = Number.isFinite(lon) ? (mod(lon + 180, 360) - 180) : 0;
   const sc = solarCoordinates(ms);
   const utcMin = mod(ms / 60000, 1440);
   const tst = mod(utcMin + sc.eqTime + 4 * lo, 1440);
@@ -140,29 +145,30 @@ function itmConvergence(lat, lon) {
 // ---------------------------------------------------------------- time zones
 /** UTC offset (minutes) of an IANA zone at an instant, via Intl (full ICU in Node ≥13 and browsers). */
 function tzOffsetMinutes(date, timeZone = 'Asia/Jerusalem') {
-  const raw = typeof date === 'number' ? date : (date && typeof date.getTime === 'function' ? date.getTime() : NaN);
-  const ms = Number.isFinite(raw) ? raw : Date.now();
+  const ms = safeEpochMs(date);
+  const tz = (typeof timeZone === 'string' && timeZone) ? timeZone : 'Asia/Jerusalem';
   try {
-    const f = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit',
+    const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit',
       day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
     const p = {};
     for (const x of f.formatToParts(new Date(ms))) p[x.type] = x.value;
     const asUTC = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second);
     return Math.round((asUTC - Math.floor(ms / 1000) * 1000) / 60000);
-  } catch (e) {
-    if (timeZone === 'Asia/Jerusalem') return israelOffsetRule(ms);
-    throw e;
+  } catch (_e) {
+    if (tz === 'Asia/Jerusalem') return israelOffsetRule(ms);
+    return 0;
   }
 }
 
 /** Israel's statutory rule (Time Determination Law, amended 2013): DST from the Friday before the last
  *  Sunday of March, 02:00 local, until the last Sunday of October, 02:00 local. Fallback when Intl lacks ICU. */
 function israelOffsetRule(ms) {
-  const y = new Date(ms).getUTCFullYear();
+  const safeMs = safeEpochMs(ms);
+  const y = new Date(safeMs).getUTCFullYear();
   const lastSunday = (month) => { const d = new Date(Date.UTC(y, month + 1, 0)); return d.getUTCDate() - d.getUTCDay(); };
   const start = Date.UTC(y, 2, lastSunday(2) - 2, 0, 0);       // Fri 02:00 IST = 00:00 UTC
   const end = Date.UTC(y, 9, lastSunday(9), -1, 0);           // Sun 02:00 IDT = 23:00 UTC Saturday
-  return ms >= start && ms < end ? 180 : 120;
+  return safeMs >= start && safeMs < end ? 180 : 120;
 }
 
 /** Convert a local wall-clock time in a zone to a UTC Date (handles DST; ambiguous hour → first). */
@@ -177,8 +183,7 @@ function localToUtc(y, m, d, hh = 0, mm = 0, ss = 0, timeZone = 'Asia/Jerusalem'
 
 /** Format a UTC instant as local "HH:MM:SS" in the zone. */
 function formatLocal(date, timeZone = 'Asia/Jerusalem') {
-  const raw = typeof date === 'number' ? date : (date && typeof date.getTime === 'function' ? date.getTime() : NaN);
-  const ms = Number.isFinite(raw) ? raw : Date.now();
+  const ms = safeEpochMs(date);
   const t = new Date(ms + tzOffsetMinutes(ms, timeZone) * 60000);
   const p = (n) => String(n).padStart(2, '0');
   return `${p(t.getUTCHours())}:${p(t.getUTCMinutes())}:${p(t.getUTCSeconds())}`;
@@ -193,8 +198,11 @@ function formatLocal(date, timeZone = 'Asia/Jerusalem') {
  *   null sunrise/sunset → polar day/night (not reachable in Israel).
  */
 function sunTimes(y, m, d, lat, lon, timeZone = 'Asia/Jerusalem', zenithDeg = 90.833) {
-  if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) {
-    const fallback = new Date(Date.UTC(Number.isFinite(y) ? y : 2026, (Number.isFinite(m) ? m : 1) - 1, Number.isFinite(d) ? d : 1, 12));
+  const yOk = Number.isFinite(y) && y >= -200000 && y <= 200000;
+  const mOk = Number.isFinite(m) && m >= 1 && m <= 12;
+  const dOk = Number.isFinite(d) && d >= 1 && d <= 31;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || !yOk || !mOk || !dOk) {
+    const fallback = new Date(Date.UTC(yOk ? y : 2026, (mOk ? m : 1) - 1, dOk ? d : 1, 12));
     const off = tzOffsetMinutes(fallback, timeZone);
     return { sunrise: null, sunset: null, solarNoon: fallback, dayLengthMin: null, utcOffsetMin: off, local: { sunrise: null, sunset: null, solarNoon: formatLocal(fallback, timeZone) } };
   }
@@ -236,8 +244,7 @@ function sunTimes(y, m, d, lat, lon, timeZone = 'Asia/Jerusalem', zenithDeg = 90
     },
   };
 }
-
-return { D2R, R2D, julianDay, solarCoordinates, refractionNOAA, sunPosition, sunVector, ITM_LON0, itmConvergence, tzOffsetMinutes, israelOffsetRule, localToUtc, formatLocal, sunTimes };
+return { julianDay, solarCoordinates, refractionNOAA, sunPosition, sunVector, itmConvergence, tzOffsetMinutes, israelOffsetRule, localToUtc, formatLocal, sunTimes, D2R, R2D, ITM_LON0 };
 })();
 
 // ===== src/shadow.js
@@ -268,7 +275,8 @@ function shadowFromSun(h, sun, gammaDeg = 0) {
   const el = Math.min(89.999, sun.elevation);
   const t = Math.tan(el * D2R);
   const L = h / t;
-  const dirAz = (sun.azimuth + 180) % 360;                // true azimuth of the shadow direction
+  if (!Number.isFinite(L)) return null;
+  const dirAz = ((sun.azimuth + 180) % 360 + 360) % 360;  // true azimuth of the shadow direction [0,360)
   const a = (dirAz - (Number.isFinite(gammaDeg) ? gammaDeg : 0)) * D2R;                      // grid azimuth if gamma given
   // ground vector in the twin frame (x east, z south)
   return { length: L, azimuth: dirAz, dx: L * Math.sin(a), dz: -L * Math.cos(a), ratio: 1 / t,
@@ -288,12 +296,13 @@ function penumbraWidth(L, elevationDeg, sunDiamDeg = 0.533) {
   const sd = Number.isFinite(sunDiamDeg) ? sunDiamDeg : 0.533;
   const c = Math.max(1e-4, Math.cos(Math.max(-89.9, Math.min(89.9, elevationDeg)) * D2R));
   const slant = L / c;
-  return slant * sd * D2R;
+  const out = slant * sd * D2R;
+  return Number.isFinite(out) ? out : 0;
 }
 
 /** Inverse: height from a measured shadow length (mirrors shadow.py height_from_shadow). */
 function heightFromShadow(L, date, lat, lon, lenSigma = 0.5, elevSigmaDeg = 0.1, opts = { refraction: false }) {
-  if (!Number.isFinite(L) || L < 0) throw new Error('invalid shadow length (must be finite and non-negative)');
+  if (!Number.isFinite(L) || L < 0 || L > 1e12) throw new Error('invalid shadow length (must be finite and non-negative)');
   const o = opts && typeof opts === 'object' ? opts : { refraction: false };
   const ls = Number.isFinite(lenSigma) ? lenSigma : 0.5;
   const es = Number.isFinite(elevSigmaDeg) ? elevSigmaDeg : 0.1;
@@ -309,20 +318,28 @@ function heightFromShadow(L, date, lat, lon, lenSigma = 0.5, elevSigmaDeg = 0.1,
 function projectToGround(p, sunDir, groundY = 0) {
   if (!p || !sunDir || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z) ||
       !Number.isFinite(sunDir.x) || !Number.isFinite(sunDir.y) || !Number.isFinite(sunDir.z) ||
-      !(sunDir.y > 0) || !Number.isFinite(groundY)) return null;
+      !(sunDir.y > 1e-6) || !Number.isFinite(groundY)) return null;
   const k = (p.y - groundY) / sunDir.y;
-  return { x: p.x - sunDir.x * k, y: groundY, z: p.z - sunDir.z * k };
+  if (!Number.isFinite(k)) return null;
+  const rx = p.x - sunDir.x * k, rz = p.z - sunDir.z * k;
+  if (!Number.isFinite(rx) || !Number.isFinite(rz)) return null;
+  return { x: rx, y: groundY, z: rz };
 }
 
 /** Shadow polygon of a prism building (footprint [[x,z],...], height h above ground) [S3]. */
 function shadowPolygon(footprint, h, sunDir) {
   if (!Array.isArray(footprint) || !footprint.length || !sunDir || !Number.isFinite(sunDir.x) ||
-      !Number.isFinite(sunDir.y) || !Number.isFinite(sunDir.z) || !(sunDir.y > 0) || !Number.isFinite(h)) return null;
+      !Number.isFinite(sunDir.y) || !Number.isFinite(sunDir.z) || !(sunDir.y > 1e-4) || !Number.isFinite(h) || h < 0) return null;
   const valid = footprint.filter(q => Array.isArray(q) && q.length >= 2 && Number.isFinite(q[0]) && Number.isFinite(q[1]));
   if (!valid.length) return [];
   const k = h / sunDir.y;
+  if (!Number.isFinite(k)) return null;
   const pts = valid.map(([x, z]) => [x, z]);
-  for (const [x, z] of valid) pts.push([x - sunDir.x * k, z - sunDir.z * k]);
+  for (const [x, z] of valid) {
+    const sx = x - sunDir.x * k, sz = z - sunDir.z * k;
+    if (!Number.isFinite(sx) || !Number.isFinite(sz)) return null;
+    pts.push([sx, sz]);
+  }
   return convexHull(pts);
 }
 
@@ -352,7 +369,6 @@ function convexHull(points) {
   upper.pop(); lower.pop();
   return lower.concat(upper);
 }
-
 return { shadowFromSun, shadowAt, penumbraWidth, heightFromShadow, projectToGround, shadowPolygon, pointInPolygon, convexHull };
 })();
 
@@ -421,7 +437,7 @@ const FT = 0.3048;
 
 /** Deterministic PRNG (mulberry32) + Box–Muller normal. */
 function makeRng(seed = 1) {
-  let a = seed >>> 0;
+  let a = (typeof seed === 'number' && Number.isFinite(seed)) ? (seed >>> 0) : 1;
   const u = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   let spare = null;
@@ -499,8 +515,8 @@ function createWind(o = {}) {
   const rawB = Array.isArray(opt.buildings) ? opt.buildings.filter(b => b && typeof b === 'object' &&
     Number.isFinite(b.x) && Number.isFinite(b.z) && Number.isFinite(b.sx) && Number.isFinite(b.sz) && Number.isFinite(b.h)) : [];
   const W = {
-    speed10: Math.max(0, fin(opt.speed10, 5)), fromDeg: fin(opt.fromDeg, 270), gammaDeg: fin(opt.gammaDeg, 0),
-    buildings: rawB, gusts: opt.gusts ?? true, turbulenceScale: Math.max(0, fin(opt.turbulenceScale, 1)),
+    speed10: Math.max(0, Math.min(200, fin(opt.speed10, 5))), fromDeg: fin(opt.fromDeg, 270), gammaDeg: fin(opt.gammaDeg, 0),
+    buildings: rawB, gusts: opt.gusts ?? true, turbulenceScale: Math.max(0, Math.min(20, fin(opt.turbulenceScale, 1))),
     groundY: fin(opt.groundY, 0), zb: 60, z0open: 0.03, canopyA: 2, urbanEffects: opt.urbanEffects ?? true,
     sea: !!opt.sea,
   };
@@ -513,11 +529,18 @@ function createWind(o = {}) {
   const rng = makeRng(opt.seed ?? 12345);
   const gs = { u: 0, v: 0, w: 0, t: 0 };
 
-  const flow = () => { const a = ((W.fromDeg + 180) - W.gammaDeg) * D2R; return { x: Math.sin(a), z: -Math.cos(a) }; };
+  const flow = () => {
+    const fd = Number.isFinite(W.fromDeg) ? W.fromDeg : 270;
+    const gd = Number.isFinite(W.gammaDeg) ? W.gammaDeg : 0;
+    const a = ((fd + 180) - gd) * D2R;
+    return { x: Math.sin(a), z: -Math.cos(a) };
+  };
 
   /** Mean (no gust, no buildings) horizontal speed at height above ground z. */
   function meanSpeed(z) {
-    const uStarOpen = (W.speed10 * KAPPA) / Math.log(10 / W.z0open);
+    const sp10 = Number.isFinite(W.speed10) && W.speed10 > 0 ? W.speed10 : 0;
+    if (!Number.isFinite(z) || sp10 === 0) return 0;
+    const uStarOpen = (sp10 * KAPPA) / Math.log(10 / W.z0open);
     const ub = logLaw(W.zb, uStarOpen, W.z0open);                   // [W1] speed at blending height
     if (W.sea && !(W.Hm > 0)) {                                     // [W7] open sea, Charnock roughness
       const us = seaUstar(ub, W.zb), z0s = seaZ0(us);
@@ -531,20 +554,22 @@ function createWind(o = {}) {
   }
   W.meanSpeed = meanSpeed;
   W.W20 = () => {                                                  // 20 ft wind over open terrain
-    const uStarOpen = (W.speed10 * KAPPA) / Math.log(10 / W.z0open);
+    const sp10 = Number.isFinite(W.speed10) && W.speed10 > 0 ? W.speed10 : 0;
+    const uStarOpen = (sp10 * KAPPA) / Math.log(10 / W.z0open);
     return logLaw(6.096, uStarOpen, W.z0open);
   };
 
   /** Advance turbulence by dt at reference height h (call once per physics step). [W3][W4][W5] */
   W.step = function (dt, h = 10) {
     if (!Number.isFinite(dt) || dt < 0) return;
+    const sdt = Math.min(dt, 60);
     const hh = Number.isFinite(h) ? Math.max(h, 3) : 10;
-    gs.t += dt;
+    gs.t += sdt;
     if (!W.gusts || !(W.speed10 > 0)) { gs.u = gs.v = gs.w = 0; return; }
     const V = Math.max(1, meanSpeed(hh));
     const p = drydenParams(hh, W.W20());
     for (const [k, L] of [['u', p.Lu], ['v', p.Lv], ['w', p.Lw]]) {
-      const a = Math.exp(-(V * dt) / Math.max(L, 1e-6));
+      const a = Math.exp(-(V * sdt) / Math.max(L, 1e-6));
       gs[k] = a * gs[k] + Math.sqrt(Math.max(0, 1 - a * a)) * rng.normal();      // unit-variance process
     }
   };
@@ -557,7 +582,8 @@ function createWind(o = {}) {
     const px = -fl.z, pz = fl.x; // cross-wind unit vector
     for (const b of W.buildings) {
       if (!(b.h > 0) || !(b.sx > 0) || !(b.sz > 0)) continue;
-      const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0);
+      const rot = (typeof b.rot === 'number' && Number.isFinite(b.rot)) ? b.rot : 0;
+      const c = Math.cos(rot), s = Math.sin(rot);
       const dx = x - b.x, dz = z - b.z;
       const lx = dx * c + dz * s, lz = -dx * s + dz * c;
       const inFoot = Math.abs(lx) <= b.sx / 2 && Math.abs(lz) <= b.sz / 2;
@@ -599,7 +625,7 @@ function createWind(o = {}) {
         const Wd = hitL.t + hitR.t, H = Math.min(hitL.h, hitR.h);
         const tx = -hitL.nz, tz = hitL.nx;                          // wall tangent = canyon axis
         const al = tx * fl.x + tz * fl.z, a = Math.abs(al);
-        if (a > 0.7) {
+        if (a > 0.7 && Wd > 1e-6) {
           const k = (a - 0.7) / 0.3;
           f *= 1 + 0.3 * k * Math.min(1, H / Wd);
           const sg = al >= 0 ? 1 : -1;
@@ -617,7 +643,8 @@ function createWind(o = {}) {
     let best = null;
     for (const b of W.buildings) {
       if (b.h <= yy) continue;
-      const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0);
+      const rot = (typeof b.rot === 'number' && Number.isFinite(b.rot)) ? b.rot : 0;
+      const c = Math.cos(rot), s = Math.sin(rot);
       const ox = (x - b.x) * c + (z - b.z) * s, oz = -(x - b.x) * s + (z - b.z) * c;
       const vx = dx * c + dz * s, vz = -dx * s + dz * c;
       let t0 = 0, t1 = 60, nAxis = -1, nSign = 0;
@@ -640,7 +667,7 @@ function createWind(o = {}) {
    * Wind vector (m/s) at a point in the twin frame. out = {x,y,z, speed, mean, zone, gust:{u,v,w}}
    */
   W.at = function (x, y, z, out = {}) {
-    if (!out || typeof out !== 'object') out = {};
+    if (!out || typeof out !== 'object' || !Object.isExtensible(out) || Object.isFrozen(out)) out = {};
     const px0 = Number.isFinite(x) ? x : 0, py0 = Number.isFinite(y) ? y : W.groundY, pz0 = Number.isFinite(z) ? z : 0;
     const fl = flow();
     const zz = Math.max(0, py0 - W.groundY);
@@ -663,8 +690,7 @@ function createWind(o = {}) {
   };
   return W;
 }
-
-return { CHARNOCK_ALPHA, NU_AIR, G0, makeRng, logLaw, seaZ0, seaUstar, drydenParams, ashraeR, createWind };
+return { makeRng, logLaw, seaZ0, seaUstar, drydenParams, ashraeR, createWind, CHARNOCK_ALPHA };
 })();
 
 // ===== src/drone.js
@@ -707,19 +733,19 @@ __m.drone = (function () {
 
 const G = 9.80665;
 
-const PRESETS = {
-  phantom4pro: {
+const PRESETS = Object.freeze({
+  phantom4pro: Object.freeze({
     name: 'DJI Phantom 4 Pro V2.0 class (1.375 kg)',
     mass: 1.375, arm: 0.175, rho: 1.225,
     thrustToWeight: 2.0, omegaMax: 1000, kQoverkT: 0.016, motorTau: 0.03,
-    inertia: [0.0083, 0.0147, 0.0083], angDamp: 0.002,
+    inertia: Object.freeze([0.0083, 0.0147, 0.0083]), angDamp: 0.002,
     cdaSide: 0.0495, cdaTop: 0.06,
     propRadius: 0.119, figureOfMerit: 0.6, etaElec: 0.85,
     batteryWh: 89.2, vFull: 16.8, vEmpty: 14.0,
     // controller limits (S-mode values from DJI spec)
     maxTiltDeg: 42, maxSpeed: 20, maxUp: 6, maxDown: 4, maxRateDeg: 250, yawRateDeg: 150,
-  },
-};
+  }),
+});
 
 // ------------------------------------------------------------------ small vector / quaternion helpers
 const v3 = (x = 0, y = 0, z = 0) => ({ x, y, z });
@@ -756,10 +782,10 @@ function qFromAxisAngle(ax, ang) {
 function qFromBasis(bx, by, bz) {
   const m00 = bx.x, m01 = by.x, m02 = bz.x, m10 = bx.y, m11 = by.y, m12 = bz.y, m20 = bx.z, m21 = by.z, m22 = bz.z;
   const tr = m00 + m11 + m22; let q;
-  if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; q = { w: 0.25 * s, x: (m21 - m12) / s, y: (m02 - m20) / s, z: (m10 - m01) / s }; }
-  else if (m00 > m11 && m00 > m22) { const s = Math.sqrt(1 + m00 - m11 - m22) * 2; q = { w: (m21 - m12) / s, x: 0.25 * s, y: (m01 + m10) / s, z: (m02 + m20) / s }; }
-  else if (m11 > m22) { const s = Math.sqrt(1 + m11 - m00 - m22) * 2; q = { w: (m02 - m20) / s, x: (m01 + m10) / s, y: 0.25 * s, z: (m12 + m21) / s }; }
-  else { const s = Math.sqrt(1 + m22 - m00 - m11) * 2; q = { w: (m10 - m01) / s, x: (m02 + m20) / s, y: (m12 + m21) / s, z: 0.25 * s }; }
+  if (tr > 0) { const s = Math.sqrt(Math.max(1e-12, tr + 1)) * 2; q = { w: 0.25 * s, x: (m21 - m12) / s, y: (m02 - m20) / s, z: (m10 - m01) / s }; }
+  else if (m00 > m11 && m00 > m22) { const s = Math.sqrt(Math.max(1e-12, 1 + m00 - m11 - m22)) * 2; q = { w: (m21 - m12) / s, x: 0.25 * s, y: (m01 + m10) / s, z: (m02 + m20) / s }; }
+  else if (m11 > m22) { const s = Math.sqrt(Math.max(1e-12, 1 + m11 - m00 - m22)) * 2; q = { w: (m02 - m20) / s, x: (m01 + m10) / s, y: 0.25 * s, z: (m12 + m21) / s }; }
+  else { const s = Math.sqrt(Math.max(1e-12, 1 + m22 - m00 - m11)) * 2; q = { w: (m10 - m01) / s, x: (m02 + m20) / s, y: (m12 + m21) / s, z: 0.25 * s }; }
   return qNorm(q);
 }
 
@@ -827,7 +853,7 @@ function createDrone(opts = {}) {
   D.voltage = () => P.vEmpty + (P.vFull - P.vEmpty) * D.soc();       // [D3]
   D.omegaMaxNow = () => P.omegaMax * D.voltage() / P.vFull;          // [D3] BLDC speed ∝ voltage
   D.hoverOmega = () => Math.sqrt((P.mass * G) / (4 * P.kT));
-  D.rotorPower = (T) => (T > 0 ? Math.pow(T, 1.5) / Math.sqrt(2 * P.rho * P.diskArea) / P.figureOfMerit / P.etaElec : 0); // [D4]
+  D.rotorPower = (T) => (Number.isFinite(T) && T > 0 ? Math.pow(T, 1.5) / Math.sqrt(2 * P.rho * P.diskArea) / P.figureOfMerit / P.etaElec : 0); // [D4]
 
   /** Forward direction (horizontal, world) of the current heading. */
   D.heading = () => { const f = qRotate(s.q, v3(0, 0, -1)); return Math.atan2(f.x, -f.z); }; // 0 = north, + clockwise
@@ -912,9 +938,12 @@ function createDrone(opts = {}) {
   /** One fixed physics step of length h. wind: createWind() object or null. collide(p, r) optional. */
   D.step = function (h, inp = {}, wind = null, collide = null) {
     if (!Number.isFinite(h) || h <= 0) return s;
+    h = Math.min(h, 0.1);
     const rawIn = inp || {};
     inp = { throttle: clamp(fin0(rawIn.throttle), -1, 1), pitch: clamp(fin0(rawIn.pitch), -1, 1), roll: clamp(fin0(rawIn.roll), -1, 1), yaw: clamp(fin0(rawIn.yaw), -1, 1) };
-    const wv = wind ? wind.at(s.p.x, s.p.y, s.p.z) : v3();
+    let wvRaw = null;
+    if (wind && typeof wind.at === 'function') { try { wvRaw = wind.at(s.p.x, s.p.y, s.p.z); } catch { wvRaw = null; } }
+    const wv = wvRaw ? v3(fin0(wvRaw.x), fin0(wvRaw.y), fin0(wvRaw.z)) : v3();
     D.lastWind = wv;
     // ---- controller → motor commands
     const armed = D.motorsEnabled && !(s.landed && (inp.throttle || 0) <= 0.05);
@@ -959,7 +988,12 @@ function createDrone(opts = {}) {
       const yaw = D.heading(); s.q = qFromAxisAngle(v3(0, 1, 0), -yaw);
       s.landed = true;
     }
-    if (collide) { const c = collide(s.p, 0.3, s.v); if (c) { s.p = c.p; s.v = c.v; s.collided = Math.max(s.collided, c.impact || 0); } }
+    if (typeof collide === 'function') {
+      try {
+        const c = collide(s.p, 0.3, s.v);
+        if (c && c.p && c.v) { s.p = c.p; s.v = c.v; s.collided = Math.max(s.collided, fin0(c.impact)); }
+      } catch { /* ignore faulty collider */ }
+    }
     // ---- battery
     D.lastPower = power; // [D4] hover-type induced power of each rotor at its current thrust (no forward-flight benefit)
     s.energyWh += (power * h) / 3600;
@@ -984,11 +1018,12 @@ function createDrone(opts = {}) {
  * — the ONLY case where determinism across frame rates is given up.
  */
 function createStepper(drone, opts) {
+  if (!drone || !drone.s || !drone.s.p || !drone.s.q || typeof drone.step !== 'function') return null;
   const o = (opts && typeof opts === 'object') ? opts : {};
-  const h = (Number.isFinite(o.h) && o.h > 1e-6) ? o.h : (1 / 250);
+  const h = (Number.isFinite(o.h) && o.h > 1e-6) ? Math.max(1 / 2000, Math.min(0.1, o.h)) : (1 / 250);
   const wind = o.wind ?? null;
   const collide = o.collide ?? null;
-  const maxFrame = (Number.isFinite(o.maxFrame) && o.maxFrame > 0) ? o.maxFrame : 0.25;
+  const maxFrame = (Number.isFinite(o.maxFrame) && o.maxFrame > 0) ? Math.min(2, o.maxFrame) : 0.25;
   const input = o.input ?? null;
   let simTime = 0, steps = 0;
   const prev = { p: { ...drone.s.p }, q: { ...drone.s.q } };
@@ -999,15 +1034,17 @@ function createStepper(drone, opts) {
       const dt = Number.isFinite(frameDt) ? Math.max(0, Math.min(frameDt, maxFrame)) : 0;
       simTime += dt;
       const target = Math.floor(simTime / h + 1e-7);
-      while (steps < target) {
+      let n = 0;
+      while (steps < target && n < 2000) {
         prev.p = { ...drone.s.p }; prev.q = { ...drone.s.q };
         const src = input || inp || {};
         const sticks = typeof src === 'function' ? (src(steps * h) || {}) : src;
-        if (wind) wind.step(h, Math.max(drone.s.p.y - drone.groundY, 3));
+        if (wind && typeof wind.step === 'function') wind.step(h, Math.max(drone.s.p.y - drone.groundY, 3));
         drone.step(h, sticks, wind, collide);
-        steps++;
+        steps++; n++;
       }
-      return (simTime - steps * h) / h; // interpolation alpha in [0,1)
+      if (steps < target) simTime = steps * h;
+      return Math.max(0, Math.min(1, (simTime - steps * h) / h)); // interpolation alpha in [0,1)
     },
     /** interpolated pose for rendering */
     pose(alpha) {
@@ -1028,7 +1065,8 @@ function boxCollider(buildings, groundY = 0) {
   return (p, r, v) => {
     if (!p || !v || !Number.isFinite(r)) return null;
     for (const b of list) {
-      const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0);
+      const rot = (typeof b.rot === 'number' && Number.isFinite(b.rot)) ? b.rot : 0;
+      const c = Math.cos(rot), s = Math.sin(rot);
       const dx = p.x - b.x, dz = p.z - b.z;
       const lx = dx * c + dz * s, lz = -dx * s + dz * c, ly = p.y - gY;
       const qx = clamp(lx, -b.sx / 2, b.sx / 2), qz = clamp(lz, -b.sz / 2, b.sz / 2), qy = clamp(ly, 0, b.h);
@@ -1051,11 +1089,10 @@ function boxCollider(buildings, groundY = 0) {
     return null;
   };
 }
-
-return { PRESETS, qMul, qRotate, qFromAxisAngle, createDrone, createStepper, boxCollider };
+return { qMul, qRotate, qFromAxisAngle, createDrone, createStepper, boxCollider, PRESETS };
 })();
 
-const __api = Object.assign({ VERSION: '0.1.0' }, __m.sun, __m.shadow, __m.wind, __m.drone);
-G.ESH27Physics = __api;
+const __api = Object.freeze(Object.assign({ VERSION: '0.1.0' }, __m.sun, __m.shadow, __m.wind, __m.drone));
+try { if (G && typeof G === "object") G.ESH27Physics = __api; } catch (_) {}
 if (typeof module !== 'undefined' && module.exports) module.exports = __api;
 })(typeof window !== 'undefined' ? window : globalThis);
