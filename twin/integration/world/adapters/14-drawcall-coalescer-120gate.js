@@ -44,7 +44,7 @@
   });
 
   // Skip only moving/animated/shader objects so static city props, buildings & street furniture coalesce!
-  var DYNAMIC_OR_SHADER_PATTERNS = [
+  var DYNAMIC_OR_SHADER_PATTERNS = Object.freeze([
     /ariel[-_]?car/i,
     /57[-_]?ariel/i,
     /player/i,
@@ -68,7 +68,16 @@
     /yzw_adapter14/i,
     /yzw_coalesced/i,
     /yzw_instanced/i
-  ];
+  ]);
+
+  function safeStr(v, fb) {
+    if (v == null || typeof v === 'symbol') return fb || '';
+    try { return String(v); } catch (_) { return fb || ''; }
+  }
+  function safeNum(v, fb) {
+    if (typeof v === 'symbol' || v == null) return fb;
+    try { var n = Number(v); return Number.isFinite(n) ? n : fb; } catch (_) { return fb; }
+  }
 
   function isNodeLockedOrDynamic(node) {
     if (!node) return true;
@@ -93,10 +102,10 @@
     if (!mat || Array.isArray(mat)) return false;
     if (mat.isShaderMaterial || mat.isRawShaderMaterial) return false;
     if (mat.map || mat.normalMap || mat.roughnessMap || mat.metalnessMap || mat.alphaMap || mat.emissiveMap) return false;
-    if (mat.transparent && Number(mat.opacity !== undefined ? mat.opacity : 1) < 0.99) return false;
+    if (mat.transparent && safeNum(mat.opacity !== undefined ? mat.opacity : 1, 1) < 0.99) return false;
     if (mat.wireframe) return false;
     // Skip emissive glowing lights
-    if (mat.emissive && typeof mat.emissive.getHex === 'function' && mat.emissive.getHex() > 0x111111 && (mat.emissiveIntensity === undefined || mat.emissiveIntensity > 0.05)) {
+    if (mat.emissive && typeof mat.emissive.getHex === 'function' && mat.emissive.getHex() > 0x111111 && (mat.emissiveIntensity === undefined || safeNum(mat.emissiveIntensity, 1) > 0.05)) {
       return false;
     }
     return Boolean(mat.color && Number.isFinite(mat.color.r) && Number.isFinite(mat.color.g) && Number.isFinite(mat.color.b));
@@ -106,20 +115,22 @@
     var d = _depth || 0;
     if (!mat || d > 8) return 'null-mat';
     if (Array.isArray(mat)) return 'multi:' + mat.map(function (sub) { return getMaterialSignature(sub, d + 1); }).join('|');
+    var mType = safeStr(mat.type, 'Mat');
+    var mSide = mat.side !== undefined ? safeStr(mat.side, '0') : '0';
     if (canUseVertexColorBucket(mat)) {
       // Quantize roughness & metalness to 0.25 buckets so static StandardMaterials merge across props!
       var rQ = Number.isFinite(mat.roughness) ? (Math.round(mat.roughness * 4) / 4).toFixed(2) : 'nr';
       var mQ = Number.isFinite(mat.metalness) ? (Math.round(mat.metalness * 4) / 4).toFixed(2) : 'nm';
-      return 'VCOL:' + mat.type + ':r' + rQ + ':m' + mQ + ':s' + (mat.side !== undefined ? mat.side : 0) + ':f' + (mat.flatShading ? 1 : 0);
+      return 'VCOL:' + mType + ':r' + rQ + ':m' + mQ + ':s' + mSide + ':f' + (mat.flatShading ? 1 : 0);
     }
-    var col = mat.color && typeof mat.color.getHexString === 'function' ? mat.color.getHexString() : 'nocol';
+    var col = mat.color && typeof mat.color.getHexString === 'function' ? safeStr(mat.color.getHexString(), 'nocol') : 'nocol';
     var rough = Number.isFinite(mat.roughness) ? mat.roughness.toFixed(2) : 'nr';
     var metal = Number.isFinite(mat.metalness) ? mat.metalness.toFixed(2) : 'nm';
-    var mapId = mat.map ? String(mat.map.uuid || mat.map.id || 'map') : 'nomap';
-    var nrmId = mat.normalMap ? String(mat.normalMap.uuid || mat.normalMap.id || 'nrm') : 'nonrm';
-    var opNum = Number(mat.opacity !== undefined ? mat.opacity : 1);
-    var tr = mat.transparent ? ('T:' + (Number.isFinite(opNum) ? opNum : 1).toFixed(2)) : 'O';
-    return mat.type + ':' + col + ':' + rough + ':' + metal + ':' + mapId + ':' + nrmId + ':' + tr + ':' + (mat.side !== undefined ? mat.side : 0);
+    var mapId = mat.map ? safeStr(mat.map.uuid || mat.map.id || 'map', 'map') : 'nomap';
+    var nrmId = mat.normalMap ? safeStr(mat.normalMap.uuid || mat.normalMap.id || 'nrm', 'nrm') : 'nonrm';
+    var opNum = safeNum(mat.opacity !== undefined ? mat.opacity : 1, 1);
+    var tr = mat.transparent ? ('T:' + opNum.toFixed(2)) : 'O';
+    return mType + ':' + col + ':' + rough + ':' + metal + ':' + mapId + ':' + nrmId + ':' + tr + ':' + mSide;
   }
 
   function mergeStaticMeshBucket(THREE, meshes, protoMaterial, bakeVertexColors) {
@@ -502,7 +513,10 @@
       return origRender.call(this, scene, camera);
     };
     wrappedRender.__yzw14Hooked = true;
-    THREE.WebGLRenderer.prototype.render = wrappedRender;
+    try {
+      if (Object.isFrozen(THREE.WebGLRenderer.prototype)) return;
+      THREE.WebGLRenderer.prototype.render = wrappedRender;
+    } catch (_) { return; }
     hookedProto = THREE.WebGLRenderer.prototype;
     hookedOrigRender = origRender;
     hookedWrappedRender = wrappedRender;
@@ -510,7 +524,7 @@
   }
 
   var tickAcc = 0;
-  var ADAPTER_SPEC = {
+  var ADAPTER_SPEC = Object.freeze({
     id: YZW_ADAPTER_14_META.id,
     order: YZW_ADAPTER_14_META.order,
     init: function (world) {
@@ -537,19 +551,19 @@
       tickAcc = 0;
       while (activeHandles.length > 0) {
         var h = activeHandles.pop();
-        if (h && typeof h.dispose === 'function') h.dispose();
+        if (h && typeof h.dispose === 'function') { try { h.dispose(); } catch (_) {} }
       }
       if (hookInstalled && hookedProto && hookedProto.render === hookedWrappedRender && typeof hookedOrigRender === 'function') {
-        hookedProto.render = hookedOrigRender;
+        try { if (!Object.isFrozen(hookedProto)) hookedProto.render = hookedOrigRender; } catch (_) {}
       }
       hookInstalled = false;
       hookedProto = null;
       hookedOrigRender = null;
       hookedWrappedRender = null;
     }
-  };
+  });
 
-  return {
+  return Object.freeze({
     YZW_ADAPTER_14_META: YZW_ADAPTER_14_META,
     ADAPTER_SPEC: ADAPTER_SPEC,
     isNodeLockedOrDynamic: isNodeLockedOrDynamic,
@@ -560,5 +574,5 @@
     countActiveDrawCalls: countActiveDrawCalls,
     coalesceIntegrationScene: coalesceIntegrationScene,
     installRendererAutoCoalesceHook: installRendererAutoCoalesceHook
-  };
+  });
 });

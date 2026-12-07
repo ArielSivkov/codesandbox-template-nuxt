@@ -581,13 +581,21 @@
       const [e, n, u] = safeVec3(state6Dof.p, [0, 38, 42]);
       uavMesh.position.set(e, u, -n);
       const [qw, qx, qy, qz] = quatNormalize(state6Dof.q);
-      uavMesh.quaternion.set(qx, qz, -qy, qw).normalize();
+      if (uavMesh.quaternion && typeof uavMesh.quaternion.set === 'function') {
+        const res = uavMesh.quaternion.set(qx, qz, -qy, qw);
+        if (res && typeof res.normalize === 'function') res.normalize();
+        else if (typeof uavMesh.quaternion.normalize === 'function') uavMesh.quaternion.normalize();
+      }
     }
 
     function dispose() {
       if (disposed) return;
       disposed = true;
-      if (group.parent) group.parent.remove(group);
+      try {
+        group.userData = group.userData || {};
+        if (!Object.isFrozen(group.userData)) group.userData.__disposed = true;
+      } catch (_) {}
+      if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
       if (uavGeom && typeof uavGeom.dispose === 'function') uavGeom.dispose();
       if (uavMat && typeof uavMat.dispose === 'function') uavMat.dispose();
       if (windGeom && typeof windGeom.dispose === 'function') windGeom.dispose();
@@ -606,7 +614,7 @@
     };
   }
 
-  return {
+  return Object.freeze({
     HR04_6DOF_CONSTANTS,
     quatMul,
     quatNormalize,
@@ -618,5 +626,5 @@
     stepUav6DofRk4,
     runAshdod6DofWindBenchmark,
     createThreeUav6DofLayer
-  };
+  });
 });

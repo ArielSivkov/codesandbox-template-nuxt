@@ -3,13 +3,16 @@
 (function (root, factory) {
   const api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  if (root) root.YZW_SecUnhang = api;
+  if (root && !Object.isFrozen(root)) { try { root.YZW_SecUnhang = api; } catch (_) {} }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
 
   function isLocalHostPage(loc) {
-    if (!loc || !loc.hostname) return false;
-    const h = String(loc.hostname).toLowerCase();
+    if (!loc) return false;
+    var raw;
+    try { raw = loc.hostname; } catch (_) { return false; }
+    if (!raw || typeof raw === 'symbol') return false;
+    const h = String(raw).toLowerCase();
     return h === 'localhost' || h === '127.0.0.1' || h === '[::1]';
   }
 
@@ -63,7 +66,8 @@
   }
 
   function escHtml(val) {
-    return String(val == null ? '' : val)
+    if (val == null || typeof val === 'symbol') return '';
+    return String(val)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -172,7 +176,7 @@
     return { state, clearSplash, timeoutMs };
   }
 
-  return {
+  return Object.freeze({
     isLocalHostPage,
     isLocalTargetUrl,
     sanitizeRuntimeParams,
@@ -184,7 +188,7 @@
     getIsolatedAccountStorageKey,
     clampOrResolveTileCoord,
     installLoadingWatchdog
-  };
+  });
 });
 
 // Auto-register with YZW runtime in browser index.html
@@ -192,16 +196,19 @@
   if (typeof window === 'undefined' || !window.YZW_SecUnhang) return;
   var secApi = window.YZW_SecUnhang;
   var watchdogRef = null;
-  var ADAPTER_02 = {
+  function safeSetParams(val) {
+    try { if (!Object.isFrozen(window)) window.__yzwSanitizedParams = val; } catch (_) {}
+  }
+  var ADAPTER_02 = Object.freeze({
     id: '02-security-and-unhang-fixes',
     order: 2,
     init: function () {
       try {
         if (window.location) {
-          window.__yzwSanitizedParams = secApi.sanitizeRuntimeParams(window.location.search, window.location);
+          safeSetParams(secApi.sanitizeRuntimeParams(window.location.search, window.location));
         }
       } catch (_) {
-        window.__yzwSanitizedParams = { allowed: {}, blocked: [] };
+        safeSetParams({ allowed: {}, blocked: [] });
       }
       if (typeof document !== 'undefined') {
         watchdogRef = secApi.installLoadingWatchdog(document, 8000);
@@ -209,9 +216,9 @@
     },
     dispose: function () {
       watchdogRef = null;
-      window.__yzwSanitizedParams = null;
+      try { if (!Object.isFrozen(window)) window.__yzwSanitizedParams = null; } catch (_) {}
     }
-  };
+  });
   if (window.YZW && typeof window.YZW.register === 'function') {
     window.YZW.register(ADAPTER_02);
   }

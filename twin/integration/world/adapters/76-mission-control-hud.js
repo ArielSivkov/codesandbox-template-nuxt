@@ -42,6 +42,9 @@
    */
   function computeCrc32(floatArraySlice) {
     if (!floatArraySlice || !floatArraySlice.buffer) return 0;
+    const isRealBuf = floatArraySlice.buffer instanceof ArrayBuffer
+      || (typeof SharedArrayBuffer !== 'undefined' && floatArraySlice.buffer instanceof SharedArrayBuffer);
+    if (!isRealBuf) return 0;
     const off = floatArraySlice.byteOffset || 0;
     const len = floatArraySlice.byteLength;
     const bufLen = floatArraySlice.buffer.byteLength;
@@ -56,7 +59,8 @@
   }
 
   function formatCrc32Hex(crcUint32) {
-    return '0x' + (crcUint32 >>> 0).toString(16).toUpperCase().padStart(8, '0');
+    const v = (typeof crcUint32 === 'number' && Number.isFinite(crcUint32)) ? (crcUint32 >>> 0) : 0;
+    return '0x' + v.toString(16).toUpperCase().padStart(8, '0');
   }
 
   /**
@@ -419,7 +423,7 @@
     ctx.stroke();
   }
 
-  return {
+  return Object.freeze({
     HR06_HUD_CONSTANTS,
     computeCrc32,
     formatCrc32Hex,
@@ -427,5 +431,5 @@
     projectQuaternionNavball,
     createBlackBoxFdrRecorder,
     renderVectorHudCanvas
-  };
+  });
 });

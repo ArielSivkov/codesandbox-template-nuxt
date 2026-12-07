@@ -45,15 +45,15 @@
     lastSummary: null
   };
 
-  var VALID_SCENARIOS = { nominal: true, urban_blackout: true, multi_site_catastrophe: true };
+  var VALID_SCENARIOS = Object.freeze({ nominal: true, urban_blackout: true, multi_site_catastrophe: true });
   function normalizeScenario(k) {
     return (typeof k === 'string' && Object.prototype.hasOwnProperty.call(VALID_SCENARIOS, k)) ? k : 'urban_blackout';
   }
-  var SCENARIO_TO_MESH = {
+  var SCENARIO_TO_MESH = Object.freeze({
     nominal: 'NOMINAL_FIBER_AND_STARLINK',
     urban_blackout: 'BLACKOUT_AND_FIBER_CUT',
     multi_site_catastrophe: 'EXTREME_BLACKOUT_KTOWERS_AND_BRAVO_LOST'
-  };
+  });
   function toMeshScenarioKey(k) {
     var nk = normalizeScenario(k);
     return SCENARIO_TO_MESH[nk] || 'BLACKOUT_AND_FIBER_CUT';
@@ -64,6 +64,10 @@
     });
   }
 
+  function safeNum(v) {
+    if (typeof v === 'symbol' || v == null) return NaN;
+    try { return Number(v); } catch (_e) { return NaN; }
+  }
   function safeCall(fn, fallback) {
     try { return fn(); } catch (_e) { return fallback; }
   }
@@ -90,10 +94,10 @@
       ? safeCall(function () { return gfoldMod.evaluatePadState('ktowers_helipad', safeSec); }, null)
       : null;
 
-    var rawBom = bina ? Number(bina.serialBomIls) : NaN;
+    var rawBom = bina ? safeNum(safeCall(function () { return bina.serialBomIls; }, NaN)) : NaN;
     var bom = Number.isFinite(rawBom) && rawBom >= 0 ? rawBom : 197800;
-    var rawHour = bina ? Number(bina.hour) : NaN;
-    var rawStep = bina ? Number(bina.stepGlbAssemblies) : NaN;
+    var rawHour = bina ? safeNum(safeCall(function () { return bina.hour; }, NaN)) : NaN;
+    var rawStep = bina ? safeNum(safeCall(function () { return bina.stepGlbAssemblies; }, NaN)) : NaN;
     var gsdVal = opticsRes && Number.isFinite(opticsRes.gsdEoMmPx) ? opticsRes.gsdEoMmPx : (opticsRes && Number.isFinite(opticsRes.eoGsdCrossMm) ? opticsRes.eoGsdCrossMm : 3.44);
     var meshLatVal = meshRes && Number.isFinite(meshRes.haerez4LatencyMs) ? meshRes.haerez4LatencyMs
       : (meshRes && Number.isFinite(meshRes.hqE2eLatencyMs) ? meshRes.hqE2eLatencyMs : 27.4);
@@ -301,7 +305,7 @@
     if (S.drawerEl) S.drawerEl.style.display = 'none';
   }
 
-  var ADAPTER_SPEC = {
+  var ADAPTER_SPEC = Object.freeze({
     id: 'spacex-a27-world-orchestrator',
     name: 'SpaceX/Starlink (HR-01..09) + A27 Construction (Hour 83) Orchestrator',
     order: 80,
@@ -414,20 +418,22 @@
 
       var targetWorld = world || S.world;
       if (S.rootGroup && targetWorld && targetWorld.scene && typeof targetWorld.scene.remove === 'function') {
-        targetWorld.scene.remove(S.rootGroup);
+        safeCall(function () { targetWorld.scene.remove(S.rootGroup); });
       }
-      if (S.pillEl && S.pillEl.parentNode) S.pillEl.parentNode.removeChild(S.pillEl);
-      if (S.drawerEl && S.drawerEl.parentNode) S.drawerEl.parentNode.removeChild(S.drawerEl);
+      if (S.pillEl && S.pillEl.parentNode) safeCall(function () { S.pillEl.parentNode.removeChild(S.pillEl); });
+      if (S.drawerEl && S.drawerEl.parentNode) safeCall(function () { S.drawerEl.parentNode.removeChild(S.drawerEl); });
       if (typeof document !== 'undefined') {
-        var nCss = document.getElementById('yzw-spacex-a27-narrow');
-        if (nCss && nCss.parentNode) nCss.parentNode.removeChild(nCss);
+        safeCall(function () {
+          var nCss = document.getElementById('yzw-spacex-a27-narrow');
+          if (nCss && nCss.parentNode) nCss.parentNode.removeChild(nCss);
+        });
       }
       if (S.unsubMode) { safeCall(S.unsubMode); S.unsubMode = null; }
       if (S.keyHandler && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
-        window.removeEventListener('keydown', S.keyHandler, true);
+        safeCall(function () { window.removeEventListener('keydown', S.keyHandler, true); });
       }
       var g = typeof globalThis !== 'undefined' ? globalThis : {};
-      if (g.ESH27UnifiedSuite) g.ESH27UnifiedSuite = null;
+      if (g.ESH27UnifiedSuite) safeCall(function () { g.ESH27UnifiedSuite = null; });
       S.hudOpen = false;
       S.world = null;
       S.leoEngine = null;
@@ -447,11 +453,11 @@
       S.hudCanvas = null;
       S.keyHandler = null;
     }
-  };
+  });
 
-  return {
+  return Object.freeze({
     ADAPTER_SPEC: ADAPTER_SPEC,
     computeLiveSnapshot: computeLiveSnapshot,
     setScenario: setScenario
-  };
+  });
 });

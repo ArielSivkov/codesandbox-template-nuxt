@@ -155,7 +155,8 @@
       let deg = 0.0;
       for (let j = 0; j < m; j++) {
         if (i !== j) {
-          const w = (row && j < row.length && Number.isFinite(row[j])) ? row[j] : 0.0;
+          const wRaw = (row && j < row.length && Number.isFinite(row[j])) ? row[j] : 0.0;
+          const w = Math.max(0.0, Math.min(1e12, wRaw));
           a[i][j] = -w;
           deg += w;
         }
@@ -485,7 +486,11 @@
     function dispose() {
       if (disposed) return;
       disposed = true;
-      if (group.parent) group.parent.remove(group);
+      try {
+        group.userData = group.userData || {};
+        if (!Object.isFrozen(group.userData)) group.userData.__disposed = true;
+      } catch (_) {}
+      if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
       else if (parentGroup && typeof parentGroup.remove === 'function') parentGroup.remove(group);
       if (nodeGeo && typeof nodeGeo.dispose === 'function') nodeGeo.dispose();
       if (nodeMat && typeof nodeMat.dispose === 'function') nodeMat.dispose();
@@ -506,7 +511,7 @@
     };
   }
 
-  return {
+  return Object.freeze({
     MESH_RF_CONFIG,
     MICROGRID_CONFIG,
     ASHDOD_MESH_NODES,
@@ -516,5 +521,5 @@
     evaluateEmergencyMeshScenario,
     simulateSolarMicrogrid72h,
     createThreeMeshResilienceLayer
-  };
+  });
 });

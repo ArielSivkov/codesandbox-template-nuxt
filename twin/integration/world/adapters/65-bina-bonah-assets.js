@@ -603,6 +603,7 @@
     "colorAccent": 3718648
   }
 ];
+  CATALOG = Object.freeze(CATALOG.map(function (entry) { return Object.freeze(entry); }));
   var spawned = [];
   var active = false;
 
@@ -624,7 +625,10 @@
       top.position.y = 1.25;
       g.add(base); g.add(top);
     }
-    g.userData.binaAsset = item;
+    try {
+      if (!g.userData && !Object.isFrozen(g)) g.userData = {};
+      if (g.userData && !Object.isFrozen(g.userData)) g.userData.binaAsset = item;
+    } catch (_) {}
     return g;
   }
 
@@ -632,25 +636,30 @@
   function clearSpawned(world) {
     var seenG = new Set(), seenM = new Set();
     spawned.forEach(function (m) {
-      if (m && typeof m.traverse === "function") {
-        m.traverse(function (node) {
-          if (node.geometry && !seenG.has(node.geometry) && typeof node.geometry.dispose === "function") { seenG.add(node.geometry); node.geometry.dispose(); }
-          if (node.isInstancedMesh && typeof node.dispose === "function") node.dispose();
-          if (node.material) {
-            var ms = Array.isArray(node.material) ? node.material : [node.material];
-            ms.forEach(function (mt) { if (mt && !seenM.has(mt) && typeof mt.dispose === "function") { seenM.add(mt); mt.dispose(); } });
-          }
-        });
-      } else if (m && Array.isArray(m.children)) {
-        m.children.forEach(function (node) {
-          if (!node) return;
-          if (node.geometry && !seenG.has(node.geometry) && typeof node.geometry.dispose === "function") { seenG.add(node.geometry); node.geometry.dispose(); }
-          if (node.material && !seenM.has(node.material) && typeof node.material.dispose === "function") { seenM.add(node.material); node.material.dispose(); }
-        });
-      }
-      if (m && m.parent && typeof m.parent.remove === "function") m.parent.remove(m);
-      else if (world && world.scene && typeof world.scene.remove === "function") world.scene.remove(m);
-      else if (initWorld && initWorld.scene && typeof initWorld.scene.remove === "function") initWorld.scene.remove(m);
+      try {
+        if (m && typeof m.traverse === "function") {
+          m.traverse(function (node) {
+            if (!node) return;
+            try { if (node.geometry && !seenG.has(node.geometry) && typeof node.geometry.dispose === "function") { seenG.add(node.geometry); node.geometry.dispose(); } } catch (_) {}
+            try { if (node.isInstancedMesh && typeof node.dispose === "function") node.dispose(); } catch (_) {}
+            if (node.material) {
+              var ms = Array.isArray(node.material) ? node.material : [node.material];
+              ms.forEach(function (mt) { try { if (mt && !seenM.has(mt) && typeof mt.dispose === "function") { seenM.add(mt); mt.dispose(); } } catch (_) {} });
+            }
+          });
+        } else if (m && Array.isArray(m.children)) {
+          m.children.forEach(function (node) {
+            if (!node) return;
+            try { if (node.geometry && !seenG.has(node.geometry) && typeof node.geometry.dispose === "function") { seenG.add(node.geometry); node.geometry.dispose(); } } catch (_) {}
+            try { if (node.material && !seenM.has(node.material) && typeof node.material.dispose === "function") { seenM.add(node.material); node.material.dispose(); } } catch (_) {}
+          });
+        }
+      } catch (_) {}
+      try {
+        if (m && m.parent && typeof m.parent.remove === "function") m.parent.remove(m);
+        else if (world && world.scene && typeof world.scene.remove === "function") world.scene.remove(m);
+        else if (initWorld && initWorld.scene && typeof initWorld.scene.remove === "function") initWorld.scene.remove(m);
+      } catch (_) {}
     });
     spawned.length = 0;
   }
@@ -669,7 +678,7 @@
       clearSpawned(world);
       initWorld = world || null;
       active = true;
-      window.ESHBinaBonah = {
+      var api = Object.freeze({
         version: "1.2.0-hour83", hour: 83, globalSfMin: 2.1643, serialBomIls: 197800, coreUnitSerialIls: 53850, stepGlbAssemblies: 204,
         catalog: CATALOG,
         getAsset: function (id) {
@@ -681,22 +690,27 @@
           if (!active || !hasFullThree(window.THREE) || !world || !world.scene || typeof world.scene.add !== "function") return item;
           if (spawned.length >= 200) return item;
           var mesh = buildLowPolyUnit(window.THREE, item);
-          mesh.position.set(
-            Number.isFinite(x) ? clampCoord(x) : 0,
-            Number.isFinite(y) ? clampCoord(y) : 0,
-            Number.isFinite(z) ? clampCoord(z) : 0
-          );
-          world.scene.add(mesh);
-          spawned.push(mesh);
+          if (mesh && mesh.position && typeof mesh.position.set === "function") {
+            mesh.position.set(
+              Number.isFinite(x) ? clampCoord(x) : 0,
+              Number.isFinite(y) ? clampCoord(y) : 0,
+              Number.isFinite(z) ? clampCoord(z) : 0
+            );
+          }
+          try {
+            world.scene.add(mesh);
+            spawned.push(mesh);
+          } catch (_) { return item; }
           return mesh;
         }
-      };
+      });
+      if (!Object.isFrozen(window)) { try { window.ESHBinaBonah = api; } catch (_) {} }
     },
     dispose: function (world) {
       active = false;
       clearSpawned(world);
       initWorld = null;
-      if (typeof window !== "undefined") window.ESHBinaBonah = null;
+      if (typeof window !== "undefined" && !Object.isFrozen(window)) { try { window.ESHBinaBonah = null; } catch (_) {} }
     }
   });
 })();

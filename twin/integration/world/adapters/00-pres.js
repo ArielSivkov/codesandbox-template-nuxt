@@ -8,20 +8,22 @@
   if (typeof window === 'undefined' || typeof document === 'undefined' || typeof location === 'undefined') return;
   if (typeof URLSearchParams !== 'function' || window.__yzPresBooted) return;
   var qs;
-  try { qs = new URLSearchParams(location.search || ''); } catch (_e) { return; }
+  try { qs = new URLSearchParams(typeof location.search === 'string' ? location.search : ''); } catch (_e) { return; }
   if (!qs.has('pres') || qs.get('pres') === '0') return;
-  window.__yzPresBooted = true;
+  try { if (Object.isExtensible(window)) window.__yzPresBooted = true; } catch (_e) {}
   // מתאמי מעבדה שלא שייכים להצגה: סוכני המעבדה (59), קַו (60, פונה לשרת חיצוני), מתזמר SpaceX/A27 (80)
   var off = { agents: '0', kav: '0', 'spacex-a27-world-orchestrator': '0', nointro: '' };
   var changed = false;
   for (var k in off) if (Object.prototype.hasOwnProperty.call(off, k) && !qs.has(k)) { qs.set(k, off[k]); changed = true; }
   if (!qs.has('view')) { qs.set('view', 'eye'); changed = true; }
   if (changed && typeof history !== 'undefined' && history && typeof history.replaceState === 'function') {
-    try { history.replaceState(null, '', location.pathname + '?' + qs.toString().replace(/=(?=&|$)/g, '') + location.hash); } catch (_e) { /* iframe/file origin */ }
+    var pth = typeof location.pathname === 'string' ? location.pathname : '';
+    var hsh = typeof location.hash === 'string' ? location.hash : '';
+    try { history.replaceState(null, '', pth + '?' + qs.toString().replace(/=(?=&|$)/g, '') + hsh); } catch (_e) { /* iframe/file origin */ }
   }
-  window.YZ_PRES = true;
+  try { if (Object.isExtensible(window)) window.YZ_PRES = true; } catch (_e) {}
 
-  if (document.head && !document.getElementById('yzPresCss')) {
+  if (document.head && typeof document.createElement === 'function' && !document.getElementById('yzPresCss')) {
     var css = document.createElement('style');
     css.id = 'yzPresCss';
     css.textContent = [
@@ -33,7 +35,7 @@
       '#load ul.yzPresPts li:before{content:"";position:absolute;right:2px;top:.62em;width:7px;height:7px;border-radius:50%;background:var(--acc)}',
       '#load .yzPresCred{font-size:11px;color:var(--mut);max-width:520px;margin:10px auto 0;line-height:1.5}'
     ].join('\n');
-    document.head.appendChild(css);
+    try { document.head.appendChild(css); } catch (_e) {}
   }
 
   function splash() {
@@ -70,15 +72,17 @@
   // (164765.1,634196.2)→(164737.0,634132.0) מסגרת האריחים, אותו כיוון: מבט פתוח לאורך הרחוב (נבדק בצילום, 30.11.2026).
   function street() {
     if (!window.YZW || !YZW.bus || typeof YZW.bus.on !== 'function') return false;
-    YZW.bus.on('started', function (e) {
-      if (!e || e.mode !== 'walk' || qs.has('at') || !(YZW.world && YZW.world.home)) return;
-      var A = [164765.1, 634196.2], B = [164737.0, 634132.0], t = 0.15;
-      try { YZW.placeAt(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, YZW.world.home.yaw, true); } catch (err) { /* נשארים בנקודה הרגילה */ }
-    });
+    try {
+      YZW.bus.on('started', function (e) {
+        if (!e || e.mode !== 'walk' || qs.has('at') || !(YZW.world && YZW.world.home)) return;
+        var A = [164765.1, 634196.2], B = [164737.0, 634132.0], t = 0.15;
+        try { YZW.placeAt(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, YZW.world.home.yaw, true); } catch (err) { /* נשארים בנקודה הרגילה */ }
+      });
+    } catch (_e) { return false; }
     return true;
   }
   function boot() { splash(); var n = 0, t = setInterval(function () { if (buttons() || ++n > 400) clearInterval(t); }, 50);
     var m = 0, u = setInterval(function () { if (street() || ++m > 400) clearInterval(u); }, 20);
-    if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', function () { clearInterval(t); clearInterval(u); }); }
+    if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', function () { clearInterval(t); clearInterval(u); }, { once: true }); }
   if (document.readyState === 'loading' && typeof document.addEventListener === 'function') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

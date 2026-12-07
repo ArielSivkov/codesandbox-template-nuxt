@@ -40,14 +40,21 @@
     });
   }
 
+  function safeNum(v) {
+    if (typeof v === 'symbol' || v == null) return NaN;
+    try { return Number(v); } catch (_) { return NaN; }
+  }
+
   function evaluateTelemetryHealth(metrics, budgets) {
     var m = (metrics && typeof metrics === 'object') ? metrics : {};
     var b = (budgets && typeof budgets === 'object') ? budgets : DEFAULT_VERSION_INFO.budgets;
-    var maxTris = Number.isFinite(Number(b.scene_max_triangles)) && Number(b.scene_max_triangles) > 0 ? Number(b.scene_max_triangles) : DEFAULT_VERSION_INFO.budgets.scene_max_triangles;
-    var maxCalls = Number.isFinite(Number(b.scene_max_draw_calls)) && Number(b.scene_max_draw_calls) > 0 ? Number(b.scene_max_draw_calls) : DEFAULT_VERSION_INFO.budgets.scene_max_draw_calls;
-    var rawTris = Number(m.triangles);
-    var rawCalls = Number(m.drawCalls);
-    var rawFps = m.fps === undefined ? 60 : Number(m.fps);
+    var maxTrisRaw = safeNum(b.scene_max_triangles);
+    var maxCallsRaw = safeNum(b.scene_max_draw_calls);
+    var maxTris = Number.isFinite(maxTrisRaw) && maxTrisRaw > 0 ? maxTrisRaw : DEFAULT_VERSION_INFO.budgets.scene_max_triangles;
+    var maxCalls = Number.isFinite(maxCallsRaw) && maxCallsRaw > 0 ? maxCallsRaw : DEFAULT_VERSION_INFO.budgets.scene_max_draw_calls;
+    var rawTris = safeNum(m.triangles);
+    var rawCalls = safeNum(m.drawCalls);
+    var rawFps = m.fps === undefined ? 60 : safeNum(m.fps);
     var tris = Number.isFinite(rawTris) && rawTris >= 0 ? rawTris : 0;
     var calls = Number.isFinite(rawCalls) && rawCalls >= 0 ? rawCalls : 0;
     var fps = Number.isFinite(rawFps) && rawFps >= 0 ? rawFps : 60;
@@ -186,9 +193,10 @@
     var inf = (info && typeof info === 'object') ? info : DEFAULT_VERSION_INFO;
     var met = (metrics && typeof metrics === 'object') ? metrics : { fps: 60, triangles: 0, drawCalls: 0 };
     var hl = (health && typeof health === 'object' && Array.isArray(health.warnings)) ? health : { warnings: [] };
-    var fps = Number.isFinite(Number(met.fps)) ? Number(met.fps) : 60;
-    var tris = Number.isFinite(Number(met.triangles)) ? Number(met.triangles) : 0;
-    var calls = Number.isFinite(Number(met.drawCalls)) ? Number(met.drawCalls) : 0;
+    var fpsN = safeNum(met.fps), trisN = safeNum(met.triangles), callsN = safeNum(met.drawCalls);
+    var fps = Number.isFinite(fpsN) ? fpsN : 60;
+    var tris = Number.isFinite(trisN) ? trisN : 0;
+    var calls = Number.isFinite(callsN) ? callsN : 0;
     var list = Array.isArray(inf.highlights) ? inf.highlights : [];
     var items = list.map(function (h) {
       return '<li style="margin-bottom:3px;">' + escHtml(h) + '</li>';
@@ -197,7 +205,7 @@
     return (
       '<div style="font-weight:700;font-size:13px;margin-bottom:4px;">' +
       escHtml(inf.product || 'עולם 27') + ' · v' + escHtml(inf.semver || DEFAULT_VERSION_INFO.semver) +
-      ' (Build #' + (Number.isFinite(Number(inf.build_number)) ? Number(inf.build_number) : 0) + ')</div>' +
+      ' (Build #' + (Number.isFinite(safeNum(inf.build_number)) ? safeNum(inf.build_number) : 0) + ')</div>' +
       '<div style="color:#94a3b8;font-size:11px;margin-bottom:8px;">ענף: ' +
       escHtml(inf.branch || 'twin-world') + ' · קומיט: ' +
       escHtml(String(inf.commit || '').slice(0, 7)) + ' · ' +
@@ -213,7 +221,7 @@
     );
   }
 
-  var ADAPTER_SPEC = {
+  var ADAPTER_SPEC = Object.freeze({
     id: 'studio-version-hud',
     order: 1,
     init: function (world, api) {
@@ -238,7 +246,8 @@
     },
     update: function (dt, world) {
       S.frames += 1;
-      S.accSec += (dt && dt > 0 && dt < 1) ? dt : 0.016;
+      var dtN = safeNum(dt);
+      S.accSec += (Number.isFinite(dtN) && dtN > 0 && dtN < 1) ? dtN : 0.016;
       if (S.accSec < 0.5) return;
 
       S.fps = S.frames / S.accSec;
@@ -248,8 +257,8 @@
       var renderInfo = world && world.renderer && world.renderer.info && world.renderer.info.render;
       var metrics = {
         fps: S.fps,
-        triangles: renderInfo ? Number(renderInfo.triangles || 0) : 0,
-        drawCalls: renderInfo ? Number(renderInfo.calls || 0) : 0
+        triangles: renderInfo ? (Number.isFinite(safeNum(renderInfo.triangles)) ? safeNum(renderInfo.triangles) : 0) : 0,
+        drawCalls: renderInfo ? (Number.isFinite(safeNum(renderInfo.calls)) ? safeNum(renderInfo.calls) : 0) : 0
       };
       var health = evaluateTelemetryHealth(metrics, S.info.budgets);
       var dot = health.status === 'green' ? '🟢 ' : (health.status === 'amber' ? '🟡 ' : '🔴 ');
@@ -265,11 +274,11 @@
       S.gen++;
       closePanel();
       if (S.keyFn && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
-        window.removeEventListener('keydown', S.keyFn, true);
+        safeClose(function () { window.removeEventListener('keydown', S.keyFn, true); });
         S.keyFn = null;
       }
-      if (S.badgeEl && S.badgeEl.parentNode) S.badgeEl.parentNode.removeChild(S.badgeEl);
-      if (S.panelEl && S.panelEl.parentNode) S.panelEl.parentNode.removeChild(S.panelEl);
+      if (S.badgeEl && S.badgeEl.parentNode) safeClose(function () { S.badgeEl.parentNode.removeChild(S.badgeEl); });
+      if (S.panelEl && S.panelEl.parentNode) safeClose(function () { S.panelEl.parentNode.removeChild(S.panelEl); });
       S.badgeEl = null;
       S.panelEl = null;
       S.panelOpen = false;
@@ -277,21 +286,21 @@
       S.frames = 0;
       S.accSec = 0;
       S.fps = 60;
-      if (typeof window !== 'undefined' && window.YZW_VersionHUD) window.YZW_VersionHUD = null;
+      if (typeof window !== 'undefined' && window.YZW_VersionHUD) safeClose(function () { window.YZW_VersionHUD = null; });
     }
-  };
+  });
 
   if (typeof window !== 'undefined' && window.YZW && typeof window.YZW.register === 'function') {
     window.YZW.register(ADAPTER_SPEC);
   }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = {
+    module.exports = Object.freeze({
       ADAPTER_SPEC: ADAPTER_SPEC,
       DEFAULT_VERSION_INFO: DEFAULT_VERSION_INFO,
       isValidSemVer: isValidSemVer,
       formatBadgeLabel: formatBadgeLabel,
       formatVersionBadge: formatBadgeLabel,
       evaluateTelemetryHealth: evaluateTelemetryHealth
-    };
+    });
   }
 })();

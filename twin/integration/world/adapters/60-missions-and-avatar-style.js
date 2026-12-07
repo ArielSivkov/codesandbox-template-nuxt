@@ -65,21 +65,30 @@
 
   function countGeometryTriangles(geom) {
     if (!geom) return 0;
-    if (geom.index) return Math.floor(geom.index.count / 3);
+    if (geom.index) {
+      var ic = safeNum(geom.index.count);
+      return Number.isFinite(ic) && ic > 0 ? Math.floor(ic / 3) : 0;
+    }
     var pos = geom.attributes && geom.attributes.position;
-    return pos ? Math.floor(pos.count / 3) : 0;
+    if (!pos) return 0;
+    var pc = safeNum(pos.count);
+    return Number.isFinite(pc) && pc > 0 ? Math.floor(pc / 3) : 0;
   }
 
   function countObjectTriangles(root) {
     var total = 0;
     if (!root || typeof root.traverse !== 'function') return 0;
-    root.traverse(function (node) {
-      if (node.isInstancedMesh && node.geometry) {
-        total += countGeometryTriangles(node.geometry) * (node.count || 1);
-      } else if (node.isMesh && node.geometry) {
-        total += countGeometryTriangles(node.geometry);
-      }
-    });
+    try {
+      root.traverse(function (node) {
+        if (!node) return;
+        if (node.isInstancedMesh && node.geometry) {
+          var cnt = safeNum(node.count);
+          total += countGeometryTriangles(node.geometry) * (Number.isFinite(cnt) && cnt > 0 ? cnt : 1);
+        } else if (node.isMesh && node.geometry) {
+          total += countGeometryTriangles(node.geometry);
+        }
+      });
+    } catch (_) {}
     return total;
   }
 
@@ -277,8 +286,10 @@
       if (hasH) {
         var wx = S.group.position.x + lx;
         var wz = S.group.position.z + lz;
-        var gy = world.data.H(wx, wz);
-        if (Number.isFinite(gy) && gy > 0) ly = gy - baseY;
+        try {
+          var gy = world.data.H(wx, wz);
+          if (Number.isFinite(gy) && gy > 0) ly = gy - baseY;
+        } catch (_) {}
       }
       dummy.position.set(lx, ly, lz);
       dummy.updateMatrix();
@@ -289,7 +300,7 @@
     S.lastTileCount = (world && world.data && world.data.tiles) ? world.data.tiles.size : 0;
   }
 
-  var ADAPTER_SPEC = {
+  var ADAPTER_SPEC = Object.freeze({
     id: 'missions-and-avatar-style',
     order: 60,
     init: function (world) {
@@ -377,16 +388,16 @@
       S.threeRef = null;
       S.lastBaseY = null;
       S.lastTileCount = -1;
-      if (typeof window !== 'undefined' && window.ESH27_MissionB) window.ESH27_MissionB = null;
+      if (typeof window !== 'undefined' && window.ESH27_MissionB) { try { window.ESH27_MissionB = null; } catch (_) {} }
       if (!S.group) return;
-      if (targetWorld && targetWorld.scene && typeof targetWorld.scene.remove === 'function') targetWorld.scene.remove(S.group);
-      else if (S.group.parent && typeof S.group.parent.remove === 'function') S.group.parent.remove(S.group);
-      disposeObject3D(S.group);
+      if (targetWorld && targetWorld.scene && typeof targetWorld.scene.remove === 'function') { try { targetWorld.scene.remove(S.group); } catch (_) {} }
+      else if (S.group.parent && typeof S.group.parent.remove === 'function') { try { S.group.parent.remove(S.group); } catch (_) {} }
+      try { disposeObject3D(S.group); } catch (_) {}
       S.group = null;
       S.beaconsMesh = null;
       S.previewAvatar = null;
     }
-  };
+  });
 
   function ADAPTER_PUBLIC_API(THREE) {
     return {
@@ -429,7 +440,7 @@
     window.YZW.register(ADAPTER_SPEC);
   }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = {
+    module.exports = Object.freeze({
       ADAPTER_SPEC: ADAPTER_SPEC,
       MOBILE_MAX_TRIANGLES: MOBILE_MAX_TRIANGLES,
       AVATAR_STYLE_PROFILES: AVATAR_STYLE_PROFILES,
@@ -438,6 +449,6 @@
       evaluateMissionStep: evaluateMissionStep,
       estimateHeightFromReference: estimateHeightFromReference,
       countObjectTriangles: countObjectTriangles
-    };
+    });
   }
 })();

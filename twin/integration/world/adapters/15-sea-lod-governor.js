@@ -197,7 +197,7 @@
   }
 
   function computeBoundingSphereSafe(positions) {
-    if (!positions || positions.length < 3) {
+    if (!positions || typeof positions.length !== 'number' || !Number.isFinite(positions.length) || positions.length < 3) {
       return { center: { x: 0, y: 0, z: 0 }, radius: 0, hasNaN: false };
     }
     let minX = Infinity;
@@ -392,13 +392,15 @@
         return state.lastReport;
       },
       dispose() {
-        if (world.seaLodGovernor === controller) {
-          delete world.seaLodGovernor;
+        if (world.seaLodGovernor === controller && !Object.isFrozen(world)) {
+          try { delete world.seaLodGovernor; } catch (_) {}
         }
       },
     };
 
-    world.seaLodGovernor = controller;
+    if (!Object.isFrozen(world)) {
+      try { world.seaLodGovernor = controller; } catch (_) {}
+    }
     return controller;
   }
 
@@ -470,7 +472,7 @@
     return descriptor;
   }
 
-  return {
+  return Object.freeze({
     LEGACY_SEA_TRIANGLES,
     SCENE_TRIANGLE_BUDGET,
     SCENE_DRAW_CALL_BUDGET,
@@ -482,5 +484,5 @@
     attachGovernorToWorld,
     createHostDescriptor,
     registerWithHost,
-  };
+  });
 });

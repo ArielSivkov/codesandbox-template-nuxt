@@ -109,9 +109,22 @@
   function isWaterLocation(x, z, groundY, env) {
     env = (env && typeof env === 'object') ? env : {};
     if (env.isWater === true) return true;
-    if (typeof env.isWaterAt === 'function' && env.isWaterAt(x, z)) return true;
+    if (typeof env.isWaterAt === 'function') {
+      try { if (env.isWaterAt(x, z)) return true; } catch (_) {}
+    }
     const seaLevel = isFiniteNum(env.seaLevel) ? env.seaLevel : SEA_LEVEL;
     return isFiniteNum(groundY) && groundY < seaLevel - 0.05;
+  }
+
+  function safeGetGroundY(env, x, z, fallback) {
+    if (isFiniteNum(env.groundY)) return env.groundY;
+    if (typeof env.getGroundY === 'function') {
+      try {
+        const g = env.getGroundY(x, z);
+        if (isFiniteNum(g)) return g;
+      } catch (_) {}
+    }
+    return fallback;
   }
 
   /**
@@ -124,11 +137,7 @@
     const seaLevel = isFiniteNum(env.seaLevel) ? env.seaLevel : SEA_LEVEL;
     const cx = isFiniteNum(charState.x) ? charState.x : 0;
     const cz = isFiniteNum(charState.z) ? charState.z : 0;
-    const groundY = isFiniteNum(env.groundY)
-      ? env.groundY
-      : typeof env.getGroundY === 'function'
-      ? env.getGroundY(cx, cz)
-      : LEGACY_SEAFLOOR_Y;
+    const groundY = safeGetGroundY(env, cx, cz, LEGACY_SEAFLOOR_Y);
 
     const overWater = isWaterLocation(cx, cz, groundY, env);
     if (overWater) {
@@ -165,11 +174,7 @@
     // יציאה לצד הסירה בגובה פני המים ומעלה (לעולם לא ב-y = -2.5)
     charState.x = bx + Math.cos(yaw) * 1.6;
     charState.z = bz + Math.sin(yaw) * 1.6;
-    const groundY = isFiniteNum(env.groundY)
-      ? env.groundY
-      : typeof env.getGroundY === 'function'
-      ? env.getGroundY(charState.x, charState.z)
-      : LEGACY_SEAFLOOR_Y;
+    const groundY = safeGetGroundY(env, charState.x, charState.z, LEGACY_SEAFLOOR_Y);
 
     const surfaceFloor = isWaterLocation(charState.x, charState.z, groundY, env)
       ? Math.max(seaLevel, isFiniteNum(boatState?.deckY) ? boatState.deckY : seaLevel)
@@ -195,11 +200,7 @@
     env = (env && typeof env === 'object') ? env : {};
     const g = isFiniteNum(env.gravity) ? env.gravity : G_FOOT;
     const seaLevel = isFiniteNum(env.seaLevel) ? env.seaLevel : SEA_LEVEL;
-    const groundY = isFiniteNum(env.groundY)
-      ? env.groundY
-      : typeof env.getGroundY === 'function'
-      ? env.getGroundY(state.x || 0, state.z || 0)
-      : 0.0;
+    const groundY = safeGetGroundY(env, state.x || 0, state.z || 0, 0.0);
 
     const overWater = isWaterLocation(state.x || 0, state.z || 0, groundY, env);
     const floorY = overWater ? seaLevel : groundY;
@@ -957,25 +958,31 @@
 
     let patchedCount = 0;
     for (const t of targets) {
-      if (typeof t === 'object') {
-        if (t.driverSeatSide === undefined || t.driverSeatSide === LEGACY_DRIVER_SEAT_SIDE || t.side === LEGACY_DRIVER_SEAT_SIDE) {
-          t.previousSide = t.side ?? t.driverSeatSide ?? LEGACY_DRIVER_SEAT_SIDE;
-        }
-        t.side = DRIVER_SEAT_SIDE;
-        t.driverSeatSide = DRIVER_SEAT_SIDE;
-        if (t.fpvOffset && typeof t.fpvOffset === 'object') {
-          t.fpvOffset.side = DRIVER_SEAT_SIDE;
-        }
-        patchedCount++;
+      if (typeof t === 'object' && !Object.isFrozen(t)) {
+        try {
+          if (t.driverSeatSide === undefined || t.driverSeatSide === LEGACY_DRIVER_SEAT_SIDE || t.side === LEGACY_DRIVER_SEAT_SIDE) {
+            t.previousSide = t.side ?? t.driverSeatSide ?? LEGACY_DRIVER_SEAT_SIDE;
+          }
+          t.side = DRIVER_SEAT_SIDE;
+          t.driverSeatSide = DRIVER_SEAT_SIDE;
+          if (t.fpvOffset && typeof t.fpvOffset === 'object' && !Object.isFrozen(t.fpvOffset)) {
+            t.fpvOffset.side = DRIVER_SEAT_SIDE;
+          }
+          patchedCount++;
+        } catch (_) {}
       }
     }
 
-    world.driverCamera = {
-      side: DRIVER_SEAT_SIDE,
-      up: DRIVER_CAMERA_DEFAULTS.up,
-      forward: DRIVER_CAMERA_DEFAULTS.forward,
-      computePose: computeDriverCameraPose,
-    };
+    if (!Object.isFrozen(world)) {
+      try {
+        world.driverCamera = {
+          side: DRIVER_SEAT_SIDE,
+          up: DRIVER_CAMERA_DEFAULTS.up,
+          forward: DRIVER_CAMERA_DEFAULTS.forward,
+          computePose: computeDriverCameraPose,
+        };
+      } catch (_) {}
+    }
 
     return { patched: true, side: DRIVER_SEAT_SIDE, targetsPatched: patchedCount };
   }
@@ -1087,7 +1094,7 @@
    * והופכת את אות הצד רק אם הפונקציה המקורית מזיזה שמאלה בלחיצה ימינה (מונע היפוך כפול).
    */
   function patchLegacyMoveFoot(gameObj) {
-    if (!gameObj || typeof gameObj !== 'object') return { patched: false };
+    if (!gameObj || typeof gameObj !== 'object' || Object.isFrozen(gameObj)) return { patched: false };
     if (gameObj.__eshMoveFootPatched) {
       return { patched: true, alreadyPatched: true, invertedDetected: gameObj.__eshWasInverted };
     }
@@ -1153,16 +1160,19 @@
       gameGFoot: world.game ? world.game.G_FOOT : undefined,
     };
 
-    world.G_FOOT = G_FOOT;
+    const safeSet = (obj, k, v) => { if (obj && !Object.isFrozen(obj)) { try { obj[k] = v; } catch (_) {} } };
+    const safeDel = (obj, k) => { if (obj && !Object.isFrozen(obj)) { try { delete obj[k]; } catch (_) {} } };
+
+    safeSet(world, 'G_FOOT', G_FOOT);
     if (world.game && typeof world.game === 'object') {
-      world.game.G_FOOT = G_FOOT;
+      safeSet(world.game, 'G_FOOT', G_FOOT);
       patchLegacyMoveFoot(world.game);
     }
 
     patchDriverCameraInWorld(world);
 
     // החלפת W.collide בהתנגשות רציפה CCD השומרת תאימות לאחור
-    world.collide = function phys2CollideAdapter(pos, prevPosOrRadius, maybeRadius, maybeHeight) {
+    safeSet(world, 'collide', function phys2CollideAdapter(pos, prevPosOrRadius, maybeRadius, maybeHeight) {
       if (!pos || typeof pos !== 'object') return null;
       let startPos;
       let radius = BODY_RADII.foot;
@@ -1194,9 +1204,9 @@
       if (isFiniteNum(pos.vx)) pos.vx = res.vx;
       if (isFiniteNum(pos.vz)) pos.vz = res.vz;
       return res;
-    };
+    });
 
-    world.phys2 = {
+    safeSet(world, 'phys2', {
       G_FOOT,
       FIXED_HZ,
       FIXED_DT,
@@ -1212,24 +1222,24 @@
       computeDriverCameraPose,
       computeFootHorizontalVelocity,
       moveFoot,
-    };
+    });
 
     return {
       restore() {
-        world.G_FOOT = prev.G_FOOT;
-        world.collide = prev.collide;
-        if (prev.driverCamera === undefined) delete world.driverCamera;
-        else world.driverCamera = prev.driverCamera;
+        safeSet(world, 'G_FOOT', prev.G_FOOT);
+        safeSet(world, 'collide', prev.collide);
+        if (prev.driverCamera === undefined) safeDel(world, 'driverCamera');
+        else safeSet(world, 'driverCamera', prev.driverCamera);
         if (world.game && prev.gameGFoot !== undefined) {
-          world.game.G_FOOT = prev.gameGFoot;
+          safeSet(world.game, 'G_FOOT', prev.gameGFoot);
         }
         if (world.game && world.game.__origMoveFoot) {
-          world.game.moveFoot = world.game.__origMoveFoot;
-          delete world.game.__origMoveFoot;
-          delete world.game.__eshMoveFootPatched;
-          delete world.game.__eshWasInverted;
+          safeSet(world.game, 'moveFoot', world.game.__origMoveFoot);
+          safeDel(world.game, '__origMoveFoot');
+          safeDel(world.game, '__eshMoveFootPatched');
+          safeDel(world.game, '__eshWasInverted');
         }
-        delete world.phys2;
+        safeDel(world, 'phys2');
       },
     };
   }
@@ -1282,7 +1292,7 @@
     return descriptor;
   }
 
-  return {
+  return Object.freeze({
     G_FOOT,
     LEGACY_G_FOOT,
     FIXED_HZ,
@@ -1315,5 +1325,5 @@
     applyAllFixesToWorld,
     createHostDescriptor,
     registerWithHost,
-  };
+  });
 });

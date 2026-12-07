@@ -322,11 +322,11 @@
     var tileN = Math.floor(fin(opts.tileN_km, 572));
     var maxCount = clamp(Math.floor(fin(opts.maxInstances, 48)), 0, 250);
     var wadiLine = Array.isArray(opts.wadiPolylineItm)
-      ? opts.wadiPolylineItm.slice(0, 2000).filter(function (pt) {
-          if (!Array.isArray(pt) || pt.length < 2) return false;
-          var x = Number(pt[0]), y = Number(pt[1]);
-          return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) <= 1e7 && Math.abs(y) <= 1e7;
-        }).map(function (pt) { return [Number(pt[0]), Number(pt[1])]; })
+      ? opts.wadiPolylineItm.slice(0, 2000).map(function (pt) {
+          if (!Array.isArray(pt) || pt.length < 2) return null;
+          var x = fin(pt[0], NaN), y = fin(pt[1], NaN);
+          return (Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) <= 1e7 && Math.abs(y) <= 1e7) ? [x, y] : null;
+        }).filter(Boolean)
       : [];
 
     var seed = ((tileE * 73856093) ^ (tileN * 19349663)) >>> 0;
@@ -393,16 +393,24 @@
   function applyNegevLookToWorld(world, opts) {
     var state = computeNegevBiomeState(opts || {});
     if (world && typeof world === 'object') {
-      if (!world.biome || typeof world.biome !== 'object') world.biome = {};
-      if (world._prevCoastalBiome === undefined) {
-        world._prevCoastalBiome = world.biome.active || 'coastal_ashdod';
-        world._prevFogDensity = (world.fog && typeof world.fog === 'object') ? world.fog.density : null;
+      if (!Object.isFrozen(world)) {
+        try {
+          if (!world.biome || typeof world.biome !== 'object') world.biome = {};
+          if (world._prevCoastalBiome === undefined) {
+            world._prevCoastalBiome = (world.biome && world.biome.active) || 'coastal_ashdod';
+            world._prevFogDensity = (world.fog && typeof world.fog === 'object') ? world.fog.density : null;
+          }
+        } catch (_) {}
       }
-      world.biome.active = 'negev_desert_v1';
-      world.biome.state = state;
-      world.biome.credits = '© OpenStreetMap contributors (ODbL 1.0)';
-      if (world.fog && typeof world.fog === 'object') {
-        world.fog.density = state.fogBeta;
+      if (world.biome && typeof world.biome === 'object' && !Object.isFrozen(world.biome)) {
+        try {
+          world.biome.active = 'negev_desert_v1';
+          world.biome.state = state;
+          world.biome.credits = '© OpenStreetMap contributors (ODbL 1.0)';
+        } catch (_) {}
+      }
+      if (world.fog && typeof world.fog === 'object' && !Object.isFrozen(world.fog)) {
+        try { world.fog.density = state.fogBeta; } catch (_) {}
       }
     }
     return state;
@@ -410,24 +418,30 @@
 
   function disposeNegevLookFromWorld(world) {
     if (world && typeof world === 'object') {
-      if (world.fog && typeof world.fog === 'object' && world._prevFogDensity !== null && world._prevFogDensity !== undefined) {
-        world.fog.density = world._prevFogDensity;
+      if (world.fog && typeof world.fog === 'object' && !Object.isFrozen(world.fog) && world._prevFogDensity !== null && world._prevFogDensity !== undefined) {
+        try { world.fog.density = world._prevFogDensity; } catch (_) {}
       }
-      if (world.biome && typeof world.biome === 'object') {
-        world.biome.active = world._prevCoastalBiome || 'coastal_ashdod';
-        delete world.biome.state;
+      if (world.biome && typeof world.biome === 'object' && !Object.isFrozen(world.biome)) {
+        try {
+          world.biome.active = world._prevCoastalBiome || 'coastal_ashdod';
+          delete world.biome.state;
+        } catch (_) {}
       }
-      delete world._prevCoastalBiome;
-      delete world._prevFogDensity;
+      if (!Object.isFrozen(world)) {
+        try {
+          delete world._prevCoastalBiome;
+          delete world._prevFogDensity;
+        } catch (_) {}
+      }
     }
   }
 
-  return {
+  return Object.freeze({
     DEFAULT_LOOK: DEFAULT_LOOK,
     disposeNegevLookFromWorld: disposeNegevLookFromWorld,
     hexToRgbLinear: hexToRgbLinear,
     computeNegevBiomeState: computeNegevBiomeState,
     generateWadiFloraPlacements: generateWadiFloraPlacements,
     applyNegevLookToWorld: applyNegevLookToWorld
-  };
+  });
 });

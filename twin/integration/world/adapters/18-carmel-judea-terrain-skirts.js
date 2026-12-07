@@ -40,7 +40,8 @@
 
 function assertFinite(val, label) {
   if (typeof val !== 'number' || !Number.isFinite(val)) {
-    throw new TypeError(`Invalid non-finite numeric value for ${label}: ${val}`);
+    const safeVal = typeof val === 'symbol' ? 'Symbol' : String(val);
+    throw new TypeError(`Invalid non-finite numeric value for ${label}: ${safeVal}`);
   }
 }
 
@@ -555,7 +556,7 @@ function runSelfTests() {
   };
 }
 
-const exportedApi = {
+const exportedApi = Object.freeze({
   createTerrainSampler,
   normalizeFootprintCCW,
   densifyPerimeter,
@@ -563,30 +564,30 @@ const exportedApi = {
   toTileLocalFloat32Positions,
   generateBatchFoundationSkirts,
   runSelfTests,
-};
+});
 
 if (typeof module === 'object' && module.exports) {
   module.exports = exportedApi;
 } else if (root) {
-  root.TwinCarmelJudeaSkirts = exportedApi;
+  try { if (!Object.isFrozen(root)) root.TwinCarmelJudeaSkirts = exportedApi; } catch (_) {}
   if (root.YZW && typeof root.YZW.register === 'function') {
     let lastWorld = null;
-    root.YZW.register({
+    root.YZW.register(Object.freeze({
       id: 'carmel-judea-terrain-skirts',
       name: 'חצאיות ביסוס טופוגרפיות – כרמל והרי יהודה',
       order: 18,
       init: function (world) {
         lastWorld = world || null;
-        if (world) world.terrainSkirts = exportedApi;
+        if (world && !Object.isFrozen(world)) { try { world.terrainSkirts = exportedApi; } catch (_) {} }
         return exportedApi;
       },
       update: function () {},
       dispose: function (world) {
         const w = world || lastWorld;
-        if (w && w.terrainSkirts === exportedApi) delete w.terrainSkirts;
+        if (w && w.terrainSkirts === exportedApi && !Object.isFrozen(w)) { try { delete w.terrainSkirts; } catch (_) {} }
         lastWorld = null;
       }
-    });
+    }));
   }
 }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

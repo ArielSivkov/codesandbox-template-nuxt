@@ -8,9 +8,9 @@
     module.exports = api;
   }
   if (root) {
-    root.YZW_MapiDtmV2 = api;
+    if (!Object.isFrozen(root)) { try { root.YZW_MapiDtmV2 = api; } catch (_) {} }
     if (root.YZW && typeof root.YZW.register === 'function') {
-      root.YZW.register(api.ADAPTER_SPEC);
+      try { root.YZW.register(api.ADAPTER_SPEC); } catch (_) {}
     }
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
@@ -106,17 +106,23 @@
   var savedMap = typeof WeakMap === 'function' ? new WeakMap() : null;
   var lastWorld = null;
   var lastPrev = null;
-  var ADAPTER_SPEC = {
+  function safeGet(obj, k) {
+    try { return obj[k]; } catch (_) { return undefined; }
+  }
+  var ADAPTER_SPEC = Object.freeze({
     id: '05-mapi-itm-and-dem-bridge-v2',
     order: 5,
     init: function (world) {
       if (!world || typeof world !== 'object' || Object.isFrozen(world)) return;
       var hasSaved = savedMap ? savedMap.has(world) : (lastWorld === world);
       if (!hasSaved) {
+        var curDtm = safeGet(world, 'sampleBareEarthDtm');
+        var curShore = safeGet(world, 'getOsmShorelineEastItm');
+        var curProv = safeGet(world, 'dtmProvenance');
         var prev = {
-          dtm: world.sampleBareEarthDtm !== sampleAshdodBareEarthDtm ? (world.sampleBareEarthDtm || null) : null,
-          shore: world.getOsmShorelineEastItm !== getOsmShorelineEastItm ? (world.getOsmShorelineEastItm || null) : null,
-          prov: world.dtmProvenance !== DTM_PROVENANCE ? (world.dtmProvenance || null) : null
+          dtm: curDtm !== sampleAshdodBareEarthDtm ? (curDtm || null) : null,
+          shore: curShore !== getOsmShorelineEastItm ? (curShore || null) : null,
+          prov: curProv !== DTM_PROVENANCE ? (curProv || null) : null
         };
         if (savedMap) savedMap.set(world, prev);
         lastPrev = prev;
@@ -141,9 +147,9 @@
             if (prev.shore) w.getOsmShorelineEastItm = prev.shore; else delete w.getOsmShorelineEastItm;
             if (prev.prov) w.dtmProvenance = prev.prov; else delete w.dtmProvenance;
           } else {
-            if (w.sampleBareEarthDtm === sampleAshdodBareEarthDtm) delete w.sampleBareEarthDtm;
-            if (w.getOsmShorelineEastItm === getOsmShorelineEastItm) delete w.getOsmShorelineEastItm;
-            if (w.dtmProvenance === DTM_PROVENANCE) delete w.dtmProvenance;
+            if (safeGet(w, 'sampleBareEarthDtm') === sampleAshdodBareEarthDtm) delete w.sampleBareEarthDtm;
+            if (safeGet(w, 'getOsmShorelineEastItm') === getOsmShorelineEastItm) delete w.getOsmShorelineEastItm;
+            if (safeGet(w, 'dtmProvenance') === DTM_PROVENANCE) delete w.dtmProvenance;
           }
         } catch (_) { /* ignore frozen/sealed world */ }
       }
@@ -153,14 +159,14 @@
         lastPrev = null;
       }
     }
-  };
+  });
 
-  return {
+  return Object.freeze({
     SHORELINE_TIE_POINTS_ITM: SHORELINE_TIE_POINTS_ITM,
     DTM_PROVENANCE: DTM_PROVENANCE,
     ADAPTER_SPEC: ADAPTER_SPEC,
     hermite01: hermite01,
     getOsmShorelineEastItm: getOsmShorelineEastItm,
     sampleAshdodBareEarthDtm: sampleAshdodBareEarthDtm
-  };
+  });
 });

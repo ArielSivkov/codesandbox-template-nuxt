@@ -1056,6 +1056,36 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'רעננה מרכז-מערב / לב הפארק-שכונת 2005', slug: 'raanana_levhapark_186_676', lat: 32.1815, lon: 34.8550, inLocalNat: true },
       { name: 'מודיעין מרכז / עמק החולה-פרחים', slug: 'modiin_hula_199_644', lat: 31.8932, lon: 34.9935, inLocalNat: true },
     ],
+    block132: [
+      { name: 'יבנה דרום / נאות בגין-חטיבת גבעתי', slug: 'yavne_givati_173_641', lat: 31.87330, lon: 34.73377, inLocalNat: true },
+      { name: 'רמלה דרום / נאות שמיר-אריק לביא', slug: 'ramla_neotshamir_186_646', lat: 31.91887, lon: 34.87136, inLocalNat: true },
+      { name: 'מודיעין מערב / השבטים-בנימין', slug: 'modiin_shvatim_199_643', lat: 31.89113, lon: 35.00878, inLocalNat: true },
+      { name: 'באר יעקב מזרח / צמרות-אודם', slug: 'beeryaakov_odem_182_649', lat: 31.94540, lon: 34.82825, inLocalNat: true },
+    ],
+    block133: [
+      { name: 'נס ציונה צפון-מזרח / עזרא ונחמיה', slug: 'nessziona_ezra_180_648', lat: 31.93371, lon: 34.80737, inLocalNat: true },
+      { name: 'באר יעקב דרום / פארק המושבה-האתרוג', slug: 'beeryaakov_etrog_182_648', lat: 31.93561, lon: 34.82973, inLocalNat: true },
+      { name: 'צור יצחק צפון / נוף הרים-שדרות הדקלים', slug: 'tzuryitzhak_nofharim_197_679', lat: 32.21570, lon: 34.98953, inLocalNat: true },
+      { name: 'אבן יהודה מרכז / ותיקים-הפלמ״ח', slug: 'evenyehuda_vatikim_188_684', lat: 32.26177, lon: 34.88981, inLocalNat: true },
+    ],
+    block134: [
+      { name: 'פתח תקווה דרום / עין גנים-אילנות', slug: 'petahtikva_einganim_187_663', lat: 32.07315, lon: 34.88175, inLocalNat: true },
+      { name: 'גבעת שמואל מרכז / הארזים-קרן היסוד', slug: 'givatshmuel_arazim_184_663', lat: 32.07220, lon: 34.84966, inLocalNat: true },
+      { name: 'הוד השרון מזרח / רמתיים-הדרים', slug: 'hodhasharon_hadarim_189_673', lat: 32.16070, lon: 34.90292, inLocalNat: true },
+      { name: 'כפר סבא מערב / גאולים-החלוצים', slug: 'kfarsaba_halutzim_189_674', lat: 32.17156, lon: 34.90325, inLocalNat: true },
+    ],
+    block135: [
+      { name: 'תל אביב דרום / שפירא-קריית שלום', slug: 'tlv_kiryatshalom_178_660', lat: 32.04563, lon: 34.78897, inLocalNat: true },
+      { name: 'ראשון לציון מערב / נאות שקמה-גולדה מאיר', slug: 'rlz_neotshikma_178_652', lat: 31.97120, lon: 34.78712, inLocalNat: true },
+      { name: 'לוד מערב / גני אביב-דרכי משה', slug: 'lod_ganeyaviv_187_650', lat: 31.95387, lon: 34.88114, inLocalNat: true },
+      { name: 'באר יעקב מזרח / תלמי מנשה-החרמון', slug: 'beeryaakov_hermon_183_648', lat: 31.93707, lon: 34.83910, inLocalNat: true },
+    ],
+    block136: [
+      { name: 'תל אביב צפון / רמת אביב ג׳-רקנאטי', slug: 'tlv_ramatavivg_180_669', lat: 32.12300, lon: 34.80724, inLocalNat: true },
+      { name: 'כפר סבא מרכז / שיכון ותיקים-תל חי', slug: 'kfarsaba_telhai_190_674', lat: 32.17216, lon: 34.91298, inLocalNat: true },
+      { name: 'ניר צבי / דקל-ערבה', slug: 'nirzvi_dekel_186_650', lat: 31.95266, lon: 34.87277, inLocalNat: true },
+      { name: 'ראשון לציון צפון-מערב / קריית חתני פרס נובל', slug: 'rlz_nobel_176_654', lat: 31.98966, lon: 34.76559, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

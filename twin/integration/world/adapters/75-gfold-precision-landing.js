@@ -26,33 +26,33 @@
     DEFAULT_HORIZON_NODES: 40,
     DEFAULT_TOF_SEC: 14.0,
     ASHDOD_LANDING_PADS: Object.freeze({
-      ashdod_port_barge: {
+      ashdod_port_barge: Object.freeze({
         id: 'ashdod_port_barge',
         name: 'אסדת נחיתה ימית — נמל אשדוד (+6.0m ASL)',
-        posScene: { x: -68.0, y: 23.5, z: -150.0 },
-        posEnu: [0.0, 0.0, 6.0],
+        posScene: Object.freeze({ x: -68.0, y: 23.5, z: -150.0 }),
+        posEnu: Object.freeze([0.0, 0.0, 6.0]),
         heaveAmpM: 0.85,
         heaveOmegaRadS: 0.85,
         gammaGsDeg: 28.0
-      },
-      ktowers_helipad: {
+      }),
+      ktowers_helipad: Object.freeze({
         id: 'ktowers_helipad',
         name: 'מנחת גג פנטהאוז — מגדלי K (+148.0m AGL)',
-        posScene: { x: -48.0, y: 53.0, z: 34.0 },
-        posEnu: [0.0, 0.0, 148.0],
+        posScene: Object.freeze({ x: -48.0, y: 53.0, z: 34.0 }),
+        posEnu: Object.freeze([0.0, 0.0, 148.0]),
         heaveAmpM: 0.0,
         heaveOmegaRadS: 0.0,
         gammaGsDeg: 30.0
-      },
-      haerez4_roof_pad: {
+      }),
+      haerez4_roof_pad: Object.freeze({
         id: 'haerez4_roof_pad',
         name: 'מנחת גג — הארז 4 אשדוד (+13.5m AGL)',
-        posScene: { x: 0.0, y: 6.5, z: 0.0 },
-        posEnu: [0.0, 0.0, 13.5],
+        posScene: Object.freeze({ x: 0.0, y: 6.5, z: 0.0 }),
+        posEnu: Object.freeze([0.0, 0.0, 13.5]),
         heaveAmpM: 0.0,
         heaveOmegaRadS: 0.0,
         gammaGsDeg: 32.0
-      }
+      })
     })
   });
 
@@ -65,7 +65,7 @@
   }
 
   function norm3(a) {
-    if (!Array.isArray(a) || a.length < 3) return 0.0;
+    if (!Array.isArray(a) || a.length < 3 || !Number.isFinite(a[0]) || !Number.isFinite(a[1]) || !Number.isFinite(a[2])) return 0.0;
     return Math.hypot(a[0], a[1], a[2]);
   }
 
@@ -447,8 +447,10 @@
     function dispose() {
       if (disposed) return;
       disposed = true;
-      group.userData = group.userData || {};
-      group.userData.__disposed = true;
+      try {
+        group.userData = group.userData || {};
+        if (!Object.isFrozen(group.userData)) group.userData.__disposed = true;
+      } catch (_) {}
       if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
       else if (scene && typeof scene.remove === 'function') scene.remove(group);
       if (typeof coneGeo.dispose === 'function') coneGeo.dispose();
@@ -476,11 +478,11 @@
     };
   }
 
-  return {
+  return Object.freeze({
     HR05_GFOLD_CONSTANTS,
     evaluatePadState,
     solveGfoldConvexGuidance,
     runAshdodGfoldLandingBenchmark,
     createThreeGfoldLayer
-  };
+  });
 });
