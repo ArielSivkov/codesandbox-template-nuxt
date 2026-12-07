@@ -129,6 +129,14 @@ export function seaUstar(U, z) {
  *   [W10] APPROXIMATIONS: derived for arrays of equal-height cubes (height variability ignored — mixed heights
  *   raise d and z0); lot = disk of radius R around the point, a building counts wholly if its vertex-mean centre
  *   is inside; frontal width = silhouette width of the footprint across the wind (gaps of concave shapes ignored).
+ *   TRIED AND REJECTED (08.12.2026): the height-variability form of Kanda et al. 2013 (BLM 148:357, Eq. 10/12:
+ *   d/Hmax = c0X² + (a0λp^b0 − c0)X, X = (σH+Have)/Hmax; z0 = (b1Y² + c1Y + a1)·z0mac, Y = λp·σH/Have; a0 1.29,
+ *   b0 0.36, c0 −0.17, a1 0.71, b1 20.21, c1 −0.77; also quoted by Kent et al. 2017, JWEIA 169:168, Eq. 4–5).
+ *   In the HaErez disk (R 160 m: n 41, Have 16.3, σH 19.5, Hmax 96 m, λp 0.19) it gives d 6.4→29 m, z0 2.8→4.5 m,
+ *   and with the [W2] exponential canopy below Hc = d + 1.5·z0 the 6 m/s case drops at 20 m from 4.2 to 0.5 m/s —
+ *   above most roofs. Kanda's d is a district (1 km²) average valid for the log law above Hmax + 0.2·Have only, and
+ *   one tower in a 160 m disk dominates Hmax. Needs first: a canopy profile for mixed heights (e.g. a two-layer
+ *   low-roof / tower model) and a measurement to compare with; until then Macdonald stays.
  */
 export const MACDONALD = { A: 4.43, beta: 1.0, CD: 1.2 };
 
