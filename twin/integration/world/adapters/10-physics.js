@@ -16,9 +16,15 @@
       out.push({ x: (b.minx + b.maxx) / 2, z: (b.minz + b.maxz) / 2, sx: b.maxx - b.minx, sz: b.maxz - b.minz, h: Math.max(3, b.top - Math.max(0, world.data.H(b.cx, b.cz))), rot: 0 }); }
     return out;
   }
-  function buildWind(world, x, z) {
-    const w = world.weather, B = nearBoxes(world, x, z, 160);
-    const prev = D.wind; D.wind = PH.createWind({ speed10: w.windSpeed, fromDeg: w.windFrom, buildings: B, gusts: true, seed: 2711, gammaDeg: GAMMA, groundY: Math.max(0, world.data.H(x, z)), turbulenceScale: Math.max(1, w.gust - 0.3) });
+  // משטר הרוח מתחת לרחפן (07.12.2026): 'sea' = אין בניינים ב-160 מ' והקרקע ≤ 0.3 מ' (אותו מסווג יבשה/ים של 45-maritime.js)
+  // → פרופיל צ'רנוק (wind.js [W7]); 'urban' = יש בניינים (H, z0=0.1H, d=0.7H מהבניינים הקרובים); 'open' = יבשה בלי בניינים.
+  // עד היום העולם לא העביר sea:true, ו-H/z0/d נקבעו פעם אחת בכניסה: מעל הים ב-10 מ' ורוח 6 מ'/ש' הרחפן קיבל 4.42 במקום 6.83,
+  // ואחרי טיסה ממגדלים לים 0.89 (חיספוס עירוני ישן מעל מים). מקורב: ים בשיווי משקל, בלי שכבת גבול פנימית בקו החוף (wind.js [W7]).
+  function windRegime(world, x, z, B) { return B.length ? 'urban' : (world.data.H(x, z) > 0.3 ? 'open' : 'sea'); }
+  function buildWind(world, x, z, B) {
+    const w = world.weather; B = B || nearBoxes(world, x, z, 160); const regime = windRegime(world, x, z, B);
+    const prev = D.wind; D.wind = PH.createWind({ speed10: w.windSpeed, fromDeg: w.windFrom, buildings: B, sea: regime === 'sea', gusts: true, seed: 2711, gammaDeg: GAMMA, groundY: Math.max(0, world.data.H(x, z)), turbulenceScale: Math.max(1, w.gust - 0.3) });
+    D.wind.regime = regime;
     if (D.stepper && prev) D.stepper = PH.createStepper(D.drone, { wind: D.wind, collide: D.collide });
   }
   function collider(world) {
@@ -63,7 +69,9 @@
       update(dt, world, inp) {
         const G = world.G27, W = world.data, s = D.drone.s, cam = world.camera;
         const ww = world.weather; if (D.wind) { D.wind.speed10 = ww.windSpeed; D.wind.fromDeg = ww.windFrom; }
-        D.windT -= dt; if (D.windT <= 0) { D.windT = 2; if (D.wind) D.wind.buildings = nearBoxes(world, s.p.x, s.p.z, 160); }
+        D.windT -= dt; if (D.windT <= 0) { D.windT = 2; if (D.wind) { const B = nearBoxes(world, s.p.x, s.p.z, 160);
+          if (windRegime(world, s.p.x, s.p.z, B) !== D.wind.regime) buildWind(world, s.p.x, s.p.z, B);   // מעבר יבשה↔ים↔עיר: חיספוס וגובה ממוצע מחדש
+          else D.wind.buildings = B; } }
         D.drone.groundY = Math.max(W.floorAt(s.p.x, s.p.z, s.p.y + 0.3), 0);
         const camYaw = G.S.cam.yaw, hd = D.drone.heading ? D.drone.heading() : 0;   // heading מצפון
         let yawIn = Math.max(-1, Math.min(1, angDiff(hd, Math.PI - camYaw) * 2.5)); if (inp.yawL) yawIn = -1; if (inp.yawR) yawIn = 1;
@@ -89,6 +97,6 @@
       },
     }],
     hudPanels: [{ id: 'drone', render(el, world) { if (world.player.mode !== 'drone' || !D.drone) return; const soc = D.drone.soc ? D.drone.soc() : 1;
-      el.textContent = `🔋 ${(soc * 100).toFixed(0)}% · ${D.drone.mode === 'atti' ? 'ATTI' : 'GPS'} · רוח מקומית ${(D.drone.lastWind ? Math.hypot(D.drone.lastWind.x, D.drone.lastWind.z) : 0).toFixed(1)} מ׳/ש׳`; } }],
+      el.textContent = `🔋 ${(soc * 100).toFixed(0)}% · ${D.drone.mode === 'atti' ? 'ATTI' : 'GPS'} · רוח מקומית ${(D.drone.lastWind ? Math.hypot(D.drone.lastWind.x, D.drone.lastWind.z) : 0).toFixed(1)} מ׳/ש׳${D.wind && D.wind.regime === 'sea' ? ' (מעל הים, משוער)' : ''}`; } }],
   });
 })();
