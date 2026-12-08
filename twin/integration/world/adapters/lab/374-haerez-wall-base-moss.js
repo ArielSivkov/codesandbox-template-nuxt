@@ -5,13 +5,13 @@
     const E = 168112, N = 632718;
     let g = null;
     YZW.register({
-        id: 'lab-haerez-wall-base-moss',
+        id: 'lab-haerez-wall-foot-moss-118',
         order: 374,
         init: function (world) {
             const T = THREE, X = -6.0;
             const geometry = new T.BoxGeometry(0.01 /* משוער */, 0.06 /* משוער */, 1.4 /* משוער */);
             g = new T.Group();
-            g.name = 'lab-haerez-wall-base-moss';
+            g.name = 'lab-haerez-wall-foot-moss-118';
             const L = [[0x5d6b45, [[0.01, 0.03, 118]]]]; // [צבע, [[x מהקיר, y, z] משוער]]
             const m4 = new T.Matrix4();
             for (let j = 0; j < L.length; j++) {
