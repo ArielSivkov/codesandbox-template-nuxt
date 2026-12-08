@@ -13,7 +13,13 @@
   const B = window.YZBeauty = Object.assign({
     exposure: { day: 1.0, golden: 1.16, night: 1.32 },
     golden: { sun: 0.9, sky: 0.55 },
-    shadow: { size: { low: 0, medium: 1536, high: 2048 }, extent: { low: 85, medium: 110, high: 150 } },
+    shadow: { size: { low: 0, medium: 1536, high: 2048 }, extent: { low: 85, medium: 110, high: 150 }, radius: 2.5,
+      // הטיית הצל (08.12.2026, נמדד ב-integration/tools/test-shadow-render.js מול shadowRegions של physics/src/shadow.js):
+      // normalBias מזיז את נקודת הדגימה לאורך הנורמל, ולכן על קרקע הצל מתקצר ב-normalBias·cot(גובה השמש). 0.5 מ' הקודם קיצר
+      // את הצל ב-1.8 מ' בשמש 15° וב-2.7–2.9 מ' ב-10°. עכשיו טקסל אחד (~0.15 מ') + הטיית עומק כפולה (0.54 מ' לאורך הקרן) –
+      // הקצה בתוך 0.7 מ' עד 10°, ובלי "אקנה" על גגות רעפים (DoubleSide, MAT.tile). פחות מזה – אקנה ברעפים (נמדד: 0.05 → 2–4%).
+      // מקורב: בשמש נמוכה מ-10° הצל עדיין קצר ב-~normalBias·cot (5°: ~1.7 מ').
+      params: (texel, elevDeg) => ({ bias: -0.0006, normalBias: 1.05 * texel }) },
     clouds: { min: 0.28, speed: 0.012, scale: 1.0, domeLow: true },   // domeLow=false: בשכבה החסכונית בלי כיפת העננים (חוסך מעבר מסך מלא) — העננים הזולים של המשחק נשארים
     aniso: 8, anisoLow: 4,   // בשכבה החסכונית נשארים על 4 של המשחק (עלות סינון בטלפון)
     // יום בצהריים (13:30) — כיול מול תמונות השטח 054–065 (23.11.2026): שמיים כחולים עמוקים בלי עננים, אופק תכלת, קירות טיח לבנים, אספלט אפור-בהיר.
@@ -97,7 +103,8 @@ void main(){
   function shadows(world) {
     const L = world.sunLight, t = world.quality.tier; if (!L) return; const n = B.shadow.size[t] || 0;
     if (n && L.shadow.mapSize.x !== n) { L.shadow.mapSize.set(n, n); if (L.shadow.map) { L.shadow.map.dispose(); L.shadow.map = null; } }
-    L.shadow.radius = 2.5; L.shadow.bias = -0.0003; L.shadow.normalBias = 0.5;
+    const sp = B.shadow.params(2 * (B.shadow.extent[t] || 85) / (n || L.shadow.mapSize.x), world.sun && world.sun.elevation != null ? world.sun.elevation : 45);
+    L.shadow.radius = B.shadow.radius; L.shadow.bias = sp.bias; L.shadow.normalBias = sp.normalBias;
   }
   function aniso(world) { const mx = Math.min(world.quality.tier === 'low' ? B.anisoLow : B.aniso, world.renderer.capabilities.getMaxAnisotropy ? world.renderer.capabilities.getMaxAnisotropy() : 1); const M = world.data.MAT;
     for (const k in M) { const m = M[k]; if (m && m.map && m.map.anisotropy !== mx) { m.map.anisotropy = mx; m.map.needsUpdate = true; } } }

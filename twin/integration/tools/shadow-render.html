@@ -1,0 +1,57 @@
+<!doctype html><meta charset="utf-8"><title>בדיקת צל מפת הצללים</title>
+<!-- דף בדיקה (לא חלק מהעולם): מצייר בניין מנסרה על קרקע שטוחה עם הגדרות הצל של העולם (adapters/61-beauty.js, window.YZBeauty.shadow)
+     ומחזיר מסכות פיקסלים: מוצל / לא, עם צל וללא צל. integration/tools/test-shadow-render.js משווה ל-physics/src/shadow.js (shadowRegions). -->
+<body style="margin:0;background:#000">
+<script src="../world/vendor/three.min.js"></script>
+<script src="../world/js/sim.js"></script>
+<script>window.YZW = { register() {} };</script>
+<script src="../world/adapters/61-beauty.js"></script>
+<script>
+const T = THREE, B = window.YZBeauty;
+const R = new T.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
+R.outputColorSpace = T.LinearSRGBColorSpace; R.toneMapping = T.NoToneMapping;
+R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;   // כמו 61-beauty
+/** opts: {foot:[[x,z]..], h, az, el (מעלות, אזימוט אמיתי בצירי העולם x מזרח z דרום), tier, view:{half, px}, side:bool}
+ *  מחזיר {w,h,on:Uint8Array lum, off:Uint8Array lum, nb, bias, texel} */
+window.renderShadow = function (o) {
+  const scene = new T.Scene(), sh = B.shadow, tier = o.tier || 'medium';
+  const E = sh.extent[tier], n = sh.size[tier], texel = 2 * E / n;
+  // three (r155+): Lambert = עוצמה·cosθ/π. הקרקע המוארת מנורמלת ל-0.85 (סביבה 0.05 + שמש 0.8) בכל גובה שמש – ניגוד זהה לכל המקרים
+  const AMB = 0.05, amb = new T.AmbientLight(0xffffff, AMB * Math.PI); scene.add(amb);
+  const sun = new T.DirectionalLight(0xffffff, 0.8 * Math.PI / Math.sin(o.el * Math.PI / 180)); scene.add(sun); scene.add(sun.target);
+  sun.castShadow = true; sun.shadow.mapSize.set(n, n);
+  const sc = sun.shadow.camera; sc.left = sc.bottom = -E; sc.right = sc.top = E; sc.near = 1; sc.far = 900; sc.updateProjectionMatrix();
+  const p = sh.params(texel, o.el); sun.shadow.radius = sh.radius; sun.shadow.bias = p.bias; sun.shadow.normalBias = p.normalBias;
+  const v = SIM.sunVector({ azimuth: o.az, elevation: o.el }, 0), d = new T.Vector3(v.x, v.y, v.z).normalize();
+  const tx = o.target ? o.target[0] : 0, tz = o.target ? o.target[1] : 0;
+  sun.target.position.set(tx, 0, tz); sun.position.set(tx + d.x * 400, d.y * 400, tz + d.z * 400);
+  const ground = new T.Mesh(new T.PlaneGeometry(2000, 2000).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: 0xffffff }));
+  ground.receiveShadow = true; scene.add(ground);   // כמו terrain בעולם: מקבל, לא מטיל
+  const shape = new T.Shape(o.foot.map(([x, z]) => new T.Vector2(x, -z)));
+  const g = new T.ExtrudeGeometry(shape, { depth: o.h, bevelEnabled: false }).rotateX(-Math.PI / 2);
+  const bld = new T.Mesh(g, new T.MeshLambertMaterial({ color: 0xffffff })); bld.castShadow = bld.receiveShadow = true; scene.add(bld);   // כמו t.hi בעולם
+  let gable = null;
+  if (o.gable) {   // גג רעפים משופע 30° כמו MAT.tile בעולם: DoubleSide, מטיל ומקבל צל (הסיכון הגדול ל"אקנה" – אותו עומק לשני הצדדים)
+    const [x0, z0, x1, z1] = o.gable, y0 = o.h, yr = o.h + (z1 - z0) / 2 * Math.tan(Math.PI / 6), zm = (z0 + z1) / 2;
+    const P = [x0,y0,z0, x1,y0,z0, x1,yr,zm,  x0,y0,z0, x1,yr,zm, x0,yr,zm,  x0,y0,z1, x0,yr,zm, x1,yr,zm,  x0,y0,z1, x1,yr,zm, x1,y0,z1,
+               x0,y0,z0, x0,yr,zm, x0,y0,z1,  x1,y0,z0, x1,y0,z1, x1,yr,zm];
+    for (let t = 0; t < P.length; t += 9) {   // נורמלים החוצה (כמו בעולם) – מסדרים את כיוון הסיבוב של כל משולש
+      const a = [P[t], P[t+1], P[t+2]], u = [P[t+3]-a[0], P[t+4]-a[1], P[t+5]-a[2]], v = [P[t+6]-a[0], P[t+7]-a[1], P[t+8]-a[2]];
+      const n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]], c = [(P[t]+P[t+3]+P[t+6])/3 - (x0+x1)/2, (P[t+1]+P[t+4]+P[t+7])/3 - y0, (P[t+2]+P[t+5]+P[t+8])/3 - zm];
+      if (n[0]*c[0] + n[1]*c[1] + n[2]*c[2] < 0) for (let q = 0; q < 3; q++) { const w = P[t+3+q]; P[t+3+q] = P[t+6+q]; P[t+6+q] = w; } }
+    const gg = new T.BufferGeometry(); gg.setAttribute('position', new T.Float32BufferAttribute(P, 3)); gg.computeVertexNormals();
+    gable = new T.Mesh(gg, new T.MeshLambertMaterial({ color: 0xffffff, side: T.DoubleSide })); gable.castShadow = gable.receiveShadow = true; scene.add(gable); }
+  const half = o.view.half, px = o.view.px;
+  const cam = new T.OrthographicCamera(-half, half, half, -half, 0.1, 3000);
+  if (o.side) { const hl = Math.hypot(d.x, d.z); cam.position.set(o.side.c[0] + d.x / hl * 500, o.side.y, o.side.c[1] + d.z / hl * 500); cam.lookAt(o.side.c[0], o.side.y, o.side.c[1]); }
+  else { cam.position.set(o.view.c ? o.view.c[0] : 0, 1000, o.view.c ? o.view.c[1] : 0); cam.up.set(0, 0, -1); cam.lookAt(cam.position.x, 0, cam.position.z); }
+  R.setSize(px, px, false); R.setPixelRatio(1);
+  const rt = new T.WebGLRenderTarget(px, px), buf = new Uint8Array(px * px * 4);
+  const grab = () => { R.setRenderTarget(rt); R.render(scene, cam); R.readRenderTargetPixels(rt, 0, 0, px, px, buf); R.setRenderTarget(null);
+    const L = new Uint8Array(px * px); for (let i = 0; i < px * px; i++) L[i] = buf[i * 4 + 1]; return L; };
+  const on = grab(); sun.castShadow = false; R.shadowMap.needsUpdate = true; const off = grab(); sun.castShadow = true;
+  rt.dispose(); g.dispose(); gable && gable.geometry.dispose(); sun.shadow.map && sun.shadow.map.dispose();
+  return { w: px, h: px, on: Array.from(on), off: Array.from(off), nb: p.normalBias, bias: p.bias, texel, amb: AMB * 255 };
+};
+window.ready = true;
+</script>
