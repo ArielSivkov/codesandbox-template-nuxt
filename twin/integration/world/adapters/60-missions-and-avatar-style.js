@@ -348,18 +348,25 @@
       }
 
       if (typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function') {
-        window.YZW_placeITM(S.group, originE, originN);
+        try { window.YZW_placeITM(S.group, originE, originN); } catch (_) {}
       }
       S.active = true;
       S.worldRef = world;
       S.threeRef = THREE;
       S.lastBaseY = null;
       S.lastTileCount = -1;
-      placeMissionBeacons(THREE, world, originE, originN);
-      if (typeof world.scene.add === 'function') world.scene.add(S.group);
+      try { placeMissionBeacons(THREE, world, originE, originN); } catch (_) {}
+      if (typeof world.scene.add === 'function') {
+        try {
+          world.scene.add(S.group);
+        } catch (_) {
+          ADAPTER_SPEC.dispose(world);
+          return;
+        }
+      }
 
-      if (typeof window !== 'undefined') {
-        window.ESH27_MissionB = ADAPTER_PUBLIC_API(THREE);
+      if (typeof window !== 'undefined' && !Object.isFrozen(window)) {
+        try { window.ESH27_MissionB = ADAPTER_PUBLIC_API(THREE); } catch (_) {}
       }
     },
     update: function (dt, world) {
@@ -367,17 +374,18 @@
       var w = world || S.worldRef;
       var tc = (w && w.data && w.data.tiles) ? w.data.tiles.size : 0;
       if (S.threeRef && (S.lastBaseY !== S.group.position.y || S.lastTileCount !== tc)) {
-        placeMissionBeacons(S.threeRef, w, ASHDOD_YAZAM_MISSIONS[0].e, ASHDOD_YAZAM_MISSIONS[0].n);
+        try { placeMissionBeacons(S.threeRef, w, ASHDOD_YAZAM_MISSIONS[0].e, ASHDOD_YAZAM_MISSIONS[0].n); } catch (_) {}
       }
       var safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 0.016;
       S.clockSec += safeDt;
       if (S.beaconsMesh && S.beaconsMesh.material) {
-        S.beaconsMesh.material.emissiveIntensity = 0.55 + 0.35 * Math.sin(S.clockSec * 2.5);
+        try { S.beaconsMesh.material.emissiveIntensity = 0.55 + 0.35 * Math.sin(S.clockSec * 2.5); } catch (_) {}
       }
       if (S.previewAvatar && S.previewAvatar.userData && S.previewAvatar.userData.limbs) {
         var swing = Math.sin(S.clockSec * 2.0) * 0.06;
-        S.previewAvatar.userData.limbs.leftArm.rotation.x = swing;
-        S.previewAvatar.userData.limbs.rightArm.rotation.x = -swing;
+        var limbs = S.previewAvatar.userData.limbs;
+        try { if (limbs.leftArm && limbs.leftArm.rotation) limbs.leftArm.rotation.x = swing; } catch (_) {}
+        try { if (limbs.rightArm && limbs.rightArm.rotation) limbs.rightArm.rotation.x = -swing; } catch (_) {}
       }
     },
     dispose: function (world) {
@@ -400,7 +408,7 @@
   });
 
   function ADAPTER_PUBLIC_API(THREE) {
-    return {
+    return Object.freeze({
       MOBILE_MAX_TRIANGLES: MOBILE_MAX_TRIANGLES,
       AVATAR_STYLE_PROFILES: AVATAR_STYLE_PROFILES,
       ASHDOD_YAZAM_MISSIONS: ASHDOD_YAZAM_MISSIONS,
@@ -418,13 +426,13 @@
         } catch (_) {}
         if (S.group && THREE) {
           if (S.previewAvatar) {
-            S.group.remove(S.previewAvatar);
-            disposeObject3D(S.previewAvatar);
+            try { S.group.remove(S.previewAvatar); } catch (_) {}
+            try { disposeObject3D(S.previewAvatar); } catch (_) {}
           }
           S.previewAvatar = buildProceduralStyleAvatar(THREE, styleKey, true);
           if (S.previewAvatar) {
-            S.previewAvatar.position.set(1.5, 0, 1.5);
-            S.group.add(S.previewAvatar);
+            try { if (S.previewAvatar.position && typeof S.previewAvatar.position.set === 'function') S.previewAvatar.position.set(1.5, 0, 1.5); } catch (_) {}
+            try { S.group.add(S.previewAvatar); } catch (_) {}
           }
         }
         return true;
@@ -433,7 +441,7 @@
       evaluateMissionStep: evaluateMissionStep,
       estimateHeightFromReference: estimateHeightFromReference,
       countObjectTriangles: countObjectTriangles
-    };
+    });
   }
 
   if (typeof window !== 'undefined' && window.YZW && typeof window.YZW.register === 'function') {

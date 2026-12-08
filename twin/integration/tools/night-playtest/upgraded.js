@@ -1212,6 +1212,36 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'תל אביב ארלוזורוב / בית הוועד הפועל-אנטוקולסקי', slug: 'tlv_antokolski_178_665', lat: 32.08206, lon: 34.77063, inLocalNat: true },
       { name: 'הרצליה פיתוח חוף / מדיקל סנטר-חבצלת השרון', slug: 'herzliya_medical_180_675', lat: 32.18248, lon: 34.80550, inLocalNat: true },
     ],
+    block158: [
+      { name: 'רמת גן מערב / גורדון-מורדי הגטאות', slug: 'ramatgan_gordon_180_664', lat: 32.07773, lon: 34.80516, inLocalNat: true },
+      { name: 'יפו דרום / שטרנהרץ-דונולו', slug: 'jaffa_donolo_175_660', lat: 32.04148, lon: 34.75238, inLocalNat: true },
+      { name: 'רמת השרון מזרח / ברנשטיין כהן-אני מאמין', slug: 'ramathasharon_bernstein_183_672', lat: 32.14999, lon: 34.84194, inLocalNat: true },
+      { name: 'נס ציונה מרכז / יצחק רבין-המניין הראשון', slug: 'nessziona_rabin_179_647', lat: 31.92441, lon: 34.80053, inLocalNat: true },
+    ],
+    block159: [
+      { name: 'הרצליה פיתוח דרום / זבולון-הנוריות', slug: 'herzliya_zvulun_180_674', lat: 32.16791, lon: 34.80476, inLocalNat: true },
+      { name: 'הרצליה דרום / דוד רזיאל-יהודה הנשיא', slug: 'herzliya_raziel_184_673', lat: 32.15902, lon: 34.84720, inLocalNat: true },
+      { name: 'ראשון לציון צפון / יגאל ידין-הבריגדה', slug: 'rlz_yadin_179_652', lat: 31.96948, lon: 34.79505, inLocalNat: true },
+      { name: 'חולון צפון-מערב / שדרות דב הוז-אילת', slug: 'holon_eilat_176_658', lat: 32.02348, lon: 34.76305, inLocalNat: true },
+    ],
+    block160: [
+      { name: 'גבעתיים דרום / יד מרדכי-דוד רמז', slug: 'givatayim_yad_mordechai_180_663', lat: 32.06871, lon: 34.80519, inLocalNat: true },
+      { name: 'בת ים מרכז / השקמה-יהודה הלוי', slug: 'batyam_hashikma_174_657', lat: 32.01439, lon: 34.74192, inLocalNat: true },
+      { name: 'תל מונד מערב / דליה-אבני חן', slug: 'telmond_dalia_190_683', lat: 32.24936, lon: 34.91052, inLocalNat: true },
+      { name: 'פרדסיה מרכז / הצנחנים-יונה פישר', slug: 'pardesiya_fisher_190_689', lat: 32.30348, lon: 34.91565, inLocalNat: true },
+    ],
+    block161: [
+      { name: 'יבנה מערב / הברוש-אגוז-אלה', slug: 'yavne_habrosh_173_642', lat: 31.88359, lon: 34.73201, inLocalNat: true },
+      { name: 'חולון מזרח / יוחאי בן נון-גאולים', slug: 'holon_geulim_178_657', lat: 32.01905, lon: 34.78424, inLocalNat: true },
+      { name: 'ג׳לג׳וליה מרכז / רחוב 155-160', slug: 'jaljulia_155_194_672', lat: 32.15026, lon: 34.95324, inLocalNat: true },
+      { name: 'רמת השרון דרום / העבודה-היוגב-תרשיש', slug: 'ramathasharon_avoda_183_671', lat: 32.14095, lon: 34.83668, inLocalNat: true },
+    ],
+    block162: [
+      { name: 'קדימה-צורן מרכז / יאנוש קורצ׳אק-שדרות הדקלים', slug: 'kadima_korczak_190_686', lat: 32.28092, lon: 34.91042, inLocalNat: true },
+      { name: 'גן יבנה צפון / לח״י-אחוזה-גפן', slug: 'ganyavne_lehi_171_632', lat: 31.78882, lon: 34.71138, inLocalNat: true },
+      { name: 'רמלה מרכז / הרב הרצוג-חגי', slug: 'ramla_herzog_186_647', lat: 31.92461, lon: 34.86926, inLocalNat: true },
+      { name: 'נתניה מרכז / היהלום-גורדון-תל חי', slug: 'netanya_yahalom_185_692', lat: 32.33489, lon: 34.85714, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

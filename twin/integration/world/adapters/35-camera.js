@@ -14,9 +14,11 @@
   function restoreNearFov(cam) {
     if (!C.fov0 || !cam) return;
     const portrait = isPortrait();
-    cam.fov = portrait ? 72 : 60;
-    if (cam.near < 0.2) cam.near = 0.3;
-    if (typeof cam.updateProjectionMatrix === 'function') cam.updateProjectionMatrix();
+    try {
+      cam.fov = portrait ? 72 : 60;
+      if (cam.near < 0.2) cam.near = 0.3;
+      if (typeof cam.updateProjectionMatrix === 'function') cam.updateProjectionMatrix();
+    } catch (_) {}
     C.fov0 = null;
   }
   function overlayBlocked(world) {
@@ -46,7 +48,7 @@
     if ((m === 'walk' || m === 'jetpack') && S.p && S.cam) return { x: S.p.x, y: S.p.y, z: S.p.z, h: S.cam.yaw, eye: EYE, fwd: 0.12, side: 0, back: 5.2, kind: 'foot' };
     return null;   // מצבי תוספים אחרים (מטוס/סירה/יזם) מנהלים מצלמה משלהם
   }
-  function clearOf(world, x, y, z) { const b = world && world.data && typeof world.data.buildingAt === 'function' ? world.data.buildingAt(x, z, 0.3) : null; return !(b && y < b.top + 0.4 && y > b.base - 1); }
+  function clearOf(world, x, y, z) { let b = null; if (world && world.data && typeof world.data.buildingAt === 'function') { try { b = world.data.buildingAt(x, z, 0.3); } catch (_) { b = null; } } return !(b && y < b.top + 0.4 && y > b.base - 1); }
   function setPlayerVisible(world, v) { const pl = world && world.scene && typeof world.scene.getObjectByName === 'function' ? world.scene.getObjectByName('player') : null; if (pl) pl.visible = v; C.hidden = !v; }
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({
@@ -89,7 +91,7 @@
         for (let s = 1; s <= 10; s++) { const sd = d * (s / 10), px = t.x + fx * cp * sd, pz = t.z + fz * cp * sd, py = ty + sp * sd; if (!clearOf(world, px, py, pz)) { d = Math.max(0.45, sd - 0.45); hitF = true; break; } }
         if (!hitF) d = Math.max(d, 1.2);
         pos = new THREE.Vector3(t.x + fx * cp * d, ty + sp * d, t.z + fz * cp * d);
-        const rawH = world.data && typeof world.data.H === 'function' ? world.data.H(pos.x, pos.z) : 0;
+        let rawH = 0; if (world.data && typeof world.data.H === 'function') { try { rawH = world.data.H(pos.x, pos.z); } catch (_) { rawH = 0; } }
         const g = Math.max(Number.isFinite(rawH) ? rawH : 0, 0) + 0.4; if (pos.y < g) pos.y = g;
         look = new THREE.Vector3(t.x, ty, t.z);
         if (C.hidden) setPlayerVisible(world, true);
@@ -101,11 +103,19 @@
       if (!C.pos) { C.pos = cam.position.clone(); C.look = look.clone(); }
       C.pos.lerp(pos, k); C.look.lerp(look, C.view === 0 && C.blend >= 1 ? 1 : k);
       if (!clearOf(world, C.pos.x, C.pos.y, C.pos.z)) C.pos.copy(pos);
-      cam.position.copy(C.pos); cam.lookAt(C.look); cam.updateProjectionMatrix();
-      if (world.sky) world.sky.position.copy(cam.position);
+      cam.position.copy(C.pos); cam.lookAt(C.look); if (typeof cam.updateProjectionMatrix === 'function') { try { cam.updateProjectionMatrix(); } catch (_) {} }
+      if (world.sky && world.sky.position && typeof world.sky.position.copy === 'function') world.sky.position.copy(cam.position);
     },
-    dispose(world) { C.gen++; if (C.key) { if (typeof removeEventListener === 'function') removeEventListener('keydown', C.key); C.key = null; } const b = typeof document !== 'undefined' ? document.getElementById('yzCam') : null; if (b) b.remove(); world = world || C.world; C.world = null; if (C.hidden) setPlayerVisible(world, true); restoreNearFov(world && world.camera); C.pos = null; C.look = null; },
+    dispose(world) {
+      C.gen++;
+      if (C.key) { try { if (typeof removeEventListener === 'function') removeEventListener('keydown', C.key); } catch (_) {} C.key = null; }
+      try { const b = typeof document !== 'undefined' ? document.getElementById('yzCam') : null; if (b) b.remove(); } catch (_) {}
+      world = world || C.world; C.world = null;
+      if (C.hidden) { try { setPlayerVisible(world, true); } catch (_) {} }
+      try { restoreNearFov(world && world.camera); } catch (_) {}
+      C.pos = null; C.look = null;
+    },
     settings: [{ id: 'view', label: 'מבט מצלמה', type: 'select', options: [['0', 'גוף ראשון'], ['1', 'מאחור'], ['2', 'מלפנים']], get: () => String(C.view), set: v => { C.view = normView(v); C.blend = 0; syncIcon(); } }],
   });
-  if (typeof window !== 'undefined') window.YZCam = { cycle, get view() { return C.view; }, set view(v) { C.view = normView(v); C.blend = 0; syncIcon(); } };
+  if (typeof window !== 'undefined') { try { window.YZCam = { cycle, get view() { return C.view; }, set view(v) { C.view = normView(v); C.blend = 0; syncIcon(); } }; } catch (_) {} }
 })();

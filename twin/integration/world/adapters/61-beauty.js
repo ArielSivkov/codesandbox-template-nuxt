@@ -80,8 +80,10 @@ void main(){
     Z.twi = TW.on ? clamp(1 - Math.abs(el + 5) / 7, 0, 1) * (1 - cloud * 0.5) : 0;   // שיא ב-‎−5°, אפס ב-‎+2° ו-‎−12°
     Z.golden = clamp(1 - Math.abs(el - 6) / 9, 0, 1) * (1 - cloud * 0.7);
     Z.day = D.on ? clamp((el - 4) / 12, 0, 1) * (1 - Z.golden) : 0; const dk = Z.day;
-    r.toneMappingExposure = Z.night > 0.5 ? EX.night : EX.day + (EX.golden - EX.day) * Z.golden + (D.exposure - EX.day) * dk;
-    if (Z.twi > 0) r.toneMappingExposure += (TW.exposure - r.toneMappingExposure) * Z.twi;
+    try {
+      r.toneMappingExposure = Z.night > 0.5 ? EX.night : EX.day + (EX.golden - EX.day) * Z.golden + (D.exposure - EX.day) * dk;
+      if (Z.twi > 0) r.toneMappingExposure += (TW.exposure - r.toneMappingExposure) * Z.twi;
+    } catch (_) {}
     if (dk > 0) { const clr = clamp(1 - cloud / Math.max(0.05, D.clearCloud), 0, 1) * dk;   // יום בהיר: צבעי השמיים מהתמונות
       const u0 = world.sky && world.sky.material && world.sky.material.uniforms;
       if (u0 && u0.top && u0.top.value && u0.top.value.lerp) u0.top.value.lerp(new THREE.Color(D.top), dk * (0.4 + 0.6 * clr));
@@ -114,7 +116,7 @@ void main(){
   }
   function shadows(world) {
     const L = world && world.sunLight, t = world && world.quality && world.quality.tier; if (!L || !L.shadow) return; const n = ownNum(B.shadow && B.shadow.size, t, 0);
-    if (n && L.shadow.mapSize && L.shadow.mapSize.x !== n) { L.shadow.mapSize.set(n, n); if (L.shadow.map) { L.shadow.map.dispose(); L.shadow.map = null; } }
+    if (n && L.shadow.mapSize && L.shadow.mapSize.x !== n) { try { L.shadow.mapSize.set(n, n); } catch (_) {} if (L.shadow.map) { try { if (typeof L.shadow.map.dispose === 'function') L.shadow.map.dispose(); } catch (_) {} try { L.shadow.map = null; } catch (_) {} } }
     L.shadow.radius = 2.5; L.shadow.bias = -0.0003; L.shadow.normalBias = 0.5;
   }
   function aniso(world) { if (!world || !world.renderer || !world.data || !world.data.MAT) return; const low = !!(world.quality && world.quality.tier === 'low'); const cap = world.renderer.capabilities; const mx = Math.min(low ? B.anisoLow : B.aniso, cap && cap.getMaxAnisotropy ? cap.getMaxAnisotropy() : 1); const M = world.data.MAT;
@@ -147,8 +149,8 @@ void main(){
       freeGpu();
       const myGen = ++Z.gen;
       const g = api.group(); Z.root = g;
-      const r = world.renderer; r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping;
-      if (r.shadowMap && r.shadowMap.type !== THREE.PCFSoftShadowMap) { r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.needsUpdate = true; }
+      const r = world.renderer; try { r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; } catch (_) {}
+      if (r.shadowMap && r.shadowMap.type !== THREE.PCFSoftShadowMap) { try { r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.needsUpdate = true; } catch (_) {} }
       Z.mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, side: THREE.BackSide, fog: false,
         uniforms: { uTime: { value: 0 }, uClear: { value: 0 }, uCover: { value: 0.4 }, uNight: { value: 0 }, uGolden: { value: 0 }, uScale: { value: B.clouds.scale }, uSun: { value: new THREE.Vector3(0, 1, 0) },
           uMoon: { value: new THREE.Vector3(0, 1, 0) }, uMoonOn: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Color(0.42, 0.22, 0.10) }, uWind: { value: new THREE.Vector2(0.004, 0.002) } } });
@@ -169,7 +171,7 @@ void main(){
       Z.dome.position.copy(world.camera.position); Z.mat.uniforms.uTime.value += safeDt;
       if (Z.glow && Z.glow.visible && world.sun && world.sun.dir) { const sd = world.sun.dir, h = Math.hypot(sd.x, sd.z) || 1, cp = world.camera.position; Z.glow.position.set(cp.x + sd.x / h * 1200, cp.y + 300, cp.z + sd.z / h * 1200); }   // תחתית הספרייט (החלק הבהיר) על קו האופק
       const L = world.sunLight, t = world.quality && world.quality.tier, E = ownNum(B.shadow && B.shadow.extent, t, 85);
-      if (L && L.shadow && L.shadow.camera && world.player && world.player.mode !== 'dev') { const sc = L.shadow.camera; if (sc.right !== E) { sc.left = sc.bottom = -E; sc.right = sc.top = E; if (typeof sc.updateProjectionMatrix === 'function') sc.updateProjectionMatrix(); } }
+      if (L && L.shadow && L.shadow.camera && world.player && world.player.mode !== 'dev') { const sc = L.shadow.camera; if (sc.right !== E) { try { sc.left = sc.bottom = -E; sc.right = sc.top = E; if (typeof sc.updateProjectionMatrix === 'function') sc.updateProjectionMatrix(); } catch (_) {} } }
     },
     dispose(world) {
       Z.gen++;

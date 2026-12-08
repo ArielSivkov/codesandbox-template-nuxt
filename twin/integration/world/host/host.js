@@ -22,7 +22,9 @@ const T0 = performance.now();
 const TOUCH = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 const clamp = (x, a, b) => !Number.isFinite(x) ? a : x < a ? a : x > b ? b : x;
 const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
-const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safeStr = s => { if (s == null || typeof s === 'symbol') return ''; try { return String(s); } catch (_) { return ''; } };
+const esc = s => safeStr(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safeClose = fn => { try { if (typeof fn === 'function') fn(); } catch (_) {} };
 const LS = {
   get(k, d) { try { const v = localStorage.getItem('yzw.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('yzw.' + k, JSON.stringify(v)); } catch (e) { /* אין אחסון */ } },
@@ -141,15 +143,26 @@ function api(rec) {
   };
 }
 function disposeObj(o) {
-  o.traverse(n => { if (n.geometry) n.geometry.dispose(); const ms = n.material ? (Array.isArray(n.material) ? n.material : [n.material]) : [];
-    for (const m of ms) { for (const k in m) { const v = m[k]; if (v && v.isTexture) v.dispose(); } m.dispose(); } });
+  if (!o || typeof o.traverse !== 'function') return;
+  try {
+    o.traverse(n => {
+      if (!n) return;
+      try { if (n.geometry && typeof n.geometry.dispose === 'function') n.geometry.dispose(); } catch (_) {}
+      const ms = n.material ? (Array.isArray(n.material) ? n.material : [n.material]) : [];
+      for (const m of ms) {
+        if (!m) continue;
+        try { for (const k in m) { const v = m[k]; if (v && v.isTexture && typeof v.dispose === 'function') { try { v.dispose(); } catch (_) {} } } } catch (_) {}
+        try { if (typeof m.dispose === 'function') m.dispose(); } catch (_) {}
+      }
+    });
+  } catch (_) {}
 }
 function stopPlugin(rec, state) {
   rec._gen = (rec._gen || 0) + 1;
   if (cur && cur.owner === rec) setMode('walk', true);
   try { rec.def.dispose && rec.def.dispose(world); } catch (e) { console.warn('[yzw] dispose', rec.id, e); }
-  rec.unsub.forEach(u => u()); rec.unsub = [];
-  if (rec.group) { world.scene.remove(rec.group); try { disposeObj(rec.group); } catch (e) { /* */ } rec.group = null; }
+  rec.unsub.forEach(u => { try { u(); } catch (_) {} }); rec.unsub = [];
+  if (rec.group) { try { world.scene.remove(rec.group); } catch (_) {} try { disposeObj(rec.group); } catch (e) { /* */ } rec.group = null; }
   rec.modes = []; rec.state = state; refreshModes();
 }
 function fault(rec, phase, e) {
@@ -498,7 +511,7 @@ function intro(dt) {
 
 // ---------------------------------------------------------------- ממשק: גיליון תחתון (מצבים / הגדרות / מודולים / ביצועים)
 let sheetTab = null;
-function openSheet(tab) { sheetTab = tab; let el = $('yzSheet'); if (!el) return; ['menu', 'env', 'mine', 'card', 'npcDlg'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; }); document.body.classList.remove('yz-card-open'); if (window.YZAcct && YZAcct.close) YZAcct.close(); if (window.YZMP && YZMP.close) YZMP.close(); if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); if (window.G27NPC && G27NPC.ui) G27NPC.ui.close(); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } el.style.display = 'block'; renderSheet(); }
+function openSheet(tab) { sheetTab = tab; let el = $('yzSheet'); if (!el) return; ['menu', 'env', 'mine', 'card', 'npcDlg'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; }); document.body.classList.remove('yz-card-open'); safeClose(window.YZAcct && YZAcct.close); safeClose(window.YZMP && YZMP.close); safeClose(window.YZW_VersionHUD && YZW_VersionHUD.closePanel); safeClose(window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud); safeClose(window.G27NPC && G27NPC.ui && G27NPC.ui.close); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } el.style.display = 'block'; renderSheet(); }
 function closeSheet() { sheetTab = null; const el = $('yzSheet'); if (el) el.style.display = 'none'; }
 let softT = 0; function renderSheetSoft() { clearTimeout(softT); softT = setTimeout(() => { if (sheetTab && sheetTab !== 'settings') renderSheet(); }, 60); }
 const seg = (name, opts, curV) => `<div class="seg" data-seg="${name}">${opts.map(o => Array.isArray(o) ? o : [o, String(o)]).map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(curV) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -700,13 +713,13 @@ function syncURL() { clearTimeout(urlT); urlT = setTimeout(() => { if (!world.da
   if (world.player.selected) u.searchParams.set('b', world.player.selected.id); u.searchParams.delete('auto');
   history.replaceState(null, '', u.toString()); } catch (e) { /* */ } }, 300); }
 function goHome() {
-  if (window.YZMap && YZMap.open && YZMap.close) YZMap.close();
-  if (window.YZChess && YZChess.seated && YZChess.leave) YZChess.leave();
-  if (window.YZAcct && YZAcct.close) YZAcct.close();
-  if (window.YZMP && YZMP.close) YZMP.close();
-  if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
-  if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
-  if (window.G27NPC && G27NPC.ui) G27NPC.ui.close();
+  if (window.YZMap && YZMap.open) safeClose(YZMap.close);
+  if (window.YZChess && YZChess.seated) safeClose(YZChess.leave);
+  safeClose(window.YZAcct && YZAcct.close);
+  safeClose(window.YZMP && YZMP.close);
+  safeClose(window.YZW_VersionHUD && YZW_VersionHUD.closePanel);
+  safeClose(window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud);
+  safeClose(window.G27NPC && G27NPC.ui && G27NPC.ui.close);
   closeSheet();
   ['menu', 'env', 'mine', 'card'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; });
   document.body.classList.remove('yz-card-open');
@@ -733,7 +746,7 @@ function onStarted(mode) {
 }
 const wait = setInterval(() => { if (window.G27 && window.G27.renderer) { clearInterval(wait); try { attach(); } catch (e) { console.error('[yzw] attach failed', e); } } }, 20);
 
-function frameFault(e) { faults.push({ id: 'game', phase: 'פריים', msg: e.message, t: Math.round(performance.now() - T0) }); if (!frameFault.shown) { frameFault.shown = true; notice('⚠ שגיאה בליבת המשחק נבלמה — הציור והטעינה ממשיכים', { kind: 'warn' }); } }
+function frameFault(e) { faults.push({ id: 'game', phase: 'פריים', msg: (e && e.message) ? safeStr(e.message) : safeStr(e), t: Math.round(performance.now() - T0) }); if (!frameFault.shown) { frameFault.shown = true; notice('⚠ שגיאה בליבת המשחק נבלמה — הציור והטעינה ממשיכים', { kind: 'warn' }); } }
 window.YZW = { version: VERSION, frameFault, world, bus, register, enable, setMode, setTier, setTime, setWeather, setShabbat, notice, faults, openSheet, closeSheet,
   plugins: () => [...P.values()].map(r => ({ id: r.id, name: r.def.name, dept: r.def.dept, state: r.state, err: r.err, ms: +r.ms.toFixed(3), initMs: Math.round(r.initMs) })),
   modes: () => [...MODES.values()].map(m => ({ id: m.id, name: m.name, available: m.available, kind: m.kind, why: m.why })),

@@ -335,7 +335,7 @@
 
   function coalesceIntegrationScene(THREE, scene, options) {
     options = options || {};
-    if (!THREE || !scene || typeof scene.traverse !== 'function') {
+    if (!THREE || !scene || typeof scene.traverse !== 'function' || typeof THREE.Group !== 'function') {
       return {
         beforeDrawCalls: 0,
         afterDrawCalls: 0,
@@ -377,7 +377,7 @@
     if (!batchRoot) {
       batchRoot = new THREE.Group();
       batchRoot.name = 'yzw_adapter14_batches';
-      if (typeof scene.add === 'function') scene.add(batchRoot);
+      if (typeof scene.add === 'function') { try { scene.add(batchRoot); } catch (_) {} }
     }
     var createdObjects = [];
     var hiddenOriginals = [];
@@ -452,22 +452,29 @@
         disposed = true;
         for (var d = 0; d < createdObjects.length; d++) {
           var obj = createdObjects[d];
+          if (!obj) continue;
           if (obj.userData && obj.userData.isCoalescedBatch) {
-            if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
-            if (obj.userData.ownsMaterial && obj.material && typeof obj.material.dispose === 'function') {
-              obj.material.dispose();
+            try { if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose(); } catch (_) {}
+            try {
+              if (obj.userData.ownsMaterial && obj.material && typeof obj.material.dispose === 'function') {
+                obj.material.dispose();
+              }
+            } catch (_) {}
+          }
+          try {
+            if (obj.isInstancedMesh && typeof obj.dispose === 'function') {
+              obj.dispose();
             }
-          }
-          if (obj.isInstancedMesh && typeof obj.dispose === 'function') {
-            obj.dispose();
-          }
-          if (obj.parent && typeof obj.parent.remove === 'function') obj.parent.remove(obj);
+          } catch (_) {}
+          try { if (obj.parent && typeof obj.parent.remove === 'function') obj.parent.remove(obj); } catch (_) {}
         }
-        if (batchRoot && batchRoot.children && batchRoot.children.length === 0 && batchRoot.parent && typeof batchRoot.parent.remove === 'function') {
-          batchRoot.parent.remove(batchRoot);
-        }
+        try {
+          if (batchRoot && batchRoot.children && batchRoot.children.length === 0 && batchRoot.parent && typeof batchRoot.parent.remove === 'function') {
+            batchRoot.parent.remove(batchRoot);
+          }
+        } catch (_) {}
         for (var s = 0; s < hiddenOriginals.length; s++) {
-          if (hiddenOriginals[s]) hiddenOriginals[s].visible = true;
+          if (hiddenOriginals[s]) { try { hiddenOriginals[s].visible = true; } catch (_) {} }
         }
         createdObjects.length = 0;
         hiddenOriginals.length = 0;
@@ -491,18 +498,19 @@
       if (!inHook && scene && scene.isScene) {
         inHook = true;
         try {
-          scene.__yzw14Frames = (scene.__yzw14Frames || 0) + 1;
+          if (!Object.isFrozen(scene)) scene.__yzw14Frames = (scene.__yzw14Frames || 0) + 1;
+          var framesNow = scene.__yzw14Frames || 0;
           var prevCalls = (this.info && this.info.render) ? this.info.render.calls : 999;
           // Run on frame 2 (initial sync load) and whenever live draw calls > 92 (after async tiles stream in), throttled!
-          var shouldCheck = (scene.__yzw14Frames === 2) ||
-            (prevCalls > 92 && (!scene.__yzw14LastFrame || (scene.__yzw14Frames - scene.__yzw14LastFrame) >= 15));
+          var shouldCheck = (framesNow === 2) ||
+            (prevCalls > 92 && (!scene.__yzw14LastFrame || (framesNow - scene.__yzw14LastFrame) >= 15));
           if (shouldCheck) {
             var activeCalls = countActiveDrawCalls(scene);
             if (activeCalls > 92) {
               var handle = coalesceIntegrationScene(THREE, scene);
               if (handle.coalescedSourceMeshes > 0 && activeHandles.length < 200) activeHandles.push(handle);
             }
-            scene.__yzw14LastFrame = scene.__yzw14Frames;
+            if (!Object.isFrozen(scene)) scene.__yzw14LastFrame = framesNow;
           }
         } catch (_) {
           // Never break rendering

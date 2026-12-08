@@ -67,7 +67,9 @@
 
   function escHtml(val) {
     if (val == null || typeof val === 'symbol') return '';
-    return String(val)
+    let s;
+    try { s = String(val); } catch (_) { return ''; }
+    return s
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -133,10 +135,13 @@
 
   // C1 Client Storage Key Isolation: prevent raw.githack.com shared-origin collision
   function getIsolatedAccountStorageKey(pageLoc) {
-    if (!pageLoc || typeof pageLoc.hostname !== 'string' || !pageLoc.hostname.trim()) return 'w27.acct.isolated';
-    const host = pageLoc.hostname.trim();
+    if (!pageLoc) return 'w27.acct.isolated';
+    let hostRaw, rawPath;
+    try { hostRaw = pageLoc.hostname; } catch (_) { return 'w27.acct.isolated'; }
+    if (typeof hostRaw !== 'string' || !hostRaw.trim()) return 'w27.acct.isolated';
+    const host = hostRaw.trim();
     if (host === 'world.esh27.com') return 'w27.acct';
-    const rawPath = typeof pageLoc.pathname === 'string' ? pageLoc.pathname : '/';
+    try { rawPath = typeof pageLoc.pathname === 'string' ? pageLoc.pathname : '/'; } catch (_) { rawPath = '/'; }
     const pathHash = rawPath.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
     return `w27.sandbox.${host}.${pathHash}`;
   }

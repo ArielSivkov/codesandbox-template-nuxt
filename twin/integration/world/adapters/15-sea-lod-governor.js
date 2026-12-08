@@ -19,9 +19,9 @@
     module.exports = factory();
   } else {
     const api = factory();
-    root.ESHSeaLodGovernor = api;
-    if (root.YZW && typeof root.YZW.register === 'function') {
-      api.registerWithHost(root.YZW);
+    if (root && !Object.isFrozen(root)) { try { root.ESHSeaLodGovernor = api; } catch (_) {} }
+    if (root && root.YZW && typeof root.YZW.register === 'function') {
+      try { api.registerWithHost(root.YZW); } catch (_) {}
     }
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
@@ -419,8 +419,9 @@
       boundHost = null;
       tierHandler = null;
       if (instance) {
-        instance.dispose();
+        const inst = instance;
         instance = null;
+        try { inst.dispose(); } catch (_) {}
       }
     }
     return {

@@ -23,7 +23,8 @@
   'use strict';
   const BASE = 'assets/tex-hd/';
   const WIN = typeof window !== 'undefined' ? window : globalThis;
-  const H = WIN.YZHd = WIN.YZHd || {};
+  let H = {};
+  try { H = (WIN && WIN.YZHd && typeof WIN.YZHd === 'object') ? WIN.YZHd : {}; if (WIN && !Object.isFrozen(WIN)) WIN.YZHd = H; } catch (_) { H = {}; }
   const P = H.params = Object.assign({
     lampI: 380,              // עוצמת פנס (יחידות three; מכויל מול תמונת הלילה 097: אספלט מואר ~(186,162,134))
     lampR: 42,               // טווח השפעה (מ')
@@ -255,7 +256,8 @@ float eshRough = 0.95;`;
     return sh;
   }
   function selfTest() {   // ההחלפות נבדקות על תבנית Lambert של three לפני שמשנים משהו בעולם
-    const miss = [], L = THREE.ShaderLib.lambert;
+    const miss = [], L = THREE && THREE.ShaderLib && THREE.ShaderLib.lambert;
+    if (!L || typeof L.vertexShader !== 'string' || typeof L.fragmentShader !== 'string') return ['missing-lambert'];
     streetShader({ vertexShader: L.vertexShader, fragmentShader: L.fragmentShader }, 'road', miss);
     streetShader({ vertexShader: L.vertexShader, fragmentShader: L.fragmentShader }, 'walk', miss);
     groundShader({ vertexShader: L.vertexShader, fragmentShader: L.fragmentShader }, miss);
@@ -414,15 +416,26 @@ float eshRough = 0.95;`;
   }
   function restoreAll() {
     const W = S.world && S.world.data && S.world.data.W;
-    if (W && S.orig) { for (const t of W.tiles.values()) eachRoadMesh(t, m => { if (m.material === S.mat.road) m.material = S.orig.road; else if (m.material === S.mat.walk) m.material = S.orig.walk; if (m.geometry && m.geometry.attributes.aEsh) m.geometry.deleteAttribute('aEsh'); });
-      W.MAT.road = S.orig.road; W.MAT.walk = S.orig.walk; }
-    for (const m of [...S.patched]) unpatchGround(m);
-    if (POOLT.length) poolSplit(window.YZAtmoLite, BI, LW, 0, POOLT);
-    unpatchPools(); facadeRestore(); beautyNeutral(false);
-    if (S.mat.road) S.mat.road.dispose(); if (S.mat.walk) S.mat.walk.dispose(); S.mat = {};
-    for (const t of Object.values(S.tex)) if (t) t.dispose(); S.tex = {}; S.tier = null; S.want = null; S.groups = {};
-    if (S.pend) for (const it of S.pend) it.t.dispose();
-    if (S.tmp) for (const t of Object.values(S.tmp)) if (t) t.dispose();
+    if (W && S.orig) {
+      if (W.tiles && typeof W.tiles.values === 'function') {
+        try {
+          for (const t of W.tiles.values()) eachRoadMesh(t, m => { try { if (m.material === S.mat.road) m.material = S.orig.road; else if (m.material === S.mat.walk) m.material = S.orig.walk; if (m.geometry && m.geometry.attributes && m.geometry.attributes.aEsh) m.geometry.deleteAttribute('aEsh'); } catch (_) {} });
+        } catch (_) {}
+      }
+      if (W.MAT) { try { W.MAT.road = S.orig.road; W.MAT.walk = S.orig.walk; } catch (_) {} }
+    }
+    for (const m of [...S.patched]) { try { unpatchGround(m); } catch (_) { S.patched.delete(m); } }
+    if (POOLT.length) { try { poolSplit(window.YZAtmoLite, BI, LW, 0, POOLT); } catch (_) { POOLT.length = 0; } }
+    try { unpatchPools(); } catch (_) { S.pool = null; }
+    try { facadeRestore(); } catch (_) { S.fac = null; }
+    try { beautyNeutral(false); } catch (_) { S.beautySaved = null; }
+    if (S.mat.road) { try { S.mat.road.dispose(); } catch (_) {} }
+    if (S.mat.walk) { try { S.mat.walk.dispose(); } catch (_) {} }
+    S.mat = {};
+    for (const t of Object.values(S.tex)) if (t) { try { t.dispose(); } catch (_) {} }
+    S.tex = {}; S.tier = null; S.want = null; S.groups = {};
+    if (S.pend) for (const it of S.pend) if (it && it.t) { try { it.t.dispose(); } catch (_) {} }
+    if (S.tmp) for (const t of Object.values(S.tmp)) if (t) { try { t.dispose(); } catch (_) {} }
     S.pend = null; S.tmp = null; S.orig = null; S.lastL = null;
     S.started = false; S.startAt = 0; S.qT = 0; S.lampT = 0; S.scanT = 0; S.lampsUsed = 0;
     S.world = null; S.api = null; S.gen++; S.initGen++;
@@ -485,13 +498,19 @@ float eshRough = 0.95;`;
     SH.uEshAmbK.value = K > 0 && P.lamps ? 1 - night * (1 - (Number.isFinite(P.ambNight) ? P.ambNight : 0.3)) : 1;   // בלי פנסים בשיידר (חסכונית) – האיזון הישן נשאר
     if (night < 0.02 || !K || !P.lamps) { SH.uEshLampN.value = 0; S.lampsUsed = 0; if (POOLT.length) poolSplit(window.YZAtmoLite, BI, LW, 0, POOLT); return; }
     const K1 = K + 1;
-    const cam = world.camera.position; world.camera.getWorldDirection(_f); _f.y = 0; if (_f.lengthSq() < 1e-6) _f.set(0, 0, -1); _f.normalize();
+    const cam = world.camera.position;
+    try { world.camera.getWorldDirection(_f); } catch (_) { _f.set(0, 0, -1); }
+    _f.y = 0; if (_f.lengthSq() < 1e-6) _f.set(0, 0, -1); _f.normalize();
     const px = cam.x + _f.x * 22, pz = cam.z + _f.z * 22, fx = _f.x, fz = _f.z; nB = 0;
-    const A = window.YZAtmoLite;
+    const A = WIN.YZAtmoLite;
     if (A && A.lamps && A.cnt > 0 && A.lamps.visible !== false) { const p = A.lamps.geometry.attributes.position.array;
       for (let i = 0; i < A.cnt; i++) { const x = p[i * 3], z = p[i * 3 + 2]; let d = (x - px) * (x - px) + (z - pz) * (z - pz); if ((x - cam.x) * fx + (z - cam.z) * fz < -12) d *= 4; keep(K1, d, x, p[i * 3 + 1], z, i); } }
     else if (world.providers && world.providers.lamps && world.providers.lamps.length) { for (const l of world.providers.lamps) { if (!l || !Number.isFinite(l.x) || !Number.isFinite(l.z)) continue; let d = (l.x - px) * (l.x - px) + (l.z - pz) * (l.z - pz); if ((l.x - cam.x) * fx + (l.z - cam.z) * fz < -12) d *= 4;
-      if (nB === K1 && d >= BD[K1 - 1]) continue; keep(K1, d, l.x, (l.y != null ? l.y : Math.max(0, world.data && world.data.H ? world.data.H(l.x, l.z) : 0)) + P.lampH, l.z); } }
+      if (nB === K1 && d >= BD[K1 - 1]) continue;
+      let lh = 0;
+      if (l.y != null) lh = l.y;
+      else if (world.data && typeof world.data.H === 'function') { try { const hv = world.data.H(l.x, l.z); if (Number.isFinite(hv) && hv > 0) lh = hv; } catch (_) {} }
+      keep(K1, d, l.x, lh + P.lampH, l.z); } }
     const n = Math.min(nB, K); lampWeights(BD, n, nB > K ? BD[K] : Infinity, LW);
     for (let i = 0; i < n; i++) { SH.uEshLampP.value[i].set(BX[i], BY[i], BZ[i]); SH.uEshLampW.value[i] = LW[i]; }
     SH.uEshLampN.value = n; S.lampsUsed = n;
@@ -531,7 +550,8 @@ float eshRough = 0.95;`;
       if (S.mat.road) { const a = Array.isArray(P.roadK) && P.roadK.length >= 3 ? P.roadK : [1, 1, 1], b = Array.isArray(P.walkK) && P.walkK.length >= 3 ? P.walkK : [1, 1, 1], c = Array.isArray(P.paint) && P.paint.length >= 3 ? P.paint : [0.62, 0.62, 0.6]; S.mat.road.userData.uniforms.uEshK.value.set(a[0], a[1], a[2]); S.mat.walk.userData.uniforms.uEshK.value.set(b[0], b[1], b[2]); S.mat.road.userData.uniforms.uEshPaint.value.set(c[0], c[1], c[2]); }
       if (!tc) return;
       S.lampT -= safeDt; if (S.lampT <= 0) { S.lampT = 0.25; const c = world.camera.position, L = S.lastL;   // מחשבים מחדש רק אם המצלמה זזה 3 מ' / הסתובבה, או כל 2 ש'
-        world.camera.getWorldDirection(_f); const moved = !L || (c.x - L.x) ** 2 + (c.z - L.z) ** 2 > 9 || _f.x * L.fx + _f.z * L.fz < 0.995 || performance.now() - L.t > 2000;
+        try { world.camera.getWorldDirection(_f); } catch (_) { _f.set(0, 0, -1); }
+        const moved = !L || (c.x - L.x) ** 2 + (c.z - L.z) ** 2 > 9 || _f.x * L.fx + _f.z * L.fz < 0.995 || performance.now() - L.t > 2000;
         if (moved) { S.lastL = { x: c.x, z: c.z, fx: _f.x, fz: _f.z, t: performance.now() }; updateLamps(world, tc.k); } }
       S.scanT -= safeDt; if (S.scanT <= 0) { S.scanT = 1.5; if (S.mat.road && (tc.k > 0 || S.tex.ground)) { scanGround(); if (tc.k > 0) patchPools(); } if (S.groups.facade === 'waiting' || S.groups.facade === 'on') S.groups.facade = facadeApply() ? 'on' : 'waiting'; }
     },

@@ -35,7 +35,10 @@
   }
 
   function escHtml(v) {
-    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+    if (v == null || typeof v === 'symbol') return '';
+    var s;
+    try { s = String(v); } catch (_) { return ''; }
+    return s.replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
@@ -95,11 +98,11 @@
         var e = document.getElementById(id);
         if (e) e.style.display = 'none';
       });
-      if (document.body) document.body.classList.remove('yz-card-open');
+      if (document.body && document.body.classList) document.body.classList.remove('yz-card-open');
       var mr = document.getElementById('yzMore');
       var mb = document.getElementById('yzMoreB');
-      if (mr) mr.classList.remove('open');
-      if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
+      if (mr && mr.classList) mr.classList.remove('open');
+      if (mb) { if (mb.classList) mb.classList.remove('on'); if (typeof mb.setAttribute === 'function') mb.setAttribute('aria-expanded', 'false'); }
     }
   }
 
@@ -208,7 +211,7 @@
       ' (Build #' + (Number.isFinite(safeNum(inf.build_number)) ? safeNum(inf.build_number) : 0) + ')</div>' +
       '<div style="color:#94a3b8;font-size:11px;margin-bottom:8px;">ענף: ' +
       escHtml(inf.branch || 'twin-world') + ' · קומיט: ' +
-      escHtml(String(inf.commit || '').slice(0, 7)) + ' · ' +
+      escHtml(inf.commit && typeof inf.commit !== 'symbol' ? String(inf.commit).slice(0, 7) : '') + ' · ' +
       escHtml(inf.released_at || '') + '</div>' +
       '<div style="background:rgba(255,255,255,0.06);padding:6px 8px;border-radius:8px;margin-bottom:8px;font-size:11px;">' +
       '⚡ <b>FPS:</b> ' + fps.toFixed(0) +
@@ -237,11 +240,13 @@
       if (typeof window !== 'undefined') {
         S.keyFn = function (e) { if (e && (e.code === 'Escape' || e.key === 'Escape') && S.panelOpen) { closePanel(); e._yzHandled = true; if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation(); } };
         if (typeof window.addEventListener === 'function') window.addEventListener('keydown', S.keyFn, true);
-        window.YZW_VersionHUD = {
-          getVersionInfo: function () { return Object.assign({}, S.info, { budgets: Object.assign({}, S.info.budgets), highlights: S.info.highlights.slice() }); },
-          formatBadgeLabel: function () { return formatBadgeLabel(S.info); },
-          closePanel: closePanel
-        };
+        try {
+          window.YZW_VersionHUD = {
+            getVersionInfo: function () { return Object.assign({}, S.info, { budgets: Object.assign({}, S.info.budgets), highlights: S.info.highlights.slice() }); },
+            formatBadgeLabel: function () { return formatBadgeLabel(S.info); },
+            closePanel: closePanel
+          };
+        } catch (_) {}
       }
     },
     update: function (dt, world) {

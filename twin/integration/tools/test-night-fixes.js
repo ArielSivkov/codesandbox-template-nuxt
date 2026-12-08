@@ -14455,6 +14455,350 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
         ok(f642a, 'סבב 151 / F642 (א): 63-hud-clean.js עמיד ל-window קפוא');
         ok(f642b, 'סבב 151 / F642 (ב): 63-hud-clean.js מבודד מאזינים ושני צופים ב-pagehide');
         ok(f642c, 'סבב 151 / F642 (ג): 63-hud-clean.js מגדר document.body=null ומסונכרן ל-preview');
+
+        // --- סבבים 152–156: F643–F662 (60 בדיקות קבועות) ---
+        const mkThree152 = () => ({
+          Color: class { constructor(v = 1) { this.v = v; } setHex() {} setRGB() { return this; } setScalar() { return this; } lerp() { return this; } copy() { return this; } clone() { return new this.constructor(this.v); } multiply() { return this; } },
+          Vector2: class { constructor(x = 0, y = 0) { this.x = x; this.y = y; } set(x, y) { this.x = x; this.y = y; return this; } },
+          Vector3: class { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } setScalar() { return this; } lengthSq() { return this.x * this.x + this.y * this.y + this.z * this.z; } normalize() { return this; } clone() { return new this.constructor(this.x, this.y, this.z); } copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } lerp() { return this; } },
+          Group: class { constructor() { this.children = []; this.position = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }; this.userData = {}; } add(...xs) { for (const x of xs) { this.children.push(x); if (x) x.parent = this; } } remove(x) { const i = this.children.indexOf(x); if (i >= 0) this.children.splice(i, 1); } traverse(fn) { fn(this); for (const c of this.children) if (c && c.traverse) c.traverse(fn); else if (c) fn(c); } },
+          Object3D: class { constructor() { this.position = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }; this.matrix = {}; } updateMatrix() {} },
+          ShaderMaterial: class { constructor(o) { Object.assign(this, o); } dispose() {} },
+          SphereGeometry: class { translate() {} clone() { return new this.constructor(); } dispose() {} },
+          CylinderGeometry: class { translate() {} clone() { return new this.constructor(); } dispose() {} },
+          BoxGeometry: class { translate() {} clone() { return new this.constructor(); } dispose() {} },
+          MeshStandardMaterial: class { constructor(o) { Object.assign(this, o); } dispose() {} },
+          Mesh: class { constructor(g, m) { this.isMesh = true; this.geometry = g; this.material = m; this.position = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; }, copy() {} }; this.rotation = { x: 0, y: 0, z: 0 }; this.visible = true; this.userData = {}; } traverse(fn) { fn(this); } },
+          InstancedMesh: class { constructor(g, m, c) { this.isInstancedMesh = true; this.geometry = g; this.material = m; this.count = c; this.instanceMatrix = { needsUpdate: false }; this.userData = {}; } setMatrixAt() {} dispose() {} traverse(fn) { fn(this); } },
+          CanvasTexture: class { dispose() {} },
+          SpriteMaterial: class { constructor(o) { Object.assign(this, o); } dispose() {} },
+          Sprite: class { constructor(m) { this.material = m; this.scale = { set() {} }; this.position = { set() {} }; this.visible = false; } },
+          SRGBColorSpace: 'srgb', ACESFilmicToneMapping: 4, PCFSoftShadowMap: 2, BackSide: 1, AdditiveBlending: 2,
+          ShaderLib: { lambert: { vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <map_fragment>\n#include <normal_fragment_maps>\n#include <alphamap_fragment>\n#include <lights_fragment_begin>\n#include <lights_fragment_end>' } },
+        });
+
+        // סבב 152: F643–F646
+        const p00 = read126('integration/world/adapters/00-pres.js');
+        let f643a = false, f643b = false, f643c = false;
+        try {
+          const badLoc = { search: '?pres=1' };
+          Object.defineProperty(badLoc, 'pathname', { get() { throw new Error('p'); } });
+          Object.defineProperty(badLoc, 'hash', { get() { throw new Error('h'); } });
+          const w1 = { addEventListener() {}, removeEventListener() {} };
+          vm126.runInNewContext(p00, { window: w1, document: { readyState: 'complete', head: null, getElementById: () => null, addEventListener() {}, removeEventListener() {} }, location: badLoc, history: { replaceState() {} }, URLSearchParams, Object, setInterval: () => 1, clearInterval() {} });
+          f643a = w1.YZ_PRES === true;
+          let ivC = 0;
+          vm126.runInNewContext(p00, { window: { addEventListener() {}, removeEventListener() {} }, document: { readyState: 'complete', head: null, getElementById: id => id === 'load' ? { querySelector() { throw new Error('s'); } } : null, addEventListener() {}, removeEventListener() {} }, location: { search: '?pres=1', pathname: '/', hash: '' }, history: { replaceState() {} }, URLSearchParams, Object, setInterval: () => ++ivC, clearInterval() {} });
+          f643b = ivC === 2;
+          let ph = null, dclRm = false; const w3 = { addEventListener(k, fn) { if (k === 'pagehide') ph = fn; }, removeEventListener() {} };
+          vm126.runInNewContext(p00, { window: w3, document: { readyState: 'loading', head: null, getElementById: () => null, addEventListener() {}, removeEventListener(k) { if (k === 'DOMContentLoaded') dclRm = true; } }, location: { search: '?pres=1', pathname: '/', hash: '' }, history: { replaceState() {} }, URLSearchParams, Object, setInterval: () => 1, clearInterval() {} });
+          if (ph) ph();
+          f643c = dclRm && w3.__yzPresBooted === false;
+        } catch (_e) {}
+        ok(f643a, 'סבב 152 / F643 (א): 00-pres.js שורד location.pathname/hash זורקים');
+        ok(f643b, 'סבב 152 / F643 (ב): 00-pres.js מפעיל טיימרים גם כש-splash זורק');
+        ok(f643c, 'סבב 152 / F643 (ג): 00-pres.js מנקה DOMContentLoaded ומאפס __yzPresBooted ב-pagehide');
+
+        const b61 = read126('integration/world/adapters/61-beauty.js'), b61P = read126('preview/world/adapters/61-beauty.js');
+        let f644a = false, f644b = false, f644c = false;
+        try {
+          const d1 = []; vm126.runInNewContext(b61, { window: Object.freeze({}), YZW: { register(d) { d1.push(d); } }, THREE: mkThree152(), Math, Number, Object, Array, isFinite, URLSearchParams });
+          d1[0].init({ renderer: Object.freeze({ outputColorSpace: 'srgb', toneMapping: 0, toneMappingExposure: 1 }), scene: {}, sun: { elevation: 30 }, weather: { cloud: 0.2, wind: { x: 0, z: 0 } }, sunLight: { shadow: { mapSize: { x: 512, set() {} }, map: { dispose() { throw new Error('m'); } } } }, quality: { tier: 'medium' }, data: { MAT: {} } }, { group: () => ({ add() {} }), on() {} });
+          f644a = d1.length === 1 && d1[0].id === 'beauty';
+          const d2 = []; vm126.runInNewContext(b61, { window: {}, YZW: { register(d) { d2.push(d); } }, THREE: mkThree152(), Math, Number, Object, Array, isFinite, URLSearchParams });
+          const w2 = { renderer: { outputColorSpace: 'srgb', toneMapping: 0, toneMappingExposure: 1 }, scene: {}, camera: { position: { x: 0, y: 5, z: 0 } }, sun: { elevation: 30, dir: { x: 0, y: 1, z: 0 } }, sunLight: { shadow: { camera: { right: 50, updateProjectionMatrix() { throw new Error('u'); } } } }, player: { mode: 'walk' }, quality: { tier: 'medium' }, weather: { cloud: 0.2, wind: { x: 0, z: 0 } }, data: { MAT: {} } };
+          d2[0].init(w2, { group: () => ({ add() {} }), on() {} }); d2[0].update(0.016, w2);
+          f644b = true; f644c = b61 === b61P;
+        } catch (_e) {}
+        ok(f644a, 'סבב 152 / F644 (א): 61-beauty.js עמיד ל-renderer קפוא ול-shadow.map.dispose זורק');
+        ok(f644b, 'סבב 152 / F644 (ב): 61-beauty.js שורד updateProjectionMatrix זורק ב-update');
+        ok(f644c, 'סבב 152 / F644 (ג): 61-beauty.js מסונכרן בייט-לבייט אל preview');
+
+        const bd62 = read126('integration/world/adapters/62-beautyday.js');
+        let f645a = false, f645b = false, f645c = false;
+        try {
+          const d1 = []; vm126.runInNewContext(bd62, { window: {}, YZW: { register(d) { d1.push(d); } }, location: { search: '' }, URLSearchParams, Set, Math, Number, Object, Array, setTimeout: () => 1, clearTimeout() {} });
+          d1[0].init({ providers: Object.freeze({}), sun: { elevation: 30 } }, { group: () => ({ add() {} }), on() {}, emit() { throw new Error('e'); }, eachTile() {} });
+          f645a = d1.length === 1 && d1[0].id === 'beautyday';
+          const d2 = []; let tc = 0; vm126.runInNewContext(bd62, { window: {}, YZW: { register(d) { d2.push(d); } }, location: { search: '' }, URLSearchParams, Set, Math, Number, Object, Array, setTimeout: () => ++tc, clearTimeout() { throw new Error('c'); } });
+          d2[0].init({ providers: {}, sun: { elevation: 30 } }, { group: () => ({ add() {}, parent: { remove() {} } }), on() {}, eachTile() {} }); d2[0].dispose();
+          f645b = tc > 0; f645c = /try\s*\{\s*world\.providers\.buildingHints\s*=/.test(bd62) && /try\s*\{\s*clearTimeout\(id\)/.test(bd62);
+        } catch (_e) {}
+        ok(f645a, 'סבב 152 / F645 (א): 62-beautyday.js עמיד ל-world.providers קפוא ו-emit זורק');
+        ok(f645b, 'סבב 152 / F645 (ב): 62-beautyday.js מבודד clearTimeout זורק ב-dispose');
+        ok(f645c, 'סבב 152 / F645 (ג): 62-beautyday.js כולל הגנות חתומות בקוד');
+
+        const c35 = read126('integration/world/adapters/35-camera.js'), c35P = read126('preview/world/adapters/35-camera.js');
+        let f646a = false, f646b = false, f646c = false;
+        try {
+          const d1 = []; vm126.runInNewContext(c35, { window: Object.freeze({}), YZW: { register(d) { d1.push(d); } }, Math, Number, String, Object, Array, addEventListener() {}, removeEventListener() {} });
+          f646a = d1.length === 1 && d1[0].id === 'camera';
+          const d2 = []; let bRm = false;
+          vm126.runInNewContext(c35, { window: {}, document: { getElementById: id => id === 'yzCam' ? { remove() { bRm = true; } } : null }, YZW: { register(d) { d2.push(d); } }, Math, Number, String, Object, Array, addEventListener() {}, removeEventListener() { throw new Error('r'); } });
+          d2[0].init({ camera: { fov: 72, near: 0.3, updateProjectionMatrix() { throw new Error('u'); } } }, { on() {} }); d2[0].dispose();
+          f646b = bRm;
+          const d3 = [], w3 = {}, T3 = mkThree152();
+          vm126.runInNewContext(c35, { window: w3, THREE: T3, YZW: { register(d) { d3.push(d); } }, Math, Number, String, Object, Array, addEventListener() {}, removeEventListener() {} });
+          w3.YZCam.view = 2;
+          d3[0].update(0.016, { G27: { S: { started: true, inside: false, p: { x: 0, y: 1, z: 0 }, cam: { yaw: 0, pitch: 0.3, dist: 5 } } }, player: { mode: 'walk' }, camera: { position: new T3.Vector3(0, 2, 0), fov: 72, near: 0.3, lookAt() {} }, data: { buildingAt() { throw new Error('b'); }, H() { throw new Error('h'); } } });
+          f646c = c35 === c35P;
+        } catch (_e) {}
+        ok(f646a, 'סבב 152 / F646 (א): 35-camera.js עמיד ל-window קפוא');
+        ok(f646b, 'סבב 152 / F646 (ב): 35-camera.js מבודד removeEventListener ומסיר כפתור ב-dispose');
+        ok(f646c, 'סבב 152 / F646 (ג): 35-camera.js שורד H/buildingAt זורקים ומסונכרן ל-preview');
+
+        // סבב 153: F647–F650
+        const v01 = read126('integration/world/adapters/01-version-hud.js');
+        let f647a = false, f647b = false, f647c = false;
+        try {
+          const d1 = []; vm126.runInNewContext(v01, { window: Object.freeze({ YZW: { register(d) { d1.push(d); } }, addEventListener() {}, removeEventListener() {} }), document: { body: null, getElementById: () => null, createElement: () => ({ style: {}, setAttribute() {}, addEventListener() {} }) }, Object, Array, Number, String, Math });
+          d1[0].init({}, { on() {} }); d1[0].dispose();
+          f647a = d1.length === 1 && d1[0].id === 'studio-version-hud';
+          const d2 = [], els2 = []; let pHtml = '';
+          const mkE2 = () => { let ih = ''; return { id: '', textContent: '', style: {}, _l: {}, set innerHTML(v) { ih = v; pHtml = v; }, get innerHTML() { return ih; }, setAttribute() {}, addEventListener(k, fn) { this._l[k] = fn; } }; };
+          vm126.runInNewContext(v01, { window: { YZW: { register(d) { d2.push(d); } }, YZW_VERSION: { commit: Symbol('c') }, addEventListener() {}, removeEventListener() {} }, document: { body: { appendChild(e) { els2.push(e); } }, getElementById: () => null, createElement: mkE2 }, Object, Array, Number, String, Math, Symbol });
+          d2[0].init({}, { on() {} }); els2[0]._l.click();
+          f647b = pHtml.length > 0;
+          f647c = /if\s*\(\s*typeof document === 'undefined'\s*\|\|\s*!document\.body\s*\)/.test(v01);
+        } catch (_e) {}
+        ok(f647a, 'סבב 153 / F647 (א): 01-version-hud.js עמיד ל-window קפוא ו-document.body=null');
+        ok(f647b, 'סבב 153 / F647 (ב): 01-version-hud.js מגדר commit מסוג Symbol ב-renderPanelHtml');
+        ok(f647c, 'סבב 153 / F647 (ג): 01-version-hud.js מאמת document.body במפורש');
+
+        const s02 = read126('integration/world/adapters/02-security-and-unhang-fixes.js');
+        let f648a = false, f648b = false, f648c = false;
+        try {
+          const m2 = { exports: {} }; vm126.runInNewContext(s02, { module: m2, exports: m2.exports, URL, URLSearchParams, Object, Array, Number, String, Math });
+          const api2 = m2.exports, poison2 = { toString() { throw new Error('p'); } };
+          f648a = api2.escHtml(poison2) === '' && api2.formatBuildingPopupSafe({ f: poison2, id: poison2, fl: 4, fh: 12 }).includes('4 קומות');
+          const bL2 = {}; Object.defineProperty(bL2, 'hostname', { get() { throw new Error('h'); } }); Object.defineProperty(bL2, 'pathname', { get() { throw new Error('p'); } });
+          f648b = api2.getIsolatedAccountStorageKey(bL2) === 'w27.acct.isolated';
+          const bL3 = { hostname: 'localhost' }; Object.defineProperty(bL3, 'href', { get() { throw new Error('h'); } });
+          f648c = api2.isLocalTargetUrl('http://localhost:8788/api', bL3) === true && api2.isLocalTargetUrl(poison2, bL3) === false;
+        } catch (_e) {}
+        ok(f648a, 'סבב 153 / F648 (א): 02-security-and-unhang-fixes.js מגדר אובייקט רעל ב-escHtml ופופאפ');
+        ok(f648b, 'סבב 153 / F648 (ב): 02-security-and-unhang-fixes.js שורד location זורק ב-storageKey');
+        ok(f648c, 'סבב 153 / F648 (ג): 02-security-and-unhang-fixes.js שורד href זורק וכתובת רעל');
+
+        const a60 = read126('integration/world/adapters/60-audio.js'), a60P = read126('preview/world/adapters/60-audio.js');
+        let f649a = false, f649b = false, f649c = false;
+        try {
+          const d1 = []; vm126.runInNewContext(a60, { document: { getElementById: () => ({ remove() { throw new Error('r'); } }) }, YZW: { register(d) { d1.push(d); } }, Math, Number, String, Object, Array });
+          d1[0].dispose(Object.freeze({ audio: {} }));
+          f649a = d1.length === 1 && d1[0].id === 'audio';
+          f649b = /try\s*\{\s*road\s*=\s*world\.data\.onRoad\(/.test(a60) && /try\s*\{\s*if\s*\(\s*w\s*&&\s*w\.audio\s*\)\s*w\.audio\s*=\s*null/.test(a60);
+          f649c = a60 === a60P && /try\s*\{\s*stray\.remove\(\)/.test(a60) && /try\s*\{\s*A\.au\.update\(/.test(a60);
+        } catch (_e) {}
+        ok(f649a, 'סבב 153 / F649 (א): 60-audio.js מבודד stray.remove ו-world.audio קפוא ב-dispose');
+        ok(f649b, 'סבב 153 / F649 (ב): 60-audio.js מגדר onRoad ו-world.audio קפוא');
+        ok(f649c, 'סבב 153 / F649 (ג): 60-audio.js מבודד update ומסונכרן ל-preview');
+
+        const w20 = read126('integration/world/adapters/20-weather.js'), w20P = read126('preview/world/adapters/20-weather.js');
+        let f650a = false, f650b = false, f650c = false;
+        try {
+          const d1 = []; vm126.runInNewContext(w20, { window: { YZW: { register(d) { d1.push(d); } } }, Math, Number, String, Object, Array });
+          f650a = d1.length === 1 && d1[0].id === 'weather';
+          const fw = { scene: { fog: Object.freeze({ near: 200, far: 1500 }) }, weather: Object.freeze({ visibility: 500, attribution: 'x', _baseFog: null }), player: { mode: 'walk' } };
+          d1[0].update(0.016, fw); d1[0].dispose(fw);
+          f650b = true; f650c = w20 === w20P && /try\s*\{\s*rawSearch\s*=/.test(w20);
+        } catch (_e) {}
+        ok(f650a, 'סבב 153 / F650 (א): 20-weather.js נרשם דרך root.YZW גם ללא YZW גלובלי');
+        ok(f650b, 'סבב 153 / F650 (ב): 20-weather.js עמיד ל-fog ו-weather קפואים');
+        ok(f650c, 'סבב 153 / F650 (ג): 20-weather.js מגדר location.search ומסונכרן ל-preview');
+
+        // סבב 154: F651–F654
+        const d1m = read126('scan/measure-d1-writes.mjs');
+        ok(/try\s*\{[\s\S]+finally\s*\{[\s\S]*await\s+mf\.dispose\(\)/.test(d1m), 'סבב 154 / F651 (א): scan/measure-d1-writes.mjs סוגר Miniflare בתוך try/finally');
+        ok(/m\s*&&\s*m\.meta/.test(d1m), 'סבב 154 / F651 (ב): scan/measure-d1-writes.mjs מגדר m.meta חסר');
+        ok(/r\.ok/.test(d1m) || /try\s*\{\s*return\s*\[r\.status,\s*await\s+r\.json\(\)\]/.test(d1m), 'סבב 154 / F651 (ג): scan/measure-d1-writes.mjs מגדר תגובות שאינן JSON');
+
+        const ph10 = read126('integration/world/adapters/10-physics.js'), ph10P = read126('preview/world/adapters/10-physics.js');
+        let f652a = false, f652b = false, f652c = false;
+        try {
+          const d1 = [];
+          vm126.runInNewContext(ph10, { window: { ESH27Physics: { VERSION: '1', itmConvergence: () => 0, sunPosition: () => ({ elevation: 30, azimuth: 180 }), sunVector: () => ({ x: 0, y: 1, z: 0 }), sunTimes: () => ({}) } }, YZW: { register(d) { d1.push(d); }, setTime() { throw new Error('s'); } }, Date, Math, Number, String, Object, Array });
+          const fw = { providers: Object.freeze({}), sun: Object.freeze({ source: 'base' }), clock: { date: new Date() } };
+          d1[0].init(fw); d1[0].dispose(fw);
+          f652a = d1.length === 1 && d1[0].id === 'physics';
+          const d2 = [];
+          vm126.runInNewContext(ph10, { window: { ESH27Physics: { itmConvergence: () => 0, createDrone: () => ({ s: { p: { x: 0, y: 5, z: 0 }, v: { x: 0, y: 0, z: 0 }, collided: 0, landed: false }, groundY: 0, heading: () => 0 }), createWind: () => ({}), createStepper: () => ({ advance: () => ({}), pose: () => ({ p: { x: 0, y: 5, z: 0 }, q: { x: 0, y: 0, z: 0, w: 1 } }) }) } }, YZW: { register(d) { d2.push(d); }, notice() {}, setTime() {} }, Date, Math, Number, String, Object, Array });
+          const w2 = { providers: {}, weather: { windSpeed: 3, windFrom: 90, gust: 1.2 }, G27: { S: { heading: 0, cam: { yaw: 0, pitch: 0.3 } }, drone: Object.freeze({ visible: true, position: { set() {} }, quaternion: { set() {} } }) }, data: { near() { throw new Error('n'); }, H() { throw new Error('h'); } }, player: { pos: { x: 0, y: 5, z: 0 } } };
+          d2[0].init(w2); d2[0].modes[0].enter(w2, 'walk', { x: 0, y: 5, z: 0 });
+          const res10 = d2[0].modes[0].update(0.016, w2, {}); d2[0].dispose(w2);
+          f652b = !!(res10 && Number.isFinite(res10.y)); f652c = ph10 === ph10P;
+        } catch (_e) {}
+        ok(f652a, 'סבב 154 / F652 (א): 10-physics.js עמיד ל-providers/sun קפואים ו-setTime זורק');
+        ok(f652b, 'סבב 154 / F652 (ב): 10-physics.js שורד חוסר floorAt, near/H זורקים ו-drone קפוא');
+        ok(f652c, 'סבב 154 / F652 (ג): 10-physics.js מסונכרן ל-preview');
+
+        const pg52 = read126('integration/world/adapters/52-procgen.js'), pg52P = read126('preview/world/adapters/52-procgen.js');
+        let f653a = false, f653b = false, f653c = false;
+        try {
+          const d1 = []; let cwD = false, rRm = false;
+          const Tpg = { Vector3: class { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set() { return this; } }, Quaternion: class { setFromAxisAngle() { return this; } }, Matrix4: class { compose() {} }, Color: class { setHex() { return this; } }, CylinderGeometry: class { translate() {} toNonIndexed() { return { attributes: { position: { count: 1, array: new Float32Array(3) }, normal: { count: 1, array: new Float32Array(3) } }, dispose() {} }; } dispose() {} }, QuadraticBezierCurve3: class {}, TubeGeometry: class { toNonIndexed() { return { attributes: { position: { count: 1, array: new Float32Array(3) }, normal: { count: 1, array: new Float32Array(3) } }, dispose() {} }; } dispose() {} }, BufferGeometry: class { setAttribute() {} dispose() { throw new Error('b'); } }, BufferAttribute: class {}, BoxGeometry: class { dispose() { throw new Error('x'); } }, PlaneGeometry: class { rotateX() {} dispose() { cwD = true; } }, MeshLambertMaterial: class { dispose() { throw new Error('m'); } }, MeshBasicMaterial: class { dispose() { throw new Error('bm'); } }, InstancedMesh: class { constructor(g, m) { this.geometry = g; this.material = m; this.parent = { remove() { throw new Error('r'); } }; } dispose() { throw new Error('i'); } } };
+          vm126.runInNewContext(pg52, { window: { ESH_PROCGEN: {} }, THREE: Tpg, YZW: { register(d) { d1.push(d); }, bus: { emit() { throw new Error('e'); } } }, fetch: async () => ({ ok: true, json: async () => ({}) }), Float32Array, Map, Math, Number, String, Object, Array, Promise });
+          const wp = { providers: Object.freeze({}) };
+          await d1[0].init(wp, { group: () => ({ add() {}, parent: { remove() { rRm = true; } } }), eachTile() {}, on() {} });
+          d1[0].dispose(wp);
+          f653a = cwD && rRm;
+          f653b = /try\s*\{\s*hv\s*=\s*H\(/.test(pg52) || /try\s*\{\s*const\s+hv\s*=\s*H\(/.test(pg52);
+          f653c = pg52 === pg52P && /try\s*\{\s*if\s*\(\s*typeof YZW !== 'undefined'/.test(pg52);
+        } catch (_e) {}
+        ok(f653a, 'סבב 154 / F653 (א): 52-procgen.js מבודד שחרור משאבי GPU ומסיר root ב-dispose');
+        ok(f653b, 'סבב 154 / F653 (ב): 52-procgen.js מבודד H/onRoad זורקים ב-rebuild');
+        ok(f653c, 'סבב 154 / F653 (ג): 52-procgen.js מבודד emit ומסונכרן ל-preview');
+
+        const ac57 = read126('integration/world/adapters/57-ariel-car.js'), ac57P = read126('preview/world/adapters/57-ariel-car.js');
+        ok(/geos\.forEach\(g => \{ try \{ g\.dispose\(\); \} catch/.test(ac57) && /mats\.forEach\(m => \{ try \{ m\.dispose\(\); \} catch/.test(ac57) && /texs\.forEach\(t => \{ try \{ t\.dispose\(\); \} catch/.test(ac57), 'סבב 154 / F654 (א): 57-ariel-car.js מבודד שחרור גאומטריות, חומרים וטקסטורות ב-dispose');
+        ok(/try\s*\{\s*if\s*\(\s*ST\.car\s*\)\s*ST\.car\.remove\(ST\.model\)/.test(ac57) && /for\s*\(\s*const\s+c\s+of\s+ST\.hidden\s*\)\s*if\s*\(\s*c\s*\)\s*\{\s*try\s*\{\s*c\.visible\s*=\s*true/.test(ac57), 'סבב 154 / F654 (ב): 57-ariel-car.js מבודד הסרת מודל ושחזור רכיבים מוסתרים');
+        ok(ac57 === ac57P, 'סבב 154 / F654 (ג): 57-ariel-car.js מסונכרן ל-preview');
+
+        // סבב 155: F655–F658
+        const hd53 = read126('integration/world/adapters/53-materials-hd.js'), hd53P = read126('preview/world/adapters/53-materials-hd.js');
+        let f655a = false, f655b = false, f655c = false;
+        try {
+          const d1 = []; vm126.runInNewContext(hd53, { window: Object.freeze({}), THREE: mkThree152(), YZW: { register(d) { d1.push(d); } }, Set, Map, Float64Array, Int32Array, Uint8Array, Math, Number, String, Object, Array, isFinite, performance: { now: () => 1000 } });
+          f655a = d1.length === 1 && d1[0].id === 'hd';
+          const d2 = []; vm126.runInNewContext(hd53, { window: {}, THREE: mkThree152(), YZW: { register(d) { d2.push(d); }, plugins: () => [] }, Set, Map, Float64Array, Int32Array, Uint8Array, Math, Number, String, Object, Array, isFinite, performance: { now: () => 5000 } });
+          const wh = { G27: { S: { started: true } }, quality: { tier: 'medium' }, sun: { elevation: -10 }, camera: { position: { x: 0, y: 2, z: 0 }, getWorldDirection() { throw new Error('g'); } }, providers: { lamps: [{ x: 1, z: 1 }] }, data: { W: { tiles: new Map(), MAT: {} }, H() { throw new Error('h'); } } };
+          d2[0].init(wh, { eachTile() {}, on() {}, emit() {} }); d2[0].update(1.0, wh);
+          f655b = /try\s*\{\s*S\.mat\.road\.dispose\(\)/.test(hd53) && /try\s*\{\s*t\.dispose\(\)/.test(hd53);
+          f655c = hd53 === hd53P && /try\s*\{\s*world\.camera\.getWorldDirection\(/.test(hd53);
+        } catch (_e) {}
+        ok(f655a, 'סבב 155 / F655 (א): 53-materials-hd.js עמיד ל-window קפוא בטעינה');
+        ok(f655b, 'סבב 155 / F655 (ב): 53-materials-hd.js מבודד restoreAll ושורד updateLamps זורק');
+        ok(f655c, 'סבב 155 / F655 (ג): 53-materials-hd.js מגדר getWorldDirection ומסונכרן ל-preview');
+
+        const ls63 = read126('integration/world/adapters/63-livestreet.js');
+        let f656a = false, f656b = false, f656c = false;
+        try {
+          const d1 = []; vm126.runInNewContext(ls63, { window: {}, YZW: { register(d) { d1.push(d); } }, location: { search: '' }, URLSearchParams, Set, Map, Math, Number, String, Object, Array, performance: { now: () => 0 } });
+          d1[0].init({ providers: Object.freeze({}) }, { group: () => ({ add() {} }), emit() { throw new Error('e'); }, eachTile() {} }); d1[0].dispose();
+          f656a = d1.length === 1 && d1[0].id === 'livestreet';
+          const d2 = [], w2 = { G27NPC: { sim: { agents: [{ state: 'walk', x: 200, z: 200 }] } } };
+          vm126.runInNewContext(ls63, { window: w2, THREE: mkThree152(), YZW: { register(d) { d2.push(d); } }, location: { search: '' }, URLSearchParams, Set, Map, Math, Number, String, Object, Array, performance: { now: () => 0 } });
+          w2.YZLiveStreet.walkPts = [30, 0, 35, 0];
+          d2[0].update(7, { sun: { elevation: 30 }, player: { pos: { x: 0, y: 0, z: 0 } }, camera: { getWorldDirection() { throw new Error('g'); } }, coords: { toScene: () => ({ x: 0, z: 0 }) } });
+          f656b = /try\s*\{\s*cam\.getWorldDirection\(/.test(ls63) && /Array\.isArray\(sim\.pathQueue\)/.test(ls63);
+          f656c = /if\s*\(\s*!t\s*\)\s*continue/.test(ls63) && /try\s*\{\s*world\.providers\.buildingHints\s*=/.test(ls63);
+        } catch (_e) {}
+        ok(f656a, 'סבב 155 / F656 (א): 63-livestreet.js עמיד ל-world.providers קפוא ו-emit זורק');
+        ok(f656b, 'סבב 155 / F656 (ב): 63-livestreet.js מגדר getWorldDirection ו-pathQueue חסר ב-people');
+        ok(f656c, 'סבב 155 / F656 (ג): 63-livestreet.js מגדר עצים ריקים ב-plantTrees ו-providers קפוא');
+
+        const m60 = read126('integration/world/adapters/60-missions-and-avatar-style.js');
+        let f657a = false, f657b = false, f657c = false;
+        try {
+          const d1 = [], T1 = mkThree152(); let dc = 0; const OI = T1.InstancedMesh; T1.InstancedMesh = class extends OI { dispose() { dc++; } };
+          vm126.runInNewContext(m60, { window: Object.freeze({ YZW: { register(d) { d1.push(d); } }, YZW_placeITM() { throw new Error('p'); } }), Math, Number, String, Object, Array, Set, URLSearchParams });
+          d1[0].init({ THREE: T1, scene: { add() { throw new Error('a'); }, remove() {} } });
+          f657a = dc >= 1;
+          const d2 = [], T2 = mkThree152(), OM = T2.MeshStandardMaterial; T2.MeshStandardMaterial = class extends OM { constructor(o) { super(o); Object.freeze(this); } };
+          const w2 = { YZW: { register(d) { d2.push(d); } } };
+          vm126.runInNewContext(m60, { window: w2, Math, Number, String, Object, Array, Set, URLSearchParams });
+          const wo2 = { THREE: T2, scene: { add() {}, remove() {} } }; d2[0].init(wo2); d2[0].update(0.016, wo2);
+          f657b = Object.isFrozen(w2.ESH27_MissionB); d2[0].dispose(wo2);
+          f657c = /try\s*\{\s*S\.group\.remove\(S\.previewAvatar\)/.test(m60) && /try\s*\{\s*S\.beaconsMesh\.material\.emissiveIntensity\s*=/.test(m60);
+        } catch (_e) {}
+        ok(f657a, 'סבב 155 / F657 (א): 60-missions-and-avatar-style.js מנקה GPU כש-scene.add זורק ועמיד ל-window קפוא');
+        ok(f657b, 'סבב 155 / F657 (ב): 60-missions-and-avatar-style.js שורד חומר קפוא ומקפיא את ESH27_MissionB');
+        ok(f657c, 'סבב 155 / F657 (ג): 60-missions-and-avatar-style.js מבודד setCharacterStyle ו-update');
+
+        const c14 = read126('integration/world/adapters/14-drawcall-coalescer-120gate.js');
+        let f658a = false, f658b = false, f658c = false;
+        try {
+          const m14 = { exports: {} }; vm126.runInNewContext(c14, { module: m14, exports: m14.exports, Map, Set, Float32Array, Uint16Array, Uint32Array, Math, Number, String, Object, Array });
+          const api14 = m14.exports, T14 = mkThree152(), OI14 = T14.InstancedMesh; T14.InstancedMesh = class extends OI14 { dispose() { throw new Error('i'); } };
+          const sc14 = new T14.Group(); sc14.isScene = true;
+          const sg14 = { uuid: 'g1', attributes: { position: { count: 3, array: new Float32Array(9) } }, dispose() { throw new Error('g'); } };
+          const sm14 = { type: 'MeshLambertMaterial', color: { getHexString: () => 'ffffff' }, dispose() { throw new Error('m'); } };
+          const arr14 = []; for (let i = 0; i < 4; i++) { const mm = new T14.Mesh(sg14, sm14); mm.name = 'm' + i; mm.matrixWorld = {}; mm.updateMatrixWorld = () => {}; sc14.add(mm); arr14.push(mm); }
+          const h14 = api14.coalesceIntegrationScene(T14, sc14, { minInstancedCount: 4 }); h14.dispose();
+          f658a = arr14.every(mm => mm.visible === true);
+          const Tp14 = mkThree152(); delete Tp14.Group;
+          const r14 = api14.coalesceIntegrationScene(Tp14, { traverse() {}, add() { throw new Error('a'); } });
+          f658b = !!(r14 && r14.batchesCreated === 0);
+          const fT14 = { WebGLRenderer: function () {} }; fT14.WebGLRenderer.prototype.render = function () { return 'ok'; };
+          api14.installRendererAutoCoalesceHook(fT14);
+          const rr14 = fT14.WebGLRenderer.prototype.render.call({ info: { render: { calls: 10 } } }, Object.freeze({ isScene: true, traverse() {} }), {});
+          api14.ADAPTER_SPEC.dispose();
+          f658c = rr14 === 'ok';
+        } catch (_e) {}
+        ok(f658a, 'סבב 155 / F658 (א): 14-drawcall-coalescer-120gate.js משחזר hiddenOriginals גם כש-dispose זורק');
+        ok(f658b, 'סבב 155 / F658 (ב): 14-drawcall-coalescer-120gate.js שורד THREE חלקי ללא Group');
+        ok(f658c, 'סבב 155 / F658 (ג): 14-drawcall-coalescer-120gate.js עמיד לסצנה קפואה בהוק הציור');
+
+        // סבב 156: F659–F662
+        const bb65 = read126('integration/world/adapters/65-bina-bonah-assets.js');
+        let f659a = false, f659b = false, f659c = false;
+        try {
+          let disp65 = 0;
+          const mkB = () => ({ Group: class { constructor() { this.children = []; this.position = { set() {} }; this.userData = {}; } add(...xs) { this.children.push(...xs); } traverse(fn) { fn(this); for (const c of this.children) fn(c); } }, BoxGeometry: class { dispose() { disp65++; } }, MeshStandardMaterial: class { dispose() { disp65++; } }, Mesh: class { constructor(g, m) { this.geometry = g; this.material = m; this.position = { y: 0 }; } } });
+          const d1 = [], w1 = { YZW: { register(d) { d1.push(d); } }, THREE: mkB() };
+          vm126.runInNewContext(bb65, { window: w1, Math, Number, String, Object, Array, Set });
+          d1[0].init({ scene: { add() {}, remove() {} } });
+          const { spawnInScene } = w1.ESHBinaBonah; const mm65 = spawnInScene('BL-01', 1, 2, 3);
+          f659a = !!(mm65 && mm65.userData && mm65.userData.binaAsset && mm65.userData.binaAsset.id === 'BL-01'); d1[0].dispose();
+          disp65 = 0; const d2 = [], w2 = { YZW: { register(d) { d2.push(d); } }, THREE: mkB() };
+          vm126.runInNewContext(bb65, { window: w2, Math, Number, String, Object, Array, Set });
+          d2[0].init({ scene: { add() { throw new Error('a'); }, remove() {} } });
+          w2.ESHBinaBonah.spawnInScene('BL-01', 0, 0, 0);
+          f659b = disp65 >= 4; d2[0].dispose();
+          vm126.runInNewContext(bb65, { window: { YZW: { register() { throw new Error('r'); } } }, Math, Number, String, Object, Array, Set });
+          f659c = true;
+        } catch (_e) {}
+        ok(f659a, 'סבב 156 / F659 (א): 65-bina-bonah-assets.js תומך בקריאת spawnInScene לא-כרוכה');
+        ok(f659b, 'סבב 156 / F659 (ב): 65-bina-bonah-assets.js משחרר GPU כש-scene.add זורק');
+        ok(f659c, 'סבב 156 / F659 (ג): 65-bina-bonah-assets.js שורד YZW.register זורק');
+
+        const sl15 = read126('integration/world/adapters/15-sea-lod-governor.js');
+        let f660a = false, f660b = false, f660c = false;
+        try {
+          const d1 = []; vm126.runInNewContext(sl15, { globalThis: Object.freeze({ YZW: { register(d) { d1.push(d); } } }), Float32Array, Uint16Array, Uint32Array, Math, Number, String, Object, Array });
+          f660a = d1.length === 1 && d1[0].id === 'sea-lod-governor';
+          const m15 = { exports: {} }; vm126.runInNewContext(sl15, { module: m15, exports: m15.exports, Float32Array, Uint16Array, Uint32Array, Math, Number, String, Object, Array });
+          const desc15 = m15.exports.createHostDescriptor(), inst15 = desc15.init({ qualityTier: 'low' }, { on() {}, emit() {} });
+          inst15.dispose = () => { throw new Error('d'); }; desc15.dispose(); desc15.dispose();
+          f660b = true;
+          vm126.runInNewContext(sl15, { globalThis: Object.freeze({ YZW: { register() { throw new Error('r'); } } }), Float32Array, Uint16Array, Uint32Array, Math, Number, String, Object, Array });
+          f660c = true;
+        } catch (_e) {}
+        ok(f660a, 'סבב 156 / F660 (א): 15-sea-lod-governor.js עמיד ל-root קפוא');
+        ok(f660b, 'סבב 156 / F660 (ב): 15-sea-lod-governor.js מבודד instance.dispose זורק ומאפס מצביע');
+        ok(f660c, 'סבב 156 / F660 (ג): 15-sea-lod-governor.js שורד YZW.register זורק');
+
+        const ng34 = read126('integration/world/adapters/34-negev-desert-biome.js');
+        let f661a = false, f661b = false, f661c = false;
+        try {
+          const d1 = []; vm126.runInNewContext(ng34, { globalThis: Object.freeze({ YZW: { register(d) { d1.push(d); } } }), Math, Number, String, Object, Array });
+          const w1 = { camera: { position: { x: 0, z: 0 } }, coords: { toITM: () => ({ E: 180000, N: 570000 }) }, sun: { elevation: 30 } };
+          d1[0].init(w1); d1[0].update(0.016, w1); d1[0].dispose(w1);
+          f661a = d1.length === 1 && w1._negevBiomeActive === false;
+          const d2 = []; vm126.runInNewContext(ng34, { globalThis: { YZW: { register(d) { d2.push(d); } } }, Math, Number, String, Object, Array });
+          const sw = Object.seal({ camera: { position: { x: 0, z: 0 } }, coords: { toITM: () => ({ E: 180000, N: 570000 }) }, sun: { elevation: 30 } });
+          d2[0].init(sw); d2[0].update(0.016, sw); d2[0].dispose(sw);
+          f661b = true;
+          vm126.runInNewContext(ng34, { globalThis: Object.freeze({ YZW: { register() { throw new Error('r'); } } }), Math, Number, String, Object, Array });
+          f661c = true;
+        } catch (_e) {}
+        ok(f661a, 'סבב 156 / F661 (א): 34-negev-desert-biome.js עמיד ל-root קפוא לאורך init/update/dispose');
+        ok(f661b, 'סבב 156 / F661 (ב): 34-negev-desert-biome.js שורד world אטום שאינו ניתן להרחבה');
+        ok(f661c, 'סבב 156 / F661 (ג): 34-negev-desert-biome.js שורד YZW.register זורק');
+
+        const hst = read126('integration/world/host/host.js');
+        let f662a = false, f662b = false, f662c = false;
+        try {
+          const wh = { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} };
+          const fdh = { body: { appendChild() {}, classList: { add() {}, remove() {} }, dataset: {} }, head: { appendChild() {} }, getElementById: () => null, addEventListener() {}, removeEventListener() {}, createElement: () => ({ id: '', className: '', style: {}, setAttribute() {}, appendChild() {}, remove() {}, children: [], querySelector: () => null, querySelectorAll: () => [] }) };
+          vm126.runInNewContext(hst, { window: wh, document: fdh, location: { search: '', href: 'http://localhost/' }, matchMedia: () => ({ matches: false }), localStorage: { getItem: () => null, setItem() {} }, performance: { now: () => 0 }, URL, URLSearchParams, Map, Set, Date, Math, Number, String, Object, Array, JSON, setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {}, addEventListener() {}, removeEventListener() {}, console: { warn() {}, error() {}, log() {} } });
+          wh.YZW.frameFault(null); wh.YZW.notice(Symbol('s'));
+          f662a = wh.YZW.faults.length === 1 && typeof wh.YZW.faults[0].msg === 'string';
+          f662b = /function disposeObj\(o\)\s*\{\s*if\s*\(\s*!o\s*\|\|\s*typeof o\.traverse !== 'function'\s*\)\s*return/.test(hst) && /rec\.unsub\.forEach\(u => \{ try \{ u\(\); \} catch/.test(hst);
+          f662c = /const safeClose = fn => \{ try \{ if \(typeof fn === 'function'\) fn\(\); \} catch/.test(hst);
+        } catch (_e) {}
+        ok(f662a, 'סבב 156 / F662 (א): host/host.js מגדר frameFault(null) ו-notice(Symbol)');
+        ok(f662b, 'סבב 156 / F662 (ב): host/host.js מבודד disposeObj ולולאת unsub ב-stopPlugin');
+        ok(f662c, 'סבב 156 / F662 (ג): host/host.js מבודד סוגרי לוחות ב-openSheet ו-goHome');
       }
     }
   }

@@ -20,59 +20,62 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
   } else if (root) {
-    root.ESHNegevBiome = factory();
+    var api = factory();
+    if (!Object.isFrozen(root)) { try { root.ESHNegevBiome = api; } catch (_) {} }
     if (root.YZW && typeof root.YZW.register === 'function') {
       var lastWorld = null;
-      root.YZW.register({
-        id: 'negev-desert-biome',
-        name: 'ביומת מדבר הנגב ובקעת באר שבע (מופעלת דרומית ל-N=605000)',
-        dept: 'spatial-south',
-        order: 34,
-        init: function (world) {
-          if (world && typeof world === 'object' && !Object.isFrozen(world)) {
-            if (world._negevBiomeActive) {
-              root.ESHNegevBiome.disposeNegevLookFromWorld(world);
-              world._negevBiomeActive = false;
+      try {
+        root.YZW.register({
+          id: 'negev-desert-biome',
+          name: 'ביומת מדבר הנגב ובקעת באר שבע (מופעלת דרומית ל-N=605000)',
+          dept: 'spatial-south',
+          order: 34,
+          init: function (world) {
+            if (world && typeof world === 'object' && !Object.isFrozen(world)) {
+              if (world._negevBiomeActive) {
+                try { api.disposeNegevLookFromWorld(world); } catch (_) {}
+                try { world._negevBiomeActive = false; } catch (_) {}
+              }
+              try {
+                world.negevBiome = api;
+                world._negevBiomeActive = false;
+                lastWorld = world;
+              } catch (_) { /* ignore non-extensible world */ }
             }
-            try {
-              world.negevBiome = root.ESHNegevBiome;
-              world._negevBiomeActive = false;
-              lastWorld = world;
-            } catch (_) { /* ignore non-extensible world */ }
-          }
-        },
-        update: function (_dt, world) {
-          if (!world || !world.camera || !world.camera.position) return;
-          var toItm = typeof root.YZW_worldToITM === 'function'
-            ? root.YZW_worldToITM
-            : (world.coords && (world.coords.toRealITM || world.coords.toITM));
-          if (typeof toItm !== 'function') return;
-          var cx = world.camera.position.x, cz = world.camera.position.z;
-          if (!Number.isFinite(cx) || !Number.isFinite(cz)) return;
-          var itm;
-          try { itm = toItm(cx, cz); } catch (_) { return; }
-          var inNegev = !!(itm && Number.isFinite(itm.N) && itm.N < 605000);
-          if (inNegev && !world._negevBiomeActive) {
-            var sunDeg = world.sun && Number.isFinite(world.sun.elevation) ? world.sun.elevation : 35;
-            root.ESHNegevBiome.applyNegevLookToWorld(world, { solarElevationDeg: sunDeg });
-            if (!Object.isFrozen(world)) world._negevBiomeActive = true;
-          } else if (!inNegev && world._negevBiomeActive) {
-            root.ESHNegevBiome.disposeNegevLookFromWorld(world);
-            if (!Object.isFrozen(world)) world._negevBiomeActive = false;
-          }
-        },
-        dispose: function (world) {
-          world = (world && typeof world === 'object') ? world : lastWorld;
-          if (world && typeof world === 'object' && !Object.isFrozen(world)) {
-            if (world._negevBiomeActive) {
-              root.ESHNegevBiome.disposeNegevLookFromWorld(world);
-              world._negevBiomeActive = false;
+          },
+          update: function (_dt, world) {
+            if (!world || !world.camera || !world.camera.position) return;
+            var toItm = typeof root.YZW_worldToITM === 'function'
+              ? root.YZW_worldToITM
+              : (world.coords && (world.coords.toRealITM || world.coords.toITM));
+            if (typeof toItm !== 'function') return;
+            var cx = world.camera.position.x, cz = world.camera.position.z;
+            if (!Number.isFinite(cx) || !Number.isFinite(cz)) return;
+            var itm;
+            try { itm = toItm(cx, cz); } catch (_) { return; }
+            var inNegev = !!(itm && Number.isFinite(itm.N) && itm.N < 605000);
+            if (inNegev && !world._negevBiomeActive) {
+              var sunDeg = world.sun && Number.isFinite(world.sun.elevation) ? world.sun.elevation : 35;
+              try { api.applyNegevLookToWorld(world, { solarElevationDeg: sunDeg }); } catch (_) {}
+              if (!Object.isFrozen(world)) { try { world._negevBiomeActive = true; } catch (_) {} }
+            } else if (!inNegev && world._negevBiomeActive) {
+              try { api.disposeNegevLookFromWorld(world); } catch (_) {}
+              if (!Object.isFrozen(world)) { try { world._negevBiomeActive = false; } catch (_) {} }
             }
-            try { delete world.negevBiome; } catch (_) { /* */ }
+          },
+          dispose: function (world) {
+            world = (world && typeof world === 'object') ? world : lastWorld;
+            if (world && typeof world === 'object' && !Object.isFrozen(world)) {
+              if (world._negevBiomeActive) {
+                try { api.disposeNegevLookFromWorld(world); } catch (_) {}
+                try { world._negevBiomeActive = false; } catch (_) {}
+              }
+              try { delete world.negevBiome; } catch (_) { /* */ }
+            }
+            if (lastWorld === world) lastWorld = null;
           }
-          if (lastWorld === world) lastWorld = null;
-        }
-      });
+        });
+      } catch (_) {}
     }
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {

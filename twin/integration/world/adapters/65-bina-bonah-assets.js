@@ -669,48 +669,76 @@
     return !!(T && typeof T.Group === "function" && typeof T.Mesh === "function" && typeof T.BoxGeometry === "function" && typeof T.MeshStandardMaterial === "function");
   }
 
-  window.YZW.register({
-    id: "bina-bonah-assets",
-    name: "A27 בינה בונה – 31 נכסי רובוטיקה, תשתיות ומבנים (שעה 83/100 · Rev 8.3)",
-    dept: "bina-bonah",
-    order: 65,
-    init: function (world) {
-      clearSpawned(world);
-      initWorld = world || null;
-      active = true;
-      var api = Object.freeze({
-        version: "1.2.0-hour83", hour: 83, globalSfMin: 2.1643, serialBomIls: 197800, coreUnitSerialIls: 53850, stepGlbAssemblies: 204,
-        catalog: CATALOG,
-        getAsset: function (id) {
-          var found = CATALOG.find(function (a) { return a.id === id; });
-          return found ? Object.assign({}, found) : undefined;
-        },
-        spawnInScene: function (id, x, y, z) {
-          var item = this.getAsset(id) || Object.assign({}, CATALOG[0]);
-          if (!active || !hasFullThree(window.THREE) || !world || !world.scene || typeof world.scene.add !== "function") return item;
-          if (spawned.length >= 200) return item;
-          var mesh = buildLowPolyUnit(window.THREE, item);
-          if (mesh && mesh.position && typeof mesh.position.set === "function") {
-            mesh.position.set(
-              Number.isFinite(x) ? clampCoord(x) : 0,
-              Number.isFinite(y) ? clampCoord(y) : 0,
-              Number.isFinite(z) ? clampCoord(z) : 0
-            );
+  function getAssetById(id) {
+    var found = CATALOG.find(function (a) { return a.id === id; });
+    return found ? Object.assign({}, found) : undefined;
+  }
+
+  function disposeSingleUnit(m) {
+    if (!m) return;
+    var seenG = new Set(), seenM = new Set();
+    try {
+      if (typeof m.traverse === "function") {
+        m.traverse(function (node) {
+          if (!node) return;
+          try { if (node.geometry && !seenG.has(node.geometry) && typeof node.geometry.dispose === "function") { seenG.add(node.geometry); node.geometry.dispose(); } } catch (_) {}
+          try { if (node.isInstancedMesh && typeof node.dispose === "function") node.dispose(); } catch (_) {}
+          if (node.material) {
+            var ms = Array.isArray(node.material) ? node.material : [node.material];
+            ms.forEach(function (mt) { try { if (mt && !seenM.has(mt) && typeof mt.dispose === "function") { seenM.add(mt); mt.dispose(); } } catch (_) {} });
           }
-          try {
-            world.scene.add(mesh);
-            spawned.push(mesh);
-          } catch (_) { return item; }
-          return mesh;
-        }
-      });
-      if (!Object.isFrozen(window)) { try { window.ESHBinaBonah = api; } catch (_) {} }
-    },
-    dispose: function (world) {
-      active = false;
-      clearSpawned(world);
-      initWorld = null;
-      if (typeof window !== "undefined" && !Object.isFrozen(window)) { try { window.ESHBinaBonah = null; } catch (_) {} }
-    }
-  });
+        });
+      }
+    } catch (_) {}
+  }
+
+  try {
+    window.YZW.register({
+      id: "bina-bonah-assets",
+      name: "A27 בינה בונה – 31 נכסי רובוטיקה, תשתיות ומבנים (שעה 83/100 · Rev 8.3)",
+      dept: "bina-bonah",
+      order: 65,
+      init: function (world) {
+        clearSpawned(world);
+        initWorld = world || null;
+        active = true;
+        var api = Object.freeze({
+          version: "1.2.0-hour83", hour: 83, globalSfMin: 2.1643, serialBomIls: 197800, coreUnitSerialIls: 53850, stepGlbAssemblies: 204,
+          catalog: CATALOG,
+          getAsset: getAssetById,
+          spawnInScene: function (id, x, y, z) {
+            var item = getAssetById(id) || Object.assign({}, CATALOG[0]);
+            if (!active || !hasFullThree(window.THREE) || !world || !world.scene || typeof world.scene.add !== "function") return item;
+            if (spawned.length >= 200) return item;
+            var mesh;
+            try { mesh = buildLowPolyUnit(window.THREE, item); } catch (_) { return item; }
+            if (mesh && mesh.position && typeof mesh.position.set === "function") {
+              try {
+                mesh.position.set(
+                  Number.isFinite(x) ? clampCoord(x) : 0,
+                  Number.isFinite(y) ? clampCoord(y) : 0,
+                  Number.isFinite(z) ? clampCoord(z) : 0
+                );
+              } catch (_) {}
+            }
+            try {
+              world.scene.add(mesh);
+              spawned.push(mesh);
+            } catch (_) {
+              disposeSingleUnit(mesh);
+              return item;
+            }
+            return mesh;
+          }
+        });
+        if (!Object.isFrozen(window)) { try { window.ESHBinaBonah = api; } catch (_) {} }
+      },
+      dispose: function (world) {
+        active = false;
+        clearSpawned(world);
+        initWorld = null;
+        if (typeof window !== "undefined" && !Object.isFrozen(window)) { try { window.ESHBinaBonah = null; } catch (_) {} }
+      }
+    });
+  } catch (_) {}
 })();

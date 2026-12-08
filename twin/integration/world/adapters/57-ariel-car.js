@@ -841,34 +841,37 @@
         }
       };
       if (ST.model) {
-        if (ST.car) ST.car.remove(ST.model);
+        try { if (ST.car) ST.car.remove(ST.model); } catch (_) {}
         const geos = new Set(), mats = new Set();
-        ST.model.traverse(n => {
-          if (n.geometry && typeof n.geometry.dispose === 'function') geos.add(n.geometry);
-          if (n.material) {
-            if (Array.isArray(n.material)) n.material.forEach(m => { if (m) { collectTex(m); if (typeof m.dispose === 'function') mats.add(m); } });
-            else { collectTex(n.material); if (typeof n.material.dispose === 'function') mats.add(n.material); }
-          }
-        });
+        try {
+          ST.model.traverse(n => {
+            if (!n) return;
+            if (n.geometry && typeof n.geometry.dispose === 'function') geos.add(n.geometry);
+            if (n.material) {
+              if (Array.isArray(n.material)) n.material.forEach(m => { if (m) { collectTex(m); if (typeof m.dispose === 'function') mats.add(m); } });
+              else { collectTex(n.material); if (typeof n.material.dispose === 'function') mats.add(n.material); }
+            }
+          });
+        } catch (_) {}
         if (ST.model.userData && ST.model.userData.mats) {
-          for (const m of Object.values(ST.model.userData.mats)) if (m) { collectTex(m); if (typeof m.dispose === 'function') mats.add(m); }
+          try { for (const m of Object.values(ST.model.userData.mats)) if (m) { collectTex(m); if (typeof m.dispose === 'function') mats.add(m); } } catch (_) {}
         }
-        geos.forEach(g => g.dispose());
-        mats.forEach(m => m.dispose());
+        geos.forEach(g => { try { g.dispose(); } catch (_) {} });
+        mats.forEach(m => { try { m.dispose(); } catch (_) {} });
       }
-      if (ST.paintStd) { collectTex(ST.paintStd); if (typeof ST.paintStd.dispose === 'function') ST.paintStd.dispose(); }
+      if (ST.paintStd) { collectTex(ST.paintStd); try { if (typeof ST.paintStd.dispose === 'function') ST.paintStd.dispose(); } catch (_) {} }
       if (ST.beam) {
-        if (ST.car) ST.car.remove(ST.beam);
-        if (ST.beam.geometry && typeof ST.beam.geometry.dispose === 'function') ST.beam.geometry.dispose();
-        if (ST.beam.material) { collectTex(ST.beam.material); if (typeof ST.beam.material.dispose === 'function') ST.beam.material.dispose(); }
+        try { if (ST.car) ST.car.remove(ST.beam); } catch (_) {}
+        try { if (ST.beam.geometry && typeof ST.beam.geometry.dispose === 'function') ST.beam.geometry.dispose(); } catch (_) {}
+        if (ST.beam.material) { collectTex(ST.beam.material); try { if (typeof ST.beam.material.dispose === 'function') ST.beam.material.dispose(); } catch (_) {} }
       }
       for (const t of [texPlateCache, texRimCache, texEnvCache, texShadowCache, texBeamCache]) {
         if (t && typeof t.dispose === 'function') texs.add(t);
       }
-      texs.forEach(t => t.dispose());
+      texs.forEach(t => { try { t.dispose(); } catch (_) {} });
       texPlateCache = null; texRimCache = null; texEnvCache = null; texShadowCache = null; texBeamCache = null;
-      if (ST.car && ST.wheelsOrig) ST.car.userData.wheels = ST.wheelsOrig;
-      for (const c of ST.hidden) c.visible = true;
+      if (ST.car && ST.wheelsOrig) { try { ST.car.userData.wheels = ST.wheelsOrig; } catch (_) {} }
+      for (const c of ST.hidden) if (c) { try { c.visible = true; } catch (_) {} }
       try { if (ST.world && ST.world.arielCar) delete ST.world.arielCar; } catch (_) {}
       if (typeof ST.unsub === 'function') try { ST.unsub(); } catch (e) { /* */ }
       ST.lift = 0; ST.liftCur = 0; ST.roadT = 0;

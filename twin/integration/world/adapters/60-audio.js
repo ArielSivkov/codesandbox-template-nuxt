@@ -26,7 +26,7 @@
     if (A.au) { try { A.au.setMuted(true); } catch (e) { /* */ } try { if (A.au.dispose) A.au.dispose(); } catch (e) { /* */ } A.au = null; }
     if (A.btn) { try { A.btn.remove(); } catch (e) { /* */ } A.btn = null; }
     const stray = typeof document !== 'undefined' ? document.getElementById('yzSnd') : null;
-    if (stray) stray.remove();
+    if (stray) { try { stray.remove(); } catch (_) {} }
     A.vehMode = null; A.pushEnv = null; A.vol = 0; A.muted = false; A.envT = 0;
   }
   if (typeof YZW === 'undefined' || typeof YZW.register !== 'function') return;
@@ -57,15 +57,16 @@
       if (!A.au || !world) return;
       const safeDt = Number.isFinite(dt) && dt >= 0 ? Math.min(dt, 0.25) : 0;
       const cp = world.camera && world.camera.position;
-      if (cp && typeof A.au.setListenerFromCamera === 'function' && typeof cp.x === 'number' && typeof cp.y === 'number' && typeof cp.z === 'number' && isFinite(cp.x) && isFinite(cp.y) && isFinite(cp.z)) A.au.setListenerFromCamera(world.camera, safeDt || 1 / 60);
-      A.envT -= safeDt; if (A.envT <= 0) { A.envT = 1; if (A.pushEnv) A.pushEnv(); const p = world.player && world.player.pos;
+      if (cp && typeof A.au.setListenerFromCamera === 'function' && typeof cp.x === 'number' && typeof cp.y === 'number' && typeof cp.z === 'number' && isFinite(cp.x) && isFinite(cp.y) && isFinite(cp.z)) { try { A.au.setListenerFromCamera(world.camera, safeDt || 1 / 60); } catch (_) {} }
+      A.envT -= safeDt; if (A.envT <= 0) { A.envT = 1; if (A.pushEnv) { try { A.pushEnv(); } catch (_) {} } const p = world.player && world.player.pos;
         if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) {
-          const road = world.data && typeof world.data.onRoad === 'function' ? world.data.onRoad(p.x, p.z) : false;
-          if (typeof A.au.setEnvironment === 'function') A.au.setEnvironment({ shoreDist: shoreDist(world, p.x, p.z), areaDist: { mainRoad: road ? 10 : 60, park: 300, port: Math.hypot(p.x - 600, p.z + 2600) } });
+          let road = false;
+          if (world.data && typeof world.data.onRoad === 'function') { try { road = world.data.onRoad(p.x, p.z); } catch (_) { road = false; } }
+          if (typeof A.au.setEnvironment === 'function') { try { A.au.setEnvironment({ shoreDist: shoreDist(world, p.x, p.z), areaDist: { mainRoad: road ? 10 : 60, park: 300, port: Math.hypot(p.x - 600, p.z + 2600) } }); } catch (_) {} }
         }
       }
-      if (typeof A.au.update === 'function') A.au.update(safeDt);
+      if (typeof A.au.update === 'function') { try { A.au.update(safeDt); } catch (_) {} }
     },
-    dispose(world) { A.gen++; cleanup(); A.pushEnv = null; const w = world || A.world; if (w && w.audio) w.audio = null; A.world = null; },
+    dispose(world) { A.gen++; cleanup(); A.pushEnv = null; const w = world || A.world; try { if (w && w.audio) w.audio = null; } catch (_) {} A.world = null; },
   });
 })();

@@ -45,7 +45,7 @@
     if (!(P.bovr || P.facade) || !world || !world.providers || S.hinted) return false; S.hinted = true;
     const prev = world.providers.buildingHints, C = DATA.center, T = DATA.typology;
     const look = (id, b, tk) => !prev ? null : typeof prev === 'function' ? prev(id, b, tk) : prev instanceof Map || typeof prev.get === 'function' ? prev.get(id) : (hasOwn(prev, id) ? prev[id] : null);
-    world.providers.buildingHints = (id, b, tk) => {
+    const fn = (id, b, tk) => {
       const base = look(id, b, tk), r0 = P.bovr && hasOwn(DATA.buildings, id) ? DATA.buildings[id] : null, r = r0 && (!r0.optIn || qs.get('ls_' + r0.optIn) === '1') ? r0 : null;
       if (r) { const h = Object.assign({}, base || {}); if (r.ty) h.ty = r.ty; if (r.floors) h.floors = r.floors; if (r.h) h.h = r.h; if (r.rs) h.rs = r.rs; if (r.m && P.facade && hasOwn(MATS, r.m)) h.m = MATS[r.m]; h.src = 'livestreet ' + (r.tag || '') + ' (' + (r.photos || []).join(',') + ')'; return h; }
       if (P.typo && T && b && world.coords && world.coords.toScene) { const c = world.coords.toScene(C.E, C.N); if (c && Math.hypot(b.cx - c.x, b.cz - c.z) < T.r) {
@@ -53,7 +53,7 @@
         if (pal && pal.length) { const idStr = (id != null && typeof id !== 'symbol') ? String(id) : ''; const s = (parseInt(idStr.replace(/\D/g, '').slice(-6), 10) || 0) % pal.length; if (hasOwn(MATS, pal[s])) return Object.assign({}, base || {}, { m: MATS[pal[s]], src: (base && base.src ? base.src + ' + ' : '') + 'livestreet ' + T.tag }); } } }
       return base;
     };
-    return true;
+    try { world.providers.buildingHints = fn; return true; } catch (_) { return false; }
   }
   try { hookHints(WIN.YZW && WIN.YZW.world); } catch (e) { /* */ }
 
@@ -296,8 +296,8 @@
   function plantTrees(world) {
     const VG = WIN.YZVeg && WIN.YZVeg.veg; if (!VG || S.vegDone || !world || !world.data || !world.data.W) return false;
     const list = []; const add = (x, z, sp, crown, h) => { if (inNightCorridor(world, x, z, 4)) { S.stats.treesSkippedNight = (S.stats.treesSkippedNight || 0) + 1; return; } list.push({ x, z, species: sp, maxCrown: crown, h }); };
-    for (const t of S.trees || []) add(t.x, t.z, t.sp, t.crown);
-    for (const t of DATA.trees || []) { if (!world.coords || typeof world.coords.toScene !== 'function') break; const s = world.coords.toScene(t.E, t.N); if (s) add(s.x, s.z, t.sp, t.crown, t.h); }
+    for (const t of S.trees || []) { if (!t) continue; add(t.x, t.z, t.sp, t.crown); }
+    for (const t of DATA.trees || []) { if (!t) continue; if (!world.coords || typeof world.coords.toScene !== 'function') break; const s = world.coords.toScene(t.E, t.N); if (s) add(s.x, s.z, t.sp, t.crown, t.h); }
     if (P.bovr) for (const id in DATA.buildings) { if (!hasOwn(DATA.buildings, id)) continue; const r = DATA.buildings[id]; if (!r || !r.hide || !r.replace || (r.optIn && qs.get('ls_' + r.optIn) !== '1')) continue; const b = findRaw(world, id); if (!b) continue;
       for (const q of r.replace) add(b.x + q.dE, b.z - q.dN, q.sp, q.crown, q.h); }
     if (!list.length) { S.vegDone = true; return true; }
@@ -315,12 +315,14 @@
   function people(world) {
     const N = WIN.G27NPC, sim = N && N.sim; if (!sim || !Array.isArray(sim.agents) || !S.walkPts || !S.walkPts.length || !world || !world.sun || world.sun.elevation < 4 || !world.player || !world.player.pos || !world.camera || !world.coords || typeof world.coords.toScene !== 'function') return;
     const pp = world.player.pos, cam = world.camera, C = world.coords.toScene(DATA.center.E, DATA.center.N); if (!C || Math.hypot(pp.x - C.x, pp.z - C.z) > DATA.center.r + 60) return;
-    const fd = new THREE.Vector3(); cam.getWorldDirection(fd); let near = 0; const far = [];
-    for (const a of sim.agents) { if (a.state !== 'walk') continue; const d = Math.hypot(a.x - pp.x, a.z - pp.z); if (d < 55) near++; else if (d > 150 && far.length < 4) far.push(a); }
+    const fd = new THREE.Vector3(0, 0, -1);
+    if (typeof cam.getWorldDirection === 'function') { try { cam.getWorldDirection(fd); } catch (_) {} }
+    let near = 0; const far = [];
+    for (const a of sim.agents) { if (!a || a.state !== 'walk') continue; const d = Math.hypot(a.x - pp.x, a.z - pp.z); if (d < 55) near++; else if (d > 150 && far.length < 4) far.push(a); }
     const st = S.stats.people = S.stats.people || { near: 0, moved: 0 }; st.near = near; if (near >= 3) return;
     const W = S.walkPts, cand = []; for (let i = 0; i < W.length; i += 2) { const dx = W[i] - pp.x, dz = W[i + 1] - pp.z, d = Math.hypot(dx, dz); if (d > 22 && d < 55 && (dx * fd.x + dz * fd.z) < 0) cand.push(i); }
     for (let k = 0; k < Math.min(2, 3 - near, far.length) && cand.length; k++) { const a = far[k], i = cand[(Math.random() * cand.length) | 0], j = cand[(Math.random() * cand.length) | 0];
-      a.x = W[i]; a.z = W[i + 1]; a.target = { x: W[j], z: W[j + 1] }; a.path = null; a.pi = 0; sim.pathQueue.push(a); st.moved++; }
+      a.x = W[i]; a.z = W[i + 1]; a.target = { x: W[j], z: W[j + 1] }; a.path = null; a.pi = 0; if (Array.isArray(sim.pathQueue)) sim.pathQueue.push(a); st.moved++; }
   }
 
   const pluginDef = {
@@ -330,9 +332,9 @@
       if (S.world || S.root || S.mats.length || S.geos.length || S.insts.length || S.fleet || S.fleetDay) pluginDef.dispose();
       S.gen++; const g = S.gen;
       S.world = world; S.api = api; S.root = api.group('livestreet'); if (OFF) return;
-      if (hookHints(world)) api.emit('buildingHints', { src: 'livestreet' });
+      if (hookHints(world)) { try { if (typeof api.emit === 'function') api.emit('buildingHints', { src: 'livestreet' }); } catch (_) {} }
       S.t0 = performance.now();   // הבנייה (וטעינת הרכבים) נדחית ל-6 ש' אחרי העלייה — לא לגזול פריימים בהפעלה (בדיקת העשן: "העולם ממשיך לצייר")
-      const tryBuild = () => { if (g !== S.gen || !S.root || S.built || performance.now() - S.t0 < 6000) return; try { if (build(world)) { S.built = true; if (P.cars) cars(world, api, g).catch(e => console.warn('[livestreet] cars', e)); api.emit('livestreet', S.stats); } } catch (e) { console.warn('[livestreet] build', e); S.built = true; } };
+      const tryBuild = () => { if (g !== S.gen || !S.root || S.built || performance.now() - S.t0 < 6000) return; try { if (build(world)) { S.built = true; if (P.cars) cars(world, api, g).catch(e => console.warn('[livestreet] cars', e)); try { if (typeof api.emit === 'function') api.emit('livestreet', S.stats); } catch (_) {} } } catch (e) { console.warn('[livestreet] build', e); S.built = true; } };
       S.tryBuild = tryBuild; api.eachTile((t, kind) => { if (kind === 'add' && !S.built) { const tid = setTimeout(() => { const idx = S.timers.indexOf(tid); if (idx >= 0) S.timers.splice(idx, 1); tryBuild(); }, 0); S.timers.push(tid); } });
       try { WIN.YZLiveStreet = S; } catch (_) { /* frozen window */ }
     },

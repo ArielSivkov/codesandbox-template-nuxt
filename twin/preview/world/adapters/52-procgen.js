@@ -7,7 +7,7 @@
  */
 (function () {
   'use strict';
-  const G = { rules: null, per: new Map(), pole: null, head: null, cw: null, T: 0, dirty: true, lp: null, gen: 0, world: null };
+  const G = { rules: null, per: new Map(), root: null, pole: null, head: null, cw: null, T: 0, dirty: true, lp: null, gen: 0, world: null };
   const LAMPS = ['lamp_curved_led', 'lamp_led_white', 'lamp_ornate_red_double'];
   const COL = { lamp_curved_led: 0x5c6168, lamp_led_white: 0x8d939a, lamp_ornate_red_double: 0x7a2a24 };
   const MAXL = { low: 220, medium: 400, high: 700 }, MAXC = { low: 300, medium: 600, high: 1000 };
@@ -54,28 +54,31 @@
     const maxL = hasOwn(MAXL, tier) ? MAXL[tier] : 300, maxC = hasOwn(MAXC, tier) ? MAXC[tier] : 500;
     const nL = Math.min(L.length, maxL), nC = Math.min(CW.length, maxC);
     const lampsOut = [];
-    for (let i = 0; i < nL; i++) { const l = L[i], y = Math.max(0, H(l.x, l.z));
+    for (let i = 0; i < nL; i++) { const l = L[i]; let hv = 0; try { hv = H(l.x, l.z); } catch (_) { hv = 0; } const y = Math.max(0, Number.isFinite(hv) ? hv : 0);
       // הזרוע פונה לכביש: בודקים איזה צד ניצב לכביש הוא כביש
-      const ex = Math.cos(l.a), ez = -Math.sin(l.a), nx = -ez, nz = ex; const toward = onRoad(l.x + nx * 3, l.z + nz * 3) ? 1 : -1;
+      const ex = Math.cos(l.a), ez = -Math.sin(l.a), nx = -ez, nz = ex; let onR = false; try { onR = !!onRoad(l.x + nx * 3, l.z + nz * 3); } catch (_) { onR = false; } const toward = onR ? 1 : -1;
       const ang = Math.atan2(-(nz * toward), nx * toward);   // סיבוב סביב y כך ש-+x מקומי = לכיוון הכביש
       Q.setFromAxisAngle(UP, ang); V.set(l.x, y, l.z); S.set(l.h, l.h, l.h); M.compose(V, Q, S); G.pole.setMatrixAt(i, M); G.pole.setColorAt(i, C.setHex(hasOwn(COL, l.kind) ? COL[l.kind] : 0x5c6168));
       const hx = l.x + nx * toward * 0.22 * l.h, hz = l.z + nz * toward * 0.22 * l.h; V.set(hx, y + 1.03 * l.h, hz); S.set(1, 1, 1); M.compose(V, Q, S); G.head.setMatrixAt(i, M);
       lampsOut.push({ x: hx, z: hz, y, type: l.kind === 'lamp_ornate_red_double' ? 'sodium' : 'led', kind: l.kind }); }
     G.pole.count = G.head.count = nL; G.pole.instanceMatrix.needsUpdate = G.head.instanceMatrix.needsUpdate = true; if (G.pole.instanceColor) G.pole.instanceColor.needsUpdate = true;
-    for (let i = 0; i < nC; i++) { const c = CW[i], y = Math.max(0, H(c.x, c.z)) + 0.2; Q.setFromAxisAngle(UP, c.a); V.set(c.x, y, c.z); S.set(1, 1, 1); M.compose(V, Q, S); G.cw.setMatrixAt(i, M); }
+    for (let i = 0; i < nC; i++) { const c = CW[i]; let hv = 0; try { hv = H(c.x, c.z); } catch (_) { hv = 0; } const y = Math.max(0, Number.isFinite(hv) ? hv : 0) + 0.2; Q.setFromAxisAngle(UP, c.a); V.set(c.x, y, c.z); S.set(1, 1, 1); M.compose(V, Q, S); G.cw.setMatrixAt(i, M); }
     G.cw.count = nC; G.cw.instanceMatrix.needsUpdate = true;
     [G.pole, G.head, G.cw].forEach(m => m.computeBoundingSphere());
-    if (world.providers) world.providers.lamps = lampsOut; if (typeof YZW !== 'undefined' && YZW.bus && YZW.bus.emit) YZW.bus.emit('lamps', lampsOut); G.lp = { x: P.x, z: P.z };
+    if (world.providers) try { world.providers.lamps = lampsOut; } catch (_) {}
+    try { if (typeof YZW !== 'undefined' && YZW.bus && YZW.bus.emit) YZW.bus.emit('lamps', lampsOut); } catch (_) {}
+    G.lp = { x: P.x, z: P.z };
   }
   function disposeMeshes() {
     for (const m of [G.pole, G.head, G.cw]) {
       if (!m) continue;
-      if (m.parent && typeof m.parent.remove === 'function') m.parent.remove(m);
-      if (m.geometry && typeof m.geometry.dispose === 'function') m.geometry.dispose();
-      if (m.material && typeof m.material.dispose === 'function') m.material.dispose();
-      if (typeof m.dispose === 'function') m.dispose();
+      try { if (m.parent && typeof m.parent.remove === 'function') m.parent.remove(m); } catch (_) {}
+      try { if (m.geometry && typeof m.geometry.dispose === 'function') m.geometry.dispose(); } catch (_) {}
+      try { if (m.material && typeof m.material.dispose === 'function') m.material.dispose(); } catch (_) {}
+      try { if (typeof m.dispose === 'function') m.dispose(); } catch (_) {}
     }
-    G.pole = null; G.head = null; G.cw = null;
+    try { if (G.root && G.root.parent && typeof G.root.parent.remove === 'function') G.root.parent.remove(G.root); } catch (_) {}
+    G.root = null; G.pole = null; G.head = null; G.cw = null;
   }
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({
@@ -92,7 +95,7 @@
       const rules = await resp.json();
       if (G.gen !== gen) return;
       G.rules = rules;
-      const g = api.group(); const MX = 700;
+      const g = G.root = api.group(); const MX = 700;
       G.pole = new THREE.InstancedMesh(curvedPole(), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x2a2a2a }), MX); G.pole.count = 0; G.pole.frustumCulled = false; g.add(G.pole);
       G.head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 0.12, 0.25), new THREE.MeshBasicMaterial({ color: 0xfff2d8 }), MX); G.head.count = 0; G.head.frustumCulled = false; g.add(G.head);
       const sg = new THREE.PlaneGeometry(2.6, 0.5); sg.rotateX(-Math.PI / 2);
@@ -108,7 +111,7 @@
       if (!Number.isFinite(P.x) || !Number.isFinite(P.z)) return;
       if (G.T <= 0 && (G.dirty || !G.lp || Math.hypot(P.x - G.lp.x, P.z - G.lp.z) > 120)) { G.T = 1.5; G.dirty = false; rebuild(world); }
     },
-    dispose(world) { G.gen++; world = world || G.world; G.world = null; G.per.clear(); G.lp = null; G.dirty = true; G.T = 0; disposeMeshes(); G.pole = null; G.head = null; G.cw = null; if (world && world.providers) world.providers.lamps = null; if (typeof YZW !== 'undefined' && YZW.bus && YZW.bus.emit) YZW.bus.emit('lamps', []); },
+    dispose(world) { G.gen++; world = world || G.world; G.world = null; G.per.clear(); G.lp = null; G.dirty = true; G.T = 0; disposeMeshes(); G.pole = null; G.head = null; G.cw = null; if (world && world.providers) try { world.providers.lamps = null; } catch (_) {} try { if (typeof YZW !== 'undefined' && YZW.bus && YZW.bus.emit) YZW.bus.emit('lamps', []); } catch (_) {} },
     hudPanels: [{ id: 'pg', render(el, world) { if (!el || !world || !world.player || world.player.mode !== 'dev' || !G.pole || !G.pole.count) return; el.textContent = `🏮 ${G.pole.count} פנסים · ${G.cw ? G.cw.count : 0} פסי חצייה — נגזר מסגנון השכונה (לא נמדד)`; } }],
   });
 })();
