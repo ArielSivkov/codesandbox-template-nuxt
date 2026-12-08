@@ -8,7 +8,17 @@ footprint edge to the tip) – the footprint from OSM gives the edge.
 Error propagation: dH = sqrt((tan(e)*dL)^2 + (L*sec^2(e)*de)^2). With 0.5 m pixels, dL ~ 1 px
 and sun elevation known to ~0.1 deg the length term dominates.
 
-sun_position() is the NOAA low-precision algorithm (~0.01 deg), no dependencies.
+sun_position() is the NOAA low-precision algorithm (~0.01 deg), no dependencies. It returns the
+GEOMETRIC elevation (no atmosphere).
+
+Refraction (08.12.2026): the shadow is cast by light that has bent in the atmosphere, so the shadow
+length follows the APPARENT elevation e_app = e + R(e). R is the Bennett/Saemundsson formula as used
+in NREL SPA (Reda & Andreas 2004, eq. 41-42):
+    R = (P/1010) * (283/(273+T)) * 1.02 / (60 * tan(e + 10.3/(e + 5.11)))   [deg, e in deg]
+Checked against pvlib 0.16.1 spa_python apparent_elevation (tests/solar_reference_shadow_pvlib_spa.json).
+APPROXIMATED: P and T default to a standard day at the coast (1013.25 hPa, 20 C), not the measured
+weather of the image date; 10% of R is added to the elevation sigma for that. Ignoring R biased
+heights low by ~0.27 m for a 30 m building at 10 deg sun (0.9%).
 """
 from __future__ import annotations
 
@@ -50,11 +60,37 @@ def sun_position(dt_utc: datetime, lat: float, lon: float):
     return elev, az % 360
 
 
-def height_from_shadow(shadow_len_m, dt_utc, lat, lon, len_sigma_m=0.5, elev_sigma_deg=0.1):
+PRESSURE_HPA = 1013.25   # standard atmosphere – approximated (not the image-day pressure)
+TEMP_C = 20.0            # mean coastal air temperature – approximated
+
+
+def refraction_deg(elev_geom_deg: float, pressure_hpa: float = PRESSURE_HPA, temp_c: float = TEMP_C) -> float:
+    """Atmospheric refraction R (deg) to add to a geometric elevation – NREL SPA eq. 42.
+    SPA applies it only while the sun is above the horizon including refraction (e >= -0.8333 deg)."""
+    e = elev_geom_deg
+    if e < -(0.26667 + 0.5667):
+        return 0.0
+    return (pressure_hpa / 1010.0) * (283.0 / (273.0 + temp_c)) * 1.02 / (
+        60.0 * math.tan(math.radians(e + 10.3 / (e + 5.11))))
+
+
+def apparent_sun_position(dt_utc: datetime, lat: float, lon: float,
+                          pressure_hpa: float = PRESSURE_HPA, temp_c: float = TEMP_C):
+    """Return (apparent_elevation_deg, azimuth_deg, refraction_deg). Azimuth is unchanged by refraction."""
     el, az = sun_position(dt_utc, lat, lon)
+    r = refraction_deg(el, pressure_hpa, temp_c)
+    return el + r, az, r
+
+
+def height_from_shadow(shadow_len_m, dt_utc, lat, lon, len_sigma_m=0.5, elev_sigma_deg=0.1,
+                       pressure_hpa=PRESSURE_HPA, temp_c=TEMP_C):
+    el_geom, az = sun_position(dt_utc, lat, lon)
+    el, _, refr = apparent_sun_position(dt_utc, lat, lon, pressure_hpa, temp_c)
+    elev_sigma_deg = math.hypot(elev_sigma_deg, 0.1 * refr)   # unknown P/T of the image day
     if el <= 5:
         raise ValueError("sun too low for a reliable measurement (%.1f deg)" % el)
     t = math.tan(math.radians(el))
     h = shadow_len_m * t
     dh = math.hypot(t * len_sigma_m, shadow_len_m / math.cos(math.radians(el)) ** 2 * math.radians(elev_sigma_deg))
-    return {"h": h, "sigma": dh, "sun_elev": el, "sun_az": az, "shadow_dir_az": (az + 180) % 360}
+    return {"h": h, "sigma": dh, "sun_elev": el, "sun_elev_geom": el_geom, "refraction_deg": refr,
+            "sun_az": az, "shadow_dir_az": (az + 180) % 360}
