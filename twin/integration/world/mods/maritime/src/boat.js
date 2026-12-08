@@ -47,8 +47,13 @@ const wrap = a => Number.isFinite(a) ? ((a + Math.PI) % TAU + TAU) % TAU - Math.
 export function createBoat(o) {
   o = (o && typeof o === 'object') ? o : {};
   const rawHeightAt = typeof o.heightAt === 'function' ? o.heightAt : () => 0;
-  const heightAt = (x, z, t) => { try { const v = rawHeightAt(x, z, t); return Number.isFinite(v) ? v : 0; } catch { return 0; } };
-  const p = Object.assign({}, SPEEDBOAT, o.params || {});
+  const heightAt = (x, z, t) => { try { const v = rawHeightAt(x, z, t); return Number.isFinite(v) ? Math.max(-200, Math.min(200, v)) : 0; } catch { return 0; } };
+  const p = Object.assign({}, SPEEDBOAT);
+  if (o.params && typeof o.params === 'object') {
+    for (const k of Object.keys(SPEEDBOAT)) {
+      try { const v = o.params[k]; if (v !== undefined) p[k] = v; } catch {}
+    }
+  }
   p.m = (Number.isFinite(p.m) && p.m > 1 && p.m <= 1e9) ? p.m : SPEEDBOAT.m;
   p.L = (Number.isFinite(p.L) && p.L > 0.5 && p.L <= 1000) ? p.L : SPEEDBOAT.L;
   p.B = (Number.isFinite(p.B) && p.B > 0.3 && p.B <= 200) ? p.B : SPEEDBOAT.B;
@@ -148,9 +153,9 @@ export function createBoat(o) {
   /** advance to the frame time; dt clamped at 0.1 s (tab switch) */
   function step(dt, input) {
     if (input && typeof input === 'object') {
-      if (Number.isFinite(input.throttle)) inp.throttle = Math.max(-1, Math.min(1, input.throttle));
-      if (Number.isFinite(input.steer)) inp.steer = Math.max(-1, Math.min(1, input.steer));
-      if ('boost' in input) inp.boost = !!input.boost;
+      try { if (Number.isFinite(input.throttle)) inp.throttle = Math.max(-1, Math.min(1, input.throttle)); } catch {}
+      try { if (Number.isFinite(input.steer)) inp.steer = Math.max(-1, Math.min(1, input.steer)); } catch {}
+      try { if ('boost' in input) inp.boost = !!input.boost; } catch {}
     }
     const d = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0;
     s.time += d;
@@ -172,7 +177,7 @@ export function createBoat(o) {
     s.y = Number.isFinite(yh) ? yh : 0;
   }
 
-  return { state: s, params: p, step, place, input: inp, derived: { omegaHeave: wH, periodHeave: 2 * Math.PI / wH, d0, Awp, Lv }, hullSample };
+  return { state: s, params: p, step, place, input: inp, derived: Object.freeze({ omegaHeave: wH, periodHeave: 2 * Math.PI / wH, d0, Awp, Lv }), hullSample };
 }
 
 export const knots = ms => Number.isFinite(ms) ? ms * 1.943844 : 0;

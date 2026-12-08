@@ -14,7 +14,10 @@ function cleanup() {
   if (bootTimer) { clearTimeout(bootTimer); bootTimer = 0; }
   if (rafId && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(rafId); rafId = 0; }
   if (detachCv) { try { detachCv(); } catch {} detachCv = null; }
-  if (activeNpc && typeof activeNpc.dispose === 'function') { try { activeNpc.dispose(); } catch {} activeNpc = null; }
+  const npc = activeNpc; activeNpc = null;
+  if (npc && typeof npc.dispose === 'function') { try { npc.dispose(); } catch {} }
+  try { if (window.G27NPC === npc) delete window.G27NPC; } catch { try { window.G27NPC = null; } catch {} }
+  try { if (typeof window.removeEventListener === 'function') window.removeEventListener('pagehide', cleanup); } catch {}
 }
 if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', cleanup);
 async function boot() {
@@ -36,12 +39,12 @@ async function boot() {
       player: () => Object.assign(posOf(), { mode: S.mode === 'car' ? 'car' : S.mode === 'foot' ? 'foot' : 'air' }),
       clock: () => new Date(), weather: () => ({ rain: (window.SIM && window.SIM.weather && window.SIM.weather.rain) || 0 }) });
   } catch (e) { console.warn('[bridge-game] NPC.create failed', e); return; }
-  if (disposed || !npc) { if (npc && typeof npc.dispose === 'function') npc.dispose(); return; }
+  if (disposed || !npc) { if (npc && typeof npc.dispose === 'function') { try { npc.dispose(); } catch {} } return; }
   activeNpc = npc;
   const p = posOf();
-  if (typeof npc.spawnAround === 'function') npc.spawnAround(p.x, p.z);
-  if (typeof npc.warmup === 'function') npc.warmup(30, 5);
-  window.G27NPC = npc;
+  try { if (typeof npc.spawnAround === 'function') npc.spawnAround(p.x, p.z); } catch {}
+  try { if (typeof npc.warmup === 'function') npc.warmup(30, 5); } catch {}
+  try { window.G27NPC = npc; } catch {}
   // הקשה על דמות קודמת להקשה על בניין
   const cv = G.renderer && G.renderer.domElement;
   if (cv && typeof cv.addEventListener === 'function') {
@@ -75,7 +78,7 @@ async function boot() {
       rafId = requestAnimationFrame(tick);
       const dt = Math.max(0, Math.min(0.05, ((Number.isFinite(now) ? now : last) - last) / 1000));
       last = Number.isFinite(now) ? now : last;
-      if (!S.inside && typeof npc.update === 'function') npc.update(dt);
+      if (!S.inside && typeof npc.update === 'function') { try { npc.update(dt); } catch {} }
     })(last);
   }
 }

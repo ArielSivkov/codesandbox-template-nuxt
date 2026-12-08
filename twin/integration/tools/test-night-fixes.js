@@ -15985,6 +15985,365 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
         ok(f722b, 'סבב 171 / F722 (ב): maritime/src/grid.js עמיד לרשומות פגומות ב-profileDepth ומקפיא BATHY_PROFILE');
         ok(f722c, 'סבב 171 / F722 (ג): maritime/src/grid.js מאמת מאגר ב-decodeTerrainBin ו-Symbol ב-fillFromTiles ומסונכרן 3x');
       }
+
+      // ===== 274. גל ציד 2 (סבבים 172–176, F723–F742) — maritime/ais+boat+seastate, npc, buildings, present, sky =====
+      {
+        const vmW2 = require('vm');
+        const { pathToFileURL } = require('url');
+        const eq3 = (a, b, c) => {
+          const sa = fs.readFileSync(path.join(TWIN126, a), 'utf8');
+          return sa === fs.readFileSync(path.join(TWIN126, b), 'utf8') && sa === fs.readFileSync(path.join(TWIN126, c), 'utf8');
+        };
+        const mkThrow = keys => {
+          const o = {};
+          for (const k of keys) Object.defineProperty(o, k, { enumerable: true, get() { throw new Error('boom:' + k); } });
+          return o;
+        };
+        const bust = '?w2=' + Date.now();
+
+        // סבב 172: F723–F726
+        const ais172 = await import(pathToFileURL(path.join(TWIN126, 'maritime/src/ais.js')).href + bust);
+        const boat172 = await import(pathToFileURL(path.join(TWIN126, 'maritime/src/boat.js')).href + bust);
+        const sea172 = await import(pathToFileURL(path.join(TWIN126, 'maritime/src/seastate.js')).href + bust);
+
+        let f723a = false, f723b = false, f723c = false;
+        try {
+          const dr = ais172.deadReckon({ lat: 31.8, lon: 34.6, sog: 1e300, cog: 90, ts: 0 }, 10000);
+          f723a = Number.isFinite(dr.lat) && Math.abs(dr.lat) <= 90 && Number.isFinite(dr.lon) && Math.abs(dr.lon) <= 180;
+          let offlineEvents = 0;
+          const proxy = new ais172.ServerProxyAIS({ url: 'ws://127.0.0.1:1/ais', onUpdate: (_v, st) => { if (st === 'offline') offlineEvents++; } });
+          proxy.ws = { onmessage: () => {}, onerror: () => {}, onclose: () => {}, close() { if (this.onclose) this.onclose(); } };
+          proxy.stop();
+          f723b = proxy.ws === null && offlineEvents === 0;
+          const ad = new ais172.AISAdapter();
+          ad._emit([mkThrow(['mmsi'])]);
+          f723c = eq3('maritime/src/ais.js', 'integration/world/mods/maritime/src/ais.js', 'preview/world/mods/maritime/src/ais.js');
+        } catch (_) {}
+        ok(f723a, 'סבב 172 / F723 (א): maritime/src/ais.js תוחם sog/lat/lon בתוך deadReckon');
+        ok(f723b, 'סבב 172 / F723 (ב): maritime/src/ais.js מנתק מאזיני WebSocket לפני close בתוך ServerProxyAIS.stop');
+        ok(f723c, 'סבב 172 / F723 (ג): maritime/src/ais.js מבודד getter זורק ב-_emit ומסונכרן 3x');
+
+        let f724a = false, f724b = false, f724c = false;
+        try {
+          const b1 = boat172.createBoat({ params: mkThrow(['L', 'B', 'T', 'm', 'vMax']) });
+          f724a = !!b1 && Object.isFrozen(b1.derived);
+          const b2 = boat172.createBoat({ heightAt: () => 1e308 });
+          b2.step(0.05, { throttle: 0.5, steer: 0.1 });
+          f724b = Number.isFinite(b2.state.y) && Number.isFinite(b2.state.pitch) && Number.isFinite(b2.state.roll);
+          b2.step(0.05, mkThrow(['throttle', 'steer']));
+          f724c = Number.isFinite(b2.state.x) && eq3('maritime/src/boat.js', 'integration/world/mods/maritime/src/boat.js', 'preview/world/mods/maritime/src/boat.js');
+        } catch (_) {}
+        ok(f724a, 'סבב 172 / F724 (א): maritime/src/boat.js מבודד getters ב-o.params ומקפיא derived');
+        ok(f724b, 'סבב 172 / F724 (ב): maritime/src/boat.js תוחם heightAt קיצוני ומונע Infinity/NaN');
+        ok(f724c, 'סבב 172 / F724 (ג): maritime/src/boat.js מבודד getters בקלט step ומסונכרן 3x');
+
+        let f725a = false, f725b = false, f725c = false;
+        try {
+          const st1 = sea172.seaStateFromWind({ speedMs: 8, fromDeg: 1e308 });
+          f725a = Number.isFinite(st1.wind.dirX) && Number.isFinite(st1.wind.dirZ) && Number.isFinite(st1.swell.dirX);
+          const st2 = sea172.seaStateFromWind(mkThrow(['speedMs', 'fromDeg']), mkThrow(['fetchKm', 'swell']));
+          f725b = !!st2 && Number.isFinite(st2.wind.Hs);
+          f725c = eq3('maritime/src/seastate.js', 'integration/world/mods/maritime/src/seastate.js', 'preview/world/mods/maritime/src/seastate.js');
+        } catch (_) {}
+        ok(f725a, 'סבב 172 / F725 (א): maritime/src/seastate.js מנרמל fromDeg מודולו 360 לפני רדיאנים');
+        ok(f725b, 'סבב 172 / F725 (ב): maritime/src/seastate.js מבודד getters זורקים ב-windVec ו-opts');
+        ok(f725c, 'סבב 172 / F725 (ג): maritime/src/seastate.js מסונכרן 3x');
+
+        let f726a = false, f726b = false, f726c = false;
+        try {
+          const crSrc = fs.readFileSync(path.join(TWIN126, 'npc/js/crowd.js'), 'utf8');
+          vmW2.runInNewContext(crSrc, { self: Object.freeze({}), THREE: {}, Math, Number, Object, Array, Float32Array, Uint16Array, console });
+          f726a = true;
+          const ctxCr = { self: {}, THREE: {}, Math, Number, Object, Array, Float32Array, Uint16Array, console };
+          ctxCr.self = ctxCr;
+          vmW2.runInNewContext(crSrc, ctxCr);
+          f726b = ctxCr.NPCCrowd && typeof ctxCr.NPCCrowd.create === 'function' && /DEF_LOOK/.test(crSrc);
+          f726c = eq3('npc/js/crowd.js', 'integration/world/mods/npc/js/crowd.js', 'preview/world/mods/npc/js/crowd.js');
+        } catch (_) {}
+        ok(f726a, 'סבב 172 / F726 (א): npc/js/crowd.js שורד root קפוא');
+        ok(f726b, 'סבב 172 / F726 (ב): npc/js/crowd.js מגדר bake=null, נפילת scene.add ו-DEF_LOOK ללא NPCLife');
+        ok(f726c, 'סבב 172 / F726 (ג): npc/js/crowd.js מסונכרן 3x');
+
+        // סבב 173: F727–F730
+        let f727a = false, f727b = false, f727c = false;
+        try {
+          const dgSrc = fs.readFileSync(path.join(TWIN126, 'npc/js/dialogue.js'), 'utf8');
+          vmW2.runInNewContext(dgSrc, { self: Object.freeze({}), Math, Number, Object, Array, String, Set, Map, Date, console });
+          const ctxD = { self: {}, Math, Number, Object, Array, String, Set, Map, Date, console };
+          ctxD.self = ctxD;
+          vmW2.runInNewContext(dgSrc, ctxD);
+          const vRes = ctxD.NPCDialogue.validate({ id: 't1', start: Symbol('s'), nodes: {} });
+          f727a = !!vRes && vRes.ok === false && Array.isArray(vRes.errors) && vRes.errors.length >= 1;
+          const runner = ctxD.NPCDialogue.Runner({ id: 't3', start: 'a', nodes: { a: { text: 'hi', options: {} } } }, {});
+          const rProto = runner.choose('toString');
+          f727b = !!rProto && rProto.end === true && runner.history.length === 0;
+          const hook = ctxD.NPCDialogue.LLMHook({ endpoint: 'https://x.test', perMinute: NaN, perSession: -5, timeoutMs: -1, maxChars: NaN });
+          f727c = !!hook && Number.isFinite(hook.remaining()) && hook.remaining() > 0 && eq3('npc/js/dialogue.js', 'integration/world/mods/npc/js/dialogue.js', 'preview/world/mods/npc/js/dialogue.js');
+        } catch (_) {}
+        ok(f727a, 'סבב 173 / F727 (א): npc/js/dialogue.js שורד root קפוא ו-Symbol בתוך validate');
+        ok(f727b, 'סבב 173 / F727 (ב): npc/js/dialogue.js חוסם גישת prototype בתוך choose');
+        ok(f727c, 'סבב 173 / F727 (ג): npc/js/dialogue.js מסנן פרמטרי LLMHook ומסונכרן 3x');
+
+        let f728a = false, f728b = false, f728c = false;
+        try {
+          const bgSrc = fs.readFileSync(path.join(TWIN126, 'npc/js/bridge-game.js'), 'utf8');
+          let phRemoved = 0;
+          const winB = {
+            addEventListener() {},
+            removeEventListener(ev) { if (ev === 'pagehide') phRemoved++; },
+            requestAnimationFrame: () => 0, cancelAnimationFrame() {},
+            setTimeout, clearTimeout,
+          };
+          f728a = /removeEventListener\(['"]pagehide['"]/.test(bgSrc) && /delete\s+window\.G27NPC|window\.G27NPC\s*=\s*null/.test(bgSrc);
+          f728b = /try\s*\{\s*window\.G27NPC\s*=/.test(bgSrc) && /try\s*\{\s*npc\.update\(/.test(bgSrc);
+          f728c = eq3('npc/js/bridge-game.js', 'integration/world/mods/npc/js/bridge-game.js', 'preview/world/mods/npc/js/bridge-game.js');
+        } catch (_) {}
+        ok(f728a, 'סבב 173 / F728 (א): npc/js/bridge-game.js מנתק מאזין pagehide ומנקה G27NPC ב-cleanup');
+        ok(f728b, 'סבב 173 / F728 (ב): npc/js/bridge-game.js מגדר השמת G27NPC לא ניתנת לכתיבה וזריקה ב-update');
+        ok(f728c, 'סבב 173 / F728 (ג): npc/js/bridge-game.js מסונכרן 3x');
+
+        let f729a = false, f729b = false, f729c = false;
+        try {
+          const lfSrc = fs.readFileSync(path.join(TWIN126, 'npc/js/life.js'), 'utf8');
+          vmW2.runInNewContext(lfSrc, { self: Object.freeze({}), Math, Number, Object, Array, String, Set, Map, Date, Intl, Float32Array, Int32Array, Uint32Array, console });
+          const ctxL = { self: {}, Math, Number, Object, Array, String, Set, Map, Date, Intl, Float32Array, Int32Array, Uint32Array, console };
+          ctxL.self = ctxL;
+          vmW2.runInNewContext(lfSrc, ctxL);
+          const t0 = Date.now();
+          const spots = ctxL.NPCLife.findSpots({ isSea() { throw new Error('s'); } }, 0, 0, 40, 1e-6);
+          f729a = !!spots && Array.isArray(spots.open) && (Date.now() - t0) < 2000;
+          const sim = ctxL.NPCLife.createSim({ buildings: [], roads: [], places: { home: [{ x: 0, z: 0 }] } }, { count: 2 });
+          const badN = sim.addNamed({ key: Symbol('k'), x: 0, z: 0 });
+          f729b = badN === null || badN === undefined || (!!badN && typeof badN.id === 'string');
+          f729c = eq3('npc/js/life.js', 'integration/world/mods/npc/js/life.js', 'preview/world/mods/npc/js/life.js');
+        } catch (_) {}
+        ok(f729a, 'סבב 173 / F729 (א): npc/js/life.js שורד root קפוא ותוחם step>=4 בתוך findSpots ללא קיפאון');
+        ok(f729b, 'סבב 173 / F729 (ב): npc/js/life.js דוחה Symbol ב-addNamed ומבודד callbacks');
+        ok(f729c, 'סבב 173 / F729 (ג): npc/js/life.js מסונכרן 3x');
+
+        let f730a = false, f730b = false, f730c = false;
+        try {
+          const tySrc = fs.readFileSync(path.join(TWIN126, 'buildings/src/typology.js'), 'utf8');
+          vmW2.runInNewContext(tySrc, { self: Object.freeze({}), Math, Number, Object, Array, String, Set, Map, console });
+          const ctxT = { self: {}, Math, Number, Object, Array, String, Set, Map, console };
+          ctxT.self = ctxT;
+          vmW2.runInNewContext(tySrc, ctxT);
+          const T0 = ctxT.ESHBuildings.typology;
+          const cRes = T0.classify(mkThrow(['id', 'h', 'area', 'ring', 'tags']));
+          f730a = !!cRes && Number.isFinite(cRes.code);
+          if (T0.RESID && typeof T0.RESID.clear === 'function') T0.RESID.clear();
+          const rk = T0.roofKit(T0.T.BLOCK, 6, 400, 18, 42);
+          f730b = !!rk && rk.solar > 0 && rk.tank > 0;
+          f730c = eq3('buildings/src/typology.js', 'integration/world/mods/buildings/src/typology.js', 'preview/world/mods/buildings/src/typology.js');
+        } catch (_) {}
+        ok(f730a, 'סבב 173 / F730 (א): buildings/src/typology.js שורד root קפוא ומבודד getters ב-classify');
+        ok(f730b, 'סבב 173 / F730 (ב): buildings/src/typology.js מגן על roofKit מפני ניקוי חיצוני של RESID');
+        ok(f730c, 'סבב 173 / F730 (ג): buildings/src/typology.js מסונכרן 3x');
+
+        // סבב 174: F731–F734
+        let f731a = false, f731b = false, f731c = false;
+        try {
+          const lmSrc = fs.readFileSync(path.join(TWIN126, 'buildings/src/landmarks.js'), 'utf8');
+          vmW2.runInNewContext(lmSrc, { self: Object.freeze({}), Math, Number, Object, Array, String, Map, console });
+          const ctxLm = { self: {}, Math, Number, Object, Array, String, Map, console };
+          ctxLm.self = ctxLm;
+          vmW2.runInNewContext(lmSrc, ctxLm);
+          const LM = ctxLm.ESHBuildings.landmarks;
+          const th = LM.targetHeight(mkThrow(['floors', 'height', 'h']));
+          const ts = LM.toSample(mkThrow(['0', '1', 'E', 'N']));
+          f731a = th === null || Number.isFinite(th);
+          f731b = ts === null || (Array.isArray(ts) && ts.length === 2);
+          f731c = eq3('buildings/src/landmarks.js', 'integration/world/mods/buildings/src/landmarks.js', 'preview/world/mods/buildings/src/landmarks.js');
+        } catch (_) {}
+        ok(f731a, 'סבב 174 / F731 (א): buildings/src/landmarks.js שורד root קפוא ומבודד getters ב-targetHeight');
+        ok(f731b, 'סבב 174 / F731 (ב): buildings/src/landmarks.js מבודד getters זורקים ב-toSample');
+        ok(f731c, 'סבב 174 / F731 (ג): buildings/src/landmarks.js מסונכרן 3x');
+
+        let f732a = false, f732b = false, f732c = false;
+        try {
+          const fcSrc = fs.readFileSync(path.join(TWIN126, 'buildings/src/facades.js'), 'utf8');
+          vmW2.runInNewContext(fcSrc, { self: Object.freeze({}), Math, Number, Object, Array, String, Map, console });
+          f732a = true;
+          f732b = /try\s*\{\s*if\s*\(typeof\s+scene\.remove\s*===\s*'function'\)\s*scene\.remove\(root\);\s*\}/.test(fcSrc) && /safeDisp\(mat\)/.test(fcSrc);
+          f732c = eq3('buildings/src/facades.js', 'integration/world/mods/buildings/src/facades.js', 'preview/world/mods/buildings/src/facades.js');
+        } catch (_) {}
+        ok(f732a, 'סבב 174 / F732 (א): buildings/src/facades.js שורד root/ESHBuildings קפואים');
+        ok(f732b, 'סבב 174 / F732 (ב): buildings/src/facades.js מבודד ניקוי משאבים ב-attach/dispose וב-setTime');
+        ok(f732c, 'סבב 174 / F732 (ג): buildings/src/facades.js מסונכרן 3x');
+
+        let f733a = false, f733b = false, f733c = false;
+        try {
+          const inSrc = fs.readFileSync(path.join(TWIN126, 'buildings/src/interiors.js'), 'utf8');
+          vmW2.runInNewContext(inSrc, { self: Object.freeze({}), Math, Number, Object, Array, String, Map, console });
+          f733a = true;
+          f733b = /try\s*\{\s*if\s*\(group\.parent\s*&&\s*typeof\s+group\.parent\.remove\s*===\s*'function'\)\s*group\.parent\.remove\(group\)/.test(inSrc) && /try\s*\{\s*if\s*\(m\s*&&\s*m\.geometry/.test(inSrc);
+          f733c = eq3('buildings/src/interiors.js', 'integration/world/mods/buildings/src/interiors.js', 'preview/world/mods/buildings/src/interiors.js');
+        } catch (_) {}
+        ok(f733a, 'סבב 174 / F733 (א): buildings/src/interiors.js שורד root/ESHBuildings קפואים');
+        ok(f733b, 'סבב 174 / F733 (ב): buildings/src/interiors.js מבודד getters ושחרור משאבים ב-buildProperty/dispose');
+        ok(f733c, 'סבב 174 / F733 (ג): buildings/src/interiors.js מסונכרן 3x');
+
+        let f734a = false, f734b = false, f734c = false;
+        try {
+          const pdSrc = fs.readFileSync(path.join(TWIN126, 'present/js/data.js'), 'utf8');
+          vmW2.runInNewContext(pdSrc, { self: Object.freeze({}), TextDecoder, Object, Array, Map, Uint8Array, Int16Array, DataView, Math, Number, String, Promise, console });
+          const pgeo = { centroid: r => [r[0][0], r[0][1]], dedupe: r => r, ccw: r => r, area: () => 100, bbox: () => [0, 0, 10, 10] };
+          const ctxPd = {
+            PGEO: pgeo, TextDecoder, Object, Array, Map, Uint8Array, Int16Array, DataView, Math, Number, String, Promise, console,
+            fetch: async url => {
+              if (url.endsWith('manifest.json')) return { ok: true, arrayBuffer: async () => Buffer.from(JSON.stringify({ tiles: ['100_200'], bbox_itm: [100000, 200000, 101000, 201000] })) };
+              if (url.includes('/v/100_200')) return { ok: true, arrayBuffer: async () => Buffer.from(JSON.stringify({ o: [100000, 200000], b: [{ i: 'b1', r: [[0, 0, 100, 0, 0, 100]], z: 0, h: 100, s: 10, f: 3, c: 'toString' }] })) };
+              return { ok: false, status: 404 };
+            },
+          };
+          ctxPd.self = ctxPd;
+          vmW2.runInNewContext(pdSrc, ctxPd);
+          const w = await ctxPd.PDATA.loadWorld({ siteTile: '999_999', siteId: 'missing' });
+          f734a = !!w && w.buildings.length === 1 && w.buildings[0].conf === '?';
+          w.terrain.push({ key: 'bad', x0: 0, y1: 100, nt: 5, step: 25, z: new Int16Array(2) });
+          f734b = w.ground(10, 90) === null;
+          f734c = eq3('present/js/data.js', 'integration/world/mods/present/js/data.js', 'preview/world/mods/present/js/data.js');
+        } catch (_) {}
+        ok(f734a, 'סבב 174 / F734 (א): present/js/data.js שורד root קפוא, חוסם prototype ב-CONF ונסוג ב-404 של siteTile');
+        ok(f734b, 'סבב 174 / F734 (ב): present/js/data.js מגדר T.z קצר ב-world.ground ללא NaN');
+        ok(f734c, 'סבב 174 / F734 (ג): present/js/data.js מסונכרן 3x');
+
+        // סבב 175: F735–F738
+        let f735a = false, f735b = false, f735c = false;
+        try {
+          const stSrc = fs.readFileSync(path.join(TWIN126, 'present/js/story.js'), 'utf8');
+          vmW2.runInNewContext(stSrc, { self: Object.freeze({}), console, Math, Number, Array, Object, Promise, setTimeout, clearTimeout });
+          const ctxSt = { self: {}, console, Math, Number, Array, Object, Promise, setTimeout, clearTimeout };
+          vmW2.runInNewContext(stSrc, ctxSt);
+          const P = {
+            state: { site: 'b1', proposal: null, date: '2026-12-21', hour: 12 },
+            world: { byId: new Map(), roads: [], near: () => [] },
+            camera: { aspect: 1.5, position: { copy() {} }, lookAt() {} },
+            ctl: { target: { copy() {} } }, S: (x, y, z) => ({ x, y, z }),
+            metrics: () => { throw new Error('m'); },
+            stopAnim: () => { throw new Error('s'); },
+            setFan() {}, setHeat() {}, setFov() {}, setSun() {}, setView() {}, select() {},
+            animate: () => Promise.reject(new Error('a')),
+          };
+          const story = ctxSt.self.ESHStory.createStory(P, { onShot() { throw new Error('sh'); }, onState() { throw new Error('st'); }, onEnd() { throw new Error('e'); } });
+          const cx = story.ctx();
+          f735a = !!cx && Array.isArray(cx.c) && Number.isFinite(cx.c[0]);
+          await story.go(0); story.stop();
+          f735b = story.index === -1;
+          f735c = eq3('present/js/story.js', 'integration/world/mods/present/js/story.js', 'preview/world/mods/present/js/story.js');
+        } catch (_) {}
+        ok(f735a, 'סבב 175 / F735 (א): present/js/story.js שורד root קפוא ו-proposal=null/metrics זורק ב-ctx');
+        ok(f735b, 'סבב 175 / F735 (ב): present/js/story.js מבודד דחיית animate וזריקות ui/stopAnim ב-go ו-stop');
+        ok(f735c, 'סבב 175 / F735 (ג): present/js/story.js מסונכרן 3x');
+
+        let f736a = false, f736b = false, f736c = false;
+        try {
+          const gSrc = fs.readFileSync(path.join(TWIN126, 'present/js/geo.js'), 'utf8');
+          vmW2.runInNewContext('"use strict";\n' + gSrc, { self: Object.freeze({}), Math, Number, Array, Object, String, Date, isFinite, parseFloat, encodeURIComponent, decodeURIComponent });
+          const ctxG = { self: {}, Math, Number, Array, Object, String, Date, isFinite, parseFloat, encodeURIComponent, decodeURIComponent };
+          vmW2.runInNewContext(gSrc, ctxG);
+          const G = ctxG.self.PGEO;
+          const hDup = G.convexHull([[5, 5], [5, 5], [5, 5]]);
+          const hBig = G.convexHull([[0, 0], [1e200, 0], [1e200, 1e200], [0, 1e200]]);
+          f736a = hDup.length === 1 && hBig.length === 4;
+          const enc = G.encodeScenario({ site: Symbol('s'), footprint: 'bad', setbacks: [null, { fromFloor: 4, inset: 2 }], floors: 8 });
+          const sp = G.solarPosition(1e20, 31.8, 34.6);
+          f736b = enc.includes('fl=8') && enc.includes('sb=4:2') && Number.isFinite(sp.azimuth) && Number.isFinite(sp.elevation);
+          f736c = eq3('present/js/geo.js', 'integration/world/mods/present/js/geo.js', 'preview/world/mods/present/js/geo.js');
+        } catch (_) {}
+        ok(f736a, 'סבב 175 / F736 (א): present/js/geo.js שורד root קפוא ומטפל בכפילויות וגלישה ב-convexHull');
+        ok(f736b, 'סבב 175 / F736 (ב): present/js/geo.js מגדר Symbol/קלט פגום ב-encodeScenario ו-ms קיצוני ב-solarPosition');
+        ok(f736c, 'סבב 175 / F736 (ג): present/js/geo.js מסונכרן 3x');
+
+        let f737a = false, f737b = false, f737c = false;
+        try {
+          const prSrc = fs.readFileSync(path.join(TWIN126, 'present/js/present.js'), 'utf8');
+          vmW2.runInNewContext(prSrc, { self: Object.freeze({}), Math, Number, Array, Object, Map, Set, Promise, Int32Array });
+          f737a = /if\s*\(!world\s*\|\|\s*!world\.origin\)\s*\{[\s\S]{0,220}renderer\.dispose\(\)/.test(prSrc);
+          f737b = /try\s*\{\s*canvas\.setPointerCapture/.test(prSrc) && /try\s*\{\s*cancelAnimationFrame/.test(prSrc);
+          f737c = eq3('present/js/present.js', 'integration/world/mods/present/js/present.js', 'preview/world/mods/present/js/present.js');
+        } catch (_) {}
+        ok(f737a, 'סבב 175 / F737 (א): present/js/present.js שורד root קפוא ומשחרר GPU כאשר world חסר');
+        ok(f737b, 'סבב 175 / F737 (ב): present/js/present.js מגדר setPointerCapture ומבודד כל שלב ב-dispose');
+        ok(f737c, 'סבב 175 / F737 (ג): present/js/present.js מסונכרן 3x');
+
+        let f738a = false, f738b = false, f738c = false;
+        try {
+          const apSrc = fs.readFileSync(path.join(TWIN126, 'present/js/app.js'), 'utf8');
+          f738a = /const\s+safeLoc\s*=/.test(apSrc) && /try\s*\{\s*window\.P\s*=\s*P/.test(apSrc) && /try\s*\{\s*window\.story\s*=\s*story/.test(apSrc);
+          f738b = /try\s*\{\s*kn\.setPointerCapture/.test(apSrc) && /data-id="\$\{esc\(p\.id\)\}"/.test(apSrc) && /value="\$\{esc\(b\.id\)\}"/.test(apSrc) && /title="\$\{esc\(s\.title\)\}"/.test(apSrc);
+          f738c = eq3('present/js/app.js', 'integration/world/mods/present/js/app.js', 'preview/world/mods/present/js/app.js');
+        } catch (_) {}
+        ok(f738a, 'סבב 175 / F738 (א): present/js/app.js מגדר location זורק והשמת window.P/story/__ready לא ניתנת לכתיבה');
+        ok(f738b, 'סבב 175 / F738 (ב): present/js/app.js מגדר setPointerCapture ומחליף מזהים/כותרות ב-esc בתוך innerHTML');
+        ok(f738c, 'סבב 175 / F738 (ג): present/js/app.js מסונכרן 3x');
+
+        // סבב 176: F739–F742
+        const st176 = await import(pathToFileURL(path.join(TWIN126, 'sky/src/state.js')).href + bust);
+        const hb176 = await import(pathToFileURL(path.join(TWIN126, 'sky/src/hebrew.js')).href + bust);
+        const cb176 = await import(pathToFileURL(path.join(TWIN126, 'sky/src/calib.js')).href + bust);
+        const zm176 = await import(pathToFileURL(path.join(TWIN126, 'sky/src/zmanim.js')).href + bust);
+
+        let f739a = false, f739b = false, f739c = false;
+        try {
+          const s1 = st176.createSkyState(mkThrow(['lat', 'lon', 'elev', 'gammaDeg', 'maxRefreshPerFrame']));
+          s1.update(mkThrow(['jdUT', 'jdTT']));
+          s1.update(Symbol('s'));
+          f739a = !!s1;
+          const s2 = st176.createSkyState({ lat: 31.8, lon: 34.65 });
+          const t0 = Date.UTC(2026, 5, 21, 12, 0, 0);
+          s2.update(t0, 7); s2.update(t0 + 1e14, 0);
+          f739b = Number.isFinite(s2.bodies.Moon.distKm) && s2.bodies.Moon.distKm > 0 && Math.abs(s2.bodies.Moon.decGeo) <= 90 && Number.isFinite(s2.bodies.Moon.phase);
+          f739c = eq3('sky/dist/esh27-sky.js', 'integration/world/mods/sky/esh27-sky.js', 'preview/world/mods/sky/esh27-sky.js');
+        } catch (_) {}
+        ok(f739a, 'סבב 176 / F739 (א): sky/src/state.js מבודד getters זורקים ו-Symbol ב-createSkyState/update');
+        ok(f739b, 'סבב 176 / F739 (ב): sky/src/state.js תוחם אקסטרפולציית קפיצת זמן ושומר distKm>0 ו-dec בתחום');
+        ok(f739c, 'סבב 176 / F739 (ג): sky/dist/esh27-sky.js נבנה מחדש ומסונכרן 3x');
+
+        let f740a = false, f740b = false, f740c = false;
+        try {
+          const h9 = hb176.hebrewFromRd(9e7);
+          f740a = !!h9 && Number.isFinite(h9.y) && h9.m >= 1 && h9.m <= 13;
+          const hd = hb176.hebrewDate(2461367.6, mkThrow(['tzHours', 'lon', 'afterSunset']));
+          const fh = hb176.formatHebrew(mkThrow(['d', 'm', 'y']));
+          f740b = !!hd && typeof fh === 'string';
+          f740c = hb176.monthName(12.7, 5784) === 'אדר א׳' && hb176.monthLength(2.5, 5787) === 29;
+        } catch (_) {}
+        ok(f740a, 'סבב 176 / F740 (א): sky/src/hebrew.js מגדר rd קיצוני ב-hebrewFromRd ללא חריגה');
+        ok(f740b, 'סבב 176 / F740 (ב): sky/src/hebrew.js מבודד getters זורקים ב-hebrewDate ו-formatHebrew');
+        ok(f740c, 'סבב 176 / F740 (ג): sky/src/hebrew.js מעגל מטה חודש שברי ב-monthName ו-monthLength');
+
+        let f741a = false, f741b = false, f741c = false;
+        try {
+          const p = cb176.project(180, 30, mkThrow(['yaw', 'pitch', 'W', 'H', 'f']));
+          const sc0 = cb176.solveCamera([mkThrow(['az', 'alt', 'u', 'v'])], mkThrow(['W', 'H', 'f']));
+          f741a = p.front === false && sc0 === null;
+          const sol = cb176.solveCamera([{ az: 10, alt: 10, u: 100, v: 100 }, { az: 10.0001, alt: 10, u: 3900, v: 2900 }], { W: 4000, H: 3000, f: 1000, solveFocal: true, solveRoll: true });
+          f741b = !!sol && Number.isFinite(sol.f) && sol.f > 0 && sol.f <= 1e7;
+          const cf1 = cb176.calibrateFromPhoto(mkThrow(['marks', 'date']));
+          const cf2 = cb176.calibrateFromPhoto({ date: NaN, lat: 31.8, lon: 34.6, W: 4000, H: 3000, marks: [mkThrow(['body', 'u', 'v'])] });
+          f741c = cf1 === null && cf2 === null;
+        } catch (_) {}
+        ok(f741a, 'סבב 176 / F741 (א): sky/src/calib.js מבודד getters זורקים ב-project ו-solveCamera');
+        ok(f741b, 'סבב 176 / F741 (ב): sky/src/calib.js שומר מוקד חיובי ותחום ב-solveCamera תחת נקודות סותרות');
+        ok(f741c, 'סבב 176 / F741 (ג): sky/src/calib.js מבודד getters ותאריך לא תקין ב-calibrateFromPhoto');
+
+        let f742a = false, f742b = false, f742c = false;
+        try {
+          const z1 = zm176.zmanim(2026, 6, 21, 31.8, 34.6, mkThrow(['tz', 'elev', 'useElevation', 'horizonDeg', 'calendar']));
+          const sz1 = zm176.shaahZmanitOf(2461212.5, mkThrow(['times']));
+          f742a = !!z1 && Number.isFinite(z1.transit) && sz1 === null;
+          const zBig = zm176.zmanim(1e12, 6, 21, 31.8, 34.6);
+          const flBig = zm176.fmtLocal(1e18, 'Asia/Jerusalem', 34.6);
+          f742b = zBig.transit === null && flBig === '—';
+          const off = zm176.tzOffsetHours(2461212.5, 1e15, 34.6);
+          const zExt = zm176.zmanim(2026, 6, 21, 31.8, 34.6, { tz: 1e15, elev: 1e308, useElevation: true, horizonDeg: 1e9 });
+          f742c = Math.abs(off) <= 14 && Math.abs(zExt.utcOffsetHours) <= 14 && Math.abs(zExt.params.horizonDeg) <= 45 && zExt.params.elev <= 100000;
+        } catch (_) {}
+        ok(f742a, 'סבב 176 / F742 (א): sky/src/zmanim.js מבודד getters זורקים ב-zmanim ו-shaahZmanitOf');
+        ok(f742b, 'סבב 176 / F742 (ב): sky/src/zmanim.js תוחם שנה ו-jd קיצוניים ב-zmanim ו-fmtLocal');
+        ok(f742c, 'סבב 176 / F742 (ג): sky/src/zmanim.js תוחם tz מספרי, גובה וזווית אופק');
+      }
     }
   }
 

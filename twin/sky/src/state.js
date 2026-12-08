@@ -14,15 +14,20 @@ const BODIES = ['Moon', 'Sun', ...PLANETS];
 const WINDOW_D = { Moon: 2 / 24, Sun: 1, Mercury: 0.5, Venus: 1, Mars: 1, Jupiter: 4, Saturn: 4 };
 const mod = (a, n) => ((a % n) + n) % n;
 
+const prop = (o, k) => { if (!o || typeof o !== 'object') return undefined; try { return o[k]; } catch (_) { return undefined; } };
+
 /**
  * @param {object} o {lat, lon, elev=0, gammaDeg=0, refraction=true, pressure, temperature, maxRefreshPerFrame=1}
  */
 export function createSkyState(o) {
   o = o && typeof o === 'object' ? o : {};
-  const obs = observer(o.lat, o.lon, Number.isFinite(o.elev) ? o.elev : 0);
-  const gammaDeg = Number.isFinite(o.gammaDeg) ? o.gammaDeg : 0;
-  const defaultMaxRefresh = (Number.isFinite(o.maxRefreshPerFrame) && o.maxRefreshPerFrame >= 0) ? Math.floor(o.maxRefreshPerFrame) : 1;
-  const opt = { refraction: o.refraction !== false, pressure: o.pressure, temperature: o.temperature, gammaDeg };
+  const lat = prop(o, 'lat'), lon = prop(o, 'lon'), elev = prop(o, 'elev');
+  const gDeg = prop(o, 'gammaDeg'), maxRef = prop(o, 'maxRefreshPerFrame');
+  const refr = prop(o, 'refraction'), press = prop(o, 'pressure'), temp = prop(o, 'temperature');
+  const obs = observer(lat, lon, Number.isFinite(elev) ? elev : 0);
+  const gammaDeg = Number.isFinite(gDeg) ? gDeg : 0;
+  const defaultMaxRefresh = (Number.isFinite(maxRef) && maxRef >= 0) ? Math.floor(maxRef) : 1;
+  const opt = { refraction: refr !== false, pressure: press, temperature: temp, gammaDeg };
   const cache = {};   // name → {jd, ra, dec, dist(km), dra, ddec, ddist (per day), tau, lam, extra}
   const S = { obs, opt, bodies: {}, matrix: null, stars: null, ctx: null, refreshed: 0, stale: 0 };
   function sample(name, c) {
@@ -41,11 +46,19 @@ export function createSkyState(o) {
   }
   /** Advance to an instant (Date | ms | {jdUT}). Returns S (positions in S.bodies[name]). */
   S.update = function (t, maxRefresh = defaultMaxRefresh) {
-    if (t == null || (typeof t === 'number' && !Number.isFinite(t)) || (t instanceof Date && !Number.isFinite(t.getTime())) ||
-      (typeof t === 'object' && !(t instanceof Date) && ((t.jdUT !== undefined && !Number.isFinite(t.jdUT)) || (t.jdTT !== undefined && !Number.isFinite(t.jdTT))))) {
+    if (t == null || typeof t === 'symbol' || (typeof t === 'number' && !Number.isFinite(t)) || (t instanceof Date && !Number.isFinite(t.getTime()))) {
       return S;
     }
-    const c = time(t); if (!c || !Number.isFinite(c.jdTT) || !Number.isFinite(c.jdUT)) return S;
+    let tClean = t;
+    if (typeof t === 'object' && !(t instanceof Date)) {
+      const jdUT = prop(t, 'jdUT'), jdTT = prop(t, 'jdTT');
+      if ((jdUT !== undefined && !Number.isFinite(jdUT)) || (jdTT !== undefined && !Number.isFinite(jdTT))) return S;
+      if (jdUT === undefined && jdTT === undefined) return S;
+      tClean = jdTT !== undefined ? { jdTT } : { jdUT };
+    }
+    let c;
+    try { c = time(tClean); } catch (_) { return S; }
+    if (!c || !Number.isFinite(c.jdTT) || !Number.isFinite(c.jdUT)) return S;
     S.ctx = c; let budget = (Number.isFinite(maxRefresh) && maxRefresh >= 0) ? Math.floor(maxRefresh) : defaultMaxRefresh; S.stale = 0;
     for (const n of BODIES) {
       const k = cache[n];
@@ -53,12 +66,18 @@ export function createSkyState(o) {
       if (need && (budget > 0 || !k)) { refresh(n, c); budget--; } else if (need) S.stale++;
     }
     for (const n of BODIES) {
-      const k = cache[n], dt = c.jdTT - k.jd, d2 = dt * dt / 2;
-      const ra = mod(k.ra + k.dra * dt + k.ara * d2, 360), dec = k.dec + k.ddec * dt + k.adec * d2, dist = k.dist + k.ddist * dt + k.adist * d2;
+      const k = cache[n];
+      const maxDt = WINDOW_D[n] * 8;
+      const dt = Math.max(-maxDt, Math.min(maxDt, c.jdTT - k.jd)), d2 = dt * dt / 2;
+      const ra = mod(k.ra + k.dra * dt + k.ara * d2, 360);
+      const dec = Math.max(-90, Math.min(90, k.dec + k.ddec * dt + k.adec * d2));
+      const rawDist = k.dist + k.ddist * dt + k.adist * d2;
+      const minDist = n === 'Moon' ? 100000 : 1e6;
+      const dist = (Number.isFinite(rawDist) && rawDist > minDist) ? rawDist : Math.max(minDist, Number.isFinite(k.dist) ? k.dist : minDist);
       const tp = topocentric(ra, dec, dist, c, obs, opt);
       const b = S.bodies[n] || (S.bodies[n] = { name: n });
       b.ra = tp.ra; b.dec = tp.dec; b.alt = tp.alt; b.altApparent = tp.altApparent; b.az = tp.az; b.vec = tp.vec; b.distKm = dist;
-      b.raGeo = ra; b.decGeo = dec; b.lam = k.lam + k.dlam * dt + k.alam * d2;
+      b.raGeo = ra; b.decGeo = dec; b.lam = mod(k.lam + k.dlam * dt + k.alam * d2, 360);
     }
     // phase & magnitudes (cheap, from cached values)
     const sun = S.bodies.Sun, mn = S.bodies.Moon, Rkm = sun.distKm;

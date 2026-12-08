@@ -4,7 +4,8 @@
   if (typeof window === 'undefined' || typeof document === 'undefined' || !window.PGEO || typeof ESHPresent === 'undefined' || !ESHPresent || typeof ESHPresent.createPresenter !== 'function') return;
   const G = window.PGEO, $ = id => document.getElementById(id);
   const DEF = { site: 'w552921285', floors: 14, floorHeight: 3.1, groundFloorHeight: 4.5, setbacks: [{ fromFloor: 11, inset: 2 }], date: '2026-12-21', hour: 12, view: 'after', swipe: 0.5 };
-  const sc = Object.assign({}, DEF, G.decodeScenario(typeof location !== 'undefined' ? location.hash : ''));
+  const safeLoc = k => { try { return typeof location !== 'undefined' && location ? String(location[k] || '') : ''; } catch (_) { return ''; } };
+  const sc = Object.assign({}, DEF, G.decodeScenario(safeLoc('hash')));
   const esc = s => (s == null || typeof s === 'symbol' ? '' : String(s)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const toast = (t, ms = 2200) => { const el = $('toast'); if (!el) return; el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => { el.style.display = 'none'; }, ms); };
   const f1 = n => (n == null || typeof n === 'symbol' || !Number.isFinite(+n)) ? '—' : (+n).toFixed(1).replace(/\.0$/, ''), fmt = n => (n == null || typeof n === 'symbol' || !Number.isFinite(+n)) ? '—' : Math.round(+n).toLocaleString('he-IL');
@@ -18,10 +19,10 @@
 
   let P;
   try {
-    P = await ESHPresent.createPresenter({ canvas: $('cv'), base: 'data/', siteId: DEF.site, siteTile: '165_631', radius_m: 2600, labelLayer: $('labels'), preserveDrawingBuffer: /[?&]shot=1/.test(typeof location !== 'undefined' ? location.search : '') });
+    P = await ESHPresent.createPresenter({ canvas: $('cv'), base: 'data/', siteId: DEF.site, siteTile: '165_631', radius_m: 2600, labelLayer: $('labels'), preserveDrawingBuffer: /[?&]shot=1/.test(safeLoc('search')) });
   } catch (e) { const busyEl = $('busy'); if (busyEl) busyEl.innerHTML = '<div>שגיאה בטעינה: ' + esc(e && e.message || e) + '</div>'; throw e; }
   if (!P || !P.state || !P.world) return;
-  window.P = P;
+  try { window.P = P; } catch (_) {}
   if (sc.site !== DEF.site && P.world.byId.has(sc.site)) await P.setSite(sc.site);
   P.state.date = sc.date; P.state.hour = sc.hour; P.setSun(sc.date, sc.hour);
   if (sc.window) P.state.window = sc.window;
@@ -55,7 +56,7 @@
   vseg.addEventListener('click', e => { const b = e.target && e.target.closest ? e.target.closest('[data-v]') : null; const v = b && b.dataset.v; if (!v) return; P.setView(v, v === 'swipe' ? 0.5 : undefined); });
   P.on('view', () => { reflectView(); syncHash(); }); reflectView();
   const kn = document.querySelector('#swipe .kn');
-  kn.addEventListener('pointerdown', e => { kn.setPointerCapture(e.pointerId); kn.dragging = true; e.stopPropagation(); if (story) story.pause(); });
+  kn.addEventListener('pointerdown', e => { try { kn.setPointerCapture(e.pointerId); } catch (_) {} kn.dragging = true; e.stopPropagation(); if (story) story.pause(); });
   kn.addEventListener('pointermove', e => { if (kn.dragging) P.setView('swipe', e.clientX / Math.max(1, innerWidth)); });
   kn.addEventListener('pointerup', () => kn.dragging = false);
   kn.addEventListener('pointercancel', () => kn.dragging = false);
@@ -134,7 +135,7 @@
       const rows = a.per.filter(p => p.lostMaxH > 0 || p.roofLostH > 0).slice(0, 8);
       $('shRes').innerHTML = `<div class="kpis"><div class="kpi"><b>${a.affected1h}</b><span>בניינים עם ≥1 שעת צל נוספת</span></div><div class="kpi"><b>${a.affectedAny}</b><span>בניינים עם צל נוסף כלשהו</span></div><div class="kpi"><b>${a.roofAffected}</b><span>גגות עם צל נוסף</span></div></div>
         <div class="legend"><span><i style="background:${HEATC[1]}"></i>עד שעה</span><span><i style="background:${HEATC[2]}"></i>1–2 שעות</span><span><i style="background:${HEATC[3]}"></i>מעל 2</span></div>
-        <ul class="list">${rows.map(p => `<li data-id="${p.id}"><i class="sw" style="background:${HEATC[heatIdx(Math.max(p.lostMaxH, p.roofLostH))]}"></i><span class="t">${p.dist} מ' מהפרויקט · חזית: עד ${f1(p.lostMaxH)} ש' (ממוצע ${f1(p.lostMeanH)}) · גג: ${f1(p.roofLostH)} ש'</span></li>`).join('') || '<li>אין בניינים שמאבדים שמש בטווח</li>'}</ul>
+        <ul class="list">${rows.map(p => `<li data-id="${esc(p.id)}"><i class="sw" style="background:${HEATC[heatIdx(Math.max(p.lostMaxH, p.roofLostH))]}"></i><span class="t">${p.dist} מ' מהפרויקט · חזית: עד ${f1(p.lostMaxH)} ש' (ממוצע ${f1(p.lostMeanH)}) · גג: ${f1(p.roofLostH)} ש'</span></li>`).join('') || '<li>אין בניינים שמאבדים שמש בטווח</li>'}</ul>
         <p class="note">${a.receivers} בניינים ברדיוס ${a.radius} מ', דגימה כל 4 מ' בחזית וכל 3 מ' בגובה, כל 30 דק'. שיטה: ${a.method}. "צל נוסף" = שעות שבהן הנקודה הייתה בשמש היום ותהיה בצל אחרי (כולל הסרת הבניין הקיים). ${a.ms} מ"ש.</p>
         <div class="warn">גובהי השכנים הם הערכה (±6 מ') – התוצאה רגישה לכך. למסמך הצללה רשמי יש להזין גבהים מדודים.</div>`;
       $('cHeat').checked = true; P.setHeat(true); fillWinSelect();
@@ -157,7 +158,7 @@
     const pr = P.state.proposal, sel = $('iWinB'), cur = sel.value || (P.state.window && P.state.window.building);
     const an = P.lastAnalysis, lost = new Map(an ? an.per.map(p => [p.id, p.lostMaxH]) : []);
     const nb = P.world.near(pr.center[0], pr.center[1], 100).filter(b => b.id !== P.state.site).map(b => ({ b, d: Math.hypot(b.cx - pr.center[0], b.cy - pr.center[1]) })).sort((x, y) => (lost.get(y.b.id) || 0) - (lost.get(x.b.id) || 0) || x.d - y.d).slice(0, 14);
-    sel.innerHTML = nb.map(({ b, d }) => `<option value="${b.id}">${Math.round(d)} מ' · ${f1(b.height)} מ' גובה${lost.get(b.id) ? ' · צל +' + f1(lost.get(b.id)) + ' ש\'' : ''}</option>`).join('');
+    sel.innerHTML = nb.map(({ b, d }) => `<option value="${esc(b.id)}">${Math.round(d)} מ' · ${f1(b.height)} מ' גובה${lost.get(b.id) ? ' · צל +' + f1(lost.get(b.id)) + ' ש\'' : ''}</option>`).join('');
     if (cur && nb.some(x => x.b.id === cur)) sel.value = cur;
   }
   fillWinSelect();
@@ -195,11 +196,11 @@
   const dots = $('dots');
   story = ESHStory.createStory(P, {
     onShot(i, sh, text) { $('sTitle').textContent = sh.title; $('sNum').textContent = `${i + 1}/${story.shots.length}`; $('sText').textContent = text;
-      dots.innerHTML = story.shots.map((s, k) => `<i data-k="${k}" class="${k === i ? 'on' : ''}" title="${s.title}"></i>`).join(''); syncHash(); },
+      dots.innerHTML = story.shots.map((s, k) => `<i data-k="${k}" class="${k === i ? 'on' : ''}" title="${esc(s.title)}"></i>`).join(''); syncHash(); },
     onState(pl) { $('sPlay').textContent = pl ? '❚❚' : '▶'; },
     onEnd() { toast('סוף המצגת'); },
   });
-  window.story = story;
+  try { window.story = story; } catch (_) {}
   function openStory(i = 0, play = true) { storyOpen = true; document.body.classList.add('story'); $('story').classList.remove('hidden'); $('card').classList.add('hidden');
     updateInsets(); if (play) story.play(i); else story.go(i); }
   function closeStory() { storyOpen = false; story.stop(); document.body.classList.remove('story'); $('story').classList.add('hidden'); P.setFan($('cFan').checked); P.setHeat($('cHeat').checked); P.setSun(P.state.date, +$('iHour').value); syncHash(); updateInsets(); }
@@ -228,5 +229,5 @@
   syncHash();
   if (sc.shot !== undefined) { if (sc.play) openStory(sc.shot, true); else openStory(sc.shot, false); }
   else overview();
-  window.__ready = true;
+  try { window.__ready = true; } catch (_) {}
 })();

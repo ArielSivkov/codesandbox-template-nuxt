@@ -37,7 +37,13 @@
     let center = (opts.center && Number.isFinite(opts.center.E) && Number.isFinite(opts.center.N)) ? opts.center : null;
     const raw = new Map();
     async function getTile(k) { if (!raw.has(k)) raw.set(k, Promise.all([fetchJSON(base + 'tiles/v/' + k + '.json.gz'), fetchBuf(base + 'tiles/t/' + k + '.bin.gz').catch(() => null)])); return raw.get(k); }
-    if (!center && typeof opts.siteTile === 'string' && opts.siteTile) { const [v] = await getTile(opts.siteTile); const b = v && Array.isArray(v.b) && v.b.find(b => b && b.i === opts.siteId); if (b && Array.isArray(b.r) && b.r[0] && Array.isArray(v.o)) { const ring = decodeRing(b.r[0], v.o[0], v.o[1]); const c = G.centroid(ring); center = { E: c[0], N: c[1] }; } }
+    if (!center && typeof opts.siteTile === 'string' && opts.siteTile) {
+      try {
+        const [v] = await getTile(opts.siteTile);
+        const b = v && Array.isArray(v.b) && v.b.find(b => b && b.i === opts.siteId);
+        if (b && Array.isArray(b.r) && b.r[0] && Array.isArray(v.o)) { const ring = decodeRing(b.r[0], v.o[0], v.o[1]); const c = G.centroid(ring); if (c && Number.isFinite(c[0]) && Number.isFinite(c[1])) center = { E: c[0], N: c[1] }; }
+      } catch (_) {}
+    }
     if (!center) { const bb = Array.isArray(manifest.bbox_itm) && manifest.bbox_itm.length >= 4 ? manifest.bbox_itm : [0, 0, 0, 0]; const [x0, y0, x1, y1] = bb; center = { E: (Number(x0) + Number(x1)) / 2 || 0, N: (Number(y0) + Number(y1)) / 2 || 0 }; }
     const R = (Number.isFinite(opts.radius_m) && opts.radius_m > 0) ? Math.min(opts.radius_m, 20000) : 1100;
     const want = tiles.filter(k => { const [tx, ty] = k.split('_').map(Number); if (!Number.isFinite(tx) || !Number.isFinite(ty)) return false; const dx = Math.max(tx * 1000 - center.E, 0, center.E - (tx + 1) * 1000), dy = Math.max(ty * 1000 - center.N, 0, center.N - (ty + 1) * 1000); return Math.hypot(dx, dy) < R; });
@@ -52,7 +58,8 @@
           if (!b || b.i == null || world.byId.has(b.i) || !Array.isArray(b.r) || !Array.isArray(b.r[0])) continue;
           const ring = G.dedupe(decodeRing(b.r[0], ox, oy).map(p => [p[0] - O.E, p[1] - O.N])); if (ring.length < 3) continue;
           const c = G.centroid(ring);
-          const B = { id: b.i, ring: G.ccw(ring), base: (Number(b.z) || 0) / 10, height: (Number(b.h) || 0) / 10, sigma: (Number(b.s) || 0) / 10, floors: b.f, floorsRange: [b.fl, b.fh], conf: CONF[b.c] || '?', confIdx: b.c, src: b.src,
+          const confLbl = (Number.isInteger(b.c) && b.c >= 0 && b.c < CONF.length) ? CONF[b.c] : '?';
+          const B = { id: b.i, ring: G.ccw(ring), base: (Number(b.z) || 0) / 10, height: (Number(b.h) || 0) / 10, sigma: (Number(b.s) || 0) / 10, floors: b.f, floorsRange: [b.fl, b.fh], conf: confLbl, confIdx: b.c, src: b.src,
             type: b.t, name: b.n, area: b.a || G.area(ring), cx: c[0], cy: c[1], tile: k };
           B.bb = G.bbox(B.ring); world.buildings.push(B); world.byId.set(B.id, B);
         }
@@ -70,7 +77,7 @@
     world.ground = function (x, y) {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
       for (const T of world.terrain) {
-        if (!T || !(T.step > 0) || T.nt < 2) continue;
+        if (!T || !(T.step > 0) || !Number.isInteger(T.nt) || T.nt < 2 || !T.z || T.z.length < T.nt * T.nt) continue;
         const k = (x - T.x0) / T.step, r = (T.y1 - y) / T.step; if (k < 0 || r < 0 || k > T.nt - 1 || r > T.nt - 1) continue;
         const k0 = Math.min(T.nt - 2, Math.floor(k)), r0 = Math.min(T.nt - 2, Math.floor(r)), fk = k - k0, fr = r - r0;
         const g = (rr, kk) => T.z[rr * T.nt + kk]; const a = g(r0, k0), b = g(r0, k0 + 1), c = g(r0 + 1, k0), d = g(r0 + 1, k0 + 1);
@@ -83,5 +90,5 @@
     world.SEA = SEA; world.OUT = OUT;
     return world;
   }
-  if (root) root.PDATA = { loadWorld, fetchBuf, fetchJSON };
+  try { if (root) root.PDATA = { loadWorld, fetchBuf, fetchJSON }; } catch (_) {}
 })(typeof self !== 'undefined' ? self : this);

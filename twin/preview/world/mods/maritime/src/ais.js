@@ -33,12 +33,17 @@ export function shipClass(code) {
 /** dead reckoning on a flat local frame (fine for minutes and a few km) */
 export function deadReckon(v, tMs) {
   if (!v || !Number.isFinite(v.lat) || !Number.isFinite(v.lon)) return { lat: 0, lon: 0 };
+  const lat0 = Math.max(-90, Math.min(90, v.lat));
+  const lon0 = (((v.lon + 180) % 360) + 360) % 360 - 180;
   const rawDt = (Number.isFinite(tMs) && Number.isFinite(v.ts)) ? (tMs - v.ts) / 1000 : 0;
   const dt = Math.max(0, Math.min(600, rawDt));
-  const sp = (Number.isFinite(v.sog) ? v.sog : 0) * 0.514444, c = (Number.isFinite(v.cog) ? v.cog : 0) * Math.PI / 180;
+  const sog = (Number.isFinite(v.sog) && v.sog > 0) ? Math.min(100, v.sog) : 0;
+  const sp = sog * 0.514444, c = (Number.isFinite(v.cog) ? (v.cog % 360) : 0) * Math.PI / 180;
   const dN = Math.cos(c) * sp * dt, dE = Math.sin(c) * sp * dt;
-  const cosLat = Math.max(1e-4, Math.cos(Math.max(-89.9, Math.min(89.9, v.lat)) * Math.PI / 180));
-  return { lat: v.lat + dN / 111320, lon: v.lon + dE / (111320 * cosLat) };
+  const cosLat = Math.max(1e-4, Math.cos(Math.max(-89.9, Math.min(89.9, lat0)) * Math.PI / 180));
+  const lat = Math.max(-90, Math.min(90, lat0 + dN / 111320));
+  const lon = (((lon0 + dE / (111320 * cosLat) + 180) % 360) + 360) % 360 - 180;
+  return { lat, lon };
 }
 
 const MAX_VESSELS = 2000;
@@ -50,12 +55,15 @@ export class AISAdapter {
   _emit(list, status) {
     if (Array.isArray(list)) {
       for (const v of list) {
-        if (!v || v.mmsi == null || typeof v.mmsi === 'symbol') continue;
-        if (!this.vessels.has(v.mmsi) && this.vessels.size >= MAX_VESSELS) {
+        if (!v || typeof v !== 'object') continue;
+        let mmsi;
+        try { mmsi = v.mmsi; } catch { continue; }
+        if (mmsi == null || typeof mmsi === 'symbol') continue;
+        if (!this.vessels.has(mmsi) && this.vessels.size >= MAX_VESSELS) {
           const oldest = this.vessels.keys().next().value;
           if (oldest !== undefined) this.vessels.delete(oldest);
         }
-        this.vessels.set(v.mmsi, v);
+        this.vessels.set(mmsi, v);
       }
     }
     if (typeof status === 'string' && status) this.status = status;
@@ -114,7 +122,12 @@ export class ServerProxyAIS extends AISAdapter {
     } catch { this._emit([], 'error'); }
   }
   stop() {
-    if (this.ws) { try { this.ws.close(); } catch {} this.ws = null; }
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    const ws = this.ws;
+    this.ws = null;
+    if (ws) {
+      try { ws.onmessage = ws.onerror = ws.onclose = null; } catch {}
+      try { ws.close(); } catch {}
+    }
   }
 }

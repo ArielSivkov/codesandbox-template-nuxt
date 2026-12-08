@@ -10,7 +10,7 @@
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else if (root) { root.ESHBuildings = root.ESHBuildings || {}; root.ESHBuildings.interiors = api; }
+  else if (root) { try { root.ESHBuildings = root.ESHBuildings || {}; root.ESHBuildings.interiors = api; } catch (_) {} }
 })(typeof self !== 'undefined' ? self : (typeof globalThis !== 'undefined' ? globalThis : this), function () {
 'use strict';
 const deepFreeze = o => {
@@ -67,8 +67,10 @@ function buildProperty(THREE, opts = {}) {
     || typeof THREE.Mesh !== 'function' || typeof THREE.MeshLambertMaterial !== 'function'
     || typeof THREE.Group !== 'function') return null;
   const o = opts && typeof opts === 'object' ? opts : {};
-  const plan = planApartment(o.rooms === undefined ? 4 : o.rooms), after = o.state === 'after', FH = plan.floorH;
-  const rawFl = o.floor == null ? 2 : toNum(o.floor);
+  const rget = (obj, k) => { try { return obj[k]; } catch (_) { return undefined; } };
+  const rawRooms = rget(o, 'rooms'), rawState = rget(o, 'state'), rawFloorProp = rget(o, 'floor'), rawEntW = rget(o, 'entranceWidth');
+  const plan = planApartment(rawRooms === undefined ? 4 : rawRooms), after = rawState === 'after', FH = plan.floorH;
+  const rawFl = rawFloorProp == null ? 2 : toNum(rawFloorProp);
   const fl = Number.isFinite(rawFl) ? Math.max(0, Math.min(60, Math.floor(rawFl))) : 2;
   const y0 = fl * FH;
   const P = [], N = [], C = [], G = { P: [], N: [], C: [] };
@@ -85,7 +87,7 @@ function buildProperty(THREE, opts = {}) {
   // ---- לובי (קומת קרקע): רצפה, קירות עם פתח דלת לרחוב, תיבות דואר, מעלית, מדרגות עד קומת הדירה ----
   const LW = 5.0, LD = 6.0, lx = W + 0.6;   // הלובי והגרעין צמודים לדירה מצד ימין (proc)
   box(lx, -0.05, 0, lx + LW, 0, LD, col.lobby);
-  const rawDoor = toNum(o.entranceWidth);
+  const rawDoor = toNum(rawEntW);
   const door = Number.isFinite(rawDoor) && rawDoor > 0 ? Math.max(0.8, Math.min(LW - 0.4, rawDoor)) : 1.2;
   box(lx, 0, -EXT, lx + (LW - door) / 2, CEIL, 0, col.ext); box(lx + (LW + door) / 2, 0, -EXT, lx + LW, CEIL, 0, col.ext); box(lx + (LW - door) / 2, 2.2, -EXT, lx + (LW + door) / 2, CEIL, 0, col.ext);
   box(lx + (LW - door) / 2, 0, -0.06, lx + (LW + door) / 2, 2.2, -0.02, [0.3, 0.35, 0.38], G);   // דלת זכוכית
@@ -148,10 +150,10 @@ function buildProperty(THREE, opts = {}) {
     if (disposed) return;
     disposed = true;
     for (const m of [mOpaque, mGlass]) {
-      if (m.geometry && m.geometry.dispose) m.geometry.dispose();
-      if (m.material && m.material.dispose) m.material.dispose();
+      try { if (m && m.geometry && typeof m.geometry.dispose === 'function') m.geometry.dispose(); } catch (_) {}
+      try { if (m && m.material && typeof m.material.dispose === 'function') m.material.dispose(); } catch (_) {}
     }
-    if (group.parent) group.parent.remove(group);
+    try { if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group); } catch (_) {}
   }
   return { group, plan, labels, drawCalls: 2, tris: (P.length + G.P.length) / 9, dispose };
 }

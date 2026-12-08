@@ -52,9 +52,18 @@
     const st = { index: -1, playing: false, token: 0, waitTimer: null };
     const clearWait = () => { if (st.waitTimer != null) { clearTimeout(st.waitTimer); st.waitTimer = null; } };
     const wait = ms => new Promise(r => { clearWait(); st.waitTimer = setTimeout(() => { st.waitTimer = null; r(); }, ms); });
+    const callUi = (fn, ...a) => { if (typeof fn === 'function') { try { fn(...a); } catch (_) {} } };
+    const safeStopAnim = () => { try { if (typeof P.stopAnim === 'function') P.stopAnim(); } catch (_) {} };
     const ctx = () => {
-      const pr = P.state.proposal, site = P.world.byId.get(P.state.site), m = P.metrics(), an = P.lastAnalysis;
-      const c = pr.center, z0 = pr.baseZ, H = pr.height;
+      const pr = P.state.proposal;
+      let site = null; try { site = P.world.byId && typeof P.world.byId.get === 'function' ? P.world.byId.get(P.state.site) : null; } catch (_) {}
+      let m = null; try { m = typeof P.metrics === 'function' ? P.metrics() : null; } catch (_) {}
+      const an = P.lastAnalysis;
+      const c = (pr && Array.isArray(pr.center) && pr.center.length >= 2 && Number.isFinite(pr.center[0]) && Number.isFinite(pr.center[1]))
+        ? pr.center
+        : (site && Number.isFinite(site.cx) && Number.isFinite(site.cy) ? [site.cx, site.cy] : [0, 0]);
+      const z0 = (pr && Number.isFinite(pr.baseZ)) ? pr.baseZ : (site && Number.isFinite(site.base) ? site.base : 0);
+      const H = (pr && Number.isFinite(pr.height)) ? pr.height : (site && Number.isFinite(site.height) ? site.height : 0);
       const k = P.camera.aspect > 1.3 ? 1.5 : 1;   // לרוחב: מעט יותר רחוק, כדי שהבניין לא ייחתך מתחת לכותרת
       return { pr, site, m, an, c, z0, H, k, street: nearestStreet(P, c) };
     };
@@ -107,32 +116,35 @@
     async function go(i) {
       if (!Number.isFinite(i)) return;
       i = Math.trunc(i);
-      if (i < 0 || i >= shots.length) { if (i >= shots.length) { clearWait(); st.playing = false; ui.onState && ui.onState(false); ui.onEnd && ui.onEnd(); } return; }
+      if (i < 0 || i >= shots.length) { if (i >= shots.length) { clearWait(); st.playing = false; callUi(ui.onState, false); callUi(ui.onEnd); } return; }
       clearWait();
-      const tok = ++st.token; P.stopAnim(); st.index = i;
+      const tok = ++st.token; safeStopAnim(); st.index = i;
       const sh = shots[i];
       const x = ctx();
-      P.setFan(!!sh.fan); P.setHeat(!!sh.heat); P.setFov(sh.id === 'window' || sh.id === 'top' ? 72 : 50);   // מבט מחלון: זווית רחבה כמו עין
-      if (!sh.fan && sh.id !== 'shadow') P.setSun(P.state.date, P.state.hour);
-      if (sh.pre) sh.pre(x);
-      P.setView(sh.view, sh.swipe);
-      if (sh.id === 'existing' || sh.id === 'flyin') P.select(P.state.site); else P.select(null);
+      try { P.setFan(!!sh.fan); } catch (_) {}
+      try { P.setHeat(!!sh.heat); } catch (_) {}
+      try { P.setFov(sh.id === 'window' || sh.id === 'top' ? 72 : 50); } catch (_) {}   // מבט מחלון: זווית רחבה כמו עין
+      if (!sh.fan && sh.id !== 'shadow') { try { P.setSun(P.state.date, P.state.hour); } catch (_) {} }
+      if (sh.pre) { try { sh.pre(x); } catch (_) {} }
+      try { P.setView(sh.view, sh.swipe); } catch (_) {}
+      try { if (sh.id === 'existing' || sh.id === 'flyin') P.select(P.state.site); else P.select(null); } catch (_) {}
       let text = ''; try { text = sh.text(ctx()); } catch (e) { console.warn(e); }
-      ui.onShot && ui.onShot(i, sh, text);
-      const ok = await sh.run(x);
+      callUi(ui.onShot, i, sh, text);
+      let ok = false;
+      try { ok = await sh.run(x); } catch (_) { ok = false; }
       if (tok !== st.token) return;
       if (st.playing && ok !== false) { await wait(Math.max(2500, text.length * 45)); if (tok === st.token && st.playing) go(i + 1); }
     }
     const api = {
       shots, ctx, walkPath, nearestStreet, go,
       get index() { return st.index; }, get playing() { return st.playing; },
-      play(from) { st.playing = true; ui.onState && ui.onState(true); go(from !== undefined ? from : (st.index < 0 || st.index >= shots.length - 1 ? 0 : st.index)); },
-      pause() { clearWait(); st.playing = false; st.token++; ui.onState && ui.onState(false); },
-      next() { clearWait(); st.playing = false; ui.onState && ui.onState(false); go(Math.min(shots.length - 1, st.index + 1)); },
-      prev() { clearWait(); st.playing = false; ui.onState && ui.onState(false); go(Math.max(0, st.index - 1)); },
-      stop() { clearWait(); st.playing = false; st.token++; P.stopAnim(); P.setFov(50); st.index = -1; ui.onState && ui.onState(false); },
+      play(from) { st.playing = true; callUi(ui.onState, true); go(from !== undefined ? from : (st.index < 0 || st.index >= shots.length - 1 ? 0 : st.index)); },
+      pause() { clearWait(); st.playing = false; st.token++; callUi(ui.onState, false); },
+      next() { clearWait(); st.playing = false; callUi(ui.onState, false); go(Math.min(shots.length - 1, st.index + 1)); },
+      prev() { clearWait(); st.playing = false; callUi(ui.onState, false); go(Math.max(0, st.index - 1)); },
+      stop() { clearWait(); st.playing = false; st.token++; safeStopAnim(); try { P.setFov(50); } catch (_) {} st.index = -1; callUi(ui.onState, false); },
     };
     return api;
   }
-  if (root) root.ESHStory = { createStory, walkPath, nearestStreet };
+  if (root) { try { root.ESHStory = { createStory, walkPath, nearestStreet }; } catch (_) {} }
 })(typeof self !== 'undefined' ? self : this);

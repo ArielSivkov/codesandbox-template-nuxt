@@ -12,6 +12,7 @@ const floor = Math.floor, mod = (a, n) => ((a % n) + n) % n;
 export const MONTHS_HE = Object.freeze(['', 'ניסן', 'אייר', 'סיוון', 'תמוז', 'אב', 'אלול', 'תשרי', 'חשוון', 'כסלו', 'טבת', 'שבט', 'אדר', 'אדר ב׳']);
 export const DAYS_HE = Object.freeze(['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת']);
 
+const prop = (o, k) => { if (!o || typeof o !== 'object') return undefined; try { return o[k]; } catch (_) { return undefined; } };
 const safeYear = y => Number.isFinite(y) ? Math.max(-100000, Math.min(100000, floor(y))) : 5760;
 export const isLeap = y => Number.isFinite(y) && mod(7 * floor(y) + 1, 19) < 7;
 export const lastMonth = y => (isLeap(y) ? 13 : 12);
@@ -30,7 +31,8 @@ export const daysInYear = y => { const yi = safeYear(y); return newYear(yi + 1) 
 const longHeshvan = y => mod(daysInYear(y), 10) === 5, shortKislev = y => mod(daysInYear(y), 10) === 3;
 export function monthLength(m, y) {
   if (!Number.isFinite(m) || !Number.isFinite(y)) return 29;
-  if (m === 2 || m === 4 || m === 6 || m === 10 || m === 13 || (m === 12 && !isLeap(y)) || (m === 8 && !longHeshvan(y)) || (m === 9 && shortKislev(y))) return 29;
+  const mi = floor(m);
+  if (mi === 2 || mi === 4 || mi === 6 || mi === 10 || mi === 13 || (mi === 12 && !isLeap(y)) || (mi === 8 && !longHeshvan(y)) || (mi === 9 && shortKislev(y))) return 29;
   return 30;
 }
 /** Hebrew (y, m, d) → R.D. fixed day. Months: 1 = Nisan … 7 = Tishrei … 12 = Adar (I), 13 = Adar II. */
@@ -46,13 +48,13 @@ export function rdFromHebrew(y, m, d) {
   return rd;
 }
 export function hebrewFromRd(rd) {
-  if (!Number.isFinite(rd) || Math.abs(rd) > 1e8) return { y: 5760, m: 10, d: 23 };
+  if (!Number.isFinite(rd) || Math.abs(rd) > 1e7) return { y: 5760, m: 10, d: 23 };
   rd = floor(rd);
   const approx = floor((rd - EPOCH) / (35975351 / 98496)) + 1;
   let y = approx - 1;
   for (let guard = 0; newYear(y + 1) <= rd && guard < 16; guard++) y++;          // R-D: MAX y ≥ approx−1 with new-year(y) ≤ date
   let m = rd < rdFromHebrew(y, 1, 1) ? 7 : 1;
-  for (let g = 0; rd > rdFromHebrew(y, m, monthLength(m, y)); g++) { if (g > 13) throw new Error('hebrewFromRd: no month for ' + rd); m = m === lastMonth(y) ? 1 : m + 1; }
+  for (let g = 0; rd > rdFromHebrew(y, m, monthLength(m, y)); g++) { if (g > 13) return { y: 5760, m: 10, d: 23 }; m = m === lastMonth(y) ? 1 : m + 1; }
   return { y, m, d: rd - rdFromHebrew(y, m, 1) + 1 };
 }
 export const rdFromJd = jd => Number.isFinite(jd) ? floor(jd - RD_JD) : 730120;
@@ -65,14 +67,17 @@ export const jdFromRd = rd => Number.isFinite(rd) ? rd + RD_JD : 2451544.5;     
  */
 export function hebrewDate(jdUT, o = {}) {
   const safeJd = Number.isFinite(jdUT) ? jdUT : 2451545.0;
-  const off = (o && Number.isFinite(o.tzHours)) ? o.tzHours / 24 : (Number.isFinite(o && o.lon) ? o.lon : 35.2354) / 360;
-  const rd = rdFromJd(safeJd + off) + (o && o.afterSunset ? 1 : 0);
+  const tzHours = prop(o, 'tzHours'), lon = prop(o, 'lon'), afterSunset = prop(o, 'afterSunset');
+  const off = Number.isFinite(tzHours) ? tzHours / 24 : (Number.isFinite(lon) ? lon : 35.2354) / 360;
+  const rd = rdFromJd(safeJd + off) + (afterSunset ? 1 : 0);
   const h = hebrewFromRd(rd);
   return Object.assign(h, { rd, dow: mod(rd, 7), monthName: monthName(h.m, h.y), text: formatHebrew(h) });
 }
 export function monthName(m, y) {
-  if (!Number.isFinite(m) || m < 1 || m >= MONTHS_HE.length) return '';
-  return m === 12 && isLeap(y) ? 'אדר א׳' : MONTHS_HE[m];
+  if (!Number.isFinite(m)) return '';
+  const mi = floor(m);
+  if (mi < 1 || mi >= MONTHS_HE.length) return '';
+  return mi === 12 && isLeap(y) ? 'אדר א׳' : MONTHS_HE[mi];
 }
 
 /**
@@ -119,5 +124,6 @@ export function gematria(n, withThousands = false) {
 }
 export function formatHebrew(h) {
   if (!h || typeof h !== 'object') return '';
-  return `${gematria(h.d)} ב${monthName(h.m, h.y)} ${gematria(h.y, true)}`;
+  const d = prop(h, 'd'), m = prop(h, 'm'), y = prop(h, 'y');
+  return `${gematria(d)} ב${monthName(m, y)} ${gematria(y, true)}`;
 }

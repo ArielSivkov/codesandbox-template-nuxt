@@ -7,7 +7,7 @@
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else if (root) root.PGEO = factory();
+  else if (root) { try { root.PGEO = factory(); } catch (_) {} }
 })(typeof self !== 'undefined' ? self : (typeof globalThis !== 'undefined' ? globalThis : this), function () {
   'use strict';
   const D2R = Math.PI / 180, R2D = 180 / Math.PI;
@@ -56,9 +56,15 @@
   }
   function convexHull(pts) {
     if (!Array.isArray(pts) || !pts.length) return [];
-    const snap = v => Math.round(v * 1e7) / 1e7;           // נקודות כמעט-זהות (שמש בדיוק מדרום) שוברות את המיון
-    const P = pts.filter(q => q && Number.isFinite(q[0]) && Number.isFinite(q[1])).map(q => [snap(q[0]), snap(q[1])]).sort((a, b) => a[0] - b[0] || a[1] - b[1]); if (P.length < 3) return P;
-    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const snap = v => (Math.abs(v) < 1e8 ? Math.round(v * 1e7) / 1e7 : v);           // נקודות כמעט-זהות (שמש בדיוק מדרום) שוברות את המיון
+    const sorted = pts.filter(q => q && Number.isFinite(q[0]) && Number.isFinite(q[1])).map(q => [snap(q[0]), snap(q[1])]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const P = [];
+    for (const q of sorted) { const prev = P[P.length - 1]; if (!prev || prev[0] !== q[0] || prev[1] !== q[1]) P.push(q); }
+    if (P.length < 3) return P;
+    let maxAbs = 1;
+    for (const q of P) { const m = Math.max(Math.abs(q[0]), Math.abs(q[1])); if (m > maxAbs) maxAbs = m; }
+    const inv = maxAbs > 1e100 ? 1 / maxAbs : 1;
+    const cr = (o, a, b) => ((a[0] - o[0]) * inv) * ((b[1] - o[1]) * inv) - ((a[1] - o[1]) * inv) * ((b[0] - o[0]) * inv);
     const lo = [], up = [];
     for (const q of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 1e-12) lo.pop(); lo.push(q); }
     for (let i = P.length - 1; i >= 0; i--) { const q = P[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 1e-12) up.pop(); up.push(q); }
@@ -124,10 +130,10 @@
   /** NOAA Solar Calculator (Meeus). ms = זמן UTC. lat/lon במעלות (מזרח חיובי).
    *  מחזיר azimuth (מצפון, עם כיוון השעון), elevation גאומטרי, apparentElevation (עם שבירה אטמוספרית מקורבת של NOAA). */
   function solarPosition(ms, lat, lon) {
-    ms = Number.isFinite(ms) ? ms : Date.UTC(2026, 5, 21, 9, 0, 0);
+    ms = (Number.isFinite(ms) && Math.abs(ms) <= 8.64e15) ? ms : (Number.isFinite(ms) ? Math.max(-8.64e15, Math.min(8.64e15, ms)) : Date.UTC(2026, 5, 21, 9, 0, 0));
     lat = Number.isFinite(lat) ? Math.max(-90, Math.min(90, lat)) : 31.8014;
     lon = Number.isFinite(lon) ? Math.max(-180, Math.min(180, lon)) : 34.6435;
-    const jd = julianDay(ms), T = (jd - 2451545) / 36525;
+    const jd = julianDay(ms), T = Math.max(-100, Math.min(100, (jd - 2451545) / 36525));
     const L0 = ((280.46646 + T * (36000.76983 + T * 0.0003032)) % 360 + 360) % 360;
     const M = 357.52911 + T * (35999.05029 - 0.0001537 * T);
     const e = 0.016708634 - T * (0.000042037 + 0.0000001267 * T);
@@ -269,16 +275,25 @@
   function encodeScenario(s) {
     if (!s || typeof s !== 'object') return '';
     const q = [];
-    const put = (k, v) => { if (v !== undefined && v !== null && v !== '') q.push(k + '=' + encodeURIComponent(v).replace(/%3A/g, ':').replace(/%2C/g, ',').replace(/%3B/g, ';')); };   // קריא לבני אדם
+    const put = (k, v) => {
+      if (v === undefined || v === null || v === '' || typeof v === 'symbol') return;
+      try { q.push(k + '=' + encodeURIComponent(String(v)).replace(/%3A/g, ':').replace(/%2C/g, ',').replace(/%3B/g, ';')); } catch (_) {}
+    };   // קריא לבני אדם
     put('site', s.site);
-    if (s.footprint) put('fp', s.footprint.map(p => r1(p[0]) + ',' + r1(p[1])).join(';'));
+    if (Array.isArray(s.footprint)) {
+      const fp = s.footprint.filter(isPt);
+      if (fp.length) put('fp', fp.map(p => r1(p[0]) + ',' + r1(p[1])).join(';'));
+    }
     put('fl', s.floors); put('fh', s.floorHeight); put('gf', s.groundFloorHeight);
-    if (s.setbacks && s.setbacks.length) put('sb', s.setbacks.map(b => b.fromFloor + ':' + b.inset).join(','));
+    if (Array.isArray(s.setbacks) && s.setbacks.length) {
+      const sbs = s.setbacks.filter(b => b && typeof b === 'object' && Number.isFinite(toNum(b.fromFloor)) && Number.isFinite(toNum(b.inset)));
+      if (sbs.length) put('sb', sbs.map(b => toNum(b.fromFloor) + ':' + toNum(b.inset)).join(','));
+    }
     if (s.rotation) put('rot', s.rotation);
     put('model', s.model); put('mf', s.modelFloors); put('ma', s.modelGrossArea);
     put('d', s.date); put('h', s.hour); put('v', s.view); put('sw', s.swipe);
     if (s.shot !== undefined && s.shot !== null) put('shot', s.shot);
-    if (s.window) put('win', s.window.building + ':' + s.window.floor);
+    if (s.window && typeof s.window === 'object' && typeof s.window.building !== 'symbol' && typeof s.window.floor !== 'symbol') put('win', s.window.building + ':' + s.window.floor);
     if (s.play) put('play', 1);
     return q.join('&');
   }

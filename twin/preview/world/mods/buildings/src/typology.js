@@ -5,7 +5,7 @@
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else if (root) { root.ESHBuildings = root.ESHBuildings || {}; root.ESHBuildings.typology = api; }
+  else if (root) { try { root.ESHBuildings = root.ESHBuildings || {}; root.ESHBuildings.typology = api; } catch (_) {} }
 })(typeof self !== 'undefined' ? self : this, function () {
 'use strict';
 
@@ -38,17 +38,20 @@ const TYP_ANNEX = new Set(['roof', 'shed', 'garage', 'garages', 'carport', 'hut'
 
 /* classify(b) — b: { typ, name, area (מ"ר), floors, h (מ'), len, wid (מידות מלבן חוסם מכוון, מ'), floorsSrc ('R' = כלל אצבע) }
    מחזיר { code, he, basis, why } ; basis: 'data' (תג OSM / שם), 'shape' (גאומטריה), 'rule' (קומות משוערות). */
+function rget(o, k) { if (!o || typeof o !== 'object') return undefined; try { return o[k]; } catch (_) { return undefined; } }
 function classify(b) {
   b = (b && typeof b === 'object') ? b : {};
-  const typ = typeof b.typ === 'string' ? b.typ.toLowerCase() : '', name = typeof b.name === 'string' ? b.name : '';
-  const area = posNum(b.area);
-  const f = posNum(b.floors);
-  const hRaw = posNum(b.h);
+  const rawTyp = rget(b, 'typ'), rawName = rget(b, 'name');
+  const typ = typeof rawTyp === 'string' ? rawTyp.toLowerCase() : '', name = typeof rawName === 'string' ? rawName : '';
+  const area = posNum(rget(b, 'area'));
+  const f = posNum(rget(b, 'floors'));
+  const hRaw = posNum(rget(b, 'h'));
   const h = hRaw > 0 ? hRaw : f * 3;
-  const len = posNum(b.len);
-  const wid = posNum(b.wid);
+  const len = posNum(rget(b, 'len'));
+  const wid = posNum(rget(b, 'wid'));
   const elong = len && wid ? len / Math.max(wid, 0.5) : 1;
-  const est = !b.floorsSrc || b.floorsSrc === 'R';            // קומות מכלל אצבע של גדוד 5
+  const fSrc = rget(b, 'floorsSrc');
+  const est = !fSrc || fSrc === 'R';            // קומות מכלל אצבע של גדוד 5
   const R = (code, basis, why) => ({ code, he: T_HE[code], basis, why });
   if (TYP_VILLA.has(typ)) return R(T.VILLA, 'data', 'building=' + typ);
   if (TYP_IND.has(typ)) return R(T.INDUSTRIAL, 'data', 'building=' + typ);
@@ -152,7 +155,8 @@ function nightFactor(sunAltDeg) { if (!Number.isFinite(sunAltDeg)) return 0; ret
 // ---------- ציוד גג (דודי שמש, מיכלי מים, מזגנים, חדר מדרגות) ----------
 /* חוק דודי השמש (1980): חובה בבנייני מגורים חדשים עד 27 מ'; הרחבה 2012: מעל 27 מ' – לשבע הקומות העליונות (solarthermalworld.org).
    יחידות לקומה ≈ שטח טביעה / 110 מ"ר (proc: דירה ממוצעת + שטחים משותפים). קיבולת: מערכת לכל 6 מ"ר גג. */
-const RESID = new Set([T.VILLA, T.WALKUP, T.RAKEVET, T.BLOCK, T.TOWER]);
+const RESID_INT = new Set([T.VILLA, T.WALKUP, T.RAKEVET, T.BLOCK, T.TOWER]);
+const RESID = new Set(RESID_INT);
 function roofKit(code, floors, area, h, seed) {
   const out = { solar: 0, tank: 0, ac: 0, stair: 0, basis: 'proc' };
   floors = Number.isFinite(floors) && floors > 0 ? Math.min(200, floors) : 0;
@@ -160,7 +164,7 @@ function roofKit(code, floors, area, h, seed) {
   h = Number.isFinite(h) && h > 0 ? Math.min(1000, h) : 0;
   if (code === T.ANNEX || code === T.GROUND || area < 25) return out;
   const roofCap = Math.min(500, Math.floor(area * 0.8 / 6));
-  if (RESID.has(code)) {
+  if (RESID_INT.has(code)) {
     const upf = code === T.VILLA ? 1 : Math.max(1, Math.min(12, Math.round(area / 110)));
     const solarFloors = (h || floors * 3) <= 27 ? floors : Math.min(7, floors);
     out.solar = Math.min(roofCap, upf * solarFloors);
@@ -180,8 +184,9 @@ function pack(code, floors, flags) {
   flags = (flags && typeof flags === 'object') ? flags : {};
   const c = Number.isFinite(code) ? Math.min(15, Math.max(0, Math.floor(code))) : 0;
   const fl = Number.isFinite(floors) ? Math.min(63, Math.max(0, Math.floor(floors))) : 0;
-  const mat = Number.isFinite(flags.mat) ? Math.min(3, Math.max(0, Math.floor(flags.mat))) : 0;
-  return (c & 15) | (fl << 4) | ((flags.pil ? 1 : 0) << 10) | ((flags.shop ? 1 : 0) << 11) | ((mat & 3) << 12);
+  const rawMat = rget(flags, 'mat'), rawPil = rget(flags, 'pil'), rawShop = rget(flags, 'shop');
+  const mat = Number.isFinite(rawMat) ? Math.min(3, Math.max(0, Math.floor(rawMat))) : 0;
+  return (c & 15) | (fl << 4) | ((rawPil ? 1 : 0) << 10) | ((rawShop ? 1 : 0) << 11) | ((mat & 3) << 12);
 }
 function unpack(p) { const n = (typeof p === 'number' && Number.isFinite(p)) ? (p | 0) : 0; return { code: n & 15, floors: (n >> 4) & 63, pil: (n >> 10) & 1, shop: (n >> 11) & 1, mat: (n >> 12) & 3 }; }
 

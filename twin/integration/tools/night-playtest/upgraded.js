@@ -1332,6 +1332,36 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'מודיעין מערב / עמק זבולון-תרשיש-ענבר', slug: 'modiin_zvulun_198_645', lat: 31.90828, lon: 34.99955, inLocalNat: true },
       { name: 'רעננה דרום / הר שומרון-יצחק נבון-המלכים', slug: 'raanana_navon_185_675', lat: 32.18009, lon: 34.86109, inLocalNat: true },
     ],
+    block178: [
+      { name: 'ראש העין הוותיקה / הרב שלום שבזי-יהודה הלוי-המצפה', slug: 'roshhaayin_shabazi_194_665', lat: 32.08975, lon: 34.95560, inLocalNat: true },
+      { name: 'רעננה מערב / צה״ל-יציאת אירופה-חוני המעגל', slug: 'raanana_tzahal_185_674', lat: 32.16905, lon: 34.85953, inLocalNat: true },
+      { name: 'שוהם צפון / האודם-לשם-ברקת', slug: 'shoham_haodem_193_655', lat: 31.99865, lon: 34.94505, inLocalNat: true },
+      { name: 'רמת גן מזרח / אצ״ל-התפוצות-קוממיות', slug: 'ramatgan_etzel_183_663', lat: 32.07177, lon: 34.83914, inLocalNat: true },
+    ],
+    block179: [
+      { name: 'בת ים מרכז / ארלוזורוב-מסריק-בן גוריון', slug: 'batyam_arlozorov_174_658', lat: 32.02530, lon: 34.74519, inLocalNat: true },
+      { name: 'תל אביב נווה שאנן / החרש-לבנדה-הגר״א', slug: 'tlv_neveshaanan_178_662', lat: 32.06191, lon: 34.78566, inLocalNat: true },
+      { name: 'תל אביב כפר שלם / מח״ל-גבעתי-הרב פרדס', slug: 'tlv_mahal_181_661', lat: 32.05404, lon: 34.81809, inLocalNat: true },
+      { name: 'רמלה מזרח / השייטת-אריה מידנק-אהרון בן חמו', slug: 'ramla_hashayetet_187_649', lat: 31.94436, lon: 34.88275, inLocalNat: true },
+    ],
+    block180: [
+      { name: 'אבן יהודה-כפר נטר / דרך רבין-הסחלב-הדליות', slug: 'evenyehuda_rabin_187_685', lat: 32.26909, lon: 34.88169, inLocalNat: true },
+      { name: 'גני תקווה-סביון / סוקולוב-בן יהודה-הזמיר', slug: 'ganeitikva_sokolov_185_662', lat: 32.06176, lon: 34.86032, inLocalNat: true },
+      { name: 'פתח תקווה כפר אברהם / גרינשטיין-נתן רפפורט-מנחם בייליס', slug: 'petahtikva_grinshtein_187_666', lat: 32.09697, lon: 34.88167, inLocalNat: true },
+      { name: 'חולון צפון-מערב / בן צבי-קמינסקה-היהודי זיס', slug: 'holon_benzvi_177_660', lat: 32.04359, lon: 34.77732, inLocalNat: true },
+    ],
+    block181: [
+      { name: 'תל אביב ביצרון / שדרות ההשכלה-תובל-קרימינצקי', slug: 'tlv_haskala_179_663', lat: 32.07037, lon: 34.79875, inLocalNat: true },
+      { name: 'רמת השרון מזרח / התומר-חנה סנש-הגפן', slug: 'ramathasharon_hatomer_184_670', lat: 32.13354, lon: 34.84939, inLocalNat: true },
+      { name: 'הרצליה צפון-מערב / הורדים-העירית-נווה עובד', slug: 'herzliya_havradim_181_676', lat: 32.18762, lon: 34.81771, inLocalNat: true },
+      { name: 'רמת גן מערב / אלוף שדה-אלוף דוד-כרמלי', slug: 'ramatgan_alufdavid_181_662', lat: 32.06237, lon: 34.81955, inLocalNat: true },
+    ],
+    block182: [
+      { name: 'חולון דרום / ראובן ברקת-עוזי חיטמן-אהוד מנור', slug: 'holon_bareket_177_656', lat: 32.00834, lon: 34.77537, inLocalNat: true },
+      { name: 'ראש העין צפון / אבן גבירול-יבניאלי-הרב שלום שבזי', slug: 'roshhaayin_ibngabirol_193_666', lat: 32.09856, lon: 34.94551, inLocalNat: true },
+      { name: 'כפר סבא מערב / המייסדים-צאלון-נתן אלתרמן', slug: 'kfarsaba_hameyasdim_190_675', lat: 32.17957, lon: 34.91280, inLocalNat: true },
+      { name: 'נתניה צפון / ביילינסון-קפלנסקי-חיים וייצמאן', slug: 'netanya_beilinson_185_693', lat: 32.34128, lon: 34.86063, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

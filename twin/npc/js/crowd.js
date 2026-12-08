@@ -7,7 +7,8 @@
 'use strict';
 const _root = typeof window !== 'undefined' ? window : globalThis;
 const T = _root && _root.THREE; if (!T) return;
-const C = _root.NPCCrowd = {};
+const C = {};
+try { if (_root) _root.NPCCrowd = C; } catch (_) {}
 
 // שם פנימי → קליפ ב-UAL, מספר פריימים לאפייה, מהירות טבעית (גבהים לשנייה) לקליפי תנועה
 const CLIPS = [
@@ -190,8 +191,10 @@ function vatMaterial(b) {
   const m = new T.MeshLambertMaterial({ color: 0xffffff });
   m.userData.u = { uPos: { value: b.posTex }, uNrm: { value: b.nrmTex }, uTime: { value: 0 } };
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, m.userData.u);
-    sh.vertexShader = sh.vertexShader
+    if (!sh || typeof sh !== 'object') return;
+    try { if (sh.uniforms && typeof sh.uniforms === 'object') Object.assign(sh.uniforms, m.userData.u); } catch (_) {}
+    if (typeof sh.vertexShader !== 'string' || typeof sh.fragmentShader !== 'string') return;
+    try { sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 attribute float aVid; attribute float aReg; attribute float aPart;
 attribute vec4 iAnim; attribute vec4 iSkin; attribute vec4 iTop; attribute vec4 iBot; attribute vec4 iHair;
@@ -235,7 +238,7 @@ if (pa > 0 && ((pm >> pa) & 1) == 0) vatP = vec3(0.0);`)
       .replace('#include <color_fragment>', `diffuseColor.rgb *= vCrowd;
 if (vBlob.x > 0.5) { float r2 = dot(vBlob.yz, vBlob.yz); float a = 0.42 * (1.0 - r2);
   vec2 q = mod(floor(gl_FragCoord.xy), 4.0); float th = (mod(q.x * 2.0 + q.y * 3.0, 4.0) * 4.0 + mod(q.x + q.y * 2.0, 4.0)) / 16.0 + 0.03;
-  if (a < th) discard; }`);
+  if (a < th) discard; }`); } catch (_) {}
   };
   m.customProgramCacheKey = () => 'npc-vat-2-' + b.VW + '-' + b.RPF;
   return m;
@@ -278,8 +281,13 @@ C.create = async function (opts) {
   const G = window.ESH_GLTF, Ld = new G.GLTFLoader(); Ld.setMeshoptDecoder(G.MeshoptDecoder);
   const [mm, ff, aa] = await Promise.all(['ubc_male.glb', 'ubc_female.glb', 'ual_anims.glb'].map(f => Ld.loadAsync(opts.assets + f)));
   const bodies = [C.bake(mm.scene, aa.animations), C.bake(ff.scene, aa.animations)];
+  const safeDisp = o => { try { if (o && typeof o.dispose === 'function') o.dispose(); } catch (_) {} };
+  const dispBody = b => { if (!b) return; safeDisp(b.geo); safeDisp(b.posTex); safeDisp(b.nrmTex); };
+  if (!bodies[0] || !bodies[1]) { for (const b of bodies) dispBody(b); return null; }
   const cr = { bodies, opts, list: [], n: 0, time: 0, stats: { near: 0, far: 0, culled: 0, drawCalls: 3, bakeMs: bodies[0].ms + bodies[1].ms, gpuMB: (bodies[0].gpuBytes + bodies[1].gpuBytes) / 1048576 } };
-  const group = new T.Group(); group.name = 'npc-crowd'; opts.scene.add(group); cr.group = group;
+  const group = new T.Group(); group.name = 'npc-crowd';
+  try { opts.scene.add(group); } catch (_) { for (const b of bodies) dispBody(b); return null; }
+  cr.group = group;
   cr.mesh = bodies.map((b, k) => {
     const g = b.geo.clone(); const N = opts.maxNear;
     const at = (n, sz) => { const a = new T.InstancedBufferAttribute(new Float32Array(N * sz), sz); a.setUsage(T.DynamicDrawUsage); g.setAttribute(n, a); return a; };
@@ -294,8 +302,10 @@ C.create = async function (opts) {
     const m = new T.Mesh(g, impostorMaterial()); m.frustumCulled = false; m.name = 'npc-far'; m.userData.attrs = attrs; group.add(m); cr.far = m; }
 
   // מראה → צבעים ארוזים (נשמר על הסוכן)
+  const DEF_LOOK = { skin: [0.85, 0.7, 0.58], top: [0.25, 0.4, 0.6], bottom: [0.2, 0.22, 0.28], hair: [0.15, 0.12, 0.1], height: 1.72, width: 1, body: 0 };
   function pack(a) {
-    const L = a.look || C.randomLook(a.seed || 1); const sk = lin(L.skin), tp = lin(L.top), bt = lin(L.bottom), hr = lin(L.hair);
+    const L = (a && a.look) || C.randomLook((a && a.seed) || 1) || DEF_LOOK;
+    const sk = lin(L.skin || DEF_LOOK.skin), tp = lin(L.top || DEF_LOOK.top), bt = lin(L.bottom || DEF_LOOK.bottom), hr = lin(L.hair || DEF_LOOK.hair);
     const st = (L.longSleeve ? 1 : 0) | (L.longBottom ? 2 : 0) | (L.dress ? 4 : 0) | (L.vest ? 8 : 0);
     const acc = (a.seed >>> 3) % 6;
     return { sk, tp, bt, hr, st, acc, L };
@@ -366,11 +376,15 @@ C.create = async function (opts) {
   cr.dispose = () => {
     if (disposed) return;
     disposed = true;
-    if (opts.scene) opts.scene.remove(group);
+    try { if (opts.scene && typeof opts.scene.remove === 'function') opts.scene.remove(group); } catch (_) {}
     cr.list.length = 0; cr.drawn = [];
-    for (const im of cr.mesh) { im.geometry.dispose(); im.material.dispose(); im.dispose(); }
-    for (const b of bodies) { if (b.geo) b.geo.dispose(); b.posTex.dispose(); b.nrmTex.dispose(); }
-    cr.far.geometry.dispose(); cr.far.material.dispose();
+    for (const im of cr.mesh) { safeDisp(im && im.geometry); safeDisp(im && im.material); safeDisp(im); }
+    for (const b of bodies) {
+      if (!b) continue;
+      if (b.geo && typeof b.geo.dispose === 'function') { try { b.geo.dispose(); } catch (_) {} }
+      safeDisp(b.tex);
+    }
+    if (cr.far) { safeDisp(cr.far.geometry); safeDisp(cr.far.material); }
   };
   return cr;
 };

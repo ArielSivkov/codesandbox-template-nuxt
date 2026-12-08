@@ -7,7 +7,8 @@
    תלוי ב: typology.js, landmarks.js (נטענים לפני). three.js מועבר כפרמטר (THREE של חלון המנוע). */
 (function (root) {
 'use strict';
-const NS = root && (root.ESHBuildings = root.ESHBuildings || {}) || {};
+let NS = {};
+try { if (root) NS = root.ESHBuildings = root.ESHBuildings || {}; } catch (_) { try { if (root && root.ESHBuildings) NS = root.ESHBuildings; } catch (__) {} }
 const TY = NS.typology, LM = NS.landmarks;
 if (!TY || !TY.T || !TY.FACADE || !TY.LOD) return;
 const { T, FACADE, LOD } = TY;
@@ -354,7 +355,8 @@ function attach(THREE, YZ, opts) {
   const E = YZ.engine, scene = E.scene, camera = E.camera, TILE_M = (YZ.MAN && YZ.MAN.tile_m) || 1000;
   const mat = createFacadeMaterial(THREE, { texBase: opts.lite ? null : opts.texBase, lite: opts.lite, onReady: () => E.requestRender() });
   const U = mat.userData.uniforms;
-  E.setMaterials({ buildings: mat });
+  const safeDisp = o => { try { if (o && typeof o.dispose === 'function') o.dispose(); } catch (_) {} };
+  try { E.setMaterials({ buildings: mat }); } catch (_) { safeDisp(mat); return null; }
   // ציוד גג: 4 קריאות ציור בסך הכול
   const kitMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const KINDS = ['solar', 'tank', 'ac', 'stair'];
@@ -366,7 +368,8 @@ function attach(THREE, YZ, opts) {
     stair: Number.isFinite(rawCaps.stair) && rawCaps.stair >= 0 ? Math.min(20000, Math.floor(rawCaps.stair)) : 800,
   };
   const CR = opts.clutterRadius || TY.LOD.CLUTTER;   // רדיוס ציוד גג סביב המצלמה (מ')
-  const inst = {}; const root = new THREE.Group(); root.name = 'esh-buildings'; scene.add(root);
+  const inst = {}; const root = new THREE.Group(); root.name = 'esh-buildings';
+  try { scene.add(root); } catch (_) { safeDisp(kitMat); safeDisp(mat); return null; }
   for (const kd of KINDS) { const m = new THREE.InstancedMesh(kitGeometry(THREE, kd), kitMat, CAP[kd]); m.count = 0; m.frustumCulled = false; m.name = 'esh-' + kd; root.add(m); inst[kd] = m; }
   let groupB = null, clutterKey = '', standalone = null, decorated = 0, lastSync = 0;
   const active = new Map();   // mesh → props לבניינים
@@ -434,7 +437,14 @@ function attach(THREE, YZ, opts) {
     E.requestRender();
   }
   function israelHour(date) { if (!(date instanceof Date) || !Number.isFinite(date.getTime())) return 12; try { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(date); return +p.find(x => x.type === 'hour').value + +p.find(x => x.type === 'minute').value / 60; } catch (e) { return date.getHours() + date.getMinutes() / 60; } }
-  function setTime(date = new Date()) { const d = (date instanceof Date && Number.isFinite(date.getTime())) ? date : new Date(); const s = E.setTime(d); applyNight(TY.nightFactor(s.altitude), israelHour(d)); return Object.assign({ night: U.uNight.value, lit: U.uLit.value }, s); }
+  function setTime(date = new Date()) {
+    const d = (date instanceof Date && Number.isFinite(date.getTime())) ? date : new Date();
+    let s = null;
+    try { if (typeof E.setTime === 'function') s = E.setTime(d); } catch (_) { s = null; }
+    if (!s || typeof s !== 'object') s = { altitude: 30 };
+    applyNight(TY.nightFactor(s.altitude), israelHour(d));
+    return Object.assign({ night: U.uNight.value, lit: U.uLit.value }, s);
+  }
 
   function labels(w, h) {
     if (!Number.isFinite(w) || !Number.isFinite(h) || !(w > 0) || !(h > 0)) return [];
@@ -457,18 +467,24 @@ function attach(THREE, YZ, opts) {
   function dispose() {
     if (disposed) return;
     disposed = true;
-    scene.onBeforeRender = prevBR || (() => {}); scene.remove(root);
+    try { scene.onBeforeRender = prevBR || (() => {}); } catch (_) {}
+    try { if (typeof scene.remove === 'function') scene.remove(root); } catch (_) {}
     active.clear();
     if (opts.adjustLights !== false) {
-      if (hemi) hemi.intensity = hemiI;
-      if (bg0 && scene.background && scene.background.copy) { scene.background.copy(bg0); if (scene.fog && scene.fog.color && scene.fog.color.copy) scene.fog.color.copy(bg0); }
+      try { if (hemi) hemi.intensity = hemiI; } catch (_) {}
+      try { if (bg0 && scene.background && scene.background.copy) { scene.background.copy(bg0); if (scene.fog && scene.fog.color && scene.fog.color.copy) scene.fog.color.copy(bg0); } } catch (_) {}
     }
-    for (const kd of KINDS) { if (inst[kd]) { if (inst[kd].geometry) inst[kd].geometry.dispose(); if (typeof inst[kd].dispose === 'function') inst[kd].dispose(); } }
-    if (standalone) { if (standalone.geo) standalone.geo.dispose(); if (standalone.mat) standalone.mat.dispose(); standalone = null; }
-    if (U.uTexP && U.uTexP.value && U.uTexP.value.dispose) { U.uTexP.value.dispose(); U.uTexP.value = null; }
-    if (U.uTexS && U.uTexS.value && U.uTexS.value.dispose) { U.uTexS.value.dispose(); U.uTexS.value = null; }
-    if (U.uTexR && U.uTexR.value && U.uTexR.value.dispose) { U.uTexR.value.dispose(); U.uTexR.value = null; }
-    kitMat.dispose(); mat.dispose();
+    for (const kd of KINDS) {
+      if (inst[kd]) {
+        safeDisp(inst[kd].geometry);
+        if (typeof inst[kd].dispose === 'function') { try { inst[kd].dispose(); } catch (_) {} }
+      }
+    }
+    if (standalone) { const st0 = standalone; standalone = null; safeDisp(st0.geo); const standaloneMat = st0.mat; safeDisp(standaloneMat); }
+    if (U.uTexP && U.uTexP.value && typeof U.uTexP.value.dispose === 'function') { try { U.uTexP.value.dispose(); } catch (_) {} U.uTexP.value = null; }
+    if (U.uTexS && U.uTexS.value && typeof U.uTexS.value.dispose === 'function') { try { U.uTexS.value.dispose(); } catch (_) {} U.uTexS.value = null; }
+    if (U.uTexR && U.uTexR.value && typeof U.uTexR.value.dispose === 'function') { try { U.uTexR.value.dispose(); } catch (_) {} U.uTexR.value = null; }
+    safeDisp(kitMat); safeDisp(mat);
   }
   sync(); E.requestRender();
   return { material: mat, uniforms: U, setTime, findBuilding, hideBuilding, setHour(h) { if (disposed) return; if (!Number.isFinite(h)) { applyNight(0, 12); return; } const hh = ((h % 24) + 24) % 24; applyNight(hh >= 6 && hh < 17.5 ? 0 : hh >= 17.5 && hh < 18.6 ? (hh - 17.5) / 1.1 : hh >= 5 && hh < 6 ? 6 - hh : 1, hh); }, applyNight,
@@ -476,6 +492,5 @@ function attach(THREE, YZ, opts) {
     setDetail(on) { if (disposed) return; U.uDetail.value = on ? 1 : 0; root.visible = !!on; E.requestRender(); }, typologyOf, labels, stats, dispose, sync, root, instances: inst };
 }
 
-NS.facades = { createFacadeMaterial, decorateMesh, fixHeight, kitGeometry, roofProps, standaloneGeometry, attach, glslParams };
-NS.attach = attach;
+try { NS.facades = { createFacadeMaterial, decorateMesh, fixHeight, kitGeometry, roofProps, standaloneGeometry, attach, glslParams }; NS.attach = attach; } catch (_) {}
 })(typeof self !== 'undefined' ? self : this);

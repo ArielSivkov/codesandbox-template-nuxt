@@ -18,12 +18,13 @@ import { jdFromCalendar, calendarFromJd, dateFromJd } from './time.js';
 
 const R_KJ = 6356.9;   // KosherJava earth radius for the elevation dip (km)
 const mod = (a, n) => ((a % n) + n) % n;
+const prop = (o, k) => { if (!o || typeof o !== 'object') return undefined; try { return o[k]; } catch (_) { return undefined; } };
 
 /** Offset (hours) of a zone at an instant. tz: IANA name | number (hours) | 'lmt' (local mean time). */
 export function tzOffsetHours(jdUT, tz, lon) {
-  const safeLon = Number.isFinite(lon) ? lon : 0;
-  if (typeof tz === 'number') return Number.isFinite(tz) ? tz : safeLon / 15;
-  if (tz === 'lmt' || !Number.isFinite(jdUT) || jdUT < 2421403.5) return safeLon / 15;            // before 1918-01-01: no zone time in the region → local mean time
+  const safeLon = Number.isFinite(lon) ? Math.max(-180, Math.min(180, lon)) : 0;
+  if (typeof tz === 'number') return Number.isFinite(tz) ? Math.max(-14, Math.min(14, tz)) : safeLon / 15;
+  if (tz === 'lmt' || typeof tz !== 'string' || !Number.isFinite(jdUT) || jdUT < 2421403.5 || Math.abs(jdUT) > 1e8) return safeLon / 15;            // before 1918-01-01: no zone time in the region → local mean time
   const d = dateFromJd(jdUT);
   try {
     const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -66,8 +67,9 @@ export const ZMAN_ORDER = Object.freeze(['alos16_1', 'alos72', 'misheyakir11_5',
  */
 export function zmanim(y, m, d, lat, lon, o = {}) {
   const opt = (o && typeof o === 'object') ? o : {};
-  const tz = opt.tz ?? (Number.isFinite(y) && y >= 1918 ? 'Asia/Jerusalem' : 'lmt');
-  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d) || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+  const rawTz = prop(opt, 'tz');
+  const tz = (typeof rawTz === 'string' || typeof rawTz === 'number') ? rawTz : (Number.isFinite(y) && y >= 1918 ? 'Asia/Jerusalem' : 'lmt');
+  if (!Number.isFinite(y) || Math.abs(y) > 100000 || !Number.isFinite(m) || !Number.isFinite(d) || !Number.isFinite(lat) || !Number.isFinite(lon)) {
     const emptyT = {}, emptyLocal = {}, emptyList = [];
     for (const k of ZMAN_ORDER) { emptyT[k] = null; emptyLocal[k] = '—'; emptyList.push({ key: k, he: ZMAN_LABELS[k], jd: null, local: '—' }); }
     return { times: emptyT, local: emptyLocal, list: emptyList, tz, utcOffsetHours: 0, transit: null,
@@ -76,15 +78,17 @@ export function zmanim(y, m, d, lat, lon, o = {}) {
   }
   const latC = Math.max(-90, Math.min(90, lat)), lonC = Math.max(-180, Math.min(180, lon));
   const obs = observer(latC, lonC, 0);
-  const jd0 = jdFromCalendar(y, m, d, opt.calendar || 'auto');             // 00:00 UT of that calendar day
+  const rawCal = prop(opt, 'calendar');
+  const jd0 = jdFromCalendar(y, m, d, typeof rawCal === 'string' ? rawCal : 'auto');             // 00:00 UT of that calendar day
   const off = tzOffsetHours(jd0 + 0.5 - lonC / 360, tz, lonC) / 24;
   // meridian transit near local noon (Newton on the hour angle)
   let tr = jd0 + 0.5 - lonC / 360;
   for (let i = 0; i < 4; i++) tr -= sunHA(tr, obs) / 360 * 0.99727;
   const alt = jd => sunAlt(jd, obs);
   const am = h => solve(alt, tr - 0.5, tr, h), pm = h => solve(alt, tr, tr + 0.5, h);
-  const elev = Number.isFinite(opt.elev) ? opt.elev : 0;
-  const dip = opt.useElevation ? elevationDip(elev) : 0, hz = Number.isFinite(opt.horizonDeg) ? opt.horizonDeg : 0;
+  const rawElev = prop(opt, 'elev'), rawUseElev = prop(opt, 'useElevation'), rawHz = prop(opt, 'horizonDeg');
+  const elev = Number.isFinite(rawElev) ? Math.max(-500, Math.min(100000, rawElev)) : 0;
+  const dip = rawUseElev ? elevationDip(elev) : 0, hz = Number.isFinite(rawHz) ? Math.max(-45, Math.min(45, rawHz)) : 0;
   const h0 = -50 / 60 - dip + hz;
   const T = {}, MIN = 1 / 1440, add = (t, min) => (t == null ? null : t + min * MIN);
   T.sunrise = am(h0); T.sunset = pm(h0);
@@ -105,20 +109,22 @@ export function zmanim(y, m, d, lat, lon, o = {}) {
   return { times: T, local, list, tz, utcOffsetHours: off * 24, transit: tr,
     shaahZmanitGRA: (T.sunrise != null && T.sunset != null) ? (T.sunset - T.sunrise) * 1440 / 12 : null,
     shaahZmanitMGA72: (T.alos72 != null && T.tzeisRT72 != null) ? (T.tzeisRT72 - T.alos72) * 1440 / 12 : null,
-    params: { elev, useElevation: !!opt.useElevation, dip, horizonDeg: hz, sunriseAltitude: h0 } };
+    params: { elev, useElevation: !!rawUseElev, dip, horizonDeg: hz, sunriseAltitude: h0 } };
 }
 export function fmtLocal(jd, tz, lon) {
-  if (jd == null || !Number.isFinite(jd)) return '—';
+  if (jd == null || !Number.isFinite(jd) || Math.abs(jd) > 1e8) return '—';
   const l = jd + tzOffsetHours(jd, tz, lon) / 24, c = calendarFromJd(l), p = n => String(n).padStart(2, '0');
+  if (!c || !Number.isFinite(c.h) || !Number.isFinite(c.mi) || !Number.isFinite(c.s)) return '—';
   return `${p(c.h)}:${p(c.mi)}:${p(c.s)}`;
 }
 /** Seasonal ("zmanit") hour of an instant: {hour 0..12 since sunrise (day) or since sunset (night), isDay} */
 export function shaahZmanitOf(jdUT, z) {
-  if (!z || !z.times || !Number.isFinite(jdUT)) return null;
-  const T = z.times;
-  if (!Number.isFinite(T.sunrise) || !Number.isFinite(T.sunset) || T.sunset <= T.sunrise) return null;
-  if (jdUT >= T.sunrise && jdUT < T.sunset) return { isDay: true, hour: (jdUT - T.sunrise) / (T.sunset - T.sunrise) * 12 };
-  const nightLen = 1 - (T.sunset - T.sunrise);
+  const T = prop(z, 'times');
+  if (!T || typeof T !== 'object' || !Number.isFinite(jdUT)) return null;
+  const sr = prop(T, 'sunrise'), ss = prop(T, 'sunset');
+  if (!Number.isFinite(sr) || !Number.isFinite(ss) || ss <= sr) return null;
+  if (jdUT >= sr && jdUT < ss) return { isDay: true, hour: (jdUT - sr) / (ss - sr) * 12 };
+  const nightLen = 1 - (ss - sr);
   if (nightLen <= 1e-9) return null;
-  return { isDay: false, hour: mod((jdUT - T.sunset), 1) / nightLen * 12 };
+  return { isDay: false, hour: mod((jdUT - ss), 1) / nightLen * 12 };
 }

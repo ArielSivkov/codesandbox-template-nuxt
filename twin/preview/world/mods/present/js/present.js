@@ -40,7 +40,11 @@
 
     // ---- עולם
     const world = opts.world || (root && root.PDATA ? await root.PDATA.loadWorld({ base: opts.base || 'data/', city: opts.city || 'ashdod', siteId: opts.siteId, siteTile: opts.siteTile, radius_m: opts.radius_m || 1100 }) : null);
-    if (!world || !world.origin) return null;
+    if (!world || !world.origin) {
+      try { if (scene.background && typeof scene.background.dispose === 'function') { scene.background.dispose(); scene.background = null; } } catch (_) {}
+      try { renderer.dispose(); } catch (_) {}
+      return null;
+    }
     const latlon = _G.itmToWgs84(world.origin.E, world.origin.N);
     const P = { THREE: T, renderer, scene, camera, world, latlon, S, L, state: { view: 'after', swipe: 0.5, date: '2026-12-21', hour: 12, site: null, proposal: null, heat: false, fan: false } };
     let dirty = 2; const invalidate = () => { dirty = 2; };      // רינדור לפי דרישה: חוסך סוללה בטלפון
@@ -446,7 +450,7 @@
 
     // קלט: גרירה=סיבוב, צביטה=זום, שתי אצבעות/לחצן ימני=הזזה, הקשה=בחירה
     const ptrs = new Map(); let lastPinch = null, moved = 0, downAt = 0;
-    const onPD = e => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button }); moved = 0; downAt = performance.now(); lastPinch = null; emit('interact'); if (anim) stopAnim(); };
+    const onPD = e => { try { canvas.setPointerCapture(e.pointerId); } catch (_) {} ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button }); moved = 0; downAt = performance.now(); lastPinch = null; emit('interact'); if (anim) stopAnim(); };
     const onPM = e => {
       const p = ptrs.get(e.pointerId); if (!p || !ctl.enabled) return;
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
@@ -533,23 +537,24 @@
     function dispose() {
       if (disposed) return;
       disposed = true;
-      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-      stopAnim();
-      window.removeEventListener('resize', resize);
-      canvas.removeEventListener('pointerdown', onPD);
-      canvas.removeEventListener('pointermove', onPM);
-      canvas.removeEventListener('pointerup', up);
-      canvas.removeEventListener('pointercancel', onPC);
-      canvas.removeEventListener('contextmenu', onCtx);
-      canvas.removeEventListener('wheel', onWh);
-      for (const l of labels.values()) l.el.remove();
+      if (rafId) { try { cancelAnimationFrame(rafId); } catch (_) {} rafId = 0; }
+      try { stopAnim(); } catch (_) {}
+      try { window.removeEventListener('resize', resize); } catch (_) {}
+      for (const [ev, fn] of [['pointerdown', onPD], ['pointermove', onPM], ['pointerup', up], ['pointercancel', onPC], ['contextmenu', onCtx], ['wheel', onWh]]) {
+        try { canvas.removeEventListener(ev, fn); } catch (_) {}
+      }
+      for (const l of labels.values()) { try { l.el.remove(); } catch (_) {} }
       labels.clear();
-      if (city) { for (const m of city.meshes) { scene.remove(m); m.geometry.dispose(); } if (city.edges) { scene.remove(city.edges); city.edges.geometry.dispose(); } city = null; }
-      for (const g of [groundGroup, existingGroup, ghost, proposalGroup, fanGroup, selGroup]) disposeGroup(g);
+      if (city) {
+        for (const m of city.meshes) { try { scene.remove(m); } catch (_) {} try { m.geometry.dispose(); } catch (_) {} }
+        if (city.edges) { try { scene.remove(city.edges); } catch (_) {} try { city.edges.geometry.dispose(); } catch (_) {} }
+        city = null;
+      }
+      for (const g of [groundGroup, existingGroup, ghost, proposalGroup, fanGroup, selGroup]) { try { disposeGroup(g); } catch (_) {} }
       gltfCache.clear();
-      if (sun.shadow && sun.shadow.map && typeof sun.shadow.map.dispose === 'function') { sun.shadow.map.dispose(); sun.shadow.map = null; }
-      if (scene.background && typeof scene.background.dispose === 'function') { scene.background.dispose(); scene.background = null; }
-      if (propWallMat.map) propWallMat.map.dispose();
+      try { if (sun.shadow && sun.shadow.map && typeof sun.shadow.map.dispose === 'function') { sun.shadow.map.dispose(); sun.shadow.map = null; } } catch (_) {}
+      try { if (scene.background && typeof scene.background.dispose === 'function') { scene.background.dispose(); scene.background = null; } } catch (_) {}
+      try { if (propWallMat.map && typeof propWallMat.map.dispose === 'function') propWallMat.map.dispose(); } catch (_) {}
       for (const m of sharedMats) try { m.dispose(); } catch (_) {}
       try { renderer.dispose(); } catch (_) {}
     }
@@ -565,5 +570,5 @@
   }
   const API = { createPresenter };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
-  else if (root) root.ESHPresent = API;
+  else if (root) { try { root.ESHPresent = API; } catch (_) {} }
 })(typeof self !== 'undefined' ? self : this);

@@ -51,13 +51,15 @@ export function coastFrame(B = 0.45566) {
  * opts: { openFetchM = 300e3, offshoreRefM = 2000, swell = {Hs:0.4, Tp:7, fromDeg:285} | null, coastB }
  */
 export function seaStateFromWind(windVec, opts = {}) {
+  const rget = (obj, k) => { if (!obj || typeof obj !== 'object') return undefined; try { return obj[k]; } catch { return undefined; } };
   const o = (opts && typeof opts === 'object') ? opts : {};
-  const openFetchM = (Number.isFinite(o.openFetchM) && o.openFetchM > 0) ? o.openFetchM : 300e3;
-  const offshoreRefM = (Number.isFinite(o.offshoreRefM) && o.offshoreRefM > 0) ? o.offshoreRefM : 2000;
-  const coastB = Number.isFinite(o.coastB) ? o.coastB : 0.45566;
-  const swellOpt = (o.swell !== undefined) ? o.swell : { Hs: 0.4, Tp: 7, fromDeg: 285 };
-  const wv = windVec || {};
-  const wx = Number.isFinite(wv.x) ? wv.x : 0, wz = Number.isFinite(wv.z) ? wv.z : 0;
+  const rawOpen = rget(o, 'openFetchM'), rawOff = rget(o, 'offshoreRefM'), rawCoastB = rget(o, 'coastB'), rawSwell = rget(o, 'swell');
+  const openFetchM = (Number.isFinite(rawOpen) && rawOpen > 0) ? rawOpen : 300e3;
+  const offshoreRefM = (Number.isFinite(rawOff) && rawOff > 0) ? rawOff : 2000;
+  const coastB = Number.isFinite(rawCoastB) ? rawCoastB : 0.45566;
+  const swellOpt = (rawSwell !== undefined) ? rawSwell : { Hs: 0.4, Tp: 7, fromDeg: 285 };
+  const rawWx = rget(windVec, 'x'), rawWz = rget(windVec, 'z');
+  const wx = Number.isFinite(rawWx) ? rawWx : 0, wz = Number.isFinite(rawWz) ? rawWz : 0;
   const rawU = Math.hypot(wx, wz);
   const U = Math.min(200, Number.isFinite(rawU) ? rawU : 200);
   const cf = coastFrame(coastB);
@@ -70,12 +72,14 @@ export function seaStateFromWind(windVec, opts = {}) {
   const fetch = onshore > 0.05 ? openFetchM : offshoreRefM;
   const ws = fetchLimited(U, fetch);
   let swell = null;
-  if (swellOpt && Number.isFinite(swellOpt.Hs) && swellOpt.Hs > 0) {
+  const swHs = rget(swellOpt, 'Hs');
+  if (swellOpt && Number.isFinite(swHs) && swHs > 0) {
     // meteorological "from" bearing → travel direction in twin frame: from 285° → travels toward 105°
-    const fromDeg = Number.isFinite(swellOpt.fromDeg) ? swellOpt.fromDeg : 285;
-    const tp = (Number.isFinite(swellOpt.Tp) && swellOpt.Tp > 0) ? Math.min(40, swellOpt.Tp) : 7;
+    const rawFrom = rget(swellOpt, 'fromDeg'), rawTp = rget(swellOpt, 'Tp');
+    const fromDeg = Number.isFinite(rawFrom) ? (((rawFrom % 360) + 360) % 360) : 285;
+    const tp = (Number.isFinite(rawTp) && rawTp > 0) ? Math.min(40, rawTp) : 7;
     const to = (fromDeg + 180) * Math.PI / 180;
-    swell = { Hs: Math.min(50, swellOpt.Hs), Tp: tp, dirX: Math.sin(to), dirZ: -Math.cos(to) };
+    swell = { Hs: Math.min(50, swHs), Tp: tp, dirX: Math.sin(to), dirZ: -Math.cos(to) };
   }
   return {
     U10: U, fetchM: fetch, onshore: onshore > 0.05,
