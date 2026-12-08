@@ -29,10 +29,14 @@
     module.exports = factory();
   } else if (root) {
     var api = factory();
-    root.ESH27SeanOrbitalAdapter = api;
-    if (root.YZW && typeof root.YZW.register === 'function') {
-      root.YZW.register({ id: '83-sean-orbital-datacenter', version: '0.5.0-t12', api: api });
+    if (!Object.isFrozen(root)) {
+      try { root.ESH27SeanOrbitalAdapter = api; } catch (_) {}
     }
+    try {
+      if (root.YZW && typeof root.YZW.register === 'function') {
+        root.YZW.register({ id: '83-sean-orbital-datacenter', version: '0.5.0-t12', api: api });
+      }
+    } catch (_) {}
   }
 })(typeof self !== 'undefined' ? self : (typeof globalThis !== 'undefined' ? globalThis : this), function () {
   'use strict';
@@ -175,24 +179,26 @@
     orbitLines.name = 'T12_OrbitalLinks_LineSegments';
     group.add(orbitLines);
 
-    if (scene && typeof scene.add === 'function') {
-      scene.add(group);
-    }
-
     var disposed = false;
     function dispose() {
       if (disposed) return;
       disposed = true;
-      if (scene && typeof scene.remove === 'function') {
-        scene.remove(group);
-      } else if (group && group.parent && typeof group.parent.remove === 'function') {
-        group.parent.remove(group);
-      }
-      if (boxGeo && typeof boxGeo.dispose === 'function') boxGeo.dispose();
-      if (boxMat && typeof boxMat.dispose === 'function') boxMat.dispose();
-      if (lineGeo && typeof lineGeo.dispose === 'function') lineGeo.dispose();
-      if (lineMat && typeof lineMat.dispose === 'function') lineMat.dispose();
-      if (instMesh && typeof instMesh.dispose === 'function') instMesh.dispose();
+      try {
+        if (scene && typeof scene.remove === 'function') {
+          scene.remove(group);
+        } else if (group && group.parent && typeof group.parent.remove === 'function') {
+          group.parent.remove(group);
+        }
+      } catch (_) {}
+      try { if (boxGeo && typeof boxGeo.dispose === 'function') boxGeo.dispose(); } catch (_) {}
+      try { if (boxMat && typeof boxMat.dispose === 'function') boxMat.dispose(); } catch (_) {}
+      try { if (lineGeo && typeof lineGeo.dispose === 'function') lineGeo.dispose(); } catch (_) {}
+      try { if (lineMat && typeof lineMat.dispose === 'function') lineMat.dispose(); } catch (_) {}
+      try { if (instMesh && typeof instMesh.dispose === 'function') instMesh.dispose(); } catch (_) {}
+    }
+
+    if (scene && typeof scene.add === 'function') {
+      try { scene.add(group); } catch (_) { dispose(); return null; }
     }
 
     return {

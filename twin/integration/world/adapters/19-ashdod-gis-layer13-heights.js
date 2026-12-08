@@ -248,23 +248,29 @@
     S.group.name = 'ashdod-gis-layer13-heights-b33';
 
     S.patchedMeshCount = 0;
-    if (typeof world.scene.traverse === 'function') world.scene.traverse(function (obj) {
-      if (!obj || !obj.isMesh || !obj.userData) return;
-      var ud = obj.userData;
-      if (ud.pilotId || ud.towerId || ud.lockedHud) return;
-      var e = ud.itmE !== undefined ? ud.itmE : ud.e;
-      var n = ud.itmN !== undefined ? ud.itmN : ud.n;
-      if (Number.isFinite(e) && Number.isFinite(n)) {
-        var hit = queryNearest(e, n, 14.0);
-        if (hit && hit.heightAglM >= 2.0) {
-          ud.gisUniqId = hit.uniqId;
-          ud.heightAglM = hit.heightAglM;
-          ud.sigmaHeightM = hit.sigmaHeightM;
-          ud.heightSourceTier = hit.tier;
-          S.patchedMeshCount++;
-        }
-      }
-    });
+    if (typeof world.scene.traverse === 'function') {
+      try {
+        world.scene.traverse(function (obj) {
+          if (!obj || !obj.isMesh || !obj.userData || Object.isFrozen(obj.userData)) return;
+          var ud = obj.userData;
+          if (ud.pilotId || ud.towerId || ud.lockedHud) return;
+          var e = ud.itmE !== undefined ? ud.itmE : ud.e;
+          var n = ud.itmN !== undefined ? ud.itmN : ud.n;
+          if (Number.isFinite(e) && Number.isFinite(n)) {
+            var hit = queryNearest(e, n, 14.0);
+            if (hit && hit.heightAglM >= 2.0) {
+              try {
+                ud.gisUniqId = hit.uniqId;
+                ud.heightAglM = hit.heightAglM;
+                ud.sigmaHeightM = hit.sigmaHeightM;
+                ud.heightSourceTier = hit.tier;
+                S.patchedMeshCount++;
+              } catch (_) {}
+            }
+          }
+        });
+      } catch (_) {}
+    }
 
     var anchorE = 166263.82;
     var anchorN = 634919.76;
@@ -308,7 +314,10 @@
       } else {
         world.scene.add(S.group);
       }
-    } catch (_) {}
+    } catch (_) {
+      dispose(world);
+      return;
+    }
     if (!Object.isFrozen(world)) { try { world.ashdodGisHeights = api; } catch (_) {} }
   }
 
@@ -374,12 +383,14 @@
   }
 
   if (root && root.YZW && typeof root.YZW.register === 'function') {
-    root.YZW.register(Object.freeze({
-      id: 'ashdod-gis-layer13-heights',
-      order: 19,
-      init: init,
-      update: update,
-      dispose: dispose
-    }));
+    try {
+      root.YZW.register(Object.freeze({
+        id: 'ashdod-gis-layer13-heights',
+        order: 19,
+        init: init,
+        update: update,
+        dispose: dispose
+      }));
+    } catch (_) {}
   }
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1242,6 +1242,36 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'רמלה מרכז / הרב הרצוג-חגי', slug: 'ramla_herzog_186_647', lat: 31.92461, lon: 34.86926, inLocalNat: true },
       { name: 'נתניה מרכז / היהלום-גורדון-תל חי', slug: 'netanya_yahalom_185_692', lat: 32.33489, lon: 34.85714, inLocalNat: true },
     ],
+    block163: [
+      { name: 'יהוד-מונוסון מרכז / צבי ישי-סעדיה חתוכה', slug: 'yehud_tzviyishai_188_659', lat: 32.03569, lon: 34.89292, inLocalNat: true },
+      { name: 'פתח תקווה מזרח / כנסת ישראל-גאולי תימן', slug: 'pt_knessetisrael_189_663', lat: 32.07143, lon: 34.90174, inLocalNat: true },
+      { name: 'תל מונד מזרח / הפקאן-הגפן-הלילך', slug: 'telmond_hapekan_193_687', lat: 32.28792, lon: 34.94441, inLocalNat: true },
+      { name: 'הוד השרון מערב / השקמים-בן גוריון', slug: 'hodhasharon_hashikmim_188_673', lat: 32.16069, lon: 34.89129, inLocalNat: true },
+    ],
+    block164: [
+      { name: 'הוד השרון-רעננה דרום / יסמין-הנרקיס', slug: 'hodhasharon_yasmin_187_673', lat: 32.16062, lon: 34.88277, inLocalNat: true },
+      { name: 'נתניה מזרח / הרב מנחם זמבה-פנחס חורגין', slug: 'netanya_zemba_188_690', lat: 32.31531, lon: 34.89245, inLocalNat: true },
+      { name: 'סביון-קריית אונו דרום / הר דפנה-הקשת', slug: 'savyon_hardafna_186_661', lat: 32.05324, lon: 34.87045, inLocalNat: true },
+      { name: 'יהוד-מונוסון מערב / האירוס-הכלנית', slug: 'yehud_hairus_187_660', lat: 32.04438, lon: 34.88253, inLocalNat: true },
+    ],
+    block165: [
+      { name: 'שוהם מזרח / התפוז-האתרוג-הלימון', slug: 'shoham_hatapuz_193_654', lat: 31.99121, lon: 34.94606, inLocalNat: true },
+      { name: 'רמת גן מזרח / הנציב-שכטרמן-האשל', slug: 'ramatgan_hanatziv_183_661', lat: 32.05250, lon: 34.84001, inLocalNat: true },
+      { name: 'יבנה צפון-מערב / השרון-השפלה-חצב', slug: 'yavne_hasharon_172_642', lat: 31.87893, lon: 34.72685, inLocalNat: true },
+      { name: 'נס ציונה מערב / מאדים-נחל גלים', slug: 'nessziona_maadim_177_647', lat: 31.92630, lon: 34.77654, inLocalNat: true },
+    ],
+    block166: [
+      { name: 'נס ציונה צפון-מערב / זאב כהנוב-מנחם בגין', slug: 'nessziona_kahanov_178_647', lat: 31.92688, lon: 34.78746, inLocalNat: true },
+      { name: 'קריית עקרון-מזכרת בתיה / האגוז-רמב״ם', slug: 'kiryatekron_rambam_182_639', lat: 31.85603, lon: 34.82900, inLocalNat: true },
+      { name: 'מזכרת בתיה מזרח / חרוב-נירית-שקד', slug: 'mazkeretbatya_haruv_184_639', lat: 31.85352, lon: 34.84887, inLocalNat: true },
+      { name: 'רמת גן-כפר אז״ר דרום / שדרות האורנים-הברושים', slug: 'ramatgan_haoranim_183_660', lat: 32.04508, lon: 34.83690, inLocalNat: true },
+    ],
+    block167: [
+      { name: 'יבנה צפון-מזרח / האקליפטוס-האורן', slug: 'yavne_eucalyptus_174_642', lat: 31.88139, lon: 34.74470, inLocalNat: true },
+      { name: 'רמת השרון צפון / ז׳בוטינסקי-קהילת וילנה', slug: 'ramathasharon_vilna_182_672', lat: 32.15122, lon: 34.83046, inLocalNat: true },
+      { name: 'אלעד דרום / רבי יהודה הנשיא-הלל', slug: 'elad_yehudahanasi_194_661', lat: 32.05272, lon: 34.95675, inLocalNat: true },
+      { name: 'נתניה פולג מזרח / הצאלון-היקינטון-הדקל', slug: 'netanya_hatzeelon_184_685', lat: 32.27173, lon: 34.84805, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

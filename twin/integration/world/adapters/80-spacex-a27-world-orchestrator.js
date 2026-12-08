@@ -14,10 +14,14 @@
     module.exports = factory();
   } else if (root) {
     var api = factory();
-    root.TwinSpacexA27Orchestrator = api;
-    if (root.YZW && typeof root.YZW.register === 'function') {
-      root.YZW.register(api.ADAPTER_SPEC);
+    if (!Object.isFrozen(root)) {
+      try { root.TwinSpacexA27Orchestrator = api; } catch (_) {}
     }
+    try {
+      if (root.YZW && typeof root.YZW.register === 'function') {
+        root.YZW.register(api.ADAPTER_SPEC);
+      }
+    } catch (_) {}
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
@@ -59,7 +63,8 @@
     return SCENARIO_TO_MESH[nk] || 'BLACKOUT_AND_FIBER_CUT';
   }
   function escHtml(v) {
-    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+    if (typeof v === 'symbol' || v == null) return '';
+    return String(v).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
@@ -353,13 +358,21 @@
           }, null);
         }
 
-        world.scene.add(S.rootGroup);
+        try {
+          world.scene.add(S.rootGroup);
+        } catch (_) {
+          if (S.leoLayer && typeof S.leoLayer.dispose === 'function') safeCall(function () { S.leoLayer.dispose(); });
+          if (S.meshLayer && typeof S.meshLayer.dispose === 'function') safeCall(function () { S.meshLayer.dispose(); });
+          S.leoLayer = null;
+          S.meshLayer = null;
+          S.rootGroup = null;
+        }
       }
 
       S.lastSummary = computeLiveSnapshot(0);
-      mountCompactHud();
+      safeCall(mountCompactHud);
       if (api && typeof api.on === 'function') {
-        var ret = api.on('mode', closeHud);
+        var ret = safeCall(function () { return api.on('mode', closeHud); }, null);
         S.unsubMode = typeof ret === 'function' ? ret : (typeof api.off === 'function' ? function () { api.off('mode', closeHud); } : null);
       }
 
@@ -379,19 +392,23 @@
             if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
           }
         };
-        window.addEventListener('keydown', S.keyHandler, true);
+        safeCall(function () { window.addEventListener('keydown', S.keyHandler, true); });
       }
 
-      g.ESH27UnifiedSuite = {
-        version: '0.5.0-build32',
-        getStatus: function () { return Object.assign({}, S.lastSummary || computeLiveSnapshot(S.simSec)); },
-        setScenario: setScenario,
-        closeHud: closeHud,
-        leoEngine: S.leoEngine,
-        ekfEngine: S.ekfEngine,
-        fdrRecorder: S.fdrRecorder,
-        scaleController: S.scaleCtrl
-      };
+      if (g && !Object.isFrozen(g)) {
+        safeCall(function () {
+          g.ESH27UnifiedSuite = {
+            version: '0.5.0-build32',
+            getStatus: function () { return Object.assign({}, S.lastSummary || computeLiveSnapshot(S.simSec)); },
+            setScenario: setScenario,
+            closeHud: closeHud,
+            leoEngine: S.leoEngine,
+            ekfEngine: S.ekfEngine,
+            fdrRecorder: S.fdrRecorder,
+            scaleController: S.scaleCtrl
+          };
+        });
+      }
     },
     update: function (dt) {
       var step = (dt && dt > 0 && dt < 1) ? dt : 0.016;

@@ -12,8 +12,8 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
-  } else {
-    root.TwinGnssLeoEkf = factory();
+  } else if (root && !Object.isFrozen(root)) {
+    try { root.TwinGnssLeoEkf = factory(); } catch (_) {}
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
@@ -640,7 +640,6 @@
     const ellipsoidMesh = new THREE.Mesh(ellipGeo, ellipMat);
     group.add(ellipsoidMesh);
 
-    if (typeof scene.add === 'function') scene.add(group);
     let initialized = false;
 
     function pushPoint(trail, pt) {
@@ -688,16 +687,22 @@
     function dispose() {
       if (disposed) return;
       disposed = true;
-      if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
-      else if (typeof scene.remove === 'function') scene.remove(group);
-      truthTrail.geom.dispose();
-      truthTrail.mat.dispose();
-      naiveTrail.geom.dispose();
-      naiveTrail.mat.dispose();
-      ekfTrail.geom.dispose();
-      ekfTrail.mat.dispose();
-      ellipGeo.dispose();
-      ellipMat.dispose();
+      try {
+        if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
+        else if (typeof scene.remove === 'function') scene.remove(group);
+      } catch (_) {}
+      try { if (truthTrail.geom && typeof truthTrail.geom.dispose === 'function') truthTrail.geom.dispose(); } catch (_) {}
+      try { if (truthTrail.mat && typeof truthTrail.mat.dispose === 'function') truthTrail.mat.dispose(); } catch (_) {}
+      try { if (naiveTrail.geom && typeof naiveTrail.geom.dispose === 'function') naiveTrail.geom.dispose(); } catch (_) {}
+      try { if (naiveTrail.mat && typeof naiveTrail.mat.dispose === 'function') naiveTrail.mat.dispose(); } catch (_) {}
+      try { if (ekfTrail.geom && typeof ekfTrail.geom.dispose === 'function') ekfTrail.geom.dispose(); } catch (_) {}
+      try { if (ekfTrail.mat && typeof ekfTrail.mat.dispose === 'function') ekfTrail.mat.dispose(); } catch (_) {}
+      try { if (ellipGeo && typeof ellipGeo.dispose === 'function') ellipGeo.dispose(); } catch (_) {}
+      try { if (ellipMat && typeof ellipMat.dispose === 'function') ellipMat.dispose(); } catch (_) {}
+    }
+
+    if (typeof scene.add === 'function') {
+      try { scene.add(group); } catch (_) { dispose(); return null; }
     }
 
     return {

@@ -9,7 +9,7 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
   } else if (root) {
-    root.TwinStarlinkMeshResilience = factory();
+    if (!Object.isFrozen(root)) { try { root.TwinStarlinkMeshResilience = factory(); } catch (_) {} }
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
@@ -377,7 +377,6 @@
     const opts = (options && typeof options === 'object') ? options : {};
     let disposed = false;
     const group = new THREE.Group();
-    if (parentGroup && typeof parentGroup.add === 'function') parentGroup.add(group);
 
     const nodeGeo = new THREE.OctahedronGeometry(1.55, 0);
     const nodeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -481,8 +480,6 @@
       nodeInst.instanceMatrix.needsUpdate = true;
     }
 
-    applyScenario(opts.scenarioKey || 'BLACKOUT_AND_FIBER_CUT');
-
     function dispose() {
       if (disposed) return;
       disposed = true;
@@ -490,13 +487,23 @@
         group.userData = group.userData || {};
         if (!Object.isFrozen(group.userData)) group.userData.__disposed = true;
       } catch (_) {}
-      if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
-      else if (parentGroup && typeof parentGroup.remove === 'function') parentGroup.remove(group);
-      if (nodeGeo && typeof nodeGeo.dispose === 'function') nodeGeo.dispose();
-      if (nodeMat && typeof nodeMat.dispose === 'function') nodeMat.dispose();
-      if (nodeInst && typeof nodeInst.dispose === 'function') nodeInst.dispose();
-      if (lineGeo && typeof lineGeo.dispose === 'function') lineGeo.dispose();
-      if (lineMat && typeof lineMat.dispose === 'function') lineMat.dispose();
+      try {
+        if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
+        else if (parentGroup && typeof parentGroup.remove === 'function') parentGroup.remove(group);
+      } catch (_) {}
+      try { if (nodeGeo && typeof nodeGeo.dispose === 'function') nodeGeo.dispose(); } catch (_) {}
+      try { if (nodeMat && typeof nodeMat.dispose === 'function') nodeMat.dispose(); } catch (_) {}
+      try { if (nodeInst && typeof nodeInst.dispose === 'function') nodeInst.dispose(); } catch (_) {}
+      try { if (lineGeo && typeof lineGeo.dispose === 'function') lineGeo.dispose(); } catch (_) {}
+      try { if (lineMat && typeof lineMat.dispose === 'function') lineMat.dispose(); } catch (_) {}
+    }
+
+    try {
+      applyScenario(opts.scenarioKey || 'BLACKOUT_AND_FIBER_CUT');
+      if (parentGroup && typeof parentGroup.add === 'function') parentGroup.add(group);
+    } catch (_) {
+      dispose();
+      return null;
     }
 
     return {

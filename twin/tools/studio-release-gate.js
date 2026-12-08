@@ -57,9 +57,13 @@ function auditVersionManifest(manifestPath) {
 
   const hudPath = fs.existsSync(path.join(path.dirname(manifestPath), '01-version-hud.js')) ? path.join(path.dirname(manifestPath), '01-version-hud.js') : path.join(path.dirname(manifestPath), 'integration/world/adapters/01-version-hud.js');
   if (fs.existsSync(hudPath)) {
-    const hudCode = fs.readFileSync(hudPath, 'utf8');
-    if (/backdrop-filter\s*:/i.test(hudCode)) {
-      errors.push('Forbidden CSS backdrop-filter detected in 01-version-hud.js');
+    try {
+      const hudCode = fs.readFileSync(hudPath, 'utf8');
+      if (/backdrop-filter\s*:/i.test(hudCode)) {
+        errors.push('Forbidden CSS backdrop-filter detected in 01-version-hud.js');
+      }
+    } catch (e) {
+      errors.push(`Failed to read 01-version-hud.js: ${e.message}`);
     }
   }
 
@@ -180,9 +184,21 @@ function auditUnifiedAdaptersAndIpSafety(baseDir) {
   const errors = [];
   let adapterCount = 0;
   if (fs.existsSync(adaptersDir)) {
-    for (const fn of fs.readdirSync(adaptersDir).filter((f) => f.endsWith('.js')).sort()) {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(adaptersDir).filter((f) => f.endsWith('.js')).sort();
+    } catch (e) {
+      errors.push(`Failed to read adapters dir: ${e.message}`);
+    }
+    for (const fn of entries) {
       adapterCount++;
-      const code = fs.readFileSync(path.join(adaptersDir, fn), 'utf8');
+      let code = '';
+      try {
+        code = fs.readFileSync(path.join(adaptersDir, fn), 'utf8');
+      } catch (e) {
+        errors.push(`${fn}: Failed to read adapter: ${e.message}`);
+        continue;
+      }
       if (/^\s*export\s+/m.test(code) || /^\s*import\s+/m.test(code)) {
         errors.push(`${fn}: ES module import/export syntax forbidden in classic <script> adapter`);
       }
@@ -192,12 +208,19 @@ function auditUnifiedAdaptersAndIpSafety(baseDir) {
     }
   }
   // Ensure zero private .step CAD files leak into public twin/ directory
-  function scanForStep(dir) {
-    if (!fs.existsSync(dir)) return;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+  function scanForStep(dir, depth = 0) {
+    if (depth > 20 || !fs.existsSync(dir)) return;
+    let items = [];
+    try {
+      items = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (e) {
+      errors.push(`Failed to scan directory ${dir}: ${e.message}`);
+      return;
+    }
+    for (const entry of items) {
       if (entry.name === '.git' || entry.name === 'node_modules') continue;
       const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) scanForStep(full);
+      if (entry.isDirectory()) scanForStep(full, depth + 1);
       else if (/\.(step|stp)$/i.test(entry.name)) {
         errors.push(`IP leak: private CAD file ${entry.name} found in public web tree`);
       }

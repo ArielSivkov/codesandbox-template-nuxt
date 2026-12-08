@@ -13,7 +13,7 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
   } else if (root) {
-    root.TwinMissionControlHud = factory();
+    if (!Object.isFrozen(root)) { try { root.TwinMissionControlHud = factory(); } catch (_) {} }
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
@@ -296,131 +296,138 @@
     if (!(Number.isFinite(w) && Number.isFinite(h) && w > 32 && h > 32)) return;
     if (!navballProj || !fdrRecorder || !fdrRecorder.wfSnrDb || typeof fdrRecorder.getWfHead !== 'function') return;
     const metrics = liveMetrics && typeof liveMetrics === 'object' ? liveMetrics : {};
-    const ctx = canvasEl.getContext('2d');
+    let ctx = null;
+    try { ctx = canvasEl.getContext('2d'); } catch (_) { return; }
     if (!ctx) return;
 
-    ctx.clearRect(0, 0, w, h);
+    try {
+      ctx.clearRect(0, 0, w, h);
 
-    // Background grid
-    ctx.fillStyle = '#070D19';
-    ctx.fillRect(0, 0, w, h);
+      // Background grid
+      ctx.fillStyle = '#070D19';
+      ctx.fillRect(0, 0, w, h);
 
-    // --- Left Half: Ku-Band SNR & Shannon Spectral Efficiency Waterfall ---
-    const wfX = 8;
-    const wfY = 16;
-    const wfW = Math.max(8, Math.floor(w * 0.54) - 14);
-    const wfH = Math.max(8, h - 24);
+      // --- Left Half: Ku-Band SNR & Shannon Spectral Efficiency Waterfall ---
+      const wfX = 8;
+      const wfY = 16;
+      const wfW = Math.max(8, Math.floor(w * 0.54) - 14);
+      const wfH = Math.max(8, h - 24);
 
-    ctx.strokeStyle = '#1E293B';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(wfX, wfY, wfW, wfH);
+      ctx.strokeStyle = '#1E293B';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(wfX, wfY, wfW, wfH);
 
-    ctx.fillStyle = '#94A3B8';
-    ctx.font = '10px ui-monospace, monospace';
-    ctx.fillText('SNR & SHANNON WATERFALL (11.7GHz)', wfX + 2, 12);
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '10px ui-monospace, monospace';
+      ctx.fillText('SNR & SHANNON WATERFALL (11.7GHz)', wfX + 2, 12);
 
-    const wfLen = HR06_HUD_CONSTANTS.WATERFALL_HISTORY_LEN;
-    const rawHead = fdrRecorder.getWfHead();
-    const head = Number.isFinite(rawHead) ? ((Math.floor(rawHead) % wfLen) + wfLen) % wfLen : 0;
-    const snrBuf = fdrRecorder.wfSnrDb;
-    const barW = Math.max(1.5, wfW / wfLen);
+      const wfLen = HR06_HUD_CONSTANTS.WATERFALL_HISTORY_LEN;
+      let rawHead = 0;
+      try { rawHead = fdrRecorder.getWfHead(); } catch (_) { rawHead = 0; }
+      const head = Number.isFinite(rawHead) ? ((Math.floor(rawHead) % wfLen) + wfLen) % wfLen : 0;
+      const snrBuf = fdrRecorder.wfSnrDb;
+      const barW = Math.max(1.5, wfW / wfLen);
 
-    ctx.beginPath();
-    for (let i = 0; i < wfLen; i++) {
-      const idx = (head + i) % wfLen;
-      const snr = Number.isFinite(snrBuf[idx]) ? snrBuf[idx] : 0;
-      const norm = Math.max(0.05, Math.min(1.0, (snr + 5.0) / 30.0));
-      const bx = wfX + i * barW;
-      const bh = norm * (wfH - 6);
-      const by = wfY + wfH - bh;
-
-      ctx.fillStyle = snr >= 12.0 ? 'rgba(16, 185, 129, 0.45)' : snr >= 3.0 ? 'rgba(56, 189, 248, 0.45)' : 'rgba(244, 63, 94, 0.55)';
-      ctx.fillRect(bx, by, Math.max(1, barW - 0.6), bh);
-
-      if (i === 0) ctx.moveTo(bx, by);
-      else ctx.lineTo(bx, by);
-    }
-    ctx.strokeStyle = '#38BDF8';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    // --- Right Half: Dragon/Starship Vector FDAI Navball ---
-    const cx = Math.floor(w * 0.77);
-    const cy = Math.floor(h * 0.52);
-    const r = Math.max(4, Math.min(Math.floor(h * 0.40), Math.floor(w * 0.20)));
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.clip();
-
-    // Rotate artificial horizon by -rollRad and shift by horizonOffsetNorm
-    ctx.translate(cx, cy);
-    ctx.rotate(-(Number.isFinite(navballProj.rollRad) ? navballProj.rollRad : 0));
-    const pitchPx = (Number.isFinite(navballProj.horizonOffsetNorm) ? navballProj.horizonOffsetNorm : 0) * r * 0.85;
-
-    // Sky hemisphere
-    ctx.fillStyle = '#0C4A6E';
-    ctx.fillRect(-r * 1.5, -r * 1.5 + pitchPx, r * 3, r * 1.5);
-    // Ground hemisphere
-    ctx.fillStyle = '#3B2314';
-    ctx.fillRect(-r * 1.5, pitchPx, r * 3, r * 1.5);
-    // Horizon line
-    ctx.strokeStyle = '#38BDF8';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-r, pitchPx);
-    ctx.lineTo(r, pitchPx);
-    ctx.stroke();
-
-    // Pitch ladder rungs (+-15 deg, +-30 deg)
-    ctx.strokeStyle = 'rgba(241, 245, 249, 0.65)';
-    ctx.lineWidth = 1;
-    for (const deg of [-30, -15, 15, 30]) {
-      const py = pitchPx - (deg / 45.0) * (r * 0.65);
-      const lw = Math.abs(deg) === 30 ? r * 0.36 : r * 0.22;
       ctx.beginPath();
-      ctx.moveTo(-lw, py);
-      ctx.lineTo(lw, py);
+      for (let i = 0; i < wfLen; i++) {
+        const idx = (head + i) % wfLen;
+        const snr = Number.isFinite(snrBuf[idx]) ? snrBuf[idx] : 0;
+        const norm = Math.max(0.05, Math.min(1.0, (snr + 5.0) / 30.0));
+        const bx = wfX + i * barW;
+        const bh = norm * (wfH - 6);
+        const by = wfY + wfH - bh;
+
+        ctx.fillStyle = snr >= 12.0 ? 'rgba(16, 185, 129, 0.45)' : snr >= 3.0 ? 'rgba(56, 189, 248, 0.45)' : 'rgba(244, 63, 94, 0.55)';
+        ctx.fillRect(bx, by, Math.max(1, barW - 0.6), bh);
+
+        if (i === 0) ctx.moveTo(bx, by);
+        else ctx.lineTo(bx, by);
+      }
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 1.5;
       ctx.stroke();
-    }
-    ctx.restore();
 
-    // Prograde Velocity Marker (emerald circle)
-    const pm = navballProj.progradeMarker || { x: 0, y: 0 };
-    ctx.strokeStyle = '#10B981';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(cx + (Number.isFinite(pm.x) ? pm.x : 0) * r * 0.72, cy - (Number.isFinite(pm.y) ? pm.y : 0) * r * 0.72, 4.2, 0, Math.PI * 2);
-    ctx.stroke();
+      // --- Right Half: Dragon/Starship Vector FDAI Navball ---
+      const cx = Math.floor(w * 0.77);
+      const cy = Math.floor(h * 0.52);
+      const r = Math.max(4, Math.min(Math.floor(h * 0.40), Math.floor(w * 0.20)));
 
-    // G-FOLD Flight Director Reticle (amber crosshair)
-    const dm = navballProj.gfoldDirectorMarker || { x: 0, y: 0 };
-    const dx = cx + (Number.isFinite(dm.x) ? dm.x : 0) * r * 0.72;
-    const dy = cy - (Number.isFinite(dm.y) ? dm.y : 0) * r * 0.72;
-    ctx.strokeStyle = '#F59E0B';
-    ctx.beginPath();
-    ctx.moveTo(dx - 5, dy);
-    ctx.lineTo(dx + 5, dy);
-    ctx.moveTo(dx, dy - 5);
-    ctx.lineTo(dx, dy + 5);
-    ctx.stroke();
+      ctx.save();
+      try {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.clip();
 
-    // Fixed Aircraft Reference Wings & Outer Bezel
-    ctx.strokeStyle = '#F8FAFC';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(cx - 10, cy);
-    ctx.lineTo(cx - 3, cy);
-    ctx.moveTo(cx + 3, cy);
-    ctx.lineTo(cx + 10, cy);
-    ctx.stroke();
+        // Rotate artificial horizon by -rollRad and shift by horizonOffsetNorm
+        ctx.translate(cx, cy);
+        ctx.rotate(-(Number.isFinite(navballProj.rollRad) ? navballProj.rollRad : 0));
+        const pitchPx = (Number.isFinite(navballProj.horizonOffsetNorm) ? navballProj.horizonOffsetNorm : 0) * r * 0.85;
 
-    ctx.strokeStyle = metrics.isReplay ? '#F59E0B' : '#38BDF8';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.stroke();
+        // Sky hemisphere
+        ctx.fillStyle = '#0C4A6E';
+        ctx.fillRect(-r * 1.5, -r * 1.5 + pitchPx, r * 3, r * 1.5);
+        // Ground hemisphere
+        ctx.fillStyle = '#3B2314';
+        ctx.fillRect(-r * 1.5, pitchPx, r * 3, r * 1.5);
+        // Horizon line
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-r, pitchPx);
+        ctx.lineTo(r, pitchPx);
+        ctx.stroke();
+
+        // Pitch ladder rungs (+-15 deg, +-30 deg)
+        ctx.strokeStyle = 'rgba(241, 245, 249, 0.65)';
+        ctx.lineWidth = 1;
+        for (const deg of [-30, -15, 15, 30]) {
+          const py = pitchPx - (deg / 45.0) * (r * 0.65);
+          const lw = Math.abs(deg) === 30 ? r * 0.36 : r * 0.22;
+          ctx.beginPath();
+          ctx.moveTo(-lw, py);
+          ctx.lineTo(lw, py);
+          ctx.stroke();
+        }
+      } finally {
+        try { ctx.restore(); } catch (_) {}
+      }
+
+      // Prograde Velocity Marker (emerald circle)
+      const pm = navballProj.progradeMarker || { x: 0, y: 0 };
+      ctx.strokeStyle = '#10B981';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx + (Number.isFinite(pm.x) ? pm.x : 0) * r * 0.72, cy - (Number.isFinite(pm.y) ? pm.y : 0) * r * 0.72, 4.2, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // G-FOLD Flight Director Reticle (amber crosshair)
+      const dm = navballProj.gfoldDirectorMarker || { x: 0, y: 0 };
+      const dx = cx + (Number.isFinite(dm.x) ? dm.x : 0) * r * 0.72;
+      const dy = cy - (Number.isFinite(dm.y) ? dm.y : 0) * r * 0.72;
+      ctx.strokeStyle = '#F59E0B';
+      ctx.beginPath();
+      ctx.moveTo(dx - 5, dy);
+      ctx.lineTo(dx + 5, dy);
+      ctx.moveTo(dx, dy - 5);
+      ctx.lineTo(dx, dy + 5);
+      ctx.stroke();
+
+      // Fixed Aircraft Reference Wings & Outer Bezel
+      ctx.strokeStyle = '#F8FAFC';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(cx - 10, cy);
+      ctx.lineTo(cx - 3, cy);
+      ctx.moveTo(cx + 3, cy);
+      ctx.lineTo(cx + 10, cy);
+      ctx.stroke();
+
+      ctx.strokeStyle = metrics.isReplay ? '#F59E0B' : '#38BDF8';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+    } catch (_) {}
   }
 
   return Object.freeze({

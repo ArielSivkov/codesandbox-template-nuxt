@@ -24,8 +24,8 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
-  } else {
-    root.TwinEoirLidarGimbal = factory();
+  } else if (root && !Object.isFrozen(root)) {
+    try { root.TwinEoirLidarGimbal = factory(); } catch (_) {}
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
@@ -397,7 +397,6 @@
       || typeof THREE.Object3D !== 'function' || typeof THREE.Color !== 'function') return null;
     const opts = (options && typeof options === 'object') ? options : {};
     const group = new THREE.Group();
-    if (parentGroup && typeof parentGroup.add === 'function') parentGroup.add(group);
 
     const nPts = SENSOR_SPECS.lidar905.pointsPerSweep;
     const ptGeo = new THREE.BoxGeometry(0.75, 0.75, 0.75);
@@ -490,20 +489,28 @@
       posAttr.needsUpdate = true;
     }
 
-    applyPointCloud(currentScanReport, currentSpectrumMode);
-
     let disposed = false;
 
     function dispose() {
       if (disposed) return;
       disposed = true;
-      if (group.parent) group.parent.remove(group);
-      else if (parentGroup && typeof parentGroup.remove === 'function') parentGroup.remove(group);
-      ptGeo.dispose();
-      ptMat.dispose();
-      if (typeof pointCloudInst.dispose === 'function') pointCloudInst.dispose();
-      frustumGeo.dispose();
-      frustumMat.dispose();
+      try {
+        if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
+        else if (parentGroup && typeof parentGroup.remove === 'function') parentGroup.remove(group);
+      } catch (_) {}
+      try { if (ptGeo && typeof ptGeo.dispose === 'function') ptGeo.dispose(); } catch (_) {}
+      try { if (ptMat && typeof ptMat.dispose === 'function') ptMat.dispose(); } catch (_) {}
+      try { if (pointCloudInst && typeof pointCloudInst.dispose === 'function') pointCloudInst.dispose(); } catch (_) {}
+      try { if (frustumGeo && typeof frustumGeo.dispose === 'function') frustumGeo.dispose(); } catch (_) {}
+      try { if (frustumMat && typeof frustumMat.dispose === 'function') frustumMat.dispose(); } catch (_) {}
+    }
+
+    try {
+      applyPointCloud(currentScanReport, currentSpectrumMode);
+      if (parentGroup && typeof parentGroup.add === 'function') parentGroup.add(group);
+    } catch (_) {
+      dispose();
+      return null;
     }
 
     return {
@@ -527,106 +534,109 @@
     const w = canvasEl.width || 280;
     const h = canvasEl.height || 92;
     if (!(Number.isFinite(w) && Number.isFinite(h) && w >= 40 && h >= 32)) return;
-    const ctx = canvasEl.getContext('2d');
+    let ctx = null;
+    try { ctx = canvasEl.getContext('2d'); } catch (_) { return; }
     if (!ctx) return;
 
-    ctx.clearRect(0, 0, w, h);
+    try {
+      ctx.clearRect(0, 0, w, h);
 
-    ctx.fillStyle = '#050811';
-    ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#050811';
+      ctx.fillRect(0, 0, w, h);
 
-    // Left 52%: Gimbal Reticle & Elevation Floor Profile (20 floors)
-    const leftW = Math.floor(w * 0.52);
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(2, 2, leftW - 4, h - 4);
+      // Left 52%: Gimbal Reticle & Elevation Floor Profile (20 floors)
+      const leftW = Math.floor(w * 0.52);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(2, 2, leftW - 4, h - 4);
 
-    // Draw 20 floor bars showing As-Built vs Permit deviation or Thermal temperature
-    const floors = 20;
-    const barAreaH = h - 22;
-    const floorH = barAreaH / floors;
+      // Draw 20 floor bars showing As-Built vs Permit deviation or Thermal temperature
+      const floors = 20;
+      const barAreaH = h - 22;
+      const floorH = barAreaH / floors;
 
-    for (let f = 0; f < floors; f++) {
-      const y = h - 8 - (f + 1) * floorH;
-      let fill = '#10B981';
-      let barW = Math.floor(leftW * 0.48);
+      for (let f = 0; f < floors; f++) {
+        const y = h - 8 - (f + 1) * floorH;
+        let fill = '#10B981';
+        let barW = Math.floor(leftW * 0.48);
 
-      if (spectrumMode === 'LWIR_THERMAL') {
-        if (f >= 18) {
-          fill = '#FEF08A';
-          barW = Math.floor(leftW * 0.78);
-        } else if (f === 14) {
-          fill = '#F97316';
-          barW = Math.floor(leftW * 0.62);
+        if (spectrumMode === 'LWIR_THERMAL') {
+          if (f >= 18) {
+            fill = '#FEF08A';
+            barW = Math.floor(leftW * 0.78);
+          } else if (f === 14) {
+            fill = '#F97316';
+            barW = Math.floor(leftW * 0.62);
+          } else {
+            fill = '#4F46E5';
+            barW = Math.floor(leftW * 0.42);
+          }
         } else {
-          fill = '#4F46E5';
-          barW = Math.floor(leftW * 0.42);
+          if (f === 16) {
+            fill = '#EF4444'; // +38.0 cm balcony over-extension
+            barW = Math.floor(leftW * 0.84);
+          } else if (f === 19) {
+            fill = '#EF4444'; // -29.5 cm unpoured roof slab
+            barW = Math.floor(leftW * 0.28);
+          } else if (f === 14) {
+            fill = '#F59E0B'; // +6.4 cm formwork shift
+            barW = Math.floor(leftW * 0.60);
+          }
         }
-      } else {
-        if (f === 16) {
-          fill = '#EF4444'; // +38.0 cm balcony over-extension
-          barW = Math.floor(leftW * 0.84);
-        } else if (f === 19) {
-          fill = '#EF4444'; // -29.5 cm unpoured roof slab
-          barW = Math.floor(leftW * 0.28);
-        } else if (f === 14) {
-          fill = '#F59E0B'; // +6.4 cm formwork shift
-          barW = Math.floor(leftW * 0.60);
-        }
+        ctx.fillStyle = fill;
+        ctx.fillRect(10, y, barW, Math.max(1.5, floorH - 1));
       }
-      ctx.fillStyle = fill;
-      ctx.fillRect(10, y, barW, Math.max(1.5, floorH - 1));
-    }
 
-    // Permit reference vertical line
-    const permitLineX = 10 + Math.floor(leftW * 0.48);
-    ctx.strokeStyle = '#38BDF8';
-    ctx.setLineDash([2, 2]);
-    ctx.beginPath();
-    ctx.moveTo(permitLineX, 14);
-    ctx.lineTo(permitLineX, h - 8);
-    ctx.stroke();
-    ctx.setLineDash([]);
+      // Permit reference vertical line
+      const permitLineX = 10 + Math.floor(leftW * 0.48);
+      ctx.strokeStyle = '#38BDF8';
+      if (typeof ctx.setLineDash === 'function') ctx.setLineDash([2, 2]);
+      ctx.beginPath();
+      ctx.moveTo(permitLineX, 14);
+      ctx.lineTo(permitLineX, h - 8);
+      ctx.stroke();
+      if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
 
-    // Active laser scan horizontal sweep line
-    const tSafe = safeFinite(timeSec, 0.0);
-    const sweepY = 14 + (0.5 - 0.45 * Math.sin(tSafe * 1.4)) * barAreaH;
-    ctx.strokeStyle = spectrumMode === 'LWIR_THERMAL' ? '#F97316' : '#10B981';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(4, sweepY);
-    ctx.lineTo(leftW - 4, sweepY);
-    ctx.stroke();
+      // Active laser scan horizontal sweep line
+      const tSafe = safeFinite(timeSec, 0.0);
+      const sweepY = 14 + (0.5 - 0.45 * Math.sin(tSafe * 1.4)) * barAreaH;
+      ctx.strokeStyle = spectrumMode === 'LWIR_THERMAL' ? '#F97316' : '#10B981';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(4, sweepY);
+      ctx.lineTo(leftW - 4, sweepY);
+      ctx.stroke();
 
-    ctx.fillStyle = '#94A3B8';
-    ctx.font = '9px Inter, monospace';
-    ctx.fillText(spectrumMode === 'LWIR_THERMAL' ? 'LWIR 8-14µm PROFILE' : 'BIM PERMIT vs LIDAR', 6, 11);
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '9px Inter, monospace';
+      ctx.fillText(spectrumMode === 'LWIR_THERMAL' ? 'LWIR 8-14µm PROFILE' : 'BIM PERMIT vs LIDAR', 6, 11);
 
-    // Right 48%: Gimbal Boresight Crosshair & Live Optics/Permit Metrics
-    const rx = leftW + 6;
-    const cx = leftW + Math.floor((w - leftW) * 0.5);
-    const cy = Math.floor(h * 0.48);
+      // Right 48%: Gimbal Boresight Crosshair & Live Optics/Permit Metrics
+      const rx = leftW + 6;
+      const cx = leftW + Math.floor((w - leftW) * 0.5);
+      const cy = Math.floor(h * 0.48);
 
-    ctx.strokeStyle = 'rgba(16, 185, 129, 0.45)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 18, 0, Math.PI * 2);
-    ctx.moveTo(cx - 24, cy);
-    ctx.lineTo(cx + 24, cy);
-    ctx.moveTo(cx, cy - 24);
-    ctx.lineTo(cx, cy + 24);
-    ctx.stroke();
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+      ctx.moveTo(cx - 24, cy);
+      ctx.lineTo(cx + 24, cy);
+      ctx.moveTo(cx, cy - 24);
+      ctx.lineTo(cx, cy + 24);
+      ctx.stroke();
 
-    const gsdMm = opticsReport && Number.isFinite(opticsReport.gsdEoMmPx) ? opticsReport.gsdEoMmPx : 0;
-    const losUrad = opticsReport && Number.isFinite(opticsReport.residualLosUrad) ? opticsReport.residualLosUrad : 0;
-    const maxDevCm = scanReport && Number.isFinite(scanReport.maxAbsDeviationCm) ? scanReport.maxAbsDeviationCm : 0;
+      const gsdMm = opticsReport && Number.isFinite(opticsReport.gsdEoMmPx) ? opticsReport.gsdEoMmPx : 0;
+      const losUrad = opticsReport && Number.isFinite(opticsReport.residualLosUrad) ? opticsReport.residualLosUrad : 0;
+      const maxDevCm = scanReport && Number.isFinite(scanReport.maxAbsDeviationCm) ? scanReport.maxAbsDeviationCm : 0;
 
-    ctx.fillStyle = '#38BDF8';
-    ctx.fillText(`GSD: ${gsdMm.toFixed(2)}mm`, rx, 12);
-    ctx.fillStyle = '#10B981';
-    ctx.fillText(`LOS: ${losUrad.toFixed(1)}µrad`, rx, h - 16);
-    ctx.fillStyle = '#EF4444';
-    ctx.fillText(`MAX DEV: +${maxDevCm.toFixed(1)}cm`, rx, h - 5);
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillText(`GSD: ${gsdMm.toFixed(2)}mm`, rx, 12);
+      ctx.fillStyle = '#10B981';
+      ctx.fillText(`LOS: ${losUrad.toFixed(1)}µrad`, rx, h - 16);
+      ctx.fillStyle = '#EF4444';
+      ctx.fillText(`MAX DEV: +${maxDevCm.toFixed(1)}cm`, rx, h - 5);
+    } catch (_) {}
   }
 
   return Object.freeze({

@@ -20,8 +20,8 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
-  } else {
-    root.TwinFloatingOriginLod = factory();
+  } else if (root && !Object.isFrozen(root)) {
+    try { root.TwinFloatingOriginLod = factory(); } catch (_) {}
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
@@ -521,7 +521,6 @@
       || typeof THREE.CylinderGeometry !== 'function' || typeof THREE.MeshBasicMaterial !== 'function'
       || typeof THREE.Mesh !== 'function') return null;
     const group = new THREE.Group();
-    if (parentGroup && typeof parentGroup.add === 'function') parentGroup.add(group);
 
     // 1. Single InstancedMesh (1 Draw Call) for TI-19 Curbstone segments, Ackerstein pavers & drainage grate bars
     const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -596,13 +595,19 @@
     function dispose() {
       if (disposed) return;
       disposed = true;
-      if (group.parent) group.parent.remove(group);
-      else if (parentGroup && typeof parentGroup.remove === 'function') parentGroup.remove(group);
-      unitBox.dispose();
-      instMat.dispose();
-      if (typeof instMesh.dispose === 'function') instMesh.dispose();
-      nailGeo.dispose();
-      nailMat.dispose();
+      try {
+        if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
+        else if (parentGroup && typeof parentGroup.remove === 'function') parentGroup.remove(group);
+      } catch (_) {}
+      try { if (unitBox && typeof unitBox.dispose === 'function') unitBox.dispose(); } catch (_) {}
+      try { if (instMat && typeof instMat.dispose === 'function') instMat.dispose(); } catch (_) {}
+      try { if (instMesh && typeof instMesh.dispose === 'function') instMesh.dispose(); } catch (_) {}
+      try { if (nailGeo && typeof nailGeo.dispose === 'function') nailGeo.dispose(); } catch (_) {}
+      try { if (nailMat && typeof nailMat.dispose === 'function') nailMat.dispose(); } catch (_) {}
+    }
+
+    if (parentGroup && typeof parentGroup.add === 'function') {
+      try { parentGroup.add(group); } catch (_) { dispose(); return null; }
     }
 
     return {

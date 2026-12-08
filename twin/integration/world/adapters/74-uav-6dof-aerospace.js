@@ -12,7 +12,7 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
   } else if (root) {
-    root.TwinUav6DofAerospace = factory();
+    if (!Object.isFrozen(root)) { try { root.TwinUav6DofAerospace = factory(); } catch (_) {} }
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
@@ -544,8 +544,9 @@
 
     function updateWindVectors(tSec, baseWindMps = 14.0) {
       if (disposed) return;
-      const posAttr = windGeom.getAttribute('position');
-      const colAttr = windGeom.getAttribute('color');
+      const posAttr = typeof windGeom.getAttribute === 'function' ? windGeom.getAttribute('position') : (windGeom.attributes && windGeom.attributes.position);
+      const colAttr = typeof windGeom.getAttribute === 'function' ? windGeom.getAttribute('color') : (windGeom.attributes && windGeom.attributes.color);
+      if (!posAttr || !colAttr || typeof posAttr.setXYZ !== 'function' || typeof colAttr.setXYZ !== 'function') return;
       let idx = 0;
       for (let gx = -3; gx <= 2; gx++) {
         for (let gy = -3; gy <= 2; gy++) {
@@ -595,14 +596,19 @@
         group.userData = group.userData || {};
         if (!Object.isFrozen(group.userData)) group.userData.__disposed = true;
       } catch (_) {}
-      if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
-      if (uavGeom && typeof uavGeom.dispose === 'function') uavGeom.dispose();
-      if (uavMat && typeof uavMat.dispose === 'function') uavMat.dispose();
-      if (windGeom && typeof windGeom.dispose === 'function') windGeom.dispose();
-      if (windMat && typeof windMat.dispose === 'function') windMat.dispose();
+      try { if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group); } catch (_) {}
+      try { if (uavGeom && typeof uavGeom.dispose === 'function') uavGeom.dispose(); } catch (_) {}
+      try { if (uavMat && typeof uavMat.dispose === 'function') uavMat.dispose(); } catch (_) {}
+      try { if (windGeom && typeof windGeom.dispose === 'function') windGeom.dispose(); } catch (_) {}
+      try { if (windMat && typeof windMat.dispose === 'function') windMat.dispose(); } catch (_) {}
     }
 
-    updateWindVectors(0, Math.min(200.0, Math.max(0.0, safeNum(opts.baseWindMps, 14.0))));
+    try {
+      updateWindVectors(0, Math.min(200.0, Math.max(0.0, safeNum(opts.baseWindMps, 14.0))));
+    } catch (_) {
+      dispose();
+      return null;
+    }
 
     return {
       group,

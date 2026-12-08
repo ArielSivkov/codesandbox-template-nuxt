@@ -11,8 +11,8 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
-  } else {
-    root.TwinGfoldPrecisionLanding = factory();
+  } else if (root && !Object.isFrozen(root)) {
+    try { root.TwinGfoldPrecisionLanding = factory(); } catch (_) {}
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
@@ -371,8 +371,6 @@
     uncompLine.frustumCulled = false;
     group.add(uncompLine);
 
-    if (typeof scene.add === 'function') scene.add(group);
-
     let activePadKey = opts.padKey || 'ashdod_port_barge';
     let lastBench = null;
     let cycleSec = 0.0;
@@ -451,19 +449,27 @@
         group.userData = group.userData || {};
         if (!Object.isFrozen(group.userData)) group.userData.__disposed = true;
       } catch (_) {}
-      if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
-      else if (scene && typeof scene.remove === 'function') scene.remove(group);
-      if (typeof coneGeo.dispose === 'function') coneGeo.dispose();
-      if (typeof coneMat.dispose === 'function') coneMat.dispose();
-      if (typeof padGeo.dispose === 'function') padGeo.dispose();
-      if (typeof padMat.dispose === 'function') padMat.dispose();
-      if (typeof gfoldGeo.dispose === 'function') gfoldGeo.dispose();
-      if (typeof gfoldMat.dispose === 'function') gfoldMat.dispose();
-      if (typeof uncompGeo.dispose === 'function') uncompGeo.dispose();
-      if (typeof uncompMat.dispose === 'function') uncompMat.dispose();
+      try {
+        if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
+        else if (scene && typeof scene.remove === 'function') scene.remove(group);
+      } catch (_) {}
+      try { if (typeof coneGeo.dispose === 'function') coneGeo.dispose(); } catch (_) {}
+      try { if (typeof coneMat.dispose === 'function') coneMat.dispose(); } catch (_) {}
+      try { if (typeof padGeo.dispose === 'function') padGeo.dispose(); } catch (_) {}
+      try { if (typeof padMat.dispose === 'function') padMat.dispose(); } catch (_) {}
+      try { if (typeof gfoldGeo.dispose === 'function') gfoldGeo.dispose(); } catch (_) {}
+      try { if (typeof gfoldMat.dispose === 'function') gfoldMat.dispose(); } catch (_) {}
+      try { if (typeof uncompGeo.dispose === 'function') uncompGeo.dispose(); } catch (_) {}
+      try { if (typeof uncompMat.dispose === 'function') uncompMat.dispose(); } catch (_) {}
     }
 
-    rebuildTrajectories(activePadKey, opts.windSpeedMps ?? 14.0);
+    try {
+      if (typeof scene.add === 'function') scene.add(group);
+      rebuildTrajectories(activePadKey, opts.windSpeedMps ?? 14.0);
+    } catch (_) {
+      dispose();
+      return null;
+    }
 
     return {
       group,

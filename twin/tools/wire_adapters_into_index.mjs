@@ -37,10 +37,10 @@ const LAST_ADAPTER = 'adapters/14-drawcall-coalescer-120gate.js';
 
 export function wireHtmlString(html) {
   const text = typeof html === 'string' ? html : '';
-  const activeHtml = text.replace(/<!--[\s\S]*?-->/g, '');
+  const masked = text.replace(/<!--[\s\S]*?-->/g, (m) => ' '.repeat(m.length));
   const hasScript = (src) => {
     const esc = src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp(`<script\\b[^>]*\\bsrc=["'][^"']*${esc}["'][^>]*>`, 'i').test(activeHtml);
+    return new RegExp(`<script\\b[^>]*\\bsrc=["'][^"']*${esc}(?:[?#][^"']*)?["'][^>]*>`, 'i').test(masked);
   };
   const missing = ADAPTER_SCRIPTS.filter((src) => !hasScript(src));
   if (missing.length === 0) {
@@ -48,13 +48,13 @@ export function wireHtmlString(html) {
   }
   const tagsBlock = missing.map((src) => `  <script src="${src}"></script>`).join('\n');
 
-  const coalescerRe = /([ \t]*<script\b[^>]*\bsrc=["'][^"']*adapters\/14-drawcall-coalescer-120gate\.js["'][^>]*><\/script>)/i;
-  const coalescerMatch = !missing.includes(LAST_ADAPTER) ? coalescerRe.exec(text) : null;
+  const coalescerRe = /([ \t]*<script\b[^>]*\bsrc=["'][^"']*adapters\/14-drawcall-coalescer-120gate\.js(?:[?#][^"']*)?["'][^>]*><\/script>)/i;
+  const coalescerMatch = !missing.includes(LAST_ADAPTER) ? coalescerRe.exec(masked) : null;
 
   const adapterTagRe = /([ \t]*<script[^>]+src=["'][^"']*adapters\/[^"']+["'][^>]*><\/script>)/gi;
   let lastMatch = null;
   let m;
-  while ((m = adapterTagRe.exec(text)) !== null) {
+  while ((m = adapterTagRe.exec(masked)) !== null) {
     lastMatch = m;
   }
 

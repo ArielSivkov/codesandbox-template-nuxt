@@ -42,11 +42,9 @@
     registry = (registry && typeof registry === 'object') ? registry : {};
     var lido = safeRead(registry, 'lidoRailing');
     if (lido && typeof lido === 'object' && !Object.isFrozen(lido)) {
-      try {
-        lido.itmE = LIDO_RAILING_ANCHOR_ITM.itmE;
-        lido.itmN = LIDO_RAILING_ANCHOR_ITM.itmN;
-        lido.elevationM = LIDO_RAILING_ANCHOR_ITM.elevationM;
-      } catch (_) {}
+      try { lido.itmE = LIDO_RAILING_ANCHOR_ITM.itmE; } catch (_) {}
+      try { lido.itmN = LIDO_RAILING_ANCHOR_ITM.itmN; } catch (_) {}
+      try { lido.elevationM = LIDO_RAILING_ANCHOR_ITM.elevationM; } catch (_) {}
     }
     var gov = safeRead(registry, 'seaLodGovernor');
     if (gov && typeof gov === 'object' && !Object.isFrozen(gov)) {
@@ -101,11 +99,9 @@
       if (!entry) return;
       var lido = safeRead(w, 'lidoRailing');
       if (entry.lido && lido && typeof lido === 'object' && !Object.isFrozen(lido)) {
-        try {
-          lido.itmE = entry.lido.itmE;
-          lido.itmN = entry.lido.itmN;
-          lido.elevationM = entry.lido.elevationM;
-        } catch (_) {}
+        try { lido.itmE = entry.lido.itmE; } catch (_) {}
+        try { lido.itmN = entry.lido.itmN; } catch (_) {}
+        try { lido.elevationM = entry.lido.elevationM; } catch (_) {}
       }
       var gov = safeRead(w, 'seaLodGovernor');
       if (entry.govBudget !== undefined && gov && typeof gov === 'object' && !Object.isFrozen(gov)) {

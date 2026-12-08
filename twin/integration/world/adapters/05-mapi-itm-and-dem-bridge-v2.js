@@ -128,11 +128,9 @@
         lastPrev = prev;
       }
       lastWorld = world;
-      try {
-        world.sampleBareEarthDtm = sampleAshdodBareEarthDtm;
-        world.getOsmShorelineEastItm = getOsmShorelineEastItm;
-        world.dtmProvenance = DTM_PROVENANCE;
-      } catch (_) { /* ignore non-extensible world */ }
+      try { world.sampleBareEarthDtm = sampleAshdodBareEarthDtm; } catch (_) { /* ignore readonly/non-extensible */ }
+      try { world.getOsmShorelineEastItm = getOsmShorelineEastItm; } catch (_) { /* ignore readonly/non-extensible */ }
+      try { world.dtmProvenance = DTM_PROVENANCE; } catch (_) { /* ignore readonly/non-extensible */ }
     },
     update: function () {},
     dispose: function (world) {
@@ -141,17 +139,15 @@
       var hasSaved = savedMap ? savedMap.has(w) : (lastWorld === w);
       var prev = savedMap ? savedMap.get(w) : (lastWorld === w ? lastPrev : null);
       if (!Object.isFrozen(w)) {
-        try {
-          if (hasSaved && prev) {
-            if (prev.dtm) w.sampleBareEarthDtm = prev.dtm; else delete w.sampleBareEarthDtm;
-            if (prev.shore) w.getOsmShorelineEastItm = prev.shore; else delete w.getOsmShorelineEastItm;
-            if (prev.prov) w.dtmProvenance = prev.prov; else delete w.dtmProvenance;
-          } else {
-            if (safeGet(w, 'sampleBareEarthDtm') === sampleAshdodBareEarthDtm) delete w.sampleBareEarthDtm;
-            if (safeGet(w, 'getOsmShorelineEastItm') === getOsmShorelineEastItm) delete w.getOsmShorelineEastItm;
-            if (safeGet(w, 'dtmProvenance') === DTM_PROVENANCE) delete w.dtmProvenance;
-          }
-        } catch (_) { /* ignore frozen/sealed world */ }
+        if (hasSaved && prev) {
+          try { if (prev.dtm) w.sampleBareEarthDtm = prev.dtm; else delete w.sampleBareEarthDtm; } catch (_) {}
+          try { if (prev.shore) w.getOsmShorelineEastItm = prev.shore; else delete w.getOsmShorelineEastItm; } catch (_) {}
+          try { if (prev.prov) w.dtmProvenance = prev.prov; else delete w.dtmProvenance; } catch (_) {}
+        } else {
+          try { if (safeGet(w, 'sampleBareEarthDtm') === sampleAshdodBareEarthDtm) delete w.sampleBareEarthDtm; } catch (_) {}
+          try { if (safeGet(w, 'getOsmShorelineEastItm') === getOsmShorelineEastItm) delete w.getOsmShorelineEastItm; } catch (_) {}
+          try { if (safeGet(w, 'dtmProvenance') === DTM_PROVENANCE) delete w.dtmProvenance; } catch (_) {}
+        }
       }
       if (hasSaved && savedMap) savedMap.delete(w);
       if (lastWorld === w) {

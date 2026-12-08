@@ -10,8 +10,8 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
-  } else {
-    root.TwinRfLinkBudget = factory();
+  } else if (root && !Object.isFrozen(root)) {
+    try { root.TwinRfLinkBudget = factory(); } catch (_) {}
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
@@ -499,7 +499,6 @@
     const domeMesh = new THREE.Mesh(geometry, material);
     domeMesh.name = 'AshdodRfObstructionDome_1DrawCall';
     domeMesh.frustumCulled = false;
-    if (typeof scene.add === 'function') scene.add(domeMesh);
 
     let disposed = false;
 
@@ -541,10 +540,16 @@
     function dispose() {
       if (disposed) return;
       disposed = true;
-      if (domeMesh.parent && typeof domeMesh.parent.remove === 'function') domeMesh.parent.remove(domeMesh);
-      else if (typeof scene.remove === 'function') scene.remove(domeMesh);
-      if (geometry && typeof geometry.dispose === 'function') geometry.dispose();
-      if (material && typeof material.dispose === 'function') material.dispose();
+      try {
+        if (domeMesh.parent && typeof domeMesh.parent.remove === 'function') domeMesh.parent.remove(domeMesh);
+        else if (typeof scene.remove === 'function') scene.remove(domeMesh);
+      } catch (_) {}
+      try { if (geometry && typeof geometry.dispose === 'function') geometry.dispose(); } catch (_) {}
+      try { if (material && typeof material.dispose === 'function') material.dispose(); } catch (_) {}
+    }
+
+    if (typeof scene.add === 'function') {
+      try { scene.add(domeMesh); } catch (_) { dispose(); return null; }
     }
 
     return {

@@ -10,8 +10,8 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
-  } else {
-    root.TwinStarlinkLeoShell = factory();
+  } else if (root && !Object.isFrozen(root)) {
+    try { root.TwinStarlinkLeoShell = factory(); } catch (_) {}
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
@@ -600,7 +600,6 @@
     group.add(instancedMesh);
     group.add(primaryBeamLine);
     group.add(backupBeamLine);
-    if (typeof scene.add === 'function') scene.add(group);
 
     const satScenePositions = new Float32Array(count * 3);
 
@@ -728,17 +727,21 @@
         group.userData = group.userData || {};
         if (!Object.isFrozen(group.userData)) group.userData.__disposed = true;
       } catch (_) {}
-      if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
-      else if (typeof scene.remove === 'function') scene.remove(group);
-      if (typeof geometry.dispose === 'function') geometry.dispose();
-      if (typeof material.dispose === 'function') material.dispose();
-      if (typeof primaryBeamGeom.dispose === 'function') primaryBeamGeom.dispose();
-      if (typeof primaryBeamMat.dispose === 'function') primaryBeamMat.dispose();
-      if (typeof backupBeamGeom.dispose === 'function') backupBeamGeom.dispose();
-      if (typeof backupBeamMat.dispose === 'function') backupBeamMat.dispose();
-      if (typeof instancedMesh.dispose === 'function') {
-        instancedMesh.dispose();
-      }
+      try {
+        if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
+        else if (typeof scene.remove === 'function') scene.remove(group);
+      } catch (_) {}
+      try { if (typeof geometry.dispose === 'function') geometry.dispose(); } catch (_) {}
+      try { if (typeof material.dispose === 'function') material.dispose(); } catch (_) {}
+      try { if (typeof primaryBeamGeom.dispose === 'function') primaryBeamGeom.dispose(); } catch (_) {}
+      try { if (typeof primaryBeamMat.dispose === 'function') primaryBeamMat.dispose(); } catch (_) {}
+      try { if (typeof backupBeamGeom.dispose === 'function') backupBeamGeom.dispose(); } catch (_) {}
+      try { if (typeof backupBeamMat.dispose === 'function') backupBeamMat.dispose(); } catch (_) {}
+      try { if (typeof instancedMesh.dispose === 'function') instancedMesh.dispose(); } catch (_) {}
+    }
+
+    if (typeof scene.add === 'function') {
+      try { scene.add(group); } catch (_) { dispose(); return null; }
     }
 
     return {

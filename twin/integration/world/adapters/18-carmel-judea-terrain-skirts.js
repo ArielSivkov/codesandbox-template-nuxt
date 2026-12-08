@@ -114,7 +114,8 @@ function createTerrainSampler(demConfig) {
       assertFinite(p.z, `controlPoints[${i}].z`);
     }
     if (demConfig.idwPower !== undefined && (!Number.isFinite(demConfig.idwPower) || demConfig.idwPower <= 0)) {
-      throw new RangeError(`idwPower must be a finite positive number, got ${demConfig.idwPower}`);
+      const safeP = typeof demConfig.idwPower === 'symbol' ? 'Symbol' : String(demConfig.idwPower);
+      throw new RangeError(`idwPower must be a finite positive number, got ${safeP}`);
     }
     const power = Number.isFinite(demConfig.idwPower) ? Math.min(16.0, demConfig.idwPower) : 2.0;
 
@@ -420,6 +421,9 @@ function toTileLocalFloat32Positions(positionsItm64, tileOriginItm) {
   if (!positionsItm64 || typeof positionsItm64.length !== 'number') {
     throw new TypeError('positionsItm64 must be a numeric array or TypedArray.');
   }
+  if (!Number.isInteger(positionsItm64.length) || positionsItm64.length < 0 || positionsItm64.length > 6000000) {
+    throw new RangeError(`positionsItm64 length (${positionsItm64.length}) must be an integer in [0, 6000000].`);
+  }
   if (positionsItm64.length % 3 !== 0) {
     throw new RangeError(`positionsItm64 length (${positionsItm64.length}) must be a multiple of 3.`);
   }
@@ -572,22 +576,24 @@ if (typeof module === 'object' && module.exports) {
   try { if (!Object.isFrozen(root)) root.TwinCarmelJudeaSkirts = exportedApi; } catch (_) {}
   if (root.YZW && typeof root.YZW.register === 'function') {
     let lastWorld = null;
-    root.YZW.register(Object.freeze({
-      id: 'carmel-judea-terrain-skirts',
-      name: 'חצאיות ביסוס טופוגרפיות – כרמל והרי יהודה',
-      order: 18,
-      init: function (world) {
-        lastWorld = world || null;
-        if (world && !Object.isFrozen(world)) { try { world.terrainSkirts = exportedApi; } catch (_) {} }
-        return exportedApi;
-      },
-      update: function () {},
-      dispose: function (world) {
-        const w = world || lastWorld;
-        if (w && w.terrainSkirts === exportedApi && !Object.isFrozen(w)) { try { delete w.terrainSkirts; } catch (_) {} }
-        lastWorld = null;
-      }
-    }));
+    try {
+      root.YZW.register(Object.freeze({
+        id: 'carmel-judea-terrain-skirts',
+        name: 'חצאיות ביסוס טופוגרפיות – כרמל והרי יהודה',
+        order: 18,
+        init: function (world) {
+          lastWorld = world || null;
+          if (world && !Object.isFrozen(world)) { try { world.terrainSkirts = exportedApi; } catch (_) {} }
+          return exportedApi;
+        },
+        update: function () {},
+        dispose: function (world) {
+          const w = world || lastWorld;
+          if (w && w.terrainSkirts === exportedApi && !Object.isFrozen(w)) { try { delete w.terrainSkirts; } catch (_) {} }
+          lastWorld = null;
+        }
+      }));
+    } catch (_) {}
   }
 }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

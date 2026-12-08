@@ -5,20 +5,28 @@
   'use strict';
   const S = { groups: [], t: 0, lights: null };
   function freeAll() {
-    const seen = new Set();
-    for (const g of S.groups) {
-      g.__disposed = true;
-      if (g.parent) g.parent.remove(g);
-      g.traverse(o => {
-        if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
-        const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-        for (const m of ms) if (m && !seen.has(m)) { seen.add(m); m.dispose(); }
-        if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
-      });
-    }
+    const groups = S.groups;
     S.groups = []; S.lights = null; S.t = 0;
+    const seen = new Set();
+    for (const g of groups) {
+      if (!g) continue;
+      try { if (!Object.isFrozen(g)) g.__disposed = true; } catch (_) {}
+      try { if (g.parent && typeof g.parent.remove === 'function') g.parent.remove(g); } catch (_) {}
+      if (typeof g.traverse === 'function') {
+        try {
+          g.traverse(o => {
+            if (!o) return;
+            if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); try { if (typeof o.geometry.dispose === 'function') o.geometry.dispose(); } catch (_) {} }
+            const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+            for (const m of ms) if (m && !seen.has(m)) { seen.add(m); try { if (typeof m.dispose === 'function') m.dispose(); } catch (_) {} }
+            if (o.isInstancedMesh && typeof o.dispose === 'function') { try { o.dispose(); } catch (_) {} }
+          });
+        } catch (_) {}
+      }
+    }
   }
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
+  try {
   YZW.register({
     id: 'lab-haerez-construction', order: 82,
     init(world) {
@@ -47,7 +55,8 @@
       cols.forEach(([x, z], i) => col.setMatrixAt(i, m.makeTranslation(x, 0, z)));
       if (col.instanceMatrix) col.instanceMatrix.needsUpdate = true;
       slab.castShadow = col.castShadow = true; slab.frustumCulled = col.frustumCulled = false; sk.add(slab, col);
-      if (hasPlace) window.YZW_placeITM(sk, 166175.0, 635072.0); else world.scene.add(sk); S.groups.push(sk);
+      S.groups.push(sk);
+      try { if (hasPlace) window.YZW_placeITM(sk, 166175.0, 635072.0); else world.scene.add(sk); } catch (_) { freeAll(); return; }
 
       // פודיום 3 קומות 38×28 מ' + 3 עגורני צריח (68/56/44 מ', משוער)
       const site = new T.Group();
@@ -61,9 +70,11 @@
         const lamp = new T.Mesh(new T.SphereGeometry(0.5, 8, 6).translate(0, h + 0.6, 0), S.lights);
         mast.castShadow = jib.castShadow = true; c.add(mast, jib, cab, cw, lamp); site.add(c);
       });
-      if (hasPlace) window.YZW_placeITM(site, 166003.09, 635006.19); else world.scene.add(site); S.groups.push(site);
+      S.groups.push(site);
+      try { if (hasPlace) window.YZW_placeITM(site, 166003.09, 635006.19); else world.scene.add(site); } catch (_) { freeAll(); return; }
     },
     update(dt) { if (!Number.isFinite(dt) || dt <= 0) return; S.t += Math.min(dt, 0.25); if (S.lights) S.lights.emissiveIntensity = (S.t % 2) < 1 ? 1 : 0.05; },   // נורות אזהרה מהבהבות
     dispose() { freeAll(); },
   });
+  } catch (_) {}
 })();

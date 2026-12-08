@@ -19,9 +19,9 @@
     module.exports = factory();
   } else {
     const api = factory();
-    root.ESHPhys2CoreFixes = api;
-    if (root.YZW && typeof root.YZW.register === 'function') {
-      api.registerWithHost(root.YZW);
+    if (root && !Object.isFrozen(root)) { try { root.ESHPhys2CoreFixes = api; } catch (_) {} }
+    if (root && root.YZW && typeof root.YZW.register === 'function') {
+      try { api.registerWithHost(root.YZW); } catch (_) {}
     }
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
@@ -196,7 +196,7 @@
    * כולל חישוב רגע פגיעה תת-צעדי מדויק בקרקע או בפני הים.
    */
   function stepFootVerticalSubstep(state, dt, env) {
-    if (!state || typeof state !== 'object' || !isFiniteNum(dt) || dt <= 0) return state;
+    if (!state || typeof state !== 'object' || Object.isFrozen(state) || !isFiniteNum(dt) || dt <= 0) return state;
     env = (env && typeof env === 'object') ? env : {};
     const g = isFiniteNum(env.gravity) ? env.gravity : G_FOOT;
     const seaLevel = isFiniteNum(env.seaLevel) ? env.seaLevel : SEA_LEVEL;
@@ -1254,9 +1254,10 @@
       scripts: [],
       init(world, hostApi) {
         if (!world || typeof world !== 'object') return null;
-        if (handle && typeof handle.restore === 'function') {
-          handle.restore();
+        if (handle) {
+          const prev = handle;
           handle = null;
+          if (typeof prev.restore === 'function') { try { prev.restore(); } catch (_) {} }
         }
         handle = applyAllFixesToWorld(world);
         if (hostApi && typeof hostApi.emit === 'function') {
@@ -1272,9 +1273,10 @@
         return handle;
       },
       dispose() {
-        if (handle && typeof handle.restore === 'function') {
-          handle.restore();
+        if (handle) {
+          const prev = handle;
           handle = null;
+          if (typeof prev.restore === 'function') { try { prev.restore(); } catch (_) {} }
         }
       },
       get modes() {

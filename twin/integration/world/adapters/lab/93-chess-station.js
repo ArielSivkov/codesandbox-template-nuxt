@@ -126,6 +126,7 @@
   }
 
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
+  try {
   YZW.register({ id: 'lab-chess-station', name: 'עמדת שחמט והמנטור', dept: 'lab', order: 93, late: true,
     init(w, a) {
       if (g) teardown();
@@ -145,13 +146,15 @@
       setPieces(START);
       const inner = new T.Group(); inner.rotation.y = ROT; inner.add(body, dark, men);
       g = new T.Group(); g.name = 'lab-chess-station'; g.add(inner);
-      if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else w.scene.add(g);
+      try {
+        if (typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else w.scene.add(g);
+      } catch (_) { teardown(); return; }
       if (HAS_DOM && typeof window !== 'undefined') {
         keyFn = e => { if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
           if (seated) { if (e.code === 'Escape') leave(); e.stopImmediatePropagation(); return; }   // בזמן המשחק מקשי העולם (F, 1–5, E) לא פעילים
           if (e.code === 'KeyG' && near && !overlayOpen()) { e.stopImmediatePropagation(); sit(); } };
-        if (typeof window.addEventListener === 'function') window.addEventListener('keydown', keyFn, true);
-        window.YZChess = { sit, leave, E, N, get seated() { return !!seated; }, get near() { return near; }, get ui() { return ui; }, get group() { return g; } };
+        try { if (typeof window.addEventListener === 'function') window.addEventListener('keydown', keyFn, true); } catch (_) {}
+        try { if (!Object.isFrozen(window)) window.YZChess = { sit, leave, E, N, get seated() { return !!seated; }, get near() { return near; }, get ui() { return ui; }, get group() { return g; } }; } catch (_) {}
       }
     },
     update(dt, w) {
@@ -168,21 +171,36 @@
       if (near || prompt) showPrompt(near);
     },
     dispose() { teardown(); } });
+  } catch (_) {}
 
   function teardown() {
     gen++;
-    if (seated) leave();
-    if (HAS_DOM && typeof window !== 'undefined' && keyFn) { if (typeof window.removeEventListener === 'function') window.removeEventListener('keydown', keyFn, true); keyFn = null; if (window.YZChess) delete window.YZChess; }
-    if (prompt) { prompt.remove(); prompt = null; }
-    const css = HAS_DOM && document.getElementById('yzChessSitCss'); if (css) css.remove();
-    if (ui) { ui.destroy(); ui = null; } loading = null; near = false;
-    if (g) {
-      if (g.parent) g.parent.remove(g);
-      g.traverse(c => {
-        if (c.isMesh) { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); }
-        if (c.isInstancedMesh && typeof c.dispose === 'function') c.dispose();
-      });
+    try { if (seated) leave(); } catch (_) { seated = null; }
+    if (HAS_DOM && typeof window !== 'undefined' && keyFn) {
+      try { if (typeof window.removeEventListener === 'function') window.removeEventListener('keydown', keyFn, true); } catch (_) {}
+      keyFn = null;
+      try { if (window.YZChess) delete window.YZChess; } catch (_) {}
     }
+    if (prompt) { try { prompt.remove(); } catch (_) {} prompt = null; }
+    try { const css = HAS_DOM && document.getElementById('yzChessSitCss'); if (css) css.remove(); } catch (_) {}
+    if (ui) { try { ui.destroy(); } catch (_) {} ui = null; }
+    loading = null; near = false;
+    const grp = g;
     g = null; men = null; tmp = null; world = null; api = null;
+    if (grp) {
+      try { if (grp.parent && typeof grp.parent.remove === 'function') grp.parent.remove(grp); } catch (_) {}
+      if (typeof grp.traverse === 'function') {
+        try {
+          grp.traverse(c => {
+            if (!c) return;
+            if (c.isMesh) {
+              try { if (c.geometry && typeof c.geometry.dispose === 'function') c.geometry.dispose(); } catch (_) {}
+              try { if (c.material && typeof c.material.dispose === 'function') c.material.dispose(); } catch (_) {}
+            }
+            try { if (c.isInstancedMesh && typeof c.dispose === 'function') c.dispose(); } catch (_) {}
+          });
+        } catch (_) {}
+      }
+    }
   }
 })();
