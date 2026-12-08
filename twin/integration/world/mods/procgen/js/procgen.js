@@ -7,7 +7,7 @@
   'use strict';
   const PROV = 'נגזר מסגנון השכונה';
   const Q = 10;
-  const HALF_W = Object.freeze({ 1: 2.5, 2: 3.5, 3: 4.25, 4: 5.0, 5: 5.25 });   // חצי רוחב הדרך = חצי RW של world.js (שם מצויר האספלט)
+  const HALF_W = Object.freeze({ 1: 3.0, 2: 4.5, 3: 7.0, 4: 9.0, 5: 10.0 });   // משוער: חצי רוחב דרך לפי סוג
   const KINDS = Object.freeze(['lamp_curved_led', 'lamp_led_white', 'lamp_ornate_red_double', 'tree_ficus', 'tree_young', 'palm_date', 'fence', 'street_sign', 'curb_paint',
                  'crosswalk', 'tactile', 'ac_unit', 'balcony', 'shopfront', 'shop_sign']);
   // בסיס לכל סוג – כולם "נגזר מסגנון השכונה"; כאן פירוט מה מאחורי הכלל (כנות: מה נצפה ומה הנחה)
@@ -37,17 +37,17 @@
   function pick(rng, dist) {
     if (!dist || typeof dist !== 'object') return undefined;
     let s = 0, lastKey = undefined;
-    for (const k in dist) { if (!hasOwn.call(dist, k)) continue; const w = Number(dist[k]); if (Number.isFinite(w) && w > 0) { s += w; lastKey = k; } }
+    for (const k in dist) { if (!hasOwn.call(dist, k)) continue; const w = safeNum(dist[k]); if (Number.isFinite(w) && w > 0) { s += w; lastKey = k; } }
     if (!(s > 0)) return lastKey;
     let u = rng() * s;
-    for (const k in dist) { if (!hasOwn.call(dist, k)) continue; const w = Number(dist[k]); if (Number.isFinite(w) && w > 0) { u -= w; if (u <= 0) return k; } }
+    for (const k in dist) { if (!hasOwn.call(dist, k)) continue; const w = safeNum(dist[k]); if (Number.isFinite(w) && w > 0) { u -= w; if (u <= 0) return k; } }
     return lastKey;
   }
 
   // רסטר תפוסה של בניינים (תא 2.5 מ') – לא מציבים אובייקט בתוך בניין
   function occupancy(tile) {
     const C = 2.5, N = Math.ceil(1100 / C), off = 50, g = new Uint8Array(N * N);
-    for (const b of tile.b || []) {
+    for (const b of Array.isArray(tile.b) ? tile.b : []) {
       if (!b || !b.r || !b.r[0]) continue;
       const p = decode(b.r[0]); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
       for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); }
@@ -84,7 +84,7 @@
       base[o.cls] += 2 * Math.exp(-d / R); if (d < 40) observed = true;
     }
     for (const k in base) if (!hasOwn.call(base, k) || !hasOwn.call(params, k)) delete base[k];
-    let s = 0; for (const k in base) if (hasOwn.call(base, k) && Number.isFinite(base[k]) && base[k] > 0) s += base[k];
+    let s = 0; for (const k in base) if (hasOwn.call(base, k)) { const bv = safeNum(base[k]); base[k] = Number.isFinite(bv) && bv > 0 ? bv : 0; s += base[k]; }
     for (const k in base) if (hasOwn.call(base, k)) base[k] /= s || 1;
     return { probs: base, observed };
   }
@@ -98,7 +98,7 @@
       return empty;
     }
     const key = tile.k || '', ox = Number.isFinite(tile.o[0]) ? tile.o[0] : 0, oy = Number.isFinite(tile.o[1]) ? tile.o[1] : 0;
-    const roads = (tile.rd || []).map(r => { const rc = r ? safeNum(r.c) : 2; return { n: safeStr(r && r.n), c: Number.isFinite(rc) ? rc : 2, p: decode(r && r.r) }; });
+    const roads = (Array.isArray(tile.rd) ? tile.rd : []).map(r => { const rc = r ? safeNum(r.c) : 2; return { n: safeStr(r && r.n), c: Number.isFinite(rc) ? rc : 2, p: decode(r && r.r) }; });
     const occ = occupancy(tile), J = junctionSet(roads);
     const isJ = (x, y) => J.has(Math.round(x * 2) + ',' + Math.round(y * 2));
     const out = { key, origin: [ox, oy], prov: PROV, roads: [], kinds: {} };
@@ -202,7 +202,7 @@
     const grid = new Map(), G = 20;   // רשת דרכים ראשיות (סוג ≥3) לזיהוי חזית מסחרית
     roads.forEach(r => { if (r.c < 3) return; for (let i = 0; i < r.p.length; i += 2) { const k = Math.floor(r.p[i] / G) + ',' + Math.floor(r.p[i + 1] / G); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(r.p[i], r.p[i + 1]); } });
     const nearMain = (x, y) => { let best = 1e9; const cx = Math.floor(x / G), cy = Math.floor(y / G); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const L = grid.get((cx + a) + ',' + (cy + b)); if (L) for (let i = 0; i < L.length; i += 2) best = Math.min(best, Math.hypot(L[i] - x, L[i + 1] - y)); } return best; };
-    (tile.b || []).forEach((b, bi) => {
+    (Array.isArray(tile.b) ? tile.b : []).forEach((b, bi) => {
       if (!b || !b.r || !b.r[0] || opts.noFacades) return;
       const p = decode(b.r[0]);
       if (p.length < 6) return;
@@ -248,5 +248,5 @@
   }
 
   const API = { generateTile, digest, KINDS, FENCE_KINDS, PROV, BASIS, fnv1a, mulberry32 };
-  if (typeof module !== 'undefined' && module.exports) module.exports = API; else if (root) root.ESH_PROCGEN = API;
+  if (typeof module !== 'undefined' && module.exports) module.exports = API; else if (root) { try { if (!Object.isFrozen(root)) root.ESH_PROCGEN = API; } catch (_) {} }
 })(typeof self !== 'undefined' ? self : this);

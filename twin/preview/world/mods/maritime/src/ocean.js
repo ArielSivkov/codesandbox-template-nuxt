@@ -208,7 +208,7 @@ export function createOcean(T, opts) {
     const clean = [];
     for (const L of levels) {
       if (!L || typeof L !== 'object') continue;
-      const s = Number(L.s), n = Math.floor(Number(L.n));
+      const s = typeof L.s === 'symbol' ? NaN : Number(L.s), n = typeof L.n === 'symbol' ? NaN : Math.floor(Number(L.n));
       if (!Number.isFinite(s) || s <= 0 || !Number.isFinite(n) || n < 2) continue;
       clean.push({ s: Math.min(1e5, s), n: Math.min(256, n) });
       if (clean.length >= 16) break;
@@ -254,17 +254,18 @@ export function createOcean(T, opts) {
     if (!g || !g.depth || !g.dist) return;
     const tex = gridTexture(T, g);
     if (!tex) return;
-    if (uniforms.uGrid.value) uniforms.uGrid.value.dispose();
+    const oldTex = uniforms.uGrid.value;
     uniforms.uGrid.value = tex; uniforms.uGridInfo.value.set(g.x0, g.z0, g.cs, 0); uniforms.uGridN.value.set(g.nx, g.nz);
+    if (oldTex && oldTex !== tex) { try { oldTex.dispose(); } catch (_) {} }
   }
   function dispose() {
     if (disposed) return;
     disposed = true;
-    if (mesh.parent) mesh.parent.remove(mesh);
-    if (geo && typeof geo.dispose === 'function') geo.dispose();
-    if (mat && typeof mat.dispose === 'function') mat.dispose();
-    if (uniforms.uGrid.value) { uniforms.uGrid.value.dispose(); uniforms.uGrid.value = null; }
-    if (uniforms.uNorm.value) { uniforms.uNorm.value.dispose(); uniforms.uNorm.value = null; }
+    try { if (mesh.parent) mesh.parent.remove(mesh); } catch (_) {}
+    try { if (geo && typeof geo.dispose === 'function') geo.dispose(); } catch (_) {}
+    try { if (mat && typeof mat.dispose === 'function') mat.dispose(); } catch (_) {}
+    if (uniforms.uGrid && uniforms.uGrid.value) { try { uniforms.uGrid.value.dispose(); } catch (_) {} uniforms.uGrid.value = null; }
+    if (uniforms.uNorm && uniforms.uNorm.value) { try { uniforms.uNorm.value.dispose(); } catch (_) {} uniforms.uNorm.value = null; }
   }
   return { mesh, uniforms, setWaves, setGrid, dispose, triangles: geo.index.count / 3, vertices: geo.attributes.position.count };
 }

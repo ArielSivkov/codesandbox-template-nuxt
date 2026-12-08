@@ -81,11 +81,14 @@
     if (!pm) { out.error = 'illegal'; return out; }
     if (pm === best.move) { out.reply = out.bestPv[1] || ''; return out; }
     E.make(pm);
-    const st = E.status();
-    if (st === 'mate') out.playedScore = E.MATE - 1;
-    else if (st !== 'play') out.playedScore = 0;
-    else { const r = E.think({ maxDepth: Math.max(1, d - 1), time: BIG, analyse: true }); out.playedScore = -r.score; out.reply = r.move ? uci(r.move) : ''; out.nodes += r.nodes || 0; }
-    E.unmake();
+    try {
+      const st = E.status();
+      if (st === 'mate') out.playedScore = E.MATE - 1;
+      else if (st !== 'play') out.playedScore = 0;
+      else { const r = E.think({ maxDepth: Math.max(1, d - 1), time: BIG, analyse: true }); out.playedScore = -r.score; out.reply = r.move ? uci(r.move) : ''; out.nodes += r.nodes || 0; }
+    } finally {
+      E.unmake();
+    }
     return out;
   }
 
@@ -270,7 +273,11 @@
     fen = safeFen(fen);
     const eng = fenSide(fen), me = eng ^ 1, F = features(X, fen, uci); if (!F) return { lines: ['אין מהלך להסביר.'] };
     const lines = [];
-    X.setFen(fen); X.make(F.m); const fenAfter = X.getFen(), st = X.status(); X.unmake();
+    X.setFen(fen);
+    let fenAfter = fen, st = 'play';
+    if (X.make(F.m) !== false) {
+      try { fenAfter = X.getFen(); st = X.status(); } finally { X.unmake(); }
+    }
     if (F.mate) lines.push('מט. המלך שלך מותקף ואין לו לאן ללכת.');
     if (F.castle) lines.push('הצרחה: המלך למקום בטוח, הצריח למרכז.');
     if (F.promo) lines.push('הכתרה: הרגלי הפך ל' + PIECE[F.promo] + '.');
@@ -296,7 +303,8 @@
     records = Array.isArray(records) ? records : [];
     const counts = {}; ORDER.forEach(k => { counts[k] = 0; });
     for (const r of records) if (r && typeof r.cat === 'string' && HAS_OWN.call(counts, r.cat)) counts[r.cat]++;
-    const worst = records.filter(r => r && typeof r.cat === 'string' && HAS_OWN.call(CATS, r.cat) && CATS[r.cat].rank >= 3).sort((a, b) => (b.loss || 0) - (a.loss || 0)).slice(0, 3);
+    const safeLoss = r => (r && typeof r.loss !== 'symbol' && Number.isFinite(Number(r.loss))) ? Number(r.loss) : 0;
+    const worst = records.filter(r => r && typeof r.cat === 'string' && HAS_OWN.call(CATS, r.cat) && CATS[r.cat].rank >= 3).sort((a, b) => safeLoss(b) - safeLoss(a)).slice(0, 3);
     const byPr = Object.create(null); for (const r of records) if (r && typeof r.principle === 'string' && r.principle !== 'none' && HAS_OWN.call(PRINCIPLES, r.principle) && typeof r.cat === 'string' && HAS_OWN.call(CATS, r.cat) && CATS[r.cat].rank >= 3) byPr[r.principle] = (byPr[r.principle] || 0) + 1;
     const top = Object.keys(byPr).sort((a, b) => byPr[b] - byPr[a])[0];
     return { counts, total: records.length, worst, focus: top && HAS_OWN.call(PRINCIPLES, top) ? PRINCIPLES[top] : '' };
@@ -304,5 +312,5 @@
 
   const api = { DEPTH, CLAMP, THRESHOLDS, CATS, ORDER, PIECE, PRINCIPLES, WITTY, WITTY_KEY, witty, ANALYSE, classify, explain, hint, explainEngineMove, summary, winningCaptures, mateInOne, features, pawnStruct, sanLine, evalText, mateIn, flipFen };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else if (root) { root.ESH27Chess = root.ESH27Chess || {}; root.ESH27Chess.Mentor = api; }
+  else if (root) { try { if (!root.ESH27Chess && !Object.isFrozen(root)) root.ESH27Chess = {}; if (root.ESH27Chess && !Object.isFrozen(root.ESH27Chess)) root.ESH27Chess.Mentor = api; } catch (_) {} }
 })(typeof window !== 'undefined' ? window : typeof self !== 'undefined' ? self : this);

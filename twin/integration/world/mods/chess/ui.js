@@ -6,7 +6,11 @@
 (function (root) {
   'use strict';
   if (!root || typeof root !== 'object') return;
-  const NS = root.ESH27Chess = root.ESH27Chess || {};
+  let NS = root.ESH27Chess;
+  if (!NS || typeof NS !== 'object') {
+    NS = {};
+    try { if (!Object.isFrozen(root)) root.ESH27Chess = NS; } catch (_) {}
+  }
   const GLYPH = ['', '♟', '♞', '♝', '♜', '♛', '♚'], VS = '︎';
   const CSS = `
 #yzChess{position:fixed;z-index:40;right:0;bottom:0;width:min(430px,100vw);max-height:calc(100dvh - 44px);overflow:auto;direction:rtl;box-sizing:border-box;padding:0 8px calc(env(safe-area-inset-bottom) + 8px);
@@ -75,7 +79,11 @@
     function request(msg, cb) {
       if (destroyed) return;
       const id = ++reqId; msg.id = id;
-      if (worker) { pending.set(id, cb); worker.postMessage(msg); return; }
+      if (worker) {
+        pending.set(id, cb);
+        try { worker.postMessage(msg); return; }
+        catch (e) { pending.delete(id); try { cb({ id, done: true, error: String(e) }); } catch (_) {} return; }
+      }
       sched(() => { try {
         FB = FB || ENGINE({ ttBits: 16 }); FB.setFen(msg.start || FB.START); for (const u of msg.moves || []) { const m = FB.uciToMove(u); if (!m) break; FB.make(m); }
         if (msg.type === 'analyse') { const t0 = Date.now(), a = M.ANALYSE(FB, msg.played, msg.depth); a.ms = Date.now() - t0; cb({ id, done: true, analysis: a }); }
@@ -283,7 +291,17 @@
     }
     function close() { if (ov) ov.style.display = 'none'; }
     const isOpen = () => !!ov && ov.style.display !== 'none';
-    function destroy() { destroyed = true; G.gen++; for (const id of timers) clearTimeout(id); timers.clear(); if (worker) { worker.terminate(); worker = null; } if (workerUrl) { try { URL.revokeObjectURL(workerUrl); } catch (_) {} workerUrl = ''; } pending.clear(); if (ov) ov.remove(); if (styleEl) styleEl.remove(); ov = styleEl = null; }
+    function destroy() {
+      destroyed = true; G.gen++;
+      for (const id of timers) { try { clearTimeout(id); } catch (_) {} }
+      timers.clear();
+      if (worker) { try { worker.terminate(); } catch (_) {} worker = null; }
+      if (workerUrl) { try { URL.revokeObjectURL(workerUrl); } catch (_) {} workerUrl = ''; }
+      pending.clear();
+      const _ov = ov, _st = styleEl; ov = styleEl = null;
+      if (_ov) { try { _ov.remove(); } catch (_) {} }
+      if (_st) { try { _st.remove(); } catch (_) {} }
+    }
 
     return { open, close, isOpen, destroy, state: G, view: V, stats, pieces, newGame, takeBack, hint, explainLast, setTab, tap: name => { if (typeof name === 'string') tap(E.sqOf(name)); }, fen: () => E.getFen(), get el() { return ov; } };
   }

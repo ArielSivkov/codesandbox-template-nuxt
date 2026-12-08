@@ -41,19 +41,26 @@ function bodyUp(sim) { return sim._up ? sim._up(sim.pos, {}) : sim.up(sim.pos, {
 function disposeObject(scene, obj) {
   if (!obj || obj._yzwDisposed) return;
   obj._yzwDisposed = true;
-  if (scene && typeof scene.remove === 'function' && obj.parent === scene) scene.remove(obj);
-  else if (obj.parent && typeof obj.parent.remove === 'function') obj.parent.remove(obj);
+  try {
+    if (scene && typeof scene.remove === 'function' && obj.parent === scene) scene.remove(obj);
+    else if (obj.parent && typeof obj.parent.remove === 'function') obj.parent.remove(obj);
+  } catch (_) {}
   const geos = new Set(), mats = new Set(), texs = new Set();
-  if (typeof obj.traverse === 'function') obj.traverse(o => {
-    if (o.geometry) geos.add(o.geometry);
-    if (o.material) {
-      const ms = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of ms) { mats.add(m); if (m.map) texs.add(m.map); }
-    }
-  });
-  texs.forEach(t => t.dispose && t.dispose());
-  geos.forEach(g => g.dispose && g.dispose());
-  mats.forEach(m => m.dispose && m.dispose());
+  if (typeof obj.traverse === 'function') {
+    try {
+      obj.traverse(o => {
+        if (!o) return;
+        if (o.geometry) geos.add(o.geometry);
+        if (o.material) {
+          const ms = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of ms) { if (!m) continue; mats.add(m); if (m.map) texs.add(m.map); }
+        }
+      });
+    } catch (_) {}
+  }
+  texs.forEach(t => { try { t && t.dispose && t.dispose(); } catch (_) {} });
+  geos.forEach(g => { try { g && g.dispose && g.dispose(); } catch (_) {} });
+  mats.forEach(m => { try { m && m.dispose && m.dispose(); } catch (_) {} });
 }
 
 export function createJetMode(opts) {
@@ -61,7 +68,10 @@ export function createJetMode(opts) {
   const { THREE: T, scene, world, frame, controls = null, hud = null, params = FIGHTER, onEvent = null } = opts;
   const sim = new JetSim(params, world), obj = makeJet(T), rig = new CameraRig(T);
   if (!obj) return null;
-  obj.visible = false; if (scene && typeof scene.add === 'function') scene.add(obj);
+  obj.visible = false;
+  if (scene && typeof scene.add === 'function') {
+    try { scene.add(obj); } catch (_) { disposeObject(null, obj); return null; }
+  }
   let start = null, pose = null, lastInp = {}, disposed = false;
   const api = {
     name: 'jet', sim, object: obj, rig,
@@ -100,7 +110,10 @@ export function createShipMode(opts) {
   const { THREE: T, scene, world, frame, controls = null, hud = null, params = SHIP, onEvent = null } = opts;
   const sim = new ShipSim(params, world), obj = makeShip(T), rig = new CameraRig(T);
   if (!obj) return null;
-  obj.visible = false; if (scene && typeof scene.add === 'function') scene.add(obj);
+  obj.visible = false;
+  if (scene && typeof scene.add === 'function') {
+    try { scene.add(obj); } catch (_) { disposeObject(null, obj); return null; }
+  }
   let start = null, pose = null, disposed = false; const WARPS = [1, 10, 100, 1000];
   const api = {
     name: 'ship', sim, object: obj, rig,

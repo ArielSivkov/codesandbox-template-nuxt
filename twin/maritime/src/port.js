@@ -22,7 +22,7 @@ export function createPort(T, opts) {
   const stats = { breakwaterM: 0, containers: 0, cranes: 0, moored: 0, buoys: 0, lights: 0 };
   const byKind = k => features.filter(f => f && f.kind === k);
   const cleanPts = pts => Array.isArray(pts) ? pts.filter(p => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1])) : [];
-  const gH = (x, z) => { const v = typeof groundH === 'function' ? groundH(x, z) : Math.max(0, -sampleGrid(grid, x, z).depth); return Number.isFinite(v) ? v : 0; };
+  const gH = (x, z) => { try { const v = typeof groundH === 'function' ? groundH(x, z) : Math.max(0, -sampleGrid(grid, x, z).depth); return Number.isFinite(v) ? v : 0; } catch (_) { return 0; } };
   const segs = [];               // solid segments for the boat: [ax, az, bx, bz, halfWidth]
 
   // ------------------------------------------------------------ breakwaters (rubble mound, jittered, merged)
@@ -246,7 +246,11 @@ float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 4375
   let buoyMesh = null;
   if (buoys.length) {
     buoyMesh = instanced(T, kit.buoy(), tintMaterial(T), buoys.length);
-    buoys.forEach((b, i) => buoyMesh.setCol(i, kindColOf(((b.tags && (b.tags['seamark:buoy_lateral:colour'] || b.tags['seamark:buoy_cardinal:colour'])) || '').split(';')[0], KIND_COLORS.yellow)));
+    buoys.forEach((b, i) => {
+      const rawCol = b.tags && (b.tags['seamark:buoy_lateral:colour'] || b.tags['seamark:buoy_cardinal:colour']);
+      const colStr = typeof rawCol === 'string' ? rawCol.split(';')[0] : '';
+      buoyMesh.setCol(i, kindColOf(colStr, KIND_COLORS.yellow));
+    });
     buoyMesh.name = 'buoys'; group.add(buoyMesh); stats.buoys = buoys.length;
   }
   const lights = byKind('light').concat(byKind('lighthouse')).filter(l => Array.isArray(l.pts) && l.pts.length > 0 && Array.isArray(l.pts[0]));
@@ -313,14 +317,17 @@ float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 4375
     if (disposed) return;
     disposed = true;
     const geos = new Set(), mats = new Set();
-    group.traverse(o => {
-      if (o.geometry) geos.add(o.geometry);
-      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => mats.add(m));
-      if (typeof o.dispose === 'function' && o.isInstancedMesh) o.dispose();
-    });
-    geos.forEach(g => g.dispose && g.dispose());
-    mats.forEach(m => m.dispose && m.dispose());
-    if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
+    try {
+      group.traverse(o => {
+        if (!o) return;
+        if (o.geometry) geos.add(o.geometry);
+        if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m && mats.add(m));
+        if (typeof o.dispose === 'function' && o.isInstancedMesh) { try { o.dispose(); } catch (_) {} }
+      });
+    } catch (_) {}
+    geos.forEach(g => { try { g && g.dispose && g.dispose(); } catch (_) {} });
+    mats.forEach(m => { try { m && m.dispose && m.dispose(); } catch (_) {} });
+    try { if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group); } catch (_) {}
   }
   return { group, solid, update, dispose, stats, cranes, blocks, moored, segs };
 }

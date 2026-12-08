@@ -134,14 +134,24 @@ export function createControls(root, opts = {}) {
     root: ui, poll, buttons: B,
     setMode(m) { st.mode = m; I.throttle = m === 'jet' ? I.throttle : 0; layout(); },
     setThrottle: setT, get throttle() { return I.throttle; },
-    sync(state) { if (!state || typeof state !== 'object') return; if (B.gear) B.gear.classList.toggle('on', !!state.gear); if (B.fbw) B.fbw.classList.toggle('on', !!state.fbw); if (B.dam) B.dam.classList.toggle('on', !!state.dampers); if (B.newt) B.newt.classList.toggle('on', !!state.newtonian); if (B.warp && Number.isFinite(Number(state.warp)) && Number(state.warp) > 0) B.warp.textContent = '⏩×' + Math.round(Number(state.warp)); if (B.view && state.view) B.view.classList.toggle('on', state.view === 'cockpit'); },
-    destroy() { remEv('keydown', kd); remEv('keyup', ku); remEv('blur', bl); if (st.tilt) { st.tilt = false; remEv('deviceorientation', onOri); } if (cv) { cv.removeEventListener('pointerdown', cvDown); cv.removeEventListener('pointermove', cvMove); cv.removeEventListener('pointerup', cvEnd); cv.removeEventListener('pointercancel', cvEnd); } ui.remove(); },
+    sync(state) { if (!state || typeof state !== 'object') return; if (B.gear) B.gear.classList.toggle('on', !!state.gear); if (B.fbw) B.fbw.classList.toggle('on', !!state.fbw); if (B.dam) B.dam.classList.toggle('on', !!state.dampers); if (B.newt) B.newt.classList.toggle('on', !!state.newtonian); const sw = typeof state.warp === 'symbol' ? NaN : Number(state.warp); if (B.warp && Number.isFinite(sw) && sw > 0) B.warp.textContent = '⏩×' + Math.round(sw); if (B.view && state.view) B.view.classList.toggle('on', state.view === 'cockpit'); },
+    destroy() {
+      for (const [ev, fn] of [['keydown', kd], ['keyup', ku], ['blur', bl]]) { try { remEv(ev, fn); } catch (_) {} }
+      if (st.tilt) { st.tilt = false; try { remEv('deviceorientation', onOri); } catch (_) {} }
+      if (cv && typeof cv.removeEventListener === 'function') {
+        for (const [ev, fn] of [['pointerdown', cvDown], ['pointermove', cvMove], ['pointerup', cvEnd], ['pointercancel', cvEnd]]) {
+          try { cv.removeEventListener(ev, fn); } catch (_) {}
+        }
+      }
+      try { if (ui && typeof ui.remove === 'function') ui.remove(); } catch (_) {}
+    },
   };
 }
 
 const f0 = n => Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '0';
 const fx = (n, k) => Number.isFinite(n) ? n.toFixed(k) : (0).toFixed(k);
-const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safeStr = s => (s == null || typeof s === 'symbol') ? '' : String(s);
+const escHtml = s => safeStr(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LAYER_MAP = { city: 'עיר: <b>אשדוד</b> (פרט מלא)', israel: '<b>ישראל</b>: קו חוף + תבליט מקורב', globe: '<b>כדור הארץ</b>: Natural Earth 1:50m' };
 export function createHUD(root) {
   if (typeof document === 'undefined' || !document) return null;
@@ -154,17 +164,25 @@ export function createHUD(root) {
   const hdgW = el('div', 'av-hdg', h), hc = el('canvas', null, hdgW); hc.width = 440; hc.height = 60; hc.dir = 'ltr'; hc.style.width = '220px'; hc.style.height = '30px'; const hx = hc.getContext ? hc.getContext('2d') : null;
   const mid = el('div', 'av-mid', h), warn = el('div', 'av-warn', h), bot = el('div', 'av-bot', h), layer = el('div', 'av-layer', h), note = el('div', 'av-note', h);
   note.textContent = 'פרט עירוני: אשדוד בלבד · מחוץ לה: קו חוף Natural Earth (נחלת הכלל) ותבליט מקורב (לא מודל גבהים) · שמש: NOAA לפי התאריך · מסלול ההמראה בדיוני';
-  function heading(deg) { if (!hx) return; const W = 440, H = 60; hx.clearRect(0, 0, W, H); hx.strokeStyle = '#9ff0c8'; hx.fillStyle = '#d8fff0'; hx.lineWidth = 2; hx.font = '600 22px ui-monospace,monospace'; hx.textAlign = 'center';
+  function heading(deg) { if (!hx) return; try { const W = 440, H = 60; hx.clearRect(0, 0, W, H); hx.strokeStyle = '#9ff0c8'; hx.fillStyle = '#d8fff0'; hx.lineWidth = 2; hx.font = '600 22px ui-monospace,monospace'; hx.textAlign = 'center';
     for (let d = Math.floor(deg - 40); d <= deg + 40; d++) { if (d % 5) continue; const x = W / 2 + (d - deg) * 5.5, dd = ((d % 360) + 360) % 360; hx.beginPath(); hx.moveTo(x, H); hx.lineTo(x, H - (d % 10 ? 10 : 18)); hx.stroke();
       if (d % 10 === 0) hx.fillText(dd === 0 ? 'N' : dd === 90 ? 'E' : dd === 180 ? 'S' : dd === 270 ? 'W' : String(dd / 10).padStart(2, '0'), x, 24); }
-    hx.fillStyle = '#f2b84b'; hx.beginPath(); hx.moveTo(W / 2 - 9, 0); hx.lineTo(W / 2 + 9, 0); hx.lineTo(W / 2, 12); hx.fill(); }
-  function drawLadder(d, view) { const rawDpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1; const dpr = Number.isFinite(rawDpr) && rawDpr > 0 ? Math.min(rawDpr, 2) : 1; const iw = typeof innerWidth === 'number' && innerWidth > 0 ? innerWidth : 1; const ih = typeof innerHeight === 'number' && innerHeight > 0 ? innerHeight : 1; const W = ladder.width = Math.max(1, Math.round(iw * dpr)), H = ladder.height = Math.max(1, Math.round(ih * dpr)); if (!lc) return; lc.clearRect(0, 0, W, H); lc.direction = 'ltr';
-    if (view !== 'cockpit' || !Number.isFinite(d.pitch)) return; const s = dpr, cx = W / 2, cy = H / 2, fov = Number.isFinite(d.fov) && d.fov > 1 ? d.fov : 60, ppd = (H / fov); lc.save(); lc.translate(cx, cy); lc.rotate(-(Number.isFinite(d.bank) ? d.bank : 0) * Math.PI / 180);
-    lc.strokeStyle = 'rgba(120,255,180,.85)'; lc.fillStyle = 'rgba(160,255,200,.9)'; lc.lineWidth = 2 * s; lc.font = `${11 * s}px ui-monospace,monospace`;
-    for (let p = -90; p <= 90; p += 10) { const y = (d.pitch - p) * ppd; if (Math.abs(y) > H * 0.42) continue; const w = p === 0 ? W * 0.5 : 70 * s; lc.setLineDash(p < 0 ? [8 * s, 6 * s] : []); lc.beginPath(); lc.moveTo(-w / 2, y); lc.lineTo(-24 * s, y); lc.moveTo(24 * s, y); lc.lineTo(w / 2, y); lc.stroke(); if (p) { lc.fillText(String(p), w / 2 + 6 * s, y + 4 * s); } }
-    lc.setLineDash([]); lc.restore();
-    if (d.fpm) { const x = cx + d.fpm.x * ppd, y = cy - d.fpm.y * ppd; lc.strokeStyle = 'rgba(120,255,180,.95)'; lc.lineWidth = 2 * s; lc.beginPath(); lc.arc(x, y, 8 * s, 0, 7); lc.moveTo(x - 20 * s, y); lc.lineTo(x - 8 * s, y); lc.moveTo(x + 8 * s, y); lc.lineTo(x + 20 * s, y); lc.moveTo(x, y - 8 * s); lc.lineTo(x, y - 16 * s); lc.stroke(); }
-    lc.strokeStyle = 'rgba(242,184,75,.95)'; lc.lineWidth = 2 * s; lc.beginPath(); lc.moveTo(cx - 34 * s, cy); lc.lineTo(cx - 10 * s, cy); lc.lineTo(cx, cy + 8 * s); lc.lineTo(cx + 10 * s, cy); lc.lineTo(cx + 34 * s, cy); lc.stroke(); }
+    hx.fillStyle = '#f2b84b'; hx.beginPath(); hx.moveTo(W / 2 - 9, 0); hx.lineTo(W / 2 + 9, 0); hx.lineTo(W / 2, 12); hx.fill(); } catch (_) {} }
+  function drawLadder(d, view) { const rawDpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1; const dpr = Number.isFinite(rawDpr) && rawDpr > 0 ? Math.min(rawDpr, 2) : 1; const iw = typeof innerWidth === 'number' && innerWidth > 0 ? innerWidth : 1; const ih = typeof innerHeight === 'number' && innerHeight > 0 ? innerHeight : 1; const W = ladder.width = Math.max(1, Math.round(iw * dpr)), H = ladder.height = Math.max(1, Math.round(ih * dpr)); if (!lc) return;
+    try { lc.clearRect(0, 0, W, H); lc.direction = 'ltr'; } catch (_) { return; }
+    if (view !== 'cockpit' || !Number.isFinite(d.pitch)) return; const s = dpr, cx = W / 2, cy = H / 2, fov = Number.isFinite(d.fov) && d.fov > 1 ? d.fov : 60, ppd = (H / fov);
+    lc.save();
+    try {
+      lc.translate(cx, cy); lc.rotate(-(Number.isFinite(d.bank) ? d.bank : 0) * Math.PI / 180);
+      lc.strokeStyle = 'rgba(120,255,180,.85)'; lc.fillStyle = 'rgba(160,255,200,.9)'; lc.lineWidth = 2 * s; lc.font = `${11 * s}px ui-monospace,monospace`;
+      const hasDash = typeof lc.setLineDash === 'function';
+      for (let p = -90; p <= 90; p += 10) { const y = (d.pitch - p) * ppd; if (Math.abs(y) > H * 0.42) continue; const w = p === 0 ? W * 0.5 : 70 * s; if (hasDash) lc.setLineDash(p < 0 ? [8 * s, 6 * s] : []); lc.beginPath(); lc.moveTo(-w / 2, y); lc.lineTo(-24 * s, y); lc.moveTo(24 * s, y); lc.lineTo(w / 2, y); lc.stroke(); if (p) { lc.fillText(String(p), w / 2 + 6 * s, y + 4 * s); } }
+      if (hasDash) lc.setLineDash([]);
+    } catch (_) {} finally { try { lc.restore(); } catch (_) {} }
+    try {
+      if (d.fpm && Number.isFinite(d.fpm.x) && Number.isFinite(d.fpm.y)) { const x = cx + d.fpm.x * ppd, y = cy - d.fpm.y * ppd; lc.strokeStyle = 'rgba(120,255,180,.95)'; lc.lineWidth = 2 * s; lc.beginPath(); lc.arc(x, y, 8 * s, 0, 7); lc.moveTo(x - 20 * s, y); lc.lineTo(x - 8 * s, y); lc.moveTo(x + 8 * s, y); lc.lineTo(x + 20 * s, y); lc.moveTo(x, y - 8 * s); lc.lineTo(x, y - 16 * s); lc.stroke(); }
+      lc.strokeStyle = 'rgba(242,184,75,.95)'; lc.lineWidth = 2 * s; lc.beginPath(); lc.moveTo(cx - 34 * s, cy); lc.lineTo(cx - 10 * s, cy); lc.lineTo(cx, cy + 8 * s); lc.lineTo(cx + 10 * s, cy); lc.lineTo(cx + 34 * s, cy); lc.stroke();
+    } catch (_) {} }
   let frame = 0;
   return {
     root: h,
@@ -178,14 +196,14 @@ export function createHUD(root) {
         spd.innerHTML = `IAS<b>${f0(d.kt)}</b>kt · ${f0(d.kmh)} km/h`; alt.innerHTML = `ALT<b>${f0(d.alt)}</b>m · ${f0(d.altFt)} ft`;
         mid.innerHTML = `<span>G ${fx(d.g, 1)}</span><span>α ${fx(d.aoa, 1)}°</span><span>M ${fx(d.mach, 2)}</span><span>VS ${f0(d.vs)} m/s</span><span>HDG ${f0(d.heading)}°</span>`;
         bot.innerHTML = `<span>${d.ab ? '<b style="color:#ff8a3a">AB</b>' : 'THR'} ${thrPct}%</span><span class="av-bar"><i style="width:${fuelPct}%"></i></span><span>${f0(d.fuel)} kg</span><span>${d.gear ? 'GEAR ▼' : 'GEAR ▲'}</span>${d.fbw ? '' : '<span style="color:#ff8a65">FBW OFF</span>'}`;
-        let w = ''; if (d.crashed) w = '💥 ' + d.crashed + ' — ↺ התחלה'; else if (d.stalled) w = 'הזדקרות! הורד אף'; else if (d.stallWarn) w = 'זווית התקפה גבוהה'; else if (!d.onGround && d.agl < 150 && d.vs < -15) w = 'משוך! קרקע'; else if (!d.onGround && d.agl < 60 && !d.gear && d.kt < 200) w = 'גלגלים!'; else if (d.tailStrike) w = 'פגיעת זנב';
+        let w = ''; if (d.crashed) w = '💥 ' + safeStr(d.crashed) + ' — ↺ התחלה'; else if (d.stalled) w = 'הזדקרות! הורד אף'; else if (d.stallWarn) w = 'זווית התקפה גבוהה'; else if (!d.onGround && d.agl < 150 && d.vs < -15) w = 'משוך! קרקע'; else if (!d.onGround && d.agl < 60 && !d.gear && d.kt < 200) w = 'גלגלים!'; else if (d.tailStrike) w = 'פגיעת זנב';
         warn.style.display = w ? 'block' : 'none'; warn.textContent = w; warn.classList.toggle('blink', !!(d.stalled || (d.vs < -15 && d.agl < 150)));
       } else {
         const o = d.orbit || { apo: 0, peri: 0, vCirc: 0 }; spd.innerHTML = `SPD<b>${d.speed > 2000 ? fx(d.speed / 1000, 2) + ' km/s' : f0(d.speed) + ' m/s'}</b>${f0(d.kmh)} km/h`;
         alt.innerHTML = `ALT<b>${d.alt > 100000 ? f0(d.alt / 1000) + ' km' : f0(d.alt) + ' m'}</b>VS ${f0(d.vs)} m/s`;
         mid.innerHTML = `<span>${d.newtonian ? 'NEWTON' : 'ASSIST'}</span><span>Ap ${Number.isFinite(o.apo) ? f0(o.apo / 1000) + ' km' : '∞'}</span><span>Pe ${f0(o.peri / 1000)} km</span><span>v_orb ${fx(o.vCirc / 1000, 2)} km/s</span><span>HDG ${f0(d.heading)}°</span>`;
-        const hk = Number.isFinite(d.heatKW) ? d.heatKW : 0; const wp = Number.isFinite(Number(d.warp)) && Number(d.warp) > 1 ? Math.round(Number(d.warp)) : 0; bot.innerHTML = `<span>חום</span><span class="av-bar"><i style="width:${Math.min(100, Math.max(0, hk / 20))}%"></i></span><span>${hk > 1 ? f0(hk) + ' kW/m²' : '—'}</span><span>${d.inOrbit ? 'במסלול ✓' : ''}</span>${wp > 1 ? `<span>⏩×${wp}</span>` : ''}`;
-        let w = ''; if (d.crashed) w = '💥 ' + d.crashed; else if (hk > 800) w = 'חימום כניסה לאטמוספרה'; warn.style.display = w ? 'block' : 'none'; warn.textContent = w; warn.classList.toggle('blink', hk > 1500);
+        const hk = Number.isFinite(d.heatKW) ? d.heatKW : 0; const dw = typeof d.warp === 'symbol' ? NaN : Number(d.warp); const wp = Number.isFinite(dw) && dw > 1 ? Math.round(dw) : 0; bot.innerHTML = `<span>חום</span><span class="av-bar"><i style="width:${Math.min(100, Math.max(0, hk / 20))}%"></i></span><span>${hk > 1 ? f0(hk) + ' kW/m²' : '—'}</span><span>${d.inOrbit ? 'במסלול ✓' : ''}</span>${wp > 1 ? `<span>⏩×${wp}</span>` : ''}`;
+        let w = ''; if (d.crashed) w = '💥 ' + safeStr(d.crashed); else if (hk > 800) w = 'חימום כניסה לאטמוספרה'; warn.style.display = w ? 'block' : 'none'; warn.textContent = w; warn.classList.toggle('blink', hk > 1500);
       }
       const L = Object.prototype.hasOwnProperty.call(LAYER_MAP, d.layer) ? LAYER_MAP[d.layer] : '';
       layer.innerHTML = `${L}<br>${escHtml(d.sunText || '')}`;

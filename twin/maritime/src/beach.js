@@ -19,7 +19,7 @@ export function createBeach(T, opts) {
   const maxTowers = Number.isFinite(opts.maxTowers) && opts.maxTowers >= 0 ? Math.min(200, Math.floor(opts.maxTowers)) : 14;
   const group = new T.Group(); group.name = 'maritime-beach';
   const R = rng(1948);
-  const gH = (x, z) => { const v = typeof groundH === 'function' ? groundH(x, z) : Math.max(0, -sampleGrid(grid, x, z).depth); return Number.isFinite(v) ? v : 0; };
+  const gH = (x, z) => { try { const v = typeof groundH === 'function' ? groundH(x, z) : Math.max(0, -sampleGrid(grid, x, z).depth); return Number.isFinite(v) ? v : 0; } catch (_) { return 0; } };
   const ex = [...exclude, ...features.filter(f => f && ['port_area', 'basin', 'marina'].includes(f.kind) && Array.isArray(f.pts)).map(f => f.pts)].filter(Array.isArray);
   const knownAt = typeof grid.knownAt === 'function' ? (x, z) => grid.knownAt(x, z) : () => true;
   const excluded = (x, z) => !knownAt(x, z) || ex.some(p => pointInPoly(p, x, z) || nearPoly(p, x, z, 350));
@@ -131,7 +131,7 @@ void main(){
     if (shore) { shore.material.uniforms.uTime.value = t; shore.material.uniforms.uSwash.value = sw; shore.material.uniforms.uLit.value = lt; }
     if (swimMesh && typeof seaHeight === 'function') {
       swimmers.forEach((s, i) => {
-        const rawY = seaHeight(s.x, s.z, t);
+        let rawY = 0; try { rawY = seaHeight(s.x, s.z, t); } catch (_) { rawY = 0; }
         const y = Number.isFinite(rawY) ? rawY : 0;
         d.position.set(s.x + Math.sin(t * 0.3 + s.ph) * 0.6, y, s.z); d.rotation.set(0, s.ph + t * 0.1, 0); d.updateMatrix(); swimMesh.setMatrixAt(i, d.matrix);
       });
@@ -142,14 +142,17 @@ void main(){
     if (disposed) return;
     disposed = true;
     const geos = new Set(), mats = new Set();
-    group.traverse(o => {
-      if (o.geometry) geos.add(o.geometry);
-      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => mats.add(m));
-      if (typeof o.dispose === 'function' && o.isInstancedMesh) o.dispose();
-    });
-    geos.forEach(g => g.dispose && g.dispose());
-    mats.forEach(m => m.dispose && m.dispose());
-    if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
+    try {
+      group.traverse(o => {
+        if (!o) return;
+        if (o.geometry) geos.add(o.geometry);
+        if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m && mats.add(m));
+        if (typeof o.dispose === 'function' && o.isInstancedMesh) { try { o.dispose(); } catch (_) {} }
+      });
+    } catch (_) {}
+    geos.forEach(g => { try { g && g.dispose && g.dispose(); } catch (_) {} });
+    mats.forEach(m => { try { m && m.dispose && m.dispose(); } catch (_) {} });
+    try { if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group); } catch (_) {}
   }
   return { group, update, dispose, towers, umbrellas, swimmers, shore };
 }

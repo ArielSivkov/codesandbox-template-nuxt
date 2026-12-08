@@ -957,7 +957,8 @@ const L = {
   exp: 1, expTarget: 1, prCur: 0, dresT: 0, perf: { upd: 0, ren: 0, ao: 0, bloom: 0, style: 0, frames: 0 }, half: false, faults: 0,
   styleFn: null, roofTileMats: [],
 };
-_root.LookPro = L.public = {};
+L.public = {};
+try { if (_root && !Object.isFrozen(_root)) _root.LookPro = L.public; } catch (_) {}
 
 function hasHalfFloatRT(r) { const e = r.extensions; return !!(r.capabilities.isWebGL2 && (e.has('EXT_color_buffer_float') || e.has('EXT_color_buffer_half_float'))); }
 function mkFS(T) {
@@ -1595,32 +1596,40 @@ function dispose(world) {
   L.on = false;
   world = world || L.world;
   if (world) try { sweep(world, L.unswap); } catch (e) { /* */ }
-  disposePost();
+  try { disposePost(); } catch (e) { /* */ }
   const r = world && world.renderer;
-  if (L.envRT) { if (world && world.scene && world.scene.environment === L.envRT.texture) world.scene.environment = null; L.envRT.dispose(); L.envRT = null; }
-  if (L.pmrem) { L.pmrem.dispose(); L.pmrem = null; }
-  if (L.lut) { L.lut.dispose(); L.lut = null; } if (L.lutMat) { L.lutMat.dispose(); L.lutMat = null; } if (L.envMat) { L.envMat.dispose(); L.envMat = null; }
-  if (L.dome) { if (L.dome.geometry) L.dome.geometry.dispose(); } if (L.domeMat) { L.domeMat.dispose(); L.domeMat = null; }
-  if (L.envScene) { L.envScene.traverse(o => { if (o.geometry) o.geometry.dispose(); }); L.envScene = null; }
-  if (L.heads) { if (L.heads.geometry) L.heads.geometry.dispose(); if (L.heads.material) L.heads.material.dispose(); }
-  if (L.noiseRT) { L.noiseRT.dispose(); L.noiseRT = null; }
-  if (L.lampMap) { L.lampMap.rt.dispose(); L.lampMap.mat.dispose(); L.lampMap.qg.dispose(); L.lampMap = null; }
-  if (L.fs) { L.fs.g.dispose(); L.fs = null; }
+  const _sd = o => { try { if (o && typeof o.dispose === 'function') o.dispose(); } catch (_) {} };
+  if (L.envRT) { const e = L.envRT; L.envRT = null; try { if (world && world.scene && world.scene.environment === e.texture) world.scene.environment = null; } catch (_) {} _sd(e); }
+  if (L.pmrem) { const e = L.pmrem; L.pmrem = null; _sd(e); }
+  if (L.lut) { const e = L.lut; L.lut = null; _sd(e); }
+  if (L.lutMat) { const e = L.lutMat; L.lutMat = null; _sd(e); }
+  if (L.envMat) { const e = L.envMat; L.envMat = null; _sd(e); }
+  if (L.dome) { try { if (L.dome.geometry) L.dome.geometry.dispose(); } catch (_) {} }
+  if (L.domeMat) { const e = L.domeMat; L.domeMat = null; _sd(e); }
+  if (L.envScene) { const es = L.envScene; L.envScene = null; try { es.traverse(o => { if (o && o.geometry) _sd(o.geometry); }); } catch (_) {} }
+  if (L.heads) { try { if (L.heads.geometry) L.heads.geometry.dispose(); } catch (_) {} try { if (L.heads.material) L.heads.material.dispose(); } catch (_) {} }
+  if (L.noiseRT) { const e = L.noiseRT; L.noiseRT = null; _sd(e); }
+  if (L.lampMap) { const lm = L.lampMap; L.lampMap = null; _sd(lm.rt); _sd(lm.mat); _sd(lm.qg); }
+  if (L.fs) { const fs = L.fs; L.fs = null; _sd(fs.g); }
   const s = L.saved;
-  if (s && r) { r.toneMappingExposure = s.exp; r.toneMapping = s.tm;
-    const sl = world.sunLight; if (sl) { sl.shadow.mapSize.set(s.shadowSize, s.shadowSize); if (sl.shadow.map) { sl.shadow.map.dispose(); sl.shadow.map = null; } sl.shadow.radius = s.shadowR; sl.shadow.bias = s.bias; sl.shadow.normalBias = s.nbias;
-      const sc = sl.shadow.camera; sc.left = sc.bottom = -s.scLeft; sc.right = sc.top = s.scLeft; sc.near = 1; sc.far = 900; sc.updateProjectionMatrix(); }
-    if (world.sky) world.sky.visible = s.skyVis; }
+  if (s && r) {
+    try {
+      r.toneMappingExposure = s.exp; r.toneMapping = s.tm;
+      const sl = world.sunLight; if (sl) { sl.shadow.mapSize.set(s.shadowSize, s.shadowSize); if (sl.shadow.map) { _sd(sl.shadow.map); sl.shadow.map = null; } sl.shadow.radius = s.shadowR; sl.shadow.bias = s.bias; sl.shadow.normalBias = s.nbias;
+        const sc = sl.shadow.camera; sc.left = sc.bottom = -s.scLeft; sc.right = sc.top = s.scLeft; sc.near = 1; sc.far = 900; sc.updateProjectionMatrix(); }
+      if (world.sky) world.sky.visible = s.skyVis;
+    } catch (_) {}
+  }
   // המשחק מחזיר את יחס הפיקסלים, האורות והערפל שלו
   if (world) {
     try { const qt = world.quality && world.quality.tier; const qm = { low: 2, medium: 1, high: 0 }; if (Object.prototype.hasOwnProperty.call(qm, qt)) world.G27.setQuality(qm[qt]); } catch (e) { /* */ }
     try { world.G27.applyEnv(); } catch (e) { /* */ }
-    if (world.providers) world.providers.look = null;
+    try { if (world.providers) world.providers.look = null; } catch (e) { /* */ }
   }
-  if (L._rs) { removeEventListener('resize', L._rs); L._rs = null; }
+  if (L._rs) { try { removeEventListener('resize', L._rs); } catch (_) {} L._rs = null; }
   L.sun = null; L.post = null; L.dome = null; L.heads = null; L.mats = {}; L.swap.clear(); L.unswap.clear(); L.prCur = 0; L.envDirty = true; L.lampCenter = null; L.world = null; L.api = null;
   if (L.U) { L.U.lpNoise.value = null; L.U.lpLampMap.value = null; }
-  if (L._handedTimer) { clearTimeout(L._handedTimer); L._handedTimer = 0; }
+  if (L._handedTimer) { try { clearTimeout(L._handedTimer); } catch (_) {} L._handedTimer = 0; }
   if (L.handed) { const ids = [...L.handed]; L.handed = null; L._handedTimer = setTimeout(() => { L._handedTimer = 0; if (L.on) return; if (typeof YZW !== 'undefined' && YZW && typeof YZW.enable === 'function') ids.forEach(id => YZW.enable(id, true, true)); }, 0); }
   L.atmoOn = false;
 }
@@ -1663,18 +1672,22 @@ async function bench(o) {
     ['הכול + סגנון צבעי מים', { post: true, ao: true, bloom: true, shadows: true, materials: true, style: 'watercolor' }],
   ];
   const wait = ms => new Promise(ok => setTimeout(ok, ms));
-  for (const [name, cfg] of configs) {
-    if (cfg === null) { YZW.enable('look-pro', false, true); await wait(400); }
-    else { if (!L.on) { YZW.enable('look-pro', true, true); for (let i = 0; i < 200 && !L.on; i++) await wait(100); }
-      const matChange = cfg.materials !== L.opts.materials; Object.assign(L.opts, { style: 'photo' }, cfg); if (matChange) sweep(world, cfg.materials ? L.swap : L.unswap); }
-    // חימום (קומפילציה) ואז מדידה
-    for (let i = 0; i < 2; i++) { r.render(world.scene, world.camera); gl.finish(); }
-    let js = 0, tot = 0, calls = 0, tris = 0;
-    for (let i = 0; i < N; i++) { const a = performance.now(); r.render(world.scene, world.camera); const b = performance.now(); gl.finish(); const c = performance.now(); js += b - a; tot += c - a; calls = r.info.render.calls; tris = r.info.render.triangles; await wait(0); }
-    out.push({ name, jsMs: +(js / N).toFixed(2), totalMs: +(tot / N).toFixed(1), calls, tris });
+  try {
+    for (const [name, cfg] of configs) {
+      if (cfg === null) { YZW.enable('look-pro', false, true); await wait(400); }
+      else { if (!L.on) { YZW.enable('look-pro', true, true); for (let i = 0; i < 200 && !L.on; i++) await wait(100); }
+        const matChange = cfg.materials !== L.opts.materials; Object.assign(L.opts, { style: 'photo' }, cfg); if (matChange) sweep(world, cfg.materials ? L.swap : L.unswap); }
+      // חימום (קומפילציה) ואז מדידה
+      for (let i = 0; i < 2; i++) { r.render(world.scene, world.camera); gl.finish(); }
+      let js = 0, tot = 0, calls = 0, tris = 0;
+      for (let i = 0; i < N; i++) { const a = performance.now(); r.render(world.scene, world.camera); const b = performance.now(); gl.finish(); const c = performance.now(); js += b - a; tot += c - a; calls = r.info.render.calls; tris = r.info.render.triangles; await wait(0); }
+      out.push({ name, jsMs: +(js / N).toFixed(2), totalMs: +(tot / N).toFixed(1), calls, tris });
+    }
+  } finally {
+    try { if (!L.on) { YZW.enable('look-pro', true, true); for (let i = 0; i < 200 && !L.on; i++) await wait(100); } } catch (_) {}
+    Object.assign(L.opts, save);
+    try { sweep(world, L.opts.materials ? L.swap : L.unswap); } catch (_) {}
   }
-  if (!L.on) { YZW.enable('look-pro', true, true); for (let i = 0; i < 200 && !L.on; i++) await wait(100); }
-  Object.assign(L.opts, save); sweep(world, L.opts.materials ? L.swap : L.unswap);
   return out;
 }
 
@@ -1706,5 +1719,5 @@ Object.assign(L.public, {
   setOptions(o) { if (!o || typeof o !== 'object') return; Object.assign(L.opts, o); if (L.world && 'materials' in o) sweep(L.world, o.materials ? L.swap : L.unswap); },
   perf() { const p = L.perf; return { updateMs: +p.upd.toFixed(3), renderJsMs: +p.ren.toFixed(3), aoJsMs: +(p.ao || 0).toFixed(3), bloomJsMs: +(p.bloom || 0).toFixed(3), envMs: +(p.envMs || 0).toFixed(2), lamps: L.lampCount || 0, tier: L.tierName, pr: (L.world && L.world.renderer && typeof L.world.renderer.getPixelRatio === 'function') ? L.world.renderer.getPixelRatio() : 0, post: !!L.post, samples: L.post ? L.post.samples : 0, aug: L.stats && L.stats.aug, roofMiss: L.stats && L.stats.roofMiss }; },
 });
-if (_root.YZW && typeof _root.YZW.register === 'function' && !_root.LOOKPRO_MANUAL) _root.YZW.register(plugin());
+if (_root.YZW && typeof _root.YZW.register === 'function' && !_root.LOOKPRO_MANUAL) { try { _root.YZW.register(plugin()); } catch (_) {} }
 })();

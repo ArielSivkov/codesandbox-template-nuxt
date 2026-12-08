@@ -140,11 +140,17 @@ export function createMaritime(T, o) {
   let ais = null;
   function useAIS(adapter) {
     if (disposed) return null;
-    if (ais && typeof ais.stop === 'function') ais.stop();
+    if (ais && typeof ais.stop === 'function') { try { ais.stop(); } catch (_) {} }
     ais = (adapter && typeof adapter.on === 'function' && typeof adapter.start === 'function') ? adapter : null;
     if (!ais) return null;
-    ais.on((list, status) => traffic.setAIS(list, status));
-    ais.start();
+    try {
+      ais.on((list, status) => traffic.setAIS(list, status));
+      ais.start();
+    } catch (_) {
+      try { if (typeof ais.stop === 'function') ais.stop(); } catch (_) {}
+      ais = null;
+      return null;
+    }
     return ais;
   }
 
@@ -159,13 +165,17 @@ export function createMaritime(T, o) {
     boatGeo = boatGeo || kit.speedboat();
     const mat = new T.MeshLambertMaterial({ vertexColors: true });
     const mesh = new T.Mesh(boatGeo, mat);
-    mesh.castShadow = true; mesh.name = 'player-boat'; scene.add(mesh);
+    mesh.castShadow = true; mesh.name = 'player-boat';
+    try { scene.add(mesh); } catch (_) {
+      try { if (mat && mat.dispose) mat.dispose(); } catch (_) {}
+      return null;
+    }
     const sync = () => { const s = phys.state; mesh.position.set(s.x, s.y, s.z); mesh.rotation.set(0, 0, 0); mesh.rotateY(s.h); mesh.rotateX(-s.pitch); mesh.rotateZ(s.roll); };
     sync();
     const disposeBoat = () => {
       boats.delete(rec);
-      if (mesh.parent) mesh.parent.remove(mesh);
-      if (mat && mat.dispose) mat.dispose();
+      try { if (mesh.parent) mesh.parent.remove(mesh); } catch (_) {}
+      try { if (mat && mat.dispose) mat.dispose(); } catch (_) {}
     };
     const rec = { ...phys, mesh, sync, dispose: disposeBoat, step(dt, input) { const r = phys.step(dt, input); sync(); return r; } };
     boats.add(rec);
@@ -222,30 +232,33 @@ export function createMaritime(T, o) {
   function dispose() {
     if (disposed) return;
     disposed = true;
-    if (ais) { try { ais.stop(); } catch {} ais = null; }
-    for (const b of [...boats]) { try { b.dispose(); } catch {} }
+    if (ais) { try { ais.stop(); } catch (_) {} ais = null; }
+    for (const b of [...boats]) { try { b.dispose(); } catch (_) {} }
     boats.clear();
     const geos = new Set(), mats = new Set();
     const collect = obj => {
       if (!obj) return;
-      if (obj.parent) obj.parent.remove(obj);
+      try { if (obj.parent) obj.parent.remove(obj); } catch (_) {}
       if (typeof obj.traverse === 'function') {
-        obj.traverse(o => {
-          if (o.geometry) geos.add(o.geometry);
-          if (o.material) { if (Array.isArray(o.material)) o.material.forEach(m => m && mats.add(m)); else mats.add(o.material); }
-          if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose();
-        });
+        try {
+          obj.traverse(o => {
+            if (!o) return;
+            if (o.geometry) geos.add(o.geometry);
+            if (o.material) { if (Array.isArray(o.material)) o.material.forEach(m => m && mats.add(m)); else mats.add(o.material); }
+            if (o.isInstancedMesh && typeof o.dispose === 'function') { try { o.dispose(); } catch (_) {} }
+          });
+        } catch (_) {}
       }
     };
     collect(ocean.mesh);
     collect(port.group);
     collect(traffic.group);
     collect(beach.group);
-    for (const g of geos) { try { g.dispose(); } catch {} }
-    for (const m of mats) { try { m.dispose(); } catch {} }
-    if (ocean.uniforms.uGrid && ocean.uniforms.uGrid.value) { ocean.uniforms.uGrid.value.dispose(); ocean.uniforms.uGrid.value = null; }
-    if (ocean.uniforms.uNorm && ocean.uniforms.uNorm.value) { ocean.uniforms.uNorm.value.dispose(); ocean.uniforms.uNorm.value = null; }
-    if (boatGeo) { boatGeo.dispose(); boatGeo = null; }
+    for (const g of geos) { try { g.dispose(); } catch (_) {} }
+    for (const m of mats) { try { m.dispose(); } catch (_) {} }
+    if (ocean.uniforms && ocean.uniforms.uGrid && ocean.uniforms.uGrid.value) { try { ocean.uniforms.uGrid.value.dispose(); } catch (_) {} ocean.uniforms.uGrid.value = null; }
+    if (ocean.uniforms && ocean.uniforms.uNorm && ocean.uniforms.uNorm.value) { try { ocean.uniforms.uNorm.value.dispose(); } catch (_) {} ocean.uniforms.uNorm.value = null; }
+    if (boatGeo) { try { boatGeo.dispose(); } catch (_) {} boatGeo = null; }
   }
   return {
     grid, ocean, port, traffic, beach, features, setWind, setSun, setSky, update, seaHeight, depthAt, isWater, solid, createBoat, useAIS, labels, stats, dispose,

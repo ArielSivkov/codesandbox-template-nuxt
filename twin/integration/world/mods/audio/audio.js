@@ -354,7 +354,7 @@ export function createAudio(opts = {}) {
   const hrtfMax = O.hrtf === false ? 0 : typeof O.hrtf === 'number' ? O.hrtf : isMobile ? 2 : 4;
 
   eng.buf = name => {
-    if (typeof name !== 'string' || !name) throw new Error('unknown buffer ' + name);
+    if (typeof name !== 'string' || !name) throw new Error('unknown buffer ' + (typeof name === 'symbol' ? 'Symbol' : String(name)));
     if (HAS_OWN.call(eng._bufs, name)) return eng._bufs[name];
     const ctx = eng.ctx, sr = ctx.sampleRate, s = O.seed;
     let b;
@@ -640,7 +640,7 @@ export function createAudio(opts = {}) {
         get rpm() { return e.voice && e.voice.mem.rpm; },
         setState(fn) { e.stateFn = typeof fn === 'function' ? fn : () => fn; },
         setOptions(o) { if (o && typeof o === 'object') Object.assign(e.opts, o); },
-        detach() { if (e.voice) e.voice.teardown(); eng.entries = eng.entries.filter(x => x !== e); },
+        detach() { try { if (e.voice) e.voice.teardown(); } catch (_) {} eng.entries = eng.entries.filter(x => x !== e); },
       };
     },
     /**
@@ -677,28 +677,28 @@ export function createAudio(opts = {}) {
     },
     dispose() {
       eng._disposed = true;
-      if (eng._muteTimer) { clearTimeout(eng._muteTimer); eng._muteTimer = null; }
+      if (eng._muteTimer) { try { clearTimeout(eng._muteTimer); } catch (_) {} eng._muteTimer = null; }
       if (eng._unlockOff) { try { eng._unlockOff(); } catch (_e) {} eng._unlockOff = null; }
-      if (eng._visHandler && typeof document !== 'undefined') { document.removeEventListener('visibilitychange', eng._visHandler); eng._visHandler = null; }
-      for (const e of eng.entries) if (e.voice) e.voice.teardown();
-      for (const v of Object.values(eng.amb)) if (v) v.teardown();
+      if (eng._visHandler && typeof document !== 'undefined') { try { document.removeEventListener('visibilitychange', eng._visHandler); } catch (_) {} eng._visHandler = null; }
+      for (const e of eng.entries) if (e && e.voice) { try { e.voice.teardown(); } catch (_) {} }
+      for (const v of Object.values(eng.amb)) if (v) { try { v.teardown(); } catch (_) {} }
       eng.entries.length = 0; eng.oneShots.length = 0; eng.prevActive.clear(); eng._bufs = {};
       if (eng.ctx && !isOffline(eng.ctx) && !O.ctx) { try { eng.ctx.close?.(); } catch (_e) {} }
       eng.unlocked = false;
     },
     update,
     /** צלילי ממשק/התראות — נחסמים במצב שבת (מחזיר false). name: click|notify|confirm */
-    playUI(name = 'click') { if (typeof name !== 'string' || !name) return false; return eng._oneShot('ui:' + name, 'ui', { gain: 1, priority: 8 }); },
+    playUI(name = 'click') { if (eng._disposed || typeof name !== 'string' || !name) return false; return eng._oneShot('ui:' + name, 'ui', { gain: 1, priority: 8 }); },
     /** אפיק קול (דיבור/קשר). buffer אופציונלי (AudioBuffer); אחרת "קשר רדיו" סינתטי. מנמיך מנועים ואווירה בזמן הניגון. */
     playVoice(buffer = null, opts) {
       const { duckEnginesDb = -9, duckAmbienceDb = -6 } = (opts && typeof opts === 'object') ? opts : {};
-      if (!eng.ctx || !eng.unlocked || !C.busAllowed('voice', eng.shabbat, O.shabbatAllowed)) return false;
+      if (eng._disposed || !eng.ctx || !eng.unlocked || !C.busAllowed('voice', eng.shabbat, O.shabbatAllowed)) return false;
       if (buffer) eng._bufs.__voice = buffer;
       const r = eng._oneShot(buffer ? '__voice' : 'chatter', 'voice', { gain: 1, priority: 9 });
       if (r) duck({ engines: duckEnginesDb, ambience: duckAmbienceDb }, r.end, eng.ctx.currentTime);
       return r;
     },
-    footstep(surface = 'asphalt', gain = 1) { return eng._oneShot(`step:${C.surfaceOf(surface)}:${Math.floor(eng.rand() * 3)}`, 'ambience', { gain, priority: 6 }); },
+    footstep(surface = 'asphalt', gain = 1) { if (eng._disposed) return false; return eng._oneShot(`step:${C.surfaceOf(surface)}:${Math.floor(eng.rand() * 3)}`, 'ambience', { gain, priority: 6 }); },
     stats() {
       const now = eng.ctx ? eng.ctx.currentTime : 0, live = eng.oneShots.filter(o => o.end > now).length, act = activeVoices();
       return {

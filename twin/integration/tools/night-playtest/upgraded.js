@@ -1272,6 +1272,36 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'אלעד דרום / רבי יהודה הנשיא-הלל', slug: 'elad_yehudahanasi_194_661', lat: 32.05272, lon: 34.95675, inLocalNat: true },
       { name: 'נתניה פולג מזרח / הצאלון-היקינטון-הדקל', slug: 'netanya_hatzeelon_184_685', lat: 32.27173, lon: 34.84805, inLocalNat: true },
     ],
+    block168: [
+      { name: 'גן יבנה דרום / הנרקיס-פעמונית-ההדרים', slug: 'ganyavne_hanarkis_171_631', lat: 31.78376, lon: 34.71167, inLocalNat: true },
+      { name: 'קריית עקרון מערב / הרימון-רבי מאיר בעל הנס', slug: 'kiryatekron_harimon_181_639', lat: 31.85699, lon: 34.82122, inLocalNat: true },
+      { name: 'מודיעין דרום / מנחם בגין-אירוסים-אלמוג', slug: 'modiin_irusim_200_642', lat: 31.88384, lon: 35.01929, inLocalNat: true },
+      { name: 'גני תקווה-סביון / מגל-הגליל-הגדרות', slug: 'ganeitikva_magal_187_661', lat: 32.05359, lon: 34.88025, inLocalNat: true },
+    ],
+    block169: [
+      { name: 'אור יהודה מערב / הפלמ״ח-המכבים-עזרא הסופר', slug: 'oryehuda_hapalmach_184_659', lat: 32.03269, lon: 34.84878, inLocalNat: true },
+      { name: 'נתניה אגמים / דוד רזניק-יצחק מודעי-שדרות האגמים', slug: 'netanya_agamim_184_688', lat: 32.29645, lon: 34.84957, inLocalNat: true },
+      { name: 'יהוד-מונוסון צפון / הדוכיפת-צה״ל-נחליאלי', slug: 'yehud_haduchifat_188_660', lat: 32.04393, lon: 34.89100, inLocalNat: true },
+      { name: 'תל אביב צפון / אהרון בקר-אלכסנדר פן-רוזאניס', slug: 'tlv_alexanderpenn_181_669', lat: 32.12254, lon: 34.81826, inLocalNat: true },
+    ],
+    block170: [
+      { name: 'גני יוחנן-מזכרת בתיה צפון / החיטה-השעורה-שבעת המינים', slug: 'mazkeret_hahita_183_643', lat: 31.89079, lon: 34.84198, inLocalNat: true },
+      { name: 'בית עובד-נס ציונה מערב / ההדרים-דרך המייסדים', slug: 'nessziona_hameyasedim_177_648', lat: 31.93497, lon: 34.77646, inLocalNat: true },
+      { name: 'כפר קאסם מערב / חוצה שומרון', slug: 'kfarqasim_shomron_194_668', lat: 32.11657, lon: 34.95668, inLocalNat: true },
+      { name: 'אור יהודה צפון-מערב / רונית אלקבץ-לנדאו-משה חייק', slug: 'oryehuda_elkabetz_183_659', lat: 32.03332, lon: 34.84239, inLocalNat: true },
+    ],
+    block171: [
+      { name: 'כוכב יאיר-צור יגאל / עפרוני-שחף-נוף הרים', slug: 'kochavyair_efroni_198_679', lat: 32.21791, lon: 34.99497, inLocalNat: true },
+      { name: 'בת חפר מערב / התות-הבמבוק-השומרון', slug: 'bathefer_hatut_199_692', lat: 32.33216, lon: 35.01134, inLocalNat: true },
+      { name: 'בני דרום-גדרות / היוגב-הפרדס-החורש', slug: 'gderot_hayogev_174_635', lat: 31.81944, lon: 34.74543, inLocalNat: true },
+      { name: 'גבעת ברנר מזרח / האלה-התאנה-השיטה', slug: 'givatbrenner_haela_179_641', lat: 31.87123, lon: 34.79935, inLocalNat: true },
+    ],
+    block172: [
+      { name: 'בת חפר מזרח / שדרות הגליל-גלבוע-גמלא', slug: 'bathefer_hagalil_200_692', lat: 32.33302, lon: 35.01487, inLocalNat: true },
+      { name: 'בני עי״ש / הדקל-מנחם בגין-הרב אהרון דנין', slug: 'bneiayish_hadekel_175_632', lat: 31.79009, lon: 34.75877, inLocalNat: true },
+      { name: 'כרמי יוסף מערב / האורן-האלון-ברוש', slug: 'karmeiyosef_haoren_191_638', lat: 31.84564, lon: 34.92233, inLocalNat: true },
+      { name: 'רחובות מערב / משולם סרנגה-מרבד הקסמים-ורד', slug: 'rehovot_saranga_178_642', lat: 31.88163, lon: 34.78865, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

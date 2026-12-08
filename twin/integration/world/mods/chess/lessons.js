@@ -73,21 +73,25 @@
   function check(E, ex, uci, strict) {
     if (!E || typeof E.setFen !== 'function' || typeof E.uciToMove !== 'function' || typeof E.make !== 'function' || typeof E.unmake !== 'function' || typeof E.status !== 'function' || !ex || typeof ex.fen !== 'string' || !ex.fen.trim() || typeof uci !== 'string' || !uci) return { ok: false, legal: false };
     const sols = Array.isArray(ex.solutions) ? ex.solutions : [];
-    E.setFen(ex.fen); const m = E.uciToMove(uci); if (!m) return { ok: false, legal: false };
+    let m = 0;
+    try { E.setFen(ex.fen); m = E.uciToMove(uci); } catch (_) { return { ok: false, legal: false }; }
+    if (!m) return { ok: false, legal: false };
     if (ex.type === 'mate') {
       const nMoves = Number.isFinite(ex.n) && ex.n >= 1 ? Math.min(6, ex.n | 0) : 1;
-      if (E.make(m) === false) return { ok: false, legal: false };
+      try { if (E.make(m) === false) return { ok: false, legal: false }; } catch (_) { return { ok: false, legal: false }; }
       try {
         const st = E.status(); let ok = false, stalemate = st === 'stalemate';
         if (nMoves === 1) ok = st === 'mate';
         else if (st === 'mate' || (!strict && sols.includes(uci))) ok = true;
         else if (st === 'play' && typeof E.think === 'function') {
-          const r = E.think({ maxDepth: 2 * nMoves, time: strict ? 1e9 : 400, analyse: true });
-          ok = !!(r && Number.isFinite(r.score) && r.score <= -(MATE - 2 * (nMoves - 1)));
+          try {
+            const r = E.think({ maxDepth: 2 * nMoves, time: strict ? 1e9 : 400, analyse: true });
+            ok = !!(r && Number.isFinite(r.score) && r.score <= -(MATE - 2 * (nMoves - 1)));
+          } catch (_) { ok = false; }
         }
         return { ok, legal: true, stalemate };
       } finally {
-        E.unmake();
+        try { E.unmake(); } catch (_) {}
       }
     }
     return { ok: sols.includes(uci), legal: true };
@@ -130,5 +134,5 @@
 
   const api = { PATH, TEACHING, check, BEST_DEPTH, SOUND_LOSS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else if (root) { root.ESH27Chess = root.ESH27Chess || {}; root.ESH27Chess.Lessons = api; }
+  else if (root) { try { if (!root.ESH27Chess && !Object.isFrozen(root)) root.ESH27Chess = {}; if (root.ESH27Chess && !Object.isFrozen(root.ESH27Chess)) root.ESH27Chess.Lessons = api; } catch (_) {} }
 })(typeof window !== 'undefined' ? window : typeof self !== 'undefined' ? self : this);

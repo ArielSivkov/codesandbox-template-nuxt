@@ -84,9 +84,17 @@
           if (night < 0.5) c += vec3(1.0, 0.92, 0.8) * pow(max(dot(d, sun), 0.0), 220.0) * 30.0;
           else c += vec3(1.0, 0.6, 0.3) * 0.25 * pow(max(1.0 - abs(y + 0.02) * 6.0, 0.0), 3.0);
           gl_FragColor = vec4(c, 1.0); }` });
-    sc.add(new T.Mesh(new T.SphereGeometry(10, 32, 16), mat));
-    const pm = new T.PMREMGenerator(r); const rt = pm.fromScene(sc, 0, 0.1, 50); pm.dispose(); mat.dispose(); sc.children[0].geometry.dispose();
-    return rt.texture;
+    const sphereGeo = new T.SphereGeometry(10, 32, 16);
+    sc.add(new T.Mesh(sphereGeo, mat));
+    const pm = new T.PMREMGenerator(r);
+    try {
+      const rt = pm.fromScene(sc, 0, 0.1, 50);
+      return rt && rt.texture ? rt.texture : null;
+    } finally {
+      try { pm.dispose(); } catch (_) {}
+      try { mat.dispose(); } catch (_) {}
+      try { sphereGeo.dispose(); } catch (_) {}
+    }
   }
   function envFor(n) { const want = n > 0.5 ? 1 : 0; if (S.envNight !== want || !S.env) { const old = S.env; S.env = makeEnv(want); S.envNight = want; for (const m of allMats()) if (m.userData.env) { m.envMap = S.env; m.needsUpdate = true; } if (old && old !== S.env) old.dispose(); } return S.env; }
 
@@ -410,7 +418,27 @@ metalnessFactor = vMat.z;
     }
     stats() { let tri = 0, n = 0; const by = [0, 0, 0]; for (const it of this.items) { if (!it || !it.live || !it.visible) continue; n++; by[it.lod]++; const lods = it.kit && Array.isArray(it.kit.lods) ? it.kit.lods : []; const lv = lods[Math.min(it.lod, lods.length - 1)]; if (lv && Number.isFinite(lv.tris)) tri += lv.tris; }
       return { vehicles: n, byLod: by, tris: tri, drawCalls: 1 + (this.blobs && this.blobs.count ? 1 : 0) + (this.glow && this.glow.visible ? 1 : 0), types: [...this.kitsUsed] }; }
-    dispose() { this.object.parent && this.object.parent.remove(this.object); if (this._disposed) return; this._disposed = true; if (this.bm) this.bm.dispose(); if (this.mat && this.mat.userData && this.mat.userData.u && this.mat.userData.u.uVehState && this.mat.userData.u.uVehState.value === this.stateTex) this.mat.userData.u.uVehState.value = null; if (this.stateTex) this.stateTex.dispose(); if (this.blobs) { this.blobs.geometry.dispose(); if (this.blobs.material.map) this.blobs.material.map.dispose(); this.blobs.material.dispose(); if (typeof this.blobs.dispose === 'function') this.blobs.dispose(); this.blobs = null; } if (this.glow) { this.glow.geometry.dispose(); if (this.glow.material.map) this.glow.material.map.dispose(); this.glow.material.dispose(); this.glow = null; } S.fleets.delete(this); }
+    dispose() { this.object.parent && (() => { try { this.object.parent.remove(this.object); } catch (_) {} })();
+      if (this._disposed) return;
+      this._disposed = true;
+      try { if (this.bm) this.bm.dispose(); } catch (_) {}
+      try { if (this.mat && this.mat.userData && this.mat.userData.u && this.mat.userData.u.uVehState && this.mat.userData.u.uVehState.value === this.stateTex) this.mat.userData.u.uVehState.value = null; } catch (_) {}
+      try { if (this.stateTex) this.stateTex.dispose(); } catch (_) {}
+      if (this.blobs) {
+        try { if (this.blobs.geometry) this.blobs.geometry.dispose(); } catch (_) {}
+        try { if (this.blobs.material && this.blobs.material.map) this.blobs.material.map.dispose(); } catch (_) {}
+        try { if (this.blobs.material) this.blobs.material.dispose(); } catch (_) {}
+        try { if (typeof this.blobs.dispose === 'function') this.blobs.dispose(); } catch (_) {}
+        this.blobs = null;
+      }
+      if (this.glow) {
+        try { if (this.glow.geometry) this.glow.geometry.dispose(); } catch (_) {}
+        try { if (this.glow.material && this.glow.material.map) this.glow.material.map.dispose(); } catch (_) {}
+        try { if (this.glow.material) this.glow.material.dispose(); } catch (_) {}
+        this.glow = null;
+      }
+      S.fleets.delete(this);
+    }
   }
   function fleet(o) { return new Fleet(o); }
   async function parked(slots, o) {
@@ -464,6 +492,7 @@ metalnessFactor = vMat.z;
     for (const t of TYPES) { const m = HAS_OWN.call(S.manifest.types, t) ? S.manifest.types[t] : null; if (!m) continue; rows.push({ type: t, he: HE[t], tris: m.tris, kb: m.kb, kind: m.kind }); }
     return rows;
   }
-  _root.ESH_VEHICLES = { version: VERSION, TYPES, HE, LIGHT, PAINTS, MIX_TRAFFIC, MIX_PARKED, init, load, create, createSync, fleet, parked, transportVisual, randomColour, pickType, mulberry, setNight, tick, info, budget, material,
+  const _vehApi = { version: VERSION, TYPES, HE, LIGHT, PAINTS, MIX_TRAFFIC, MIX_PARKED, init, load, create, createSync, fleet, parked, transportVisual, randomColour, pickType, mulberry, setNight, tick, info, budget, material,
     get types() { return (S.manifest && S.manifest.types && typeof S.manifest.types === 'object') ? TYPES.filter(t => HAS_OWN.call(S.manifest.types, t) && S.manifest.types[t]) : TYPES; }, get tier() { return S.tier; }, set tier(v) { if (v === 'low' || v === 'medium' || v === 'high') S.tier = v; }, get night() { return S.night; }, _S: S, Vehicle, Fleet };
+  try { if (_root && !Object.isFrozen(_root)) _root.ESH_VEHICLES = _vehApi; } catch (_) {}
 })();

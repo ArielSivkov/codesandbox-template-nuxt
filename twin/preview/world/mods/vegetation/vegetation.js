@@ -372,7 +372,8 @@ export function createVegetation(THREE, opts) {
   const scene = opts.scene, renderer = opts.renderer;
   const OX = opts.origin ? opts.origin.OX : 0, OY = opts.origin ? opts.origin.OY : 0;
   const heightAt = opts.heightAt || (() => 0);
-  const root = new THREE.Group(); root.name = 'vegetation27'; if (scene) scene.add(root);
+  const root = new THREE.Group(); root.name = 'vegetation27';
+  let disposed = false;
   const SP = SPECIES_DB.species, IDX = new Map(SP.map((s, i) => [s.code, i]));
   const kinds = SP.map(s => s.arch === 'dwarf' || s.arch === 'tussock' ? 'dwarf' : s.kind === 'shrub' ? 'shrub' : 'tree');
   const isPalm = SP.map(s => s.arch === 'palm_fan' || s.arch === 'palm_feather');
@@ -652,7 +653,7 @@ export function createVegetation(THREE, opts) {
   }
   const camDir = new THREE.Vector3();
   function update(camera, dt = 1 / 60) {
-    if (!camera) return;
+    if (disposed || !camera) return;
     const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 0;
     time.value += step; since += step;
     camera.getWorldDirection(camDir);
@@ -665,13 +666,21 @@ export function createVegetation(THREE, opts) {
   function setWind(v, gust) { if (v) wind.value.set(Number.isFinite(v.x) ? v.x : 0, 0, Number.isFinite(v.z) ? v.z : 0); }
   function setLight(k) { if (!Number.isFinite(k)) return; const kk = Math.max(0, k); for (const f of farUni) f.uLight.value.setScalar(kk); }
   function dispose() {
-    for (const T of [...tiles.keys()]) removeTile(T);
-    for (const m of nearMeshes) { m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial.dispose(); m.dispose(); }
-    for (const m of farMeshes) { m.material.dispose(); m.dispose(); }
-    farGeo.dispose(); if (atlas) atlas.dispose(); if (gtex) Object.values(gtex).forEach(t => t && t.dispose());
-    if (root.parent) root.parent.remove(root);
+    if (disposed) return;
+    disposed = true;
+    const _sd = o => { try { if (o && typeof o.dispose === 'function') o.dispose(); } catch (_) {} };
+    for (const T of [...tiles.keys()]) { try { removeTile(T); } catch (_) {} }
+    for (const m of nearMeshes) { if (!m) continue; _sd(m.geometry); _sd(m.material); _sd(m.customDepthMaterial); _sd(m); }
+    for (const m of farMeshes) { if (!m) continue; _sd(m.material); _sd(m); }
+    _sd(farGeo);
+    if (atlas) _sd(atlas);
+    if (gtex) { try { Object.values(gtex).forEach(t => _sd(t)); } catch (_) {} }
+    try { if (root.parent) root.parent.remove(root); } catch (_) {}
   }
   setDate(date);
+  if (scene && typeof scene.add === 'function') {
+    try { scene.add(root); } catch (_) { dispose(); return null; }
+  }
   return {
     root, addTile, removeTile, fillSlots, applyGroundCover, setDate, setWind, setLight, update, dispose,
     get date() { return date; }, get atlas() { return atlas; }, models, species: SP, budget: B, flora: !!FL,

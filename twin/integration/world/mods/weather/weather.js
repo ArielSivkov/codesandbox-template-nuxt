@@ -105,27 +105,28 @@ function parseTime(t, offsetSec) {
     if (!Number.isFinite(t)) throw new Error(`זמן לא תקין: ${t}`);
     return t * 1000;              // timeformat=unixtime (שניות UTC)
   }
-  if (typeof t !== 'string' || !t.trim()) throw new Error(`זמן לא תקין: ${t}`);
+  if (typeof t !== 'string' || !t.trim()) throw new Error(`זמן לא תקין: ${_str(t, 'invalid')}`);
   // iso8601 של Open-Meteo הוא זמן מקומי ללא סיומת אזור; utc_offset_seconds קבוע לכל התשובה
   const ms = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : t + 'Z');
   if (Number.isNaN(ms)) throw new Error(`זמן לא תקין: ${t}`);
-  const off = Number.isFinite(+offsetSec) ? +offsetSec : 0;
+  const offRaw = _num(offsetSec);
+  const off = Number.isFinite(offRaw) ? offRaw : 0;
   return ms - off * 1000;
 }
 function rec(get, units, time, offset) {
   const u = k => (units && units[k]) || undefined;
-  const wdRaw = get('wind_direction_10m'), ccRaw = get('cloud_cover');
+  const wdNum = _num(get('wind_direction_10m')), ccNum = _num(get('cloud_cover')), dayRaw = get('is_day'), dayNum = _num(dayRaw);
   const r = {
     time: parseTime(time, offset),
     temp_c: tempToC(get('temperature_2m'), u('temperature_2m') || '°C'),
     wind_10m_ms: speedToMs(get('wind_speed_10m'), u('wind_speed_10m') || 'km/h'),
-    wind_dir_deg: wdRaw == null || !Number.isFinite(+wdRaw) ? null : normDeg(+wdRaw),
+    wind_dir_deg: !Number.isFinite(wdNum) ? null : normDeg(wdNum),
     gust_ms: speedToMs(get('wind_gusts_10m'), u('wind_gusts_10m') || 'km/h'),
-    cloud_cover: ccRaw == null || !Number.isFinite(+ccRaw) ? null : Math.min(100, Math.max(0, +ccRaw)),
+    cloud_cover: !Number.isFinite(ccNum) ? null : Math.min(100, Math.max(0, ccNum)),
     precip_mm: lengthToMm(get('precipitation'), u('precipitation') || 'mm'),
     visibility_m: distToM(get('visibility'), u('visibility') || 'm'),
     pressure_hpa: pressureToHpa(get('pressure_msl') ?? get('surface_pressure'), u('pressure_msl') || u('surface_pressure') || 'hPa'),
-    is_day: get('is_day') == null ? null : +get('is_day') === 1,
+    is_day: dayRaw == null || !Number.isFinite(dayNum) ? null : dayNum === 1,
   };
   if (r.gust_ms != null && r.wind_10m_ms != null && r.gust_ms < r.wind_10m_ms) r.gust_ms = r.wind_10m_ms;
   r.wind_vec = r.wind_10m_ms == null || r.wind_dir_deg == null ? null : windToVector(r.wind_10m_ms, r.wind_dir_deg);
@@ -134,7 +135,7 @@ function rec(get, units, time, offset) {
 /** תשובת Open-Meteo (forecast / archive / historical-forecast) → מבנה אחיד. זורק אם המבנה שבור. */
 export function normalizeOpenMeteo(json, source = 'open-meteo') {
   if (!json || typeof json !== 'object') throw new Error('תשובה ריקה');
-  if (json.error) throw new Error(`Open-Meteo: ${json.reason || 'שגיאה'}`);
+  if (json.error) throw new Error(`Open-Meteo: ${_str(json.reason, 'שגיאה') || 'שגיאה'}`);
   const off = json.utc_offset_seconds || 0;
   const out = { source, lat: Number.isFinite(json.latitude) ? json.latitude : null, lon: Number.isFinite(json.longitude) ? json.longitude : null, elevation_m: Number.isFinite(json.elevation) ? json.elevation : null,
     timezone: json.timezone || 'GMT', current: null, hourly: [] };
@@ -184,14 +185,15 @@ export function sampleAt(hourly, t) {
 
 // ---------- בניית כתובות ----------
 function checkLatLon(lat, lon) {
-  if (!Number.isFinite(lat) || lat < -90 || lat > 90) throw new TypeError(`lat לא תקין: ${lat}`);
-  if (!Number.isFinite(lon) || lon < -180 || lon > 180) throw new TypeError(`lon לא תקין: ${lon}`);
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90) throw new TypeError(`lat לא תקין: ${_str(lat, 'invalid')}`);
+  if (!Number.isFinite(lon) || lon < -180 || lon > 180) throw new TypeError(`lon לא תקין: ${_str(lon, 'invalid')}`);
 }
 const r4 = v => Math.round(v * 1e4) / 1e4;
 export function buildForecastUrl(opts) {
   const { lat, lon, hours = 48, base = ENDPOINTS.forecast, apikey } = (opts && typeof opts === 'object') ? opts : {};
   checkLatLon(lat, lon);
-  const safeHours = Number.isFinite(+hours) && +hours >= 1 ? Math.min(384, Math.floor(+hours)) : 48;
+  const hNum = _num(hours);
+  const safeHours = Number.isFinite(hNum) && hNum >= 1 ? Math.min(384, Math.floor(hNum)) : 48;
   const p = new URLSearchParams({ latitude: r4(lat), longitude: r4(lon), current: VARS.join(','), hourly: VARS.join(','),
     wind_speed_unit: 'ms', timeformat: 'unixtime', timezone: 'GMT', forecast_hours: String(safeHours) });
   if (apikey) p.set('apikey', apikey);
@@ -204,7 +206,7 @@ export const ARCHIVE_VARS = Object.freeze(VARS.filter(v => v !== 'visibility' &&
 export function buildHistoricalUrl(opts) {
   const { lat, lon, date, kind = 'historical-forecast', base, apikey } = (opts && typeof opts === 'object') ? opts : {};
   checkLatLon(lat, lon);
-  if (typeof date !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(date) || Number.isNaN(Date.parse(date))) throw new TypeError(`תאריך לא תקין: ${date}`);
+  if (typeof date !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(date) || Number.isNaN(Date.parse(date))) throw new TypeError(`תאריך לא תקין: ${_str(date, 'invalid')}`);
   const vars = kind === 'archive' ? ARCHIVE_VARS : VARS;
   const p = new URLSearchParams({ latitude: r4(lat), longitude: r4(lon), start_date: date, end_date: date, hourly: vars.join(','),
     wind_speed_unit: 'ms', timeformat: 'unixtime', timezone: 'GMT' });
@@ -298,7 +300,8 @@ async function fetchJson(url, { fetchImpl, timeoutMs }) {
     let body = null; try { body = await res.json(); } catch (e) { /* גוף לא JSON */ }
     if (!res.ok) {
       const code = res.status === 429 ? 'RATE_LIMIT' : res.status >= 500 ? 'SERVER' : 'HTTP';
-      throw Object.assign(new Error(`HTTP ${res.status}${body && body.reason ? ': ' + body.reason : ''}`), { code, status: res.status });
+      const reason = body && body.reason ? _str(body.reason, '') : '';
+      throw Object.assign(new Error(`HTTP ${res.status}${reason ? ': ' + reason : ''}`), { code, status: res.status });
     }
     if (!body) throw Object.assign(new Error('גוף התשובה אינו JSON'), { code: 'BAD_BODY' });
     return body;

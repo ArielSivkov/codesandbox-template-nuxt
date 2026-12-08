@@ -24,7 +24,8 @@ function wakeMesh(T, oceanUniforms, max) {
   const str = new Float32Array(max), dim = new Float32Array(max * 2);
   g.setAttribute('aStr', new T.InstancedBufferAttribute(str, 1));
   g.setAttribute('aDim', new T.InstancedBufferAttribute(dim, 2));     // (half width m, length m)
-  const uniforms = Object.assign({}, oceanUniforms, { uTime: oceanUniforms.uTime });
+  const ou = (oceanUniforms && typeof oceanUniforms === 'object') ? oceanUniforms : {};
+  const uniforms = Object.assign({}, ou, { uTime: (ou.uTime && typeof ou.uTime === 'object') ? ou.uTime : { value: 0 } });
   const mat = new T.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false,
     vertexShader: `${WAVE_CHUNK}
@@ -129,7 +130,7 @@ export function createTraffic(T, opts) {
   function poseOnWaves(x, z, h, L, t) {
     const safeL = Number.isFinite(L) && L > 0.1 ? L : 12;
     const fx = Math.sin(h), fz = Math.cos(h);
-    const sh = (px, pz) => { const v = seaHeight(px, pz, t); return Number.isFinite(v) ? v : 0; };
+    const sh = (px, pz) => { try { const v = seaHeight(px, pz, t); return Number.isFinite(v) ? v : 0; } catch (_) { return 0; } };
     const y = sh(x, z), yb = sh(x + fx * safeL * 0.4, z + fz * safeL * 0.4), ys = sh(x - fx * safeL * 0.4, z - fz * safeL * 0.4);
     const yl = sh(x + fz * safeL * 0.08, z - fx * safeL * 0.08), yr = sh(x - fz * safeL * 0.08, z + fx * safeL * 0.08);
     const k = Math.min(1, 40 / safeL);
@@ -189,11 +190,12 @@ export function createTraffic(T, opts) {
     if (disposed) return;
     disposed = true;
     for (const m of [contMesh, tankMesh, yachtMesh, wakes]) {
-      if (m.geometry) m.geometry.dispose();
-      if (m.material) m.material.dispose();
-      if (typeof m.dispose === 'function') m.dispose();
+      if (!m) continue;
+      try { if (m.geometry) m.geometry.dispose(); } catch (_) {}
+      try { if (m.material) m.material.dispose(); } catch (_) {}
+      try { if (typeof m.dispose === 'function') m.dispose(); } catch (_) {}
     }
-    if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group);
+    try { if (group.parent && typeof group.parent.remove === 'function') group.parent.remove(group); } catch (_) {}
   }
   return { group, update, setAIS, ships, yachts, get aisStatus() { return aisStatus; }, wakes, dispose };
 }

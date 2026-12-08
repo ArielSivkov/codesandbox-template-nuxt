@@ -556,7 +556,7 @@
           s = ' PNBRQK'[t] + amb + (cap ? 'x' : '') + sqName(to);
         }
       }
-      make(m); if (inCheck()) s += legalMoves().length ? '+' : '#'; unmake();
+      if (make(m)) { if (inCheck()) s += legalMoves().length ? '+' : '#'; unmake(); }
       return s;
     }
     // מצב המשחק: 'play' | 'mate' | 'stalemate' | 'fifty' | 'threefold' | 'material'
@@ -585,11 +585,11 @@
     E.ttSize(18);
     let lastGameKey = '';
     self.onmessage = ev => {
-      const d = ev.data || {};
+      const d = (ev && ev.data && typeof ev.data === 'object') ? ev.data : {};
       try {
         if (d.type === 'new') { E.ttClear(); return; }
         E.setFen(d.start || E.START);
-        for (const u of d.moves || []) { const m = E.uciToMove(u); if (!m) break; E.make(m); }
+        for (const u of Array.isArray(d.moves) ? d.moves : []) { const m = E.uciToMove(u); if (!m) break; E.make(m); }
         if (d.gameKey !== lastGameKey) { E.ttClear(); lastGameKey = d.gameKey; }
         if (d.type === 'analyse') { const t0 = Date.now(), a = ANALYSE(E, d.played, d.depth); a.ms = Date.now() - t0; self.postMessage({ id: d.id, done: true, analysis: a }); return; }
         const r = E.think(Object.assign({}, d.opt || {}));
@@ -608,5 +608,5 @@
 
   const api = { ENGINE, WORKER_MAIN, LEVELS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else if (root) { root.ESH27Chess = root.ESH27Chess || {}; Object.assign(root.ESH27Chess, api); }
+  else if (root) { try { if (!root.ESH27Chess && !Object.isFrozen(root)) root.ESH27Chess = {}; if (root.ESH27Chess && !Object.isFrozen(root.ESH27Chess)) Object.assign(root.ESH27Chess, api); } catch (_) {} }
 })(typeof window !== 'undefined' ? window : typeof self !== 'undefined' ? self : this);

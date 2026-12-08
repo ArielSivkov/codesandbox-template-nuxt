@@ -219,24 +219,27 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
   function rebuildTile(t) { if (!t || !t.hi || !t.blds) return; for (const b of t.blds) delete b._yz; const r = S.tiles.get(t.key); if (r && r.yard) { t.grp.remove(r.yard); r.yard.geometry.dispose(); } S.tiles.delete(t.key); t.hi.userData.yzb = false; applyTile(t); }
   function rebuildAll() { for (const r of [...S.tiles.values()]) rebuildTile(r.t); S.nearKey = ''; }
 
+  const _numH = v => (v == null || typeof v === 'symbol') ? NaN : +v;
+  const _strH = v => (v == null || typeof v === 'symbol') ? '' : String(v);
   function classifyB(b, nearMain) {
     if (b._yz) return b._yz;
     const TY = S.TY, T = TY.T, LM = S.LM, o = obb(b), seed = TY.seedOf(b.id), D = S.dekelById && S.dekelById.get(b.id);
     const hint = hintFor(b), flagsInf = [];
     if (hint) { // גבהים v2: גוברים על כלל האצבע (אבל לא על גובה מצוטט של ציון דרך)
-      const hh = +(hint.h != null ? hint.h : hint.height_m), hf = +hint.floors;
+      const hh = _numH(hint.h != null ? hint.h : hint.height_m), hf = _numH(hint.floors);
       if (hf > 0 || hh > 0) patchHeight(b, hh > 0 ? hh : hf * 3 + 1, hf > 0 ? Math.round(hf) : Math.max(1, Math.round(hh / 3.1)));
       if (hf > 0 || hh > 0) b.src = 'D';
     }
     let cls = TY.classify({ typ: b.type, name: b.name, area: b.area, floors: b.floors, h: b.h, len: o.len, wid: o.wid, floorsSrc: b.src });
     let floors = b.floors || Math.max(1, Math.round(b.h / 3));
-    const hTy = hint ? (typeof (hint.ty != null ? hint.ty : hint.typology) === 'number' ? (hint.ty != null ? hint.ty : hint.typology) : TY_NAME[String(hint.ty || hint.typology || '').toLowerCase()]) : undefined;
+    const rawTy = hint ? (hint.ty != null ? hint.ty : hint.typology) : undefined;
+    const hTy = hint ? (typeof rawTy === 'number' ? rawTy : TY_NAME[_strH(rawTy).toLowerCase()]) : undefined;
     // וילה / בית פרטי: ≤2 קומות או טביעה קטנה (כלל המשימה) — מגורים בלבד
     const resid = !b.ind && ![T.COMMERCIAL, T.PUBLIC, T.INDUSTRIAL, T.ANNEX].includes(cls.code);
-    if (hTy != null && hTy >= 0 && hTy <= 10) cls = { code: hTy, he: TY.T_HE[hTy], basis: 'data', why: 'רמז ממחלקת הנתונים האמיתיים' + (hint.src ? ' (' + hint.src + ')' : '') };
+    if (hTy != null && hTy >= 0 && hTy <= 10) cls = { code: hTy, he: TY.T_HE[hTy], basis: 'data', why: 'רמז ממחלקת הנתונים האמיתיים' + (hint.src ? ' (' + _strH(hint.src) + ')' : '') };
     else if (cls.code !== T.VILLA && resid && b.area >= 40 && ((floors <= 2 && b.area < 400) || (b.area < 150 && floors <= 3))) { cls = { code: T.VILLA, he: TY.T_HE[T.VILLA], basis: 'shape', why: floors + ' קומות, ' + Math.round(b.area) + ' מ"ר (כלל: ≤2 קומות או טביעה קטנה)' }; }
     let lm = LM.landmarkOf(b.id), tgt = LM.targetHeight(lm);
-    if (!lm && !D && LM.BY_POINT && !(hint && (+hint.h > 0 || +hint.height_m > 0 || +hint.floors > 0))) {   // מגדלים לפי נקודה (משוער)
+    if (!lm && !D && LM.BY_POINT && !(hint && (_numH(hint.h) > 0 || _numH(hint.height_m) > 0 || _numH(hint.floors) > 0))) {   // מגדלים לפי נקודה (משוער)
       const W27 = window.W27; if (W27 && W27.toScene) {
         for (const pt of LM.BY_POINT) {
           let sc = S.ptSc.get(pt);
@@ -250,13 +253,13 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
     }
     if (D) { lm = { id: b.id, he: D.he, floors: S.dekel.floors, h: S.dekel.h, conf: D.osm ? 'candidate' : 'estimated', src: S.dekel.sources.map(s => s.url), note: D.note }; tgt = { h: S.dekel.h, basis: 'data' }; }
     if (lm && tgt) {
-      const hintH = hint && (+hint.h > 0 || +hint.height_m > 0 || +hint.floors > 0);
+      const hintH = hint && (_numH(hint.h) > 0 || _numH(hint.height_m) > 0 || _numH(hint.floors) > 0);
       if (!(hintH && tgt.basis === 'proc')) { floors = lm.floors || floors; patchHeight(b, tgt.h, floors); }   // גובה מצוטט גובר; "קומות × 3.3" נכנע לגבהים v2
       if (lm.h || (lm.floors && lm.floors >= 11)) cls = { code: D ? T.TOWER : T.LANDMARK, he: lm.he, basis: 'data', why: D ? 'מגדלי הדקל — התאמת טביעה משוערת' : 'ציון דרך מצוטט' };
       S.stats.landmarks++;
     }
     let shops; const hShop = hint ? (hint.gf != null ? hint.gf : hint.shops) : undefined;
-    if (hShop != null) shops = !!+hShop || hShop === true;
+    if (hShop != null) shops = !!_numH(hShop) || hShop === true;
     else if (/retail|commercial|supermarket|kiosk/.test(b.type)) shops = true;
     else if ([T.WALKUP, T.RAKEVET, T.BLOCK, T.TOWER].includes(cls.code) && floors >= 3 && nearMain && TY.rnd(seed, 41) < 0.55) {
       const p = b.p, n = b.n; for (let i = 0; i < n && !shops; i++) { const j = (i + 1) % n, ax = p[i * 2], az = p[i * 2 + 1], dx = p[j * 2] - ax, dz = p[j * 2 + 1] - az, L = Math.hypot(dx, dz); if (L < 7) continue;
@@ -264,9 +267,9 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
       if (shops) flagsInf.push('חנויות בקומת הקרקע (משוער: חזית לשדרה)');
     }
     const flags = TY.facadeFlags(cls.code, seed, shops);
-    if (hint) { const hm = hint.m != null ? hint.m : hint.material; const mi = typeof hm === 'number' ? hm : MAT_NAME[String(hm || '').toLowerCase()]; if (mi != null && mi >= 0 && mi <= 7) flags.mat = mi; }
+    if (hint) { const hm = hint.m != null ? hint.m : hint.material; const mi = typeof hm === 'number' ? hm : MAT_NAME[_strH(hm).toLowerCase()]; if (mi != null && mi >= 0 && mi <= 7) flags.mat = mi; }
     const villa = cls.code === T.VILLA;
-    const rs = hint ? String(hint.rs || hint.roof || '').toLowerCase() : '';
+    const rs = hint ? _strH(hint.rs || hint.roof).toLowerCase() : '';
     const pitched = rs ? /gabl|hip|pyram|tile|pitch|mansard|gambrel/.test(rs) && o.wid >= 3 : villa && o.wid >= 4 && o.wid <= 22 && o.len <= 40;
     if (rs && pitched) cls.why += ' · גג ' + rs + ' (נתון)';
     const fh = lm && tgt ? tgt.h / Math.max(1, floors) : clamp((b.h - (floors >= 3 ? 1 : 0.3)) / Math.max(1, floors), 2.6, 4.5);
@@ -670,13 +673,13 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
   function israelHour(d) { try { const off = S.world.G27.SIM.israelOffsetMin(d); return (((d.getTime() / 60000 + off) / 60) % 24 + 24) % 24; } catch (e) { return d.getHours() + d.getMinutes() / 60; } }
 
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
-  YZW.register({
+  const spec = {
     id: ID, name: 'בניינים: חזיתות, טיפוסים (וילות/שיכונים/מגדלים), ציוד גג, מגדלי הדקל', dept: 'plugins/buildings', order: 47,
     scripts: [BASE + '../_common/mathooks.js', BASE + 'dept/typology.js', BASE + 'dept/landmarks.js', BASE + 'dept/facades.js'],
     requires: () => !!(typeof window !== 'undefined' && window.ESHBuildings && ESHBuildings.typology && ESHBuildings.landmarks && ESHBuildings.facades && window.YZMAT),
     async init(world, api) {
       if (!world || !api || !world.THREE) return;
-      if (S.on || S.mats || S.cardObs || S.lblBox || S.stand) this.dispose(S.world || world);
+      if (S.on || S.mats || S.cardObs || S.lblBox || S.stand) spec.dispose(S.world || world);
       const myGen = ++S.gen;
       S.stats = { tiles: 0, buildings: 0, byCode: {}, byBasis: {}, villas: 0, yards: 0, pitched: 0, shops: 0, landmarks: 0, dekel: 0, buildMs: 0 }; S.tileHints.clear(); S.capScale = 1; S.nearKey = ''; S.nearT = 0; S.capT = 0;
       S.world = world; S.api = api; S.on = true; S.TY = ESHBuildings.typology; S.LM = ESHBuildings.landmarks; S.FX = ESHBuildings.facades;
@@ -717,21 +720,28 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
     dispose(world) {
       S.gen++;
       S.on = false; S.unsub.forEach(u => { try { u(); } catch (e) { /* */ } }); S.unsub = [];
-      if (S.cardObs) S.cardObs.disconnect(); S.cardObs = null; if (S.lblBox) { S.lblBox.remove(); S.lblBox = null; S.labels = []; }
-      removeDekel();
-      for (const [b, o] of S.patched) Object.assign(b, o); S.patched.clear();
+      if (S.cardObs) { const co = S.cardObs; S.cardObs = null; try { co.disconnect(); } catch (_) {} }
+      if (S.lblBox) { const lb = S.lblBox; S.lblBox = null; S.labels = []; try { lb.remove(); } catch (_) {} }
+      try { removeDekel(); } catch (_) {}
+      for (const [b, o] of S.patched) { try { Object.assign(b, o); } catch (_) {} }
+      S.patched.clear();
       // מחזירים את בנייני המשחק: מוחקים את t.hi שלנו → W27.update בונה מחדש את הגאומטריה המקורית בפריים הבא
-      for (const r of S.tiles.values()) { const t = r.t; if (r.yard) { t.grp.remove(r.yard); r.yard.geometry.dispose(); }
-        if (t.hi) { t.grp.remove(t.hi); t.hi.geometry.dispose(); t.hi = null; }
-        for (const k of ['solar', 'palms']) if (t[k]) { t.grp.remove(t[k]); t[k].traverse(o => { if (o.isInstancedMesh) o.dispose(); }); t[k] = null; }
-        if (t.blds) for (const b of t.blds) delete b._yz; t.lod = -1; }
+      for (const r of S.tiles.values()) {
+        const t = r && r.t; if (!t) continue;
+        if (r.yard) { try { t.grp.remove(r.yard); } catch (_) {} try { r.yard.geometry.dispose(); } catch (_) {} }
+        if (t.hi) { try { t.grp.remove(t.hi); } catch (_) {} try { t.hi.geometry.dispose(); } catch (_) {} t.hi = null; }
+        for (const k of ['solar', 'palms']) if (t[k]) { try { t.grp.remove(t[k]); } catch (_) {} try { t[k].traverse(o => { if (o && o.isInstancedMesh) { try { o.dispose(); } catch (_) {} } }); } catch (_) {} t[k] = null; }
+        if (t.blds) for (const b of t.blds) { try { delete b._yz; } catch (_) {} }
+        t.lod = -1;
+      }
       S.tiles.clear(); S.ptSc.clear(); S.ptB.clear();
-      const Y = typeof window !== 'undefined' ? window.YZMAT : null; if (Y && typeof Y.withdraw === 'function') for (const s of ['buildings.facade', 'buildings.roofTile', 'buildings.yard', 'buildings.kit', 'buildings.rail', 'buildings.awning']) Y.withdraw(s);
+      const Y = typeof window !== 'undefined' ? window.YZMAT : null;
+      if (Y && typeof Y.withdraw === 'function') for (const s of ['buildings.facade', 'buildings.roofTile', 'buildings.yard', 'buildings.kit', 'buildings.rail', 'buildings.awning']) { try { Y.withdraw(s); } catch (_) {} }
       for (const k in S.kit || {}) { try { if (S.kit[k].parent) S.kit[k].parent.remove(S.kit[k]); if (S.kit[k].geometry) S.kit[k].geometry.dispose(); if (S.kit[k].dispose) S.kit[k].dispose(); } catch (e) { /* */ } }
       for (const im of [S.balc, S.bars, S.wallac, S.awn]) { if (!im) continue; try { if (im.parent) im.parent.remove(im); if (im.geometry) im.geometry.dispose(); if (im.dispose) im.dispose(); } catch (e) { /* */ } }
       if (S.stand) { try { if (S.stand.parent) S.stand.parent.remove(S.stand); if (S.stand.geometry) S.stand.geometry.dispose(); } catch (e) { /* */ } }
       const sc = (world && world.scene) || (S.world && S.world.scene);
-      if (sc) for (const gn of ['kit', 'standalone']) { const g = sc.getObjectByName(gn); if (g && g.parent) g.parent.remove(g); }
+      if (sc) for (const gn of ['kit', 'standalone']) { try { const g = sc.getObjectByName(gn); if (g && g.parent) g.parent.remove(g); } catch (_) {} }
       for (const k in S.mats || {}) { try { if (S.mats[k].map && typeof S.mats[k].map.dispose === 'function') S.mats[k].map.dispose(); S.mats[k].dispose(); } catch (e) { /* */ } }
       S.kit = {}; S.balc = S.bars = S.wallac = S.awn = null; S.stand = null; S.U = null; S.mats = null; S.dekelById = null; S.hintSrc = null; S.world = null; S.api = null;
       try { if (typeof window !== 'undefined' && 'YZBuildings' in window) delete window.YZBuildings; } catch (_) {}
@@ -740,5 +750,6 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
       { id: 'detail', label: 'פרטי חזית (חלונות, מרפסות)', type: 'toggle', get: () => !S.U || S.U.uDetail.value > 0.5, set: v => { if (S.U) S.U.uDetail.value = v ? 1 : 0; } },
     ],
     hudPanels: [{ id: 'bld', render(el, world) { if (!el || !world || !world.player || world.player.mode !== 'dev') { if (el) el.textContent = ''; return; } const s = S.stats; el.textContent = `🏘 ${s.buildings} בניינים · ${s.villas} וילות (${s.pitched} גגות רעפים, ${s.yards} גינות) · ${s.shops} חזיתות חנויות · מגדלי הדקל ${s.dekel}/5 — טיפוסים נגזרים, מסומן בכרטיס`; } }],
-  });
+  };
+  try { YZW.register(spec); } catch (_) {}
 })();

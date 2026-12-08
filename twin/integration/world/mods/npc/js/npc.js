@@ -6,7 +6,7 @@
 const _win = typeof window !== 'undefined' ? window : null;
 const T = _win ? _win.THREE : null, L = _win ? _win.NPCLife : null, D = _win ? _win.NPCDialogue : null;
 const NPC = {};
-if (_win) _win.NPC = NPC;
+try { if (_win && !Object.isFrozen(_win)) _win.NPC = NPC; } catch (_) {}
 const YAZAM = 'https://yazam.esh27.com/#pre=';
 const safeStr = v => (v == null || typeof v === 'symbol') ? '' : String(v);
 const fmt = n => { const x = typeof n === 'symbol' ? NaN : Number(n); return (Number.isFinite(x) ? x : 0).toLocaleString('he-IL', { maximumFractionDigits: 0 }); };
@@ -232,8 +232,8 @@ NPC.create = async function (o) {
     if (disposed) return;
     disposed = true;
     npc.talking = null; npc._job = null;
-    if (npc.ui && npc.ui.dispose) npc.ui.dispose();
-    if (crowd && crowd.dispose) crowd.dispose();
+    try { if (npc.ui && npc.ui.dispose) npc.ui.dispose(); } catch (_) {}
+    try { if (crowd && crowd.dispose) crowd.dispose(); } catch (_) {}
     npc.sim = null;
   };
   return npc;
@@ -279,7 +279,15 @@ body.inside .npcTag,body.inside .npcBub,body.yz-ovl .npcTag,body.yz-ovl .npcBub,
     bubble(a, text) { const el = document.createElement('div'); el.className = 'npcBub'; el.textContent = text; document.body.appendChild(el); bubs.push({ a, el, until: performance.now() + 2800 }); if (bubs.length > 4) { bubs[0].el.remove(); bubs.shift(); } },
     open(t) { dlg.style.display = 'block'; ui.render(); },
     close() { dlg.style.display = 'none'; npc.endTalk(); },
-    dispose() { ui.close(); css.remove(); dlg.remove(); Object.values(tags).forEach(el => el.remove()); for (const k in tags) delete tags[k]; bubs.forEach(b => b.el.remove()); bubs.length = 0; },
+    dispose() {
+      try { ui.close(); } catch (_) {}
+      try { css.remove(); } catch (_) {}
+      try { dlg.remove(); } catch (_) {}
+      Object.values(tags).forEach(el => { try { el && el.remove && el.remove(); } catch (_) {} });
+      for (const k in tags) delete tags[k];
+      bubs.forEach(b => { try { b && b.el && b.el.remove && b.el.remove(); } catch (_) {} });
+      bubs.length = 0;
+    },
     render(extra, sayText) {
       const t = npc.talking; if (!t) return; const nd = t.run.node(), meta = t.tree.npc;
       dlg.innerHTML = `<div class="who"><b>${esc(meta.name)}</b><span>${esc(meta.role)}</span><button class="x" aria-label="סגירה">✕</button></div><div class="say">${esc(sayText || nd.text)}</div>${extra || ''}<div class="opts"></div>`;

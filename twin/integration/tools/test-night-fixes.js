@@ -15158,6 +15158,461 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
         ok(f682b, 'סבב 161 / F682 (ב): tools/wire_adapters_into_index.mjs מתעלם מתגית adapter מוערת בסוף הקובץ');
         ok(f682c, 'סבב 161 / F682 (ג): tools/wire_adapters_into_index.mjs מזהה תגיות עם פרמטר ?v= ללא שכפול');
       }
+
+      // ===== סבבים 162–166 (F683–F702): ציון דרך 2,000 בדיקות יחידה! =====
+      {
+        const { pathToFileURL } = require('url');
+        const sb3_162 = { document: { createElementNS: () => ({}), createElement: () => ({}) }, performance: { now: () => 0 }, console };
+        sb3_162.window = sb3_162; sb3_162.self = sb3_162; sb3_162.globalThis = sb3_162;
+        vm126.runInNewContext(read126('integration/world/vendor/three.min.js'), sb3_162);
+        const T162 = sb3_162.THREE;
+
+        // סבב 162: F683–F686
+        const marMod162 = await import(pathToFileURL(path.join(TWIN126, 'maritime/maritime.js')).href + '?t162=' + Date.now());
+        const mkMarOpts162 = (scene) => ({
+          scene,
+          tileFrame: { toScene: (e, n) => ({ x: e - 165000, z: -(n - 635000) }), toITM: (x, z) => ({ E: 165000 + x, N: 635000 - z }) },
+          bboxITM: [164500, 634500, 165500, 635500], seaPadM: 200, padNS: 100, cs: 100, features: [],
+          classify: (x) => ({ land: x > 0, h: x > 0 ? 5 : -5 }),
+        });
+        let f683a = false, f683b = false, f683c = false;
+        try {
+          const sc = new T162.Scene();
+          const M = marMod162.createMaritime(T162, mkMarOpts162(sc));
+          const boat = M.createBoat(0, 0, 0);
+          let normD = false, bgD = false;
+          const onD = M.ocean.uniforms.uNorm.value.dispose.bind(M.ocean.uniforms.uNorm.value);
+          M.ocean.uniforms.uNorm.value.dispose = () => { normD = true; onD(); };
+          M.ocean.uniforms.uGrid.value.dispose = () => { throw new Error('ug'); };
+          const obD = boat.mesh.geometry.dispose.bind(boat.mesh.geometry);
+          boat.mesh.geometry.dispose = () => { bgD = true; obD(); };
+          M.ocean.mesh.parent = { remove() { throw new Error('pr'); } };
+          M.dispose();
+          f683a = normD && bgD && M.ocean.uniforms.uNorm.value === null && M.ocean.uniforms.uGrid.value === null;
+        } catch (_) {}
+        try {
+          const sc = new T162.Scene(); let md = 0;
+          const WT = Object.create(T162);
+          WT.MeshLambertMaterial = function (c) { const m = new T162.MeshLambertMaterial(c); const o = m.dispose.bind(m); m.dispose = () => { md++; o(); }; return m; };
+          const M = marMod162.createMaritime(WT, mkMarOpts162(sc));
+          sc.add = () => { throw new Error('a'); };
+          const b0 = md; const b = M.createBoat(0, 0, 0);
+          f683b = b === null && md > b0;
+          M.dispose();
+        } catch (_) {}
+        try {
+          const sc = new T162.Scene();
+          const M = marMod162.createMaritime(T162, mkMarOpts162(sc));
+          let s2 = false;
+          M.useAIS({ on() {}, start() {}, stop() { throw new Error('s'); }, label: '1' });
+          const r2 = M.useAIS({ on() {}, start() { s2 = true; }, stop() {}, label: '2' });
+          const r3 = M.useAIS({ on() {}, start() { throw new Error('st'); }, stop() {}, label: '3' });
+          const c0 = fs.readFileSync(path.join(TWIN126, 'maritime/maritime.js'));
+          const sync3 = Buffer.compare(fs.readFileSync(path.join(TWIN126, 'integration/world/mods/maritime/maritime.js')), c0) === 0
+            && Buffer.compare(fs.readFileSync(path.join(TWIN126, 'preview/world/mods/maritime/maritime.js')), c0) === 0;
+          f683c = s2 && !!r2 && r3 === null && sync3;
+          M.dispose();
+        } catch (_) {}
+        ok(f683a, 'סבב 162 / F683 (א): maritime/maritime.js מבודד dispose ושחרור uNorm/boatGeo גם כש-parent/uGrid זורקים');
+        ok(f683b, 'סבב 162 / F683 (ב): maritime/maritime.js משחרר חומר ומחזיר null כש-scene.add זורק ב-createBoat');
+        ok(f683c, 'סבב 162 / F683 (ג): maritime/maritime.js מבודד useAIS stop/start ומסונכרן 3x');
+
+        const sChEng162 = read126('integration/world/mods/chess/engine.js');
+        const sChMen162 = read126('integration/world/mods/chess/mentor.js');
+        const sChLes162 = read126('integration/world/mods/chess/lessons.js');
+        const sChUi162 = read126('integration/world/mods/chess/ui.js');
+        let f684a = false, f684b = false, f684c = false;
+        try {
+          const fr = Object.freeze({});
+          vm126.runInNewContext(sChUi162, { window: fr, self: fr, Object, Array, Map, Set, String, Number, Math, Date, console });
+          f684a = true;
+          const loadUi = (WC) => {
+            let rev = 0;
+            const mkEl = t => ({ tagName: t.toUpperCase(), id: '', className: '', textContent: '', dir: '', style: {}, dataset: {}, children: [], classList: { toggle() {}, add() {}, remove() {} }, setAttribute() {}, appendChild(c) { this.children.push(c); return c; }, addEventListener() {}, querySelector(s) { if (s === '.bd') return this._bd || (this._bd = mkEl('div')); if (s === '.body') return this._body || (this._body = mkEl('div')); return null; }, querySelectorAll() { return []; }, remove() {} });
+            const doc = { head: mkEl('head'), body: mkEl('body'), getElementById: () => null, createElement: mkEl };
+            const win = {};
+            const sb = { window: win, self: win, document: doc, Worker: WC, Blob: function () {}, URL: { createObjectURL: () => 'blob:x', revokeObjectURL: () => { rev++; } }, performance: { now: () => 0 }, setTimeout: () => 1, clearTimeout: () => {}, console: { warn() {}, log() {} }, Object, Array, Map, Set, String, Number, Math, Date, Int8Array, Int16Array, Int32Array, Uint8Array, Uint32Array, Float64Array };
+            vm126.runInNewContext(sChEng162, sb); vm126.runInNewContext(sChMen162, sb); vm126.runInNewContext(sChLes162, sb); vm126.runInNewContext(sChUi162, sb);
+            return { NS: win.ESH27Chess, getRev: () => rev };
+          };
+          const u1 = loadUi(function () { this.postMessage = () => { throw new Error('pm'); }; this.terminate = () => {}; }).NS.UI.create({ store: { get: (k, d) => k === 'game' ? { moves: ['e2e4'], level: 1, color: 0, records: [], over: '' } : d, set() {} } });
+          u1.open(); f684b = u1.view.thinking === false && !!u1.view.fb; u1.destroy();
+          const l2 = loadUi(function () { this.postMessage = () => {}; this.terminate = () => { throw new Error('tm'); }; });
+          const u2 = l2.NS.UI.create({}); u2.open(); u2.el.remove = () => { throw new Error('rm'); }; u2.destroy();
+          f684c = l2.getRev() === 1 && u2.el === null;
+        } catch (_) {}
+        ok(f684a, 'סבב 162 / F684 (א): mods/chess/ui.js שורד root קפוא בעת טעינה');
+        ok(f684b, 'סבב 162 / F684 (ב): mods/chess/ui.js מנקה pending ומאפס thinking כש-worker.postMessage זורק');
+        ok(f684c, 'סבב 162 / F684 (ג): mods/chess/ui.js מבודד destroy ומשחרר workerUrl ו-el גם כש-terminate/remove זורקים');
+
+        const sVeh162 = read126('integration/world/mods/vehicles/vehicles.js');
+        let f685a = false, f685b = false, f685c = false;
+        try {
+          let pmD = 0, matD = 0, geoD = 0;
+          const WT = Object.create(T162);
+          WT.SphereGeometry = function (...a) { const g = new T162.SphereGeometry(...a); const o = g.dispose.bind(g); g.dispose = () => { geoD++; o(); }; return g; };
+          WT.ShaderMaterial = function (c) { const m = new T162.ShaderMaterial(c); const o = m.dispose.bind(m); m.dispose = () => { matD++; o(); }; return m; };
+          WT.PMREMGenerator = function () { this.fromScene = () => { throw new Error('pm'); }; this.dispose = () => { pmD++; }; };
+          const fr = Object.freeze({ THREE: WT });
+          vm126.runInNewContext(sVeh162, { window: fr, globalThis: fr, THREE: WT, Object, Array, Map, Set, Math, Number, String, Float32Array, Uint8Array, Int8Array, console });
+          f685a = true;
+          const win = { THREE: WT };
+          vm126.runInNewContext(sVeh162, { window: win, globalThis: win, THREE: WT, Object, Array, Map, Set, Math, Number, String, Float32Array, Uint8Array, Int8Array, console });
+          win.ESH_VEHICLES._S.renderer = {};
+          try { win.ESH_VEHICLES.setNight(1); } catch (_) {}
+          f685b = pmD === 1 && matD === 1 && geoD === 1;
+          win.ESH_VEHICLES._S.renderer = null;
+          const f = win.ESH_VEHICLES.fleet({ max: 8, shadows: false, glow: false });
+          let txD = false;
+          f.object.parent = { remove() { throw new Error('pr'); } };
+          f.bm.dispose = () => { throw new Error('bm'); };
+          f.stateTex.dispose = () => { txD = true; };
+          f.dispose();
+          f685c = txD && !win.ESH_VEHICLES._S.fleets.has(f);
+        } catch (_) {}
+        ok(f685a, 'סבב 162 / F685 (א): mods/vehicles/vehicles.js שורד _root קפוא בעת טעינה');
+        ok(f685b, 'סבב 162 / F685 (ב): mods/vehicles/vehicles.js משחרר pm/mat/sphereGeo ב-finally כש-fromScene זורק');
+        ok(f685c, 'סבב 162 / F685 (ג): mods/vehicles/vehicles.js מבודד Fleet.dispose ומוחק מ-S.fleets');
+
+        const sLp162 = read126('integration/world/mods/shaders/look-pro.js');
+        let f686a = false, f686b = false, f686c = false;
+        try {
+          const fr = Object.freeze({ YZW: { register() { throw new Error('reg'); } } });
+          vm126.runInNewContext(sLp162, { window: fr, globalThis: fr, Object, Array, Map, Set, Math, Number, String, console });
+          f686a = true;
+          let rsR = false, nD = false;
+          const win = { LOOKPRO_MANUAL: true };
+          vm126.runInNewContext(sLp162, { window: win, globalThis: win, removeEventListener: (ev) => { if (ev === 'resize') rsR = true; }, clearTimeout: () => {}, setTimeout: () => 1, Object, Array, Map, Set, Math, Number, String, console });
+          const L = win.LookPro.state; const w = { scene: { environment: 't' }, providers: { look: {} } };
+          L.world = w; L.api = {}; L.on = true;
+          L.envRT = { texture: 't', dispose() { throw new Error('e'); } };
+          L.noiseRT = { dispose() { nD = true; } }; L._rs = () => {};
+          win.LookPro.plugin().dispose(w);
+          f686b = nD && rsR && L.world === null && w.providers.look === null;
+          const win2 = { LOOKPRO_MANUAL: true };
+          vm126.runInNewContext(sLp162, { window: win2, globalThis: win2, YZW: { enable() {} }, performance: { now: () => 0 }, setTimeout: fn => { fn(); return 1; }, clearTimeout: () => {}, Object, Array, Map, Set, Math, Number, String, Promise, console });
+          const L2 = win2.LookPro.state; L2.on = true; L2.opts.style = 'photo';
+          L2.world = { scene: { traverse() {} }, camera: {}, renderer: { getContext: () => ({ finish() {} }), render: () => { throw new Error('r'); }, info: { render: { calls: 1, triangles: 1 } } } };
+          try { await win2.LookPro.bench({ frames: 1, configs: [['x', { post: false, style: 'watercolor', materials: true }]] }); } catch (_) {}
+          f686c = L2.opts.style === 'photo' && read126('preview/world/mods/shaders/look-pro.js') === sLp162;
+        } catch (_) {}
+        ok(f686a, 'סבב 162 / F686 (א): mods/shaders/look-pro.js שורד _root קפוא ו-YZW.register זורק');
+        ok(f686b, 'סבב 162 / F686 (ב): mods/shaders/look-pro.js מבודד dispose משאבי GPU ומאזין resize');
+        ok(f686c, 'סבב 162 / F686 (ג): mods/shaders/look-pro.js משחזר L.opts ב-bench ב-finally ומסונכרן 2x');
+
+        // סבב 163: F687–F690
+        const audMod163 = await import(pathToFileURL(path.join(TWIN126, 'audio/audio.js')).href + '?t163=' + Date.now());
+        let f687a = false, f687b = false, f687c = false;
+        try {
+          const mkP = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime() {} });
+          const mkCtx = () => ({ state: 'running', currentTime: 0, sampleRate: 44100, destination: {}, createGain: () => ({ gain: mkP(), connect() {}, disconnect() {} }), createDynamicsCompressor: () => ({ threshold: mkP(), knee: mkP(), ratio: mkP(), attack: mkP(), release: mkP(), reduction: 0, connect() {}, disconnect() {} }), createWaveShaper: () => ({ curve: null, connect() {}, disconnect() {} }), createBuffer: (c, l, s) => ({ duration: l / s, getChannelData: () => new Float32Array(l) }), createBufferSource: () => ({ buffer: null, connect() {}, start() {}, stop() {}, disconnect() {} }), resume: async () => {}, suspend: async () => {}, close: () => {} });
+          const a = audMod163.createAudio({ ctx: mkCtx(), autoVisibility: false });
+          a.attachToVehicle('car', () => ({ x: 0, y: 0, z: 0 }));
+          a._eng.entries[0].voice.teardown = () => { throw new Error('vt'); };
+          a._eng.amb.wind.teardown = () => { throw new Error('wt'); };
+          let rainT = false; a._eng.amb.rain.teardown = () => { rainT = true; };
+          a.dispose();
+          f687a = rainT && a._eng.entries.length === 0 && a._eng.unlocked === false;
+          const a2 = audMod163.createAudio({ ctx: mkCtx(), autoVisibility: false, prewarm: false });
+          try { a2._eng.buf(Symbol('s')); } catch (e) { f687b = e && e.name === 'Error' && /unknown buffer/.test(e.message); }
+          const h = a2.attachToVehicle('car', () => ({ x: 0, y: 0, z: 0 }));
+          a2._eng.entries[0].voice.teardown = () => { throw new Error('dt'); };
+          h.detach(); a2.dispose(); a2._eng.unlocked = true;
+          const ac0 = fs.readFileSync(path.join(TWIN126, 'audio/audio.js'));
+          const syncA = Buffer.compare(fs.readFileSync(path.join(TWIN126, 'integration/world/mods/audio/audio.js')), ac0) === 0
+            && Buffer.compare(fs.readFileSync(path.join(TWIN126, 'preview/world/mods/audio/audio.js')), ac0) === 0;
+          f687c = a2._eng.entries.length === 0 && a2.playUI('click') === false && a2.footstep('asphalt', 1) === false && a2.playVoice(null) === false && syncA;
+        } catch (_) {}
+        ok(f687a, 'סבב 163 / F687 (א): audio/audio.js מבודד dispose ושומר על שחרור קולות גם כש-teardown זורק');
+        ok(f687b, 'סבב 163 / F687 (ב): audio/audio.js מגן על eng.buf(Symbol) עם שגיאת Error נקייה');
+        ok(f687c, 'סבב 163 / F687 (ג): audio/audio.js מבודד detach, חוסם play* אחרי dispose ומסונכרן 3x');
+
+        const vegMod163 = await import(pathToFileURL(path.join(TWIN126, 'vegetation/vegetation.js')).href + '?t163=' + Date.now());
+        let f688a = false, f688b = false, f688c = false;
+        try {
+          const sc = new T162.Scene(); const v = vegMod163.createVegetation(T162, { scene: sc, budget: 'phone' });
+          const n0 = v.root.children.find(c => c.name && c.name.startsWith('veg-near-'));
+          n0.dispose = () => { throw new Error('nd'); };
+          v.dispose(); const rm1 = v.root.parent === null; v.dispose();
+          f688a = rm1;
+          let dirC = false; v.update({ position: new T162.Vector3(), getWorldDirection: () => { dirC = true; } }, 0.016);
+          f688b = !dirC;
+          let pd = 0; const WT = Object.create(T162);
+          WT.PlaneGeometry = function (...a) { const g = new T162.PlaneGeometry(...a); const o = g.dispose.bind(g); g.dispose = () => { pd++; o(); }; return g; };
+          const v2 = vegMod163.createVegetation(WT, { scene: { add() { throw new Error('a'); } }, budget: 'phone' });
+          f688c = v2 === null && pd > 0;
+        } catch (_) {}
+        ok(f688a, 'סבב 163 / F688 (א): vegetation/vegetation.js מבודד dispose והופך אותו לאידמפוטנטי');
+        ok(f688b, 'סבב 163 / F688 (ב): vegetation/vegetation.js חוסם update אחרי dispose');
+        ok(f688c, 'סבב 163 / F688 (ג): vegetation/vegetation.js משחרר GPU ומחזיר null כש-scene.add זורק');
+
+        const avModes163 = await import(pathToFileURL(path.join(TWIN126, 'aviation/src/modes.js')).href + '?t163=' + Date.now());
+        let f689a = false, f689b = false, f689c = false;
+        try {
+          const w163 = avModes163.makeWorld({});
+          const sc = new T162.Scene(); const jet = avModes163.createJetMode({ THREE: T162, scene: sc, world: w163 });
+          let gd = 0; jet.object.traverse(o => { if (o.geometry && !o.geometry._t163) { o.geometry._t163 = 1; const orig = o.geometry.dispose.bind(o.geometry); o.geometry.dispose = () => { gd++; orig(); }; } });
+          sc.remove = () => { throw new Error('rm'); }; jet.dispose(); f689a = gd > 0;
+          let jd = 0, sd = 0;
+          const WT1 = Object.create(T162); WT1.ConeGeometry = function (...a) { const g = new T162.ConeGeometry(...a); const o = g.dispose.bind(g); g.dispose = () => { jd++; o(); }; return g; };
+          const WT2 = Object.create(T162); WT2.CylinderGeometry = function (...a) { const g = new T162.CylinderGeometry(...a); const o = g.dispose.bind(g); g.dispose = () => { sd++; o(); }; return g; };
+          f689b = avModes163.createJetMode({ THREE: WT1, scene: { add() { throw new Error('a'); } }, world: w163 }) === null && jd > 0;
+          f689c = avModes163.createShipMode({ THREE: WT2, scene: { add() { throw new Error('a'); } }, world: w163 }) === null && sd > 0;
+        } catch (_) {}
+        ok(f689a, 'סבב 163 / F689 (א): aviation/src/modes.js מבודד disposeObject גם כש-scene.remove זורק');
+        ok(f689b, 'סבב 163 / F689 (ב): aviation/src/modes.js מנקה GPU ומחזיר null כש-createJetMode scene.add זורק');
+        ok(f689c, 'סבב 163 / F689 (ג): aviation/src/modes.js מנקה GPU ומחזיר null כש-createShipMode scene.add זורק');
+
+        const avUi163 = await import(pathToFileURL(path.join(TWIN126, 'aviation/src/ui.js')).href + '?t163=' + Date.now());
+        let f690a = false, f690b = false, f690c = false;
+        const _od = global.document, _oa = global.addEventListener, _or = global.removeEventListener, _ow = global.innerWidth, _oh = global.innerHeight;
+        try {
+          const mkD = (cf) => {
+            const rem = [];
+            const mkE = t => ({ tagName: t.toUpperCase(), id: '', className: '', innerHTML: '', textContent: '', title: '', dir: '', style: {}, width: 100, height: 100, clientHeight: 170, children: [], classList: { toggle() {}, add() {}, remove() {} }, appendChild(c) { this.children.push(c); return c; }, addEventListener() {}, removeEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 170 }), getContext: cf || (() => null), remove() { rem.push(this.className || this.tagName); } });
+            return { rem, doc: { head: mkE('head'), body: mkE('body'), getElementById: () => null, createElement: mkE } };
+          };
+          const d1 = mkD(); global.document = d1.doc; global.addEventListener = () => {}; global.removeEventListener = () => {};
+          const ctl = avUi163.createControls(d1.doc.body, {}); ctl.setMode('ship'); ctl.sync({ warp: Symbol('w') });
+          const hud = avUi163.createHUD(d1.doc.body); hud.update({ mode: 'ship', warp: Symbol('w'), crashed: Symbol('c'), sunText: Symbol('s'), heading: 0, speed: 10, alt: 100 }); hud.update({ mode: 'jet', crashed: Symbol('j'), heading: 0, kt: 100, kmh: 180, alt: 100, altFt: 328 });
+          ctl.destroy(); hud.destroy(); f690a = true;
+          const d2 = mkD(); global.document = d2.doc; global.removeEventListener = () => { throw new Error('re'); };
+          let cvR = 0; const cv = { addEventListener() {}, removeEventListener() { cvR++; if (cvR === 1) throw new Error('ce'); } };
+          avUi163.createControls(d2.doc.body, { canvas: cv }).destroy();
+          f690b = cvR === 4 && d2.rem.includes('av-ui');
+          let sv = 0, rs = 0;
+          const d3 = mkD(() => ({ clearRect() {}, save() { sv++; }, restore() { rs++; }, translate() {}, rotate() {}, beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, stroke() { throw new Error('st'); }, fillText() {}, fill() {} }));
+          global.document = d3.doc; global.innerWidth = 800; global.innerHeight = 600;
+          const h3 = avUi163.createHUD(d3.doc.body); h3.update({ mode: 'jet', view: 'cockpit', pitch: 5, bank: 5, fov: 60, heading: 0, kt: 200, kmh: 370, alt: 500, altFt: 1640 }); h3.destroy();
+          f690c = sv > 0 && sv === rs;
+        } catch (_) {} finally { global.document = _od; global.addEventListener = _oa; global.removeEventListener = _or; global.innerWidth = _ow; global.innerHeight = _oh; }
+        ok(f690a, 'סבב 163 / F690 (א): aviation/src/ui.js עמיד ל-Symbol ב-warp/crashed/sunText');
+        ok(f690b, 'סבב 163 / F690 (ב): aviation/src/ui.js מבודד destroy ומסיר מאזיני canvas וממשק גם כש-remEv זורק');
+        ok(f690c, 'סבב 163 / F690 (ג): aviation/src/ui.js מאזן save/restore ב-drawLadder ועמיד ל-setLineDash חסר');
+
+        // סבב 164: F691–F694
+        const sBld164 = read126('integration/world/mods/plugins/buildings/plugin.js');
+        let f691a = false, f691b = false, f691c = false;
+        try {
+          vm126.runInNewContext(sBld164, { window: {}, document: {}, YZW: { register() { throw new Error('r'); } }, Object, Array, Map, Set, Math, Number, String, console });
+          f691a = true;
+          const WT = Object.create(T162); WT.TextureLoader = class { load() { return { wrapS: 0, wrapT: 0, dispose() {} }; } };
+          let spec = null, obsD = false, wd = [];
+          const win = { YZBuildings: {}, YZMAT: { provide(s, m) { return m; }, on() { return () => {}; }, withdraw(s) { wd.push(s); if (wd.length === 1) throw new Error('w'); }, slots: () => [] }, ESHBuildings: { typology: { T: { VILLA: 1, WALKUP: 2, RAKEVET: 3, BLOCK: 4, TOWER: 5, COMMERCIAL: 6, PUBLIC: 7, INDUSTRIAL: 8, ANNEX: 9, LANDMARK: 10 }, T_HE: { 2: 'w' }, seedOf: () => 1, classify: () => ({ code: 2, he: 'w', basis: 's', why: '' }), facadeFlags: () => ({}), pack: () => 0, rnd: () => 0.5, nightFactor: () => 0, litFraction: () => 0 }, landmarks: { STANDALONE: [], landmarkOf: () => null, targetHeight: () => null }, facades: { kitGeometry: () => new WT.BoxGeometry(1, 1, 1), standaloneGeometry: () => ({ P: [], N: [], C: [], parts: {} }), createFacadeMaterial: () => { const m = new WT.MeshLambertMaterial(); m.userData = { uniforms: { uNight: { value: 0 }, uLit: { value: 0 }, uDetail: { value: 1 } } }; return m; }, roofTileTexture: () => null } } };
+          const mkE = () => ({ id: '', style: {}, textContent: '', innerHTML: '', appendChild() {}, remove() { throw new Error('r'); }, getContext: () => ({ fillRect() {}, clearRect() {}, fillStyle: '' }) });
+          const sb = { window: win, document: { currentScript: null, body: mkE(), getElementById: () => ({ id: 'card', querySelector: () => null }), createElement: mkE }, MutationObserver: class { observe() {} disconnect() { obsD = true; throw new Error('o'); } }, fetch: async () => ({ json: async () => ({ floors: 29, h: 96, towers: [], sources: [] }) }), YZW: { register(s) { spec = s; } }, ESHBuildings: win.ESHBuildings, YZMAT: win.YZMAT, Object, Array, Map, Set, Math, Number, String, JSON, Promise, Float32Array, Uint16Array, Int16Array, Uint8Array, performance: { now: () => 0 }, console: { warn() {}, log() {} } };
+          vm126.runInNewContext(sBld164, sb);
+          const b = { id: 'b1', tile: '0_0', type: 'res', name: '', area: 200, floors: 4, h: 12, base: 0, top: 12, cx: 5, cz: 5, n: 4, p: [0, 0, 10, 0, 10, 10, 0, 10] };
+          const tile = { key: '0_0', blds: [b], roads: [], grp: new WT.Group(), hi: { geometry: new WT.BufferGeometry(), userData: {}, visible: true }, lo: null };
+          const w = { THREE: WT, scene: new WT.Scene(), providers: { buildingHints: () => ({ ty: Symbol('t'), h: Symbol('h'), floors: Symbol('f'), gf: Symbol('g'), m: Symbol('m'), rs: Symbol('r') }) }, data: { tiles: new Map([['0_0', tile]]), W: null, buildingById: () => b }, quality: { tier: 'low' } };
+          await spec.init(w, { group: () => new WT.Group(), on: () => () => {}, eachTile: cb => cb(tile, 'add') });
+          f691c = !!b._yz && typeof b._yz.code === 'number';
+          spec.dispose(w);
+          f691b = obsD && wd.length === 6 && !('YZBuildings' in win) && read126('preview/world/mods/plugins/buildings/plugin.js') === sBld164;
+        } catch (_) {}
+        ok(f691a, 'סבב 164 / F691 (א): plugins/buildings/plugin.js שורד YZW.register זורק');
+        ok(f691b, 'סבב 164 / F691 (ב): plugins/buildings/plugin.js מבודד dispose/YZMAT.withdraw ומסונכרן 2x');
+        ok(f691c, 'סבב 164 / F691 (ג): plugins/buildings/plugin.js עמיד לשדות Symbol בתוך רמזי classifyB');
+
+        const sNpc164 = read126('npc/js/npc.js');
+        let f692a = false, f692b = false, f692c = false;
+        try {
+          vm126.runInNewContext(sNpc164, { window: Object.freeze({}), Object, Array, Map, Set, Math, Number, String, console });
+          f692a = true;
+          let cd = false;
+          const win = { THREE: { Vector3: class { set() { return this; } project() { return this; } } }, NPCLife: { create: () => ({ named: [], agents: [], update() {} }) }, NPCDialogue: { validate: () => ({ ok: true, errors: [] }), LLMHook: () => ({}) }, NPCCrowd: { create: async () => ({ update() {}, dispose() { cd = true; } }) } };
+          vm126.runInNewContext(sNpc164, { window: win, document: undefined, performance: { now: () => 0 }, Object, Array, Map, Set, Math, Number, String, Promise, console: { warn() {} } });
+          const npc = await win.NPC.create({ scene: {}, camera: {}, renderer: {}, W: { tiles: new Map(), OX: 0, OY: 0, H: () => 0, isSea: () => false, buildingAt: () => null, near: () => [] }, ui: false, dialogues: { trees: [] } });
+          npc.ui = { dispose() { throw new Error('u'); } }; npc.dispose();
+          f692b = cd && npc.sim === null;
+          let dr = false, br = false;
+          const mkE = t => ({ tagName: t.toUpperCase(), id: '', className: '', textContent: '', innerHTML: '', style: {}, children: [], appendChild(c) { this.children.push(c); return c; }, remove() { if (this.id === 'npcUiCss') throw new Error('c'); if (this.id === 'npcDlg') dr = true; if (this.className === 'npcBub') br = true; } });
+          const doc = { head: mkE('head'), body: mkE('body'), getElementById: () => null, createElement: mkE };
+          const w2 = { THREE: { Vector3: class {} } };
+          vm126.runInNewContext(sNpc164, { window: w2, document: doc, performance: { now: () => 0 }, Object, Array, Map, Set, Math, Number, String, console });
+          const ui = w2.NPC.makeUI({ endTalk() {} }, {}); ui.bubble({ x: 0, y: 0, z: 0 }, 'x'); ui.dispose();
+          f692c = dr && br && read126('integration/world/mods/npc/js/npc.js') === sNpc164 && read126('preview/world/mods/npc/js/npc.js') === sNpc164;
+        } catch (_) {}
+        ok(f692a, 'סבב 164 / F692 (א): npc/js/npc.js שורד window קפוא בעת טעינה');
+        ok(f692b, 'סבב 164 / F692 (ב): npc/js/npc.js מבודד npc.dispose ומשחרר crowd גם כש-ui.dispose זורק');
+        ok(f692c, 'סבב 164 / F692 (ג): npc/js/npc.js מבודד makeUI().dispose ומסונכרן 3x');
+
+        const wxMod164 = await import(pathToFileURL(path.join(TWIN126, 'weather/weather.js')).href + '?t164=' + Date.now());
+        let f693a = false, f693b = false, f693c = false;
+        try {
+          let e1 = null, e2 = null;
+          try { wxMod164.buildForecastUrl({ lat: Symbol('l'), lon: 34.6 }); } catch (e) { e1 = e; }
+          try { wxMod164.buildHistoricalUrl({ lat: 31.8, lon: 34.6, date: Symbol('d') }); } catch (e) { e2 = e; }
+          f693a = !!(e1 && e1.name === 'TypeError' && /lat/.test(e1.message) && e2 && e2.name === 'TypeError' && /תאריך/.test(e2.message));
+          const u = wxMod164.buildForecastUrl({ lat: 31.8, lon: 34.6, hours: Symbol('h') });
+          const n = wxMod164.normalizeOpenMeteo({ latitude: 31.8, longitude: 34.6, utc_offset_seconds: Symbol('o'), current: { time: 1700000000, temperature_2m: 22, wind_speed_10m: 5, wind_direction_10m: Symbol('w'), cloud_cover: Symbol('c'), is_day: Symbol('d') } });
+          f693b = /forecast_hours=48/.test(u) && n.current && n.current.wind_dir_deg === null && n.current.is_day === null;
+          try { wxMod164.normalizeOpenMeteo({ error: true, reason: Symbol('r') }); } catch (e) { f693c = !!(e && e.name === 'Error' && /Open-Meteo/.test(e.message)); }
+        } catch (_) {}
+        ok(f693a, 'סבב 164 / F693 (א): weather/weather.js מחזיר שגיאות אימות נקיות על Symbol ב-lat/date');
+        ok(f693b, 'סבב 164 / F693 (ב): weather/weather.js עמיד ל-Symbol ב-hours ובשדות Open-Meteo');
+        ok(f693c, 'סבב 164 / F693 (ג): weather/weather.js עמיד ל-Symbol בשדה error.reason');
+
+        const sMh164 = read126('integration/world/mods/plugins/_common/mathooks.js');
+        let f694a = false, f694b = false, f694c = false;
+        try {
+          const w1 = {}; Object.defineProperty(w1, 'YZMAT', { get() { throw new Error('g'); } });
+          vm126.runInNewContext(sMh164, { window: w1, globalThis: w1, Object, Map, Set, console });
+          f694a = true;
+          const w2 = {}; vm126.runInNewContext(sMh164, { window: w2, globalThis: w2, Object, Map, Set, console: { warn() {} } });
+          w2.YZMAT.override('bad', () => { throw new Error('f'); });
+          f694b = w2.YZMAT.slots().length === 0;
+          w2.YZMAT.override('n1', null); w2.YZMAT.provide('n2', null);
+          f694c = w2.YZMAT.slots().length === 0 && read126('preview/world/mods/plugins/_common/mathooks.js') === sMh164;
+        } catch (_) {}
+        ok(f694a, 'סבב 164 / F694 (א): plugins/_common/mathooks.js שורד getter זורק של G.YZMAT');
+        ok(f694b, 'סבב 164 / F694 (ב): plugins/_common/mathooks.js לא מדליף slot רפאים כשמפעל override זורק');
+        ok(f694c, 'סבב 164 / F694 (ג): plugins/_common/mathooks.js לא מדליף slot רפאים ב-null ומסונכרן 2x');
+
+        // סבב 165: F695–F698
+        const grid165 = await import(pathToFileURL(path.join(TWIN126, 'maritime/src/grid.js')).href + '?t165=' + Date.now());
+        const oc165 = await import(pathToFileURL(path.join(TWIN126, 'maritime/src/ocean.js')).href + '?t165=' + Date.now());
+        const pt165 = await import(pathToFileURL(path.join(TWIN126, 'maritime/src/port.js')).href + '?t165=' + Date.now());
+        const tr165 = await import(pathToFileURL(path.join(TWIN126, 'maritime/src/traffic.js')).href + '?t165=' + Date.now());
+        const bc165 = await import(pathToFileURL(path.join(TWIN126, 'maritime/src/beach.js')).href + '?t165=' + Date.now());
+        const mkG165 = (nz = 17, z0 = -400) => grid165.buildGrid({ x0: -400, z0, nx: 17, nz, cs: 50, classify: x => ({ land: x > 0, h: x > 0 ? 4 : -6 }) });
+        const syncMar = (n) => read126('maritime/src/' + n) === read126('integration/world/mods/maritime/src/' + n) && read126('maritime/src/' + n) === read126('preview/world/mods/maritime/src/' + n);
+
+        let f695a = false, f695b = false, f695c = false;
+        try {
+          const o = oc165.createOcean(T162, { grid: mkG165() });
+          let nD = false; const on = o.uniforms.uNorm.value.dispose.bind(o.uniforms.uNorm.value);
+          o.uniforms.uNorm.value.dispose = () => { nD = true; on(); };
+          o.uniforms.uGrid.value.dispose = () => { throw new Error('g'); };
+          o.mesh.parent = { remove() { throw new Error('p'); } };
+          o.dispose(); f695a = nD && o.uniforms.uGrid.value === null && o.uniforms.uNorm.value === null;
+          const o2 = oc165.createOcean(T162, { grid: mkG165() });
+          const oldT = o2.uniforms.uGrid.value; oldT.dispose = () => { throw new Error('od'); };
+          o2.setGrid(mkG165()); f695b = o2.uniforms.uGrid.value !== oldT; o2.dispose();
+          const o3 = oc165.createOcean(T162, { grid: mkG165(), levels: [{ s: Symbol('s'), n: Symbol('n') }, { s: 10, n: 8 }] });
+          f695c = !!o3 && syncMar('ocean.js'); if (o3) o3.dispose();
+        } catch (_) {}
+        ok(f695a, 'סבב 165 / F695 (א): maritime/src/ocean.js מבודד dispose של parent/uGrid/uNorm');
+        ok(f695b, 'סבב 165 / F695 (ב): maritime/src/ocean.js מחליף טקסטורת uGrid גם כששחרור הישנה זורק');
+        ok(f695c, 'סבב 165 / F695 (ג): maritime/src/ocean.js עמיד ל-Symbol ב-levels ומסונכרן 3x');
+
+        let f696a = false, f696b = false, f696c = false;
+        try {
+          const sc = new T162.Scene(); const p = pt165.createPort(T162, { grid: mkG165(), features: [{ kind: 'buoy', pts: [[-100, 0]], tags: { 'seamark:buoy_lateral:colour': 'red' } }] });
+          sc.add(p.group); let md = false;
+          p.group.traverse(o => { if (o.geometry) o.geometry.dispose = () => { throw new Error('g'); }; if (o.material) { const om = o.material.dispose.bind(o.material); o.material.dispose = () => { md = true; om(); }; } });
+          p.dispose(); f696a = md && p.group.parent === null;
+          const p2 = pt165.createPort(T162, { grid: mkG165(), features: [{ kind: 'buoy', pts: [[-100, 0]], tags: { 'seamark:buoy_lateral:colour': 123 } }] });
+          f696b = !!p2 && p2.stats.buoys === 1; if (p2) p2.dispose();
+          const p3 = pt165.createPort(T162, { grid: mkG165(), groundH: () => { throw new Error('gh'); }, features: [{ kind: 'light', pts: [[50, 0]], tags: {} }] });
+          f696c = !!p3 && p3.stats.lights === 1 && syncMar('port.js'); if (p3) p3.dispose();
+        } catch (_) {}
+        ok(f696a, 'סבב 165 / F696 (א): maritime/src/port.js מבודד dispose והסרת group');
+        ok(f696b, 'סבב 165 / F696 (ב): maritime/src/port.js עמיד לתג צבע מצוף שאינו מחרוזת');
+        ok(f696c, 'סבב 165 / F696 (ג): maritime/src/port.js שורד groundH זורק ומסונכרן 3x');
+
+        let f697a = false, f697b = false, f697c = false;
+        try {
+          const sc = new T162.Scene(); const t1 = tr165.createTraffic(T162, { features: [] }); sc.add(t1.group);
+          let wd = false; t1.group.children.find(c => c.name === 'ships-container').geometry.dispose = () => { throw new Error('c'); };
+          const ow = t1.wakes.geometry.dispose.bind(t1.wakes.geometry); t1.wakes.geometry.dispose = () => { wd = true; ow(); };
+          t1.dispose(); f697a = wd && t1.group.parent === null;
+          const t2 = tr165.createTraffic(T162, { features: [{ kind: 'marina', pts: [[0, 0], [50, 0], [50, 50]] }], seaHeight: () => { throw new Error('sh'); } });
+          t2.update(1, { x: 4, z: 0 }); f697b = true; t2.dispose();
+          const t3 = tr165.createTraffic(T162, { oceanUniforms: null, features: [] });
+          t3.update(1, { x: 4, z: 0 }); f697c = !!t3.wakes && syncMar('traffic.js'); t3.dispose();
+        } catch (_) {}
+        ok(f697a, 'סבב 165 / F697 (א): maritime/src/traffic.js מבודד dispose של כל הכלים והשובלים');
+        ok(f697b, 'סבב 165 / F697 (ב): maritime/src/traffic.js שורד seaHeight זורק בתוך poseOnWaves');
+        ok(f697c, 'סבב 165 / F697 (ג): maritime/src/traffic.js שורד oceanUniforms=null ומסונכרן 3x');
+
+        let f698a = false, f698b = false, f698c = false;
+        try {
+          const sc = new T162.Scene(); const b1 = bc165.createBeach(T162, { grid: mkG165(25, -600) }); sc.add(b1.group);
+          let md = false;
+          b1.group.traverse(o => { if (o.geometry) o.geometry.dispose = () => { throw new Error('g'); }; if (o.material) { const om = o.material.dispose.bind(o.material); o.material.dispose = () => { md = true; om(); }; } });
+          b1.dispose(); f698a = md && b1.group.parent === null;
+          const b2 = bc165.createBeach(T162, { grid: mkG165(25, -600), seaHeight: () => { throw new Error('sh'); } });
+          b2.update(1, { swash: 0.5, lit: 1 }); f698b = b2.swimmers.length > 0; b2.dispose();
+          const b3 = bc165.createBeach(T162, { grid: mkG165(25, -600), groundH: () => { throw new Error('gh'); } });
+          f698c = b3.towers.length > 0 && syncMar('beach.js'); b3.dispose();
+        } catch (_) {}
+        ok(f698a, 'סבב 165 / F698 (א): maritime/src/beach.js מבודד dispose והסרת group');
+        ok(f698b, 'סבב 165 / F698 (ב): maritime/src/beach.js שורד seaHeight זורק בתוך update');
+        ok(f698c, 'סבב 165 / F698 (ג): maritime/src/beach.js שורד groundH זורק ומסונכרן 3x');
+
+        // סבב 166: F699–F702
+        let f699a = false, f699b = false, f699c = false;
+        try {
+          const fr = Object.freeze({});
+          vm126.runInNewContext(sChEng162, { window: fr, self: fr, Object, Array, Int8Array, Int16Array, Int32Array, Uint8Array, Uint32Array, Float64Array, Math, Number, String, Date, console });
+          f699a = true;
+          const m = { exports: {} }, msgs = [], so = { postMessage(x) { msgs.push(x); }, onmessage: null };
+          vm126.runInNewContext(sChEng162, { module: m, exports: m.exports, self: so, Object, Array, Int8Array, Int16Array, Int32Array, Uint8Array, Uint32Array, Float64Array, Math, Number, String, Date, console });
+          const E = m.exports.ENGINE({ ttBits: 8 });
+          m.exports.WORKER_MAIN(E, () => ({}));
+          so.onmessage(null); so.onmessage({ data: { id: 9, moves: 99, opt: { maxDepth: 1, time: 50 } } });
+          f699b = msgs.length >= 2 && msgs[1].id === 9 && !msgs[1].error;
+          E.setFen('4k3/4r3/8/8/8/8/P3R3/4K3 w - - 0 1');
+          E.make(E.uciToMove('a2a3'));
+          const fb = E.getFen(); E.san(E.sqOf('e7') | (E.sqOf('d7') << 7));
+          f699c = fb === E.getFen();
+        } catch (_) {}
+        ok(f699a, 'סבב 166 / F699 (א): mods/chess/engine.js שורד root קפוא');
+        ok(f699b, 'סבב 166 / F699 (ב): mods/chess/engine.js WORKER_MAIN עמיד ל-ev=null ול-moves שאינו מערך');
+        ok(f699c, 'סבב 166 / F699 (ג): mods/chess/engine.js san() לא משחית את הלוח בביטול כפול על מהלך מרותק לא חוקי');
+
+        let f700a = false, f700b = false, f700c = false;
+        try {
+          vm126.runInNewContext(sChMen162, { window: Object.freeze({}), self: Object.freeze({}), Object, Array, Math, Number, String, console });
+          f700a = true;
+          const mm = { exports: {} }, me = { exports: {} };
+          vm126.runInNewContext(sChMen162, { module: mm, exports: mm.exports, Object, Array, Math, Number, String, console });
+          vm126.runInNewContext(sChEng162, { module: me, exports: me.exports, Object, Array, Int8Array, Int16Array, Int32Array, Uint8Array, Uint32Array, Float64Array, Math, Number, String, Date, console });
+          let unm = false, tc = 0;
+          try { mm.exports.ANALYSE({ MATE: 31000, think() { if (++tc === 1) return { move: 1, score: 0, pv: [1], nodes: 1 }; throw new Error('t'); }, moveToUci: () => 'e2e4', uciToMove: () => 2, make: () => true, status: () => 'play', unmake() { unm = true; } }, 'd2d4', 2); } catch (_) {}
+          f700b = unm;
+          const X = me.exports.ENGINE({ ttBits: 8 }); let u2 = 0; const ou = X.unmake.bind(X);
+          try { mm.exports.explainEngineMove(Object.assign({}, X, { status() { throw new Error('s'); }, unmake() { u2++; ou(); } }), X.START, 'e2e4', 0); } catch (_) {}
+          const sm = mm.exports.summary([{ cat: 'blunder', loss: Symbol('l'), principle: 'hanging' }, { cat: 'mistake', loss: 200, principle: 'hanging' }]);
+          f700c = u2 >= 1 && sm && sm.total === 2;
+        } catch (_) {}
+        ok(f700a, 'סבב 166 / F700 (א): mods/chess/mentor.js שורד root קפוא');
+        ok(f700b, 'סבב 166 / F700 (ב): mods/chess/mentor.js משחזר E.unmake ב-finally בתוך ANALYSE');
+        ok(f700c, 'סבב 166 / F700 (ג): mods/chess/mentor.js משחזר unmake ב-explainEngineMove ועמיד ל-Symbol ב-summary');
+
+        let f701a = false, f701b = false, f701c = false;
+        try {
+          vm126.runInNewContext(sChLes162, { window: Object.freeze({}), self: Object.freeze({}), Object, Array, Math, Number, String, console });
+          f701a = true;
+          const ml = { exports: {} };
+          vm126.runInNewContext(sChLes162, { module: ml, exports: ml.exports, Object, Array, Math, Number, String, console });
+          let unm = false;
+          const r1 = ml.exports.check({ setFen() {}, uciToMove: () => 1, make: () => true, status: () => 'play', think() { throw new Error('t'); }, unmake() { unm = true; throw new Error('u'); } }, { type: 'mate', n: 2, fen: '8/8/8/8/8/8/8/4K2k w - - 0 1', solutions: ['e1e2'] }, 'e1f1', true);
+          f701b = unm && r1 && r1.ok === false && r1.legal === true;
+          const r2 = ml.exports.check({ setFen() { throw new Error('f'); }, uciToMove: () => 1, make: () => true, status: () => 'play', unmake() {} }, { type: 'best', fen: 'x', solutions: ['e2e4'] }, 'e2e4');
+          f701c = r2 && r2.ok === false && r2.legal === false;
+        } catch (_) {}
+        ok(f701a, 'סבב 166 / F701 (א): mods/chess/lessons.js שורד root קפוא');
+        ok(f701b, 'סבב 166 / F701 (ב): mods/chess/lessons.js שורד think/unmake זורקים בתוך check()');
+        ok(f701c, 'סבב 166 / F701 (ג): mods/chess/lessons.js שורד setFen זורק בתוך check()');
+
+        const sPg166 = read126('procgen/js/procgen.js');
+        let f702a = false, f702b = false, f702c = false;
+        try {
+          vm126.runInNewContext(sPg166, { self: Object.freeze({}), Object, Array, Map, Set, Math, Number, String, Float32Array, Float64Array, Uint8Array, Date, console });
+          f702a = true;
+          const mp = { exports: {} };
+          vm126.runInNewContext(sPg166, { module: mp, exports: mp.exports, Object, Array, Map, Set, Math, Number, String, Float32Array, Float64Array, Uint8Array, Date, console });
+          const r1 = mp.exports.generateTile({ k: 't1', o: [0, 0], rd: [{ n: 'M', c: 2, r: [100, 100, 500, 0] }], b: [] }, { p_style_given_road_class: { v: { '2': { s1: Symbol('w'), s2: 1 } } }, params: { s1: {}, s2: {} } });
+          f702b = !!r1 && r1.roads.length === 1;
+          const r2 = mp.exports.generateTile({ k: 't2', o: [0, 0], rd: 123, b: { bad: 1 } }, { params: {} });
+          f702c = !!r2 && r2.total === 0 && read126('integration/world/mods/procgen/js/procgen.js') === sPg166 && read126('preview/world/mods/procgen/js/procgen.js') === sPg166;
+        } catch (_) {}
+        ok(f702a, 'סבב 166 / F702 (א): procgen/js/procgen.js שורד root קפוא');
+        ok(f702b, 'סבב 166 / F702 (ב): procgen/js/procgen.js עמיד למשקלות Symbol ב-pick ו-styleProbs');
+        ok(f702c, 'סבב 166 / F702 (ג): procgen/js/procgen.js עמיד ל-tile.rd ו-tile.b שאינם מערכים ומסונכרן 3x');
+      }
     }
   }
 
