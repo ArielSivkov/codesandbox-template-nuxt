@@ -38,10 +38,10 @@ export class ShipSim {
   /** world: { center:{x,y,z}, R, mu?, surface(x,z) → {y,type} } */
   constructor(params = SHIP, world) {
     const p = { ...SHIP, ...(params && typeof params === 'object' ? params : {}) };
-    if (!(Number.isFinite(p.mass) && p.mass > 0)) p.mass = SHIP.mass;
-    if (!(Number.isFinite(p.accBoost) && p.accBoost > 0)) p.accBoost = SHIP.accBoost;
-    if (!(Number.isFinite(p.noseR) && p.noseR > 0)) p.noseR = SHIP.noseR;
-    if (!(Number.isFinite(p.tauRate) && p.tauRate > 0)) p.tauRate = SHIP.tauRate;
+    for (const k of ['mass', 'accMain', 'accBoost', 'accRcs', 'accRev', 'angAcc', 'rateMax', 'tauRate', 'noseR', 'gearH', 'vmaxLow']) {
+      if (!(typeof p[k] === 'number' && Number.isFinite(p[k]) && p[k] > 0)) p[k] = SHIP[k];
+    }
+    if (!(typeof p.CdA === 'number' && Number.isFinite(p.CdA) && p.CdA >= 0)) p.CdA = SHIP.CdA;
     this.P = p;
     this.world = world && world.center && Number.isFinite(world.R) ? world : { center: { x: 0, y: -6371000, z: 0 }, R: 6371000, surface: () => ({ y: 0, type: 'ground' }) };
     this.h = 1 / 120; this.acc = 0; this.t = 0;
@@ -67,11 +67,13 @@ export class ShipSim {
   }
   get mu() { return this.world.mu || MU; }
   up(p, o) {
-    if (!o || typeof o !== 'object' || Object.isFrozen(o)) o = {};
-    if (!p || typeof p !== 'object' || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) { o.x = 0; o.y = 1; o.z = 0; return o; }
-    const c = this.world.center; const dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, l = Math.hypot(dx, dy, dz);
-    if (!Number.isFinite(l) || l < 1e-9) { o.x = 0; o.y = 1; o.z = 0; return o; }
-    o.x = dx / l; o.y = dy / l; o.z = dz / l; return o;
+    if (!o || typeof o !== 'object' || Object.isFrozen(o) || !Object.isExtensible(o)) o = {};
+    let rx = 0, ry = 1, rz = 0;
+    if (p && typeof p === 'object' && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)) {
+      const c = this.world.center; const dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, l = Math.hypot(dx, dy, dz);
+      if (Number.isFinite(l) && l >= 1e-9) { rx = dx / l; ry = dy / l; rz = dz / l; }
+    }
+    try { o.x = rx; o.y = ry; o.z = rz; return o; } catch (_) { return { x: rx, y: ry, z: rz }; }
   }
   r() { const c = this.world.center; return Math.hypot(this.pos.x - c.x, this.pos.y - c.y, this.pos.z - c.z); }
   altitude() { return this.r() - this.world.R; }
@@ -142,18 +144,22 @@ export class ShipSim {
       const vn = v.x * u.x + v.y * u.y + v.z * u.z;
       if (vn < -8 && !this.landed) { this.crashed = `פגיעה בקרקע ${(-vn).toFixed(0)} מ'/ש'`; this.events.push('crash'); v.x = v.y = v.z = 0; return; }
       if (near) p.y = gy; if (vn < 0) { v.x -= vn * u.x; v.y -= vn * u.y; v.z -= vn * u.z; }
-      if (!this.landed && Math.abs(inp.thrust || 0) < 0.05) { this.landed = true; this.events.push('landed'); }
+      const thrSafe = fin0(inp.thrust), sySafe = fin0(inp.strafeY);
+      if (!this.landed && Math.abs(thrSafe) < 0.05) { this.landed = true; this.events.push('landed'); }
       v.x *= 0.9; v.y *= 0.9; v.z *= 0.9;
-    } else if (this.landed && (inp.strafeY > 0 || (inp.thrust || 0) > 0.05)) { this.landed = false; this.events.push('liftoff'); }
+    } else if (this.landed && (fin0(inp.strafeY) > 0 || fin0(inp.thrust) > 0.05)) { this.landed = false; this.events.push('liftoff'); }
   }
   renderPose(out = { pos: {}, q: {} }) {
-    if (!out || typeof out !== 'object' || Object.isFrozen(out)) out = { pos: {}, q: {} };
-    if (!out.pos || typeof out.pos !== 'object' || Object.isFrozen(out.pos)) out.pos = {};
-    if (!out.q || typeof out.q !== 'object' || Object.isFrozen(out.q)) out.q = {};
-    const a = this.alpha_r || 0, P0 = this.prev.pos, P1 = this.pos; out.pos.x = P0.x + (P1.x - P0.x) * a; out.pos.y = P0.y + (P1.y - P0.y) * a; out.pos.z = P0.z + (P1.z - P0.z) * a;
+    if (!out || typeof out !== 'object' || Object.isFrozen(out) || !Object.isExtensible(out)) out = { pos: {}, q: {} };
+    if (!out.pos || typeof out.pos !== 'object' || Object.isFrozen(out.pos) || !Object.isExtensible(out.pos)) { try { out.pos = {}; } catch (_) { out = { pos: {}, q: {} }; } }
+    if (!out.q || typeof out.q !== 'object' || Object.isFrozen(out.q) || !Object.isExtensible(out.q)) { try { out.q = {}; } catch (_) { out = { pos: {}, q: {} }; } }
+    const a = this.alpha_r || 0, P0 = this.prev.pos, P1 = this.pos;
+    const px = P0.x + (P1.x - P0.x) * a, py = P0.y + (P1.y - P0.y) * a, pz = P0.z + (P1.z - P0.z) * a;
     const q0 = this.prev.q, q1 = this.q, sg = q0.x * q1.x + q0.y * q1.y + q0.z * q1.z + q0.w * q1.w < 0 ? -1 : 1;
-    out.q.x = q0.x + (sg * q1.x - q0.x) * a; out.q.y = q0.y + (sg * q1.y - q0.y) * a; out.q.z = q0.z + (sg * q1.z - q0.z) * a; out.q.w = q0.w + (sg * q1.w - q0.w) * a;
-    const n = Math.hypot(out.q.x, out.q.y, out.q.z, out.q.w) || 1; out.q.x /= n; out.q.y /= n; out.q.z /= n; out.q.w /= n; return out;
+    let qx = q0.x + (sg * q1.x - q0.x) * a, qy = q0.y + (sg * q1.y - q0.y) * a, qz = q0.z + (sg * q1.z - q0.z) * a, qw = q0.w + (sg * q1.w - q0.w) * a;
+    const n = Math.hypot(qx, qy, qz, qw) || 1; qx /= n; qy /= n; qz /= n; qw /= n;
+    try { out.pos.x = px; out.pos.y = py; out.pos.z = pz; out.q.x = qx; out.q.y = qy; out.q.z = qz; out.q.w = qw; return out; }
+    catch (_) { return { pos: { x: px, y: py, z: pz }, q: { x: qx, y: qy, z: qz, w: qw } }; }
   }
   /** Two-body orbit elements from the state vector. */
   orbit() {

@@ -65,8 +65,12 @@ function tmSetup(el, lat0, lon0, k0, FE, FN) {
 }
 function tmFwdRaw(T, p, l) {
   const { e, al, A } = T, dl = l - T.lon0;
-  const t = Math.sinh(Math.atanh(Math.sin(p)) - e * Math.atanh(e * Math.sin(p)));
-  const xi1 = Math.atan2(t, Math.cos(dl)), eta1 = Math.atanh(Math.sin(dl) / Math.sqrt(1 + t * t));
+  const pCl = Math.max(-89.999 * D2R, Math.min(89.999 * D2R, p));
+  const sp = Math.sin(pCl);
+  const t = Math.sinh(Math.atanh(sp) - e * Math.atanh(e * sp));
+  const xi1 = Math.atan2(t, Math.cos(dl));
+  const sRatio = Math.max(-0.999999, Math.min(0.999999, Math.sin(dl) / Math.sqrt(1 + t * t)));
+  const eta1 = Math.max(-2.5, Math.min(2.5, Math.atanh(sRatio)));
   let xi = xi1, eta = eta1;
   for (let j = 1; j <= 6; j++) { xi += al[j] * Math.sin(2 * j * xi1) * Math.cosh(2 * j * eta1); eta += al[j] * Math.cos(2 * j * xi1) * Math.sinh(2 * j * eta1); }
   return { x: A * eta, y: A * xi };
@@ -153,11 +157,13 @@ export class LocalFrame {
   height(x, y, z, exact) { const lx = Number.isFinite(x) ? x : 0, ly = Number.isFinite(y) ? y : 0, lz = Number.isFinite(z) ? z : 0; if (exact) return this.localToLla(lx, ly, lz).h; const c = this.center; return Math.hypot(lx - c.x, ly - c.y, lz - c.z) - this.R; }
   /** Unit "up" (radial from the sphere centre) at a local point. */
   up(x, y, z, out = {}) {
-    if (!out || typeof out !== 'object' || Object.isFrozen(out)) out = {};
+    if (!out || typeof out !== 'object' || Object.isFrozen(out) || !Object.isExtensible(out)) out = {};
     const lx = Number.isFinite(x) ? x : 0, ly = Number.isFinite(y) ? y : 0, lz = Number.isFinite(z) ? z : 0;
     const c = this.center, dx = lx - c.x, dy = ly - c.y, dz = lz - c.z, l = Math.hypot(dx, dy, dz);
-    if (!Number.isFinite(l) || l < 1e-9) { out.x = 0; out.y = 1; out.z = 0; return out; }
-    out.x = dx / l; out.y = dy / l; out.z = dz / l; return out;
+    const rx = (!Number.isFinite(l) || l < 1e-9) ? 0 : dx / l;
+    const ry = (!Number.isFinite(l) || l < 1e-9) ? 1 : dy / l;
+    const rz = (!Number.isFinite(l) || l < 1e-9) ? 0 : dz / l;
+    try { out.x = rx; out.y = ry; out.z = rz; return out; } catch (_) { return { x: rx, y: ry, z: rz }; }
   }
 }
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

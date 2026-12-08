@@ -23,17 +23,27 @@
     create(now) { return { t0: (typeof now === 'number' && Number.isFinite(now)) ? now : 0, tFirst: null, fixes: [] }; },
     push(st, f) {
       const ok = v => typeof v === 'number' && Number.isFinite(v);
-      if (!st || typeof st !== 'object' || Object.isFrozen(st) || !Array.isArray(st.fixes) || Object.isFrozen(st.fixes) || !f || !ok(f.lat) || !ok(f.lon) || !ok(f.acc) || !ok(f.t) || f.acc <= 0 || Math.abs(f.lat) > 90 || Math.abs(f.lon) > 180) return false;
-      if (st.tFirst === null || !ok(st.tFirst)) st.tFirst = f.t;
-      st.fixes.push({ lat: f.lat, lon: f.lon, acc: f.acc, t: f.t }); if (st.fixes.length > 40) st.fixes.splice(0, st.fixes.length - 40);
+      if (!st || typeof st !== 'object' || Object.isFrozen(st) || !Array.isArray(st.fixes) || Object.isFrozen(st.fixes) || !f || typeof f !== 'object' || !ok(f.lat) || !ok(f.lon) || !ok(f.acc) || !ok(f.t) || f.acc <= 0 || Math.abs(f.lat) > 90 || Math.abs(f.lon) > 180) return false;
+      try {
+        if (st.tFirst === null || !ok(st.tFirst)) st.tFirst = f.t;
+        st.fixes.push({ lat: f.lat, lon: f.lon, acc: f.acc, t: f.t }); if (st.fixes.length > 40) st.fixes.splice(0, st.fixes.length - 40);
+      } catch (_) { return false; }
       return true;
     },
     /** הערכת מיקום מהקריאות הטריות: ממוצע משוקלל (1/acc²) של הקריאות שקרובות בדיוקן לטובה ביותר. */
     estimate(st, now) {
-      if (!st || !Array.isArray(st.fixes) || typeof now !== 'number' || !Number.isFinite(now)) return null;
+      if (!st || typeof st !== 'object' || !Array.isArray(st.fixes) || typeof now !== 'number' || !Number.isFinite(now)) return null;
       const ok = v => typeof v === 'number' && Number.isFinite(v);
-      const w = st.fixes.filter(f => f && ok(f.lat) && ok(f.lon) && ok(f.acc) && ok(f.t) && f.acc > 0 && now - f.t >= -1 && now - f.t <= core.WINDOW_S && f.acc <= core.MAX_ACC); if (!w.length) return null;
-      const best = Math.min(...w.map(f => f.acc)), used = w.filter(f => f.acc <= Math.max(best * 2, best + 3));
+      const w = [];
+      let best = Infinity;
+      for (let i = 0; i < st.fixes.length; i++) {
+        const f = st.fixes[i];
+        if (!f || typeof f !== 'object' || !ok(f.lat) || !ok(f.lon) || !ok(f.acc) || !ok(f.t) || f.acc <= 0 || Math.abs(f.lat) > 90 || Math.abs(f.lon) > 180 || now - f.t < -1 || now - f.t > core.WINDOW_S || f.acc > core.MAX_ACC) continue;
+        w.push(f);
+        if (f.acc < best) best = f.acc;
+      }
+      if (!w.length) return null;
+      const cut = Math.max(best * 2, best + 3), used = w.filter(f => f.acc <= cut);
       let sw = 0, lat = 0, lon = 0; for (const f of used) { const a = Math.max(f.acc, 0.1), k = 1 / (a * a); sw += k; lat += f.lat * k; lon += f.lon * k; }
       if (!(sw > 0) || !Number.isFinite(sw)) return null;
       const e = { lat: lat / sw, lon: lon / sw, acc: best, n: used.length, spread: 0 };
@@ -42,7 +52,7 @@
     },
     /** {done, reason: 'locked'|'timeout'|'nofix'|null, e} */
     status(st, now) {
-      if (!st || typeof now !== 'number' || !Number.isFinite(now)) return { done: false, reason: null, e: null };
+      if (!st || typeof st !== 'object' || typeof now !== 'number' || !Number.isFinite(now)) return { done: false, reason: null, e: null };
       const e = core.estimate(st, now);
       if (st.tFirst === null || typeof st.tFirst !== 'number' || !Number.isFinite(st.tFirst)) {
         const t0 = (typeof st.t0 === 'number' && Number.isFinite(st.t0)) ? st.t0 : 0;
@@ -59,5 +69,6 @@
     },
   };
   Object.freeze(core);
-  if (typeof module !== 'undefined' && module.exports) module.exports = core; else if (root) root.GPSLock = core;
-})(typeof window !== 'undefined' ? window : typeof globalThis !== 'undefined' ? globalThis : this);
+  if (typeof module !== 'undefined' && module && module.exports) module.exports = core;
+  else if (root) try { root.GPSLock = core; } catch (_) {}
+})(typeof window !== 'undefined' ? window : typeof globalThis !== 'undefined' ? globalThis : null);

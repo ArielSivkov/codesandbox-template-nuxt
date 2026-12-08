@@ -55,13 +55,14 @@ function solarCoordinates(date) {
   const T = (jd - 2451545.0) / 36525.0;
   const L0 = mod(280.46646 + T * (36000.76983 + T * 0.0003032), 360);
   const M = 357.52911 + T * (35999.05029 - 0.0001537 * T);
-  const e = 0.016708634 - T * (0.000042037 + 0.0000001267 * T);
+  const eRaw = 0.016708634 - T * (0.000042037 + 0.0000001267 * T);
+  const e = Math.max(0, Math.min(0.9, eRaw));
   const Mr = M * D2R;
   const C = Math.sin(Mr) * (1.914602 - T * (0.004817 + 0.000014 * T)) +
             Math.sin(2 * Mr) * (0.019993 - 0.000101 * T) + Math.sin(3 * Mr) * 0.000289;
   const trueLong = L0 + C;
   const trueAnom = M + C;
-  const R = (1.000001018 * (1 - e * e)) / (1 + e * Math.cos(trueAnom * D2R)); // AU
+  const R = Math.max(0.1, (1.000001018 * (1 - e * e)) / Math.max(0.05, 1 + e * Math.cos(trueAnom * D2R))); // AU
   const omega = 125.04 - 1934.136 * T;
   const lambda = trueLong - 0.00569 - 0.00478 * Math.sin(omega * D2R);         // apparent longitude
   const eps0 = 23 + (26 + (21.448 - T * (46.815 + T * (0.00059 - T * 0.001813))) / 60) / 60;
@@ -136,7 +137,9 @@ function sunVector(elevationDeg, azimuthDeg, gammaDeg = 0) {
 const ITM_LON0 = 35 + 12 / 60 + 16.261 / 3600;
 function itmConvergence(lat, lon) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return 0;
-  const dl = (lon - ITM_LON0) * D2R, p = lat * D2R;
+  const la = Math.max(-90, Math.min(90, lat));
+  const lo = mod(lon + 180, 360) - 180;
+  const dl = (lo - ITM_LON0) * D2R, p = la * D2R;
   // TM series (Snyder 1987, "Map Projections – A Working Manual", USGS PP 1395, §8):
   // γ = Δλ·sinφ·[1 + (Δλ·cosφ)²/3·(1 + 3η² + …)]; the η² (ellipsoid) part is ignored [approx, <1e-5 deg here]
   return R2D * dl * Math.sin(p) * (1 + (dl * Math.cos(p)) ** 2 / 3);
@@ -173,9 +176,14 @@ function israelOffsetRule(ms) {
 
 /** Convert a local wall-clock time in a zone to a UTC Date (handles DST; ambiguous hour → first). */
 function localToUtc(y, m, d, hh = 0, mm = 0, ss = 0, timeZone = 'Asia/Jerusalem') {
-  const yy = Number.isFinite(y) ? y : 2000, mo = Number.isFinite(m) ? m : 1, dd = Number.isFinite(d) ? d : 1;
-  const h0 = Number.isFinite(hh) ? hh : 0, m0 = Number.isFinite(mm) ? mm : 0, s0 = Number.isFinite(ss) ? ss : 0;
+  const yy = (Number.isFinite(y) && y >= -200000 && y <= 200000) ? y : 2000;
+  const mo = Number.isFinite(m) ? Math.max(-1200, Math.min(1200, m)) : 1;
+  const dd = Number.isFinite(d) ? Math.max(-36600, Math.min(36600, d)) : 1;
+  const h0 = Number.isFinite(hh) ? Math.max(-8760, Math.min(8760, hh)) : 0;
+  const m0 = Number.isFinite(mm) ? Math.max(-525600, Math.min(525600, mm)) : 0;
+  const s0 = Number.isFinite(ss) ? Math.max(-31536000, Math.min(31536000, ss)) : 0;
   const naive = Date.UTC(yy, mo - 1, dd, h0, m0, s0);
+  if (!Number.isFinite(naive)) return new Date(Date.UTC(2000, 0, 1));
   let ms = naive - tzOffsetMinutes(naive, timeZone) * 60000;
   ms = naive - tzOffsetMinutes(ms, timeZone) * 60000;
   return new Date(ms);
@@ -268,15 +276,17 @@ __m.shadow = (function () {
  *   NOTE: shadow.py uses the geometric (unrefracted) elevation; difference is ~0.16° at 5°, 0.09° at 10°.
  */
 const { sunPosition, D2R } = __m.sun;
-
 /** Shadow of height h (m) for a given sun {elevation, azimuth} (deg). Returns null when sun ≤ 0°. */
 function shadowFromSun(h, sun, gammaDeg = 0) {
-  if (!sun || !Number.isFinite(h) || h < 0 || !Number.isFinite(sun.elevation) || !Number.isFinite(sun.azimuth) || sun.elevation <= 0) return null;
-  const el = Math.min(89.999, sun.elevation);
+  if (!sun || typeof sun !== 'object' || !Number.isFinite(h) || h < 0) return null;
+  let elev, az;
+  try { elev = sun.elevation; az = sun.azimuth; } catch (_) { return null; }
+  if (!Number.isFinite(elev) || !Number.isFinite(az) || elev <= 0) return null;
+  const el = Math.min(89.999, elev);
   const t = Math.tan(el * D2R);
   const L = h / t;
   if (!Number.isFinite(L)) return null;
-  const dirAz = ((sun.azimuth + 180) % 360 + 360) % 360;  // true azimuth of the shadow direction [0,360)
+  const dirAz = ((az + 180) % 360 + 360) % 360;  // true azimuth of the shadow direction [0,360)
   const a = (dirAz - (Number.isFinite(gammaDeg) ? gammaDeg : 0)) * D2R;                      // grid azimuth if gamma given
   // ground vector in the twin frame (x east, z south)
   return { length: L, azimuth: dirAz, dx: L * Math.sin(a), dz: -L * Math.cos(a), ratio: 1 / t,
@@ -308,9 +318,10 @@ function heightFromShadow(L, date, lat, lon, lenSigma = 0.5, elevSigmaDeg = 0.1,
   const es = Number.isFinite(elevSigmaDeg) ? elevSigmaDeg : 0.1;
   const s = sunPosition(date, lat, lon, o);
   if (s.elevation <= 5) throw new Error(`sun too low for a reliable measurement (${s.elevation.toFixed(1)} deg)`);
-  const t = Math.tan(s.elevation * D2R);
+  const el = Math.min(89.999, s.elevation);
+  const t = Math.tan(el * D2R);
   const h = L * t;
-  const sigma = Math.hypot(t * ls, L / Math.cos(s.elevation * D2R) ** 2 * es * D2R);
+  const sigma = Math.hypot(t * ls, L / Math.cos(el * D2R) ** 2 * es * D2R);
   return { h, sigma, sun_elev: s.elevation, sun_az: s.azimuth, shadow_dir_az: (s.azimuth + 180) % 360 };
 }
 
@@ -351,7 +362,10 @@ function pointInPolygon(x, z, poly) {
   let inside = false;
   for (let i = 0, j = valid.length - 1; i < valid.length; j = i++) {
     const [xi, zi] = valid[i], [xj, zj] = valid[j];
-    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    if ((zi > z) !== (zj > z)) {
+      const t = (z - zi) / (zj - zi);
+      if (Number.isFinite(t) && x < xi + (xj - xi) * t) inside = !inside;
+    }
   }
   return inside;
 }
@@ -359,10 +373,18 @@ function pointInPolygon(x, z, poly) {
 /** Andrew's monotone chain convex hull. */
 function convexHull(points) {
   if (!Array.isArray(points) || !points.length) return [];
-  const p = points.filter(q => Array.isArray(q) && q.length >= 2 && Number.isFinite(q[0]) && Number.isFinite(q[1]))
+  const raw = points.filter(q => Array.isArray(q) && q.length >= 2 && Number.isFinite(q[0]) && Number.isFinite(q[1]))
     .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const p = [];
+  for (const q of raw) {
+    const prev = p[p.length - 1];
+    if (!prev || prev[0] !== q[0] || prev[1] !== q[1]) p.push(q);
+  }
   if (p.length < 3) return p;
-  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  let scale = 1;
+  for (const q of p) { const m = Math.max(Math.abs(q[0]), Math.abs(q[1])); if (m > scale) scale = m; }
+  const inv = scale > 1e100 ? 1 / scale : 1;
+  const cross = (o, a, b) => ((a[0] - o[0]) * inv) * ((b[1] - o[1]) * inv) - ((a[1] - o[1]) * inv) * ((b[0] - o[0]) * inv);
   const lower = [], upper = [];
   for (const q of p) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop(); lower.push(q); }
   for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop(); upper.push(q); }
@@ -538,25 +560,32 @@ function createWind(o = {}) {
 
   /** Mean (no gust, no buildings) horizontal speed at height above ground z. */
   function meanSpeed(z) {
-    const sp10 = Number.isFinite(W.speed10) && W.speed10 > 0 ? W.speed10 : 0;
+    const sp10 = (typeof W.speed10 === 'number' && Number.isFinite(W.speed10) && W.speed10 > 0) ? W.speed10 : 0;
     if (!Number.isFinite(z) || sp10 === 0) return 0;
-    const uStarOpen = (sp10 * KAPPA) / Math.log(10 / W.z0open);
-    const ub = logLaw(W.zb, uStarOpen, W.z0open);                   // [W1] speed at blending height
-    if (W.sea && !(W.Hm > 0)) {                                     // [W7] open sea, Charnock roughness
-      const us = seaUstar(ub, W.zb), z0s = seaZ0(us);
+    const z0open = (typeof W.z0open === 'number' && Number.isFinite(W.z0open) && W.z0open > 0 && W.z0open < 10) ? W.z0open : 0.03;
+    const hm = (typeof W.Hm === 'number' && Number.isFinite(W.Hm) && W.Hm > 0) ? W.Hm : 0;
+    const z0 = (typeof W.z0 === 'number' && Number.isFinite(W.z0) && W.z0 > 0) ? W.z0 : 1.0;
+    const d = (typeof W.d === 'number' && Number.isFinite(W.d) && W.d >= 0) ? W.d : 0;
+    const zb = Math.max((typeof W.zb === 'number' && Number.isFinite(W.zb) && W.zb > 0) ? W.zb : 60, 2 * hm, d + z0 * 2);
+    const canopyA = (typeof W.canopyA === 'number' && Number.isFinite(W.canopyA) && W.canopyA >= 0) ? W.canopyA : 2;
+    const uStarOpen = (sp10 * KAPPA) / Math.log(10 / z0open);
+    const ub = logLaw(zb, uStarOpen, z0open);                   // [W1] speed at blending height
+    if (W.sea && !(hm > 0)) {                                     // [W7] open sea, Charnock roughness
+      const us = seaUstar(ub, zb), z0s = seaZ0(us);
       return logLaw(Math.max(z, z0s * 1.0001), us, z0s);
     }
-    const uStar = (ub * KAPPA) / Math.log((W.zb - W.d) / W.z0);
-    const Hc = Math.max(W.Hm, W.d + W.z0 * 1.5);
-    if (z >= Hc || W.d === 0) return logLaw(Math.max(z, W.d + W.z0 * 1.0001), uStar, W.z0, W.d);
-    const uH = logLaw(Hc, uStar, W.z0, W.d);
-    return uH * Math.exp(W.canopyA * (Math.max(z, 0) / Hc - 1)); // [W2]
+    const uStar = (ub * KAPPA) / Math.log((zb - d) / z0);
+    const Hc = Math.max(hm, d + z0 * 1.5);
+    if (z >= Hc || d === 0) return logLaw(Math.max(z, d + z0 * 1.0001), uStar, z0, d);
+    const uH = logLaw(Hc, uStar, z0, d);
+    return uH * Math.exp(canopyA * (Math.max(z, 0) / Hc - 1)); // [W2]
   }
   W.meanSpeed = meanSpeed;
   W.W20 = () => {                                                  // 20 ft wind over open terrain
-    const sp10 = Number.isFinite(W.speed10) && W.speed10 > 0 ? W.speed10 : 0;
-    const uStarOpen = (sp10 * KAPPA) / Math.log(10 / W.z0open);
-    return logLaw(6.096, uStarOpen, W.z0open);
+    const sp10 = (typeof W.speed10 === 'number' && Number.isFinite(W.speed10) && W.speed10 > 0) ? W.speed10 : 0;
+    const z0open = (typeof W.z0open === 'number' && Number.isFinite(W.z0open) && W.z0open > 0 && W.z0open < 10) ? W.z0open : 0.03;
+    const uStarOpen = (sp10 * KAPPA) / Math.log(10 / z0open);
+    return logLaw(6.096, uStarOpen, z0open);
   };
 
   /** Advance turbulence by dt at reference height h (call once per physics step). [W3][W4][W5] */
@@ -565,7 +594,8 @@ function createWind(o = {}) {
     const sdt = Math.min(dt, 60);
     const hh = Number.isFinite(h) ? Math.max(h, 3) : 10;
     gs.t += sdt;
-    if (!W.gusts || !(W.speed10 > 0)) { gs.u = gs.v = gs.w = 0; return; }
+    const sp10 = (typeof W.speed10 === 'number' && Number.isFinite(W.speed10) && W.speed10 > 0) ? W.speed10 : 0;
+    if (!W.gusts || !(sp10 > 0)) { gs.u = gs.v = gs.w = 0; return; }
     const V = Math.max(1, meanSpeed(hh));
     const p = drydenParams(hh, W.W20());
     for (const [k, L] of [['u', p.Lu], ['v', p.Lv], ['w', p.Lw]]) {
@@ -578,10 +608,12 @@ function createWind(o = {}) {
   /** Local building modification (H1–H5). Returns {fx, fz (direction), f (speed factor), vy (vertical, × U), zone}. */
   function urban(x, y, z, fl) {
     let f = 1, vy = 0, zone = 'free', dirX = fl.x, dirZ = fl.z;
-    const yy = y - W.groundY;
+    const gY = (typeof W.groundY === 'number' && Number.isFinite(W.groundY)) ? W.groundY : 0;
+    const yy = y - gY;
     const px = -fl.z, pz = fl.x; // cross-wind unit vector
-    for (const b of W.buildings) {
-      if (!(b.h > 0) || !(b.sx > 0) || !(b.sz > 0)) continue;
+    const blds = Array.isArray(W.buildings) ? W.buildings : [];
+    for (const b of blds) {
+      if (!b || typeof b !== 'object' || !(typeof b.h === 'number' && Number.isFinite(b.h) && b.h > 0) || !(typeof b.sx === 'number' && Number.isFinite(b.sx) && b.sx > 0) || !(typeof b.sz === 'number' && Number.isFinite(b.sz) && b.sz > 0) || !Number.isFinite(b.x) || !Number.isFinite(b.z)) continue;
       const rot = (typeof b.rot === 'number' && Number.isFinite(b.rot)) ? b.rot : 0;
       const c = Math.cos(rot), s = Math.sin(rot);
       const dx = x - b.x, dz = z - b.z;
@@ -641,8 +673,9 @@ function createWind(o = {}) {
   /** 2D ray vs building boxes taller than yy (max 60 m). Returns nearest {t, h, nx, nz}. */
   function ray(x, z, yy, dx, dz) {
     let best = null;
-    for (const b of W.buildings) {
-      if (b.h <= yy) continue;
+    const blds = Array.isArray(W.buildings) ? W.buildings : [];
+    for (const b of blds) {
+      if (!b || typeof b !== 'object' || !(typeof b.h === 'number' && Number.isFinite(b.h) && b.h > yy) || !(typeof b.sx === 'number' && Number.isFinite(b.sx) && b.sx > 0) || !(typeof b.sz === 'number' && Number.isFinite(b.sz) && b.sz > 0) || !Number.isFinite(b.x) || !Number.isFinite(b.z)) continue;
       const rot = (typeof b.rot === 'number' && Number.isFinite(b.rot)) ? b.rot : 0;
       const c = Math.cos(rot), s = Math.sin(rot);
       const ox = (x - b.x) * c + (z - b.z) * s, oz = -(x - b.x) * s + (z - b.z) * c;
@@ -668,24 +701,31 @@ function createWind(o = {}) {
    */
   W.at = function (x, y, z, out = {}) {
     if (!out || typeof out !== 'object' || !Object.isExtensible(out) || Object.isFrozen(out)) out = {};
-    const px0 = Number.isFinite(x) ? x : 0, py0 = Number.isFinite(y) ? y : W.groundY, pz0 = Number.isFinite(z) ? z : 0;
+    const gY = (typeof W.groundY === 'number' && Number.isFinite(W.groundY)) ? W.groundY : 0;
+    const px0 = Number.isFinite(x) ? x : 0, py0 = Number.isFinite(y) ? y : gY, pz0 = Number.isFinite(z) ? z : 0;
     const fl = flow();
-    const zz = Math.max(0, py0 - W.groundY);
+    const zz = Math.max(0, py0 - gY);
     let U = meanSpeed(zz);
-    let u = W.urbanEffects && W.buildings.length ? urban(px0, py0, pz0, fl) : { f: 1, vy: 0, fx: fl.x, fz: fl.z, zone: 'free' };
+    const hasBlds = Array.isArray(W.buildings) && W.buildings.length > 0;
+    let u = W.urbanEffects && hasBlds ? urban(px0, py0, pz0, fl) : { f: 1, vy: 0, fx: fl.x, fz: fl.z, zone: 'free' };
     U *= u.f;
     let gx = 0, gy = 0, gz = 0;
     if (W.gusts && u.zone !== 'inside') {
       const p = drydenParams(Math.max(zz, 3), W.W20());
-      const s = W.turbulenceScale;
+      const s = (typeof W.turbulenceScale === 'number' && Number.isFinite(W.turbulenceScale) && W.turbulenceScale >= 0) ? Math.min(20, W.turbulenceScale) : 1;
       const gu = gs.u * p.sigmaU * s, gv = gs.v * p.sigmaV * s, gw = gs.w * p.sigmaW * s;
       const px = -u.fz, pz = u.fx;
       gx = u.fx * gu + px * gv; gz = u.fz * gu + pz * gv; gy = gw;
       // near the ground the vertical gust must vanish (no flow through the ground)
       gy *= Math.min(1, zz / 3);
     }
-    out.x = u.fx * U + gx; out.z = u.fz * U + gz; out.y = u.vy * U + gy;
-    out.speed = Math.hypot(out.x, out.y, out.z); out.mean = U; out.zone = u.zone;
+    const rx = u.fx * U + gx, rz = u.fz * U + gz, ry = u.vy * U + gy, rSpd = Math.hypot(rx, ry, rz);
+    try {
+      out.x = rx; out.z = rz; out.y = ry;
+      out.speed = rSpd; out.mean = U; out.zone = u.zone;
+    } catch (_) {
+      return { x: rx, y: ry, z: rz, speed: rSpd, mean: U, zone: u.zone };
+    }
     return out;
   };
   return W;
@@ -817,6 +857,17 @@ function createDrone(opts = {}) {
   P.etaElec = posNum(P.etaElec, PRESETS.phantom4pro.etaElec);
   P.batteryWh = posNum(P.batteryWh, PRESETS.phantom4pro.batteryWh);
   P.vFull = posNum(P.vFull, PRESETS.phantom4pro.vFull);
+  P.vEmpty = (typeof P.vEmpty === 'number' && Number.isFinite(P.vEmpty) && P.vEmpty >= 0 && P.vEmpty <= P.vFull) ? P.vEmpty : Math.min(PRESETS.phantom4pro.vEmpty, P.vFull);
+  const nnNum = (v, fb) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fb);
+  P.angDamp = nnNum(P.angDamp, PRESETS.phantom4pro.angDamp);
+  P.cdaSide = nnNum(P.cdaSide, PRESETS.phantom4pro.cdaSide);
+  P.cdaTop = nnNum(P.cdaTop, PRESETS.phantom4pro.cdaTop);
+  P.maxTiltDeg = clamp(posNum(P.maxTiltDeg, PRESETS.phantom4pro.maxTiltDeg), 1, 75);
+  P.maxSpeed = posNum(P.maxSpeed, PRESETS.phantom4pro.maxSpeed);
+  P.maxUp = posNum(P.maxUp, PRESETS.phantom4pro.maxUp);
+  P.maxDown = posNum(P.maxDown, PRESETS.phantom4pro.maxDown);
+  P.maxRateDeg = posNum(P.maxRateDeg, PRESETS.phantom4pro.maxRateDeg);
+  P.yawRateDeg = posNum(P.yawRateDeg, PRESETS.phantom4pro.yawRateDeg);
   if (!Array.isArray(P.inertia) || P.inertia.length < 3 || P.inertia.some(x => !(Number.isFinite(x) && x > 0))) {
     P.inertia = PRESETS.phantom4pro.inertia.slice();
   }
@@ -991,7 +1042,11 @@ function createDrone(opts = {}) {
     if (typeof collide === 'function') {
       try {
         const c = collide(s.p, 0.3, s.v);
-        if (c && c.p && c.v) { s.p = c.p; s.v = c.v; s.collided = Math.max(s.collided, fin0(c.impact)); }
+        if (c && c.p && c.v &&
+            Number.isFinite(c.p.x) && Number.isFinite(c.p.y) && Number.isFinite(c.p.z) &&
+            Number.isFinite(c.v.x) && Number.isFinite(c.v.y) && Number.isFinite(c.v.z)) {
+          s.p = v3(c.p.x, c.p.y, c.p.z); s.v = v3(c.v.x, c.v.y, c.v.z); s.collided = Math.max(s.collided, fin0(c.impact));
+        }
       } catch { /* ignore faulty collider */ }
     }
     // ---- battery
@@ -1038,8 +1093,10 @@ function createStepper(drone, opts) {
       while (steps < target && n < 2000) {
         prev.p = { ...drone.s.p }; prev.q = { ...drone.s.q };
         const src = input || inp || {};
-        const sticks = typeof src === 'function' ? (src(steps * h) || {}) : src;
-        if (wind && typeof wind.step === 'function') wind.step(h, Math.max(drone.s.p.y - drone.groundY, 3));
+        let sticks = {};
+        if (typeof src === 'function') { try { sticks = src(steps * h) || {}; } catch (_) { sticks = {}; } }
+        else sticks = src;
+        if (wind && typeof wind.step === 'function') { try { wind.step(h, Math.max(drone.s.p.y - drone.groundY, 3)); } catch (_) {} }
         drone.step(h, sticks, wind, collide);
         steps++; n++;
       }

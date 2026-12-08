@@ -14,14 +14,16 @@
           .patch(shader, opts) · .uniforms · .update(world?) · .bakeDay(on) · .stats()  */
 (function () {
 'use strict';
-const _root = typeof window !== 'undefined' ? window : globalThis;
-const T = _root && _root.THREE; if (!T) return;
-const F = _root.ESHFlora = _root.ESHFlora || {};
+const _root = typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null);
+const T = _root && _root.THREE; if (!T || typeof T.Vector3 !== 'function' || typeof T.Vector4 !== 'function' || typeof T.Color !== 'function') return;
+let F = (_root.ESHFlora && typeof _root.ESHFlora === 'object' && !Object.isFrozen(_root.ESHFlora)) ? _root.ESHFlora : {};
+try { _root.ESHFlora = F; } catch (_) {}
 F.version = '1.0';
 const V3 = T.Vector3;
-const qs = new URLSearchParams(typeof location !== 'undefined' && location && location.search ? location.search : '');
-const _mm = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : null;
-const TOUCH = !!(_mm && _mm.matches) || (typeof window !== 'undefined' && 'ontouchstart' in window);
+let _search = ''; try { if (typeof location !== 'undefined' && location && typeof location.search === 'string') _search = location.search; } catch (_) {}
+const qs = new URLSearchParams(_search);
+let _mm = null; try { if (typeof matchMedia === 'function') _mm = matchMedia('(pointer: coarse)'); } catch (_) {}
+let TOUCH = !!(_mm && _mm.matches); try { if (!TOUCH && typeof window !== 'undefined' && 'ontouchstart' in window) TOUCH = true; } catch (_) {}
 
 // ------------------------------------------------------------------ עזר
 function rng(seed) { let s = seed >>> 0; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; }
@@ -304,14 +306,17 @@ const SHADOW_CULL = `#include <clipping_planes_vertex>
 #endif`;
 /** opts: { lit (Lambert), depth, wind, lamps(ברירת מחדל ב-lit) } — אפשר לשרשר אחרי טלאי אחר (מחלקת הצמחייה) */
 F.patch = function (sh, o) {
-  if (!sh || typeof sh !== 'object' || !sh.uniforms) return null;
-  o = o || {}; Object.assign(sh.uniforms, U);
-  sh.vertexShader = HEAD_V + sh.vertexShader;
+  if (!sh || typeof sh !== 'object' || !sh.uniforms || typeof sh.uniforms !== 'object') return null;
+  o = (o && typeof o === 'object') ? o : {};
+  try { Object.assign(sh.uniforms, U); } catch (_) {}
+  const vs = typeof sh.vertexShader === 'string' ? sh.vertexShader : '';
+  const fs = typeof sh.fragmentShader === 'string' ? sh.fragmentShader : '';
+  sh.vertexShader = HEAD_V + vs;
   if (o.wind) sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', WIND_V);
-  if (o.depth) { sh.vertexShader = sh.vertexShader.replace('#include <clipping_planes_vertex>', SHADOW_CULL); sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', ABOOST); return sh; }
+  if (o.depth) { sh.vertexShader = sh.vertexShader.replace('#include <clipping_planes_vertex>', SHADOW_CULL); sh.fragmentShader = fs.replace('#include <alphatest_fragment>', ABOOST); return sh; }
   sh.vertexShader = sh.vertexShader.replace('#include <fog_vertex>', LAMPS_VERT);
-  sh.fragmentShader = HEAD_F + sh.fragmentShader.replace('#include <alphatest_fragment>', ABOOST);
-  if (o.lit !== false) {
+  sh.fragmentShader = HEAD_F + fs.replace('#include <alphatest_fragment>', ABOOST);
+  if (o.lit !== false && T.ShaderChunk && typeof T.ShaderChunk.lights_lambert_pars_fragment === 'string' && typeof T.ShaderChunk.normal_fragment_begin === 'string') {
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', LAMBERT_PARS()).replace('#include <normal_fragment_begin>', NORMAL_BEGIN_2S())
       .replace('#include <lights_fragment_end>', LAMPS_FRAG);
   }
@@ -541,8 +546,9 @@ F.speciesModel = function (sp, detail) {
   if (!sp || typeof sp !== 'object' || !Array.isArray(sp.h) || !Array.isArray(sp.crown)) return null;
   if (!F.ok) F.init();
   const look = (typeof sp.code === 'string' && Object.prototype.hasOwnProperty.call(LOOK, sp.code)) ? LOOK[sp.code] : [sp.arch === 'pine' ? 'needle' : sp.arch === 'olive' ? 'narrow' : 'broad', sp.arch === 'eucalyptus' ? 'smooth' : 'fissured'];
-  const h0 = Number.isFinite(+sp.h[0]) ? +sp.h[0] : 4, h1 = Number.isFinite(+sp.h[1]) ? +sp.h[1] : 6;
-  const cw0 = Number.isFinite(+sp.crown[0]) ? +sp.crown[0] : 2, cw1 = Number.isFinite(+sp.crown[1]) ? +sp.crown[1] : 3;
+  const num = (v, fb) => { if (typeof v === 'symbol' || v == null) return fb; const x = Number(v); return Number.isFinite(x) ? x : fb; };
+  const h0 = num(sp.h[0], 4), h1 = num(sp.h[1], 6);
+  const cw0 = num(sp.crown[0], 2), cw1 = num(sp.crown[1], 3);
   const H = clamp((h0 + h1) / 2, 0.5, 100), CW = clamp((cw0 + cw1) / 2, 0.5, 100);
   return buildModel({ arch: sp.arch, code: sp.code, H, CW, leaf: look[0], bark: look[1], detail: !!detail });
 };
@@ -579,7 +585,8 @@ F.update = function (world) {
   // פנסים: הריהוט הנגזר (procgen) → אחרת נקודות הפנסים של atmo-lite
   _lamps.length = 0;
   const L = world.providers && world.providers.lamps;
-  if (L && L.length) for (const l of L) { if (!l || !Number.isFinite(l.x) || !Number.isFinite(l.z)) continue; const d2 = (l.x - cam.x) ** 2 + (l.z - cam.z) ** 2; if (d2 < 90 * 90) _lamps.push([d2, l.x, (Number.isFinite(l.y) ? l.y : 0) + F.cfg.lampH, l.z, l.type === 'sodium' ? 'sodium' : 'led']); }
+  if (Array.isArray(L) && L.length) for (let i = 0; i < L.length; i++) { const l = L[i]; if (!l || !Number.isFinite(l.x) || !Number.isFinite(l.z)) continue; const d2 = (l.x - cam.x) ** 2 + (l.z - cam.z) ** 2; if (d2 < 90 * 90) _lamps.push([d2, l.x, (Number.isFinite(l.y) ? l.y : 0) + F.cfg.lampH, l.z, l.type === 'sodium' ? 'sodium' : 'led']); }
+  else if (L && typeof L.length === 'number' && Number.isFinite(L.length) && L.length > 0) { const ln = Math.min(L.length, 4096); for (let i = 0; i < ln; i++) { const l = L[i]; if (!l || !Number.isFinite(l.x) || !Number.isFinite(l.z)) continue; const d2 = (l.x - cam.x) ** 2 + (l.z - cam.z) ** 2; if (d2 < 90 * 90) _lamps.push([d2, l.x, (Number.isFinite(l.y) ? l.y : 0) + F.cfg.lampH, l.z, l.type === 'sodium' ? 'sodium' : 'led']); } }
   else if (_root && _root.YZAtmoLite && _root.YZAtmoLite.lamps && _root.YZAtmoLite.lamps.geometry && _root.YZAtmoLite.lamps.geometry.attributes && _root.YZAtmoLite.lamps.geometry.attributes.position) {
     const p = _root.YZAtmoLite.lamps.geometry.attributes.position, n = Math.min(_root.YZAtmoLite.cnt || 0, p.count || 0);
     for (let i = 0; i < n; i++) { const x = p.getX(i), z = p.getZ(i); if (!Number.isFinite(x) || !Number.isFinite(z)) continue; const y = p.getY(i), d2 = (x - cam.x) ** 2 + (z - cam.z) ** 2; if (d2 < 90 * 90) _lamps.push([d2, x, (Number.isFinite(y) ? y : 0) - 0.8, z, 'sodium']); } }

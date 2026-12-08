@@ -162,25 +162,32 @@ export function createWind(o = {}) {
 
   /** Mean (no gust, no buildings) horizontal speed at height above ground z. */
   function meanSpeed(z) {
-    const sp10 = Number.isFinite(W.speed10) && W.speed10 > 0 ? W.speed10 : 0;
+    const sp10 = (typeof W.speed10 === 'number' && Number.isFinite(W.speed10) && W.speed10 > 0) ? W.speed10 : 0;
     if (!Number.isFinite(z) || sp10 === 0) return 0;
-    const uStarOpen = (sp10 * KAPPA) / Math.log(10 / W.z0open);
-    const ub = logLaw(W.zb, uStarOpen, W.z0open);                   // [W1] speed at blending height
-    if (W.sea && !(W.Hm > 0)) {                                     // [W7] open sea, Charnock roughness
-      const us = seaUstar(ub, W.zb), z0s = seaZ0(us);
+    const z0open = (typeof W.z0open === 'number' && Number.isFinite(W.z0open) && W.z0open > 0 && W.z0open < 10) ? W.z0open : 0.03;
+    const hm = (typeof W.Hm === 'number' && Number.isFinite(W.Hm) && W.Hm > 0) ? W.Hm : 0;
+    const z0 = (typeof W.z0 === 'number' && Number.isFinite(W.z0) && W.z0 > 0) ? W.z0 : 1.0;
+    const d = (typeof W.d === 'number' && Number.isFinite(W.d) && W.d >= 0) ? W.d : 0;
+    const zb = Math.max((typeof W.zb === 'number' && Number.isFinite(W.zb) && W.zb > 0) ? W.zb : 60, 2 * hm, d + z0 * 2);
+    const canopyA = (typeof W.canopyA === 'number' && Number.isFinite(W.canopyA) && W.canopyA >= 0) ? W.canopyA : 2;
+    const uStarOpen = (sp10 * KAPPA) / Math.log(10 / z0open);
+    const ub = logLaw(zb, uStarOpen, z0open);                   // [W1] speed at blending height
+    if (W.sea && !(hm > 0)) {                                     // [W7] open sea, Charnock roughness
+      const us = seaUstar(ub, zb), z0s = seaZ0(us);
       return logLaw(Math.max(z, z0s * 1.0001), us, z0s);
     }
-    const uStar = (ub * KAPPA) / Math.log((W.zb - W.d) / W.z0);
-    const Hc = Math.max(W.Hm, W.d + W.z0 * 1.5);
-    if (z >= Hc || W.d === 0) return logLaw(Math.max(z, W.d + W.z0 * 1.0001), uStar, W.z0, W.d);
-    const uH = logLaw(Hc, uStar, W.z0, W.d);
-    return uH * Math.exp(W.canopyA * (Math.max(z, 0) / Hc - 1)); // [W2]
+    const uStar = (ub * KAPPA) / Math.log((zb - d) / z0);
+    const Hc = Math.max(hm, d + z0 * 1.5);
+    if (z >= Hc || d === 0) return logLaw(Math.max(z, d + z0 * 1.0001), uStar, z0, d);
+    const uH = logLaw(Hc, uStar, z0, d);
+    return uH * Math.exp(canopyA * (Math.max(z, 0) / Hc - 1)); // [W2]
   }
   W.meanSpeed = meanSpeed;
   W.W20 = () => {                                                  // 20 ft wind over open terrain
-    const sp10 = Number.isFinite(W.speed10) && W.speed10 > 0 ? W.speed10 : 0;
-    const uStarOpen = (sp10 * KAPPA) / Math.log(10 / W.z0open);
-    return logLaw(6.096, uStarOpen, W.z0open);
+    const sp10 = (typeof W.speed10 === 'number' && Number.isFinite(W.speed10) && W.speed10 > 0) ? W.speed10 : 0;
+    const z0open = (typeof W.z0open === 'number' && Number.isFinite(W.z0open) && W.z0open > 0 && W.z0open < 10) ? W.z0open : 0.03;
+    const uStarOpen = (sp10 * KAPPA) / Math.log(10 / z0open);
+    return logLaw(6.096, uStarOpen, z0open);
   };
 
   /** Advance turbulence by dt at reference height h (call once per physics step). [W3][W4][W5] */
@@ -189,7 +196,8 @@ export function createWind(o = {}) {
     const sdt = Math.min(dt, 60);
     const hh = Number.isFinite(h) ? Math.max(h, 3) : 10;
     gs.t += sdt;
-    if (!W.gusts || !(W.speed10 > 0)) { gs.u = gs.v = gs.w = 0; return; }
+    const sp10 = (typeof W.speed10 === 'number' && Number.isFinite(W.speed10) && W.speed10 > 0) ? W.speed10 : 0;
+    if (!W.gusts || !(sp10 > 0)) { gs.u = gs.v = gs.w = 0; return; }
     const V = Math.max(1, meanSpeed(hh));
     const p = drydenParams(hh, W.W20());
     for (const [k, L] of [['u', p.Lu], ['v', p.Lv], ['w', p.Lw]]) {
@@ -202,10 +210,12 @@ export function createWind(o = {}) {
   /** Local building modification (H1–H5). Returns {fx, fz (direction), f (speed factor), vy (vertical, × U), zone}. */
   function urban(x, y, z, fl) {
     let f = 1, vy = 0, zone = 'free', dirX = fl.x, dirZ = fl.z;
-    const yy = y - W.groundY;
+    const gY = (typeof W.groundY === 'number' && Number.isFinite(W.groundY)) ? W.groundY : 0;
+    const yy = y - gY;
     const px = -fl.z, pz = fl.x; // cross-wind unit vector
-    for (const b of W.buildings) {
-      if (!(b.h > 0) || !(b.sx > 0) || !(b.sz > 0)) continue;
+    const blds = Array.isArray(W.buildings) ? W.buildings : [];
+    for (const b of blds) {
+      if (!b || typeof b !== 'object' || !(typeof b.h === 'number' && Number.isFinite(b.h) && b.h > 0) || !(typeof b.sx === 'number' && Number.isFinite(b.sx) && b.sx > 0) || !(typeof b.sz === 'number' && Number.isFinite(b.sz) && b.sz > 0) || !Number.isFinite(b.x) || !Number.isFinite(b.z)) continue;
       const rot = (typeof b.rot === 'number' && Number.isFinite(b.rot)) ? b.rot : 0;
       const c = Math.cos(rot), s = Math.sin(rot);
       const dx = x - b.x, dz = z - b.z;
@@ -265,8 +275,9 @@ export function createWind(o = {}) {
   /** 2D ray vs building boxes taller than yy (max 60 m). Returns nearest {t, h, nx, nz}. */
   function ray(x, z, yy, dx, dz) {
     let best = null;
-    for (const b of W.buildings) {
-      if (b.h <= yy) continue;
+    const blds = Array.isArray(W.buildings) ? W.buildings : [];
+    for (const b of blds) {
+      if (!b || typeof b !== 'object' || !(typeof b.h === 'number' && Number.isFinite(b.h) && b.h > yy) || !(typeof b.sx === 'number' && Number.isFinite(b.sx) && b.sx > 0) || !(typeof b.sz === 'number' && Number.isFinite(b.sz) && b.sz > 0) || !Number.isFinite(b.x) || !Number.isFinite(b.z)) continue;
       const rot = (typeof b.rot === 'number' && Number.isFinite(b.rot)) ? b.rot : 0;
       const c = Math.cos(rot), s = Math.sin(rot);
       const ox = (x - b.x) * c + (z - b.z) * s, oz = -(x - b.x) * s + (z - b.z) * c;
@@ -292,24 +303,31 @@ export function createWind(o = {}) {
    */
   W.at = function (x, y, z, out = {}) {
     if (!out || typeof out !== 'object' || !Object.isExtensible(out) || Object.isFrozen(out)) out = {};
-    const px0 = Number.isFinite(x) ? x : 0, py0 = Number.isFinite(y) ? y : W.groundY, pz0 = Number.isFinite(z) ? z : 0;
+    const gY = (typeof W.groundY === 'number' && Number.isFinite(W.groundY)) ? W.groundY : 0;
+    const px0 = Number.isFinite(x) ? x : 0, py0 = Number.isFinite(y) ? y : gY, pz0 = Number.isFinite(z) ? z : 0;
     const fl = flow();
-    const zz = Math.max(0, py0 - W.groundY);
+    const zz = Math.max(0, py0 - gY);
     let U = meanSpeed(zz);
-    let u = W.urbanEffects && W.buildings.length ? urban(px0, py0, pz0, fl) : { f: 1, vy: 0, fx: fl.x, fz: fl.z, zone: 'free' };
+    const hasBlds = Array.isArray(W.buildings) && W.buildings.length > 0;
+    let u = W.urbanEffects && hasBlds ? urban(px0, py0, pz0, fl) : { f: 1, vy: 0, fx: fl.x, fz: fl.z, zone: 'free' };
     U *= u.f;
     let gx = 0, gy = 0, gz = 0;
     if (W.gusts && u.zone !== 'inside') {
       const p = drydenParams(Math.max(zz, 3), W.W20());
-      const s = W.turbulenceScale;
+      const s = (typeof W.turbulenceScale === 'number' && Number.isFinite(W.turbulenceScale) && W.turbulenceScale >= 0) ? Math.min(20, W.turbulenceScale) : 1;
       const gu = gs.u * p.sigmaU * s, gv = gs.v * p.sigmaV * s, gw = gs.w * p.sigmaW * s;
       const px = -u.fz, pz = u.fx;
       gx = u.fx * gu + px * gv; gz = u.fz * gu + pz * gv; gy = gw;
       // near the ground the vertical gust must vanish (no flow through the ground)
       gy *= Math.min(1, zz / 3);
     }
-    out.x = u.fx * U + gx; out.z = u.fz * U + gz; out.y = u.vy * U + gy;
-    out.speed = Math.hypot(out.x, out.y, out.z); out.mean = U; out.zone = u.zone;
+    const rx = u.fx * U + gx, rz = u.fz * U + gz, ry = u.vy * U + gy, rSpd = Math.hypot(rx, ry, rz);
+    try {
+      out.x = rx; out.z = rz; out.y = ry;
+      out.speed = rSpd; out.mean = U; out.zone = u.zone;
+    } catch (_) {
+      return { x: rx, y: ry, z: rz, speed: rSpd, mean: U, zone: u.zone };
+    }
     return out;
   };
   return W;

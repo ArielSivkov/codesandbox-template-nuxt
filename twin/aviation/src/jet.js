@@ -55,11 +55,15 @@ export const FIGHTER = Object.freeze({
   CDgear: 0.018, CDbrake: 0.06, muRoll: 0.025, muBrake: 0.55,
 });
 
+const posOr = (v, fb) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : fb);
+const finOr = (v, fb) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
+
 /** Helmbold/DATCOM lift-curve slope (per rad) of a low-aspect-ratio swept wing, with compressibility. */
 export function liftSlope(P, M) {
   P = P && typeof P === 'object' ? P : FIGHTER;
   M = Number.isFinite(M) ? Math.max(0, M) : 0;
-  const A = (P.b * P.b) / P.S, tl = Math.tan(25 * D2R), eta = 0.95;
+  const b = posOr(P.b, FIGHTER.b), S = posOr(P.S, FIGHTER.S);
+  const A = (b * b) / S, tl = Math.tan(25 * D2R), eta = 0.95;
   if (M < 0.95) { const B2 = 1 - Math.min(M, 0.9) ** 2; return (2 * Math.PI * A) / (2 + Math.sqrt(4 + (A * A * B2) / (eta * eta) * (1 + (tl * tl) / B2))); }
   const sub = liftSlope(P, 0.94), sup = 4 / Math.sqrt(Math.max(1.44, M * M) - 1) * 0.55; // supersonic thin-wing (Ackeret, ×0.55 for low AR, approx.)
   return M < 1.2 ? sub + (Math.min(sub, sup) - sub) * sstep(0.95, 1.2, M) : Math.min(sub, sup);
@@ -70,24 +74,27 @@ export function liftCoef(P, alpha, M = 0) {
   P = P && typeof P === 'object' ? P : FIGHTER;
   if (!Number.isFinite(alpha)) alpha = 0;
   const a = liftSlope(P, M), s = Math.sign(alpha) || 1, x = Math.abs(alpha);
-  const a1 = s > 0 ? P.aLin : P.aLin * (P.aNegCrit / -P.aCrit), a2 = s > 0 ? P.aCrit : -P.aNegCrit;
-  const d = a2 - a1, clMax = a * a1 + (a * d) / 2;
+  const aCrit = posOr(P.aCrit, FIGHTER.aCrit), aLin = Math.min(posOr(P.aLin, FIGHTER.aLin), aCrit * 0.95);
+  const aNegCrit = (typeof P.aNegCrit === 'number' && Number.isFinite(P.aNegCrit) && P.aNegCrit < 0) ? P.aNegCrit : FIGHTER.aNegCrit;
+  const a1 = s > 0 ? aLin : aLin * (aNegCrit / -aCrit), a2 = s > 0 ? aCrit : -aNegCrit;
+  const d = Math.max(1e-4, a2 - a1), clMax = a * a1 + (a * d) / 2;
   let cl;
   if (x <= a1) cl = a * x;
   else if (x <= a2) cl = clMax - (a / (2 * d)) * (a2 - x) ** 2;
   else { const fp = 1.15 * Math.sin(2 * Math.min(x, Math.PI / 2)), drop = clMax - 0.32 * (1 - Math.exp(-(x - a2) / (6 * D2R))); cl = drop + (fp - drop) * sstep(a2 + 8 * D2R, 50 * D2R, x); }
   return s * cl;
 }
-export const clMaxOf = (P, M = 0) => { P = P && typeof P === 'object' ? P : FIGHTER; return liftCoef(P, P.aCrit, M); };
+export const clMaxOf = (P, M = 0) => { P = P && typeof P === 'object' ? P : FIGHTER; return liftCoef(P, posOr(P.aCrit, FIGHTER.aCrit), M); };
 /** Zero-lift drag with a generic transonic wave-drag rise (approx. shape after Raymer ch.12). */
-export function cd0(P, M) { P = P && typeof P === 'object' ? P : FIGHTER; M = Number.isFinite(M) ? Math.max(0, M) : 0; const rise = 1.25 * sstep(0.82, 1.08, M) - 0.30 * sstep(1.2, 2.2, M); return P.CD0 * (1 + rise); }
+export function cd0(P, M) { P = P && typeof P === 'object' ? P : FIGHTER; M = Number.isFinite(M) ? Math.max(0, M) : 0; const rise = 1.25 * sstep(0.82, 1.08, M) - 0.30 * sstep(1.2, 2.2, M); return posOr(P.CD0, FIGHTER.CD0) * (1 + rise); }
 export function dragCoef(P, alpha, cl, M) {
   P = P && typeof P === 'object' ? P : FIGHTER;
   if (!Number.isFinite(alpha)) alpha = 0;
   if (!Number.isFinite(cl)) cl = 0;
-  const AR = (P.b * P.b) / P.S, k = 1 / (Math.PI * P.e * AR), x = Math.abs(alpha);
+  const b = posOr(P.b, FIGHTER.b), S = posOr(P.S, FIGHTER.S), e = posOr(P.e, FIGHTER.e), aCrit = posOr(P.aCrit, FIGHTER.aCrit);
+  const AR = (b * b) / S, k = 1 / (Math.PI * e * AR), x = Math.abs(alpha);
   const clA = Math.min(Math.abs(cl), clMaxOf(P, M));
-  return cd0(P, M) + k * clA * clA + 1.2 * Math.sin(x) ** 2 * sstep(P.aCrit - 4 * D2R, P.aCrit + 10 * D2R, x);
+  return cd0(P, M) + k * clA * clA + 1.2 * Math.sin(x) ** 2 * sstep(aCrit - 4 * D2R, aCrit + 10 * D2R, x);
 }
 /** Available thrust (N) for throttle t ∈ [0, 1] (military) and ab ∈ [0, 1] (afterburner stage), approx. lapse. */
 export function thrustAvail(P, t, ab, rho, M) {
@@ -95,9 +102,10 @@ export function thrustAvail(P, t, ab, rho, M) {
   t = clamp(t, 0, 1); ab = clamp(ab, 0, 1);
   rho = Number.isFinite(rho) ? Math.max(0, rho) : 0;
   M = Number.isFinite(M) ? Math.max(0, M) : 0;
+  const Tmil = posOr(P.Tmil, FIGHTER.Tmil), Tab = posOr(P.Tab, FIGHTER.Tab), idle = clamp(finOr(P.idle, FIGHTER.idle), 0, 1);
   const sig = Math.pow(rho / RHO0, 0.8), inlet = 1 - 0.6 * sstep(1.9, 2.4, M);
-  const mil = P.Tmil * sig * (1 + 0.05 * M) * (P.idle + (1 - P.idle) * t);
-  const aug = (P.Tab * sig * (1 + 0.45 * M) - P.Tmil * sig * (1 + 0.05 * M)) * ab;
+  const mil = Tmil * sig * (1 + 0.05 * M) * (idle + (1 - idle) * t);
+  const aug = (Tab * sig * (1 + 0.45 * M) - Tmil * sig * (1 + 0.05 * M)) * ab;
   return (mil + Math.max(0, aug)) * inlet;
 }
 
@@ -133,7 +141,16 @@ export const FLAT_WORLD = Object.freeze({ center: null, R: 6371000, surface: () 
 
 export class JetSim {
   constructor(params = FIGHTER, world = FLAT_WORLD) {
-    this.P = { ...FIGHTER, ...(params && typeof params === 'object' ? params : {}) };
+    const p = { ...FIGHTER, ...(params && typeof params === 'object' ? params : {}) };
+    for (const k of ['S', 'b', 'c', 'Ixx', 'Iyy', 'Izz', 'massEmpty', 'fuelMax', 'Tmil', 'Tab', 'spool', 'abLight', 'CD0', 'e', 'aLin', 'aCrit', 'pMax', 'tauRoll', 'qRef', 'gLimit', 'aLimit', 'gearH', 'wheelBase', 'sinkLimit', 'tailStrike']) {
+      p[k] = posOr(p[k], FIGHTER[k]);
+    }
+    if (p.aLin >= p.aCrit) p.aLin = p.aCrit * 0.7;
+    if (!(typeof p.aNegCrit === 'number' && Number.isFinite(p.aNegCrit) && p.aNegCrit < 0)) p.aNegCrit = FIGHTER.aNegCrit;
+    for (const k of ['tsfcMil', 'tsfcAb', 'idle', 'alpha0', 'CYb', 'Cma', 'Cmq', 'Cnb', 'Cnr', 'Cndr', 'deMax', 'deMin', 'drMax', 'gNeg', 'mainArm', 'CDgear', 'CDbrake', 'muRoll', 'muBrake']) {
+      p[k] = finOr(p[k], FIGHTER[k]);
+    }
+    this.P = p;
     this.world = world && typeof world.surface === 'function' ? world : FLAT_WORLD;
     this.h = 1 / 120; this.acc = 0; this.t = 0;
     this.fbw = true; this.infiniteFuel = false;
@@ -199,7 +216,7 @@ export class JetSim {
     // --- environment
     const up = this._up(pos, this._u || (this._u = {})), alt = this.altitude();
     const atm = isa(alt, this._atm || (this._atm = {})), rho = atm.rho;
-    const c = W.center, gR = c ? G0 * (W.R / (W.R + alt)) ** 2 : G0;
+    const c = W.center, gR = (c && Number.isFinite(W.R) && W.R > 0) ? G0 * (W.R / Math.max(1e3, W.R + alt)) ** 2 : G0;
     let wind = null; if (typeof W.wind === 'function') { try { wind = W.wind(pos.x, pos.y, pos.z, this.t, this._w || (this._w = { x: 0, y: 0, z: 0 })); } catch (_) { wind = null; } }
     const wx = wind && Number.isFinite(wind.x) ? wind.x : 0, wy = wind && Number.isFinite(wind.y) ? wind.y : 0, wz = wind && Number.isFinite(wind.z) ? wind.z : 0;
     const ax = v.x - wx, ay = v.y - wy, az = v.z - wz, V = Math.hypot(ax, ay, az);
@@ -299,13 +316,16 @@ export class JetSim {
 
   /** Interpolated render pose (smooth at any frame rate). */
   renderPose(out = { pos: {}, q: {} }) {
-    if (!out || typeof out !== 'object' || Object.isFrozen(out)) out = { pos: {}, q: {} };
-    if (!out.pos || typeof out.pos !== 'object' || Object.isFrozen(out.pos)) out.pos = {};
-    if (!out.q || typeof out.q !== 'object' || Object.isFrozen(out.q)) out.q = {};
-    const a = this.alpha_r || 0, P0 = this.prev.pos, P1 = this.pos; out.pos.x = P0.x + (P1.x - P0.x) * a; out.pos.y = P0.y + (P1.y - P0.y) * a; out.pos.z = P0.z + (P1.z - P0.z) * a;
+    if (!out || typeof out !== 'object' || Object.isFrozen(out) || !Object.isExtensible(out)) out = { pos: {}, q: {} };
+    if (!out.pos || typeof out.pos !== 'object' || Object.isFrozen(out.pos) || !Object.isExtensible(out.pos)) { try { out.pos = {}; } catch (_) { out = { pos: {}, q: {} }; } }
+    if (!out.q || typeof out.q !== 'object' || Object.isFrozen(out.q) || !Object.isExtensible(out.q)) { try { out.q = {}; } catch (_) { out = { pos: {}, q: {} }; } }
+    const a = this.alpha_r || 0, P0 = this.prev.pos, P1 = this.pos;
+    const px = P0.x + (P1.x - P0.x) * a, py = P0.y + (P1.y - P0.y) * a, pz = P0.z + (P1.z - P0.z) * a;
     const q0 = this.prev.q, q1 = this.q; let d = q0.x * q1.x + q0.y * q1.y + q0.z * q1.z + q0.w * q1.w, sg = d < 0 ? -1 : 1;
-    out.q.x = q0.x + (sg * q1.x - q0.x) * a; out.q.y = q0.y + (sg * q1.y - q0.y) * a; out.q.z = q0.z + (sg * q1.z - q0.z) * a; out.q.w = q0.w + (sg * q1.w - q0.w) * a;
-    const n = Math.hypot(out.q.x, out.q.y, out.q.z, out.q.w) || 1; out.q.x /= n; out.q.y /= n; out.q.z /= n; out.q.w /= n; return out;
+    let qx = q0.x + (sg * q1.x - q0.x) * a, qy = q0.y + (sg * q1.y - q0.y) * a, qz = q0.z + (sg * q1.z - q0.z) * a, qw = q0.w + (sg * q1.w - q0.w) * a;
+    const n = Math.hypot(qx, qy, qz, qw) || 1; qx /= n; qy /= n; qz /= n; qw /= n;
+    try { out.pos.x = px; out.pos.y = py; out.pos.z = pz; out.q.x = qx; out.q.y = qy; out.q.z = qz; out.q.w = qw; return out; }
+    catch (_) { return { pos: { x: px, y: py, z: pz }, q: { x: qx, y: qy, z: qz, w: qw } }; }
   }
   /** Everything the HUD needs (SI + display units). gammaDeg: ITM convergence to turn grid heading into true heading. */
   hud(gammaDeg = 0) {

@@ -51,39 +51,46 @@
      *  source: 'absolute' (אנדרואיד, deviceorientationabsolute) · 'webkit' (iOS, webkitCompassHeading – לא אומת על מכשיר) · 'relative' (אין צפון).
      *  accuracy: ± מעלות כשהדפדפן מדווח (רק iOS: webkitCompassAccuracy); null = לא מדווח; −1 = הדפדפן אומר שהמצפן לא מכויל. */
     fromEvent(e, screenAngle) {
-      if (!e || e.beta == null || e.gamma == null) return null;
+      if (!e || typeof e !== 'object') return null;
       const num = v => typeof v === 'number' && Number.isFinite(v);
-      if (!num(e.beta) || !num(e.gamma)) return null;
-      let alpha = e.alpha, source = 'relative', accuracy = null;
-      if (num(e.webkitCompassHeading)) { alpha = 360 - e.webkitCompassHeading; source = 'webkit'; if (num(e.webkitCompassAccuracy)) accuracy = e.webkitCompassAccuracy < 0 ? -1 : e.webkitCompassAccuracy; }
-      else if (e.absolute === true && num(alpha)) source = 'absolute';
+      let beta, gamma, alpha, wch, wca, abs;
+      try { beta = e.beta; gamma = e.gamma; alpha = e.alpha; wch = e.webkitCompassHeading; wca = e.webkitCompassAccuracy; abs = e.absolute; } catch (_) { return null; }
+      if (beta == null || gamma == null || !num(beta) || !num(gamma)) return null;
+      let source = 'relative', accuracy = null;
+      if (num(wch)) { alpha = 360 - wch; source = 'webkit'; if (num(wca)) accuracy = wca < 0 ? -1 : wca; }
+      else if (abs === true && num(alpha)) source = 'absolute';
       if (!num(alpha)) { if (source !== 'relative') return null; alpha = 0; }
-      const p = core.pose(alpha, e.beta, e.gamma, screenAngle);
+      const p = core.pose(alpha, beta, gamma, screenAngle);
       return { heading: p.heading, pitch: p.pitch, roll: p.roll, gimbal: p.gimbal, source, accuracy };
     },
     /** מצב המצפן לתצוגה: {state: 'ok'|'unknown'|'uncal'|'none', text} */
     compassState(raw) {
-      if (!raw) return { state: 'none', text: 'אין מצפן בדפדפן הזה' };
-      if (raw.source === 'relative' || (typeof raw.accuracy === 'number' && raw.accuracy < 0)) return { state: 'uncal', text: 'המצפן לא מכויל' };
-      if (raw.accuracy == null || !Number.isFinite(raw.accuracy)) return { state: 'unknown', text: 'המצפן לא מכויל? הדפדפן לא מדווח דיוק' };
-      return { state: 'ok', text: `מצפן ±${Math.round(clamp(raw.accuracy, 0, 180))}° לפי הטלפון` };
+      if (!raw || typeof raw !== 'object') return { state: 'none', text: 'אין מצפן בדפדפן הזה' };
+      let src, acc;
+      try { src = raw.source; acc = raw.accuracy; } catch (_) { return { state: 'unknown', text: 'המצפן לא מכויל? הדפדפן לא מדווח דיוק' }; }
+      if (src === 'relative' || (typeof acc === 'number' && acc < 0)) return { state: 'uncal', text: 'המצפן לא מכויל' };
+      if (acc == null || !Number.isFinite(acc)) return { state: 'unknown', text: 'המצפן לא מכויל? הדפדפן לא מדווח דיוק' };
+      return { state: 'ok', text: `מצפן ±${Math.round(clamp(acc, 0, 180))}° לפי הטלפון` };
     },
     /** מסנן מעגלי: צעד אחד מ-prev אל target (מעלות). קבוע הזמן מתקצר כשההפרש גדל – רעד קטן מוחלק, סיבוב אמיתי לא נגרר.
      *  תמיד בדרך הקצרה (359→1 עובר דרך 0), ואף פעם לא חוצה את היעד. */
     smoothAngle(prev, target, dt) {
       if (!Number.isFinite(target)) return Number.isFinite(prev) ? norm360(prev) : 0;
       if (prev == null || !Number.isFinite(prev)) return norm360(target);
-      if (!Number.isFinite(dt) || dt <= 0) return norm360(prev);
-      const d = angDiff(prev, target), ad = Math.abs(d);
+      const p0 = norm360(prev);
+      if (!Number.isFinite(dt) || dt <= 0) return p0;
+      const d = angDiff(p0, target), ad = Math.abs(d);
       const tau = ad >= 15 ? 0.05 : ad <= 2 ? 0.30 : 0.30 - (ad - 2) / 13 * 0.25;
-      return norm360(prev + d * (1 - Math.exp(-Math.max(0, dt) / tau)));
+      return norm360(p0 + d * (1 - Math.exp(-Math.max(0, dt) / tau)));
     },
     smoothLin(prev, target, dt, tau) {
       if (!Number.isFinite(target)) return Number.isFinite(prev) ? prev : 0;
       if (prev == null || !Number.isFinite(prev)) return target;
       if (!Number.isFinite(dt) || dt <= 0) return prev;
       const t0 = Number.isFinite(tau) && tau > 0 ? tau : 0.15;
-      return prev + (target - prev) * (1 - Math.exp(-Math.max(0, dt) / t0));
+      const a = 1 - Math.exp(-Math.max(0, dt) / t0);
+      const diff = target - prev;
+      return Number.isFinite(diff) ? prev + diff * a : prev * (1 - a) + target * a;
     },
     /** התכנסות הרשת במעלות: כיוון רשת = כיוון אמיתי + c. מחושב מספרית מההמרה עצמה (itm.js), בלי קבוע. */
     gridConvergence(wgs84ToItm, lat, lon) {

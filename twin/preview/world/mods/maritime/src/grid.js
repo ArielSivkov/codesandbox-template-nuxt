@@ -14,22 +14,25 @@
 
 // Inner shelf off Ashdod — ESTIMATE (order of magnitude from general knowledge of the SE Levant shelf,
 // NOT measured): [distance from shoreline m, depth m]
-export const BATHY_PROFILE = [[0, 0], [60, 1.2], [150, 2.8], [300, 4.5], [600, 7], [1000, 10], [2000, 16],
-  [3500, 24], [6000, 35], [9000, 55], [14000, 100], [20000, 250]];
+export const BATHY_PROFILE = Object.freeze([[0, 0], [60, 1.2], [150, 2.8], [300, 4.5], [600, 7], [1000, 10], [2000, 16],
+  [3500, 24], [6000, 35], [9000, 55], [14000, 100], [20000, 250]].map(p => Object.freeze(p)));
 export const BATHY_LABEL = 'עומק משוער (פרופיל לפי מרחק מהחוף) – לא נתוני מדידה; להחליף ב-GEBCO/EMODnet דרך הצינור';
 
 export function profileDepth(d, P = BATHY_PROFILE) {
   if (!Number.isFinite(d) || d <= 0 || !Array.isArray(P) || !P.length) return 0;
-  for (let i = 1; i < P.length; i++) if (d <= P[i][0]) { const [d0, h0] = P[i - 1], [d1, h1] = P[i]; return d1 === d0 ? h1 : h0 + (h1 - h0) * (d - d0) / (d1 - d0); }
-  return P[P.length - 1][1];
+  const pts = (P === BATHY_PROFILE || P.every(isPt)) ? P : P.filter(isPt);
+  if (!pts.length) return 0;
+  if (pts.length === 1) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) if (d <= pts[i][0]) { const [d0, h0] = pts[i - 1], [d1, h1] = pts[i]; return d1 === d0 ? h1 : h0 + (h1 - h0) * (d - d0) / (d1 - d0); }
+  return pts[pts.length - 1][1];
 }
 
 // ------------------------------------------------------------------ tile terrain (pipeline contract)
 const SEA = -32768, OUT = -32767;
 /** decode tiles/t/<k>.bin.gz (already gunzipped) → {tx,ty,nt,step,z:Int16Array} — layout from pipeline/yazam/tiles.py */
 export function decodeTerrainBin(buf) {
-  if (!buf || (buf.byteLength != null ? buf.byteLength : 0) < 20) throw new Error('invalid or short YZT1 terrain tile');
-  const dv = new DataView(buf.buffer ? buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) : buf);
+  if (!buf || (!(buf instanceof ArrayBuffer) && !ArrayBuffer.isView(buf)) || buf.byteLength < 20) throw new Error('invalid or short YZT1 terrain tile');
+  const dv = new DataView(ArrayBuffer.isView(buf) ? buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) : buf);
   const magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
   if (magic !== 'YZT1') throw new Error('not a YZT1 terrain tile');
   const tx = dv.getInt32(6, true), ty = dv.getInt32(10, true), nt = dv.getUint16(14, true), step = dv.getUint16(18, true);
@@ -71,12 +74,14 @@ const MAX_LUT_LEN = 100000;
 
 export function fillFromTiles(tiles, opts) {
   if (!opts || typeof opts !== 'object') return null;
-  const { E0, N1, nx, nz, cs = 25, A = -125006.9, B = 0.45566, tile = 1000 } = opts;
+  const { E0, N1, nx, nz, cs = 25, tile = 1000 } = opts;
+  const A = (typeof opts.A === 'number' && Number.isFinite(opts.A)) ? opts.A : -125006.9;
+  const B = (typeof opts.B === 'number' && Number.isFinite(opts.B)) ? opts.B : 0.45566;
   if (!Number.isInteger(nx) || !Number.isInteger(nz) || nx <= 0 || nz <= 0 || nx * nz > MAX_GRID_CELLS
     || !Number.isFinite(E0) || !Number.isFinite(N1) || !Number.isFinite(cs) || !(cs > 0) || !Number.isFinite(tile) || !(tile > 0)) return null;
   const N = nx * nz, land = new Uint8Array(N), hgt = new Float32Array(N), known = new Uint8Array(N);
   if (Array.isArray(tiles)) for (const t of tiles) {
-    if (!t || !t.z || !Number.isInteger(t.nt) || t.nt <= 0 || t.z.length < t.nt * t.nt) continue;
+    if (!t || !t.z || !Number.isInteger(t.nt) || t.nt <= 0 || t.z.length < t.nt * t.nt || !Number.isFinite(t.tx) || !Number.isFinite(t.ty)) continue;
     if (t.step !== cs) throw new Error('grid cs must equal tile step');
     for (let r = 0; r < t.nt; r++) {
       const j = Math.round((N1 - ((t.ty + 1) * tile - r * t.step)) / cs); if (j < 0 || j >= nz) continue;
@@ -137,8 +142,12 @@ export function buildGrid(opts) {
   else {
     land = new Uint8Array(N); hgt = new Float32Array(N);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-      const c = classify(x0 + i * cs, z0 + j * cs), k = j * nx + i;
-      land[k] = c.land ? 1 : 0; hgt[k] = c.land ? c.h : 0;
+      let c = null;
+      try { c = classify(x0 + i * cs, z0 + j * cs); } catch (_) { c = null; }
+      const k = j * nx + i;
+      const isLand = !!(c && typeof c === 'object' && c.land);
+      const hVal = (isLand && typeof c.h === 'number' && Number.isFinite(c.h)) ? c.h : 0;
+      land[k] = isLand ? 1 : 0; hgt[k] = hVal;
     }
   }
   // basins (port / marina water inside breakwaters) are water even if a coarse mask says otherwise
@@ -176,9 +185,12 @@ export function buildGrid(opts) {
     if (land[k]) { depth[k] = -hgt[k]; continue; }
     // the coastline lies ~half a cell (plus the terrain ramp) seaward of the last land node
     const ds = Math.max(0, dist[k] - cs * 0.55);
-    if (typeof depthFn === 'function') depth[k] = depthFn(x0 + i * cs, z0 + j * cs, ds);
-    else if (!lut) depth[k] = profileDepth(ds, safeProfile);
-    else depth[k] = ds >= LMAX ? deepest : lut[ds | 0] + (lut[Math.min(lut.length - 1, (ds | 0) + 1)] - lut[ds | 0]) * (ds - (ds | 0));
+    const fallbackDepth = !lut ? profileDepth(ds, safeProfile) : (ds >= LMAX ? deepest : lut[ds | 0] + (lut[Math.min(lut.length - 1, (ds | 0) + 1)] - lut[ds | 0]) * (ds - (ds | 0)));
+    if (typeof depthFn === 'function') {
+      let dv = NaN;
+      try { dv = depthFn(x0 + i * cs, z0 + j * cs, ds); } catch (_) { dv = NaN; }
+      depth[k] = (typeof dv === 'number' && Number.isFinite(dv)) ? dv : fallbackDepth;
+    } else depth[k] = fallbackDepth;
     if (dist[k] >= INF / 2) depth[k] = deepest;
   }
   for (const b of safeBasins) {

@@ -15,10 +15,10 @@
     module.exports = factory();
   } else if (root && typeof root === 'object') {
     var api = factory();
-    root.ESHMapiBridge = api;
+    try { root.ESHMapiBridge = api; } catch (_) {}
     if (root.YZW && typeof root.YZW.register === 'function') {
       var lastWorld = null;
-      root.YZW.register({
+      try { root.YZW.register({
         id: 'mapi-itm-dem-bridge',
         order: 5,
         init: function (world) {
@@ -31,11 +31,11 @@
                 world._mapiBridgeHasPrevOffset = Object.prototype.hasOwnProperty.call(world.coords, 'sampleOffset');
                 world._mapiBridgeInit = true;
               }
-              if (world.coords && !Object.isFrozen(world.coords)) {
+              if (world.coords && typeof world.coords === 'object' && !Object.isFrozen(world.coords)) {
                 world.coords.sampleOffset = { dE: api.SAMPLE_TO_ITM_OFFSET.dE, dN: api.SAMPLE_TO_ITM_OFFSET.dN };
               }
-              if (!Object.isFrozen(world)) world.mapiBridge = api;
             } catch (_) {}
+            try { if (!Object.isFrozen(world)) world.mapiBridge = api; } catch (_) {}
           }
         },
         update: function () {},
@@ -44,10 +44,12 @@
           lastWorld = null;
           if (world && typeof world === 'object') {
             try {
-              if (world._mapiBridgeInit && world.coords && !Object.isFrozen(world.coords)) {
+              if (world._mapiBridgeInit && world.coords && typeof world.coords === 'object' && !Object.isFrozen(world.coords)) {
                 if (world._mapiBridgeHasPrevOffset) world.coords.sampleOffset = world._mapiBridgePrevOffset;
                 else delete world.coords.sampleOffset;
               }
+            } catch (_) {}
+            try {
               if (!Object.isFrozen(world)) {
                 delete world._mapiBridgePrevOffset;
                 delete world._mapiBridgeHasPrevOffset;
@@ -57,7 +59,7 @@
             } catch (_) {}
           }
         }
-      });
+      }); } catch (_) {}
     }
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {

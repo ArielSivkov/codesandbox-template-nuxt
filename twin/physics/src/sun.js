@@ -48,13 +48,14 @@ export function solarCoordinates(date) {
   const T = (jd - 2451545.0) / 36525.0;
   const L0 = mod(280.46646 + T * (36000.76983 + T * 0.0003032), 360);
   const M = 357.52911 + T * (35999.05029 - 0.0001537 * T);
-  const e = 0.016708634 - T * (0.000042037 + 0.0000001267 * T);
+  const eRaw = 0.016708634 - T * (0.000042037 + 0.0000001267 * T);
+  const e = Math.max(0, Math.min(0.9, eRaw));
   const Mr = M * D2R;
   const C = Math.sin(Mr) * (1.914602 - T * (0.004817 + 0.000014 * T)) +
             Math.sin(2 * Mr) * (0.019993 - 0.000101 * T) + Math.sin(3 * Mr) * 0.000289;
   const trueLong = L0 + C;
   const trueAnom = M + C;
-  const R = (1.000001018 * (1 - e * e)) / (1 + e * Math.cos(trueAnom * D2R)); // AU
+  const R = Math.max(0.1, (1.000001018 * (1 - e * e)) / Math.max(0.05, 1 + e * Math.cos(trueAnom * D2R))); // AU
   const omega = 125.04 - 1934.136 * T;
   const lambda = trueLong - 0.00569 - 0.00478 * Math.sin(omega * D2R);         // apparent longitude
   const eps0 = 23 + (26 + (21.448 - T * (46.815 + T * (0.00059 - T * 0.001813))) / 60) / 60;
@@ -129,7 +130,9 @@ export function sunVector(elevationDeg, azimuthDeg, gammaDeg = 0) {
 export const ITM_LON0 = 35 + 12 / 60 + 16.261 / 3600;
 export function itmConvergence(lat, lon) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return 0;
-  const dl = (lon - ITM_LON0) * D2R, p = lat * D2R;
+  const la = Math.max(-90, Math.min(90, lat));
+  const lo = mod(lon + 180, 360) - 180;
+  const dl = (lo - ITM_LON0) * D2R, p = la * D2R;
   // TM series (Snyder 1987, "Map Projections – A Working Manual", USGS PP 1395, §8):
   // γ = Δλ·sinφ·[1 + (Δλ·cosφ)²/3·(1 + 3η² + …)]; the η² (ellipsoid) part is ignored [approx, <1e-5 deg here]
   return R2D * dl * Math.sin(p) * (1 + (dl * Math.cos(p)) ** 2 / 3);
@@ -166,9 +169,14 @@ export function israelOffsetRule(ms) {
 
 /** Convert a local wall-clock time in a zone to a UTC Date (handles DST; ambiguous hour → first). */
 export function localToUtc(y, m, d, hh = 0, mm = 0, ss = 0, timeZone = 'Asia/Jerusalem') {
-  const yy = Number.isFinite(y) ? y : 2000, mo = Number.isFinite(m) ? m : 1, dd = Number.isFinite(d) ? d : 1;
-  const h0 = Number.isFinite(hh) ? hh : 0, m0 = Number.isFinite(mm) ? mm : 0, s0 = Number.isFinite(ss) ? ss : 0;
+  const yy = (Number.isFinite(y) && y >= -200000 && y <= 200000) ? y : 2000;
+  const mo = Number.isFinite(m) ? Math.max(-1200, Math.min(1200, m)) : 1;
+  const dd = Number.isFinite(d) ? Math.max(-36600, Math.min(36600, d)) : 1;
+  const h0 = Number.isFinite(hh) ? Math.max(-8760, Math.min(8760, hh)) : 0;
+  const m0 = Number.isFinite(mm) ? Math.max(-525600, Math.min(525600, mm)) : 0;
+  const s0 = Number.isFinite(ss) ? Math.max(-31536000, Math.min(31536000, ss)) : 0;
   const naive = Date.UTC(yy, mo - 1, dd, h0, m0, s0);
+  if (!Number.isFinite(naive)) return new Date(Date.UTC(2000, 0, 1));
   let ms = naive - tzOffsetMinutes(naive, timeZone) * 60000;
   ms = naive - tzOffsetMinutes(ms, timeZone) * 60000;
   return new Date(ms);

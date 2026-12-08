@@ -20,12 +20,15 @@ import { sunPosition, D2R } from './sun.js';
 
 /** Shadow of height h (m) for a given sun {elevation, azimuth} (deg). Returns null when sun ≤ 0°. */
 export function shadowFromSun(h, sun, gammaDeg = 0) {
-  if (!sun || !Number.isFinite(h) || h < 0 || !Number.isFinite(sun.elevation) || !Number.isFinite(sun.azimuth) || sun.elevation <= 0) return null;
-  const el = Math.min(89.999, sun.elevation);
+  if (!sun || typeof sun !== 'object' || !Number.isFinite(h) || h < 0) return null;
+  let elev, az;
+  try { elev = sun.elevation; az = sun.azimuth; } catch (_) { return null; }
+  if (!Number.isFinite(elev) || !Number.isFinite(az) || elev <= 0) return null;
+  const el = Math.min(89.999, elev);
   const t = Math.tan(el * D2R);
   const L = h / t;
   if (!Number.isFinite(L)) return null;
-  const dirAz = ((sun.azimuth + 180) % 360 + 360) % 360;  // true azimuth of the shadow direction [0,360)
+  const dirAz = ((az + 180) % 360 + 360) % 360;  // true azimuth of the shadow direction [0,360)
   const a = (dirAz - (Number.isFinite(gammaDeg) ? gammaDeg : 0)) * D2R;                      // grid azimuth if gamma given
   // ground vector in the twin frame (x east, z south)
   return { length: L, azimuth: dirAz, dx: L * Math.sin(a), dz: -L * Math.cos(a), ratio: 1 / t,
@@ -57,9 +60,10 @@ export function heightFromShadow(L, date, lat, lon, lenSigma = 0.5, elevSigmaDeg
   const es = Number.isFinite(elevSigmaDeg) ? elevSigmaDeg : 0.1;
   const s = sunPosition(date, lat, lon, o);
   if (s.elevation <= 5) throw new Error(`sun too low for a reliable measurement (${s.elevation.toFixed(1)} deg)`);
-  const t = Math.tan(s.elevation * D2R);
+  const el = Math.min(89.999, s.elevation);
+  const t = Math.tan(el * D2R);
   const h = L * t;
-  const sigma = Math.hypot(t * ls, L / Math.cos(s.elevation * D2R) ** 2 * es * D2R);
+  const sigma = Math.hypot(t * ls, L / Math.cos(el * D2R) ** 2 * es * D2R);
   return { h, sigma, sun_elev: s.elevation, sun_az: s.azimuth, shadow_dir_az: (s.azimuth + 180) % 360 };
 }
 
@@ -100,7 +104,10 @@ export function pointInPolygon(x, z, poly) {
   let inside = false;
   for (let i = 0, j = valid.length - 1; i < valid.length; j = i++) {
     const [xi, zi] = valid[i], [xj, zj] = valid[j];
-    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    if ((zi > z) !== (zj > z)) {
+      const t = (z - zi) / (zj - zi);
+      if (Number.isFinite(t) && x < xi + (xj - xi) * t) inside = !inside;
+    }
   }
   return inside;
 }
@@ -108,10 +115,18 @@ export function pointInPolygon(x, z, poly) {
 /** Andrew's monotone chain convex hull. */
 export function convexHull(points) {
   if (!Array.isArray(points) || !points.length) return [];
-  const p = points.filter(q => Array.isArray(q) && q.length >= 2 && Number.isFinite(q[0]) && Number.isFinite(q[1]))
+  const raw = points.filter(q => Array.isArray(q) && q.length >= 2 && Number.isFinite(q[0]) && Number.isFinite(q[1]))
     .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const p = [];
+  for (const q of raw) {
+    const prev = p[p.length - 1];
+    if (!prev || prev[0] !== q[0] || prev[1] !== q[1]) p.push(q);
+  }
   if (p.length < 3) return p;
-  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  let scale = 1;
+  for (const q of p) { const m = Math.max(Math.abs(q[0]), Math.abs(q[1])); if (m > scale) scale = m; }
+  const inv = scale > 1e100 ? 1 / scale : 1;
+  const cross = (o, a, b) => ((a[0] - o[0]) * inv) * ((b[1] - o[1]) * inv) - ((a[1] - o[1]) * inv) * ((b[0] - o[0]) * inv);
   const lower = [], upper = [];
   for (const q of p) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop(); lower.push(q); }
   for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop(); upper.push(q); }

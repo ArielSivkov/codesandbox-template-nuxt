@@ -120,6 +120,17 @@ export function createDrone(opts = {}) {
   P.etaElec = posNum(P.etaElec, PRESETS.phantom4pro.etaElec);
   P.batteryWh = posNum(P.batteryWh, PRESETS.phantom4pro.batteryWh);
   P.vFull = posNum(P.vFull, PRESETS.phantom4pro.vFull);
+  P.vEmpty = (typeof P.vEmpty === 'number' && Number.isFinite(P.vEmpty) && P.vEmpty >= 0 && P.vEmpty <= P.vFull) ? P.vEmpty : Math.min(PRESETS.phantom4pro.vEmpty, P.vFull);
+  const nnNum = (v, fb) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fb);
+  P.angDamp = nnNum(P.angDamp, PRESETS.phantom4pro.angDamp);
+  P.cdaSide = nnNum(P.cdaSide, PRESETS.phantom4pro.cdaSide);
+  P.cdaTop = nnNum(P.cdaTop, PRESETS.phantom4pro.cdaTop);
+  P.maxTiltDeg = clamp(posNum(P.maxTiltDeg, PRESETS.phantom4pro.maxTiltDeg), 1, 75);
+  P.maxSpeed = posNum(P.maxSpeed, PRESETS.phantom4pro.maxSpeed);
+  P.maxUp = posNum(P.maxUp, PRESETS.phantom4pro.maxUp);
+  P.maxDown = posNum(P.maxDown, PRESETS.phantom4pro.maxDown);
+  P.maxRateDeg = posNum(P.maxRateDeg, PRESETS.phantom4pro.maxRateDeg);
+  P.yawRateDeg = posNum(P.yawRateDeg, PRESETS.phantom4pro.yawRateDeg);
   if (!Array.isArray(P.inertia) || P.inertia.length < 3 || P.inertia.some(x => !(Number.isFinite(x) && x > 0))) {
     P.inertia = PRESETS.phantom4pro.inertia.slice();
   }
@@ -294,7 +305,11 @@ export function createDrone(opts = {}) {
     if (typeof collide === 'function') {
       try {
         const c = collide(s.p, 0.3, s.v);
-        if (c && c.p && c.v) { s.p = c.p; s.v = c.v; s.collided = Math.max(s.collided, fin0(c.impact)); }
+        if (c && c.p && c.v &&
+            Number.isFinite(c.p.x) && Number.isFinite(c.p.y) && Number.isFinite(c.p.z) &&
+            Number.isFinite(c.v.x) && Number.isFinite(c.v.y) && Number.isFinite(c.v.z)) {
+          s.p = v3(c.p.x, c.p.y, c.p.z); s.v = v3(c.v.x, c.v.y, c.v.z); s.collided = Math.max(s.collided, fin0(c.impact));
+        }
       } catch { /* ignore faulty collider */ }
     }
     // ---- battery
@@ -341,8 +356,10 @@ export function createStepper(drone, opts) {
       while (steps < target && n < 2000) {
         prev.p = { ...drone.s.p }; prev.q = { ...drone.s.q };
         const src = input || inp || {};
-        const sticks = typeof src === 'function' ? (src(steps * h) || {}) : src;
-        if (wind && typeof wind.step === 'function') wind.step(h, Math.max(drone.s.p.y - drone.groundY, 3));
+        let sticks = {};
+        if (typeof src === 'function') { try { sticks = src(steps * h) || {}; } catch (_) { sticks = {}; } }
+        else sticks = src;
+        if (wind && typeof wind.step === 'function') { try { wind.step(h, Math.max(drone.s.p.y - drone.groundY, 3)); } catch (_) {} }
         drone.step(h, sticks, wind, collide);
         steps++; n++;
       }

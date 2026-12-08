@@ -18,21 +18,38 @@ export function makeKit(T) {
     const pos = vec3(o.pos, 0), rot = vec3(o.rot, 0), scale = vec3(o.scale, 1), tint = fin(o.tint, 0);
     tmpE.set(rot[0], rot[1], rot[2]); tmpQ.setFromEuler(tmpE); tmpP.set(pos[0], pos[1], pos[2]); tmpS.set(scale[0], scale[1], scale[2]);
     tmpM.compose(tmpP, tmpQ, tmpS);
-    const g = (geo.index && typeof geo.toNonIndexed === 'function' ? geo.toNonIndexed() : geo.clone()); g.applyMatrix4(tmpM);
-    if (g.attributes && !g.attributes.normal && typeof g.computeVertexNormals === 'function') g.computeVertexNormals();
-    return { g, color: new T.Color(color), tint };
+    let g = null;
+    try {
+      g = (geo.index && typeof geo.toNonIndexed === 'function' ? geo.toNonIndexed() : geo.clone());
+      g.applyMatrix4(tmpM);
+      if (g.attributes && !g.attributes.normal && typeof g.computeVertexNormals === 'function') g.computeVertexNormals();
+      const col = new T.Color(color);
+      return { g, color: col, tint };
+    } catch (_) {
+      try { if (g && typeof g.dispose === 'function') g.dispose(); } catch (__) {}
+      return null;
+    }
   }
 
   function merge(parts) {
-    const valid = Array.isArray(parts) ? parts.filter(p => p && p.g && p.g.attributes && p.g.attributes.position && p.g.attributes.normal) : [];
+    const valid = Array.isArray(parts) ? parts.filter(p => {
+      if (!p || !p.g || !p.g.attributes) return false;
+      const P = p.g.attributes.position, N = p.g.attributes.normal;
+      return !!(P && N && Number.isInteger(P.count) && P.count > 0 && P.array && N.array && P.array.length >= P.count * 3 && N.array.length >= P.count * 3);
+    }) : [];
     let n = 0; for (const p of valid) n += p.g.attributes.position.count;
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), tin = new Float32Array(n);
     let o = 0;
     for (const p of valid) {
       const P = p.g.attributes.position, N = p.g.attributes.normal;
       pos.set(P.array.subarray(0, P.count * 3), o * 3); nor.set(N.array.subarray(0, P.count * 3), o * 3);
-      for (let i = 0; i < P.count; i++) { col[(o + i) * 3] = p.color.r; col[(o + i) * 3 + 1] = p.color.g; col[(o + i) * 3 + 2] = p.color.b; tin[o + i] = p.tint; }
-      o += P.count; p.g.dispose();
+      const r = (p.color && Number.isFinite(p.color.r)) ? p.color.r : 1;
+      const gC = (p.color && Number.isFinite(p.color.g)) ? p.color.g : 1;
+      const b = (p.color && Number.isFinite(p.color.b)) ? p.color.b : 1;
+      const tn = Number.isFinite(p.tint) ? p.tint : 0;
+      for (let i = 0; i < P.count; i++) { col[(o + i) * 3] = r; col[(o + i) * 3 + 1] = gC; col[(o + i) * 3 + 2] = b; tin[o + i] = tn; }
+      o += P.count;
+      try { if (typeof p.g.dispose === 'function') p.g.dispose(); } catch (_) {}
     }
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 3));
@@ -42,6 +59,8 @@ export function makeKit(T) {
   }
   const box = (w, h, d) => (typeof T.BoxGeometry === 'function') ? new T.BoxGeometry(w, h, d) : null;
   const cyl = (rt, rb, h, s = 8) => (typeof T.CylinderGeometry === 'function') ? new T.CylinderGeometry(rt, rb, h, s, 1) : null;
+  const cone = (r, h, s = 8, hs = 1, open = false) => (typeof T.ConeGeometry === 'function') ? new T.ConeGeometry(r, h, s, hs, open) : null;
+  const sph = (r, ws = 8, hs = 6) => (typeof T.SphereGeometry === 'function') ? new T.SphereGeometry(r, ws, hs) : null;
 
   /** hull from a plan-view outline (half-breadths along length) extruded with deadrise; L along +z (bow at +z) */
   function hullGeo(L, B, D, bowFrac = 0.22, sternB = 0.92, keel = 0.5, N = 10) {
@@ -147,7 +166,7 @@ export function makeKit(T) {
   function containerBlock() { return merge([part(box(15.2, 2.59, 12.2), 0xffffff, { pos: [0, 1.295, 0], tint: 1 })]); }
   function umbrella() {
     return merge([part(cyl(0.03, 0.03, 2.2, 3), 0xdcdcdc, { pos: [0, 1.1, 0] }),
-      part(new T.ConeGeometry(1.25, 0.5, 8, 1, true), 0xffffff, { pos: [0, 2.25, 0], tint: 1 })]);   // canopy drawn double-sided
+      part(cone(1.25, 0.5, 8, 1, true), 0xffffff, { pos: [0, 2.25, 0], tint: 1 })]);   // canopy drawn double-sided
   }
   function lifeguardTower() {
     const Wd = 0xe9e3d3, R = 0xc23a2b, P = [];
@@ -162,13 +181,13 @@ export function makeKit(T) {
     return merge(P);
   }
   function swimmer() {
-    return merge([part(new T.SphereGeometry(0.13, 6, 4), 0xc99b7a, { pos: [0, 0.18, 0], tint: 1 }),
-      part(new T.SphereGeometry(0.25, 6, 3), 0xc99b7a, { pos: [0, -0.05, 0], scale: [1.4, 0.5, 0.8], tint: 1 })]);
+    return merge([part(sph(0.13, 6, 4), 0xc99b7a, { pos: [0, 0.18, 0], tint: 1 }),
+      part(sph(0.25, 6, 3), 0xc99b7a, { pos: [0, -0.05, 0], scale: [1.4, 0.5, 0.8], tint: 1 })]);
   }
   function buoy() {
     return merge([part(cyl(0.9, 1.1, 1.6, 8), 0xffffff, { pos: [0, 0.4, 0], tint: 1 }),
       part(cyl(0.12, 0.12, 2.4, 4), 0x555555, { pos: [0, 2.2, 0] }),
-      part(new T.ConeGeometry(0.5, 0.9, 6), 0xffffff, { pos: [0, 3.5, 0], tint: 1 })]);
+      part(cone(0.5, 0.9, 6), 0xffffff, { pos: [0, 3.5, 0], tint: 1 })]);
   }
   function lighthouse(h = 16, band = 0xc23a2b) {
     h = clampDim(h, 4, 120, 16);
@@ -177,7 +196,7 @@ export function makeKit(T) {
     for (let i = 0; i < n; i++) P.push(part(cyl(1.3 - (i + 1) * 0.12, 1.3 - i * 0.12, h / n, 10), i % 2 ? band : 0xf2f2ee, { pos: [0, h / n * (i + 0.5), 0] }));
     P.push(part(cyl(1.4, 1.4, 0.3, 10), 0x333333, { pos: [0, h + 0.15, 0] }));
     P.push(part(cyl(0.7, 0.7, 1.4, 8), 0xfff2b0, { pos: [0, h + 1, 0], tint: 1 }));   // lantern (tinted: red/green light)
-    P.push(part(new T.ConeGeometry(0.9, 0.9, 8), 0x333333, { pos: [0, h + 2.1, 0] }));
+    P.push(part(cone(0.9, 0.9, 8), 0x333333, { pos: [0, h + 2.1, 0] }));
     return merge(P);
   }
   return { part, merge, hullGeo, containerShip, tanker, yacht, speedboat, gantryCrane, containerBlock, umbrella, lifeguardTower, swimmer, buoy, lighthouse };

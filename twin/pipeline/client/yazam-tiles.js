@@ -12,16 +12,25 @@
  * Coordinates: scene x = ITM east - origin.x, z = -(ITM north - origin.y), y = up (metres).
  */
 export function createYazamTiles(THREE, scene, camera, opts) {
-  if (!THREE || !THREE.Group || !scene || typeof scene.add !== 'function' || !camera) return null;
+  if (!THREE || typeof THREE.Group !== 'function' || typeof THREE.MeshLambertMaterial !== 'function' || typeof THREE.MeshPhongMaterial !== 'function' || !scene || typeof scene.add !== 'function' || !camera) return null;
   opts = (opts && typeof opts === 'object') ? opts : {};
-  const BASE = opts.base || '/map-data/';
+  const BASE = (typeof opts.base === 'string' && opts.base) ? opts.base : '/map-data/';
   const SEA = -32768, OUT = -32767;
   const state = { origin: null, manifest: null, tiles: new Map(), loading: new Set(), group: new THREE.Group(), disposed: false };
-  scene.add(state.group);
-  const landMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const seaMat = new THREE.MeshPhongMaterial({ color: 0x2f6f9a, shininess: 60, specular: 0x88aacc,
-    polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
-  const bMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  try { scene.add(state.group); } catch (_) { return null; }
+  let landMat = null, seaMat = null, bMat = null;
+  try {
+    landMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    seaMat = new THREE.MeshPhongMaterial({ color: 0x2f6f9a, shininess: 60, specular: 0x88aacc,
+      polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
+    bMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  } catch (_) {
+    try { if (state.group.parent && typeof state.group.parent.remove === 'function') state.group.parent.remove(state.group); } catch (__) {}
+    try { if (landMat && typeof landMat.dispose === 'function') landMat.dispose(); } catch (__) {}
+    try { if (seaMat && typeof seaMat.dispose === 'function') seaMat.dispose(); } catch (__) {}
+    try { if (bMat && typeof bMat.dispose === 'function') bMat.dispose(); } catch (__) {}
+    return null;
+  }
 
   async function getJSON(p) { const r = await fetch(BASE + p); if (!r.ok) throw new Error(p + ' ' + r.status); return r.json(); }
   async function getBin(p) { const r = await fetch(BASE + p); if (!r.ok) throw new Error(p + ' ' + r.status); return r.arrayBuffer(); }
@@ -32,6 +41,7 @@ export function createYazamTiles(THREE, scene, camera, opts) {
     if (state.disposed) throw new Error('yazam-tiles disposed');
     if (typeof slug !== 'string' || !SLUG_RE.test(slug)) throw new Error('invalid city slug');
     const m = await getJSON(`cities/${slug}/manifest.json`);
+    if (state.disposed) throw new Error('yazam-tiles disposed');
     if (!m || typeof m !== 'object' || !Array.isArray(m.bbox_itm) || m.bbox_itm.length < 4 || !m.bbox_itm.slice(0, 4).every(Number.isFinite)) {
       throw new Error('invalid city manifest');
     }
@@ -139,12 +149,17 @@ export function createYazamTiles(THREE, scene, camera, opts) {
       const [v, t] = await Promise.all([getJSON(`tiles/v/${key}.json.gz`), getBin(`tiles/t/${key}.bin.gz`)]);
       if (state.disposed) return;
       const grp = new THREE.Group(); grp.name = key;
-      const tm = terrainMesh(t); if (tm) grp.add(tm);
-      const s = v && Array.isArray(v.sea) ? seaMesh(v) : null; if (s) grp.add(s);
-      const bm = v && Array.isArray(v.b) && v.b.length ? buildingsMesh(v, mode) : null;
-      if (bm) grp.add(bm);
-      if (!grp.children.length) return;
-      state.group.add(grp); state.tiles.set(key, { grp, v });
+      try {
+        const tm = terrainMesh(t); if (tm) grp.add(tm);
+        const s = v && Array.isArray(v.sea) ? seaMesh(v) : null; if (s) grp.add(s);
+        const bm = v && Array.isArray(v.b) && v.b.length ? buildingsMesh(v, mode) : null;
+        if (bm) grp.add(bm);
+        if (!grp.children.length) return;
+        state.group.add(grp); state.tiles.set(key, { grp, v });
+      } catch (e2) {
+        try { grp.traverse(o => { try { if (o && o.geometry && typeof o.geometry.dispose === 'function') o.geometry.dispose(); } catch (_) {} }); } catch (_) {}
+        throw e2;
+      }
     } catch (e) { console.warn('tile', key, e); } finally { state.loading.delete(key); }
   }
 
@@ -165,7 +180,7 @@ export function createYazamTiles(THREE, scene, camera, opts) {
   }
 
   /** near plane follows the camera distance -> depth precision stays high on 16/24-bit phones */
-  function tuneCamera(dist) { if (state.disposed || !Number.isFinite(dist) || dist < 0 || typeof camera.updateProjectionMatrix !== 'function') return; camera.near = Math.max(1, dist / 400); camera.far = Math.max(20000, dist * 12); camera.updateProjectionMatrix(); }
+  function tuneCamera(dist) { if (state.disposed || !Number.isFinite(dist) || dist < 0 || !camera || Object.isFrozen(camera) || typeof camera.updateProjectionMatrix !== 'function') return; try { camera.near = Math.max(1, dist / 400); camera.far = Math.max(20000, dist * 12); camera.updateProjectionMatrix(); } catch (_) {} }
 
   /** quote basis with uncertainty: facade range instead of a single guessed number */
   const CONF_HE = ['מאומת', 'גבוה', 'בינוני', 'נמוך'];
@@ -182,12 +197,19 @@ export function createYazamTiles(THREE, scene, camera, opts) {
   function dispose() {
     if (state.disposed) return;
     state.disposed = true;
-    for (const t of state.tiles.values()) { state.group.remove(t.grp); t.grp.traverse(o => o && o.geometry && typeof o.geometry.dispose === 'function' && o.geometry.dispose()); }
+    for (const t of state.tiles.values()) {
+      try { if (t && t.grp && typeof state.group.remove === 'function') state.group.remove(t.grp); } catch (_) {}
+      try {
+        if (t && t.grp && typeof t.grp.traverse === 'function') {
+          t.grp.traverse(o => { try { if (o && o.geometry && typeof o.geometry.dispose === 'function') o.geometry.dispose(); } catch (_) {} });
+        }
+      } catch (_) {}
+    }
     state.tiles.clear(); state.loading.clear();
-    if (state.group.parent && typeof state.group.parent.remove === 'function') state.group.parent.remove(state.group);
-    if (landMat && typeof landMat.dispose === 'function') landMat.dispose();
-    if (seaMat && typeof seaMat.dispose === 'function') seaMat.dispose();
-    if (bMat && typeof bMat.dispose === 'function') bMat.dispose();
+    try { if (state.group.parent && typeof state.group.parent.remove === 'function') state.group.parent.remove(state.group); } catch (_) {}
+    try { if (landMat && typeof landMat.dispose === 'function') landMat.dispose(); } catch (_) {}
+    try { if (seaMat && typeof seaMat.dispose === 'function') seaMat.dispose(); } catch (_) {}
+    try { if (bMat && typeof bMat.dispose === 'function') bMat.dispose(); } catch (_) {}
   }
 
   return { openCity, update, tuneCamera, quoteBasis, dispose, state };

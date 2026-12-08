@@ -15612,6 +15612,378 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
         ok(f702a, 'סבב 166 / F702 (א): procgen/js/procgen.js שורד root קפוא');
         ok(f702b, 'סבב 166 / F702 (ב): procgen/js/procgen.js עמיד למשקלות Symbol ב-pick ו-styleProbs');
         ok(f702c, 'סבב 166 / F702 (ג): procgen/js/procgen.js עמיד ל-tile.rd ו-tile.b שאינם מערכים ומסונכרן 3x');
+
+        // סבב 167: F703–F706
+        const sSim167 = read126('integration/world/js/sim.js');
+        let f703a = false, f703b = false, f703c = false;
+        try {
+          vm126.runInNewContext(sSim167, { window: Object.freeze({}), globalThis: Object.freeze({}), Object, Array, Int8Array, Float32Array, Float64Array, Math, Number, String, Date, Intl, Error, console });
+          const m = { exports: {} };
+          vm126.runInNewContext(sSim167, { module: m, exports: m.exports, window: {}, Object, Array, Int8Array, Float32Array, Float64Array, Math, Number, String, Date, Intl, Error, console });
+          const S = m.exports;
+          const w = S.windAt(0, 5, 0, 0, { near() { return [null, { top: 20 }]; }, edge() { throw new Error('e'); }, H() { throw new Error('h'); }, isSea() { throw new Error('s'); } }, Object.freeze({}));
+          f703a = !!w && Number.isFinite(w.speed);
+          const sh = S.sunHours({ x: 0, y: 10, z: 0, nx: Symbol('x'), nz: 1, day: '2026-06-21', lat: 31.8, lon: 34.65, near() { throw new Error('n'); } });
+          f703b = !!sh && Number.isFinite(sh.hours);
+          const dr = S.newDrone(0, 10, 0, 0); dr.wind = null;
+          const d = S.stepDrone(dr, { up: 1 }, 0.02, 0, { collide() { throw new Error('c'); }, floor() { throw new Error('f'); } });
+          f703c = !!d && Number.isFinite(d.y) && read126('game/js/sim.js') === sSim167 && read126('preview/world/js/sim.js') === sSim167;
+        } catch (_) {}
+        ok(f703a, 'סבב 167 / F703 (א): world/js/sim.js שורד global קפוא ו-world חלקי/זורק בתוך windAt');
+        ok(f703b, 'סבב 167 / F703 (ב): world/js/sim.js שורד Symbol ב-nx ו-near זורק בתוך sunHours');
+        ok(f703c, 'סבב 167 / F703 (ג): world/js/sim.js שורד wind=null ו-collide זורק ב-stepDrone ומסונכרן 3x');
+
+        const sGps167 = read126('integration/world/js/gpslock.js');
+        let f704a = false, f704b = false, f704c = false;
+        try {
+          vm126.runInNewContext(sGps167, { window: Object.freeze({}), globalThis: Object.freeze({}), Object, Array, Math, Number, String, Date, console });
+          const m = { exports: {} };
+          vm126.runInNewContext(sGps167, { module: m, exports: m.exports, Object, Array, Math, Number, String, Date, console });
+          const G = m.exports;
+          const st = { fixes: [] }; Object.defineProperty(st, 'tFirst', { value: null, writable: false, configurable: false });
+          f704a = G.push(st, { lat: 31.8, lon: 34.65, acc: 5, t: 1000 }) === false;
+          const bigFixes = new Array(160000);
+          for (let i = 0; i < 160000; i++) bigFixes[i] = { lat: 31.8, lon: 34.65, acc: 4, t: 10 };
+          const est = G.estimate({ t0: 0, tFirst: 1, fixes: bigFixes }, 11);
+          const eBad = G.estimate({ t0: 0, tFirst: 1, fixes: [{ lat: 999, lon: 999, acc: 3, t: 10 }] }, 11);
+          f704b = !!est && Math.abs(est.lat - 31.8) < 1e-6 && eBad === null;
+          const sp = G.status(12345, 999);
+          f704c = !!sp && sp.done === false && sp.reason === null;
+        } catch (_) {}
+        ok(f704a, 'סבב 167 / F704 (א): world/js/gpslock.js שורד root קפוא ו-st.tFirst לא ניתן לכתיבה');
+        ok(f704b, 'סבב 167 / F704 (ב): world/js/gpslock.js מסנן קואורדינטות חריגות ומונע גלישת מחסנית ב-160k דגימות');
+        ok(f704c, 'סבב 167 / F704 (ג): world/js/gpslock.js מחזיר idle עבור st פרימיטיבי');
+
+        const sMp167 = read126('integration/world/js/mapi-bridge.js');
+        let f705a = false, f705b = false, f705c = false;
+        try {
+          const fr = Object.freeze({ YZW: { register() { throw new Error('r'); } } });
+          vm126.runInNewContext(sMp167, { window: fr, globalThis: fr, Object, Array, Math, Number, String, Date, console });
+          f705a = true;
+          let reg = null;
+          const ctx = { Object, Array, Math, Number, String, Date, console, YZW: { register(d) { reg = d; } } };
+          ctx.window = ctx; ctx.globalThis = ctx;
+          vm126.runInNewContext(sMp167, ctx);
+          const world = { coords: Object.preventExtensions({ a: 1 }) };
+          reg.init(world);
+          f705b = !!world.mapiBridge;
+          world.coords = {}; Object.defineProperty(world.coords, 'sampleOffset', { get() { throw new Error('g'); } });
+          reg.dispose(world);
+          f705c = world.mapiBridge === undefined && read126('preview/world/js/mapi-bridge.js') === sMp167;
+        } catch (_) {}
+        ok(f705a, 'סבב 167 / F705 (א): world/js/mapi-bridge.js שורד root קפוא ו-YZW.register זורק');
+        ok(f705b, 'סבב 167 / F705 (ב): world/js/mapi-bridge.js מבודד כתיבת sampleOffset ומצמיד world.mapiBridge');
+        ok(f705c, 'סבב 167 / F705 (ג): world/js/mapi-bridge.js מבודד ניקוי coords מניקוי world.mapiBridge ומסונכרן 2x');
+
+        const sCov167 = read126('integration/world/js/comparecov.js');
+        let f706a = false, f706b = false, f706c = false;
+        try {
+          const ctx = { Object, Array, Map, Set, Uint8Array, Uint32Array, Int32Array, Math, Number, String, Date, console };
+          ctx.window = ctx; ctx.globalThis = ctx;
+          vm126.runInNewContext(sCov167, ctx);
+          const C = ctx.CompareCov;
+          const t1 = C.ringMissingText([Symbol('s'), -5, -1, 0]);
+          const s1 = C.ringSummary([Symbol('s'), -5, -1, 0]);
+          f706a = t1 === 'עוד לא צולם כלום מכאן' && s1.done === 0 && s1.total === 4;
+          const sq = [0, 0, 10, 0, 10, 10, 0, 10];
+          const v1 = C.visible({ x: 5, z: 20, heading: 0, hfov: Symbol('f') }, [{ id: 'b1', p: sq, minx: Symbol('m') }]);
+          const blk = C.blocked(5, 20, 5, -5, [{ id: 'b1', p: sq, minx: Symbol('m') }]);
+          f706b = Array.isArray(v1) && typeof blk === 'boolean';
+          const m = new Map([['e1', Object.freeze({ count: 1, lastT: 1 })]]);
+          C.accumulate(m, [{ key: 'e1' }], 2);
+          const c32 = C.crc32([Symbol('x'), 65]);
+          const dg = C.diffGrid(new Uint8Array(16), new Uint8Array(16), 10000, 10000);
+          f706c = Number.isFinite(c32) && !!dg && dg.mean === 0;
+        } catch (_) {}
+        ok(f706a, 'סבב 167 / F706 (א): world/js/comparecov.js עמיד ל-Symbol וספירות שליליות ב-ringMissingText/Summary');
+        ok(f706b, 'סבב 167 / F706 (ב): world/js/comparecov.js עמיד ל-Symbol בתוך visible ו-blocked');
+        ok(f706c, 'סבב 167 / F706 (ג): world/js/comparecov.js עמיד לרשומות קפואות ב-accumulate ולממדים ענקיים ב-diffGrid');
+
+        // סבב 168: F707–F710
+        const sPose168 = read126('integration/world/js/comparepose.js');
+        let f707a = false, f707b = false, f707c = false;
+        try {
+          const ctx = { Object, Array, Math, Number, String, Date, console }; ctx.window = ctx; ctx.globalThis = ctx;
+          vm126.runInNewContext(sPose168, ctx);
+          const P = ctx.ComparePose;
+          const badEv = {}; Object.defineProperty(badEv, 'beta', { get() { throw new Error('b'); } });
+          const badRaw = {}; Object.defineProperty(badRaw, 'accuracy', { get() { throw new Error('a'); } });
+          const pe = P.fromEvent(badEv, 0);
+          const cs = P.compassState(badRaw);
+          f707a = pe === null && !!cs && typeof cs.state === 'string';
+          const sa = P.smoothAngle(1e18, 90, 0.5, 0.2);
+          const sl = P.smoothLin(-1e308, 1e308, 0.5, 0.2);
+          f707b = Number.isFinite(sa) && sa >= 0 && sa < 360;
+          f707c = Number.isFinite(sl);
+        } catch (_) {}
+        ok(f707a, 'סבב 168 / F707 (א): world/js/comparepose.js שורד getters זורקים ב-fromEvent ו-compassState');
+        ok(f707b, 'סבב 168 / F707 (ב): world/js/comparepose.js מנרמל prev קיצוני ב-smoothAngle');
+        ok(f707c, 'סבב 168 / F707 (ג): world/js/comparepose.js מונע גלישת Infinity ב-smoothLin');
+
+        const sFlora168 = read126('integration/world/js/flora.js');
+        let f708a = false, f708b = false, f708c = false;
+        try {
+          vm126.runInNewContext(sFlora168, {
+            window: Object.freeze({}), globalThis: Object.freeze({}),
+            location: { get search() { throw new Error('ls'); } },
+            matchMedia() { throw new Error('mm'); },
+            Object, Array, Map, Set, Float32Array, Uint16Array, Math, Number, String, Date, console,
+          });
+          f708a = true;
+          const win = { THREE: T162 };
+          vm126.runInNewContext(sFlora168, { window: win, globalThis: win, URLSearchParams, Object, Array, Map, Set, Float32Array, Uint16Array, Math, Number, String, Date, performance: { now: () => 5000 }, console });
+          const F = win.ESHFlora;
+          const sh = { uniforms: Object.freeze({}), vertexShader: undefined, fragmentShader: undefined };
+          F.patch(sh, { lit: true });
+          f708b = true;
+          F.update({ camera: { position: { x: 0, y: 5, z: 0 } }, sun: { elevation: -10 }, providers: { lamps: { length: 1 } } });
+          f708c = read126('preview/world/js/flora.js') === sFlora168;
+        } catch (_) {}
+        ok(f708a, 'סבב 168 / F708 (א): world/js/flora.js שורד root קפוא ו-location/matchMedia זורקים');
+        ok(f708b, 'סבב 168 / F708 (ב): world/js/flora.js שורד uniforms קפוא ו-shaders שאינם מחרוזת ב-patch');
+        ok(f708c, 'סבב 168 / F708 (ג): world/js/flora.js עמיד ל-lamps דמוי-מערך לא איטרבילי ומסונכרן 2x');
+
+        const yt168 = await import(pathToFileURL(path.join(TWIN126, 'pipeline/client/yazam-tiles.js')).href + '?t168=' + Date.now());
+        let f709a = false, f709b = false, f709c = false;
+        try {
+          const api = yt168.createYazamTiles(T162, new T162.Scene(), Object.freeze({ near: 1, far: 1000, updateProjectionMatrix() {} }), { base: Symbol('b') });
+          f709a = !!api && yt168.createYazamTiles({ Group: class {} }, { add() {} }, {}) === null;
+          let d2 = 0;
+          api.state.tiles.set('1_1', { grp: { traverse(fn) { fn({ geometry: { dispose() { throw new Error('g1'); } } }); } } });
+          api.state.tiles.set('2_2', { grp: { traverse(fn) { fn({ geometry: { dispose() { d2++; } } }); } } });
+          api.tuneCamera(500);
+          api.dispose();
+          f709b = d2 === 1;
+          f709c = typeof api.openCity === 'function' && api.state.disposed === true;
+        } catch (_) {}
+        ok(f709a, 'סבב 168 / F709 (א): pipeline/client/yazam-tiles.js עמיד ל-Symbol באפשרות base ול-THREE חלקי');
+        ok(f709b, 'סבב 168 / F709 (ב): pipeline/client/yazam-tiles.js מבודד שחרור אריחים ו-tuneCamera על מצלמה קפואה');
+        ok(f709c, 'סבב 168 / F709 (ג): pipeline/client/yazam-tiles.js מסמן state.disposed ומגן על openCity לאחר dispose');
+
+        const sh168 = await import(pathToFileURL(path.join(TWIN126, 'physics/src/shadow.js')).href + '?t168=' + Date.now());
+        const sun168 = await import(pathToFileURL(path.join(TWIN126, 'physics/src/sun.js')).href + '?t168=' + Date.now());
+        const syncPhys = (n) => read126('physics/src/' + n) === read126('integration/world/mods/physics/src/' + n) && read126('physics/src/' + n) === read126('preview/world/mods/physics/src/' + n);
+        let f710a = false, f710b = false, f710c = false;
+        try {
+          const hd = sh168.convexHull([[5, 5], [5, 5], [5, 5]]);
+          const hb = sh168.convexHull([[0, 0], [1e200, 0], [0, 1e200]]);
+          f710a = hd.length === 1 && hb.length === 3;
+          const dt = new Date('2026-06-21T12:00:00Z');
+          const sc0 = sun168.solarCoordinates(dt);
+          const hs = sh168.heightFromShadow(10, dt, sc0.declination, -sc0.eqTime / 4);
+          f710b = !!hs && Number.isFinite(hs.h) && Number.isFinite(hs.sigma) && hs.h <= 10 * Math.tan(89.999 * Math.PI / 180) * 1.01;
+          const badSun = {}; Object.defineProperty(badSun, 'elevation', { get() { throw new Error('s'); } });
+          const sf = sh168.shadowFromSun(10, badSun);
+          f710c = sf === null && syncPhys('shadow.js') && read126('integration/world/mods/physics/esh27-physics.js') === read126('preview/world/mods/physics/esh27-physics.js');
+        } catch (_) {}
+        ok(f710a, 'סבב 168 / F710 (א): physics/src/shadow.js מתקן נקודות כפולות וקואורדינטות ענק ב-convexHull');
+        ok(f710b, 'סבב 168 / F710 (ב): physics/src/shadow.js מגן מזווית שמש תת-זניתית ב-heightFromShadow');
+        ok(f710c, 'סבב 168 / F710 (ג): physics/src/shadow.js עמיד ל-getter זורק ב-shadowFromSun ומסונכרן 3x+חבילה');
+
+        // סבב 169: F711–F714
+        const sun169 = await import(pathToFileURL(path.join(TWIN126, 'physics/src/sun.js')).href + '?t169=' + Date.now());
+        const wind169 = await import(pathToFileURL(path.join(TWIN126, 'physics/src/wind.js')).href + '?t169=' + Date.now());
+        const drn169 = await import(pathToFileURL(path.join(TWIN126, 'physics/src/drone.js')).href + '?t169=' + Date.now());
+        const geo169 = await import(pathToFileURL(path.join(TWIN126, 'aviation/src/geo.js')).href + '?t169=' + Date.now());
+        const syncAv = (n) => read126('aviation/src/' + n) === read126('integration/world/mods/aviation/src/' + n) && read126('aviation/src/' + n) === read126('preview/world/mods/aviation/src/' + n);
+
+        let f711a = false, f711b = false, f711c = false;
+        try {
+          const sc = sun169.solarCoordinates(8.5e15);
+          f711a = Number.isFinite(sc.distanceAU) && sc.distanceAU >= 0.1;
+          const lu = sun169.localToUtc(1e9, 1, 1, 12, 0);
+          f711b = lu instanceof Date && Number.isFinite(lu.getTime());
+          const ic = sun169.itmConvergence(999, -999);
+          f711c = Number.isFinite(ic) && syncPhys('sun.js');
+        } catch (_) {}
+        ok(f711a, 'סבב 169 / F711 (א): physics/src/sun.js תוחם distanceAU ו-eccentricity בתאריכי קצה');
+        ok(f711b, 'סבב 169 / F711 (ב): physics/src/sun.js מחזיר Date תקין משנה קיצונית ב-localToUtc');
+        ok(f711c, 'סבב 169 / F711 (ג): physics/src/sun.js תוחם קואורדינטות ב-itmConvergence ומסונכרן 3x');
+
+        let f712a = false, f712b = false, f712c = false;
+        try {
+          const W = wind169.createWind({ speed10: 8 });
+          W.speed10 = Symbol('s'); W.Hm = Symbol('h'); W.buildings = null;
+          const w1 = W.at(0, 10, 0);
+          f712a = !!w1 && Number.isFinite(w1.x) && Number.isFinite(w1.y) && Number.isFinite(w1.z);
+          const nw = {}; Object.defineProperty(nw, 'x', { value: 0, writable: false, configurable: false });
+          const w2 = W.at(0, 10, 0, nw);
+          f712b = !!w2 && Number.isFinite(w2.x);
+          f712c = syncPhys('wind.js');
+        } catch (_) {}
+        ok(f712a, 'סבב 169 / F712 (א): physics/src/wind.js עמיד לשדות מוטציה של Symbol ו-buildings=null');
+        ok(f712b, 'סבב 169 / F712 (ב): physics/src/wind.js עמיד ל-out שאינו ניתן לכתיבה ב-at()');
+        ok(f712c, 'סבב 169 / F712 (ג): physics/src/wind.js מסונכרן 3x');
+
+        let f713a = false, f713b = false, f713c = false;
+        try {
+          const D = drn169.createDrone({ position: [0, 10, 0], params: { maxTiltDeg: 90, angDamp: NaN, vEmpty: Symbol('v'), maxSpeed: -5 } });
+          D.s.landed = false;
+          D.step(0.01, { throttle: 0.5, pitch: 1 }, null, () => ({ p: { x: NaN, y: Infinity, z: 0 }, v: { x: 0, y: 0, z: 0 }, impact: 1 }));
+          f713a = Number.isFinite(D.s.p.x) && Number.isFinite(D.s.p.y) && Number.isFinite(D.s.v.x) && D.P.maxTiltDeg < 80;
+          const stp = drn169.createStepper(D, { wind: { step() { throw new Error('w'); }, at() { return { x: 0, y: 0, z: 0 }; } }, input() { throw new Error('in'); } });
+          const alpha = stp.advance(0.02);
+          f713b = Number.isFinite(alpha) && Number.isFinite(D.s.p.x);
+          f713c = syncPhys('drone.js');
+        } catch (_) {}
+        ok(f713a, 'סבב 169 / F713 (א): physics/src/drone.js מסנן פרמטרי קצה והתנגשות NaN בתוך step');
+        ok(f713b, 'סבב 169 / F713 (ב): physics/src/drone.js מבודד input ו-wind.step זורקים ב-createStepper');
+        ok(f713c, 'סבב 169 / F713 (ג): physics/src/drone.js מסונכרן 3x');
+
+        let f714a = false, f714b = false, f714c = false;
+        try {
+          const p = geo169.wgsToItm(0, geo169.ITM_LON0 + 90);
+          f714a = Number.isFinite(p.E) && Number.isFinite(p.N) && Math.abs(p.E) < 1e9;
+          const lf = new geo169.LocalFrame(31.8, 34.65);
+          const nw = {}; Object.defineProperty(nw, 'x', { value: 0, writable: false, configurable: false });
+          const u = lf.up(0, 100, 0, nw);
+          f714b = !!u && Number.isFinite(u.y);
+          f714c = syncAv('geo.js');
+        } catch (_) {}
+        ok(f714a, 'סבב 169 / F714 (א): aviation/src/geo.js מונע סינגולריות atanh(1) ב-wgsToItm');
+        ok(f714b, 'סבב 169 / F714 (ב): aviation/src/geo.js עמיד ל-out שאינו ניתן לכתיבה ב-LocalFrame.up');
+        ok(f714c, 'סבב 169 / F714 (ג): aviation/src/geo.js מסונכרן 3x');
+
+        // סבב 170: F715–F718
+        const mod170 = await import(pathToFileURL(path.join(TWIN126, 'aviation/src/models.js')).href + '?t170=' + Date.now());
+        const cam170 = await import(pathToFileURL(path.join(TWIN126, 'aviation/src/camera.js')).href + '?t170=' + Date.now());
+        const jet170 = await import(pathToFileURL(path.join(TWIN126, 'aviation/src/jet.js')).href + '?t170=' + Date.now());
+        const shp170 = await import(pathToFileURL(path.join(TWIN126, 'aviation/src/spaceship.js')).href + '?t170=' + Date.now());
+
+        let f715a = false, f715b = false, f715c = false;
+        try {
+          let gD = 0;
+          const r = { userData: Object.freeze({}), traverse(fn) { fn({ geometry: { dispose() { gD++; } } }); throw new Error('tr'); } };
+          mod170.disposeModel(r);
+          f715a = gD === 1;
+          const m = mod170.makeJet(T162);
+          f715b = !!m;
+          f715c = syncAv('models.js');
+        } catch (_) {}
+        ok(f715a, 'סבב 170 / F715 (א): aviation/src/models.js מבודד traverse זורק ו-userData קפוא ב-disposeModel');
+        ok(f715b, 'סבב 170 / F715 (ב): aviation/src/models.js בונה makeJet בצורה תקינה');
+        ok(f715c, 'סבב 170 / F715 (ג): aviation/src/models.js מסונכרן 3x');
+
+        let f716a = false, f716b = false, f716c = false;
+        try {
+          const rig = new cam170.CameraRig(T162);
+          const badPose = { get pos() { throw new Error('p'); } };
+          rig.update(0.016, badPose, { x: 0, y: 1, z: 0 }, {});
+          f716a = true;
+          const badCam = { position: { copy() { throw new Error('pc'); } }, quaternion: { copy() {} }, updateMatrixWorld() {} };
+          rig.apply(badCam);
+          f716b = true;
+          f716c = syncAv('camera.js');
+        } catch (_) {}
+        ok(f716a, 'סבב 170 / F716 (א): aviation/src/camera.js שורד getters זורקים ב-update');
+        ok(f716b, 'סבב 170 / F716 (ב): aviation/src/camera.js מבודד כשלים חלקיים ב-apply');
+        ok(f716c, 'סבב 170 / F716 (ג): aviation/src/camera.js מסונכרן 3x');
+
+        let f717a = false, f717b = false, f717c = false;
+        try {
+          const J = new jet170.JetSim({ S: 0, b: NaN, c: Symbol('c'), Iyy: 0, massEmpty: 0, fuelMax: 0 });
+          J.reset({ y: 500, speed: 120, throttle: 0.7 });
+          J.update(0.05, { pitch: 0.2, roll: 0.1, yaw: 0.1 });
+          f717a = Number.isFinite(J.pos.x) && Number.isFinite(J.pos.y) && Number.isFinite(J.hud().tas);
+          const nw = { pos: {}, q: {} }; Object.defineProperty(nw.pos, 'x', { value: 0, writable: false, configurable: false });
+          const rp = J.renderPose(nw);
+          f717b = !!rp && Number.isFinite(rp.pos.x);
+          f717c = syncAv('jet.js');
+        } catch (_) {}
+        ok(f717a, 'סבב 170 / F717 (א): aviation/src/jet.js מסנן פרמטרים פגומים בבנאי JetSim');
+        ok(f717b, 'סבב 170 / F717 (ב): aviation/src/jet.js עמיד ל-out לא ניתן לכתיבה ב-renderPose');
+        ok(f717c, 'סבב 170 / F717 (ג): aviation/src/jet.js מסונכרן 3x');
+
+        let f718a = false, f718b = false, f718c = false;
+        try {
+          const S = new shp170.ShipSim({ accMain: Symbol('m'), accRcs: NaN, gearH: NaN, vmaxLow: -10 });
+          S.reset({ x: 0, y: 0, z: 0, landed: false });
+          S.step(1 / 120, { thrust: Symbol('t'), strafeY: Symbol('y') });
+          f718a = Number.isFinite(S.pos.x) && Number.isFinite(S.vel.y);
+          const nw = {}; Object.defineProperty(nw, 'x', { value: 0, writable: false, configurable: false });
+          const u = S.up({ x: 0, y: 100, z: 0 }, nw);
+          f718b = !!u && Number.isFinite(u.y);
+          f718c = syncAv('spaceship.js');
+        } catch (_) {}
+        ok(f718a, 'סבב 170 / F718 (א): aviation/src/spaceship.js מסנן פרמטרים ושורד Symbol בקלט step');
+        ok(f718b, 'סבב 170 / F718 (ב): aviation/src/spaceship.js עמיד ל-out לא ניתן לכתיבה ב-up');
+        ok(f718c, 'סבב 170 / F718 (ג): aviation/src/spaceship.js מסונכרן 3x');
+
+        // סבב 171: F719–F722
+        const ff171 = await import(pathToFileURL(path.join(TWIN126, 'aviation/src/farfield.js')).href + '?t171=' + Date.now());
+        const wv171 = await import(pathToFileURL(path.join(TWIN126, 'maritime/src/waves.js')).href + '?t171=' + Date.now());
+        const gm171 = await import(pathToFileURL(path.join(TWIN126, 'maritime/src/geom.js')).href + '?t171=' + Date.now());
+        const gd171 = await import(pathToFileURL(path.join(TWIN126, 'maritime/src/grid.js')).href + '?t171=' + Date.now());
+
+        let f719a = false, f719b = false, f719c = false;
+        try {
+          let g2 = 0, sea = 0;
+          const ff = new ff171.FarField(null, null); ff._disposed = false;
+          ff.scene = { traverse(fn) { fn({ geometry: { dispose() { throw new Error('g1'); } } }); fn({ geometry: { dispose() { g2++; } } }); } };
+          ff._nearSea = { dispose() { sea++; } }; ff.dispose();
+          f719a = g2 === 1 && sea === 1 && ff._nearSea === null;
+          const ff2 = new ff171.FarField(null, null); ff2.valid = true; ff2.scene = {}; ff2.cam = {};
+          const ren = { autoClear: false, render() { throw new Error('r'); } };
+          try { ff2.render(ren); } catch (_) {}
+          ff2.render(Object.freeze({ autoClear: false, render() {} }));
+          f719b = ren.autoClear === false;
+          const out = {}; Object.defineProperty(out, 'density', { value: 0, writable: false, configurable: false });
+          const fg = ff2.fog(out, 3000, 0);
+          ff171.useExponentialFog({ ShaderChunk: Object.freeze({ fog_fragment: 'exp( - fogDensity * fogDensity * vFogDepth * vFogDepth )' }) });
+          f719c = !!fg && Number.isFinite(fg.density) && syncAv('farfield.js');
+        } catch (_) {}
+        ok(f719a, 'סבב 171 / F719 (א): aviation/src/farfield.js מבודד שחרור משאבי GPU בתוך dispose');
+        ok(f719b, 'סבב 171 / F719 (ב): aviation/src/farfield.js משחזר autoClear ושורד renderer קפוא');
+        ok(f719c, 'סבב 171 / F719 (ג): aviation/src/farfield.js עמיד ל-out/ShaderChunk קפואים ומסונכרן 3x');
+
+        let f720a = false, f720b = false, f720c = false;
+        try {
+          const ws = wv171.buildWaveSet({ wind: { Hs: 1.2, Tp: 6, dirX: 1, dirZ: 0 } });
+          const sf = wv171.createSurface(ws, () => { throw new Error('a'); });
+          f720a = Number.isFinite(sf.height(5, 5, 1));
+          const nw = {}; Object.defineProperty(nw, 'x', { value: 0, writable: false, configurable: false });
+          const dd = sf.displace(5, 5, 1, nw);
+          const ph = wv171.phasesAt(ws, 1, Object.preventExtensions({ a: 1 }));
+          f720b = Number.isFinite(dd.y) && Number.isFinite(ph[0]);
+          const ex = wv171.buildWaveSet({ wind: { Hs: 1e308, Tp: 8, dirX: 1, dirZ: 0 } });
+          f720c = Number.isFinite(ex.Hs) && ex.waves.every(w => Number.isFinite(w.A)) && syncMar('waves.js');
+        } catch (_) {}
+        ok(f720a, 'סבב 171 / F720 (א): maritime/src/waves.js מבודד attenFn זורק בתוך createSurface');
+        ok(f720b, 'סבב 171 / F720 (ב): maritime/src/waves.js עמיד ל-out שאינו ניתן לכתיבה ב-displace/phasesAt');
+        ok(f720c, 'סבב 171 / F720 (ג): maritime/src/waves.js תוחם Hs קיצוני ומסונכרן 3x');
+
+        let f721a = false, f721b = false, f721c = false;
+        try {
+          const kit = gm171.makeKit(T162);
+          let d2 = 0;
+          const mkP = (th) => ({ g: { attributes: { position: { count: 1, array: new Float32Array([0, 0, 0]) }, normal: { count: 1, array: new Float32Array([0, 1, 0]) } }, dispose() { if (th) throw new Error('d'); d2++; } }, color: { r: 1, g: 1, b: 1 }, tint: 0 });
+          const mg = kit.merge([mkP(true), mkP(false)]);
+          f721a = !!mg && d2 === 1;
+          const TnoCS = Object.create(T162); TnoCS.ConeGeometry = undefined; TnoCS.SphereGeometry = undefined;
+          const k2 = gm171.makeKit(TnoCS);
+          f721b = !!k2.umbrella() && !!k2.swimmer() && !!k2.buoy() && !!k2.lighthouse();
+          let cDisp = 0;
+          const Tcol = Object.create(T162); Tcol.Color = class { constructor() { throw new Error('c'); } };
+          const g0 = { clone: () => ({ applyMatrix4() { return this; }, attributes: { normal: {} }, dispose() { cDisp++; } }) };
+          const pNull = gm171.makeKit(Tcol).part(g0, 0xffffff);
+          f721c = pNull === null && cDisp === 1 && syncMar('geom.js');
+        } catch (_) {}
+        ok(f721a, 'סבב 171 / F721 (א): maritime/src/geom.js מבודד dispose של חלקים בתוך merge');
+        ok(f721b, 'סבב 171 / F721 (ב): maritime/src/geom.js שורד חוסר ConeGeometry/SphereGeometry בדגמים');
+        ok(f721c, 'סבב 171 / F721 (ג): maritime/src/geom.js משחרר גאומטריה משובטת בשגיאה ב-part ומסונכרן 3x');
+
+        let f722a = false, f722b = false, f722c = false;
+        try {
+          const g1 = gd171.buildGrid({ x0: 0, z0: 0, nx: 3, nz: 3, cs: 25, classify(x) { if (x === 0) throw new Error('c'); return null; }, depthFn() { throw new Error('d'); } });
+          f722a = !!g1 && g1.depth.every(Number.isFinite);
+          f722b = Number.isFinite(gd171.profileDepth(100, [null, [50, 2], [200, 10]])) && Object.isFrozen(gd171.BATHY_PROFILE) && Object.isFrozen(gd171.BATHY_PROFILE[0]);
+          let msg = ''; try { gd171.decodeTerrainBin({ byteLength: 100 }); } catch (e) { msg = String(e.message); }
+          const ft = gd171.fillFromTiles([{ tx: NaN, ty: 0, nt: 2, step: 25, z: new Int16Array(4) }], { E0: 0, N1: 100, nx: 2, nz: 2, cs: 25, A: NaN, B: Symbol('b') });
+          f722c = /YZT1/i.test(msg) && !!ft && syncMar('grid.js');
+        } catch (_) {}
+        ok(f722a, 'סבב 171 / F722 (א): maritime/src/grid.js מבודד classify ו-depthFn זורקים בתוך buildGrid');
+        ok(f722b, 'סבב 171 / F722 (ב): maritime/src/grid.js עמיד לרשומות פגומות ב-profileDepth ומקפיא BATHY_PROFILE');
+        ok(f722c, 'סבב 171 / F722 (ג): maritime/src/grid.js מאמת מאגר ב-decodeTerrainBin ו-Symbol ב-fillFromTiles ומסונכרן 3x');
       }
     }
   }

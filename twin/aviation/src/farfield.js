@@ -22,7 +22,7 @@ import { D2R } from './geo.js';
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
 /** Switch three.js FogExp2 to a plain exponential (Beer–Lambert) fog: fogFactor = 1 − exp(−density·depth). Call once, before compiling. */
-export function useExponentialFog(T) { if (!T || !T.ShaderChunk || typeof T.ShaderChunk.fog_fragment !== 'string') return; T.ShaderChunk.fog_fragment = T.ShaderChunk.fog_fragment.replace('exp( - fogDensity * fogDensity * vFogDepth * vFogDepth )', 'exp( - fogDensity * vFogDepth )'); }
+export function useExponentialFog(T) { if (!T || !T.ShaderChunk || typeof T.ShaderChunk.fog_fragment !== 'string') return; try { T.ShaderChunk.fog_fragment = T.ShaderChunk.fog_fragment.replace('exp( - fogDensity * fogDensity * vFogDepth * vFogDepth )', 'exp( - fogDensity * vFogDepth )'); } catch (_) {} }
 
 export function decodeTerrain(T) {
   const empty = { nx: 0, ny: 0, bbox: [0, 0, 0, 0], step: 1, h: new Int16Array(0), lon0: 0, lat0: 0, at() { return 0; }, isWater() { return true; } };
@@ -321,20 +321,30 @@ void main(){ vec3 n = vec3(0.0,1.0,0.0); float ndl = dot(n, uSun); float lit = s
 }` });
     this._mats.push(m); this._nearSea = m; return m;
   }
-  render(renderer) { if (this._disposed || !this.valid || !renderer || typeof renderer.render !== 'function') return; const ac = renderer.autoClear; renderer.autoClear = true; renderer.render(this.scene, this.cam); renderer.autoClear = ac; }
+  render(renderer) {
+    if (this._disposed || !this.valid || !renderer || typeof renderer.render !== 'function') return;
+    const ac = renderer.autoClear;
+    try { renderer.autoClear = true; } catch (_) {}
+    try { renderer.render(this.scene, this.cam); }
+    finally { try { renderer.autoClear = ac; } catch (_) {} }
+  }
   /** Fog for the near scene that matches the far haze along a horizontal ray at the camera altitude. */
   /** Exponential fog for the near scene that reproduces the far haze for a ray from the camera to a target at
    *  distance distM (m) and height hM (m): out.density = τ/d (use with useExponentialFog(THREE), fogFactor = 1 − e^(−ρ·d)). */
   fog(out, distM = 3000, hM = 0) {
     out = out || {};
-    if (typeof out !== 'object' || Object.isFrozen(out)) out = {};
+    if (typeof out !== 'object' || Object.isFrozen(out) || !Object.isExtensible(out)) out = {};
     const altSafe = Number.isFinite(this.alt) ? this.alt : 0;
     const dM = Number.isFinite(distM) ? distM : 3000;
     const hSafe = Number.isFinite(hM) ? hM : 0;
     const hc = Math.max(0, altSafe) / 1000, ht = Math.max(0, hSafe) / 1000, d = Math.max(0.05, dM / 1000);
     const od = (s0, H) => { const dh = ht - hc, e1 = Math.exp(-hc / H), e2 = Math.exp(-ht / H); return Math.abs(dh) < 0.05 ? s0 * e1 * d : s0 * H * d / Math.abs(dh) * Math.abs(e1 - e2); };
-    const r = od(0.0116, 8), a = od(0.05, 1.5), s = r + a + 1e-9, day = 0.08 + 0.62 * this.day; out.density = s / (d * 1000);
-    out.r = (0.30 * r + 0.74 * a) / s * day; out.g = (0.50 * r + 0.77 * a) / s * day; out.b = (0.86 * r + 0.82 * a) / s * day; return out; }
+    const r = od(0.0116, 8), a = od(0.05, 1.5), s = r + a + 1e-9, day = 0.08 + 0.62 * this.day;
+    const density = s / (d * 1000);
+    const cr = (0.30 * r + 0.74 * a) / s * day, cg = (0.50 * r + 0.77 * a) / s * day, cb = (0.86 * r + 0.82 * a) / s * day;
+    try { out.density = density; out.r = cr; out.g = cg; out.b = cb; return out; }
+    catch (_) { return { density, r: cr, g: cg, b: cb }; }
+  }
   /** Ground for physics outside the city: flat-frame y of the far terrain under (x, z) and its type. */
   surface(x, z) {
     if (!Number.isFinite(x) || !Number.isFinite(z) || !this.frame || !this.terrain) return { y: 0, type: 'water' };
@@ -348,22 +358,31 @@ void main(){ vec3 n = vec3(0.0,1.0,0.0); float ndl = dot(n, uSun); float lit = s
     if (this._disposed) return;
     this._disposed = true;
     const geos = new Set(), mats = new Set(), texs = new Set();
-    if (this.scene) this.scene.traverse(o => {
-      if (o.geometry) geos.add(o.geometry);
-      if (o.material) {
-        const ms = Array.isArray(o.material) ? o.material : [o.material];
-        for (const m of ms) {
-          mats.add(m);
-          if (m.map) texs.add(m.map);
-          if (m.uniforms && m.uniforms.map && m.uniforms.map.value) texs.add(m.uniforms.map.value);
-          if (m.uniforms && m.uniforms.gmap && m.uniforms.gmap.value) texs.add(m.uniforms.gmap.value);
-        }
-      }
-    });
-    texs.forEach(t => t.dispose && t.dispose());
-    geos.forEach(g => g.dispose && g.dispose());
-    mats.forEach(m => m.dispose && m.dispose());
-    if (this._nearSea) { this._nearSea.dispose(); this._nearSea = null; }
-    this._mats.length = 0;
+    if (this.scene && typeof this.scene.traverse === 'function') {
+      try {
+        this.scene.traverse(o => {
+          if (!o) return;
+          if (o.geometry) geos.add(o.geometry);
+          if (o.material) {
+            const ms = Array.isArray(o.material) ? o.material : [o.material];
+            for (const m of ms) {
+              if (!m) continue;
+              mats.add(m);
+              if (m.map) texs.add(m.map);
+              if (m.uniforms && m.uniforms.map && m.uniforms.map.value) texs.add(m.uniforms.map.value);
+              if (m.uniforms && m.uniforms.gmap && m.uniforms.gmap.value) texs.add(m.uniforms.gmap.value);
+            }
+          }
+        });
+      } catch (_) {}
+    }
+    texs.forEach(t => { try { if (t && typeof t.dispose === 'function') t.dispose(); } catch (_) {} });
+    geos.forEach(g => { try { if (g && typeof g.dispose === 'function') g.dispose(); } catch (_) {} });
+    mats.forEach(m => { try { if (m && typeof m.dispose === 'function') m.dispose(); } catch (_) {} });
+    if (this._nearSea) {
+      try { if (typeof this._nearSea.dispose === 'function') this._nearSea.dispose(); } catch (_) {}
+      this._nearSea = null;
+    }
+    if (Array.isArray(this._mats)) this._mats.length = 0;
   }
 }

@@ -55,14 +55,15 @@
       }
       return out;
     },
-    ringSummary(r) { if (!Array.isArray(r) || !r.length) return { done: 0, total: 0, missing: 0 }; const done = r.filter(v => v > 0).length; return { done, total: r.length, missing: r.length - done }; },
+    ringSummary(r) { if (!Array.isArray(r) || !r.length) return { done: 0, total: 0, missing: 0 }; const done = r.filter(v => typeof v === 'number' && v > 0).length; return { done, total: r.length, missing: r.length - done }; },
     /** טווחי הכיוונים שחסרים, כטקסט קצר: "חסר: 90°–180°" */
     ringMissingText(r) {
       if (!Array.isArray(r) || !r.length) return 'עוד לא צולם כלום מכאן';
-      const n = r.length, bd = 360 / n; if (r.every(v => v > 0)) return 'כל הכיוונים צולמו מכאן'; if (r.every(v => !v)) return 'עוד לא צולם כלום מכאן';
-      let s = 0; while (!r[s]) s++;   // מתחילים מתא מכוסה כדי שטווח חסר לא ייחתך ב-0°
+      const cov = v => typeof v === 'number' && v > 0;
+      const n = r.length, bd = 360 / n; if (r.every(cov)) return 'כל הכיוונים צולמו מכאן'; if (r.every(v => !cov(v))) return 'עוד לא צולם כלום מכאן';
+      let s = 0; while (s < n && !cov(r[s])) s++;   // מתחילים מתא מכוסה כדי שטווח חסר לא ייחתך ב-0°
       const parts = []; let run = null;
-      for (let k = 1; k <= n; k++) { const i = (s + k) % n; if (!r[i]) { if (!run) run = { a: i, len: 0 }; run.len++; } else if (run) { parts.push(run); run = null; } }
+      for (let k = 1; k <= n; k++) { const i = (s + k) % n; if (!cov(r[i])) { if (!run) run = { a: i, len: 0 }; run.len++; } else if (run) { parts.push(run); run = null; } }
       parts.sort((a, b) => b.len - a.len);
       return 'חסר: ' + parts.slice(0, 2).map(p => `\u2066${Math.round(p.a * bd)}°–${Math.round(norm360((p.a + p.len) * bd))}°\u2069`).join(', ');   // LRI…PDI: הטווח נקרא משמאל לימין גם בשורה עברית
     },
@@ -109,7 +110,8 @@
     blocked(cx, cz, tx, tz, blds, skip) {
       if (!Array.isArray(blds)) return false;
       for (const b of blds) { if (!b || !Array.isArray(b.p) || b.p.length < 6) continue; const p = b.p, n = Math.floor(p.length / 2);
-        if (b.minx != null && (Math.max(cx, tx) < b.minx || Math.min(cx, tx) > b.maxx || Math.max(cz, tz) < b.minz || Math.min(cz, tz) > b.maxz)) continue;
+        if (Number.isFinite(b.minx) && Number.isFinite(b.maxx) && Number.isFinite(b.minz) && Number.isFinite(b.maxz) &&
+            (Math.max(cx, tx) < b.minx || Math.min(cx, tx) > b.maxx || Math.max(cz, tz) < b.minz || Math.min(cz, tz) > b.maxz)) continue;
         for (let i = 0; i < n; i++) { if (skip && skip.id === b.id && skip.i === i) continue; const j = (i + 1) % n;
           if (core.segHit(cx, cz, tx, tz, p[i * 2], p[i * 2 + 1], p[j * 2], p[j * 2 + 1])) return true; } }
       return false;
@@ -121,7 +123,7 @@
     visible(cam, blds) {
       const out = [];
       if (!cam || !Number.isFinite(cam.x) || !Number.isFinite(cam.z) || !Number.isFinite(cam.heading) || !Array.isArray(blds)) return out;
-      const half = (cam.hfov || 60) / 2;
+      const half = (Number.isFinite(cam.hfov) && cam.hfov > 0 ? cam.hfov : 60) / 2;
       for (const b of blds) {
         if (!b || !b.p || b.p.length < 6) continue;
         const es = [];
@@ -142,12 +144,13 @@
     },
     /** צבירת כיסוי: cov = Map(id → Map(i → {q, d, f})). לכל קיר נשמר הטוב ביותר שנראה. */
     accumulate(cov, vis) {
-      if (!cov || typeof cov.get !== 'function' || !Array.isArray(vis)) return cov;
-      for (const v of vis) { if (!v || !Array.isArray(v.edges)) continue; let m = cov.get(v.id); if (!m) cov.set(v.id, m = new Map());
+      if (!cov || typeof cov.get !== 'function' || typeof cov.set !== 'function' || !Array.isArray(vis)) return cov;
+      for (const v of vis) { if (!v || !Array.isArray(v.edges)) continue; let m = cov.get(v.id); if (!m || typeof m.get !== 'function' || typeof m.set !== 'function') cov.set(v.id, m = new Map());
         for (const e of v.edges) {
           if (!e || e.i == null || !Number.isFinite(e.q) || !Number.isFinite(e.d) || !Number.isFinite(e.f)) continue;
           const o = m.get(e.i);
-          if (!o) m.set(e.i, { q: e.q, d: e.d, f: e.f });
+          if (!o || typeof o !== 'object') m.set(e.i, { q: e.q, d: e.d, f: e.f });
+          else if (Object.isFrozen(o)) m.set(e.i, { q: Math.max(o.q, e.q), d: Math.min(o.d, e.d), f: Math.max(o.f, e.f) });
           else { if (e.q > o.q) o.q = e.q; if (e.d < o.d) o.d = e.d; if (e.f > o.f) o.f = e.f; }
         } }
       return cov;
@@ -196,11 +199,11 @@
         return { grid: new Array(9).fill(0), mean: 0, max: 441.7, note: 'משוער, לא מדד דיוק' };
       }
       const W = Math.floor(w), H = Math.floor(h);
-      if (W <= 0 || H <= 0 || W * H * 4 > Math.max(a.length || 0, b.length || 0)) {
+      if (W <= 0 || H <= 0 || W * H > 16777216 || W * H * 4 > Math.max(a.length || 0, b.length || 0) || W * H * 4 > Math.min(a.length || 0, b.length || 0)) {
         return { grid: new Array(9).fill(0), mean: 0, max: 441.7, note: 'משוער, לא מדד דיוק' };
       }
       const sum = (px, cx, cy) => { const x0 = Math.floor(cx * W / 3), x1 = Math.floor((cx + 1) * W / 3), y0 = Math.floor(cy * H / 3), y1 = Math.floor((cy + 1) * H / 3); let r = 0, g = 0, bl = 0, n = 0;
-        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const k = (y * W + x) * 4; if (k + 2 >= px.length) continue; r += px[k]; g += px[k + 1]; bl += px[k + 2]; n++; } return n ? [r / n, g / n, bl / n] : [0, 0, 0]; };
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const k = (y * W + x) * 4; if (k + 2 >= px.length) continue; const pr = px[k], pg = px[k + 1], pb = px[k + 2]; r += Number.isFinite(pr) ? pr : 0; g += Number.isFinite(pg) ? pg : 0; bl += Number.isFinite(pb) ? pb : 0; n++; } return n ? [r / n, g / n, bl / n] : [0, 0, 0]; };
       const grid = []; let tot = 0;
       for (let cy = 0; cy < 3; cy++) for (let cx = 0; cx < 3; cx++) { const p = sum(a, cx, cy), q = sum(b, cx, cy), d = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); grid.push(+d.toFixed(1)); tot += d; }
       return { grid, mean: +(tot / 9).toFixed(1), max: 441.7, note: 'משוער, לא מדד דיוק' };
@@ -208,9 +211,9 @@
 
     // ---- zip בלי דחיסה (JPEG כבר דחוס), בלי קוד צד שלישי. files = [{name (ASCII), data: Uint8Array, date?: Date}] → Uint8Array
     crc32(u8) {
-      if (!u8 || typeof u8.length !== 'number') return 0;
+      if (!u8 || typeof u8.length !== 'number' || !Number.isFinite(u8.length) || u8.length < 0) return 0;
       let t = _crcT; if (!t) { t = _crcT = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } }
-      let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = t[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0;
+      let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) { const b = typeof u8[i] === 'number' ? (u8[i] & 0xFF) : 0; c = t[(c ^ b) & 0xFF] ^ (c >>> 8); } return (c ^ 0xFFFFFFFF) >>> 0;
     },
     zip(files) {
       const enc = s => {

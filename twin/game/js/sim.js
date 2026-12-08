@@ -100,29 +100,32 @@ SIM.sunHours = function (o) {
   const step = Number.isFinite(o.step) && o.step > 0 ? Math.max(0.5, o.step) : 5, lat = o.lat, lon = o.lon, gam = Number.isFinite(o.gamma) ? o.gamma : 0, MAXR = 800, MAXTOP = 250, TOL = 0.1 / 60;
   const [Y, M, Dd] = parts, mid = new Date(Date.UTC(Y, M - 1, Dd, 12));
   const off = SIM.israelOffsetMin(mid), t0 = Date.UTC(Y, M - 1, Dd) - off * 60000;
-  const rawCand = typeof o.near === 'function' ? o.near(o.x, o.z, MAXR) : [];
-  const cand = (Array.isArray(rawCand) ? rawCand : []).filter(b => b && b.id !== o.exclude);   // פעם אחת לכל נקודה
+  const ox = Number.isFinite(o.x) ? o.x : 0, oy = Number.isFinite(o.y) ? o.y : 0, oz = Number.isFinite(o.z) ? o.z : 0;
+  const hasNorm = Number.isFinite(o.nx) && Number.isFinite(o.nz);
+  let rawCand = [];
+  if (typeof o.near === 'function') { try { rawCand = o.near(ox, oz, MAXR); } catch (_) { rawCand = []; } }
+  const cand = (Array.isArray(rawCand) ? rawCand : []).filter(b => b && typeof b === 'object' && b.id !== o.exclude && b.p && b.n >= 3 && b.p.length >= b.n * 2 && Number.isFinite(b.top) && Number.isFinite(b.minx) && Number.isFinite(b.maxx) && Number.isFinite(b.minz) && Number.isFinite(b.maxz));   // פעם אחת לכל נקודה
   const d = new Date();
   /** מצב בדקה m: ביטים 1=יום, 2=מואר כשהשכנים ב-−σ, 4=מואר בגובה המשוער, 8=מואר כשהשכנים ב-+σ; BL[j] = הבניין שמצל בביט j */
   let BL = [null, null, null, null], SD = null;   // SD[i] = 1/3 = הטביעה של שכן i כולה מימין/משמאל לקרן, 2 = הקרן חוצה אותה בהיטל; 0 = נמוך/רחוק מכדי להצל
   const state = m => {
     BL = [null, null, null, null]; SD = new Int8Array(cand.length);
     d.setTime(t0 + m * 60000); const sp = SIM.sunPosition(d, lat, lon); if (sp.elevation <= 0) return 0;
-    const v = SIM.sunVector(sp, gam), hl = Math.hypot(v.x, v.z), dx = v.x / hl, dz = v.z / hl, tanEl = v.y / hl;
-    if (o.nx !== undefined && dx * o.nx + dz * o.nz <= 0) return 1;                // השמש מאחורי החזית
-    const R = Math.min(MAXR, (MAXTOP - o.y) / tanEl);
-    for (let i = 0; i < cand.length; i++) { const b = cand[i], s = b.sigma || 0;
+    const v = SIM.sunVector(sp, gam), hl = Math.hypot(v.x, v.z) || 1e-9, dx = v.x / hl, dz = v.z / hl, tanEl = v.y / hl;
+    if (hasNorm && dx * o.nx + dz * o.nz <= 0) return 1;                // השמש מאחורי החזית
+    const R = Math.min(MAXR, (MAXTOP - oy) / tanEl);
+    for (let i = 0; i < cand.length; i++) { const b = cand[i], s = Number.isFinite(b.sigma) ? b.sigma : 0;
       // דחייה מהירה: מלבן חוסם מול הקרן
       const cx = (b.minx + b.maxx) / 2, cz = (b.minz + b.maxz) / 2, rr = Math.hypot(b.maxx - b.minx, b.maxz - b.minz) / 2;
-      const along = (cx - o.x) * dx + (cz - o.z) * dz; if (along < -rr || along > R + rr) continue;
-      const perp = (cx - o.x) * dz - (cz - o.z) * dx;
-      if (o.y + Math.max(0, along - rr) * tanEl < b.top + s) {
+      const along = (cx - ox) * dx + (cz - oz) * dz; if (along < -rr || along > R + rr) continue;
+      const perp = (cx - ox) * dz - (cz - oz) * dx;
+      if (oy + Math.max(0, along - rr) * tanEl < b.top + s) {
         if (Math.abs(perp) > rr) { SD[i] = perp > 0 ? 1 : 3; continue; }              // כל המעגל החוסם בצד אחד – גם הטביעה
-        let pmin = Infinity, pmax = -Infinity; for (let k = 0; k < b.n; k++) { const q = (b.p[k * 2] - o.x) * dz - (b.p[k * 2 + 1] - o.z) * dx; if (q < pmin) pmin = q; if (q > pmax) pmax = q; }
+        let pmin = Infinity, pmax = -Infinity; for (let k = 0; k < b.n; k++) { const q = (b.p[k * 2] - ox) * dz - (b.p[k * 2 + 1] - oz) * dx; if (q < pmin) pmin = q; if (q > pmax) pmax = q; }
         SD[i] = pmin > 0 ? 1 : pmax < 0 ? 3 : 2; }
       if (Math.abs(perp) > rr) continue;
-      const t = rayPolyEntry(b.p, b.n, o.x, o.z, dx, dz); if (t === Infinity) continue;
-      const yr = o.y + t * tanEl;                                                   // גובה הקרן בכניסה (הנמוך ביותר בתוך הטביעה)
+      const t = rayPolyEntry(b.p, b.n, ox, oz, dx, dz); if (t === Infinity) continue;
+      const yr = oy + t * tanEl;                                                   // גובה הקרן בכניסה (הנמוך ביותר בתוך הטביעה)
       if (yr < b.top + s && !BL[3]) BL[3] = b; if (yr < b.top && !BL[2]) BL[2] = b; if (yr < b.top - s) { BL[1] = b; break; }
     }
     return 1 | (BL[1] ? 0 : 2) | (BL[2] ? 0 : 4) | (BL[3] ? 0 : 8);
@@ -289,7 +292,7 @@ const GC = [new Float64Array(NK), new Float64Array(NK), new Float64Array(NK)], G
 const gAmp = [new Float64Array(NK), new Float64Array(NK), new Float64Array(NK)];
 /** משב (u לאורך הרוח, v רוחבי, w אנכי), מ'/ש', בנקודה: ξ לאורך הרוח, η רוחבי, y גובה מוחלט, zag גובה מעל הקרקע. */
 SIM.gustAt = function (xi, eta, y, zag, t, u10, scale, out) {
-  out = (out && typeof out === 'object') ? out : {}; out.u = out.v = out.w = 0;
+  out = (out && typeof out === 'object' && !Object.isFrozen(out) && Object.isExtensible(out)) ? out : {}; out.u = out.v = out.w = 0;
   if (!Number.isFinite(scale) || !(scale > 0) || !Number.isFinite(u10) || !(u10 > 0)) return out;
   xi = Number.isFinite(xi) ? xi : 0; eta = Number.isFinite(eta) ? eta : 0;
   y = Number.isFinite(y) ? y : 0; zag = Number.isFinite(zag) ? Math.max(0, zag) : 3; t = Number.isFinite(t) ? t : 0;
@@ -312,22 +315,26 @@ const gTmp = {};
 /** רוח מקומית (מ'/ש') בנקודה. world = { H(x,z), near(x,z,r) → בניינים {top,base,p,n,cx,cz,minx..}, edge(b,x,z) → {d,px,pz} }.
  *  מחזיר out = {x,y,z, speed, canopy, info} */
 SIM.windAt = function (x, y, z, t, world, out) {
-  out = out || {}; const w = SIM.weather;
+  out = (out && typeof out === 'object' && !Object.isFrozen(out) && Object.isExtensible(out)) ? out : {}; const w = SIM.weather;
   x = Number.isFinite(x) ? x : 0; y = Number.isFinite(y) ? y : 0; z = Number.isFinite(z) ? z : 0; t = Number.isFinite(t) ? t : 0;
   const flowAz = ((w.windFrom + 180) % 360) * D2R;                     // כיוון זרימה (לאן)
   let ux = Math.sin(flowAz), uz = -Math.cos(flowAz);
-  const g = (world && typeof world.H === 'function') ? world.H(x, z) : 0, zag = Math.max(0.3, y - Math.max(Number.isFinite(g) ? g : 0, 0));
+  let g = 0; if (world && typeof world.H === 'function') { try { g = world.H(x, z); } catch (_) { g = 0; } }
+  const gPos = Math.max(Number.isFinite(g) ? g : 0, 0), zag = Math.max(0.3, y - gPos);
   // בניינים סביב (רדיוס 40 מ'): גובה ממוצע/מקסימלי → הסטת גובה אפס d ≈ 0.7·H̄
   let hs = 0, n = 0, hmax = 0, nearB = null, nearD = 1e9;
-  const list = (world && typeof world.near === 'function') ? (world.near(x, z, 40) || []) : [];
-  for (const b of list) { const h = b.top - Math.max(g, 0); hs += h; n++; if (h > hmax) hmax = h; }
+  let rawList = []; if (world && typeof world.near === 'function') { try { rawList = world.near(x, z, 40); } catch (_) { rawList = []; } }
+  const list = Array.isArray(rawList) ? rawList : [];
+  for (const b of list) { if (!b || !Number.isFinite(b.top)) continue; const h = b.top - gPos; hs += h; n++; if (h > hmax) hmax = h; }
   const hm = n ? hs / n : 0;
-  const sea = !n && world && typeof world.isSea === 'function' ? world.isSea(x, z) : false;               // מעל הים (בלי בניינים סביב): חספוס צ'רנוק
+  let sea = false; if (!n && world && typeof world.isSea === 'function') { try { sea = !!world.isSea(x, z); } catch (_) { sea = false; } }               // מעל הים (בלי בניינים סביב): חספוס צ'רנוק
   let U = SIM.meanWind(w.windSpeed, zag, hm, sea);                              // פרופיל ממוצע – זהה למודול הקנוני physics/src/wind.js
   let canopy = 0;
   if (n && zag < hmax) {                                                   // בתוך חופת הבניינים (ההאטה כבר בפרופיל החופה)
     canopy = 1;
-    for (const b of list) { if (y > b.top) continue; const e = world.edge(b, x, z); if (e.d < nearD) { nearD = e.d; nearB = e; } }
+    if (world && typeof world.edge === 'function') {
+      for (const b of list) { if (!b || !Number.isFinite(b.top) || y > b.top) continue; let e = null; try { e = world.edge(b, x, z); } catch (_) { e = null; } if (e && Number.isFinite(e.d) && e.d < nearD) { nearD = e.d; nearB = e; } }
+    }
     if (nearB && nearD < 14) {                                             // תיעול לאורך הקיר הקרוב
       let tx = x - nearB.px, tz = z - nearB.pz; const l = Math.hypot(tx, tz) || 1; const nx = tx / l, nz = tz / l;   // נורמל מהקיר
       const ex = -nz, ez = nx; const par = ux * ex + uz * ez, perp = ux * nx + uz * nz; const k = 1 - nearD / 14;
@@ -367,13 +374,14 @@ SIM.tiltFromStick = function (ix, iy, max) {
 SIM.newDrone = (x, y, z, yaw) => ({ x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0, z: Number.isFinite(z) ? z : 0, vx: 0, vy: 0, vz: 0, yaw: Number.isFinite(yaw) ? yaw : 0, pitch: 0, roll: 0, thrust: 0, landed: true, gps: true, wind: { x: 0, y: 0, z: 0, speed: 0 }, air: 0, hit: 0, acc: 0 });
 /** צעד רחפן. inp: {x,y (−1..1 מקל), up, down, yawIn}. world כמו ב-windAt + collide(x,z,r,y0,y1), floor(x,z,y) */
 SIM.stepDrone = function (s, inp, dt, t, world) {
-  if (!s || typeof s !== 'object') return null;
+  if (!s || typeof s !== 'object' || Object.isFrozen(s)) return s || null;
   inp = (inp && typeof inp === 'object') ? inp : {};
   const dtSafe = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
   t = Number.isFinite(t) ? t : 0;
   if (!Number.isFinite(s.x)) s.x = 0; if (!Number.isFinite(s.y)) s.y = 0; if (!Number.isFinite(s.z)) s.z = 0;
   if (!Number.isFinite(s.vx)) s.vx = 0; if (!Number.isFinite(s.vy)) s.vy = 0; if (!Number.isFinite(s.vz)) s.vz = 0;
   if (!Number.isFinite(s.yaw)) s.yaw = 0; if (!Number.isFinite(s.pitch)) s.pitch = 0; if (!Number.isFinite(s.roll)) s.roll = 0;
+  if (!s.wind || typeof s.wind !== 'object' || Object.isFrozen(s.wind) || !Object.isExtensible(s.wind)) s.wind = { x: 0, y: 0, z: 0, speed: 0 };
   const inX = Number.isFinite(inp.x) ? inp.x : 0, inY = Number.isFinite(inp.y) ? inp.y : 0, inYaw = Number.isFinite(inp.yawIn) ? inp.yawIn : 0;
   const P = SIM.DRONE, g = 9.81, h = 1 / 120;
   const rho = SIM.airDensity(s.y).rho, sg = rho / P.rho; s.rho = rho;   // פעם אחת לקריאה (הגובה משתנה בס"מ בין צעדים)
@@ -415,15 +423,16 @@ SIM.stepDrone = function (s, inp, dt, t, world) {
       s.landed = false;
     }
     let nx = s.x + s.vx * h, ny = s.y + s.vy * h, nz = s.z + s.vz * h;
-    const c = (world && typeof world.collide === 'function') ? world.collide(nx, nz, P.r, ny - 0.1, ny + 0.15) : { hit: false };
-    if (c && c.hit) { const vn = s.vx * c.nx + s.vz * c.nz; if (vn < 0) { s.hit = Math.max(s.hit, -vn); s.vx -= 1.4 * vn * c.nx; s.vz -= 1.4 * vn * c.nz; } nx = c.x; nz = c.z; }
-    const fl = Math.max((world && typeof world.floor === 'function') ? world.floor(nx, nz, ny + 0.3) : 0, 0);
+    let c = { hit: false }; if (world && typeof world.collide === 'function') { try { c = world.collide(nx, nz, P.r, ny - 0.1, ny + 0.15) || c; } catch (_) { c = { hit: false }; } }
+    if (c && c.hit && Number.isFinite(c.x) && Number.isFinite(c.z) && Number.isFinite(c.nx) && Number.isFinite(c.nz)) { const vn = s.vx * c.nx + s.vz * c.nz; if (vn < 0) { s.hit = Math.max(s.hit, -vn); s.vx -= 1.4 * vn * c.nx; s.vz -= 1.4 * vn * c.nz; } nx = c.x; nz = c.z; }
+    let rawFl = 0; if (world && typeof world.floor === 'function') { try { rawFl = world.floor(nx, nz, ny + 0.3); } catch (_) { rawFl = 0; } }
+    const fl = Math.max(Number.isFinite(rawFl) ? rawFl : 0, 0);
     if (ny <= fl) { ny = fl; if (s.vy < 0) { if (s.vy < -4) s.hit = Math.max(s.hit, -s.vy); s.vy = 0; } if (T < P.mass * g * 1.02) { s.landed = true; s.vx *= 0.8; s.vz *= 0.8; s.pitch *= 0.8; s.roll *= 0.8; } }
     s.x = nx; s.y = ny; s.z = nz;
   }
   return s;
 };
 
-G.SIM = SIM;
-if (typeof module !== 'undefined') module.exports = SIM;
-})(typeof window !== 'undefined' ? window : globalThis);
+if (G) try { G.SIM = SIM; } catch (_) {}
+if (typeof module !== 'undefined' && module && module.exports) module.exports = SIM;
+})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null));
