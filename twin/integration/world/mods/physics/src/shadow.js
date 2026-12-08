@@ -12,7 +12,13 @@
  *   [S2] Sun as a point source: real shadows have a penumbra of width ≈ L·0.53° (sun's angular diameter),
  *        e.g. 0.9 m for a 100 m long shadow. penumbraWidth() reports it.
  *   [S3] shadowPolygon(): union of footprint and the footprint translated by the shadow vector, computed as
- *        a convex hull — EXACT for convex footprints, an over-estimate for concave (L/U-shaped) ones.
+ *        a convex hull — EXACT for convex footprints, an over-estimate for concave (L/U-shaped) ones
+ *        (L-shape 30×30 with a 20×20 notch, h 20 m, sun az 160° el 30°: +11.2% area, see test/shadow.test.mjs).
+ *        shadowRegions() (08.12.2026) is EXACT for any simple footprint: the shadow of a prism on flat ground is the
+ *        Minkowski sum footprint ⊕ [0, v] (v = shadow vector of the roof), = footprint ∪ one quad per edge swept
+ *        along v (a ground point q is shadowed iff the segment q → q−v… meets the footprint; if q is outside it, that
+ *        segment crosses an edge, i.e. q lies in that edge's swept quad). Same construction as present/js/geo.js
+ *        prismShadow, tested against it and against a ray march.
  *   Elevation uses the refracted (apparent) sun by default, because light follows the refracted ray.
  *   NOTE: shadow.py uses the geometric (unrefracted) elevation; difference is ~0.16° at 5°, 0.09° at 10°.
  */
@@ -66,6 +72,39 @@ export function shadowPolygon(footprint, h, sunDir) {
   const pts = footprint.map(([x, z]) => [x, z]);
   for (const [x, z] of footprint) pts.push([x - sunDir.x * k, z - sunDir.z * k]);
   return convexHull(pts);
+}
+
+/** Exact shadow region of a prism [S3]: list of polygons whose UNION is the shadow on flat ground (footprint included).
+ *  Convex footprint → [convex hull] (one polygon); concave → [footprint, quad per edge]. null when the sun is down. */
+export function shadowRegions(footprint, h, sunDir) {
+  if (sunDir.y <= 0) return null;
+  const k = h / sunDir.y, vx = -sunDir.x * k, vz = -sunDir.z * k;
+  if (isConvexPolygon(footprint)) return [shadowPolygon(footprint, h, sunDir)];
+  const out = [footprint.map(([x, z]) => [x, z])], n = footprint.length;
+  for (let i = 0; i < n; i++) {
+    const [ax, az] = footprint[i], [bx, bz] = footprint[(i + 1) % n];
+    out.push([[ax, az], [bx, bz], [bx + vx, bz + vz], [ax + vx, az + vz]]);
+  }
+  return out;
+}
+
+/** Is (x,z) inside the union of shadowRegions()? */
+export function inShadowRegions(x, z, regions) {
+  if (!regions) return false;
+  for (const p of regions) if (pointInPolygon(x, z, p)) return true;
+  return false;
+}
+
+/** Convex test (collinear vertices allowed): all non-zero edge cross products have one sign. */
+export function isConvexPolygon(poly) {
+  let sign = 0; const n = poly.length;
+  for (let i = 0; i < n; i++) {
+    const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % n], [cx, cz] = poly[(i + 2) % n];
+    const c = (bx - ax) * (cz - bz) - (bz - az) * (cx - bx);
+    if (Math.abs(c) < 1e-12) continue;
+    if (sign === 0) sign = Math.sign(c); else if (Math.sign(c) !== sign) return false;
+  }
+  return true;
 }
 
 /** Point-in-polygon (ray casting), polygon [[x,z],...]. */

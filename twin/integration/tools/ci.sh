@@ -15,6 +15,7 @@ unit() {
   run "סימולציה (שמש מול NREL SPA, רחפן, רוח)" node game/tools/test-sim.js
   run "פיזיקה קנונית (שמש מול SPA)" bash -c 'cd physics && node --test'
   run "רשת ישראל ITM" python3 game/tools/test-itm.py
+  run "מצגת היזם: שמש מול pvlib SPA, צל מנסרה, שעות שמש (36 בדיקות; העותקים בעולם זהים למקור)" bash -c 'node present/tests/test_geo.js | tail -1 && for w in integration preview; do diff -rq present/js $w/world/mods/present/js || { echo "‼ עותק המצגת ב-$w שונה מ-present/js"; exit 1; }; done'
   run "קנה מידה מדף A4 לשחזור (זיהוי, שילוש, כיול σ, מוסכמות pycolmap; סינתטי, ~2 דק')" python3 recon/test_scale_a4.py
   run "שמיים: dist עדכני מול src" node sky/tools/build.mjs --check
   run "שמיים (ירח וכוכבי לכת מול Skyfield, זמני היום, לוח עברי, תוסף)" bash -c 'cd sky && node --test test/*.test.mjs'
