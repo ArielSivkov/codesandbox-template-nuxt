@@ -6,10 +6,11 @@
  */
 (function (root) {
   'use strict';
-  function deepFreeze(obj) {
-    if (!obj || typeof obj !== 'object') return obj;
+  function deepFreeze(obj, seen = new WeakSet()) {
+    if (!obj || typeof obj !== 'object' || seen.has(obj)) return obj;
+    seen.add(obj);
     Object.freeze(obj);
-    for (const k of Object.keys(obj)) deepFreeze(obj[k]);
+    for (const k of Object.keys(obj)) deepFreeze(obj[k], seen);
     return obj;
   }
   const data = deepFreeze({
@@ -39,6 +40,6 @@
     // מיפוי חומר לפי טיפולוגיה — רק בתוך רדיוס typR סביב המרכז, ורק לבניינים בלי רשומה למעלה (משוער)
     typology: { r: 450, block: ['beige_block', 'grey_render', 'beige_block', 'plaster'], tower: ['stone_stripe'], villa: ['plaster', 'grey_render', 'plaster'], tag: 'משוער' },
   });
-  if (root) root.YZ_LIVESTREET = data;
-  if (typeof module === 'object' && module.exports) module.exports = data;
+  if (root) { try { root.YZ_LIVESTREET = data; } catch (_) {} }
+  if (typeof module === 'object' && module && module.exports) { try { module.exports = data; } catch (_) {} }
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

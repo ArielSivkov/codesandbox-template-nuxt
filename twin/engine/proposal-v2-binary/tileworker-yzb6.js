@@ -44,19 +44,25 @@ function decodeLo(c) {
     // גודל מדויק: אורך המקטע מרופד ל-4, לכן מחשבים n מתוך LOD0
     const nn = countLod(c);
     if (nn > 0 && o + nn * 22 <= buf.byteLength && s.LOD0.off + nn <= buf.byteLength) {
-      let p = o; const take = (T, k, sz) => { const a = new T(buf.slice(p, p + k * sz)); p += k * sz; return a; };
-      const idd = take(Uint32Array, nn, 4), area = take(Uint32Array, nn, 4), base = take(Int16Array, nn, 2), h = take(Uint16Array, nn, 2), sg = take(Uint16Array, nn, 2), cen = take(Int16Array, nn * 2, 2);
-      const typ = take(Uint8Array, nn, 1), fl = take(Uint8Array, nn, 1), roof = take(Uint8Array, nn, 1), hsrc = take(Uint8Array, nn, 1);
-      const ids = new Float64Array(nn); let acc = 0; for (let i = 0; i < nn; i++) { acc += idd[i]; ids[i] = acc; }
-      Object.assign(out, { n: nn, ids, area, base, h, sg, cen, typ, fl, roof, hsrc });
       // LOD0
-      let q = s.LOD0.off; const ln = new Uint8Array(buf, q, nn); q += al4(nn);
-      let tv = 0; for (let i = 0; i < nn; i++) tv += ln[i];
-      const lv = new Int16Array(buf.slice(q, q + tv * 4)); q += al4(tv * 4);
-      let tt = 0; for (let i = 0; i < nn; i++) tt += Math.max(0, ln[i] - 2);
-      const lt = new Uint8Array(buf.slice(q, q + tt * 3));
-      out.lo = { n: new Uint8Array(ln), v: lv, t: lt };
-      if (s.NAME) out.names = new TextDecoder().decode(new Uint8Array(buf, s.NAME.off, s.NAME.len)).replace(/\0+$/, '').split('\0'); else out.names = null;
+      let q = s.LOD0.off; const lEnd = s.LOD0.off + s.LOD0.len;
+      if (q + al4(nn) <= lEnd) {
+        const ln = new Uint8Array(buf, q, nn); q += al4(nn);
+        let tv = 0, tt = 0;
+        for (let i = 0; i < nn; i++) { tv += ln[i]; tt += Math.max(0, ln[i] - 2); }
+        const vBytes = tv * 4, tBytes = tt * 3;
+        if (tv <= 1000000 && q + al4(vBytes) + tBytes <= lEnd) {
+          let p = o; const take = (T, k, sz) => { const a = new T(buf.slice(p, p + k * sz)); p += k * sz; return a; };
+          const idd = take(Uint32Array, nn, 4), area = take(Uint32Array, nn, 4), base = take(Int16Array, nn, 2), h = take(Uint16Array, nn, 2), sg = take(Uint16Array, nn, 2), cen = take(Int16Array, nn * 2, 2);
+          const typ = take(Uint8Array, nn, 1), fl = take(Uint8Array, nn, 1), roof = take(Uint8Array, nn, 1), hsrc = take(Uint8Array, nn, 1);
+          const ids = new Float64Array(nn); let acc = 0; for (let i = 0; i < nn; i++) { acc += idd[i]; ids[i] = acc; }
+          Object.assign(out, { n: nn, ids, area, base, h, sg, cen, typ, fl, roof, hsrc });
+          const lv = new Int16Array(buf.slice(q, q + vBytes)); q += al4(vBytes);
+          const lt = new Uint8Array(buf.slice(q, q + tBytes));
+          out.lo = { n: new Uint8Array(ln), v: lv, t: lt };
+          if (s.NAME) out.names = new TextDecoder().decode(new Uint8Array(buf, s.NAME.off, s.NAME.len)).replace(/\0+$/, '').split('\0'); else out.names = null;
+        }
+      }
     }
   }
   const N = CFG.tn;
@@ -131,9 +137,10 @@ function buildingShapes(lo, hi, full) {
   let p = 0, pt = 0;
   for (let k = 0; k < n; k++) {
     const m = lo.lo.n[k], r = new Float32Array(m * 2); let x = 0, y = 0;
-    for (let i = 0; i < m; i++) { x += lo.lo.v[(p + i) * 2]; y += lo.lo.v[(p + i) * 2 + 1]; r[i * 2] = x / Q; r[i * 2 + 1] = y / Q; }
-    const t = lo.lo.t.subarray(pt, pt + (m - 2) * 3);
-    shapes[k] = { rings: [r], tri: t, lod0: true }; p += m; pt += (m - 2) * 3;
+    for (let i = 0; i < m && (p + i) * 2 + 1 < lo.lo.v.length; i++) { x += lo.lo.v[(p + i) * 2]; y += lo.lo.v[(p + i) * 2 + 1]; r[i * 2] = x / Q; r[i * 2 + 1] = y / Q; }
+    const nt = Math.max(0, m - 2) * 3;
+    const t = nt > 0 ? lo.lo.t.subarray(pt, pt + nt) : new Uint8Array(0);
+    shapes[k] = { rings: m >= 3 ? [r] : [], tri: t, lod0: true }; p += m; pt += nt;
   }
   if (full && hi && hi.det) {
     const d = hi.det; let rp = 0, vp = 0, tp = 0;
@@ -141,11 +148,11 @@ function buildingShapes(lo, hi, full) {
       const k = d.idx[j], rings = [];
       for (let r = 0; r < d.nr[j]; r++) {
         const m = d.rl[rp++], a = new Float32Array(m * 2); let x = 0, y = 0;
-        for (let i = 0; i < m; i++) { x += d.v[(vp + i) * 2]; y += d.v[(vp + i) * 2 + 1]; a[i * 2] = x / Q; a[i * 2 + 1] = y / Q; }
+        for (let i = 0; i < m && (vp + i) * 2 + 1 < d.v.length; i++) { x += d.v[(vp + i) * 2]; y += d.v[(vp + i) * 2 + 1]; a[i * 2] = x / Q; a[i * 2 + 1] = y / Q; }
         vp += m; rings.push(a);
       }
       const t = d.t.subarray(tp, tp + d.tc[j] * 3); tp += d.tc[j] * 3;
-      shapes[k] = { rings, tri: t, lod0: false };
+      if (k >= 0 && k < n) shapes[k] = { rings, tri: t, lod0: false };
     }
   }
   return shapes;
@@ -290,12 +297,14 @@ function buildGround(lo, stride) {
   const e4 = []; for (let i = 0; i < m; i++) e4.push([i, m - 1]); skirt(e4);
   // ים וקטורי (y = 0)
   if (lo.sea) {
-    const sv = lo.sea.v, base = v, need = v + sv.length / 2;
+    const sv = lo.sea.v, nvSea = sv.length >> 1, base = v, need = v + nvSea;
     const P = new Float32Array(need * 3), Nn = new Int8Array(need * 3), C = new Uint8Array(need * 3);
     P.set(pos.subarray(0, v * 3)); Nn.set(nrm.subarray(0, v * 3)); C.set(col.subarray(0, v * 3));
-    for (let i = 0; i < sv.length / 2; i++) { P[v * 3] = sv[i * 2] / CFG.q; P[v * 3 + 1] = 0; P[v * 3 + 2] = -sv[i * 2 + 1] / CFG.q; Nn[v * 3 + 1] = 127; C[v * 3] = 0.19 * 255; C[v * 3 + 1] = 0.44 * 255; C[v * 3 + 2] = 0.60 * 255; v++; }
-    for (let i = 0; i < lo.sea.i.length; i += 3) { // כיוון: הנורמל הגאומטרי חייב לפנות למעלה (אחרת המשולש נחתך ב-FrontSide)
-      const a = base + lo.sea.i[i], b = base + lo.sea.i[i + 1], c = base + lo.sea.i[i + 2];
+    for (let i = 0; i < nvSea; i++) { P[v * 3] = sv[i * 2] / CFG.q; P[v * 3 + 1] = 0; P[v * 3 + 2] = -sv[i * 2 + 1] / CFG.q; Nn[v * 3 + 1] = 127; C[v * 3] = 0.19 * 255; C[v * 3 + 1] = 0.44 * 255; C[v * 3 + 2] = 0.60 * 255; v++; }
+    for (let i = 0; i + 2 < lo.sea.i.length; i += 3) { // כיוון: הנורמל הגאומטרי חייב לפנות למעלה (אחרת המשולש נחתך ב-FrontSide)
+      const ia = lo.sea.i[i], ib = lo.sea.i[i + 1], ic = lo.sea.i[i + 2];
+      if (ia >= nvSea || ib >= nvSea || ic >= nvSea) continue;
+      const a = base + ia, b = base + ib, c = base + ic;
       const ux = P[b * 3] - P[a * 3], uz = P[b * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[a * 3], vz = P[c * 3 + 2] - P[a * 3 + 2];
       if (uz * vx - ux * vz > 0) idx.push(a, b, c); else idx.push(a, c, b); }
     return { pos: P, nrm: Nn, col: C, idx: v > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), nv: v, uvScale: CFG.tile };
@@ -321,9 +330,10 @@ function buildRoads(lo, sets) {
   return { pos: pos.subarray(0, s * 6), col: col.subarray(0, s * 6) };
 }
 function streetSegs(lo, R, ni, out, ox, on) {
+  if (!R || !R.np || !R.co || !R.nm) return;
   let p = 0;
   for (let i = 0; i < R.n; i++) { let x = 0, y = 0, px = 0, py = 0;
-    for (let k = 0; k < R.np[i]; k++) { x += R.co[(p + k) * 2]; y += R.co[(p + k) * 2 + 1];
+    for (let k = 0; k < R.np[i] && (p + k) * 2 + 1 < R.co.length; k++) { x += R.co[(p + k) * 2]; y += R.co[(p + k) * 2 + 1];
       if (k && R.nm[i] === ni) out.push(ox + px / 10, on + py / 10, terrH(lo, px / 10, py / 10), ox + x / 10, on + y / 10, terrH(lo, x / 10, y / 10)); px = x; py = y; }
     p += R.np[i]; }
 }
@@ -374,9 +384,11 @@ async function handle(m) {
   if (m.type === 'geom') { // טבעות מדויקות של בניין אחד (לכרטיס ולמדידות)
     if (typeof m.key !== 'string' || !TILE_KEY_RE.test(m.key)) return { ok: false, error: 'bad key' };
     const lo = await getTile(m.key, 'lo'), hi = await getTile(m.key, 'hi').catch(() => null);
-    const S = buildingShapes(lo, hi, true)[m.k];
-    if (!S) return { key: m.key, k: m.k, rings: [] };
-    return { key: m.key, k: m.k, rings: S.rings.map(r => Array.from(r)) };
+    const k = m.k;
+    if (!Number.isInteger(k) || k < 0 || k >= lo.n || !lo.lo) return { key: m.key, k, rings: [] };
+    const S = buildingShapes(lo, hi, true)[k];
+    if (!S) return { key: m.key, k, rings: [] };
+    return { key: m.key, k, rings: S.rings.map(r => Array.from(r)) };
   }
   if (m.type === 'street') { // מקטעי רחוב מכל האריחים שבמטמון
     const out = [];
@@ -386,7 +398,7 @@ async function handle(m) {
   }
   return { ok: false, error: 'unknown type' };
 }
-const api = { handle };
+const api = Object.freeze({ handle });
 if (typeof document === 'undefined') {
   if (typeof self !== 'undefined' && self && typeof self.postMessage === 'function') {
     self.onmessage = async e => {

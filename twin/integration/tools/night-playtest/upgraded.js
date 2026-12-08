@@ -1152,6 +1152,36 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'תל אביב-יפו / אבו כביר-יד שפירא', slug: 'tlv_abukabir_176_660', lat: 32.04571, lon: 34.76230, inLocalNat: true },
       { name: 'אזור מרכז / מוזיאון אזור', slug: 'azor_museum_180_658', lat: 32.02313, lon: 34.80771, inLocalNat: true },
     ],
+    block148: [
+      { name: 'רחובות צפון / פארק המדע-יהושע חנקין', slug: 'rehovot_hankin_180_645', lat: 31.90054, lon: 34.79304, inLocalNat: true },
+      { name: 'יפו דרום / שדרות חב״ד-דונולו', slug: 'jaffa_chabad_175_660', lat: 32.04646, lon: 34.75106, inLocalNat: true },
+      { name: 'רמת השרון מרכז / הבנים-יעקב כהן', slug: 'ramathasharon_habanim_183_672', lat: 32.15221, lon: 34.83538, inLocalNat: true },
+      { name: 'הרצליה פיתוח / מדינת היהודים-זבולון', slug: 'herzliya_pituach_180_674', lat: 32.17319, lon: 34.80598, inLocalNat: true },
+    ],
+    block149: [
+      { name: 'ראשון לציון מזרח / שיכוני המזרח-שושנה שוורץ', slug: 'rlz_mizrach_180_650', lat: 31.94759, lon: 34.79277, inLocalNat: true },
+      { name: 'פתח תקווה דרום / עין גנים-בנימין מינץ', slug: 'pt_mintz_188_663', lat: 32.06553, lon: 34.87737, inLocalNat: true },
+      { name: 'הרצליה מרכז / קהילת ציון-מוהליבר', slug: 'herzliya_mohilever_184_674', lat: 32.16342, lon: 34.83307, inLocalNat: true },
+      { name: 'חולון מערב / אגרובנק-דב הוז', slug: 'holon_dovhoz_176_658', lat: 32.01857, lon: 34.75063, inLocalNat: true },
+    ],
+    block150: [
+      { name: 'פתח תקווה מערב / כפר גנים-בן גוריון', slug: 'pt_kfarganim_186_664', lat: 32.07328, lon: 34.85473, inLocalNat: true },
+      { name: 'רמת השרון צפון / רוחמה-החרמון', slug: 'ramathasharon_hermon_183_673', lat: 32.15447, lon: 34.82374, inLocalNat: true },
+      { name: 'רמת גן בורסה / היצירה-החילזון', slug: 'ramatgan_bursa_180_665', lat: 32.08189, lon: 34.79247, inLocalNat: true },
+      { name: 'רחובות מרכז / השומרים-בנימין', slug: 'rehovot_hashomrim_181_644', lat: 31.89213, lon: 34.80287, inLocalNat: true },
+    ],
+    block151: [
+      { name: 'תל אביב כרם התימנים / הכובשים-כרמלית', slug: 'tlv_kerem_176_663', lat: 32.06911, lon: 34.76764, inLocalNat: true },
+      { name: 'כפר קאסם מערב / עבד אל-כרים קאסם', slug: 'kfarqasim_west_195_668', lat: 32.10943, lon: 34.95185, inLocalNat: true },
+      { name: 'רחובות דרום / בר כוכבא-אברבנאל', slug: 'rehovot_barkochva_181_643', lat: 31.88376, lon: 34.80248, inLocalNat: true },
+      { name: 'פרדסיה-צור משה / הצנחנים-המייסדים', slug: 'pardesiya_tzanhanim_190_689', lat: 32.29869, lon: 34.89628, inLocalNat: true },
+    ],
+    block152: [
+      { name: 'רמלה מערב / וילנה-יצחק בן צבי', slug: 'ramla_benzvi_185_648', lat: 31.92941, lon: 34.84577, inLocalNat: true },
+      { name: 'פתח תקווה מרכז / אלעזר פרידמן-אהבת ציון', slug: 'pt_friedman_189_664', lat: 32.07355, lon: 34.88617, inLocalNat: true },
+      { name: 'ג׳לג׳וליה מערב / רחוב 166', slug: 'jaljulia_west_194_672', lat: 32.14608, lon: 34.93928, inLocalNat: true },
+      { name: 'רמת גן מרום נווה / הירדן-תל חי', slug: 'ramatgan_hayarden_182_663', lat: 32.06377, lon: 34.81175, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

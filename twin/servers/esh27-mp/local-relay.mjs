@@ -21,7 +21,7 @@ class Sock {
   deserializeAttachment() { try { return this.att == null ? null : JSON.parse(JSON.stringify(this.att)); } catch (_) { return null; } }
   frame(op, payload) {
     const n = payload.length, h = n < 126 ? Buffer.from([0x80 | op, n]) : n < 65536 ? Buffer.from([0x80 | op, 126, n >> 8, n & 255]) : (() => { const b = Buffer.alloc(10); b[0] = 0x80 | op; b[1] = 127; b.writeBigUInt64BE(BigInt(n), 2); return b; })();
-    if (!this.sock.destroyed && !this.frozen) this.sock.write(Buffer.concat([h, payload]));
+    if (!this.sock.destroyed && !this.frozen) { try { this.sock.write(Buffer.concat([h, payload])); } catch (_) { /* socket write failed */ } }
   }
   send(s) { if (this.closed) throw new Error('closed'); this.sentN++; this.frame(1, Buffer.from(String(s), 'utf8')); }
   close(code = 1000, reason = '') {
@@ -38,7 +38,9 @@ class Sock {
     if (this.buf.length > MAX_FRAME + 64) { this.buf = Buffer.alloc(0); this.fail(1009); return; }
     for (;;) {
       const b = this.buf; if (b.length < 2) return;
-      const fin = b[0] & 0x80, op = b[0] & 15, masked = b[1] & 0x80; let n = b[1] & 127, off = 2;
+      const fin = b[0] & 0x80, rsv = b[0] & 0x70, op = b[0] & 15, masked = b[1] & 0x80; let n = b[1] & 127, off = 2;
+      if (rsv) { this.fail(1002); return; }                                         // RFC 6455 §5.2: ללא הרחבות, סיביות RSV חייבות להיות 0
+      if (op >= 8 && (!fin || n > 125)) { this.fail(1002); return; }                // RFC 6455 §5.5: מסגרות בקרה לא מפוצלות ועד 125 בתים
       if (n === 126) { if (b.length < 4) return; n = b.readUInt16BE(2); off = 4; }
       else if (n === 127) { if (b.length < 10) return; const big = b.readBigUInt64BE(2); if (big > BigInt(MAX_FRAME)) { this.fail(1009); return; } n = Number(big); off = 10; }
       if (!masked || n > MAX_FRAME) { this.fail(masked ? 1009 : 1002); return; }   // לקוח חייב למסך (RFC 6455 §5.1)
@@ -78,7 +80,8 @@ export async function createRelay(opts) {
   const toReq = req => {
     const rawUrl = typeof req.url === 'string' && req.url.startsWith('/') ? req.url.replace(/^\/+/, '/') : '/';
     const u = new URL(rawUrl, 'http://127.0.0.1');
-    return new Request(u.href, { method: 'GET', headers: Object.entries(req.headers || {}).filter(([k]) => !/^(connection|sec-websocket-|host$)/.test(k)).map(([k, v]) => [k, String(v)]) });
+    const method = typeof req.method === 'string' && /^[A-Z]{3,16}$/i.test(req.method) ? req.method.toUpperCase() : 'GET';
+    return new Request(u.href, { method, headers: Object.entries(req.headers || {}).filter(([k, v]) => v != null && typeof v !== 'symbol' && !/^(connection|sec-websocket-|host$)/.test(k)).map(([k, v]) => [k, String(v)]) });
   };
   const server = http.createServer(async (req, res) => {
     try { const r = await worker.fetch(toReq(req), env); const body = r.text ? await r.text() : ''; const h = {}; if (r.headers) r.headers.forEach((v, k) => { h[k] = v; }); res.writeHead(r.status === 101 ? 426 : r.status, h); res.end(body); }
@@ -102,6 +105,7 @@ export async function createRelay(opts) {
   });
   await new Promise((res, rej) => { server.once('error', rej); server.listen(port, host, res); });
   const find = (room, id) => { const r = rooms.get(room); return r && r.ctx.getWebSockets().find(s => s.att && s.att.id === id); };
+  let stopped = false;
   return {
     port: server.address().port, url: 'ws://' + host + ':' + server.address().port, rooms, stats, server,
     /** מדמה "שינה": האובייקט נבנה מחדש (הזיכרון שלו נמחק), השקעים והמידע שעליהם נשארים */
@@ -110,7 +114,14 @@ export async function createRelay(opts) {
     kick(room, id, code = 1012) { const s = find(room, id), r = rooms.get(room); if (!s) return false; s.close(code, 'kick'); all.delete(s); r.room.webSocketClose(s, code); sweep(r); return true; },
     /** "חור שחור": החיבור נשאר פתוח אבל שום דבר לא עובר בו (כמו טלפון שעבר מ-WiFi לסלולר) */
     freeze(room, id) { const s = find(room, id); if (!s) return false; s.frozen = true; return true; },
-    async stop() { for (const s of all) { s.closed = true; s.sock.destroy(); } all.clear(); rooms.clear(); if (server.closeAllConnections) server.closeAllConnections(); await new Promise(res => server.close(res)); },
+    async stop() {
+      for (const s of all) { s.closed = true; try { s.sock.destroy(); } catch (_) {} }
+      all.clear(); rooms.clear();
+      if (stopped) return;
+      stopped = true;
+      if (server.closeAllConnections) { try { server.closeAllConnections(); } catch (_) {} }
+      await new Promise(res => { try { server.close(() => res()); } catch (_) { res(); } });
+    },
   };
 }
 

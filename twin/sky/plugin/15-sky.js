@@ -67,18 +67,32 @@
     return [l.getUTCFullYear(), l.getUTCMonth() + 1, l.getUTCDate()];
   }
 
+  function disposeSky(world) {
+    K.gen++;
+    for (const o of [K.stars, K.mw, K.moon, K.planets]) {
+      if (!o) continue;
+      try { if (o.parent && typeof o.parent.remove === 'function') o.parent.remove(o); } catch (_) {}
+      try { if (o.geometry && typeof o.geometry.dispose === 'function') o.geometry.dispose(); } catch (_) {}
+      try { if (o.material && typeof o.material.dispose === 'function') o.material.dispose(); } catch (_) {}
+    }
+    try { if (K.g && K.g.parent && typeof K.g.parent.remove === 'function') K.g.parent.remove(K.g); } catch (_) {}
+    world = world || K.world;
+    if (world && world.providers) for (const k of ['sky', 'moon', 'skyAt', 'zmanim', 'hebrewDate', 'starsReal']) { try { if (k in world.providers) world.providers[k] = null; } catch (_) {} }
+    K.S = null; K.st = null; K.g = null; K.world = null; K.m4 = null; K.zm = null; K.lastStars = null; K.zmKey = ''; K.stars = null; K.mw = null; K.moon = null; K.planets = null;
+  }
+
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({
     id: 'sky', name: 'שמיים וזמן: ירח, כוכבי לכת, 300 כוכבים, זמני היום, לוח עברי', dept: 'sky', order: 15,
     scripts: ['mods/sky/esh27-sky.js'],
-    requires: () => !!window.ESH27Sky,
+    requires: () => typeof window !== 'undefined' && !!window.ESH27Sky,
     init(world, api) {
       if (!world || !api || typeof api.group !== 'function' || typeof window === 'undefined' || !window.ESH27Sky || !window.THREE) return;
       const THREE = window.THREE;
       if (typeof THREE.Matrix4 !== 'function' || typeof THREE.Vector3 !== 'function' || typeof THREE.ShaderMaterial !== 'function' ||
           typeof THREE.BufferGeometry !== 'function' || typeof THREE.BufferAttribute !== 'function' || typeof THREE.SphereGeometry !== 'function' ||
           typeof THREE.Points !== 'function' || typeof THREE.Mesh !== 'function') return;
-      if (K.st) this.dispose(world);
+      if (K.st) disposeSky(world);
       const myGen = ++K.gen;
       K.world = world;
       const S = K.S = window.ESH27Sky, pl = placeOf(world);
@@ -86,7 +100,7 @@
       K.st = S.createSkyState({ lat: pl.lat, lon: pl.lon, gammaDeg: gamma, maxRefreshPerFrame: 1 });
       const rawD = world.clock && world.clock.date;
       const date = (rawD instanceof Date && Number.isFinite(rawD.getTime())) ? rawD : new Date();
-      K.st.update(date, 7);
+      try { K.st.update(date, 7); } catch (_) {}
       K.g = api.group(); K.m4 = new THREE.Matrix4();
       K.stars = buildStars(THREE, K.st.stars); K.g.add(K.stars);
       K.mw = buildMilkyWay(THREE, S, date); K.g.add(K.mw);
@@ -106,7 +120,8 @@
     update(dt, world) {
       if (!K.st || !K.m4 || !K.stars || !K.mw || !K.moon || !K.planets || !world || !world.clock || !world.camera || !world.camera.position) return;
       const d = world.clock.date; if (!(d instanceof Date) || !Number.isFinite(d.getTime())) return;
-      const st = K.st.update(d), cam = world.camera, M = st && st.matrix;
+      let st = null; try { st = K.st.update(d); } catch (_) { return; }
+      const cam = world.camera, M = st && st.matrix;
       if (!M || !st.bodies || !st.bodies.Sun || !st.bodies.Moon) return;
       const cp = cam.position;
       if (!Number.isFinite(cp.x) || !Number.isFinite(cp.y) || !Number.isFinite(cp.z)) return;
@@ -129,21 +144,10 @@
       const pa = K.planets.geometry.attributes.position, ps = K.planets.geometry.attributes.size, names = ['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn'];
       for (let i = 0; i < 5; i++) { const b = st.bodies[names[i]]; if (!b || !b.vec) { ps.setX(i, 0); continue; } const v = b.vec; pa.setXYZ(i, cp.x + v.x * R * 0.98, cp.y + v.y * R * 0.98, cp.z + v.z * R * 0.98); ps.setX(i, b.altApparent > -1 ? 4.5 : 0); }
       pa.needsUpdate = ps.needsUpdate = true; K.planets.material.uniforms.uOpacity.value = clamp(dark * 1.5, 0, 1) * clear; K.planets.visible = dark > 0.02;
-      const sc = world.renderer && typeof world.renderer.getPixelRatio === 'function' ? world.renderer.getPixelRatio() : 1; K.stars.material.uniforms.uScale.value = K.mw.material.uniforms.uScale.value = K.planets.material.uniforms.uScale.value = sc;
+      let sc = 1; try { const pr = world.renderer && typeof world.renderer.getPixelRatio === 'function' ? world.renderer.getPixelRatio() : 1; if (Number.isFinite(pr) && pr > 0) sc = pr; } catch (_) { sc = 1; }
+      K.stars.material.uniforms.uScale.value = K.mw.material.uniforms.uScale.value = K.planets.material.uniforms.uScale.value = sc;
     },
-    dispose(world) {
-      K.gen++;
-      for (const o of [K.stars, K.mw, K.moon, K.planets]) {
-        if (!o) continue;
-        if (o.parent) o.parent.remove(o);
-        if (o.geometry && o.geometry.dispose) o.geometry.dispose();
-        if (o.material && o.material.dispose) o.material.dispose();
-      }
-      if (K.g && K.g.parent) K.g.parent.remove(K.g);
-      world = world || K.world;
-      if (world && world.providers) for (const k of ['sky', 'moon', 'skyAt', 'zmanim', 'hebrewDate', 'starsReal']) { try { if (k in world.providers) world.providers[k] = null; } catch (_) {} }
-      K.S = null; K.st = null; K.g = null; K.world = null; K.m4 = null; K.zm = null; K.lastStars = null; K.zmKey = ''; K.stars = null; K.mw = null; K.moon = null; K.planets = null;
-    },
+    dispose: disposeSky,
     hudPanels: [{ id: 'sky', render(el, world) {
       if (!el || !K.st || !K.S || !world || !world.clock) { if (el) el.textContent = '—'; return; }
       const S = K.S, rawD = world.clock.date, d = (rawD instanceof Date && Number.isFinite(rawD.getTime())) ? rawD : new Date();
@@ -165,7 +169,7 @@
       const rows = (z.list || []).filter(r => ['alos16_1', 'misheyakir11_5', 'sunrise', 'sofZmanShmaMGA72', 'sofZmanShmaGRA', 'sofZmanTfilaGRA', 'chatzos', 'minchaGedola', 'minchaKetana', 'plagHamincha', 'sunset', 'tzeis8_5', 'tzeisRT72'].includes(r.key));
       const altTxt = Number.isFinite(moon.altApparent) ? moon.altApparent.toFixed(1) : '?';
       el.innerHTML = `<div dir="rtl"><b>${esc((hd && hd.text) || '—')}</b> · ירח: ${moon.phase != null ? Math.round(moon.phase * 100) : '?'}% ${moon.waxing ? 'מתמלא' : 'מתמעט'} · גובה ${altTxt}°</div>` +
-        `<table dir="rtl" style="font-size:12px">${rows.map(r => `<tr><td>${esc(r.he)}</td><td style="direction:ltr">${r.local ? esc(String(r.local).slice(0, 5)) : '—'}</td></tr>`).join('')}</table>` +
+        `<table dir="rtl" style="font-size:12px">${rows.map(r => `<tr><td>${esc(r.he)}</td><td style="direction:ltr">${r.local != null && typeof r.local !== 'symbol' ? esc(String(r.local).slice(0, 5)) : '—'}</td></tr>`).join('')}</table>` +
         `<div style="font-size:11px;opacity:.7" dir="rtl">חישוב, לא פסק הלכה. ${p2(dd)}.${p2(m)}.${y}</div>`;
     } }],
     settings: [

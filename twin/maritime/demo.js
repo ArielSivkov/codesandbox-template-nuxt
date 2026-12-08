@@ -66,8 +66,14 @@ function applySky(s, M) {
 // ---------------------------------------------------------------- loading
 async function fetchBuf(url) {
   const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url);
-  let buf = await r.arrayBuffer(); const u = new Uint8Array(buf, 0, 2);
-  if (u[0] === 0x1f && u[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  let buf = await r.arrayBuffer();
+  if (buf.byteLength >= 2) {
+    const u = new Uint8Array(buf, 0, 2);
+    if (u[0] === 0x1f && u[1] === 0x8b) {
+      if (typeof DecompressionStream === 'undefined') throw new Error('no DecompressionStream');
+      buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    }
+  }
   return buf;
 }
 const json = async url => JSON.parse(new TextDecoder().decode(await fetchBuf(url)));
@@ -101,13 +107,14 @@ async function init() {
   if (Q.get('ais') === '1') toggleAIS(aisFx); $('bAis').onclick = () => toggleAIS(aisFx);
   // boat enters at the marina: start just inside the marina mouth, bow toward the open sea
   const mar = M.features.find(f => f.kind === 'marina');
-  const lights = M.features.filter(f => f.kind === 'light').slice(-2);
-  const mx = (lights[0].pts[0][0] + lights[1].pts[0][0]) / 2, mz = (lights[0].pts[0][1] + lights[1].pts[0][1]) / 2;
+  const lights = M.features.filter(f => f.kind === 'light' && Array.isArray(f.pts) && f.pts.length > 0).slice(-2);
+  const mx = lights.length >= 2 ? (lights[0].pts[0][0] + lights[1].pts[0][0]) / 2 : 0;
+  const mz = lights.length >= 2 ? (lights[0].pts[0][1] + lights[1].pts[0][1]) / 2 : 0;
   boat = M.createBoat(mx + 25, mz + 70, Math.PI * 0.9);
   if (SHOT && Q.get('wx') === 'winter-storm') boat.place(mx - 1300, mz - 900, Math.PI * 0.9);   // storm shot: open water
   window.__boatStart = { x: mx, z: mz, marina: !!mar };
   setupView(VIEW);
-  $('load').style.display = 'none';
+  const loadEl = $('load'); if (loadEl) loadEl.style.display = 'none';
   return m;
 }
 
@@ -119,12 +126,16 @@ function toggleAIS(fx) {
 
 function buildingIndex(vtiles) {
   const HC = 64, hash = new Map(), list = [];
-  for (const v of vtiles) for (const b of v.b) {
-    let x = v.o[0], y = v.o[1], minx = 1e9, minz = 1e9, maxx = -1e9, maxz = -1e9;
-    const r = b.r[0];
-    for (let i = 0; i < r.length; i += 2) { x += r[i] / 10; y += r[i + 1] / 10; const p = W.toScene(x, y); minx = Math.min(minx, p.x); maxx = Math.max(maxx, p.x); minz = Math.min(minz, p.z); maxz = Math.max(maxz, p.z); }
-    const o = { minx, minz, maxx, maxz }; list.push(o);
-    for (let i = Math.floor(minx / HC); i <= Math.floor(maxx / HC); i++) for (let j = Math.floor(minz / HC); j <= Math.floor(maxz / HC); j++) { const k = i + ',' + j; if (!hash.has(k)) hash.set(k, []); hash.get(k).push(o); }
+  for (const v of (Array.isArray(vtiles) ? vtiles : [])) {
+    if (!v || !Array.isArray(v.b) || !Array.isArray(v.o)) continue;
+    for (const b of v.b) {
+      if (!b || !Array.isArray(b.r) || !Array.isArray(b.r[0]) || b.r[0].length < 2) continue;
+      let x = v.o[0], y = v.o[1], minx = 1e9, minz = 1e9, maxx = -1e9, maxz = -1e9;
+      const r = b.r[0];
+      for (let i = 0; i + 1 < r.length; i += 2) { x += r[i] / 10; y += r[i + 1] / 10; const p = W.toScene(x, y); minx = Math.min(minx, p.x); maxx = Math.max(maxx, p.x); minz = Math.min(minz, p.z); maxz = Math.max(maxz, p.z); }
+      const o = { minx, minz, maxx, maxz }; list.push(o);
+      for (let i = Math.floor(minx / HC); i <= Math.floor(maxx / HC); i++) for (let j = Math.floor(minz / HC); j <= Math.floor(maxz / HC); j++) { const k = i + ',' + j; if (!hash.has(k)) hash.set(k, []); hash.get(k).push(o); }
+    }
   }
   return { near(x, z, pad = 0) { const a = hash.get(Math.floor(x / HC) + ',' + Math.floor(z / HC)) || []; for (const o of a) if (x > o.minx - pad && x < o.maxx + pad && z > o.minz - pad && z < o.maxz + pad) return true; return false; }, count: list.length };
 }
@@ -161,7 +172,9 @@ $('bTime').onclick = () => { S.hour = S.hour > 15 ? 11.5 : 16.52; $('bTime').tex
 
 // ---------------------------------------------------------------- input (same conventions as twin/game: joystick left, buttons right, drag = camera)
 const input = { x: 0, y: 0, up: false, down: false, keys: new Set() };
-addEventListener('keydown', e => input.keys.add(e.code)); addEventListener('keyup', e => input.keys.delete(e.code));
+const onKeyDown = e => input.keys.add(e.code);
+const onKeyUp = e => input.keys.delete(e.code);
+addEventListener('keydown', onKeyDown); addEventListener('keyup', onKeyUp);
 const joy = $('joy'), knob = joy.querySelector('i'); let joyId = null, joyC = null;
 joy.addEventListener('pointerdown', e => { joyId = e.pointerId; joy.setPointerCapture(e.pointerId); const r = joy.getBoundingClientRect(); joyC = { x: r.left + r.width / 2, y: r.top + r.height / 2, R: r.width / 2 }; joyMove(e); e.preventDefault(); });
 joy.addEventListener('pointermove', e => { if (e.pointerId === joyId) joyMove(e); });
@@ -206,18 +219,31 @@ function updateCam(dt) {
 // ---------------------------------------------------------------- HUD / labels / perf
 function hud(fps) {
   const s = boat.state;
-  $('hSpd').textContent = knots(Math.abs(s.u)).toFixed(0); $('hKmh').textContent = (Math.abs(s.u) * 3.6).toFixed(0) + ' קמ״ש';
-  $('hPlane').textContent = s.airborne ? '✈ באוויר' : s.planing > 0.8 ? 'גלישה' : s.planing > 0.2 ? 'מעבר לגלישה' : 'מים רדודים'.length && Math.abs(s.u) < 0.3 ? 'עומדת' : 'הדחקה';
+  const hSpd = $('hSpd'), hKmh = $('hKmh'), hPlane = $('hPlane'), lblEl = $('labels'), perfEl = $('perf');
+  if (hSpd) hSpd.textContent = knots(Math.abs(s.u)).toFixed(0);
+  if (hKmh) hKmh.textContent = (Math.abs(s.u) * 3.6).toFixed(0) + ' קמ״ש';
+  if (hPlane) hPlane.textContent = s.airborne ? '✈ באוויר' : s.planing > 0.8 ? 'גלישה' : s.planing > 0.2 ? 'מעבר לגלישה' : Math.abs(s.u) < 0.3 ? 'עומדת' : 'הדחקה';
   const sea = M.sea;
-  $('labels').innerHTML = `<div>ⓘ משוער: גלים ${sea.HsTotal.toFixed(1)} מ' (CEM) · עומק מפרופיל · נמל סכמטי · ${M.labels.ais()}</div>` +
-    [M.labels.waves(), M.labels.depth, M.labels.port, M.labels.traffic + ' · ' + M.labels.beach, 'סירה: מודל פיזיקלי מקורב (ציפה, גלישה, גרר) · שמש אמיתית לפי תאריך/שעה (NOAA) · בניינים/קרקע: OSM/SRTM מהדגימה'].map(t => `<div class="more">${t}</div>`).join('');
+  if (lblEl) {
+    lblEl.textContent = '';
+    const d0 = document.createElement('div');
+    d0.textContent = `ⓘ משוער: גלים ${sea.HsTotal.toFixed(1)} מ' (CEM) · עומק מפרופיל · נמל סכמטי · ${M.labels.ais()}`;
+    lblEl.appendChild(d0);
+    for (const t of [M.labels.waves(), M.labels.depth, M.labels.port, M.labels.traffic + ' · ' + M.labels.beach, 'סירה: מודל פיזיקלי מקורב (ציפה, גלישה, גרר) · שמש אמיתית לפי תאריך/שעה (NOAA) · בניינים/קרקע: OSM/SRTM מהדגימה']) {
+      const dm = document.createElement('div');
+      dm.className = 'more';
+      dm.textContent = String(t == null ? '' : t);
+      lblEl.appendChild(dm);
+    }
+  }
   const i = renderer.info;
-  $('perf').textContent = `${fps.toFixed(0)} fps · ${i.render.calls} calls · ${(i.render.triangles / 1000).toFixed(0)}k tris`;
+  if (perfEl) perfEl.textContent = `${fps.toFixed(0)} fps · ${i.render.calls} calls · ${(i.render.triangles / 1000).toFixed(0)}k tris`;
 }
 
 // ---------------------------------------------------------------- loop
-let last = performance.now(), fpsS = 60, hudT = 0;
+let last = performance.now(), fpsS = 60, hudT = 0, rafId = 0, disposed = false;
 function frame(now) {
+  if (disposed) return;
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now; S.t += dt; fpsS = fpsS * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
   if (S.mode === 'boat') boat.step(dt, readInput()); else boat.step(dt, { throttle: 0, steer: 0 });
   M.update(dt, camera, { boats: [boat] });
@@ -225,7 +251,7 @@ function frame(now) {
   W.update(camera.position.x, camera.position.z, 6);
   renderer.render(scene, camera);
   hudT -= dt; if (hudT < 0) { hud(fpsS); hudT = 0.25; }
-  requestAnimationFrame(frame);
+  rafId = requestAnimationFrame(frame);
 }
 function resize() { const w = Math.max(1, innerWidth || 0), h = Math.max(1, innerHeight || 0); renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, innerHeight); camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
@@ -287,5 +313,19 @@ async function shot() {
   hud(0);
 }
 
-init().then(() => { if (SHOT) shot(); else requestAnimationFrame(t => { last = t; frame(t); }); })
-  .catch(e => { $('load').textContent = 'שגיאה: ' + e.message; console.error(e); window.__mar = { ready: true, error: String(e.stack || e) }; });
+window.MAR = {
+  get maritime() { return M; },
+  get boat() { return boat; },
+  dispose() {
+    if (disposed) return;
+    disposed = true;
+    try { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } } catch (_) {}
+    try { removeEventListener('resize', resize); } catch (_) {}
+    try { removeEventListener('keydown', onKeyDown); } catch (_) {}
+    try { removeEventListener('keyup', onKeyUp); } catch (_) {}
+    try { if (M && typeof M.dispose === 'function') M.dispose(); } catch (_) {}
+  },
+};
+
+init().then(() => { if (SHOT) shot(); else rafId = requestAnimationFrame(t => { last = t; frame(t); }); })
+  .catch(e => { const loadEl = $('load'); if (loadEl) loadEl.textContent = 'שגיאה: ' + e.message; console.error(e); window.__mar = { ready: true, error: String(e.stack || e) }; });

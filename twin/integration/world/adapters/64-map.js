@@ -11,8 +11,10 @@
  */
 (function () {
   if (typeof location === 'undefined' || typeof document === 'undefined' || typeof window === 'undefined' || typeof YZW === 'undefined') return;
-  if (/[?&]map=0\b/.test(location.search)) return;
-  const qs = new URLSearchParams(location.search);
+  let _search = '';
+  try { _search = location && typeof location.search === 'string' ? location.search : ''; } catch (_) { _search = ''; }
+  if (/[?&]map=0\b/.test(_search)) return;
+  const qs = new URLSearchParams(_search);
   const rawSrc = qs.get('maptiles');
   const SRC = (rawSrc && /^https?:\/\//i.test(rawSrc.trim())) ? rawSrc.trim() : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
   const ATTR = '© OpenStreetMap contributors · © CARTO';
@@ -38,7 +40,7 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
 `; if (document.head) document.head.appendChild(css);
 
   const M = { lat: 31.80, lon: 34.65, z: 15, open: false, pick: null, tiles: new Map(), ptrs: new Map(), drag: null, pinch: null, dirty: true, layers: [], onTap: null };
-  window.YZMap = M;
+  try { window.YZMap = M; } catch (_) { /* frozen window */ }
   let W, el, cv, cx, pk, eyeTimer = null;
 
   // ----- מרקטור
@@ -159,12 +161,12 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
 
   function open() {
     if (!el || !pk || !W || !W.coords || !W.coords.itmToWgs84) { if (window.YZW && YZW.notice) YZW.notice('המפה עוד נטענת…', { kind: 'info', ms: 1500 }); return; }
-    if (window.YZW && YZW.closeSheet) YZW.closeSheet();
-    if (window.YZAcct && YZAcct.close) YZAcct.close();
-    if (window.YZMP && YZMP.close) YZMP.close();
-    if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
-    if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
-    if (window.G27NPC && G27NPC.ui) G27NPC.ui.close();
+    try { if (window.YZW && typeof YZW.closeSheet === 'function') YZW.closeSheet(); } catch (_) {}
+    try { if (window.YZAcct && typeof YZAcct.close === 'function') YZAcct.close(); } catch (_) {}
+    try { if (window.YZMP && typeof YZMP.close === 'function') YZMP.close(); } catch (_) {}
+    try { if (window.YZW_VersionHUD && typeof YZW_VersionHUD.closePanel === 'function') YZW_VersionHUD.closePanel(); } catch (_) {}
+    try { if (window.ESH27UnifiedSuite && typeof ESH27UnifiedSuite.closeHud === 'function') ESH27UnifiedSuite.closeHud(); } catch (_) {}
+    try { if (window.G27NPC && G27NPC.ui && typeof G27NPC.ui.close === 'function') G27NPC.ui.close(); } catch (_) {}
     ['menu', 'env', 'mine', 'card'].forEach(id => { const e = document.getElementById(id); if (e) e.style.display = 'none'; });
     document.body.classList.remove('yz-card-open');
     const mr = document.getElementById('yzMore'), mb = document.getElementById('yzMoreB');
@@ -216,15 +218,33 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
     document.addEventListener('visibilitychange', M._onVis);
   }
 
-  YZW.register({
+  const mapDef = {
     id: 'map', name: 'מפה מלאה (לחיצה על המפה המוקטנת)', dept: 'integration', order: 64,
     init(world) {
-      this.dispose();
+      mapDef.dispose();
       W = world; ui();
       const mm = document.getElementById('mm'); if (mm) { mm.setAttribute('role', 'button'); mm.setAttribute('aria-label', 'פתיחת מפה מלאה'); mm.title = 'מפה מלאה'; mm.addEventListener('click', open); }
       M.mmClick = open;
     },
     update(dt) { const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 1) : 0; if (M.open && (M.acc = (Number.isFinite(M.acc) ? M.acc : 0) + safeDt) > 0.5) { M.acc = 0; M.dirty = true; } },
-    dispose() { if (eyeTimer) { clearTimeout(eyeTimer); eyeTimer = null; } const mm = document.getElementById('mm'); if (mm) mm.removeEventListener('click', open); if (typeof removeEventListener === 'function') { if (M._onResize) { removeEventListener('resize', M._onResize); removeEventListener('orientationchange', M._onResize); } if (M._onKey) removeEventListener('keydown', M._onKey, true); if (M._onBlur) removeEventListener('blur', M._onBlur); } M._onResize = null; M._onKey = null; M._onBlur = null; if (M._onVis) { document.removeEventListener('visibilitychange', M._onVis); M._onVis = null; } close(); M.pick = null; M.looping = false; M.acc = 0; M.tiles.clear(); if (el) { el.remove(); el = null; M.el = null; cv = null; cx = null; pk = null; } if (css.isConnected) css.remove(); W = null; }
-  });
+    dispose() {
+      if (eyeTimer) { try { clearTimeout(eyeTimer); } catch (_) {} eyeTimer = null; }
+      try { const mm = document.getElementById('mm'); if (mm) mm.removeEventListener('click', open); } catch (_) {}
+      if (typeof removeEventListener === 'function') {
+        if (M._onResize) {
+          try { removeEventListener('resize', M._onResize); } catch (_) {}
+          try { removeEventListener('orientationchange', M._onResize); } catch (_) {}
+        }
+        if (M._onKey) { try { removeEventListener('keydown', M._onKey, true); } catch (_) {} }
+        if (M._onBlur) { try { removeEventListener('blur', M._onBlur); } catch (_) {} }
+      }
+      M._onResize = null; M._onKey = null; M._onBlur = null;
+      if (M._onVis) { const vf = M._onVis; M._onVis = null; try { document.removeEventListener('visibilitychange', vf); } catch (_) {} }
+      close(); M.pick = null; M.looping = false; M.acc = 0; M.tiles.clear();
+      if (el) { const cur = el; el = null; M.el = null; cv = null; cx = null; pk = null; try { cur.remove(); } catch (_) {} }
+      try { if (css.isConnected) css.remove(); } catch (_) {}
+      W = null;
+    },
+  };
+  YZW.register(mapDef);
 })();

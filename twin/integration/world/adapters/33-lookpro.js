@@ -5,18 +5,21 @@
 (function () {
   'use strict';
   if (typeof window === 'undefined' || !window.YZW || typeof window.YZW.register !== 'function') return;
-  window.LOOKPRO_MANUAL = true;
+  try { window.LOOKPRO_MANUAL = true; } catch (_) { /* frozen window */ }
   const safeEnableAtmo = on => {
     if (window.YZW && typeof window.YZW.enable === 'function') {
       try { window.YZW.enable('atmosphere', on, true); return true; } catch (_) { /* */ }
     }
     return false;
   };
+  const getLP = () => {
+    try { return window.LookPro || (window.ESH27 && window.ESH27.LookPro) || null; } catch (_) { return null; }
+  };
   const self = { id: 'look-pro', name: 'מראה מקצועי (look-pro, מחלקת הרינדור)', dept: 'shaders', order: 33, defaultOff: true, timeoutMs: 45000, _gen: 0, _world: null,
-    scripts: ['mods/shaders/look-pro.js'], requires: () => !!(window.LookPro || (window.ESH27 && window.ESH27.LookPro)),
+    scripts: ['mods/shaders/look-pro.js'], requires: () => !!getLP(),
     async init(world, api) {
       if (!world) return;
-      if (self._restoreT) { clearTimeout(self._restoreT); self._restoreT = 0; }
+      if (self._restoreT) { try { clearTimeout(self._restoreT); } catch (_) {} self._restoreT = 0; }
       if (self._dispose) {
         const prev = self._dispose;
         self.update = null; self.render = null; self.settings = null; self._dispose = null;
@@ -24,7 +27,7 @@
       }
       const myGen = ++self._gen;
       self._world = world;
-      const LP = window.LookPro || (window.ESH27 && window.ESH27.LookPro);
+      const LP = getLP();
       if (!LP || typeof LP.plugin !== 'function') return;
       let def = null;
       try { def = LP.plugin({ order: 33 }); } catch (_) { return; }
@@ -39,7 +42,8 @@
         res = await def.init(world, api);
       } catch (e) {
         if (def.dispose) try { def.dispose(world); } catch (_) { /* */ }
-        if (self._atmoWasOn) { self._atmoWasOn = false; safeEnableAtmo(true); }
+        if (self._atmoWasOn && self._gen === myGen) { self._atmoWasOn = false; safeEnableAtmo(true); }
+        if (self._gen !== myGen) return;
         throw e;
       }
       if (myGen !== self._gen) {
@@ -56,9 +60,16 @@
       self._world = null;
       if (self._dispose) try { self._dispose(targetWorld); } catch (e) { /* */ }
       self.update = null; self.render = null; self.settings = null; self._dispose = null;
-      if (self._restoreT) { clearTimeout(self._restoreT); self._restoreT = 0; }
-      if (self._atmoWasOn) { self._atmoWasOn = false; self._restoreT = setTimeout(() => { self._restoreT = 0; if (dispGen === self._gen && !self._dispose) safeEnableAtmo(true); }, 0); }
+      if (self._restoreT) { try { clearTimeout(self._restoreT); } catch (_) {} self._restoreT = 0; }
+      if (self._atmoWasOn) {
+        self._atmoWasOn = false;
+        if (typeof setTimeout === 'function') {
+          self._restoreT = setTimeout(() => { self._restoreT = 0; if (dispGen === self._gen && !self._dispose) safeEnableAtmo(true); }, 0);
+        } else {
+          safeEnableAtmo(true);
+        }
+      }
     },
   };
-  window.YZW.register(self);
+  try { window.YZW.register(self); } catch (_) { /* */ }
 })();

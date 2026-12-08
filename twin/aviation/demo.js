@@ -12,7 +12,10 @@ import { MU } from './src/spaceship.js';
 const T = window.THREE, Q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
 useExponentialFog(T);   // near fog = the far field's Beer–Lambert haze (only for this page's three.js)
 const TOUCH = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window, SHOT = Q.get('shot') === '1';
-const quality = Q.has('q') ? +Q.get('q') : TOUCH ? 0 : 1;
+const _rawQ = Q.has('q') ? Number(Q.get('q')) : NaN;
+const quality = Number.isFinite(_rawQ) ? (_rawQ ? 1 : 0) : (TOUCH ? 0 : 1);
+const _seaAlt = Q.has('seaAlt') ? Number(Q.get('seaAlt')) : NaN;
+const SEA_ALT = Number.isFinite(_seaAlt) && _seaAlt > 0 ? _seaAlt : 1e9;
 const toast = (m, s = 2.5) => { const t = $('toast'); if (!t) return; t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => { t.style.display = 'none'; }, Math.max(0.2, Number.isFinite(s) ? s : 2.5) * 1000); };
 
 // ---------------------------------------------------------------- renderer / scenes
@@ -36,7 +39,7 @@ const far = new FarField(T, { frame, region, world: world50, terrain, quality, d
 
 // city of the game team (optional, unmodified): window.W27
 const W = window.W27; let cityOk = false;
-if (W) { try { $('loadT').textContent = 'טוען את העיר אשדוד…'; await W.init(near, { base: window.CITY_BASE + 'data/' }); cityOk = true; if (W.sea) W.sea.material = far.makeSeaMaterial(); } catch (e) { console.warn('city', e); } }
+if (W) { try { const lt = $('loadT'); if (lt) lt.textContent = 'טוען את העיר אשדוד…'; await W.init(near, { base: window.CITY_BASE + 'data/' }); cityOk = true; if (W.sea) W.sea.material = far.makeSeaMaterial(); } catch (e) { console.warn('city', e); } }
 
 // fictional runway on the empty flat strip south-east of the city (checked: no buildings, h < 25 m in the twin data)
 const RWY = { x: 2450, z: 4600, len: 2400, wid: 45, heading: 270, y: 0 };
@@ -69,9 +72,18 @@ const SCN = {
   globe: { he: 'כדור הארץ', run() { setMode(ship); const s = shipAt(24, 27, 9000000, { newtonian: true, aim: 'earth' }); s.vel = { x: 0, y: 0, z: 0 }; ship.rig.look.yaw = 0; return { time: 0.3 }; } },
   reentry: { he: 'כניסה לאטמוספרה', run() { setMode(ship); const s = shipAt(31.9, 32.4, 72000, { newtonian: true, heading: 95, pitch: 12 }); s.vel = orbitalVel(s, 95, -1.5, 0.93); return { time: 1.0 }; } },
 };
-$('scn').innerHTML = Object.entries(SCN).map(([k, v]) => `<button data-s="${k}">${v.he}</button>`).join('');
-$('scn').onclick = e => { const k = e.target.dataset && e.target.dataset.s; if (k) { $('scn').classList.remove('open'); startScenario(k); } };
-$('mScn').onclick = () => $('scn').classList.toggle('open');
+const scnEl = $('scn');
+if (scnEl) {
+  scnEl.textContent = '';
+  for (const [k, v] of Object.entries(SCN)) {
+    const btn = document.createElement('button');
+    btn.dataset.s = k;
+    btn.textContent = v.he;
+    scnEl.appendChild(btn);
+  }
+  scnEl.onclick = e => { const k = e.target && e.target.dataset && e.target.dataset.s; if (k) { scnEl.classList.remove('open'); startScenario(k); } };
+}
+const mScnEl = $('mScn'); if (mScnEl && scnEl) mScnEl.onclick = () => scnEl.classList.toggle('open');
 function setMode(m) { if (mode !== m) mode.exit(); mode = m; $('mJet').classList.toggle('on', m === jet); $('mShip').classList.toggle('on', m === ship); }
 $('mJet').onclick = () => startScenario('takeoff'); $('mShip').onclick = () => { setMode(ship); const p = { x: RWY.x - RWY.len / 2 - 150, z: RWY.z }; ship.enter({ x: p.x, y: worldPhys.surface(p.x, p.z).y + 2.3, z: p.z, heading: 270, landed: true }); toast('חללית: מחוון ההנעה מימין · ▲ מעלה · בולמים=ארקייד · ניוטוני=פיזיקה'); };
 function startScenario(k) { const key = Object.prototype.hasOwnProperty.call(SCN, k) ? k : 'takeoff'; const r = SCN[key].run(); if (key === 'takeoff' && !SHOT) { controls.setThrottle(0); jet.sim.thr = 0; jet.sim.eng = 0; toast('מצערת ימינה למעלה (או Shift) · ב-135 קשר משוך מקל לאחור'); for (let i = 0; i < 60; i++) jet.updateCamera(1 / 60, camera); return; } if (r.script || r.time) fastForward(r); if (Q.get('view') === 'cockpit') { mode.rig.view = 'cockpit'; for (let i = 0; i < 5; i++) mode.updateCamera(1 / 60, camera); } }
@@ -102,9 +114,9 @@ function render(dt) {
     const c = frame.center, rx = camera.position.x - c.x, ry = camera.position.y - c.y, rz = camera.position.z - c.z, d = rx * far.sun.x + ry * far.sun.y + rz * far.sun.z, perp = Math.sqrt(Math.max(0, rx * rx + ry * ry + rz * rz - d * d));
     sunL.intensity = d < 0 && perp < frame.R ? 0 : 2.8; hemi.intensity = 0.9 * (0.3 + 0.7 * far.day); }
   { const k = Math.min(1, Math.max(0, (far.alt - 20000) / 60000)); hemi.color.copy(SKY_C).lerp(SPACE_C, k); hemi.groundColor.copy(GND_C).lerp(EARTH_C, k); hemi.position.copy(far.up); }
-  if (cityOk) { const vis = far.alt < 30000; W.root.visible = vis; if (W.sea) W.sea.visible = vis && far.alt < (Q.has('seaAlt') ? +Q.get('seaAlt') : 1e9);
-    const BB = W.manifest.bbox_itm;   // the game's flat placeholder tiles OUTSIDE the data box are hidden: the far field is the real fallback there
-    for (const t of W.tiles.values()) if (t.empty && t.grp) { const E = (t.tx + 0.5) * 1000, N = (t.ty + 0.5) * 1000; t.grp.visible = E > BB[0] && E < BB[2] && N > BB[1] && N < BB[3]; }
+  if (cityOk) { const vis = far.alt < 30000; W.root.visible = vis; if (W.sea) W.sea.visible = vis && far.alt < SEA_ALT;
+    const BB = Array.isArray(W.manifest && W.manifest.bbox_itm) && W.manifest.bbox_itm.length >= 4 ? W.manifest.bbox_itm : null;   // the game's flat placeholder tiles OUTSIDE the data box are hidden: the far field is the real fallback there
+    if (BB) for (const t of W.tiles.values()) if (t.empty && t.grp) { const E = (t.tx + 0.5) * 1000, N = (t.ty + 0.5) * 1000; t.grp.visible = E > BB[0] && E < BB[2] && N > BB[1] && N < BB[3]; }
     if (vis) { W.radius = Math.min(quality ? 9000 : 5500, 3500 + far.alt * 2.2); W.update(camera.position.x, camera.position.z, TOUCH ? 6 : 9);
       // above 250 m the game's 6 km sea plane is pinned to the city box (the far field draws the rest of the sea)
       // the game's 6 km sea plane is pinned to the data box (it follows the player in the game); the far field draws the rest
@@ -123,19 +135,20 @@ function loop(now) {
   rafId = requestAnimationFrame(loop); let dt = (now - last) / 1000; last = now; if (dt <= 0) return; dt = Math.min(dt, 0.1);
   perf.fps = perf.fps * 0.95 + (1 / dt) * 0.05;
   mode.update(dt); render(dt); frames++;
-  if (now - lastShown > 500) { lastShown = now; const i = renderer.info; $('perf').textContent = `${perf.fps.toFixed(0)} fps · cpu ${perf.ms.toFixed(1)} ms\ncalls ${i.render.calls} · tris ${(i.render.triangles / 1000).toFixed(0)}k\nalt ${(far.alt / 1000).toFixed(1)} km · ${far.layer}`; }
+  if (now - lastShown > 500) { lastShown = now; const i = renderer.info, pe = $('perf'); if (pe) pe.textContent = `${perf.fps.toFixed(0)} fps · cpu ${perf.ms.toFixed(1)} ms\ncalls ${i.render.calls} · tris ${(i.render.triangles / 1000).toFixed(0)}k\nalt ${(far.alt / 1000).toFixed(1)} km · ${far.layer}`; }
 }
-$('load').style.display = 'none';
+const loadEl = $('load'); if (loadEl) loadEl.style.display = 'none';
 const scn = Q.get('scn') || 'takeoff';
 if (SHOT) { startScenario(scn); render(1 / 60); if (cityOk && far.alt < 30000) { for (let i = 0; i < 400; i++) { render(1 / 60); if (!W.pending() && i > 4) break; await new Promise(r => setTimeout(r, 30)); } } render(1 / 60); const i = renderer.info; window.SHOT_INFO = { far: far.stats, calls: i.render.calls, tris: i.render.triangles, alt: far.alt, layer: far.layer, hud: mode.sim.hud(frame.gamma) }; window.SHOT_READY = true; }
 else { startScenario(scn); rafId = requestAnimationFrame(loop); if (!TOUCH) toast('W/S גובה · A/D גלגול · Q/R הגה · Shift/Ctrl מצערת · B בלמים · G גלגלים · V מבט', 5); }
 window.AV = {
   jet, ship, far, frame, startScenario, get mode() { return mode; }, render, renderer, camera,
   dispose() {
+    if (disposed) return;
     disposed = true;
-    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-    clearTimeout(toast.h);
-    removeEventListener('resize', resize);
+    try { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } } catch (_) {}
+    try { clearTimeout(toast.h); } catch (_) {}
+    try { removeEventListener('resize', resize); } catch (_) {}
     try { controls && controls.destroy && controls.destroy(); } catch (_) {}
     try { jet && jet.dispose && jet.dispose(); } catch (_) {}
     try { ship && ship.dispose && ship.dispose(); } catch (_) {}

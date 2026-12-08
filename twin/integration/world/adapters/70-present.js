@@ -7,7 +7,16 @@
   'use strict';
   let ovl = null, onKey = null, lastWorld = null, addedCoords = false;
   const _win = typeof window !== 'undefined' ? window : null;
-  function closeOvl() { if (onKey) { if (typeof removeEventListener === 'function') removeEventListener('keydown', onKey, true); onKey = null; } if (ovl) { ovl.remove(); ovl = null; } }
+  function closeOvl() {
+    if (onKey) {
+      const fn = onKey; onKey = null;
+      try { if (typeof removeEventListener === 'function') removeEventListener('keydown', fn, true); } catch (_) {}
+    }
+    if (ovl) {
+      const el = ovl; ovl = null;
+      try { if (typeof el.remove === 'function') el.remove(); } catch (_) {}
+    }
+  }
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   YZW.register({
     id: 'present', name: 'מצגת יזם (שתילת פרויקט, צל, סיפור)', dept: 'present', order: 70, provides: ['present'],
@@ -56,11 +65,11 @@
           const hour = (+g('hour') % 24) + (+g('minute')) / 60;
           sc = { date: `${g('year') || '2026'}-${g('month') || '01'}-${g('day') || '01'}`, hour: Number.isFinite(hour) ? +hour.toFixed(2) : 12 };
         } catch (e) { /* fallback date */ }
-        if (sel) sc.site = sel.id;
+        if (sel && (typeof sel.id === 'string' || typeof sel.id === 'number')) sc.site = sel.id;
         let hash = ''; try { hash = _win && _win.PGEO && _win.PGEO.encodeScenario ? String(_win.PGEO.encodeScenario(sc) || '') : ''; } catch (e) { hash = ''; }
         closeOvl();
-        const stray = document.getElementById('yzOverlay'); if (stray) stray.remove();
-        if (_win && _win.YZW && YZW.closeSheet) YZW.closeSheet();
+        try { const stray = document.getElementById('yzOverlay'); if (stray && typeof stray.remove === 'function') stray.remove(); } catch (_) {}
+        try { if (_win && _win.YZW && typeof YZW.closeSheet === 'function') YZW.closeSheet(); } catch (_) {}
         ovl = document.createElement('div'); ovl.id = 'yzOverlay'; ovl.style.display = 'block';
         const ifr = document.createElement('iframe');
         ifr.title = 'מצגת יזם';
@@ -69,7 +78,7 @@
         const btn = document.createElement('button');
         btn.className = 'btn x'; btn.id = 'yzOvX'; btn.textContent = '✕ חזרה לעולם';
         let backed = false;
-        const back = () => { if (backed) return; backed = true; closeOvl(); if (_win && _win.YZW && typeof YZW.setMode === 'function') YZW.setMode(from === 'present' || !from ? 'dev' : from); };
+        const back = () => { if (backed) return; backed = true; closeOvl(); try { if (_win && _win.YZW && typeof YZW.setMode === 'function') YZW.setMode(from === 'present' || !from ? 'dev' : from); } catch (_) {} };
         btn.onclick = back;
         ovl.appendChild(ifr); ovl.appendChild(btn);
         document.body.appendChild(ovl);

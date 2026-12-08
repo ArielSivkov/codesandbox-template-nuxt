@@ -7,7 +7,7 @@
 'use strict';
 const IN_WORKER = typeof document === 'undefined';
 if (IN_WORKER) { self.window = self; if (typeof importScripts === 'function') importScripts('../vendor/three.min.js'); }   // רק בשביל earcut (THREE.ShapeUtils); הקובץ כבר במטמון הדפדפן
-const TILE_KEY_RE = /^-?\d+_-?\d+$/;
+const TILE_KEY_RE = /^-?\d{1,7}_-?\d{1,7}$/;
 const earcut = (contour, holes) => (G.THREE || self.THREE).ShapeUtils.triangulateShape(contour, holes);
 let CFG = { base: 'data/', tile: 1000 };
 let MEAS = {};               // osmId (בלי קידומת w) → {floors, source}
@@ -53,7 +53,7 @@ function decodeB5(v, t, key) {
     M.ids[k] = b.i; M.area[k] = Number.isFinite(b.a) ? b.a : 0; M.base[k] = Number.isFinite(b.z) ? b.z / Q : 0; M.h[k] = Number.isFinite(b.h) && b.h > 0 ? b.h / Q : 3; M.sg[k] = Number.isFinite(b.s) && b.s >= 0 ? b.s / Q : 0; M.f[k] = Number.isFinite(b.f) ? b.f : 0; M.flo[k] = Number.isFinite(b.fl) ? b.fl : 0; M.fhi[k] = Number.isFinite(b.fh) ? b.fh : 0; M.conf[k] = b.c == null || !Number.isFinite(b.c) ? -1 : b.c;
     M.src[k] = b.src || ''; M.used[k] = b.u || ''; M.typ[k] = b.t || ''; M.names[k] = b.n || '';
     M.roof[k] = b.rs === 'gabled' || b.rs === 'gable' ? 2 : b.rs === 'hipped' || b.rs === 'hip' ? 3 : b.t === 'roof' ? 1 : 0;   // rs = roof:shape (הצעה לגדוד 5); אחרת שטוח + מעקה
-    const rings = (b.r || []).map((r, i) => orient(dedupe(decodeRing(r, Q)), i === 0)).filter(r => r.length >= 6);
+    const rings = (Array.isArray(b.r) ? b.r : []).map((r, i) => orient(dedupe(decodeRing(r, Q)), i === 0)).filter(r => r.length >= 6);
     M.rings[k] = rings; const o = rings[0]; if (!o || o.length < 2) return;
     let cx = 0, cy = 0; const m = o.length / 2; for (let i = 0; i < m; i++) { cx += o[i * 2]; cy += o[i * 2 + 1]; } M.cen[2 * k] = cx / m; M.cen[2 * k + 1] = cy / m;
   });
@@ -80,11 +80,11 @@ function decodeB5(v, t, key) {
   M.fade = new Uint8Array(N * N); for (let i = 0; i < N * N; i++) M.fade[i] = Math.round(Math.max(0, Math.min(1, inside[i] ? f[i] * 1.5 - 0.1 : f[i] - 0.2)) * 255);
   // ים וקטורי (מצולעים חתוכים לאריח) → משולשים
   const sv = [], si = [];
-  for (const poly of v.sea || []) { const rings = poly.map((r, i) => orient(dedupe(decodeRing(r, Q)), i === 0)).filter(r => r.length >= 6); if (!rings.length) continue; const base = sv.length / 2;
+  for (const poly of (Array.isArray(v.sea) ? v.sea : [])) { if (!Array.isArray(poly)) continue; const rings = poly.map((r, i) => orient(dedupe(decodeRing(r, Q)), i === 0)).filter(r => r.length >= 6); if (!rings.length) continue; const base = sv.length / 2;
     const tr = earcut(toV2(rings[0]), rings.slice(1).map(toV2)); for (const r of rings) for (let i = 0; i < r.length; i++) sv.push(r[i]);
     for (const tt of tr) si.push(base + tt[0], base + tt[1], base + tt[2]); }
   M.sea = sv.length ? { v: new Float32Array(sv), i: si } : null;
-  M.roads = (v.rd || []).map(r => ({ cls: r.c, name: r.n || '', pts: decodeRing(r.r, Q) }));
+  M.roads = (Array.isArray(v.rd) ? v.rd : []).filter(r => r && typeof r === 'object').map(r => ({ cls: r.c, name: typeof r.n === 'string' ? r.n : '', pts: decodeRing(r.r, Q) }));
   return M;
 }
 async function getModel(key) {
@@ -107,7 +107,9 @@ function shape(M, k, full) {
   return M.lo[k];
 }
 function heightFor(M, k) { // {h: גובה עד תקרת הגג (מ'), par: מעקה (מ'), f, sg, src}
-  const id = String(M.ids[k]).replace(/^w/, ''), m = MEAS && HAS_OWN.call(MEAS, id) ? MEAS[id] : null;
+  const rawId = M.ids[k];
+  const id = (rawId != null && typeof rawId !== 'symbol') ? String(rawId).replace(/^w/, '') : '';
+  const m = id && MEAS && HAS_OWN.call(MEAS, id) ? MEAS[id] : null;
   if (m && m.floors) return { h: m.floors * FLOOR_H, par: M.roof[k] === 0 ? PAR_B5 : 0, f: m.floors, sg: Math.max(0.5, m.floors * 0.15 + 0.5), src: m.source === 'ai' ? 'ai' : 'manual' };
   const par = M.hInclPar && M.roof[k] === 0 && M.h[k] > 4 ? PAR_B5 : 0;
   return { h: Math.max(2.5, M.h[k] - par), par, f: M.f[k], sg: M.sg[k], src: 'est' };
@@ -255,8 +257,8 @@ async function handle(m) {
   if (!m || typeof m !== 'object') return { ok: false, err: 'bad-message' };
   if (m.type === 'init') {
     if (m.cfg && typeof m.cfg === 'object') {
-      if (typeof m.cfg.base === 'string' && m.cfg.base) CFG.base = m.cfg.base;
-      if (Number.isFinite(m.cfg.tile) && m.cfg.tile > 0) CFG.tile = m.cfg.tile;
+      if (typeof m.cfg.base === 'string' && m.cfg.base.length > 0 && m.cfg.base.length <= 256 && !/[\x00-\x1f\x7f]/.test(m.cfg.base)) CFG.base = m.cfg.base;
+      if (Number.isFinite(m.cfg.tile) && m.cfg.tile > 0 && m.cfg.tile <= 100000) CFG.tile = m.cfg.tile;
     }
     return { ok: true };
   }
@@ -286,15 +288,21 @@ async function handle(m) {
     res.ms = performance.now() - t0;
     return [res, tr];
   }
-  if (m.type === 'geom') { if (typeof m.key !== 'string' || !TILE_KEY_RE.test(m.key)) return { ok: false, err: 'bad-key' }; const M = await getModel(m.key); const R = M.rings && M.rings[m.k]; return { key: m.key, k: m.k, rings: Array.isArray(R) ? R.map(r => Array.from(r)) : [] }; }
+  if (m.type === 'geom') { if (typeof m.key !== 'string' || !TILE_KEY_RE.test(m.key)) return { ok: false, err: 'bad-key' }; const M = await getModel(m.key); const k = m.k; const R = Number.isInteger(k) && k >= 0 && k < M.n && M.rings ? M.rings[k] : null; return { key: m.key, k, rings: Array.isArray(R) ? R.map(r => Array.from(r)) : [] }; }
   if (m.type === 'street') { const out = [];
     for (const [key, M] of cache) { const [tx, ty] = key.split('_').map(Number), ox = tx * CFG.tile, on = ty * CFG.tile;
       for (const r of M.roads) if (r.name === m.name) { const p = r.pts; for (let k = 2; k < p.length; k += 2) out.push(ox + p[k - 2], on + p[k - 1], terrH(M, p[k - 2], p[k - 1]), ox + p[k], on + p[k + 1], terrH(M, p[k], p[k + 1])); } }
     return { segs: out }; }
+  return { ok: false, err: 'unknown-type' };
 }
 const api = { handle };
+Object.freeze(api);
 if (IN_WORKER) {
-  self.onmessage = async e => { const m = e.data; try { const r = await handle(m); if (Array.isArray(r)) self.postMessage({ id: m.id, res: r[0] }, r[1]); else self.postMessage({ id: m.id, res: r }); }
-    catch (err) { self.postMessage({ id: m.id, err: String(err && err.message || err) }); } };
+  self.onmessage = async e => {
+    const m = e && e.data;
+    const id = m && typeof m === 'object' ? m.id : undefined;
+    try { const r = await handle(m); if (Array.isArray(r)) self.postMessage({ id, res: r[0] }, r[1]); else self.postMessage({ id, res: r }); }
+    catch (err) { self.postMessage({ id, err: String(err && err.message || err) }); }
+  };
 } else G.YZWorkerLocal = api;
 })(typeof self !== 'undefined' ? self : window);

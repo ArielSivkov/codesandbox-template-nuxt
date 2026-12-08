@@ -75,6 +75,7 @@
   // iOS: webkitCompassHeading = כיוון מגנטי של קצה המכשיר העליון → alpha מוחלט = 360 − heading
   const iosAlpha = wch => (Number.isFinite(wch) ? (((360 - wch) % 360) + 360) % 360 : 0);
 
-  const API = { wgs84ToITM, magToTrue, cameraPose, iosAlpha, DECL_DEFAULT, ITM };
-  if (typeof module !== 'undefined' && module.exports) module.exports = API; else if (root) root.ESH_ITM = API;
-})(typeof self !== 'undefined' ? self : this);
+  const API = Object.freeze({ wgs84ToITM, magToTrue, cameraPose, iosAlpha, DECL_DEFAULT, ITM });
+  if (typeof module !== 'undefined' && module && module.exports) { try { module.exports = API; } catch (_) {} }
+  else if (root) { try { root.ESH_ITM = API; } catch (_) {} }
+})(typeof self !== 'undefined' ? self : (typeof globalThis !== 'undefined' ? globalThis : this));

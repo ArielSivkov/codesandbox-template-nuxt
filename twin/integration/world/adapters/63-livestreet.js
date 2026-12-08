@@ -26,14 +26,18 @@
   if (!Array.isArray(DATA.trees)) DATA.trees = [];
   if (!DATA.center || typeof DATA.center !== 'object') DATA.center = { E: 164750, N: 634161, r: 125 };
   const S = { world: null, api: null, root: null, built: false, fleet: null, mats: [], geos: [], insts: [], timers: [], stats: {}, vegDone: false, t: 0, gen: 0 };
-  WIN.YZLiveStreet = S;
+  try { WIN.YZLiveStreet = S; } catch (_) { /* frozen window */ }
 
   // ---------- עקיפות בניינים (לפני פענוח האריחים): הסתרה / גובה / קומות דרך YZ_BOVR (תיקון BD1–BD3 ב-world.js)
   if (P.bovr) {
-    if (!WIN.YZ_BOVR || typeof WIN.YZ_BOVR !== 'object' || Array.isArray(WIN.YZ_BOVR)) WIN.YZ_BOVR = {};
-    const ov = WIN.YZ_BOVR;
-    for (const id in DATA.buildings) { if (!Object.prototype.hasOwnProperty.call(DATA.buildings, id)) continue; const r = DATA.buildings[id]; if (!r || (!r.hide && !r.h) || (r.optIn && qs.get('ls_' + r.optIn) !== '1')) continue; if (ov[id] && !r.hide) continue;
-      ov[id] = Object.assign({}, ov[id] || {}, r.hide ? { hide: 1 } : { h: r.h, f: r.floors, ty: r.ty }, { note: (r.tag || '') + ': ' + r.reason + ' (' + (r.photos || []).join(',') + ')' }); }
+    try {
+      if (!WIN.YZ_BOVR || typeof WIN.YZ_BOVR !== 'object' || Array.isArray(WIN.YZ_BOVR)) WIN.YZ_BOVR = {};
+      const ov = WIN.YZ_BOVR;
+      if (ov && !Object.isFrozen(ov)) {
+        for (const id in DATA.buildings) { if (!Object.prototype.hasOwnProperty.call(DATA.buildings, id)) continue; const r = DATA.buildings[id]; if (!r || (!r.hide && !r.h) || (r.optIn && qs.get('ls_' + r.optIn) !== '1')) continue; if (ov[id] && !r.hide) continue;
+          ov[id] = Object.assign({}, ov[id] || {}, r.hide ? { hide: 1 } : { h: r.h, f: r.floors, ty: r.ty }, { note: (r.tag || '') + ': ' + r.reason + ' (' + (r.photos || []).join(',') + ')' }); }
+      }
+    } catch (_) { /* frozen window/YZ_BOVR */ }
   }
   const MATS = { plaster: 0, stone: 1, concrete: 2, glass: 3, club_plaster: 4, grey_render: 5, beige_block: 6, stone_stripe: 7 };
   const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
@@ -44,9 +48,9 @@
     world.providers.buildingHints = (id, b, tk) => {
       const base = look(id, b, tk), r0 = P.bovr && hasOwn(DATA.buildings, id) ? DATA.buildings[id] : null, r = r0 && (!r0.optIn || qs.get('ls_' + r0.optIn) === '1') ? r0 : null;
       if (r) { const h = Object.assign({}, base || {}); if (r.ty) h.ty = r.ty; if (r.floors) h.floors = r.floors; if (r.h) h.h = r.h; if (r.rs) h.rs = r.rs; if (r.m && P.facade && hasOwn(MATS, r.m)) h.m = MATS[r.m]; h.src = 'livestreet ' + (r.tag || '') + ' (' + (r.photos || []).join(',') + ')'; return h; }
-      if (P.typo && T && b && world.coords && world.coords.toScene) { const c = world.coords.toScene(C.E, C.N); if (Math.hypot(b.cx - c.x, b.cz - c.z) < T.r) {
+      if (P.typo && T && b && world.coords && world.coords.toScene) { const c = world.coords.toScene(C.E, C.N); if (c && Math.hypot(b.cx - c.x, b.cz - c.z) < T.r) {
         const ty = world.G27 && world.G27.W && world.G27.W.tyOf ? world.G27.W.tyOf(b) : (b.floors >= 12 ? 'tower' : b.floors <= 2 ? 'villa' : 'block'); const pal = hasOwn(T, ty) ? T[ty] : null;
-        if (pal && pal.length) { const s = (parseInt(String(id).replace(/\D/g, '').slice(-6), 10) || 0) % pal.length; if (hasOwn(MATS, pal[s])) return Object.assign({}, base || {}, { m: MATS[pal[s]], src: (base && base.src ? base.src + ' + ' : '') + 'livestreet ' + T.tag }); } } }
+        if (pal && pal.length) { const idStr = (id != null && typeof id !== 'symbol') ? String(id) : ''; const s = (parseInt(idStr.replace(/\D/g, '').slice(-6), 10) || 0) % pal.length; if (hasOwn(MATS, pal[s])) return Object.assign({}, base || {}, { m: MATS[pal[s]], src: (base && base.src ? base.src + ' + ' : '') + 'livestreet ' + T.tag }); } } }
       return base;
     };
     return true;
@@ -319,31 +323,45 @@
       a.x = W[i]; a.z = W[i + 1]; a.target = { x: W[j], z: W[j + 1] }; a.path = null; a.pi = 0; sim.pathQueue.push(a); st.moved++; }
   }
 
-  if (typeof YZW !== 'undefined' && typeof YZW.register === 'function') YZW.register({
+  const pluginDef = {
     id: 'livestreet', name: 'רחוב חי ביום: מדרכות, קירות, שיחים, עמודים, רכבים, עצים', dept: 'integration', order: 63,
     init(world, api) {
       if (!world || !api) return;
-      if (S.world || S.root || S.mats.length || S.geos.length || S.insts.length || S.fleet || S.fleetDay) this.dispose();
+      if (S.world || S.root || S.mats.length || S.geos.length || S.insts.length || S.fleet || S.fleetDay) pluginDef.dispose();
       S.gen++; const g = S.gen;
       S.world = world; S.api = api; S.root = api.group('livestreet'); if (OFF) return;
       if (hookHints(world)) api.emit('buildingHints', { src: 'livestreet' });
       S.t0 = performance.now();   // הבנייה (וטעינת הרכבים) נדחית ל-6 ש' אחרי העלייה — לא לגזול פריימים בהפעלה (בדיקת העשן: "העולם ממשיך לצייר")
       const tryBuild = () => { if (g !== S.gen || !S.root || S.built || performance.now() - S.t0 < 6000) return; try { if (build(world)) { S.built = true; if (P.cars) cars(world, api, g).catch(e => console.warn('[livestreet] cars', e)); api.emit('livestreet', S.stats); } } catch (e) { console.warn('[livestreet] build', e); S.built = true; } };
       S.tryBuild = tryBuild; api.eachTile((t, kind) => { if (kind === 'add' && !S.built) { const tid = setTimeout(() => { const idx = S.timers.indexOf(tid); if (idx >= 0) S.timers.splice(idx, 1); tryBuild(); }, 0); S.timers.push(tid); } });
-      WIN.YZLiveStreet = S;
+      try { WIN.YZLiveStreet = S; } catch (_) { /* frozen window */ }
     },
     update(dt, world) {
       if (OFF || !world) return;
       const safeDt = Number.isFinite(dt) && dt >= 0 ? dt : 0;
       // יום/לילה נפרדים: קבוצת "יום בלבד" מוצגת כשהשמש מעל 5°, ונעלמת מתחת ל-3° (היסטרזיס; בין לבין — המצב הקודם נשמר)
       if (S.dayGroup && world.sun) { const el = world.sun.elevation; if (el > 5 && !S.dayGroup.visible) S.dayGroup.visible = true; else if (el < 3 && S.dayGroup.visible) S.dayGroup.visible = false; }
-      if (S.fleet) S.fleet.update(safeDt, world.camera); if (S.fleetDay && S.dayGroup && S.dayGroup.visible) S.fleetDay.update(safeDt, world.camera);
-      if ((S.fleet || S.fleetDay) && WIN.ESH_VEHICLES && world.sun) WIN.ESH_VEHICLES.tick(safeDt, clamp((2 - world.sun.elevation) / 8, 0, 1), world.camera);
+      if (S.fleet && typeof S.fleet.update === 'function') { try { S.fleet.update(safeDt, world.camera); } catch (e) { /* */ } }
+      if (S.fleetDay && S.dayGroup && S.dayGroup.visible && typeof S.fleetDay.update === 'function') { try { S.fleetDay.update(safeDt, world.camera); } catch (e) { /* */ } }
+      if ((S.fleet || S.fleetDay) && WIN.ESH_VEHICLES && typeof WIN.ESH_VEHICLES.tick === 'function' && world.sun) { try { WIN.ESH_VEHICLES.tick(safeDt, clamp((2 - world.sun.elevation) / 8, 0, 1), world.camera); } catch (e) { /* */ } }
       if (!Number.isFinite(S.tp)) S.tp = 0;
       S.tp += safeDt; if (S.tp > 6) { S.tp = 0; if (P.people) try { people(world); } catch (e) { /* */ } }
       if (!Number.isFinite(S.t)) S.t = 0;
       S.t += safeDt; if (S.t > 1) { S.t = 0; if (!S.built && S.tryBuild) S.tryBuild(); if (S.built && P.trees && !S.vegDone) plantTrees(world); }
     },
-    dispose() { S.gen++; for (const tid of S.timers) { try { clearTimeout(tid); } catch (e) { /* */ } } S.timers = []; for (const k of ['fleet', 'fleetDay']) if (S[k]) { try { S[k].dispose(); } catch (e) { /* */ } S[k] = null; } if (S.root && S.root.parent && typeof S.root.parent.remove === 'function') S.root.parent.remove(S.root); for (const im of S.insts) { try { if (typeof im.dispose === 'function') im.dispose(); } catch (e) { /* */ } } const tex = new Set(); for (const m of S.mats) { if (m && m.map) tex.add(m.map); if (m && typeof m.dispose === 'function') m.dispose(); } for (const t of tex) { try { t.dispose(); } catch (e) { /* */ } } for (const g of S.geos) if (g && typeof g.dispose === 'function') g.dispose(); S.insts = []; S.mats = []; S.geos = []; S.built = false; S.vegDone = false; S.dayGroup = null; S.root = null; S.world = null; S.api = null; S.tryBuild = null; S.cars = null; S.trees = null; S.walkPts = null; S.t = 0; S.tp = 0; },
-  });
+    dispose() {
+      S.gen++;
+      for (const tid of S.timers) { try { clearTimeout(tid); } catch (e) { /* */ } }
+      S.timers = [];
+      for (const k of ['fleet', 'fleetDay']) if (S[k]) { try { S[k].dispose(); } catch (e) { /* */ } S[k] = null; }
+      if (S.root && S.root.parent && typeof S.root.parent.remove === 'function') { try { S.root.parent.remove(S.root); } catch (e) { /* */ } }
+      for (const im of S.insts) { try { if (im && typeof im.dispose === 'function') im.dispose(); } catch (e) { /* */ } }
+      const tex = new Set();
+      for (const m of S.mats) { if (m && m.map) tex.add(m.map); try { if (m && typeof m.dispose === 'function') m.dispose(); } catch (e) { /* */ } }
+      for (const t of tex) { try { if (t && typeof t.dispose === 'function') t.dispose(); } catch (e) { /* */ } }
+      for (const g of S.geos) { try { if (g && typeof g.dispose === 'function') g.dispose(); } catch (e) { /* */ } }
+      S.insts = []; S.mats = []; S.geos = []; S.built = false; S.vegDone = false; S.dayGroup = null; S.root = null; S.world = null; S.api = null; S.tryBuild = null; S.cars = null; S.trees = null; S.walkPts = null; S.t = 0; S.tp = 0;
+    },
+  };
+  if (typeof YZW !== 'undefined' && typeof YZW.register === 'function') YZW.register(pluginDef);
 })();

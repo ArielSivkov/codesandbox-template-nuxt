@@ -16,13 +16,14 @@
   const OFF = qs.get('beautyday') === '0';
   const _rawBdTree = qs.has('bd_tree') ? +qs.get('bd_tree') : 0.035;
   const WIN = typeof window !== 'undefined' ? window : {};
-  const D = WIN.YZDay = Object.assign({ club: !OFF && qs.get('club') !== '0', treeNight: OFF ? 0 : (Number.isFinite(_rawBdTree) ? Math.max(0, Math.min(2, _rawBdTree)) : 0.035) }, WIN.YZDay || {});
+  const D = Object.assign({ club: !OFF && qs.get('club') !== '0', treeNight: OFF ? 0 : (Number.isFinite(_rawBdTree) ? Math.max(0, Math.min(2, _rawBdTree)) : 0.035) }, WIN.YZDay || {});
+  try { WIN.YZDay = D; } catch (_) { /* frozen window */ }
   const CLUB_ID = 'w543568895', STREET_END = { x: -1500, z: 210 };   // קצה הארז (סצנה) — הצד של המועדון שפונה אליו = החזית
-  if (D.club) WIN.YZ_BOVR = Object.assign(WIN.YZ_BOVR || {}, { [CLUB_ID]: { h: 4.6, f: 1, ty: 'block', note: 'מועדון שחמט אשדוד — קומה אחת (נגזר מתמונות היום 061/063; הזיהוי לא אומת בשטח)' } });
+  if (D.club) { try { WIN.YZ_BOVR = Object.assign(WIN.YZ_BOVR || {}, { [CLUB_ID]: { h: 4.6, f: 1, ty: 'block', note: 'מועדון שחמט אשדוד — קומה אחת (נגזר מתמונות היום 061/063; הזיהוי לא אומת בשטח)' } }); } catch (_) { /* frozen window */ } }
   const clamp = (x, a, b) => !Number.isFinite(x) ? a : x < a ? a : x > b ? b : x;
   const S = { world: null, api: null, root: null, club: null, mats: [], timers: new Set(), hinted: false, gen: 0 };
   // רמז לתוסף הבניינים (world.providers.buildingHints): מבנה ציבור, קומה אחת, טיח, גג שטוח — בלי גג רעפים/גינה/מרפסות של "וילה"
-  const CLUB_HINT = { ty: 'public', floors: 1, h: 4.6, m: 'plaster', rs: 'flat', gf: 0, src: 'beautyday (תמונות 061/063)', conf: 0.5 };
+  const CLUB_HINT = Object.freeze({ ty: 'public', floors: 1, h: 4.6, m: 'plaster', rs: 'flat', gf: 0, src: 'beautyday (תמונות 061/063)', conf: 0.5 });
   function hookHints(world) {
     if (!D.club || !world || !world.providers || S.hinted) return false; const prev = world.providers.buildingHints; S.hinted = true;
     world.providers.buildingHints = (id, b, tk) => S.world && id === CLUB_ID ? CLUB_HINT : !prev ? null : typeof prev === 'function' ? prev(id, b, tk) : prev instanceof Map || typeof prev.get === 'function' ? prev.get(id) : Object.prototype.hasOwnProperty.call(prev, id) ? prev[id] : null;
@@ -152,14 +153,15 @@
   function clearTimers() { for (const id of S.timers) clearTimeout(id); S.timers.clear(); }
   function tryClub(g) {
     if ((g != null && g !== S.gen) || !D.club || S.club || !S.world || !S.root || !S.world.data || typeof S.world.data.buildingById !== 'function') return;
-    const b = S.world.data.buildingById(CLUB_ID); if (!b) return;
+    let b = null; try { b = S.world.data.buildingById(CLUB_ID); } catch (e) { b = null; }
+    if (!b) return;
     try { S.club = buildClub(b); if (S.club) { S.root.add(S.club); S.api && S.api.emit && S.api.emit('beautyday-club', S.club.userData); } } catch (e) { console.warn('[beautyday] club', e); }
   }
 
   // ---------- עצי תוסף הקרקע בלילה
   function treeLift(world) {
     if (!WIN.YZMAT || typeof WIN.YZMAT.get !== 'function' || !D.treeNight || !world || !world.sun) return; const el = world.sun.elevation; if (!Number.isFinite(el)) return; const night = clamp((2 - el) / 8, 0, 1);
-    for (const slot of ['ground.trees', 'ground.impostors']) { let m = null; try { m = WIN.YZMAT.get(slot); } catch (e) { m = null; } if (m && m.emissive && typeof m.emissive.setRGB === 'function') m.emissive.setRGB(0.16, 0.15, 0.10).multiplyScalar(D.treeNight * night * 3.0); }
+    for (const slot of ['ground.trees', 'ground.impostors']) { let m = null; try { m = WIN.YZMAT.get(slot); } catch (e) { m = null; } if (m && m.emissive && typeof m.emissive.setRGB === 'function') { try { m.emissive.setRGB(0.16, 0.15, 0.10).multiplyScalar(D.treeNight * night * 3.0); } catch (e) { /* */ } } }
   }
 
   if (typeof YZW !== 'undefined' && typeof YZW.register === 'function') YZW.register({
@@ -170,19 +172,22 @@
       S.gen++; const g = S.gen;
       S.world = world; S.api = api; S.root = api.group('beautyday'); if (hookHints(world) && api.emit) api.emit('buildingHints', { src: 'beautyday' });
       if (api.on) api.on('env', () => { if (g === S.gen) treeLift(world); }); treeLift(world);
-      if (D.club) { const later = () => { const tid = setTimeout(() => { S.timers.delete(tid); tryClub(g); }, 0); S.timers.add(tid); }; later(); if (api.eachTile) api.eachTile((t, kind) => { if (g !== S.gen) return; if (kind === 'add' && !S.club) later(); if (kind === 'remove' && S.club && world.data && typeof world.data.buildingById === 'function' && !world.data.buildingById(CLUB_ID)) freeClub(); }); }
-      WIN.YZBeautyDay = S;
+      if (D.club) { const later = () => { const tid = setTimeout(() => { S.timers.delete(tid); tryClub(g); }, 0); S.timers.add(tid); }; later(); if (api.eachTile) api.eachTile((t, kind) => { if (g !== S.gen) return; if (kind === 'add' && !S.club) later(); if (kind === 'remove' && S.club && world.data && typeof world.data.buildingById === 'function') { let cur = null; try { cur = world.data.buildingById(CLUB_ID); } catch (_) { cur = null; } if (!cur) freeClub(); } }); }
+      try { WIN.YZBeautyDay = S; } catch (_) { /* frozen window */ }
     },
     update(dt, world) { if (!Number.isFinite(dt) || dt <= 0) return; if (S._t === undefined || !Number.isFinite(S._t)) S._t = 0; S._t += dt; if (S._t > 2) { S._t = 0; treeLift(world); } },
-    dispose() { S.gen++; clearTimers(); freeClub(); if (S.root && S.root.parent && typeof S.root.parent.remove === 'function') S.root.parent.remove(S.root); S.world = null; S.api = null; S.root = null; S._t = 0; if (WIN.YZMAT && typeof WIN.YZMAT.get === 'function') for (const slot of ['ground.trees', 'ground.impostors']) { let m = null; try { m = WIN.YZMAT.get(slot); } catch (e) { m = null; } if (m && m.emissive && typeof m.emissive.setRGB === 'function') m.emissive.setRGB(0, 0, 0); } },
+    dispose() { S.gen++; clearTimers(); freeClub(); if (S.root && S.root.parent && typeof S.root.parent.remove === 'function') { try { S.root.parent.remove(S.root); } catch (_) {} } S.world = null; S.api = null; S.root = null; S._t = 0; if (WIN.YZMAT && typeof WIN.YZMAT.get === 'function') for (const slot of ['ground.trees', 'ground.impostors']) { let m = null; try { m = WIN.YZMAT.get(slot); } catch (e) { m = null; } if (m && m.emissive && typeof m.emissive.setRGB === 'function') { try { m.emissive.setRGB(0, 0, 0); } catch (_) {} } } },
   });
   function freeClub() {
     if (S.club) {
-      if (typeof S.club.traverse === 'function') S.club.traverse(o => { if (o && o.geometry && typeof o.geometry.dispose === 'function') o.geometry.dispose(); });
-      if (S.root && typeof S.root.remove === 'function') S.root.remove(S.club);
+      try { if (typeof S.club.traverse === 'function') S.club.traverse(o => { try { if (o && o.geometry && typeof o.geometry.dispose === 'function') o.geometry.dispose(); } catch (_) {} }); } catch (_) {}
+      try { if (S.root && typeof S.root.remove === 'function') S.root.remove(S.club); } catch (_) {}
       S.club = null;
     }
-    for (const m of S.mats) { if (m && m.map && typeof m.map.dispose === 'function') m.map.dispose(); if (m && typeof m.dispose === 'function') m.dispose(); }
-    S.mats = [];
+    const mats = S.mats; S.mats = [];
+    for (const m of mats) {
+      try { if (m && m.map && typeof m.map.dispose === 'function') m.map.dispose(); } catch (_) {}
+      try { if (m && typeof m.dispose === 'function') m.dispose(); } catch (_) {}
+    }
   }
 })();

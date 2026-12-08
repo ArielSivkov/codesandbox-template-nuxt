@@ -4,25 +4,41 @@
    עלות (מחירון Workers AI, נבדק 23.11.2026): 10,000 Neurons ביום חינם, אחר כך $0.011 ל-1,000 Neurons.
    @cf/meta/llama-3.1-8b-instruct-fp8: $0.152 למיליון אסימוני קלט, $0.287 למיליון אסימוני פלט.
    תשובה טיפוסית ≈ 400 אסימוני קלט + 80 פלט ≈ $0.00008 → אלף תשובות ≈ 8 סנט. הערה: עברית של מודל 8B בינונית – לבדוק איכות לפני שמפעילים. */
-const ROLES = {
+const ROLES = Object.freeze({
   'קבלן ביצוע': 'אתה אבי, קבלן ביצוע באתר בנייה באשדוד. ענה בקצרה, בעברית יומיומית ובנימוס. אל תמסור מחירים מדויקים; הצע לפתוח הצעה בלוח היזם.',
   'דיירת בבניין': 'את רחל, דיירת ותיקה בבניין באשדוד שמתעניינת בהתחדשות עירונית. שאלי ושתפי בחשש ובסקרנות. אל תיתני ייעוץ משפטי; המליצי לבדוק עם עו"ד ועם העירייה.',
   'בעל החנות': 'אתה יוסי, בעל חנות שכונתית באשדוד. ענה בקצרה ובחום.',
   'מצילה': 'את נועה, מצילה בחוף באשדוד. ענייני בטיחות במים בלבד, בקצרה. לעולם אל תעודדי כניסה למים בלי הצלה.',
-};
-const ALLOWED = ['https://yazam.esh27.com', 'https://esh27.com', 'https://raw.githack.com'];
+});
+const ALLOWED = Object.freeze(['https://yazam.esh27.com', 'https://esh27.com', 'https://raw.githack.com']);
+const MAX_BODY_BYTES = 8192;
 const hits = new Map();   // זמני – לא משותף בין מופעים
 export default {
   async fetch(req, env) {
     if (!req || !req.headers || typeof req.headers.get !== 'function') {
-      return new Response('bad request', { status: 400 });
+      return new Response('bad request', { status: 400, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
     }
-    const origin = req.headers.get('origin') || '';
-    const cors = { 'access-control-allow-origin': ALLOWED.includes(origin) ? origin : ALLOWED[0], 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type', 'vary': 'origin' };
+    let origin = '', rawIp = 'x', rawCl = '';
+    try {
+      origin = String(req.headers.get('origin') || '');
+      rawIp = String(req.headers.get('cf-connecting-ip') || 'x');
+      rawCl = String(req.headers.get('content-length') || '');
+    } catch (e) {
+      return new Response('bad request', { status: 400, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+    }
+    const okOrigin = ALLOWED.includes(origin);
+    const cors = Object.assign(
+      { 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type', 'vary': 'origin', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
+      okOrigin ? { 'access-control-allow-origin': origin } : {}
+    );
     const jsonHdr = Object.assign({ 'content-type': 'application/json; charset=utf-8' }, cors);
-    if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
-    if (req.method !== 'POST' || !ALLOWED.includes(origin)) return new Response('forbidden', { status: 403, headers: cors });
-    const ip = String(req.headers.get('cf-connecting-ip') || 'x').slice(0, 64), now = Date.now(), h = (hits.get(ip) || []).filter(t => now - t < 60000);
+    const method = typeof req.method === 'string' ? req.method.toUpperCase() : '';
+    if (method === 'OPTIONS') return new Response(null, { status: okOrigin ? 204 : 403, headers: cors });
+    if (!okOrigin) return new Response('forbidden', { status: 403, headers: cors });
+    if (method !== 'POST') return new Response('method not allowed', { status: 405, headers: cors });
+    const cl = Number(rawCl || 0);
+    if (Number.isFinite(cl) && cl > MAX_BODY_BYTES) return new Response(JSON.stringify({ error: 'payload_too_large' }), { status: 413, headers: jsonHdr });
+    const ip = rawIp.slice(0, 64), now = Date.now(), h = (hits.get(ip) || []).filter(t => now - t < 60000);
     if (h.length >= 6) return new Response(JSON.stringify({ error: 'rate' }), { status: 429, headers: jsonHdr });
     h.push(now); hits.delete(ip); hits.set(ip, h);
     if (hits.size > 1000) {
@@ -40,7 +56,7 @@ export default {
     try {
       const r = await env.AI.run('@cf/meta/llama-3.1-8b-instruct-fp8', { max_tokens: 120, temperature: 0.6,
         messages: [{ role: 'system', content: sys + ' ענה בשני משפטים לכל היותר. זה משחק; אל תמציא עובדות על אנשים אמיתיים.' }, { role: 'user', content: q }] });
-      const answer = String((r && r.response) || '').slice(0, 600);
+      const answer = (r && typeof r.response === 'string' ? r.response : '').slice(0, 600);
       return new Response(JSON.stringify({ answer }), { headers: jsonHdr });
     } catch (e) {
       return new Response(JSON.stringify({ error: 'ai_unavailable' }), { status: 503, headers: jsonHdr });

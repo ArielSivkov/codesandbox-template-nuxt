@@ -2691,3 +2691,87 @@
 | יעד city:אזור מרכז / מוזיאון אזור | PASS | loaded=true ground=1m nearBlds=142 walk=4.2m dark=0% shot=shots/stageb_city_azor_museum_180_658.jpg |
 | יעד cities:clean | PASS | errs=0 |
 
+## ריצת שלב ב · 2026-12-07 20:48:43 UTC · phase=cities · כשלונות=3
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 2/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:רחובות צפון / פארק המדע-יהושע חנקין | PASS | loaded=true ground=1m nearBlds=1 walk=5.1m dark=0% shot=shots/stageb_city_rehovot_hankin_180_645.jpg |
+| יעד city:יפו דרום / שדרות חב״ד-דונולו | FAIL | loaded=true ground=-2.5m nearBlds=0 walk=0m dark=0% shot=shots/stageb_city_jaffa_chabad_175_660.jpg |
+| יעד city:רמת השרון מרכז / הבנים-יעקב כהן | FAIL | loaded=true ground=1m nearBlds=0 walk=6.5m dark=0% shot=shots/stageb_city_ramathasharon_habanim_183_672.jpg |
+| יעד city:הרצליה פיתוח / מדינת היהודים-זבולון | FAIL | loaded=true ground=-2.5m nearBlds=0 walk=0m dark=0% shot=shots/stageb_city_herzliya_pituach_180_674.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-07 20:49:32 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:ראשון לציון מזרח / שיכוני המזרח-שושנה שוורץ | PASS | loaded=true ground=1m nearBlds=10 walk=7.6m dark=0% shot=shots/stageb_city_rlz_mizrach_180_650.jpg |
+| יעד city:פתח תקווה דרום / עין גנים-בנימין מינץ | PASS | loaded=true ground=1m nearBlds=14 walk=6m dark=0% shot=shots/stageb_city_pt_mintz_188_663.jpg |
+| יעד city:הרצליה מרכז / קהילת ציון-מוהליבר | PASS | loaded=true ground=1m nearBlds=112 walk=3.9m dark=0% shot=shots/stageb_city_herzliya_mohilever_184_674.jpg |
+| יעד city:חולון מערב / אגרובנק-דב הוז | PASS | loaded=true ground=1m nearBlds=120 walk=1.7m dark=0% shot=shots/stageb_city_holon_dovhoz_176_658.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-07 20:50:21 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:פתח תקווה מערב / כפר גנים-בן גוריון | PASS | loaded=true ground=1m nearBlds=48 walk=4.4m dark=0% shot=shots/stageb_city_pt_kfarganim_186_664.jpg |
+| יעד city:רמת השרון צפון / רוחמה-החרמון | PASS | loaded=true ground=1m nearBlds=18 walk=6m dark=0% shot=shots/stageb_city_ramathasharon_hermon_183_673.jpg |
+| יעד city:רמת גן בורסה / היצירה-החילזון | PASS | loaded=true ground=1m nearBlds=99 walk=4.1m dark=0% shot=shots/stageb_city_ramatgan_bursa_180_665.jpg |
+| יעד city:רחובות מרכז / השומרים-בנימין | PASS | loaded=true ground=1m nearBlds=146 walk=0.6m dark=0% shot=shots/stageb_city_rehovot_hashomrim_181_644.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-07 20:51:04 UTC · phase=cities · כשלונות=1
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 4/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:תל אביב כרם התימנים / הכובשים-כרמלית | FAIL | loaded=true ground=1m nearBlds=0 walk=7.7m dark=0% shot=shots/stageb_city_tlv_kerem_176_663.jpg |
+| יעד city:כפר קאסם מערב / עבד אל-כרים קאסם | PASS | loaded=true ground=1m nearBlds=10 walk=3.9m dark=0% shot=shots/stageb_city_kfarqasim_west_195_668.jpg |
+| יעד city:רחובות דרום / בר כוכבא-אברבנאל | PASS | loaded=true ground=1m nearBlds=90 walk=2.3m dark=0% shot=shots/stageb_city_rehovot_barkochva_181_643.jpg |
+| יעד city:פרדסיה-צור משה / הצנחנים-המייסדים | PASS | loaded=true ground=1m nearBlds=4 walk=5.5m dark=0% shot=shots/stageb_city_pardesiya_tzanhanim_190_689.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-07 20:51:51 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:רמלה מערב / וילנה-יצחק בן צבי | PASS | loaded=true ground=1m nearBlds=8 walk=4m dark=0% shot=shots/stageb_city_ramla_benzvi_185_648.jpg |
+| יעד city:פתח תקווה מרכז / אלעזר פרידמן-אהבת ציון | PASS | loaded=true ground=1m nearBlds=103 walk=1.9m dark=0% shot=shots/stageb_city_pt_friedman_189_664.jpg |
+| יעד city:ג׳לג׳וליה מערב / רחוב 166 | PASS | loaded=true ground=1m nearBlds=18 walk=6.5m dark=0% shot=shots/stageb_city_jaljulia_west_194_672.jpg |
+| יעד city:רמת גן מרום נווה / הירדן-תל חי | PASS | loaded=true ground=1m nearBlds=38 walk=4.4m dark=0% shot=shots/stageb_city_ramatgan_hayarden_182_663.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-07 20:56:16 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:רחובות צפון / פארק המדע-יהושע חנקין | PASS | loaded=true ground=1m nearBlds=1 walk=5m dark=0% shot=shots/stageb_city_rehovot_hankin_180_645.jpg |
+| יעד city:יפו דרום / שדרות חב״ד-דונולו | PASS | loaded=true ground=1m nearBlds=181 walk=1.2m dark=0% shot=shots/stageb_city_jaffa_chabad_175_660.jpg |
+| יעד city:רמת השרון מרכז / הבנים-יעקב כהן | PASS | loaded=true ground=1m nearBlds=152 walk=1.4m dark=0.2% shot=shots/stageb_city_ramathasharon_habanim_183_672.jpg |
+| יעד city:הרצליה פיתוח / מדינת היהודים-זבולון | PASS | loaded=true ground=1m nearBlds=174 walk=2.8m dark=0% shot=shots/stageb_city_herzliya_pituach_180_674.jpg |
+| יעד cities:clean | PASS | errs=0 |
+
+## ריצת שלב ב · 2026-12-07 20:57:04 UTC · phase=cities · כשלונות=0
+
+### ב. בדיקת 4 ערים נוספות עם אריחי תלת-ממד אמיתיים (תל אביב, ראשון לציון, רחובות, יבנה + גבול ירושלים) — 5/5 עברו
+
+| עיר / בדיקה | תוצאה | פירוט |
+|---:|---:|---:|
+| יעד city:תל אביב כרם התימנים / הכובשים-כרמלית | PASS | loaded=true ground=1m nearBlds=294 walk=1.8m dark=0% shot=shots/stageb_city_tlv_kerem_176_663.jpg |
+| יעד city:כפר קאסם מערב / עבד אל-כרים קאסם | PASS | loaded=true ground=1m nearBlds=10 walk=3.4m dark=0% shot=shots/stageb_city_kfarqasim_west_195_668.jpg |
+| יעד city:רחובות דרום / בר כוכבא-אברבנאל | PASS | loaded=true ground=1m nearBlds=90 walk=2.3m dark=0% shot=shots/stageb_city_rehovot_barkochva_181_643.jpg |
+| יעד city:פרדסיה-צור משה / הצנחנים-המייסדים | PASS | loaded=true ground=1m nearBlds=4 walk=7.3m dark=0% shot=shots/stageb_city_pardesiya_tzanhanim_190_689.jpg |
+| יעד cities:clean | PASS | errs=0 |
+

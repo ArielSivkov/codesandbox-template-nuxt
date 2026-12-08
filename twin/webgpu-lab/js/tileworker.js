@@ -19,6 +19,7 @@ const CACHE_MAX = 40;
 const PITCH = Math.tan(30 * Math.PI / 180);
 const SEA = -32768, OUT = -32767;
 const FLOOR_H = 3.0, PAR_B5 = 1.0;   // גדוד 5: h = קומות × 3 + מעקה 1.0 (הנחה לכיול, heights.py)
+const HAS_OWN = Object.prototype.hasOwnProperty;
 
 async function fetchBuf(url) {
   const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url);
@@ -36,7 +37,7 @@ async function fetchBuf(url) {
 }
 
 // ---------- פענוח לפורמט פנימי ----------
-function decodeRing(r, scale) { if (!Array.isArray(r) || r.length < 2) return new Float32Array(0); const a = new Float32Array(r.length); let x = 0, y = 0; for (let i = 0; i < r.length; i += 2) { x += r[i]; y += r[i + 1]; a[i] = x / scale; a[i + 1] = y / scale; } return a; }
+function decodeRing(r, scale) { if (!Array.isArray(r) || r.length < 2 || !(scale > 0)) return new Float32Array(0); const len = r.length & ~1; const a = new Float32Array(len); let x = 0, y = 0; for (let i = 0; i < len; i += 2) { const dx = Number.isFinite(r[i]) ? r[i] : 0, dy = Number.isFinite(r[i + 1]) ? r[i + 1] : 0; x += dx; y += dy; a[i] = x / scale; a[i + 1] = y / scale; } return a; }
 function ringArea(r) { let s = 0; const m = r.length / 2; for (let i = 0; i < m; i++) { const j = (i + 1) % m; s += r[i * 2] * r[j * 2 + 1] - r[j * 2] * r[i * 2 + 1]; } return s / 2; }
 function orient(r, ccw) { if ((ringArea(r) > 0) === ccw) return r; const m = r.length / 2, o = new Float32Array(r.length); for (let i = 0; i < m; i++) { o[i * 2] = r[(m - 1 - i) * 2]; o[i * 2 + 1] = r[(m - 1 - i) * 2 + 1]; } return o; }
 function dedupe(r) { const out = []; const m = r.length / 2; for (let i = 0; i < m; i++) { const x = r[i * 2], y = r[i * 2 + 1], L = out.length; if (L && Math.abs(out[L - 2] - x) < 0.01 && Math.abs(out[L - 1] - y) < 0.01) continue; out.push(x, y); }
@@ -76,11 +77,11 @@ function decodeB5(v, t, key) {
   M.fade = new Uint8Array(N * N); for (let i = 0; i < N * N; i++) M.fade[i] = Math.round(Math.max(0, Math.min(1, inside[i] ? f[i] * 1.5 - 0.1 : f[i] - 0.2)) * 255);
   // ים וקטורי (מצולעים חתוכים לאריח) → משולשים
   const sv = [], si = [];
-  for (const poly of v.sea || []) { const rings = poly.map((r, i) => orient(dedupe(decodeRing(r, Q)), i === 0)).filter(r => r.length >= 6); if (!rings.length) continue; const base = sv.length / 2;
+  for (const poly of (Array.isArray(v && v.sea) ? v.sea : [])) { if (!Array.isArray(poly)) continue; const rings = poly.map((r, i) => orient(dedupe(decodeRing(r, Q)), i === 0)).filter(r => r.length >= 6); if (!rings.length) continue; const base = sv.length / 2;
     const tr = earcut(toV2(rings[0]), rings.slice(1).map(toV2)); for (const r of rings) for (let i = 0; i < r.length; i++) sv.push(r[i]);
     for (const tt of tr) si.push(base + tt[0], base + tt[1], base + tt[2]); }
   M.sea = sv.length ? { v: new Float32Array(sv), i: si } : null;
-  M.roads = (v.rd || []).map(r => ({ cls: r.c, name: r.n || '', pts: decodeRing(r.r, Q) }));
+  M.roads = (Array.isArray(v && v.rd) ? v.rd : []).filter(r => r && typeof r === 'object').map(r => ({ cls: r.c, name: typeof r.n === 'string' ? r.n : '', pts: decodeRing(r.r, Q) }));
   return M;
 }
 async function getModel(key) {
@@ -91,8 +92,8 @@ async function getModel(key) {
   return M;
 }
 // טביעה מלאה / מפושטת (רמה 0: עד 8 פינות, בלי חצרות – Visvalingam) + משולשי גג (earcut, נשמר במטמון)
-function visvalingam(r, maxN) { const a = []; for (let i = 0; i < r.length; i += 2) a.push([r[i], r[i + 1]]);
-  while (a.length > maxN) { let bi = 0, ba = Infinity; for (let i = 0; i < a.length; i++) { const p = a[(i + a.length - 1) % a.length], q = a[i], s = a[(i + 1) % a.length];
+function visvalingam(r, maxN) { const cap = Number.isFinite(maxN) && maxN >= 3 ? Math.floor(maxN) : 3; const a = []; for (let i = 0; i + 1 < r.length; i += 2) a.push([r[i], r[i + 1]]);
+  while (a.length > cap) { let bi = 0, ba = Infinity; for (let i = 0; i < a.length; i++) { const p = a[(i + a.length - 1) % a.length], q = a[i], s = a[(i + 1) % a.length];
     const ar = Math.abs((q[0] - p[0]) * (s[1] - p[1]) - (s[0] - p[0]) * (q[1] - p[1])); if (ar < ba) { ba = ar; bi = i; } } a.splice(bi, 1); }
   return new Float32Array(a.flat()); }
 function shape(M, k, full) {
@@ -105,7 +106,9 @@ function shape(M, k, full) {
   return M.lo[k];
 }
 function heightFor(M, k) { // {h: גובה עד תקרת הגג (מ'), par: מעקה (מ'), f, sg, src}
-  const id = String(M.ids[k]).replace(/^w/, ''), m = MEAS[id];
+  const rawId = M.ids[k];
+  const id = (rawId != null && typeof rawId !== 'symbol') ? String(rawId).replace(/^w/, '') : '';
+  const m = id && MEAS && HAS_OWN.call(MEAS, id) ? MEAS[id] : null;
   if (m && m.floors) return { h: m.floors * FLOOR_H, par: M.roof[k] === 0 ? PAR_B5 : 0, f: m.floors, sg: Math.max(0.5, m.floors * 0.15 + 0.5), src: m.source === 'ai' ? 'ai' : 'manual' };
   const par = M.hInclPar && M.roof[k] === 0 && M.h[k] > 4 ? PAR_B5 : 0;
   return { h: Math.max(2.5, M.h[k] - par), par, f: M.f[k], sg: M.sg[k], src: 'est' };
@@ -237,9 +240,9 @@ function terrH(M, x, n) {
 }
 const RC = { 5: [245, 158, 77], 4: [250, 204, 115], 3: [255, 255, 255], 2: [250, 250, 245], 1: [217, 217, 217], 0: [210, 210, 205] };
 function buildRoads(M, minCls) {
-  let ns = 0; for (const r of M.roads) if (r.cls >= minCls && r.pts.length >= 4) ns += (r.pts.length >> 1) - 1;
+  let ns = 0; for (const r of M.roads) if (r && r.pts && r.pts.length >= 4 && (+r.cls >= minCls || !Number.isFinite(+r.cls))) ns += (r.pts.length >> 1) - 1;
   const pos = new Float32Array(ns * 6), col = new Uint8Array(ns * 6); let s = 0;
-  for (const r of M.roads) { if (r.cls < minCls || r.pts.length < 4) continue; const p = r.pts, c = RC[r.cls] || RC[1];
+  for (const r of M.roads) { if (!r || !r.pts || r.pts.length < 4 || (Number.isFinite(+r.cls) && +r.cls < minCls)) continue; const p = r.pts, c = HAS_OWN.call(RC, r.cls) ? RC[r.cls] : RC[1];
     for (let k = 2; k < p.length; k += 2) { const a = s * 6; pos.set([p[k - 2], terrH(M, p[k - 2], p[k - 1]) + 0.8, -p[k - 1], p[k], terrH(M, p[k], p[k + 1]) + 0.8, -p[k + 1]], a); col.set(c, a); col.set(c, a + 3); s++; } }
   return { pos, col };
 }
@@ -265,7 +268,7 @@ async function handle(m) {
     }
     return { ok: true };
   }
-  if (m.type === 'meas') { MEAS = m.meas || {}; return { ok: true }; }
+  if (m.type === 'meas') { MEAS = (m.meas && typeof m.meas === 'object' && !Array.isArray(m.meas)) ? m.meas : {}; return { ok: true }; }
   if (m.type === 'roofdemo') { ROOF_DEMO = !!m.on; return { ok: true }; }
   if (m.type === 'build') {
     if (typeof m.key !== 'string' || !/^-?\d+_-?\d+$/.test(m.key)) throw new Error('bad tile key');
@@ -296,11 +299,17 @@ async function handle(m) {
     for (const [key, M] of cache) { const [tx, ty] = key.split('_').map(Number), ox = tx * CFG.tile, on = ty * CFG.tile;
       for (const r of M.roads) if (r.name === m.name) { const p = r.pts; for (let k = 2; k < p.length; k += 2) out.push(ox + p[k - 2], on + p[k - 1], terrH(M, p[k - 2], p[k - 1]), ox + p[k], on + p[k + 1], terrH(M, p[k], p[k + 1])); } }
     return { segs: out }; }
+  return { ok: false, error: 'unknown type' };
 }
 const api = { handle };
+Object.freeze(api);
 if (IN_WORKER) {
-  self.onmessage = async e => { const m = e.data; try { const r = await handle(m); if (Array.isArray(r)) self.postMessage({ id: m.id, res: r[0] }, r[1]); else self.postMessage({ id: m.id, res: r }); }
-    catch (err) { self.postMessage({ id: m.id, err: String(err && err.message || err) }); } };
+  self.onmessage = async e => {
+    const m = e && e.data;
+    const id = m && typeof m === 'object' ? m.id : undefined;
+    try { const r = await handle(m); if (Array.isArray(r)) self.postMessage({ id, res: r[0] }, r[1]); else self.postMessage({ id, res: r }); }
+    catch (err) { self.postMessage({ id, err: String(err && err.message || err) }); }
+  };
 } else G.YZWorkerLocal = api;
 G.__YZapi = api;
 })(typeof self !== 'undefined' ? self : window);

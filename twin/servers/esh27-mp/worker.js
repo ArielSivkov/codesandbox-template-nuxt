@@ -13,7 +13,7 @@
 // לא נפרס. פריסה: ראו DEPLOY-CHECKLIST.md (החלטה של אריאל).
 const VERSION = '0.2.0';
 const ORIGINS = [/^https:\/\/raw\.githack\.com$/, /^https:\/\/([a-z0-9-]+\.)?esh27\.com$/, /^https:\/\/[a-z0-9-]+\.ariel-sivkov\.workers\.dev$/, /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/];
-export const LIMITS = { MAX_PLAYERS: 24, MAX_MSG: 512, MIN_GAP_MS: 120, RATE_HZ: 5, FLOOD_PER_S: 30 };
+export const LIMITS = Object.freeze({ MAX_PLAYERS: 24, MAX_MSG: 512, MIN_GAP_MS: 120, RATE_HZ: 5, FLOOD_PER_S: 30 });
 export const ROOM_RE = /^[\p{L}\p{N}_-]{1,32}$/u;   // אותו ביטוי בלקוח (65-multiplayer.js: core.roomOk) – test-mp.js משווה ביניהם
 const MODES = ['walk', 'car', 'heli', 'jetpack', 'drone', 'jet', 'spaceship', 'boat', 'dev', 'present'];
 const fin = (v, a, b) => typeof v === 'number' && Number.isFinite(v) && v >= a && v <= b;
@@ -31,10 +31,14 @@ export function cleanState(o) {
 }
 // שם: בלי תווי בקרה, בלי תווי HTML, ובלי תווי כיוון / רוחב-אפס (U+202E הופך את סדר האותיות ומאפשר להתחזות לשם אחר).
 // חיתוך לפי תווים שלמים (לא חצי אימוג'י).
-export const cleanName = s => Array.from(String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb<>"'&]/g, '').replace(/\s+/g, ' ').trim()).slice(0, 24).join('').trim();
+export const cleanName = s => {
+  if (s == null || typeof s === 'symbol') return '';
+  let str; try { str = String(s); } catch (e) { return ''; }
+  return Array.from(str.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb<>"'&]/g, '').replace(/\s+/g, ' ').trim()).slice(0, 24).join('').trim();
+};
 const rndId = () => [...crypto.getRandomValues(new Uint8Array(4))].map(x => x.toString(16).padStart(2, '0')).join('');
 const allowed = o => !!o && ORIGINS.some(r => r.test(o));
-const J = (o, s = 200, origin) => new Response(JSON.stringify(o), { status: s, headers: Object.assign({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, allowed(origin) ? { 'access-control-allow-origin': origin, vary: 'origin' } : {}) });
+const J = (o, s = 200, origin) => new Response(JSON.stringify(o), { status: s, headers: Object.assign({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }, allowed(origin) ? { 'access-control-allow-origin': origin, vary: 'origin' } : {}) });
 
 export default {
   async fetch(req, env) {
@@ -42,11 +46,16 @@ export default {
       if (!req || typeof req.url !== 'string' || !req.headers || typeof req.headers.get !== 'function') {
         return J({ error: 'בקשה לא תקינה' }, 400);
       }
-      const url = new URL(req.url), origin = req.headers.get('origin') || '';
-      if (url.pathname === '/health') return J({ ok: true, v: VERSION, rate: LIMITS.RATE_HZ, max: LIMITS.MAX_PLAYERS }, 200, origin);
+      let url; try { url = new URL(req.url); } catch (e) { return J({ error: 'כתובת לא תקינה' }, 400); }
+      const origin = req.headers.get('origin') || '';
+      const method = typeof req.method === 'string' ? req.method.toUpperCase() : 'GET';
+      if (url.pathname === '/health') {
+        if (method !== 'GET' && method !== 'HEAD') return J({ error: 'שיטה לא מותרת' }, 405, origin);
+        return J({ ok: true, v: VERSION, rate: LIMITS.RATE_HZ, max: LIMITS.MAX_PLAYERS }, 200, origin);
+      }
       const m = url.pathname.match(/^\/room\/([^/]+)$/);
       if (!m) return J({ error: 'לא נמצא' }, 404, origin);
-      if (req.method && req.method.toUpperCase() !== 'GET') return J({ error: 'שיטה לא מותרת' }, 405, origin);
+      if (method !== 'GET') return J({ error: 'שיטה לא מותרת' }, 405, origin);
       let room; try { room = decodeURIComponent(m[1]); } catch (e) { return J({ error: 'שם חדר לא תקין' }, 400, origin); }
       if (!ROOM_RE.test(room)) return J({ error: 'שם חדר לא תקין' }, 400, origin);
       if ((req.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return J({ error: 'צריך WebSocket' }, 426, origin);
@@ -69,7 +78,7 @@ export class Room {
   }
   _sockets() {
     if (!this.ctx || typeof this.ctx.getWebSockets !== 'function') return [];
-    const list = this.ctx.getWebSockets();
+    let list; try { list = this.ctx.getWebSockets(); } catch (e) { return []; }
     return Array.isArray(list) ? list : [];
   }
   _getAtt(ws) {
@@ -78,8 +87,9 @@ export class Room {
   }
   async fetch(req) {
     if (!req || typeof req.url !== 'string') return J({ error: 'בקשה לא תקינה' }, 400);
+    let url; try { url = new URL(req.url); } catch (e) { return J({ error: 'כתובת לא תקינה' }, 400); }
+    if (req.method && String(req.method).toUpperCase() !== 'GET') return J({ error: 'שיטה לא מותרת' }, 405);
     if (typeof WebSocketPair === 'undefined') return J({ error: 'WebSocketPair לא זמין' }, 501);
-    const url = new URL(req.url);
     let room = ''; try { room = decodeURIComponent(url.pathname.split('/').pop() || ''); } catch (e) { return J({ error: 'שם חדר לא תקין' }, 400); }
     const pair = new WebSocketPair(); const [client, server] = Object.values(pair);
     this.accept(server, cleanName(url.searchParams.get('n')), room);
@@ -90,14 +100,17 @@ export class Room {
     if (!ws || typeof ws.serializeAttachment !== 'function' || !this.ctx || typeof this.ctx.acceptWebSocket !== 'function') return null;
     const existing = this._sockets();
     if (existing.length >= LIMITS.MAX_PLAYERS) {
-      this.ctx.acceptWebSocket(ws); try { ws.send(JSON.stringify({ t: 'full', max: LIMITS.MAX_PLAYERS })); } catch (e) { /* */ } try { ws.close(4001, 'full'); } catch (e) { /* */ } return null;
+      try { this.ctx.acceptWebSocket(ws); } catch (e) { return null; }
+      try { ws.send(JSON.stringify({ t: 'full', max: LIMITS.MAX_PLAYERS })); } catch (e) { /* */ }
+      try { ws.close(4001, 'full'); } catch (e) { /* */ }
+      return null;
     }
     const usedIds = new Set();
     for (const w of existing) { const p = this._getAtt(w); if (p && p.id) usedIds.add(p.id); }
     let id = rndId();
     for (let tries = 0; tries < 5 && usedIds.has(id); tries++) id = rndId();
     const nm = cleanName(name) || 'אורח-' + id.slice(0, 4);
-    this.ctx.acceptWebSocket(ws); ws.serializeAttachment({ id, nm });
+    try { this.ctx.acceptWebSocket(ws); ws.serializeAttachment({ id, nm }); } catch (e) { return null; }
     const peers = []; for (const w of this._sockets()) { if (w === ws) continue; const p = this._getAtt(w); if (p && p.id && p.s) peers.push(Object.assign({ id: p.id }, p.s)); }
     try { ws.send(JSON.stringify({ t: 'hi', id, nm, room, rate: LIMITS.RATE_HZ, max: LIMITS.MAX_PLAYERS, peers })); } catch (e) { /* */ }
     return id;

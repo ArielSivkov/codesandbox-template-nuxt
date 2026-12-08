@@ -51,9 +51,11 @@
     },
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = MATH;
-  if (!root.YZW || /[?&]globe=0\b/.test(root.location ? root.location.search : '')) return;
+  let _search = '';
+  try { _search = root && root.location && typeof root.location.search === 'string' ? root.location.search : ''; } catch (_) { _search = ''; }
+  if (!root || !root.YZW || typeof root.YZW.register !== 'function' || /[?&]globe=0\b/.test(_search)) return;
 
-  const qs = new URLSearchParams(root.location ? root.location.search : '');
+  const qs = (() => { try { return new URLSearchParams(root.location ? root.location.search : ''); } catch (_) { return new URLSearchParams(''); } })();
   const ISRAEL = { lat: 31.4, lon: 35.0 };
   const ENTER_KM = 700, BACK_KM = 650, MIN_KM = 250;   // מרחקים מפני הקרקע (ק"מ); מבט הבית מחושב לפי יחס המסך
   const HOME = { lat: 25, lon: 31 };
@@ -150,10 +152,36 @@
   function teardown() {
     S.buildGen++;
     if (!S.built) return;
-    S.scene.traverse(n => { if (n.geometry) n.geometry.dispose(); if (n.material) { for (const k of ['map']) if (n.material[k]) n.material[k].dispose(); n.material.dispose(); } });
-    for (const k of ['day', 'night']) if (S.U[k].value) { S.U[k].value.dispose(); S.U[k].value = null; }
-    for (const t of S.tex) t.dispose(); S.tex = []; S.labels = [];
-    if (S.R) { S.cv.removeEventListener('pointerdown', onDown); S.cv.removeEventListener('wheel', onWheel); S.R.dispose(); try { S.R.forceContextLoss(); } catch (e) { /* */ } S.cv.remove(); }
+    try {
+      if (S.scene && typeof S.scene.traverse === 'function') {
+        S.scene.traverse(n => {
+          if (!n) return;
+          try { if (n.geometry && typeof n.geometry.dispose === 'function') n.geometry.dispose(); } catch (_) {}
+          if (n.material) {
+            for (const k of ['map']) { try { if (n.material[k] && typeof n.material[k].dispose === 'function') n.material[k].dispose(); } catch (_) {} }
+            try { if (typeof n.material.dispose === 'function') n.material.dispose(); } catch (_) {}
+          }
+        });
+      }
+    } catch (_) {}
+    if (S.U) for (const k of ['day', 'night']) {
+      if (S.U[k] && S.U[k].value) {
+        const v = S.U[k].value; S.U[k].value = null;
+        try { if (typeof v.dispose === 'function') v.dispose(); } catch (_) {}
+      }
+    }
+    const texList = S.tex; S.tex = []; S.labels = [];
+    for (const t of texList) { try { if (t && typeof t.dispose === 'function') t.dispose(); } catch (_) {} }
+    if (S.R) {
+      const r = S.R, cv = S.cv;
+      if (cv) {
+        try { cv.removeEventListener('pointerdown', onDown); } catch (_) {}
+        try { cv.removeEventListener('wheel', onWheel); } catch (_) {}
+      }
+      try { if (typeof r.dispose === 'function') r.dispose(); } catch (_) {}
+      try { if (typeof r.forceContextLoss === 'function') r.forceContextLoss(); } catch (_) {}
+      if (cv) { try { cv.remove(); } catch (_) {} }
+    }
     Object.assign(S, { scene: null, cam: null, U: null, earth: null, built: false, R: null, cv: null, size: null });
   }
 
@@ -277,13 +305,13 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
   }
 
   // ------------------------------------------------------------------ רישום
-  root.YZGlobe = { S, MATH, enter: enterGlobe, back: backToCity, landAt, stats: () => Object.assign({ on: S.on, dist: S.C.dist, lat: S.C.lat, lon: S.C.lon, sub: S.sub }, S.stats) };
-  root.YZW.register({
+  try { root.YZGlobe = { S, MATH, enter: enterGlobe, back: backToCity, landAt, stats: () => Object.assign({ on: S.on, dist: S.C.dist, lat: S.C.lat, lon: S.C.lon, sub: S.sub }, S.stats) }; } catch (_) { /* frozen root */ }
+  const globeDef = {
     id: 'globe', name: 'כדור הארץ → ישראל → העיר (קומה 1 של המנוע הגלובלי)', dept: 'globe (גדוד בנייה – כדור הארץ)', order: 67, provides: ['globe'],
-    requires: () => !!(window.THREE && THREE.WebGLRenderer && window.YZW),
+    requires: () => !!(typeof window !== 'undefined' && window.THREE && THREE.WebGLRenderer && window.YZW),
     init(world) {
       if (!world || !world.renderer || !world.renderer.domElement) return;
-      if (S.W || S.ui.btn || S.keyFn) this.dispose(S.W || world);
+      if (S.W || S.ui.btn || S.keyFn) globeDef.dispose(S.W || world);
       S.W = world; ui();
       const cv = world.renderer.domElement;
       addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp);
@@ -303,21 +331,29 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
       if (D && D.on && D.dist >= 5950 && !S.busy) { const inp = YZW.readInput(); S.intent.hold = inp.down ? S.intent.hold + dt : 0; if (S.intent.hold > 0.5) { S.intent.hold = 0; enterGlobe(); } }
     },
     dispose(world) {
-      for (const iv of S.ivs) clearInterval(iv); S.ivs = [];
-      for (const to of S.tos) clearTimeout(to); S.tos = [];
+      for (const iv of S.ivs) { try { clearInterval(iv); } catch (_) {} } S.ivs = [];
+      for (const to of S.tos) { try { clearTimeout(to); } catch (_) {} } S.tos = [];
       const w = world || S.W;
       const cv = w && w.renderer && w.renderer.domElement;
       if (typeof removeEventListener === 'function') {
-        removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp);
-        if (S.keyFn) removeEventListener('keydown', S.keyFn, true);
-        if (S.blurFn) removeEventListener('blur', S.blurFn);
+        try { removeEventListener('pointermove', onMove); } catch (_) {}
+        try { removeEventListener('pointerup', onUp); } catch (_) {}
+        try { removeEventListener('pointercancel', onUp); } catch (_) {}
+        if (S.keyFn) { try { removeEventListener('keydown', S.keyFn, true); } catch (_) {} }
+        if (S.blurFn) { try { removeEventListener('blur', S.blurFn); } catch (_) {} }
       }
       S.keyFn = null; S.blurFn = null;
-      if (S.visFn) { document.removeEventListener('visibilitychange', S.visFn); S.visFn = null; }
-      if (cv) { cv.removeEventListener('wheel', onWheel); cv.removeEventListener('touchmove', onTouchMove); cv.removeEventListener('touchend', onTouchEnd); }
-      if (S.unMode) { S.unMode(); S.unMode = null; }
+      if (S.visFn) { try { if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', S.visFn); } catch (_) {} S.visFn = null; }
+      if (cv) {
+        try { cv.removeEventListener('wheel', onWheel); } catch (_) {}
+        try { cv.removeEventListener('touchmove', onTouchMove); } catch (_) {}
+        try { cv.removeEventListener('touchend', onTouchEnd); } catch (_) {}
+      }
+      if (S.unMode) { const um = S.unMode; S.unMode = null; try { um(); } catch (_) {} }
       S.ptr.clear(); S.gest = null;
-      clearFade(); S.on = false; S.fly = null; S.origin = null; S.target = null; teardown(); for (const k of ['btn', 'fade', 'info', 'zoom', 'style']) if (S.ui[k]) S.ui[k].remove(); S.ui = {}; S.W = null;
+      clearFade(); S.on = false; S.fly = null; S.origin = null; S.target = null; teardown();
+      for (const k of ['btn', 'fade', 'info', 'zoom', 'style']) { try { if (S.ui[k] && typeof S.ui[k].remove === 'function') S.ui[k].remove(); } catch (_) {} }
+      S.ui = {}; S.W = null;
     },
     modes: [{
       id: 'globe', name: 'כדור הארץ', icon: '🌍', sub: 'כדור → ישראל → עיר', kind: 'overlay', group: 'dev',
@@ -332,5 +368,6 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
       exit() { S.on = false; S.fly = null; S.busy = false; if (!S.landing) clearFade(); teardown(); S.origin = null; label(); },
       update(dt, world) { const o = S.origin || (world && world.player && world.player.pos) || { x: 0, y: 0, z: 0 }; return { x: o.x, y: o.y || 0, z: o.z, speed: 0 }; },
     }],
-  });
+  };
+  root.YZW.register(globeDef);
 })(typeof window !== 'undefined' ? window : globalThis);

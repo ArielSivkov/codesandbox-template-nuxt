@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const WIN = typeof window !== 'undefined' ? window : globalThis;
-  const B = WIN.YZBeauty = Object.assign({
+  const B = Object.assign({
     exposure: { day: 1.0, golden: 1.16, night: 1.32 },
     golden: { sun: 0.9, sky: 0.55 },
     shadow: { size: { low: 0, medium: 1536, high: 2048 }, extent: { low: 85, medium: 110, high: 150 } },
@@ -25,6 +25,7 @@
     twilight: { on: true, top: 0x5d6a86, horSun: 0xc1ada6, horAway: 0x8f8c97, exposure: 1.34, glow: 0.8, glowColor: 0xd9a58a },
     day: { on: true, only: false, top: 0x2c6cc4, hor: 0x9ec6ee, fog: 0xbcd3ea, clearCloud: 0.25, exposure: 1.55, road: [1.45, 1.41, 1.32], walk: [1.0, 0.80, 0.70], hemi: 0.9, sun: 1.1 },   // walk: גוון מרצפות אדומות (055/062/064: ~190,150,135 sRGB)
   }, WIN.YZBeauty || {});
+  try { WIN.YZBeauty = B; } catch (_) { /* frozen window */ }
   try {
     if (typeof location !== 'undefined' && typeof location.search === 'string') {
       const q = new URLSearchParams(location.search);
@@ -117,11 +118,23 @@ void main(){
     L.shadow.radius = 2.5; L.shadow.bias = -0.0003; L.shadow.normalBias = 0.5;
   }
   function aniso(world) { if (!world || !world.renderer || !world.data || !world.data.MAT) return; const low = !!(world.quality && world.quality.tier === 'low'); const cap = world.renderer.capabilities; const mx = Math.min(low ? B.anisoLow : B.aniso, cap && cap.getMaxAnisotropy ? cap.getMaxAnisotropy() : 1); const M = world.data.MAT;
-    for (const k in M) { const m = M[k]; if (m && m.map && m.map.anisotropy !== mx) { m.map.anisotropy = mx; m.map.needsUpdate = true; } } }
+    for (const k in M) { if (!Object.prototype.hasOwnProperty.call(M, k)) continue; const m = M[k]; if (m && m.map && m.map.anisotropy !== mx) { try { m.map.anisotropy = mx; m.map.needsUpdate = true; } catch (_) { /* frozen texture */ } } } }
   function freeGpu() {
-    if (Z.glow) { if (Z.glow.parent) Z.glow.parent.remove(Z.glow); if (Z.glow.material && Z.glow.material.map) Z.glow.material.map.dispose(); if (Z.glow.material) Z.glow.material.dispose(); Z.glow = null; }
-    if (Z.dome) { if (Z.dome.parent) Z.dome.parent.remove(Z.dome); if (Z.dome.geometry) Z.dome.geometry.dispose(); Z.dome = null; }
-    if (Z.mat) { Z.mat.dispose(); Z.mat = null; }
+    if (Z.glow) {
+      const gl = Z.glow; Z.glow = null;
+      try { if (gl.parent && typeof gl.parent.remove === 'function') gl.parent.remove(gl); } catch (_) {}
+      try { if (gl.material && gl.material.map && typeof gl.material.map.dispose === 'function') gl.material.map.dispose(); } catch (_) {}
+      try { if (gl.material && typeof gl.material.dispose === 'function') gl.material.dispose(); } catch (_) {}
+    }
+    if (Z.dome) {
+      const dm = Z.dome; Z.dome = null;
+      try { if (dm.parent && typeof dm.parent.remove === 'function') dm.parent.remove(dm); } catch (_) {}
+      try { if (dm.geometry && typeof dm.geometry.dispose === 'function') dm.geometry.dispose(); } catch (_) {}
+    }
+    if (Z.mat) {
+      const mt = Z.mat; Z.mat = null;
+      try { if (typeof mt.dispose === 'function') mt.dispose(); } catch (_) {}
+    }
   }
   if (typeof YZW === 'undefined' || !YZW.register) return;
   YZW.register({
@@ -160,18 +173,27 @@ void main(){
     },
     dispose(world) {
       Z.gen++;
-      if (Z.glow) { if (Z.glow.parent) Z.glow.parent.remove(Z.glow); if (Z.glow.material && Z.glow.material.map) Z.glow.material.map.dispose(); if (Z.glow.material) Z.glow.material.dispose(); Z.glow = null; }
-      if (Z.dome) { if (Z.dome.parent) Z.dome.parent.remove(Z.dome); if (Z.dome.geometry) Z.dome.geometry.dispose(); Z.dome = null; }
-      if (Z.mat) { Z.mat.dispose(); Z.mat = null; }
-      if (Z.root && Z.root.parent && Z.root.parent.remove) Z.root.parent.remove(Z.root);
+      if (Z.glow) {
+        try { if (Z.glow.parent && typeof Z.glow.parent.remove === 'function') Z.glow.parent.remove(Z.glow); } catch (_) {}
+        try { if (Z.glow.material && Z.glow.material.map && typeof Z.glow.material.map.dispose === 'function') Z.glow.material.map.dispose(); } catch (_) {}
+        try { if (Z.glow.material && typeof Z.glow.material.dispose === 'function') Z.glow.material.dispose(); } catch (_) {}
+        Z.glow = null;
+      }
+      if (Z.dome) {
+        try { if (Z.dome.parent && typeof Z.dome.parent.remove === 'function') Z.dome.parent.remove(Z.dome); } catch (_) {}
+        try { if (Z.dome.geometry && typeof Z.dome.geometry.dispose === 'function') Z.dome.geometry.dispose(); } catch (_) {}
+        Z.dome = null;
+      }
+      if (Z.mat) { try { if (typeof Z.mat.dispose === 'function') Z.mat.dispose(); } catch (_) {} Z.mat = null; }
+      if (Z.root && Z.root.parent && typeof Z.root.parent.remove === 'function') { try { Z.root.parent.remove(Z.root); } catch (_) {} }
       Z.root = null;
       if (!world) { Z.road0 = null; Z.walk0 = null; return; }
-      const r = world.renderer; if (r) r.toneMappingExposure = 1.05;
-      if (Z.road0 && world.data && world.data.MAT && world.data.MAT.road) world.data.MAT.road.color.copy(Z.road0);
-      if (Z.walk0 && world.data && world.data.MAT && world.data.MAT.walk) world.data.MAT.walk.color.copy(Z.walk0);
+      const r = world.renderer; if (r) { try { r.toneMappingExposure = 1.05; } catch (_) {} }
+      try { if (Z.road0 && world.data && world.data.MAT && world.data.MAT.road && world.data.MAT.road.color) world.data.MAT.road.color.copy(Z.road0); } catch (_) {}
+      try { if (Z.walk0 && world.data && world.data.MAT && world.data.MAT.walk && world.data.MAT.walk.color) world.data.MAT.walk.color.copy(Z.walk0); } catch (_) {}
       Z.road0 = null; Z.walk0 = null;
-      const u = world.sky && world.sky.material && world.sky.material.uniforms; if (u && u.cloud && world.weather) u.cloud.value = clamp(world.weather.cloud, 0, 1);
-      const L = world.sunLight; if (L && L.shadow && L.shadow.camera) { const sc = L.shadow.camera; sc.left = sc.bottom = -85; sc.right = sc.top = 85; sc.updateProjectionMatrix(); }
+      try { const u = world.sky && world.sky.material && world.sky.material.uniforms; if (u && u.cloud && world.weather) u.cloud.value = clamp(world.weather.cloud, 0, 1); } catch (_) {}
+      try { const L = world.sunLight; if (L && L.shadow && L.shadow.camera) { const sc = L.shadow.camera; sc.left = sc.bottom = -85; sc.right = sc.top = 85; if (typeof sc.updateProjectionMatrix === 'function') sc.updateProjectionMatrix(); } } catch (_) {}
     },
   });
 })();
