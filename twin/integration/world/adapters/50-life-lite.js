@@ -153,11 +153,11 @@
     return { v: Math.max(0, v), why, by };
   }
   if (typeof YZW === 'undefined' || !YZW.register) return;
-  YZW.register({
+  const spec = {
     id: 'life-lite', name: 'חיים ברחוב: תנועה והולכי רגל (גישור)', dept: 'integration → transport + npc', order: 50,
     init(world, api) {
       if (!world || !api || typeof THREE === 'undefined' || !ensureScratch()) return;
-      if (L.carMesh || L.pedMesh) this.dispose();
+      if (L.carMesh || L.pedMesh || L.root) spec.dispose();
       const gen = ++L.gen;
       const g = api.group(); L.root = g; const MAXC = 80, MAXP = 130;
       const cg = merge([box(1.8, 0.75, 4.3, 0.55), box(1.6, 0.6, 2.2, 1.2, 0.25)]);
@@ -171,7 +171,7 @@
       L.heads = mk(0xfff4d6, 0.9); L.tails = mk(0xff2a1a, 0.45);
       L.cars = []; L.peds = [];
       for (let i = 0; i < MAXC; i++) L.cars.push({ id: i }); for (let i = 0; i < MAXP; i++) L.peds.push({});
-      if (typeof window !== 'undefined') window.YZTraffic = L; collectRoads(world); L.cars.forEach(c2 => spawnCar(world, c2, true)); L.peds.forEach(q => spawnPed(world, q)); recolorPeds(world);
+      if (typeof window !== 'undefined') try { window.YZTraffic = L; } catch (_) {} collectRoads(world); L.cars.forEach(c2 => spawnCar(world, c2, true)); L.peds.forEach(q => spawnPed(world, q)); recolorPeds(world);
       const sunEl = () => (world.sun && Number.isFinite(world.sun.elevation)) ? world.sun.elevation : 30;
       api.on('shabbat', () => { if (gen !== L.gen) return; recolorPeds(world); }); api.on('env', () => { if (gen !== L.gen) return; L.night = Math.max(0, Math.min(1, (2 - sunEl()) / 8)); });
       L.night = Math.max(0, Math.min(1, (2 - sunEl()) / 8));
@@ -218,7 +218,7 @@
         if (c.rx != null) { const jx = c.rx - x, jz = c.rz - z, jd = Math.hypot(jx, jz); if (jd > c.v * dt + 0.25 && jd < 7) { c.cx += jx + fx * c.v * dt; c.cz += jz + fz * c.v * dt; } }
         c.rx = x; c.rz = z;
         { const cl = Math.hypot(c.cx, c.cz); if (cl > 0) { const nl = Math.max(0, Math.min(cl * Math.exp(-dt * 4), cl - 0.4 * dt) , cl - 3.5 * dt); const k = nl / cl; c.cx *= k; c.cz *= k; } }   // דעיכה, לכל היותר 3.5 מ"ש (בלי "החלקה" מהירה)
-        x += c.cx; z += c.cz; const hv = typeof H === 'function' ? H(x, z) : 0; const y = Number.isFinite(hv) ? Math.max(0, hv) : 0;
+        x += c.cx; z += c.cz; let hv = 0; if (typeof H === 'function') { try { hv = H(x, z); } catch (_) { hv = 0; } } const y = Number.isFinite(hv) ? Math.max(0, hv) : 0;
         // כיוון גוף: נע לכיוון התנועה בהדרגה
         const want = Math.atan2(fx, fz); c.hd = c.hd == null || c.px == null ? want : c.hd + angD(c.hd, want) * Math.min(1, dt * 7);
         c.hx = Math.sin(c.hd); c.hz = Math.cos(c.hd);
@@ -236,8 +236,8 @@
         if (q.s < 0 || q.s > q.r.len || Math.hypot(a.x - P.x, a.z - P.z) > 450) { spawnPed(world, q); continue; }
         const off = (q.r.w / 2 + 1.8) * q.side; let x = a.x - a.fz * off, z = a.z + a.fx * off;
         const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz); if (d < 1.2 && d > 0.01) { x = P.x + dx / d * 1.2; z = P.z + dz / d * 1.2; }   // זזים הצידה מהשחקן
-        const hvP = typeof H === 'function' ? H(x, z) : 0; const baseH = Number.isFinite(hvP) ? hvP : 0;
-        const flP = world.data.floorAt ? world.data.floorAt(x, z, baseH + 1) : baseH;
+        let hvP = 0; if (typeof H === 'function') { try { hvP = H(x, z); } catch (_) { hvP = 0; } } const baseH = Number.isFinite(hvP) ? hvP : 0;
+        let flP = baseH; if (typeof world.data.floorAt === 'function') { try { flP = world.data.floorAt(x, z, baseH + 1); } catch (_) { flP = baseH; } }
         const y = Math.max(0, Number.isFinite(flP) ? Math.min(baseH + 0.3, flP) : baseH) + Math.abs(Math.sin(t * 7 + q.ph)) * 0.05;
         Q.setFromAxisAngle(UP, Math.atan2(a.fx * q.dir, a.fz * q.dir)); V.set(x, y, z); M.compose(V, Q, S1); L.pedMesh.setMatrixAt(i, M); }
       L.pedMesh.instanceMatrix.needsUpdate = true;
@@ -259,5 +259,6 @@
     },
     hudPanels: [{ id: 'life', render(el, world) { if (!world || !world.player || world.player.mode === 'dev') return; } }],
     settings: [],
-  });
+  };
+  YZW.register(spec);
 })();

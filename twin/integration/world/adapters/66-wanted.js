@@ -47,11 +47,13 @@
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = core;
   if (!root || !root.YZW || typeof root.YZW.register !== 'function' || typeof location === 'undefined') return;
-  if (/[?&]wanted=0\b/.test(location.search)) return;
+  let wantedSearch = '';
+  try { wantedSearch = typeof location.search === 'string' ? location.search : ''; } catch (_) { wantedSearch = ''; }
+  if (/[?&]wanted=0\b/.test(wantedSearch)) return;
 
   const st = core.create(), prev = new WeakMap();
   const WD = { core, st, el: null, active: false, gen: 0, level: () => st.level, add: null, offenses: [] };
-  root.YZWanted = WD;
+  try { root.YZWanted = WD; } catch (_) {}
   function show(flash) {
     const el = WD.el; if (!el) return;
     if (!st.level) { el.hidden = true; return; }
@@ -67,10 +69,10 @@
     show(true); if (YZW.bus && typeof YZW.bus.emit === 'function') { try { YZW.bus.emit('wanted', { level: st.level, heat: st.heat, reason: cleanReason }); } catch (e) { /* */ } }
   }
   WD.add = (heat, reason) => { const h = safeNum(heat); offense(Number.isFinite(h) ? h : 0, reason); };
-  root.YZW.register({
+  const spec = {
     id: 'wanted', name: 'מבוקש (כוכבים)', dept: 'integration', order: 66,
     init(world, api) {
-      this.dispose();
+      spec.dispose();
       const myGen = ++WD.gen;
       WD.active = true;
       if (typeof document !== 'undefined') {
@@ -90,7 +92,7 @@
       if (!world || !world.player) return;
       // זיהוי תאונה: life-lite מסמן c.crash = 10 ברגע הפגיעה ואז סופר לאחור
       const L = root.YZTraffic, cars = L && L.cars;
-      if (cars && typeof cars[Symbol.iterator] === 'function') for (const c of cars) { if (!c || typeof c !== 'object') continue; const cr = +c.crash || 0, p = prev.get(c) || 0;
+      if (cars && typeof cars[Symbol.iterator] === 'function') for (const c of cars) { if (!c || typeof c !== 'object') continue; const crN = safeNum(c.crash), cr = Number.isFinite(crN) ? crN : 0, p = prev.get(c) || 0;
         if (cr > 9 && cr > p + 0.5) { const S = world.G27 && world.G27.S, v = (S && S.car && Number.isFinite(S.car.v)) ? S.car.v : 0, kmh = Math.abs(v) / 0.25 * 3.6;   // life-lite הכפיל את המהירות ב-−0.25 ברגע הפגיעה
           offense(core.crashHeat(kmh), 'תאונה ' + Math.round(Math.max(11, Math.min(200, kmh))) + ' קמ"ש'); }
         prev.set(c, cr); }
@@ -98,6 +100,11 @@
       if (r.to !== r.from) { show(false); if (YZW.bus && typeof YZW.bus.emit === 'function') { try { YZW.bus.emit('wanted', { level: st.level, heat: st.heat }); } catch (e) { /* */ } } if (r.to === 0) { try { YZW.notice('✓ כבר לא מבוקש', { kind: 'info', ms: 1800 }); } catch (e) { /* */ } } }
     },
     hudPanels: [{ id: 'wanted', render(el) { if (!el || (!st.level && !st.count)) return; el.innerHTML = '🚨 מבוקש ' + core.stars(st.level) + ' <small>חום ' + Math.round(st.heat) + ' · עבירות ' + st.count + (st.heat > 0 ? ' · דעיכה ' + (st.since > core.COOLDOWN ? 'פעילה' : 'בעוד ' + Math.ceil(core.COOLDOWN - st.since) + ' ש׳') : '') + '</small>'; } }],
-    dispose() { WD.gen++; WD.active = false; if (WD.el) WD.el.remove(); WD.el = null; if (typeof document !== 'undefined') { const c = document.getElementById('yzWantedCss'); if (c) c.remove(); } },
-  });
+    dispose() {
+      WD.gen++; WD.active = false;
+      if (WD.el) { try { WD.el.remove(); } catch (_) {} WD.el = null; }
+      if (typeof document !== 'undefined') { try { const c = document.getElementById('yzWantedCss'); if (c) c.remove(); } catch (_) {} }
+    },
+  };
+  root.YZW.register(spec);
 })(typeof window !== 'undefined' ? window : globalThis);

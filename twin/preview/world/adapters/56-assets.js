@@ -21,36 +21,41 @@
       });
     } catch (_) {}
   }
-  if (typeof window !== 'undefined' && typeof YZW !== 'undefined' && typeof YZW.register === 'function') YZW.register(Object.freeze({
+  const spec = Object.freeze({
     id: 'assets', name: 'נכסי CC0: דגם רכב', dept: 'assets', order: 56,
     async init(world, api) {
       if (!world || !api) return;
-      this.dispose();
+      spec.dispose();
       const myGen = ++S.gen;
-      if (!window.ESH_GLTF) { if (typeof api.loadScript !== 'function') return; await api.loadScript('vendor/loaders.js'); }
+      let G = null;
+      try { G = window.ESH_GLTF; } catch (_) { G = null; }
+      if (!G) { if (typeof api.loadScript !== 'function') return; await api.loadScript('vendor/loaders.js'); try { G = window.ESH_GLTF; } catch (_) { G = null; } }
       if (myGen !== S.gen) return;
-      const G = window.ESH_GLTF; if (!G || !G.GLTFLoader) return; if (typeof G.GLTFLoader !== 'function') return;
+      if (!G || !G.GLTFLoader) return;
+      if (typeof G.GLTFLoader !== 'function') return;
       const L = new G.GLTFLoader(); if (G.MeshoptDecoder && typeof L.setMeshoptDecoder === 'function') L.setMeshoptDecoder(G.MeshoptDecoder);
-      const gltf = await new Promise((ok, no) => L.load('mods/assets/models/car_sedan.glb', ok, undefined, no));
+      const gltf = await new Promise((ok, no) => { try { L.load('mods/assets/models/car_sedan.glb', ok, undefined, no); } catch (e) { no(e); } });
       if (!gltf || !gltf.scene) return;
       if (myGen !== S.gen || !world || !world.scene || typeof world.scene.traverse !== 'function' || typeof THREE === 'undefined' || typeof THREE.Box3 !== 'function' || typeof THREE.Vector3 !== 'function') { disposeModel(gltf.scene); return; }
       try { world.scene.traverse(o => { if (!S.car && o && o.userData && o.userData.wheels && o.isGroup) S.car = o; }); } catch (_) {}
       if (!S.car) { disposeModel(gltf.scene); throw new Error('רכב המשחק לא נמצא'); }
-      const m = gltf.scene; const box = new THREE.Box3().setFromObject(m), sz = box.getSize(new THREE.Vector3());
-      const maxDim = Math.max(1e-3, Number.isFinite(sz.x) ? sz.x : 0, Number.isFinite(sz.z) ? sz.z : 0);
-      const k = 4.3 / maxDim; m.scale.setScalar(k); if (Number.isFinite(sz.x) && Number.isFinite(sz.z) && sz.x > sz.z) m.rotation.y = Math.PI / 2;
-      box.setFromObject(m); if (Number.isFinite(box.min.y)) m.position.y -= box.min.y; m.traverse(o => { if (o && o.isMesh) { o.castShadow = true; } });
-      const isAriel = c => c && (c.name === 'ariel-a1' || c.name === 'ariel-a1-beam');
-      const kids = Array.isArray(S.car.children) ? S.car.children : [];
-      const hasAriel = !!(world.arielCar || kids.some(isAriel));
-      for (const c of kids) { if (c && c.visible && !isAriel(c)) { c.visible = false; S.hidden.push(c); } }
-      if (hasAriel) m.visible = false;
+      const m = gltf.scene;
+      let hasAriel = false;
       try {
+        const box = new THREE.Box3().setFromObject(m), sz = box.getSize(new THREE.Vector3());
+        const maxDim = Math.max(1e-3, Number.isFinite(sz.x) ? sz.x : 0, Number.isFinite(sz.z) ? sz.z : 0);
+        const k = 4.3 / maxDim; m.scale.setScalar(k); if (Number.isFinite(sz.x) && Number.isFinite(sz.z) && sz.x > sz.z) m.rotation.y = Math.PI / 2;
+        box.setFromObject(m); if (Number.isFinite(box.min.y)) m.position.y -= box.min.y; m.traverse(o => { if (o && o.isMesh) { o.castShadow = true; } });
+        const isAriel = c => c && (c.name === 'ariel-a1' || c.name === 'ariel-a1-beam');
+        const kids = Array.isArray(S.car.children) ? S.car.children : [];
+        hasAriel = !!(world.arielCar || kids.some(isAriel));
+        for (const c of kids) { if (c && c.visible && !isAriel(c)) { c.visible = false; S.hidden.push(c); } }
+        if (hasAriel) m.visible = false;
         S.car.add(m);
         S.model = m;
       } catch (err) {
         disposeModel(m);
-        if (!hasAriel) for (const c of S.hidden) if (c) c.visible = true;
+        if (!hasAriel) for (const c of S.hidden) if (c) { try { c.visible = true; } catch (_) {} }
         S.hidden = []; S.model = null; S.car = null;
         throw err;
       }
@@ -61,9 +66,11 @@
         if (S.car && typeof S.car.remove === 'function') { try { S.car.remove(S.model); } catch (_) {} }
         disposeModel(S.model);
       }
-      const hasAriel = !!(S.car && Array.isArray(S.car.children) && S.car.children.some(c => c && c.name === 'ariel-a1'));
+      let hasAriel = false;
+      try { hasAriel = !!(S.car && Array.isArray(S.car.children) && S.car.children.some(c => c && c.name === 'ariel-a1')); } catch (_) { hasAriel = false; }
       if (!hasAriel) for (const c of S.hidden) if (c) { try { c.visible = true; } catch (_) {} }
       S.hidden = []; S.model = null; S.car = null;
     },
-  }));
+  });
+  if (typeof window !== 'undefined' && typeof YZW !== 'undefined' && typeof YZW.register === 'function') YZW.register(spec);
 })();

@@ -25,18 +25,18 @@
           const lx = x - dz / L * side * off, lz = z + dx / L * side * off; out.push({ x: lx, z: lz, y: Math.max(0, typeof world.data.H === 'function' ? world.data.H(lx, lz) : 0), street: r.name || '' }); }
         acc = (acc + L) % 30; } } }
     return out.slice(0, 1500); }
-  function patchAll(world) { if (!world || !world.data || !world.data.MAT || !Z.atmo) return; const M = world.data.MAT; for (const k of Object.keys(KIND)) { const m = M[k]; if (!m) continue; m.userData = m.userData || {}; if (m.userData.atmoPatched) continue;
+  function patchAll(world) { if (!world || !world.data || !world.data.MAT || !Z.atmo) return; const M = world.data.MAT; for (const k of Object.keys(KIND)) { const m = M[k]; if (!m) continue; try { m.userData = m.userData || {}; if (m.userData.atmoPatched) continue;
     // שרשור מפתח התוכנית: בלי זה three ממחזר תוכנית של חומר אחר (חלונות נעלמים בחזית של תוסף הבניינים)
     const prevKey = m.customProgramCacheKey; Z.atmo.patchMaterial(m, KIND[k]); const newKey = m.customProgramCacheKey;
     m.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : '') + ':' + (newKey ? newKey.call(this) : '') + ':atmo-' + k; };
-    m.userData.atmoPatched = true; m.needsUpdate = true; } }
+    m.userData.atmoPatched = true; m.needsUpdate = true; } catch (_) {} } }
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
-  YZW.register({
+  const spec = {
     id: 'atmosphere', name: 'אווירה וכיוון אמנותי (מחלקת האווירה)', dept: 'atmosphere', order: 31, timeoutMs: 40000, defaultOff: true,   // שער האיכות 03:40: עם האווירה הציון 0.502 (שמיים חומים בלילה) מול 0.422 בלעדיה — כבוי עד כיול
     async init(world, api) {
       if (!world || !api || typeof api.on !== 'function') return;
-      if (Z.atmo) this.dispose(world);
-      if (Z.restoreT) { clearTimeout(Z.restoreT); Z.restoreT = 0; }
+      if (Z.atmo) spec.dispose(world);
+      if (Z.restoreT) { try { clearTimeout(Z.restoreT); } catch (_) {} Z.restoreT = 0; }
       const myGen = ++Z.gen;
       Z.world = world;
       const mod = await import(new URL('mods/atmosphere/esh27-atmosphere.mjs', location.href).href);
@@ -47,26 +47,37 @@
         try { YZW.enable('atmo-lite', false, true); Z.liteWasOn = true; } catch (_) { /* */ }
       }
       Z.atmo = mod.createAtmosphere({ THREE, renderer: world.renderer, scene: world.scene, camera: world.camera, tier: tierOf(world.quality && world.quality.tier), profile: 'phone' });
-      if (world.sky) world.sky.visible = false;
-      patchAll(world); if (world.providers) world.providers.atmosphere = Z.atmo;
-      const sync = () => { if (myGen !== Z.gen || !Z.atmo) return; const w = world.weather || {}; if (world.clock && world.clock.date) Z.atmo.setTime(world.clock.date); Z.atmo.setWeather({ cloud: w.cloud, rain: Math.min(1, (w.rain || 0) / 10), visibility_m: w.visibility });
-        const a = w.aqi || 0; Z.atmo.setAirQuality(a > 150 ? 'sharav' : a > 90 ? 'smog' : 'clean'); };
-      api.on('env', sync); api.on('quality', q => { if (myGen !== Z.gen || !Z.atmo) return; Z.atmo.setQualityTier(tierOf(q && q.tier)); }); api.on('tile', () => { if (myGen !== Z.gen || !Z.atmo) return; patchAll(world); });
+      if (world.sky) try { world.sky.visible = false; } catch (_) {}
+      patchAll(world); if (world.providers) try { world.providers.atmosphere = Z.atmo; } catch (_) {}
+      const sync = () => { if (myGen !== Z.gen || !Z.atmo) return; try { const w = world.weather || {}; if (world.clock && world.clock.date) Z.atmo.setTime(world.clock.date); Z.atmo.setWeather({ cloud: w.cloud, rain: Math.min(1, (w.rain || 0) / 10), visibility_m: w.visibility });
+        const a = w.aqi || 0; Z.atmo.setAirQuality(a > 150 ? 'sharav' : a > 90 ? 'smog' : 'clean'); } catch (_) {} };
+      api.on('env', sync); api.on('quality', q => { if (myGen !== Z.gen || !Z.atmo) return; try { Z.atmo.setQualityTier(tierOf(q && q.tier)); } catch (_) {} }); api.on('tile', () => { if (myGen !== Z.gen || !Z.atmo) return; patchAll(world); });
       api.on('lamps', () => { if (myGen !== Z.gen) return; Z.lampT = 0; Z.lp = null; }); sync();
-      Z.atmo.nightLights.setLamps(lamps(world)); Z.lp = world.player && world.player.pos ? { ...world.player.pos } : null;
-      Z.rs = () => Z.atmo && Z.atmo.setSize(innerWidth, innerHeight); if (typeof addEventListener === 'function') addEventListener('resize', Z.rs); Z.rs();
+      try { if (Z.atmo.nightLights && typeof Z.atmo.nightLights.setLamps === 'function') Z.atmo.nightLights.setLamps(lamps(world)); } catch (_) {}
+      Z.lp = world.player && world.player.pos ? { ...world.player.pos } : null;
+      Z.rs = () => { if (Z.atmo) try { Z.atmo.setSize(innerWidth, innerHeight); } catch (_) {} }; try { if (typeof addEventListener === 'function') addEventListener('resize', Z.rs); } catch (_) {} Z.rs();
     },
-    update(dt, world) { if (!Z.atmo || !world || !world.player || !world.player.pos) return; if (!Number.isFinite(dt) || dt < 0) dt = 0; const P = world.player.pos; if (!Number.isFinite(P.x) || !Number.isFinite(P.y) || !Number.isFinite(P.z)) return; if (!Z.focus && typeof THREE !== 'undefined' && typeof THREE.Vector3 === 'function') Z.focus = new THREE.Vector3(); if (Z.focus) { Z.focus.set(P.x, P.y, P.z); Z.atmo.setFocus(Z.focus, 120); }
-      Z.lampT -= dt; if (Z.lampT <= 0 && (!Z.lp || Math.hypot(P.x - Z.lp.x, P.z - Z.lp.z) > 250)) { Z.lampT = 3; Z.lp = { ...P }; Z.atmo.nightLights.setLamps(lamps(world)); }
-      Z.atmo.update(dt); },
-    render(world) { if (!Z.atmo) return; Z.atmo.render(); },
-    dispose(world) { const dispGen = ++Z.gen; if (Z.rs) { if (typeof removeEventListener === 'function') removeEventListener('resize', Z.rs); Z.rs = null; } if (Z.atmo) { try { Z.atmo.dispose(); } catch (e) { /* */ } }
+    update(dt, world) { if (!Z.atmo || !world || !world.player || !world.player.pos) return; if (!Number.isFinite(dt) || dt < 0) dt = 0; const P = world.player.pos; if (!Number.isFinite(P.x) || !Number.isFinite(P.y) || !Number.isFinite(P.z)) return; if (!Z.focus && typeof THREE !== 'undefined' && typeof THREE.Vector3 === 'function') Z.focus = new THREE.Vector3(); if (Z.focus) { try { Z.focus.set(P.x, P.y, P.z); Z.atmo.setFocus(Z.focus, 120); } catch (_) {} }
+      Z.lampT -= dt; if (Z.lampT <= 0 && (!Z.lp || Math.hypot(P.x - Z.lp.x, P.z - Z.lp.z) > 250)) { Z.lampT = 3; Z.lp = { ...P }; try { if (Z.atmo.nightLights && typeof Z.atmo.nightLights.setLamps === 'function') Z.atmo.nightLights.setLamps(lamps(world)); } catch (_) {} }
+      try { Z.atmo.update(dt); } catch (_) {} },
+    render(world) { if (!Z.atmo) return; try { Z.atmo.render(); } catch (_) {} },
+    dispose(world) {
+      const dispGen = ++Z.gen;
+      if (Z.rs) {
+        try { if (typeof removeEventListener === 'function') removeEventListener('resize', Z.rs); } catch (_) {}
+        Z.rs = null;
+      }
+      if (Z.atmo) { try { Z.atmo.dispose(); } catch (e) { /* */ } }
       world = world || Z.world; Z.world = null;
-      if (world && world.scene) world.scene.traverse(o => { if (o.isLight && !o.userData.esh27atmo) o.visible = true; });
-      if (world && world.sky) world.sky.visible = true;
+      if (world && world.scene && typeof world.scene.traverse === 'function') {
+        try { world.scene.traverse(o => { if (o && o.isLight && !(o.userData && o.userData.esh27atmo)) try { o.visible = true; } catch (_) {} }); } catch (_) {}
+      }
+      if (world && world.sky) try { world.sky.visible = true; } catch (_) {}
       Z.atmo = null; Z.lp = null; Z.lampT = 0;
-      if (world && world.providers) world.providers.atmosphere = null;
-      if (Z.restoreT) { clearTimeout(Z.restoreT); Z.restoreT = 0; }
-      if (Z.liteWasOn) { Z.liteWasOn = false; Z.restoreT = setTimeout(() => { Z.restoreT = 0; if (dispGen === Z.gen && !Z.atmo && typeof YZW !== 'undefined' && YZW && typeof YZW.enable === 'function') { try { YZW.enable('atmo-lite', true, true); } catch (_) { /* */ } } }, 0); } },
-  });
+      if (world && world.providers) try { world.providers.atmosphere = null; } catch (_) {}
+      if (Z.restoreT) { try { clearTimeout(Z.restoreT); } catch (_) {} Z.restoreT = 0; }
+      if (Z.liteWasOn) { Z.liteWasOn = false; Z.restoreT = setTimeout(() => { Z.restoreT = 0; if (dispGen === Z.gen && !Z.atmo && typeof YZW !== 'undefined' && YZW && typeof YZW.enable === 'function') { try { YZW.enable('atmo-lite', true, true); } catch (_) { /* */ } } }, 0); }
+    },
+  };
+  YZW.register(spec);
 })();

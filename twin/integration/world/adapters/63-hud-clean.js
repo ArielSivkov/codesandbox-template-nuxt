@@ -10,7 +10,7 @@
   let rawSearch = '';
   try { rawSearch = location.search || ''; } catch (_) { return; }
   if (/[?&]hud=old\b/.test(rawSearch)) return;
-  if (typeof window !== 'undefined') window.__yzHudClean = true;
+  if (typeof window !== 'undefined') { try { window.__yzHudClean = true; } catch (_) {} }
   const qs = new URLSearchParams(rawSearch);
   // #bMine נשאר ב-#top (מוסתר): מודולים אחרים עושים insertBefore(…, bMine) – העברה שלו הפילה את מודול המצלמה (צוות אדום א1/א2)
   const KEEP = new Set(['mode', 'bMenu', 'yzMoreB', 'bMine']);
@@ -47,7 +47,7 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
   let obsNm = null, obsTop = null, onKey = null, onDown = null;
 
   function build() {
-    const top = document.getElementById('top'); if (!top) return false;
+    const top = document.getElementById('top'); if (!top || !document.body) return false;
     let more = document.getElementById('yzMore');
     if (!more) {
       more = document.createElement('div'); more.id = 'yzMore'; more.setAttribute('role', 'menu'); document.body.appendChild(more);
@@ -86,10 +86,10 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
   const tEnd = setTimeout(() => clearInterval(t), 20000);
   if (typeof addEventListener === 'function') addEventListener('pagehide', () => {
     clearInterval(t); clearTimeout(tEnd);
-    if (onKey) { if (typeof removeEventListener === 'function') removeEventListener('keydown', onKey, true); onKey = null; }
-    if (onDown) { document.removeEventListener('pointerdown', onDown, true); onDown = null; }
-    if (obsNm) { obsNm.disconnect(); obsNm = null; }
-    if (obsTop) { obsTop.disconnect(); obsTop = null; }
-    if (typeof window !== 'undefined') window.__yzHudClean = false;
+    if (onKey) { try { if (typeof removeEventListener === 'function') removeEventListener('keydown', onKey, true); } catch (_) {} onKey = null; }
+    if (onDown) { try { document.removeEventListener('pointerdown', onDown, true); } catch (_) {} onDown = null; }
+    if (obsNm) { try { obsNm.disconnect(); } catch (_) {} obsNm = null; }
+    if (obsTop) { try { obsTop.disconnect(); } catch (_) {} obsTop = null; }
+    if (typeof window !== 'undefined') { try { window.__yzHudClean = false; } catch (_) {} }
   });
 })();

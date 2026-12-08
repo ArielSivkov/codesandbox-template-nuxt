@@ -127,7 +127,8 @@
       if (!it || !Number.isFinite(it.E) || !Number.isFinite(it.N)) return done({ ok: false, why: 'no-coords', gate: g.id });
       YZW.placeAt(it.E, it.N, yaw);
       if (YZW.syncURL) YZW.syncURL();
-      const ground = (typeof GW.H === 'function' && S && S.p) ? Math.max(GW.H(S.p.x, S.p.z), 0) : 0;
+      let ground = 0;
+      if (typeof GW.H === 'function' && S && S.p) { try { const h = GW.H(S.p.x, S.p.z); if (Number.isFinite(h)) ground = Math.max(h, 0); } catch (_) {} }
       const py = (S && S.p && Number.isFinite(S.p.y)) ? S.p.y : 0;
       notice(loaded ? '🚪 נכנסת: ' + core.label(g) : '🚪 ' + core.label(g) + ' – האזור עוד נטען (רשת איטית)', { kind: 'info', ms: 3200 });
       return done({ ok: true, loaded, gate: g.id, E: it.E, N: it.N, ground: +ground.toFixed(1), y: +py.toFixed(1), movedOutOfBuilding: !!inB, waitMs: Math.round(performance.now() - t0) });
@@ -146,14 +147,14 @@
     row.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-gate]'); if (!b) return; m.style.display = 'none'; go(b.dataset.gate); });
     m.insertBefore(row, m.querySelector('#stats'));
   }
-  function hookMenu() { const m = document.getElementById('menu'); if (!m) return false; menuRow(); if (obs) obs.disconnect(); obs = new MutationObserver(menuRow); obs.observe(m, { childList: true }); return true; }
+  function hookMenu() { const m = document.getElementById('menu'); if (!m) return false; menuRow(); if (obs) { try { obs.disconnect(); } catch (_) {} } obs = new MutationObserver(menuRow); obs.observe(m, { childList: true }); return true; }
 
-  root.YZGates = api;
+  try { root.YZGates = api; } catch (_) {}
   root.YZW.register({
     id: 'gates', name: 'שערי כניסה לערים (ירושלים)', dept: 'integration', order: 69,
     init(world, plApi) {
       clearTimers();
-      if (obs) { obs.disconnect(); obs = null; }
+      if (obs) { try { obs.disconnect(); } catch (_) {} obs = null; }
       const myGen = ++gen;
       W = world; active = true; aborted = false;
       if (plApi && plApi.on) plApi.on('mode', () => { if (myGen === gen && busy) aborted = true; });
@@ -172,8 +173,8 @@
       gen++;
       active = false; aborted = true;
       clearTimers();
-      if (obs) { obs.disconnect(); obs = null; }
-      const row = document.getElementById('yzGatesRow'); if (row) row.remove();
+      if (obs) { try { obs.disconnect(); } catch (_) {} obs = null; }
+      try { const row = document.getElementById('yzGatesRow'); if (row) row.remove(); } catch (_) {}
       W = null;
     },
   });

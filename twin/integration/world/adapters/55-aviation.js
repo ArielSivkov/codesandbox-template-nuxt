@@ -78,20 +78,20 @@
         const rad = hd * Math.PI / 180, spd = key === 'jet' ? 190 : 400;
         const vel = key === 'ship' ? { vx: Math.sin(rad) * spd, vy: 0, vz: -Math.cos(rad) * spd } : {};
         m.enter(Object.assign({ x: px, y: gy + (key === 'jet' ? 450 : 1500), z: pz, heading: hd, speed: spd, onGround: false, throttle: A.thr }, vel));
-        const W = world.data.W; if (W) { A.radius0 = W.hiRadius; if (world.quality && world.quality.tier !== 'high') W.hiRadius = Math.min(W.hiRadius, 400); }   // תקציב משולשים בטיסה נמוכה
-        YZW.notice((key === 'jet' ? '✈ מטוס' : '🚀 חללית') + ': ג׳ויסטיק = הגה · ▲/▼ או S = מצערת/בלימה', { kind: 'info', ms: 3000 }); },
-      exit(world) { if (A[key]) A[key].exit(); if (A.radius0 && world && world.data && world.data.W) { world.data.W.hiRadius = A.radius0; A.radius0 = null; } restoreEnv(A, world); },
+        const W = world.data.W; if (W) { A.radius0 = W.hiRadius; if (world.quality && world.quality.tier !== 'high') try { W.hiRadius = Math.min(W.hiRadius, 400); } catch (_) {} }   // תקציב משולשים בטיסה נמוכה
+        try { YZW.notice((key === 'jet' ? '✈ מטוס' : '🚀 חללית') + ': ג׳ויסטיק = הגה · ▲/▼ או S = מצערת/בלימה', { kind: 'info', ms: 3000 }); } catch (_) {} },
+      exit(world) { if (A[key]) try { A[key].exit(); } catch (_) {} if (A.radius0 && world && world.data && world.data.W) { try { world.data.W.hiRadius = A.radius0; } catch (_) {} A.radius0 = null; } restoreEnv(A, world); },
       update(dt, world, inp) { const m = A[key]; if (!m || !m.sim || !world) return null; dt = Number.isFinite(dt) && dt >= 0 ? dt : 0; const v0 = m.sim.vel || { x: 0, y: 0, z: 0 }; m.update(dt, mapInput(key, A, inp, dt, Math.hypot(v0.x, v0.y, v0.z))); if (world.camera) m.updateCamera(dt, world.camera);
-        const cam = world.camera; if (cam && cam.far < 8000) { cam.far = 8000; cam.updateProjectionMatrix(); } const f = world.scene && world.scene.fog; if (f && f.far < 6000) { f.far = 6000; f.near = 2000; }
+        const cam = world.camera; if (cam && cam.far < 8000) { try { cam.far = 8000; if (typeof cam.updateProjectionMatrix === 'function') cam.updateProjectionMatrix(); } catch (_) {} } const f = world.scene && world.scene.fog; if (f && f.far < 6000) { try { f.far = 6000; f.near = 2000; } catch (_) {} }
         const p = m.sim.pos, v = m.sim.vel || { x: 0, y: 0, z: 0 };
         let gh = 0; try { gh = world.data && typeof world.data.H === 'function' ? world.data.H(p.x, p.z) : 0; } catch (_) { gh = 0; }
         return { x: p.x, y: p.y, z: p.z, speed: Math.hypot(v.x, v.y, v.z), alt: Math.max(0, p.y - Math.max(0, Number.isFinite(gh) ? gh : 0)) }; } };
   }
-  YZW.register({
+  const spec = {
     id: 'aviation', name: 'תעופה: מטוס סילון וחללית', dept: 'aviation', order: 55, provides: ['jet', 'spaceship'],
     async init(world, api) {
       if (!world || !api || !world.data || !world.data.W) return;
-      if (A.jet || A.ship) this.dispose(world);
+      if (A.jet || A.ship) spec.dispose(world);
       const myGen = ++A.gen;
       A.mod = await import(new URL('mods/aviation/src/modes.js', location.href).href);
       A.geo = await import(new URL('mods/aviation/src/geo.js', location.href).href);
@@ -106,14 +106,15 @@
       A.gen++;
       if (A.jet && typeof A.jet.dispose === 'function') try { A.jet.dispose(); } catch (e) { /* */ }
       if (A.ship && typeof A.ship.dispose === 'function') try { A.ship.dispose(); } catch (e) { /* */ }
-      if (A.root && A.root.parent) A.root.parent.remove(A.root);
+      try { if (A.root && A.root.parent && A.root.parent.remove) A.root.parent.remove(A.root); } catch (_) {}
       A.root = null;
-      if (A.radius0 && world && world.data && world.data.W) { world.data.W.hiRadius = A.radius0; A.radius0 = null; }
+      if (A.radius0 && world && world.data && world.data.W) { try { world.data.W.hiRadius = A.radius0; } catch (_) {} A.radius0 = null; }
       restoreEnv(A, world);
       A.jet = A.ship = A.frame = A.wphys = null;
     },
     modes: [mkMode('jet', 'מטוס סילון', '✈', 'jet'), mkMode('spaceship', 'חללית', '🚀', 'ship')],
     hudPanels: [{ id: 'av', render(el, world) { if (!el || !world || !world.player) return; const m = world.player.mode === 'jet' ? A.jet : world.player.mode === 'spaceship' ? A.ship : null; if (!m) return;
       let h = {}; try { h = m.hudData() || {}; } catch (e) { /* */ } el.textContent = `${world.player.mode === 'jet' ? '✈' : '🚀'} מצערת ${(A.thr * 100) | 0}%` + (typeof h.G !== 'symbol' && h.G != null && Number.isFinite(+h.G) ? ` · G ${(+h.G).toFixed(1)}` : '') + (h.stall ? ' · ⚠ הזדקרות' : ''); } }],
-  });
+  };
+  YZW.register(spec);
 })(typeof window !== 'undefined' ? window : globalThis);

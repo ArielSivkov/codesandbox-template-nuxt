@@ -7,11 +7,11 @@
   'use strict';
   const N = { npc: null, root: null, world: null, cv: null, gen: 0 };
   if (typeof YZW === 'undefined' || typeof YZW.register !== 'function') return;
-  YZW.register({
+  const spec = {
     id: 'npc', name: 'דמויות: אנשים, שגרות, שבת, שיח', dept: 'npc', order: 58, timeoutMs: 90000,
-    scripts: ['mods/npc/js/life.js', 'mods/npc/js/dialogue.js', 'mods/npc/js/crowd.js', 'mods/npc/js/npc.js'], requires: () => !!(window.NPC && window.NPC.create),
+    scripts: ['mods/npc/js/life.js', 'mods/npc/js/dialogue.js', 'mods/npc/js/crowd.js', 'mods/npc/js/npc.js'], requires: () => typeof window !== 'undefined' && !!(window.NPC && window.NPC.create),
     async init(world, api) {
-      this.dispose(world);
+      spec.dispose(world);
       if (!world || !world.G27 || !world.G27.S || !api) return;
       const gen = ++N.gen;
       N.world = world;
@@ -29,13 +29,13 @@
       if (gen !== N.gen || !created) {
         try { created && created.ui && created.ui.close && created.ui.close(); } catch (e) { /* */ }
         try { created && created.dispose && created.dispose(); } catch (e) { /* */ }
-        if (root && root.parent) root.parent.remove(root);
+        try { if (root && root.parent) root.parent.remove(root); } catch (_) {}
         if (N.root === root) N.root = null;
         return;
       }
       N.npc = created;
-      const p = posOf(); N.npc.spawnAround(p.x, p.z); N.npc.warmup(30, 5);
-      if (world.providers) { world.providers.pedestrians = 'npc'; world.providers.density = () => N.npc ? N.npc.density() : 1; }
+      const p = posOf(); try { N.npc.spawnAround(p.x, p.z); N.npc.warmup(30, 5); } catch (_) {}
+      if (world.providers) { try { world.providers.pedestrians = 'npc'; world.providers.density = () => N.npc ? N.npc.density() : 1; } catch (_) {} }
       N.cv = world.renderer && world.renderer.domElement; let down = null;
       const canTap = () => {
         if (world.player && world.player.inside) return false;
@@ -53,26 +53,41 @@
       const closeDlg = () => { try { if (N.npc && N.npc.talking && N.npc.ui && typeof N.npc.ui.close === 'function') N.npc.ui.close(); } catch (er) { /* */ } };
       N.pd = e => { if (!e) return; down = (!e._yzDismissed && canTap()) ? { x: e.clientX, y: e.clientY } : null; }; N.pu = e => { const d0 = down; down = null; if (!e || !d0 || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 8 || !canTap() || !N.npc || typeof N.npc.tap !== 'function') return; try { if (N.npc.tap(e.clientX, e.clientY)) { if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation(); if (typeof e.preventDefault === 'function') e.preventDefault(); } } catch (er) { /* */ } };
       N.kd = e => { if (!e) return; if (e.code === 'Escape' && N.npc && N.npc.talking && N.npc.ui) { try { if (typeof N.npc.ui.close === 'function') N.npc.ui.close(); } catch (er) { /* */ } e._yzHandled = true; if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation(); } };
-      if (N.cv) { N.cv.addEventListener('pointerdown', N.pd, true); N.cv.addEventListener('pointerup', N.pu, true); }
-      if (typeof addEventListener === 'function') addEventListener('keydown', N.kd, true);
+      if (N.cv) { try { N.cv.addEventListener('pointerdown', N.pd, true); N.cv.addEventListener('pointerup', N.pu, true); } catch (_) {} }
+      try { if (typeof addEventListener === 'function') addEventListener('keydown', N.kd, true); } catch (_) {}
       if (typeof api.on === 'function') api.on('mode', () => { if (gen !== N.gen) return; closeDlg(); });
-      window.G27NPC = N.npc;
+      if (typeof window !== 'undefined') try { window.G27NPC = N.npc; } catch (_) {}
     },
     update(dt, world) {
       if (!N.npc || !world || !world.player) return;
       if (world.player.inside) { try { if (N.npc.talking && N.npc.ui && typeof N.npc.ui.close === 'function') N.npc.ui.close(); } catch (er) { /* */ } return; }
       const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(0.05, dt) : 0;
-      N.npc.update(safeDt);
+      try { N.npc.update(safeDt); } catch (_) {}
     },
-    dispose(world) { N.gen++; if (N.cv) { N.cv.removeEventListener('pointerdown', N.pd, true); N.cv.removeEventListener('pointerup', N.pu, true); N.cv = null; }
-      if (N.kd) { if (typeof removeEventListener === 'function') removeEventListener('keydown', N.kd, true); N.kd = null; }
-      N.pd = null; N.pu = null;
+    dispose(world) {
+      N.gen++;
       if (typeof document !== 'undefined') {
-        const st = document.getElementById('npcUiCss'); if (st) st.remove();
-        document.querySelectorAll('.npcTag,.npcBub,#npcDlg').forEach(el => el.remove());
+        try { const st = document.getElementById('npcUiCss'); if (st) st.remove(); } catch (_) {}
+        try { document.querySelectorAll('.npcTag,.npcBub,#npcDlg').forEach(el => { try { el.remove(); } catch (_) {} }); } catch (_) {}
       }
+      if (N.cv) {
+        try { N.cv.removeEventListener('pointerdown', N.pd, true); } catch (_) {}
+        try { N.cv.removeEventListener('pointerup', N.pu, true); } catch (_) {}
+        N.cv = null;
+      }
+      if (N.kd) {
+        try { if (typeof removeEventListener === 'function') removeEventListener('keydown', N.kd, true); } catch (_) {}
+        N.kd = null;
+      }
+      N.pd = null; N.pu = null;
       try { N.npc && N.npc.ui && N.npc.ui.close && N.npc.ui.close(); } catch (_) {}
       world = world || N.world; N.world = null;
-      if (world && world.providers) { world.providers.pedestrians = null; world.providers.density = null; } try { N.npc && N.npc.dispose && N.npc.dispose(); } catch (e) { /* */ } if (N.root && N.root.parent) N.root.parent.remove(N.root); N.root = null; N.npc = null; if (typeof window !== 'undefined') window.G27NPC = null; },
-  });
+      if (world && world.providers) { try { world.providers.pedestrians = null; world.providers.density = null; } catch (_) {} }
+      try { N.npc && N.npc.dispose && N.npc.dispose(); } catch (e) { /* */ }
+      try { if (N.root && N.root.parent && N.root.parent.remove) N.root.parent.remove(N.root); } catch (_) {}
+      N.root = null; N.npc = null;
+      if (typeof window !== 'undefined') try { window.G27NPC = null; } catch (_) {}
+    },
+  };
+  YZW.register(spec);
 })();

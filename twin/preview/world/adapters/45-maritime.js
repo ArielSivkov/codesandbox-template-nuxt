@@ -10,19 +10,19 @@
   const angDiff = (a, b) => { if (!Number.isFinite(a) || !Number.isFinite(b)) return 0; const tau = 2 * Math.PI; return ((b - a + Math.PI) % tau + tau) % tau - Math.PI; };
   function disposeBoatMesh(b) {
     if (!b || !b.mesh) return;
-    if (b.mesh.parent) b.mesh.parent.remove(b.mesh);
-    if (b.mesh.geometry && typeof b.mesh.geometry.dispose === 'function') b.mesh.geometry.dispose();
-    if (b.mesh.material && typeof b.mesh.material.dispose === 'function') b.mesh.material.dispose();
+    try { if (b.mesh.parent && b.mesh.parent.remove) b.mesh.parent.remove(b.mesh); } catch (_) {}
+    try { if (b.mesh.geometry && typeof b.mesh.geometry.dispose === 'function') b.mesh.geometry.dispose(); } catch (_) {}
+    try { if (b.mesh.material && typeof b.mesh.material.dispose === 'function') b.mesh.material.dispose(); } catch (_) {}
   }
   function sky(world) { const M = X.M; if (!M || !world) return; const u = world.sky && world.sky.material && world.sky.material.uniforms, f = world.scene && world.scene.fog;
     if (world.weather) M.setWind(world.weather.wind); if (world.sun) M.setSun(world.sun.dir);
     M.setSky({ top: u && u.top && u.top.value, hor: u && u.hor && u.hor.value, fogColor: f && f.color, fogNear: f && f.near, fogFar: f && f.far }); }
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
-  YZW.register({
+  const spec = {
     id: 'maritime', name: 'ים, נמל, מרינה, אוניות, סירה', dept: 'maritime', order: 45, provides: ['boat'], timeoutMs: 40000,
     async init(world, api) {
       if (!world || !api || !world.data || !world.data.W) return;
-      if (X.M || X.boat) this.dispose(world);
+      if (X.M || X.boat) spec.dispose(world);
       const myGen = ++X.gen;
       X.world = world;
       const W = world.data, WW = W.W;
@@ -40,9 +40,19 @@
       if (WW.sea) { X.seaWas = WW.sea.visible; WW.sea.visible = false; }
       api.on('env', () => { if (myGen !== X.gen) return; sky(world); }); sky(world);
     },
-    update(dt, world) { if (!X.M || !world) return; const safeDt = Number.isFinite(dt) && dt >= 0 ? dt : 0; if (world.data && world.data.W && world.data.W.sea) world.data.W.sea.visible = false; const cam = world.camera; if (cam && cam.far < 4500) { cam.far = 4500; cam.updateProjectionMatrix(); }   // ים עד האופק (המשחק חותך ב-fog+600)
-      X.M.update(safeDt, cam, { boats: X.boat ? [X.boat] : [] }); },
-    dispose(world) { X.gen++; world = world || X.world; X.world = null; const WW = world && world.data && world.data.W; if (WW && WW.sea) WW.sea.visible = X.seaWas; if (X.boat) { disposeBoatMesh(X.boat); X.boat = null; } if (X.M && X.M.dispose) X.M.dispose(); if (X.root && X.root.parent) X.root.parent.remove(X.root); X.root = null; X.M = null; },
+    update(dt, world) { if (!X.M || !world) return; const safeDt = Number.isFinite(dt) && dt >= 0 ? dt : 0; if (world.data && world.data.W && world.data.W.sea) try { world.data.W.sea.visible = false; } catch (_) {} const cam = world.camera; if (cam && cam.far < 4500) { try { cam.far = 4500; if (typeof cam.updateProjectionMatrix === 'function') cam.updateProjectionMatrix(); } catch (_) {} }   // ים עד האופק (המשחק חותך ב-fog+600)
+      try { X.M.update(safeDt, cam, { boats: X.boat ? [X.boat] : [] }); } catch (_) {} },
+    dispose(world) {
+      X.gen++;
+      world = world || X.world;
+      X.world = null;
+      const WW = world && world.data && world.data.W;
+      if (WW && WW.sea) try { WW.sea.visible = X.seaWas; } catch (_) {}
+      if (X.boat) { disposeBoatMesh(X.boat); X.boat = null; }
+      try { if (X.M && typeof X.M.dispose === 'function') X.M.dispose(); } catch (_) {}
+      try { if (X.root && X.root.parent && X.root.parent.remove) X.root.parent.remove(X.root); } catch (_) {}
+      X.root = null; X.M = null;
+    },
     modes: [{
       id: 'boat', name: 'סירה', icon: '🚤', sub: 'מהמרינה',
       enter(world, from, pos) {
@@ -82,6 +92,7 @@
         return { x: s.x, y: s.y, z: s.z, speed: Math.abs(s.u), alt: 0 };
       },
     }],
-    hudPanels: [{ id: 'boat', render(el, world) { if (!el || !world || !world.player || world.player.mode !== 'boat' || !X.boat || !X.mod) return; const s = X.boat.state; if (!s) return; el.textContent = `⚓ ${X.mod.knots(Math.abs(s.u || 0)).toFixed(0)} קשר${s.planing ? ' · גלישה' : ''}`; } }],
-  });
+    hudPanels: [{ id: 'boat', render(el, world) { if (!el || !world || !world.player || world.player.mode !== 'boat' || !X.boat || !X.mod) return; const s = X.boat.state; if (!s) return; let kts = 0; try { const v = typeof X.mod.knots === 'function' ? X.mod.knots(Math.abs(s.u || 0)) : 0; kts = Number.isFinite(v) ? v : 0; } catch (_) {} el.textContent = `⚓ ${kts.toFixed(0)} קשר${s.planing ? ' · גלישה' : ''}`; } }],
+  };
+  YZW.register(spec);
 })();

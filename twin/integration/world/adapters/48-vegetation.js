@@ -8,7 +8,8 @@
 (function () {
   'use strict';
   if (typeof window === 'undefined' || typeof YZW === 'undefined') return;
-  const V = window.YZVeg = { veg: null, root: null, world: null, keys: new Set(), pending: new Set(), fed: new Set(), F: null, lightT: 0, slots: 0, gen: 0 };
+  const V = { veg: null, root: null, world: null, keys: new Set(), pending: new Set(), fed: new Set(), F: null, lightT: 0, slots: 0, gen: 0 };
+  try { window.YZVeg = V; } catch (_) {}
   const qs = (() => { try { return new URLSearchParams((typeof location !== 'undefined' && location && location.search) || ''); } catch (_) { return { get: () => null }; } })();
   async function fetchJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(r.status + ' ' + url); let b = await r.arrayBuffer(); if (b.byteLength >= 2) { const u = new Uint8Array(b, 0, 2);
     if (u[0] === 0x1f && u[1] === 0x8b) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); } return JSON.parse(new TextDecoder().decode(b)); }
@@ -69,8 +70,8 @@
       const sync = () => { if (V.gen !== gen || !V.veg) return; if (world.weather && world.weather.wind) V.veg.setWind(world.weather.wind); if (world.clock && world.clock.date) V.veg.setDate(world.clock.date); }; if (api.on) api.on('env', sync); sync();
       if (api.eachTile) api.eachTile((t, kind) => { if (V.gen !== gen || !V.veg || !t) return; if (kind === 'remove') { V.fed.delete(t.key); if (V.keys.delete(t.key)) V.veg.removeTile(t.key); } else if (kind === 'add') add(world, t); else if (kind === 'lod') feed(world, t); });
     },
-    update(dt, world) { if (!V.veg || !world) return; const d = Number.isFinite(dt) && dt >= 0 ? dt : 0; if (world.camera && typeof V.veg.update === 'function') V.veg.update(world.camera, d); if (V.F && V.F.update) V.F.update(world); V.lightT = (Number.isFinite(V.lightT) ? V.lightT : 0) - d; if (V.lightT <= 0) { V.lightT = 1; farLight(world); } },
-    dispose(world) { V.gen++; if (V.veg) try { V.veg.dispose(); } catch (e) { /* */ } if (V.root && V.root.parent) V.root.parent.remove(V.root); V.root = null; V.veg = null; V.F = null; V.keys.clear(); V.pending.clear(); V.fed.clear(); V.slots = 0; V.lightT = 0; const w = world || V.world; V.world = null; const W = w && w.data && w.data.W; if (owns(W)) try { W.setTreesExternal(false); } catch (_) {} },
+    update(dt, world) { if (!V.veg || !world) return; const d = Number.isFinite(dt) && dt >= 0 ? dt : 0; if (world.camera && typeof V.veg.update === 'function') { try { V.veg.update(world.camera, d); } catch (_) {} } if (V.F && typeof V.F.update === 'function') { try { V.F.update(world); } catch (_) {} } V.lightT = (Number.isFinite(V.lightT) ? V.lightT : 0) - d; if (V.lightT <= 0) { V.lightT = 1; try { farLight(world); } catch (_) {} } },
+    dispose(world) { V.gen++; if (V.veg) try { V.veg.dispose(); } catch (e) { /* */ } if (V.root && V.root.parent) { try { V.root.parent.remove(V.root); } catch (_) {} } V.root = null; V.veg = null; V.F = null; V.keys.clear(); V.pending.clear(); V.fed.clear(); V.slots = 0; V.lightT = 0; const w = world || V.world; V.world = null; const W = w && w.data && w.data.W; if (owns(W)) try { W.setTreesExternal(false); } catch (_) {} },
     hudPanels: [{ id: 'veg', render(el, world) { if (!el || !world || !world.player) return; if (world.player.mode === 'dev' && V.keys.size) el.textContent = '🌳 צמחייה משוערת — אין עדיין נתוני עצים מ-OSM באשדוד'; } }],
   });
 })();

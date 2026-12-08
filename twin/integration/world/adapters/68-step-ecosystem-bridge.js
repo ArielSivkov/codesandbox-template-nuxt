@@ -22,7 +22,7 @@
     Object.freeze({ id: 'BIZ-LIDO-01', kind: 'business_ad', title: 'מתחם מסעדות ועסקים – טיילת לידו (עולם היזמים)', E: 165695.0, N: 635150.0, h: 4.5, w: 12.0, glb: null, color: 0xec4899 })
   ]);
 
-  window.YZW.register({
+  var spec = {
     id: 'step-ecosystem-bridge',
     name: 'גשר עולם היזמים ו-204 מכלולי STEP/GLB (A27 Rev 8.3)',
     order: 68,
@@ -30,7 +30,7 @@
       var T = window.THREE;
       if (!T || typeof T.Group !== 'function' || typeof T.CylinderGeometry !== 'function' || typeof T.MeshStandardMaterial !== 'function' || typeof T.InstancedMesh !== 'function' || typeof T.Object3D !== 'function' || typeof T.Color !== 'function') return;
       if (!world || !world.scene || typeof world.scene.add !== 'function') return;
-      if (S.group) this.dispose(S.world || world);
+      if (S.group) spec.dispose(S.world || world);
       S.world = world;
       S.group = new T.Group();
       S.group.name = 'esh27-step-ecosystem-bridge-rev83';
@@ -44,46 +44,52 @@
       var inst = new T.InstancedMesh(pinGeo, pinMat, ECOSYSTEM_NODES.length);
       inst.name = 'ecosystem-pins-instanced';
       inst.frustumCulled = false;
-      var dummy = new T.Object3D();
-      var col = new T.Color();
-      var W = (world.data && world.data.W) || window.W27;
-
-      for (var i = 0; i < ECOSYSTEM_NODES.length; i++) {
-        var n = ECOSYSTEM_NODES[i];
-        var px = n.E - 166263.8, py = 0, pz = -(n.N - 634919.8);
-        if (W && typeof W.toScene === 'function' && window.ITM && typeof window.ITM.itmToSample === 'function') {
-          try {
-            var smp = window.ITM.itmToSample(n.E, n.N);
-            var sc = (smp && Number.isFinite(smp.E) && Number.isFinite(smp.N)) ? W.toScene(smp.E, smp.N) : null;
-            if (sc && Number.isFinite(sc.x) && Number.isFinite(sc.z)) {
-              px = sc.x; pz = sc.z;
-              var hv = typeof W.H === 'function' ? W.H(px, pz) : 0;
-              py = Number.isFinite(hv) ? Math.max(hv, 0) : 0;
-            }
-          } catch (_) { /* keep fallback ITM offset */ }
-        }
-        dummy.position.set(px, py + n.h + 3.0, pz);
-        dummy.updateMatrix();
-        inst.setMatrixAt(i, dummy.matrix);
-        if (typeof inst.setColorAt === 'function') {
-          inst.setColorAt(i, col.setHex(n.color));
-        }
-      }
-      inst.instanceMatrix.needsUpdate = true;
-      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-      var regCopy = ECOSYSTEM_NODES.map(function (item) { return Object.assign({}, item); });
-      inst.userData = { ecosystemNodes: regCopy, rev: '8.3-hour83', assembliesCount: 204 };
-
       S.beacons = inst;
-      S.registry = regCopy;
-      S.group.add(inst);
-      world.scene.add(S.group);
-      try { if (!Object.isFrozen(world)) world.ecosystemRegistry = regCopy; } catch (_) {}
+      try {
+        var dummy = new T.Object3D();
+        var col = new T.Color();
+        var W = (world.data && world.data.W) || window.W27;
+
+        for (var i = 0; i < ECOSYSTEM_NODES.length; i++) {
+          var n = ECOSYSTEM_NODES[i];
+          var px = n.E - 166263.8, py = 0, pz = -(n.N - 634919.8);
+          if (W && typeof W.toScene === 'function' && window.ITM && typeof window.ITM.itmToSample === 'function') {
+            try {
+              var smp = window.ITM.itmToSample(n.E, n.N);
+              var sc = (smp && Number.isFinite(smp.E) && Number.isFinite(smp.N)) ? W.toScene(smp.E, smp.N) : null;
+              if (sc && Number.isFinite(sc.x) && Number.isFinite(sc.z)) {
+                px = sc.x; pz = sc.z;
+                var hv = typeof W.H === 'function' ? W.H(px, pz) : 0;
+                py = Number.isFinite(hv) ? Math.max(hv, 0) : 0;
+              }
+            } catch (_) { /* keep fallback ITM offset */ }
+          }
+          dummy.position.set(px, py + n.h + 3.0, pz);
+          dummy.updateMatrix();
+          inst.setMatrixAt(i, dummy.matrix);
+          if (typeof inst.setColorAt === 'function') {
+            inst.setColorAt(i, col.setHex(n.color));
+          }
+        }
+        inst.instanceMatrix.needsUpdate = true;
+        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+        var regCopy = ECOSYSTEM_NODES.map(function (item) { return Object.assign({}, item); });
+        inst.userData = { ecosystemNodes: regCopy, rev: '8.3-hour83', assembliesCount: 204 };
+
+        S.registry = regCopy;
+        S.group.add(inst);
+        world.scene.add(S.group);
+        try { if (!Object.isFrozen(world)) world.ecosystemRegistry = regCopy; } catch (_) {}
+      } catch (_) {
+        spec.dispose(world);
+      }
     },
     update: function (dt) {
       if (!S.beacons || !Number.isFinite(dt) || dt <= 0) return;
       S.time = (S.time + Math.min(dt, 0.25)) % (Math.PI * 200);
-      S.beacons.position.y = Math.sin(S.time * 2.2) * 0.45;
+      if (S.beacons.position && !Object.isFrozen(S.beacons.position)) {
+        try { S.beacons.position.y = Math.sin(S.time * 2.2) * 0.45; } catch (_) {}
+      }
     },
     dispose: function (world) {
       world = world || S.world;
@@ -114,5 +120,6 @@
       S.registry = null;
       S.world = null;
     }
-  });
+  };
+  window.YZW.register(spec);
 })();

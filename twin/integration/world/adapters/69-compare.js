@@ -331,14 +331,14 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     C.h = P.norm360(C.h - C.conv - C.offset);   // עד שהמצפן מדווח: ממשיכים מהכיוון שהדמות הביטה אליו
     C.player = world.scene.getObjectByName('player') || null;
     if (YZW.intro) YZW.intro.on = false;   // מעוף הפתיחה לא ירוץ מעל המבט הזה
-    if (window.YZW && YZW.closeSheet) YZW.closeSheet();
-    if (window.YZAcct && YZAcct.close) YZAcct.close();
-    if (window.YZMP && YZMP.close) YZMP.close();
-    if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel();
-    if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud();
-    if (window.G27NPC && G27NPC.ui) G27NPC.ui.close();
+    try { if (window.YZW && YZW.closeSheet) YZW.closeSheet(); } catch (_) {}
+    try { if (window.YZAcct && YZAcct.close) YZAcct.close(); } catch (_) {}
+    try { if (window.YZMP && YZMP.close) YZMP.close(); } catch (_) {}
+    try { if (window.YZW_VersionHUD && YZW_VersionHUD.closePanel) YZW_VersionHUD.closePanel(); } catch (_) {}
+    try { if (window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud) ESH27UnifiedSuite.closeHud(); } catch (_) {}
+    try { if (window.G27NPC && G27NPC.ui && G27NPC.ui.close) G27NPC.ui.close(); } catch (_) {}
     ['menu', 'env', 'mine', 'card'].forEach(id => { const el = $(id); if (el) el.style.display = 'none'; });
-    document.body.classList.remove('yz-card-open');
+    try { document.body.classList.remove('yz-card-open'); } catch (_) {}
     const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
     document.body.classList.add('yz-cmp'); build(); C.pn = P.panes(innerWidth, innerHeight); layout(); addEventListener('resize', onResize); addEventListener('orientationchange', onResize); addEventListener('keydown', onKey, true);
     oriStart(true); gpsStart(); camStart(); loadStored(); stepPose(0); applyCamera(); ui();
@@ -347,16 +347,23 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
   }
   function exit(world) {
     if (!C.on) return; C.on = false;
-    camStop(); gpsStop(); oriStop(); removeEventListener('resize', onResize); removeEventListener('orientationchange', onResize); removeEventListener('keydown', onKey, true);
-    if (C.clearDrag) { removeEventListener('blur', C.clearDrag); document.removeEventListener('visibilitychange', C.clearDrag); C.clearDrag = null; }
-    const el = $('yzCmp'); if (el) el.remove(); C.video = null; document.body.classList.remove('yz-cmp');
-    if (C.player) C.player.visible = true;
+    try { camStop(); } catch (_) {}
+    try { gpsStop(); } catch (_) {}
+    try { oriStop(); } catch (_) {}
+    try { removeEventListener('resize', onResize); } catch (_) {}
+    try { removeEventListener('orientationchange', onResize); } catch (_) {}
+    try { removeEventListener('keydown', onKey, true); } catch (_) {}
+    if (C.clearDrag) { try { removeEventListener('blur', C.clearDrag); } catch (_) {} try { document.removeEventListener('visibilitychange', C.clearDrag); } catch (_) {} C.clearDrag = null; }
+    try { const el = $('yzCmp'); if (el) el.remove(); } catch (_) {}
+    C.video = null;
+    try { document.body.classList.remove('yz-cmp'); } catch (_) {}
+    if (C.player) try { C.player.visible = true; } catch (_) {}
     const w = world || W0, s = C.saved;
     if (s && w && w.camera && w.renderer && w.G27 && w.G27.S) {
       const cam = w.camera, S = w.G27.S;
-      w.renderer.domElement.style.cssText = s.css; w.renderer.setSize(s.w, s.h, false);
-      cam.rotation.order = s.order; cam.fov = s.fov; cam.aspect = s.aspect; cam.near = s.near; cam.updateProjectionMatrix(); S.cam.pitch = s.camPitch; S.cam.dist = s.camDist;
-      dispatchEvent(new Event('resize'));   // אם המסך הסתובב בזמן המצב – המשחק מתאים את עצמו לגודל הנוכחי
+      try { w.renderer.domElement.style.cssText = s.css; w.renderer.setSize(s.w, s.h, false); } catch (_) {}
+      try { cam.rotation.order = s.order; cam.fov = s.fov; cam.aspect = s.aspect; cam.near = s.near; if (typeof cam.updateProjectionMatrix === 'function') cam.updateProjectionMatrix(); S.cam.pitch = s.camPitch; S.cam.dist = s.camDist; } catch (_) {}
+      try { dispatchEvent(new Event('resize')); } catch (_) {}   // אם המסך הסתובב בזמן המצב – המשחק מתאים את עצמו לגודל הנוכחי
     }
     C.saved = null;
   }
@@ -369,13 +376,13 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
     return { x: C.pos.x, y: C.ground || 0, z: C.pos.z, speed: 0, alt: P.EYE_M };
   }
 
-  YZW.register({
+  const spec = {
     id: 'compare', name: 'השוואה למציאות (מצלמה מול העולם)', dept: 'integration', order: 69, late: true,
     scripts: ['js/comparepose.js', 'js/comparecov.js'],
     requires: () => !!(window.ComparePose && window.CompareCov),
     init(world, api) {
       if (!world || !api) return;
-      if (W0 || $('yzCmpCss')) this.dispose(W0 || world);
+      if (W0 || $('yzCmpCss')) spec.dispose(W0 || world);
       const myGen = ++C.gen;
       P = window.ComparePose; V = window.CompareCov; W0 = world; API = api;
       const st = document.createElement('style'); st.id = 'yzCmpCss'; st.textContent = CSS; if (document.head) document.head.appendChild(st);
@@ -384,16 +391,25 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
       if (qs.get('compare') === '1') { const go = () => { if (myGen !== C.gen) return; if (C.bootT) clearTimeout(C.bootT); C.bootT = setTimeout(() => { C.bootT = null; if (myGen === C.gen && W0 && YZW.mode() !== 'compare') YZW.setMode('compare'); }, 300); }; if (world.stats && world.stats.startMs) go(); else api.on('started', go); }
     },
     update() { if (C.on) applyCamera(); },   // late: אחרי כל מי שנוגע במצלמה (המשחק, תוסף המצלמה)
-    dispose(world) { C.gen++; if (C.bootT) { clearTimeout(C.bootT); C.bootT = null; } if (C.on) exit(world || W0); const st = $('yzCmpCss'); if (st) st.remove(); C.caps = []; C.cov = new Map(); C.ringKey = ''; C.bytes = 0; C.seq = 0; C.raw = null; C.busy = false; W0 = null; API = null; },
+    dispose(world) {
+      C.gen++;
+      if (C.bootT) { try { clearTimeout(C.bootT); } catch (_) {} C.bootT = null; }
+      try { if (C.on) exit(world || W0); } catch (_) {}
+      try { const st = $('yzCmpCss'); if (st) st.remove(); } catch (_) {}
+      C.caps = []; C.cov = new Map(); C.ringKey = ''; C.bytes = 0; C.seq = 0; C.raw = null; C.busy = false; W0 = null; API = null;
+    },
     modes: [{ id: 'compare', name: 'השוואה למציאות', icon: '📷', sub: 'מצלמה מול העולם', kind: 'plugin', enter, exit, update: modeUpdate }],
-  });
-  window.YZCompare = {
-    get on() { return C.on; }, capture: () => capture('manual'), zipBytes, exportZip, wipe: () => wipe(null, true), leave,
-    read: id => Promise.all([DB.get('meta', id), DB.get('img', id)]).then(([meta, img]) => ({ meta, cam: img ? new Uint8Array(img.cam) : null, world: img ? new Uint8Array(img.world) : null })),
-    state: () => ({ on: C.on, from: C.from, heading: C.h, worldHeading: C.on ? worldHeading() : null, pitch: C.p, roll: C.r, conv: C.conv, offset: C.offset, pos: C.pos && { x: C.pos.x, z: C.pos.z }, eye: Object.assign({}, C.eye),
-      vfov: C.vfov, hfov: C.hfov, fovLong: C.fovLong, fovSrc: C.fovSrc, video: C.vid || null, camErr: C.camErr, live: !!(C.video && C.video.readyState >= 2 && C.video.videoWidth), trackState: C.track ? C.track.readyState : null,
-      gps: gpsSafe(), compass: P ? P.compassState(C.raw) : null, source: C.raw ? C.raw.source : null, count: C.caps.length, bytes: C.bytes, ring: (C.ring || []).slice(), auto: C.auto, busy: C.busy, badges: (C.badges || []).slice(), target: C.target, panes: C.pn, oriPerm: C.oriPerm }),
-    set auto(v) { C.auto = !!v; }, get track() { return C.track; },
   };
+  YZW.register(spec);
+  try {
+    window.YZCompare = {
+      get on() { return C.on; }, capture: () => capture('manual'), zipBytes, exportZip, wipe: () => wipe(null, true), leave,
+      read: id => Promise.all([DB.get('meta', id), DB.get('img', id)]).then(([meta, img]) => ({ meta, cam: img ? new Uint8Array(img.cam) : null, world: img ? new Uint8Array(img.world) : null })),
+      state: () => ({ on: C.on, from: C.from, heading: C.h, worldHeading: C.on ? worldHeading() : null, pitch: C.p, roll: C.r, conv: C.conv, offset: C.offset, pos: C.pos && { x: C.pos.x, z: C.pos.z }, eye: Object.assign({}, C.eye),
+        vfov: C.vfov, hfov: C.hfov, fovLong: C.fovLong, fovSrc: C.fovSrc, video: C.vid || null, camErr: C.camErr, live: !!(C.video && C.video.readyState >= 2 && C.video.videoWidth), trackState: C.track ? C.track.readyState : null,
+        gps: gpsSafe(), compass: P ? P.compassState(C.raw) : null, source: C.raw ? C.raw.source : null, count: C.caps.length, bytes: C.bytes, ring: (C.ring || []).slice(), auto: C.auto, busy: C.busy, badges: (C.badges || []).slice(), target: C.target, panes: C.pn, oriPerm: C.oriPerm }),
+      set auto(v) { C.auto = !!v; }, get track() { return C.track; },
+    };
+  } catch (_) {}
   function gpsSafe() { try { return C.on ? gpsInfo() : null; } catch (e) { return null; } }
 })();

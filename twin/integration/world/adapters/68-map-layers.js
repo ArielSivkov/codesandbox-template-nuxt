@@ -96,7 +96,9 @@
   if (typeof module !== 'undefined' && module && module.exports) module.exports = L;
   if (typeof window !== 'undefined') try { window.YZMapLayers = L; } catch (_) {}
   if (typeof YZW === 'undefined' || typeof document === 'undefined') return;
-  if (/[?&](map|maplayers)=0\b/.test(location.search)) return;
+  let mapSearch = '';
+  try { mapSearch = (typeof location !== 'undefined' && location && typeof location.search === 'string') ? location.search : ''; } catch (_) { mapSearch = ''; }
+  if (/[?&](map|maplayers)=0\b/.test(mapSearch)) return;
 
   // ---------- חלק דפדפן
   const fmt = (v, d = 0) => Number(v).toLocaleString('he-IL', { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -235,7 +237,7 @@
       if (r.kind === 'street') { S.sel = null; S.street = r.name; goTo(r.x, r.z, 16.5); show(''); }
       else { S.street = null; const ll = goTo(r.x, r.z, 18), bb = W.data.buildingById ? W.data.buildingById(r.id) : null; if (bb && ll) buildingCard(bb, ll); } });
   }
-  function closeSearch() { if (!ui) return; ui.srch.style.display = 'none'; const sb = ui.tools.querySelector('[data-t=srch]'); if (sb) sb.classList.remove('on'); ui.q.blur(); }
+  function closeSearch() { if (!ui) return; try { if (ui.srch && ui.srch.style) ui.srch.style.display = 'none'; } catch (_) {} try { const sb = ui.tools && ui.tools.querySelector('[data-t=srch]'); if (sb && sb.classList) sb.classList.remove('on'); } catch (_) {} try { if (ui.q && typeof ui.q.blur === 'function') ui.q.blur(); } catch (_) {} }
 
   // ---------- הנכסים שלי
   function mineList() {
@@ -293,23 +295,40 @@
     return false;
   }
 
-  YZW.register({
+  const dispose = () => spec.dispose();
+  const spec = {
     id: 'map-layers', name: 'מפה דו־ממדית: בניינים, מגרש, חיפוש, נכסים', dept: 'integration (ממפת היזם)', order: 68,
-    requires: () => !!window.YZMap,
+    requires: () => typeof window !== 'undefined' && !!window.YZMap,
     init(world) {
       if (!world) return;
-      if (ui) this.dispose();
-      W = world; M = window.YZMap; if (!M || !M.layers || !M.el) throw new Error('64-map.js בלי ווים (layers/onTap) – צריך את הגרסה המעודכנת');
+      if (ui) dispose();
+      W = world; M = typeof window !== 'undefined' ? window.YZMap : null; if (!M || !M.layers || !M.el) throw new Error('64-map.js בלי ווים (layers/onTap) – צריך את הגרסה המעודכנת');
       build(); M.layers.push(layer); M.onTap = onTap; M.onEsc = onEsc;
       origClose = M.close;
-      M.close = () => { if (ui) { closeSearch(); hideCard(); } if (origClose) origClose(); };
+      M.close = () => {
+        if (ui) { try { closeSearch(); } catch (_) {} try { hideCard(); } catch (_) {} }
+        if (typeof origClose === 'function') { try { origClose(); } catch (_) {} }
+      };
     },
-    dispose() { for (const id of timers) clearTimeout(id); timers.clear();
-      if (M) { if (origClose) { M.close = origClose; origClose = null; } const i = M.layers.indexOf(layer); if (i >= 0) M.layers.splice(i, 1); if (M.onTap === onTap) M.onTap = null; if (M.onEsc === onEsc) M.onEsc = null;
-        if (M.el) M.el.classList.remove('yzPanel'); M.dirty = true; }
+    dispose() {
+      for (const id of timers) try { clearTimeout(id); } catch (_) {}
+      timers.clear();
+      if (M) {
+        if (origClose) { try { M.close = origClose; } catch (_) {} origClose = null; }
+        try { const i = Array.isArray(M.layers) ? M.layers.indexOf(layer) : -1; if (i >= 0) M.layers.splice(i, 1); } catch (_) {}
+        try { if (M.onTap === onTap) M.onTap = null; } catch (_) {}
+        try { if (M.onEsc === onEsc) M.onEsc = null; } catch (_) {}
+        try { if (M.el && M.el.classList) M.el.classList.remove('yzPanel'); } catch (_) {}
+        try { M.dirty = true; } catch (_) {}
+      }
       S.panel = ''; S.sel = null; S.street = null; S.drawSig = ''; S.idx = null; S.idxN = -1;
-      if (ui) { ['tools', 'srch', 'card', 'draw', 'leg', 'css'].forEach(k => ui[k].remove()); ui = null; }
-      W = null; M = null; },
-  });
+      if (ui) {
+        ['tools', 'srch', 'card', 'draw', 'leg', 'css'].forEach(k => { try { if (ui[k] && ui[k].remove) ui[k].remove(); } catch (_) {} });
+        ui = null;
+      }
+      W = null; M = null;
+    },
+  };
+  YZW.register(spec);
   _browserS = S;
 })();

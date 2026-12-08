@@ -11,7 +11,7 @@
   // פרמטרי לילה – מכוילים מול תמונות השטח של אריאל (סבבי שימור-שיפור, rounds/*.json)
   const WIN = typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null);
   const NIGHT = Object.assign({ amb: 0.95, sky: 0x8c8678, gnd: 0x6e5c48, ev: 0.25, pool: 26, poolOp: 0.85, win: 0.9, lamp: 4.5, lampY: 8, ground: 0x3a3022 }, (WIN && WIN.YZNight) || {});
-  if (WIN) WIN.YZNight = NIGHT;
+  try { if (WIN) WIN.YZNight = NIGHT; } catch (_) {}
   // זוהר ראש הפנס (01.12, משימה 8 ②): נמדד בצילומי הלילה של אריאל (data/photo-analysis/night-2026-11-30.json → lamp_core,
   // tools/night_halo.py): טבעת 40–80 פיקס' ממוצע 1/0.949/0.838, טבעת 80–120 ‏1/0.905/0.756 (ליניארי, כולל איזון לבן של המצלמה –
   // משוער, 2 צילומים). היה 255,245,220 → 255,190,110 (כתום, ΔE 51 בטבעת החיצונית). הטבעת החיצונית מוקטנת לבהירות הקודמת (Y 0.575).
@@ -76,14 +76,14 @@
     for (let i = 0; i < n; i++) { const x = pos[i * 2], z = pos[i * 2 + 1], g = Math.max(0, H(x, z)), w = lampFade(Math.hypot(x - P.x, z - P.z), edge); wSum += w;
       v.set(x, g + 0.4, z); m.compose(v, q, s); A.pools.setMatrixAt(i, m); A.pools.setColorAt(i, c.setScalar(w)); lp.setXYZ(i, x, g + NIGHT.lampY, z); lc.setXYZ(i, w, w, w); }
     A.pools.instanceMatrix.needsUpdate = true; if (A.pools.instanceColor) A.pools.instanceColor.needsUpdate = true; lp.needsUpdate = true; lc.needsUpdate = true; A.edge = edge; A.wSum = wSum; A.lamps.geometry.setDrawRange(0, n); A.lamps.geometry.computeBoundingSphere(); A.pools.computeBoundingSphere(); A.cnt = n;
-    if (typeof A.onRebuild === 'function') A.onRebuild(world);   // 53-materials-hd: פנסים שמוארים בשיידר – הכתם שלהם מוחלש (בלי ספירה כפולה)
+    if (typeof A.onRebuild === 'function') try { A.onRebuild(world); } catch (_) {}   // 53-materials-hd: פנסים שמוארים בשיידר – הכתם שלהם מוחלש (בלי ספירה כפולה)
   }
   function grade(world) {
     if (!world) return;
     const el = world.sun && Number.isFinite(world.sun.elevation) ? world.sun.elevation : 30, r = world.renderer;
     const weather = world.weather || { cloud: 0, aqi: 0, visibility: 20000 }, cloud = clamp(weather.cloud, 0, 1);
     A.night = clamp((2 - el) / 8, 0, 1); A.golden = clamp(1 - Math.abs(el - 6) / 9, 0, 1) * (1 - cloud * 0.8);
-    if (r) r.toneMappingExposure = 1.05 + A.golden * 0.18 + A.night * NIGHT.ev;   // מצב לילה של טלפון: חשיפה ארוכה
+    if (r) try { r.toneMappingExposure = 1.05 + A.golden * 0.18 + A.night * NIGHT.ev; } catch (_) {}   // מצב לילה של טלפון: חשיפה ארוכה
     if (world.sunLight) { if (A.golden > 0.05) world.sunLight.color.lerp(C(0xff9a48), A.golden * 0.85); world.sunLight.intensity *= 1 + A.golden * 0.45; }
     if (world.hemi) { world.hemi.color.set(0xdcecff).lerp(C(0xffc08a), A.golden * 0.65).lerp(C(0x3a4c7a), A.night); world.hemi.groundColor.set(0xa08f70).lerp(C(0x6a4a3a), A.golden * 0.4).lerp(C(0x2a2018), A.night);
       world.hemi.intensity = Math.max(world.hemi.intensity, NIGHT.amb * A.night + 0.18);   // אור עירוני מוחזר בלילה (לפי תמונות השטח: קירות טיח מוארים)
@@ -112,13 +112,13 @@
   }
   A.rebuild = rebuildLamps;   // לבדיקה (integration/tools/test-night-fade.js)
   A.HALO = HALO;              // לבדיקה (integration/tools/test-night-color.js)
-  if (WIN) WIN.YZAtmoLite = A;
+  if (WIN) try { WIN.YZAtmoLite = A; } catch (_) {}
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
-  YZW.register({
+  const spec = {
     id: 'atmo-lite', name: 'אווירה: יום/לילה, אורות עיר, אובך (גישור)', dept: 'integration → atmosphere', order: 30,
     init(world, api) {
       if (!world || !api || typeof THREE === 'undefined' || typeof THREE.PlaneGeometry !== 'function' || typeof THREE.InstancedMesh !== 'function' || typeof THREE.BufferGeometry !== 'function' || typeof THREE.Points !== 'function' || typeof THREE.Color !== 'function') return;
-      this.dispose(world);
+      spec.dispose(world);
       const gen = ++A.gen;
       A.world = world;
       const g = api.group(); A.root = g; const MAX = 700;
@@ -151,30 +151,37 @@
       world = world || A.world;
       A.world = null;
       const MAT = world && world.data && world.data.MAT;
-      if (MAT && MAT.wall) { MAT.wall.emissiveMap = null; MAT.wall.emissive.set(0); MAT.wall.needsUpdate = true; }
-      for (const k of ['road', 'walk', 'terrain']) { const m = MAT && MAT[k]; if (m && m.emissive) m.emissive.setHex(0); }
-      if (A.mask) { A.mask.dispose(); A.mask = null; }
+      if (MAT && MAT.wall) { try { MAT.wall.emissiveMap = null; if (MAT.wall.emissive && MAT.wall.emissive.set) MAT.wall.emissive.set(0); MAT.wall.needsUpdate = true; } catch (_) {} }
+      for (const k of ['road', 'walk', 'terrain']) { const m = MAT && MAT[k]; if (m && m.emissive) try { m.emissive.setHex(0); } catch (_) {} }
+      if (A.mask) { try { if (A.mask.dispose) A.mask.dispose(); } catch (_) {} A.mask = null; }
       if (A.pools) {
-        if (A.pools.parent) A.pools.parent.remove(A.pools);
-        if (A.pools.geometry && A.pools.geometry.dispose) A.pools.geometry.dispose();
-        if (A.pools.material) { if (A.pools.material.map && A.pools.material.map.dispose) A.pools.material.map.dispose(); if (A.pools.material.dispose) A.pools.material.dispose(); }
-        if (A.pools.dispose) A.pools.dispose();
+        try { if (A.pools.parent && A.pools.parent.remove) A.pools.parent.remove(A.pools); } catch (_) {}
+        try { if (A.pools.geometry && A.pools.geometry.dispose) A.pools.geometry.dispose(); } catch (_) {}
+        if (A.pools.material) {
+          try { if (A.pools.material.map && A.pools.material.map.dispose) A.pools.material.map.dispose(); } catch (_) {}
+          try { if (A.pools.material.dispose) A.pools.material.dispose(); } catch (_) {}
+        }
+        try { if (A.pools.dispose) A.pools.dispose(); } catch (_) {}
       }
       if (A.lamps) {
-        if (A.lamps.parent) A.lamps.parent.remove(A.lamps);
-        if (A.lamps.geometry && A.lamps.geometry.dispose) A.lamps.geometry.dispose();
-        if (A.lamps.material) { if (A.lamps.material.map && A.lamps.material.map.dispose) A.lamps.material.map.dispose(); if (A.lamps.material.dispose) A.lamps.material.dispose(); }
+        try { if (A.lamps.parent && A.lamps.parent.remove) A.lamps.parent.remove(A.lamps); } catch (_) {}
+        try { if (A.lamps.geometry && A.lamps.geometry.dispose) A.lamps.geometry.dispose(); } catch (_) {}
+        if (A.lamps.material) {
+          try { if (A.lamps.material.map && A.lamps.material.map.dispose) A.lamps.material.map.dispose(); } catch (_) {}
+          try { if (A.lamps.material.dispose) A.lamps.material.dispose(); } catch (_) {}
+        }
       }
       if (A.stars) {
-        if (A.stars.parent) A.stars.parent.remove(A.stars);
-        if (A.stars.geometry && A.stars.geometry.dispose) A.stars.geometry.dispose();
-        if (A.stars.material && A.stars.material.dispose) A.stars.material.dispose();
+        try { if (A.stars.parent && A.stars.parent.remove) A.stars.parent.remove(A.stars); } catch (_) {}
+        try { if (A.stars.geometry && A.stars.geometry.dispose) A.stars.geometry.dispose(); } catch (_) {}
+        try { if (A.stars.material && A.stars.material.dispose) A.stars.material.dispose(); } catch (_) {}
       }
-      if (A.root && A.root.parent && A.root.parent.remove) A.root.parent.remove(A.root);
+      try { if (A.root && A.root.parent && A.root.parent.remove) A.root.parent.remove(A.root); } catch (_) {}
       A.root = null; A.pools = null; A.lamps = null; A.stars = null; A.lp = null; A.lampT = 0; A.lampDirty = false; A.haze = 0;
-      if (world && world.renderer) world.renderer.toneMappingExposure = 1.05;
+      if (world && world.renderer) try { world.renderer.toneMappingExposure = 1.05; } catch (_) {}
       A.cnt = 0;
     },
     hudPanels: [{ id: 'aqi', render(el, world) { if (!el || !world || !world.weather) return; const a = world.weather.aqi; if (a > 100) el.textContent = `😷 איכות אוויר ${Math.round(a)} — אובך`; } }],
-  });
+  };
+  YZW.register(spec);
 })();

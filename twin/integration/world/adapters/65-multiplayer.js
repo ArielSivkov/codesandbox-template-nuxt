@@ -99,19 +99,21 @@
   if (typeof module !== 'undefined' && module && module.exports) module.exports = core;
   if (!root || !root.YZW || typeof location === 'undefined') return;
 
-  const qs = new URLSearchParams(location.search), ROOM = (qs.get('mp') || '').trim().slice(0, 32);
+  let qs;
+  try { qs = new URLSearchParams(typeof location.search === 'string' ? location.search : ''); } catch (_) { qs = new URLSearchParams(''); }
+  const ROOM = (qs.get('mp') || '').trim().slice(0, 32);
   if (!ROOM) return;   // כבוי כברירת מחדל
   const SRV = (qs.get('mpsrv') || core.DEFAULT_SRV).replace(/\/+$/, ''), LINK_OK = core.roomOk(ROOM) && core.srvOk(SRV);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const MP = { core, room: ROOM, srv: SRV, ws: null, id: null, status: 'off', tries: 0, timer: 0, peers: new Map(), sent: 0, recv: 0, lastSent: null, sendT: 0, dead: false, full: false, userOff: false, muted: false,
     recvT: 0, pingT: 0, nick: '', W: null, grp: null, chip: null, panel: null };
-  root.YZMP = MP;
+  try { root.YZMP = MP; } catch (_) {}
   const now = () => performance.now() / 1000;
   const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } } };
   // כינוי: מהקישור (?mpn / ?p) או מה שנשמר במכשיר. שם החשבון לא נשלח לבד – רק מה שהשחקן כתב כאן בעצמו. ריק = השרת נותן "אורח-xxxx".
   MP.nick = core.cleanNick(qs.get('mpn') || qs.get('p') || store.get(core.NICK_KEY) || '');
   // GPS: ברגע שההתחלה במיקום האמיתי פעילה (קישור ?gps=1 או הכפתור בתפריט) – לא משדרים עד טעינה מחדש
-  function gpsCheck() { if (!MP.muted && (/[?&]gps=1/.test(location.search) || store.get('w27.gpsSpawn') === '1')) { MP.muted = true; chip(); } return MP.muted; }
+  function gpsCheck() { let s = ''; try { s = typeof location.search === 'string' ? location.search : ''; } catch (_) {} if (!MP.muted && (/[?&]gps=1/.test(s) || store.get('w27.gpsSpawn') === '1')) { MP.muted = true; chip(); } return MP.muted; }
   // ---------------------------------------------------------------- חיבור
   function setStatus(s) { MP.status = s; chip(); }
   function connect() {
@@ -230,11 +232,11 @@
     + '#yzMpP[hidden]{display:none}#yzMpP .h{display:flex;justify-content:space-between;align-items:center;gap:8px}#yzMpP .r{display:flex;gap:8px}#yzMpP .r>*{flex:1;min-width:0}'
     + '#yzMpP button,#yzMpP input{font:inherit;min-height:40px;border-radius:9px;border:1px solid rgba(255,255,255,.25);background:#1d2a3d;color:#eef3f8;padding:0 10px}#yzMpP #yzMpX{flex:0 0 40px;min-width:40px}#yzMpP #yzMpNS{flex:0 0 76px}'
     + '#yzMpP input{background:#0c1420;width:100%;box-sizing:border-box}#yzMpP small{color:#a9b4bc;font-size:11.5px;line-height:1.35}#yzMpP .w{background:rgba(230,184,77,.14);border:1px solid #e6b84d;border-radius:9px;padding:6px 8px;font-size:12.5px}#yzMpP label{font-size:12px;color:#a9b4bc;margin-bottom:-4px}#yzMpMsg:empty{display:none}#yzMpMsg{color:#5fd38d;font-size:12.5px}';
-  root.YZW.register({
+  const spec = {
     id: 'multiplayer', name: 'מרובה משתתפים (?mp=חדר)', dept: 'integration', order: 65,
     init(world, api) {
       if (!world || !api) return;
-      if (MP.chip || MP.panel || MP.vis || MP.key) this.dispose();
+      if (MP.chip || MP.panel || MP.vis || MP.key) spec.dispose();
       const myGen = MP.gen = (MP.gen || 0) + 1;
       MP.W = world; MP.grp = api.group('mp-ghosts'); MP.dead = false; MP.userOff = false; MP.tries = 0;
       const css = document.createElement('style'); css.id = 'yzMpCss'; css.textContent = CSS; document.head.appendChild(css);
@@ -246,13 +248,13 @@
       el.onclick = () => {
         const opening = pn.hidden;
         if (opening) {
-          if (root.YZW && root.YZW.closeSheet) root.YZW.closeSheet();
-          if (root.YZAcct && root.YZAcct.close) root.YZAcct.close();
-          if (root.YZW_VersionHUD && root.YZW_VersionHUD.closePanel) root.YZW_VersionHUD.closePanel();
-          if (root.ESH27UnifiedSuite && root.ESH27UnifiedSuite.closeHud) root.ESH27UnifiedSuite.closeHud();
-          if (root.G27NPC && root.G27NPC.ui) root.G27NPC.ui.close();
+          try { if (root.YZW && root.YZW.closeSheet) root.YZW.closeSheet(); } catch (_) {}
+          try { if (root.YZAcct && root.YZAcct.close) root.YZAcct.close(); } catch (_) {}
+          try { if (root.YZW_VersionHUD && root.YZW_VersionHUD.closePanel) root.YZW_VersionHUD.closePanel(); } catch (_) {}
+          try { if (root.ESH27UnifiedSuite && root.ESH27UnifiedSuite.closeHud) root.ESH27UnifiedSuite.closeHud(); } catch (_) {}
+          try { if (root.G27NPC && root.G27NPC.ui && root.G27NPC.ui.close) root.G27NPC.ui.close(); } catch (_) {}
           ['menu', 'env', 'mine', 'card'].forEach(id => { const x = document.getElementById(id); if (x) x.style.display = 'none'; });
-          document.body.classList.remove('yz-card-open');
+          try { if (document.body && document.body.classList) document.body.classList.remove('yz-card-open'); } catch (_) {}
           const mr = document.getElementById('yzMore'), mb = document.getElementById('yzMoreB');
           if (mr) mr.classList.remove('open');
           if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
@@ -293,9 +295,16 @@
     hudPanels: [{ id: 'mp', render(el) { if (!el) return; el.innerHTML = '👥 <b>' + esc(ROOM) + '</b> · ' + esc(core.label(MP.status, MP.peers.size, MP.muted)) + ' <small>נשלחו ' + MP.sent + ' · התקבלו ' + MP.recv + '</small>'; } }],
     dispose() {
       MP.gen = (MP.gen || 0) + 1; MP.gen++;
-      MP.dead = true; hangup(); if (MP.vis) { document.removeEventListener('visibilitychange', MP.vis); MP.vis = null; } if (MP.key) { if (typeof removeEventListener === 'function') removeEventListener('keydown', MP.key, true); MP.key = null; }
-      if (MP.chip) MP.chip.remove(); MP.chip = null; if (MP.panel) MP.panel.remove(); MP.panel = null; const css = document.getElementById('yzMpCss'); if (css) css.remove();
-      if (GEO) { for (const g of Object.values(GEO)) g.dispose(); GEO = null; } if (MP.grp && MP.grp.parent) MP.grp.parent.remove(MP.grp); MP.W = null; MP.grp = null; setStatus('off');
+      MP.dead = true; hangup();
+      if (MP.vis) { try { document.removeEventListener('visibilitychange', MP.vis); } catch (_) {} MP.vis = null; }
+      if (MP.key) { try { if (typeof removeEventListener === 'function') removeEventListener('keydown', MP.key, true); } catch (_) {} MP.key = null; }
+      if (MP.chip) { try { MP.chip.remove(); } catch (_) {} MP.chip = null; }
+      if (MP.panel) { try { MP.panel.remove(); } catch (_) {} MP.panel = null; }
+      try { const css = document.getElementById('yzMpCss'); if (css) css.remove(); } catch (_) {}
+      if (GEO) { for (const g of Object.values(GEO)) try { if (g && g.dispose) g.dispose(); } catch (_) {} GEO = null; }
+      try { if (MP.grp && MP.grp.parent && MP.grp.parent.remove) MP.grp.parent.remove(MP.grp); } catch (_) {}
+      MP.W = null; MP.grp = null; setStatus('off');
     },
-  });
+  };
+  root.YZW.register(spec);
 })(typeof window !== 'undefined' ? window : globalThis);

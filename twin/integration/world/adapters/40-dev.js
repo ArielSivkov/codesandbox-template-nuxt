@@ -29,7 +29,7 @@
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.88, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4 }));
     m.renderOrder = 2; return m;
   }
-  function clearOverlay() { for (const m of D.ov.values()) { D.grp.remove(m); m.geometry.dispose(); m.material.dispose(); } D.ov.clear(); }
+  function clearOverlay() { for (const m of D.ov.values()) { try { if (D.grp && D.grp.remove) D.grp.remove(m); } catch (_) {} try { if (m && m.geometry && m.geometry.dispose) m.geometry.dispose(); } catch (_) {} try { if (m && m.material && m.material.dispose) m.material.dispose(); } catch (_) {} } D.ov.clear(); }
   function setLayer(l) { if (l !== 'none' && l !== 'height' && l !== 'conf') return; D.layer = l; clearOverlay(); if (l !== 'none' && WLD && WLD.data && WLD.data.tiles) for (const t of WLD.data.tiles.values()) addTileOv(t); renderBar(); legend(); }
   function addTileOv(t) { if (D.layer === 'none' || D.ov.has(t.key)) return; const m = buildOverlay(t); if (m) { D.grp.add(m); D.ov.set(t.key, m); } }
   function syncLegPos() {
@@ -153,20 +153,21 @@
       <button class="btn" id="yzSrchB">🔍</button><button class="btn" id="yzLink">🔗</button><button class="btn" id="yzPres">🎬 מצגת</button><button class="btn" id="yzPlay">🎮 למשחק</button>
       <div id="yzSrch" style="display:${D.srchOpen ? 'block' : 'none'};width:100%"><input id="yzQ" placeholder="רחוב או בניין…" value="${esc(D.search)}" style="font:inherit;width:100%;padding:8px;border-radius:10px;border:1px solid #ffffff33;background:#0a111b;color:#eef3f8;user-select:text"><div id="yzRes"></div></div>`;
     el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => setLayer(b.dataset.l));
-    $('yzDraw').onclick = () => { D.draw = !D.draw; if (D.draw) { D.pts = []; drawPlot(); YZW.notice('✏ הקישו על הקרקע להוספת פינות; גרירה מסובבת מצלמה', { kind: 'info', ms: 2600 }); } renderBar(); };
-    if (D.draw) { $('yzDrawOk').onclick = finishPlot; $('yzDrawUndo').onclick = () => { D.pts.pop(); drawPlot(); renderBar(); }; $('yzDrawX').onclick = () => { D.draw = false; D.pts = []; drawPlot(); renderBar(); }; }
-    $('yzSrchB').onclick = () => { D.srchOpen = !D.srchOpen; renderBar(); if (D.srchOpen) $('yzQ').focus(); };
+    const bDraw = $('yzDraw'); if (bDraw) bDraw.onclick = () => { D.draw = !D.draw; if (D.draw) { D.pts = []; drawPlot(); YZW.notice('✏ הקישו על הקרקע להוספת פינות; גרירה מסובבת מצלמה', { kind: 'info', ms: 2600 }); } renderBar(); };
+    if (D.draw) { const bOk = $('yzDrawOk'), bUndo = $('yzDrawUndo'), bX = $('yzDrawX'); if (bOk) bOk.onclick = finishPlot; if (bUndo) bUndo.onclick = () => { D.pts.pop(); drawPlot(); renderBar(); }; if (bX) bX.onclick = () => { D.draw = false; D.pts = []; drawPlot(); renderBar(); }; }
+    const bSrch = $('yzSrchB'); if (bSrch) bSrch.onclick = () => { D.srchOpen = !D.srchOpen; renderBar(); if (D.srchOpen && $('yzQ')) $('yzQ').focus(); };
     const q = $('yzQ'); if (q) {
-      const fillRes = () => { const res = search(q.value);
-        $('yzRes').innerHTML = res.map((r, i) => `<button class="btn" data-r="${i}" style="margin:3px 0 0 4px">${r.kind === 'רחוב' ? '🛣' : '🏢'} ${esc(r.name)}</button>`).join('') || (q.value.length > 1 ? '<span class="mut">אין תוצאות באזור הטעון</span>' : '');
-        $('yzRes').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { const r = res[+b.dataset.r]; flyTo(r.x, r.z, r.b ? 160 : 300); if (r.b) { WLD.player.selected = r.b; WLD.G27.showCard(r.b); } D.srchOpen = false; renderBar(); }); };
+      const fillRes = () => { const res = search(q.value), rEl = $('yzRes'); if (!rEl) return;
+        rEl.innerHTML = res.map((r, i) => `<button class="btn" data-r="${i}" style="margin:3px 0 0 4px">${r.kind === 'רחוב' ? '🛣' : '🏢'} ${esc(r.name)}</button>`).join('') || (q.value.length > 1 ? '<span class="mut">אין תוצאות באזור הטעון</span>' : '');
+        rEl.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { const r = res[+b.dataset.r]; flyTo(r.x, r.z, r.b ? 160 : 300); if (r.b) { WLD.player.selected = r.b; WLD.G27.showCard(r.b); } D.srchOpen = false; renderBar(); }); };
       q.oninput = () => { D.search = q.value; fillRes(); };
       if (D.srchOpen && q.value.trim().length >= 2) fillRes();
     }
-    $('yzLink').onclick = () => { const it = WLD.coords.toITM(D.tx, D.tz), sel = WLD.player.selected;
+    const bLink = $('yzLink'); if (bLink) bLink.onclick = () => { const it = WLD.coords.toITM(D.tx, D.tz), sel = WLD.player.selected;
       const u = location.origin + location.pathname + `?mode=dev&at=${Math.round(it.E)},${Math.round(it.N)},${Math.round(D.dist)}` + (sel ? '&b=' + encodeURIComponent(sel.id) : '');
       history.replaceState(null, '', u); (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => YZW.notice('🔗 הקישור הועתק', { kind: 'info', ms: 1500 }), () => YZW.notice(u, { kind: 'info', ms: 6000 })); };
-    $('yzPres').onclick = () => YZW.setMode('present'); $('yzPlay').onclick = () => YZW.setMode('walk');
+    const bPres = $('yzPres'); if (bPres) bPres.onclick = () => YZW.setMode('present');
+    const bPlay = $('yzPlay'); if (bPlay) bPlay.onclick = () => YZW.setMode('walk');
     syncLegPos();
   }
 
@@ -179,7 +180,7 @@
   const clampD = d => Number.isFinite(d) ? Math.max(MIN_D, Math.min(MAX_D, d)) : 260;
   const GS = { ptr: new Map(), mode: null, multi: false, grab: null, hist: [], lastTap: null, tapT: null, lpT: null, moved: false, t0: 0, two: null };
   D.phi = 0.95; D.vel = null; D.vyaw = 0; D.still = 0; D.ty = 0;
-  const RC = typeof THREE !== 'undefined' ? new THREE.Raycaster() : null, NDC = typeof THREE !== 'undefined' ? new THREE.Vector2() : null;
+  const RC = (typeof THREE !== 'undefined' && THREE && typeof THREE.Raycaster === 'function') ? new THREE.Raycaster() : null, NDC = (typeof THREE !== 'undefined' && THREE && typeof THREE.Vector2 === 'function') ? new THREE.Vector2() : null;
   function rayPlane(cx, cy, y) {
     if (!WLD || !WLD.renderer || !WLD.renderer.domElement || !WLD.camera || !RC || !NDC || !Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(y)) return null;
     const r = WLD.renderer.domElement.getBoundingClientRect(); if (!r || !(r.width > 0) || !(r.height > 0)) return null;
@@ -213,7 +214,7 @@
       if (hide && o.visible) { o.visible = false; AH.hidden.add(o); } else if (!hide && AH.hidden.has(o)) { o.visible = true; AH.hidden.delete(o); } }
     for (const t of W.tiles.values()) if (t.roadGrp) for (const m of t.roadGrp.children) if (m.material === W.MAT.walk) m.visible = band < 2;
   }
-  function aerialRestore(world) { for (const o of AH.hidden) o.visible = true; AH.hidden.clear(); AH.band = 0; const W = world.data.W; for (const t of W.tiles.values()) if (t.roadGrp) for (const m of t.roadGrp.children) m.visible = true; }
+  function aerialRestore(world) { for (const o of AH.hidden) try { o.visible = true; } catch (_) {} AH.hidden.clear(); AH.band = 0; const W = world && world.data && world.data.W; if (W && W.tiles) for (const t of W.tiles.values()) if (t && t.roadGrp && t.roadGrp.children) for (const m of t.roadGrp.children) try { m.visible = true; } catch (_) {} }
   const kill = () => { D.vel = null; D.vyaw = 0; D.fly = null; D.tr = null; };
   function pickBuilding(cx, cy) {
     if (!WLD || !WLD.data || !WLD.data.W || !WLD.renderer || !WLD.renderer.domElement || !WLD.camera || !RC || !NDC || !Number.isFinite(cx) || !Number.isFinite(cy)) return null;
@@ -318,14 +319,16 @@
   function onCancel(e) { GS.ptr.delete(e.pointerId); clearTimeout(GS.lpT); if (!GS.ptr.size) { GS.mode = null; GS.grab = null; } }
 
   if (typeof window === 'undefined' || typeof YZW === 'undefined') return;
-  window.YZDev = { D, GS, drop: (x, y) => dropHere(x, y), addPoint: (...a) => addPoint(...a), finish: () => finishPlot(), stats: () => plotStats(), validate: (p, c) => validate(p, c), setLayer: l => setLayer(l), startDraw: () => { D.draw = true; D.pts = []; drawPlot(); renderBar(); },
-    set(o) { if (!o || typeof o !== 'object') return; const nd = o.dist != null ? safeNum(o.dist) : NaN, nt = o.tilt != null ? safeNum(o.tilt) : NaN, ny = o.yaw != null ? safeNum(o.yaw) : NaN; if (Number.isFinite(nd)) D.dist = clampD(nd); if (Number.isFinite(nt)) D.phi = Math.max(phiMin(D.dist), Math.min(PHI_MAX, nt * Math.PI / 180)); if (Number.isFinite(ny) && WLD && WLD.G27 && WLD.G27.S && WLD.G27.S.cam) WLD.G27.S.cam.yaw = ny * Math.PI / 180; kill(); if (D.on && WLD) placeCam(); },
-    get() { const yaw = (WLD && WLD.G27 && WLD.G27.S && WLD.G27.S.cam && Number.isFinite(WLD.G27.S.cam.yaw)) ? WLD.G27.S.cam.yaw * 180 / Math.PI : 0; const camY = (WLD && WLD.camera && WLD.camera.position && Number.isFinite(WLD.camera.position.y)) ? WLD.camera.position.y : 0; return { dist: D.dist, tilt: D.phi * 180 / Math.PI, yaw, tx: D.tx, tz: D.tz, camY }; }, place: () => placeCam(), phiMin, pick: (x, y) => pickBuilding(x, y) };
-  YZW.register({
+  try {
+    window.YZDev = { D, GS, drop: (x, y) => dropHere(x, y), addPoint: (...a) => addPoint(...a), finish: () => finishPlot(), stats: () => plotStats(), validate: (p, c) => validate(p, c), setLayer: l => setLayer(l), startDraw: () => { D.draw = true; D.pts = []; drawPlot(); renderBar(); },
+      set(o) { if (!o || typeof o !== 'object') return; const nd = o.dist != null ? safeNum(o.dist) : NaN, nt = o.tilt != null ? safeNum(o.tilt) : NaN, ny = o.yaw != null ? safeNum(o.yaw) : NaN; if (Number.isFinite(nd)) D.dist = clampD(nd); if (Number.isFinite(nt)) D.phi = Math.max(phiMin(D.dist), Math.min(PHI_MAX, nt * Math.PI / 180)); if (Number.isFinite(ny) && WLD && WLD.G27 && WLD.G27.S && WLD.G27.S.cam) WLD.G27.S.cam.yaw = ny * Math.PI / 180; kill(); if (D.on && WLD) placeCam(); },
+      get() { const yaw = (WLD && WLD.G27 && WLD.G27.S && WLD.G27.S.cam && Number.isFinite(WLD.G27.S.cam.yaw)) ? WLD.G27.S.cam.yaw * 180 / Math.PI : 0; const camY = (WLD && WLD.camera && WLD.camera.position && Number.isFinite(WLD.camera.position.y)) ? WLD.camera.position.y : 0; return { dist: D.dist, tilt: D.phi * 180 / Math.PI, yaw, tx: D.tx, tz: D.tz, camY }; }, place: () => placeCam(), phiMin, pick: (x, y) => pickBuilding(x, y) };
+  } catch (_) {}
+  const spec = {
     id: 'dev', name: 'העין הגדולה ⇄ הדמות (מפה, שכבות, כרטיס, מגרש)', dept: 'integration (תכונות מגדוד 6)', order: 40, provides: ['dev'],
     init(world, api) {
       if (!world || !api || !world.renderer || !world.data || !world.data.W) return;
-      if (WLD || D.ui || D.tg || D.h || D.style) this.dispose(WLD || world);
+      if (WLD || D.ui || D.tg || D.h || D.style) spec.dispose(WLD || world);
       const myGen = ++D.gen;
       WLD = world; D.grp = api.group();
       const bar = document.createElement('div'); bar.id = 'yzDevBar';
@@ -364,28 +367,46 @@
       try { Object.defineProperty(W, 'radius', { configurable: true, enumerable: true, get: () => (D.on && D.rcap != null ? Math.min(rawR, D.rcap) : rawR), set: v => { rawR = v; } });
         Object.defineProperty(W, 'hiRadius', { configurable: true, enumerable: true, get: () => (D.on && D.hcap != null ? Math.min(rawH, D.hcap) : rawH), set: v => { rawH = v; } }); D.wrapped = true; } catch (e) { D.wrapped = false; }
     },
-    dispose(world) { D.gen++; world = world || WLD;
-      if (D.tg) { D.tg.remove(); D.tg = null; }
+    dispose(world) {
+      D.gen++; world = world || WLD;
+      if (D.tg) { try { D.tg.remove(); } catch (_) {} D.tg = null; }
       if (typeof removeEventListener === 'function') {
-        removeEventListener('pointerdown', onDown, true); removeEventListener('pointermove', onMove, true); removeEventListener('pointerup', onUp, true); removeEventListener('pointercancel', onCancel, true);
-        if (D.wh) removeEventListener('wheel', D.wh, true);
-        if (D.ctx) removeEventListener('contextmenu', D.ctx, true);
-        if (D.key) removeEventListener('keydown', D.key, true);
-        if (D.blurFn) removeEventListener('blur', D.blurFn);
-        if (D.resFn) removeEventListener('resize', D.resFn);
+        try { removeEventListener('pointerdown', onDown, true); } catch (_) {}
+        try { removeEventListener('pointermove', onMove, true); } catch (_) {}
+        try { removeEventListener('pointerup', onUp, true); } catch (_) {}
+        try { removeEventListener('pointercancel', onCancel, true); } catch (_) {}
+        if (D.wh) try { removeEventListener('wheel', D.wh, true); } catch (_) {}
+        if (D.ctx) try { removeEventListener('contextmenu', D.ctx, true); } catch (_) {}
+        if (D.key) try { removeEventListener('keydown', D.key, true); } catch (_) {}
+        if (D.blurFn) try { removeEventListener('blur', D.blurFn); } catch (_) {}
+        if (D.resFn) try { removeEventListener('resize', D.resFn); } catch (_) {}
       }
       D.wh = null; D.ctx = null; D.key = null; D.blurFn = null; D.resFn = null;
-      if (D.visFn) { document.removeEventListener('visibilitychange', D.visFn); D.visFn = null; }
+      if (D.visFn) { try { document.removeEventListener('visibilitychange', D.visFn); } catch (_) {} D.visFn = null; }
       D.h = null;
       GS.ptr.clear(); GS.mode = null; GS.grab = null; kill();
-      clearTimeout(GS.tapT); clearTimeout(GS.lpT); if (world && world.data && world.data.W) { if (world.data.W.root) world.data.W.root.visible = true; aerialRestore(world); }
-      if (D.prLow && D.pr0 && world && world.renderer) { world.renderer.setPixelRatio(D.pr0); D.prLow = false; }
+      clearTimeout(GS.tapT); clearTimeout(GS.lpT);
+      if (world && world.data && world.data.W) { if (world.data.W.root) try { world.data.W.root.visible = true; } catch (_) {} aerialRestore(world); }
+      if (D.prLow && D.pr0 && world && world.renderer) { try { world.renderer.setPixelRatio(D.pr0); } catch (_) {} D.prLow = false; }
       D.rcap = D.hcap = null; D.draw = false; D.srchOpen = false;
-      if (D.plotObj) { if (D.grp) D.grp.remove(D.plotObj); D.plotObj.traverse(n => { if (n.geometry) n.geometry.dispose(); if (n.material) n.material.dispose(); }); D.plotObj = null; }
-      clearOverlay(); if (D.grp && D.grp.parent) D.grp.parent.remove(D.grp); D.grp = null; if (D.ui) { D.ui.remove(); D.ui = null; } const lg = $('yzLeg'); if (lg) lg.remove(); if (D.style) { D.style.remove(); D.style = null; } D.on = false; WLD = null; },
+      if (D.plotObj) {
+        try { if (D.grp && D.grp.remove) D.grp.remove(D.plotObj); } catch (_) {}
+        try { if (D.plotObj.traverse) D.plotObj.traverse(n => { try { if (n.geometry && n.geometry.dispose) n.geometry.dispose(); } catch (_) {} try { if (n.material && n.material.dispose) n.material.dispose(); } catch (_) {} }); } catch (_) {}
+        D.plotObj = null;
+      }
+      clearOverlay();
+      try { if (D.grp && D.grp.parent && D.grp.parent.remove) D.grp.parent.remove(D.grp); } catch (_) {}
+      D.grp = null;
+      if (D.ui) { try { D.ui.remove(); } catch (_) {} D.ui = null; }
+      try { const lg = $('yzLeg'); if (lg) lg.remove(); } catch (_) {}
+      if (D.style) { try { D.style.remove(); } catch (_) {} D.style = null; }
+      D.on = false; WLD = null;
+    },
     // ציור לפי דרישה: מצלמה עומדת + אין אריחים בדרך → 5 פריימים בשנייה במקום 60 (סוללה וחום); תזוזה מחזירה מיד
     render(world, orig) {
-      if (D.on && D.still > 0.8 && !D.fly && !D.tr && !GS.ptr.size && world.data.W.pending() === 0) { const now = performance.now(); if (now - (D.lastR || 0) < 200) { D.skipped = (D.skipped || 0) + 1; return; } D.lastR = now; }
+      let pend = 1;
+      try { pend = (world && world.data && world.data.W && typeof world.data.W.pending === 'function') ? world.data.W.pending() : 1; } catch (_) { pend = 1; }
+      if (D.on && D.still > 0.8 && !D.fly && !D.tr && !GS.ptr.size && pend === 0) { const now = performance.now(); if (now - (D.lastR || 0) < 200) { D.skipped = (D.skipped || 0) + 1; return; } D.lastR = now; }
       else D.lastR = performance.now();
       orig(world.scene, world.camera);
     },
@@ -395,8 +416,9 @@
         const G = world.G27, W = world.data; D.on = true; D.tx = pos.x; D.tz = pos.z; D.fly = null; kill(); GS.ptr.clear();
         D.dist = from === 'heli' || from === 'jet' || from === 'spaceship' ? Math.max(220, (pos.y || 0) * 1.6) : 260;
         D.phi = 0.95;
-        const qd = new URLSearchParams(location.search).get('at'); if (!D.usedQ && qd && qd.split(',')[2]) { D.dist = clampD(+qd.split(',')[2]); } D.usedQ = true;
-        D.tr = { a: world.camera.position.clone(), look: new THREE.Vector3(pos.x, (pos.y || 0) + 1.4, pos.z), t: 0, t0: performance.now() };
+        let qd = null; try { qd = new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('at'); } catch (_) { qd = null; }
+        if (!D.usedQ && qd && qd.split(',')[2]) { D.dist = clampD(+qd.split(',')[2]); } D.usedQ = true;
+        D.tr = (typeof THREE !== 'undefined' && THREE && typeof THREE.Vector3 === 'function' && world.camera && world.camera.position && typeof world.camera.position.clone === 'function') ? { a: world.camera.position.clone(), look: new THREE.Vector3(pos.x, (pos.y || 0) + 1.4, pos.z), t: 0, t0: performance.now() } : null;
         D.pr0 = world.renderer.getPixelRatio(); D.prLow = false;
         const b = W.buildingAt(pos.x, pos.z, 1.5); if (b && (from !== 'walk' || pos.y > b.top - 1.5)) { world.player.selected = b; G.showCard(b); }
         else if (world.player.selected) G.showCard(world.player.selected);
@@ -463,5 +485,6 @@
         return { x: D.tx, y: ty, z: D.tz, speed: 0, alt: Math.round(alt) };
       },
     }],
-  });
+  };
+  YZW.register(spec);
 })();

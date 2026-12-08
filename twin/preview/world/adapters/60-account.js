@@ -77,9 +77,9 @@
   }
   function msg(id, t) { const e = document.getElementById(id); if (e) e.textContent = t; }
   function closePanel() {
-    if (A.el) A.el.hidden = true;
-    document.body.classList.remove('yz-acct-open');
-    if (window.YZCam && A.cam0 != null) { YZCam.view = A.cam0; A.cam0 = null; }
+    if (A.el) try { A.el.hidden = true; } catch (_) {}
+    try { if (document.body && document.body.classList) document.body.classList.remove('yz-acct-open'); } catch (_) {}
+    if (window.YZCam && A.cam0 != null) { try { YZCam.view = A.cam0; } catch (_) {} A.cam0 = null; }
   }
   A.close = closePanel;
   async function act(a, d) {
@@ -138,17 +138,29 @@
     A.keyFn = e => { if (!e) return; if (e.code === 'Escape' && A.el && !A.el.hidden) { act('close'); e._yzHandled = true; if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation(); } };
     if (typeof addEventListener === 'function') addEventListener('keydown', A.keyFn, true);
   }
-  YZW.register({ id: 'account', name: 'חשבון, פרופילים ודמות', dept: 'integration', order: 60, late: true,
+  const spec = { id: 'account', name: 'חשבון, פרופילים ודמות', dept: 'integration', order: 60, late: true,
     init(world, api) {
-      this.dispose();
+      spec.dispose();
       const gen = ++A.gen;
       ui(); if (api && api.on) api.on('mode', () => { if (gen !== A.gen) return; if (A.el && !A.el.hidden) closePanel(); });
       const s = store.get(); A.token = s.token || null; A.active = s.active || null; A.guest = s.guest && typeof s.guest === 'object' && !Array.isArray(s.guest) ? s.guest : null;
-      fetch(API + '/api/health').then(r => r.json()).then(j => { if (gen === A.gen) A.google = !!(j && j.google); }).catch(() => { /* אין שרת – מצב אורח */ });
+      if (typeof fetch === 'function') {
+        try { fetch(API + '/api/health').then(r => r.json()).then(j => { if (gen === A.gen) A.google = !!(j && j.google); }).catch(() => { /* אין שרת – מצב אורח */ }); } catch (_) {}
+      }
       if (A.token) call('GET', '/api/me').then(j => { if (gen === A.gen) gotMe(j); }).catch(() => { if (gen !== A.gen) return; A.token = null; store.set({ token: null }); deviceLogin(gen).catch(() => { /* אין שרת – אורח */ }); });
       else deviceLogin(gen).catch(() => { /* אין שרת – מצב אורח בטלפון */ });
       let tries = 0; A.iv = setInterval(() => { tries++; const G = window.G27; if (G && G.applyAvatar && G.applyAvatar(avatar())) { clearInterval(A.iv); A.iv = null; } else if (tries > 120) { clearInterval(A.iv); A.iv = null; } }, 500);
     },
-    update() {}, dispose() { A.gen++; closePanel(); if (A.iv) { clearInterval(A.iv); A.iv = null; } if (A.keyFn) { if (typeof removeEventListener === 'function') removeEventListener('keydown', A.keyFn, true); A.keyFn = null; } if (A.el) { A.el.remove(); A.el = null; } const c = document.getElementById('yzAcctCss'); if (c) c.remove(); const b = document.getElementById('yzAcct'); if (b) b.remove(); } });
-  window.YZAcct = A;
+    update() {},
+    dispose() {
+      A.gen++;
+      closePanel();
+      if (A.iv) { try { clearInterval(A.iv); } catch (_) {} A.iv = null; }
+      if (A.keyFn) { try { if (typeof removeEventListener === 'function') removeEventListener('keydown', A.keyFn, true); } catch (_) {} A.keyFn = null; }
+      if (A.el) { try { A.el.remove(); } catch (_) {} A.el = null; }
+      try { const c = document.getElementById('yzAcctCss'); if (c) c.remove(); } catch (_) {}
+      try { const b = document.getElementById('yzAcct'); if (b) b.remove(); } catch (_) {}
+    } };
+  YZW.register(spec);
+  try { window.YZAcct = A; } catch (_) {}
 })();

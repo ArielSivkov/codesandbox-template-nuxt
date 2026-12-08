@@ -1182,6 +1182,36 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'ג׳לג׳וליה מערב / רחוב 166', slug: 'jaljulia_west_194_672', lat: 32.14608, lon: 34.93928, inLocalNat: true },
       { name: 'רמת גן מרום נווה / הירדן-תל חי', slug: 'ramatgan_hayarden_182_663', lat: 32.06377, lon: 34.81175, inLocalNat: true },
     ],
+    block153: [
+      { name: 'ראשון לציון מרכז / עיריית ראשון לציון-חנקין', slug: 'rlz_cityhall_180_651', lat: 31.95588, lon: 34.79238, inLocalNat: true },
+      { name: 'רעננה מזרח / ברנר-קזן', slug: 'raanana_brenner_187_675', lat: 32.17253, lon: 34.86562, inLocalNat: true },
+      { name: 'פתח תקווה קריית אריה / המכבים-יוסף ספיר', slug: 'pt_hamaccabim_188_666', lat: 32.09139, lon: 34.87652, inLocalNat: true },
+      { name: 'תל אביב אוניברסיטה / גילמן-רקנאטי', slug: 'tlv_tau_gilman_180_668', lat: 32.10918, lon: 34.79169, inLocalNat: true },
+    ],
+    block154: [
+      { name: 'גן יבנה מרכז / אחוזה-מועצה מקומית', slug: 'ganyavne_ahuza_171_632', lat: 31.78419, lon: 34.69812, inLocalNat: true },
+      { name: 'כפר קאסם מרכז / אל-מג׳דל-אל-פתח', slug: 'kfarqasim_center_196_667', lat: 32.10060, lon: 34.96124, inLocalNat: true },
+      { name: 'רחובות מערב / פרישמן-אמריקן סיטי', slug: 'rehovot_frishman_179_643', lat: 31.88370, lon: 34.78213, inLocalNat: true },
+      { name: 'תל אביב מידטאון / עמק ברכה-יקנעם', slug: 'tlv_midtown_179_664', lat: 32.07308, lon: 34.78126, inLocalNat: true },
+    ],
+    block155: [
+      { name: 'תל אביב נאות אפקה / תבואות הארץ-עירוני י״ד', slug: 'tlv_neotafeka_182_668', lat: 32.10925, lon: 34.81288, inLocalNat: true },
+      { name: 'רעננה מרכז / ההסתדרות-היכל הספורט', slug: 'raanana_histadrut_187_676', lat: 32.18154, lon: 34.86559, inLocalNat: true },
+      { name: 'רחובות דרום / שמחה הולצברג-מגדלי IQ', slug: 'rehovot_holtzberg_181_642', lat: 31.88501, lon: 34.81704, inLocalNat: true },
+      { name: 'חולון מערב / גולדה מאיר-יעקב פיכמן', slug: 'holon_golda_177_657', lat: 32.00988, lon: 34.76039, inLocalNat: true },
+    ],
+    block156: [
+      { name: 'ראשון לציון נאות שקמה / חיים בר-לב-רבין', slug: 'rlz_neotshikma_176_653', lat: 31.98350, lon: 34.76305, inLocalNat: true },
+      { name: 'ראשון לציון נווה הדרים / הקוקיה-ספריית רוזן', slug: 'rlz_nevehadarim_181_651', lat: 31.95591, lon: 34.80296, inLocalNat: true },
+      { name: 'רעננה מערב / מרכז המוזיקה-המיתר', slug: 'raanana_music_185_676', lat: 32.18148, lon: 34.84438, inLocalNat: true },
+      { name: 'כפר חב״ד / בית 770-מועצה אזורית שדות דן', slug: 'kfarchabad_770_184_654', lat: 31.99328, lon: 34.85037, inLocalNat: true },
+    ],
+    block157: [
+      { name: 'ראשון לציון דרום / ירמיהו הנביא-כותר אלון', slug: 'rlz_yirmiyahu_181_650', lat: 31.94689, lon: 34.80300, inLocalNat: true },
+      { name: 'רעננה מרכז / ש״י עגנון-כיכר צימרמן', slug: 'raanana_agnon_186_675', lat: 32.17250, lon: 34.85502, inLocalNat: true },
+      { name: 'תל אביב ארלוזורוב / בית הוועד הפועל-אנטוקולסקי', slug: 'tlv_antokolski_178_665', lat: 32.08206, lon: 34.77063, inLocalNat: true },
+      { name: 'הרצליה פיתוח חוף / מדיקל סנטר-חבצלת השרון', slug: 'herzliya_medical_180_675', lat: 32.18248, lon: 34.80550, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {
