@@ -8,8 +8,8 @@ const CHUNK = 1000000;
 const mimeOf = n => /\.webm$/i.test(n) ? 'video/webm' : /\.mp4$/i.test(n) ? 'video/mp4' : /\.json$/i.test(n) ? 'application/json' : /\.png$/i.test(n) ? 'image/png' : 'image/jpeg';
 function eq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || !a.length || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
 const okKey = (req, env) => { if (!env) return false; const k = req.headers.get('X-Key') || ''; return eq(k, env.SCAN_KEY) || eq(k, env.LINK_KEY); };
-const clean = s => { const v = (s || '').replace(/[^\w.\-]/g, '_').slice(0, 120); return (v === '.' || v === '..') ? '' : v; };
-const toBytes = v => (ArrayBuffer.isView(v) || v instanceof ArrayBuffer || Array.isArray(v)) ? new Uint8Array(v) : null;
+const clean = s => { const v = typeof s === 'string' ? s.replace(/[^\w.\-]/g, '_').slice(0, 120) : ''; return (!v || v === '.' || v === '..' || v.includes('..')) ? '' : v; };
+const toBytes = v => ArrayBuffer.isView(v) ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength) : (v instanceof ArrayBuffer || Array.isArray(v)) ? new Uint8Array(v) : null;
 const MAX_UPLOAD = 24000000;
 const API_HEADERS = Object.freeze({ 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
 const apiJson = (o, status = 200) => Response.json(o, { status, headers: API_HEADERS });
@@ -37,7 +37,7 @@ export default {
         if (!isGet) return new Response('method not allowed', { status: 405, headers: API_HEADERS });
         const cache = typeof caches !== 'undefined' && caches.default ? caches.default : null, ck = new Request(SRC);
         let r = cache ? await cache.match(ck) : null;
-        if (!r) { const g = await fetch(SRC, { cf: { cacheTtl: 60 } }); if (!g.ok) return new Response('הדף לא זמין כרגע', { status: 503 }); r = new Response(await g.text(), { headers: { 'cache-control': 'max-age=60' } }); if (cache && ctx && ctx.waitUntil) ctx.waitUntil(cache.put(ck, r.clone())); }
+        if (!r) { let g; try { g = await fetch(SRC, { cf: { cacheTtl: 60 } }); } catch (_) { return new Response('הדף לא זמין כרגע', { status: 503 }); } if (!g || !g.ok) return new Response('הדף לא זמין כרגע', { status: 503 }); r = new Response(await g.text(), { headers: { 'cache-control': 'max-age=60' } }); if (cache && ctx && ctx.waitUntil) ctx.waitUntil(cache.put(ck, r.clone())); }
         return new Response(req.method === 'HEAD' ? null : r.body, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
           'permissions-policy': 'camera=(self), microphone=(self), geolocation=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self)' } });
       }
@@ -47,14 +47,16 @@ export default {
         const session = clean(url.searchParams.get('session')), name = clean(url.searchParams.get('name'));
         if (!session || !name) return new Response('bad request', { status: 400, headers: API_HEADERS });
         const cl = Number(req.headers.get('Content-Length') || '0');
-        if (Number.isFinite(cl) && cl > MAX_UPLOAD) return new Response('bad size', { status: 413, headers: API_HEADERS });
+        if (Number.isFinite(cl) && (cl < 0 || cl > MAX_UPLOAD)) return new Response('bad size', { status: 413, headers: API_HEADERS });
         const body = await req.arrayBuffer();
-        if (body.byteLength < 1000 || body.byteLength > MAX_UPLOAD) return new Response('bad size', { status: 413, headers: API_HEADERS });
+        if (!body || typeof body.byteLength !== 'number' || body.byteLength < 1000 || body.byteLength > MAX_UPLOAD) return new Response('bad size', { status: 413, headers: API_HEADERS });
         let meta = '{}';
         try {
           const raw = (req.headers.get('X-Meta') || '').slice(0, 4096);
           if (raw) {
-            const bytes = Uint8Array.from(atob(raw), c => c.charCodeAt(0));
+            const norm = raw.replace(/-/g, '+').replace(/_/g, '/');
+            const padded = norm + '='.repeat((4 - (norm.length % 4)) % 4);
+            const bytes = Uint8Array.from(atob(padded), c => c.charCodeAt(0));
             const parsed = JSON.parse(new TextDecoder().decode(bytes));
             if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) meta = JSON.stringify(parsed);
           }

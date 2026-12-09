@@ -18,15 +18,18 @@ export const ROOM_RE = /^[\p{L}\p{N}_-]{1,32}$/u;   // אותו ביטוי בל�
 const MODES = ['walk', 'car', 'heli', 'jetpack', 'drone', 'jet', 'spaceship', 'boat', 'dev', 'present'];
 const fin = (v, a, b) => typeof v === 'number' && Number.isFinite(v) && v >= a && v <= b;
 const r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
+const prop = (o, k) => { if (!o || typeof o !== 'object') return undefined; try { return o[k]; } catch (_) { return undefined; } };
 
 // ניקוי מצב שהגיע מהלקוח. מחזיר אובייקט חדש עם שדות מוכרים בלבד, או null.
 export function cleanState(o) {
   if (!o || typeof o !== 'object') return null;
   // ITM: מזרח 100–300 ק"מ, צפון 350–820 ק"מ (רשת ישראל, גס, עם שוליים); גובה −50…20,000 מ'
-  if (!fin(o.E, 50000, 350000) || !fin(o.N, 300000, 870000) || !fin(o.y, -50, 20000)) return null;
-  const h = fin(o.h, -1000, 1000) ? o.h : 0;
-  const s = { E: r1(o.E), N: r1(o.N), y: r1(o.y), h: r3(Math.atan2(Math.sin(h), Math.cos(h))), m: MODES.includes(o.m) ? o.m : 'walk', v: fin(o.v, -400, 400) ? r1(o.v) : 0 };
-  if (Number.isInteger(o.w) && o.w >= 0 && o.w <= 5) s.w = o.w;
+  const E = prop(o, 'E'), N = prop(o, 'N'), y = prop(o, 'y');
+  if (!fin(E, 50000, 350000) || !fin(N, 300000, 870000) || !fin(y, -50, 20000)) return null;
+  const hRaw = prop(o, 'h'), mRaw = prop(o, 'm'), vRaw = prop(o, 'v'), wRaw = prop(o, 'w');
+  const h = fin(hRaw, -1000, 1000) ? hRaw : 0;
+  const s = { E: r1(E), N: r1(N), y: r1(y), h: r3(Math.atan2(Math.sin(h), Math.cos(h))), m: MODES.includes(mRaw) ? mRaw : 'walk', v: fin(vRaw, -400, 400) ? r1(vRaw) : 0 };
+  if (Number.isInteger(wRaw) && wRaw >= 0 && wRaw <= 5) s.w = wRaw;
   return s;
 }
 // שם: בלי תווי בקרה, בלי תווי HTML, ובלי תווי כיוון / רוחב-אפס (U+202E הופך את סדר האותיות ומאפשר להתחזות לשם אחר).
@@ -62,7 +65,7 @@ export default {
       if (!allowed(origin)) return J({ error: 'מקור לא מורשה' }, 403, origin);
       if (!env || !env.ROOMS) return J({ error: 'השירות לא מוגדר' }, 503, origin);
       const stub = env.ROOMS.get(env.ROOMS.idFromName(room));
-      return stub.fetch(req);
+      return await stub.fetch(req);
     } catch (e) {
       return J({ error: 'שגיאה פנימית' }, 500);
     }
@@ -86,14 +89,20 @@ export class Room {
     try { return ws.deserializeAttachment(); } catch (e) { return null; }
   }
   async fetch(req) {
-    if (!req || typeof req.url !== 'string') return J({ error: 'בקשה לא תקינה' }, 400);
-    let url; try { url = new URL(req.url); } catch (e) { return J({ error: 'כתובת לא תקינה' }, 400); }
-    if (req.method && String(req.method).toUpperCase() !== 'GET') return J({ error: 'שיטה לא מותרת' }, 405);
-    if (typeof WebSocketPair === 'undefined') return J({ error: 'WebSocketPair לא זמין' }, 501);
-    let room = ''; try { room = decodeURIComponent(url.pathname.split('/').pop() || ''); } catch (e) { return J({ error: 'שם חדר לא תקין' }, 400); }
-    const pair = new WebSocketPair(); const [client, server] = Object.values(pair);
-    this.accept(server, cleanName(url.searchParams.get('n')), room);
-    return new Response(null, { status: 101, webSocket: client });
+    try {
+      const reqUrl = prop(req, 'url');
+      if (!req || typeof reqUrl !== 'string') return J({ error: 'בקשה לא תקינה' }, 400);
+      let url; try { url = new URL(reqUrl); } catch (e) { return J({ error: 'כתובת לא תקינה' }, 400); }
+      const rawMethod = prop(req, 'method');
+      if (rawMethod != null && (typeof rawMethod !== 'string' || rawMethod.toUpperCase() !== 'GET')) return J({ error: 'שיטה לא מותרת' }, 405);
+      if (typeof WebSocketPair === 'undefined') return J({ error: 'WebSocketPair לא זמין' }, 501);
+      let room = ''; try { room = decodeURIComponent(url.pathname.split('/').pop() || ''); } catch (e) { return J({ error: 'שם חדר לא תקין' }, 400); }
+      const pair = new WebSocketPair(); const [client, server] = Object.values(pair);
+      this.accept(server, cleanName(url.searchParams.get('n')), room);
+      return new Response(null, { status: 101, webSocket: client });
+    } catch (e) {
+      return J({ error: 'שגיאה פנימית' }, 500);
+    }
   }
   // מופרד מ-fetch כדי שבדיקות יוכלו לחבר שקע מדומה
   accept(ws, name, room) {

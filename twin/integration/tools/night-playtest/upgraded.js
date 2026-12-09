@@ -1362,6 +1362,36 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'כפר סבא מערב / המייסדים-צאלון-נתן אלתרמן', slug: 'kfarsaba_hameyasdim_190_675', lat: 32.17957, lon: 34.91280, inLocalNat: true },
       { name: 'נתניה צפון / ביילינסון-קפלנסקי-חיים וייצמאן', slug: 'netanya_beilinson_185_693', lat: 32.34128, lon: 34.86063, inLocalNat: true },
     ],
+    block183: [
+      { name: 'צור יצחק / ברקת-חושן-ארגמן', slug: 'tzuryitzhak_bareket_193_690', lat: 32.31509, lon: 34.94386, inLocalNat: true },
+      { name: 'תל אביב צפון-מזרח / משה סנה-טולקובסקי-מויאל', slug: 'tlv_moshesneh_182_669', lat: 32.12356, lon: 34.82892, inLocalNat: true },
+      { name: 'פתח תקווה מערב / קפלן-מאפו-חיים ארלוזורוב', slug: 'petahtikva_kaplan_186_665', lat: 32.08827, lon: 34.87214, inLocalNat: true },
+      { name: 'חולון מערב / העליה השניה-חלץ-החי״ל', slug: 'holon_haaliya_176_657', lat: 32.01679, lon: 34.76652, inLocalNat: true },
+    ],
+    block184: [
+      { name: 'מזכרת בתיה / שדרות מנחם בגין-חיים מלר', slug: 'mazkeretbatya_begin_183_639', lat: 31.85447, lon: 34.84005, inLocalNat: true },
+      { name: 'פתח תקווה נווה עוז / לוי אשכול-חיים לנדאו-חייקה גרוסמן', slug: 'petahtikva_neveoz_185_664', lat: 32.07952, lon: 34.86256, inLocalNat: true },
+      { name: 'צור יגאל-כוכב יאיר / נחל פולג-נחל זוויתן-נחל משושים', slug: 'tzuryigal_nahalpoleg_192_690', lat: 32.31481, lon: 34.93374, inLocalNat: true },
+      { name: 'יהוד-מונוסון / משה דיין-דרך החורש-היובל', slug: 'yehud_moshedayan_187_659', lat: 32.03523, lon: 34.88267, inLocalNat: true },
+    ],
+    block185: [
+      { name: 'ראשון לציון מערב / שדרות משה דיין-הרב יוסף עזרן', slug: 'rishon_moshedayan_178_653', lat: 31.98152, lon: 34.78718, inLocalNat: true },
+      { name: 'ראש העין מזרח / אלברט איינשטיין-לוי מונטלצ׳יני-עורבני', slug: 'roshhaayin_einstein_195_665', lat: 32.09011, lon: 34.96473, inLocalNat: true },
+      { name: 'רמלה צפון / ההגנה-אגוזי-אהרון בן יוסף', slug: 'ramla_hahagana_186_648', lat: 31.93543, lon: 34.87151, inLocalNat: true },
+      { name: 'רמת השרון דרום / דרך הטניס-ראשונים-משה סנה', slug: 'ramathasharon_tennis_183_670', lat: 32.13472, lon: 34.84020, inLocalNat: true },
+    ],
+    block186: [
+      { name: 'תל אביב שכונת התקווה / אסא קדמוני-מנחם מדמון-הרב צוברי', slug: 'tlv_hatikva_180_661', lat: 32.05305, lon: 34.80760, inLocalNat: true },
+      { name: 'פרדס חנה-כרכור מערב / הדקל-האורן-הסלעית', slug: 'pardeshanna_hadekel_191_700', lat: 32.40631, lon: 34.92322, inLocalNat: true },
+      { name: 'רמלה מערב / אבן חילדון-אל סולטאן-אל זהרא', slug: 'ramla_ibnkhaldun_184_647', lat: 31.92582, lon: 34.85127, inLocalNat: true },
+      { name: 'טייבה-טירה / אריח 196_686', slug: 'tayibe_196_686', lat: 32.28056, lon: 34.97697, inLocalNat: true },
+    ],
+    block187: [
+      { name: 'תל אביב דרום-מזרח / תמוז-גופר-שתולים', slug: 'tlv_tamuz_179_660', lat: 32.04577, lon: 34.79541, inLocalNat: true },
+      { name: 'גדרה / צבי ארקין-בן גפן-אצ״ל', slug: 'gedera_arkin_177_634', lat: 31.80942, lon: 34.77687, inLocalNat: true },
+      { name: 'באר יעקב-נס ציונה / השזיף-עזרא-הרקפת', slug: 'beeryaakov_hashazif_182_650', lat: 31.95360, lon: 34.82752, inLocalNat: true },
+      { name: 'תל אביב נאות אפקה / בית חורון-מבצע קדש-הרב מרק', slug: 'tlv_neotafeka_181_668', lat: 32.11673, lon: 34.81783, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

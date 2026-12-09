@@ -9,8 +9,9 @@ const __T = { ShapeUtils, Vector2 };
 (function (G) {
 'use strict';
 const IN_WORKER = typeof document === 'undefined';
-if (IN_WORKER) { self.THREE = __T; } else if (!G.THREE) G.THREE = __T;   // רק בשביל earcut (THREE.ShapeUtils); הקובץ כבר במטמון הדפדפן
-const earcut = (contour, holes) => (G.THREE || self.THREE).ShapeUtils.triangulateShape(contour, holes);
+try { if (IN_WORKER) { self.THREE = __T; } else if (!G.THREE) G.THREE = __T; } catch (_) {}   // רק בשביל earcut (THREE.ShapeUtils); הקובץ כבר במטמון הדפדפן
+const getThree = () => { try { return G.THREE || (typeof self !== 'undefined' && self.THREE) || __T; } catch (_) { return __T; } };
+const earcut = (contour, holes) => getThree().ShapeUtils.triangulateShape(contour, holes);
 let CFG = { base: 'data/', tile: 1000 };
 let MEAS = {};               // osmId (בלי קידומת w) → {floors, source}
 let ROOF_DEMO = false;
@@ -42,7 +43,7 @@ function ringArea(r) { let s = 0; const m = r.length / 2; for (let i = 0; i < m;
 function orient(r, ccw) { if ((ringArea(r) > 0) === ccw) return r; const m = r.length / 2, o = new Float32Array(r.length); for (let i = 0; i < m; i++) { o[i * 2] = r[(m - 1 - i) * 2]; o[i * 2 + 1] = r[(m - 1 - i) * 2 + 1]; } return o; }
 function dedupe(r) { const out = []; const m = r.length / 2; for (let i = 0; i < m; i++) { const x = r[i * 2], y = r[i * 2 + 1], L = out.length; if (L && Math.abs(out[L - 2] - x) < 0.01 && Math.abs(out[L - 1] - y) < 0.01) continue; out.push(x, y); }
   if (out.length >= 4 && Math.abs(out[0] - out[out.length - 2]) < 0.01 && Math.abs(out[1] - out[out.length - 1]) < 0.01) out.length -= 2; return new Float32Array(out); }
-const toV2 = r => { const V = (G.THREE || self.THREE).Vector2, a = []; for (let i = 0; i < r.length; i += 2) a.push(new V(r[i], r[i + 1])); return a; };
+const toV2 = r => { const V = getThree().Vector2, a = []; for (let i = 0; i < r.length; i += 2) a.push(new V(r[i], r[i + 1])); return a; };
 function decodeB5(v, t, key) {
   const Q = 10, rawB = Array.isArray(v && v.b) ? v.b : [], n = rawB.length, M = { key, n, bytes: 0, hInclPar: true };
   M.ids = new Array(n); M.area = new Float32Array(n); M.base = new Float32Array(n); M.h = new Float32Array(n); M.sg = new Float32Array(n);
@@ -61,10 +62,12 @@ function decodeB5(v, t, key) {
   });
   M.tri = new Array(n); M.lo = new Array(n);
   // שטח: הופכים לשורה 0 = דרום; ים → −2 מ' (מתחת למצולע הים ב-y=0); מחוץ לתחום → דעיכה 0
-  if (!t || t.byteLength < 20) throw new Error('bad terrain buffer');
-  const dv = new DataView(t), N = dv.getUint16(14, true), step = dv.getUint16(18, true);
-  if (N < 2 || step <= 0 || t.byteLength < 20 + N * N * 2) throw new Error('truncated terrain buffer');
-  const z = new Int16Array(t.slice(20, 20 + N * N * 2));
+  const isView = ArrayBuffer.isView(t);
+  if (!(t instanceof ArrayBuffer || isView) || t.byteLength < 20) throw new Error('bad terrain buffer');
+  const ab = isView ? t.buffer.slice(t.byteOffset, t.byteOffset + t.byteLength) : t;
+  const dv = new DataView(ab), N = dv.getUint16(14, true), step = dv.getUint16(18, true);
+  if (N < 2 || N > 512 || step <= 0 || ab.byteLength < 20 + N * N * 2) throw new Error('truncated terrain buffer');
+  const z = new Int16Array(ab.slice(20, 20 + N * N * 2));
   M.N = N; M.step = step; M.terr = new Float32Array(N * N); const inside = new Float32Array(N * N);
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const s = z[(N - 1 - r) * N + c], d = r * N + c;
     if (s === OUT) { M.terr[d] = NaN; inside[d] = 0; } else if (s === SEA) { M.terr[d] = -2; inside[d] = 1; } else { M.terr[d] = Math.max(0.3, s / Q); inside[d] = 1; } }
@@ -259,29 +262,36 @@ function seaEdge(M) { // לחיבור "הים הרחוק": האם יש ים בק
   for (let i = 0; i < v.length; i += 2) { if (v[i] < 1) w = true; if (v[i + 1] < 1) s = Math.max(s, v[i]); if (v[i + 1] > 999) n = Math.max(n, v[i]); }
   return { w, s, n };
 }
+function prop(o, k) { try { return o[k]; } catch (_) { return undefined; } }
 async function handle(m) {
   if (!m || typeof m !== 'object') return { ok: false, error: 'bad message' };
-  if (m.type === 'init') {
-    if (m.cfg && typeof m.cfg === 'object') {
-      if (typeof m.cfg.base === 'string' && m.cfg.base) CFG.base = m.cfg.base;
-      if (Number.isFinite(m.cfg.tile) && m.cfg.tile > 0) CFG.tile = m.cfg.tile;
+  const mType = prop(m, 'type');
+  if (mType === 'init') {
+    const cfg = prop(m, 'cfg');
+    if (cfg && typeof cfg === 'object') {
+      const base = prop(cfg, 'base'), tile = prop(cfg, 'tile');
+      if (typeof base === 'string' && base) CFG.base = base;
+      if (typeof tile === 'number' && Number.isFinite(tile) && tile > 0) CFG.tile = tile;
     }
     return { ok: true };
   }
-  if (m.type === 'meas') { MEAS = (m.meas && typeof m.meas === 'object' && !Array.isArray(m.meas)) ? m.meas : {}; return { ok: true }; }
-  if (m.type === 'roofdemo') { ROOF_DEMO = !!m.on; return { ok: true }; }
-  if (m.type === 'build') {
-    if (typeof m.key !== 'string' || !/^-?\d+_-?\d+$/.test(m.key)) throw new Error('bad tile key');
-    const t0 = performance.now(), M = await getModel(m.key), [tx, ty] = m.key.split('_').map(Number), tr = [];
-    const res = { key: m.key, lod: m.lod, bytes: M.bytes };
-    if (m.wantMeta) {
+  if (mType === 'meas') { const meas = prop(m, 'meas'); MEAS = (meas && typeof meas === 'object' && !Array.isArray(meas)) ? meas : {}; return { ok: true }; }
+  if (mType === 'roofdemo') { ROOF_DEMO = !!prop(m, 'on'); return { ok: true }; }
+  if (mType === 'build') {
+    const key = prop(m, 'key');
+    if (typeof key !== 'string' || !/^-?\d+_-?\d+$/.test(key)) throw new Error('bad tile key');
+    const rawLod = prop(m, 'lod');
+    const lod = (typeof rawLod === 'number' && Number.isFinite(rawLod)) ? Math.max(0, Math.min(2, Math.floor(rawLod))) : 1;
+    const t0 = performance.now(), M = await getModel(key), [tx, ty] = key.split('_').map(Number), tr = [];
+    const res = { key, lod, bytes: M.bytes };
+    if (prop(m, 'wantMeta')) {
       const hh = new Float32Array(M.n), ff = new Uint8Array(M.n), ss = new Float32Array(M.n), pp = new Float32Array(M.n);
       let hmax = 0; for (let k = 0; k < M.n; k++) { const I = heightFor(M, k); hh[k] = I.h; ff[k] = I.f; ss[k] = I.sg; pp[k] = I.par; hmax = Math.max(hmax, M.base[k] + I.h + I.par + I.sg); }
       res.meta = { n: M.n, ids: M.ids, area: M.area, base: M.base, h: hh, par: pp, sg: ss, f: ff, flo: M.flo, fhi: M.fhi, conf: M.conf, src: M.src, used: M.used, typ: M.typ, names: M.names, roof: M.roof, cen: M.cen,
         terr: M.terr.slice(), N: M.N, step: M.step, hmax, seaEdge: seaEdge(M), idx: names(M, tx * CFG.tile, ty * CFG.tile) };
     }
     // בניינים + קרקע + ים בגאומטריה אחת → קריאת ציור אחת לאריח (אותו חומר; לקרקע afl = 0 → אין קווי קומות)
-    const b = M.n ? buildBuildings(M, m.lod) : null, g = buildGround(M, m.lod === 2 ? 1 : m.lod === 1 ? 2 : 4);
+    const b = M.n ? buildBuildings(M, lod) : null, g = buildGround(M, lod === 2 ? 1 : lod === 1 ? 2 : 4);
     const nb = b ? b.own.length : 0, ng = g.pos.length / 3, nv = nb + ng, nib = b ? b.idx.length : 0, ni = nib + g.idx.length;
     if (ni) {
       const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 3), fl = new Int16Array(nv * 2), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), towner = new Uint16Array(ni / 3);
@@ -290,26 +300,28 @@ async function handle(m) {
       res.m = { pos, nrm, fl, idx, towner, own: b ? b.own : new Uint16Array(0), sh: b ? b.sh : new Uint8Array(0), gcol: g.col, nb, nib };
       tr.push(pos.buffer, nrm.buffer, fl.buffer, idx.buffer, towner.buffer, res.m.own.buffer, res.m.sh.buffer, g.col.buffer);
     }
-    if (M.roads.length) { const r = buildRoads(M, m.lod === 0 ? 3 : 0); if (r.pos.length) { res.r = r; tr.push(r.pos.buffer, r.col.buffer); } }   // רחוק: רק דרכים ראשיות
+    if (M.roads.length) { const r = buildRoads(M, lod === 0 ? 3 : 0); if (r.pos.length) { res.r = r; tr.push(r.pos.buffer, r.col.buffer); } }   // רחוק: רק דרכים ראשיות
     res.ms = performance.now() - t0;
     return [res, tr];
   }
-  if (m.type === 'geom') { if (typeof m.key !== 'string' || !/^-?\d+_-?\d+$/.test(m.key)) throw new Error('bad tile key'); const M = await getModel(m.key); const rings = (M.rings && Array.isArray(M.rings[m.k])) ? M.rings[m.k].map(r => Array.from(r)) : []; return { key: m.key, k: m.k, rings }; }
-  if (m.type === 'street') { const out = [];
+  if (mType === 'geom') { const key = prop(m, 'key'), k = prop(m, 'k'); if (typeof key !== 'string' || !/^-?\d+_-?\d+$/.test(key)) throw new Error('bad tile key'); const M = await getModel(key); const rings = (M.rings && Array.isArray(M.rings[k])) ? M.rings[k].map(r => Array.from(r)) : []; return { key, k, rings }; }
+  if (mType === 'street') { const mName = prop(m, 'name'); const out = [];
     for (const [key, M] of cache) { const [tx, ty] = key.split('_').map(Number), ox = tx * CFG.tile, on = ty * CFG.tile;
-      for (const r of M.roads) if (r.name === m.name) { const p = r.pts; for (let k = 2; k < p.length; k += 2) out.push(ox + p[k - 2], on + p[k - 1], terrH(M, p[k - 2], p[k - 1]), ox + p[k], on + p[k + 1], terrH(M, p[k], p[k + 1])); } }
+      for (const r of M.roads) if (r.name === mName) { const p = r.pts; for (let k = 2; k < p.length; k += 2) out.push(ox + p[k - 2], on + p[k - 1], terrH(M, p[k - 2], p[k - 1]), ox + p[k], on + p[k + 1], terrH(M, p[k], p[k + 1])); } }
     return { segs: out }; }
   return { ok: false, error: 'unknown type' };
 }
 const api = { handle };
 Object.freeze(api);
 if (IN_WORKER) {
-  self.onmessage = async e => {
-    const m = e && e.data;
-    const id = m && typeof m === 'object' ? m.id : undefined;
-    try { const r = await handle(m); if (Array.isArray(r)) self.postMessage({ id, res: r[0] }, r[1]); else self.postMessage({ id, res: r }); }
-    catch (err) { self.postMessage({ id, err: String(err && err.message || err) }); }
-  };
-} else G.YZWorkerLocal = api;
-G.__YZapi = api;
+  try {
+    self.onmessage = async e => {
+      const m = e && e.data;
+      const id = m && typeof m === 'object' ? prop(m, 'id') : undefined;
+      try { const r = await handle(m); if (Array.isArray(r)) self.postMessage({ id, res: r[0] }, r[1]); else self.postMessage({ id, res: r }); }
+      catch (err) { self.postMessage({ id, err: String(err && err.message || err) }); }
+    };
+  } catch (_) {}
+} else { try { G.YZWorkerLocal = api; } catch (_) {} }
+try { G.__YZapi = api; } catch (_) {}
 })(typeof self !== 'undefined' ? self : window);

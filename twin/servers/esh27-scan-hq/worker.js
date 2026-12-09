@@ -1,5 +1,5 @@
 const V = '1.0.0', CHUNK_MAX = 1000000, NAME_RE = /^[a-zA-Z0-9._-]{1,128}$/;
-const safeName = s => typeof s === 'string' && NAME_RE.test(s) && s !== '.' && s !== '..';
+const safeName = s => typeof s === 'string' && NAME_RE.test(s) && s !== '.' && s !== '..' && !/\.\./.test(s);
 const J = Object.freeze({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: J });
 function eq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length || !a.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
@@ -17,10 +17,14 @@ export default {
       let u;
       try { u = new URL(req.url); } catch (_) { return json({ ok: false, error: 'bad request' }, 400); }
       const p = u.pathname;
-      if (p === '/' && (req.method === 'GET' || req.method === 'HEAD')) return new Response(req.method === 'HEAD' ? null : PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
-        'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'self'; base-uri 'none'; form-action 'none'", 'Permissions-Policy': 'geolocation=(), microphone=()' } });
+      const method = typeof req.method === 'string' ? req.method.toUpperCase() : '';
+      if (p === '/') {
+        if (method !== 'GET' && method !== 'HEAD') return json({ ok: false, error: 'method' }, 405);
+        return new Response(method === 'HEAD' ? null : PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+          'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'self'; base-uri 'none'; form-action 'none'", 'Permissions-Policy': 'geolocation=(), microphone=()' } });
+      }
       if (p === '/health') {
-        if (req.method !== 'GET' && req.method !== 'HEAD') return json({ ok: false, error: 'method' }, 405);
+        if (method !== 'GET' && method !== 'HEAD') return json({ ok: false, error: 'method' }, 405);
         return json({ ok: true, service: 'esh27-scan-hq', v: V });
       }
       if (!env || typeof env.HQ_KEY !== 'string' || env.HQ_KEY.length < 32 || !env.DB) return json({ ok: false, error: 'not configured' }, 503);
@@ -28,20 +32,22 @@ export default {
       const session = u.searchParams.get('session') || '', name = u.searchParams.get('name') || '';
       if (!safeName(session)) return json({ ok: false, error: 'session' }, 400);
       await init(env.DB);
-      if (p === '/api/status' && req.method === 'GET') {
+      if (p === '/api/status') {
+        if (method !== 'GET' && method !== 'HEAD') return json({ ok: false, error: 'method' }, 405);
         const r = await env.DB.prepare('SELECT COUNT(*) n, SUM(bytes) bytes FROM hq_photos WHERE session = ?1 AND done = 1').bind(session).first();
         return json({ ok: true, session, photos: (r && r.n) || 0, bytes: (r && r.bytes) || 0 });
       }
-      if (p === '/api/chunk' && req.method === 'POST') {
+      if (p === '/api/chunk') {
+        if (method !== 'POST') return json({ ok: false, error: 'method' }, 405);
         if (!safeName(name)) return json({ ok: false, error: 'name' }, 400);
         const rawIdx = u.searchParams.get('idx') || '', rawTotal = u.searchParams.get('total') || '';
         if (!/^\d+$/.test(rawIdx) || !/^\d+$/.test(rawTotal)) return json({ ok: false, error: 'idx/total' }, 400);
         const idx = Number(rawIdx), total = Number(rawTotal);
         if (!(total >= 1 && total <= 40 && idx >= 0 && idx < total)) return json({ ok: false, error: 'idx/total' }, 400);
         const cl = Number(req.headers.get('Content-Length') || '0');
-        if (Number.isFinite(cl) && cl > CHUNK_MAX) return json({ ok: false, error: 'chunk size' }, 413);
+        if (Number.isFinite(cl) && (cl < 0 || cl > CHUNK_MAX)) return json({ ok: false, error: 'chunk size' }, 413);
         const body = await req.arrayBuffer();
-        if (!body.byteLength || body.byteLength > CHUNK_MAX) return json({ ok: false, error: 'chunk size' }, 413);
+        if (!body || !body.byteLength || body.byteLength > CHUNK_MAX) return json({ ok: false, error: 'chunk size' }, 413);
         await env.DB.prepare('INSERT OR REPLACE INTO hq_chunks VALUES (?1, ?2, ?3, ?4)').bind(session, name, idx, body).run();
         if (idx === total - 1) {
           const c = await env.DB.prepare('SELECT COUNT(*) n, SUM(LENGTH(data)) bytes FROM hq_chunks WHERE session = ?1 AND name = ?2 AND idx < ?3').bind(session, name, total).first();

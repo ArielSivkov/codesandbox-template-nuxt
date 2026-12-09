@@ -377,7 +377,11 @@ const mod = (a, n) => ((a % n) + n) % n;
 /** JD (UT) from a JS Date or epoch ms (proleptic Gregorian, as JS). */
 function jdFromDate(date) {
   if (date == null || typeof date === 'symbol') return J2000;
-  const ms = typeof date === 'number' ? date : (typeof date.getTime === 'function' ? date.getTime() : NaN);
+  let ms = NaN;
+  if (typeof date === 'number') ms = date;
+  else {
+    try { if (typeof date.getTime === 'function') ms = date.getTime(); } catch (_) { ms = NaN; }
+  }
   return Number.isFinite(ms) ? ms / 86400000 + 2440587.5 : J2000;
 }
 function dateFromJd(jd) {
@@ -472,14 +476,19 @@ function decimalYear(jd) {
   return span > 0 ? c.y + (jdc - j0) / span : c.y;
 }
 /** TT Julian Day from UT Julian Day. */
-function jdTT(jdUT) { if (!Number.isFinite(jdUT)) return J2000; return jdUT + deltaT(decimalYear(jdUT)) / 86400; }
+function jdTT(jdUT) {
+  if (!Number.isFinite(jdUT)) return J2000;
+  const jdc = Math.max(-1e8, Math.min(1e8, jdUT));
+  return jdc + deltaT(decimalYear(jdc)) / 86400;
+}
 
 // ---------------------------------------------------------------- sidereal time
 /** Greenwich mean sidereal time (deg), IAU 1982 (Meeus 12.4), argument UT. */
 function gmst(jdUT) {
   if (!Number.isFinite(jdUT)) return 0;
-  const T = (jdUT - J2000) / 36525;
-  return mod(280.46061837 + 360.98564736629 * (jdUT - J2000) + T * T * (0.000387933 - T / 38710000), 360);
+  const jdc = Math.max(-1e8, Math.min(1e8, jdUT));
+  const T = (jdc - J2000) / 36525;
+  return mod(280.46061837 + 360.98564736629 * (jdc - J2000) + T * T * (0.000387933 - T / 38710000), 360);
 }
 
 return { D2R, R2D, J2000, jdFromDate, dateFromJd, isJulianDate, jdFromCalendar, calendarFromJd, yearLabelHe, deltaT, deltaTSigma, decimalYear, jdTT, gmst };
@@ -518,7 +527,9 @@ const EARTH_A = 6378.137, EARTH_F = 1 / 298.257223563;
 const mod = (a, n) => ((a % n) + n) % n;
 const sinD = d => Math.sin(d * D2R), cosD = d => Math.cos(d * D2R);
 const hasOwn = (obj, k) => !!obj && Object.prototype.hasOwnProperty.call(obj, k);
+const _prop = (o, k) => { if (!o || typeof o !== 'object') return undefined; try { return o[k]; } catch (_) { return undefined; } };
 const _num = (v, fb = 0) => { if (typeof v === 'symbol') return fb; const n = Number(v); return Number.isFinite(n) ? n : fb; };
+const _clampJd = j => Math.max(-1e8, Math.min(1e8, j));
 const PLANETS = Object.freeze(['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn']);
 const PLANET_HE = Object.freeze({ Sun: 'שמש', Moon: 'ירח', Mercury: 'כוכב (חמה)', Venus: 'נוגה', Mars: 'מאדים', Jupiter: 'צדק', Saturn: 'שבתאי' });
 
@@ -529,16 +540,18 @@ const PLANET_HE = Object.freeze({ Sun: 'שמש', Moon: 'ירח', Mercury: 'כו�
  */
 function time(input, o = {}) {
   o = o && typeof o === 'object' ? o : {};
-  if (input && input._ctx && Number.isFinite(input.jdUT) && Number.isFinite(input.jdTT)) return input;
+  const inCtx = _prop(input, '_ctx'), inUT = _prop(input, 'jdUT'), inTT = _prop(input, 'jdTT');
+  if (inCtx && Number.isFinite(inUT) && Number.isFinite(inTT) && Math.abs(inUT) <= 1e8 && Math.abs(inTT) <= 1e8) return input;
+  const oDt = _prop(o, 'deltaT');
   let jdUT, jdTT;
   if (input && typeof input === 'object' && !(input instanceof Date)) {
-    if (input.jdUT != null && Number.isFinite(input.jdUT)) jdUT = input.jdUT;
-    else if (input.jdTT != null && Number.isFinite(input.jdTT)) { jdTT = input.jdTT; jdUT = jdTT - (o.deltaT ?? deltaT(decimalYear(jdTT))) / 86400; }
+    if (inUT != null && Number.isFinite(inUT)) jdUT = _clampJd(inUT);
+    else if (inTT != null && Number.isFinite(inTT)) { jdTT = _clampJd(inTT); jdUT = _clampJd(jdTT - (Number.isFinite(oDt) ? oDt : deltaT(decimalYear(jdTT))) / 86400); }
     else jdUT = jdFromDate(Date.now());
-  } else jdUT = jdFromDate(input == null ? Date.now() : input);
+  } else jdUT = _clampJd(jdFromDate(input == null ? Date.now() : input));
   if (!Number.isFinite(jdUT)) jdUT = jdFromDate(Date.now());
-  const year = decimalYear(jdUT), dT = Number.isFinite(o.deltaT) ? o.deltaT : deltaT(year);
-  if (jdTT == null || !Number.isFinite(jdTT)) jdTT = jdUT + dT / 86400;
+  const year = decimalYear(jdUT), dT = Number.isFinite(oDt) ? oDt : deltaT(year);
+  if (jdTT == null || !Number.isFinite(jdTT)) jdTT = _clampJd(jdUT + dT / 86400);
   const T = (jdTT - J2000) / 36525;
   const n = nutationCached(jdTT), eps0 = meanObliquity(T), eps = eps0 + n.deps;
   const gast = mod(gmst(jdUT) + n.dpsi * cosD(eps), 360);
@@ -708,12 +721,16 @@ function refraction(altDeg, pressure = 1010, tempC = 10) {
  */
 function topocentric(ra, dec, distKm, c, obs, o = {}) {
   o = o && typeof o === 'object' ? o : {};
-  const ctx = c && Number.isFinite(c.gast) ? c : time(Date.now());
-  const ob = obs && Number.isFinite(obs.lat) && Number.isFinite(obs.lon) ? obs : observer(0, 0, 0);
+  const cGast = _prop(c, 'gast');
+  const ctx = Number.isFinite(cGast) ? c : time(Date.now());
+  const oLat = _prop(obs, 'lat'), oLon = _prop(obs, 'lon'), oRc = _prop(obs, 'rc'), oRs = _prop(obs, 'rs');
+  const ob = (Number.isFinite(oLat) && Number.isFinite(oLon) && Number.isFinite(oRc) && Number.isFinite(oRs))
+    ? { lat: oLat, lon: oLon, rc: oRc, rs: oRs }
+    : observer(Number.isFinite(oLat) ? oLat : 0, Number.isFinite(oLon) ? oLon : 0, 0);
   const ra0 = Number.isFinite(ra) ? ra : 0, dec0 = Number.isFinite(dec) ? dec : 0;
   const th = (ctx.gast + ob.lon) * D2R, a = ra0 * D2R, d = dec0 * D2R;
   let x = Math.cos(d) * Math.cos(a), y = Math.cos(d) * Math.sin(a), z = Math.sin(d);
-  if (distKm && isFinite(distKm)) {
+  if (Number.isFinite(distKm) && distKm >= EARTH_A * 1.001) {
     const k = EARTH_A / distKm;
     x -= k * ob.rc * Math.cos(th); y -= k * ob.rc * Math.sin(th); z -= k * ob.rs;
     const n = Math.hypot(x, y, z) || 1; x /= n; y /= n; z /= n;
@@ -722,9 +739,10 @@ function topocentric(ra, dec, distKm, c, obs, o = {}) {
   const H = th - rt * D2R, p = ob.lat * D2R, cd = Math.cos(dt * D2R), sd = Math.sin(dt * D2R);
   const east = -cd * Math.sin(H), north = sd * Math.cos(p) - cd * Math.cos(H) * Math.sin(p), up = sd * Math.sin(p) + cd * Math.cos(H) * Math.cos(p);
   const alt = Math.asin(Math.max(-1, Math.min(1, up))) * R2D, az = mod(Math.atan2(east, north) * R2D, 360);
-  const altApparent = o.refraction === false ? alt : alt + refraction(alt, o.pressure ?? 1010, o.temperature ?? 10);
+  const oRefr = _prop(o, 'refraction'), oPress = _prop(o, 'pressure'), oTemp = _prop(o, 'temperature'), oGamma = _prop(o, 'gammaDeg');
+  const altApparent = oRefr === false ? alt : alt + refraction(alt, oPress ?? 1010, oTemp ?? 10);
   return { ra: rt, dec: dt, alt, altApparent, az, hourAngle: mod(H * R2D + 180, 360) - 180, east, north, up,
-    vec: twinVector(altApparent, az, Number.isFinite(o.gammaDeg) ? o.gammaDeg : 0) };
+    vec: twinVector(altApparent, az, Number.isFinite(oGamma) ? oGamma : 0) };
 }
 /** ITM (EPSG:2039) meridian convergence γ in degrees — same formula as physics/src/sun.js itmConvergence (grid az = true az − γ). */
 function itmConvergenceDeg(lat, lon) {
@@ -939,9 +957,10 @@ function riseSet(name, jdUT0, lat, lon, o = {}) {
   o = o && typeof o === 'object' ? o : {};
   if (!Number.isFinite(jdUT0) || !Number.isFinite(lat) || !Number.isFinite(lon)) return out;
   if (name !== 'Sun' && name !== 'Moon' && !hasOwn(PLANET_MAG, name)) return out;
-  const obs = observer(lat, lon, o.elev || 0), opt = { refraction: false };
+  const oElev = _prop(o, 'elev'), oH0 = _prop(o, 'h0'), oDip = _prop(o, 'dip');
+  const obs = observer(lat, lon, Number.isFinite(oElev) ? oElev : 0), opt = { refraction: false };
   const pos = jd => (name === 'Moon' ? moon({ jdUT: jd }, obs, opt) : body(name, { jdUT: jd }, obs, opt));
-  const h0 = p => (o.h0 != null && typeof o.h0 !== 'symbol' && Number.isFinite(o.h0) ? o.h0 : name === 'Sun' ? -0.8333 : name === 'Moon' ? -34 / 60 - p.semidiameter : -34 / 60) - _num(o.dip, 0);
+  const h0 = p => (oH0 != null && typeof oH0 !== 'symbol' && Number.isFinite(oH0) ? oH0 : name === 'Sun' ? -0.8333 : name === 'Moon' ? -34 / 60 - p.semidiameter : -34 / 60) - _num(oDip, 0);
   const f = jd => { const p = pos(jd); return p.alt - h0(p); };
   const step = 1 / 48;
   let ja = jdUT0, fa = f(ja), pa = pos(ja).hourAngle;

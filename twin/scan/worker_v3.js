@@ -71,7 +71,7 @@ await db.prepare('INSERT OR REPLACE INTO scan_frames VALUES (?1,?2,?3,?4,?5,?6,?
 .bind(id, f.session, f.name, f.now, f.ct, u8.byteLength, meta.gps?.lat ?? null, meta.gps?.lon ?? null, meta.headingDeg ?? null, String(meta.mode || 'unknown'), JSON.stringify(meta), chunked ? null : f.body).run();
 return { chunked, chunks: n };
 }
-const toU8 = (v) => (v instanceof Uint8Array ? v : (ArrayBuffer.isView(v) || v instanceof ArrayBuffer || Array.isArray(v)) ? new Uint8Array(v) : null);
+const toU8 = (v) => (v instanceof Uint8Array ? v : ArrayBuffer.isView(v) ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength) : (v instanceof ArrayBuffer || Array.isArray(v)) ? new Uint8Array(v) : null);
 async function readFrameD1(db, session, name) {
 await ensureTables(db);
 const id = `${session}:${name}`;
@@ -127,9 +127,15 @@ for (const k of ['ua', 'userAgent', 'email', 'phone', 'clientPhone', 'ipAddress'
 return m;
 } catch (_) { return {}; }
 }
-const findR2 = (env) => env && Object.values(env).find((v) => v && typeof v === 'object' && typeof v.put === 'function' && typeof v.head === 'function');
-const findD1 = (env) => env && Object.values(env).find((v) => v && typeof v === 'object' && typeof v.prepare === 'function');
-const findKv = (env) => env && Object.values(env).find((v) => v && typeof v === 'object' && typeof v.put === 'function' && typeof v.get === 'function' && typeof v.head !== 'function' && typeof v.prepare !== 'function');
+function envVals(env) {
+  if (!env || typeof env !== 'object') return [];
+  const out = [];
+  for (const k of Object.keys(env)) { try { out.push(env[k]); } catch (_) {} }
+  return out;
+}
+const findR2 = (env) => envVals(env).find((v) => v && typeof v === 'object' && typeof v.put === 'function' && typeof v.head === 'function');
+const findD1 = (env) => envVals(env).find((v) => v && typeof v === 'object' && typeof v.prepare === 'function');
+const findKv = (env) => envVals(env).find((v) => v && typeof v === 'object' && typeof v.put === 'function' && typeof v.get === 'function' && typeof v.head !== 'function' && typeof v.prepare !== 'function');
 // PROFILE-SANITIZER-BEGIN — אותו קוד בדיוק בדף (scan_esh27_v3.html) ובוורקר (worker_v3.js); test-profile.mjs בודק שהם זהים.
 // פרופיל צילום יכול רק לכוון צילום: רשימה סגורה של שדות, טווחים מספריים, ושום טקסט חופשי. שדה לא מוכר נזרק; ערך לא תקין פוסל את הפרופיל.
 var PROFILE_MAX_JSON = 4096;
@@ -259,7 +265,8 @@ if (p === '/api/health' || p === '/health') {
 if (!isGet) return jsonRes({ ok: false, code: 'METHOD_NOT_ALLOWED' }, 405);
 return jsonRes({ ok: true, service: 'esh27-scan', version: WORKER_VERSION, commit: SCAN_COMMIT, sw: true, tiers: { r2: !!findR2(env), d1: !!findD1(env), kv: !!findKv(env) } });
 }
-const expectedKey = env.SCAN_KEY || env.KEY || env.AUTH_KEY || env.API_KEY || env.UPLOAD_KEY || env.TOKEN;
+const rawKey = env.SCAN_KEY || env.KEY || env.AUTH_KEY || env.API_KEY || env.UPLOAD_KEY || env.TOKEN;
+const expectedKey = typeof rawKey === 'string' && rawKey.length > 0 ? rawKey : '';
 const givenKey = req.headers.get('X-Key') || url.searchParams.get('k') || '';
 let uploader = null;
 const uploadKeys = expectedKey ? [String(expectedKey)] : [];
@@ -282,9 +289,10 @@ const meta = parseMeta(req.headers.get('X-Meta') || '');
 if (uploader) meta.uploader = uploader; else delete meta.uploader;
 const ct = req.headers.get('Content-Type') || 'image/jpeg';
 const tooLarge = () => jsonRes({ ok: false, code: 'FRAME_TOO_LARGE', maxFrameBytes: MAX_FRAME_BYTES, keepInClientIdb: true }, 413);
-if (Number(req.headers.get('Content-Length') || '0') > MAX_FRAME_BYTES) return tooLarge();
+const cl = Number(req.headers.get('Content-Length') || '0');
+if (Number.isFinite(cl) && (cl < 0 || cl > MAX_FRAME_BYTES)) return tooLarge();
 const body = await req.arrayBuffer();
-if (!body.byteLength) return jsonRes({ ok: false, code: 'EMPTY_BODY' }, 400);
+if (!body || typeof body.byteLength !== 'number' || !body.byteLength) return jsonRes({ ok: false, code: 'EMPTY_BODY' }, 400);
 if (body.byteLength > MAX_FRAME_BYTES) return tooLarge(); // הדף מקטין ושולח שוב; הצילום נשאר בטלפון
 const now = new Date().toISOString();
 let d1Error = null;

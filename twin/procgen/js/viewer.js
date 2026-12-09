@@ -13,7 +13,7 @@
   const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = String(txt); if (cls) e.className = cls; return e; };
   const toV = (x, y, z = 0) => new T.Vector3(x - CFG.O[0], z, -(y - CFG.O[1]));
   const PROVCLS = { 'נצפה': 't-obs', 'ודאי': 't-obs', 'נגזר': 't-der', 'משוער': 't-est', 'נגזר מסגנון השכונה': 't-gen' };
-  const tag = p => el('span', p, 'tag ' + (PROVCLS[p] || 't-est'));
+  const tag = p => el('span', p, 'tag ' + (Object.prototype.hasOwnProperty.call(PROVCLS, p) ? PROVCLS[p] : 't-est'));
   const KIND_HE = { lamp_curved_led: 'פנס LED, עמוד מעוקל', lamp_led_white: 'פנס LED, עמוד ישר', lamp_ornate_red_double: 'עמוד תאורה אדום מעוטר, ראש כפול', tree_ficus: 'פיקוס', tree_young: 'עץ רחוב צעיר', palm_date: 'דקל תמר',
     fence: 'גדר / מעקה', street_sign: 'שלט שם רחוב', curb_paint: 'שפה אדום-לבן', crosswalk: 'מעבר חצייה', tactile: 'אריחים מישושיים', ac_unit: 'מזגן', balcony: 'מרפסת', shopfront: 'חזית חנות', shop_sign: 'שלט חנות מואר' };
   const FENCE_COL = { rail_white_metal: 0xe8ecef, fence_white_picket: 0xf4f1e8, wall_stone_clad: 0xd8c8a8, fence_dark_slats: 0x3a3d42, fence_metal_bars: 0xd0d4d8, rail_red_median: 0xb3262b, fence_blue_rail: 0x2f6db5, rail_grey_metal: 0x8c939b };
@@ -99,16 +99,22 @@
   const STATS = { genMs: 0, genN: 0 };
 
   // ---------- בניינים: גאומטריה אחת לכל האריחים (קריאת ציור אחת) ----------
-  const discByBld = {};
+  const discByBld = Object.create(null);
   function bldColor(id) { const d = discByBld[id]; if (!d) return 0x7d8796; return d.severity === 'התאמה' ? 0x3fbf7f : 0xff6b6b; }
   function disposeGroup(grp) {
+    if (!grp || !Array.isArray(grp.children)) return;
     for (const o of grp.children) {
-      if (o.geometry) o.geometry.dispose();
+      if (!o) continue;
+      try { if (o.geometry && typeof o.geometry.dispose === 'function') o.geometry.dispose(); } catch (_) {}
       const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-      for (const mt of mats) { if (mt.map) mt.map.dispose(); mt.dispose && mt.dispose(); }
-      if (o.isInstancedMesh && o.dispose) o.dispose();
+      for (const mt of mats) {
+        if (!mt) continue;
+        try { if (mt.map && typeof mt.map.dispose === 'function') mt.map.dispose(); } catch (_) {}
+        try { if (typeof mt.dispose === 'function') mt.dispose(); } catch (_) {}
+      }
+      try { if (o.isInstancedMesh && typeof o.dispose === 'function') o.dispose(); } catch (_) {}
     }
-    grp.clear();
+    try { grp.clear(); } catch (_) {}
   }
   function buildBuildings() {
     DATA.blds.length = 0;
@@ -220,8 +226,11 @@
     }
     cull(true);
     // "בריכות אור" מתחת לפנסים בלילה: עיגול חיבורי אחד (קריאת ציור אחת) – אפקט, לא אור דינמי (תקציב מובייל)
-    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const cx = cv.getContext('2d'); const gr = cx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); cx.fillStyle = gr; cx.fillRect(0, 0, 64, 64);
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const cx = cv.getContext('2d');
+    if (cx) {
+      const gr = cx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); cx.fillStyle = gr; cx.fillRect(0, 0, 64, 64);
+    }
     const pm = new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), transparent: true, depthWrite: false, blending: T.AdditiveBlending, color: 0xffffff });
     const np = poolPts.length / 3; if (np) { const pool = new T.InstancedMesh(new T.PlaneGeometry(18, 18).rotateX(-Math.PI / 2), pm, np);
       for (let i = 0; i < np; i++) { mtx.makeTranslation(toV(poolPts[3 * i], poolPts[3 * i + 1], 0.2)); pool.setMatrixAt(i, mtx); pool.setColorAt(i, col.set(poolPts[3 * i + 2] ? 0xffd9a8 : 0xcfe0ff)); }
@@ -229,7 +238,7 @@
     dirty = true;
   }
 
-  window.__triBudget = () => { const o = {}; for (const k in INST) { let t = 0, n = 0; for (const im of INST[k]) { const g = im.geometry; t += (g.index ? g.index.count : g.attributes.position.count) / 3; n = im.count; } o[k] = { n, tris_each: Math.round(t), total: Math.round(t * n) }; } const b0 = G.bld.children[0]; o.buildings = (b0 && b0.geometry && b0.geometry.index) ? Math.round(b0.geometry.index.count / 3) : 0; return o; };
+  try { window.__triBudget = () => { const o = {}; for (const k in INST) { let t = 0, n = 0; for (const im of INST[k]) { const g = im.geometry; t += (g.index ? g.index.count : g.attributes.position.count) / 3; n = im.count; } o[k] = { n, tris_each: Math.round(t), total: Math.round(t * n) }; } const b0 = G.bld.children[0]; o.buildings = (b0 && b0.geometry && b0.geometry.index) ? Math.round(b0.geometry.index.count / 3) : 0; return o; }; } catch (_) {}
   // חיתוך לפי מרחק (תקציב מובייל ≤250 אלף משולשים): מעתיקים את המופעים הקרובים לראש המערך ומקטינים count. רץ רק כשהמצלמה נעצרת.
   const RAD = { facade: 300, small: 350, base: 600 };
   function cull(force) {
@@ -284,7 +293,7 @@
       group.add(new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55, blending: T.AdditiveBlending, side: T.DoubleSide, depthWrite: false }))); }
     if (B.ln.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(B.ln, 3)); g.setAttribute('color', new T.Float32BufferAttribute(B.lc, 3)); group.add(new T.LineSegments(g, new T.LineBasicMaterial({ vertexColors: true }))); } }
   function buildPhotos() {
-    G.photos.clear(); const dots = [];
+    disposeGroup(G.photos); const dots = [];
     for (const p of DATA.obs.photos) {
       if (p.pos.x == null) continue; const v = toV(p.pos.x, p.pos.y, 2);
       const anchored = p.pos.conf >= 0.45; dots.push([v, anchored]);
@@ -296,13 +305,13 @@
     dots.forEach(([v, a], i) => { m.makeTranslation(v); im.setMatrixAt(i, m); im.setColorAt(i, c.set(a ? 0x38d97a : 0x4da3ff)); }); G.photos.add(im); flush(G.photos);
   }
   function buildRoute() {
-    G.route.clear(); if (!DATA.route) return;
+    disposeGroup(G.route); if (!DATA.route) return;
     const pts = DATA.route.route_sample_xy.map(([x, y]) => toV(x, y, 3)); G.route.add(new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: 0xffe066 })));
     for (const p of DATA.route.photos) { if (p.heading_deg != null) cone(G.route, p.x, p.y, p.heading_deg, 60, 45, 0xffe066, 0.18); PICK.push({ v: toV(p.x, p.y, 3), type: 'route', data: p }); }
     flush(G.route);
   }
   function buildDisc() {
-    G.disc.clear(); G.ghost.clear();
+    disposeGroup(G.disc); disposeGroup(G.ghost);
     const pins = new T.InstancedMesh(new T.ConeGeometry(4, 12, 4).rotateX(Math.PI), new T.MeshBasicMaterial({ color: 0xffffff }), DATA.disc.items.length); G.disc.add(pins);
     DATA.disc.items.forEach((d, i) => { pins.setMatrixAt(i, new T.Matrix4().makeTranslation(toV(d.x, d.y, 16))); pins.setColorAt(i, new T.Color(d.severity === 'התאמה' ? 0x3fbf7f : d.severity === 'מידע' ? 0x6aa8ff : 0xff5a5a)); });
     for (const d of DATA.disc.items) {
@@ -408,19 +417,34 @@
     const row = (c, t) => { const d = el('div'); const s = el('span', null, 'sw'); s.style.background = c; d.appendChild(s); d.appendChild(document.createTextNode(' ' + t)); L.appendChild(d); };
     if (truth) { row('#38d97a', 'נצפה בתמונה (נקודות/קונוסים)'); row('#d65cff', 'נוצר – נגזר מסגנון השכונה'); row('#ffb547', 'בניין: טביעה OSM, גובה משוער'); }
     else { row('#38d97a', 'צילום מעוגן (שלט/ירח)'); row('#4da3ff', 'צילום – מיקום משוער'); row('#ff5a5a', 'אי-התאמה'); row('#ffe066', 'מסלול משוחזר'); } }
-  window.addEventListener('resize', () => { R.setSize(canvas.clientWidth, canvas.clientHeight, false); dirty = true; });
+  const onResize = () => { R.setSize(canvas.clientWidth, canvas.clientHeight, false); dirty = true; };
+  window.addEventListener('resize', onResize);
 
   // ---------- לולאה: רינדור לפי דרישה + מדידה ----------
-  const perf = { frames: [], gaps: [], calls: 0, tris: 0 }; window.__perf = perf; let lastT = 0;
-  let bench = 0; window.__bench = n => { bench = n; perf.frames = []; perf.gaps = []; lastT = performance.now(); };
+  const perf = { frames: [], gaps: [], calls: 0, tris: 0 }; try { window.__perf = perf; } catch (_) {} let lastT = 0;
+  let bench = 0, rafId = 0, disposed = false; try { window.__bench = n => { bench = n; perf.frames = []; perf.gaps = []; lastT = performance.now(); }; } catch (_) {}
   function loop() {
-    requestAnimationFrame(loop);
+    if (disposed) return;
+    rafId = requestAnimationFrame(loop);
     if (!dirty && !bench) return; dirty = false;
     if (bench) { bench--; ctl.yaw += 0.01; }
     const t0 = performance.now(); updCam(); R.render(scene, curCam()); const dt = performance.now() - t0; placeLabels(curCam());
     const now = performance.now(); if (bench || perf.gaps.length) { perf.gaps.push(now - lastT); if (perf.gaps.length > 600) perf.gaps.shift(); } lastT = now;
     perf.frames.push(dt); if (perf.frames.length > 600) perf.frames.shift(); perf.calls = R.info.render.calls; perf.tris = R.info.render.triangles;
   }
+  window.addEventListener('pagehide', () => {
+    if (disposed) return;
+    disposed = true;
+    if (rafId) { try { cancelAnimationFrame(rafId); } catch (_) {} rafId = 0; }
+    clearTimeout(cullT);
+    try { window.removeEventListener('resize', onResize); } catch (_) {}
+    for (const k in G) disposeGroup(G[k]);
+    for (const k in GEO) { try { if (GEO[k] && typeof GEO[k].dispose === 'function') GEO[k].dispose(); } catch (_) {} }
+    for (const k in KMAT) { try { if (KMAT[k] && typeof KMAT[k].dispose === 'function') KMAT[k].dispose(); } catch (_) {} }
+    try { lampHeadMat.dispose(); } catch (_) {}
+    try { vmat.dispose(); } catch (_) {}
+    try { R.dispose(); } catch (_) {}
+  });
 
   async function boot() {
     R.setSize(canvas.clientWidth, canvas.clientHeight, false); setNight(true); legend();
@@ -433,9 +457,9 @@
       buildBuildings(); buildRoads(); genAll(); buildPhotos(); buildRoute(); buildDisc(); buildLabels(); vis();
       const n = DATA.obs.photos.filter(p => p.pos.x != null).length;
       if (stEl) stEl.textContent = `אריחים ${DATA.tiles.length} · בניינים ${DATA.blds.length} · תמונות ממוקמות ${n}/${DATA.obs.photos.length} · נוצרו ${STATS.genN.toLocaleString('he-IL')} אובייקטים ב-${STATS.genMs} מ"ש · OSM © תורמים`;
-      window.__ready = { tiles: DATA.tiles.length, blds: DATA.blds.length, gen: STATS.genN, genMs: STATS.genMs };
-      loop(); loadGLBs().then(() => { window.__glb = STATS.glb; });
-    } catch (e) { if (stEl) stEl.textContent = 'שגיאה בטעינה: ' + e.message; window.__err = e.message; }
+      try { window.__ready = { tiles: DATA.tiles.length, blds: DATA.blds.length, gen: STATS.genN, genMs: STATS.genMs }; } catch (_) {}
+      loop(); loadGLBs().then(() => { try { window.__glb = STATS.glb; } catch (_) {} });
+    } catch (e) { if (stEl) stEl.textContent = 'שגיאה בטעינה: ' + e.message; try { window.__err = e.message; } catch (_) {} }
   }
   boot();
 })();

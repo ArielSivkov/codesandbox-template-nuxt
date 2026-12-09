@@ -4,6 +4,7 @@
 'use strict';
 var $=function(id){return typeof document!=='undefined'&&document&&typeof document.getElementById==='function'?document.getElementById(id):null;};
 var isFin=function(v){return typeof v==='number'&&isFinite(v);};
+var getIdx=function(o,k){if(!o||typeof o!=='object')return undefined;try{return o[k];}catch(_){return undefined;}};
 var LOGF='13A1TiHDNsDw5nZTgVupR9qvYBxJXZaTG';
 var M={img:null,iw:0,ih:0,f35:26,fSrc:'ברירת מחדל',pts:[],mode:'plane',file:null,res:null};
 var cal=loadCal();
@@ -14,10 +15,10 @@ function solve(A,b){if(!Array.isArray(A)||!Array.isArray(b)||!b.length||A.length
   var t=A[i];A[i]=A[p];A[p]=t;t=b[i];b[i]=b[p];b[p]=t;if(!isFin(A[i][i])||Math.abs(A[i][i])<1e-12)return null;
   for(j=i+1;j<n;j++){var f=A[j][i]/A[i][i];for(k=i;k<n;k++)A[j][k]-=f*A[i][k];b[j]-=f*b[i];}}
   var x=new Array(n);for(i=n-1;i>=0;i--){var s=b[i];for(k=i+1;k<n;k++)s-=A[i][k]*x[k];x[i]=s/A[i][i];if(!isFin(x[i]))return null;}return x;}
-function homog(src,dst){if(!Array.isArray(src)||!Array.isArray(dst)||src.length<4||dst.length<4)return null;var A=[],b=[];for(var i=0;i<4;i++){if(!src[i]||!dst[i])return null;var x=src[i][0],y=src[i][1],X=dst[i][0],Y=dst[i][1];if(!isFin(x)||!isFin(y)||!isFin(X)||!isFin(Y))return null;
+function homog(src,dst){if(!Array.isArray(src)||!Array.isArray(dst)||src.length<4||dst.length<4)return null;var A=[],b=[];for(var i=0;i<4;i++){var si=getIdx(src,i),di=getIdx(dst,i);if(!si||!di)return null;var x=getIdx(si,0),y=getIdx(si,1),X=getIdx(di,0),Y=getIdx(di,1);if(!isFin(x)||!isFin(y)||!isFin(X)||!isFin(Y))return null;
   A.push([x,y,1,0,0,0,-x*X,-y*X]);b.push(X);A.push([0,0,0,x,y,1,-x*Y,-y*Y]);b.push(Y);}
   var h=solve(A,b);return h?h.concat(1):null;}
-function apply(H,p){if(!H||!p||!isFin(p[0])||!isFin(p[1])||!isFin(H[0])||!isFin(H[1])||!isFin(H[2])||!isFin(H[3])||!isFin(H[4])||!isFin(H[5])||!isFin(H[6])||!isFin(H[7]))return null;var w=H[6]*p[0]+H[7]*p[1]+1;if(!isFin(w)||Math.abs(w)<1e-9)return null;return[(H[0]*p[0]+H[1]*p[1]+H[2])/w,(H[3]*p[0]+H[4]*p[1]+H[5])/w];}
+function apply(H,p){if(!H||!p)return null;var px=getIdx(p,0),py=getIdx(p,1);if(!isFin(px)||!isFin(py))return null;var h0=getIdx(H,0),h1=getIdx(H,1),h2=getIdx(H,2),h3=getIdx(H,3),h4=getIdx(H,4),h5=getIdx(H,5),h6=getIdx(H,6),h7=getIdx(H,7);if(!isFin(h0)||!isFin(h1)||!isFin(h2)||!isFin(h3)||!isFin(h4)||!isFin(h5)||!isFin(h6)||!isFin(h7))return null;var w=h6*px+h7*py+1;if(!isFin(w)||Math.abs(w)<1e-9)return null;return[(h0*px+h1*py+h2)/w,(h3*px+h4*py+h5)/w];}
 function stats(a){if(!Array.isArray(a)||!a.length)return{m:0,s:0};var v=[],i;for(i=0;i<a.length;i++)if(isFin(a[i]))v.push(a[i]);var n=v.length;if(!n)return{m:0,s:0};var m=0,s=0;for(i=0;i<n;i++)m+=v[i];m/=n;if(n<2)return{m:m,s:0};for(i=0;i<n;i++)s+=(v[i]-m)*(v[i]-m);return{m:m,s:Math.sqrt(s/(n-1))};}
 function fpx(){return M.f35*Math.hypot(M.iw,M.ih)/43.27;}   // מוקד בפיקסלים מאורך מוקד שקול 35 מ"מ (אלכסון 43.27 מ"מ)
 
@@ -46,8 +47,8 @@ function computeHeight(){
   for(k=1;k+1<P.length;k+=2)(function(base,top,idx){
     function geo(jit){var f=f0+gauss()*sf;if(!(f>1e-6))return null;var hc=h+gauss()*sh,z=jit(hz),b=jit(base),t=jit(top);if(!z||!b||!t)return null;
       var pitch=Math.atan((cy-z[1])/f);   // זווית המצלמה מתחת/מעל לאופק
-      var aB=Math.atan((b[1]-cy)/f)+pitch;if(aB<=0.001)return null;var d=hc/Math.tan(aB);
-      var aT=Math.atan((cy-t[1])/f)-pitch;return{d:d,H:hc+d*Math.tan(aT)};}
+      var aB=Math.atan((b[1]-cy)/f)+pitch;if(aB<=0.001||aB>=1.56)return null;var d=hc/Math.tan(aB);
+      var aT=Math.atan((cy-t[1])/f)-pitch;if(Math.abs(aT)>=1.56)return null;var Hval=hc+d*Math.tan(aT);if(!isFin(Hval)||Hval<=0)return null;return{d:d,H:Hval};}
     var sd=mc(function(j){var g=geo(j);return g&&g.d;}),sH=mc(function(j){var g=geo(j);return g&&g.H;});
     rows.push({i:idx,d:sd,H:sH});})(P[k],P[k+1],(k+1)/2);
   return{type:'height',rows:rows};
@@ -73,18 +74,18 @@ function label(i){if(M.mode==='plane')return i<4?('ר'+(i+1)):String(i-3);if(i==
 function hint(){var n=M.pts.length,t;
   if(M.mode==='plane')t=n<4?('הקש פינה '+(n+1)+' מתוך 4 של מלבן ידוע (משבצת/מרצפת), לפי הסדר מסביב.'):'עכשיו הקש נקודות למדידה. כל זוג נמדד – מקבלים מטריצת מרחקים.';
   else t=n<1?'הקש על קו האופק (או נקודה בגובה העיניים שלך רחוק).':((n%2)?'הקש על בסיס העצם (איפה שהוא נוגע בקרקע).':'הקש על ראש העצם.');
-  $('mHint').textContent=t;}
+  var mh=$('mHint');if(mh)mh.textContent=t;}
 function loupe(p){var L=$('mLoupe'),g=L&&L.getContext&&L.getContext('2d'),cv=$('mCv');if(!L||!g||!cv||!(cv.clientWidth>0)||!M.img)return;var z=4,R=L.width/2;g.clearRect(0,0,L.width,L.height);g.save();g.beginPath();g.arc(R,R,R,0,7);g.clip();
   var sw=140/z*(M.iw/cv.clientWidth);
   g.drawImage(M.img,p[0]-sw/2,p[1]-sw/2,sw,sw,0,0,L.width,L.height);g.restore();g.strokeStyle='#ff8a3d';g.beginPath();g.moveTo(R-10,R);g.lineTo(R+10,R);g.moveTo(R,R-10);g.lineTo(R,R+10);g.stroke();L.style.display='block';}
 
 // ---------- קלט ----------
-function evPt(e){var cv=$('mCv'),r=cv.getBoundingClientRect(),t=e.touches?e.touches[0]:e;if(!(r.width>0)||!(M.iw>0))return[0,0];var sc=M.iw/r.width;return[(t.clientX-r.left)*sc,(t.clientY-r.top)*sc];}
+function evPt(e){if(!e)return null;var cv=$('mCv');if(!cv)return null;var r=cv.getBoundingClientRect(),t=e.touches?(e.touches.length?e.touches[0]:null):e;if(!t||!isFin(t.clientX)||!isFin(t.clientY)||!(r.width>0)||!(M.iw>0))return null;var sc=M.iw/r.width;return[(t.clientX-r.left)*sc,(t.clientY-r.top)*sc];}
 var drag=-1;
-function near(p){var cw=$('mCv').clientWidth;if(!(cw>0))return-1;var best=-1,bd=18*M.iw/cw;M.pts.forEach(function(q,i){var d=Math.hypot(q[0]-p[0],q[1]-p[1]);if(d<bd){bd=d;best=i;}});return best;}
-function down(e){if(!M.img)return;e.preventDefault();var p=evPt(e);drag=near(p);if(drag<0){M.pts.push(p);drag=M.pts.length-1;}loupe(M.pts[drag]);draw();}
-function move(e){if(drag<0)return;e.preventDefault();M.pts[drag]=evPt(e);loupe(M.pts[drag]);draw();}
-function up(){if(drag<0)return;drag=-1;$('mLoupe').style.display='none';calc();}
+function near(p){var cv=$('mCv'),cw=cv?cv.clientWidth:0;if(!(cw>0))return-1;var best=-1,bd=18*M.iw/cw;M.pts.forEach(function(q,i){var d=Math.hypot(q[0]-p[0],q[1]-p[1]);if(d<bd){bd=d;best=i;}});return best;}
+function down(e){if(!M.img||!e)return;if(typeof e.preventDefault==='function')e.preventDefault();var p=evPt(e);if(!p)return;drag=near(p);if(drag<0){M.pts.push(p);drag=M.pts.length-1;}loupe(M.pts[drag]);draw();}
+function move(e){if(drag<0||!e)return;if(typeof e.preventDefault==='function')e.preventDefault();var p=evPt(e);if(!p)return;M.pts[drag]=p;loupe(M.pts[drag]);draw();}
+function up(){if(drag<0)return;drag=-1;var L=$('mLoupe');if(L)L.style.display='none';calc();}
 
 function exifF(buf){try{var v=new DataView(buf),o=2;if(v.byteLength<4||v.getUint16(0)!==0xFFD8)return null;
   while(o+4<=v.byteLength){var mk=v.getUint16(o),segLen=v.getUint16(o+2);if(segLen<2)break;if(mk===0xFFE1){var t=o+10,le=v.getUint16(t)===0x4949;var u16=function(p){return v.getUint16(p,le);},u32=function(p){return v.getUint32(p,le);};

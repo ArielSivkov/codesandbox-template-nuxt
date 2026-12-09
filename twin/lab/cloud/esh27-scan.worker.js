@@ -2,14 +2,14 @@
 // API: /api/upload (X-Key), /api/ping. התמונות נשמרות ב-KV SCAN, ומשם esh27-vision מכניס אותן לתור.
 const SRC = 'https://raw.githubusercontent.com/ArielSivkov/codesandbox-template-nuxt/twin-world/twin/scan/scan-site.html';
 const eqC = (a, b) => { if (typeof a !== 'string' || typeof b !== 'string' || !a.length || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
-const okKey = (req, env) => { const k = req.headers.get('X-Key'); return !!k && !!env && (eqC(k, env.SCAN_KEY) || eqC(k, env.LINK_KEY)); };
+const okKey = (req, env) => { const k = req && req.headers && typeof req.headers.get === 'function' ? req.headers.get('X-Key') : null; return !!k && !!env && (eqC(k, env.SCAN_KEY) || eqC(k, env.LINK_KEY)); };
 const H_SEC = { 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' };
 export default {
   async fetch(req, env, ctx) {
-    if (!req || typeof req.url !== 'string') return new Response('bad request', { status: 400, headers: H_SEC });
-    let url;
-    try { url = new URL(req.url); } catch (e) { return new Response('bad request', { status: 400, headers: H_SEC }); }
     try {
+      if (!req || typeof req.url !== 'string') return new Response('bad request', { status: 400, headers: H_SEC });
+      let url;
+      try { url = new URL(req.url); } catch (e) { return new Response('bad request', { status: 400, headers: H_SEC }); }
       if (url.pathname === '/' || url.pathname === '/index.html') {
         if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('method not allowed', { status: 405, headers: H_SEC });
         const cache = typeof caches !== 'undefined' && caches.default ? caches.default : null, ck = new Request(SRC);
@@ -37,9 +37,11 @@ export default {
         if (body.byteLength < 1000 || body.byteLength > 24000000) return new Response('bad size', { status: 413, headers: H_SEC });
         let meta = '{}';
         try {
-          const rawH = req.headers.get('X-Meta') || '';
+          const rawH = (req.headers && typeof req.headers.get === 'function' ? req.headers.get('X-Meta') : '') || '';
           if (rawH && rawH.length <= 16384) {
-            const bin = atob(rawH); const u8 = new Uint8Array(bin.length);
+            const b64 = rawH.replace(/-/g, '+').replace(/_/g, '/');
+            const pad = b64.length % 4 ? b64 + '='.repeat(4 - (b64.length % 4)) : b64;
+            const bin = atob(pad); const u8 = new Uint8Array(bin.length);
             for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
             const decoded = new TextDecoder().decode(u8);
             const parsed = JSON.parse(decoded);

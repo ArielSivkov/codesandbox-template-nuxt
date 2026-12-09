@@ -9,10 +9,10 @@ const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')
 function eq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length || !a.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
 async function sign(secret, msg) { const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return hex(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(msg))); }
 const SESSION_RE = /^[a-zA-Z0-9._-]{1,128}$/;
-const safeSeg = s => typeof s === 'string' && SESSION_RE.test(s) && s !== '.' && s !== '..';
+const safeSeg = s => typeof s === 'string' && SESSION_RE.test(s) && s !== '.' && s !== '..' && !s.includes('..');
 const MAX_FRAME_BYTES = 50 * 1024 * 1024, MAX_CHUNKS = 100;
 const SAFE_IMG_MIME = /^image\/(jpeg|jpg|png|webp|gif|avif|heic|heif)$/i;
-const toBytes = v => (ArrayBuffer.isView(v) || v instanceof ArrayBuffer || Array.isArray(v)) ? new Uint8Array(v) : null;
+const toBytes = v => ArrayBuffer.isView(v) ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength) : (v instanceof ArrayBuffer || Array.isArray(v)) ? new Uint8Array(v) : null;
 export async function tokenFor(secret, session, exp) {
   if (typeof secret !== 'string' || !secret.length) throw new TypeError('invalid secret');
   if (!safeSeg(session)) throw new TypeError('invalid session');
@@ -72,7 +72,7 @@ export default {
           if (off + b.length > out.length) return json({ ok: false, error: 'size mismatch' }, 500); out.set(b, off); off += b.length;
         }
         if (off !== out.length) return json({ ok: false, error: 'size mismatch' }, 500);
-        return new Response(out, { status: 200, headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+        return new Response(req.method === 'HEAD' ? null : out, { status: 200, headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
       }
       if (p === '/frames') {
         const r = await env.DB.prepare('SELECT name, created_at, content_type, byte_size, lat, lon, heading_deg, mode, meta_json FROM scan_frames WHERE session = ?1 ORDER BY created_at LIMIT 2000').bind(session).all();
@@ -86,7 +86,7 @@ export default {
         let b;
         if (row.image_blob) {
           b = toBytes(row.image_blob);
-          if (!b || b.byteLength > MAX_FRAME_BYTES) return json({ ok: false, error: 'corrupt image_blob' }, 500);
+          if (!b || b.byteLength === 0 || b.byteLength > MAX_FRAME_BYTES) return json({ ok: false, error: 'corrupt image_blob' }, 500);
         } else {   // סורק 3.2: צילום מעל 1.8MB נשמר בחתיכות ב-scan_frame_chunks (image_blob ריק); חתיכה אחת בכל שאילתה
           const wantBytes = Number(row.byte_size);
           if (!(Number.isInteger(wantBytes) && wantBytes > 0 && wantBytes <= MAX_FRAME_BYTES)) return json({ ok: false, error: 'invalid byte_size' }, 500);
@@ -99,7 +99,7 @@ export default {
           }
           if (!off || off !== b.length) return json({ ok: false, error: 'incomplete frame', got: off, want: b.length }, 500);
         }
-        return new Response(b, { status: 200, headers: { 'Content-Type': SAFE_IMG_MIME.test(row.content_type || '') ? row.content_type : 'image/jpeg', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+        return new Response(req.method === 'HEAD' ? null : b, { status: 200, headers: { 'Content-Type': SAFE_IMG_MIME.test(row.content_type || '') ? row.content_type : 'image/jpeg', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
       }
       return json({ ok: false, error: 'not found' }, 404);
     } catch (e) { return json({ ok: false, error: 'guarded' }, 500); }

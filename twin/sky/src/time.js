@@ -20,7 +20,11 @@ const mod = (a, n) => ((a % n) + n) % n;
 /** JD (UT) from a JS Date or epoch ms (proleptic Gregorian, as JS). */
 export function jdFromDate(date) {
   if (date == null || typeof date === 'symbol') return J2000;
-  const ms = typeof date === 'number' ? date : (typeof date.getTime === 'function' ? date.getTime() : NaN);
+  let ms = NaN;
+  if (typeof date === 'number') ms = date;
+  else {
+    try { if (typeof date.getTime === 'function') ms = date.getTime(); } catch (_) { ms = NaN; }
+  }
   return Number.isFinite(ms) ? ms / 86400000 + 2440587.5 : J2000;
 }
 export function dateFromJd(jd) {
@@ -115,12 +119,17 @@ export function decimalYear(jd) {
   return span > 0 ? c.y + (jdc - j0) / span : c.y;
 }
 /** TT Julian Day from UT Julian Day. */
-export function jdTT(jdUT) { if (!Number.isFinite(jdUT)) return J2000; return jdUT + deltaT(decimalYear(jdUT)) / 86400; }
+export function jdTT(jdUT) {
+  if (!Number.isFinite(jdUT)) return J2000;
+  const jdc = Math.max(-1e8, Math.min(1e8, jdUT));
+  return jdc + deltaT(decimalYear(jdc)) / 86400;
+}
 
 // ---------------------------------------------------------------- sidereal time
 /** Greenwich mean sidereal time (deg), IAU 1982 (Meeus 12.4), argument UT. */
 export function gmst(jdUT) {
   if (!Number.isFinite(jdUT)) return 0;
-  const T = (jdUT - J2000) / 36525;
-  return mod(280.46061837 + 360.98564736629 * (jdUT - J2000) + T * T * (0.000387933 - T / 38710000), 360);
+  const jdc = Math.max(-1e8, Math.min(1e8, jdUT));
+  const T = (jdc - J2000) / 36525;
+  return mod(280.46061837 + 360.98564736629 * (jdc - J2000) + T * T * (0.000387933 - T / 38710000), 360);
 }

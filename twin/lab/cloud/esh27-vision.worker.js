@@ -111,26 +111,27 @@ async function inView(env, sensors) {
   return { cam: { E: +cam.E.toFixed(1), N: +cam.N.toFixed(1), heading: head, hfov: +cam.hfov.toFixed(1), acc: pos.acc }, buildings: visible(tiles, cam).slice(0, 8) };
 }
 function viewPrompt(v) {
-  if (!v || !v.buildings.length) return '';
-  return '\n\nThe map says these buildings should be in the photo, listed left to right with their horizontal position as % of image width:\n' + v.buildings.map(b => `- ${b.id}: from ${b.from_pct}% to ${b.to_pct}%, about ${Math.round(b.dist_m)} m away`).join('\n') + '\nAdd to the JSON a field "buildings": [{"id":"<id from the list>","floors_counted":<integer or null if you cannot see it>,"roof_visible":true|false,"ground_visible":true|false,"confidence":0..1}]. Count only floors you can actually see; do not guess from the map.';
+  if (!v || !Array.isArray(v.buildings) || !v.buildings.length) return '';
+  return '\n\nThe map says these buildings should be in the photo, listed left to right with their horizontal position as % of image width:\n' + v.buildings.filter(b => b && typeof b === 'object').map(b => `- ${b.id}: from ${b.from_pct}% to ${b.to_pct}%, about ${Math.round(Number.isFinite(b.dist_m) ? b.dist_m : 0)} m away`).join('\n') + '\nAdd to the JSON a field "buildings": [{"id":"<id from the list>","floors_counted":<integer or null if you cannot see it>,"roof_visible":true|false,"ground_visible":true|false,"confidence":0..1}]. Count only floors you can actually see; do not guess from the map.';
 }
 async function fuse(env, photoId, v, parsed) {
-  if (!v || !parsed || !Array.isArray(parsed.buildings)) return 0; let n = 0;
+  if (!env || !env.KV || !v || !Array.isArray(v.buildings) || !parsed || !Array.isArray(parsed.buildings)) return 0; let n = 0;
   for (const o of parsed.buildings) {
-    if (!o || typeof o !== 'object') continue;
-    const ref = v.buildings.find(b => b.id === o.id); const f = parseInt(o.floors_counted, 10);
+    if (!o || typeof o !== 'object' || typeof o.id !== 'string' || !o.id) continue;
+    const ref = v.buildings.find(b => b && b.id === o.id);
+    const f = typeof o.floors_counted === 'symbol' ? NaN : parseInt(o.floors_counted, 10);
     if (!ref || !(f >= 1 && f <= 80)) continue;
     let rec; try { rec = JSON.parse(await env.KV.get('bld:' + o.id) || '{"obs":[]}'); } catch (e) { rec = { obs: [] }; }
     if (!rec || !Array.isArray(rec.obs)) rec = { obs: [] };
-    const rawConf = Number.isFinite(+o.confidence) ? +o.confidence : 0.5;
+    const rawConf = typeof o.confidence !== 'symbol' && Number.isFinite(+o.confidence) ? +o.confidence : 0.5;
     const conf = Math.max(0.05, Math.min(1, rawConf));
-    const dist = Math.max(0, Number.isFinite(+ref.dist_m) ? +ref.dist_m : 0);
+    const dist = Math.max(0, typeof ref.dist_m !== 'symbol' && Number.isFinite(+ref.dist_m) ? +ref.dist_m : 0);
     rec.obs = rec.obs.filter(x => x && x.photo !== photoId).concat([{ photo: photoId, floors: f, roof: !!o.roof_visible, ground: !!o.ground_visible, conf, dist, map_floors: ref.map_floors, t: new Date().toISOString() }]).slice(-30);
-    let sw = 0, sx = 0, sxx = 0; for (const x of rec.obs) { const xc = Number.isFinite(+x.conf) ? Math.max(0, +x.conf) : 0, xd = Math.max(0, Number.isFinite(+x.dist) ? +x.dist : 0); if (!(xc > 0) || !Number.isFinite(+x.floors)) continue; const sg = x.roof && x.ground ? 0.8 : 2, w = xc / (sg * sg) / (1 + xd / 300); sw += w; sx += w * x.floors; sxx += w * x.floors * x.floors; }
+    let sw = 0, sx = 0, sxx = 0; for (const x of rec.obs) { const xc = typeof x.conf !== 'symbol' && Number.isFinite(+x.conf) ? Math.max(0, +x.conf) : 0, xd = Math.max(0, typeof x.dist !== 'symbol' && Number.isFinite(+x.dist) ? +x.dist : 0), xf = typeof x.floors !== 'symbol' ? +x.floors : NaN; if (!(xc > 0) || !Number.isFinite(xf)) continue; const sg = x.roof && x.ground ? 0.8 : 2, w = xc / (sg * sg) / (1 + xd / 300); sw += w; sx += w * xf; sxx += w * xf * xf; }
     if (!(sw > 0)) continue;
     const mean = sx / sw, sd = Math.sqrt(Math.max(0, sxx / sw - mean * mean)), se = Math.sqrt(1 / sw), sig = Math.max(sd / Math.sqrt(rec.obs.length), Math.min(se, 2));
     rec.est = { floors: +mean.toFixed(1), sigma_floors: +sig.toFixed(2), n: rec.obs.length, height_m: +(mean * 3.0 + 1.0).toFixed(1), height_sigma_m: +(sig * 3.0 + 0.5).toFixed(1), map_floors: ref.map_floors, note: 'height = floors*3m + 1m (estimate)' };
-    await env.KV.put('bld:' + o.id, JSON.stringify(rec)); n++;
+    try { await env.KV.put('bld:' + o.id, JSON.stringify(rec)); n++; } catch (e) {}
   }
   return n;
 }
@@ -201,14 +202,20 @@ async function tick(env) {
 }
 
 export default {
-  async scheduled(ev, env, ctx) { if (!env || !env.KV) return; try { await radar(env, M.text); await radarSummary(env, M.text); } catch (e) {} await tick(env); },
-  async fetch(req, env) {   // לקריאה בלבד: מצב התור ותוצאות
-    if (!req || typeof req.url !== 'string') return json({ error: 'bad request' }, 400);
-    if (req.method !== 'GET' && req.method !== 'HEAD') return json({ error: 'method not allowed' }, 405);
-    let u;
-    try { u = new URL(req.url); } catch (e) { return json({ error: 'bad request' }, 400); }
-    if (!env || !env.KV) return json({ error: 'storage unavailable' }, 503);
+  async scheduled(ev, env, ctx) {
     try {
+      if (!env || !env.KV) return;
+      try { await radar(env, M.text); await radarSummary(env, M.text); } catch (e) {}
+      await tick(env);
+    } catch (e) {}
+  },
+  async fetch(req, env) {
+    try {   // לקריאה בלבד: מצב התור ותוצאות
+      if (!req || typeof req.url !== 'string') return json({ error: 'bad request' }, 400);
+      if (req.method !== 'GET' && req.method !== 'HEAD') return json({ error: 'method not allowed' }, 405);
+      let u;
+      try { u = new URL(req.url); } catch (e) { return json({ error: 'bad request' }, 400); }
+      if (!env || !env.KV) return json({ error: 'storage unavailable' }, 503);
       if (u.pathname === '/status') {
         const list = await env.KV.list({ prefix: 't:' }); const c = Object.create(null);
         for (const k of list.keys) { const x = String((k.metadata && k.metadata.s) || 'לא מסומן'); c[x] = (c[x] || 0) + 1; }

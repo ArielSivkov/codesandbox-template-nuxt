@@ -52,8 +52,13 @@ function openQueue() {
     if (!db.objectStoreNames.contains('frames')) db.createObjectStore('frames', { keyPath: 'id' });
   });
 }
+function safeProp(o, k) {
+  if (!o || typeof o !== 'object') return undefined;
+  try { return o[k]; } catch (_) { return undefined; }
+}
 function reqP(req) {
   return new Promise(function (resolve, reject) {
+    if (!req || typeof req !== 'object') { reject(new Error('bad idb request')); return; }
     req.onsuccess = function () { resolve(req.result); };
     req.onerror = function () { reject(req.error); };
   });
@@ -78,9 +83,12 @@ async function pageIsVisible() {
 
 function itemSession(item) {
   if (!item || typeof item !== 'object') return 'bg_' + new Date().toISOString().slice(0, 10);
-  if (typeof item.session === 'string' && item.session.trim()) return item.session.trim();
-  if (item.meta && typeof item.meta === 'object' && typeof item.meta.session === 'string' && item.meta.session.trim()) return item.meta.session.trim();
-  var m = /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})_\d{5}$/.exec(safeStr(item.id, ''));
+  var s = safeProp(item, 'session');
+  if (typeof s === 'string' && s.trim()) return s.trim();
+  var mt = safeProp(item, 'meta');
+  var ms = mt && typeof mt === 'object' ? safeProp(mt, 'session') : undefined;
+  if (typeof ms === 'string' && ms.trim()) return ms.trim();
+  var m = /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})_\d{5}$/.exec(safeStr(safeProp(item, 'id'), ''));
   return m ? m[1] : 'bg_' + new Date().toISOString().slice(0, 10);
 }
 function dataUrlToBytes(dataUrl) {
@@ -111,8 +119,10 @@ async function uploadOne(item, key, left) {
   if (!item || typeof item !== 'object' || typeof item.dataUrl !== 'string') return null;
   var body = dataUrlToBytes(item.dataUrl);
   if (!body.byteLength) return null;
-  var origin = (typeof self !== 'undefined' && self.location && typeof self.location.origin === 'string' && self.location.origin) ? self.location.origin : 'https://scan.esh27.com';
-  var u = new URL('/api/upload', origin);
+  var rawOrigin = (typeof self !== 'undefined' && self.location && typeof self.location.origin === 'string') ? self.location.origin : '';
+  var origin = /^https?:\/\//i.test(rawOrigin) ? rawOrigin : 'https://scan.esh27.com';
+  var u;
+  try { u = new URL('/api/upload', origin); } catch (_) { u = new URL('/api/upload', 'https://scan.esh27.com'); }
   u.searchParams.set('session', itemSession(item));
   var nm = safeStr(item.name, '') || safeStr(item.id, '') || 'frame.jpg';
   u.searchParams.set('name', nm);
@@ -136,14 +146,17 @@ async function flushQueue() {
     for (var i = 0; i < ids.length; i++) {
       if (Date.now() - t0 > BUDGET_MS) { ranOut = true; break; }
       if (await pageIsVisible()) return; // המשתמש חזר לדף – הדף ממשיך
-      var item = await reqP(db.transaction('frames').objectStore('frames').get(ids[i]));
+      var item = null;
+      try { item = await reqP(db.transaction('frames').objectStore('frames').get(ids[i])); } catch (_) { continue; }
       if (!item || typeof item.dataUrl !== 'string') continue;
       var res = null;
       try { res = await uploadOne(item, key, ids.length - i - 1); } catch (_) { res = null; }
       if (res && res.ok) {
-        var tx = db.transaction('frames', 'readwrite');
-        tx.objectStore('frames').delete(ids[i]);
-        await new Promise(function (r) { tx.oncomplete = r; tx.onerror = r; });
+        try {
+          var tx = db.transaction('frames', 'readwrite');
+          tx.objectStore('frames').delete(ids[i]);
+          await new Promise(function (r) { tx.oncomplete = r; tx.onerror = r; });
+        } catch (_) {}
         continue;
       }
       if (res && (res.status === 401 || res.status === 403)) return; // חסר מפתח – הדף יבקש
@@ -151,7 +164,9 @@ async function flushQueue() {
       if (++failures >= 3) break;
     }
     if (failures > 0) throw new Error('upload failed, browser will retry later'); // הדפדפן ינסה שוב עם המתנה
-    if (ranOut && self.registration && self.registration.sync && typeof self.registration.sync.register === 'function') await self.registration.sync.register(SYNC_TAG); // נגמר הזמן – ממשיכים באירוע חדש
+    if (ranOut && self.registration && self.registration.sync && typeof self.registration.sync.register === 'function') {
+      try { await self.registration.sync.register(SYNC_TAG); } catch (_) {} // נגמר הזמן – ממשיכים באירוע חדש
+    }
   } finally {
     try { db.close(); } catch (_) {}
   }

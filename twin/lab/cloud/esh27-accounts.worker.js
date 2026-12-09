@@ -19,17 +19,19 @@ async function pbkdf2(pw, salt) {
 }
 function eq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
 function cors(req) {
-  const o = (req && req.headers && req.headers.get('origin')) || '';
+  let o = '';
+  try { o = (req && req.headers && typeof req.headers.get === 'function' && req.headers.get('origin')) || ''; } catch (_) { o = ''; }
   return ORIGINS.some(r => r.test(o)) ? { 'access-control-allow-origin': o, 'access-control-allow-headers': 'content-type, authorization', 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS', vary: 'origin' } : {};
 }
 const J = (req, o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...cors(req) } });
 const cleanName = s => (typeof s === 'string' ? s.trim().slice(0, 40) : '');
 const strField = v => (typeof v === 'string' ? v : '');
+const safeNum = (v, fb) => { if (typeof v === 'symbol') return fb; try { const n = Number(v); return Number.isFinite(n) ? n : fb; } catch (_) { return fb; } };
 const USER_RE = /^[\p{L}\p{N}_.-]{3,24}$/u;
 function cleanAvatar(a) {   // רק שדות מוכרים, ערכים מוגבלים
   a = a && typeof a === 'object' && !Array.isArray(a) ? a : {}; const col = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined;
   const pick = (v, list) => typeof v === 'string' && list.includes(v) ? v : undefined;
-  const h = Number.isFinite(+a.height) ? +a.height : 1.75;
+  const h = safeNum(a.height, 1.75);
   return JSON.stringify({ style: pick(a.style, ['real', 'toon']) || 'real', base: pick(a.base, ['m', 'f']) || 'm', skin: col(a.skin), hair: col(a.hair), top: col(a.top), bottom: col(a.bottom), shoes: col(a.shoes),
     hairStyle: pick(a.hairStyle, ['parted', 'buzzed', 'long', 'buns', 'none']) || 'parted', beard: !!a.beard, height: Math.min(2.05, Math.max(1.45, h)) });
 }
@@ -46,6 +48,7 @@ async function session(db, uid) {
   const tok = rnd(32); await db.prepare('INSERT INTO sessions (token_hash,user_id,expires) VALUES (?,?,?)').bind(await sha(tok), uid, Date.now() + SESSION_DAYS * 864e5).run(); return tok;
 }
 async function auth(req, db) {
+  if (!req || !req.headers || typeof req.headers.get !== 'function') return null;
   const m = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.get('authorization') || ''); if (!m) return null;
   const s = await db.prepare('SELECT user_id, expires FROM sessions WHERE token_hash=?').bind(await sha(m[1])).first();
   return s && s.expires > Date.now() ? s.user_id : null;
@@ -68,13 +71,13 @@ async function body(req) { try { const v = await req.json(); return v && typeof 
 
 export default {
   async fetch(req, env) {
-    if (!req || typeof req.url !== 'string') return J(null, { error: 'בקשה לא תקינה' }, 400);
-    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
-    let url;
-    try { url = new URL(req.url); } catch (e) { return J(req, { error: 'כתובת לא תקינה' }, 400); }
-    const p = url.pathname, db = env && env.DB;
-    if (!db) return J(req, { error: 'מסד הנתונים אינו זמין' }, 503);
     try {
+      if (!req || typeof req.url !== 'string') return J(null, { error: 'בקשה לא תקינה' }, 400);
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
+      let url;
+      try { url = new URL(req.url); } catch (e) { return J(req, { error: 'כתובת לא תקינה' }, 400); }
+      const p = url.pathname, db = env && env.DB;
+      if (!db) return J(req, { error: 'מסד הנתונים אינו זמין' }, 503);
       await init(db);
       if (p === '/api/health') {
         if (req.method !== 'GET' && req.method !== 'HEAD') return J(req, { error: 'שיטה לא נתמכת' }, 405);
@@ -152,7 +155,11 @@ export default {
           const b = await body(req), sets = [], vals = [];
           if (b.name !== undefined) { const cn = cleanName(b.name); if (!cn) return J(req, { error: 'שם פרופיל ריק' }, 400); sets.push('name=?'); vals.push(cn); }
           if (b.avatar !== undefined) { sets.push('avatar=?'); vals.push(cleanAvatar(b.avatar)); }
-          if (b.state !== undefined) { const s = JSON.stringify(b.state); if (typeof s !== 'string' || s.length > 20000) return J(req, { error: 'מצב גדול מדי' }, 413); sets.push('state=?'); vals.push(s); }
+          if (b.state !== undefined) {
+            let s; try { s = JSON.stringify(b.state); } catch (_) { return J(req, { error: 'מצב לא תקין' }, 400); }
+            if (typeof s !== 'string' || s.length > 20000) return J(req, { error: 'מצב גדול מדי' }, 413);
+            sets.push('state=?'); vals.push(s);
+          }
           if (sets.length) await db.prepare('UPDATE profiles SET ' + sets.join(',') + ', updated=? WHERE id=?').bind(...vals, Date.now(), m[1]).run();
           return J(req, await me(db, uid));
         }
