@@ -25,12 +25,14 @@
     if (A.veh) { try { A.veh.detach(); } catch (e) { /* */ } A.veh = null; }
     if (A.au) { try { A.au.setMuted(true); } catch (e) { /* */ } try { if (A.au.dispose) A.au.dispose(); } catch (e) { /* */ } A.au = null; }
     if (A.btn) { try { A.btn.remove(); } catch (e) { /* */ } A.btn = null; }
-    const stray = typeof document !== 'undefined' ? document.getElementById('yzSnd') : null;
+    let stray = null;
+    try { stray = typeof document !== 'undefined' && document && typeof document.getElementById === 'function' ? document.getElementById('yzSnd') : null; } catch (_) { stray = null; }
     if (stray) { try { stray.remove(); } catch (_) {} }
     A.vehMode = null; A.pushEnv = null; A.vol = 0; A.muted = false; A.envT = 0;
   }
-  if (typeof YZW === 'undefined' || typeof YZW.register !== 'function') return;
-  YZW.register({
+  try {
+    if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
+    YZW.register({
     id: 'audio', name: 'קול: עיר, ים, רוח, מנועים', dept: 'audio', order: 60,
     async init(world, api) {
       cleanup();
@@ -56,17 +58,31 @@
     update(dt, world) {
       if (!A.au || !world) return;
       const safeDt = Number.isFinite(dt) && dt >= 0 ? Math.min(dt, 0.25) : 0;
-      const cp = world.camera && world.camera.position;
-      if (cp && typeof A.au.setListenerFromCamera === 'function' && typeof cp.x === 'number' && typeof cp.y === 'number' && typeof cp.z === 'number' && isFinite(cp.x) && isFinite(cp.y) && isFinite(cp.z)) { try { A.au.setListenerFromCamera(world.camera, safeDt || 1 / 60); } catch (_) {} }
-      A.envT -= safeDt; if (A.envT <= 0) { A.envT = 1; if (A.pushEnv) { try { A.pushEnv(); } catch (_) {} } const p = world.player && world.player.pos;
-        if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) {
+      let cp = null;
+      try { cp = world.camera && world.camera.position; } catch (_) { cp = null; }
+      if (cp && typeof A.au.setListenerFromCamera === 'function') {
+        try {
+          if (typeof cp.x === 'number' && typeof cp.y === 'number' && typeof cp.z === 'number' && isFinite(cp.x) && isFinite(cp.y) && isFinite(cp.z)) {
+            A.au.setListenerFromCamera(world.camera, safeDt || 1 / 60);
+          }
+        } catch (_) {}
+      }
+      A.envT -= safeDt; if (A.envT <= 0) {
+        A.envT = 1;
+        if (A.pushEnv) { try { A.pushEnv(); } catch (_) {} }
+        let p = null;
+        try { p = world.player && world.player.pos; } catch (_) { p = null; }
+        let px = NaN, pz = NaN;
+        try { if (p) { px = p.x; pz = p.z; } } catch (_) {}
+        if (Number.isFinite(px) && Number.isFinite(pz)) {
           let road = false;
-          if (world.data && typeof world.data.onRoad === 'function') { try { road = world.data.onRoad(p.x, p.z); } catch (_) { road = false; } }
-          if (typeof A.au.setEnvironment === 'function') { try { A.au.setEnvironment({ shoreDist: shoreDist(world, p.x, p.z), areaDist: { mainRoad: road ? 10 : 60, park: 300, port: Math.hypot(p.x - 600, p.z + 2600) } }); } catch (_) {} }
+          try { if (world.data && typeof world.data.onRoad === 'function') { try { road = world.data.onRoad(px, pz); } catch (_) { road = false; } } } catch (_) { road = false; }
+          if (typeof A.au.setEnvironment === 'function') { try { A.au.setEnvironment({ shoreDist: shoreDist(world, px, pz), areaDist: { mainRoad: road ? 10 : 60, park: 300, port: Math.hypot(px - 600, pz + 2600) } }); } catch (_) {} }
         }
       }
       if (typeof A.au.update === 'function') { try { A.au.update(safeDt); } catch (_) {} }
     },
     dispose(world) { A.gen++; cleanup(); A.pushEnv = null; const w = world || A.world; try { if (w && w.audio) w.audio = null; } catch (_) {} A.world = null; },
   });
+  } catch (_) {}
 })();

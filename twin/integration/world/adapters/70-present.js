@@ -18,6 +18,7 @@
     }
   }
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
+  try {
   YZW.register({
     id: 'present', name: 'מצגת יזם (שתילת פרויקט, צל, סיפור)', dept: 'present', order: 70, provides: ['present'],
     scripts: ['mods/present/js/geo.js'],
@@ -25,25 +26,27 @@
     init(world) {
       lastWorld = world || null;
       addedCoords = false;
-      if (world && world.coords && !world.coords.itmToWgs84 && _win && _win.PGEO) {
-        try {
+      try {
+        if (world && world.coords && !world.coords.itmToWgs84 && _win && _win.PGEO) {
           if (Object.isExtensible(world.coords)) {
             world.coords.itmToWgs84 = _win.PGEO.itmToWgs84;
             world.coords.wgs84ToItm = _win.PGEO.wgs84ToItm;
             addedCoords = true;
           }
-        } catch (_) { addedCoords = false; }
-      }
+        }
+      } catch (_) { addedCoords = false; }
     },
     dispose(world) {
       closeOvl();
       world = world || lastWorld;
       try { if (world && 'presentFrom' in world) delete world.presentFrom; } catch (_) {}
-      if (addedCoords && world && world.coords) {
-        try { delete world.coords.itmToWgs84; } catch (_) {}
-        try { delete world.coords.wgs84ToItm; } catch (_) {}
-        addedCoords = false;
-      }
+      try {
+        if (addedCoords && world && world.coords) {
+          try { delete world.coords.itmToWgs84; } catch (_) {}
+          try { delete world.coords.wgs84ToItm; } catch (_) {}
+        }
+      } catch (_) {}
+      addedCoords = false;
       lastWorld = null;
     },
     modes: [{
@@ -86,7 +89,8 @@
         try { if (_win && _win.YZW && YZW.world && Object.isExtensible(YZW.world)) YZW.world.presentFrom = from; } catch (_) {}
       },
       exit() { closeOvl(); },
-      update(dt, world) { const p = (world && world.player && world.player.pos) || { x: 0, y: 0, z: 0 }; return { x: Number.isFinite(p.x) ? p.x : 0, y: Number.isFinite(p.y) ? p.y : 0, z: Number.isFinite(p.z) ? p.z : 0, speed: 0 }; },
+      update(dt, world) { let p = null; try { p = world && world.player && world.player.pos; } catch (_) { p = null; } p = p || { x: 0, y: 0, z: 0 }; return { x: Number.isFinite(p.x) ? p.x : 0, y: Number.isFinite(p.y) ? p.y : 0, z: Number.isFinite(p.z) ? p.z : 0, speed: 0 }; },
     }],
   });
+  } catch (_) {}
 })();

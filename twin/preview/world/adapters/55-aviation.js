@@ -44,14 +44,17 @@
   }
   function restoreEnv(state, world) {
     if (!state || typeof state !== 'object' || !world) return;
-    if (state.camFar0 != null && world.camera) {
+    let cam = null;
+    try { cam = world.camera; } catch (_) { cam = null; }
+    if (state.camFar0 != null && cam) {
       try {
-        if (!Object.isFrozen(world.camera)) world.camera.far = state.camFar0;
-        if (typeof world.camera.updateProjectionMatrix === 'function') world.camera.updateProjectionMatrix();
+        if (!Object.isFrozen(cam)) cam.far = state.camFar0;
+        if (typeof cam.updateProjectionMatrix === 'function') cam.updateProjectionMatrix();
       } catch (_) {}
       if (!Object.isFrozen(state)) try { state.camFar0 = null; } catch (_) {}
     }
-    const f = world.scene && world.scene.fog;
+    let f = null;
+    try { f = world.scene && world.scene.fog; } catch (_) { f = null; }
     if (f && state.fogFar0 != null) {
       try {
         if (!Object.isFrozen(f)) {
@@ -113,8 +116,8 @@
       A.jet = A.ship = A.frame = A.wphys = null;
     },
     modes: [mkMode('jet', 'מטוס סילון', '✈', 'jet'), mkMode('spaceship', 'חללית', '🚀', 'ship')],
-    hudPanels: [{ id: 'av', render(el, world) { if (!el || !world || !world.player) return; const m = world.player.mode === 'jet' ? A.jet : world.player.mode === 'spaceship' ? A.ship : null; if (!m) return;
-      let h = {}; try { h = m.hudData() || {}; } catch (e) { /* */ } el.textContent = `${world.player.mode === 'jet' ? '✈' : '🚀'} מצערת ${(A.thr * 100) | 0}%` + (typeof h.G !== 'symbol' && h.G != null && Number.isFinite(+h.G) ? ` · G ${(+h.G).toFixed(1)}` : '') + (h.stall ? ' · ⚠ הזדקרות' : ''); } }],
+    hudPanels: [{ id: 'av', render(el, world) { try { if (!el || !world || !world.player) return; const m = world.player.mode === 'jet' ? A.jet : world.player.mode === 'spaceship' ? A.ship : null; if (!m) return;
+      let h = {}; try { h = m.hudData() || {}; } catch (e) { /* */ } el.textContent = `${world.player.mode === 'jet' ? '✈' : '🚀'} מצערת ${(A.thr * 100) | 0}%` + (typeof h.G !== 'symbol' && h.G != null && Number.isFinite(+h.G) ? ` · G ${(+h.G).toFixed(1)}` : '') + (h.stall ? ' · ⚠ הזדקרות' : ''); } catch (_) {} } }],
   };
-  YZW.register(spec);
+  try { if (root.YZW && typeof root.YZW.register === 'function') root.YZW.register(spec); } catch (_) {}
 })(typeof window !== 'undefined' ? window : globalThis);

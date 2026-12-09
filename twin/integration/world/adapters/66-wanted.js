@@ -55,10 +55,12 @@
   const WD = { core, st, el: null, active: false, gen: 0, level: () => st.level, add: null, offenses: [] };
   try { root.YZWanted = WD; } catch (_) {}
   function show(flash) {
-    const el = WD.el; if (!el) return;
-    if (!st.level) { el.hidden = true; return; }
-    el.hidden = false; el.textContent = '🚨 ' + core.stars(st.level); el.setAttribute('aria-label', 'מבוקש: ' + st.level + ' כוכבים');
-    if (flash) { el.classList.remove('fl'); void el.offsetWidth; el.classList.add('fl'); }
+    try {
+      const el = WD.el; if (!el) return;
+      if (!st.level) { el.hidden = true; return; }
+      el.hidden = false; el.textContent = '🚨 ' + core.stars(st.level); if (typeof el.setAttribute === 'function') el.setAttribute('aria-label', 'מבוקש: ' + st.level + ' כוכבים');
+      if (flash && el.classList) { el.classList.remove('fl'); void el.offsetWidth; el.classList.add('fl'); }
+    } catch (_) {}
   }
   function offense(heat, reason) {
     if (!WD.active) return;
@@ -89,22 +91,25 @@
       if (api && typeof api.on === 'function') api.on('offense', o => { if (myGen !== WD.gen) return; const oh = o ? safeNum(o.heat) : NaN; if (Number.isFinite(oh) && oh > 0) offense(oh, safeStr(o.reason).slice(0, 40)); });
     },
     update(dt, world) {
-      if (!world || !world.player) return;
-      // זיהוי תאונה: life-lite מסמן c.crash = 10 ברגע הפגיעה ואז סופר לאחור
-      const L = root.YZTraffic, cars = L && L.cars;
-      if (cars && typeof cars[Symbol.iterator] === 'function') for (const c of cars) { if (!c || typeof c !== 'object') continue; const crN = safeNum(c.crash), cr = Number.isFinite(crN) ? crN : 0, p = prev.get(c) || 0;
-        if (cr > 9 && cr > p + 0.5) { const S = world.G27 && world.G27.S, v = (S && S.car && Number.isFinite(S.car.v)) ? S.car.v : 0, kmh = Math.abs(v) / 0.25 * 3.6;   // life-lite הכפיל את המהירות ב-−0.25 ברגע הפגיעה
-          offense(core.crashHeat(kmh), 'תאונה ' + Math.round(Math.max(11, Math.min(200, kmh))) + ' קמ"ש'); }
-        prev.set(c, cr); }
-      const m = world.player.mode, r = core.tick(st, dt, m === 'walk' || m === 'jetpack');
-      if (r.to !== r.from) { show(false); if (YZW.bus && typeof YZW.bus.emit === 'function') { try { YZW.bus.emit('wanted', { level: st.level, heat: st.heat }); } catch (e) { /* */ } } if (r.to === 0) { try { YZW.notice('✓ כבר לא מבוקש', { kind: 'info', ms: 1800 }); } catch (e) { /* */ } } }
+      try {
+        if (!world || !world.player) return;
+        // זיהוי תאונה: life-lite מסמן c.crash = 10 ברגע הפגיעה ואז סופר לאחור
+        let cars = null;
+        try { const L = root.YZTraffic; cars = L && L.cars; } catch (_) { cars = null; }
+        if (cars && typeof cars[Symbol.iterator] === 'function') for (const c of cars) { if (!c || typeof c !== 'object') continue; const crN = safeNum(c.crash), cr = Number.isFinite(crN) ? crN : 0, p = prev.get(c) || 0;
+          if (cr > 9 && cr > p + 0.5) { const S = world.G27 && world.G27.S, v = (S && S.car && Number.isFinite(S.car.v)) ? S.car.v : 0, kmh = Math.abs(v) / 0.25 * 3.6;   // life-lite הכפיל את המהירות ב-−0.25 ברגע הפגיעה
+            offense(core.crashHeat(kmh), 'תאונה ' + Math.round(Math.max(11, Math.min(200, kmh))) + ' קמ"ש'); }
+          prev.set(c, cr); }
+        const m = world.player.mode, r = core.tick(st, dt, m === 'walk' || m === 'jetpack');
+        if (r.to !== r.from) { show(false); if (YZW.bus && typeof YZW.bus.emit === 'function') { try { YZW.bus.emit('wanted', { level: st.level, heat: st.heat }); } catch (e) { /* */ } } if (r.to === 0) { try { YZW.notice('✓ כבר לא מבוקש', { kind: 'info', ms: 1800 }); } catch (e) { /* */ } } }
+      } catch (_) {}
     },
-    hudPanels: [{ id: 'wanted', render(el) { if (!el || (!st.level && !st.count)) return; el.innerHTML = '🚨 מבוקש ' + core.stars(st.level) + ' <small>חום ' + Math.round(st.heat) + ' · עבירות ' + st.count + (st.heat > 0 ? ' · דעיכה ' + (st.since > core.COOLDOWN ? 'פעילה' : 'בעוד ' + Math.ceil(core.COOLDOWN - st.since) + ' ש׳') : '') + '</small>'; } }],
+    hudPanels: [{ id: 'wanted', render(el) { try { if (!el || (!st.level && !st.count)) return; el.innerHTML = '🚨 מבוקש ' + core.stars(st.level) + ' <small>חום ' + Math.round(st.heat) + ' · עבירות ' + st.count + (st.heat > 0 ? ' · דעיכה ' + (st.since > core.COOLDOWN ? 'פעילה' : 'בעוד ' + Math.ceil(core.COOLDOWN - st.since) + ' ש׳') : '') + '</small>'; } catch (_) {} } }],
     dispose() {
       WD.gen++; WD.active = false;
       if (WD.el) { try { WD.el.remove(); } catch (_) {} WD.el = null; }
       if (typeof document !== 'undefined') { try { const c = document.getElementById('yzWantedCss'); if (c) c.remove(); } catch (_) {} }
     },
   };
-  root.YZW.register(spec);
+  try { root.YZW.register(spec); } catch (_) {}
 })(typeof window !== 'undefined' ? window : globalThis);

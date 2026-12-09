@@ -10,7 +10,7 @@
   const EYE = 1.6;
   function normView(v) { if (typeof v === 'symbol') return 0; try { const n = Number(v); return Number.isFinite(n) ? (((Math.floor(n) % 3) + 3) % 3) : 0; } catch (_) { return 0; } }
   function isPortrait() { return (typeof innerWidth === 'number' && typeof innerHeight === 'number') ? innerWidth < innerHeight : false; }
-  function syncIcon() { if (typeof document === 'undefined') return; const b = document.getElementById('yzCam'); if (b) b.textContent = ICONS[C.view] || ICONS[0]; }
+  function syncIcon() { try { if (typeof document === 'undefined' || !document || typeof document.getElementById !== 'function') return; const b = document.getElementById('yzCam'); if (b) b.textContent = ICONS[C.view] || ICONS[0]; } catch (_) {} }
   function restoreNearFov(cam) {
     if (!C.fov0 || !cam) return;
     const portrait = isPortrait();
@@ -38,7 +38,7 @@
     if (ac && !ac.hidden) return true;
     return false;
   }
-  function cycle() { C.view = (normView(C.view) + 1) % 3; C.blend = 0; syncIcon(); if (window.YZW && typeof YZW.notice === 'function') YZW.notice('מצלמה: ' + NAMES[C.view], { kind: 'info', ms: 1200 }); }
+  function cycle() { C.view = (normView(C.view) + 1) % 3; C.blend = 0; syncIcon(); try { if (window.YZW && typeof YZW.notice === 'function') YZW.notice('מצלמה: ' + NAMES[C.view], { kind: 'info', ms: 1200 }); } catch (_) {} }
   function target(world) {
     const G = world && world.G27, S = G && G.S, m = world && world.player && world.player.mode;
     if (!S || !m) return null;
@@ -50,8 +50,9 @@
   }
   function clearOf(world, x, y, z) { let b = null; if (world && world.data && typeof world.data.buildingAt === 'function') { try { b = world.data.buildingAt(x, z, 0.3); } catch (_) { b = null; } } return !(b && y < b.top + 0.4 && y > b.base - 1); }
   function setPlayerVisible(world, v) { const pl = world && world.scene && typeof world.scene.getObjectByName === 'function' ? world.scene.getObjectByName('player') : null; if (pl) pl.visible = v; C.hidden = !v; }
-  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
-  YZW.register({
+  try {
+    if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
+    YZW.register({
     id: 'camera', name: 'מצלמה: גוף ראשון / מאחור / מלפנים', dept: 'integration', order: 35, late: true,
     init(world, api) {
       if (C.key) { if (typeof removeEventListener === 'function') removeEventListener('keydown', C.key); C.key = null; }
@@ -65,7 +66,8 @@
       if (api && typeof api.on === 'function') api.on('mode', () => { if (myGen !== C.gen) return; C.blend = 0; if (C.hidden) setPlayerVisible(world, true); });
     },
     update(dt, world) {
-      const G = world && world.G27, S = G && G.S, cam = world && world.camera;
+      let G = null, S = null, cam = null;
+      try { G = world && world.G27; S = G && G.S; cam = world && world.camera; } catch (_) { return; }
       if (!S || !cam) return;
       const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 0.016;
       if (!S.started || S.inside || (window.YZW && YZW.intro && YZW.intro.on) || (window.YZW && YZW.paused) || (window.YZChess && YZChess.seated)) { if (C.hidden && !(window.YZChess && YZChess.seated)) setPlayerVisible(world, true); restoreNearFov(cam); C.pos = null; return; }   // אחרי מעוף הבית / פנים / שחמט: משחזרים near+fov ומנקים C.pos
@@ -117,5 +119,6 @@
     },
     settings: [{ id: 'view', label: 'מבט מצלמה', type: 'select', options: [['0', 'גוף ראשון'], ['1', 'מאחור'], ['2', 'מלפנים']], get: () => String(C.view), set: v => { C.view = normView(v); C.blend = 0; syncIcon(); } }],
   });
+  } catch (_) {}
   if (typeof window !== 'undefined') { try { window.YZCam = { cycle, get view() { return C.view; }, set view(v) { C.view = normView(v); C.blend = 0; syncIcon(); } }; } catch (_) {} }
 })();

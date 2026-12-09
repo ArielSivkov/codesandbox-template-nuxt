@@ -218,46 +218,65 @@
     const totalH = b.top - b.base, yTop = b.top + 0.12, yPlaza = b.base;
     let yMin = yPlaza; for (const p of out) { const h = GW.H(p[0], p[1]); if (isFinite(h)) yMin = Math.min(yMin, h); } const yBot = yMin - 1.5;
     const g = new T.Group(); g.name = 'jlm-kotel';
-    const nBelow = core.buried(yPlaza - yMin + 0.3), below = nBelow * core.BELOW_H;
-    const wallTex = wallTexture(totalH, nBelow), plainTex = plainStoneTexture(), paveTex = pavingTexture();
-    const mWest = new T.MeshStandardMaterial({ map: wallTex, roughness: 0.96, metalness: 0, side: T.DoubleSide });
-    const mPlain = new T.MeshStandardMaterial({ map: plainTex, roughness: 0.97, metalness: 0, side: T.DoubleSide });
-    // ① מעטפת הקיר
-    const P = [], N = [], U = [], iW = [], iP = []; let vi = 0;
-    const quad = (ax, az, bx, bz, nx, nz, u0, u1, v0, v1, idx) => {
-      if (-(bz - az) * nx + (bx - ax) * nz < 0) { let t = ax; ax = bx; bx = t; t = az; az = bz; bz = t; t = u0; u0 = u1; u1 = t; }   // כיוון המשולשים = הנורמל החיצוני (אחרת התאורה מתהפכת)
-      P.push(ax, yBot, az, bx, yBot, bz, bx, yTop, bz, ax, yTop, az); for (let k = 0; k < 4; k++) N.push(nx, 0, nz); U.push(u0, v0, u1, v0, u1, v1, u0, v1); idx.push(vi, vi + 1, vi + 2, vi, vi + 2, vi + 3); vi += 4; };
-    const vW = y => (y - (yPlaza - below)) / (totalH + below);
-    for (const e of chain) quad(e.p[0], e.p[1], e.q[0], e.q[1], e.nx, e.nz, e.s0 / core.PERIOD_M, (e.s0 + e.L) / core.PERIOD_M, vW(yBot), vW(yTop), iW);
-    const isWest = e => e.nx < -0.6 && e.L > 0.5; let run = 0;
-    for (const e of E) { if (isWest(e)) continue; quad(e.a[0], e.a[1], e.b[0], e.b[1], e.nx, e.nz, run / 6.4, (run + e.L) / 6.4, yBot / 6.4, yTop / 6.4, iP); run += e.L; }
-    const tris = T.ShapeUtils.triangulateShape(out.map(p => new T.Vector2(p[0], p[1])), []), t0 = vi;   // גג
-    for (const p of out) { P.push(p[0], yTop, p[1]); N.push(0, 1, 0); U.push(p[0] / 6.4, p[1] / 6.4); vi++; }
-    for (const t of tris) iP.push(t0 + t[0], t0 + t[1], t0 + t[2]);
-    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
-    geo.setIndex([...iW, ...iP]); geo.addGroup(0, iW.length, 0); geo.addGroup(iW.length, iP.length, 1);
-    const wall = new T.Mesh(geo, [mWest, mPlain]); wall.name = 'kotel-wall'; wall.castShadow = wall.receiveShadow = true; g.add(wall);
-    // ② ריצוף פרוש על הקרקע: לאורך קטע התפילה הפתוח (מהקצה הדרומי), מערבה מהקיר
-    const openLen = Math.min(core.OPEN_M, chain.total), st = core.PAVE_STEP, ns = Math.round(openLen / st), nt = Math.round(core.PAVE_DEPTH / st);
-    const pp = [], pu = [], pi = [], ok = [];
-    for (let i = 0; i <= ns; i++) { const q = core.along(chain, i * openLen / ns); for (let j = 0; j <= nt; j++) { const t = 0.15 + j * core.PAVE_DEPTH / nt, X = q.x + q.nx * t, Z = q.z + q.nz * t, h = GW.H(X, Z);
-        pp.push(X, (isFinite(h) ? h : yPlaza) + 0.16, Z); pu.push(i * openLen / ns / 4, t / 4); ok.push(j === 0 || !GW.buildingAt(X, Z)); } }
-    const id = (i, j) => i * (nt + 1) + j; let quads = 0;
-    for (let i = 0; i < ns; i++) for (let j = 0; j < nt; j++) { const a = id(i, j), b2 = id(i + 1, j), c2 = id(i + 1, j + 1), d = id(i, j + 1); if (!(ok[a] && ok[b2] && ok[c2] && ok[d])) continue; pi.push(a, b2, c2, a, c2, d); quads++; }
-    const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.Float32BufferAttribute(pp, 3)); pg.setAttribute('uv', new T.Float32BufferAttribute(pu, 2)); pg.setIndex(pi); pg.computeVertexNormals();
-    const mPave = new T.MeshStandardMaterial({ map: paveTex, roughness: 0.9, metalness: 0, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    const pave = new T.Mesh(pg, mPave); pave.name = 'kotel-paving'; pave.receiveShadow = true; g.add(pave);
-    // ③ המחיצה [משוער: מיקום, אורך וגובה] – ניצבת לקיר, עוקבת אחרי הקרקע
-    { const q = core.along(chain, Math.min(core.MECH_FROM_SOUTH, openLen * 0.4)), mp = [], mi = [], k = 9;
-      for (let j = 0; j <= k; j++) { const t = 0.4 + j * core.MECH_LEN / k, X = q.x + q.nx * t, Z = q.z + q.nz * t, h = GW.H(X, Z); const y = (isFinite(h) ? h : yPlaza) + 0.07; mp.push(X, y, Z, X, y + core.MECH_H, Z); }
-      for (let j = 0; j < k; j++) { const a2 = j * 2; mi.push(a2, a2 + 2, a2 + 3, a2, a2 + 3, a2 + 1); }
-      const mg = new T.BufferGeometry(); mg.setAttribute('position', new T.Float32BufferAttribute(mp, 3)); mg.setIndex(mi); mg.computeVertexNormals();
-      const mech = new T.Mesh(mg, new T.MeshStandardMaterial({ color: 0xe8e2d2, roughness: 0.85, side: T.DoubleSide, transparent: true, opacity: 0.93 })); mech.name = 'kotel-mechitza'; mech.castShadow = true; g.add(mech); }
-    hush(b);
-    W.scene.add(g); S.group = g; S.built = true; S.why = 'נבנה';
-    S.info = { id: b.id, base: +b.base.toFixed(1), top: +b.top.toFixed(1), height: +totalH.toFixed(1), westFaceM: +chain.total.toFixed(1), openM: +openLen.toFixed(1), ringPts: ring.length, pavingQuads: quads, meshes: g.children.length,
-      courses: core.courses(totalH).length, buriedShown: nBelow, provenance: 'מעטפת מהנתונים (OSM) · מרקם מחולל בקוד, לא צילום' };
-    return true;
+    const owned = [];
+    const track = o => { if (o) owned.push(o); return o; };
+    const freeOwned = () => {
+      const seen = new Set();
+      for (const x of owned) {
+        if (!x || seen.has(x)) continue;
+        seen.add(x);
+        if (x.map && !seen.has(x.map)) { seen.add(x.map); try { if (typeof x.map.dispose === 'function') x.map.dispose(); } catch (_) {} }
+        try { if (typeof x.dispose === 'function') x.dispose(); } catch (_) {}
+      }
+      try { if (g.parent && typeof g.parent.remove === 'function') g.parent.remove(g); } catch (_) {}
+    };
+    try {
+      const nBelow = core.buried(yPlaza - yMin + 0.3), below = nBelow * core.BELOW_H;
+      const wallTex = track(wallTexture(totalH, nBelow)), plainTex = track(plainStoneTexture()), paveTex = track(pavingTexture());
+      const mWest = track(new T.MeshStandardMaterial({ map: wallTex, roughness: 0.96, metalness: 0, side: T.DoubleSide }));
+      const mPlain = track(new T.MeshStandardMaterial({ map: plainTex, roughness: 0.97, metalness: 0, side: T.DoubleSide }));
+      // ① מעטפת הקיר
+      const P = [], N = [], U = [], iW = [], iP = []; let vi = 0;
+      const quad = (ax, az, bx, bz, nx, nz, u0, u1, v0, v1, idx) => {
+        if (-(bz - az) * nx + (bx - ax) * nz < 0) { let t = ax; ax = bx; bx = t; t = az; az = bz; bz = t; t = u0; u0 = u1; u1 = t; }   // כיוון המשולשים = הנורמל החיצוני (אחרת התאורה מתהפכת)
+        P.push(ax, yBot, az, bx, yBot, bz, bx, yTop, bz, ax, yTop, az); for (let k = 0; k < 4; k++) N.push(nx, 0, nz); U.push(u0, v0, u1, v0, u1, v1, u0, v1); idx.push(vi, vi + 1, vi + 2, vi, vi + 2, vi + 3); vi += 4; };
+      const vW = y => (y - (yPlaza - below)) / (totalH + below);
+      for (const e of chain) quad(e.p[0], e.p[1], e.q[0], e.q[1], e.nx, e.nz, e.s0 / core.PERIOD_M, (e.s0 + e.L) / core.PERIOD_M, vW(yBot), vW(yTop), iW);
+      const isWest = e => e.nx < -0.6 && e.L > 0.5; let run = 0;
+      for (const e of E) { if (isWest(e)) continue; quad(e.a[0], e.a[1], e.b[0], e.b[1], e.nx, e.nz, run / 6.4, (run + e.L) / 6.4, yBot / 6.4, yTop / 6.4, iP); run += e.L; }
+      const tris = T.ShapeUtils.triangulateShape(out.map(p => new T.Vector2(p[0], p[1])), []), t0 = vi;   // גג
+      for (const p of out) { P.push(p[0], yTop, p[1]); N.push(0, 1, 0); U.push(p[0] / 6.4, p[1] / 6.4); vi++; }
+      for (const t of tris) iP.push(t0 + t[0], t0 + t[1], t0 + t[2]);
+      const geo = track(new T.BufferGeometry()); geo.setAttribute('position', new T.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
+      geo.setIndex([...iW, ...iP]); geo.addGroup(0, iW.length, 0); geo.addGroup(iW.length, iP.length, 1);
+      const wall = new T.Mesh(geo, [mWest, mPlain]); wall.name = 'kotel-wall'; wall.castShadow = wall.receiveShadow = true; g.add(wall);
+      // ② ריצוף פרוש על הקרקע: לאורך קטע התפילה הפתוח (מהקצה הדרומי), מערבה מהקיר
+      const openLen = Math.min(core.OPEN_M, chain.total), st = core.PAVE_STEP, ns = Math.round(openLen / st), nt = Math.round(core.PAVE_DEPTH / st);
+      const pp = [], pu = [], pi = [], ok = [];
+      for (let i = 0; i <= ns; i++) { const q = core.along(chain, i * openLen / ns); for (let j = 0; j <= nt; j++) { const t = 0.15 + j * core.PAVE_DEPTH / nt, X = q.x + q.nx * t, Z = q.z + q.nz * t, h = GW.H(X, Z);
+          pp.push(X, (isFinite(h) ? h : yPlaza) + 0.16, Z); pu.push(i * openLen / ns / 4, t / 4); ok.push(j === 0 || !GW.buildingAt(X, Z)); } }
+      const id = (i, j) => i * (nt + 1) + j; let quads = 0;
+      for (let i = 0; i < ns; i++) for (let j = 0; j < nt; j++) { const a = id(i, j), b2 = id(i + 1, j), c2 = id(i + 1, j + 1), d = id(i, j + 1); if (!(ok[a] && ok[b2] && ok[c2] && ok[d])) continue; pi.push(a, b2, c2, a, c2, d); quads++; }
+      const pg = track(new T.BufferGeometry()); pg.setAttribute('position', new T.Float32BufferAttribute(pp, 3)); pg.setAttribute('uv', new T.Float32BufferAttribute(pu, 2)); pg.setIndex(pi); pg.computeVertexNormals();
+      const mPave = track(new T.MeshStandardMaterial({ map: paveTex, roughness: 0.9, metalness: 0, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      const pave = new T.Mesh(pg, mPave); pave.name = 'kotel-paving'; pave.receiveShadow = true; g.add(pave);
+      // ③ המחיצה [משוער: מיקום, אורך וגובה] – ניצבת לקיר, עוקבת אחרי הקרקע
+      { const q = core.along(chain, Math.min(core.MECH_FROM_SOUTH, openLen * 0.4)), mp = [], mi = [], k = 9;
+        for (let j = 0; j <= k; j++) { const t = 0.4 + j * core.MECH_LEN / k, X = q.x + q.nx * t, Z = q.z + q.nz * t, h = GW.H(X, Z); const y = (isFinite(h) ? h : yPlaza) + 0.07; mp.push(X, y, Z, X, y + core.MECH_H, Z); }
+        for (let j = 0; j < k; j++) { const a2 = j * 2; mi.push(a2, a2 + 2, a2 + 3, a2, a2 + 3, a2 + 1); }
+        const mg = track(new T.BufferGeometry()); mg.setAttribute('position', new T.Float32BufferAttribute(mp, 3)); mg.setIndex(mi); mg.computeVertexNormals();
+        const mMech = track(new T.MeshStandardMaterial({ color: 0xe8e2d2, roughness: 0.85, side: T.DoubleSide, transparent: true, opacity: 0.93 }));
+        const mech = new T.Mesh(mg, mMech); mech.name = 'kotel-mechitza'; mech.castShadow = true; g.add(mech); }
+      hush(b);
+      W.scene.add(g); S.group = g; S.built = true; S.why = 'נבנה';
+      S.info = { id: b.id, base: +b.base.toFixed(1), top: +b.top.toFixed(1), height: +totalH.toFixed(1), westFaceM: +chain.total.toFixed(1), openM: +openLen.toFixed(1), ringPts: ring.length, pavingQuads: quads, meshes: g.children.length,
+        courses: core.courses(totalH).length, buriedShown: nBelow, provenance: 'מעטפת מהנתונים (OSM) · מרקם מחולל בקוד, לא צילום' };
+      return true;
+    } catch (e) {
+      unhush();
+      freeOwned();
+      throw e;
+    }
   }
   /** תוסף הבניינים תולה מזגנים, סוככים ומרפסות על כל בניין, ומניח דודי שמש על הגג – גם על הכותל, שבנתונים הוא "בניין".
    *  הוא מדלג על בניין שאין לו b._yz, אז מחזירים לו שם null (הגאומטריה שלו ממשיכה להיבנות כרגיל, והמעטפת שלנו מכסה אותה).
@@ -282,18 +301,32 @@
   }
 
   try { root.YZKotel = Object.freeze({ core, state: S, rebuild() { dispose(); if (!W) return false; S.tried = 0; return build(); } }); } catch (_) {}
-  root.YZW.register(Object.freeze({
-    id: 'jlm-kotel', name: 'ירושלים · סצנה 1: הכותל המערבי', dept: 'integration', order: 71,
-    init(world) { dispose(); W = world || null; S.tried = 0; S.tick = 0; },
-    update() {
-      if (!W || !W.stats || !W.stats.startMs || !W.coords || !W.coords.wgs84ToItm || !W.G27 || !W.G27.W || !W.player || !W.player.pos) return;
-      if (S.built && (S.tick++ % 30) !== 0) return;   // לפני הבנייה בודקים כל פריים: המעטפת וההשתקה חייבות להקדים את תוסף הבניינים (נטען אחרינו ב-index.html)
-      const a = sampleOf(core.ANCHOR), sc = W.G27.W.toScene(a.E, a.N), p = W.player.pos, d = Math.hypot(p.x - sc.x, p.z - sc.z);
-      if (!S.built && d < core.NEAR_M && S.tried < 400) { S.tried++; try { build(); } catch (e) { S.why = 'שגיאה בבנייה: ' + e.message; S.tried = 1e9; console.warn('[kotel]', e); } }
-      else if (S.built && d > core.FAR_M) dispose();
-      else if (!S.built && d > core.FAR_M && S.tried > 0) S.tried = 0;
-      else if (S.built) { const b = W.G27.W.buildingAt(sc.x, sc.z); if (b && b !== S.b && String(b.id) === core.OSM_ID) hush(b); }   // האריח נטען מחדש → אובייקט בניין חדש
-    },
-    dispose() { dispose(); W = null; },
-  }));
+  try {
+    root.YZW.register(Object.freeze({
+      id: 'jlm-kotel', name: 'ירושלים · סצנה 1: הכותל המערבי', dept: 'integration', order: 71,
+      init(world) { dispose(); W = world || null; S.tried = 0; S.tick = 0; },
+      update() {
+        try {
+          if (!W || !W.stats || !W.stats.startMs || !W.coords || !W.coords.wgs84ToItm || !W.G27 || !W.G27.W || !W.player || !W.player.pos) return;
+          if (S.built && (S.tick++ % 30) !== 0) return;   // לפני הבנייה בודקים כל פריים: המעטפת וההשתקה חייבות להקדים את תוסף הבניינים (נטען אחרינו ב-index.html)
+          const a = sampleOf(core.ANCHOR), sc = W.G27.W.toScene(a.E, a.N), p = W.player.pos;
+          if (!sc || !Number.isFinite(sc.x) || !Number.isFinite(sc.z)) return;
+          const d = Math.hypot(p.x - sc.x, p.z - sc.z);
+          if (!S.built && d < core.NEAR_M && S.tried < 400) {
+            S.tried++;
+            try { build(); } catch (e) {
+              let msg = '';
+              try { msg = e && e.message ? String(e.message) : (typeof e === 'symbol' ? e.description || 'symbol' : String(e)); } catch (_) {}
+              S.why = 'שגיאה בבנייה: ' + msg; S.tried = 1e9;
+              try { console.warn('[kotel]', e); } catch (_) {}
+            }
+          }
+          else if (S.built && d > core.FAR_M) dispose();
+          else if (!S.built && d > core.FAR_M && S.tried > 0) S.tried = 0;
+          else if (S.built) { const b = W.G27.W.buildingAt(sc.x, sc.z); if (b && b !== S.b && String(b.id) === core.OSM_ID) hush(b); }   // האריח נטען מחדש → אובייקט בניין חדש
+        } catch (_) {}
+      },
+      dispose() { dispose(); W = null; },
+    }));
+  } catch (_) {}
 })(typeof window !== 'undefined' ? window : globalThis);

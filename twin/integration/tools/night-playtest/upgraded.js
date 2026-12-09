@@ -1452,6 +1452,36 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'תל אביב לב העיר מערב / סירקין-שלום עליכם-טרומפלדור', slug: 'tlv_trumpeldor_176_664', lat: 32.07818, lon: 34.76879, inLocalNat: true },
       { name: 'נתניה קריית צאנז / דברי חיים-הרב מיימון-הגדוד העברי', slug: 'netanya_sanz_185_694', lat: 32.35075, lon: 34.86075, inLocalNat: true },
     ],
+    block198: [
+      { name: 'כפר סבא דרום-מערב / האתרוג-מורדי הגטאות-המעפיל', slug: 'ks_etrog_187_672', lat: 32.15320, lon: 34.88577, inLocalNat: true },
+      { name: 'קדימה-צורן / רמז-הצבר-הברושים-ביאליק', slug: 'kadima_remez_190_687', lat: 32.28472, lon: 34.90975, inLocalNat: true },
+      { name: 'מודיעין שכונת המגינים / עמק האלה-יחזקאל הנביא-הלוח העברי', slug: 'modiin_emekhaela_199_646', lat: 31.91700, lon: 35.00676, inLocalNat: true },
+      { name: 'נתניה רמת פולג-קריית השרון / גוטנברג-אדיסון-גרהם בל', slug: 'netanya_edison_185_688', lat: 32.29658, lon: 34.85699, inLocalNat: true },
+    ],
+    block199: [
+      { name: 'אזור גדרה-קדרון / גמליאל-זבולון-מנשה-העצמאות', slug: 'gedera_gamliel_178_635', lat: 31.81921, lon: 34.78390, inLocalNat: true },
+      { name: 'רעננה מרכז-מזרח / שמריהו לוין-בן גוריון-פרדס משותף', slug: 'raanana_levin_186_674', lat: 32.17383, lon: 34.87208, inLocalNat: true },
+      { name: 'כפר סבא מרכז-מערב / המייסדים-הצבר-הלימון-האלונים', slug: 'ks_meyasdim_188_674', lat: 32.16748, lon: 34.89074, inLocalNat: true },
+      { name: 'פתח תקווה הדר גנים / אלקניאן-הענבל-הרב אלקלעי-שבט נפתלי', slug: 'pt_hadarganim_190_664', lat: 32.07829, lon: 34.90917, inLocalNat: true },
+    ],
+    block200: [
+      { name: 'גבעת שמואל-קריית אונו / התקוה-הדובדבן-כיכר שלמה גורן', slug: 'kiryatono_goren_186_663', lat: 32.07422, lon: 34.86770, inLocalNat: true },
+      { name: 'מודיעין-מכבים-רעות / אורנים-רותם-רימון-תאנה', slug: 'modiin_oranim_200_646', lat: 31.91839, lon: 35.01732, inLocalNat: true },
+      { name: 'ג׳לג׳וליה-כפר ברא / עכו-אבן סינא-חיפה-יפו', slug: 'jaljulia_ibnsina_195_670', lat: 32.13131, lon: 34.96785, inLocalNat: true },
+      { name: 'מודיעין רעות / הרי ירושלים-הארזים-הגליל-הגולן', slug: 'reut_harjerusalem_201_646', lat: 31.91873, lon: 35.03128, inLocalNat: true },
+    ],
+    block201: [
+      { name: 'אור יהודה / הלח"י-הגלבוע-תפארת ישראל-השומר', slug: 'oryehuda_lehi_184_658', lat: 32.02915, lon: 34.84995, inLocalNat: true },
+      { name: 'ראש העין / אצ"ל-אפק-מעודה שלמה-ספיר', slug: 'roshhaayin_afek_193_665', lat: 32.08877, lon: 34.94895, inLocalNat: true },
+      { name: 'מבוא מודיעים-כפר דניאל / התאנה-התמר-שמעון התרסי', slug: 'modiin_tarsi_190_643', lat: 31.88853, lon: 34.91140, inLocalNat: true },
+      { name: 'יבנה הירוקה / לוע הארי-עירית-דרך צבי גוב-ארי-נתן אלתרמן', slug: 'yavne_govari_172_641', lat: 31.87508, lon: 34.72660, inLocalNat: true },
+    ],
+    block202: [
+      { name: 'גן יבנה-ביצרון / הרימון-האשל-האורן-החרוב', slug: 'ganyavne_rimon_174_636', lat: 31.82710, lon: 34.74801, inLocalNat: true },
+      { name: 'רחובות דרום-מזרח / שמשון צור-חזון איש-החשמונאים-קפרא', slug: 'rehovot_tzur_179_642', lat: 31.87834, lon: 34.79862, inLocalNat: true },
+      { name: 'מודיעין שכונת הנחלים / שדרת המכבים-נחל אביב-נחל ברק', slug: 'modiin_makabim_201_643', lat: 31.89145, lon: 35.03139, inLocalNat: true },
+      { name: 'ראשון לציון מערב-מתחם האלף / אבא אבן-היעדים-ההזנק-שד׳ העתיד', slug: 'rishon_abaeban_175_653', lat: 31.98210, lon: 34.75922, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

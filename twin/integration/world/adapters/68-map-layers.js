@@ -126,6 +126,7 @@
 
   // ---------- ציור (נקרא מתוך draw של 64-map דרך M.layers)
   function layer(cx, V) {
+    try {
     if (!W || !M || !cx || !V || !ui) return;
     const Sk = TS * 2 ** V.zi * V.sc, ox = V.w / 2 - V.cxp * V.sc, oy = V.h / 2 - V.cyp * V.sc;
     const vx0 = -ox / Sk, vx1 = (V.w - ox) / Sk, vy0 = -oy / Sk, vy1 = (V.h - oy) / Sk;
@@ -164,6 +165,7 @@
     // מקרא + סנכרון סרגל השרטוט (אם השרטוט שונה בתלת־ממד)
     ui.leg.style.display = showB && S.heights && !S.panel ? 'flex' : 'none';
     const sig = D ? (D.draw ? 1 : 0) + ':' + D.pts.length : ''; if (sig !== S.drawSig) { S.drawSig = sig; renderDraw(); }
+    } catch (_) {}
   }
 
   // ---------- פאנלים בתחתית (אחד בכל פעם)
@@ -218,13 +220,15 @@
 
   // ---------- הקשה
   function onTap(ll, px, py, dbl) {
-    const d = dev(); if (d && d.D.draw) { tapDraw(ll); return true; }   // בשרטוט: כל הקשה = פינה (בלי זום כפול)
-    if (dbl) return false;
-    if (S.panel === 'card') show('');
-    S.sel = null;
-    if (M.z >= 15 && W.data && W.data.buildingAt) { const s = M.llToSample(ll.lat, ll.lon);
-      if (L.inIL(s)) { const p = W.coords.toScene(s.E, s.N), pad = Math.min(6, 10 * L.mpp(ll.lat, M.z)), b = W.data.buildingAt(p.x, p.z, pad); if (b) { buildingCard(b, ll); return true; } } }
-    M.dirty = true; return false;
+    try {
+      const d = dev(); if (d && d.D.draw) { tapDraw(ll); return true; }   // בשרטוט: כל הקשה = פינה (בלי זום כפול)
+      if (dbl) return false;
+      if (S.panel === 'card') show('');
+      S.sel = null;
+      if (M.z >= 15 && W.data && W.data.buildingAt) { const s = M.llToSample(ll.lat, ll.lon);
+        if (L.inIL(s)) { const p = W.coords.toScene(s.E, s.N), pad = Math.min(6, 10 * L.mpp(ll.lat, M.z)), b = W.data.buildingAt(p.x, p.z, pad); if (b) { buildingCard(b, ll); return true; } } }
+      M.dirty = true; return false;
+    } catch (_) { return false; }
   }
 
   // ---------- חיפוש
@@ -329,6 +333,6 @@
       W = null; M = null;
     },
   };
-  YZW.register(spec);
+  try { YZW.register(spec); } catch (_) {}
   _browserS = S;
 })();

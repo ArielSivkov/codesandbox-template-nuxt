@@ -324,17 +324,20 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
       if (qs.get('globe') === '1') { const t0 = performance.now(), iv = setInterval(() => { if (!S.W) { clearInterval(iv); return; } if (world.stats.startMs && YZW.mode && YZW.ready) { clearInterval(iv); S.tos.push(setTimeout(() => { if (!S.W) return; if (YZW.mode() !== 'dev') YZW.setMode('dev'); S.tos.push(setTimeout(() => { if (S.W) enterGlobe(); }, 300)); }, 400)); } else if (performance.now() - t0 > 30000) clearInterval(iv); }, 100); S.ivs.push(iv); }
     },
     update(dt, world) {
-      if (!Number.isFinite(dt) || dt < 0) dt = 0;
-      stepFade(dt);
-      if (S.on && S.built) { stepFly(dt); draw(); info(dt); return; }
-      const D = dev(); // ▼ בעין הגדולה כשכבר בתקרה, החזקה של חצי שנייה → כדור
-      if (D && D.on && D.dist >= 5950 && !S.busy) { const inp = YZW.readInput(); S.intent.hold = inp.down ? S.intent.hold + dt : 0; if (S.intent.hold > 0.5) { S.intent.hold = 0; enterGlobe(); } }
+      try {
+        if (!Number.isFinite(dt) || dt < 0) dt = 0;
+        stepFade(dt);
+        if (S.on && S.built) { stepFly(dt); draw(); info(dt); return; }
+        const D = dev(); // ▼ בעין הגדולה כשכבר בתקרה, החזקה של חצי שנייה → כדור
+        if (D && D.on && D.dist >= 5950 && !S.busy) { const inp = YZW.readInput(); S.intent.hold = inp && inp.down ? S.intent.hold + dt : 0; if (S.intent.hold > 0.5) { S.intent.hold = 0; enterGlobe(); } }
+      } catch (_) {}
     },
     dispose(world) {
       for (const iv of S.ivs) { try { clearInterval(iv); } catch (_) {} } S.ivs = [];
       for (const to of S.tos) { try { clearTimeout(to); } catch (_) {} } S.tos = [];
       const w = world || S.W;
-      const cv = w && w.renderer && w.renderer.domElement;
+      let cv = null;
+      try { cv = w && w.renderer && w.renderer.domElement; } catch (_) { cv = null; }
       if (typeof removeEventListener === 'function') {
         try { removeEventListener('pointermove', onMove); } catch (_) {}
         try { removeEventListener('pointerup', onUp); } catch (_) {}
@@ -366,8 +369,8 @@ body[data-yz-mode=globe] #yzGlobeZ{display:flex}#yzGlobeZ .btn{width:42px;height
         fadeTo(0, 0.6); label(); infoT = 0;
       },
       exit() { S.on = false; S.fly = null; S.busy = false; if (!S.landing) clearFade(); teardown(); S.origin = null; label(); },
-      update(dt, world) { const o = S.origin || (world && world.player && world.player.pos) || { x: 0, y: 0, z: 0 }; return { x: o.x, y: o.y || 0, z: o.z, speed: 0 }; },
+      update(dt, world) { let o = S.origin; if (!o) { try { o = world && world.player && world.player.pos; } catch (_) { o = null; } } o = o || { x: 0, y: 0, z: 0 }; return { x: Number.isFinite(o.x) ? o.x : 0, y: Number.isFinite(o.y) ? o.y : 0, z: Number.isFinite(o.z) ? o.z : 0, speed: 0 }; },
     }],
   };
-  root.YZW.register(globeDef);
+  try { root.YZW.register(globeDef); } catch (_) {}
 })(typeof window !== 'undefined' ? window : globalThis);

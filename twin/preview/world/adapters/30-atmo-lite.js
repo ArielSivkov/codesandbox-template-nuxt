@@ -121,36 +121,58 @@
       spec.dispose(world);
       const gen = ++A.gen;
       A.world = world;
-      const g = api.group(); A.root = g; const MAX = 700;
-      const pg = new THREE.PlaneGeometry(NIGHT.pool, NIGHT.pool);
-      A.pools = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.4, 1.0), map: glowTex('rgba(255,214,150,1)', 'rgba(255,186,110,0.5)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true }), MAX);
-      { const w = new THREE.Color(1, 1, 1); for (let i = 0; i < MAX; i++) A.pools.setColorAt(i, w); }   // משקל דעיכה לכל כתם (instanceColor × צבע החומר)
-      A.pools.count = 0; A.pools.frustumCulled = false; A.pools.renderOrder = 1; g.add(A.pools);
-      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX * 3), 3)); lg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAX * 3).fill(1), 3)); lg.setDrawRange(0, 0);
-      A.lamps = new THREE.Points(lg, new THREE.PointsMaterial({ size: NIGHT.lamp, vertexColors: true, map: glowTex(rgba(HALO.inner, 1), rgba(HALO.outer, 0.6)), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, fog: true }));
-      A.lamps.frustumCulled = false; g.add(A.lamps);
-      const sp = new Float32Array(900 * 3); for (let i = 0; i < 900; i++) { const u = Math.random(), v = Math.random() * 0.9 + 0.1, th = u * Math.PI * 2, y = v, r = Math.sqrt(1 - y * y); sp[i * 3] = Math.cos(th) * r * 1800; sp[i * 3 + 1] = y * 1800; sp[i * 3 + 2] = Math.sin(th) * r * 1800; }
-      const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-      A.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, depthWrite: false, fog: false })); A.stars.frustumCulled = false; A.stars.renderOrder = -1; g.add(A.stars);
-      api.on('env', () => { if (gen !== A.gen) return; grade(world); }); api.on('quality', () => { if (gen !== A.gen) return; A.cnt = 0; }); api.on('tile', () => { if (gen !== A.gen) return; A.lampDirty = true; }); api.on('lamps', () => { if (gen !== A.gen) return; A.lampDirty = true; A.lampT = 0; });
-      grade(world);
+      let pg = null, pTex = null, pMat = null, lg = null, lTex = null, lMat = null, sg = null, sMat = null;
+      try {
+        const g = api.group(); A.root = g; const MAX = 700;
+        pg = new THREE.PlaneGeometry(NIGHT.pool, NIGHT.pool);
+        pTex = glowTex('rgba(255,214,150,1)', 'rgba(255,186,110,0.5)');
+        pMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.4, 1.0), map: pTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
+        pTex = null;
+        A.pools = new THREE.InstancedMesh(pg, pMat, MAX);
+        pg = null; pMat = null;
+        { const w = new THREE.Color(1, 1, 1); for (let i = 0; i < MAX; i++) A.pools.setColorAt(i, w); }   // משקל דעיכה לכל כתם (instanceColor × צבע החומר)
+        A.pools.count = 0; A.pools.frustumCulled = false; A.pools.renderOrder = 1; g.add(A.pools);
+        lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX * 3), 3)); lg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAX * 3).fill(1), 3)); lg.setDrawRange(0, 0);
+        lTex = glowTex(rgba(HALO.inner, 1), rgba(HALO.outer, 0.6));
+        lMat = new THREE.PointsMaterial({ size: NIGHT.lamp, vertexColors: true, map: lTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, fog: true });
+        lTex = null;
+        A.lamps = new THREE.Points(lg, lMat);
+        lg = null; lMat = null;
+        A.lamps.frustumCulled = false; g.add(A.lamps);
+        const sp = new Float32Array(900 * 3); for (let i = 0; i < 900; i++) { const u = Math.random(), v = Math.random() * 0.9 + 0.1, th = u * Math.PI * 2, y = v, r = Math.sqrt(1 - y * y); sp[i * 3] = Math.cos(th) * r * 1800; sp[i * 3 + 1] = y * 1800; sp[i * 3 + 2] = Math.sin(th) * r * 1800; }
+        sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+        sMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, depthWrite: false, fog: false });
+        A.stars = new THREE.Points(sg, sMat);
+        sg = null; sMat = null;
+        A.stars.frustumCulled = false; A.stars.renderOrder = -1; g.add(A.stars);
+        api.on('env', () => { if (gen !== A.gen) return; grade(world); }); api.on('quality', () => { if (gen !== A.gen) return; A.cnt = 0; }); api.on('tile', () => { if (gen !== A.gen) return; A.lampDirty = true; }); api.on('lamps', () => { if (gen !== A.gen) return; A.lampDirty = true; A.lampT = 0; });
+        grade(world);
+      } catch (_) {
+        spec.dispose(world);
+        for (const r of [pg, pTex, pMat && pMat.map, pMat, lg, lTex, lMat && lMat.map, lMat, sg, sMat]) {
+          try { if (r && typeof r.dispose === 'function') r.dispose(); } catch (__) {}
+        }
+      }
     },
     update(dt, world) {
-      if (!world || !A.stars || !world.camera || !world.camera.position) return;
-      const safeDt = Number.isFinite(dt) && dt >= 0 ? Math.min(dt, 0.25) : 0;
-      const cp = world.camera.position;
-      if (Number.isFinite(cp.x) && Number.isFinite(cp.y) && Number.isFinite(cp.z)) A.stars.position.copy(cp);
-      if (A.night > 0.05 && world.player && world.player.pos && Number.isFinite(world.player.pos.x) && Number.isFinite(world.player.pos.z)) { A.lampT -= safeDt; const P = world.player.pos; const moved = !A.lp || Math.hypot(P.x - A.lp.x, P.z - A.lp.z) > 150;
-        if (A.lampT <= 0 && (moved || A.lampDirty)) { A.lampT = 2; A.lampDirty = false; A.lp = { x: P.x, z: P.z }; rebuildLamps(world); } }
-      if (A.haze > 0 && world.scene && world.scene.fog && (!world.player || world.player.mode !== 'dev')) { const f = world.scene.fog; // תקרה (אידמפוטנטית – לא מצטברת מול הריכוך של המשחק)
-        const camY = Number.isFinite(cp.y) ? cp.y : 30;
-        const cap = Math.min(3000, 1150 + Math.max(0, camY - 30) * 7) / (1 + A.haze * 1.6); if (f.far > cap) { f.far = cap; f.near = cap * 0.2; } }
+      try {
+        if (!world || !A.stars || !world.camera || !world.camera.position) return;
+        const safeDt = Number.isFinite(dt) && dt >= 0 ? Math.min(dt, 0.25) : 0;
+        const cp = world.camera.position;
+        if (Number.isFinite(cp.x) && Number.isFinite(cp.y) && Number.isFinite(cp.z)) A.stars.position.copy(cp);
+        if (A.night > 0.05 && world.player && world.player.pos && Number.isFinite(world.player.pos.x) && Number.isFinite(world.player.pos.z)) { A.lampT -= safeDt; const P = world.player.pos; const moved = !A.lp || Math.hypot(P.x - A.lp.x, P.z - A.lp.z) > 150;
+          if (A.lampT <= 0 && (moved || A.lampDirty)) { A.lampT = 2; A.lampDirty = false; A.lp = { x: P.x, z: P.z }; rebuildLamps(world); } }
+        if (A.haze > 0 && world.scene && world.scene.fog && (!world.player || world.player.mode !== 'dev')) { const f = world.scene.fog; // תקרה (אידמפוטנטית – לא מצטברת מול הריכוך של המשחק)
+          const camY = Number.isFinite(cp.y) ? cp.y : 30;
+          const cap = Math.min(3000, 1150 + Math.max(0, camY - 30) * 7) / (1 + A.haze * 1.6); if (f.far > cap) { f.far = cap; f.near = cap * 0.2; } }
+      } catch (_) {}
     },
     dispose(world) {
       A.gen++;
       world = world || A.world;
       A.world = null;
-      const MAT = world && world.data && world.data.MAT;
+      let MAT = null;
+      try { MAT = world && world.data && world.data.MAT; } catch (_) { MAT = null; }
       if (MAT && MAT.wall) { try { MAT.wall.emissiveMap = null; if (MAT.wall.emissive && MAT.wall.emissive.set) MAT.wall.emissive.set(0); MAT.wall.needsUpdate = true; } catch (_) {} }
       for (const k of ['road', 'walk', 'terrain']) { const m = MAT && MAT[k]; if (m && m.emissive) try { m.emissive.setHex(0); } catch (_) {} }
       if (A.mask) { try { if (A.mask.dispose) A.mask.dispose(); } catch (_) {} A.mask = null; }
@@ -178,10 +200,10 @@
       }
       try { if (A.root && A.root.parent && A.root.parent.remove) A.root.parent.remove(A.root); } catch (_) {}
       A.root = null; A.pools = null; A.lamps = null; A.stars = null; A.lp = null; A.lampT = 0; A.lampDirty = false; A.haze = 0;
-      if (world && world.renderer) try { world.renderer.toneMappingExposure = 1.05; } catch (_) {}
+      try { if (world && world.renderer) world.renderer.toneMappingExposure = 1.05; } catch (_) {}
       A.cnt = 0;
     },
-    hudPanels: [{ id: 'aqi', render(el, world) { if (!el || !world || !world.weather) return; const a = world.weather.aqi; if (a > 100) el.textContent = `😷 איכות אוויר ${Math.round(a)} — אובך`; } }],
+    hudPanels: [{ id: 'aqi', render(el, world) { try { if (!el || !world || !world.weather) return; const a = world.weather.aqi; if (a > 100) el.textContent = `😷 איכות אוויר ${Math.round(a)} — אובך`; } catch (_) {} } }],
   };
-  YZW.register(spec);
+  try { YZW.register(spec); } catch (_) {}
 })();

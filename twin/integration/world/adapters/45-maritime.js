@@ -46,8 +46,10 @@
       X.gen++;
       world = world || X.world;
       X.world = null;
-      const WW = world && world.data && world.data.W;
-      if (WW && WW.sea) try { WW.sea.visible = X.seaWas; } catch (_) {}
+      try {
+        const WW = world && world.data && world.data.W;
+        if (WW && WW.sea) WW.sea.visible = X.seaWas;
+      } catch (_) {}
       if (X.boat) { disposeBoatMesh(X.boat); X.boat = null; }
       try { if (X.M && typeof X.M.dispose === 'function') X.M.dispose(); } catch (_) {}
       try { if (X.root && X.root.parent && X.root.parent.remove) X.root.parent.remove(X.root); } catch (_) {}
@@ -92,7 +94,7 @@
         return { x: s.x, y: s.y, z: s.z, speed: Math.abs(s.u), alt: 0 };
       },
     }],
-    hudPanels: [{ id: 'boat', render(el, world) { if (!el || !world || !world.player || world.player.mode !== 'boat' || !X.boat || !X.mod) return; const s = X.boat.state; if (!s) return; let kts = 0; try { const v = typeof X.mod.knots === 'function' ? X.mod.knots(Math.abs(s.u || 0)) : 0; kts = Number.isFinite(v) ? v : 0; } catch (_) {} el.textContent = `⚓ ${kts.toFixed(0)} קשר${s.planing ? ' · גלישה' : ''}`; } }],
+    hudPanels: [{ id: 'boat', render(el, world) { try { if (!el || !world || !world.player || world.player.mode !== 'boat' || !X.boat || !X.mod) return; const s = X.boat.state; if (!s) return; let kts = 0; try { const v = typeof X.mod.knots === 'function' ? X.mod.knots(Math.abs(s.u || 0)) : 0; kts = Number.isFinite(v) ? v : 0; } catch (_) {} el.textContent = `⚓ ${kts.toFixed(0)} קשר${s.planing ? ' · גלישה' : ''}`; } catch (_) {} } }],
   };
-  YZW.register(spec);
+  try { YZW.register(spec); } catch (_) {}
 })();

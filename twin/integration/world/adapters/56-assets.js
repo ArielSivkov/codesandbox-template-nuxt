@@ -36,8 +36,10 @@
       const L = new G.GLTFLoader(); if (G.MeshoptDecoder && typeof L.setMeshoptDecoder === 'function') L.setMeshoptDecoder(G.MeshoptDecoder);
       const gltf = await new Promise((ok, no) => { try { L.load('mods/assets/models/car_sedan.glb', ok, undefined, no); } catch (e) { no(e); } });
       if (!gltf || !gltf.scene) return;
-      if (myGen !== S.gen || !world || !world.scene || typeof world.scene.traverse !== 'function' || typeof THREE === 'undefined' || typeof THREE.Box3 !== 'function' || typeof THREE.Vector3 !== 'function') { disposeModel(gltf.scene); return; }
-      try { world.scene.traverse(o => { if (!S.car && o && o.userData && o.userData.wheels && o.isGroup) S.car = o; }); } catch (_) {}
+      let sc = null;
+      try { sc = world && world.scene; } catch (_) { sc = null; }
+      if (myGen !== S.gen || !sc || typeof sc.traverse !== 'function' || typeof THREE === 'undefined' || typeof THREE.Box3 !== 'function' || typeof THREE.Vector3 !== 'function') { disposeModel(gltf.scene); return; }
+      try { sc.traverse(o => { if (!S.car && o && o.userData && o.userData.wheels && o.isGroup) S.car = o; }); } catch (_) {}
       if (!S.car) { disposeModel(gltf.scene); throw new Error('רכב המשחק לא נמצא'); }
       const m = gltf.scene;
       let hasAriel = false;
@@ -63,7 +65,7 @@
     dispose() {
       S.gen++;
       if (S.model) {
-        if (S.car && typeof S.car.remove === 'function') { try { S.car.remove(S.model); } catch (_) {} }
+        try { if (S.car && typeof S.car.remove === 'function') S.car.remove(S.model); } catch (_) {}
         disposeModel(S.model);
       }
       let hasAriel = false;
@@ -72,5 +74,5 @@
       S.hidden = []; S.model = null; S.car = null;
     },
   });
-  if (typeof window !== 'undefined' && typeof YZW !== 'undefined' && typeof YZW.register === 'function') YZW.register(spec);
+  try { if (typeof window !== 'undefined' && typeof YZW !== 'undefined' && YZW && typeof YZW.register === 'function') YZW.register(spec); } catch (_) {}
 })();

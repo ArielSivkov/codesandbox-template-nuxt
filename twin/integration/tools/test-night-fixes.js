@@ -17349,6 +17349,383 @@ print(json.dumps({"a": gA.get("ok") is False, "b": gB1.get("ok") is False and gB
         ok(f802a, 'סבב 191 / F802 (א): adapters/lab/97-haerez-tree-guards.js בולם זריקה ב-YZW.register');
         ok(f802b, 'סבב 191 / F802 (ב): adapters/lab/97-haerez-tree-guards.js משחרר משאבי GPU חלקיים בכשל בנייה');
         ok(f802c, 'סבב 191 / F802 (ג): adapters/lab/97-haerez-tree-guards.js מתאושש מכשל InstancedMesh ללא דליפה');
+
+        // === Wave 3: R192-R196 (F803-F822) — 60 permanent behavioral tests ===
+        const rdAd = (rel) => fs.readFileSync(path.join(TWIN126, 'integration/world/adapters', rel), 'utf8');
+        const rdAdP = (rel) => fs.readFileSync(path.join(TWIN126, 'preview/world/adapters', rel), 'utf8');
+
+        // --- R192 (F803-F806) ---
+        let f803a = false, f803b = false, f803c = false;
+        try {
+          const s98 = rdAd('lab/98-haerez-water-meters.js');
+          new Function('YZW', 'window', 'THREE', s98)({ register() { throw new Error('r'); } }, {}, mkT182([]));
+          f803a = true;
+          const T98g = mkT182([]), sc98 = new T98g.Group(); T98g.Group = function () { throw new Error('g'); };
+          let d98g = null; new Function('YZW', 'window', 'THREE', s98)({ register(d) { d98g = d; } }, {}, T98g);
+          d98g.init({ scene: sc98 }); f803b = true;
+          const cr98 = [], T98 = mkT182(cr98), OI = T98.InstancedMesh; let fail = true;
+          T98.InstancedMesh = function (...a) { if (fail) throw new Error('i'); return new OI(...a); };
+          let d98 = null; new Function('YZW', 'window', 'THREE', s98)({ register(d) { d98 = d; } }, {}, T98);
+          d98.init({ scene: new T98.Group() }); const l1 = cr98.filter(x => !x.obj.disposed).length;
+          fail = false; d98.init({ scene: new T98.Group() }); d98.dispose();
+          f803c = cr98.length >= 8 && l1 === 0 && cr98.filter(x => !x.obj.disposed).length === 0;
+        } catch (_) {}
+        ok(f803a, 'סבב 192 / F803 (א): adapters/lab/98-haerez-water-meters.js בולם זריקה ב-YZW.register');
+        ok(f803b, 'סבב 192 / F803 (ב): adapters/lab/98-haerez-water-meters.js בולם זריקה של THREE.Group ב-init');
+        ok(f803c, 'סבב 192 / F803 (ג): adapters/lab/98-haerez-water-meters.js משחרר משאבים חלקיים ומתאושש בניסיון חוזר');
+
+        let f804a = false, f804b = false, f804c = false;
+        try {
+          const sKt = rdAd('jlm/01-kotel.js');
+          new Function('window', 'document', 'module', sKt)({ YZW: { register() { throw new Error('r'); } }, document: {}, THREE: mkT182([]) }, {}, undefined);
+          f804a = true;
+          const crK = [], TK = mkT182(crK);
+          TK.DoubleSide = 2; TK.RepeatWrapping = 1; TK.ClampToEdgeWrapping = 2; TK.SRGBColorSpace = 'srgb';
+          TK.Vector2 = function (x, y) { this.x = x; this.y = y; };
+          TK.ShapeUtils = { triangulateShape: () => [[0, 1, 2]] };
+          TK.DataTexture = function () { const o = { disposed: false, dispose() { this.disposed = true; } }; crK.push({ obj: o }); return o; };
+          TK.BufferGeometry = function () { const o = { disposed: false, setAttribute() {}, setIndex() {}, addGroup() {}, computeVertexNormals() {}, dispose() { this.disposed = true; } }; crK.push({ obj: o }); return o; };
+          TK.Float32BufferAttribute = function (a, s) { this.array = a; this.itemSize = s; };
+          let dK = null; const docK = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) };
+          new Function('window', 'document', 'module', sKt)({ YZW: { register(d) { dK = d; } }, document: docK, THREE: TK }, docK, undefined);
+          dK.init({ stats: { startMs: 1 }, coords: { wgs84ToItm: () => ({ E: 170000, N: 630000 }) }, G27: { W: { toScene: () => ({ x: 5, z: 30 }), buildingAt: () => ({ id: 'w817206833', n: 4, p: [0, 0, 10, 0, 10, 60, 0, 60], base: 0, top: 18.6 }), H: () => 0 } }, player: { pos: { x: 5, y: 0, z: 30 } }, scene: { add() { throw new Error('a'); }, remove() {} } });
+          dK.update();
+          f804b = crK.length >= 8 && crK.filter(x => !x.obj.disposed).length === 0;
+          let dK2 = null;
+          new Function('window', 'document', 'module', sKt)({ YZW: { register(d) { dK2 = d; } }, document: {}, THREE: mkT182([]) }, {}, undefined);
+          dK2.init({ stats: { startMs: 1 }, coords: { wgs84ToItm() { throw new Error('i'); } }, G27: { W: { toScene() { throw new Error('s'); } } }, player: { pos: { x: 0, y: 0, z: 0 } } });
+          dK2.update(); f804c = true;
+        } catch (_) {}
+        ok(f804a, 'סבב 192 / F804 (א): adapters/jlm/01-kotel.js בולם זריקה ב-YZW.register');
+        ok(f804b, 'סבב 192 / F804 (ב): adapters/jlm/01-kotel.js משחרר את כל משאבי ה-GPU בכשל בנייה');
+        ok(f804c, 'סבב 192 / F804 (ג): adapters/jlm/01-kotel.js מבודד המרת קואורדינטות זורקת ב-update');
+
+        let f805a = false, f805b = false, f805c = false;
+        try {
+          const s05 = rdAd('05-safety.js');
+          new Function('YZW', 'addEventListener', 'removeEventListener', s05)({ register() { throw new Error('r'); } }, () => {}, () => {});
+          f805a = true;
+          let d05 = null, onCb = null;
+          new Function('YZW', 'addEventListener', 'removeEventListener', s05)({ register(d) { d05 = d; }, notice() { throw new Error('n'); } }, (ev, cb) => { if (ev === 'online') onCb = cb; }, () => {});
+          d05.update(0.016, { G27: { S: { get p() { throw new Error('p'); }, get drone() { throw new Error('d'); } } }, stats: {} });
+          f805b = true;
+          const tls = new Map([['1_1', { failed: true, bad: false }]]);
+          d05.init({ G27: {}, data: { tiles: tls } }, { on() {} });
+          if (onCb) onCb(); d05.dispose();
+          f805c = !!onCb && tls.size === 0;
+        } catch (_) {}
+        ok(f805a, 'סבב 192 / F805 (א): 05-safety.js בולם זריקה ב-YZW.register');
+        ok(f805b, 'סבב 192 / F805 (ב): 05-safety.js מבודד גטרים זורקים של מצב השחקן ב-update');
+        ok(f805c, 'סבב 192 / F805 (ג): 05-safety.js מבודד notice זורק במאזין online ומנקה אריחים כושלים');
+
+        let f806a = false, f806b = false, f806c = false;
+        try {
+          const s20 = rdAd('20-weather.js'), s20P = rdAdP('20-weather.js');
+          new Function('window', 'module', s20)({ YZW: { register() { throw new Error('r'); } } }, undefined);
+          f806a = true;
+          let d20 = null; new Function('window', 'module', s20)({ YZW: { register(d) { d20 = d; } } }, undefined);
+          const bw20 = { get weather() { throw new Error('w'); }, get scene() { throw new Error('s'); } };
+          d20.update(0.016, bw20); d20.dispose(bw20); f806b = true;
+          const m20 = { exports: {} }; new Function('window', 'module', s20)({}, m20);
+          m20.exports.syncFog({ weather: { visibility: 500 }, scene: { get fog() { throw new Error('f'); } } });
+          f806c = s20 === s20P;
+        } catch (_) {}
+        ok(f806a, 'סבב 192 / F806 (א): 20-weather.js בולם זריקה ב-YZW.register');
+        ok(f806b, 'סבב 192 / F806 (ב): 20-weather.js מבודד גטרים זורקים ב-update וב-dispose');
+        ok(f806c, 'סבב 192 / F806 (ג): 20-weather.js מבודד fog זורק ב-syncFog ומסונכרן ל-preview');
+
+        // --- R193 (F807-F810) ---
+        let f807a = false, f807b = false, f807c = false;
+        try {
+          const s32 = rdAd('32-atmosphere.js'), s32P = rdAdP('32-atmosphere.js');
+          new Function('YZW', s32)({ register() { throw new Error('r'); } }); f807a = true;
+          let d32 = null; new Function('YZW', s32)({ register(d) { d32 = d; } });
+          d32.dispose({ get scene() { throw new Error('s'); }, get sky() { throw new Error('k'); }, get providers() { throw new Error('p'); } });
+          f807b = true;
+          let d32u = null;
+          new Function('YZW', s32.replace('const Z = {', 'const Z = globalThis.__tZ32 = {'))({ register(d) { d32u = d; } });
+          globalThis.__tZ32.atmo = { update() {}, setFocus() {} };
+          d32u.update(0.016, { get player() { throw new Error('p'); } });
+          delete globalThis.__tZ32; f807c = s32 === s32P;
+        } catch (_) { delete globalThis.__tZ32; }
+        ok(f807a, 'סבב 193 / F807 (א): 32-atmosphere.js בולם זריקה ב-YZW.register');
+        ok(f807b, 'סבב 193 / F807 (ב): 32-atmosphere.js מבודד גטרים זורקים ב-dispose');
+        ok(f807c, 'סבב 193 / F807 (ג): 32-atmosphere.js מבודד player זורק ב-update ומסונכרן ל-preview');
+
+        let f808a = false, f808b = false, f808c = false;
+        try {
+          const s48 = rdAd('48-vegetation.js'), s48P = rdAdP('48-vegetation.js');
+          new Function('window', 'YZW', s48)({}, { register() { throw new Error('r'); } }); f808a = true;
+          let d48 = null; const w48 = {};
+          new Function('window', 'YZW', s48)(w48, { register(d) { d48 = d; } });
+          w48.YZVeg.veg = { update() {}, setLight() {} };
+          d48.update(0.016, { get camera() { throw new Error('c'); } }); f808b = true;
+          w48.YZVeg.keys.add('180_660');
+          d48.hudPanels[0].render(Object.freeze({ textContent: '' }), { player: { mode: 'dev' } });
+          d48.hudPanels[0].render({}, { get player() { throw new Error('p'); } });
+          f808c = s48 === s48P;
+        } catch (_) {}
+        ok(f808a, 'סבב 193 / F808 (א): 48-vegetation.js בולם זריקה ב-YZW.register');
+        ok(f808b, 'סבב 193 / F808 (ב): 48-vegetation.js מבודד camera זורק ב-update');
+        ok(f808c, 'סבב 193 / F808 (ג): 48-vegetation.js מבודד HUD קפוא ו-player זורק ומסונכרן ל-preview');
+
+        let f809a = false, f809b = false, f809c = false;
+        try {
+          const s56 = rdAd('56-assets.js'), s56P = rdAdP('56-assets.js');
+          new Function('window', 'YZW', s56)({}, { register() { throw new Error('r'); } }); f809a = true;
+          let d56 = null, disp56 = 0;
+          const fg56 = { scene: { traverse(fn) { fn({ geometry: { dispose() { disp56++; } }, material: { dispose() { disp56++; } } }); } } };
+          new Function('window', 'YZW', s56)({ ESH_GLTF: { GLTFLoader: function () { this.load = (_u, cb) => cb(fg56); } } }, { register(d) { d56 = d; } });
+          await d56.init({ get scene() { throw new Error('s'); } }, {});
+          f809b = disp56 === 2;
+          let d56c = null, disp56c = 0;
+          new Function('window', 'YZW', s56.replace('const S = {', 'const S = globalThis.__tS56 = {'))({}, { register(d) { d56c = d; } });
+          globalThis.__tS56.car = { get remove() { throw new Error('r'); } };
+          globalThis.__tS56.model = { traverse(fn) { fn({ geometry: { dispose() { disp56c++; } } }); } };
+          d56c.dispose(); delete globalThis.__tS56;
+          f809c = disp56c === 1 && s56 === s56P;
+        } catch (_) { delete globalThis.__tS56; }
+        ok(f809a, 'סבב 193 / F809 (א): 56-assets.js בולם זריקה ב-YZW.register');
+        ok(f809b, 'סבב 193 / F809 (ב): 56-assets.js משחרר gltf.scene כשגטר scene זורק ב-init');
+        ok(f809c, 'סבב 193 / F809 (ג): 56-assets.js משחרר מודל גם כש-car.remove זורק ומסונכרן ל-preview');
+
+        let f810a = false, f810b = false, f810c = false;
+        try {
+          const s60 = rdAd('60-audio.js'), s60P = rdAdP('60-audio.js');
+          new Function('YZW', s60)({ register() { throw new Error('r'); } }); f810a = true;
+          let d60 = null;
+          new Function('YZW', 'document', s60)({ register(d) { d60 = d; } }, { getElementById() { throw new Error('d'); } });
+          d60.dispose({}); f810b = true;
+          let d60u = null;
+          new Function('YZW', s60.replace('const A = {', 'const A = globalThis.__tA60 = {'))({ register(d) { d60u = d; } });
+          globalThis.__tA60.au = { setListenerFromCamera() {}, setEnvironment() {}, update() {} };
+          d60u.update(0.016, { get camera() { throw new Error('c'); }, get player() { throw new Error('p'); } });
+          delete globalThis.__tA60; f810c = s60 === s60P;
+        } catch (_) { delete globalThis.__tA60; }
+        ok(f810a, 'סבב 193 / F810 (א): 60-audio.js בולם זריקה ב-YZW.register');
+        ok(f810b, 'סבב 193 / F810 (ב): 60-audio.js מבודד document.getElementById זורק ב-dispose');
+        ok(f810c, 'סבב 193 / F810 (ג): 60-audio.js מבודד camera/player זורקים ב-update ומסונכרן ל-preview');
+
+        // --- R194 (F811-F814) ---
+        let f811a = false, f811b = false, f811c = false;
+        try {
+          const s10 = rdAd('10-physics.js'), s10P = rdAdP('10-physics.js');
+          new Function('YZW', 'window', s10)({ register() { throw new Error('r'); } }, {}); f811a = true;
+          let d10 = null; new Function('YZW', 'window', s10)({ register(d) { d10 = d; } }, {});
+          d10.dispose({ get providers() { throw new Error('p'); }, get sun() { throw new Error('s'); } }); f811b = true;
+          let d10h = null;
+          new Function('YZW', 'window', s10.replace('const D = {', 'const D = globalThis.__tD10 = {'))({ register(d) { d10h = d; } }, {});
+          globalThis.__tD10.drone = { soc() { throw new Error('s'); }, mode: 'gps' };
+          d10h.hudPanels[0].render(Object.freeze({ textContent: '' }), { player: { mode: 'drone' } });
+          delete globalThis.__tD10; f811c = s10 === s10P;
+        } catch (_) { delete globalThis.__tD10; }
+        ok(f811a, 'סבב 194 / F811 (א): 10-physics.js בולם זריקה ב-YZW.register');
+        ok(f811b, 'סבב 194 / F811 (ב): 10-physics.js מבודד providers/sun זורקים ב-dispose');
+        ok(f811c, 'סבב 194 / F811 (ג): 10-physics.js מבודד soc זורק ו-HUD קפוא ומסונכרן ל-preview');
+
+        let f812a = false, f812b = false, f812c = false;
+        try {
+          const s35 = rdAd('35-camera.js'), s35P = rdAdP('35-camera.js');
+          new Function('YZW', 'window', s35)({ register() { throw new Error('r'); } }, {}); f812a = true;
+          let d35 = null; new Function('YZW', 'window', s35)({ register(d) { d35 = d; } }, {});
+          d35.update(0.016, { get G27() { throw new Error('g'); }, get camera() { throw new Error('c'); } }); f812b = true;
+          const w35 = {}, y35 = { register() {}, notice() { throw new Error('n'); } }; w35.YZW = y35;
+          new Function('YZW', 'window', 'document', s35)(y35, w35, { getElementById() { throw new Error('d'); } });
+          w35.YZCam.cycle(); f812c = s35 === s35P;
+        } catch (_) {}
+        ok(f812a, 'סבב 194 / F812 (א): 35-camera.js בולם זריקה ב-YZW.register');
+        ok(f812b, 'סבב 194 / F812 (ב): 35-camera.js מבודד G27/camera זורקים ב-update');
+        ok(f812c, 'סבב 194 / F812 (ג): 35-camera.js מבודד notice/document זורקים ב-cycle ומסונכרן ל-preview');
+
+        let f813a = false, f813b = false, f813c = false;
+        try {
+          const s45 = rdAd('45-maritime.js'), s45P = rdAdP('45-maritime.js');
+          new Function('YZW', s45)({ register() { throw new Error('r'); } }); f813a = true;
+          let d45 = null, mD = 0, bD = 0;
+          new Function('YZW', s45.replace('const X = {', 'const X = globalThis.__tX45 = {'))({ register(d) { d45 = d; } });
+          globalThis.__tX45.M = { dispose() { mD++; } };
+          globalThis.__tX45.boat = { mesh: { geometry: { dispose() { bD++; } }, material: { dispose() { bD++; } } } };
+          d45.dispose({ get data() { throw new Error('d'); } }); delete globalThis.__tX45;
+          f813b = mD === 1 && bD === 2;
+          let d45h = null;
+          new Function('YZW', s45.replace('const X = {', 'const X = globalThis.__tX45b = {'))({ register(d) { d45h = d; } });
+          globalThis.__tX45b.boat = { state: { u: 5, planing: true } }; globalThis.__tX45b.mod = { knots: v => v * 1.94 };
+          d45h.hudPanels[0].render(Object.freeze({ textContent: '' }), { player: { mode: 'boat' } });
+          delete globalThis.__tX45b; f813c = s45 === s45P;
+        } catch (_) { delete globalThis.__tX45; delete globalThis.__tX45b; }
+        ok(f813a, 'סבב 194 / F813 (א): 45-maritime.js בולם זריקה ב-YZW.register');
+        ok(f813b, 'סבב 194 / F813 (ב): 45-maritime.js משחרר מנוע וסירה גם כש-world.data זורק ב-dispose');
+        ok(f813c, 'סבב 194 / F813 (ג): 45-maritime.js מבודד HUD קפוא ומסונכרן ל-preview');
+
+        let f814a = false, f814b = false, f814c = false;
+        try {
+          const s55 = rdAd('55-aviation.js'), s55P = rdAdP('55-aviation.js');
+          const y55r = { register() { throw new Error('r'); } };
+          new Function('window', 'YZW', 'module', s55)({ YZW: y55r }, y55r, undefined); f814a = true;
+          const m55 = { exports: {} }; new Function('window', 'module', s55)({}, m55);
+          m55.exports.restoreEnv({ camFar0: 2000, fogFar0: 1500, fogNear0: 400 }, { get camera() { throw new Error('c'); }, get scene() { throw new Error('s'); } });
+          f814b = true;
+          let d55 = null; const y55 = { register(d) { d55 = d; } };
+          new Function('window', 'YZW', 'module', s55.replace('const A = {', 'const A = globalThis.__tA55 = {'))({ YZW: y55 }, y55, undefined);
+          globalThis.__tA55.jet = { hudData: () => ({ G: 2.5, stall: false }) };
+          d55.hudPanels[0].render(Object.freeze({ textContent: '' }), { player: { mode: 'jet' } });
+          delete globalThis.__tA55; f814c = s55 === s55P;
+        } catch (_) { delete globalThis.__tA55; }
+        ok(f814a, 'סבב 194 / F814 (א): 55-aviation.js בולם זריקה ב-YZW.register');
+        ok(f814b, 'סבב 194 / F814 (ב): 55-aviation.js מבודד camera/scene זורקים ב-restoreEnv');
+        ok(f814c, 'סבב 194 / F814 (ג): 55-aviation.js מבודד HUD קפוא ומסונכרן ל-preview');
+
+        // --- R195 (F815-F818) ---
+        let f815a = false, f815b = false, f815c = false;
+        try {
+          const s52 = rdAd('52-procgen.js'), s52P = rdAdP('52-procgen.js');
+          new Function('YZW', s52)({ register() { throw new Error('r'); } }); f815a = true;
+          let d52 = null; new Function('YZW', s52)({ register(d) { d52 = d; } });
+          d52.update(0.016, { get player() { throw new Error('p'); } });
+          d52.dispose({ get providers() { throw new Error('p'); } }); f815b = true;
+          let d52h = null; new Function('YZW', s52.replace('const G = {', 'const G = globalThis.__tG52 = {'))({ register(d) { d52h = d; } });
+          globalThis.__tG52.pole = { count: 12 }; globalThis.__tG52.cw = { count: 4 };
+          d52h.hudPanels[0].render(Object.freeze({ textContent: '' }), { player: { mode: 'dev' } });
+          delete globalThis.__tG52; f815c = s52 === s52P;
+        } catch (_) { delete globalThis.__tG52; }
+        ok(f815a, 'סבב 195 / F815 (א): 52-procgen.js בולם זריקה ב-YZW.register');
+        ok(f815b, 'סבב 195 / F815 (ב): 52-procgen.js מבודד player/providers זורקים ב-update וב-dispose');
+        ok(f815c, 'סבב 195 / F815 (ג): 52-procgen.js מבודד HUD קפוא ומסונכרן ל-preview');
+
+        let f816a = false, f816b = false, f816c = false;
+        try {
+          const s61 = rdAd('61-beauty.js'), s61P = rdAdP('61-beauty.js');
+          new Function('YZW', 'window', s61)({ register() { throw new Error('r'); } }, {}); f816a = true;
+          let d61 = null, c61 = 0, dp61 = 0;
+          const mk61 = function () { c61++; return { dispose() { dp61++; } }; };
+          const T61 = { SRGBColorSpace: 'srgb', ACESFilmicToneMapping: 4, PCFSoftShadowMap: 2, BackSide: 1, AdditiveBlending: 2, ShaderMaterial: function () { const o = mk61(); o.uniforms = { uTime: { value: 0 }, uClear: { value: 0 }, uCover: { value: 0 }, uNight: { value: 0 }, uGolden: { value: 0 }, uSun: { value: { set() {} } }, uMoon: { value: { set() {} } }, uMoonOn: { value: { setScalar() {} } }, uWind: { value: { set() {} } } }; return o; }, CanvasTexture: mk61, SpriteMaterial: function (opts) { const o = mk61(); o.map = opts && opts.map; return o; }, Sprite: function (m) { return { material: m, scale: { set() {} } }; }, SphereGeometry: function () { throw new Error('sp'); }, Mesh: function (g, m) { return { geometry: g, material: m }; }, Vector3: function () { return { set() {}, setScalar() {} }; }, Vector2: function () { return { set() {} }; }, Color: function () { return { lerp() {}, clone() { return this; } }; } };
+          const doc61 = { createElement() { return { width: 0, height: 0, getContext() { return { createRadialGradient() { return { addColorStop() {} }; }, fillRect() {} }; } }; } };
+          new Function('YZW', 'window', 'THREE', 'document', s61)({ register(d) { d61 = d; } }, {}, T61, doc61);
+          d61.init({ renderer: {}, scene: {}, sun: { elevation: 30 }, weather: { cloud: 0 } }, { group: () => ({ add() {} }), on() {} });
+          f816b = c61 >= 3 && c61 === dp61;
+          let d61u = null; new Function('YZW', 'window', s61.replace('const Z = {', 'const Z = globalThis.__tZ61 = {'))({ register(d) { d61u = d; } }, {});
+          globalThis.__tZ61.dome = { visible: true, position: { copy() {} } }; globalThis.__tZ61.mat = { uniforms: { uTime: { value: 0 } } };
+          d61u.update(0.016, { get camera() { throw new Error('c'); } });
+          d61u.dispose({ get renderer() { throw new Error('r'); } });
+          delete globalThis.__tZ61; f816c = s61 === s61P;
+        } catch (_) { delete globalThis.__tZ61; }
+        ok(f816a, 'סבב 195 / F816 (א): 61-beauty.js בולם זריקה ב-YZW.register');
+        ok(f816b, 'סבב 195 / F816 (ב): 61-beauty.js משחרר ShaderMaterial ו-glow בכשל בניית SphereGeometry');
+        ok(f816c, 'סבב 195 / F816 (ג): 61-beauty.js מבודד camera/renderer זורקים ומסונכרן ל-preview');
+
+        let f817a = false, f817b = false, f817c = false;
+        try {
+          const s66 = rdAd('66-wanted.js'), s66P = rdAdP('66-wanted.js');
+          const y66r = { register() { throw new Error('r'); } };
+          new Function('window', 'YZW', 'location', 'module', s66)({ YZW: y66r }, y66r, { search: '' }, undefined); f817a = true;
+          let d66 = null; const y66 = { register(d) { d66 = d; } };
+          new Function('window', 'YZW', 'location', 'module', s66)({ YZW: y66, get YZTraffic() { throw new Error('t'); } }, y66, { search: '' }, undefined);
+          d66.update(0.016, { get player() { throw new Error('p'); } }); d66.update(0.016, { player: { mode: 'car' } }); f817b = true;
+          let d66c = null; const w66 = { YZW: { register(d) { d66c = d; } } };
+          new Function('window', 'YZW', 'location', 'module', s66)(w66, w66.YZW, { search: '' }, undefined);
+          w66.YZWanted.active = true; w66.YZWanted.el = Object.freeze({ hidden: true, textContent: '', setAttribute() { throw new Error('a'); } });
+          w66.YZWanted.add(120, 'test'); d66c.hudPanels[0].render(Object.freeze({ innerHTML: '' }));
+          f817c = s66 === s66P;
+        } catch (_) {}
+        ok(f817a, 'סבב 195 / F817 (א): 66-wanted.js בולם זריקה ב-YZW.register');
+        ok(f817b, 'סבב 195 / F817 (ב): 66-wanted.js מבודד player/YZTraffic זורקים ב-update');
+        ok(f817c, 'סבב 195 / F817 (ג): 66-wanted.js מבודד אלמנט קפוא ב-show וב-HUD ומסונכרן ל-preview');
+
+        let f818a = false, f818b = false, f818c = false;
+        try {
+          const s70 = rdAd('70-present.js'), s70P = rdAdP('70-present.js');
+          new Function('YZW', 'window', s70)({ register() { throw new Error('r'); } }, {}); f818a = true;
+          let d70 = null; new Function('YZW', 'window', s70)({ register(d) { d70 = d; } }, { PGEO: { itmToWgs84() {}, wgs84ToItm() {} } });
+          d70.init({ get coords() { throw new Error('c'); } }); d70.init({ coords: {} }); d70.dispose({ get coords() { throw new Error('c'); } }); f818b = true;
+          const r70 = d70.modes[0].update(0.016, { get player() { throw new Error('p'); } });
+          f818c = !!(r70 && r70.x === 0 && s70 === s70P);
+        } catch (_) {}
+        ok(f818a, 'סבב 195 / F818 (א): 70-present.js בולם זריקה ב-YZW.register');
+        ok(f818b, 'סבב 195 / F818 (ב): 70-present.js מבודד coords זורק ב-init וב-dispose');
+        ok(f818c, 'סבב 195 / F818 (ג): 70-present.js מבודד player זורק ב-modes.update ומסונכרן ל-preview');
+
+        // --- R196 (F819-F822) ---
+        let f819a = false, f819b = false, f819c = false;
+        try {
+          const s30 = rdAd('30-atmo-lite.js'), s30P = rdAdP('30-atmo-lite.js');
+          new Function('YZW', 'window', s30)({ register() { throw new Error('r'); } }, {}); f819a = true;
+          let d30 = null, c30 = 0, dp30 = 0, p30 = 0;
+          const mk30 = function () { c30++; return { dispose() { dp30++; } }; };
+          const T30 = { SRGBColorSpace: 'srgb', AdditiveBlending: 2, PlaneGeometry: mk30, MeshBasicMaterial: function (o) { const x = mk30(); x.map = o && o.map; return x; }, CanvasTexture: mk30, InstancedMesh: function (g, m) { const x = mk30(); x.geometry = g; x.material = m; x.setColorAt = () => {}; return x; }, BufferGeometry: function () { const x = mk30(); x.setAttribute = () => {}; x.setDrawRange = () => {}; return x; }, BufferAttribute: function (a) { return { array: a }; }, PointsMaterial: function (o) { const x = mk30(); x.map = o && o.map; return x; }, Points: function (g, m) { if (++p30 === 2) throw new Error('st'); return { geometry: g, material: m }; }, Color: function () { return { set() { return this; }, lerp() { return this; }, setHex() { return this; }, multiplyScalar() { return this; } }; } };
+          const doc30 = { createElement() { return { width: 0, height: 0, getContext() { return { createRadialGradient() { return { addColorStop() {} }; }, fillRect() {} }; } }; } };
+          new Function('YZW', 'window', 'THREE', 'document', s30)({ register(d) { d30 = d; } }, {}, T30, doc30);
+          d30.init({ sun: { elevation: 30 }, weather: { cloud: 0 } }, { group: () => ({ add() {} }), on() {} });
+          f819b = c30 >= 6 && c30 === dp30;
+          let d30u = null; new Function('YZW', 'window', s30.replace('const A = {', 'const A = globalThis.__tA30 = {'))({ register(d) { d30u = d; } }, {});
+          globalThis.__tA30.stars = { position: { copy() {} } };
+          d30u.update(0.016, { get camera() { throw new Error('c'); } });
+          d30u.dispose({ get data() { throw new Error('d'); } });
+          d30u.hudPanels[0].render(Object.freeze({ textContent: '' }), { weather: { aqi: 180 } });
+          delete globalThis.__tA30; f819c = s30 === s30P;
+        } catch (_) { delete globalThis.__tA30; }
+        ok(f819a, 'סבב 196 / F819 (א): 30-atmo-lite.js בולם זריקה ב-YZW.register');
+        ok(f819b, 'סבב 196 / F819 (ב): 30-atmo-lite.js משחרר את כל משאבי ה-GPU בכשל בניית stars');
+        ok(f819c, 'סבב 196 / F819 (ג): 30-atmo-lite.js מבודד גטרים זורקים ו-HUD קפוא ומסונכרן ל-preview');
+
+        let f820a = false, f820b = false, f820c = false;
+        try {
+          const s50 = rdAd('50-life-lite.js'), s50P = rdAdP('50-life-lite.js');
+          new Function('YZW', s50)({ register() { throw new Error('r'); } }); f820a = true;
+          let d50 = null, c50 = 0, dp50 = 0, p50 = 0;
+          const mk50 = function () { c50++; return { dispose() { dp50++; } }; };
+          const T50 = { AdditiveBlending: 2, Matrix4: function () {}, Quaternion: function () {}, Vector3: function () {}, Color: function () { return { setHex() {} }; }, BoxGeometry: function () { return { translate() {}, toNonIndexed() { return { attributes: { position: { count: 1, array: new Float32Array(3) }, normal: { count: 1, array: new Float32Array(3) } }, dispose() {} }; } }; }, BufferGeometry: function () { const x = mk50(); x.setAttribute = () => {}; return x; }, BufferAttribute: function (a) { return { array: a }; }, MeshLambertMaterial: mk50, InstancedMesh: function (g, m) { const x = mk50(); x.isInstancedMesh = true; x.geometry = g; x.material = m; x.setColorAt = () => {}; return x; }, CanvasTexture: mk50, PointsMaterial: mk50, Points: function (g, m) { if (++p50 === 2) throw new Error('tl'); return { geometry: g, material: m }; } };
+          const doc50 = { createElement() { return { width: 0, height: 0, getContext() { return { createRadialGradient() { return { addColorStop() {} }; }, fillRect() {} }; } }; } };
+          new Function('YZW', 'window', 'THREE', 'document', s50)({ register(d) { d50 = d; } }, {}, T50, doc50);
+          d50.init({ player: { pos: { x: 0, z: 0 } }, data: { tiles: new Map() } }, { group: () => ({ add() {} }), on() {} });
+          f820b = c50 >= 9 && c50 === dp50;
+          let d50u = null; new Function('YZW', s50.replace('const L = {', 'const L = globalThis.__tL50 = {'))({ register(d) { d50u = d; } });
+          globalThis.__tL50.carMesh = {}; globalThis.__tL50.pedMesh = {};
+          d50u.update(0.016, { get data() { throw new Error('d'); } });
+          d50u.hudPanels[0].render({}, { get player() { throw new Error('p'); } });
+          delete globalThis.__tL50; f820c = s50 === s50P;
+        } catch (_) { delete globalThis.__tL50; }
+        ok(f820a, 'סבב 196 / F820 (א): 50-life-lite.js בולם זריקה ב-YZW.register');
+        ok(f820b, 'סבב 196 / F820 (ב): 50-life-lite.js משחרר את כל משאבי ה-GPU בכשל בניית tails');
+        ok(f820c, 'סבב 196 / F820 (ג): 50-life-lite.js מבודד data/player זורקים ומסונכרן ל-preview');
+
+        let f821a = false, f821b = false, f821c = false;
+        try {
+          const s67 = rdAd('67-globe.js'), s67P = rdAdP('67-globe.js');
+          const y67r = { register() { throw new Error('r'); } };
+          new Function('window', 'YZW', 'module', s67)({ YZW: y67r, location: { search: '' } }, y67r, undefined); f821a = true;
+          let d67 = null, rD67 = 0, uR67 = 0; const y67 = { register(d) { d67 = d; } }, w67 = { YZW: y67, location: { search: '' } };
+          new Function('window', 'YZW', 'module', s67)(w67, y67, undefined);
+          w67.YZGlobe.S.built = true; w67.YZGlobe.S.R = { dispose() { rD67++; }, forceContextLoss() {} }; w67.YZGlobe.S.ui = { btn: { remove() { uR67++; } } };
+          d67.dispose({ get renderer() { throw new Error('r'); } });
+          f821b = rD67 === 1 && uR67 === 1;
+          let d67u = null; const y67u = { register(d) { d67u = d; }, readInput() { throw new Error('i'); } };
+          new Function('window', 'YZW', 'module', s67)({ YZW: y67u, location: { search: '' }, YZDev: { D: { on: true, dist: 6000 } } }, y67u, undefined);
+          d67u.update(0.016, {});
+          const r67 = d67u.modes[0].update(0.016, { get player() { throw new Error('p'); } });
+          f821c = !!(r67 && r67.x === 0 && s67 === s67P);
+        } catch (_) {}
+        ok(f821a, 'סבב 196 / F821 (א): 67-globe.js בולם זריקה ב-YZW.register');
+        ok(f821b, 'סבב 196 / F821 (ב): 67-globe.js משלים teardown וניקוי UI גם כש-world.renderer זורק ב-dispose');
+        ok(f821c, 'סבב 196 / F821 (ג): 67-globe.js מבודד readInput/player זורקים ומסונכרן ל-preview');
+
+        let f822a = false, f822b = false, f822c = false;
+        try {
+          const s68 = rdAd('68-map-layers.js'), s68P = rdAdP('68-map-layers.js');
+          new Function('YZW', 'window', 'document', 'location', 'module', s68)({ register() { throw new Error('r'); } }, {}, {}, { search: '' }, undefined); f822a = true;
+          let d68 = null;
+          const fe68 = () => ({ style: {}, classList: { toggle() {}, remove() {} }, setAttribute() {}, append() {}, querySelector() { return { onclick: null, addEventListener() {}, classList: { toggle() {}, remove() {} }, style: {} }; }, remove() {} });
+          const doc68 = { head: { appendChild() {} }, getElementById() { return null; }, createElement: fe68 };
+          const map68 = { z: 16, layers: [], el: fe68(), close() {}, llToSample() { throw new Error('l'); } };
+          new Function('YZW', 'window', 'document', 'location', 'module', s68)({ register(d) { d68 = d; } }, { YZMap: map68 }, doc68, { search: '' }, undefined);
+          d68.init({ get data() { throw new Error('d'); } });
+          map68.layers[0]({ moveTo() {}, lineTo() {}, closePath() {} }, { zi: 16, sc: 1, w: 500, h: 500, cxp: 0, cyp: 0 });
+          f822b = true;
+          const t68 = map68.onTap({ lat: 31.8, lon: 34.65 }, 100, 100, false);
+          f822c = t68 === false && s68 === s68P;
+        } catch (_) {}
+        ok(f822a, 'סבב 196 / F822 (א): 68-map-layers.js בולם זריקה ב-YZW.register');
+        ok(f822b, 'סבב 196 / F822 (ב): 68-map-layers.js מבודד world.data זורק בתוך layer');
+        ok(f822c, 'סבב 196 / F822 (ג): 68-map-layers.js מבודד world.data זורק בתוך onTap ומסונכרן ל-preview');
       }
     }
   }

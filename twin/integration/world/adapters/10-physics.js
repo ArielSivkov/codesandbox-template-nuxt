@@ -38,8 +38,9 @@
     };
   }
 
-  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
-  YZW.register({
+  try {
+    if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
+    YZW.register({
     id: 'physics', name: 'פיזיקה (שמש NOAA, רחפן, רוח)', dept: 'physics', order: 10, provides: [],
     scripts: ['mods/physics/esh27-physics.js'],
     requires: () => typeof window !== 'undefined' && !!window.ESH27Physics,
@@ -71,8 +72,8 @@
       D.drone = null; D.stepper = null; D.wind = null; D.collide = null; D.windT = 0; D.hitT = 0;
       const w = world || D.world; D.world = null;
       if (!w) return;
-      if (w.providers) { try { w.providers.sun = null; w.providers.sunVector = null; w.providers.sunTimes = null; } catch (_) {} }
-      if (w.sun) try { w.sun.source = 'game/sim.js (NOAA)'; } catch (_) {}
+      try { if (w.providers) { w.providers.sun = null; w.providers.sunVector = null; w.providers.sunTimes = null; } } catch (_) {}
+      try { if (w.sun) w.sun.source = 'game/sim.js (NOAA)'; } catch (_) {}
     },
     modes: [{
       id: 'drone', name: 'רחפן', icon: '🛸', sub: 'DJI פיזיקלי',
@@ -124,7 +125,8 @@
         return { x: pose.p.x, y: pose.p.y, z: pose.p.z, speed: sp2, alt: Math.max(0, pose.p.y - D.drone.groundY), soc: D.drone.soc ? D.drone.soc() : null };
       },
     }],
-    hudPanels: [{ id: 'drone', render(el, world) { if (!el || !world || !world.player || world.player.mode !== 'drone' || !D.drone) return; const soc = D.drone.soc ? D.drone.soc() : 1;
-      el.textContent = `🔋 ${(soc * 100).toFixed(0)}% · ${D.drone.mode === 'atti' ? 'ATTI' : 'GPS'} · רוח מקומית ${(D.drone.lastWind ? Math.hypot(D.drone.lastWind.x, D.drone.lastWind.z) : 0).toFixed(1)} מ׳/ש׳`; } }],
+    hudPanels: [{ id: 'drone', render(el, world) { try { if (!el || !world || !world.player || world.player.mode !== 'drone' || !D.drone) return; const rawSoc = D.drone.soc ? D.drone.soc() : 1; const soc = Number.isFinite(rawSoc) ? rawSoc : 1;
+      el.textContent = `🔋 ${(soc * 100).toFixed(0)}% · ${D.drone.mode === 'atti' ? 'ATTI' : 'GPS'} · רוח מקומית ${(D.drone.lastWind ? Math.hypot(D.drone.lastWind.x, D.drone.lastWind.z) : 0).toFixed(1)} מ׳/ש׳`; } catch (_) {} } }],
   });
+  } catch (_) {}
 })();

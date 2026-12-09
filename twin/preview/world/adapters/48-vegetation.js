@@ -51,27 +51,38 @@
     const ratio = (now + lift) / BAKE;
     if (Number.isFinite(ratio)) V.veg.setLight(Math.max(0.08, Math.min(1.25, ratio)));
   }
-  YZW.register({
-    id: 'vegetation', name: 'צמחייה: עצים, דשא, דיונות, עונות, רוח (משוער)', dept: 'vegetation', order: 48,
-    late: true,   // בחירת LOD אחרי עדכון המצב והמצלמה: במצבי תוסף (עין גדולה, מטוס…) המצלמה שמציירת ≠ מצלמת המשחק — אחרת עצים שבתמונה לא נבחרים
-    async init(world, api) {
-      if (V.veg) { try { V.veg.dispose(); } catch (e) { /* */ } V.veg = null; V.keys.clear(); V.pending.clear(); V.fed.clear(); }
-      if (!world || !api || !world.data || !world.data.W || typeof api.group !== 'function') return;
-      const gen = ++V.gen;
-      const mod = await import(new URL('mods/vegetation/vegetation.js', location.href).href);
-      if (V.gen !== gen) return;
-      const W = world.data.W;
-      const isHigh = !!(world.quality && world.quality.tier === 'high');
-      V.F = qs.get('flora') !== '0' && window.ESHFlora && ESHFlora.init ? ESHFlora : null;
-      V.world = world;
-      V.root = api.group();
-      V.veg = mod.createVegetation(THREE, { renderer: world.renderer, scene: V.root, origin: { OX: W.OX, OY: W.OY }, heightAt: (x, z) => Math.max(0, typeof world.data.H === 'function' ? world.data.H(x, z) : 0), budget: isHigh ? 'desktop' : 'phone', flora: V.F, floraNormal: isHigh });   // מפת נורמל לעלים רק בשכבה הגבוהה: בטלפון היא ~חצי מעלות הציור של העצים הקרובים (נמדד)
-      if (owns(W) && qs.get('worldtrees') !== '1') W.setTreesExternal(true);   // ?worldtrees=1 — להשוואה: גם העצים של world.js (כפילויות)
-      const sync = () => { if (V.gen !== gen || !V.veg) return; if (world.weather && world.weather.wind) V.veg.setWind(world.weather.wind); if (world.clock && world.clock.date) V.veg.setDate(world.clock.date); }; if (api.on) api.on('env', sync); sync();
-      if (api.eachTile) api.eachTile((t, kind) => { if (V.gen !== gen || !V.veg || !t) return; if (kind === 'remove') { V.fed.delete(t.key); if (V.keys.delete(t.key)) V.veg.removeTile(t.key); } else if (kind === 'add') add(world, t); else if (kind === 'lod') feed(world, t); });
-    },
-    update(dt, world) { if (!V.veg || !world) return; const d = Number.isFinite(dt) && dt >= 0 ? dt : 0; if (world.camera && typeof V.veg.update === 'function') { try { V.veg.update(world.camera, d); } catch (_) {} } if (V.F && typeof V.F.update === 'function') { try { V.F.update(world); } catch (_) {} } V.lightT = (Number.isFinite(V.lightT) ? V.lightT : 0) - d; if (V.lightT <= 0) { V.lightT = 1; try { farLight(world); } catch (_) {} } },
-    dispose(world) { V.gen++; if (V.veg) try { V.veg.dispose(); } catch (e) { /* */ } if (V.root && V.root.parent) { try { V.root.parent.remove(V.root); } catch (_) {} } V.root = null; V.veg = null; V.F = null; V.keys.clear(); V.pending.clear(); V.fed.clear(); V.slots = 0; V.lightT = 0; const w = world || V.world; V.world = null; const W = w && w.data && w.data.W; if (owns(W)) try { W.setTreesExternal(false); } catch (_) {} },
-    hudPanels: [{ id: 'veg', render(el, world) { if (!el || !world || !world.player) return; if (world.player.mode === 'dev' && V.keys.size) el.textContent = '🌳 צמחייה משוערת — אין עדיין נתוני עצים מ-OSM באשדוד'; } }],
-  });
+  try {
+    YZW.register({
+      id: 'vegetation', name: 'צמחייה: עצים, דשא, דיונות, עונות, רוח (משוער)', dept: 'vegetation', order: 48,
+      late: true,   // בחירת LOD אחרי עדכון המצב והמצלמה: במצבי תוסף (עין גדולה, מטוס…) המצלמה שמציירת ≠ מצלמת המשחק — אחרת עצים שבתמונה לא נבחרים
+      async init(world, api) {
+        if (V.veg) { try { V.veg.dispose(); } catch (e) { /* */ } V.veg = null; V.keys.clear(); V.pending.clear(); V.fed.clear(); }
+        if (!world || !api || !world.data || !world.data.W || typeof api.group !== 'function') return;
+        const gen = ++V.gen;
+        const mod = await import(new URL('mods/vegetation/vegetation.js', location.href).href);
+        if (V.gen !== gen) return;
+        const W = world.data.W;
+        const isHigh = !!(world.quality && world.quality.tier === 'high');
+        V.F = qs.get('flora') !== '0' && window.ESHFlora && ESHFlora.init ? ESHFlora : null;
+        V.world = world;
+        V.root = api.group();
+        V.veg = mod.createVegetation(THREE, { renderer: world.renderer, scene: V.root, origin: { OX: W.OX, OY: W.OY }, heightAt: (x, z) => Math.max(0, typeof world.data.H === 'function' ? world.data.H(x, z) : 0), budget: isHigh ? 'desktop' : 'phone', flora: V.F, floraNormal: isHigh });   // מפת נורמל לעלים רק בשכבה הגבוהה: בטלפון היא ~חצי מעלות הציור של העצים הקרובים (נמדד)
+        if (owns(W) && qs.get('worldtrees') !== '1') W.setTreesExternal(true);   // ?worldtrees=1 — להשוואה: גם העצים של world.js (כפילויות)
+        const sync = () => { if (V.gen !== gen || !V.veg) return; if (world.weather && world.weather.wind) V.veg.setWind(world.weather.wind); if (world.clock && world.clock.date) V.veg.setDate(world.clock.date); }; if (api.on) api.on('env', sync); sync();
+        if (api.eachTile) api.eachTile((t, kind) => { if (V.gen !== gen || !V.veg || !t) return; if (kind === 'remove') { V.fed.delete(t.key); if (V.keys.delete(t.key)) V.veg.removeTile(t.key); } else if (kind === 'add') add(world, t); else if (kind === 'lod') feed(world, t); });
+      },
+      update(dt, world) {
+        if (!V.veg || !world) return;
+        const d = Number.isFinite(dt) && dt >= 0 ? dt : 0;
+        let cam = null;
+        try { cam = world.camera; } catch (_) { cam = null; }
+        if (cam && typeof V.veg.update === 'function') { try { V.veg.update(cam, d); } catch (_) {} }
+        if (V.F && typeof V.F.update === 'function') { try { V.F.update(world); } catch (_) {} }
+        V.lightT = (Number.isFinite(V.lightT) ? V.lightT : 0) - d;
+        if (V.lightT <= 0) { V.lightT = 1; try { farLight(world); } catch (_) {} }
+      },
+      dispose(world) { V.gen++; if (V.veg) try { V.veg.dispose(); } catch (e) { /* */ } if (V.root && V.root.parent) { try { V.root.parent.remove(V.root); } catch (_) {} } V.root = null; V.veg = null; V.F = null; V.keys.clear(); V.pending.clear(); V.fed.clear(); V.slots = 0; V.lightT = 0; const w = world || V.world; V.world = null; const W = w && w.data && w.data.W; if (owns(W)) try { W.setTreesExternal(false); } catch (_) {} },
+      hudPanels: [{ id: 'veg', render(el, world) { try { if (!el || !world || !world.player) return; if (world.player.mode === 'dev' && V.keys.size) el.textContent = '🌳 צמחייה משוערת — אין עדיין נתוני עצים מ-OSM באשדוד'; } catch (_) {} } }],
+    });
+  } catch (_) {}
 })();

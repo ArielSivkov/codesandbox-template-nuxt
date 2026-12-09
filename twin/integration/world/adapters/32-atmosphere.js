@@ -57,9 +57,24 @@
       Z.lp = world.player && world.player.pos ? { ...world.player.pos } : null;
       Z.rs = () => { if (Z.atmo) try { Z.atmo.setSize(innerWidth, innerHeight); } catch (_) {} }; try { if (typeof addEventListener === 'function') addEventListener('resize', Z.rs); } catch (_) {} Z.rs();
     },
-    update(dt, world) { if (!Z.atmo || !world || !world.player || !world.player.pos) return; if (!Number.isFinite(dt) || dt < 0) dt = 0; const P = world.player.pos; if (!Number.isFinite(P.x) || !Number.isFinite(P.y) || !Number.isFinite(P.z)) return; if (!Z.focus && typeof THREE !== 'undefined' && typeof THREE.Vector3 === 'function') Z.focus = new THREE.Vector3(); if (Z.focus) { try { Z.focus.set(P.x, P.y, P.z); Z.atmo.setFocus(Z.focus, 120); } catch (_) {} }
-      Z.lampT -= dt; if (Z.lampT <= 0 && (!Z.lp || Math.hypot(P.x - Z.lp.x, P.z - Z.lp.z) > 250)) { Z.lampT = 3; Z.lp = { ...P }; try { if (Z.atmo.nightLights && typeof Z.atmo.nightLights.setLamps === 'function') Z.atmo.nightLights.setLamps(lamps(world)); } catch (_) {} }
-      try { Z.atmo.update(dt); } catch (_) {} },
+    update(dt, world) {
+      if (!Z.atmo || !world) return;
+      let P = null;
+      try { P = world.player && world.player.pos; } catch (_) { return; }
+      if (!P) return;
+      if (!Number.isFinite(dt) || dt < 0) dt = 0;
+      let px = NaN, py = NaN, pz = NaN;
+      try { px = P.x; py = P.y; pz = P.z; } catch (_) { return; }
+      if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz)) return;
+      if (!Z.focus && typeof THREE !== 'undefined' && typeof THREE.Vector3 === 'function') { try { Z.focus = new THREE.Vector3(); } catch (_) {} }
+      if (Z.focus) { try { Z.focus.set(px, py, pz); Z.atmo.setFocus(Z.focus, 120); } catch (_) {} }
+      Z.lampT -= dt;
+      if (Z.lampT <= 0 && (!Z.lp || Math.hypot(px - Z.lp.x, pz - Z.lp.z) > 250)) {
+        Z.lampT = 3; Z.lp = { x: px, y: py, z: pz };
+        try { if (Z.atmo.nightLights && typeof Z.atmo.nightLights.setLamps === 'function') Z.atmo.nightLights.setLamps(lamps(world)); } catch (_) {}
+      }
+      try { Z.atmo.update(dt); } catch (_) {}
+    },
     render(world) { if (!Z.atmo) return; try { Z.atmo.render(); } catch (_) {} },
     dispose(world) {
       const dispGen = ++Z.gen;
@@ -69,15 +84,17 @@
       }
       if (Z.atmo) { try { Z.atmo.dispose(); } catch (e) { /* */ } }
       world = world || Z.world; Z.world = null;
-      if (world && world.scene && typeof world.scene.traverse === 'function') {
-        try { world.scene.traverse(o => { if (o && o.isLight && !(o.userData && o.userData.esh27atmo)) try { o.visible = true; } catch (_) {} }); } catch (_) {}
-      }
-      if (world && world.sky) try { world.sky.visible = true; } catch (_) {}
+      try {
+        if (world && world.scene && typeof world.scene.traverse === 'function') {
+          world.scene.traverse(o => { if (o && o.isLight && !(o.userData && o.userData.esh27atmo)) try { o.visible = true; } catch (_) {} });
+        }
+      } catch (_) {}
+      try { if (world && world.sky) world.sky.visible = true; } catch (_) {}
       Z.atmo = null; Z.lp = null; Z.lampT = 0;
-      if (world && world.providers) try { world.providers.atmosphere = null; } catch (_) {}
+      try { if (world && world.providers) world.providers.atmosphere = null; } catch (_) {}
       if (Z.restoreT) { try { clearTimeout(Z.restoreT); } catch (_) {} Z.restoreT = 0; }
       if (Z.liteWasOn) { Z.liteWasOn = false; Z.restoreT = setTimeout(() => { Z.restoreT = 0; if (dispGen === Z.gen && !Z.atmo && typeof YZW !== 'undefined' && YZW && typeof YZW.enable === 'function') { try { YZW.enable('atmo-lite', true, true); } catch (_) { /* */ } } }, 0); }
     },
   };
-  YZW.register(spec);
+  try { YZW.register(spec); } catch (_) {}
 })();

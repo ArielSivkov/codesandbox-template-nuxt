@@ -139,6 +139,7 @@ void main(){
     }
   }
   if (typeof YZW === 'undefined' || !YZW.register) return;
+  try {
   YZW.register({
     id: 'beauty', name: 'עדכון היופי: עננים חיים, שעת זהב, צללים רכים, חשיפה', dept: 'integration (→ look-pro)', order: 61,
     init(world, api) {
@@ -148,30 +149,47 @@ void main(){
           typeof THREE.Vector2 !== 'function' || typeof THREE.Color !== 'function') return;
       freeGpu();
       const myGen = ++Z.gen;
-      const g = api.group(); Z.root = g;
-      const r = world.renderer; try { r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; } catch (_) {}
-      if (r.shadowMap && r.shadowMap.type !== THREE.PCFSoftShadowMap) { try { r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.needsUpdate = true; } catch (_) {} }
-      Z.mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, side: THREE.BackSide, fog: false,
-        uniforms: { uTime: { value: 0 }, uClear: { value: 0 }, uCover: { value: 0.4 }, uNight: { value: 0 }, uGolden: { value: 0 }, uScale: { value: B.clouds.scale }, uSun: { value: new THREE.Vector3(0, 1, 0) },
-          uMoon: { value: new THREE.Vector3(0, 1, 0) }, uMoonOn: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Color(0.42, 0.22, 0.10) }, uWind: { value: new THREE.Vector2(0.004, 0.002) } } });
-      if (typeof document !== 'undefined') { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext && c.getContext('2d');
-        if (x) { const gr = x.createRadialGradient(128, 128, 4, 128, 128, 128);
-          gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 256, 128);
-          const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-          Z.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, color: new THREE.Color(B.twilight.glowColor || B.twilight.horSun), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0 }));
-          Z.glow.scale.set(2600, 650, 1); Z.glow.renderOrder = -0.45; Z.glow.visible = false; Z.glow.frustumCulled = false; g.add(Z.glow); } }   // קריאת ציור אחת, רק בדמדומים
-      Z.dome = new THREE.Mesh(new THREE.SphereGeometry(1350, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2), Z.mat); Z.dome.frustumCulled = false; Z.dome.renderOrder = -0.4; g.add(Z.dome);
-      api.on('env', () => { if (myGen !== Z.gen) return; env(world); }); api.on('quality', () => { if (myGen !== Z.gen) return; shadows(world); aniso(world); if (world.quality && world.quality.tier === 'low' && !B.clouds.domeLow && Z.dome) { Z.dome.visible = false; const u = world.sky && world.sky.material && world.sky.material.uniforms; if (u && u.cloud && world.weather) u.cloud.value = clamp(world.weather.cloud, 0, 1); } });   // בלי env() כאן: env מכפיל עוצמות ורק אחרי applyEnv api.on('tile', () => aniso(world));
-      env(world); shadows(world); aniso(world);
+      let tmpTex = null, tmpSmat = null, tmpSph = null;
+      try {
+        const g = api.group(); Z.root = g;
+        const r = world.renderer; try { r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; } catch (_) {}
+        if (r.shadowMap && r.shadowMap.type !== THREE.PCFSoftShadowMap) { try { r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.needsUpdate = true; } catch (_) {} }
+        Z.mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, side: THREE.BackSide, fog: false,
+          uniforms: { uTime: { value: 0 }, uClear: { value: 0 }, uCover: { value: 0.4 }, uNight: { value: 0 }, uGolden: { value: 0 }, uScale: { value: B.clouds.scale }, uSun: { value: new THREE.Vector3(0, 1, 0) },
+            uMoon: { value: new THREE.Vector3(0, 1, 0) }, uMoonOn: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Color(0.42, 0.22, 0.10) }, uWind: { value: new THREE.Vector2(0.004, 0.002) } } });
+        if (typeof document !== 'undefined') { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext && c.getContext('2d');
+          if (x) { const gr = x.createRadialGradient(128, 128, 4, 128, 128, 128);
+            gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 256, 128);
+            tmpTex = new THREE.CanvasTexture(c); tmpTex.colorSpace = THREE.SRGBColorSpace;
+            tmpSmat = new THREE.SpriteMaterial({ map: tmpTex, color: new THREE.Color(B.twilight.glowColor || B.twilight.horSun), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0 });
+            tmpTex = null;
+            Z.glow = new THREE.Sprite(tmpSmat);
+            tmpSmat = null;
+            Z.glow.scale.set(2600, 650, 1); Z.glow.renderOrder = -0.45; Z.glow.visible = false; Z.glow.frustumCulled = false; g.add(Z.glow); } }   // קריאת ציור אחת, רק בדמדומים
+        tmpSph = new THREE.SphereGeometry(1350, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2);
+        Z.dome = new THREE.Mesh(tmpSph, Z.mat); tmpSph = null; Z.dome.frustumCulled = false; Z.dome.renderOrder = -0.4; g.add(Z.dome);
+        api.on('env', () => { if (myGen !== Z.gen) return; env(world); }); api.on('quality', () => { if (myGen !== Z.gen) return; shadows(world); aniso(world); if (world.quality && world.quality.tier === 'low' && !B.clouds.domeLow && Z.dome) { Z.dome.visible = false; const u = world.sky && world.sky.material && world.sky.material.uniforms; if (u && u.cloud && world.weather) u.cloud.value = clamp(world.weather.cloud, 0, 1); } });   // בלי env() כאן: env מכפיל עוצמות ורק אחרי applyEnv api.on('tile', () => aniso(world));
+        env(world); shadows(world); aniso(world);
+      } catch (_) {
+        freeGpu();
+        try { if (tmpTex && typeof tmpTex.dispose === 'function') tmpTex.dispose(); } catch (__) {}
+        try { if (tmpSmat && tmpSmat.map && typeof tmpSmat.map.dispose === 'function') tmpSmat.map.dispose(); } catch (__) {}
+        try { if (tmpSmat && typeof tmpSmat.dispose === 'function') tmpSmat.dispose(); } catch (__) {}
+        try { if (tmpSph && typeof tmpSph.dispose === 'function') tmpSph.dispose(); } catch (__) {}
+        if (Z.root && Z.root.parent && typeof Z.root.parent.remove === 'function') { try { Z.root.parent.remove(Z.root); } catch (__) {} }
+        Z.root = null;
+      }
     },
     update(dt, world) {
-      if (!world || !Z.dome || !Z.mat || !world.camera || !world.camera.position) return;
-      if (world.providers && world.providers.atmosphere && Z.dome.visible) Z.dome.visible = false;
-      const safeDt = typeof dt === 'number' && Number.isFinite(dt) && dt > 0 ? Math.min(dt, 1) : 0;
-      Z.dome.position.copy(world.camera.position); Z.mat.uniforms.uTime.value += safeDt;
-      if (Z.glow && Z.glow.visible && world.sun && world.sun.dir) { const sd = world.sun.dir, h = Math.hypot(sd.x, sd.z) || 1, cp = world.camera.position; Z.glow.position.set(cp.x + sd.x / h * 1200, cp.y + 300, cp.z + sd.z / h * 1200); }   // תחתית הספרייט (החלק הבהיר) על קו האופק
-      const L = world.sunLight, t = world.quality && world.quality.tier, E = ownNum(B.shadow && B.shadow.extent, t, 85);
-      if (L && L.shadow && L.shadow.camera && world.player && world.player.mode !== 'dev') { const sc = L.shadow.camera; if (sc.right !== E) { try { sc.left = sc.bottom = -E; sc.right = sc.top = E; if (typeof sc.updateProjectionMatrix === 'function') sc.updateProjectionMatrix(); } catch (_) {} } }
+      try {
+        if (!world || !Z.dome || !Z.mat || !world.camera || !world.camera.position) return;
+        if (world.providers && world.providers.atmosphere && Z.dome.visible) Z.dome.visible = false;
+        const safeDt = typeof dt === 'number' && Number.isFinite(dt) && dt > 0 ? Math.min(dt, 1) : 0;
+        Z.dome.position.copy(world.camera.position); Z.mat.uniforms.uTime.value += safeDt;
+        if (Z.glow && Z.glow.visible && world.sun && world.sun.dir) { const sd = world.sun.dir, h = Math.hypot(sd.x, sd.z) || 1, cp = world.camera.position; Z.glow.position.set(cp.x + sd.x / h * 1200, cp.y + 300, cp.z + sd.z / h * 1200); }   // תחתית הספרייט (החלק הבהיר) על קו האופק
+        const L = world.sunLight, t = world.quality && world.quality.tier, E = ownNum(B.shadow && B.shadow.extent, t, 85);
+        if (L && L.shadow && L.shadow.camera && world.player && world.player.mode !== 'dev') { const sc = L.shadow.camera; if (sc.right !== E) { try { sc.left = sc.bottom = -E; sc.right = sc.top = E; if (typeof sc.updateProjectionMatrix === 'function') sc.updateProjectionMatrix(); } catch (_) {} } }
+      } catch (_) {}
     },
     dispose(world) {
       Z.gen++;
@@ -190,7 +208,7 @@ void main(){
       if (Z.root && Z.root.parent && typeof Z.root.parent.remove === 'function') { try { Z.root.parent.remove(Z.root); } catch (_) {} }
       Z.root = null;
       if (!world) { Z.road0 = null; Z.walk0 = null; return; }
-      const r = world.renderer; if (r) { try { r.toneMappingExposure = 1.05; } catch (_) {} }
+      try { const r = world.renderer; if (r) r.toneMappingExposure = 1.05; } catch (_) {}
       try { if (Z.road0 && world.data && world.data.MAT && world.data.MAT.road && world.data.MAT.road.color) world.data.MAT.road.color.copy(Z.road0); } catch (_) {}
       try { if (Z.walk0 && world.data && world.data.MAT && world.data.MAT.walk && world.data.MAT.walk.color) world.data.MAT.walk.color.copy(Z.walk0); } catch (_) {}
       Z.road0 = null; Z.walk0 = null;
@@ -198,4 +216,5 @@ void main(){
       try { const L = world.sunLight; if (L && L.shadow && L.shadow.camera) { const sc = L.shadow.camera; sc.left = sc.bottom = -85; sc.right = sc.top = 85; if (typeof sc.updateProjectionMatrix === 'function') sc.updateProjectionMatrix(); } } catch (_) {}
     },
   });
+  } catch (_) {}
 })();

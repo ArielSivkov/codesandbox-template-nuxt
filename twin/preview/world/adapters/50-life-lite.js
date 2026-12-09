@@ -159,24 +159,35 @@
       if (!world || !api || typeof THREE === 'undefined' || !ensureScratch()) return;
       if (L.carMesh || L.pedMesh || L.root) spec.dispose();
       const gen = ++L.gen;
-      const g = api.group(); L.root = g; const MAXC = 80, MAXP = 130;
-      const cg = merge([box(1.8, 0.75, 4.3, 0.55), box(1.6, 0.6, 2.2, 1.2, 0.25)]);
-      L.carMesh = new THREE.InstancedMesh(cg, new THREE.MeshLambertMaterial({ color: 0xffffff }), MAXC); L.carMesh.castShadow = false; L.carMesh.frustumCulled = false; g.add(L.carMesh);
-      const pgm = merge([box(0.42, 0.85, 0.26, 1.05), box(0.36, 0.8, 0.22, 0.4), box(0.24, 0.26, 0.24, 1.62)]);
-      L.pedMesh = new THREE.InstancedMesh(pgm, new THREE.MeshLambertMaterial({ color: 0xffffff }), MAXP); L.pedMesh.frustumCulled = false; g.add(L.pedMesh);
-      const c = new THREE.Color(); for (let i = 0; i < MAXC; i++) { c.setHex(PALETTE[i % PALETTE.length]); L.carMesh.setColorAt(i, c); } if (L.carMesh.instanceColor) L.carMesh.instanceColor.needsUpdate = true;
-      const dot = (() => { if (typeof document === 'undefined') return null; const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); if (x) { const gr = x.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, '#fff'); gr.addColorStop(0.4, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 32, 32); } return new THREE.CanvasTexture(c); })();
-      L._dotTex = dot;
-      const mk = (col, size) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAXC * 2 * 3), 3)); const p = new THREE.Points(geo, new THREE.PointsMaterial({ color: col, size, map: dot, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));   /* נקודות עגולות (לא ריבועים אדומים ליד המצלמה) */ p.frustumCulled = false; g.add(p); return p; };
-      L.heads = mk(0xfff4d6, 0.9); L.tails = mk(0xff2a1a, 0.45);
-      L.cars = []; L.peds = [];
-      for (let i = 0; i < MAXC; i++) L.cars.push({ id: i }); for (let i = 0; i < MAXP; i++) L.peds.push({});
-      if (typeof window !== 'undefined') try { window.YZTraffic = L; } catch (_) {} collectRoads(world); L.cars.forEach(c2 => spawnCar(world, c2, true)); L.peds.forEach(q => spawnPed(world, q)); recolorPeds(world);
-      const sunEl = () => (world.sun && Number.isFinite(world.sun.elevation)) ? world.sun.elevation : 30;
-      api.on('shabbat', () => { if (gen !== L.gen) return; recolorPeds(world); }); api.on('env', () => { if (gen !== L.gen) return; L.night = Math.max(0, Math.min(1, (2 - sunEl()) / 8)); });
-      L.night = Math.max(0, Math.min(1, (2 - sunEl()) / 8));
+      let cg = null, cMat = null, pgm = null, pMat = null, tmpGeo = null, tmpMat = null;
+      try {
+        const g = api.group(); L.root = g; const MAXC = 80, MAXP = 130;
+        cg = merge([box(1.8, 0.75, 4.3, 0.55), box(1.6, 0.6, 2.2, 1.2, 0.25)]);
+        cMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+        L.carMesh = new THREE.InstancedMesh(cg, cMat, MAXC); cg = null; cMat = null; L.carMesh.castShadow = false; L.carMesh.frustumCulled = false; g.add(L.carMesh);
+        pgm = merge([box(0.42, 0.85, 0.26, 1.05), box(0.36, 0.8, 0.22, 0.4), box(0.24, 0.26, 0.24, 1.62)]);
+        pMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+        L.pedMesh = new THREE.InstancedMesh(pgm, pMat, MAXP); pgm = null; pMat = null; L.pedMesh.frustumCulled = false; g.add(L.pedMesh);
+        const c = new THREE.Color(); for (let i = 0; i < MAXC; i++) { c.setHex(PALETTE[i % PALETTE.length]); L.carMesh.setColorAt(i, c); } if (L.carMesh.instanceColor) L.carMesh.instanceColor.needsUpdate = true;
+        const dot = (() => { if (typeof document === 'undefined') return null; const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); if (x) { const gr = x.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, '#fff'); gr.addColorStop(0.4, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 32, 32); } return new THREE.CanvasTexture(c); })();
+        L._dotTex = dot;
+        const mk = (col, size) => { tmpGeo = new THREE.BufferGeometry(); tmpGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAXC * 2 * 3), 3)); tmpMat = new THREE.PointsMaterial({ color: col, size, map: dot, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });   /* נקודות עגולות (לא ריבועים אדומים ליד המצלמה) */ const p = new THREE.Points(tmpGeo, tmpMat); tmpGeo = null; tmpMat = null; p.frustumCulled = false; g.add(p); return p; };
+        L.heads = mk(0xfff4d6, 0.9); L.tails = mk(0xff2a1a, 0.45);
+        L.cars = []; L.peds = [];
+        for (let i = 0; i < MAXC; i++) L.cars.push({ id: i }); for (let i = 0; i < MAXP; i++) L.peds.push({});
+        if (typeof window !== 'undefined') try { window.YZTraffic = L; } catch (_) {} collectRoads(world); L.cars.forEach(c2 => spawnCar(world, c2, true)); L.peds.forEach(q => spawnPed(world, q)); recolorPeds(world);
+        const sunEl = () => (world.sun && Number.isFinite(world.sun.elevation)) ? world.sun.elevation : 30;
+        api.on('shabbat', () => { if (gen !== L.gen) return; recolorPeds(world); }); api.on('env', () => { if (gen !== L.gen) return; L.night = Math.max(0, Math.min(1, (2 - sunEl()) / 8)); });
+        L.night = Math.max(0, Math.min(1, (2 - sunEl()) / 8));
+      } catch (_) {
+        spec.dispose();
+        for (const r of [cg, cMat, pgm, pMat, tmpGeo, tmpMat]) {
+          try { if (r && typeof r.dispose === 'function') r.dispose(); } catch (__) {}
+        }
+      }
     },
     update(dt, world) {
+      try {
       if (!Number.isFinite(dt) || dt <= 0 || !world || !world.data || !world.player || !world.player.pos || !Number.isFinite(world.player.pos.x) || !Number.isFinite(world.player.pos.z) || !world.G27 || !world.G27.S || !L.carMesh || !L.pedMesh) return;
       dt = Math.min(dt, 0.25);
       const H = world.data.H, P = world.player.pos, [nc, np] = counts(world);
@@ -241,6 +252,7 @@
         const y = Math.max(0, Number.isFinite(flP) ? Math.min(baseH + 0.3, flP) : baseH) + Math.abs(Math.sin(t * 7 + q.ph)) * 0.05;
         Q.setFromAxisAngle(UP, Math.atan2(a.fx * q.dir, a.fz * q.dir)); V.set(x, y, z); M.compose(V, Q, S1); L.pedMesh.setMatrixAt(i, M); }
       L.pedMesh.instanceMatrix.needsUpdate = true;
+      } catch (_) {}
     },
     dispose() {
       L.gen++;
@@ -257,8 +269,8 @@
       try { if (typeof window !== 'undefined' && window.YZTraffic === L) delete window.YZTraffic; } catch (e) {}
       L.cars = []; L.peds = []; L.roads = []; L.net = []; L.poles = null; L.roadT = 0; L.pg = null; L.carMesh = null; L.pedMesh = null; L.heads = null; L.tails = null;
     },
-    hudPanels: [{ id: 'life', render(el, world) { if (!world || !world.player || world.player.mode === 'dev') return; } }],
+    hudPanels: [{ id: 'life', render(el, world) { try { if (!world || !world.player || world.player.mode === 'dev') return; } catch (_) {} } }],
     settings: [],
   };
-  YZW.register(spec);
+  try { YZW.register(spec); } catch (_) {}
 })();
