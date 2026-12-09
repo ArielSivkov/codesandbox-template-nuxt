@@ -1,5 +1,5 @@
-// lab-photo-pins – cloud draft (qwen2.5-coder, t:code-photo-pins-20261209b), reviewed by Claude 09.12.2026.
-// ?photopins=1 shows a thin magenta pin (3 m) at every catalogued photo position (ITM).
+// סיכות מיקום לצילומי הקטלוג (כלי השוואה): ‎?photopins=1 – סיכה ורודה דקה (3 מ') בכל מיקום צילום (ITM). המיקומים מהקטלוג – משוער, לא נמדד.
+// טיוטת ענן (qwen2.5-coder, t:code-photo-pins-20261209b), נסקרה ע"י קלוד 09.12.2026. הועבר מ-lab/394 ל-adapters (09.12, א): בדיקות lab הן לפרטי גיאומטריה בלבד.
 'use strict';
 (function () {
   if (!window.YZW) return;

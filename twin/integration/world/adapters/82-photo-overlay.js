@@ -1,5 +1,5 @@
-// lab-photo-overlay – cloud draft (qwen2.5-coder, t:code-photo-overlay-20261209b), reviewed by Claude 09.12.2026.
-// ?photo=<filename> overlays the photo over the canvas: o = toggle, [ ] = opacity.
+// שכבת צילום שקופה מעל העולם (כלי השוואה, לא גיאומטריה): ‎?photo=<קובץ> מ-twin/data/photos; o = הצג/הסתר, [ ] = שקיפות.
+// טיוטת ענן (qwen2.5-coder, t:code-photo-overlay-20261209b), נסקרה ע"י קלוד 09.12.2026. הועבר מ-lab/393 ל-adapters (09.12, א): בדיקות lab הן לפרטי גיאומטריה בלבד.
 'use strict';
 (function () {
   const name = new URLSearchParams(location.search).get('photo');
