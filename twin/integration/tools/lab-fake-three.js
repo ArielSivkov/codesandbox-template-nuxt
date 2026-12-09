@@ -40,6 +40,8 @@ function makeTHREE(created) {
     };
     T[name].prototype = Object.create(Base.prototype);
   }
+  // Shape: שיטות הנתיב של three האמיתי (moveTo/lineTo/עקומות) מחזירות this – לטיוטות שבונות צורה (405)
+  for (const k of ['moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo', 'absarc', 'closePath']) T.Shape.prototype[k] = function () { return this; };
   T.DoubleSide = 2; T.FrontSide = 0;
   return T;
 }

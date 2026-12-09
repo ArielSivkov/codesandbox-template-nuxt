@@ -10,14 +10,17 @@
       const poleMat = new T.MeshStandardMaterial({ color: 0x8a8d90, roughness: 0.6, metalness: 0.4 });
       const pole = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 2.2, 8), poleMat); /* משוער */
       pole.position.y = 1.1;
-      const c = document.createElement('canvas'); c.width = c.height = 128;
-      const x = c.getContext('2d');
-      x.fillStyle = '#1f4fa8'; x.fillRect(0, 0, 128, 128);
-      x.strokeStyle = '#ffffff'; x.lineWidth = 6; x.strokeRect(5, 5, 118, 118);
-      x.fillStyle = '#ffffff'; x.font = 'bold 90px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.fillText('P', 64, 68);
-      tex = new T.CanvasTexture(c);
-      const sign = new T.Mesh(new T.BoxGeometry(0.5, 0.5, 0.02), new T.MeshStandardMaterial({ map: tex, roughness: 0.5 })); /* משוער */
+      // בלי DOM (בדיקות Node) – לוח כחול בלי האות; בדפדפן זהה לקודם
+      if (typeof document !== 'undefined') {
+        const c = document.createElement('canvas'); c.width = c.height = 128;
+        const x = c.getContext('2d');
+        x.fillStyle = '#1f4fa8'; x.fillRect(0, 0, 128, 128);
+        x.strokeStyle = '#ffffff'; x.lineWidth = 6; x.strokeRect(5, 5, 118, 118);
+        x.fillStyle = '#ffffff'; x.font = 'bold 90px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.fillText('P', 64, 68);
+        tex = new T.CanvasTexture(c);
+      }
+      const sign = new T.Mesh(new T.BoxGeometry(0.5, 0.5, 0.02), new T.MeshStandardMaterial(tex ? { map: tex, roughness: 0.5 } : { color: 0x1f4fa8, roughness: 0.5 })); /* משוער */
       sign.position.set(0, 1.95, 0.04);
       g = new T.Group(); g.name = 'lab-haerez-parking-sign'; g.add(pole, sign);
       if (typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else world.scene.add(g);

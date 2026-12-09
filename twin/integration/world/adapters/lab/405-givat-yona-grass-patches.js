@@ -9,7 +9,7 @@
     s.moveTo(0, 0); s.lineTo(w, 0); s.quadraticCurveTo(w + 2, h / 2, w, h); s.lineTo(0, h); s.lineTo(0, 0);
     return new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false });
   }
-  YZW.register({ id: 'lab-jonah-grass-patches', order: 71,
+  YZW.register({ id: 'lab-jonah-grass-patches', order: 405,
     init(world) {
       const T = THREE;
       const mat = new T.MeshStandardMaterial({ color: 0x7fa64a, roughness: 0.95 });

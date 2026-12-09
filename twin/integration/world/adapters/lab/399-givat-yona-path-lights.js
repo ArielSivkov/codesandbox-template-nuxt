@@ -4,7 +4,7 @@
   'use strict';
   const E = 163600, N = 635900; /* משוער */
   let g = null;
-  YZW.register({ id: 'lab-jonah-path-lights', order: 102,
+  YZW.register({ id: 'lab-jonah-path-lights', order: 399,
     init(world) {
       const T = THREE, m = new T.Matrix4();
       const poleMaterial = new T.MeshStandardMaterial({ color: 0x8a8d90, roughness: 0.8 });
