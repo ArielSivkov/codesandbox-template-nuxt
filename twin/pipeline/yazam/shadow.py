@@ -16,8 +16,20 @@ import math
 from datetime import datetime, timezone
 
 
+def _finite_num(v, name):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        raise ValueError(f"invalid {name}: {v!r}")
+    return float(v)
+
+
 def sun_position(dt_utc: datetime, lat: float, lon: float):
     """Return (elevation_deg, azimuth_deg_from_north_clockwise)."""
+    if not isinstance(dt_utc, datetime):
+        raise ValueError("dt_utc must be a datetime")
+    lat = _finite_num(lat, "lat")
+    lon = _finite_num(lon, "lon")
+    if lat < -90.0 or lat > 90.0 or lon < -180.0 or lon > 180.0:
+        raise ValueError(f"lat/lon out of range: ({lat}, {lon})")
     if dt_utc.tzinfo is None:
         dt_utc = dt_utc.replace(tzinfo=timezone.utc)
     dt_utc = dt_utc.astimezone(timezone.utc)
@@ -34,7 +46,8 @@ def sun_position(dt_utc: datetime, lat: float, lon: float):
     lam = true_long - 0.00569 - 0.00478 * math.sin(math.radians(omega))
     eps0 = 23 + (26 + (21.448 - T * (46.815 + T * (0.00059 - T * 0.001813))) / 60) / 60
     eps = eps0 + 0.00256 * math.cos(math.radians(omega))
-    decl = math.degrees(math.asin(math.sin(math.radians(eps)) * math.sin(math.radians(lam))))
+    sin_decl = max(-1.0, min(1.0, math.sin(math.radians(eps)) * math.sin(math.radians(lam))))
+    decl = math.degrees(math.asin(sin_decl))
     y = math.tan(math.radians(eps / 2)) ** 2
     L0r = math.radians(L0)
     eqt = 4 * math.degrees(y * math.sin(2 * L0r) - 2 * e * math.sin(Mr) + 4 * e * y * math.sin(Mr) * math.cos(2 * L0r)
@@ -51,6 +64,13 @@ def sun_position(dt_utc: datetime, lat: float, lon: float):
 
 
 def height_from_shadow(shadow_len_m, dt_utc, lat, lon, len_sigma_m=0.5, elev_sigma_deg=0.1):
+    shadow_len_m = _finite_num(shadow_len_m, "shadow_len_m")
+    len_sigma_m = _finite_num(len_sigma_m, "len_sigma_m")
+    elev_sigma_deg = _finite_num(elev_sigma_deg, "elev_sigma_deg")
+    if shadow_len_m <= 0:
+        raise ValueError(f"shadow_len_m must be positive: {shadow_len_m}")
+    if len_sigma_m < 0 or elev_sigma_deg < 0:
+        raise ValueError("sigma parameters must be non-negative")
     el, az = sun_position(dt_utc, lat, lon)
     if el <= 5:
         raise ValueError("sun too low for a reliable measurement (%.1f deg)" % el)

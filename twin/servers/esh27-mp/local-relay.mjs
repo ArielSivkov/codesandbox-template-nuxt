@@ -23,12 +23,13 @@ class Sock {
     const n = payload.length, h = n < 126 ? Buffer.from([0x80 | op, n]) : n < 65536 ? Buffer.from([0x80 | op, 126, n >> 8, n & 255]) : (() => { const b = Buffer.alloc(10); b[0] = 0x80 | op; b[1] = 127; b.writeBigUInt64BE(BigInt(n), 2); return b; })();
     if (!this.sock.destroyed && !this.frozen) { try { this.sock.write(Buffer.concat([h, payload])); } catch (_) { /* socket write failed */ } }
   }
-  send(s) { if (this.closed) throw new Error('closed'); this.sentN++; this.frame(1, Buffer.from(String(s), 'utf8')); }
+  send(s) { if (this.closed) throw new Error('closed'); this.sentN++; const txt = (s == null || typeof s === 'symbol') ? '' : String(s); this.frame(1, Buffer.from(txt, 'utf8')); }
   close(code = 1000, reason = '') {
     if (this.closed) return; this.closed = true;
     const c = Number.isInteger(code) && code >= 1000 && code <= 4999 ? code : 1000;
-    const r = Buffer.from(String(reason || ''), 'utf8').subarray(0, 100), p = Buffer.alloc(2 + r.length); p.writeUInt16BE(c, 0); r.copy(p, 2);
-    this.frame(8, p); if (!this.sock.destroyed) this.sock.end(); setTimeout(() => { if (!this.sock.destroyed) this.sock.destroy(); }, 200).unref();
+    const rStr = (reason == null || typeof reason === 'symbol') ? '' : String(reason);
+    const r = Buffer.from(rStr, 'utf8').subarray(0, 100), p = Buffer.alloc(2 + r.length); p.writeUInt16BE(c, 0); r.copy(p, 2);
+    this.frame(8, p); if (!this.sock.destroyed) { try { this.sock.end(); } catch (_) {} } setTimeout(() => { if (!this.sock.destroyed) { try { this.sock.destroy(); } catch (_) {} } }, 200).unref();
   }
   gone(code) { if (this.closed) return; this.closed = true; this.hooks.close(this, code); }
   onData(d) {
@@ -61,9 +62,10 @@ class Sock {
 
 /** מפעיל ממסר. מחזיר { port, url, rooms, stop(), hibernate(חדר), kick(חדר, מזהה, קוד), freeze(חדר, מזהה), stats } */
 export async function createRelay(opts) {
-  const raw = (opts && typeof opts === 'object') ? opts : {};
-  const port = Number.isInteger(raw.port) && raw.port >= 0 && raw.port <= 65535 ? raw.port : 0;
-  const host = typeof raw.host === 'string' && raw.host.trim() ? raw.host.trim() : '127.0.0.1';
+  const safeGet = (obj, k) => { try { return obj && typeof obj === 'object' ? obj[k] : undefined; } catch (_) { return undefined; } };
+  const rawPort = safeGet(opts, 'port'), rawHost = safeGet(opts, 'host');
+  const port = Number.isInteger(rawPort) && rawPort >= 0 && rawPort <= 65535 ? rawPort : 0;
+  const host = typeof rawHost === 'string' && rawHost.trim() ? rawHost.trim() : '127.0.0.1';
   const rooms = new Map(), stats = { conns: 0, msgsIn: 0, rejected: 0 }, all = new Set();
   const getRoom = name => {
     let r = rooms.get(name); if (r) return r;
@@ -78,10 +80,22 @@ export async function createRelay(opts) {
   // env.ROOMS כמו בקלאודפלייר: ה-worker מחליט (מקור, שם חדר, שדרוג) ורק אז פונה לחדר; כאן "הפנייה לחדר" מחזירה סימון שהשדרוג אושר
   const env = { ROOMS: { idFromName: n => n, get: name => ({ fetch: async () => ({ status: 101, roomName: name }) }) } };
   const toReq = req => {
-    const rawUrl = typeof req.url === 'string' && req.url.startsWith('/') ? req.url.replace(/^\/+/, '/') : '/';
+    let rawUrl = '/', rawMeth = 'GET', rawHdrs = {};
+    try {
+      rawUrl = (req && typeof req.url === 'string' && req.url.startsWith('/')) ? req.url.replace(/^\/+/, '/') : '/';
+      rawMeth = req && req.method;
+      rawHdrs = req && req.headers;
+    } catch (_) { rawUrl = '/'; rawMeth = 'GET'; rawHdrs = {}; }
     const u = new URL(rawUrl, 'http://127.0.0.1');
-    const method = typeof req.method === 'string' && /^[A-Z]{3,16}$/i.test(req.method) ? req.method.toUpperCase() : 'GET';
-    return new Request(u.href, { method, headers: Object.entries(req.headers || {}).filter(([k, v]) => v != null && typeof v !== 'symbol' && !/^(connection|sec-websocket-|host$)/.test(k)).map(([k, v]) => [k, String(v)]) });
+    const method = typeof rawMeth === 'string' && /^[A-Z]{3,16}$/i.test(rawMeth) ? rawMeth.toUpperCase() : 'GET';
+    const hdrPairs = [];
+    if (rawHdrs && typeof rawHdrs === 'object') {
+      for (const k of Object.keys(rawHdrs)) {
+        if (/^(connection|sec-websocket-|host$)/i.test(k)) continue;
+        try { const v = rawHdrs[k]; if (v != null && typeof v !== 'symbol') hdrPairs.push([k, String(v)]); } catch (_) {}
+      }
+    }
+    return new Request(u.href, { method, headers: hdrPairs });
   };
   const server = http.createServer(async (req, res) => {
     try { const r = await worker.fetch(toReq(req), env); const body = r.text ? await r.text() : ''; const h = {}; if (r.headers) r.headers.forEach((v, k) => { h[k] = v; }); res.writeHead(r.status === 101 ? 426 : r.status, h); res.end(body); }
@@ -111,7 +125,7 @@ export async function createRelay(opts) {
     /** מדמה "שינה": האובייקט נבנה מחדש (הזיכרון שלו נמחק), השקעים והמידע שעליהם נשארים */
     hibernate(room) { const r = rooms.get(room); if (!r) return false; r.room = new Room(r.ctx, {}); return true; },
     /** השרת סוגר חיבור של שחקן (כמו פריסה מחדש) */
-    kick(room, id, code = 1012) { const s = find(room, id), r = rooms.get(room); if (!s) return false; s.close(code, 'kick'); all.delete(s); r.room.webSocketClose(s, code); sweep(r); return true; },
+    kick(room, id, code = 1012) { const s = find(room, id), r = rooms.get(room); if (!s) return false; s.close(code, 'kick'); all.delete(s); try { r.room.webSocketClose(s, code); } catch (_) {} sweep(r); return true; },
     /** "חור שחור": החיבור נשאר פתוח אבל שום דבר לא עובר בו (כמו טלפון שעבר מ-WiFi לסלולר) */
     freeze(room, id) { const s = find(room, id); if (!s) return false; s.frozen = true; return true; },
     async stop() {

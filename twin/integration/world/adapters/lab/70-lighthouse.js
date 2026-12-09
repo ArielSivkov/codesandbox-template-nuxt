@@ -51,38 +51,49 @@
   }
   function build() {
     const T = THREE, g = new T.Group(); g.name = 'lab-lighthouse';
-    const concrete = new T.MeshStandardMaterial({ color: 0x8f8f8a, roughness: 0.9 });
-    const paint = new T.MeshStandardMaterial({ map: checker(), roughness: 0.6 });
-    const glass = new T.MeshStandardMaterial({ color: 0x223040, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.7 });
-    const metal = new T.MeshStandardMaterial({ color: 0x333333, roughness: 0.5, metalness: 0.6 });
-    const H1 = 21, H2 = 19, side = 7;   // משוער: צלע הבסיס
-    const prism = new T.CylinderGeometry(side * 0.5, side / Math.sqrt(3), H1, 3);   // פריזמה משולשת מתחדדת מעט
-    const m1 = new T.Mesh(prism, concrete); m1.position.y = H1 / 2; g.add(m1);
-    const m2 = new T.Mesh(new T.CylinderGeometry(2.2, 2.2, H2, 32, 1, true), paint); m2.position.y = H1 + H2 / 2; g.add(m2);
-    const deck = new T.Mesh(new T.CylinderGeometry(2.9, 2.9, 0.25, 32), concrete); deck.position.y = H1 + H2; g.add(deck);
-    const rail = new T.Mesh(new T.TorusGeometry(2.8, 0.04, 6, 40), metal); rail.rotation.x = Math.PI / 2; rail.position.y = H1 + H2 + 1.0; g.add(rail);
-    const lamp = new T.Mesh(new T.CylinderGeometry(1.4, 1.4, 1.6, 24), glass); lamp.position.y = H1 + H2 + 0.95; g.add(lamp);
-    const dome = new T.Mesh(new T.SphereGeometry(1.45, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), metal); dome.position.y = H1 + H2 + 1.75; g.add(dome);
-    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    return g;
+    const created = [];
+    const track = x => { if (x) created.push(x); return x; };
+    try {
+      const concrete = track(new T.MeshStandardMaterial({ color: 0x8f8f8a, roughness: 0.9 }));
+      const tex = track(checker());
+      const paint = track(new T.MeshStandardMaterial({ map: tex, roughness: 0.6 }));
+      const glass = track(new T.MeshStandardMaterial({ color: 0x223040, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.7 }));
+      const metal = track(new T.MeshStandardMaterial({ color: 0x333333, roughness: 0.5, metalness: 0.6 }));
+      const H1 = 21, H2 = 19, side = 7;   // משוער: צלע הבסיס
+      const prism = track(new T.CylinderGeometry(side * 0.5, side / Math.sqrt(3), H1, 3));   // פריזמה משולשת מתחדדת מעט
+      const m1 = new T.Mesh(prism, concrete); m1.position.y = H1 / 2; g.add(m1);
+      const m2 = new T.Mesh(track(new T.CylinderGeometry(2.2, 2.2, H2, 32, 1, true)), paint); m2.position.y = H1 + H2 / 2; g.add(m2);
+      const deck = new T.Mesh(track(new T.CylinderGeometry(2.9, 2.9, 0.25, 32)), concrete); deck.position.y = H1 + H2; g.add(deck);
+      const rail = new T.Mesh(track(new T.TorusGeometry(2.8, 0.04, 6, 40)), metal); rail.rotation.x = Math.PI / 2; rail.position.y = H1 + H2 + 1.0; g.add(rail);
+      const lamp = new T.Mesh(track(new T.CylinderGeometry(1.4, 1.4, 1.6, 24)), glass); lamp.position.y = H1 + H2 + 0.95; g.add(lamp);
+      const dome = new T.Mesh(track(new T.SphereGeometry(1.45, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2)), metal); dome.position.y = H1 + H2 + 1.75; g.add(dome);
+      g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      return g;
+    } catch (e) {
+      free(g);
+      for (const x of created) { try { if (typeof x.dispose === 'function') x.dispose(); } catch (_) {} }
+      throw e;
+    }
   }
-  YZW.register({ id: 'lab-lighthouse', order: 70,
-    init(world) {
-      free(S.group); S.group = null;
-      if (!world || !world.scene || typeof THREE === 'undefined') return;
-      const placeFn = getPlaceFn();
-      const hasAdd = typeof world.scene.add === 'function';
-      if (!hasThree(THREE) || (!placeFn && !hasAdd)) return;
-      let built = null;
-      try {
-        built = build();
-        if (placeFn) placeFn(built, 166612, 635819);
-        else world.scene.add(built);
-        S.group = built;
-      } catch (_) {
-        free(built); S.group = null;
-      }
-    },
-    update() {},
-    dispose() { free(S.group); S.group = null; } });
+  try {
+    YZW.register({ id: 'lab-lighthouse', order: 70,
+      init(world) {
+        free(S.group); S.group = null;
+        if (!world || !world.scene || typeof THREE === 'undefined') return;
+        const placeFn = getPlaceFn();
+        const hasAdd = typeof world.scene.add === 'function';
+        if (!hasThree(THREE) || (!placeFn && !hasAdd)) return;
+        let built = null;
+        try {
+          built = build();
+          if (placeFn) placeFn(built, 166612, 635819);
+          else world.scene.add(built);
+          S.group = built;
+        } catch (_) {
+          free(built); S.group = null;
+        }
+      },
+      update() {},
+      dispose() { free(S.group); S.group = null; } });
+  } catch (_) {}
 })();

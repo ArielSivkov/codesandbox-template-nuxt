@@ -21,55 +21,73 @@
     try { const r = await fetch(URL_STATE, { cache: 'no-store' }); if (!r) return; if (!r.ok) return; const j = await r.json(); if (j && j.ok && (gen == null || gen === S.gen)) S.st = j; } catch (e) { /* בלי רשת: נשאר המצב הקודם */ }
     finally { S.pulling = false; }
   }
-  YZW.register({
-    id: 'lab-kav', name: 'קַו בעולם', dept: 'world-lab', order: 60, timeoutMs: 20000,
-    async init(world, api) {
-      if (this && typeof this.dispose === 'function') { if (S.kav || S.home) this.dispose(world); } else cleanup(world);
-      if (!world || !world.scene || typeof world.scene.add !== 'function' || typeof THREE === 'undefined' || !hasThree(THREE)) return;
-      const gen = ++S.gen;
-      await pull(gen);
-      if (gen !== S.gen) return;
-      if (S.kav || S.home) cleanup(world);
-      try {
-        S.g = (api && typeof api.group === 'function' ? api.group('kav') : world.scene);
-        if (!S.g || typeof S.g.add !== 'function') { cleanup(world); return; }
-        const T = THREE; S.kav = mk(T, 0xe8b931, 4); S.home = new T.Mesh(new T.TorusGeometry(6, 0.4, 8, 32).rotateX(Math.PI / 2), new T.MeshStandardMaterial({ color: 0xe8b931 }));
-        S.g.add(S.kav, S.home); setGlobal(S);
-      } catch (_) { cleanup(world); }
-    },
-    update(dt, world) {
-      let W = null;
-      try { W = typeof window !== 'undefined' ? window.W27 : null; } catch (_) {}
-      if (!W || typeof W.toScene !== 'function' || !world || !S.st || !S.st.kav || !S.kav || !S.home || !S.g || typeof THREE === 'undefined' || !hasThree(THREE)) return;
-      if (typeof dt === 'number' && Number.isFinite(dt) && dt > 0) S.last += Math.min(dt, 5);
-      if (S.last > 300) { S.last = 0; pull(S.gen); }
-      const cam = world.camera, k = (cam && cam.position && Number.isFinite(cam.position.y)) ? Math.min(12, Math.max(1, (cam.position.y - 20) / 25)) : 1;
-      const put = (o, x, y) => {
-        if (!o || typeof x !== 'number' || !Number.isFinite(x) || typeof y !== 'number' || !Number.isFinite(y) || Math.abs(x) > 1e7 || Math.abs(y) > 1e7) return;
-        const s = W.toScene(O[0] + x, O[1] + y);
-        if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.z)) return;
-        const hVal = typeof W.H === 'function' ? W.H(s.x, s.z) : 0;
-        if (o.position && typeof o.position.set === 'function') o.position.set(s.x, Number.isFinite(hVal) ? Math.max(hVal, 0) : 0, s.z);
-        if (o.scale && typeof o.scale.setScalar === 'function') o.scale.setScalar(k);
-      };
-      put(S.kav, S.st.kav.x, S.st.kav.y); if (S.st.home) put(S.home, S.st.home.x, S.st.home.y);
-      const kids = Array.isArray(S.st.children) ? S.st.children : [];
-      const nKids = Math.min(kids.length, 200);
-      while (S.marks.length < nKids) { const m = mk(THREE, 0x3a8fd8, 2.6); S.g.add(m); S.marks.push(m); }
-      while (S.marks.length > nKids) { freeMesh(S.marks.pop()); }
-      for (let i = 0; i < nKids; i++) { const c = kids[i]; if (c) put(S.marks[i], c.x, c.y); }
-    },
-    hudPanels: [{ id: 'kav', render(el) {
-      if (!el) return;
-      const s = S.st; if (!s) { el.textContent = '📏 קַו: מתחבר…'; return; }
-      const rawMsg = Array.isArray(s.log) && s.log.length && s.log[s.log.length - 1] ? s.log[s.log.length - 1].msg : '';
-      const last = (Array.isArray(s.log) && s.log.length && typeof rawMsg !== 'symbol') ? String((s.log[s.log.length - 1] && s.log[s.log.length - 1].msg) || '') : '';
-      const jobs = Array.isArray(s.open_jobs) ? s.open_jobs.length : 0;
-      const kids = Array.isArray(s.children) ? s.children.length : 0;
-      el.textContent = `📏 קַו · ${jobs} עבודות מדידה · ${kids} ילדים · ${last.slice(0, 70)}`;
-    } }],
-    dispose(world) { cleanup(world); },
-  });
+  try {
+    YZW.register({
+      id: 'lab-kav', name: 'קַו בעולם', dept: 'world-lab', order: 60, timeoutMs: 20000,
+      async init(world, api) {
+        if (this && typeof this.dispose === 'function') { if (S.kav || S.home) this.dispose(world); } else cleanup(world);
+        if (!world || !world.scene || typeof world.scene.add !== 'function' || typeof THREE === 'undefined' || !hasThree(THREE)) return;
+        const gen = ++S.gen;
+        await pull(gen);
+        if (gen !== S.gen) return;
+        if (S.kav || S.home) cleanup(world);
+        try {
+          S.g = (api && typeof api.group === 'function' ? api.group('kav') : world.scene);
+          if (!S.g || typeof S.g.add !== 'function') { cleanup(world); return; }
+          const T = THREE; S.kav = mk(T, 0xe8b931, 4); S.home = new T.Mesh(new T.TorusGeometry(6, 0.4, 8, 32).rotateX(Math.PI / 2), new T.MeshStandardMaterial({ color: 0xe8b931 }));
+          S.g.add(S.kav, S.home); setGlobal(S);
+        } catch (_) { cleanup(world); }
+      },
+      update(dt, world) {
+        let W = null;
+        try { W = typeof window !== 'undefined' ? window.W27 : null; } catch (_) {}
+        if (!W || typeof W.toScene !== 'function' || !world || !S.st || !S.st.kav || !S.kav || !S.home || !S.g || typeof THREE === 'undefined' || !hasThree(THREE)) return;
+        if (typeof dt === 'number' && Number.isFinite(dt) && dt > 0) S.last += Math.min(dt, 5);
+        if (S.last > 300) { S.last = 0; pull(S.gen); }
+        const cam = world.camera, k = (cam && cam.position && Number.isFinite(cam.position.y)) ? Math.min(12, Math.max(1, (cam.position.y - 20) / 25)) : 1;
+        const put = (o, x, y) => {
+          if (!o || typeof x !== 'number' || !Number.isFinite(x) || typeof y !== 'number' || !Number.isFinite(y) || Math.abs(x) > 1e7 || Math.abs(y) > 1e7) return;
+          let s = null;
+          try { s = W.toScene(O[0] + x, O[1] + y); } catch (_) { return; }
+          if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.z)) return;
+          let hVal = 0;
+          try { hVal = typeof W.H === 'function' ? W.H(s.x, s.z) : 0; } catch (_) { hVal = 0; }
+          if (o.position && typeof o.position.set === 'function') o.position.set(s.x, Number.isFinite(hVal) ? Math.max(hVal, 0) : 0, s.z);
+          if (o.scale && typeof o.scale.setScalar === 'function') o.scale.setScalar(k);
+        };
+        put(S.kav, S.st.kav.x, S.st.kav.y); if (S.st.home) put(S.home, S.st.home.x, S.st.home.y);
+        let kids = [];
+        try { kids = Array.isArray(S.st.children) ? S.st.children : []; } catch (_) { kids = []; }
+        const nKids = Math.min(kids.length, 200);
+        while (S.marks.length < nKids) {
+          let m = null;
+          try {
+            m = mk(THREE, 0x3a8fd8, 2.6);
+            S.g.add(m);
+            S.marks.push(m);
+          } catch (_) {
+            freeMesh(m);
+            break;
+          }
+        }
+        while (S.marks.length > nKids) { freeMesh(S.marks.pop()); }
+        for (let i = 0; i < S.marks.length; i++) { const c = kids[i]; if (c) put(S.marks[i], c.x, c.y); }
+      },
+      hudPanels: [{ id: 'kav', render(el) {
+        if (!el) return;
+        const s = S.st; if (!s) { el.textContent = '📏 קַו: מתחבר…'; return; }
+        let last = '', jobs = 0, kids = 0;
+        try {
+          const rawMsg = Array.isArray(s.log) && s.log.length && s.log[s.log.length - 1] ? s.log[s.log.length - 1].msg : '';
+          last = (Array.isArray(s.log) && s.log.length && typeof rawMsg !== 'symbol') ? String((s.log[s.log.length - 1] && s.log[s.log.length - 1].msg) || '') : '';
+        } catch (_) { last = ''; }
+        try { jobs = Array.isArray(s.open_jobs) ? s.open_jobs.length : 0; } catch (_) { jobs = 0; }
+        try { kids = Array.isArray(s.children) ? s.children.length : 0; } catch (_) { kids = 0; }
+        el.textContent = `📏 קַו · ${jobs} עבודות מדידה · ${kids} ילדים · ${last.slice(0, 70)}`;
+      } }],
+      dispose(world) { cleanup(world); },
+    });
+  } catch (_) {}
   function freeMesh(m) {
     if (!m) return;
     try { if (m.parent && typeof m.parent.remove === 'function') m.parent.remove(m); } catch (_) {}

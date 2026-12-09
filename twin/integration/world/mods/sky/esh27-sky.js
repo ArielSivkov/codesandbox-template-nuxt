@@ -1516,6 +1516,6 @@ return { createSkyState };
 })();
 
 const __api = Object.assign({ VERSION: '0.1.0', hebrew: __m.hebrew }, __m.time, __m.sky, __m.zmanim, __m.calib, __m.state);
-G.ESH27Sky = __api;
-if (typeof module !== 'undefined' && module.exports) module.exports = __api;
+if (G) { try { G.ESH27Sky = __api; } catch (_) {} }
+if (typeof module !== 'undefined' && module && module.exports) { try { module.exports = __api; } catch (_) {} }
 })(typeof window !== 'undefined' ? window : globalThis);

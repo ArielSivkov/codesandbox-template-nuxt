@@ -25,27 +25,35 @@ function safeEqual(a, b) {               // constant-time string compare
 
 export default {
   async fetch(req, env, ctx) {
-    if (!req || typeof req.url !== 'string' || !req.headers || typeof req.headers.get !== 'function') {
+    let rawUrl, method, headers;
+    try {
+      rawUrl = req && req.url;
+      method = req && req.method;
+      headers = req && req.headers;
+    } catch (_) {
+      return json({ ok: false, error: 'bad request' }, 400);
+    }
+    if (typeof rawUrl !== 'string' || !headers || typeof headers.get !== 'function') {
       return json({ ok: false, error: 'bad request' }, 400);
     }
     let url;
-    try { url = new URL(req.url); } catch (e) { return json({ ok: false, error: 'bad url' }, 400); }
+    try { url = new URL(rawUrl); } catch (e) { return json({ ok: false, error: 'bad url' }, 400); }
     try {
-      if (req.method === 'OPTIONS') return new Response(null, { headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET,POST' } });
+      if (method === 'OPTIONS') return new Response(null, { headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET,POST' } });
       if (!url.pathname.startsWith(PREFIX)) return new Response('not found', { status: 404 });
       const key = url.pathname.slice(PREFIX.length);
 
       if (key === 'api/corrections') {
-        if (req.method !== 'POST') return json({ ok: false, error: 'method' }, 405);
-        const o = req.headers.get('origin');
+        if (method !== 'POST') return json({ ok: false, error: 'method' }, 405);
+        const o = headers.get('origin');
         if (o && !WRITE_ORIGINS.includes(o)) return json({ ok: false, error: 'origin' }, 403);
         return await saveCorrection(req, env);
       }
       if (key === 'api/corrections/export') {
-        if (req.method !== 'GET') return json({ ok: false, error: 'method' }, 405);
+        if (method !== 'GET') return json({ ok: false, error: 'method' }, 405);
         return await exportCorrections(req, env, url);
       }
-      if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('method', { status: 405, headers: CORS });
+      if (method !== 'GET' && method !== 'HEAD') return new Response('method', { status: 405, headers: CORS });
       if (!/^(index\.json|cities\/[a-z0-9-]{1,64}\/manifest\.json|tiles\/(v\/-?\d{1,7}_-?\d{1,7}\.json\.gz|t\/-?\d{1,7}_-?\d{1,7}\.bin\.gz))$/.test(key))
         return new Response('bad key', { status: 400, headers: CORS });
 
@@ -53,7 +61,7 @@ export default {
       let cache = null;
       try { cache = typeof caches !== 'undefined' && caches.default ? caches.default : null; } catch (e) { cache = null; }
       let res = null;
-      if (cache) { try { res = await cache.match(req); } catch (e) { res = null; } }
+      if (cache && method === 'GET') { try { res = await cache.match(req); } catch (e) { res = null; } }
       if (res) return res;
       const obj = await env.BUCKET.get(key);
       if (!obj) return new Response('missing', { status: 404, headers: { ...CORS, 'Cache-Control': 'public, max-age=300' } });
@@ -66,8 +74,8 @@ export default {
         h.set('Content-Encoding', 'gzip');
         h.set('Content-Type', key.includes('.json') ? 'application/json; charset=utf-8' : 'application/octet-stream');
       } else h.set('Content-Type', 'application/json; charset=utf-8');
-      res = new Response(obj.body, { headers: h, encodeBody: 'manual' });
-      if (cache && ctx && typeof ctx.waitUntil === 'function') {
+      res = new Response(method === 'HEAD' ? null : obj.body, { headers: h, encodeBody: 'manual' });
+      if (method === 'GET' && cache && ctx && typeof ctx.waitUntil === 'function') {
         try { ctx.waitUntil(Promise.resolve().then(() => cache.put(req, res.clone())).catch(() => {})); } catch (e) {}
       }
       return res;
@@ -79,29 +87,37 @@ export default {
 
 async function saveCorrection(req, env) {
   if (!env || !env.BUCKET) return json({ ok: false, error: 'not configured' }, 503);
-  const cl = Number(req.headers.get('content-length') || 0);
+  const rawCl = req.headers.get('content-length');
+  const cl = (rawCl == null || rawCl === '' || typeof rawCl === 'symbol') ? 0 : Number(rawCl);
+  if (Number.isFinite(cl) && cl < 0) return json({ ok: false, error: 'bad content-length' }, 400);
   if (Number.isFinite(cl) && cl > MAX_CORRECTION_BYTES) return json({ ok: false, error: 'payload too large' }, 413);
   let j;
   try { j = await req.json(); } catch (e) { return json({ ok: false, error: 'json' }, 400); }
   if (!j || typeof j !== 'object' || Array.isArray(j)) return json({ ok: false, error: 'json' }, 400);
-  if (j.osm_id != null && typeof j.osm_id !== 'string' && typeof j.osm_id !== 'number') return json({ ok: false, error: 'osm_id' }, 400);
-  const id = String(j.osm_id == null ? '' : j.osm_id).slice(0, 40);
-  if (j.floors != null && typeof j.floors !== 'number' && typeof j.floors !== 'string') return json({ ok: false, error: 'floors' }, 400);
-  if (j.height_m != null && typeof j.height_m !== 'number' && typeof j.height_m !== 'string') return json({ ok: false, error: 'height_m' }, 400);
-  const floors = j.floors == null || j.floors === '' ? null : Number(j.floors);
-  const hm = j.height_m == null || j.height_m === '' ? null : Number(j.height_m);
+  let rawOsm, rawFloors, rawHm, rawMethod, rawNote;
+  try {
+    rawOsm = j.osm_id; rawFloors = j.floors; rawHm = j.height_m; rawMethod = j.method; rawNote = j.note;
+  } catch (_) { return json({ ok: false, error: 'json' }, 400); }
+  if (rawOsm != null && typeof rawOsm !== 'string' && typeof rawOsm !== 'number') return json({ ok: false, error: 'osm_id' }, 400);
+  const id = String(rawOsm == null ? '' : rawOsm).slice(0, 40);
+  if (rawFloors != null && typeof rawFloors !== 'number' && typeof rawFloors !== 'string') return json({ ok: false, error: 'floors' }, 400);
+  if (rawHm != null && typeof rawHm !== 'number' && typeof rawHm !== 'string') return json({ ok: false, error: 'height_m' }, 400);
+  const floors = rawFloors == null || rawFloors === '' ? null : Number(rawFloors);
+  const hm = rawHm == null || rawHm === '' ? null : Number(rawHm);
   if (!/^[wrov][\w:.-]+$|^\d+$/.test(id)) return json({ ok: false, error: 'osm_id' }, 400);
   if (floors != null && !(Number.isInteger(floors) && floors >= 1 && floors <= 80)) return json({ ok: false, error: 'floors' }, 400);
   if (hm != null && !(Number.isFinite(hm) && hm >= 2 && hm <= 400)) return json({ ok: false, error: 'height_m' }, 400);
   if (floors == null && hm == null) return json({ ok: false, error: 'empty' }, 400);
   const keys = typeof env.CONTRACTOR_KEYS === 'string' ? env.CONTRACTOR_KEYS.split(',').map(k => k.trim()).filter(Boolean) : [];
-  const ck = req.headers.get('x-contractor-key') || '';
+  const rawCk = req.headers.get('x-contractor-key');
+  const ck = typeof rawCk === 'string' ? rawCk : '';
   const trust = keys.some(k => safeEqual(k, ck)) ? 'contractor' : 'anon';
   if (trust === 'anon') {                // at most one anonymous correction per IP per building per day
     try {
       const c = typeof caches !== 'undefined' && caches.default ? caches.default : null;
       if (c) {
-        const ip = req.headers.get('cf-connecting-ip') || '';
+        const rawIp = req.headers.get('cf-connecting-ip');
+        const ip = typeof rawIp === 'string' ? rawIp : '';
         const day0 = new Date().toISOString().slice(0, 10);
         const hb = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ip + '|' + id + '|' + day0));
         const rl = new Request('https://rl.yazam.invalid/' + [...new Uint8Array(hb)].map(x => x.toString(16).padStart(2, '0')).join(''));
@@ -110,8 +126,8 @@ async function saveCorrection(req, env) {
       }
     } catch (e) { /* degraded cache */ }
   }
-  const method = ['manual', 'laser', 'lidar', 'photo_ai', 'plan'].includes(j.method) ? j.method : 'manual';
-  const note = typeof j.note === 'string' ? j.note.slice(0, 300) : '';
+  const method = ['manual', 'laser', 'lidar', 'photo_ai', 'plan'].includes(rawMethod) ? rawMethod : 'manual';
+  const note = typeof rawNote === 'string' ? rawNote.slice(0, 300) : '';
   const rec = { osm_id: id, floors, height_m: hm, method, trust, note,
     date: new Date().toISOString(), contractor: trust === 'contractor' ? ck.slice(0, 6) : null };
   const day = rec.date.slice(0, 10);

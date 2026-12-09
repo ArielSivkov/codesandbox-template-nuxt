@@ -20,8 +20,13 @@ async function fetchBin(url) {
 }
 const HAS_OWN = Object.prototype.hasOwnProperty;
 const TILE_KEY_RE = /^-?\d{1,7}_-?\d{1,7}$/;
-function parseContainer(buf) {
-  if (!buf || buf.byteLength < 20) throw new Error('truncated container');
+function parseContainer(raw) {
+  let buf = raw;
+  if (ArrayBuffer.isView(raw) && raw.buffer instanceof ArrayBuffer) {
+    buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+  }
+  if (!(buf instanceof ArrayBuffer)) throw new Error('bad container buffer');
+  if (buf.byteLength < 20) throw new Error('truncated container');
   const dv = new DataView(buf);
   const magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
   if (magic !== 'YZT1') throw new Error('bad magic ' + magic);
@@ -338,34 +343,41 @@ function streetSegs(lo, R, ni, out, ox, on) {
     p += R.np[i]; }
 }
 
+function safeGet(obj, key) { try { return obj && typeof obj === 'object' ? obj[key] : undefined; } catch (_) { return undefined; } }
 async function handle(m) {
   if (!m || typeof m !== 'object') return { ok: false, error: 'bad message' };
-  if (m.type === 'init') {
-    const c = m.cfg;
+  const mType = safeGet(m, 'type');
+  if (mType === 'init') {
+    const c = safeGet(m, 'cfg');
     if (c && typeof c === 'object') {
-      if (typeof c.base === 'string' && c.base.length > 0 && c.base.length <= 256) CFG.base = c.base;
-      if (Number.isFinite(c.tile) && c.tile > 0 && c.tile <= 100000) CFG.tile = c.tile;
-      if (Number.isFinite(c.q) && c.q > 0 && c.q <= 1000) CFG.q = c.q;
-      if (Number.isFinite(c.tstep) && c.tstep > 0 && c.tstep <= 10000) CFG.tstep = c.tstep;
-      if (Number.isInteger(c.tn) && c.tn >= 2 && c.tn <= 513) CFG.tn = c.tn;
-      if (typeof c.gz === 'boolean') CFG.gz = c.gz;
+      const base = safeGet(c, 'base'), tile = safeGet(c, 'tile'), q = safeGet(c, 'q'), tstep = safeGet(c, 'tstep'), tn = safeGet(c, 'tn'), gz = safeGet(c, 'gz');
+      if (typeof base === 'string' && base.length > 0 && base.length <= 256) CFG.base = base;
+      if (Number.isFinite(tile) && tile > 0 && tile <= 100000) CFG.tile = tile;
+      if (Number.isFinite(q) && q > 0 && q <= 1000) CFG.q = q;
+      if (Number.isFinite(tstep) && tstep > 0 && tstep <= 10000) CFG.tstep = tstep;
+      if (Number.isInteger(tn) && tn >= 2 && tn <= 513) CFG.tn = tn;
+      if (typeof gz === 'boolean') CFG.gz = gz;
     }
     return { ok: true };
   }
-  if (m.type === 'meas') { MEAS = (m.meas && typeof m.meas === 'object') ? m.meas : {}; return { ok: true }; }
-  if (m.type === 'roofdemo') { ROOF_DEMO = !!m.on; return { ok: true }; }
-  if (m.type === 'build') {
-    if (typeof m.key !== 'string' || !TILE_KEY_RE.test(m.key)) return { ok: false, error: 'bad key' };
+  if (mType === 'meas') { const meas = safeGet(m, 'meas'); MEAS = (meas && typeof meas === 'object') ? meas : {}; return { ok: true }; }
+  if (mType === 'roofdemo') { ROOF_DEMO = !!safeGet(m, 'on'); return { ok: true }; }
+  if (mType === 'build') {
+    const key = safeGet(m, 'key');
+    if (typeof key !== 'string' || !TILE_KEY_RE.test(key)) return { ok: false, error: 'bad key' };
+    const rawLod = safeGet(m, 'lod');
+    const lod = (typeof rawLod === 'number' && Number.isFinite(rawLod)) ? Math.max(0, Math.min(2, Math.floor(rawLod))) : 0;
+    const hasHi = !!safeGet(m, 'hasHi'), wantMeta = !!safeGet(m, 'wantMeta'), types = safeGet(m, 'types');
     const t0 = performance.now();
-    const lo = await getTile(m.key, 'lo'), hi = m.lod >= 1 && m.hasHi ? await getTile(m.key, 'hi') : null;
-    const res = { key: m.key, lod: m.lod, bytes: lo.bytes + (hi && hi.bytes || 0) };
+    const lo = await getTile(key, 'lo'), hi = lod >= 1 && hasHi ? await getTile(key, 'hi') : null;
+    const res = { key, lod, bytes: lo.bytes + (hi && hi.bytes || 0) };
     const tr = [];
-    if (m.wantMeta && lo.n) {
+    if (wantMeta && lo.n) {
       res.meta = { n: lo.n, ids: lo.ids, area: lo.area, base: lo.base, h: lo.h, sg: lo.sg, cen: lo.cen, typ: lo.typ, fl: lo.fl, roof: lo.roof, hsrc: lo.hsrc, names: lo.names, heat: lo.heat || null, terr: lo.terr.slice() };
-    } else if (m.wantMeta) res.meta = { n: 0, heat: lo.heat || null, terr: lo.terr.slice() };
+    } else if (wantMeta) res.meta = { n: 0, heat: lo.heat || null, terr: lo.terr.slice() };
     // בניינים + קרקע + ים בגאומטריה אחת → קריאת ציור אחת לאריח (אותו חומר; לקרקע afl = 0 ולכן אין קווי קומות)
-    const b = lo.n ? buildBuildings(lo, hi, m.lod, m.types) : null;
-    const g = buildGround(lo, m.lod === 2 ? 1 : m.lod === 1 ? 2 : 4);
+    const b = lo.n ? buildBuildings(lo, hi, lod, types) : null;
+    const g = buildGround(lo, lod === 2 ? 1 : lod === 1 ? 2 : 4);
     const nb = b ? b.own.length : 0, ng = g.pos.length / 3, nv = nb + ng, nib = b ? b.idx.length : 0, ni = nib + g.idx.length;
     if (ni) {
       const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 3), fl = new Int16Array(nv * 2), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), towner = new Uint16Array(ni / 3);
@@ -381,19 +393,20 @@ async function handle(m) {
     res.ms = performance.now() - t0;
     return [res, tr];
   }
-  if (m.type === 'geom') { // טבעות מדויקות של בניין אחד (לכרטיס ולמדידות)
-    if (typeof m.key !== 'string' || !TILE_KEY_RE.test(m.key)) return { ok: false, error: 'bad key' };
-    const lo = await getTile(m.key, 'lo'), hi = await getTile(m.key, 'hi').catch(() => null);
-    const k = m.k;
-    if (!Number.isInteger(k) || k < 0 || k >= lo.n || !lo.lo) return { key: m.key, k, rings: [] };
+  if (mType === 'geom') { // טבעות מדויקות של בניין אחד (לכרטיס ולמדידות)
+    const key = safeGet(m, 'key');
+    if (typeof key !== 'string' || !TILE_KEY_RE.test(key)) return { ok: false, error: 'bad key' };
+    const lo = await getTile(key, 'lo'), hi = await getTile(key, 'hi').catch(() => null);
+    const k = safeGet(m, 'k');
+    if (!Number.isInteger(k) || k < 0 || k >= lo.n || !lo.lo) return { key, k, rings: [] };
     const S = buildingShapes(lo, hi, true)[k];
-    if (!S) return { key: m.key, k, rings: [] };
-    return { key: m.key, k, rings: S.rings.map(r => Array.from(r)) };
+    if (!S) return { key, k, rings: [] };
+    return { key, k, rings: S.rings.map(r => Array.from(r)) };
   }
-  if (m.type === 'street') { // מקטעי רחוב מכל האריחים שבמטמון
-    const out = [];
+  if (mType === 'street') { // מקטעי רחוב מכל האריחים שבמטמון
+    const out = [], ni = safeGet(m, 'ni');
     for (const [ck, d] of cache) { const [key, lvl] = ck.split('.'); const lo = lvl === 'lo' ? d : cache.get(key + '.lo'); if (!lo || !d.roads || !TILE_KEY_RE.test(key)) continue;
-      const [tx, ty] = key.split('_').map(Number); streetSegs(lo, d.roads, m.ni, out, tx * CFG.tile, ty * CFG.tile); }
+      const [tx, ty] = key.split('_').map(Number); streetSegs(lo, d.roads, ni, out, tx * CFG.tile, ty * CFG.tile); }
     return { segs: out };
   }
   return { ok: false, error: 'unknown type' };
@@ -401,15 +414,17 @@ async function handle(m) {
 const api = Object.freeze({ handle });
 if (typeof document === 'undefined') {
   if (typeof self !== 'undefined' && self && typeof self.postMessage === 'function') {
-    self.onmessage = async e => {
-      const m = e && e.data;
-      const id = m && typeof m === 'object' ? m.id : undefined;
-      try {
-        const r = await handle(m);
-        if (Array.isArray(r)) self.postMessage({ id, res: r[0] }, r[1]);
-        else self.postMessage({ id, res: r });
-      } catch (err) { self.postMessage({ id, err: String(err && err.message || err) }); }
-    };
+    try {
+      self.onmessage = async e => {
+        const m = safeGet(e, 'data');
+        const id = safeGet(m, 'id');
+        try {
+          const r = await handle(m);
+          if (Array.isArray(r)) self.postMessage({ id, res: r[0] }, r[1]);
+          else self.postMessage({ id, res: r });
+        } catch (err) { self.postMessage({ id, err: String(err && err.message || err) }); }
+      };
+    } catch (_) {}
   }
-} else if (G) G.YZWorkerLocal = api;
+} else if (G) { try { G.YZWorkerLocal = api; } catch (_) {} }
 })(typeof self !== 'undefined' ? self : (typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null)));

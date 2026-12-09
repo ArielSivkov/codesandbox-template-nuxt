@@ -38,7 +38,7 @@ function asphaltDepth(E, N) {
 // 2) פנסי הרחוב (procgen) לא עומדים על אספלט – לא על הציר ('median') ולא על דרך חוצה
 { global.window = undefined; const PG = require(path.join(WD, 'mods', 'procgen', 'js', 'procgen.js'));
   const rules = readJ(path.join(WD, 'mods', 'procgen', 'data', 'style_rules.json'));
-  const src = fs.readFileSync(path.join(WD, 'mods', 'procgen', 'js', 'procgen.js'), 'utf8'), HW = JSON.parse(src.match(/const HALF_W = (\{[^}]*\})/)[1].replace(/(\d+):/g, '"$1":'));
+  const src = fs.readFileSync(path.join(WD, 'mods', 'procgen', 'js', 'procgen.js'), 'utf8'), HW = JSON.parse(src.match(/const HALF_W = (?:Object\.freeze\()?(\{[^}]*\})/)[1].replace(/(\d+):/g, '"$1":'));
   const off = Object.keys(HW).filter(c => Math.abs(HW[c] - widthOf(+c) / 2) > 0.01);
   res(!off.length, 'procgen: חצי רוחב = חצי הכביש המצויר', off.length ? 'שונה בסוגים ' + off.map(c => `${c} (${HW[c]} מול ${widthOf(+c) / 2})`).join(', ') : 'תואם');
   let n = 0, bad = 0, deep = 0; const ex = [];

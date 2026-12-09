@@ -142,8 +142,11 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
   }
 
   function choose(ll) {
-    if (!ll || !Number.isFinite(ll.lat) || !Number.isFinite(ll.lon) || !pk) return;
-    M.pick = { lat: clampLat(ll.lat), lon: ll.lon }; M.dirty = true; const s = llToSample(M.pick.lat, M.pick.lon);
+    let rawLat, rawLon;
+    try { rawLat = ll && ll.lat; rawLon = ll && ll.lon; } catch (_) { return; }
+    if (!Number.isFinite(rawLat) || !Number.isFinite(rawLon) || !pk) return;
+    const normLon = (((rawLon + 180) % 360) + 360) % 360 - 180;
+    M.pick = { lat: clampLat(rawLat), lon: normLon }; M.dirty = true; const s = llToSample(M.pick.lat, M.pick.lon);
     const inIL = s && s.trueE > IL.E0 && s.trueE < IL.E1 && s.trueN > IL.N0 && s.trueN < IL.N1;
     const sc = inIL && W && W.coords && W.coords.toScene ? W.coords.toScene(s.E, s.N) : null, B = W && W.G27 && W.G27.W && W.G27.W.bounds;
     const inWorld = !!(sc && B && sc.x >= B.minx && sc.x <= B.maxx && sc.z >= B.minz && sc.z <= B.maxz);   // אותה בדיקה כמו GPS (game.js spawnAtLatLon)
@@ -168,11 +171,11 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
     try { if (window.ESH27UnifiedSuite && typeof ESH27UnifiedSuite.closeHud === 'function') ESH27UnifiedSuite.closeHud(); } catch (_) {}
     try { if (window.G27NPC && G27NPC.ui && typeof G27NPC.ui.close === 'function') G27NPC.ui.close(); } catch (_) {}
     ['menu', 'env', 'mine', 'card'].forEach(id => { const e = document.getElementById(id); if (e) e.style.display = 'none'; });
-    document.body.classList.remove('yz-card-open');
+    if (document.body && document.body.classList) document.body.classList.remove('yz-card-open');
     const mr = document.getElementById('yzMore'), mb = document.getElementById('yzMoreB');
     if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
     const me = W.player && W.player.pos ? sceneToLL(W.player.pos.x, W.player.pos.z) : null; if (me) { M.lat = clampLat(me.lat); M.lon = me.lon; }
-    M.open = true; el.classList.add('open'); document.body.classList.add('yz-map-open'); pk.style.display = M.pick ? 'block' : 'none'; M.dirty = true; startLoop();
+    M.open = true; el.classList.add('open'); if (document.body && document.body.classList) document.body.classList.add('yz-map-open'); pk.style.display = M.pick ? 'block' : 'none'; M.dirty = true; startLoop();
   }
   function close() { M.open = false; if (el) el.classList.remove('open'); if (document.body) document.body.classList.remove('yz-map-open'); M.ptrs.clear(); M.drag = M.pinch = null; }
   M.openMap = open; M.close = close; M.choose = choose; M.sceneToLL = sceneToLL; M.llToSample = llToSample; M.pxToLL = pxToLL; M.zoomAt = zoomAt;
@@ -200,10 +203,14 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
       else if (M.drag) { const d = M.drag; if (Math.hypot(e.offsetX - d.x0, e.offsetY - d.y0) > 8) d.moved = true; if (d.moved) pan(e.offsetX - d.x, e.offsetY - d.y); d.x = e.offsetX; d.y = e.offsetY; } });
     const up = e => { const d = M.drag; M.ptrs.delete(e.pointerId); if (M.ptrs.size < 2) M.pinch = null;
       if (M.ptrs.size === 1 && d) { const r = [...M.ptrs.values()][0]; d.x = r.x; d.y = r.y; d.moved = true; }
-      if (M.ptrs.size === 0) { if (d && !d.moved && performance.now() - d.t < 500 && e.type === 'pointerup') { const now = performance.now();
+      if (M.ptrs.size === 0) {
+        M.drag = null;
+        if (d && !d.moved && performance.now() - d.t < 500 && e.type === 'pointerup') { const now = performance.now();
           const dbl = now - lastTap < 300, ll = pxToLL(e.offsetX, e.offsetY);
-          if (!(M.onTap && M.onTap(ll, e.offsetX, e.offsetY, dbl))) { if (dbl) zoomAt(M.z + 1, e.offsetX, e.offsetY); else choose(ll); } lastTap = now; }   // וו הקשה (68-map-layers)
-        M.drag = null; } };
+          let handled = false;
+          try { handled = !!(M.onTap && M.onTap(ll, e.offsetX, e.offsetY, dbl)); } catch (err) { console.warn('map onTap', err); }
+          if (!handled) { if (dbl) zoomAt(M.z + 1, e.offsetX, e.offsetY); else choose(ll); } lastTap = now; }   // וו הקשה (68-map-layers)
+      } };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     M._onResize = () => { M.dirty = true; };
     M._onKey = e => { if (M.open && (e.code === 'Escape' || e.key === 'Escape')) { if (!(M.onEsc && M.onEsc())) M.close(); e._yzHandled = true; e.stopImmediatePropagation(); } };
@@ -246,5 +253,5 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
       W = null;
     },
   };
-  YZW.register(mapDef);
+  try { if (typeof YZW.register === 'function') YZW.register(mapDef); } catch (_) {}
 })();

@@ -6,16 +6,19 @@ import { subsolarPoint } from './geo.js';
 /** Sun direction in the local twin frame (unit vector, x east, y up, z south) seen from the frame origin.
  *  The sun is ~1.5e11 m away, so the same vector is valid for the whole globe (terminator from normal·sun). */
 export function sunLocal(date, frame, opts = {}) {
-  const o = opts && typeof opts === 'object' ? opts : {};
-  const fr = frame && typeof frame === 'object' ? frame : {};
-  const lat0 = Number.isFinite(fr.lat0) ? Math.max(-90, Math.min(90, fr.lat0)) : 31.8;
-  const lon0 = Number.isFinite(fr.lon0) ? (((fr.lon0 + 180) % 360 + 360) % 360 - 180) : 34.65;
-  const gamma = Number.isFinite(fr.gamma) ? (((fr.gamma + 180) % 360 + 360) % 360 - 180) : 0;
+  const safeGet = (obj, key) => { try { return obj && typeof obj === 'object' ? obj[key] : undefined; } catch (_) { return undefined; } };
+  const rLat = safeGet(frame, 'lat0'), rLon = safeGet(frame, 'lon0'), rGam = safeGet(frame, 'gamma');
+  const lat0 = Number.isFinite(rLat) ? Math.max(-90, Math.min(90, rLat)) : 31.8;
+  const lon0 = Number.isFinite(rLon) ? (((rLon + 180) % 360 + 360) % 360 - 180) : 34.65;
+  const gamma = Number.isFinite(rGam) ? (((rGam + 180) % 360 + 360) % 360 - 180) : 0;
   let ms0 = NaN;
   if (typeof date === 'number') ms0 = date;
-  else if (date && typeof date.getTime === 'function') { try { ms0 = date.getTime(); } catch (_) { ms0 = NaN; } }
+  else if (date && typeof date === 'object') {
+    try { const gt = date.getTime; if (typeof gt === 'function') ms0 = gt.call(date); } catch (_) { ms0 = NaN; }
+  }
   const ms = (Number.isFinite(ms0) && Math.abs(ms0) <= 8.6e15) ? ms0 : Date.UTC(2026, 5, 21, 9, 0, 0);
-  const sp = sunPosition(ms, lat0, lon0, { refraction: !!o.refraction });
+  const refr = !!safeGet(opts, 'refraction');
+  const sp = sunPosition(ms, lat0, lon0, { refraction: refr });
   const v = sunVector(sp.elevation, sp.azimuth, gamma);
   const sc = solarCoordinates(ms), ss = subsolarPoint(ms, sc.declination, sc.eqTime);
   return { dir: v, elevation: sp.elevation, azimuth: sp.azimuth, subsolar: ss };

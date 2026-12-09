@@ -15,6 +15,10 @@ THRESHOLDS = {  # all "משוער"
 }
 
 
+def _is_num(v):
+    return not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v)
+
+
 def _m(a, b):
     k = 111320.0
     return math.hypot((a["lat"] - b["lat"]) * k, (a["lon"] - b["lon"]) * k * math.cos(math.radians(a["lat"])))
@@ -22,7 +26,7 @@ def _m(a, b):
 
 def _span(headings):
     """Smallest arc (deg) that contains all headings."""
-    h = sorted(x % 360 for x in headings)
+    h = sorted(x % 360 for x in headings if _is_num(x))
     if len(h) < 2:
         return 0.0
     gaps = [(h[(i + 1) % len(h)] - h[i]) % 360 for i in range(len(h))]
@@ -30,19 +34,30 @@ def _span(headings):
 
 
 def gate(frames, radius_m=40.0):
-    fr = [f for f in frames if f.get("lat") is not None and f.get("lon") is not None]
+    if not _is_num(radius_m) or radius_m <= 0:
+        return {"ok": False, "reason": "invalid radius_m"}
+    if not isinstance(frames, (list, tuple)):
+        return {"ok": False, "reason": "no frames with GPS"}
+    fr = [
+        f for f in frames
+        if isinstance(f, dict) and _is_num(f.get("lat")) and _is_num(f.get("lon"))
+        and -90.0 <= f["lat"] <= 90.0 and -180.0 <= f["lon"] <= 180.0
+    ]
     if not fr:
         return {"ok": False, "reason": "no frames with GPS"}
     best = max(fr, key=lambda c: sum(_m(c, f) <= radius_m for f in fr))
     cl = [f for f in fr if _m(best, f) <= radius_m]
+    if not cl:
+        return {"ok": False, "reason": "empty cluster"}
     steps = [_m(a, b) for a, b in zip(cl, cl[1:])]
-    heads = [f["heading_deg"] for f in cl if f.get("heading_deg") is not None]
+    heads = [f["heading_deg"] for f in cl if _is_num(f.get("heading_deg"))]
+    sizes = [f["byte_size"] for f in cl if _is_num(f.get("byte_size")) and f["byte_size"] >= 0]
     m = {
         "frames_total": len(frames),
         "frames_in_cluster": len(cl),
         "cluster_center": [round(best["lat"], 5), round(best["lon"], 5)],
         "median_step_m": round(statistics.median(steps), 2) if steps else None,
-        "median_kb": round(statistics.median(f["byte_size"] for f in cl) / 1000),
+        "median_kb": round(statistics.median(sizes) / 1000) if sizes else 0,
         "heading_span_deg": _span(heads),
         "car_share": round(sum(f.get("mode") == "car" for f in cl) / len(cl), 2),
     }

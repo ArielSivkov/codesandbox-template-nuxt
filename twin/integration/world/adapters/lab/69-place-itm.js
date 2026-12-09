@@ -13,7 +13,9 @@
     } catch (_) { return false; }
   }
   function place(obj, E, N) {
-    if (!obj || isDisposed(obj) || !obj.position || typeof obj.position.set !== 'function' || typeof E !== 'number' || !Number.isFinite(E) || typeof N !== 'number' || !Number.isFinite(N) || Math.abs(E) > 1e7 || Math.abs(N) > 1e7) return false;
+    let pos = null;
+    try { pos = obj && obj.position; } catch (_) { return false; }
+    if (!obj || isDisposed(obj) || !pos || typeof pos.set !== 'function' || typeof E !== 'number' || !Number.isFinite(E) || typeof N !== 'number' || !Number.isFinite(N) || Math.abs(E) > 1e7 || Math.abs(N) > 1e7) return false;
     const W = getW27(); if (!W || typeof W.toScene !== 'function' || !scene || typeof scene.add !== 'function' || typeof ITM === 'undefined' || !ITM || typeof ITM.itmToSample !== 'function') return false;
     let s, p;
     try { s = ITM.itmToSample(E, N); } catch (_) { return false; }
@@ -44,27 +46,33 @@
     } catch (_) {}
   }
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
-  YZW.register({ id: 'lab-place-itm', order: 0,
-    init(world) { scene = (world && world.scene && typeof world.scene.add === 'function') ? world.scene : null; },
-    update() {
-      for (let i = Q.length - 1; i >= 0; i--) {
-        const q = Q[i];
-        if (!q || !q[0] || isDisposed(q[0]) || place(q[0], q[1], q[2])) Q.splice(i, 1);
-      }
-      const W = getW27(); if (!W) return;
-      for (let i = G.length - 1; i >= 0; i--) {
-        const o = G[i];
-        if (!o || isDisposed(o) || !o.parent || !o.position) { G.splice(i, 1); continue; }
-        if (tileReady(W, o.position.x, o.position.z)) {
-          if (typeof W.H === 'function') {
-            try {
-              const h = W.H(o.position.x, o.position.z);
-              o.position.y = Number.isFinite(h) ? Math.max(h, 0) : 0;
-            } catch (_) {}
-          }
-          G.splice(i, 1);
+  try {
+    YZW.register({ id: 'lab-place-itm', order: 0,
+      init(world) { scene = (world && world.scene && typeof world.scene.add === 'function') ? world.scene : null; },
+      update() {
+        for (let i = Q.length - 1; i >= 0; i--) {
+          const q = Q[i];
+          if (!q || !q[0] || isDisposed(q[0]) || place(q[0], q[1], q[2])) Q.splice(i, 1);
         }
-      }
-    },
-    dispose() { scene = null; Q.length = 0; G.length = 0; } });
+        const W = getW27(); if (!W) return;
+        for (let i = G.length - 1; i >= 0; i--) {
+          const o = G[i];
+          let parent = null, pos = null;
+          try { parent = o && o.parent; pos = o && o.position; } catch (_) { G.splice(i, 1); continue; }
+          if (!o || isDisposed(o) || !parent || !pos) { G.splice(i, 1); continue; }
+          let px, pz;
+          try { px = pos.x; pz = pos.z; } catch (_) { G.splice(i, 1); continue; }
+          if (tileReady(W, px, pz)) {
+            if (typeof W.H === 'function') {
+              try {
+                const h = W.H(px, pz);
+                pos.y = Number.isFinite(h) ? Math.max(h, 0) : 0;
+              } catch (_) {}
+            }
+            G.splice(i, 1);
+          }
+        }
+      },
+      dispose() { scene = null; Q.length = 0; G.length = 0; } });
+  } catch (_) {}
 })();

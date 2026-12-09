@@ -36,19 +36,23 @@ const LAT = 31.8014, LON = 34.6435;
 const subs = new Map();
 const bus = {
   on(ev, fn, owner) { if (typeof fn !== 'function') return () => {}; if (!subs.has(ev)) subs.set(ev, []); const s = { fn, owner }; subs.get(ev).push(s); return () => { const a = subs.get(ev); if (!a) return; const i = a.indexOf(s); if (i >= 0) a.splice(i, 1); }; },
-  emit(ev, arg) { const a = subs.get(ev); if (!a) return; for (const s of a.slice()) { try { s.fn(arg); } catch (e) { if (s.owner) fault(s.owner, 'אירוע ' + ev, e); else console.warn('[yzw] handler', ev, e); } } },
+  emit(ev, arg) { const a = subs.get(ev); if (!a) return; for (const s of a.slice()) { try { s.fn(arg); } catch (e) { if (s.owner) fault(s.owner, 'אירוע ' + safeStr(ev), e); else console.warn('[yzw] handler', ev, e); } } },
 };
 
 // ---------------------------------------------------------------- הודעות על המסך
 function notice(msg, o = {}) {
   o = (o && typeof o === 'object') ? o : {};
-  let box = $('yzNotices'); if (!box) { box = document.createElement('div'); box.id = 'yzNotices'; document.body.appendChild(box); }
-  const el = document.createElement('div'); el.className = 'yzN ' + (o.kind || 'warn'); el.setAttribute('role', 'status');
+  let kind = 'warn', ms = 7000, action = null;
+  try { const k = o.kind; if (typeof k === 'string' && k) kind = k; } catch (_) {}
+  try { const m = o.ms; if (typeof m === 'number' && Number.isFinite(m) && m > 0) ms = m; } catch (_) {}
+  try { const a = o.action; if (a && typeof a === 'object') action = a; } catch (_) {}
+  let box = $('yzNotices'); if (!box) { if (!document.body) return; box = document.createElement('div'); box.id = 'yzNotices'; document.body.appendChild(box); }
+  const el = document.createElement('div'); el.className = 'yzN ' + kind; el.setAttribute('role', 'status');
   el.innerHTML = `<b>${esc(msg)}</b>`;
-  if (o.action) { const b = document.createElement('button'); b.textContent = o.action.label; b.onclick = () => { el.remove(); o.action.fn(); }; el.appendChild(b); }
+  if (action) { const b = document.createElement('button'); let lbl = ''; try { lbl = safeStr(action.label); } catch (_) {} b.textContent = lbl; b.onclick = () => { el.remove(); try { if (typeof action.fn === 'function') action.fn(); } catch (_) {} }; el.appendChild(b); }
   const x = document.createElement('button'); x.textContent = '✕'; x.setAttribute('aria-label', 'סגירה'); x.onclick = () => el.remove(); el.appendChild(x);
   box.appendChild(el); while (box.children.length > 3) box.firstChild.remove();
-  setTimeout(() => el.remove(), o.ms || 7000);
+  setTimeout(() => el.remove(), ms);
 }
 
 // ---------------------------------------------------------------- רישום תוספים + בידוד כשלים
@@ -88,10 +92,12 @@ function flushDeferred() {
   if (list.length) setTimeout(pump, 16);
 }
 function register(def) {
-  if (!def || !def.id) { console.warn('[yzw] register without id'); return; }
-  if (P.has(def.id)) { console.warn('[yzw] duplicate plugin', def.id); return; }
-  const rec = { id: def.id, def, state: 'registered', err: null, ms: 0, initMs: 0, unsub: [], group: null, modes: [] };
-  P.set(def.id, rec);
+  let id;
+  try { id = def && typeof def === 'object' ? def.id : null; } catch (_) { id = null; }
+  if (typeof id !== 'string' || !id.trim()) { console.warn('[yzw] register without id'); return; }
+  if (P.has(id)) { console.warn('[yzw] duplicate plugin', id); return; }
+  const rec = { id, def, state: 'registered', err: null, ms: 0, initMs: 0, unsub: [], group: null, modes: [] };
+  P.set(id, rec);
   if (READY) {
     if (shouldDeferBoot(rec)) { rec.state = 'deferred'; deferredQ.push(rec); }
     else initPlugin(rec);

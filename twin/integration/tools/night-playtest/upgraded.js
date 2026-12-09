@@ -1392,6 +1392,36 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'באר יעקב-נס ציונה / השזיף-עזרא-הרקפת', slug: 'beeryaakov_hashazif_182_650', lat: 31.95360, lon: 34.82752, inLocalNat: true },
       { name: 'תל אביב נאות אפקה / בית חורון-מבצע קדש-הרב מרק', slug: 'tlv_neotafeka_181_668', lat: 32.11673, lon: 34.81783, inLocalNat: true },
     ],
+    block188: [
+      { name: 'תל אביב שדרות רוקח / איילון צפון-אייזיק רמבה', slug: 'tlv_rokach_180_667', lat: 32.10683, lon: 34.81190, inLocalNat: true },
+      { name: 'טירה מרכז / אבן סינא-ציר המוביל', slug: 'tira_ibnsina_195_687', lat: 32.28617, lon: 34.96817, inLocalNat: true },
+      { name: 'כפר קאסם מזרח / אל מורוג׳-אל ח׳נסא', slug: 'kafrqasim_east_197_668', lat: 32.11724, lon: 34.98514, inLocalNat: true },
+      { name: 'תל אביב מרכז / יעקב דורי-שדרות הציונות-ז׳בוטינסקי', slug: 'tlv_dori_179_665', lat: 32.08899, lon: 34.79283, inLocalNat: true },
+    ],
+    block189: [
+      { name: 'כפר סבא / לוינסקי-סירקין-יערה', slug: 'kfarsaba_levinsky_189_676', lat: 32.19033, lon: 34.90433, inLocalNat: true },
+      { name: 'גדרה מזרח-קדרון / תבור-מוריה-האבות', slug: 'gedera_tavor_181_633', lat: 31.79905, lon: 34.82031, inLocalNat: true },
+      { name: 'אור יהודה דרום / יצחק רבין-העצמאות-אלמוג', slug: 'oryehuda_rabin_186_658', lat: 32.02891, lon: 34.86870, inLocalNat: true },
+      { name: 'צופים מערב / הפרחים-בית אל-הכנורות', slug: 'tzufim_haprachim_198_680', lat: 32.22619, lon: 34.99696, inLocalNat: true },
+    ],
+    block190: [
+      { name: 'גדרה מערב / ברוש-שדרות מנחם בגין-ערבה', slug: 'gedera_brosh_178_634', lat: 31.80590, lon: 34.78623, inLocalNat: true },
+      { name: 'תל אביב נווה שרת / עולי הגרדום-ביריה-גדנ״ע', slug: 'tlv_nevesharet_183_668', lat: 32.11795, lon: 34.83603, inLocalNat: true },
+      { name: 'מודיעין שמשוני / רחל אמנו-שרה אמנו-שבטי ישראל', slug: 'modiin_shimshoni_199_642', lat: 31.88101, lon: 35.00911, inLocalNat: true },
+      { name: 'ראש העין מרכז / זית-משה דיין-האילנות', slug: 'roshhaayin_zait_195_666', lat: 32.09609, lon: 34.96689, inLocalNat: true },
+    ],
+    block191: [
+      { name: 'חולון קריית בן גוריון / דוד אלעזר-קריית שמונה-מטולה', slug: 'holon_bengurion_178_656', lat: 32.01105, lon: 34.78831, inLocalNat: true },
+      { name: 'תל אביב הדר יוסף / לח״י-מבצע קדש-פנחס רוזן', slug: 'tlv_hadaryosef_182_667', lat: 32.11052, lon: 34.82858, inLocalNat: true },
+      { name: 'רעננה מזרח / הבדולח-טשרניחובסקי-הפנינה', slug: 'raanana_habdolach_188_675', lat: 32.18007, lon: 34.89199, inLocalNat: true },
+      { name: 'בת ים-יפו דרום / פעמונית-קהילת קנדה-גלעינית', slug: 'batyam_canada_175_659', lat: 32.03358, lon: 34.75636, inLocalNat: true },
+    ],
+    block192: [
+      { name: 'נתניה קריית נורדאו / הגר״א-חת״ם סופר-דונה גרציה', slug: 'netanya_hagra_185_690', lat: 32.31584, lon: 34.85625, inLocalNat: true },
+      { name: 'בת ים דרום / אהוד קינמון-החרושת-הרב לוזון', slug: 'batyam_kinamon_175_657', lat: 32.01953, lon: 34.75188, inLocalNat: true },
+      { name: 'הרצליה פיתוח מזרח / נורדאו-המנהרה-המסילה', slug: 'herzliya_nordau_181_674', lat: 32.17236, lon: 34.81685, inLocalNat: true },
+      { name: 'הרצליה נוף ים / המעפילים-ינאית-גלי תכלת', slug: 'herzliya_nofyam_180_676', lat: 32.18499, lon: 34.80978, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

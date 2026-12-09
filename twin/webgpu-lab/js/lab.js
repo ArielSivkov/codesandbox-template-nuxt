@@ -7,10 +7,25 @@
 
 const DEF = Object.freeze({ walkers: 20000, trees: 20000, rain: 200000 });
 
+function _safeGet(obj, k) { try { return obj && typeof obj === 'object' ? obj[k] : undefined; } catch (_) { return undefined; } }
+function _clampCount(v, def, max) { return (typeof v === 'number' && Number.isFinite(v)) ? Math.max(0, Math.min(max, Math.floor(v))) : def; }
+
 export async function startLab(opt) {
-  const o = Object.assign({ mode: 'webgpu', city: true, crowd: false, trees: false, rain: false, cull: true, dpr: 1, cam: 'orbit', data: null, onStatus: () => {} }, (opt && typeof opt === 'object') ? opt : {});
+  const o = { mode: 'webgpu', city: true, crowd: false, trees: false, rain: false, cull: true, dpr: 1, cam: 'orbit', data: null, onStatus: () => {} };
+  if (opt && typeof opt === 'object') {
+    for (const k of ['mode', 'city', 'crowd', 'trees', 'rain', 'cull', 'dpr', 'cam', 'camPreset', 'data', 'onStatus', 'canvas', 'counts']) {
+      const v = _safeGet(opt, k);
+      if (v !== undefined) o[k] = v;
+    }
+  }
   if (typeof o.onStatus !== 'function') o.onStatus = () => {};
-  const N = Object.assign({}, DEF, o.counts || {});
+  o.dpr = (typeof o.dpr === 'number' && Number.isFinite(o.dpr)) ? Math.max(0.25, Math.min(4, o.dpr)) : 1;
+  const rawC = o.counts && typeof o.counts === 'object' ? o.counts : {};
+  const N = {
+    walkers: _clampCount(_safeGet(rawC, 'walkers'), DEF.walkers, 500000),
+    trees: _clampCount(_safeGet(rawC, 'trees'), DEF.trees, 500000),
+    rain: _clampCount(_safeGet(rawC, 'rain'), DEF.rain, 1000000),
+  };
   const canvas = o.canvas;
   if (!canvas || typeof canvas !== 'object') throw new Error('startLab: canvas is required');
   const NODE = o.mode !== 'classic';
@@ -116,14 +131,17 @@ export async function startLab(opt) {
     stop() {
       if (!st.running) return;
       st.running = false;
-      removeEventListener('resize', onResize);
-      if (offControls) offControls();
-      scene.traverse(obj => {
-        if (obj.geometry && obj.geometry.dispose) obj.geometry.dispose();
-        const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
-        for (const mt of mats) { if (mt && mt.dispose) mt.dispose(); }
-        if (obj.isInstancedMesh && obj.dispose) obj.dispose();
-      });
+      try { removeEventListener('resize', onResize); } catch (_) {}
+      try { if (offControls) offControls(); } catch (_) {}
+      try {
+        scene.traverse(obj => {
+          if (!obj) return;
+          try { if (obj.geometry && obj.geometry.dispose) obj.geometry.dispose(); } catch (_) {}
+          const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+          for (const mt of mats) { try { if (mt && mt.dispose) mt.dispose(); } catch (_) {} }
+          try { if (obj.isInstancedMesh && obj.dispose) obj.dispose(); } catch (_) {}
+        });
+      } catch (_) {}
       try { renderer.dispose(); } catch (e) {}
     },
   };
@@ -134,9 +152,9 @@ export function summarize(dts, cpu, frames, inf) {
   const q = p => n ? a[Math.min(n - 1, Math.floor(p * n))] : 0;
   const mean = n ? a.reduce((s, v) => s + v, 0) / n : 0;
   const c = Array.isArray(cpu) ? cpu.filter(v => typeof v === 'number' && Number.isFinite(v) && v >= 0).sort((x, y) => x - y) : [];
-  const r = inf && typeof inf === 'object' ? inf : {};
-  const safeCalls = typeof r.calls === 'number' && Number.isFinite(r.calls) ? r.calls : 0;
-  const safeTris = typeof r.tris === 'number' && Number.isFinite(r.tris) ? r.tris : 0;
+  const rCalls = _safeGet(inf, 'calls'), rTris = _safeGet(inf, 'tris');
+  const safeCalls = typeof rCalls === 'number' && Number.isFinite(rCalls) ? rCalls : 0;
+  const safeTris = typeof rTris === 'number' && Number.isFinite(rTris) ? rTris : 0;
   const safeFrames = typeof frames === 'number' && Number.isFinite(frames) ? frames : 0;
   return { n, frames: safeFrames, fps: mean > 0 ? 1000 / mean : 0, mean, p50: q(0.5), p95: q(0.95), p99: q(0.99), long: a.filter(v => v > 50).length, cpu50: c.length ? c[Math.floor(c.length / 2)] : 0, calls: safeCalls, tris: safeTris };
 }
@@ -252,19 +270,20 @@ async function loadAshdod(T, base, status) {
   const idx = await j(base + 'index.json'), slug = Object.keys(idx.cities)[0], man = await j(base + idx.cities[slug].manifest);
   const [GX0, GY0, GX1, GY1] = man.bbox_itm, VO = { x: Math.round((GX0 + GX1) / 2), n: Math.round((GY0 + GY1) / 2) }, TILE = man.tile_m || 1000;
   let W = null, api = null, mid = 0; const pend = new Map();
-  try { W = new Worker(new URL('./tileworker.js', import.meta.url), { type: 'module' }); W.onmessage = e => { const p = pend.get(e.data.id); if (!p) return; pend.delete(e.data.id); e.data.err ? p.rej(new Error(e.data.err)) : p.res(e.data.res); }; }
+  try { W = new Worker(new URL('./tileworker.js', import.meta.url), { type: 'module' }); W.onmessage = e => { const d = e && e.data; if (!d || typeof d !== 'object') return; const p = pend.get(d.id); if (!p) return; pend.delete(d.id); d.err ? p.rej(new Error(d.err)) : p.res(d.res); }; }
   catch (e) { W = null; await import('./tileworker.js'); api = self.__YZapi; }
   const call = m => W ? new Promise((res, rej) => { m.id = ++mid; pend.set(m.id, { res, rej }); W.postMessage(m); }) : api.handle(m).then(r => Array.isArray(r) ? r[0] : r);
-  await call({ type: 'init', cfg: { base: new URL(base, location.href).href, tile: TILE } });
   const keys = man.tiles.slice(), out = [], S = segBuilder(); let done = 0, buildings = 0;
   const rows = new Map();
-  async function one(key) {
-    const res = await call({ type: 'build', key, lod: 1, wantMeta: true }), [tx, ty] = key.split('_').map(Number), ox = tx * TILE - VO.x, on = ty * TILE - VO.n;
-    const t = { key, tx, ty, ox, on, res }; out.push(t); buildings += res.meta ? res.meta.n : 0;
-    status(`טוען אריחים ${++done}/${keys.length}`);
-  }
-  const q = keys.slice(); await Promise.all(Array.from({ length: 6 }, async () => { while (q.length) await one(q.shift()); }));
-  if (W) W.terminate();
+  try {
+    await call({ type: 'init', cfg: { base: new URL(base, location.href).href, tile: TILE } });
+    async function one(key) {
+      const res = await call({ type: 'build', key, lod: 1, wantMeta: true }), [tx, ty] = key.split('_').map(Number), ox = tx * TILE - VO.x, on = ty * TILE - VO.n;
+      const t = { key, tx, ty, ox, on, res }; out.push(t); buildings += res.meta ? res.meta.n : 0;
+      status(`טוען אריחים ${++done}/${keys.length}`);
+    }
+    const q = keys.slice(); await Promise.all(Array.from({ length: 6 }, async () => { while (q.length) await one(q.shift()); }));
+  } finally { if (W) try { W.terminate(); } catch (_) {} }
   out.sort((a, b) => a.key < b.key ? -1 : 1);
   const tiles = [], roads = [];
   for (const t of out) {
@@ -311,10 +330,15 @@ function proceduralCity(T) {   // רשת רחובות 3×3 ק"מ, ~3,000 בני�
   return { tiles, seaFar: seaGeometry(T, [[-half - 20000, half + 20000, -half - 300, -half - 20000]]), segs: S.done(), buildings, source: 'procedural' };
 }
 function hotspot(s) {   // אזור עם הכי הרבה מקטעי רחוב (רשת 400 מ') – שם שמים מצלמה ואנשים
-  if (!s.n) return { x: 0, y: 0, z: 0 };
+  if (!s || !s.n || !s.A) return { x: 0, y: 0, z: 0 };
   const g = new Map(); let best = null, bc = 0;
-  for (let i = 0; i < s.n; i++) { const k = Math.floor(s.A[i * 4] / 400) + ',' + Math.floor(s.A[i * 4 + 2] / 400); const c = (g.get(k) || 0) + 1; g.set(k, c); if (c > bc) { bc = c; best = k; } }
-  const [gx, gz] = best.split(',').map(Number); let y = 0, k = 0; for (let i = 0; i < s.n; i++) if (Math.floor(s.A[i * 4] / 400) === gx && Math.floor(s.A[i * 4 + 2] / 400) === gz) { y += s.A[i * 4 + 1]; k++; }
+  for (let i = 0; i < s.n; i++) {
+    const ax = s.A[i * 4], az = s.A[i * 4 + 2];
+    if (!Number.isFinite(ax) || !Number.isFinite(az)) continue;
+    const k = Math.floor(ax / 400) + ',' + Math.floor(az / 400); const c = (g.get(k) || 0) + 1; g.set(k, c); if (c > bc) { bc = c; best = k; }
+  }
+  if (!best) return { x: 0, y: 0, z: 0 };
+  const [gx, gz] = best.split(',').map(Number); let y = 0, k = 0; for (let i = 0; i < s.n; i++) if (Math.floor(s.A[i * 4] / 400) === gx && Math.floor(s.A[i * 4 + 2] / 400) === gz && Number.isFinite(s.A[i * 4 + 1])) { y += s.A[i * 4 + 1]; k++; }
   return { x: gx * 400 + 200, y: k ? y / k : 0, z: gz * 400 + 200 };
 }
 function pickSegs(s, C, n, seed0) {   // 70% בטווח 700 מ' מהמוקד, 30% בכל העיר

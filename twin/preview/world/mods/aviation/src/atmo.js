@@ -10,21 +10,33 @@ const L = [[0, -0.0065, 288.15, 101325], [11000, 0, 216.65, 22632.06], [20000, 0
 // US76 density above 86 km (geometric altitude m, kg/m³)
 const UP = [[86000, 6.958e-6], [100000, 5.604e-7], [120000, 2.222e-8], [150000, 2.076e-9], [200000, 2.541e-10], [300000, 1.916e-11], [400000, 2.803e-12], [500000, 5.215e-13], [700000, 3.07e-14], [1000000, 3.561e-15]];
 /** @param h geometric altitude (m) @returns {T (K), p (Pa), rho (kg/m³), a (m/s), sigma = ρ/ρ0} */
+function writeOut(out, T, p, rho, a, sigma) {
+  let target = (out && typeof out === 'object' && !Object.isFrozen(out) && Object.isExtensible(out)) ? out : {};
+  try {
+    target.T = T; target.p = p; target.rho = rho; target.a = a; target.sigma = sigma;
+    return target;
+  } catch (_) {
+    return { T, p, rho, a, sigma };
+  }
+}
 export function isa(h, out = {}) {
-  if (!out || typeof out !== 'object' || Object.isFrozen(out) || !Object.isExtensible(out)) out = {};
   if (h === Infinity) {
-    out.T = 186.87; out.rho = 0; out.p = 0; out.a = Math.sqrt(GAMMA * R_AIR * out.T); out.sigma = 0; return out;
+    const T = 186.87, a = Math.sqrt(GAMMA * R_AIR * T);
+    return writeOut(out, T, 0, 0, a, 0);
   }
   const hh = h === -Infinity ? -2000 : (Number.isFinite(h) ? Math.max(-2000, h) : 0);
   if (hh > 86000) { // log-linear interpolation of the US Standard Atmosphere 1976 density table (approx. T)
     let i = 0; while (i < UP.length - 2 && hh > UP[i + 1][0]) i++;
     const [h0, r0] = UP[i], [h1, r1] = UP[i + 1], t = (hh - h0) / (h1 - h0);
-    out.T = 186.87; out.rho = hh > 2e6 ? 0 : Math.exp(Math.log(r0) + (Math.log(r1) - Math.log(r0)) * t); out.p = out.rho * R_AIR * out.T; out.a = Math.sqrt(GAMMA * R_AIR * out.T); out.sigma = out.rho / RHO0; return out;
+    const T = 186.87, rho = hh > 2e6 ? 0 : Math.exp(Math.log(r0) + (Math.log(r1) - Math.log(r0)) * t);
+    const p = rho * R_AIR * T, a = Math.sqrt(GAMMA * R_AIR * T);
+    return writeOut(out, T, p, rho, a, rho / RHO0);
   }
   const H = R0 * hh / (R0 + hh);
   let i = L.length - 1; while (i > 0 && H < L[i][0]) i--;
   const [Hb, Lb, Tb, Pb] = L[i], dH = H - Hb, T = Tb + Lb * dH;
   const p = Lb === 0 ? Pb * Math.exp(-G0 * dH / (R_AIR * Tb)) : Pb * Math.pow(T / Tb, -G0 / (R_AIR * Lb));
-  out.T = T; out.p = p; out.rho = p / (R_AIR * T); out.a = Math.sqrt(GAMMA * R_AIR * T); out.sigma = out.rho / RHO0; return out;
+  const rho = p / (R_AIR * T), a = Math.sqrt(GAMMA * R_AIR * T);
+  return writeOut(out, T, p, rho, a, rho / RHO0);
 }
 export const density = h => isa(h).rho;

@@ -7,7 +7,7 @@ if (typeof window === 'undefined' || typeof document === 'undefined' || typeof l
 const T = window.THREE;
 const $ = id => document.getElementById(id);
 const fmt = (v, d = 0) => { const n = typeof v === 'symbol' ? NaN : Number(v); return (Number.isFinite(n) ? n : 0).toLocaleString('he-IL', { maximumFractionDigits: d, minimumFractionDigits: d }); };
-const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const esc = s => (s == null || typeof s === 'symbol') ? '' : String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const qs = new URLSearchParams(location.search);
 let toastT = null;
 function toast(msg, ms = 2600) { const t = $('toast'); if (!t) return; t.textContent = msg; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => { t.style.display = 'none'; }, ms); }
@@ -37,8 +37,8 @@ function saveMeas() { try { localStorage.setItem(MKEY, JSON.stringify(MEAS)); } 
 
 // ---------- Worker ----------
 let W = null, LOCAL = null, msgId = 0; const pending = new Map();
-try { W = new Worker('js/tileworker.js'); W.onmessage = e => { const p = pending.get(e.data.id); if (!p) return; pending.delete(e.data.id); e.data.err ? p.rej(new Error(e.data.err)) : p.res(e.data.res); };
-  W.onerror = () => { if (!LOCAL) { W = null; } }; } catch (e) { W = null; }
+try { W = new Worker('js/tileworker.js'); W.onmessage = e => { const d = e && e.data; if (!d || typeof d !== 'object') return; const p = pending.get(d.id); if (!p) return; pending.delete(d.id); d.err ? p.rej(new Error(d.err)) : p.res(d.res); };
+  W.onerror = () => { for (const p of pending.values()) { try { p.rej(new Error('worker error')); } catch (_) {} } pending.clear(); if (!LOCAL) { W = null; } }; } catch (e) { W = null; }
 async function ensureLocal() { if (LOCAL) return LOCAL; await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'js/tileworker.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); LOCAL = window.YZWorkerLocal; return LOCAL; }
 async function call(m) {
   if (W) return new Promise((res, rej) => { m.id = ++msgId; pending.set(m.id, { res, rej }); W.postMessage(m); });
@@ -49,7 +49,8 @@ await call({ type: 'init', cfg: CFG }); await call({ type: 'meas', meas: measMap
 const ROOF_DEMO = qs.get('roofs') === 'demo'; if (ROOF_DEMO) await call({ type: 'roofdemo', on: true });
 
 // ---------- רנדרר: יחס פיקסלים מוגבל, ציור לפי דרישה ----------
-const DPR = Math.min(window.devicePixelRatio || 1, +qs.get('dpr') || 1.5);
+const _qDpr = Number(qs.get('dpr'));
+const DPR = Math.max(0.25, Math.min(window.devicePixelRatio || 1, (Number.isFinite(_qDpr) && _qDpr > 0) ? Math.min(_qDpr, 3) : 1.5));
 const canvas = $('cv');
 const renderer = new T.WebGLRenderer({ canvas, antialias: DPR < 2, powerPreference: 'default', stencil: false });
 renderer.setPixelRatio(DPR);
@@ -107,7 +108,8 @@ for (const key of MAN.tiles) { const info = { hmax: 120 };
 }
 const LOD_D = [0, 2200, 650];      // מרחק כניסה לרמה 1 ו-2 (מ')
 const HYST = 1.25;
-const GPU_BUDGET = +qs.get('budget') || 900000;  // קודקודים על ה-GPU (~25–35MB)
+const _qBud = Number(qs.get('budget'));
+const GPU_BUDGET = Math.max(10000, Math.min(5000000, (Number.isFinite(_qBud) && _qBud > 0) ? _qBud : 900000));  // קודקודים על ה-GPU (~25–35MB)
 const MAX_INFLIGHT = Math.min(6, (navigator.hardwareConcurrency || 4) + 2);  // בקשות במקביל (רשת סלולרית: השהיה, לא רוחב פס)
 let showB = true, inflight = 0, gpuVerts = 0, selected = null, paintMode = 'base', current = null;
 const frustum = new T.Frustum(), pm = new T.Matrix4();
@@ -136,8 +138,19 @@ function scheduleTiles() {
   if (!missing && !PERF.allVisible) PERF.allVisible = performance.now() - PERF.t0;
   return missing;
 }
-function disposeMesh(t, k) { const m = t.mesh[k]; if (!m) return; m.parent && m.parent.remove(m); m.geometry.dispose(); t.mesh[k] = null; }
-function dropTile(t) { for (const k of ['b', 'r', 'h']) disposeMesh(t, k); if (t.heatMat) { t.heatMat.dispose(); t.heatMat = null; } if (t.heatTex) { t.heatTex.dispose(); t.heatTex = null; } gpuVerts -= t.verts; t.verts = 0; t.lod = -1; }
+function disposeMesh(t, k) {
+  const m = t && t.mesh ? t.mesh[k] : null;
+  if (!m) return;
+  t.mesh[k] = null;
+  try { if (m.parent && typeof m.parent.remove === 'function') m.parent.remove(m); } catch (_) {}
+  try { if (m.geometry && typeof m.geometry.dispose === 'function') m.geometry.dispose(); } catch (_) {}
+}
+function dropTile(t) {
+  for (const k of ['b', 'r', 'h']) disposeMesh(t, k);
+  if (t.heatMat) { const hm = t.heatMat; t.heatMat = null; try { hm.dispose(); } catch (_) {} }
+  if (t.heatTex) { const ht = t.heatTex; t.heatTex = null; try { ht.dispose(); } catch (_) {} }
+  gpuVerts = Math.max(0, gpuVerts - (t.verts || 0)); t.verts = 0; t.lod = -1;
+}
 async function requestTile(t, lod) {
   t.busy = true; inflight++;
   try {

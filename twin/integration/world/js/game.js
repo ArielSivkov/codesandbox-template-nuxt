@@ -11,8 +11,8 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
 const angDiff = (a, b) => { if (!Number.isFinite(a) || !Number.isFinite(b)) return 0; const tau = Math.PI * 2; return ((b - a + Math.PI) % tau + tau) % tau - Math.PI; };
 const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
-const fmt = (n, d) => (n == null || isNaN(n)) ? '—' : Number(n).toLocaleString('he-IL', { maximumFractionDigits: d || 0, minimumFractionDigits: d || 0 });
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n, d) => { if (n == null || typeof n === 'symbol') return '—'; const v = Number(n); return !Number.isFinite(v) ? '—' : v.toLocaleString('he-IL', { maximumFractionDigits: d || 0, minimumFractionDigits: d || 0 }); };
+const esc = s => (s == null || typeof s === 'symbol') ? '' : String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TOUCH = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 if (!TOUCH) document.body.classList.add('desk');
 
@@ -909,7 +909,7 @@ function renderEnv() {
   <div class="mut">${ENV.live ? 'מחובר לפי בקשה בלבד.' : 'כבוי בגרסה הלא־מקוונת. להפעלה: ‎?live=1‎ בכתובת.'}</div>`;
   const rr = (id, f) => { $(id).oninput = e => { f(+e.target.value); applyEnv(); renderEnvSoft(); }; };
   $('eTime').oninput = e => { const p2 = ilParts(ENV.date); setIL(p2.y, p2.mo, p2.d, +e.target.value); renderEnvSoft(); };
-  $('eDate').onchange = e => { const [y, mo, d] = e.target.value.split('-').map(Number); if (y) { setIL(y, mo - 1, d, ilParts(ENV.date).min); renderEnv(); } };
+  $('eDate').onchange = e => { const [y, mo, d] = String(e.target.value || '').split('-').map(Number); if (Number.isFinite(y) && Number.isFinite(mo) && Number.isFinite(d) && y >= 1900 && y <= 2200 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) { setIL(y, mo - 1, d, ilParts(ENV.date).min); renderEnv(); } };
   $('eNow').onclick = () => { ENV.date = new Date(); applyEnv(); renderEnv(); };
   $('eHere').onclick = () => { const p = curPos(), ip2 = ilParts(ENV.date), day = `${ip2.y}-${String(ip2.mo + 1).padStart(2, '0')}-${String(ip2.d).padStart(2, '0')}`;
     const r = SIM.sunHours({ x: p.x, z: p.z, y: Math.max(W.H(p.x, p.z), 0) + 1.5, day, near: W.near, lat: LAT, lon: LON, gamma: GAMMA });
@@ -933,7 +933,8 @@ let __ff = 0, __fm = '';
 function frame(now) {
   requestAnimationFrame(frame);
   try { frameBody(now); } catch (e) {
-    if (e.message !== __fm || __ff++ % 300 === 0) { __fm = e.message; console.warn('[frame] error contained:', e.message); if (window.YZW) YZW.frameFault(e); }
+    const emsg = e && typeof e.message === 'string' ? e.message : String(e == null ? '' : e);
+    if (emsg !== __fm || __ff++ % 300 === 0) { __fm = emsg; console.warn('[frame] error contained:', emsg); if (window.YZW) YZW.frameFault(e); }
     try { const p = curPos(); if (isFinite(p.x) && isFinite(p.z)) W.update(p.x, p.z, 6); renderer.render(S.inside ? IN.scene : scene, camera); } catch (e2) { /* */ }
   }
 }
@@ -986,7 +987,7 @@ function frameBody(now) {
   renderer.render(S.inside ? IN.scene : scene, camera);
 }
 let lastW = 0, lastH = 0;
-function resize() { const w = innerWidth, h = innerHeight; lastW = w; lastH = h; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 72 : 60; camera.updateProjectionMatrix(); }
+function resize() { const w = Math.max(1, innerWidth || 1), h = Math.max(1, innerHeight || 1); lastW = w; lastH = h; renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.fov = w < h ? 72 : 60; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); addEventListener('orientationchange', resize); resize();
 
 function spawn() {
@@ -1059,6 +1060,7 @@ async function gpsSpawn(say) {
   return spawnAtLatLon(s.e.lat, s.e.lon, s.e.acc, s.reason === 'locked' ? 'ננעל' : 'לא התייצב לגמרי');
 }
 async function spawnAtLatLon(lat, lon, acc, how) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
   const r = ITM.wgs84ToItm(lat, lon), s = ITM.itmToSample(r.E, r.N), sc = W.toScene(s.E, s.N), B = W.bounds;
   if (!B || sc.x < B.minx || sc.x > B.maxx || sc.z < B.minz || sc.z > B.maxz) { toast('📍 אתה מחוץ לאזור הנתונים (כרגע רק אשדוד) – מתחיל בנקודת ברירת המחדל', 5); return false; }
   if (S.mode !== 'foot') setMode('foot');

@@ -42,78 +42,91 @@
     return (Array.isArray(last) && typeof last[1] === 'number' && Number.isFinite(last[1]) && typeof last[2] === 'number' && Number.isFinite(last[2])) ? last : null;
   }
 
-  YZW.register({
-    id: 'lab-agents', name: 'סוכני העיר (מעבדה)', dept: 'world-lab', order: 59, timeoutMs: 30000,
-    async init(world, api) {
-      if (this && typeof this.dispose === 'function') { if (S.mesh) this.dispose(); } else cleanup();
-      if (!world || !world.scene || typeof world.scene.add !== 'function' || typeof THREE === 'undefined' || !hasThree(THREE) || typeof fetch !== 'function') return;
-      const gen = ++S.gen;
-      const r = await fetch('mods/agents/run.json'); if (!r || !r.ok) throw new Error('run.json HTTP ' + (r ? r.status : 'no-response'));
-      const run = await r.json();
-      if (gen !== S.gen) return;
-      if (!run || typeof run !== 'object') return;
-      if (S.mesh) cleanup();
-      S.run = run;
-      const tracks = Array.isArray(run.agents_tracks) ? run.agents_tracks.slice(0, 2000) : [];
-      S.n = tracks.length;
-      S.ticks = (typeof run.ticks === 'number' && Number.isFinite(run.ticks) && run.ticks > 0) ? run.ticks : 1;
-      S.tickS = (typeof run.tick_s === 'number' && Number.isFinite(run.tick_s) && run.tick_s > 0) ? run.tick_s : 10;
-      if (!S.n) { S.ready = true; setGlobal(S); return; }
-      const T = THREE; if (!M) M = safeMatrix4();
-      const geo = new T.CylinderGeometry(0.35, 0.35, 1.7, 8).translate(0, 0.85, 0);
-      const mat = new T.MeshStandardMaterial({ roughness: 0.6 });
-      const mesh = new T.InstancedMesh(geo, mat, S.n); mesh.castShadow = true; mesh.frustumCulled = false;
-      S.mesh = mesh;
-      let max = 1;
-      for (let i = 0; i < tracks.length; i++) {
-        const crd = tracks[i] && tracks[i].crd;
-        if (typeof crd === 'number' && Number.isFinite(crd) && crd > max) max = crd;
-      }
-      const c = new T.Color();
-      tracks.forEach((a, i) => { const crd = (a && typeof a.crd === 'number' && Number.isFinite(a.crd) && a.crd > 0) ? a.crd : 0; const k = crd / max; c.setRGB(0.55 + 0.45 * k, 0.55 + 0.25 * k, 0.55 - 0.45 * k); if (S.mesh.setColorAt) S.mesh.setColorAt(i, c); });
-      if (S.mesh.instanceColor) S.mesh.instanceColor.needsUpdate = true;
-      try {
-        const target = (api && typeof api.group === 'function' ? api.group() : world.scene);
-        if (target && typeof target.add === 'function') target.add(S.mesh);
-        else { cleanup(); return; }
-      } catch (_) { cleanup(); return; }
-      S.ready = true; setGlobal(S);
-    },
-    update(dt, world) {
-      if (!M && typeof THREE !== 'undefined' && THREE && typeof THREE.Matrix4 === 'function') M = new THREE.Matrix4();
-      if (!S.ready || !S.mesh || !(S.ticks > 0) || !S.run || !world || !M) return;
-      let W = null;
-      try { W = typeof window !== 'undefined' ? window.W27 : null; } catch (_) {}
-      if (!W || typeof W.toScene !== 'function') return;
-      const d = (world.clock && world.clock.date) || new Date();
-      let ms = NaN;
-      try { ms = d && typeof d.getTime === 'function' ? d.getTime() : (typeof d === 'number' ? d : NaN); } catch (_) {}
-      if (!Number.isFinite(ms)) return;
-      const tick = ((ms / 1000 / S.tickS) % S.ticks + S.ticks) % S.ticks;
-      const o = S.run.o; if (!Array.isArray(o) || o.length < 2 || typeof o[0] !== 'number' || !Number.isFinite(o[0]) || typeof o[1] !== 'number' || !Number.isFinite(o[1])) return;
-      const cam = world.camera;
-      // seen from above, agents grow into markers (1x at street level, up to 12x from the Big Eye)
-      const k = (cam && cam.position && Number.isFinite(cam.position.y)) ? Math.min(12, Math.max(1, (cam.position.y - 20) / 25)) : 1;
-      for (let i = 0; i < S.n; i++) {
-        const tr = S.run.agents_tracks[i]; if (!tr || !Array.isArray(tr.t)) continue;
-        const p = posAt(tr.t, tick); if (!p) continue;
-        const s = W.toScene(o[0] + p[1], o[1] + p[2]);
-        if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.z)) continue;
-        const hVal = typeof W.H === 'function' ? W.H(s.x, s.z) : 0;
-        const y = Number.isFinite(hVal) ? Math.max(hVal, 0) : 0;
-        M.makeScale(k, k, k).setPosition(s.x, y, s.z); S.mesh.setMatrixAt(i, M);
-      }
-      if (S.mesh.instanceMatrix) S.mesh.instanceMatrix.needsUpdate = true;
-    },
-    hudPanels: [{ id: 'agents', render(el) {
-      if (!el) return;
-      if (!S.run) { el.textContent = 'סוכנים: נטען…'; return; }
-      const crdTot = (typeof S.run.crd_total === 'number' && Number.isFinite(S.run.crd_total)) ? S.run.crd_total : 0;
-      const brain = typeof S.run.brain === 'string' ? (S.run.brain || 'מקומי') : 'מקומי';
-      el.textContent = `🤖 ${S.n} סוכנים · ${crdTot} CRD · פנקס ${S.run.ledger_ok ? '✓' : '✗'} · מוח: ${brain}`;
-    } }],
-    dispose() { cleanup(); },
-  });
+  try {
+    YZW.register({
+      id: 'lab-agents', name: 'סוכני העיר (מעבדה)', dept: 'world-lab', order: 59, timeoutMs: 30000,
+      async init(world, api) {
+        if (this && typeof this.dispose === 'function') { if (S.mesh) this.dispose(); } else cleanup();
+        if (!world || !world.scene || typeof world.scene.add !== 'function' || typeof THREE === 'undefined' || !hasThree(THREE) || typeof fetch !== 'function') return;
+        const gen = ++S.gen;
+        const r = await fetch('mods/agents/run.json'); if (!r || !r.ok) throw new Error('run.json HTTP ' + (r ? r.status : 'no-response'));
+        const run = await r.json();
+        if (gen !== S.gen) return;
+        if (!run || typeof run !== 'object') return;
+        if (S.mesh) cleanup();
+        S.run = run;
+        const tracks = Array.isArray(run.agents_tracks) ? run.agents_tracks.slice(0, 2000) : [];
+        S.n = tracks.length;
+        S.ticks = (typeof run.ticks === 'number' && Number.isFinite(run.ticks) && run.ticks > 0) ? run.ticks : 1;
+        S.tickS = (typeof run.tick_s === 'number' && Number.isFinite(run.tick_s) && run.tick_s > 0) ? run.tick_s : 10;
+        if (!S.n) { S.ready = true; setGlobal(S); return; }
+        const T = THREE; if (!M) M = safeMatrix4();
+        let geo = null, mat = null, mesh = null;
+        try {
+          geo = new T.CylinderGeometry(0.35, 0.35, 1.7, 8).translate(0, 0.85, 0);
+          mat = new T.MeshStandardMaterial({ roughness: 0.6 });
+          mesh = new T.InstancedMesh(geo, mat, S.n); mesh.castShadow = true; mesh.frustumCulled = false;
+          S.mesh = mesh;
+          let max = 1;
+          for (let i = 0; i < tracks.length; i++) {
+            const crd = tracks[i] && tracks[i].crd;
+            if (typeof crd === 'number' && Number.isFinite(crd) && crd > max) max = crd;
+          }
+          const c = new T.Color();
+          tracks.forEach((a, i) => { const crd = (a && typeof a.crd === 'number' && Number.isFinite(a.crd) && a.crd > 0) ? a.crd : 0; const k = crd / max; if (typeof c.setRGB === 'function') c.setRGB(0.55 + 0.45 * k, 0.55 + 0.25 * k, 0.55 - 0.45 * k); if (S.mesh.setColorAt) S.mesh.setColorAt(i, c); });
+          if (S.mesh.instanceColor) S.mesh.instanceColor.needsUpdate = true;
+          const target = (api && typeof api.group === 'function' ? api.group() : world.scene);
+          if (target && typeof target.add === 'function') target.add(S.mesh);
+          else { cleanup(); return; }
+        } catch (_) {
+          if (!S.mesh) {
+            try { if (geo && typeof geo.dispose === 'function') geo.dispose(); } catch (_2) {}
+            try { if (mat && typeof mat.dispose === 'function') mat.dispose(); } catch (_2) {}
+          }
+          cleanup(); return;
+        }
+        S.ready = true; setGlobal(S);
+      },
+      update(dt, world) {
+        if (!M && typeof THREE !== 'undefined' && THREE && typeof THREE.Matrix4 === 'function') M = new THREE.Matrix4();
+        if (!S.ready || !S.mesh || !(S.ticks > 0) || !S.run || !world || !M) return;
+        let W = null;
+        try { W = typeof window !== 'undefined' ? window.W27 : null; } catch (_) {}
+        if (!W || typeof W.toScene !== 'function') return;
+        const d = (world.clock && world.clock.date) || new Date();
+        let ms = NaN;
+        try { ms = d && typeof d.getTime === 'function' ? d.getTime() : (typeof d === 'number' ? d : NaN); } catch (_) {}
+        if (!Number.isFinite(ms)) return;
+        const tick = ((ms / 1000 / S.tickS) % S.ticks + S.ticks) % S.ticks;
+        const o = S.run.o; if (!Array.isArray(o) || o.length < 2 || typeof o[0] !== 'number' || !Number.isFinite(o[0]) || typeof o[1] !== 'number' || !Number.isFinite(o[1])) return;
+        const cam = world.camera;
+        // seen from above, agents grow into markers (1x at street level, up to 12x from the Big Eye)
+        const k = (cam && cam.position && Number.isFinite(cam.position.y)) ? Math.min(12, Math.max(1, (cam.position.y - 20) / 25)) : 1;
+        for (let i = 0; i < S.n; i++) {
+          const tr = S.run.agents_tracks[i]; if (!tr || !Array.isArray(tr.t)) continue;
+          const p = posAt(tr.t, tick); if (!p) continue;
+          let s = null;
+          try { s = W.toScene(o[0] + p[1], o[1] + p[2]); } catch (_) { continue; }
+          if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.z)) continue;
+          let hVal = 0;
+          try { hVal = typeof W.H === 'function' ? W.H(s.x, s.z) : 0; } catch (_) { hVal = 0; }
+          const y = Number.isFinite(hVal) ? Math.max(hVal, 0) : 0;
+          M.makeScale(k, k, k).setPosition(s.x, y, s.z); S.mesh.setMatrixAt(i, M);
+        }
+        if (S.mesh.instanceMatrix) S.mesh.instanceMatrix.needsUpdate = true;
+      },
+      hudPanels: [{ id: 'agents', render(el) {
+        if (!el) return;
+        if (!S.run) { el.textContent = 'סוכנים: נטען…'; return; }
+        let crdTot = 0, brain = 'מקומי', ledgerOk = false;
+        try { crdTot = (typeof S.run.crd_total === 'number' && Number.isFinite(S.run.crd_total)) ? S.run.crd_total : 0; } catch (_) {}
+        try { brain = typeof S.run.brain === 'string' ? (S.run.brain || 'מקומי') : 'מקומי'; } catch (_) {}
+        try { ledgerOk = !!S.run.ledger_ok; } catch (_) {}
+        el.textContent = `🤖 ${S.n} סוכנים · ${crdTot} CRD · פנקס ${ledgerOk ? '✓' : '✗'} · מוח: ${brain}`;
+      } }],
+      dispose() { cleanup(); },
+    });
+  } catch (_) {}
   function cleanup() {
     S.gen++;
     if (S.mesh) {
