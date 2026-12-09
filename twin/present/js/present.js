@@ -7,6 +7,14 @@
   'use strict';
   const G = root.PGEO;
   const BAY = 3.4;
+  // מפת הצל של השמש במצגת: מסגרת קבועה ±extent סביב המגרש, השמש במרחק dist לאורך כיוונה (setSun).
+  // הטיית הצל (09.12.2026, נמדד ב-integration/tools/test-shadow-render.js, שכבות present-touch/present-desk, מול shadowRegions
+  // של physics/src/shadow.js): normalBias 0.6 מ' הקודם קיצר כל צל ב-~normalBias·cot(גובה השמש) – בשמש 10° ‏2.4 מ' (טלפון) ו-3.0 מ'
+  // (מחשב), ב-30° ‏1.2–1.4 מ'. עכשיו טקסל אחד (טלפון 0.31 מ', מחשב 0.16 מ') + הטיית עומק ‎−0.0006 (~1.2 מ' לאורך הקרן בטווח 10–2000).
+  // מקורב: בטלפון (מפה 2048 על 640 מ') הקצה עדיין קצר עד ~1.3 מ' בשמש 10° ו-~2 מ' ב-5°; הגבול מטושטש ברדיוס PCF 3.
+  // ניתוחי הצל המספריים (analyzeShadows, geo.js) אינם תלויים במפה הזו – הם מחושבים בגאומטריה מדויקת.
+  const SHADOW = { extent: 320, near: 10, far: 2000, dist: 900, radius: 3, size: touch => touch ? 2048 : 4096,
+    params: texel => ({ bias: -0.0006, normalBias: 1.05 * texel }) };
 
   async function createPresenter(opts) {
     const T = opts.THREE || root.THREE;
@@ -30,9 +38,9 @@
     scene.fog = new T.Fog(SKY_BOT, 1400, 5200);
     const hemi = new T.HemisphereLight(0xe4eef8, 0xbfae92, 1.25); scene.add(hemi);
     const sun = new T.DirectionalLight(0xfff0dc, 2.4); sun.castShadow = true;
-    const SM = Math.min(renderer.capabilities.maxTextureSize, isTouch ? 2048 : 4096);
-    sun.shadow.mapSize.set(SM, SM); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6; sun.shadow.radius = 3;
-    const sc = sun.shadow.camera; sc.left = -320; sc.right = 320; sc.top = 320; sc.bottom = -320; sc.near = 10; sc.far = 2000;
+    const SM = Math.min(renderer.capabilities.maxTextureSize, SHADOW.size(isTouch)), SP = SHADOW.params(2 * SHADOW.extent / SM);
+    sun.shadow.mapSize.set(SM, SM); sun.shadow.bias = SP.bias; sun.shadow.normalBias = SP.normalBias; sun.shadow.radius = SHADOW.radius;
+    const sc = sun.shadow.camera; sc.left = sc.bottom = -SHADOW.extent; sc.right = sc.top = SHADOW.extent; sc.near = SHADOW.near; sc.far = SHADOW.far;
     scene.add(sun); scene.add(sun.target);
 
     // ---- עולם
@@ -229,7 +237,7 @@
       const sv = G.sunVector(s.azimuth, Math.max(s.apparentElevation, 0.5));
       const site = world.byId.get(P.state.site) || { cx: 0, cy: 0, base: 0 };
       const tgt = S(site.cx, site.cy, site.base);
-      sun.target.position.copy(tgt); sun.position.copy(tgt).add(S(sv[0] * 900, sv[1] * 900, sv[2] * 900));
+      sun.target.position.copy(tgt); sun.position.copy(tgt).add(S(sv[0] * SHADOW.dist, sv[1] * SHADOW.dist, sv[2] * SHADOW.dist));
       const day = Math.max(0, Math.min(1, s.apparentElevation / 12));
       sun.intensity = 2.6 * day; hemi.intensity = 0.55 + 0.75 * day;
       sun.color.setHSL(0.09, 0.55 + 0.35 * (1 - day), 0.82 + 0.1 * day);
@@ -494,5 +502,5 @@
     requestAnimationFrame(frame);
     return P;
   }
-  root.ESHPresent = { createPresenter };
+  root.ESHPresent = { createPresenter, shadow: SHADOW };
 })(typeof self !== 'undefined' ? self : this);

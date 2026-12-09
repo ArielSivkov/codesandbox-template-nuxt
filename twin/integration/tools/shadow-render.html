@@ -6,6 +6,7 @@
 <script src="../world/js/sim.js"></script>
 <script>window.YZW = { register() {} };</script>
 <script src="../world/adapters/61-beauty.js"></script>
+<script src="../world/mods/present/js/present.js"></script>
 <script>
 const T = THREE, B = window.YZBeauty;
 const R = new T.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
@@ -14,17 +15,21 @@ R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;   // כמו 6
 /** opts: {foot:[[x,z]..], h, az, el (מעלות, אזימוט אמיתי בצירי העולם x מזרח z דרום), tier, view:{half, px}, side:bool}
  *  מחזיר {w,h,on:Uint8Array lum, off:Uint8Array lum, nb, bias, texel} */
 window.renderShadow = function (o) {
-  const scene = new T.Scene(), sh = B.shadow, tier = o.tier || 'medium';
+  const scene = new T.Scene(), tier = o.tier || 'medium';
+  // שכבות present-touch / present-desk: הגדרות הצל של מצגת היזם (mods/present/js/present.js, ESHPresent.shadow) – מסגרת קבועה, טווח עומק אחר
+  const PS = window.ESHPresent && window.ESHPresent.shadow, isP = tier.startsWith('present-');
+  const sh = isP ? { extent: { [tier]: PS.extent }, size: { [tier]: PS.size(tier === 'present-touch') }, radius: PS.radius, params: PS.params } : B.shadow;
+  const NEAR = isP ? PS.near : 1, FAR = isP ? PS.far : 900, DIST = isP ? PS.dist : 400;
   const E = sh.extent[tier], n = sh.size[tier], texel = 2 * E / n;
   // three (r155+): Lambert = עוצמה·cosθ/π. הקרקע המוארת מנורמלת ל-0.85 (סביבה 0.05 + שמש 0.8) בכל גובה שמש – ניגוד זהה לכל המקרים
   const AMB = 0.05, amb = new T.AmbientLight(0xffffff, AMB * Math.PI); scene.add(amb);
   const sun = new T.DirectionalLight(0xffffff, 0.8 * Math.PI / Math.sin(o.el * Math.PI / 180)); scene.add(sun); scene.add(sun.target);
   sun.castShadow = true; sun.shadow.mapSize.set(n, n);
-  const sc = sun.shadow.camera; sc.left = sc.bottom = -E; sc.right = sc.top = E; sc.near = 1; sc.far = 900; sc.updateProjectionMatrix();
+  const sc = sun.shadow.camera; sc.left = sc.bottom = -E; sc.right = sc.top = E; sc.near = NEAR; sc.far = FAR; sc.updateProjectionMatrix();
   const p = sh.params(texel, o.el); sun.shadow.radius = sh.radius; sun.shadow.bias = p.bias; sun.shadow.normalBias = p.normalBias;
   const v = SIM.sunVector({ azimuth: o.az, elevation: o.el }, 0), d = new T.Vector3(v.x, v.y, v.z).normalize();
   const tx = o.target ? o.target[0] : 0, tz = o.target ? o.target[1] : 0;
-  sun.target.position.set(tx, 0, tz); sun.position.set(tx + d.x * 400, d.y * 400, tz + d.z * 400);
+  sun.target.position.set(tx, 0, tz); sun.position.set(tx + d.x * DIST, d.y * DIST, tz + d.z * DIST);
   const ground = new T.Mesh(new T.PlaneGeometry(2000, 2000).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ color: 0xffffff }));
   ground.receiveShadow = true; scene.add(ground);   // כמו terrain בעולם: מקבל, לא מטיל
   const shape = new T.Shape(o.foot.map(([x, z]) => new T.Vector2(x, -z)));

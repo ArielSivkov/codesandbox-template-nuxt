@@ -1,4 +1,4 @@
-// בדיקת דפדפן: הצל שהעולם מצייר (מפת צללים של three, הגדרות adapters/61-beauty.js) מול הצל המדויק של physics/src/shadow.js
+// בדיקת דפדפן: הצל שהעולם מצייר (מפת צללים של three, הגדרות adapters/61-beauty.js; ומצגת היזם – ESHPresent.shadow, שכבות present-*) מול הצל המדויק של physics/src/shadow.js
 // (shadowRegions – סכום מינקובסקי, נבדק מול צעידה לאורך הקרן). בניין L (30×30 עם חריץ 20×20, גובה 20 מ') על קרקע שטוחה.
 //   node integration/tools/test-shadow-render.js [base]   (base = http://localhost:8952 – השרת שמגיש את integration/)
 // מודד: ① קצה הצל לאורך כיוון הצל (מ'), ② IoU של הצל על הקרקע מחוץ לטביעה, ③ "אקנה" – פיקסלים מוצלים על גג/קיר מואר של תיבה.
@@ -20,7 +20,7 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
   const BOX = [[-10, -10], [10, -10], [10, 10], [-10, 10]];
   const H = 20, cases = [[160, 60], [200, 45], [240, 30], [110, 20], [265, 15], [95, 10], [250, 5]];   // [אזימוט, גובה]
   const out = [];
-  for (const tier of (process.env.SHADOW_TIERS || 'medium,high').split(',')) for (const [az, el] of cases) {
+  for (const tier of (process.env.SHADOW_TIERS || 'medium,high,present-touch,present-desk').split(',')) for (const [az, el] of cases) {
     const sd = { x: Math.sin(az * D2R) * Math.cos(el * D2R), y: Math.sin(el * D2R), z: -Math.cos(az * D2R) * Math.cos(el * D2R) };
     const len = H / Math.tan(el * D2R), hx = -Math.sin(az * D2R), hz = Math.cos(az * D2R);    // כיוון הצל (הרחק מהשמש)
     const half = Math.ceil((len + 25) / 2 / 5) * 5 + 10, c = [hx * len / 2, hz * len / 2], px = Math.round(half * 2 / 0.25);   // 0.25 מ' לפיקסל
@@ -52,11 +52,14 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
   await b.close();
   const worst = Math.max(...out.map(o => Math.abs(o.dTip)));
   // סף: ±1 מ' בשמש 10° ומעלה; ב-5° ±2 מ' (דיוק שלב 1: מיקום ±2 מ'), כי normalBias·cot(5°) לבדו ~1.7 מ' – מסומן מקורב ב-61-beauty.js
-  const tol = el => el >= 10 ? 1.0 : 2.0;
+  // מצגת היזם בטלפון (present-touch): מפה 2048 על מסגרת קבועה של 640 מ' – טקסל 0.31 מ', כפול מהעולם; הסף בהתאם (±1.5 / ±2.5 מ'),
+  // ו-IoU ≥ 0.90 (שוליים מטושטשים ברדיוס PCF 3 על צל קצר בשמש גבוהה). שאר השכבות – הסף של העולם.
+  const tol = (el, tier) => tier === 'present-touch' ? (el >= 10 ? 1.5 : 2.5) : (el >= 10 ? 1.0 : 2.0);
+  const iouMin = tier => tier.startsWith('present-') ? 0.90 : 0.95, acneMax = tier => tier === 'present-touch' ? 0.003 : 0.002;
   ok(errs.length === 0, `אין שגיאות JS (${errs.length})`);
-  for (const o of out) ok(Math.abs(o.dTip) <= tol(o.el), `${o.tier} ${o.el}°: קצה הצל ${o.dTip.toFixed(2)} מ' מהמדויק (≤ ${tol(o.el)})`);
-  for (const o of out) ok(o.iou >= 0.95, `${o.tier} ${o.el}°: IoU ${o.iou.toFixed(4)} ≥ 0.95`);
-  for (const o of out) ok(o.roof <= 0.002 && o.wall <= 0.002 && o.tile <= 0.002, `${o.tier} ${o.el}°: בלי אקנה (גג ${(o.roof * 100).toFixed(2)}%, קיר ${(o.wall * 100).toFixed(2)}%, רעפים ${(o.tile * 100).toFixed(2)}% ≤ 0.2%)`);
+  for (const o of out) ok(Math.abs(o.dTip) <= tol(o.el, o.tier), `${o.tier} ${o.el}°: קצה הצל ${o.dTip.toFixed(2)} מ' מהמדויק (≤ ${tol(o.el, o.tier)})`);
+  for (const o of out) ok(o.iou >= iouMin(o.tier), `${o.tier} ${o.el}°: IoU ${o.iou.toFixed(4)} ≥ ${iouMin(o.tier)}`);
+  for (const o of out) { const A = acneMax(o.tier); ok(o.roof <= A && o.wall <= A && o.tile <= A, `${o.tier} ${o.el}°: בלי אקנה (גג ${(o.roof * 100).toFixed(2)}%, קיר ${(o.wall * 100).toFixed(2)}%, רעפים ${(o.tile * 100).toFixed(2)}% ≤ ${(A * 100).toFixed(1)}%)`); }
   console.log(`הסטייה הגדולה בקצה הצל: ${worst.toFixed(2)} מ'`);
   if (process.env.SHADOW_JSON) require('fs').writeFileSync(process.env.SHADOW_JSON, JSON.stringify(out, null, 1));
   process.exit(fail ? 1 : 0);
