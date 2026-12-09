@@ -4,7 +4,7 @@
 ## כללי
 59 agents,60 kav,69 place-itm,70 lighthouse,78 street-gate,79 jonah-plaque,80 home-playground,93 chess-station
 ## גבעת יונה
-71 pergola,72 water-towers,73 wood-stairs,74 path-fence,76 benches,77 graffiti-wall,100 trees,101 path,104 railing,105 trash-bin,399 path-lights,405 grass-patches
+71 pergola,72 water-towers,73 wood-stairs,74 path-fence,76 benches,77 graffiti-wall,100 trees,101 path,104 railing,105 trash-bin,399 path-lights,405 grass-patches,407 drinking-fountain,408 picnic-table,409 info-sign,411 dog-bag-dispenser
 ## טיילת
 75 bollards,81 railing
 ## הארז
