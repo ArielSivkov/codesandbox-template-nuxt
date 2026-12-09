@@ -34,53 +34,61 @@
       && typeof T.BoxGeometry === 'function' && typeof T.PlaneGeometry === 'function'
       && typeof T.MeshStandardMaterial === 'function');
   }
-  function free(root) {
+  function free(root, extra) {
     const seen = new Set();
-    if (tex) { seen.add(tex); try { if (typeof tex.dispose === 'function') tex.dispose(); } catch (_) {} tex = null; }
-    if (!root) return;
-    try {
-      if (!root.userData) root.userData = {};
-      if (!Object.isFrozen(root.userData)) root.userData.__disposed = true;
-    } catch (_) {}
-    try { if (root.parent && typeof root.parent.remove === 'function') root.parent.remove(root); } catch (_) {}
-    try {
-      if (typeof root.traverse === 'function') {
-        root.traverse(o => {
-          if (!o) return;
-          if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); try { if (typeof o.geometry.dispose === 'function') o.geometry.dispose(); } catch (_) {} }
-          const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-          for (const m of ms) if (m && !seen.has(m)) {
-            seen.add(m);
-            if (m.map && !seen.has(m.map)) { seen.add(m.map); try { if (typeof m.map.dispose === 'function') m.map.dispose(); } catch (_) {} }
-            try { if (typeof m.dispose === 'function') m.dispose(); } catch (_) {}
-          }
-        });
-      }
-    } catch (_) {}
-  }
-  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
-  YZW.register({ id: 'lab-givat-yona-graffiti-wall', order: 77,
-    init(world) {
-      free(grp); grp = null;
-      const placeFn = getPlaceFn();
-      const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
-      if (typeof THREE === 'undefined' || !hasThree(THREE) || (!placeFn && !hasScene)) return;
-      let g = null;
+    const disp = o => {
+      if (!o || seen.has(o)) return;
+      seen.add(o);
+      if (o.map && !seen.has(o.map)) { seen.add(o.map); try { if (typeof o.map.dispose === 'function') o.map.dispose(); } catch (_) {} }
+      try { if (typeof o.dispose === 'function') o.dispose(); } catch (_) {}
+    };
+    if (tex) { disp(tex); tex = null; }
+    if (root) {
       try {
-        const T = THREE; g = new T.Group(); g.name = 'lab-givat-yona-graffiti-wall';
-        const plain = new T.MeshStandardMaterial({ color: 0xbdb6a8, roughness: 0.95 });
-        tex = mural();
-        const painted = new T.MeshStandardMaterial({ map: tex, roughness: 0.9 });
-        const geo = new T.BoxGeometry(LEN, H, TH); geo.translate(0, H / 2, 0);
-        const wall = new T.Mesh(geo, [plain, plain, plain, plain, painted, plain]); // פאה 4 = ‎+z
-        wall.castShadow = wall.receiveShadow = true; g.add(wall);
-        const path = new T.Mesh(new T.PlaneGeometry(LEN, PATH_W), new T.MeshStandardMaterial({ color: 0x9e3b2f, roughness: 0.95 }));
-        path.rotation.x = -Math.PI / 2; path.position.set(0, 0.03, TH / 2 + PATH_W / 2); path.receiveShadow = true; g.add(path);
-        if (placeFn) placeFn(g, E, N); else world.scene.add(g);
-        grp = g;
-      } catch (_) {
-        free(g); grp = null;
-      }
-    },
-    update() {}, dispose() { free(grp); grp = null; } });
+        if (!root.userData) root.userData = {};
+        if (!Object.isFrozen(root.userData)) root.userData.__disposed = true;
+      } catch (_) {}
+      try { if (root.parent && typeof root.parent.remove === 'function') root.parent.remove(root); } catch (_) {}
+      try {
+        if (typeof root.traverse === 'function') {
+          root.traverse(o => {
+            if (!o) return;
+            if (o.geometry) disp(o.geometry);
+            const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+            for (const m of ms) disp(m);
+          });
+        }
+      } catch (_) {}
+    }
+    if (Array.isArray(extra)) for (const x of extra) disp(x);
+  }
+  try {
+    if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
+    YZW.register({ id: 'lab-givat-yona-graffiti-wall', order: 77,
+      init(world) {
+        free(grp); grp = null;
+        const placeFn = getPlaceFn();
+        const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
+        if (typeof THREE === 'undefined' || !hasThree(THREE) || (!placeFn && !hasScene)) return;
+        let g = null;
+        const owned = [];
+        const track = o => { if (o) owned.push(o); return o; };
+        try {
+          const T = THREE; g = new T.Group(); g.name = 'lab-givat-yona-graffiti-wall';
+          const plain = track(new T.MeshStandardMaterial({ color: 0xbdb6a8, roughness: 0.95 }));
+          tex = track(mural());
+          const painted = track(new T.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
+          const geo = track(new T.BoxGeometry(LEN, H, TH)); geo.translate(0, H / 2, 0);
+          const wall = new T.Mesh(geo, [plain, plain, plain, plain, painted, plain]); // פאה 4 = ‎+z
+          wall.castShadow = wall.receiveShadow = true; g.add(wall);
+          const path = new T.Mesh(track(new T.PlaneGeometry(LEN, PATH_W)), track(new T.MeshStandardMaterial({ color: 0x9e3b2f, roughness: 0.95 })));
+          path.rotation.x = -Math.PI / 2; path.position.set(0, 0.03, TH / 2 + PATH_W / 2); path.receiveShadow = true; g.add(path);
+          if (placeFn) placeFn(g, E, N); else world.scene.add(g);
+          grp = g;
+        } catch (_) {
+          free(g, owned); grp = null;
+        }
+      },
+      update() {}, dispose() { free(grp); grp = null; } });
+  } catch (_) {}
 })();

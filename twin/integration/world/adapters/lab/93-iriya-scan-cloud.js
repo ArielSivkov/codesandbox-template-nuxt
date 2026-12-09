@@ -56,39 +56,48 @@
     const n0 = (typeof d.N0 === 'number' && Number.isFinite(d.N0)) ? d.N0 : N;
     const dx = e0 - E, dz = -(n0 - N), pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { pos[i * 3] = q[i * 3] / 100 + dx; pos[i * 3 + 1] = q[i * 3 + 1] / 100; pos[i * 3 + 2] = q[i * 3 + 2] / 100 + dz; }
-    const geo = new T.BufferGeometry();
-    geo.setAttribute('position', new T.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new T.BufferAttribute(rgb.subarray(0, n * 3), 3, true));
-    geo.computeBoundingSphere();
-    const mat = new T.PointsMaterial({ size: 0.12, sizeAttenuation: true, vertexColors: true });
-    pts = new T.Points(geo, mat); pts.name = 'iriya-scan-points'; pts.frustumCulled = false;
-    try { if (g && typeof g.add === 'function') g.add(pts); else freePts(); } catch (_) { freePts(); }
+    let geo = null, mat = null;
+    try {
+      geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+      geo.setAttribute('color', new T.BufferAttribute(rgb.subarray(0, n * 3), 3, true));
+      geo.computeBoundingSphere();
+      mat = new T.PointsMaterial({ size: 0.12, sizeAttenuation: true, vertexColors: true });
+      pts = new T.Points(geo, mat); pts.name = 'iriya-scan-points'; pts.frustumCulled = false;
+      if (g && typeof g.add === 'function') g.add(pts); else freePts();
+    } catch (_) {
+      freePts();
+      try { if (geo && typeof geo.dispose === 'function') geo.dispose(); } catch (_) {}
+      try { if (mat && typeof mat.dispose === 'function') mat.dispose(); } catch (_) {}
+    }
   }
 
-  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
-  YZW.register({ id: 'lab-iriya-scan-cloud', order: 93,
-    init(world) {
-      const myGen = ++gen;
-      freeAll();
-      const placeFn = getPlaceFn();
-      const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
-      if (typeof THREE === 'undefined' || !THREE || typeof THREE.Group !== 'function' || (!placeFn && !hasScene)) { alive = false; return; }
-      g = new THREE.Group(); g.name = 'lab-iriya-scan-cloud (משוער)'; alive = true;
-      try {
-        if (placeFn) placeFn(g, E, N); else world.scene.add(g);
-      } catch (_) { alive = false; freeAll(); return; }
-      let f = null;
-      try { f = typeof window !== 'undefined' && window.fetch; } catch (_) {}
-      if (typeof f !== 'function') return;
-      try {
-        f.call(window, SRC).then(r => (r && r.ok) ? r.json() : Promise.reject(new Error('HTTP ' + (r ? r.status : 'no-response'))))
-          .then(d => { if (alive && g && myGen === gen) build(d); })
-          .catch(e => { try { if (typeof console !== 'undefined' && console.warn) console.warn('iriya scan cloud:', e && e.message ? e.message : String(e)); } catch (_) {} });
-      } catch (_) {}
-    },
-    dispose() {
-      gen++;
-      alive = false;
-      freeAll();
-    } });
+  try {
+    if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
+    YZW.register({ id: 'lab-iriya-scan-cloud', order: 93,
+      init(world) {
+        const myGen = ++gen;
+        freeAll();
+        const placeFn = getPlaceFn();
+        const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
+        if (typeof THREE === 'undefined' || !THREE || typeof THREE.Group !== 'function' || (!placeFn && !hasScene)) { alive = false; return; }
+        try {
+          g = new THREE.Group(); g.name = 'lab-iriya-scan-cloud (משוער)'; alive = true;
+          if (placeFn) placeFn(g, E, N); else world.scene.add(g);
+        } catch (_) { alive = false; freeAll(); return; }
+        let f = null;
+        try { f = typeof window !== 'undefined' && window.fetch; } catch (_) {}
+        if (typeof f !== 'function') return;
+        try {
+          f.call(window, SRC).then(r => (r && r.ok) ? r.json() : Promise.reject(new Error('HTTP ' + (r ? r.status : 'no-response'))))
+            .then(d => { if (alive && g && myGen === gen) build(d); })
+            .catch(e => { try { if (typeof console !== 'undefined' && console.warn) console.warn('iriya scan cloud:', e && e.message ? e.message : String(e)); } catch (_) {} });
+        } catch (_) {}
+      },
+      dispose() {
+        gen++;
+        alive = false;
+        freeAll();
+      } });
+  } catch (_) {}
 })();

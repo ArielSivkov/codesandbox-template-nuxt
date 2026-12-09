@@ -11,48 +11,57 @@
     return !!(T && typeof T.Group === 'function' && typeof T.Mesh === 'function'
       && typeof T.BoxGeometry === 'function' && typeof T.MeshStandardMaterial === 'function');
   }
-  function free(root) {
-    if (!root) return;
-    try {
-      if (!root.userData) root.userData = {};
-      if (!Object.isFrozen(root.userData)) root.userData.__disposed = true;
-    } catch (_) {}
-    try { if (root.parent && typeof root.parent.remove === 'function') root.parent.remove(root); } catch (_) {}
-    const gs = new Set(), ms = new Set(), ts = new Set();
-    try {
-      if (typeof root.traverse === 'function') root.traverse(c => {
-        if (!c || !c.isMesh) return;
-        if (c.geometry) gs.add(c.geometry);
-        const mats = Array.isArray(c.material) ? c.material : (c.material ? [c.material] : []);
-        for (const m of mats) if (m) { ms.add(m); if (m.map) ts.add(m.map); }
-        if (c.isInstancedMesh && typeof c.dispose === 'function') try { c.dispose(); } catch (_) {}
-      });
-    } catch (_) {}
-    gs.forEach(x => { try { if (typeof x.dispose === 'function') x.dispose(); } catch (_) {} });
-    ts.forEach(x => { try { if (typeof x.dispose === 'function') x.dispose(); } catch (_) {} });
-    ms.forEach(x => { try { if (typeof x.dispose === 'function') x.dispose(); } catch (_) {} });
-  }
-  if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
-  YZW.register({ id: 'lab-haerez-electric-cabinet', order: 93,
-    init(world) {
-      free(g); g = null;
-      const placeFn = getPlaceFn();
-      const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
-      if (typeof THREE === 'undefined' || !hasThree(THREE) || (!placeFn && !hasScene)) return;
-      // כל המידות משוער
-      let built = null;
+  function free(root, extra) {
+    const seen = new Set();
+    const disp = o => {
+      if (!o || seen.has(o)) return;
+      seen.add(o);
+      if (o.map && !seen.has(o.map)) { seen.add(o.map); try { if (typeof o.map.dispose === 'function') o.map.dispose(); } catch (_) {} }
+      try { if (typeof o.dispose === 'function') o.dispose(); } catch (_) {}
+    };
+    if (root) {
       try {
-        const T = THREE;
-        const plinth = new T.Mesh(new T.BoxGeometry(1.3, 0.15, 0.5), new T.MeshStandardMaterial({ color: 0xa8a39a, roughness: 0.7 }));
-        plinth.position.y = 0.075;
-        const body = new T.Mesh(new T.BoxGeometry(1.2, 1.4, 0.4), new T.MeshStandardMaterial({ color: 0x9ea3a1, roughness: 0.7 }));
-        body.position.y = 0.15 + 0.7;
-        built = new T.Group(); built.name = 'lab-haerez-electric-cabinet'; built.add(plinth, body);
-        if (placeFn) placeFn(built, E, N); else world.scene.add(built);
-        g = built;
-      } catch (_) {
-        free(built); g = null;
-      }
-    },
-    dispose() { free(g); g = null; } });
+        if (!root.userData) root.userData = {};
+        if (!Object.isFrozen(root.userData)) root.userData.__disposed = true;
+      } catch (_) {}
+      try { if (root.parent && typeof root.parent.remove === 'function') root.parent.remove(root); } catch (_) {}
+      try {
+        if (typeof root.traverse === 'function') root.traverse(c => {
+          if (!c || !c.isMesh) return;
+          if (c.geometry) disp(c.geometry);
+          const mats = Array.isArray(c.material) ? c.material : (c.material ? [c.material] : []);
+          for (const m of mats) disp(m);
+          if (c.isInstancedMesh) disp(c);
+        });
+      } catch (_) {}
+    }
+    if (Array.isArray(extra)) for (const x of extra) disp(x);
+  }
+  try {
+    if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
+    YZW.register({ id: 'lab-haerez-electric-cabinet', order: 93,
+      init(world) {
+        free(g); g = null;
+        const placeFn = getPlaceFn();
+        const hasScene = !!(world && world.scene && typeof world.scene.add === 'function');
+        if (typeof THREE === 'undefined' || !hasThree(THREE) || (!placeFn && !hasScene)) return;
+        // כל המידות משוער
+        let built = null;
+        const owned = [];
+        const track = o => { if (o) owned.push(o); return o; };
+        try {
+          const T = THREE;
+          const plinth = new T.Mesh(track(new T.BoxGeometry(1.3, 0.15, 0.5)), track(new T.MeshStandardMaterial({ color: 0xa8a39a, roughness: 0.7 })));
+          plinth.position.y = 0.075;
+          const body = new T.Mesh(track(new T.BoxGeometry(1.2, 1.4, 0.4)), track(new T.MeshStandardMaterial({ color: 0x9ea3a1, roughness: 0.7 })));
+          body.position.y = 0.15 + 0.7;
+          built = new T.Group(); built.name = 'lab-haerez-electric-cabinet'; built.add(plinth, body);
+          if (placeFn) placeFn(built, E, N); else world.scene.add(built);
+          g = built;
+        } catch (_) {
+          free(built, owned); g = null;
+        }
+      },
+      dispose() { free(g); g = null; } });
+  } catch (_) {}
 })();

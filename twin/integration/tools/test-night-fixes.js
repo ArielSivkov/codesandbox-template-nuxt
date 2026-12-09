@@ -17168,6 +17168,187 @@ print(json.dumps({"a": gA.get("ok") is False, "b": gB1.get("ok") is False and gB
         ok(f782a, 'סבב 186 / F782 (א): adapters/lab/81-lido-railing.js בולם זריקה ב-YZW.register');
         ok(f782b, 'סבב 186 / F782 (ב): adapters/lab/81-lido-railing.js משחרר חומר וגאומטריה בכשל BoxGeometry');
         ok(f782c, 'סבב 186 / F782 (ג): adapters/lab/81-lido-railing.js משחרר משאבים בכשל InstancedMesh ומתאושש בניסיון חוזר');
+
+        // --- סבבים 187–191: F783–F802 (60 בדיקות קבועות) ---
+        const testLab187 = (rel, ctorA, nthA, minA, ctorB, nthB, minB) => {
+          const src = fs.readFileSync(path.join(TWIN126, 'integration/world/adapters/lab/' + rel), 'utf8');
+          let a = false, b = false, c = false;
+          try {
+            new Function('YZW', 'window', 'THREE', src)({ register() { throw new Error('r'); } }, {}, mkT182([]));
+            a = true;
+          } catch (_) {}
+          try {
+            const cr = [], T = mkT182(cr);
+            const Orig = T[ctorA]; let n = 0;
+            T[ctorA] = function (...args) { if (++n === nthA) throw new Error('a'); return new Orig(...args); };
+            let def = null; new Function('YZW', 'window', 'THREE', src)({ register(d) { def = d; } }, {}, T);
+            def.init({ scene: new T.Group() });
+            b = cr.length >= minA && cr.filter(x => !x.obj.disposed).length === 0;
+          } catch (_) {}
+          try {
+            const cr = [], T = mkT182(cr);
+            const Orig = T[ctorB]; let n = 0, fail = true;
+            T[ctorB] = function (...args) { if (fail && ++n === nthB) throw new Error('b'); return new Orig(...args); };
+            let def = null; new Function('YZW', 'window', 'THREE', src)({ register(d) { def = d; } }, {}, T);
+            def.init({ scene: new T.Group() });
+            const l1 = cr.filter(x => !x.obj.disposed).length;
+            fail = false; def.init({ scene: new T.Group() }); def.dispose();
+            const l2 = cr.filter(x => !x.obj.disposed).length;
+            c = cr.length >= minB && l1 === 0 && l2 === 0;
+          } catch (_) {}
+          return [a, b, c];
+        };
+
+        // --- R187 (F783-F786) ---
+        const [f783a, f783b, f783c] = testLab187('71-givat-yona-pergola.js', 'BoxGeometry', 3, 4, 'InstancedMesh', 1, 8);
+        ok(f783a, 'סבב 187 / F783 (א): adapters/lab/71-givat-yona-pergola.js בולם זריקה ב-YZW.register');
+        ok(f783b, 'סבב 187 / F783 (ב): adapters/lab/71-givat-yona-pergola.js משחרר משאבי GPU חלקיים בכשל בנייה');
+        ok(f783c, 'סבב 187 / F783 (ג): adapters/lab/71-givat-yona-pergola.js מתאושש מכשל InstancedMesh ללא דליפה');
+
+        const [f784a, f784b, f784c] = testLab187('72-givat-yona-water-towers.js', 'CylinderGeometry', 2, 3, 'Mesh', 1, 8);
+        ok(f784a, 'סבב 187 / F784 (א): adapters/lab/72-givat-yona-water-towers.js בולם זריקה ב-YZW.register');
+        ok(f784b, 'סבב 187 / F784 (ב): adapters/lab/72-givat-yona-water-towers.js משחרר משאבי GPU חלקיים בכשל בנייה');
+        ok(f784c, 'סבב 187 / F784 (ג): adapters/lab/72-givat-yona-water-towers.js מתאושש מכשל Mesh ללא דליפה');
+
+        const [f785a, f785b, f785c] = testLab187('75-promenade-bollards.js', 'CylinderGeometry', 2, 1, 'InstancedMesh', 2, 8);
+        ok(f785a, 'סבב 187 / F785 (א): adapters/lab/75-promenade-bollards.js בולם זריקה ב-YZW.register');
+        ok(f785b, 'סבב 187 / F785 (ב): adapters/lab/75-promenade-bollards.js משחרר משאבי GPU חלקיים בכשל בנייה');
+        ok(f785c, 'סבב 187 / F785 (ג): adapters/lab/75-promenade-bollards.js מתאושש מכשל InstancedMesh ללא דליפה');
+
+        const [f786a, f786b, f786c] = testLab187('76-givat-yona-benches.js', 'BoxGeometry', 3, 4, 'InstancedMesh', 2, 10);
+        ok(f786a, 'סבב 187 / F786 (א): adapters/lab/76-givat-yona-benches.js בולם זריקה ב-YZW.register');
+        ok(f786b, 'סבב 187 / F786 (ב): adapters/lab/76-givat-yona-benches.js משחרר משאבי GPU חלקיים בכשל בנייה');
+        ok(f786c, 'סבב 187 / F786 (ג): adapters/lab/76-givat-yona-benches.js מתאושש מכשל InstancedMesh ללא דליפה');
+
+        // --- R188 (F787-F790) ---
+        const [f787a, f787b, f787c] = testLab187('77-givat-yona-graffiti-wall.js', 'BoxGeometry', 1, 2, 'MeshStandardMaterial', 3, 9);
+        ok(f787a, 'סבב 188 / F787 (א): adapters/lab/77-givat-yona-graffiti-wall.js בולם זריקה ב-YZW.register');
+        ok(f787b, 'סבב 188 / F787 (ב): adapters/lab/77-givat-yona-graffiti-wall.js משחרר חומרים בכשל BoxGeometry');
+        ok(f787c, 'סבב 188 / F787 (ג): adapters/lab/77-givat-yona-graffiti-wall.js מתאושש מכשל חומר שביל ללא דליפה');
+
+        const [f788a, f788b, f788c] = testLab187('78-street-gate.js', 'BoxGeometry', 2, 3, 'InstancedMesh', 1, 10);
+        ok(f788a, 'סבב 188 / F788 (א): adapters/lab/78-street-gate.js בולם זריקה ב-YZW.register');
+        ok(f788b, 'סבב 188 / F788 (ב): adapters/lab/78-street-gate.js משחרר משאבי GPU חלקיים בכשל בנייה');
+        ok(f788c, 'סבב 188 / F788 (ג): adapters/lab/78-street-gate.js מתאושש מכשל InstancedMesh ללא דליפה');
+
+        let f789a = false, f789b = false, f789c = false;
+        try {
+          const s79 = fs.readFileSync(path.join(TWIN126, 'integration/world/adapters/lab/79-jonah-plaque.js'), 'utf8');
+          new Function('YZW', 'window', 'THREE', s79)({ register() { throw new Error('r'); } }, {}, mkT182([]));
+          f789a = true;
+          const T79g = mkT182([]); const sc79 = new T79g.Group(); T79g.Group = function () { throw new Error('g'); };
+          let d79g = null; new Function('YZW', 'window', 'THREE', s79)({ register(d) { d79g = d; } }, {}, T79g);
+          d79g.init({ scene: sc79 }); f789b = true;
+          const cr79 = [], T79 = mkT182(cr79), OM = T79.MeshStandardMaterial; let mn = 0, fail = true;
+          T79.MeshStandardMaterial = function (...a) { if (fail && ++mn === 2) throw new Error('m2'); return new OM(...a); };
+          let d79 = null; new Function('YZW', 'window', 'THREE', s79)({ register(d) { d79 = d; } }, {}, T79);
+          d79.init({ scene: new T79.Group() }); const l1 = cr79.filter(x => !x.obj.disposed).length;
+          fail = false; d79.init({ scene: new T79.Group() }); d79.dispose();
+          f789c = cr79.length >= 6 && l1 === 0 && cr79.filter(x => !x.obj.disposed).length === 0;
+        } catch (_) {}
+        ok(f789a, 'סבב 188 / F789 (א): adapters/lab/79-jonah-plaque.js בולם זריקה ב-YZW.register');
+        ok(f789b, 'סבב 188 / F789 (ב): adapters/lab/79-jonah-plaque.js בולם זריקה של THREE.Group ב-init');
+        ok(f789c, 'סבב 188 / F789 (ג): adapters/lab/79-jonah-plaque.js משחרר משאבים חלקיים ומתאושש בניסיון חוזר');
+
+        let f790a = false, f790b = false, f790c = false;
+        try {
+          const s84 = fs.readFileSync(path.join(TWIN126, 'integration/world/adapters/lab/84-haerez-bins.js'), 'utf8');
+          new Function('YZW', 'window', 'THREE', s84)({ register() { throw new Error('r'); } }, {}, mkT182([]));
+          f790a = true;
+          const T84g = mkT182([]); const sc84 = new T84g.Group(); T84g.Group = function () { throw new Error('g'); };
+          let d84g = null; new Function('YZW', 'window', 'THREE', s84)({ register(d) { d84g = d; } }, {}, T84g);
+          d84g.init({ scene: sc84 }); f790b = true;
+          const cr84 = [], T84 = mkT182(cr84), OC = T84.CylinderGeometry; let fail = true;
+          T84.CylinderGeometry = function (...a) { if (fail) throw new Error('c'); return new OC(...a); };
+          let d84 = null; new Function('YZW', 'window', 'THREE', s84)({ register(d) { d84 = d; } }, {}, T84);
+          d84.init({ scene: new T84.Group() }); const l1 = cr84.filter(x => !x.obj.disposed).length;
+          fail = false; d84.init({ scene: new T84.Group() }); d84.dispose();
+          f790c = cr84.length >= 11 && l1 === 0 && cr84.filter(x => !x.obj.disposed).length === 0;
+        } catch (_) {}
+        ok(f790a, 'סבב 188 / F790 (א): adapters/lab/84-haerez-bins.js בולם זריקה ב-YZW.register');
+        ok(f790b, 'סבב 188 / F790 (ב): adapters/lab/84-haerez-bins.js בולם זריקה של THREE.Group ב-init');
+        ok(f790c, 'סבב 188 / F790 (ג): adapters/lab/84-haerez-bins.js משחרר משאבים חלקיים ומתאושש בניסיון חוזר');
+
+        // --- R189 (F791-F794) ---
+        const [f791a, f791b, f791c] = testLab187('85-haerez-bollards.js', 'CylinderGeometry', 2, 2, 'InstancedMesh', 2, 8);
+        ok(f791a, 'סבב 189 / F791 (א): adapters/lab/85-haerez-bollards.js בולם זריקה ב-YZW.register');
+        ok(f791b, 'סבב 189 / F791 (ב): adapters/lab/85-haerez-bollards.js משחרר משאבי GPU חלקיים בכשל בנייה');
+        ok(f791c, 'סבב 189 / F791 (ג): adapters/lab/85-haerez-bollards.js מתאושש מכשל InstancedMesh ללא דליפה');
+
+        const [f792a, f792b, f792c] = testLab187('86-haerez-blue-gate.js', 'BoxGeometry', 3, 4, 'CylinderGeometry', 1, 11);
+        ok(f792a, 'סבב 189 / F792 (א): adapters/lab/86-haerez-blue-gate.js בולם זריקה ב-YZW.register');
+        ok(f792b, 'סבב 189 / F792 (ב): adapters/lab/86-haerez-blue-gate.js משחרר משאבי GPU חלקיים בכשל בנייה');
+        ok(f792c, 'סבב 189 / F792 (ג): adapters/lab/86-haerez-blue-gate.js מתאושש מכשל CylinderGeometry ללא דליפה');
+
+        const [f793a, f793b, f793c] = testLab187('87-haerez-white-fence.js', 'BoxGeometry', 3, 4, 'InstancedMesh', 2, 12);
+        ok(f793a, 'סבב 189 / F793 (א): adapters/lab/87-haerez-white-fence.js בולם זריקה ב-YZW.register');
+        ok(f793b, 'סבב 189 / F793 (ב): adapters/lab/87-haerez-white-fence.js משחרר משאבי GPU חלקיים בכשל בנייה');
+        ok(f793c, 'סבב 189 / F793 (ג): adapters/lab/87-haerez-white-fence.js מתאושש מכשל InstancedMesh ללא דליפה');
+
+        const [f794a, f794b, f794c] = testLab187('88-haerez-pergola-led.js', 'BoxGeometry', 3, 4, 'InstancedMesh', 3, 11);
+        ok(f794a, 'סבב 189 / F794 (א): adapters/lab/88-haerez-pergola-led.js בולם זריקה ב-YZW.register');
+        ok(f794b, 'סבב 189 / F794 (ב): adapters/lab/88-haerez-pergola-led.js משחרר משאבי GPU חלקיים בכשל בנייה');
+        ok(f794c, 'סבב 189 / F794 (ג): adapters/lab/88-haerez-pergola-led.js מתאושש מכשל InstancedMesh ללא דליפה');
+
+        // --- R190 (F795-F798) ---
+        const [f795a, f795b, f795c] = testLab187('89-haerez-planters.js', 'BoxGeometry', 2, 2, 'SphereGeometry', 1, 10);
+        ok(f795a, 'סבב 190 / F795 (א): adapters/lab/89-haerez-planters.js בולם זריקה ב-YZW.register');
+        ok(f795b, 'סבב 190 / F795 (ב): adapters/lab/89-haerez-planters.js משחרר משאבי GPU חלקיים בכשל בנייה');
+        ok(f795c, 'סבב 190 / F795 (ג): adapters/lab/89-haerez-planters.js מתאושש מכשל SphereGeometry ללא דליפה');
+
+        const [f796a, f796b, f796c] = testLab187('92-haerez-gate-pillars.js', 'BoxGeometry', 2, 2, 'InstancedMesh', 2, 8);
+        ok(f796a, 'סבב 190 / F796 (א): adapters/lab/92-haerez-gate-pillars.js בולם זריקה ב-YZW.register');
+        ok(f796b, 'סבב 190 / F796 (ב): adapters/lab/92-haerez-gate-pillars.js משחרר משאבי GPU חלקיים בכשל בנייה');
+        ok(f796c, 'סבב 190 / F796 (ג): adapters/lab/92-haerez-gate-pillars.js מתאושש מכשל InstancedMesh ללא דליפה');
+
+        const [f797a, f797b, f797c] = testLab187('93-haerez-electric-cabinet.js', 'BoxGeometry', 2, 2, 'Mesh', 2, 8);
+        ok(f797a, 'סבב 190 / F797 (א): adapters/lab/93-haerez-electric-cabinet.js בולם זריקה ב-YZW.register');
+        ok(f797b, 'סבב 190 / F797 (ב): adapters/lab/93-haerez-electric-cabinet.js משחרר משאבי GPU חלקיים בכשל בנייה');
+        ok(f797c, 'סבב 190 / F797 (ג): adapters/lab/93-haerez-electric-cabinet.js מתאושש מכשל Mesh ללא דליפה');
+
+        let f798a = false, f798b = false, f798c = false;
+        try {
+          const s93i = fs.readFileSync(path.join(TWIN126, 'integration/world/adapters/lab/93-iriya-scan-cloud.js'), 'utf8');
+          new Function('YZW', 'window', 'THREE', s93i)({ register() { throw new Error('r'); } }, {}, mkT182([]));
+          f798a = true;
+          const T93g = mkT182([]); const sc93 = new T93g.Group(); T93g.Group = function () { throw new Error('g'); };
+          let d93g = null; new Function('YZW', 'window', 'THREE', s93i)({ register(d) { d93g = d; } }, {}, T93g);
+          d93g.init({ scene: sc93 }); f798b = true;
+          const cr93 = [], T93 = mkT182(cr93);
+          T93.BufferGeometry = function () { const o = { disposed: false, setAttribute() {}, computeBoundingSphere() {}, dispose() { this.disposed = true; } }; cr93.push({ obj: o }); return o; };
+          T93.BufferAttribute = function (a, s) { this.array = a; this.itemSize = s; };
+          T93.PointsMaterial = function () { const o = { disposed: false, dispose() { this.disposed = true; } }; cr93.push({ obj: o }); return o; };
+          T93.Points = function () { throw new Error('pt'); };
+          const win93 = { atob: s => Buffer.from(s, 'base64').toString('binary'), fetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve({ n: 2, E0: 165802.21, N0: 633399.9, xyz: Buffer.from(new Uint8Array(12)).toString('base64'), rgb: Buffer.from(new Uint8Array(6)).toString('base64') }) }) };
+          let d93 = null; new Function('YZW', 'window', 'THREE', 'console', s93i)({ register(d) { d93 = d; } }, win93, T93, { warn() {} });
+          d93.init({ scene: new T93.Group() });
+          await new Promise(r => setTimeout(r, 30));
+          f798c = cr93.length === 2 && cr93.filter(x => !x.obj.disposed).length === 0;
+        } catch (_) {}
+        ok(f798a, 'סבב 190 / F798 (א): adapters/lab/93-iriya-scan-cloud.js בולם זריקה ב-YZW.register');
+        ok(f798b, 'סבב 190 / F798 (ב): adapters/lab/93-iriya-scan-cloud.js בולם זריקה של THREE.Group ב-init');
+        ok(f798c, 'סבב 190 / F798 (ג): adapters/lab/93-iriya-scan-cloud.js משחרר BufferGeometry ו-PointsMaterial בכשל Points');
+
+        // --- R191 (F799-F802) ---
+        const [f799a, f799b, f799c] = testLab187('94-haerez-mailboxes.js', 'BoxGeometry', 2, 2, 'InstancedMesh', 2, 8);
+        ok(f799a, 'סבב 191 / F799 (א): adapters/lab/94-haerez-mailboxes.js בולם זריקה ב-YZW.register');
+        ok(f799b, 'סבב 191 / F799 (ב): adapters/lab/94-haerez-mailboxes.js משחרר משאבי GPU חלקיים בכשל בנייה');
+        ok(f799c, 'סבב 191 / F799 (ג): adapters/lab/94-haerez-mailboxes.js מתאושש מכשל InstancedMesh ללא דליפה');
+
+        const [f800a, f800b, f800c] = testLab187('95-haerez-curb-paint.js', 'MeshStandardMaterial', 2, 2, 'InstancedMesh', 2, 6);
+        ok(f800a, 'סבב 191 / F800 (א): adapters/lab/95-haerez-curb-paint.js בולם זריקה ב-YZW.register');
+        ok(f800b, 'סבב 191 / F800 (ב): adapters/lab/95-haerez-curb-paint.js משחרר גאומטריה, שיבוט וחומרים בכשל בנייה');
+        ok(f800c, 'סבב 191 / F800 (ג): adapters/lab/95-haerez-curb-paint.js מתאושש מכשל InstancedMesh ללא דליפה');
+
+        const [f801a, f801b, f801c] = testLab187('96-haerez-bike-rack.js', 'BoxGeometry', 2, 2, 'InstancedMesh', 2, 6);
+        ok(f801a, 'סבב 191 / F801 (א): adapters/lab/96-haerez-bike-rack.js בולם זריקה ב-YZW.register');
+        ok(f801b, 'סבב 191 / F801 (ב): adapters/lab/96-haerez-bike-rack.js משחרר חומר, שיבוט וגאומטריות בכשל בנייה');
+        ok(f801c, 'סבב 191 / F801 (ג): adapters/lab/96-haerez-bike-rack.js מתאושש מכשל InstancedMesh ללא דליפה');
+
+        const [f802a, f802b, f802c] = testLab187('97-haerez-tree-guards.js', 'BoxGeometry', 2, 2, 'InstancedMesh', 2, 8);
+        ok(f802a, 'סבב 191 / F802 (א): adapters/lab/97-haerez-tree-guards.js בולם זריקה ב-YZW.register');
+        ok(f802b, 'סבב 191 / F802 (ב): adapters/lab/97-haerez-tree-guards.js משחרר משאבי GPU חלקיים בכשל בנייה');
+        ok(f802c, 'סבב 191 / F802 (ג): adapters/lab/97-haerez-tree-guards.js מתאושש מכשל InstancedMesh ללא דליפה');
       }
     }
   }
