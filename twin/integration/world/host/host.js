@@ -209,11 +209,13 @@ function sunPos(date) { const a = atmo(), o = { pressure: a.pressure, temperatur
   if (world.providers.sun) { try { return world.providers.sun(date, LAT, LON, o); } catch (e) { console.warn('[yzw] sun provider', e); } } return world.G27.SIM.sunPosition(date, LAT, LON, o); }
 const jdMs = jd => (jd - 2440587.5) * 86400000;
 function zman(y, mo, d, key) { if (!world.providers.zmanim) return null; try { const z = world.providers.zmanim(y, mo + 1, d, LAT, LON); const v = z && z.times && z.times[key]; return v ? jdMs(v) : null; } catch (e) { return null; } }
+// −0.833° = שבירה תקנית 34' + חצי קוטר 16' על הגובה הגאומטרי (NOAA/USNO/SPA) – לכן בלי שבירה כאן; עם שבירה היא נספרה פעמיים
+// והשקיעה יצאה מאוחרת ב-~89 שנ' (תוקן 09.12.2026, integration/tools/test-sunset-fallback.js מול NREL SPA)
 function sunsetUTC(y, mo, d) { // ms; זמני היום ממחלקת השמיים → פיזיקה → חיפוש בינארי על גובה −0.833°
   const zs = zman(y, mo, d, 'sunset'); if (zs) return zs;
   if (world.providers.sunTimes) { try { const r = world.providers.sunTimes(y, mo, d, LAT, LON); if (r && r.sunset) return +r.sunset; } catch (e) { /* */ } }
   let a = +fromIL(y, mo, d, 12 * 60), b = +fromIL(y, mo, d, 21 * 60);
-  for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (world.G27.SIM.sunPosition(new Date(m), LAT, LON).elevation > -0.833) a = m; else b = m; }
+  for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (world.G27.SIM.sunPosition(new Date(m), LAT, LON, { refraction: false }).elevation > -0.833) a = m; else b = m; }
   return (a + b) / 2;
 }
 function computeShabbat() {
