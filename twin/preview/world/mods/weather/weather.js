@@ -119,6 +119,11 @@ export function normalizeOpenMeteo(json, source = 'open-meteo') {
   if (json.current && json.current.time != null) {
     const c = json.current;
     out.current = rec(k => c[k], json.current_units, c.time, off);
+    // משקעים ב-current הם סכום של מרווח הרשומה (שדה interval, בשניות; לפי התיעוד current מבוסס על נתוני 15 דקות,
+    // ומשקעי 15 דקות = "Preceding 15 minutes sum"). בעולם 'rain' הוא מ"מ/שעה → מחלקים במשך המרווח בשעות.
+    // בלי interval בתשובה – משאירים כמו שהוא (לא מניחים מרווח שלא נמסר).
+    const iv = +c.interval;
+    if (out.current.precip_mm != null && Number.isFinite(iv) && iv > 0) out.current.precip_mm *= 3600 / iv;
   }
   const h = json.hourly;
   if (h) {
@@ -134,7 +139,10 @@ export function normalizeOpenMeteo(json, source = 'open-meteo') {
 }
 function nearest(list, t) { let b = null, bd = Infinity; for (const r of list) { const d = Math.abs(r.time - t); if (d < bd) { bd = d; b = r; } } return b; }
 
-/** אינטרפולציה בזמן t (ms) בין רשומות שעתיות. כיוון רוח מאונטרפל דרך רכיבי הווקטור (לא דרך מעלות, כדי לא לעבור דרך 180 בין 350 ל-10). */
+/** אינטרפולציה בזמן t (ms) בין רשומות שעתיות. כיוון רוח מאונטרפל דרך רכיבי הווקטור (לא דרך מעלות, כדי לא לעבור דרך 180 בין 350 ל-10).
+ *  משתנים מצטברים (תיעוד Open-Meteo, טבלת hourly): precipitation = "sum of the preceding hour", wind_gusts_10m = "maximum of the
+ *  preceding hour". הרשומה בזמן b מתארת את המרווח (a, b] – ולכן בזמן t בתוכו לוקחים את b כמו שהוא (מדרגה), לא ממוצע עם a,
+ *  שהיה מקדים גשם ומשבים בחצי שעה בממוצע (10.12.2026). משקעים מחולקים במשך המרווח → מ"מ/שעה. השאר (Instant) – ליניארי. */
 export function sampleAt(hourly, t) {
   if (!hourly || !hourly.length) return null;
   if (t <= hourly[0].time) return { ...hourly[0], time: t };
@@ -143,8 +151,10 @@ export function sampleAt(hourly, t) {
   let i = 1; while (hourly[i].time < t) i++;
   const a = hourly[i - 1], b = hourly[i], f = (t - a.time) / (b.time - a.time);
   const L = k => (a[k] == null || b[k] == null ? (f < 0.5 ? a[k] : b[k]) : a[k] + (b[k] - a[k]) * f);
-  const r = { time: t, temp_c: L('temp_c'), wind_10m_ms: L('wind_10m_ms'), gust_ms: L('gust_ms'), cloud_cover: L('cloud_cover'),
-    precip_mm: L('precip_mm'), visibility_m: L('visibility_m'), pressure_hpa: L('pressure_hpa'), is_day: f < 0.5 ? a.is_day : b.is_day, wind_dir_deg: null, wind_vec: null };
+  const stepH = (b.time - a.time) / HOUR, wind = L('wind_10m_ms');
+  const gust = b.gust_ms == null ? null : (wind != null ? Math.max(b.gust_ms, wind) : b.gust_ms);
+  const r = { time: t, temp_c: L('temp_c'), wind_10m_ms: wind, gust_ms: gust, cloud_cover: L('cloud_cover'),
+    precip_mm: b.precip_mm == null ? null : b.precip_mm / (stepH > 0 ? stepH : 1), visibility_m: L('visibility_m'), pressure_hpa: L('pressure_hpa'), is_day: f < 0.5 ? a.is_day : b.is_day, wind_dir_deg: null, wind_vec: null };
   if (a.wind_vec && b.wind_vec) {
     const v = { x: a.wind_vec.x + (b.wind_vec.x - a.wind_vec.x) * f, y: 0, z: a.wind_vec.z + (b.wind_vec.z - a.wind_vec.z) * f };
     const w = vectorToWind(v); r.wind_dir_deg = w.from_deg; r.wind_vec = windToVector(r.wind_10m_ms, w.from_deg);

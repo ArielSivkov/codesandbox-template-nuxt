@@ -195,7 +195,7 @@ SIM.airDensity = function (h, w) {
 SIM.openMeteoURL = (lat, lon) => `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,precipitation,temperature_2m,relative_humidity_2m,pressure_msl&wind_speed_unit=ms&timezone=Asia%2FJerusalem`;
 SIM.fromOpenMeteo = function (j) {
   const c = j && j.current; if (!c) throw new Error('תשובה בלי current');
-  return { windSpeed: +c.wind_speed_10m, windFrom: +c.wind_direction_10m, gust: c.wind_speed_10m > 0.3 ? Math.min(3, c.wind_gusts_10m / c.wind_speed_10m) : 1.3, cloud: (+c.cloud_cover) / 100, rain: +c.precipitation,
+  return { windSpeed: +c.wind_speed_10m, windFrom: +c.wind_direction_10m, gust: c.wind_speed_10m > 0.3 ? Math.min(3, c.wind_gusts_10m / c.wind_speed_10m) : 1.3, cloud: (+c.cloud_cover) / 100, rain: +c.precipitation * (+c.interval > 0 ? 3600 / +c.interval : 1),   // משקעי current = סכום המרווח (interval בשניות; 15 דק' לפי התיעוד) → מ"מ/שעה
     temperature: c.temperature_2m == null ? undefined : +c.temperature_2m, humidity: c.relative_humidity_2m == null ? undefined : +c.relative_humidity_2m, pressureMSL: c.pressure_msl == null ? undefined : +c.pressure_msl, elev: isFinite(+j.elevation) ? +j.elevation : 0,
     source: 'Open-Meteo ' + (c.time || '') };
 };
