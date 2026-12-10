@@ -1084,6 +1084,20 @@ function lights(world, dt) {
   L.U.lpWinK.value = 0.55;
 }
 
+// הגדרות מפת הצל – מקור אחד ל-fitShadow ולבדיקה (integration/tools/test-shadow-render.js, שכבות lookpro-*, מול shadowRegions של physics/src/shadow.js).
+// מסגרת: ריבוע ±R סביב פרוסת המבט (R נקבע ב-fitShadow), עומק near..far(R), השמש במרחק dist(R) מהמרכז.
+const SHADOW = {
+  near: 1, far: R => R * 2 + 900, dist: R => R + 600,
+  // כדור חוסם של פרוסת המבט [0, D] (D גדל עם הגובה מעל הקרקע) → R (מעוגל ל-5 מ') ומרחק המרכז מהמצלמה cc
+  radius: (fovDeg, aspect, alt) => { const D = clamp(70 + alt * 1.3, 70, 380), hh = Math.tan(fovDeg * D2R / 2) * D, hw = hh * aspect;
+    const c = (D * D + hw * hw + hh * hh) / (2 * D), cc = Math.min(c, D);
+    return { R: Math.ceil(Math.max(cc, Math.sqrt((D - cc) ** 2 + hw * hw + hh * hh)) / 5) * 5, cc }; },
+  // הטיית הצל (10.12.2026, נמדד ב-test-shadow-render.js): normalBias מזיז את הדגימה לאורך הנורמל, ולכן על הקרקע הצל מתקצר
+  // ב-normalBias·cot(גובה השמש). הנוסחה הקודמת (טקסל·(2.2+2.5·graze)+0.06, גדלה בשמש נמוכה) קיצרה את הצל של בניין 20 מ'
+  // ב-2.3 מ' בשמש 10° וב-5.9 מ' ב-5° (טלפון, מפה 1024). עכשיו כמו העולם (61-beauty) ומצגת היזם: טקסל אחד + הטיית עומק −0.0006 –
+  // קצה הצל בתוך 0.75 מ' עד 5°, בלי אקנה בגג, בקיר מואר ובגג רעפים DoubleSide. מקורב: בשמש 5° הצל עדיין קצר ב-~normalBias·cot.
+  params: (texel, elevDeg) => ({ bias: -0.0006, normalBias: 1.05 * texel }),
+};
 // מפת צל אחת: כדור חוסם של פרוסת המבט [0, D] של המצלמה, מוצמד לטקסל
 function fitShadow(world) {
   const sl = world.sunLight; if (!sl || !sl.castShadow || !L.lightDir) return;
@@ -1091,21 +1105,17 @@ function fitShadow(world) {
   if (sh.mapSize.x !== ms) { sh.mapSize.set(ms, ms); if (sh.map) { sh.map.dispose(); sh.map = null; } }
   sh.radius = L.cfg.sRadius;
   const alt = Math.max(0, cam.position.y - Math.max(0, world.data.H(cam.position.x, cam.position.z)));
-  const D = clamp(70 + alt * 1.3, 70, 380);
-  const fov = cam.fov * D2R, hh = Math.tan(fov / 2) * D, hw = hh * cam.aspect;
-  const c = (D * D + hw * hw + hh * hh) / (2 * D), cc = Math.min(c, D);
-  let R = Math.max(cc, Math.sqrt((D - cc) ** 2 + hw * hw + hh * hh)); R = Math.ceil(R / 5) * 5;
+  const { R, cc } = SHADOW.radius(cam.fov, cam.aspect, alt);
   const fwd = L._v1 || (L._v1 = new T.Vector3()); cam.getWorldDirection(fwd);
   const ctr = (L._v2 || (L._v2 = new T.Vector3())).copy(cam.position).addScaledVector(fwd, cc);
   const ld = L.lightDir, z = ld, x = (L._v3 || (L._v3 = new T.Vector3())).set(0, 1, 0).cross(z); if (x.lengthSq() < 1e-6) x.set(1, 0, 0); x.normalize();
   const y = (L._v4 || (L._v4 = new T.Vector3())).copy(z).cross(x);
   const texel = 2 * R / ms, px = ctr.dot(x), py = ctr.dot(y);
   ctr.addScaledVector(x, Math.round(px / texel) * texel - px).addScaledVector(y, Math.round(py / texel) * texel - py);
-  const sc = sh.camera; sc.left = sc.bottom = -R; sc.right = sc.top = R; sc.near = 1; sc.far = R * 2 + 900; sc.updateProjectionMatrix();
-  sl.target.position.copy(ctr); sl.position.copy(ctr).addScaledVector(ld, R + 600);
+  const sc = sh.camera; sc.left = sc.bottom = -R; sc.right = sc.top = R; sc.near = SHADOW.near; sc.far = SHADOW.far(R); sc.updateProjectionMatrix();
+  sl.target.position.copy(ctr); sl.position.copy(ctr).addScaledVector(ld, SHADOW.dist(R));
   sl.target.updateMatrixWorld(); sl.updateMatrixWorld();
-  const graze = 1 - Math.max(0, Math.min(1, ld.y / 0.35));            // שמש נמוכה → יותר הטיה (בלי "אקנה" על קירות ורכבים)
-  sh.bias = -0.0004 - 0.0006 * graze; sh.normalBias = texel * (2.2 + 2.5 * graze) + 0.06;
+  const sp = SHADOW.params(texel, Math.asin(clamp(ld.y, -1, 1)) / D2R); sh.bias = sp.bias; sh.normalBias = sp.normalBias;
 }
 
 // ------------------------------------------------------------------ PMREM מהשמיים
@@ -1675,7 +1685,7 @@ function plugin(o = {}) {
   };
 }
 Object.assign(L.public, {
-  version: VERSION, TIERS, plugin, bench, state: L,
+  version: VERSION, TIERS, SHADOW, plugin, bench, state: L,
   /** fn(b) → 'villa' | 'apartment' | 'industrial' | 'tower' | {style, family:'plaster'|'stone'|'shikun'|'accent'} | null (ברירת מחדל). מחיל על אריחים חדשים; refresh() לכולם. */
   setBuildingStyle(fn) { L.styleFn = fn; },
   refresh() { if (!L.world) return; for (const t of L.world.data.tiles.values()) { for (const m of [t.hi, t.lo]) if (m && m.geometry.attributes.lpB) m.geometry.deleteAttribute('lpB'); onTile(t, 'lod'); } },

@@ -90,7 +90,7 @@ browser() {
   run "יכולות רחוב" node game/tools/test-features.js "http://localhost:$G/index.html?auto&nat=0"
   run "GPS" node game/tools/test-gps.js "http://localhost:$G/index.html?nat=0"
   run "עשן integration (העולם החי)" node integration/tools/smoke.js "http://localhost:$I/world/index.html?auto&nat=0"
-  run "צל השמש בעולם (מפת הצללים, הגדרות 61-beauty) מול shadowRegions: קצה ±1 מ' משמש 10°, IoU ≥ 0.95, בלי אקנה בגג/קיר/רעפים" node integration/tools/test-shadow-render.js "http://localhost:$I"
+  run "צל השמש בעולם (מפת הצללים: 61-beauty, מצגת היזם, look-pro) מול shadowRegions: קצה ±1 מ' משמש 10°, IoU ≥ 0.95, בלי אקנה בגג/קיר/רעפים" node integration/tools/test-shadow-render.js "http://localhost:$I"
   run "נעילת GPS בעולם החי (GPS מדומה: ננעל ונכנס במיקום, מחוץ לאזור, בלי הרשאה)" node integration/tools/test-gps-world.js "http://localhost:$I/world/index.html?nat=0"
   run "שפיות העולם בדפדפן: בלי צמחים/רמזורים על הכביש, עצי חצר לא בבית, רכב לא בתוך רכב/בניין" node integration/tools/test-sanity-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "כפתורי המסך לא מכוסים בטלפון (360×800 ו-412×915; תווית SpaceX לא על מצב התנועה/⋯/☰; ממצא השומר)" node integration/tools/test-hud-overlap.js "http://localhost:$I/world/index.html?auto&nat=0"

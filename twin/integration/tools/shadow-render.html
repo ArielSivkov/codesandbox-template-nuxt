@@ -7,6 +7,8 @@
 <script>window.YZW = { register() {} };</script>
 <script src="../world/adapters/61-beauty.js"></script>
 <script src="../world/mods/present/js/present.js"></script>
+<script>window.LOOKPRO_MANUAL = true;</script>
+<script src="../world/mods/shaders/look-pro.js"></script>
 <script>
 const T = THREE, B = window.YZBeauty;
 const R = new T.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
@@ -18,8 +20,14 @@ window.renderShadow = function (o) {
   const scene = new T.Scene(), tier = o.tier || 'medium';
   // שכבות present-touch / present-desk: הגדרות הצל של מצגת היזם (mods/present/js/present.js, ESHPresent.shadow) – מסגרת קבועה, טווח עומק אחר
   const PS = window.ESHPresent && window.ESHPresent.shadow, isP = tier.startsWith('present-');
-  const sh = isP ? { extent: { [tier]: PS.extent }, size: { [tier]: PS.size(tier === 'present-touch') }, radius: PS.radius, params: PS.params } : B.shadow;
-  const NEAR = isP ? PS.near : 1, FAR = isP ? PS.far : 900, DIST = isP ? PS.dist : 400;
+  // שכבות lookpro-medium / lookpro-high: המראה המקצועי (mods/shaders/look-pro.js, LookPro.SHADOW) – מסגרת ±R סביב פרוסת המבט, מפה לפי השכבה.
+  // R כמו fitShadow למצלמה 3 מ' מעל הקרקע: medium = טלפון לאורך (שדה ראייה 72°, 360×800), high = מחשב (60°, 16:9)
+  const LP = window.LookPro, isL = tier.startsWith('lookpro-');
+  const lpR = isL && LP.SHADOW.radius(tier === 'lookpro-medium' ? 72 : 60, tier === 'lookpro-medium' ? 360 / 800 : 16 / 9, 3).R;
+  const lpT = isL && LP.TIERS[tier.slice(8)];
+  const sh = isP ? { extent: { [tier]: PS.extent }, size: { [tier]: PS.size(tier === 'present-touch') }, radius: PS.radius, params: PS.params }
+    : isL ? { extent: { [tier]: lpR }, size: { [tier]: lpT.shadow }, radius: lpT.sRadius, params: LP.SHADOW.params } : B.shadow;
+  const NEAR = isP ? PS.near : isL ? LP.SHADOW.near : 1, FAR = isP ? PS.far : isL ? LP.SHADOW.far(lpR) : 900, DIST = isP ? PS.dist : isL ? LP.SHADOW.dist(lpR) : 400;
   const E = sh.extent[tier], n = sh.size[tier], texel = 2 * E / n;
   // three (r155+): Lambert = עוצמה·cosθ/π. הקרקע המוארת מנורמלת ל-0.85 (סביבה 0.05 + שמש 0.8) בכל גובה שמש – ניגוד זהה לכל המקרים
   const AMB = 0.05, amb = new T.AmbientLight(0xffffff, AMB * Math.PI); scene.add(amb);

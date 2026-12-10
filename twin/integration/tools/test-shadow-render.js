@@ -1,4 +1,4 @@
-// בדיקת דפדפן: הצל שהעולם מצייר (מפת צללים של three, הגדרות adapters/61-beauty.js; ומצגת היזם – ESHPresent.shadow, שכבות present-*) מול הצל המדויק של physics/src/shadow.js
+// בדיקת דפדפן: הצל שהעולם מצייר (מפת צללים של three, הגדרות adapters/61-beauty.js; מצגת היזם – ESHPresent.shadow, שכבות present-*; המראה המקצועי – LookPro.SHADOW, שכבות lookpro-*) מול הצל המדויק של physics/src/shadow.js
 // (shadowRegions – סכום מינקובסקי, נבדק מול צעידה לאורך הקרן). בניין L (30×30 עם חריץ 20×20, גובה 20 מ') על קרקע שטוחה.
 //   node integration/tools/test-shadow-render.js [base]   (base = http://localhost:8952 – השרת שמגיש את integration/)
 // מודד: ① קצה הצל לאורך כיוון הצל (מ'), ② IoU של הצל על הקרקע מחוץ לטביעה, ③ "אקנה" – פיקסלים מוצלים על גג/קיר מואר של תיבה.
@@ -13,14 +13,15 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
   const p = await (await b.newContext({ viewport: { width: 400, height: 400 } })).newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto(base + '/tools/shadow-render.html'); await p.waitForFunction(() => window.ready, null, { timeout: 60000 });
-  if (process.env.SHADOW_PARAMS) await p.evaluate(f => { window.YZBeauty.shadow.params = eval(f); }, process.env.SHADOW_PARAMS);   // ניסוי: SHADOW_PARAMS='(t,e)=>({bias:..,normalBias:..})'
+  if (process.env.SHADOW_PARAMS) await p.evaluate(f => { window.YZBeauty.shadow.params = eval(f); }, process.env.SHADOW_PARAMS);
+  if (process.env.LP_PARAMS) await p.evaluate(f => { window.LookPro.SHADOW.params = eval(f); }, process.env.LP_PARAMS);   // ניסוי במראה המקצועי   // ניסוי: SHADOW_PARAMS='(t,e)=>({bias:..,normalBias:..})'
   let fail = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail++; };
   const D2R = Math.PI / 180;
   const L = [[-15, -15], [15, -15], [15, -5], [-5, -5], [-5, 15], [-15, 15]];   // צורת L (x מזרח, z דרום)
   const BOX = [[-10, -10], [10, -10], [10, 10], [-10, 10]];
   const H = 20, cases = [[160, 60], [200, 45], [240, 30], [110, 20], [265, 15], [95, 10], [250, 5]];   // [אזימוט, גובה]
   const out = [];
-  for (const tier of (process.env.SHADOW_TIERS || 'medium,high,present-touch,present-desk').split(',')) for (const [az, el] of cases) {
+  for (const tier of (process.env.SHADOW_TIERS || 'medium,high,present-touch,present-desk,lookpro-medium,lookpro-high').split(',')) for (const [az, el] of cases) {
     const sd = { x: Math.sin(az * D2R) * Math.cos(el * D2R), y: Math.sin(el * D2R), z: -Math.cos(az * D2R) * Math.cos(el * D2R) };
     const len = H / Math.tan(el * D2R), hx = -Math.sin(az * D2R), hz = Math.cos(az * D2R);    // כיוון הצל (הרחק מהשמש)
     const half = Math.ceil((len + 25) / 2 / 5) * 5 + 10, c = [hx * len / 2, hz * len / 2], px = Math.round(half * 2 / 0.25);   // 0.25 מ' לפיקסל
