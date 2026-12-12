@@ -122,9 +122,12 @@ function report(ctx) {
     L.push(`- אימות: ${p.verify || '—'}`, '');
   }
   if (ctx.variants) for (const [kind, V] of Object.entries(ctx.variants)) {
-    const src = kind === 'mapillary' ? 'Mapillary (צילומי רחוב פתוחים)' : kind === 'scan-photo' ? 'הסורק' : kind;
-    L.push(`## שיטות תנוחה – השוואה: ${src}`, '', `${V.groups} צילומים, כל אחד רונדר בכל שיטה. נבחרה **${V.best}**, וממנה הלולאה ממשיכה (שאר השיטות לא נכנסות לתיקונים).`, '',
+    const src = kind === 'mapillary' ? 'Mapillary (צילומי רחוב פתוחים)' : kind === 'scan-photo' ? 'הסורק' : kind.startsWith('field-') ? 'צילומי שטח ' + kind.slice(6) : kind;
+    L.push(`## שיטות תנוחה – השוואה: ${src}`, '', `${V.groups} צילומים, כל אחד רונדר בכל שיטה. ${V.chosen ? 'לכל צילום נבחר הכיוון הטוב ביותר בנפרד (חיפוש תנוחה)' : 'נבחרה **' + V.best + '**'}, וממנה הלולאה ממשיכה (שאר השיטות לא נכנסות לתיקונים).`, '',
       `| שיטה | תיאור | צילומים | ציון ממוצע | Δ מול ${V.ref} (אותם צילומים) | ממוצע |קו רקיע|° | IoU שמיים | ניצחונות |`, '|---|---|---|---|---|---|---|---|');
+    if (V.chosen) { L.push(`| צילום | שיטה/כיוון שנבחר | ציון | השני בטיבו | פער | הגרוע |`, '|---|---|---|---|---|---|');
+      for (const [g, c] of Object.entries(V.chosen)) L.push(`| ${g} | ${c.v} (${f2(c.heading)}°) | ${f2(c.score)} | ${f2(c.second)} | ${f2(c.margin)} | ${f2(c.worst)} |`);
+      L.push('', 'פער קטן (< 2) = הכיוון לא נקבע בביטחון מהתמונה; פער גדול = התאמה ברורה.', ''); continue; }
     for (const [v, r] of Object.entries(V.rows)) L.push(`| ${v}${v === V.best ? ' ✅' : ''} | ${r.he || ''} | ${r.n} | ${f2(r.score)} | ${r.vsRef == null ? '—' : sgn(r.vsRef)} | ${f2(r.skyline_abs)} | ${f2(r.sky_iou)} | ${r.wins} |`);
     if (kind === 'mapillary') { const cr = (ctx.mapillary || {}).credits || {}; L.push('', `צילומים: © תורמי Mapillary, CC-BY-SA 4.0 (${Object.entries(cr).map(([k, n]) => k + ' ×' + n).join(', ')}). הקישור לכל צילום ב-jobs.json.`); }
     L.push(''); }
@@ -156,6 +159,7 @@ async function main() {
     if (flag('synthetic-video')) vids = syntheticVideo(J0);
     py('video_frames.py', ['--jobs', path.join(OUT, 'jobs.json'), '--videos', vids, '--every', opt('every', '1.0')]);
     if (flag('scanner')) py('scan_import.py', ['--jobs', path.join(OUT, 'jobs.json'), '--max', opt('scanner-max', '40')], { allowFail: true });
+    if (opt('manifest')) py('manifest_import.py', ['--jobs', path.join(OUT, 'jobs.json'), '--manifest', path.resolve(opt('manifest')), '--step', opt('step', '30'), ...(opt('tag') ? ['--tag', opt('tag')] : [])]);
     if (opt('mapillary')) py('mapillary_import.py', ['--jobs', path.join(OUT, 'jobs.json'), '--n', opt('mapillary'), '--variants', opt('variants', 'A,B,C,D'), ...(opt('zones') ? ['--zones', opt('zones'), '--per-zone', opt('per-zone', '12')] : [])]);
     const J = rd(path.join(OUT, 'jobs.json'));
     let ids = J.jobs.filter(j => j.compare && j.photo && fs.existsSync(j.photo)).map(j => j.id);
@@ -179,6 +183,16 @@ async function main() {
           const pr = gs.filter(g => byG[g][ref] && v !== ref); rows[v] = { n: gs.length, score: mean('score'), skyline_abs: gs.reduce((s, g) => s + Math.abs(byG[g][v].skyline_deg || 0), 0) / (gs.length || 1), sky_iou: mean('sky_iou'),
             vsRef: pr.length ? pr.reduce((s, g) => s + byG[g][v].score - byG[g][ref].score, 0) / pr.length : null, wins: G.filter(g => byG[g][v] && Object.entries(byG[g]).every(([w, q]) => w === v || q.score <= byG[g][v].score)).length,
             he: (vj.find(j => j.pose_variant === v) || {}).pose_variant_he }; }
+        const perGroup = vj.some(j => j.select === 'per-group');
+        if (perGroup) {   // חיפוש תנוחה: לכל צילום בנפרד נשארת השיטה/הכיוון עם הציון הגבוה ביותר
+          const chosen = {};
+          for (const g of G) { const [v, p] = Object.entries(byG[g]).sort((a, b) => b[1].score - a[1].score)[0]; const sc = Object.values(byG[g]).map(q => q.score).sort((a, b) => b - a);
+            chosen[g] = { v, score: p.score, second: sc[1] ?? null, margin: sc.length > 1 ? sc[0] - sc[1] : null, worst: sc[sc.length - 1], heading: (vj.find(j => j.group === g && j.pose_variant === v) || {}).pose.heading_true_deg }; }
+          variants[kind] = { groups: G.length, rows, best: 'per-group', ref, chosen };
+          for (const j of vj) if (chosen[j.group] && chosen[j.group].v !== j.pose_variant) drop.add(j.id);
+          log('pose search', kind, JSON.stringify(Object.fromEntries(Object.entries(chosen).map(([g, c]) => [g.slice(0, 30), c.v + ' ' + c.score.toFixed(1)]))));
+          continue;
+        }
         const best = vs.filter(v => rows[v].n >= 0.5 * G.length).sort((x, y) => rows[y].score - rows[x].score)[0];
         variants[kind] = { groups: G.length, rows, best, ref };
         for (const j of vj) if (j.pose_variant !== best) drop.add(j.id);
@@ -206,7 +220,7 @@ async function main() {
     const maxC = +opt('max-candidates', 6);
     for (const c of (photoIds.length ? cand.safe : []).slice(0, maxC)) {
       const ph = (c.photos.length ? c.photos : photoIds).filter(i => photoIds.includes(i));
-      const tmp = 'tmp-photoloop-cand.json', entry = { id: c.id, h: c.h, s: c.s, f: c.f, src: 'P', before_src: c.src_before, h_before: c.h_before, why: `קו רקיע בצילומים ${ph.join(',')} (photoloop ${new Date().toISOString().slice(0, 10)}) – הערכה מתמונה, לא מדידה`, photos: ph };
+      const tmp = 'tmp-photoloop-cand.json', entry = { id: c.id, h: c.h, s: c.s, f: c.f, src: 'P', before_src: c.src_before, h_before: c.h_before, why: `${opt('tag') ? opt('tag') + ': ' : ''}קו רקיע בצילומים ${ph.join(',')} (photoloop ${new Date().toISOString().slice(0, 10)}) – הערכה מתמונה, לא מדידה`, tag: opt('tag') || undefined, photos: ph };
       wr(path.join(OVR_DIR, tmp), { ...cur, buildings: [...cur.buildings, ...accepted, entry] });
       let r; try { r = renderScore('cand-' + c.id, J, ph, 'plfile=' + tmp); } finally { fs.rmSync(path.join(OVR_DIR, tmp), { force: true }); }
       const before = sub({ jobs: curScore }, ph), after = sub(r.score, ph);
@@ -238,6 +252,8 @@ async function main() {
         zones[z] = { he: ZJ[z].he, n: js.length, before: av(base.score, p => p.score), after: av(after.score, p => p.score), sky: av(base.score, p => Math.abs(p.skyline_deg || 0)), mid: av(base.score, p => p.dE.mid || 0), ground: av(base.score, p => p.dE.ground || 0) }; } } } catch (_) {}
     const ctx = { zones, variants, mapillary: J.mapillary, scanner: J.scanner, base, after, noise, nofill, fillWith, cand, trials, videos: J.videos || { dir: 'data/videos', notes: [] }, synthetic, gapfill, gapShots };
     report(ctx);
+    if (opt('report-copy')) { const RC = path.resolve(opt('report-copy')); fs.mkdirSync(RC, { recursive: true }); fs.copyFileSync(path.join(OUT, 'REPORT.md'), path.join(RC, 'REPORT.md'));
+      const ri = path.join(OUT, 'report_img'); if (fs.existsSync(ri)) { fs.rmSync(path.join(RC, 'report_img'), { recursive: true, force: true }); fs.cpSync(ri, path.join(RC, 'report_img'), { recursive: true }); } log('report copied →', RC); }
     wr(path.join(OUT, 'photoloop-summary.json'), { size: SIZE, apply: APPLY, score_before: base.score.score, score_after: after.score.score, noise, nofill: nofill && { without: nofill.score.score, with: fillWith }, accepted: accepted.map(a => a.id),
       variants: variants && Object.fromEntries(Object.entries(variants).map(([kind, V]) => [kind, { best: V.best, rows: Object.fromEntries(Object.entries(V.rows).map(([k, r]) => [k, { n: r.n, score: r.score, vsRef: r.vsRef }])) }])), trials: trials.map(t => ({ id: t.id, before: t.before, after: t.after, kept: t.kept, why: t.why })), unsafe: cand.unsafe.length, proposals: cand.proposals.length, synthetic: synthetic && { mean: synthetic.mean, min: synthetic.min, psnr_db: synthetic.psnr, psnr_below_db: synthetic.psnr_below } });
     log(`score ${base.score.score.toFixed(2)} → ${after.score.score.toFixed(2)} · kept ${accepted.length}/${trials.length} safe candidates · ${cand.unsafe.length} unsafe + ${cand.proposals.length} code proposals in REPORT.md`);
