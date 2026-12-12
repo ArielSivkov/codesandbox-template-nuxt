@@ -94,6 +94,8 @@ function report(ctx) {
     const q = ctx.after.score.jobs[id] || p, img = relImg(q.side_by_side || p.side_by_side, imgDir);
     L.push(`| ${id} | ${f2(p.score)} | ${f2(q.score)} | ${sgn(q.score - p.score)} | ${f2(p.skyline_deg)} | ${f2(q.skyline_deg)} | ${['sky', 'mid', 'ground'].map(k => f2(p.dE[k])).join(' / ')} | ${img ? `[תמונה](${img})` : '—'} |`);
   }
+  if (ctx.zones) { L.push('', '### לפי אזור מיקוד', '', '| אזור | צילומים | ציון לפני | ציון אחרי | ממוצע |קו רקיע|° | ΔE מבנים | ΔE קרקע |', '|---|---|---|---|---|---|---|');
+    for (const [z, r] of Object.entries(ctx.zones)) L.push(`| ${r.he} | ${r.n} | ${f2(r.before)} | ${f2(r.after)} | ${f2(r.sky)} | ${f2(r.mid)} | ${f2(r.ground)} |`); }
   L.push('', '## תיקונים שהוחלו אוטומטית', '');
   const acc = ctx.trials.filter(t => t.kept && APPLY);
   if (!acc.length) L.push(APPLY ? 'אף מועמד לא שיפר את הציון מעבר לסף הרעש – לא הוחל דבר.' : 'לא הוחל דבר (הרצה בלי --apply-safe).', '');
@@ -127,6 +129,9 @@ function report(ctx) {
     const s = ctx.gapfill; L.push('## מילוי פערים (עבודה B)', '', `- בנייני Overture בתחום: ${s.overture_total} · באריחים (OSM): ${s.tiles_buildings} · התאמה לפי מזהה OSM: ${s.matched_osm_id} · לפי חפיפה: ${s.matched_overlap}`,
       `- חסרים: ${s.missing} → **נוספו ${s.filled}** (Microsoft ML: ${s.filled_by_source['Microsoft ML Buildings'] || 0}, OSM חדש מ-Overture: ${s.filled_by_source.OpenStreetMap || 0}) + **${s.procgen} פרוצדורליים**; שטח בנוי ${(s.built_area_m2_before / 1e6).toFixed(2)} → ${(s.built_area_m2_after / 1e6).toFixed(2)} קמ"ר`,
       `- נפסלו: מחוץ לאריחים ${s.rejected.outside_tiles}, ים ${s.rejected.sea}, קטנים ${s.rejected.tiny}, **מכסים נקודה מדודה (שכבה 13/מגדלים) ${s.rejected.protected_point}**, חופפים מילוי ${s.rejected.overlaps_fill}`, '');
+    let ZS = null; try { ZS = rd(path.join(WORLD, 'data/gapfill/ashdod-fill-v1.zones.json')); } catch (_) {}
+    if (ZS) { L.push('### לפי אזור מיקוד', '', '| אזור | בניינים ב-OSM | נוספו (Microsoft ML) | נוספו (OSM חדש) | פרוצדורליים | תוספת | שטח בנוי לפני → נוסף (מ"ר) |', '|---|---|---|---|---|---|---|');
+      for (const o of Object.values(ZS)) L.push(`| ${o.he} | ${o.osm} | ${o.added_ml} | ${o.added_osm_newer} | ${o.added_proc} | +${o.added_pct}% | ${o.area_before_m2.toLocaleString('en')} → +${o.area_added_m2.toLocaleString('en')} |`); L.push(''); }
     for (const sh of (ctx.gapShots || [])) L.push(`![${sh}](${sh})`); L.push('');
   }
   L.push('</div>', '');
@@ -144,9 +149,10 @@ async function main() {
     if (flag('synthetic-video')) vids = syntheticVideo(J0);
     py('video_frames.py', ['--jobs', path.join(OUT, 'jobs.json'), '--videos', vids, '--every', opt('every', '1.0')]);
     if (flag('scanner')) py('scan_import.py', ['--jobs', path.join(OUT, 'jobs.json'), '--max', opt('scanner-max', '40')], { allowFail: true });
-    if (opt('mapillary')) py('mapillary_import.py', ['--jobs', path.join(OUT, 'jobs.json'), '--n', opt('mapillary'), '--variants', opt('variants', 'A,B,C,D')]);
+    if (opt('mapillary')) py('mapillary_import.py', ['--jobs', path.join(OUT, 'jobs.json'), '--n', opt('mapillary'), '--variants', opt('variants', 'A,B,C,D'), ...(opt('zones') ? ['--zones', opt('zones'), '--per-zone', opt('per-zone', '12')] : [])]);
     const J = rd(path.join(OUT, 'jobs.json'));
     let ids = J.jobs.filter(j => j.compare && j.photo && fs.existsSync(j.photo)).map(j => j.id);
+    if (flag('no-givat-yona')) ids = ids.filter(i => (J.jobs.find(j => j.id === i) || {}).kind !== 'photo');
     if (opt('only')) { const s = new Set(opt('only').split(',')); ids = ids.filter(i => s.has(i) || (s.has('videos') && i.startsWith('v-'))); }
     const photoIds = ids.filter(i => !i.startsWith('v-'));
     log('jobs:', ids.length, '(photos', photoIds.length, ', video frames', ids.length - photoIds.length, ')');
@@ -220,7 +226,10 @@ async function main() {
     let gapfill = null; try { gapfill = rd(path.join(WORLD, 'data/gapfill/ashdod-fill-v1.stats.json')); } catch (_) {}
     const gapShots = fs.existsSync(path.join(OUT, 'gapfill')) ? fs.readdirSync(path.join(OUT, 'gapfill')).filter(f => f.endsWith('-pair.jpg')).map(f => 'gapfill/' + f) : [];
     const fillWith = nofill ? sub(base.score, photoIds) : null;
-    const ctx = { variants, mapillary: J.mapillary, scanner: J.scanner, base, after, noise, nofill, fillWith, cand, trials, videos: J.videos || { dir: 'data/videos', notes: [] }, synthetic, gapfill, gapShots };
+    let zones = null; try { const ZJ = rd(path.join(PM, 'zones.json')).zones; const zj = J.jobs.filter(j => j.zone && base.score.jobs[j.id]);
+      if (zj.length) { zones = {}; for (const z of Object.keys(ZJ)) { const js = zj.filter(j => j.zone === z); if (!js.length) continue; const av = (sc, f) => js.reduce((s, j) => s + f((sc.jobs[j.id] || base.score.jobs[j.id])), 0) / js.length;
+        zones[z] = { he: ZJ[z].he, n: js.length, before: av(base.score, p => p.score), after: av(after.score, p => p.score), sky: av(base.score, p => Math.abs(p.skyline_deg || 0)), mid: av(base.score, p => p.dE.mid || 0), ground: av(base.score, p => p.dE.ground || 0) }; } } } catch (_) {}
+    const ctx = { zones, variants, mapillary: J.mapillary, scanner: J.scanner, base, after, noise, nofill, fillWith, cand, trials, videos: J.videos || { dir: 'data/videos', notes: [] }, synthetic, gapfill, gapShots };
     report(ctx);
     wr(path.join(OUT, 'photoloop-summary.json'), { size: SIZE, apply: APPLY, score_before: base.score.score, score_after: after.score.score, noise, nofill: nofill && { without: nofill.score.score, with: fillWith }, accepted: accepted.map(a => a.id),
       variants: variants && Object.fromEntries(Object.entries(variants).map(([kind, V]) => [kind, { best: V.best, rows: Object.fromEntries(Object.entries(V.rows).map(([k, r]) => [k, { n: r.n, score: r.score, vsRef: r.vsRef }])) }])), trials: trials.map(t => ({ id: t.id, before: t.before, after: t.after, kept: t.kept, why: t.why })), unsafe: cand.unsafe.length, proposals: cand.proposals.length, synthetic: synthetic && { mean: synthetic.mean, min: synthetic.min, psnr_db: synthetic.psnr, psnr_below_db: synthetic.psnr_below } });

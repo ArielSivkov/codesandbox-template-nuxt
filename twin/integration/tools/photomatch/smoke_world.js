@@ -1,5 +1,5 @@
 // smoke_world.js – בדיקת עשן לעולם בדפדפן ללא ראש: המטען מגיע ל"מוכן", אין שגיאות קונסול, ושכבות 54-data-overlays נטענו.
-// node smoke_world.js [--out DIR] [--shots 1]   (דורש שרת: (cd twin && python3 -m http.server 8944 --bind 127.0.0.1))
+// node smoke_world.js [--out DIR] [--shots 1] [--zones coast,alef,industry,city]   (דורש שרת: (cd twin && python3 -m http.server 8944 --bind 127.0.0.1))
 // --shots 1: צילומי לפני/אחרי של מילוי הפערים (gapfill=0 מול 1) ממבט אלכסוני מעל האריח עם הכי הרבה מילוי.
 const fs = require('fs'), path = require('path');
 const { PW, CHROME } = require('./lib/world_page');
@@ -53,8 +53,13 @@ async function shots(browser) {
   const pts = [];
   for (const [key, recs] of Object.entries(fill.tiles)) { const [tx, ty] = key.split('_').map(Number);
     for (const r of recs) { let x = tx * 1000, y = ty * 1000, cx = 0, cy = 0; const rr = r.r[0]; for (let i = 0; i < rr.length; i += 2) { x += rr[i] / 10; y += rr[i + 1] / 10; cx += x; cy += y; } pts.push([cx / (rr.length / 2), cy / (rr.length / 2)]); } }
-  const cell = new Map(); for (const p of pts) { const k = Math.floor(p[0] / 120) + ',' + Math.floor(p[1] / 120); cell.set(k, (cell.get(k) || 0) + 1); }
+  const cell = new Map(), spotZone = {}; for (const p of pts) { const k = Math.floor(p[0] / 120) + ',' + Math.floor(p[1] / 120); cell.set(k, (cell.get(k) || 0) + 1); }
   const spots = [...cell.entries()].sort((a, b) => b[1] - a[1]).filter((e, i, arr) => arr.findIndex(f => { const [a1, b1] = e[0].split(',').map(Number), [a2, b2] = f[0].split(',').map(Number); return Math.abs(a1 - a2) + Math.abs(b1 - b2) < 6; }) === i).slice(0, 2);
+  // --zones: נקודה אחת לכל אזור מיקוד – התא הצפוף ביותר במילוי שמרכזו בתוך האזור (zones.py)
+  if (opt('zones')) { const { execFileSync } = require('child_process'); const cand = [...cell.entries()].sort((a, b) => b[1] - a[1]).slice(0, 400);
+    const ll = JSON.parse(execFileSync('node', ['-e', `const I=require(${JSON.stringify(path.join(__dirname, '../../world/js/itm.js'))});console.log(JSON.stringify(${JSON.stringify(cand.map(([k]) => k.split(',').map(Number)))}.map(([gx,gy])=>{const r=I.itmToWgs84(gx*120+60+${SAMPLE.dE},gy*120+60+${SAMPLE.dN});return [r.lat,r.lon,gx*120+60,gy*120+60]})))`]).toString());
+    const zs = JSON.parse(execFileSync('python3', ['-I', '-c', `import sys,json;sys.path.insert(0,${JSON.stringify(__dirname)});import zones as Z;print(json.dumps([Z.zone_of(a,o,(e,n)) for a,o,e,n in json.loads(sys.stdin.read())]))`], { input: JSON.stringify(ll) }).toString());
+    spots.length = 0; for (const z of opt('zones').split(',')) { const i = zs.findIndex(q => q.includes(z)); if (i >= 0) { spots.push(cand[i]); spotZone[cand[i][0]] = z; } } }
   const out = [];
   for (const [k, n] of spots) {
     const [gx, gy] = k.split(',').map(Number), E = gx * 120 + 60, N = gy * 120 + 60, camS = { E: E - 64, N: N - 64 };
@@ -64,8 +69,8 @@ async function shots(browser) {
       try {
         await ow.page.addStyleTag({ content: 'body > *:not(#cv){visibility:hidden!important}' });
         await renderJob(ow.page, job, { cam: 'game' });
-        const png = path.join(OUT, 'gapfill', `spot-${gx}_${gy}-${tag}.png`); fs.mkdirSync(path.dirname(png), { recursive: true }); await ow.page.screenshot({ path: png });
-        out.push({ spot: k, fill_in_cell: n, tag, png, cam_sample: camS, errors: ow.errors }); console.log('shot', png, ow.errors.length ? ow.errors : '');
+        const png = path.join(OUT, 'gapfill', `${spotZone[k] ? 'zone-' + spotZone[k] : 'spot-' + gx + '_' + gy}-${tag}.png`); fs.mkdirSync(path.dirname(png), { recursive: true }); await ow.page.screenshot({ path: png });
+        out.push({ spot: k, zone: spotZone[k], fill_in_cell: n, tag, png, cam_sample: camS, errors: ow.errors }); console.log('shot', png, ow.errors.length ? ow.errors : '');
       } finally { await ow.ctx.close(); }
     }
   }

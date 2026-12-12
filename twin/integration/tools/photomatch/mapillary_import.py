@@ -2,9 +2,10 @@
 """mapillary_import.py – צילומי רחוב פתוחים מ-Mapillary (CC-BY-SA 4.0, פנים ולוחיות מטושטשים) כמשימות השוואה ב-jobs.json,
 עם כמה שיטות תנוחה לכל צילום – כדי להשוות ביניהן בלולאה.
 python3 -I mapillary_import.py --jobs <out>/jobs.json [--n 30] [--cell 400] [--variants A,B,C,D] [--bbox lon0,lat0,lon1,lat1] [--seed 1]
+       [--zones coast,alef,industry,city --per-zone 12]   ← אזורי מיקוד (zones.json): מכסה לכל אזור, תאים צפופים יותר
 
 graph.mapillary.com מחובר כשירות (הפרוקסי מוסיף את ההרשאה); התמונות מ-scontent-*.fbcdn.net (thumb_1024).
-בחירה: רשת תאים של --cell מ' בתחום אריחי אשדוד, צילום אחד לתא, מצלמה רגילה (לא פנורמה), שעות יום (07–16 שעון ישראל), החדש ביותר.
+בחירה: רשת תאים של --cell מ' בתחום אריחי אשדוד, צילום אחד לתא, מצלמה רגילה (לא פנורמה), שעות יום (06–18 שעון ישראל), החדש ביותר.
 שיטות תנוחה (מזהה משימה m<id>-<V>):
   A  GPS של המכשיר + מצפן המכשיר (compass_angle), הטיה 0       – רק כשיש מצפן (≠0)
   B  מיקום SfM (computed_geometry) + כיוון SfM (computed_compass_angle), הטיה 0
@@ -51,12 +52,29 @@ def index(bbox, step=0.025):
         lo += step
     return out
 
+def itm_batch(pts):
+    """[(lat,lon)] → [(E,N)] ITM אמיתי, בתהליך node אחד."""
+    import subprocess
+    js = "const I=require(%r);let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.stringify(JSON.parse(s).map(([a,o])=>{const r=I.wgs84ToItm(a,o);return [r.E,r.N]}))))" % os.path.join(TWIN, 'integration', 'world', 'js', 'itm.js')
+    return json.loads(subprocess.run(['node', '-e', js], input=json.dumps(pts), capture_output=True, text=True, timeout=120).stdout)
+
+def pick_zones(idx, zones, per_zone, cell_m, seed):
+    sys.path.insert(0, HERE); import zones as ZN   # -I לא מוסיף את תיקיית הסקריפט
+    c = [x for x in idx if x.get('camera_type') == 'perspective' and not x.get('is_pano') and x.get('computed_geometry')]
+    it = itm_batch([[x['computed_geometry']['coordinates'][1], x['computed_geometry']['coordinates'][0]] for x in c]); out = []
+    for z in zones:
+        sub = [x for x, e in zip(c, it) if z in ZN.zone_of(x['computed_geometry']['coordinates'][1], x['computed_geometry']['coordinates'][0], (e[0] - 1507.82, e[1] - 757.76))]
+        got = [x for x in pick(sub, per_zone, cell_m, seed) if x['id'] not in {y['id'] for y in out}]
+        for x in got: x['_zone'] = z
+        out += got; print('zone %-9s candidates %5d → %d' % (z, len(sub), len(got)))
+    return out
+
 def pick(idx, n, cell_m, seed):
     tz = ZoneInfo('Asia/Jerusalem'); cells = {}
     for x in idx:
         if x.get('camera_type') != 'perspective' or x.get('is_pano') or not x.get('computed_geometry'): continue
         t = datetime.datetime.fromtimestamp(x['captured_at'] / 1000, tz)
-        if not 7 <= t.hour <= 16: continue
+        if not 6 <= t.hour <= 18: continue   # אור יום (רינדור בשעת הצילום)
         lon, lat = x['computed_geometry']['coordinates']
         k = (int(lon * 111000 * math.cos(math.radians(31.8)) // cell_m), int(lat * 111000 // cell_m))
         if k not in cells or x['captured_at'] > cells[k]['captured_at']: cells[k] = x
@@ -66,7 +84,15 @@ def main():
     jp = arg('jobs'); out = os.path.dirname(os.path.abspath(jp)); J = json.load(open(jp, encoding='utf-8'))
     n = int(arg('n', '30')); cell = float(arg('cell', '400')); V = arg('variants', 'A,B,C,D').split(',')
     bbox = tuple(float(v) for v in arg('bbox', ','.join(map(str, BBOX))).split(','))
-    idx = index(bbox); sel = pick(idx, n, cell, int(arg('seed', '1')))
+    zs = [z for z in (arg('zones') or '').split(',') if z]
+    if zs:   # אינדקס צפוף לכל אזור (הגבלת 2000 לבקשה חותכת תאים גדולים)
+        sys.path.insert(0, HERE); import zones as ZN; idx, seen = [], set()
+        for z in zs:
+            zz = ZN.Z[z]; bb = zz['bbox'] if zz['type'] == 'bbox' else (lambda P: [min(p[0] for r in P for p in r), min(p[1] for r in P for p in r), max(p[0] for r in P for p in r), max(p[1] for r in P for p in r)])(zz['polygons']) if zz['type'] == 'polygons' else [34.615, zz['lat'][0], 34.655, zz['lat'][1]]
+            for x in index(tuple(bb), step=0.006):
+                if x['id'] not in seen: seen.add(x['id']); idx.append(x)
+    else: idx = index(bbox)
+    sel = pick_zones(idx, zs, int(arg('per-zone', '12')), float(arg('cell', '120')), int(arg('seed', '1'))) if zs else pick(idx, n, cell, int(arg('seed', '1')))
     os.makedirs(os.path.join(out, 'mapillary'), exist_ok=True); tz = ZoneInfo('Asia/Jerusalem'); jobs = []; credits = {}
     for x in sel:
         try: d = get(f"{API}/{x['id']}?fields={FIELDS_ONE}")
@@ -100,9 +126,9 @@ def main():
                                   'sources': {'position': why, 'heading': why, 'pitch': why}, 'sigma': sig},
                          'camera': {'fov_h_deg': round(fov_h, 2), 'fov_v_deg': round(fov_v, 2), 'source': 'camera_parameters של Mapillary'},
                          'confidence': {'overall': 'mapillary-' + v, 'weight_far': wf, 'weight_near': round(wf / (1 + (sig['position_m'] / 20.0) ** 2), 3)},
-                         'mapillary': {'id': d['id'], 'creator': cr, 'url': 'https://www.mapillary.com/app/?pKey=' + d['id'], 'license': 'CC-BY-SA 4.0'}})
+                         'zone': x.get('_zone'), 'mapillary': {'id': d['id'], 'creator': cr, 'url': 'https://www.mapillary.com/app/?pKey=' + d['id'], 'license': 'CC-BY-SA 4.0'}})
     J['jobs'] = [j for j in J['jobs'] if j.get('kind') != 'mapillary'] + jobs
-    J['mapillary'] = {'index_size': len(idx), 'selected': len(sel), 'jobs': len(jobs), 'variants': V, 'credits': credits, 'license': 'CC-BY-SA 4.0 – Mapillary contributors'}
+    J['mapillary'] = {'zones': zs, 'index_size': len(idx), 'selected': len(sel), 'jobs': len(jobs), 'variants': V, 'credits': credits, 'license': 'CC-BY-SA 4.0 – Mapillary contributors'}
     json.dump(J, open(jp, 'w'), ensure_ascii=False, indent=1)
     print('mapillary: index %d · selected %d images · %d jobs (%s)' % (len(idx), len(sel), len(jobs), ','.join(V)))
 

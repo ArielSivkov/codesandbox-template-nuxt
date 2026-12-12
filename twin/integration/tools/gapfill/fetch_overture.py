@@ -54,6 +54,7 @@ def scan(key):
 def wkb_rings(w):
     from shapely import wkb
     g = wkb.loads(bytes(w))
+    if g.geom_type == 'Point': return [[round(g.x, 7), round(g.y, 7)]]
     if g.geom_type == 'MultiPolygon': g = max(g.geoms, key=lambda p: p.area)
     if g.geom_type != 'Polygon': return None
     if g.area > 4e-4: g = g.simplify(2e-5)   # שימוש קרקע גדול: פישוט ~2 מ'
