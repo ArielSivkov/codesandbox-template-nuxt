@@ -8,6 +8,7 @@
   const PROV = 'נגזר מסגנון השכונה';
   const Q = 10;
   const HALF_W = Object.freeze({ 1: 2.5, 2: 3.5, 3: 4.25, 4: 5.0, 5: 5.25 });   // חצי רוחב הכביש המצויר לפי סוג (world.js), כדי שפנסים יעמדו על המדרכה ולא על האספלט
+  const EDGE_M = 5.25 + 1.0;   // חצי הכביש הרחב ביותר (HALF_W[5]) + מטר מדרכה
   const KINDS = Object.freeze(['lamp_curved_led', 'lamp_led_white', 'lamp_ornate_red_double', 'tree_ficus', 'tree_young', 'palm_date', 'fence', 'street_sign', 'curb_paint',
                  'crosswalk', 'tactile', 'ac_unit', 'balcony', 'shopfront', 'shop_sign']);
   // בסיס לכל סוג – כולם "נגזר מסגנון השכונה"; כאן פירוט מה מאחורי הכלל (כנות: מה נצפה ומה הנחה)
@@ -144,6 +145,8 @@
           else if (P.lamp_side.v === 'both') q = side(pt, (k % 2 ? 1 : -1) * (hw + 0.8));
           else q = side(pt, -(hw + 0.8));
           if (onAsphalt(q[0], q[1])) { const alt = [side(pt, -(hw + 0.8)), side(pt, hw + 0.8)].find(c => !onAsphalt(c[0], c[1])); if (!alt) continue; q = alt; }
+          // 0.7.1: ליד גבול האריח אין לנו את כבישי האריח השכן (פנסים נפלו על שושנה דמארי/שד' הרצל בגבול 164/165/170) – לא מציבים ברצועת חצי-כביש מהגבול
+          if (q[0] < EDGE_M || q[1] < EDGE_M || q[0] > 1000 - EDGE_M || q[1] > 1000 - EDGE_M) continue;
           if (occ(q[0], q[1])) continue;
           push(P.lamp_kind, q[0], q[1], pt[2], (Number(P.lamp_h_m.v) || 8) / 8, ri);
         }
