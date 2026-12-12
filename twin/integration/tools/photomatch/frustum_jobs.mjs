@@ -38,12 +38,13 @@ function skylineByBuildings(tiles, cam, hfov, step = 0.25) {
            bins_1deg: cands.map((m, s) => ({ rel_from: +(-half + s).toFixed(2), rel_to: +Math.min(half, -half + s + 1).toFixed(2), buildings: [...m.values()].sort((a, b) => a.dist - b.dist).slice(0, 30) })) };
 }
 
-const J = JSON.parse(fs.readFileSync(path.join(OUT, 'jobs.json'), 'utf8'));
+const jparse = t => JSON.parse(String(t).replace(/(?<=[:\[,]\s*)(NaN|-?Infinity)(?=\s*[,\]}])/g, 'null'));   // compare.py כותב NaN
+const J = jparse(fs.readFileSync(path.join(OUT, 'jobs.json'), 'utf8'));
 fs.mkdirSync(path.join(OUT, 'frustum', SIZE), { recursive: true });
 for (const job of J.jobs) {
   const mp = path.join(OUT, 'renders', SIZE, job.id + '.json'); if (!fs.existsSync(mp)) continue;
-  const meta = JSON.parse(fs.readFileSync(mp, 'utf8')), c = meta.camera;
-  const cmpP = path.join(OUT, 'compare', SIZE, job.id + '.json'); const win = fs.existsSync(cmpP) ? JSON.parse(fs.readFileSync(cmpP, 'utf8')).window : null;
+  const meta = jparse(fs.readFileSync(mp, 'utf8')), c = meta.camera;
+  const cmpP = path.join(OUT, 'compare', SIZE, job.id + '.json'); const win = fs.existsSync(cmpP) ? jparse(fs.readFileSync(cmpP, 'utf8')).window : null;
   const hfov = win ? win.fov_h_deg : 2 * Math.atan(Math.tan(c.fov_v_deg * D2R / 2) * c.aspect) / D2R;
   const cam = { E: c.itm_real.E - OFF[0], N: c.itm_real.N - OFF[1], heading: c.grid_az_deg, hfov, Y: c.y };
   const tiles = tilesAround(cam.E, cam.N, RANGE);
