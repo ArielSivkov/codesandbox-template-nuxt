@@ -137,7 +137,7 @@
       const T = THREE; world = w; api = a || null;
       tmp = { m: new T.Matrix4(), p: new T.Vector3(), q: new T.Quaternion(), s: new T.Vector3(), c: new T.Color() };
       // 1) רחבה מרוצפת מוגבהת מאבן חמה + שפות בטון + 4 עמודוני הגנה פינתיים (משוער; מעל שיפוע החניה כדי שלא תיחתך)
-      const plaza = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90 }), 10);
+      // 0.7.1: הרחבה (plaza) נכנסת לאותה רשת של השולחן (אותה גאומטריה, חומר כמעט זהה) – 3 קריאות ציור כמו לפני 0.7.0 (test-chess-browser)
       const pParts = [
         [0, 0.08, 0, 3.6, 0.12, 3.6, 0xc8bda8],       // רחבה מרוצפת אבן חמה
         [0, 0.145, 0, 1.35, 0.03, 1.35, 0xb5ac9b],    // אריח מרכזי תחת השולחן
@@ -150,9 +150,8 @@
         [1.62, 0.42, -1.62, 0.11, 0.58, 0.11, 0x3f454d],  // עמודון הגנה פינתי 3
         [-1.62, 0.42, -1.62, 0.11, 0.58, 0.11, 0x3f454d], // עמודון הגנה פינתי 4
       ];
-      pParts.forEach((b, i) => { tmp.p.set(b[0], b[1], b[2]); tmp.s.set(b[3], b[4], b[5]); plaza.setMatrixAt(i, tmp.m.compose(tmp.p, tmp.q, tmp.s)); if (plaza.setColorAt) plaza.setColorAt(i, tmp.c.setHex(b[6])); });
       // 2) שולחן בטון מדורג עם שפת מסגרת, משטח הלוח הבהיר, ושני ספסלי בטון עם מושבי עץ חמים (משוער)
-      const body = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 }), 13);
+      const body = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 }), 13 + pParts.length);
       const parts = [
         [0, 0.13, 0, 0.54, 0.14, 0.54, 0x9a9285],     // בסיס רגל רחב
         [0, 0.42, 0, 0.30, 0.54, 0.30, 0xa8a194],     // עמוד שולחן בטון
@@ -170,14 +169,14 @@
         [0, 0.43, -SEAT, 1.02, 0.05, 0.44, 0xb8b0a2],
         [0, 0.468, -SEAT, 0.96, 0.028, 0.38, 0x8e6340],
       ];
-      parts.forEach((b, i) => { tmp.p.set(b[0], b[1], b[2]); tmp.s.set(b[3], b[4], b[5]); body.setMatrixAt(i, tmp.m.compose(tmp.p, tmp.q, tmp.s)); if (body.setColorAt) body.setColorAt(i, tmp.c.setHex(b[6])); });
+      pParts.concat(parts).forEach((b, i) => { tmp.p.set(b[0], b[1], b[2]); tmp.s.set(b[3], b[4], b[5]); body.setMatrixAt(i, tmp.m.compose(tmp.p, tmp.q, tmp.s)); if (body.setColorAt) body.setColorAt(i, tmp.c.setHex(b[6])); });
       // 3) 32 המשבצות הכהות (a1 כהה)
       const dark = new T.InstancedMesh(new T.BoxGeometry(CELL, 0.004, CELL), new T.MeshStandardMaterial({ color: 0x6b472e, roughness: 0.78 }), 32);
       let k = 0; for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) if ((r + f) % 2 === 0) dark.setMatrixAt(k++, tmp.m.makeTranslation((f - 3.5) * CELL, TOP + 0.006, (3.5 - r) * CELL));
       // 4) עד 32 כלים: גליל פשוט, גובה לפי סוג הכלי, צבע לפי הצד
       men = new T.InstancedMesh(new T.CylinderGeometry(0.02, 0.026, 0.068, 8), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), 32);
       setPieces(START);
-      const inner = new T.Group(); inner.rotation.y = ROT; inner.add(plaza, body, dark, men);
+      const inner = new T.Group(); inner.rotation.y = ROT; inner.add(body, dark, men);
       g = new T.Group(); g.name = 'lab-chess-station'; g.userData = { prov: 'משוער — עמדת השחמט והרחבה המרוצפת (גוונים מותאמים לפלטת הארז מ-night-2026-11-30-4.jpg)' }; g.add(inner);
       try {
         if (typeof window !== 'undefined' && typeof window.YZW_placeITM === 'function') window.YZW_placeITM(g, E, N); else w.scene.add(g);
