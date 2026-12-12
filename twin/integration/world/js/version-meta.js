@@ -5,7 +5,7 @@
   "product": "עולם 27 – העולם התאום ולוח היזם",
   "semver": "0.7.0",
   "build_number": 37,
-  "commit": "b9c3926",
+  "commit": "81a4853",
   "branch": "claude/world-upgrade-1412",
   "released_at": "2026-12-12",
   "commit_source": "git-head",
