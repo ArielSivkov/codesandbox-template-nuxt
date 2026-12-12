@@ -3,7 +3,7 @@
 (function (root, factory) {
   const api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  if (root && !Object.isFrozen(root)) { try { root.YZW_SecUnhang = api; } catch (_) {} }
+  if (root) { try { if (!Object.isFrozen(root)) root.YZW_SecUnhang = api; } catch (_) {} }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
 
@@ -80,12 +80,14 @@
   // N5 XSS FIX: Sanitize building popup fields (f, fl, fh, id, color)
   function formatBuildingPopupSafe(b) {
     const obj = (b && typeof b === 'object') ? b : {};
-    const flNum = safeNum(obj.fl);
-    const fhNum = safeNum(obj.fh);
+    const safeGet = k => { try { return obj[k]; } catch (_) { return undefined; } };
+    const flNum = safeNum(safeGet('fl'));
+    const fhNum = safeNum(safeGet('fh'));
     const floors = Number.isFinite(flNum) ? Math.min(300, Math.max(0, Math.round(flNum))) : null;
     const height = Number.isFinite(fhNum) ? Math.min(2000, Math.max(0, Math.round(fhNum * 10) / 10)) : null;
-    const func = escHtml(typeof obj.f === 'symbol' ? 'מבנה' : (obj.f || 'מבנה'));
-    const idSafe = escHtml(typeof obj.id === 'symbol' ? '' : (obj.id || ''));
+    const rawF = safeGet('f'), rawId = safeGet('id');
+    const func = escHtml(typeof rawF === 'symbol' ? 'מבנה' : (rawF || 'מבנה'));
+    const idSafe = escHtml(typeof rawId === 'symbol' ? '' : (rawId || ''));
     const parts = [`<strong data-id="${idSafe}">${func}</strong>`];
     if (floors !== null) parts.push(`${floors} קומות`);
     if (height !== null) parts.push(`${height} מ'`);
@@ -198,8 +200,10 @@
 
 // Auto-register with YZW runtime in browser index.html
 (function () {
-  if (typeof window === 'undefined' || !window.YZW_SecUnhang) return;
-  var secApi = window.YZW_SecUnhang;
+  if (typeof window === 'undefined') return;
+  var secApi = null;
+  try { secApi = window.YZW_SecUnhang; } catch (_) { return; }
+  if (!secApi) return;
   var watchdogRef = null;
   function safeSetParams(val) {
     try { if (!Object.isFrozen(window)) window.__yzwSanitizedParams = val; } catch (_) {}
@@ -224,7 +228,9 @@
       try { if (!Object.isFrozen(window)) window.__yzwSanitizedParams = null; } catch (_) {}
     }
   });
-  if (window.YZW && typeof window.YZW.register === 'function') {
-    window.YZW.register(ADAPTER_02);
-  }
+  try {
+    if (window.YZW && typeof window.YZW.register === 'function') {
+      window.YZW.register(ADAPTER_02);
+    }
+  } catch (_) {}
 })();

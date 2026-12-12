@@ -341,15 +341,18 @@
     update(dt, world) {
       if (OFF || !world) return;
       const safeDt = Number.isFinite(dt) && dt >= 0 ? dt : 0;
+      let sun = null, cam = null;
+      try { sun = world.sun; } catch (_) { sun = null; }
+      try { cam = world.camera; } catch (_) { cam = null; }
       // יום/לילה נפרדים: קבוצת "יום בלבד" מוצגת כשהשמש מעל 5°, ונעלמת מתחת ל-3° (היסטרזיס; בין לבין — המצב הקודם נשמר)
-      if (S.dayGroup && world.sun) { const el = world.sun.elevation; if (el > 5 && !S.dayGroup.visible) S.dayGroup.visible = true; else if (el < 3 && S.dayGroup.visible) S.dayGroup.visible = false; }
-      if (S.fleet && typeof S.fleet.update === 'function') { try { S.fleet.update(safeDt, world.camera); } catch (e) { /* */ } }
-      if (S.fleetDay && S.dayGroup && S.dayGroup.visible && typeof S.fleetDay.update === 'function') { try { S.fleetDay.update(safeDt, world.camera); } catch (e) { /* */ } }
-      if ((S.fleet || S.fleetDay) && WIN.ESH_VEHICLES && typeof WIN.ESH_VEHICLES.tick === 'function' && world.sun) { try { WIN.ESH_VEHICLES.tick(safeDt, clamp((2 - world.sun.elevation) / 8, 0, 1), world.camera); } catch (e) { /* */ } }
+      if (S.dayGroup && sun) { try { const el = sun.elevation; if (el > 5 && !S.dayGroup.visible) S.dayGroup.visible = true; else if (el < 3 && S.dayGroup.visible) S.dayGroup.visible = false; } catch (_) {} }
+      if (S.fleet && typeof S.fleet.update === 'function') { try { S.fleet.update(safeDt, cam); } catch (e) { /* */ } }
+      if (S.fleetDay && S.dayGroup && S.dayGroup.visible && typeof S.fleetDay.update === 'function') { try { S.fleetDay.update(safeDt, cam); } catch (e) { /* */ } }
+      if ((S.fleet || S.fleetDay) && WIN.ESH_VEHICLES && typeof WIN.ESH_VEHICLES.tick === 'function' && sun) { try { WIN.ESH_VEHICLES.tick(safeDt, clamp((2 - sun.elevation) / 8, 0, 1), cam); } catch (e) { /* */ } }
       if (!Number.isFinite(S.tp)) S.tp = 0;
       S.tp += safeDt; if (S.tp > 6) { S.tp = 0; if (P.people) try { people(world); } catch (e) { /* */ } }
       if (!Number.isFinite(S.t)) S.t = 0;
-      S.t += safeDt; if (S.t > 1) { S.t = 0; if (!S.built && S.tryBuild) S.tryBuild(); if (S.built && P.trees && !S.vegDone) plantTrees(world); }
+      S.t += safeDt; if (S.t > 1) { S.t = 0; if (!S.built && S.tryBuild) { try { S.tryBuild(); } catch (_) {} } if (S.built && P.trees && !S.vegDone) { try { plantTrees(world); } catch (_) {} } }
     },
     dispose() {
       S.gen++;
@@ -359,11 +362,11 @@
       if (S.root && S.root.parent && typeof S.root.parent.remove === 'function') { try { S.root.parent.remove(S.root); } catch (e) { /* */ } }
       for (const im of S.insts) { try { if (im && typeof im.dispose === 'function') im.dispose(); } catch (e) { /* */ } }
       const tex = new Set();
-      for (const m of S.mats) { if (m && m.map) tex.add(m.map); try { if (m && typeof m.dispose === 'function') m.dispose(); } catch (e) { /* */ } }
+      for (const m of S.mats) { try { if (m && m.map) tex.add(m.map); } catch (_) {} try { if (m && typeof m.dispose === 'function') m.dispose(); } catch (e) { /* */ } }
       for (const t of tex) { try { if (t && typeof t.dispose === 'function') t.dispose(); } catch (e) { /* */ } }
       for (const g of S.geos) { try { if (g && typeof g.dispose === 'function') g.dispose(); } catch (e) { /* */ } }
       S.insts = []; S.mats = []; S.geos = []; S.built = false; S.vegDone = false; S.dayGroup = null; S.root = null; S.world = null; S.api = null; S.tryBuild = null; S.cars = null; S.trees = null; S.walkPts = null; S.t = 0; S.tp = 0;
     },
   };
-  if (typeof YZW !== 'undefined' && typeof YZW.register === 'function') YZW.register(pluginDef);
+  if (typeof YZW !== 'undefined' && YZW && typeof YZW.register === 'function') { try { YZW.register(pluginDef); } catch (_) {} }
 })();

@@ -386,8 +386,8 @@
       D.h = null;
       GS.ptr.clear(); GS.mode = null; GS.grab = null; kill();
       clearTimeout(GS.tapT); clearTimeout(GS.lpT);
-      if (world && world.data && world.data.W) { if (world.data.W.root) try { world.data.W.root.visible = true; } catch (_) {} aerialRestore(world); }
-      if (D.prLow && D.pr0 && world && world.renderer) { try { world.renderer.setPixelRatio(D.pr0); } catch (_) {} D.prLow = false; }
+      try { if (world && world.data && world.data.W) { if (world.data.W.root) world.data.W.root.visible = true; aerialRestore(world); } } catch (_) {}
+      if (D.prLow && D.pr0) { try { if (world && world.renderer) world.renderer.setPixelRatio(D.pr0); } catch (_) {} D.prLow = false; }
       D.rcap = D.hcap = null; D.draw = false; D.srchOpen = false;
       if (D.plotObj) {
         try { if (D.grp && D.grp.remove) D.grp.remove(D.plotObj); } catch (_) {}
@@ -425,24 +425,31 @@
         if (D.layer !== 'none') for (const t of world.data.tiles.values()) addTileOv(t);
         if (D.plotObj) D.plotObj.visible = true; renderBar(); legend();
       },
-      exit(world) { D.on = false; D.draw = false; D.srchOpen = false; clearTimeout(GS.tapT); clearTimeout(GS.lpT); renderBar(); legend(); clearOverlay(); if (D.plotObj) D.plotObj.visible = false; kill(); GS.ptr.clear();
-        if (world.sunLight) { const sc = world.sunLight.shadow.camera; sc.left = sc.bottom = -85; sc.right = sc.top = 85; sc.far = 900; sc.updateProjectionMatrix(); world.sunLight.shadow.autoUpdate = true; }
-        if (D.prLow && D.pr0) { world.renderer.setPixelRatio(D.pr0); D.prLow = false; }
-        world.data.W.root.visible = true; aerialRestore(world); if (window.YZFar) window.YZFar.view = null; D.rcap = D.hcap = null;
-        if (world.camera) { world.camera.near = 0.3; world.camera.far = 2100; world.camera.updateProjectionMatrix(); }
-        if (world.scene.fog) {
-          const v = world.weather && world.weather.visibility, bf = world.weather && world.weather._baseFog;
-          if (v && v < 15000) { const far = Math.min(bf ? bf.far : 1500, Math.max(120, v * 1.0)); world.scene.fog.far = far; world.scene.fog.near = far * 0.25; }
-          else if (bf) { world.scene.fog.far = bf.far; world.scene.fog.near = bf.near; }
-          else { world.scene.fog.far = 1500; world.scene.fog.near = 450; }
-        }
-        world.G27.S.cam.pitch = 0.3; },
+      exit(world) { D.on = false; D.draw = false; D.srchOpen = false; clearTimeout(GS.tapT); clearTimeout(GS.lpT); try { renderBar(); } catch (_) {} try { legend(); } catch (_) {} clearOverlay(); if (D.plotObj) D.plotObj.visible = false; kill(); GS.ptr.clear();
+        try { if (world && world.camera) { world.camera.near = 0.3; world.camera.far = 2100; world.camera.updateProjectionMatrix(); } } catch (_) {}
+        try { if (world && world.sunLight) { const sc = world.sunLight.shadow.camera; sc.left = sc.bottom = -85; sc.right = sc.top = 85; sc.far = 900; sc.updateProjectionMatrix(); world.sunLight.shadow.autoUpdate = true; } } catch (_) {}
+        if (D.prLow && D.pr0) { try { if (world && world.renderer) world.renderer.setPixelRatio(D.pr0); } catch (_) {} D.prLow = false; }
+        try { if (world && world.data && world.data.W && world.data.W.root) world.data.W.root.visible = true; } catch (_) {}
+        try { aerialRestore(world); } catch (_) {}
+        try { if (typeof window !== 'undefined' && window.YZFar) window.YZFar.view = null; } catch (_) {}
+        D.rcap = D.hcap = null;
+        try {
+          if (world && world.scene && world.scene.fog) {
+            const v = world.weather && world.weather.visibility, bf = world.weather && world.weather._baseFog;
+            if (v && v < 15000) { const far = Math.min(bf ? bf.far : 1500, Math.max(120, v * 1.0)); world.scene.fog.far = far; world.scene.fog.near = far * 0.25; }
+            else if (bf) { world.scene.fog.far = bf.far; world.scene.fog.near = bf.near; }
+            else { world.scene.fog.far = 1500; world.scene.fog.near = 450; }
+          }
+        } catch (_) {}
+        try { if (world && world.G27 && world.G27.S && world.G27.S.cam) world.G27.S.cam.pitch = 0.3; } catch (_) {} },
       update(dt, world, inp) {
-        if (!world || !world.G27 || !world.data || !world.data.W) return null;
+        let G = null, W = null, cam = null;
+        try { G = world && world.G27; W = world && world.data && world.data.W; cam = world && world.camera; } catch (_) { return null; }
+        if (!G || !W || !cam) return null;
         dt = Number.isFinite(dt) && dt >= 0 ? dt : 0;
         inp = inp || {};
         const ix = Number.isFinite(inp.x) ? inp.x : 0, iy = Number.isFinite(inp.y) ? inp.y : 0;
-        const G = world.G27, cam = world.camera, yaw = G.S.cam.yaw, W = world.data.W;
+        const yaw = G.S.cam.yaw;
         const c0x = D.tx, c0z = D.tz, c0d = D.dist, c0y = yaw, c0p = D.phi;
         if (D.fly) { D.fly.t = Math.min(1, D.fly.t + dt / 1.1); const k = D.fly.t < 0.5 ? 2 * D.fly.t ** 2 : 1 - (-2 * D.fly.t + 2) ** 2 / 2;
           D.tx = D.fly.a.x + (D.fly.b.x - D.fly.a.x) * k; D.tz = D.fly.a.z + (D.fly.b.z - D.fly.a.z) * k; D.dist = Math.exp(Math.log(D.fly.a.d) + (Math.log(D.fly.b.d) - Math.log(D.fly.a.d)) * k); if (D.fly.t >= 1) D.fly = null; }
@@ -486,5 +493,5 @@
       },
     }],
   };
-  YZW.register(spec);
+  try { YZW.register(spec); } catch (_) {}
 })();

@@ -6,7 +6,7 @@
  */
 (function () {
   if (typeof location === 'undefined' || typeof document === 'undefined') return;
-  if (typeof window !== 'undefined' && window.__yzHudClean) return;
+  if (typeof window !== 'undefined') { try { if (window.__yzHudClean) return; } catch (_) {} }
   let rawSearch = '';
   try { rawSearch = location.search || ''; } catch (_) { return; }
   if (/[?&]hud=old\b/.test(rawSearch)) return;
@@ -39,7 +39,7 @@ body.yz-info #yzHUDp{top:calc(env(safe-area-inset-top) + 56px)!important}
 #mm{cursor:pointer}
 body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzMoreB,body.yz-map-open #yzMore,body.yz-cmp #yzMore,body.yz-chess #yzMore{display:none!important}
 `;
-    document.head.appendChild(st);
+    try { document.head.appendChild(st); } catch (_) {}
   }
 
   const fps = document.getElementById('fps');
@@ -84,12 +84,12 @@ body.inside #yzMore,body.yz-ovl #yzMore,body.yz-clean #yzMore,body.yz-clean #yzM
     if (top && typeof MutationObserver === 'function') { obsTop = new MutationObserver(() => build()); obsTop.observe(top, { childList: true }); }
   }, 50);
   const tEnd = setTimeout(() => clearInterval(t), 20000);
-  if (typeof addEventListener === 'function') addEventListener('pagehide', () => {
-    clearInterval(t); clearTimeout(tEnd);
+  if (typeof addEventListener === 'function') { try { addEventListener('pagehide', () => {
+    try { clearInterval(t); } catch (_) {} try { clearTimeout(tEnd); } catch (_) {}
     if (onKey) { try { if (typeof removeEventListener === 'function') removeEventListener('keydown', onKey, true); } catch (_) {} onKey = null; }
     if (onDown) { try { document.removeEventListener('pointerdown', onDown, true); } catch (_) {} onDown = null; }
     if (obsNm) { try { obsNm.disconnect(); } catch (_) {} obsNm = null; }
     if (obsTop) { try { obsTop.disconnect(); } catch (_) {} obsTop = null; }
     if (typeof window !== 'undefined') { try { window.__yzHudClean = false; } catch (_) {} }
-  });
+  }); } catch (_) {} }
 })();

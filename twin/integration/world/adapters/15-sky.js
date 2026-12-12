@@ -30,26 +30,42 @@
     for (let i = 0; i < n; i++) { pos[i * 3] = F.eq[i * 3] * R; pos[i * 3 + 1] = F.eq[i * 3 + 1] * R; pos[i * 3 + 2] = F.eq[i * 3 + 2] * R;
       const c = bvColor(F.bv[i]), b = Math.pow(10, -0.4 * (F.mag[i] - 1.5)); col.set(c.map(v => v * clamp(0.35 + 0.65 * b, 0.25, 1.4)), i * 3);
       size[i] = clamp(4.2 - 0.7 * F.mag[i], 1.6, 7); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('size', new THREE.BufferAttribute(size, 1));
-    const p = new THREE.Points(g, pointsMat(THREE)); p.frustumCulled = false; p.renderOrder = -0.5; p.matrixAutoUpdate = false; return p;
+    const g = new THREE.BufferGeometry(); let m = null;
+    try {
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('size', new THREE.BufferAttribute(size, 1));
+      m = pointsMat(THREE);
+      const p = new THREE.Points(g, m); p.frustumCulled = false; p.renderOrder = -0.5; p.matrixAutoUpdate = false; return p;
+    } catch (err) { try { g.dispose(); } catch (_) {} try { if (m) m.dispose(); } catch (_) {} throw err; }
   }
   function buildMilkyWay(THREE, S, date) {
     const pts = S.milkyWay(date, 1600), n = pts.length, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), size = new Float32Array(n);
     for (let i = 0; i < n; i++) { const v = pts[i].v; pos.set([v[0] * R * 1.01, v[1] * R * 1.01, v[2] * R * 1.01], i * 3); const w = pts[i].w * 0.09; col.set([w * 0.9, w * 0.95, w * 1.1], i * 3); size[i] = 9; }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('size', new THREE.BufferAttribute(size, 1));
-    const p = new THREE.Points(g, pointsMat(THREE)); p.frustumCulled = false; p.renderOrder = -0.6; p.matrixAutoUpdate = false; return p;
+    const g = new THREE.BufferGeometry(); let m = null;
+    try {
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('size', new THREE.BufferAttribute(size, 1));
+      m = pointsMat(THREE);
+      const p = new THREE.Points(g, m); p.frustumCulled = false; p.renderOrder = -0.6; p.matrixAutoUpdate = false; return p;
+    } catch (err) { try { g.dispose(); } catch (_) {} try { if (m) m.dispose(); } catch (_) {} throw err; }
   }
   function buildMoon(THREE) {
     const m = new THREE.ShaderMaterial({ uniforms: { uSun: { value: new THREE.Vector3(0, 1, 0) }, uOpacity: { value: 1 } }, transparent: true, depthWrite: false, fog: false,
       vertexShader: 'varying vec3 vN; void main(){ vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'uniform vec3 uSun; uniform float uOpacity; varying vec3 vN; void main(){ float l = max(dot(normalize(vN), normalize(uSun)), 0.0); vec3 c = vec3(0.93,0.91,0.86) * (0.03 + 1.1 * l); gl_FragColor = vec4(c, uOpacity); }' });
-    const s = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), m); s.frustumCulled = false; s.renderOrder = -0.4; return s;
+    let g = null;
+    try {
+      g = new THREE.SphereGeometry(1, 32, 16);
+      const s = new THREE.Mesh(g, m); s.frustumCulled = false; s.renderOrder = -0.4; return s;
+    } catch (err) { try { if (g) g.dispose(); } catch (_) {} try { m.dispose(); } catch (_) {} throw err; }
   }
   function buildPlanets(THREE) {
-    const n = 5, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-    const col = new Float32Array([0.9, 0.85, 0.75, 1, 0.98, 0.9, 1, 0.6, 0.45, 1, 0.93, 0.8, 0.95, 0.88, 0.65]); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setAttribute('size', new THREE.BufferAttribute(new Float32Array(n).fill(4), 1));
-    const p = new THREE.Points(g, pointsMat(THREE)); p.frustumCulled = false; p.renderOrder = -0.45; return p;
+    const n = 5, g = new THREE.BufferGeometry(); let m = null;
+    try {
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+      const col = new Float32Array([0.9, 0.85, 0.75, 1, 0.98, 0.9, 1, 0.6, 0.45, 1, 0.93, 0.8, 0.95, 0.88, 0.65]); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.setAttribute('size', new THREE.BufferAttribute(new Float32Array(n).fill(4), 1));
+      m = pointsMat(THREE);
+      const p = new THREE.Points(g, m); p.frustumCulled = false; p.renderOrder = -0.45; return p;
+    } catch (err) { try { g.dispose(); } catch (_) {} try { if (m) m.dispose(); } catch (_) {} throw err; }
   }
   function placeOf(world) {   // מיקום השחקן ב-WGS84 אם יש המרה, אחרת מרכז אשדוד
     try { const c = world.coords, p = world.player.pos; if (c && c.toITM && c.itmToWgs84) { const itm = (c.toRealITM || c.toITM)(p.x, p.z), w = c.itmToWgs84(itm.E, itm.N); if (w && isFinite(w.lat)) return { lat: w.lat, lon: w.lon }; } } catch (e) { /* */ }
@@ -77,12 +93,13 @@
     }
     try { if (K.g && K.g.parent && typeof K.g.parent.remove === 'function') K.g.parent.remove(K.g); } catch (_) {}
     world = world || K.world;
-    if (world && world.providers) for (const k of ['sky', 'moon', 'skyAt', 'zmanim', 'hebrewDate', 'starsReal']) { try { if (k in world.providers) world.providers[k] = null; } catch (_) {} }
+    let prov = null; try { prov = world && world.providers; } catch (_) { prov = null; }
+    if (prov) for (const k of ['sky', 'moon', 'skyAt', 'zmanim', 'hebrewDate', 'starsReal']) { try { if (k in prov) prov[k] = null; } catch (_) {} }
     K.S = null; K.st = null; K.g = null; K.world = null; K.m4 = null; K.zm = null; K.lastStars = null; K.zmKey = ''; K.stars = null; K.mw = null; K.moon = null; K.planets = null;
   }
 
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
-  YZW.register({
+  try { YZW.register({
     id: 'sky', name: 'שמיים וזמן: ירח, כוכבי לכת, 300 כוכבים, זמני היום, לוח עברי', dept: 'sky', order: 15,
     scripts: ['mods/sky/esh27-sky.js'],
     requires: () => typeof window !== 'undefined' && !!window.ESH27Sky,
@@ -102,10 +119,15 @@
       const date = (rawD instanceof Date && Number.isFinite(rawD.getTime())) ? rawD : new Date();
       try { K.st.update(date, 7); } catch (_) {}
       K.g = api.group(); K.m4 = new THREE.Matrix4();
-      K.stars = buildStars(THREE, K.st.stars); K.g.add(K.stars);
-      K.mw = buildMilkyWay(THREE, S, date); K.g.add(K.mw);
-      K.moon = buildMoon(THREE); K.g.add(K.moon);
-      K.planets = buildPlanets(THREE); K.g.add(K.planets);
+      try {
+        K.stars = buildStars(THREE, K.st.stars); K.g.add(K.stars);
+        K.mw = buildMilkyWay(THREE, S, date); K.g.add(K.mw);
+        K.moon = buildMoon(THREE); K.g.add(K.moon);
+        K.planets = buildPlanets(THREE); K.g.add(K.planets);
+      } catch (err) {
+        disposeSky(world);
+        throw err;
+      }
       if (world.providers && Object.isExtensible(world.providers)) {
         try {
           world.providers.sky = K.st; world.providers.starsReal = 'sky';
@@ -118,10 +140,12 @@
       if (typeof api.on === 'function') api.on('env', () => { if (myGen !== K.gen) return; K.zmKey = ''; });
     },
     update(dt, world) {
-      if (!K.st || !K.m4 || !K.stars || !K.mw || !K.moon || !K.planets || !world || !world.clock || !world.camera || !world.camera.position) return;
-      const d = world.clock.date; if (!(d instanceof Date) || !Number.isFinite(d.getTime())) return;
+      let clk = null, cam = null, w = null;
+      try { clk = world && world.clock; cam = world && world.camera; w = (world && world.weather) || {}; } catch (_) { return; }
+      if (!K.st || !K.m4 || !K.stars || !K.mw || !K.moon || !K.planets || !clk || !cam || !cam.position) return;
+      const d = clk.date; if (!(d instanceof Date) || !Number.isFinite(d.getTime())) return;
       let st = null; try { st = K.st.update(d); } catch (_) { return; }
-      const cam = world.camera, M = st && st.matrix;
+      const M = st && st.matrix;
       if (!M || !st.bodies || !st.bodies.Sun || !st.bodies.Moon) return;
       const cp = cam.position;
       if (!Number.isFinite(cp.x) || !Number.isFinite(cp.y) || !Number.isFinite(cp.z)) return;
@@ -129,7 +153,7 @@
       K.m4.set(M[0], M[1], M[2], 0, M[3], M[4], M[5], 0, M[6], M[7], M[8], 0, 0, 0, 0, 1); K.m4.setPosition(cp);
       if (st.stars && st.stars !== K.lastStars) { const a = K.stars.geometry.attributes.position; for (let i = 0; i < st.stars.n * 3 && i < a.array.length; i++) a.array[i] = st.stars.eq[i] * R; a.needsUpdate = true; K.lastStars = st.stars; }
       K.stars.matrix.copy(K.m4); K.mw.matrix.copy(K.m4); K.stars.matrixWorldNeedsUpdate = K.mw.matrixWorldNeedsUpdate = true;
-      const sun = st.bodies.Sun, moon = st.bodies.Moon, w = world.weather || {};
+      const sun = st.bodies.Sun, moon = st.bodies.Moon;
       const sunAlt = Number.isFinite(sun.altApparent) ? sun.altApparent : 0;
       const dark = clamp((-sunAlt - 1) / 11, 0, 1), clear = 1 - clamp(w.cloud || 0, 0, 1) * 0.95, haze = clamp(((w.aqi || 0) - 40) / 250, 0, 0.6);
       K.stars.material.uniforms.uOpacity.value = dark * clear * (1 - haze); K.stars.visible = K.opts.stars && dark > 0.02;
@@ -149,8 +173,9 @@
     },
     dispose: disposeSky,
     hudPanels: [{ id: 'sky', render(el, world) {
-      if (!el || !K.st || !K.S || !world || !world.clock) { if (el) el.textContent = '—'; return; }
-      const S = K.S, rawD = world.clock.date, d = (rawD instanceof Date && Number.isFinite(rawD.getTime())) ? rawD : new Date();
+      let clk = null; try { clk = world && world.clock; } catch (_) { clk = null; }
+      if (!el || !K.st || !K.S || !clk) { if (el) { try { el.textContent = '—'; } catch (_) {} } return; }
+      const S = K.S, rawD = clk.date, d = (rawD instanceof Date && Number.isFinite(rawD.getTime())) ? rawD : new Date();
       const [y, m, dd] = ilYMD(world, d), key = y + '-' + m + '-' + dd;
       const obs = K.st.obs && Number.isFinite(K.st.obs.lat) && Number.isFinite(K.st.obs.lon) ? K.st.obs : { lat: LAT, lon: LON };
       if (key !== K.zmKey) {
@@ -159,7 +184,7 @@
         catch (_) { K.zm = null; }
       }
       const moon = K.st.bodies && K.st.bodies.Moon, z = K.zm;
-      if (!moon || !z) { el.textContent = '—'; return; }
+      if (!moon || !z) { try { el.textContent = '—'; } catch (_) {} return; }
       let hd = null;
       try {
         const jd = typeof S.jdFromDate === 'function' ? S.jdFromDate(d) : NaN;
@@ -168,14 +193,16 @@
       } catch (_) { hd = null; }
       const rows = (z.list || []).filter(r => ['alos16_1', 'misheyakir11_5', 'sunrise', 'sofZmanShmaMGA72', 'sofZmanShmaGRA', 'sofZmanTfilaGRA', 'chatzos', 'minchaGedola', 'minchaKetana', 'plagHamincha', 'sunset', 'tzeis8_5', 'tzeisRT72'].includes(r.key));
       const altTxt = Number.isFinite(moon.altApparent) ? moon.altApparent.toFixed(1) : '?';
-      el.innerHTML = `<div dir="rtl"><b>${esc((hd && hd.text) || '—')}</b> · ירח: ${moon.phase != null ? Math.round(moon.phase * 100) : '?'}% ${moon.waxing ? 'מתמלא' : 'מתמעט'} · גובה ${altTxt}°</div>` +
-        `<table dir="rtl" style="font-size:12px">${rows.map(r => `<tr><td>${esc(r.he)}</td><td style="direction:ltr">${r.local != null && typeof r.local !== 'symbol' ? esc(String(r.local).slice(0, 5)) : '—'}</td></tr>`).join('')}</table>` +
-        `<div style="font-size:11px;opacity:.7" dir="rtl">חישוב, לא פסק הלכה. ${p2(dd)}.${p2(m)}.${y}</div>`;
+      try {
+        el.innerHTML = `<div dir="rtl"><b>${esc((hd && hd.text) || '—')}</b> · ירח: ${moon.phase != null ? Math.round(moon.phase * 100) : '?'}% ${moon.waxing ? 'מתמלא' : 'מתמעט'} · גובה ${altTxt}°</div>` +
+          `<table dir="rtl" style="font-size:12px">${rows.map(r => `<tr><td>${esc(r.he)}</td><td style="direction:ltr">${r.local != null && typeof r.local !== 'symbol' ? esc(String(r.local).slice(0, 5)) : '—'}</td></tr>`).join('')}</table>` +
+          `<div style="font-size:11px;opacity:.7" dir="rtl">חישוב, לא פסק הלכה. ${p2(dd)}.${p2(m)}.${y}</div>`;
+      } catch (_) {}
     } }],
     settings: [
       { id: 'sky.stars', label: 'כוכבים אמיתיים (BSC5)', type: 'toggle', get: () => K.opts.stars, set: v => { K.opts.stars = !!v; } },
       { id: 'sky.mw', label: 'שביל החלב (חזותי)', type: 'toggle', get: () => K.opts.mw, set: v => { K.opts.mw = !!v; } },
       { id: 'sky.moonScale', label: 'הגדלת הירח (1 = גודל אמיתי 0.5°)', type: 'select', options: [1, 2, 4], get: () => K.opts.moonScale, set: v => { const n = (typeof v === 'number' || typeof v === 'string') ? +v : NaN; K.opts.moonScale = (Number.isFinite(n) && n > 0) ? clamp(n, 0.5, 10) : 1; } },
     ],
-  });
+  }); } catch (_) {}
 })();

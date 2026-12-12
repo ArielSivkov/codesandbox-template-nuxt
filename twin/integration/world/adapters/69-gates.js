@@ -60,7 +60,7 @@
     label(g) { if (!g || typeof g !== 'object') return ''; const nm = typeof g.name === 'string' ? g.name : ''; return (g.city === 'jerusalem' ? 'ירושלים · ' : '') + nm; },
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
-  if (!root || !root.YZW || typeof root.YZW.register !== 'function' || !root.document) return;
+  try { if (!root || !root.YZW || typeof root.YZW.register !== 'function' || !root.document) return; } catch (_) { return; }
   let bootSearch = '';
   try { bootSearch = (root.location && root.location.search) || ''; } catch (_) { return; }
   if (/[?&]gates=0\b/.test(bootSearch)) return;
@@ -147,10 +147,10 @@
     row.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-gate]'); if (!b) return; m.style.display = 'none'; go(b.dataset.gate); });
     m.insertBefore(row, m.querySelector('#stats'));
   }
-  function hookMenu() { const m = document.getElementById('menu'); if (!m) return false; menuRow(); if (obs) { try { obs.disconnect(); } catch (_) {} } obs = new MutationObserver(menuRow); obs.observe(m, { childList: true }); return true; }
+  function hookMenu() { const m = document.getElementById('menu'); if (!m) return false; menuRow(); if (obs) { try { obs.disconnect(); } catch (_) {} obs = null; } if (typeof MutationObserver === 'function') { try { obs = new MutationObserver(menuRow); obs.observe(m, { childList: true }); } catch (_) { obs = null; } } return true; }
 
   try { root.YZGates = api; } catch (_) {}
-  root.YZW.register({
+  try { root.YZW.register({
     id: 'gates', name: 'שערי כניסה לערים (ירושלים)', dept: 'integration', order: 69,
     init(world, plApi) {
       clearTimers();
@@ -165,7 +165,7 @@
       const want = core.parse(search); if (!want) return;
       urlHandled = true;
       const delay = /[?&](auto|nointro)/.test(search) ? 400 : 3600;   // אחרי מעוף הפתיחה
-      const t = setInterval(() => { if (!active) { clearInterval(t); return; } if (!W || !W.stats || !W.stats.startMs) return; clearInterval(t);
+      const t = setInterval(() => { if (!active) { clearInterval(t); return; } let started = false; try { started = !!(W && W.stats && W.stats.startMs); } catch (_) { started = false; } if (!started) return; clearInterval(t);
         timers.tos.push(setTimeout(() => { if (!active) return; if (want.gate) go(want.gate); else notice('🚪 שער לא מוכר: ' + want.value, { kind: 'info', ms: 3500 }); }, delay)); }, 200);
       timers.ivs.push(t);
     },
@@ -177,5 +177,5 @@
       try { const row = document.getElementById('yzGatesRow'); if (row) row.remove(); } catch (_) {}
       W = null;
     },
-  });
+  }); } catch (_) {}
 })(typeof window !== 'undefined' ? window : globalThis);

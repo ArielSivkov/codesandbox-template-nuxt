@@ -262,12 +262,14 @@
         pn.hidden = !pn.hidden; panel();
       };
       if (api && api.on) api.on('mode', () => { if (myGen !== MP.gen) return; MP.close(); });
-      MP.vis = () => { if (document.hidden) return; MP.recvT = MP.pingT = now(); if (!MP.ws && MP.status === 'down') { MP.tries = 0; connect(); } };   // חזרה ללשונית – לא מחכים לסוף ההמתנה
-      document.addEventListener('visibilitychange', MP.vis);
+      MP.vis = () => { let hid = false; try { hid = !!document.hidden; } catch (_) { return; } if (hid) return; MP.recvT = MP.pingT = now(); if (!MP.ws && MP.status === 'down') { MP.tries = 0; connect(); } };   // חזרה ללשונית – לא מחכים לסוף ההמתנה
+      try { document.addEventListener('visibilitychange', MP.vis); } catch (_) {}
       gpsCheck(); connect();
     },
     update(dt, world) {
-      if (!world || !world.coords || !world.player || !world.player.pos) return;
+      let c = null, pl = null, me = null;
+      try { c = world && world.coords; pl = world && world.player; me = pl && pl.pos; } catch (_) { return; }
+      if (!c || !me) return;
       // שליחה. הקצב לפי שעון אמיתי ולא לפי dt: המארח חותך dt ל-0.1 ש', ובמכשיר איטי (פחות מ-10 פריימים בשנייה) הקצב היה יורד,
       // ומתחת ל-~1.7 פריימים בשנייה "סימן החיים" היה מאחר מעבר ל-STALE והרוח הייתה נעלמת אצל האחרים.
       const t = now();
@@ -278,7 +280,7 @@
         if (core.linkDead(t - MP.recvT)) { const ws = MP.ws; MP.ws = null; try { ws && ws.close(); } catch (e) { /* */ } lost(false); }   // onclose של השקע הישן כבר לא נספר
       }
       // רוחות
-      const rt = t - core.DELAY, c = world.coords, me = world.player.pos;
+      const rt = t - core.DELAY;
       for (const p of [...MP.peers.values()]) {
         if (t - p.seen > core.STALE) { removePeer(p.id); continue; }
         core.prune(p.buf, rt); const s = core.sample(p.buf, rt); if (!s || !c.fromRealITM || !MP.grp) continue;
@@ -292,7 +294,7 @@
         const r = p.obj.getObjectByName('rotor'); if (r) r.rotation.y += safeDt * 25; const sp = p.obj.getObjectByName('spin'); if (sp) sp.rotation.y += safeDt * 1.5;
       }
     },
-    hudPanels: [{ id: 'mp', render(el) { if (!el) return; el.innerHTML = '👥 <b>' + esc(ROOM) + '</b> · ' + esc(core.label(MP.status, MP.peers.size, MP.muted)) + ' <small>נשלחו ' + MP.sent + ' · התקבלו ' + MP.recv + '</small>'; } }],
+    hudPanels: [{ id: 'mp', render(el) { if (!el) return; try { el.innerHTML = '👥 <b>' + esc(ROOM) + '</b> · ' + esc(core.label(MP.status, MP.peers.size, MP.muted)) + ' <small>נשלחו ' + MP.sent + ' · התקבלו ' + MP.recv + '</small>'; } catch (_) {} } }],
     dispose() {
       MP.gen = (MP.gen || 0) + 1; MP.gen++;
       MP.dead = true; hangup();
@@ -306,5 +308,5 @@
       MP.W = null; MP.grp = null; setStatus('off');
     },
   };
-  root.YZW.register(spec);
+  try { root.YZW.register(spec); } catch (_) {}
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,6 +1,8 @@
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || !window.YZW || typeof window.YZW.register !== 'function') return;
+  if (typeof window === 'undefined') return;
+  var yzw = null; try { yzw = window.YZW; } catch (_) { return; }
+  if (!yzw || typeof yzw.register !== 'function') return;
 
   var S = {
     group: null,
@@ -32,20 +34,21 @@
       if (!world || !world.scene || typeof world.scene.add !== 'function') return;
       if (S.group) spec.dispose(S.world || world);
       S.world = world;
-      S.group = new T.Group();
-      S.group.name = 'esh27-step-ecosystem-bridge-rev83';
-
-      // Single InstancedMesh for all 7 ecosystem beacons -> 1 Draw Call total!
-      var pinGeo = new T.CylinderGeometry(1.1, 0.25, 4.2, 12);
-      pinGeo.translate(0, 2.1, 0);
-      var pinMat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.45 });
-      S.disposables.push(pinGeo, pinMat);
-
-      var inst = new T.InstancedMesh(pinGeo, pinMat, ECOSYSTEM_NODES.length);
-      inst.name = 'ecosystem-pins-instanced';
-      inst.frustumCulled = false;
-      S.beacons = inst;
       try {
+        S.group = new T.Group();
+        S.group.name = 'esh27-step-ecosystem-bridge-rev83';
+
+        // Single InstancedMesh for all 7 ecosystem beacons -> 1 Draw Call total!
+        var pinGeo = new T.CylinderGeometry(1.1, 0.25, 4.2, 12);
+        S.disposables.push(pinGeo);
+        pinGeo.translate(0, 2.1, 0);
+        var pinMat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.45 });
+        S.disposables.push(pinMat);
+
+        var inst = new T.InstancedMesh(pinGeo, pinMat, ECOSYSTEM_NODES.length);
+        inst.name = 'ecosystem-pins-instanced';
+        inst.frustumCulled = false;
+        S.beacons = inst;
         var dummy = new T.Object3D();
         var col = new T.Color();
         var W = (world.data && world.data.W) || window.W27;
@@ -99,11 +102,13 @@
           if (!Object.isFrozen(S.group.userData)) S.group.userData.__disposed = true;
         } catch (_) {}
       }
-      if (S.group && world && world.scene && typeof world.scene.remove === 'function') {
-        try { world.scene.remove(S.group); } catch (_) {}
-      } else if (S.group && S.group.parent && typeof S.group.parent.remove === 'function') {
-        try { S.group.parent.remove(S.group); } catch (_) {}
-      }
+      try {
+        if (S.group && world && world.scene && typeof world.scene.remove === 'function') {
+          world.scene.remove(S.group);
+        } else if (S.group && S.group.parent && typeof S.group.parent.remove === 'function') {
+          S.group.parent.remove(S.group);
+        }
+      } catch (_) {}
       if (S.beacons && typeof S.beacons.dispose === 'function') {
         try { S.beacons.dispose(); } catch (_) {}
       }
@@ -121,5 +126,5 @@
       S.world = null;
     }
   };
-  window.YZW.register(spec);
+  try { yzw.register(spec); } catch (_) {}
 })();

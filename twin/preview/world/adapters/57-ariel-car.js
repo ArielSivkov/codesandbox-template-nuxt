@@ -771,9 +771,10 @@
     const m = tier === 'low' ? ST.paintStd : M.paint;
     if (body) body.material = m; if (paint2) paint2.material = m;
   }
-  const driving = world => !!(world && world.player && world.player.mode === 'car');   // פנסים דולקים רק כשנוהגים
+  const driving = world => { try { return !!(world && world.player && world.player.mode === 'car'); } catch (_) { return false; } };   // פנסים דולקים רק כשנוהגים
   function daylight(world) {                  // אותו חישוב כמו המשחק: יום מלא מעל 10°, לילה מתחת ל־4°−
-    const el = world && world.sun && typeof world.sun.elevation === 'number' && Number.isFinite(world.sun.elevation) ? world.sun.elevation : 30;
+    let el = 30;
+    try { el = world && world.sun && typeof world.sun.elevation === 'number' && Number.isFinite(world.sun.elevation) ? world.sun.elevation : 30; } catch (_) { el = 30; }
     return clamp((el + 4) / 14, 0, 1);
   }
   function applyLight(day, lightsOn) {        // יום/לילה: עוצמת השתקפויות, פנסים (בנהיגה בלבד), כתם אור על הכביש
@@ -803,14 +804,19 @@
       ST.world = world;
       world.scene.traverse(o => { if (!ST.car && o.userData && o.userData.wheels && o.isGroup) ST.car = o; });
       if (!ST.car) { ST.world = null; throw new Error('רכב המשחק לא נמצא'); }
-      const m = build({ roofBlack: qp('ariel-roof') === 'black' });
-      for (const c of ST.car.children) { if (c.visible) { c.visible = false; ST.hidden.push(c); } }
-      ST.car.add(m); ST.model = m;
-      ST.wheelsOrig = ST.car.userData.wheels; ST.car.userData.wheels = m.userData.ownWheels;
-      ST.beam = makeBeam(); ST.car.add(ST.beam);   // אור על הכביש – אפקט עולם, לא חלק ממידות הרכב (לכן לא בתוך build)
-      try { world.arielCar = { plate: PLATE, model: 'Audi A1 8X 3-door', source: 'photos 075–082', version: 'car-battalion-5' }; } catch (_) {}
-      setTier(world.quality && world.quality.tier); applyLight(daylight(world), driving(world));
-      if (api && typeof api.on === 'function') ST.unsub = api.on('quality', q => { if (gen !== ST.gen) return; setTier(q && q.tier); });
+      try {
+        const m = build({ roofBlack: qp('ariel-roof') === 'black' });
+        for (const c of ST.car.children) { if (c.visible) { c.visible = false; ST.hidden.push(c); } }
+        ST.car.add(m); ST.model = m;
+        ST.wheelsOrig = ST.car.userData.wheels; ST.car.userData.wheels = m.userData.ownWheels;
+        ST.beam = makeBeam(); ST.car.add(ST.beam);   // אור על הכביש – אפקט עולם, לא חלק ממידות הרכב (לכן לא בתוך build)
+        try { world.arielCar = { plate: PLATE, model: 'Audi A1 8X 3-door', source: 'photos 075–082', version: 'car-battalion-5' }; } catch (_) {}
+        setTier(world.quality && world.quality.tier); applyLight(daylight(world), driving(world));
+        if (api && typeof api.on === 'function') ST.unsub = api.on('quality', q => { if (gen !== ST.gen) return; setTier(q && q.tier); });
+      } catch (err) {
+        adapter.dispose();
+        throw err;
+      }
     },
     update(dt, world) {   // נכסי CC0 נטענים באיחור ומסתירים את כל הילדים – מוודאים שהרכב שלנו נראה והשאר מוסתר
       if (!ST.car || !ST.model) return; if (!ST.model.visible) ST.model.visible = true;
@@ -819,7 +825,9 @@
       const safeDt = typeof dt === 'number' && Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.5) : 0;
       // כבישי העולם מורמים 10–16 ס"מ מעל פני הקרקע (world.js: ribbon lift) והמשחק מציב את הרכב על הקרקע – בכביש הגלגלים "שוקעים".
       // מרימים את הדגם שלנו בגובה הכביש (4 בדיקות בשנייה, מעבר רך); הפנים נשאר במקומו כדי שמבט הנהג לא ישתנה.
-      const S = w && w.G27 && w.G27.S, dd = w && w.data;
+      let S = null, dd = null;
+      try { S = w && w.G27 && w.G27.S; } catch (_) { S = null; }
+      try { dd = w && w.data; } catch (_) { dd = null; }
       if (S && S.car && Number.isFinite(S.car.x) && Number.isFinite(S.car.z) && dd && typeof dd.onRoad === 'function') {
         ST.roadT -= safeDt; if (ST.roadT <= 0) { ST.roadT = 0.25; let r = false; try { r = dd.onRoad(S.car.x, S.car.z); } catch (e) { r = false; } ST.lift = r ? clamp(0.10 + (Number.isFinite(r.c) ? r.c : 0) * 0.015, 0, 0.3) : 0; }
         ST.liftCur += (ST.lift - ST.liftCur) * Math.min(1, safeDt * 8);
@@ -880,7 +888,7 @@
   };
 
   if (typeof YZW !== 'undefined' && YZW && typeof YZW.register === 'function') {
-    YZW.register(adapter);
+    try { YZW.register(adapter); } catch (_) {}
   }
   if (typeof module === 'object' && module && module.exports) {
     module.exports = Object.freeze({ plateTex, rimTex, build, adapter });
