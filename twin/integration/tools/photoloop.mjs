@@ -19,7 +19,8 @@ const OUT = path.resolve(opt('out', process.env.PM_OUT || path.join(PM, 'out')))
 const OVR_DIR = path.join(WORLD, 'data/overrides'), OVR_FILE = path.join(OVR_DIR, 'photoloop-v1.json');
 const PORT = +(process.env.PM_PORT || 8944); process.env.PM_BASE = process.env.PM_BASE || `http://127.0.0.1:${PORT}/integration/world/index.html`;
 const log = (...a) => console.log('[photoloop]', ...a);
-const rd = p => JSON.parse(fs.readFileSync(p, 'utf8')), wr = (p, o) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(o, null, 1)); };
+const rd = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/(?<=[:\[,]\s*)(NaN|-?Infinity)(?=\s*[,\]}])/g, 'null'));   // compare.py כותב NaN (חלון בלי שמיים) – לא JSON תקני
+const wr = (p, o) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(o, null, 1)); };
 
 function run(cmd, args, { allowFail = false } = {}) {
   log('$', cmd, args.map(a => /\s/.test(a) ? JSON.stringify(a) : a).join(' '));
