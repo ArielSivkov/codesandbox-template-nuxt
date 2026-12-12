@@ -303,7 +303,7 @@ def main():
             mp = os.path.join(out, 'renders', size, job['id'] + '.json')
             if not os.path.exists(mp): print('no render', size, job['id']); continue
             meta = json.load(open(mp, encoding='utf-8'))
-            d = compare_one(job, meta, size, os.path.join(out, 'compare', size), job['id'] in reviewed or bool(job.get('synthetic')), wm if job.get('kind', 'photo') == 'photo' else [])   # סימן המים של הטלפון – רק בצילומים; פריים סינתטי אינו פרטי
+            d = compare_one(job, meta, size, os.path.join(out, 'compare', size), job['id'] in reviewed or bool(job.get('synthetic') or job.get('public_blurred')), wm if job.get('kind', 'photo') == 'photo' else [])   # סימן המים של הטלפון – רק בצילומים; פריים סינתטי אינו פרטי
             allm.setdefault(job['id'], {})[size] = {'metrics': d['metrics'], 'confidence': d['confidence'], 'pose': d['pose'], 'window': d['window'], 'side_by_side': d['side_by_side'], 'quality': d['quality'], 'render_camera': d['render_camera']}
             b = d['metrics']['bands']; sk = d['metrics']['skyline']
             print(f"[{size}] {job['id']}  sky {b['sky']['frac_photo']:.2f}/{b['sky']['frac_render']:.2f} dE {b['sky'].get('dE_mean')}  mid dE {b['mid'].get('dE_mean')} dL {b['mid'].get('dL')}  ground dL {b['ground'].get('dL')}  "

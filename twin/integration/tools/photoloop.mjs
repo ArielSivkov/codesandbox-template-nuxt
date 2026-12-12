@@ -6,7 +6,7 @@
 //
 // אפשרויות: --size 360x800 · --only 088,090 · --videos <dir> (ברירת מחדל twin/data/videos) · --every 1.0 (שניות בין פריימים)
 //           --synthetic-size 640x480 (גודל הקליפ הסינתטי) · --synthetic-video (בונה קליפ סינתטי מהעולם ובודק עליו את מסלול הסרטונים) · --max-candidates 6 · --no-nofill (לדלג על מדידת השפעת מילוי הפערים)
-//           --out <dir> (ברירת מחדל tools/photomatch/out)
+//           --scanner (צילומי הסורק מ-D1 + scan.esh27.com, צריך סודות רשת; S1/S2/S3) · --mapillary 30 (צילומי רחוב פתוחים + השוואת שיטות תנוחה A/B/C/D, --variants) · --out <dir> (ברירת מחדל tools/photomatch/out)
 // שלבים: שרת מקומי (אם אין) → calib.py → poses.py → video_frames.py → render.js → compare.py → score.py → frustum_jobs.mjs → fixes.py
 //        → safe_fixes.py → לכל מועמד בטוח: קובץ עקיפות זמני, רינדור מחדש של הצילומים הרלוונטיים, השוואה; נשמר רק אם הציון עלה
 //        → רינדור "אחרי" → out/REPORT.md (טבלאות + תמונות צד-מול-צד לאישור הבעלים).
@@ -112,6 +112,14 @@ function report(ctx) {
     const ev = (p.evidence || []).map(e => relImg(e, imgDir)).filter(Boolean).slice(0, 3); if (ev.length) L.push('', ev.map(e => `![](${e})`).join(' '));
     L.push(`- אימות: ${p.verify || '—'}`, '');
   }
+  if (ctx.variants) for (const [kind, V] of Object.entries(ctx.variants)) {
+    const src = kind === 'mapillary' ? 'Mapillary (צילומי רחוב פתוחים)' : kind === 'scan-photo' ? 'הסורק' : kind;
+    L.push(`## שיטות תנוחה – השוואה: ${src}`, '', `${V.groups} צילומים, כל אחד רונדר בכל שיטה. נבחרה **${V.best}**, וממנה הלולאה ממשיכה (שאר השיטות לא נכנסות לתיקונים).`, '',
+      `| שיטה | תיאור | צילומים | ציון ממוצע | Δ מול ${V.ref} (אותם צילומים) | ממוצע |קו רקיע|° | IoU שמיים | ניצחונות |`, '|---|---|---|---|---|---|---|---|');
+    for (const [v, r] of Object.entries(V.rows)) L.push(`| ${v}${v === V.best ? ' ✅' : ''} | ${r.he || ''} | ${r.n} | ${f2(r.score)} | ${r.vsRef == null ? '—' : sgn(r.vsRef)} | ${f2(r.skyline_abs)} | ${f2(r.sky_iou)} | ${r.wins} |`);
+    if (kind === 'mapillary') { const cr = (ctx.mapillary || {}).credits || {}; L.push('', `צילומים: © תורמי Mapillary, CC-BY-SA 4.0 (${Object.entries(cr).map(([k, n]) => k + ' ×' + n).join(', ')}). הקישור לכל צילום ב-jobs.json.`); }
+    L.push(''); }
+  if (ctx.scanner) L.push('## הסורק', '', ctx.scanner.ok ? `צילומים ב-D1: ${ctx.scanner.frames_in_d1} · נבחרו ${ctx.scanner.selected} · משימות ${ctx.scanner.jobs}. ${ctx.scanner.note || ''}` : ctx.scanner.note, '');
   L.push('## סרטונים', '', `תיקייה: \`twin/${ctx.videos.dir}\` – לשים שם \`<שם>.mp4\` + \`<שם>.pose.json\` (פורמט בראש tools/photomatch/video_frames.py).`, '', ...(ctx.videos.notes.length ? ctx.videos.notes.map(n => '- ' + n) : ['- אין סרטונים בתיקייה.']), '');
   if (ctx.synthetic) { L.push(`בדיקה על קליפ סינתטי (6 רינדורים במסלול ידוע, רק keyframe ראשון ואחרון): ציון ממוצע לפריימים ${f2(ctx.synthetic.mean)} (מינ' ${f2(ctx.synthetic.min)}) – פריים מוצג מול רינדור בתנוחה המאונטרפלצת; ההתאמה האמיתית נמדדת בפיקסלים: מתחת לאופק (חצי תחתון) PSNR ${f2(ctx.synthetic.psnr_below)} dB בממוצע – כמעט זהה, כלומר החילוץ והאינטרפולציה תקינים; בכל הפריים ${f2(ctx.synthetic.psnr)} dB כי העננים זזים בין הפעלות הדפדפן. הציון (~77 ולא 100) הוא רצפת השגיאה של compare.py: היוריסטיקת השמיים של "הצילום" מסווגת עננים בהירים כמבנים (ברינדור השמיים באים מהמעבר הסמנטי), וזה מוסיף ~4° לקו הרקיע ו-~0.25 ל-1−IoU. ⇒ גם התאמה מושלמת לא תעבור ~77 בסצנה הזו; להשוות ציונים יחסית, לא מול 100.`, '');
     L.push('| פריים | t (ש\') | כיוון° | ציון | PSNR מתחת לאופק (dB) | PSNR כל הפריים | הפרש ממוצע מתחת לאופק (0–255) |', '|---|---|---|---|---|---|---|'); for (const r of ctx.synthetic.rows) L.push(`| ${r.id} | ${r.t} | ${r.h} | ${f2(r.score)} | ${f2(r.psnr_below_db)} | ${f2(r.psnr_db)} | ${f2(r.mean_abs_below)} |`); L.push(''); }
@@ -135,6 +143,8 @@ async function main() {
     const J0 = rd(path.join(OUT, 'jobs.json'));
     if (flag('synthetic-video')) vids = syntheticVideo(J0);
     py('video_frames.py', ['--jobs', path.join(OUT, 'jobs.json'), '--videos', vids, '--every', opt('every', '1.0')]);
+    if (flag('scanner')) py('scan_import.py', ['--jobs', path.join(OUT, 'jobs.json'), '--max', opt('scanner-max', '40')], { allowFail: true });
+    if (opt('mapillary')) py('mapillary_import.py', ['--jobs', path.join(OUT, 'jobs.json'), '--n', opt('mapillary'), '--variants', opt('variants', 'A,B,C,D')]);
     const J = rd(path.join(OUT, 'jobs.json'));
     let ids = J.jobs.filter(j => j.compare && j.photo && fs.existsSync(j.photo)).map(j => j.id);
     if (opt('only')) { const s = new Set(opt('only').split(',')); ids = ids.filter(i => s.has(i) || (s.has('videos') && i.startsWith('v-'))); }
@@ -143,6 +153,29 @@ async function main() {
 
     // 1. מצב נוכחי
     const base = renderScore('base', J, ids);
+    // 1ב. השוואת שיטות תנוחה (Mapillary: A מכשיר / B SfM / C סיבוב מלא / D בלי גלגול) → נשארת רק הטובה, ממנה ממשיכים
+    let variants = null;
+    const vjAll = J.jobs.filter(j => j.pose_variant && ids.includes(j.id));
+    if (vjAll.length) {
+      variants = {}; const drop = new Set();
+      for (const kind of [...new Set(vjAll.map(j => j.kind))]) {   // כל מקור בנפרד: שיטות של Mapillary לא מתחרות בשיטות של הסורק
+        const vj = vjAll.filter(j => j.kind === kind), byG = {};
+        for (const j of vj) { const p = base.score.jobs[j.id]; if (p) (byG[j.group] = byG[j.group] || {})[j.pose_variant] = p; }
+        const vs = [...new Set(vj.map(j => j.pose_variant))].sort(), G = Object.keys(byG), rows = {}, ref = vs.includes('B') ? 'B' : vs[0];
+        for (const v of vs) { const gs = G.filter(g => byG[g][v]); const mean = k => gs.reduce((s, g) => s + byG[g][v][k], 0) / (gs.length || 1);
+          const pr = gs.filter(g => byG[g][ref] && v !== ref); rows[v] = { n: gs.length, score: mean('score'), skyline_abs: gs.reduce((s, g) => s + Math.abs(byG[g][v].skyline_deg || 0), 0) / (gs.length || 1), sky_iou: mean('sky_iou'),
+            vsRef: pr.length ? pr.reduce((s, g) => s + byG[g][v].score - byG[g][ref].score, 0) / pr.length : null, wins: G.filter(g => byG[g][v] && Object.entries(byG[g]).every(([w, q]) => w === v || q.score <= byG[g][v].score)).length,
+            he: (vj.find(j => j.pose_variant === v) || {}).pose_variant_he }; }
+        const best = vs.filter(v => rows[v].n >= 0.5 * G.length).sort((x, y) => rows[y].score - rows[x].score)[0];
+        variants[kind] = { groups: G.length, rows, best, ref };
+        for (const j of vj) if (j.pose_variant !== best) drop.add(j.id);
+        log('pose variants', kind, JSON.stringify(Object.fromEntries(Object.entries(rows).map(([k, r]) => [k, +r.score.toFixed(2)]))), '→ best', best);
+      }
+      const mp = path.join(base.dir, 'compare', 'metrics.json'), M = rd(mp); wr(path.join(base.dir, 'compare', 'metrics-all-variants.json'), M);
+      for (const i of drop) delete M[i]; wr(mp, M);
+      ids = ids.filter(i => !drop.has(i)); photoIds.splice(0, photoIds.length, ...photoIds.filter(i => !drop.has(i)));
+      py('score.py', ['--out', base.dir, '--size', SIZE, '--only', ids.join(',')]); base.score = rd(path.join(base.dir, 'score.json'));
+    }
     // 2. רעש: אותו מצב פעם שנייה (רק צילומים)
     const base2 = photoIds.length ? renderScore('base-repeat', J, photoIds) : base;
     const sub = (sc, set) => { const js = Object.entries(sc.jobs).filter(([i]) => set.includes(i)); const W = js.reduce((s, [, p]) => s + p.weight, 0) || 1; return js.reduce((s, [, p]) => s + p.score * p.weight, 0) / W; };
@@ -187,10 +220,10 @@ async function main() {
     let gapfill = null; try { gapfill = rd(path.join(WORLD, 'data/gapfill/ashdod-fill-v1.stats.json')); } catch (_) {}
     const gapShots = fs.existsSync(path.join(OUT, 'gapfill')) ? fs.readdirSync(path.join(OUT, 'gapfill')).filter(f => f.endsWith('-pair.jpg')).map(f => 'gapfill/' + f) : [];
     const fillWith = nofill ? sub(base.score, photoIds) : null;
-    const ctx = { base, after, noise, nofill, fillWith, cand, trials, videos: J.videos || { dir: 'data/videos', notes: [] }, synthetic, gapfill, gapShots };
+    const ctx = { variants, mapillary: J.mapillary, scanner: J.scanner, base, after, noise, nofill, fillWith, cand, trials, videos: J.videos || { dir: 'data/videos', notes: [] }, synthetic, gapfill, gapShots };
     report(ctx);
     wr(path.join(OUT, 'photoloop-summary.json'), { size: SIZE, apply: APPLY, score_before: base.score.score, score_after: after.score.score, noise, nofill: nofill && { without: nofill.score.score, with: fillWith }, accepted: accepted.map(a => a.id),
-      trials: trials.map(t => ({ id: t.id, before: t.before, after: t.after, kept: t.kept, why: t.why })), unsafe: cand.unsafe.length, proposals: cand.proposals.length, synthetic: synthetic && { mean: synthetic.mean, min: synthetic.min, psnr_db: synthetic.psnr, psnr_below_db: synthetic.psnr_below } });
+      variants: variants && Object.fromEntries(Object.entries(variants).map(([kind, V]) => [kind, { best: V.best, rows: Object.fromEntries(Object.entries(V.rows).map(([k, r]) => [k, { n: r.n, score: r.score, vsRef: r.vsRef }])) }])), trials: trials.map(t => ({ id: t.id, before: t.before, after: t.after, kept: t.kept, why: t.why })), unsafe: cand.unsafe.length, proposals: cand.proposals.length, synthetic: synthetic && { mean: synthetic.mean, min: synthetic.min, psnr_db: synthetic.psnr, psnr_below_db: synthetic.psnr_below } });
     log(`score ${base.score.score.toFixed(2)} → ${after.score.score.toFixed(2)} · kept ${accepted.length}/${trials.length} safe candidates · ${cand.unsafe.length} unsafe + ${cand.proposals.length} code proposals in REPORT.md`);
   } finally { if (srv) srv.kill(); }
 }
