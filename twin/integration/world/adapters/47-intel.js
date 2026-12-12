@@ -3,7 +3,7 @@
  * רשימות: 100 ספוטים, אתרי בנייה, פרויקטים בתכנון, קרקעות, התחדשות עירונית, פרסומי עירייה וכתבות, מקורות GIS.
  * נתונים: data/intel/ashdod.json (נבנה ב-twin/pipeline/build_intel.py מתוך מחקר החטיבה + צוות אדום).
  * כל פריט נושא מקור, סימון "לא אומת" ואיכות מיקום (מקור / בניין OSM / משוער לפי רחוב / ללא מיקום).
- * קובץ חדש בלבד: לא נוגע ב-world.js. ?intel=0 מכבה, ?intel=1 פותח את הלוח.
+ * קובץ חדש בלבד: לא נוגע ב-world.js. ?intel=0 מכבה, ?intel=1 פותח את הלוח. מקור הנתונים קבוע (אין פרמטר כתובת – צוות אדום, XSS).
  */
 (function (root) {
   'use strict';
@@ -20,7 +20,7 @@
     gis: { he: 'מקורות GIS', ic: '🗂', c: '#9aa4b2' },
   };
   const ORDER = ['spots', 'construction', 'planning', 'land', 'renewal', 'muni', 'gis'];
-  const LOC = { src: '📍 מיקום מהמקור', osm: '🏢 לפי שם בניין ב-OSM', st: '〰 משוער: אמצע הרחוב', none: '— ללא מיקום במפה' };
+  const LOC = { src: '📍 מיקום מהמקור', osm: '🏢 לפי שם בניין ב-OSM', st: '≈ משוער: על הרחוב שבכתובת', approx: '≈ מיקום מקורב (הצוות האדום: דיוק נמוך)', none: '— ללא מיקום במפה' };
 
   // ---- פונקציות טהורות (נבדקות ב-test-intel.js)
   const PURE = {
@@ -29,6 +29,8 @@
     counts: items => { const o = {}; for (const i of items || []) o[i.k] = (o[i.k] || 0) + 1; return o; },
     located: i => !!i && Number.isFinite(i.x) && Number.isFinite(i.y) && i.loc !== 'none',
     locLabel: l => LOC[l] || LOC.none,
+    approxLoc: l => l === 'st' || l === 'approx',
+    num: v => (Number.isFinite(Number(v)) ? String(Number(v)) : '0'),
     filter: (items, k, q) => {
       const t = String(q || '').trim();
       return (items || []).filter(i => (!k || k === 'all' || i.k === k) &&
@@ -39,28 +41,33 @@
   const S = { W: null, data: null, on: false, kind: 'spots', q: '', sel: null, pins: null, ui: null, loading: null, pinsOn: true, gen: 0 };
   const esc = PURE.esc;
   const $ = id => document.getElementById(id);
-  const base = () => { const m = /[?&]intelbase=([^&]+)/.exec(_search); return m ? decodeURIComponent(m[1]) : 'data/intel/ashdod.json'; };
+  const DATA_URL = 'data/intel/ashdod.json';   // קבוע בכוונה
 
   function load() {
     if (S.data) return Promise.resolve(S.data);
     if (S.loading) return S.loading;
-    S.loading = fetch(base(), { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    S.loading = fetch(DATA_URL, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(d => { S.data = d; return d; }).catch(e => { S.loading = null; throw e; });
     return S.loading;
   }
 
   // ---- סיכות בסצנה
-  function pinTex(THREE, k, big) {
+  // חומרים נשמרים במטמון לפי סוג/גודל/דיוק (לא נבנים מחדש בכל הקשה), ומשוחררים ב-dispose
+  const MATS = new Map();
+  function pinMat(THREE, k, big, approx) {
+    const key = k + (big ? '!' : '') + (approx ? '~' : ''); if (MATS.has(key)) return MATS.get(key);
     const K = KIND[k] || KIND.spots, n = big ? 96 : 64, cv = document.createElement('canvas'); cv.width = cv.height = n;
-    const g = cv.getContext('2d'); g.beginPath(); g.arc(n / 2, n / 2, n / 2 - 4, 0, Math.PI * 2); g.fillStyle = K.c; g.fill();
-    g.lineWidth = big ? 8 : 5; g.strokeStyle = '#fff'; g.stroke();
-    g.font = Math.round(n * 0.5) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(K.ic, n / 2, n / 2 + 2);
-    const t = new THREE.CanvasTexture(cv); t.needsUpdate = true; return t;
+    const g = cv.getContext('2d'); g.beginPath(); g.arc(n / 2, n / 2, n / 2 - 5, 0, Math.PI * 2); g.fillStyle = K.c; g.fill();
+    g.lineWidth = big ? 8 : 5; g.strokeStyle = '#fff'; if (approx) g.setLineDash([n / 9, n / 12]); g.stroke(); g.setLineDash([]);
+    g.font = Math.round(n * 0.46) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#111'; g.fillText(approx ? '≈' : K.ic, n / 2, n / 2 + 2);
+    const t = new THREE.CanvasTexture(cv); t.needsUpdate = true;
+    const m = new THREE.SpriteMaterial({ map: t, depthTest: false, depthWrite: false, sizeAttenuation: false, transparent: true, opacity: approx ? 0.62 : 1 });
+    MATS.set(key, m); return m;
   }
+  function disposeMats() { for (const m of MATS.values()) { try { m.map && m.map.dispose(); m.dispose(); } catch (_) {} } MATS.clear(); }
   function clearPins() {
     const P = S.pins; if (!P) return; S.pins = null;
     try { P.group.parent && P.group.parent.remove(P.group); } catch (_) {}
-    for (const m of P.mats) { try { m.map && m.map.dispose(); m.dispose(); } catch (_) {} }
     try { P.lineGeo.dispose(); P.lineMat.dispose(); } catch (_) {}
   }
   function buildPins() {
@@ -68,20 +75,18 @@
     const W = S.W, THREE = (W && W.THREE) || root.THREE; if (!W || !THREE || !W.scene || !S.data || !S.pinsOn) return;
     const list = PURE.filter(S.data.items, S.kind, S.q).filter(PURE.located); if (!list.length) return;
     const group = new THREE.Group(); group.name = 'yz-intel-pins'; group.renderOrder = 999;
-    const mats = {}, all = [], seg = [], pts = [];
+    const seg = [], pts = [];
     for (const it of list) {
       const p = W.coords.toScene(it.x, it.y); if (!p || !Number.isFinite(p.x)) continue;
       const y0 = Math.max(0, W.data.H(p.x, p.z)), big = S.sel && S.sel.id === it.id, top = y0 + (big ? 60 : 38);
-      const key = it.k + (big ? '!' : '');
-      if (!mats[key]) { mats[key] = new THREE.SpriteMaterial({ map: pinTex(THREE, it.k, big), depthTest: false, depthWrite: false, sizeAttenuation: false, transparent: true }); all.push(mats[key]); }
-      const s = new THREE.Sprite(mats[key]); s.position.set(p.x, top, p.z); s.scale.set(big ? 0.07 : 0.045, big ? 0.07 : 0.045, 1); s.renderOrder = 1000; s.userData.intel = it;
+      const s = new THREE.Sprite(pinMat(THREE, it.k, big, PURE.approxLoc(it.loc))); s.position.set(p.x, top, p.z); s.scale.set(big ? 0.07 : 0.045, big ? 0.07 : 0.045, 1); s.renderOrder = 1000; s.userData.intel = it;
       group.add(s); pts.push({ it, v: s.position });
       seg.push(p.x, y0, p.z, p.x, top, p.z);
     }
     const lineGeo = new THREE.BufferGeometry(); lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3));
     const lineMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthTest: false });
     const lines = new THREE.LineSegments(lineGeo, lineMat); lines.renderOrder = 998; group.add(lines);
-    W.scene.add(group); S.pins = { group, mats: all, lineGeo, lineMat, pts };
+    W.scene.add(group); S.pins = { group, lineGeo, lineMat, pts };
   }
   function pickPin(cx, cy) {
     const P = S.pins, W = S.W; if (!P || !W || !W.camera || !W.renderer) return null;
@@ -112,14 +117,14 @@
   function css() {
     if ($('yzIntelCss')) return;
     const st = document.createElement('style'); st.id = 'yzIntelCss';
-    st.textContent = `#yzIntelB{position:fixed;z-index:13;left:8px;top:calc(env(safe-area-inset-top) + 224px);font-weight:700;font-size:13px;padding:6px 10px;min-height:36px}
-body.yz-ovl #yzIntelB,body.yz-ovl #yzIntelP{display:none!important}
-#yzIntelP{position:fixed;z-index:30;left:0;right:0;bottom:0;max-height:62vh;display:none;flex-direction:column;direction:rtl;text-align:right;background:rgba(14,18,26,.96);color:#eef2f7;border-top:2px solid #f5c542;border-radius:14px 14px 0 0;font:14px/1.4 system-ui,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
-#yzIntelP.on{display:flex}#yzIntelP.min{max-height:36vh}#yzIntelP .hd,#yzIntelP .tabs,#yzIntelP .tools,#yzIntelP .foot{flex:none}#yzIntelP .hd{cursor:pointer}#yzIntelP .hd{display:flex;align-items:center;gap:8px;padding:8px 10px 4px}#yzIntelP .hd b{flex:1;font-size:15px}
+    st.textContent = `#yzIntelB{position:fixed;z-index:13;left:8px;top:calc(env(safe-area-inset-top) + 180px);font-weight:700;font-size:13px;padding:6px 10px;min-height:36px}
+body.yz-ovl #yzIntelB,body.yz-ovl #yzIntelP,body.yz-map-open #yzIntelB,body.yz-map-open #yzIntelP,body.yz-cmp #yzIntelB,body.yz-acct-open #yzIntelB,body.yz-acct-open #yzIntelP,body.yz-chess #yzIntelB,body.yz-chess #yzIntelP,body.yz-clean #yzIntelB,body.inside #yzIntelB,body[data-yz-mode=region] #yzIntelB,body[data-yz-mode=globe] #yzIntelB{display:none!important}
+#yzIntelP{position:fixed;z-index:30;left:0;right:0;bottom:0;max-height:min(62vh,calc(100vh - 280px));max-height:min(62dvh,calc(100dvh - 280px));display:none;flex-direction:column;direction:rtl;text-align:right;background:rgba(14,18,26,.96);color:#eef2f7;border-top:2px solid #f5c542;border-radius:14px 14px 0 0;font:14px/1.4 system-ui,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+#yzIntelP.on{display:flex}#yzIntelP.min{max-height:min(36vh,calc(100vh - 300px))}#yzIntelP .hd,#yzIntelP .tabs,#yzIntelP .tools,#yzIntelP .foot{flex:none}#yzIntelP .hd{cursor:pointer}#yzIntelP .hd{display:flex;align-items:center;gap:8px;padding:8px 10px 4px}#yzIntelP .hd b{flex:1;font-size:15px}
 #yzIntelP .x{background:none;border:0;color:#fff;font-size:22px;min-width:40px;min-height:40px}
 #yzIntelP .tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 10px;scrollbar-width:none}#yzIntelP .tabs button{flex:none;border:1px solid #3a4352;background:#1c2330;color:#eef2f7;border-radius:16px;padding:6px 10px;min-height:36px;font-size:13px}
 #yzIntelP .tabs button.on{background:#f5c542;color:#111;border-color:#f5c542;font-weight:700}
-#yzIntelP .tools{display:flex;gap:8px;padding:4px 10px}#yzIntelP input{flex:1;min-width:0;background:#0b0f15;border:1px solid #3a4352;color:#fff;border-radius:8px;padding:7px 9px;font-size:14px}
+#yzIntelP .tools{display:flex;gap:8px;padding:4px 10px}#yzIntelP input{flex:1;min-width:0;background:#0b0f15;border:1px solid #3a4352;color:#fff;border-radius:8px;padding:7px 9px;font-size:16px}
 #yzIntelP .tools label{display:flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap}
 #yzIntelP .list{flex:1 1 auto;min-height:0;overflow-y:auto;padding:4px 10px 10px;-webkit-overflow-scrolling:touch}
 #yzIntelP .row{display:block;width:100%;text-align:right;background:#161c27;border:1px solid #263041;color:#eef2f7;border-radius:10px;padding:8px 10px;margin:5px 0;font-size:14px}
@@ -138,11 +143,11 @@ body.yz-ovl #yzIntelB,body.yz-ovl #yzIntelP{display:none!important}
     const p = document.createElement('div'); p.id = 'yzIntelP'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'מודיעין עירוני אשדוד');
     p.innerHTML = `<div class="hd"><b>🔎 מודיעין עירוני · אשדוד <span style="font-weight:400;font-size:11px;color:#8191a6">v0.7.2</span></b><button class="x" aria-label="סגירה">✕</button></div>
 <div class="tabs"></div><div class="tools"><input type="search" placeholder="חיפוש: רחוב, יזם, שם…" aria-label="חיפוש"><label><input type="checkbox" checked> סיכות</label></div><div class="list"></div>
-<div class="foot">כל הפריטים <b>לא אומתו</b> מול המקור המלא. מיקום "משוער" = אמצע הרחוב. נתונים: ויקיפדיה (CC-BY-SA), OSM (ODbL); כתבות ואתרי ממשל לעיון בלבד.</div>`;
+<div class="foot">כל הפריטים <b>לא אומתו</b> מול המקור המלא. מיקום "≈ משוער" = על הרחוב שבכתובת, בלי מספר הבית. נתונים: ויקיפדיה (CC-BY-SA), OSM (ODbL); כתבות ואתרי ממשל לעיון בלבד.</div>`;
     document.body.appendChild(b); document.body.appendChild(p);
     p.querySelector('.x').onclick = ev => { ev.stopPropagation(); close(); };
     p.querySelector('.hd').onclick = () => p.classList.toggle('min');
-    const inp = p.querySelector('.tools input[type=search]'); inp.oninput = () => { S.q = inp.value; S.sel = null; render(); buildPins(); };
+    const inp = p.querySelector('.tools input[type=search]'); let qt = 0; inp.oninput = () => { S.q = inp.value; S.sel = null; render(); clearTimeout(qt); qt = setTimeout(buildPins, 220); };
     const cb = p.querySelector('.tools input[type=checkbox]'); cb.onchange = () => { S.pinsOn = cb.checked; buildPins(); };
     p.querySelector('.list').addEventListener('click', ev => {
       const t = ev.target.closest('[data-id],[data-act]'); if (!t) return;
@@ -162,7 +167,7 @@ body.yz-ovl #yzIntelB,body.yz-ovl #yzIntelP{display:none!important}
     if (S.kind === 'about') { L.innerHTML = about(); return; }
     if (S.sel) { L.innerHTML = card(S.sel); L.scrollTop = 0; return; }
     const list = PURE.filter(S.data.items, S.kind, S.q);
-    L.innerHTML = list.length ? list.map(i => `<button class="row" data-id="${esc(i.id)}">${PURE.located(i) ? '' : '<span style="opacity:.5">○ </span>'}${esc(i.n)}${i.ver ? '' : '<span class="tag">לא אומת</span>'}
+    L.innerHTML = list.length ? list.map(i => `<button class="row" data-id="${esc(i.id)}">${PURE.located(i) ? (PURE.approxLoc(i.loc) ? '<span style="opacity:.7">≈ </span>' : '📍 ') : '<span style="opacity:.5">○ </span>'}${esc(i.n)}${i.ver === true ? '' : '<span class="tag">לא אומת</span>'}
 <small>${esc([i.st, i.dev, i.nb || i.addr].filter(Boolean).join(' · ') || i.cat || '')}</small></button>`).join('') : '<p>אין פריטים.</p>';
   }
   function card(i) {
@@ -172,19 +177,19 @@ body.yz-ovl #yzIntelB,body.yz-ovl #yzIntelP{display:none!important}
     const red = (i.red || []).map(r => `<div class="red">⚠ צוות אדום (${esc(r.severity)}): ${esc(r.problem)}${r.fix ? '<br><span class="k">תיקון מוצע:</span> ' + esc(r.fix) : ''}</div>`).join('');
     const dups = (i.dups || []).map(d => `<div class="red" style="background:#141f2c;border-color:#2b4a6b">🔁 מופיע גם ב"${esc((KIND[d.k] || {}).he || d.k)}"${d.status ? ' בסטטוס "' + esc(d.status) + '"' : ''}</div>`).join('');
     return `<div class="card"><h3>${K.ic} ${esc(i.n)}</h3>
-<p>${i.ver ? '✔ אומת' : '<span class="tag">לא אומת</span>'} <span class="k">${esc(PURE.locLabel(i.loc))}${i.street ? ' (' + esc(i.street) + ')' : ''}${i.osm_name ? ' (' + esc(i.osm_name) + ')' : ''}</span></p>
+<p>${i.ver === true ? '✔ אומת' : '<span class="tag">לא אומת</span>'} <span class="k">${esc(PURE.locLabel(i.loc))}${i.street ? ' (' + esc(i.street) + ')' : ''}${i.osm_name ? ' (' + esc(i.osm_name) + ')' : ''}</span></p>
 ${kv('סוג', i.cat)}${kv('סטטוס', i.st)}${kv('יזם/גורם', i.dev)}${kv('יחידות', i.units)}${kv('תאריך', i.date)}${kv('כתובת', i.addr)}${kv('שכונה', i.nb)}
 <p>${esc(i.note)}</p>${red}${dups}
 <div class="act">${PURE.located(i) ? '<button data-act="fly">✈ טוס לשם</button>' : ''}<button class="sec" data-act="back">→ לרשימה</button></div>
 <p class="k">מקורות:</p><p>${src || '—'}</p>${i.lic ? `<p class="k" style="font-size:12px">${esc(i.lic)}</p>` : ''}</div>`;
   }
   function about() {
-    const d = S.data, st = d.stats || {}, loc = st.loc || {};
+    const d = S.data, st = d.stats || {}, loc = st.loc || {}, N = PURE.num;
     const red = (d.red || []).map(r => `<div class="red">⚖ ${esc(r.verdict)}<br>${esc(r.coherence_he)}</div>`).join('');
     const sums = ORDER.filter(k => d.summaries && d.summaries[k]).map(k => `<p><b>${KIND[k].ic} ${KIND[k].he}</b><br>${esc(d.summaries[k]).replace(/\n/g, '<br>')}</p>`).join('');
     return `<div class="card"><h3>ℹ על הנתונים</h3>
-<p>${d.items.length} פריטים · ${(loc.src || 0) + (loc.osm || 0) + (loc.st || 0)} עם מיקום במפה (${loc.src || 0} מהמקור, ${loc.osm || 0} לפי בניין OSM, ${loc.st || 0} משוער לפי רחוב) · ${loc.none || 0} ברשימה בלבד.</p>
-<p>הצוות האדום הוציא ${st.dropped || 0} פריטים ואיחד ${st.merged || 0} כפילויות.</p>${red}${sums}</div>`;
+<p>${N(d.items.length)} פריטים · ${N(+N(loc.src) + +N(loc.osm) + +N(loc.st) + +N(loc.approx))} עם מיקום במפה (${N(loc.src)} מהמקור, ${N(loc.osm)} לפי בניין OSM, ${N(loc.st)} משוער לפי רחוב, ${N(loc.approx)} מקורב) · ${N(loc.none)} ברשימה בלבד.</p>
+<p>הצוות האדום הוציא ${N(st.dropped)} פריטים ואיחד ${N(st.merged)} כפילויות.</p>${red}${sums}</div>`;
   }
   const U0 = () => S.ui;
   function select(it, flyToo) { S.sel = it; S.kind = it.k; render(); buildPins(); if (flyToo && PURE.located(it) && fly(it) && S.ui) S.ui.p.classList.add('min'); }
@@ -195,27 +200,44 @@ ${kv('סוג', i.cat)}${kv('סטטוס', i.st)}${kv('יזם/גורם', i.dev)}${
   }
   function close() { S.on = false; const U = S.ui; if (U) { U.p.classList.remove('on', 'min'); U.b.textContent = '🔎 מודיעין'; } clearPins(); }
 
-  let onDown = null, onUp = null, down = null;
+  // הקשה על סיכה: מאזינים על window בשלב capture, כי 40-dev עוצר את האירוע לפני שהוא מגיע ל-canvas במצב 'dev'.
+  // לא עוצרים את האירוע בעצמנו, כדי לא להשאיר את 40-dev ו-game.js עם מצביע "תקוע".
+  let L = null, down = null, placeT = 0, offMode = null;
+  function placeBtn() {
+    const U = S.ui; if (!U) return; const b = U.b;
+    const anchors = ['yzRegB', 'yzGlobeB'].map($).filter(e => { if (!e || getComputedStyle(e).display === 'none' || getComputedStyle(e).visibility === 'hidden') return false; const q = e.getBoundingClientRect(); return q.width > 0 && q.height > 0; });
+    if (anchors.length) { const r = anchors.map(e => e.getBoundingClientRect()).reduce((a, c) => (c.right > a.right ? c : a)); b.style.left = Math.round(r.right + 6) + 'px'; b.style.top = Math.round(r.top) + 'px'; }
+    else { b.style.left = ''; b.style.top = ''; }
+  }
   const def = {
     id: 'intel', name: 'מודיעין עירוני (אשדוד)', dept: 'integration', order: 47,
-    init(world) {
+    init(world, plApi) {
+      if (S.W) def.dispose();
       S.W = world; const g = ++S.gen; ui();
       const el = world.renderer && world.renderer.domElement;
       if (el) {
-        onDown = e => { down = { x: e.clientX, y: e.clientY }; };
-        onUp = e => { if (!down || !S.pins) return; const m = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null; if (m > 8) return; const it = pickPin(e.clientX, e.clientY); if (it) { if (!S.on) open(); select(it, false); } };
-        el.addEventListener('pointerdown', onDown); el.addEventListener('pointerup', onUp);
+        const onDown = e => { down = e.target === el ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null; };
+        const onUp = e => {
+          const d0 = down; down = null; if (!d0 || e.target !== el || d0.id !== e.pointerId || !S.pins) return;
+          if (Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 8) return;
+          const it = pickPin(e.clientX, e.clientY); if (it) { if (!S.on) open().then(() => select(it, false)); else select(it, false); }
+        };
+        root.addEventListener('pointerdown', onDown, true); root.addEventListener('pointerup', onUp, true); L = { onDown, onUp };
       }
+      const onMode = e => { const m = (e && (e.id || e.to)) || (document.body && document.body.dataset.yzMode); if (m === 'region' || m === 'globe') close(); setTimeout(placeBtn, 50); };
+      try { if (root.YZW.bus && root.YZW.bus.on) offMode = root.YZW.bus.on('mode', onMode) || null; else if (plApi && plApi.on) offMode = plApi.on('mode', onMode) || null; } catch (_) {}
+      placeT = setInterval(placeBtn, 1000); placeBtn();
       if (/[?&]intel=1\b/.test(_search)) setTimeout(() => { if (g === S.gen) open(); }, 1500);
     },
     dispose() {
-      S.gen++; close();
-      const el = S.W && S.W.renderer && S.W.renderer.domElement;
-      if (el && onDown) { el.removeEventListener('pointerdown', onDown); el.removeEventListener('pointerup', onUp); }
+      S.gen++; close(); clearInterval(placeT);
+      if (L) { root.removeEventListener('pointerdown', L.onDown, true); root.removeEventListener('pointerup', L.onUp, true); L = null; }
+      if (typeof offMode === 'function') { try { offMode(); } catch (_) {} } offMode = null;
       if (S.ui) { try { S.ui.b.remove(); S.ui.p.remove(); } catch (_) {} S.ui = null; }
-      S.W = null;
+      const c = $('yzIntelCss'); if (c) c.remove();
+      disposeMats(); S.W = null; S.q = ''; S.sel = null; S.kind = 'spots'; S.pinsOn = true;
     },
   };
-  root.YZIntel = { S, PURE, open, close, select, fly, load };
+  root.YZIntel = { S, PURE, open, close, select, fly, load, _html: { card, about } };
   try { root.YZW.register(def); } catch (_) {}
 })(typeof window !== 'undefined' ? window : this);
