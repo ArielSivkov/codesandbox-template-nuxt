@@ -1,0 +1,23 @@
+# דוגמה בלבד – שמות קשירות, בלי ערכים. הוורקר החי esh27-scan נפרס ידנית; לא לפרוס מהקובץ הזה בלי אישור של אריאל.
+name = "esh27-scan"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[[d1_databases]]
+binding = "DB"                                   # הוורקר מוצא D1 לפי צורה (findD1), השם חופשי
+database_name = "esh27-scan"
+database_id = "9fe38da6-65f4-4228-b776-83c0e72fd9b8"
+
+[[kv_namespaces]]
+binding = "SCAN"
+id = "<KV_NAMESPACE_ID>"                         # מזהה מרחב ה-KV של SCAN: לקחת מהדשבורד
+
+# סודות (wrangler secret put <NAME>) – שמות בלבד:
+#   SCAN_KEY          מפתח ההעלאה הראשי
+#   FIELD_KEY         מפתח שטח של אריאל
+#   USER_KEYS         JSON {"שם": "מפתח"} של מפתחות אישיים
+#   LINK_KEY          מפתח קישור
+#   PROFILE_ADMIN_KEY מפתח מנהל (24+ תווים, שונה ממפתחות ההעלאה): מגן גם על ממשק ההסגר הציבורי
+# משתנים חדשים לגרסה הציבורית (אופציונליים):
+#   PUBLIC_UPLOADS    "1" = מאפשר העלאה אנונימית להסגר. לא מוגדר = כבוי
+#   PUBLIC_SALT       מלח ל-hash של ה-IP (אם חסר: ערך ברירת מחדל בקוד)
