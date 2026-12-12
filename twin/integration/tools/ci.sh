@@ -42,6 +42,7 @@ unit() {
   run "שפיות העולם: פנסים לא על הכביש, רוחב לכל סוג דרך (בקשת אריאל 02.12)" node integration/tools/test-sanity.js
   run "שחזור תלת־ממד, שלב 2 על CPU (מצלמות, PSNR, PLY, תשאול קגל עם נסיגה, ניקוי תהליכים; torch/pycolmap – רק אם מותקנים)" python3 -m pytest recon/tests -q -rs -p no:cacheprovider
   run "מצב אזורי: פענוח YZR1, נתוני האזור (אריחים, ספירות, תוויות, ים), אשדוד לא השתנתה" node integration/tools/test-regional.js
+  run "מודיעין עירוני: נתוני אשדוד (מקורות, מיקומים בתוך העיר, צוות אדום), אבטחת HTML" node integration/tools/test-intel.js
   run "שרתי בדיקת הדפדפן נסגרים (בלי תקיעה בצינור)" servers_selftest
 }
 

@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""build_intel.py — שכבת מודיעין עירוני לאשדוד (עולם 27).
+
+קלט: twin/research/ashdod-intel/raw-research.json (תוצאת החטיבה: גדודים + צוות אדום).
+פלט: twin/integration/world/data/intel/ashdod.json (מסגרת הדגימה, כמו האריחים).
+
+מיקום, לפי סדר אמינות (loc):
+  src   – קואורדינטה שהמחקר מצא במקור (ויקיפדיה וכו'), WGS84 → ITM → מסגרת הדגימה
+  osm   – התאמת שם לבניין בעל שם באריחי אשדוד (OSM, ODbL)
+  st    – אמצע רחוב שמופיע בכתובת (שמות רחובות מאריחי אשדוד) – משוער
+  none  – אין מיקום: מופיע ברשימה בלבד
+שום קואורדינטה לא מומצאת. הצוות האדום: פריטים ב-drop_ids יוצאים, כפילויות מתאחדות לפריט הראשון.
+"""
+from __future__ import annotations
+import argparse, glob, gzip, json, os, re, sys
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from yazam.geo import to_itm, COORD_Q  # noqa: E402
+
+OFF = (1507.82, 757.76)  # ITM אמיתי − מסגרת הדגימה (ITM.SAMPLE_OFFSET)
+KINDS = {"spots": "ספוטים", "construction": "בבנייה", "planning": "בתכנון", "land": "קרקעות",
+         "renewal": "התחדשות", "muni": "עירייה וכתבות", "gis": "מקורות GIS"}
+
+
+def norm(s):
+    s = re.sub(r"[\"'׳״()\-–,.:]", " ", s or "")
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def dec(r, ox, oy):
+    a = np.asarray(r, dtype=np.float64).reshape(-1, 2) / COORD_Q
+    a = np.cumsum(a, axis=0); a[:, 0] += ox; a[:, 1] += oy
+    return a
+
+
+def load_city(tdir):
+    blds, streets, bb = [], {}, [1e18, 1e18, -1e18, -1e18]
+    for f in sorted(glob.glob(os.path.join(tdir, "*.json.gz"))):
+        v = json.load(gzip.open(f)); x0, y0 = v["o"]
+        bb = [min(bb[0], x0), min(bb[1], y0), max(bb[2], x0 + 1000), max(bb[3], y0 + 1000)]
+        for b in v["b"]:
+            if b.get("n") and b.get("r"):
+                a = dec(b["r"][0], x0, y0); blds.append((norm(b["n"]), b["n"], float(a[:, 0].mean()), float(a[:, 1].mean())))
+        for r in v["rd"]:
+            n = norm(r.get("n", ""))
+            if len(n) >= 3:
+                streets.setdefault(n, []).append(dec(r["r"], x0, y0))
+    st = {}
+    for n, segs in streets.items():
+        pts = np.vstack(segs); c = pts.mean(axis=0)
+        p = pts[np.argmin(((pts - c) ** 2).sum(1))]  # נקודת הרחוב הקרובה למרכזו – תמיד על הרחוב
+        st[n] = (float(p[0]), float(p[1]))
+    return blds, st, bb
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    root = os.path.normpath(os.path.join(HERE, ".."))
+    ap.add_argument("--raw", default=os.path.join(root, "research/ashdod-intel/raw-research.json"))
+    ap.add_argument("--tiles", default=os.path.join(root, "integration/world/data/tiles/v"))
+    ap.add_argument("--out", default=os.path.join(root, "integration/world/data/intel/ashdod.json"))
+    ap.add_argument("--built", default=os.environ.get("SOURCE_DATE_EPOCH", ""))
+    a = ap.parse_args(argv)
+    raw = json.load(open(a.raw, encoding="utf-8"))
+    blds, streets, bb = load_city(a.tiles)
+    snames = sorted(streets, key=len, reverse=True)
+
+    drop, red_by, dup_of = set(), {}, {}
+    for r in raw.get("red", []):
+        drop |= set(r.get("drop_ids", []))
+        for f in r.get("findings", []):
+            red_by.setdefault(f["item_id"], []).append({k: f.get(k) for k in ("severity", "problem", "fix")})
+        for g in r.get("duplicates", []):
+            g = [x for x in g if x not in drop]
+            for x in g[1:]:
+                dup_of.setdefault(x, g[0]) if g else None
+
+    items, byid, stats = [], {}, {"loc": {}, "kind": {}, "dropped": 0, "merged": 0}
+    for bt in raw["battalions"]:
+        for it in bt["items"]:
+            iid = it["id"]
+            if iid in drop: stats["dropped"] += 1; continue
+            if iid in dup_of and dup_of[iid] in byid:
+                m = byid[dup_of[iid]]; stats["merged"] += 1
+                m["src"] = list(dict.fromkeys(m["src"] + [it["source_url"]] + it.get("extra_sources", [])))
+                m.setdefault("dups", []).append({"id": iid, "k": bt["key"], "status": it.get("status"), "note": it.get("note")})
+                continue
+            o = {"id": iid, "k": bt["key"], "n": it["name_he"], "cat": it.get("category"), "nb": it.get("neighborhood"),
+                 "addr": it.get("address"), "st": it.get("status"), "dev": it.get("developer"), "units": it.get("units"),
+                 "date": it.get("date"), "note": it.get("note", ""), "src": [it["source_url"]] + it.get("extra_sources", []),
+                 "lic": it.get("license_note", ""), "ver": bool(it.get("verified")), "red": red_by.get(iid, [])}
+            loc, xy = "none", None
+            if bt["key"] != "gis":
+                if it.get("lat") is not None and it.get("lon") is not None:
+                    E, N = to_itm(it["lon"], it["lat"]); x, y = E - OFF[0], N - OFF[1]
+                    if bb[0] <= x <= bb[2] and bb[1] <= y <= bb[3]:
+                        loc, xy = "src", (x, y)
+                if xy is None:
+                    nn = norm(it["name_he"])
+                    for bn, braw, x, y in blds:
+                        if len(bn) >= 6 and (bn == nn or bn in nn):
+                            loc, xy = "osm", (x, y); o["osm_name"] = braw; break
+                if xy is None:
+                    hay = " " + norm((it.get("address") or "") + " " + it["name_he"]) + " "
+                    for s in snames:
+                        if re.search(r"(^|\s)(רחוב |רח |שד |שדרות |דרך )?" + re.escape(s) + r"(\s|$)", hay):
+                            loc, xy = "st", streets[s]; o["street"] = s; break
+            o["loc"] = loc
+            if xy: o["x"], o["y"] = round(xy[0], 1), round(xy[1], 1)
+            items.append(o); byid[iid] = o
+            stats["loc"][loc] = stats["loc"].get(loc, 0) + 1
+            stats["kind"][bt["key"]] = stats["kind"].get(bt["key"], 0) + 1
+
+    out = {"v": 1, "city": "ashdod", "frame": "sample", "sample_offset": {"dE": OFF[0], "dN": OFF[1]},
+           "kinds": KINDS, "built": a.built, "stats": stats,
+           "red": [{"verdict": r.get("verdict"), "coherence_he": r.get("coherence_he")} for r in raw.get("red", [])],
+           "summaries": {bt["key"]: bt.get("summary_he", "") for bt in raw["battalions"]},
+           "gaps": {bt["key"]: bt.get("gaps", []) for bt in raw["battalions"]},
+           "items": items}
+    os.makedirs(os.path.dirname(a.out), exist_ok=True)
+    with open(a.out, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+    print(json.dumps(stats, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
