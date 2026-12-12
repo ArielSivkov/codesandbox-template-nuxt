@@ -7,21 +7,24 @@ python3 -I score.py --out DIR [--size 360x800] [--only 088,090]
 ציון הסבב = ממוצע משוקלל.  רכיב קו הרקיע מדווח בנפרד – רק הוא מושפע מתיקוני גובה; צבע/תאורה דורשים שינוי קוד (לא אוטומטי).
 פלט: <out>/score.json
 """
-import json, os, sys
+import json, os, sys, math
 
 def arg(k, d=None):
     a = sys.argv; return a[a.index('--' + k) + 1] if '--' + k in a else d
 
+def _num(x):
+    return x if isinstance(x, (int, float)) and math.isfinite(x) else None   # NaN/inf (חלון בלי שמיים וכו') = חסר
+
 def job_score(m):
     mt = m['metrics']; b = mt['bands']
-    sk = mt.get('skyline') or {}; sl = sk.get('median_diff_deg')
-    des = [b[k].get('dE_mean') for k in ('sky', 'mid', 'ground') if b.get(k) and b[k].get('dE_mean') is not None]
-    iou = (mt.get('align') or {}).get('iou0')
+    sk = mt.get('skyline') or {}; sl = _num(sk.get('median_diff_deg'))
+    des = [_num(b[k].get('dE_mean')) for k in ('sky', 'mid', 'ground') if b.get(k) and _num(b[k].get('dE_mean')) is not None]
+    iou = _num((mt.get('align') or {}).get('iou0'))
     p_sky = 2.5 * abs(sl) if sl is not None else 10.0
     p_col = 0.4 * (sum(des) / len(des)) if des else 10.0
     p_iou = 40 * (1 - iou) if iou is not None else 10.0
     return {'score': round(max(0.0, 100 - p_sky - p_col - p_iou), 2), 'skyline_deg': sl, 'pen_skyline': round(p_sky, 2), 'pen_color': round(p_col, 2), 'pen_sky_iou': round(p_iou, 2),
-            'dE': {k: b[k].get('dE_mean') for k in ('sky', 'mid', 'ground') if b.get(k)}, 'sky_iou': iou, 'weight': m['confidence'].get('weight_far', 0.5), 'side_by_side': m.get('side_by_side')}
+            'dE': {k: _num(b[k].get('dE_mean')) for k in ('sky', 'mid', 'ground') if b.get(k)}, 'sky_iou': iou, 'weight': m['confidence'].get('weight_far', 0.5), 'side_by_side': m.get('side_by_side')}
 
 def score_dir(out, size='360x800', only=None):
     M = json.load(open(os.path.join(out, 'compare', 'metrics.json'), encoding='utf-8'))
@@ -39,6 +42,6 @@ if __name__ == '__main__':
     out = arg('out', os.environ.get('PM_OUT') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out'))
     only = set(arg('only').split(',')) if arg('only') else None
     r = score_dir(out, arg('size', '360x800'), only)
-    json.dump(r, open(os.path.join(out, 'score.json'), 'w'), ensure_ascii=False, indent=1)
+    json.dump(r, open(os.path.join(out, 'score.json'), 'w'), ensure_ascii=False, indent=1, allow_nan=False)
     print('score %.2f (skyline penalty %.2f) over %d photos' % (r['score'], r['pen_skyline'], r['n']))
     for i, p in r['jobs'].items(): print('  %-12s %6.2f  skyline %s°  dE %s  iou %s' % (i, p['score'], p['skyline_deg'], p['dE'], p['sky_iou']))

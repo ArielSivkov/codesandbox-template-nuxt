@@ -47,6 +47,12 @@ function prepVariant(name, jobsAll) {
   return d;
 }
 function renderScore(name, jobsAll, ids, extra) {
+  const d0 = path.join(OUT, 'loop', name), have = ids.every(i => fs.existsSync(path.join(d0, 'renders', SIZE, i + '.json')));
+  if (flag('reuse') && have) {   // --reuse: רינדורים קיימים מאותו שלב (אחרי תקלה) – רק השוואה וציון מחדש
+    log('reuse renders', name); wr(path.join(d0, 'jobs.json'), jobsAll);
+    py('compare.py', ['--out', d0, '--sizes', SIZE, '--only', ids.join(',')]); py('score.py', ['--out', d0, '--size', SIZE, '--only', ids.join(',')]);
+    return { dir: d0, score: rd(path.join(d0, 'score.json')) };
+  }
   const d = prepVariant(name, jobsAll);
   const args = [path.join(PM, 'render.js'), '--jobs', path.join(d, 'jobs.json'), '--out', d, '--sizes', SIZE, '--only', ids.join(',')]; if (extra) args.push('--extra', extra);
   run('node', args);
