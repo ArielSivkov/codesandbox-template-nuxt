@@ -9,7 +9,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url)), TWIN = path.resolve(H
 globalThis.ITM = require(path.join(TWIN, 'integration/world/js/itm.js'));
 const OFF = [1507.82, 757.76], D2R = Math.PI / 180;
 const A = process.argv.slice(2), opt = k => { const i = A.indexOf('--' + k); return i >= 0 ? A[i + 1] : null; };
-const OUT = opt('out') || '/home/claude/swarm/photomatch-out', SIZE = opt('size') || '360x800', RANGE = +(opt('range') || 3000);
+const OUT = opt('out') || process.env.PM_OUT || path.join(HERE, 'out'), SIZE = opt('size') || '360x800', RANGE = +(opt('range') || 3000);
 const TILES = path.join(TWIN, 'integration/world/data/tiles/v');
 const cache = new Map();
 function tile(key) { if (cache.has(key)) return cache.get(key); const f = path.join(TILES, key + '.json.gz'); const t = fs.existsSync(f) ? JSON.parse(zlib.gunzipSync(fs.readFileSync(f))) : null; cache.set(key, t); return t; }

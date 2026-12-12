@@ -9,7 +9,7 @@
 
 ## שלב 1 – מקומית: הכנת זוגות
 ```bash
-python3 -I twin/integration/tools/photomatch/vlm/hook.py --out /home/claude/swarm/photomatch-out --size 360x800
+python3 -I twin/integration/tools/photomatch/vlm/hook.py --out twin/integration/tools/photomatch/out --size 360x800
 # → photomatch-out/vlm/tasks-360x800.jsonl  +  photomatch-out/vlm/360x800/pairs/<id>.photo.png / .render.png
 ```
 

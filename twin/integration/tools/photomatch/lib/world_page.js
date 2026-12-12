@@ -2,7 +2,7 @@
 // הרמטי: כל בקשה שלא ל-127.0.0.1/localhost נחסמת (בלי טלמטריה, חשבונות, מרובי משתתפים, אריחי ארצי) – תוצאה דטרמיניסטית יותר.
 const fs = require('fs');
 const PW = (() => {
-  for (const m of [process.env.PW_MODULE, 'playwright', '/tmp/pw/node_modules/playwright', 'C:/27Devs/spectra-graph-core/frontend/node_modules/playwright', 'C:/27Devs/_work/pw/node_modules/playwright-core'].filter(Boolean)) {
+  for (const m of [process.env.PW_MODULE, 'playwright', 'C:/27Devs/spectra-graph-core/frontend/node_modules/playwright', 'C:/27Devs/_work/pw/node_modules/playwright-core'].filter(Boolean)) {
     try { return require(m); } catch (_e) {}
   }
   return null;

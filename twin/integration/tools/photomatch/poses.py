@@ -48,7 +48,7 @@ def catalog_check(cat, pid, time_il):
     return None
 
 def main():
-    out = sys.argv[sys.argv.index('--out') + 1] if '--out' in sys.argv else '/home/claude/swarm/photomatch-out'
+    out = sys.argv[sys.argv.index('--out') + 1] if '--out' in sys.argv else os.environ.get('PM_OUT') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out')
     notes = json.load(open(os.path.join(HERE, 'pose_notes.json'), encoding='utf-8'))
     cal = json.load(open(os.path.join(out, 'calib', 'calib.json'), encoding='utf-8'))
     cat = json.load(open(os.path.join(DATA, 'photos', 'catalog-001-122.gemini-v2.json'), encoding='utf-8'))

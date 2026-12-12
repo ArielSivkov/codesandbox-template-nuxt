@@ -290,7 +290,7 @@ def compare_one(job, meta, size, outdir, private_ok, wm_boxes):
     return d
 
 def main():
-    a = sys.argv; out = a[a.index('--out') + 1] if '--out' in a else '/home/claude/swarm/photomatch-out'
+    a = sys.argv; out = a[a.index('--out') + 1] if '--out' in a else os.environ.get('PM_OUT') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out')
     sizes = (a[a.index('--sizes') + 1] if '--sizes' in a else '360x800,1080x1920').split(',')
     only = set(a[a.index('--only') + 1].split(',')) if '--only' in a else None
     shard = tuple(map(int, a[a.index('--shard') + 1].split('/'))) if '--shard' in a else None   # אותה חלוקה כמו render.js (לפי מיקום ברשימת jobs)
@@ -303,7 +303,7 @@ def main():
             mp = os.path.join(out, 'renders', size, job['id'] + '.json')
             if not os.path.exists(mp): print('no render', size, job['id']); continue
             meta = json.load(open(mp, encoding='utf-8'))
-            d = compare_one(job, meta, size, os.path.join(out, 'compare', size), job['id'] in reviewed, wm)
+            d = compare_one(job, meta, size, os.path.join(out, 'compare', size), job['id'] in reviewed or bool(job.get('synthetic')), wm if job.get('kind', 'photo') == 'photo' else [])   # סימן המים של הטלפון – רק בצילומים; פריים סינתטי אינו פרטי
             allm.setdefault(job['id'], {})[size] = {'metrics': d['metrics'], 'confidence': d['confidence'], 'pose': d['pose'], 'window': d['window'], 'side_by_side': d['side_by_side'], 'quality': d['quality'], 'render_camera': d['render_camera']}
             b = d['metrics']['bands']; sk = d['metrics']['skyline']
             print(f"[{size}] {job['id']}  sky {b['sky']['frac_photo']:.2f}/{b['sky']['frac_render']:.2f} dE {b['sky'].get('dE_mean')}  mid dE {b['mid'].get('dE_mean')} dL {b['mid'].get('dL')}  ground dL {b['ground'].get('dL')}  "

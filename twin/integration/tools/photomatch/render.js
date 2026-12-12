@@ -1,5 +1,5 @@
 // render: מצלם את העולם מאותה נקודה, כיוון ושעה של כל צילום אמיתי (משימה אחת = מיקום אחד).
-// node render.js --jobs <jobs.json> [--out DIR] [--sizes 360x800,1080x1920] [--only 096,095] [--shard k/N] [--cam game|photo] [--tier medium] [--keep-transient]
+// node render.js --jobs <jobs.json> [--out DIR] [--sizes 360x800,1080x1920] [--only 096,095] [--shard k/N] [--cam game|photo] [--tier medium] [--keep-transient] [--extra 'plfile=x.json&gapfill=0']
 //
 // מצלמה (ברירת מחדל --cam game): בדיוק מה שהשחקן רואה – מצב 'walk' + גוף ראשון של adapters/35-camera.js
 //   (עיניים 1.6 מ' מעל הקרקע, 68° אנכי בפורטרט / 56° בנוף). שדה הראייה של המשחק קבוע, ולכן ההשוואה נעשית
@@ -11,7 +11,7 @@ const fs = require('fs'), path = require('path'), os = require('os');
 const { openWorld, settle, frames, SAMPLE_OFFSET } = require('./lib/world_page');
 
 function parseArgs(argv = process.argv.slice(2)) {
-  const o = { sizes: '360x800,1080x1920', cam: 'game', tier: 'medium', out: path.join(os.tmpdir(), 'photomatch-out') };
+  const o = { sizes: '360x800,1080x1920', cam: 'game', tier: 'medium', out: process.env.PM_OUT || path.join(__dirname, 'out') };
   for (let i = 0; i < argv.length; i++) {
     const k = String(argv[i]).replace(/^--/, '');
     if (k === 'keep-transient') o.keepTransient = true;
@@ -134,7 +134,7 @@ async function main() {
       if (!dim) { console.error('invalid size:', size); continue; }
       const { w, h } = dim, dir = path.join(o.out, 'renders', size); fs.mkdirSync(dir, { recursive: true });
       const first = jobs[0];
-      const ow = await openWorld({ browser, width: w, height: h, tier: o.tier, date: first.date, time: first.time_il, atReal: first.pose.itm_real, keepTransient: o.keepTransient });
+      const ow = await openWorld({ browser, width: w, height: h, tier: o.tier, date: first.date, time: first.time_il, atReal: first.pose.itm_real, keepTransient: o.keepTransient, extra: o.extra });
       browser = ow.browser; const page = ow.page;
       try {
         await page.addStyleTag({ content: 'body > *:not(#cv){visibility:hidden!important}' });   // רק הקנבס בצילום

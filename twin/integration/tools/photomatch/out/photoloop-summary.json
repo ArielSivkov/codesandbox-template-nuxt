@@ -1,0 +1,32 @@
+{
+ "size": "360x800",
+ "apply": true,
+ "score_before": 77.502,
+ "score_after": 77.502,
+ "noise": {
+  "raw": 0.010000000000005116,
+  "thr": 0.25
+ },
+ "nofill": {
+  "without": 77.788,
+  "with": 77.78852263486039
+ },
+ "accepted": [],
+ "trials": [
+  {
+   "id": "w551029938",
+   "before": 85.73,
+   "after": 85.64,
+   "kept": false,
+   "why": "שיפור -0.09 ≤ סף 0.25"
+  }
+ ],
+ "unsafe": 11,
+ "proposals": 7,
+ "synthetic": {
+  "mean": 77.295,
+  "min": 74.31,
+  "psnr_db": 22.648333333333337,
+  "psnr_below_db": 33.42666666666666
+ }
+}
