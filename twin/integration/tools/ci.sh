@@ -21,6 +21,7 @@ unit() {
   run "סנכרון עותקים (0 הבדלים)" node integration/tools/sync-copies.js --check
   run "גבהי שון מול המקור המדוד" node integration/tools/test-sean-heights.js
   run "עקיפת גובה נושאת σ, קומות ומקור משלה (כרטיס הבניין)" node integration/tools/test-override-sigma.js
+  run "17 מגדלי אשדוד באריחי integration מול הטבלה (AGL, σ, מקור, עקביות 4 עותקים)" node integration/tools/test-ashdod-17-towers.js
   run "כניסת הצגה (?pres=1)" node integration/tools/test-pres.js
   run "מרובה משתתפים: לוגיקת הלקוח + שרת החדר עם שקעים מדומים (החלקה, ניקוי, קצב, הצפה, התחזות, חדר מלא)" node integration/tools/test-mp.js
   run "מרובה משתתפים: WebSocket אמיתי מול worker.js דרך הממסר המקומי (לחיצת יד, מגבלות, ניתוקים, שגיאת מיקום)" node integration/tools/test-mp-relay.js
