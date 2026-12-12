@@ -136,6 +136,18 @@ const a = SIM.windAt(0, 2, 0, 0, flat).speed, b = SIM.windAt(0, 60, 0, 0, flat).
       let mx = 0, acc = 0; for (let i = 0; i < buf.length; i++) { acc += buf[i]; if (i >= 12) acc -= buf[i - 12]; if (i >= 11) mx = Math.max(mx, acc / 12); }
       gsum += mx / (buf.reduce((a, b) => a + b, 0) / buf.length); W++; }
     const Gm = gsum / W; ok(Math.abs(Gm - 1.5) < 0.15, `G=1.5 (s=${sc.toFixed(2)}): יחס משב 3 ש' / ממוצע 10 דק' בסימולציה ${Gm.toFixed(2)} (60 חלונות, סף ±0.15)`); }
+  // קיר אטום: רכיב הרוח הניצב לקיר → 0 על פני הקיר (תנאי אי־חדירה u·n=0; גם המשבים – "חסימה", Hunt & Graham 1978, JFM 84:209).
+  // קיר צפוני (בניין 20×20×30 מ'), רוח מ-200° (בעיקר אל הקיר, מעט לאורכו). מודדים מול אותה נקודה במרחק 20 מ' (מחוץ לשכבת הקיר).
+  { const bw = { top: 30, base: 0, p: [-10, -35, 10, -35, 10, -15, -10, -15], n: 4, cx: 0, cz: -25, minx: -10, maxx: 10, minz: -35, maxz: -15 };
+    const wallW = { H: () => 0, near: () => [bw], edge: (b, x, z) => ({ d: z - (-15), px: x, pz: -15 }) };   // נורמל מהקיר אל הנקודה = +z
+    const sv = Object.assign({}, SIM.weather); Object.assign(SIM.weather, { windSpeed: 6, windFrom: 200, gust: 1 });
+    const vn = (d, t) => SIM.windAt(0, 5, -15 + d, t || 0, wallW).z, vt = (d) => SIM.windAt(0, 5, -15 + d, 0, wallW).x;
+    const free = vn(20), at = vn(0.35), mid = vn(7);
+    ok(free < -0.5 && Math.abs(at) < 0.05 * Math.abs(free) && Math.abs(mid / free - 0.5) < 0.05 && Math.abs(vt(0.35)) > Math.abs(vt(20)),
+      `קיר אטום: רוח ניצבת לקיר ${Math.abs(free).toFixed(2)} מ'/ש' ב-20 מ' → ${Math.abs(at).toFixed(3)} ב-0.35 מ' (סף 5%; היה 36% – הרוח "נכנסה" לקיר), ${Math.abs(mid).toFixed(2)} ב-7 מ'; לאורך הקיר ${Math.abs(vt(0.35)).toFixed(2)} (מתועלת)`);
+    SIM.weather.gust = 1.5; let mx = 0, mf = 0; for (let t = 0; t < 300; t += 0.7) { mx = Math.max(mx, Math.abs(vn(0.35, t))); mf = Math.max(mf, Math.abs(vn(20, t))); }
+    ok(mx < 0.05 * mf, `קיר אטום עם משבים (G=1.5): שיא הרכיב הניצב ב-0.35 מ' ${mx.toFixed(3)} מול ${mf.toFixed(2)} ב-20 מ' (סף 5%)`);
+    Object.assign(SIM.weather, sv); }
   // ים: חספוס צ'רנוק (Charnock 1955; Smith 1988) מול מקדם הגרר הנמדד של Smith 1980: CD10 = (0.61 + 0.063·U10)·10⁻³ (6–22 מ'/ש')
   { let worst = 0, rep = '';
     for (let U = 6; U <= 22; U += 2) { const us = SIM.seaUstar(U, 10), cd = (us / U) ** 2, ref = (0.61 + 0.063 * U) * 1e-3, e = Math.abs(cd - ref) / ref;

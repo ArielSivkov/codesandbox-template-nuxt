@@ -47,4 +47,8 @@ const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
   ok(all, 'כל השערים בתוך הכיסוי הארצי'); ok(jl, 'כל השערים במסגרת הדגימה של ירושלים');
   const r = ITM.wgs84ToItm(31.77668, 35.22735); ok(Math.abs(r.E - 221626) < 3 && Math.abs(r.N - 631556) < 3, `שער יפו ב-ITM: ${Math.round(r.E)}/${Math.round(r.N)} (צפוי 221626/631556 ±3 מ')`); }
 
+// באג משחק 02.12: אריח יעד שלא נטען (נכשל/ריק/שטוח) = עולם אפור ריק → השער חייב לזהות ולא לנחות שם
+{ ok(typeof G.tileKey === 'function' && G.tileKey(220118.5, 630797.7) === '220_630', 'מפתח אריח היעד (1 ק"מ)');
+  ok(typeof G.tileReal === 'function' && G.tileReal({ hgt: [1] }) && !G.tileReal(undefined) && !G.tileReal({ failed: true }) && !G.tileReal({ hgt: [1], empty: true }) && !G.tileReal({ key: 'x', empty: true }), 'אריח נכשל/ריק/חסר ≠ אזור טעון'); }
+
 console.log(fail ? `\n${fail} בדיקות נכשלו` : '\nכל בדיקות השערים עברו'); process.exit(fail ? 1 : 0);

@@ -10,7 +10,7 @@ const { makeTHREE } = require('./lab-fake-three');
 const W = path.join(__dirname, '..', 'world');
 const LAB = path.join(W, 'adapters', 'lab');
 const labAll = fs.readdirSync(LAB).filter(f => f.endsWith('.js')).sort();
-const labNew = labAll.filter(f => /^(8[4-9]|9\d)-.*\.js$/.test(f));
+const labNew = labAll.filter(f => /^(8[4-9]|9\d|1\d\d)-.*\.js$/.test(f));
 const read = (d, f) => fs.readFileSync(path.join(d, f), 'utf8');
 let failed = 0;
 const fail = (t, m) => { failed++; console.error(`FAIL ${t}: ${m}`); };

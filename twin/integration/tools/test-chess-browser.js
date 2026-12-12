@@ -29,7 +29,11 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
       snap() { const G = W.G27, S = G.S, c = W.camera, pl = W.scene.getObjectByName('player');
         return { mode: YZW.mode(), gmode: S.mode, paused: YZW.paused, override: G.input.override === null ? 'null' : JSON.stringify(G.input.override), yaw: S.cam.yaw, pitch: S.cam.pitch, dist: S.cam.dist, p: [S.p.x, S.p.y, S.p.z], heading: S.heading,
           cam: [c.position.x, c.position.y, c.position.z], q: [c.quaternion.x, c.quaternion.y, c.quaternion.z, c.quaternion.w], fov: c.fov, plVis: pl ? pl.visible : null, cls: document.body.className, faults: YZW.faults.length }; },
-      async settle() { const c = W.camera; for (let i = 0; i < 80; i++) { const a = c.position.clone(); await sleep(250); if (a.distanceTo(c.position) < 0.002) return true; } return false; } };
+      // יציב = המצלמה לא זזה ב-8 פריימים אמיתיים ברצף (ספירת rAF; בלי זה, בדפדפן איטי שני דגימות בלי פריים ביניהן נראות "יציבות" באמצע תנועה)
+      async settle() { const c = W.camera; let f = 0, last = -1, prev = c.position.clone(), still = 0; const t0 = performance.now();
+        requestAnimationFrame(function tick() { f++; requestAnimationFrame(tick); });
+        while (performance.now() - t0 < 60000) { await sleep(60); if (f === last) continue; last = f; if (prev.distanceTo(c.position) < 0.0005) { if (++still >= 8) return true; } else still = 0; prev.copy(c.position); }
+        return false; } };
   });
   const lazy0 = await p.evaluate(() => ({ mod: !!window.ESH27Chess, ov: !!document.getElementById('yzChess'), near: YZChess.near, dist: Math.hypot(YZW.world.G27.S.p.x - YZChess.group.position.x, YZW.world.G27.S.p.z - YZChess.group.position.z) }));
   ok(!lazy0.mod && !lazy0.ov && !lazy0.near && reqs.filter(u => /mods\/chess/.test(u)).length === 0, `בנקודת הפתיחה (${lazy0.dist.toFixed(0)} מ' מהשולחן) מודול השחמט לא נטען ואין הצעה לשבת`);

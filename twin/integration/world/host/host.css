@@ -62,7 +62,7 @@ body.yz-chess #yzw-spacex-a27-pill,body.yz-chess #yzw-spacex-a27-drawer,body.yz-
 @media (max-width:480px) and (orientation:portrait){#toast{left:auto!important;right:8px!important;transform:none!important;max-width:calc(100vw - 148px)!important;font-size:13px}}
 #fps{top:calc(env(safe-area-inset-top) + 228px)!important}
 #yzHUDp{pointer-events:none}#yzHUDp>div{pointer-events:auto;cursor:pointer;max-height:60vh;overflow:auto}
-#yzHUDp>div.c{max-height:2.45em;line-height:1.35;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#yzHUDp>div.c{line-height:1.6;max-height:calc(1.6em + 10px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}   /* שורה מקופלת אחת שלמה גם עם אימוג׳י וניקוד (באג 02.12: שורת קַו נחתכה למטה – box-sizing:border-box, אז הגובה כולל ריפוד ומסגרת) */
 body.yz-pm #prompt,body.yz-pm #bE{display:none!important}
 @media (max-width:480px) and (orientation:portrait){#yzHUDp{top:calc(env(safe-area-inset-top) + 142px)!important;max-width:58vw}}
 /* מצב צילום נקי (?clean=1) – בלי ממשק, לצילומי השוואה ומצגות */

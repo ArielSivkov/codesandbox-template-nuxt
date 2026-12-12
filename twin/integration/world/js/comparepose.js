@@ -107,12 +107,17 @@
     /** כיוון מצפן → yaw של המשחק (שם קדימה = (sin, cos) במישור x,z) */
     gameYaw(heading) { return Math.PI - fin(heading) * D2R; },
     headingFromGameYaw(yaw) { return norm360(180 - fin(yaw) * R2D); },
-    /** חלוקת המסך: לאורך – מצלמה למעלה, עולם למטה; לרוחב – מצלמה משמאל, עולם מימין. */
+    /** חלוקת המסך: לאורך וגם חלון כמעט ריבועי (גובה ≥ 0.9 × רוחב) – מצלמה למעלה, עולם למטה; לרוחב מובהק – מצלמה משמאל, עולם מימין.
+     *  (באג משחק 02.12: בחלון ריבועי במחשב החלוקה הייתה שמאל/ימין – שני חצאים צרים וגבוהים) */
+    PORTRAIT_RATIO: 0.9,
     panes(w, h) {
-      const W = (Number.isFinite(w) && w > 0) ? w : 0, H = (Number.isFinite(h) && h > 0) ? h : 0;
-      if (W <= H) { const t = Math.floor(H / 2); return { portrait: true, cam: { x: 0, y: 0, w: W, h: t }, world: { x: 0, y: t, w: W, h: H - t } }; }
-      const l = Math.floor(W / 2); return { portrait: false, cam: { x: 0, y: 0, w: l, h: H }, world: { x: l, y: 0, w: W - l, h: H } };
+      w = (Number.isFinite(w) && w > 0) ? w : 0; h = (Number.isFinite(h) && h > 0) ? h : 0;
+      if (h >= w * core.PORTRAIT_RATIO) { const t = Math.floor(h / 2); return { portrait: true, cam: { x: 0, y: 0, w, h: t }, world: { x: 0, y: t, w, h: h - t } }; }
+      const l = Math.floor(w / 2); return { portrait: false, cam: { x: 0, y: 0, w: l, h }, world: { x: l, y: 0, w: w - l, h } };
     },
+    /** מיקום אנכי של תג בניין בחלון העולם (פיקסלים מראש החלון): לא מעל שורת הכפתורים העליונה (באג 02.12: תג "✗ חסר" כיסה את "✕ חזרה")
+     *  y = המיקום המוקרן, pane = חלון העולם, barBottom = תחתית שורת הכפתורים במסך */
+    badgeTop(y, pane, barBottom) { const lo = Math.max(14, (barBottom || 0) - pane.y + 14), hi = Math.max(lo, pane.h - 120); return Math.max(lo, Math.min(hi, y)); },
     /** החלק של תמונת הווידאו שנראה בחלון (object-fit: cover), בפיקסלים של הווידאו */
     cropRect(vw, vh, pw, ph) {
       if (!Number.isFinite(vw) || !Number.isFinite(vh) || vw <= 0 || vh <= 0 || !Number.isFinite(pw) || !Number.isFinite(ph) || pw <= 0 || ph <= 0) {

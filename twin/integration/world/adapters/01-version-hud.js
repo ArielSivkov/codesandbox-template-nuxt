@@ -156,6 +156,11 @@
     ].join(';');
     badge.textContent = '🟢 ' + formatBadgeLabel(info);
 
+    // תג הגרסה לא מכסה את ☰ בטלפון צר (עד 411px): נחתך בנקודות (ag/q4-offset, לולאת באגים סבב 6)
+    try { if (!document.getElementById('yzw-version-narrow')) { var narrow = document.createElement('style'); narrow.id = 'yzw-version-narrow';
+      narrow.textContent = '@media (max-width:411px){#yzw-version-badge{max-width:calc(100vw - 230px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}';
+      (document.head || document.documentElement).appendChild(narrow); } } catch (_) {}
+
     var panel = document.createElement('div');
     panel.id = 'yzw-version-panel';
     panel.dir = 'rtl';
