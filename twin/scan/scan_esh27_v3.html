@@ -184,9 +184,34 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
 #toastMsg{position:fixed;bottom:118px;left:50%;transform:translateX(-50%);z-index:35;background:rgba(15,23,42,0.95);border:1px solid rgba(251,191,36,0.6);color:#fef3c7;padding:8px 16px;border-radius:999px;font-size:13.5px;font-weight:700;opacity:0;pointer-events:none;transition:opacity 0.22s;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
 #toastMsg.show{opacity:1}
 #flashOverlay{position:fixed;inset:0;z-index:20;background:#ffffff;opacity:0;pointer-events:none;transition:opacity 0.2s}
+#publicConsent{position:fixed;inset:0;z-index:99999;background:#0f1214f2;color:#eef2f4;overflow:auto;padding:18px 16px;direction:rtl;text-align:right;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;line-height:1.5}
+#publicConsent .box{max-width:560px;margin:0 auto}
+#publicConsent h2{font-size:20px;margin:6px 0 10px}
+#publicConsent ul{padding:0 18px 0 0;margin:8px 0}
+#publicConsent li{margin:6px 0}
+#publicConsent button,#publicConsent a.btn{display:block;width:100%;margin-top:12px;padding:14px;border-radius:12px;border:0;font-size:17px;font-weight:700;text-align:center;text-decoration:none;cursor:pointer}
+#publicConsent #pcOk{background:#fb923c;color:#1a1208}
+#publicConsent a.btn{background:#1a1f23;color:#9aa7b0;border:1px solid #2a3238;font-weight:400;font-size:15px}
 </style>
 </head>
 <body>
+
+<div id="publicConsent" hidden role="dialog" aria-modal="true" aria-labelledby="pcTitle">
+  <div class="box">
+    <h2 id="pcTitle">עוזרים לבנות את התאום התלת-ממדי של העיר</h2>
+    <p>סורק השטח של אש 27 מצלם סביבה כדי לבנות מודל תלת-ממדי ציבורי של העיר. לפני שמתחילים, הנה מה שיקרה:</p>
+    <ul>
+      <li><b>מה נאסף:</b> תמונה, מיקום GPS, כיוון המצלמה והשעה. לא שם, לא טלפון ולא כתובת IP.</li>
+      <li><b>למה:</b> בניית התאום הציבורי של העיר.</li>
+      <li><b>ביקורת ידנית:</b> כל תמונה נבדקת בידי אדם לפני שמשתמשים בה. עד אז היא שמורה בנפרד ואינה מפורסמת.</li>
+      <li><b>פרטיות:</b> פנים ולוחיות רישוי מטושטשות לפני הפרסום. רצוי לא לצלם אנשים מקרוב.</li>
+      <li><b>הגבלה:</b> צילום רק ממקומות שמותר לצלם בהם. אין לצלם מתקנים ביטחוניים.</li>
+      <li><b>יצירת קשר ובקשת מחיקה:</b> 050-252-5066</li>
+    </ul>
+    <button id="pcOk" type="button">אני מסכים/ה, אפשר להתחיל</button>
+    <a class="btn" id="pcNo" href="https://esh27.com">לא עכשיו</a>
+  </div>
+</div>
 
 <video id="camVideo" playsinline muted autoplay></video>
 <canvas id="simCanvas"></canvas>
@@ -501,6 +526,57 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   }
 
   var AUTH_KEY = extractAndScrubKey();
+
+  // <public-mode>
+  // מצב ציבורי: בלי מפתח, באתר החי. מסך הסכמה חד-פעמי, הקטנה, וסימון needsBlur כדי שהשרת ישאיר בהסגר.
+  // טשטוש פנים בדפדפן: אין גלאי קל בלי CDN (FaceDetector מקורי חסר ברוב המכשירים, וספרייה מצריכה הורדה ובדיקת רישיון),
+  // לכן נשאר טשטוש לוחיות צהובות (blurYellowPlatesOnCanvas) והתמונה מסומנת needsBlur=1: ביקורת ידנית בשרת.
+  var PUBLIC_CONSENT_KEY = 'esh27_scan_public_consent_v1';
+  var PUBLIC_MAX_EDGE = 1600;
+  var PUBLIC_JPEG_Q = 0.8;
+  function parseScanHint(search) {
+    // ?at=E,N (ITM, מטרים) &hd=מעלות. רמז בלבד: לא נכנס לשום חישוב מיקום
+    try {
+      var sp = new URLSearchParams(search || '');
+      var at = (sp.get('at') || '').split(',');
+      var e = parseFloat(at[0]), n = parseFloat(at[1]), hd = parseFloat(sp.get('hd'));
+      var out = {};
+      if (isFinite(e) && isFinite(n) && e > 100000 && e < 300000 && n > 350000 && n < 800000) out.itm = { e: Math.round(e), n: Math.round(n) };
+      if (isFinite(hd)) out.hd = Math.round((((hd % 360) + 360) % 360) * 10) / 10;
+      return out.itm || out.hd != null ? out : null;
+    } catch (_) { return null; }
+  }
+  function publicDims(w, h, maxEdge) {
+    var sc = Math.min(1, maxEdge / Math.max(w, h));
+    return { w: Math.max(1, Math.round(w * sc)), h: Math.max(1, Math.round(h * sc)) };
+  }
+  function hasPublicConsent(store) { try { return !!store.getItem(PUBLIC_CONSENT_KEY); } catch (_) { return false; } }
+  function givePublicConsent(store, iso) { try { store.setItem(PUBLIC_CONSENT_KEY, iso); return true; } catch (_) { return false; } }
+  // </public-mode>
+
+  var SCAN_HINT = (function () {
+    var h = parseScanHint(window.location.search);
+    if (h) {
+      try {
+        var sp = new URLSearchParams(window.location.search);
+        sp.delete('at'); sp.delete('hd');
+        var q = sp.toString();
+        window.history.replaceState(null, '', window.location.pathname + (q ? '?' + q : '') + window.location.hash);
+      } catch (_) {}
+    }
+    return h;
+  })();
+  // ציבורי = אין מפתח, ורק בדומיין החי (מקומית ובבדיקות הכול כמו קודם)
+  var PUBLIC_MODE = !AUTH_KEY && isLiveScannerOrigin();
+  function initPublicConsent() {
+    var box = $('publicConsent');
+    if (!box || !PUBLIC_MODE || hasPublicConsent(localStorage)) return;
+    box.hidden = false;
+    $('pcOk').addEventListener('click', function () {
+      givePublicConsent(localStorage, new Date().toISOString());
+      box.hidden = true;
+    });
+  }
 
   function $(id) { return document.getElementById(id); }
 
@@ -1996,6 +2072,11 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     if (eff.localOverride) meta.profile.localOverride = eff.localOverride;
     if (opt.burst) meta.burst = opt.burst;
     if (opt.videoClip) meta.videoClip = opt.videoClip;
+    if (SCAN_HINT) meta.hint = SCAN_HINT;
+    if (PUBLIC_MODE) {
+      var consentAt = ''; try { consentAt = localStorage.getItem(PUBLIC_CONSENT_KEY) || ''; } catch (_) {}
+      meta.public = { consent: consentAt || true, needsBlur: 1, faceBlur: 'none', plateBlur: 'yellow-heuristic' };
+    }
 
     if (itm) {
       S.photomatchJobs.push({
@@ -2084,6 +2165,19 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   function finishFrame(job, info) {
     var meta = job.meta, w = info.w, h = info.h, q = info.q;
     meta.privacy = { totalRedacted: blurYellowPlatesOnCanvas(captureCtx, w, h) };
+    if (PUBLIC_MODE) {
+      // הקטנה לפני יציאה מהמכשיר: הפרטים הקטנים (פנים/לוחיות מרחוק) הולכים לאיבוד, והקובץ קטן מגבול 3MB של השרת
+      var pd = publicDims(w, h, PUBLIC_MAX_EDGE);
+      if (pd.w !== w || pd.h !== h) {
+        var tmpC = document.createElement('canvas');
+        tmpC.width = w; tmpC.height = h;
+        tmpC.getContext('2d').drawImage(captureCanvas, 0, 0);
+        captureCanvas.width = pd.w; captureCanvas.height = pd.h;
+        captureCtx.drawImage(tmpC, 0, 0, pd.w, pd.h);
+        w = pd.w; h = pd.h;
+      }
+      q = Math.min(q, PUBLIC_JPEG_Q);
+    }
     var dataUrl = captureCanvas.toDataURL('image/jpeg', q);
     var bytes = dataUrlBytes(dataUrl);
     var mode = job.eff.capture.oversize, re = null;
@@ -3439,6 +3533,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     return queueLoadAll();
   }).then(function (restored) {
     bindEvents();
+    initPublicConsent();
     loadCachedProfile();
     renderProfileUi();
     startHardwareSensors();
