@@ -8,6 +8,12 @@
 (function () {
   'use strict';
   const G = { rules: null, per: new Map(), root: null, pole: null, head: null, cw: null, T: 0, dirty: true, lp: null, gen: 0, world: null };
+  // פנס שנפל על האספלט (HALF_W משוער מול רוחב הכביש המצויר): מזיזים למדרכה הקרובה, ואם אין – לא מציבים
+  function offRoad(W, x, z) {
+    if (typeof W.roadClear !== 'function' || W.roadClear(x, z, 0.4)) return { x, z };
+    for (let r = 0.75; r <= 6; r += 0.75) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (W.roadClear(px, pz, 0.4) && !(W.buildingAt && W.buildingAt(px, pz, 0.3))) return { x: px, z: pz }; }
+    return null;
+  }
   const LAMPS = ['lamp_curved_led', 'lamp_led_white', 'lamp_ornate_red_double'];
   const COL = { lamp_curved_led: 0x5c6168, lamp_led_white: 0x8d939a, lamp_ornate_red_double: 0x7a2a24 };
   const MAXL = { low: 220, medium: 400, high: 700 }, MAXC = { low: 300, medium: 600, high: 1000 };
@@ -34,7 +40,7 @@
       const res = window.ESH_PROCGEN.generateTile(v, G.rules, {}); const W = world.data.W, out = { lamps: [], cw: [] };
       if (!res || !res.kinds || !res.origin || !W || !W.toScene) { if (G.gen === gen) G.per.delete(t.key); return; }
       for (const k of LAMPS) { const d = res.kinds[k] && res.kinds[k].data; if (!d) continue;
-        for (let i = 0; i < d.length; i += 6) { const s = W.toScene(res.origin[0] + d[i], res.origin[1] + d[i + 1]); if (s && Number.isFinite(s.x) && Number.isFinite(s.z)) out.lamps.push({ x: s.x, z: s.z, a: Number.isFinite(d[i + 2]) ? d[i + 2] : 0, h: 8 * (Number.isFinite(d[i + 3]) && d[i + 3] > 0 ? d[i + 3] : 1), kind: k }); } }
+        for (let i = 0; i < d.length; i += 6) { const s = W.toScene(res.origin[0] + d[i], res.origin[1] + d[i + 1]); const q = s && Number.isFinite(s.x) && Number.isFinite(s.z) ? offRoad(W, s.x, s.z) : null; if (q) out.lamps.push({ x: q.x, z: q.z, a: Number.isFinite(d[i + 2]) ? d[i + 2] : 0, h: 8 * (Number.isFinite(d[i + 3]) && d[i + 3] > 0 ? d[i + 3] : 1), kind: k }); } }
       const c = res.kinds.crosswalk && res.kinds.crosswalk.data; if (c) for (let i = 0; i < c.length; i += 6) { const s = W.toScene(res.origin[0] + c[i], res.origin[1] + c[i + 1]); if (s && Number.isFinite(s.x) && Number.isFinite(s.z)) out.cw.push({ x: s.x, z: s.z, a: Number.isFinite(c[i + 2]) ? c[i + 2] : 0 }); }
       if (G.gen === gen) { G.per.set(t.key, out); G.dirty = true; }
     } catch (e) { if (G.gen === gen) G.per.delete(t.key); }

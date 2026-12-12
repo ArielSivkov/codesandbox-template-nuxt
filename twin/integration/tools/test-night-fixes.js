@@ -11701,7 +11701,7 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       const pLs63 = path.join(WORLD, 'adapters/63-livestreet.data.js');
       delete require.cache[require.resolve(pLs63)];
       const lsMod109 = require(pLs63);
-      ok(lsMod109 && lsMod109.version === '2026-11-24a' && Object.keys(lsMod109.buildings).length === 4,
+      ok(lsMod109 && lsMod109.version === '2026-12-02-haerez-look' && Object.keys(lsMod109.buildings).length === 6,
         'סבב 109 / F474 (ג): adapters/63-livestreet.data.js מייצא גם ב-CommonJS עם סכמה שלמה');
 
       // ---- סבב 110 (F475-F478) ----
@@ -15236,7 +15236,7 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
             return { NS: win.ESH27Chess, getRev: () => rev };
           };
           const u1 = loadUi(function () { this.postMessage = () => { throw new Error('pm'); }; this.terminate = () => {}; }).NS.UI.create({ store: { get: (k, d) => k === 'game' ? { moves: ['e2e4'], level: 1, color: 0, records: [], over: '' } : d, set() {} } });
-          u1.open(); f684b = u1.view.thinking === false && !!u1.view.fb; u1.destroy();
+          u1.open(); if (u1.view.resume && typeof u1.resume === 'function') u1.resume(false); f684b = u1.view.thinking === false && !!u1.view.fb; u1.destroy();
           const l2 = loadUi(function () { this.postMessage = () => {}; this.terminate = () => { throw new Error('tm'); }; });
           const u2 = l2.NS.UI.create({}); u2.open(); u2.el.remove = () => { throw new Error('rm'); }; u2.destroy();
           f684c = l2.getRev() === 1 && u2.el === null;

@@ -121,7 +121,7 @@
       if (!C.pos) { C.pos = cam.position.clone(); C.look = look.clone(); }
       C.pos.lerp(pos, k); C.look.lerp(look, C.view === 0 && C.blend >= 1 ? 1 : k);
       if (C.view === 2 && world.data && world.data.W && typeof world.data.W.camClip === 'function') { try { const ty2 = t.y + (t.kind === 'foot' ? 1.5 : t.eye), k2 = world.data.W.camClip(t.x, ty2, t.z, C.pos.x, C.pos.y, C.pos.z, 0.25); if (k2 < 1) C.pos.set(t.x + (C.pos.x - t.x) * k2, ty2 + (C.pos.y - ty2) * k2, t.z + (C.pos.z - t.z) * k2);  } catch (_) {} }
-      else if (!clearOf(world, C.pos.x, C.pos.y, C.pos.z, C.view === 0 ? 0.15 : 0.3)) C.pos.copy(pos);   // הריכוך לא משאיר את העין בתוך קיר
+      else if (!clearOf(world, C.pos.x, C.pos.y, C.pos.z)) C.pos.copy(pos);   // הריכוך לא משאיר את העין בתוך קיר
       cam.position.copy(C.pos); cam.lookAt(C.look); if (C.view === 2) guard(world, t, cam, C.look); if (typeof cam.updateProjectionMatrix === 'function') { try { cam.updateProjectionMatrix(); } catch (_) {} }
       if (world.sky && world.sky.position && typeof world.sky.position.copy === 'function') world.sky.position.copy(cam.position);
     },

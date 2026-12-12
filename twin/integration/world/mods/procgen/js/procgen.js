@@ -7,7 +7,7 @@
   'use strict';
   const PROV = 'נגזר מסגנון השכונה';
   const Q = 10;
-  const HALF_W = Object.freeze({ 1: 3.0, 2: 4.5, 3: 7.0, 4: 9.0, 5: 10.0 });   // משוער: חצי רוחב דרך לפי סוג
+  const HALF_W = Object.freeze({ 1: 2.5, 2: 3.5, 3: 4.25, 4: 5.0, 5: 5.25 });   // חצי רוחב הכביש המצויר לפי סוג (world.js), כדי שפנסים יעמדו על המדרכה ולא על האספלט
   const KINDS = Object.freeze(['lamp_curved_led', 'lamp_led_white', 'lamp_ornate_red_double', 'tree_ficus', 'tree_young', 'palm_date', 'fence', 'street_sign', 'curb_paint',
                  'crosswalk', 'tactile', 'ac_unit', 'balcony', 'shopfront', 'shop_sign']);
   // בסיס לכל סוג – כולם "נגזר מסגנון השכונה"; כאן פירוט מה מאחורי הכלל (כנות: מה נצפה ומה הנחה)
@@ -100,6 +100,14 @@
     const key = tile.k || '', ox = Number.isFinite(tile.o[0]) ? tile.o[0] : 0, oy = Number.isFinite(tile.o[1]) ? tile.o[1] : 0;
     const roads = (Array.isArray(tile.rd) ? tile.rd : []).map(r => { const rc = r ? safeNum(r.c) : 2; return { n: safeStr(r && r.n), c: Number.isFinite(rc) ? rc : 2, p: decode(r && r.r) }; });
     const occ = occupancy(tile), J = junctionSet(roads);
+    // אספלט מצויר: נקודה בתוך חצי הרוחב של דרך כלשהי באריח (רשת 20 מ'). פנס שנופל שם נדחף למדרכה או לא מוצב
+    const AG = 20, agrid = new Map();
+    roads.forEach(r => { const hw = hasOwn.call(HALF_W, r.c) ? HALF_W[r.c] : 4.5; for (let i = 0; i + 3 < r.p.length; i += 2) { const ax = r.p[i], ay = r.p[i + 1], bx = r.p[i + 2], by = r.p[i + 3];
+      const x0 = Math.floor((Math.min(ax, bx) - hw) / AG), x1 = Math.floor((Math.max(ax, bx) + hw) / AG), y0 = Math.floor((Math.min(ay, by) - hw) / AG), y1 = Math.floor((Math.max(ay, by) + hw) / AG);
+      for (let gx = x0; gx <= x1; gx++) for (let gy = y0; gy <= y1; gy++) { const k = gx + ',' + gy; if (!agrid.has(k)) agrid.set(k, []); agrid.get(k).push([ax, ay, bx, by, hw]); } } });
+    const onAsphalt = (x, y) => { const L = agrid.get(Math.floor(x / AG) + ',' + Math.floor(y / AG)); if (!L) return false;
+      for (const [ax, ay, bx, by, hw] of L) { const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-9; let t = ((x - ax) * dx + (y - ay) * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; const qx = ax + dx * t - x, qy = ay + dy * t - y; if (qx * qx + qy * qy < (hw + 0.1) * (hw + 0.1)) return true; }
+      return false; };
     const isJ = (x, y) => J.has(Math.round(x * 2) + ',' + Math.round(y * 2));
     const out = { key, origin: [ox, oy], prov: PROV, roads: [], kinds: {} };
     const buf = {}; KINDS.forEach(k => buf[k] = []);
@@ -135,6 +143,7 @@
           if (P.lamp_side.v === 'median' && r.c >= 3) q = [pt[0], pt[1]];
           else if (P.lamp_side.v === 'both') q = side(pt, (k % 2 ? 1 : -1) * (hw + 0.8));
           else q = side(pt, -(hw + 0.8));
+          if (onAsphalt(q[0], q[1])) { const alt = [side(pt, -(hw + 0.8)), side(pt, hw + 0.8)].find(c => !onAsphalt(c[0], c[1])); if (!alt) continue; q = alt; }
           if (occ(q[0], q[1])) continue;
           push(P.lamp_kind, q[0], q[1], pt[2], (Number(P.lamp_h_m.v) || 8) / 8, ri);
         }

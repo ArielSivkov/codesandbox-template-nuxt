@@ -339,7 +339,7 @@
     // ---------- רשתות (פעמיים: הקבוצה הקבועה והקבוצה של היום בלבד; המרקמים משותפים)
     const T = THREE, TX = {};
     const addNightLamp = (m) => {
-      const u = { value: new T.Vector3(0, 0, 0) }; m.userData.uLsLamp = u;
+      const u = { value: new T.Vector3(0, 0, 0) }; if (!m.userData || typeof m.userData !== 'object') m.userData = {}; m.userData.uLsLamp = u;
       m.onBeforeCompile = sh => { sh.uniforms.uLsLamp = u;
         sh.fragmentShader = 'uniform vec3 uLsLamp;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * uLsLamp;\n#include <opaque_fragment>'); };
       return m;

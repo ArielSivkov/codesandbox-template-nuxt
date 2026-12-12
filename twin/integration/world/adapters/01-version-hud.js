@@ -22,8 +22,109 @@
 
   var SEMVER_REGEX = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
 
+  var SHA_REGEX = /^[0-9a-f]{7,40}$/i;
+
   function isValidSemVer(ver) {
     return typeof ver === 'string' && SEMVER_REGEX.test(ver.trim());
+  }
+
+  // תג גרסה אמיתי (ag/q6-version-budget): commit מה-URL או מ-version-meta; בלי קריאה ל-GitHub בזמן ריצה
+  function isGitSha(ref) {
+    return typeof ref === 'string' && SHA_REGEX.test(ref.trim());
+  }
+
+  function parseGitHostRef(loc) {
+    if (!loc) return null;
+    var host = String(loc.hostname || '').toLowerCase();
+    var pathname = String(loc.pathname || '');
+    var m = null;
+
+    if (host === 'raw.githack.com' || host === 'rawcdn.githack.com' || host === 'raw.githubusercontent.com') {
+      m = pathname.match(/^\/([^/]+)\/([^/]+)\/(.+?)\/twin(?:\/|$)/);
+      if (m) {
+        var ref = decodeURIComponent(m[3]);
+        return { host: host, owner: m[1], repo: m[2], ref: ref, isSha: isGitSha(ref) };
+      }
+    }
+    if (host === 'cdn.jsdelivr.net') {
+      m = pathname.match(/^\/gh\/([^/]+)\/([^/@]+)@(.+?)\/twin(?:\/|$)/);
+      if (m) {
+        var ref2 = decodeURIComponent(m[3]);
+        return { host: host, owner: m[1], repo: m[2], ref: ref2, isSha: isGitSha(ref2) };
+      }
+    }
+    return null;
+  }
+
+  function resolveRuntimeVersion(baseInfo, customInfo, loc) {
+    var base = baseInfo || DEFAULT_VERSION_INFO;
+    var merged = Object.assign({}, base, customInfo || {});
+    merged.budgets = Object.assign(
+      { scene_max_triangles: 250000, scene_max_draw_calls: 120 },
+      base.budgets || {},
+      (customInfo && customInfo.budgets) || {}
+    );
+    if (customInfo && customInfo.commit) {
+      merged.commit = String(customInfo.commit).slice(0, 7).toLowerCase();
+      merged.commit_source = customInfo.commit_source || 'version-meta';
+    }
+
+    var parsed = parseGitHostRef(loc);
+    if (parsed) {
+      merged.git_host = parsed;
+      if (parsed.isSha) {
+        merged.commit = parsed.ref.slice(0, 7).toLowerCase();
+        merged.commit_full = parsed.ref.toLowerCase();
+        merged.commit_source = 'url-sha';
+      } else {
+        var prevBranch = merged.branch;
+        merged.branch = parsed.ref;
+        if (!prevBranch || prevBranch !== parsed.ref) {
+          merged.commit_source = 'url-branch';
+          merged.commit_stale_branch = true;
+        } else {
+          merged.commit_source = 'url-branch+meta';
+        }
+      }
+    }
+    return merged;
+  }
+
+  function encodeGitRefPath(ref) {
+    return String(ref || '').split('/').map(encodeURIComponent).join('/');
+  }
+
+  function refreshLiveCommitFromGitHub(info, fetchFn, onUpdate) {
+    if (!info || !info.git_host || info.git_host.isSha || typeof fetchFn !== 'function') {
+      return Promise.resolve(info);
+    }
+    var gh = info.git_host;
+    var url = 'https://api.github.com/repos/' + encodeURIComponent(gh.owner) + '/' +
+      encodeURIComponent(gh.repo) + '/commits/' + encodeGitRefPath(gh.ref);
+    try {
+      return Promise.resolve(fetchFn(url, {
+        headers: { Accept: 'application/vnd.github+json' },
+        cache: 'no-store'
+      })).then(function (res) {
+        if (!res || !res.ok) return info;
+        return res.json();
+      }).then(function (data) {
+        if (data && isGitSha(data.sha)) {
+          info.commit = String(data.sha).slice(0, 7).toLowerCase();
+          info.commit_full = String(data.sha).toLowerCase();
+          info.commit_source = 'github-api';
+          info.commit_stale_branch = false;
+          var dt = data.commit && ((data.commit.committer && data.commit.committer.date) || (data.commit.author && data.commit.author.date));
+          if (dt) info.released_at = String(dt).slice(0, 10);
+          if (typeof onUpdate === 'function') onUpdate(info);
+        }
+        return info;
+      }).catch(function () {
+        return info;
+      });
+    } catch (_) {
+      return Promise.resolve(info);
+    }
   }
 
   function formatBadgeLabel(info) {
@@ -237,7 +338,7 @@
       var myGen = ++S.gen;
       S.world = world || null;
       var custom = (typeof window !== 'undefined' && window.YZW_VERSION && typeof window.YZW_VERSION === 'object' && !Array.isArray(window.YZW_VERSION)) ? window.YZW_VERSION : null;
-      S.info = Object.assign({}, DEFAULT_VERSION_INFO, custom || {});
+      try { S.info = resolveRuntimeVersion(DEFAULT_VERSION_INFO, custom, typeof location !== 'undefined' ? location : null); } catch (_) { S.info = Object.assign({}, DEFAULT_VERSION_INFO, custom || {}); }
       if (!S.info.budgets || typeof S.info.budgets !== 'object' || Array.isArray(S.info.budgets)) S.info.budgets = DEFAULT_VERSION_INFO.budgets;
       if (!Array.isArray(S.info.highlights)) S.info.highlights = DEFAULT_VERSION_INFO.highlights;
       createDomHud(S.info);
@@ -309,6 +410,10 @@
       ADAPTER_SPEC: ADAPTER_SPEC,
       DEFAULT_VERSION_INFO: DEFAULT_VERSION_INFO,
       isValidSemVer: isValidSemVer,
+      isGitSha: isGitSha,
+      parseGitHostRef: parseGitHostRef,
+      resolveRuntimeVersion: resolveRuntimeVersion,
+      refreshLiveCommitFromGitHub: refreshLiveCommitFromGitHub,
       formatBadgeLabel: formatBadgeLabel,
       formatVersionBadge: formatBadgeLabel,
       evaluateTelemetryHealth: evaluateTelemetryHealth

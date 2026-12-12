@@ -737,14 +737,21 @@ function updateCam(dt) {
   camT.set(tx, ty, tz);
   let d = c.dist; const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch);
   const dir = new T.Vector3(-Math.sin(c.yaw) * cp, sp, -Math.cos(c.yaw) * cp);
-  if (!S.inside && typeof W.camClip === 'function') { // מצלמה לא נכנסת לבניינים: כל הקטע מהמטרה למצלמה (ag/q4-offset)
-    const kc = W.camClip(tx, ty, tz, tx + dir.x * d, ty + dir.y * d, tz + dir.z * d, 0.35); if (Number.isFinite(kc)) d *= kc;   // כל הקטע מהמטרה למצלמה, לא רק הקצה
-    d = Math.max(d, m === 'drone' ? 0.3 : 0.6);
+  if (!S.inside) { // מצלמה לא נכנסת לבניינים
+    if (typeof W.camClip === 'function') {   // כל הקטע מהמטרה למצלמה, חיתוך מדויק (ag/q4-offset)
+      const kc = W.camClip(tx, ty, tz, tx + dir.x * d, ty + dir.y * d, tz + dir.z * d, 0.35); if (Number.isFinite(kc)) d *= kc;
+      d = Math.max(d, m === 'drone' ? 0.3 : 0.6);
+    } else { // גיבוי: דגימה לאורך כל הקרן מהדמות למצלמה
+      const steps = 10; let hit = false;
+      for (let s = 1; s <= steps; s++) { const sd = d * (s / steps), px = tx + dir.x * sd, pz = tz + dir.z * sd, py = ty + dir.y * sd;
+        const b = W.buildingAt(px, pz, 0.3); if (b && py < b.top + 0.5 && py > b.base - 1) { d = Math.max(0.35, sd - 0.5); hit = true; break; } }
+      if (!hit) d = Math.max(d, m === 'drone' ? 0.8 : 1.2);
+    }
   } else d = Math.min(d, 3.6);
   camP.set(tx + dir.x * d, ty + dir.y * d, tz + dir.z * d);
   if (!S.inside) { const g = Math.max(W.H(camP.x, camP.z), 0) + 0.6; if (camP.y < g) camP.y = g; } else { camP.x = clamp(camP.x, -5.7, 5.7); camP.z = clamp(camP.z, -3.8, 3.8); camP.y = clamp(camP.y, 0.4, 3.3); }
   camera.position.lerp(camP, 1 - Math.exp(-dt * 14)); if (camera.position.distanceTo(camP) > 60) camera.position.copy(camP);
-  if (!S.inside && typeof W.camClip === 'function') { const cp2 = camera.position, k = W.camClip(tx, ty, tz, cp2.x, cp2.y, cp2.z, 0.25); if (k < 1) { if (k * cp2.distanceTo(camT) < 0.4) cp2.set(tx, ty + 0.8, tz); else cp2.set(tx + (cp2.x - tx) * k, ty + (cp2.y - ty) * k, tz + (cp2.z - tz) * k); } }   // הריכוך לא מעביר את המצלמה דרך קיר
+  if (!S.inside) { if (typeof W.camClip === 'function') { const cp2 = camera.position, k = W.camClip(tx, ty, tz, cp2.x, cp2.y, cp2.z, 0.25); if (k < 1) { if (k * cp2.distanceTo(camT) < 0.4) cp2.set(tx, ty + 0.8, tz); else cp2.set(tx + (cp2.x - tx) * k, ty + (cp2.y - ty) * k, tz + (cp2.z - tz) * k); } } else { const cb = W.buildingAt(camera.position.x, camera.position.z, 0.25); if (cb && camera.position.y < cb.top + 0.4 && camera.position.y > cb.base - 1) camera.position.copy(camP); } }   // הריכוך לא מעביר את המצלמה דרך קיר
   if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 1.5); }
   camera.lookAt(camT);
   // טווח ראייה לפי גובה

@@ -17,7 +17,7 @@ const COPIES = ['game/data', 'engine/map/data', 'integration/world/data', 'previ
 
 // מקור יחיד להיסט מסגרת הדגימה (itm.js) ולרשימת קודי המקור (game.js)
 const itmSrc = fs.readFileSync(path.join(WD, 'js/itm.js'), 'utf8');
-const offM = itmSrc.match(/SAMPLE_OFFSET:\s*\{\s*dE:\s*([\d.]+),\s*dN:\s*([\d.]+)/);
+const offM = itmSrc.match(/SAMPLE_OFFSET:\s*(?:Object\.freeze\(\s*)?\{\s*dE:\s*([\d.]+),\s*dN:\s*([\d.]+)/);
 assert.ok(offM, 'SAMPLE_OFFSET חסר ב-itm.js');
 const DE = parseFloat(offM[1]), DN = parseFloat(offM[2]);
 

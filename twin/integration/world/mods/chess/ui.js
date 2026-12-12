@@ -312,7 +312,7 @@
       if (_st) { try { _st.remove(); } catch (_) {} }
     }
 
-    return { open, close, isOpen, destroy, state: G, view: V, stats, pieces, newGame, takeBack, hint, explainLast, setTab, tap: name => { if (typeof name === 'string') tap(E.sqOf(name)); }, fen: () => E.getFen(), get el() { return ov; } };
+    return { open, close, isOpen, destroy, resume: fresh => resumeChoice(!!fresh), state: G, view: V, stats, pieces, newGame, takeBack, hint, explainLast, setTab, tap: name => { if (typeof name === 'string') tap(E.sqOf(name)); }, fen: () => E.getFen(), get el() { return ov; } };
   }
   NS.UI = { create };
 })(typeof window !== 'undefined' ? window : typeof self !== 'undefined' ? self : this);

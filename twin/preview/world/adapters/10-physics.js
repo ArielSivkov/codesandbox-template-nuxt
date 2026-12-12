@@ -117,7 +117,10 @@
         const tx = pose.p.x, ty = pose.p.y + 0.25, tz = pose.p.z;
         const wx = tx - Math.sin(camYaw) * cp * d, wz = tz - Math.cos(camYaw) * cp * d;
         const g = Math.max(safeH(W, wx, wz), 0) + 0.5, wy = Math.max(ty + sp * d, g);
-        if (cam && typeof THREE !== 'undefined' && typeof THREE.Vector3 === 'function') { const want = new THREE.Vector3(wx, wy, wz); cam.position.lerp(want, 1 - Math.exp(-safeDt * 12)); cam.lookAt(tx, ty, tz); }
+        // מצלמה לא נכנסת לבניין (ag/q4-offset, באג 02.12: רחפן בבניין → מסך שחור): הקטע מהרחפן למצלמה, לפני ואחרי ההחלקה
+        const CW = W && W.W && typeof W.W.camClip === 'function' ? W.W.camClip : null, pull = (v, pad) => { let k = 1; try { k = CW(tx, ty, tz, v.x, v.y, v.z, pad); } catch (_) { return; } if (!(k < 1)) return;
+          if (k * Math.hypot(v.x - tx, v.y - ty, v.z - tz) < 0.4) v.set(tx, ty + 0.8, tz); else v.set(tx + (v.x - tx) * k, ty + (v.y - ty) * k, tz + (v.z - tz) * k); };
+        if (cam && typeof THREE !== 'undefined' && typeof THREE.Vector3 === 'function') { const want = new THREE.Vector3(wx, wy, wz); if (CW) pull(want, 0.35); cam.position.lerp(want, 1 - Math.exp(-safeDt * 12)); if (CW) pull(cam.position, 0.25); cam.lookAt(tx, ty, tz); }
         const sd = world.sky && world.sky.material && world.sky.material.uniforms && world.sky.material.uniforms.sun && world.sky.material.uniforms.sun.value;
         if (world.sunLight && world.sunLight.target && world.sunLight.target.position && world.sunLight.position && sd) { world.sunLight.target.position.set(tx, ty, tz); world.sunLight.position.set(tx + sd.x * 400, ty + sd.y * 400, tz + sd.z * 400); }
         const lw = D.drone.lastWind || { x: 0, z: 0 }; const wh = G.windHere; if (wh) { wh.x = lw.x || 0; wh.z = lw.z || 0; wh.speed = Math.hypot(wh.x, wh.z); }

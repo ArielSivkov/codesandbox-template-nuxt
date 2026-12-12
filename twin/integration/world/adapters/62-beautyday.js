@@ -195,7 +195,7 @@
     wm.name = 'beautyday.club.walls'; km.name = 'beautyday.club.detail';
     // הארת פנס רחוב/חניה כפלית בלילה בלבד (albedo * uClubLamp; 0 ביום) — שומרת על ניגודיות גגון כהה, מכל ירוק, אבן שפה צהובה ומעקה לבן
     for (const m of [wm, km]) {
-      const u = { value: new THREE.Vector3(0, 0, 0) }; m.userData.uClubLamp = u;
+      const u = { value: new THREE.Vector3(0, 0, 0) }; if (!m.userData || typeof m.userData !== 'object') m.userData = {}; m.userData.uClubLamp = u;
       m.onBeforeCompile = sh => { sh.uniforms.uClubLamp = u;
         sh.fragmentShader = 'uniform vec3 uClubLamp;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * uClubLamp;\n#include <opaque_fragment>'); };
     }
