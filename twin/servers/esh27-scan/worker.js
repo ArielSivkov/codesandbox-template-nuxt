@@ -223,6 +223,18 @@ async function ensurePublicTables(db) {
   for (const q of PUBLIC_DDL) await db.prepare(q).run();
   publicReady = true;
 }
+// ממתינים יותר מ-30 יום נמחקים (התמונה והחתיכות), כפי שכתוב במסך ההסכמה. רץ בכל פעולת מנהל ובכל העלאה ציבורית; זול (אינדקס לפי סטטוס+תאריך לא נדרש בנפח הזה).
+const PUBLIC_PENDING_TTL_DAYS = 30;
+async function purgeExpiredPublic(db, nowMs = Date.now()) {
+  const cutoff = new Date(nowMs - PUBLIC_PENDING_TTL_DAYS * 86400000).toISOString();
+  const r = await db.prepare("SELECT id FROM public_frames WHERE status = 'pending' AND created_at < ?1 LIMIT 40").bind(cutoff).all();
+  const ids = (r.results || []).map((x) => x.id);
+  for (const id of ids) {
+    await db.prepare('DELETE FROM scan_frame_chunks WHERE frame_id = ?1').bind('pub:' + id).run();
+    await db.prepare("UPDATE public_frames SET status = 'expired', image_blob = NULL, reviewed_at = ?2 WHERE id = ?1").bind(id, new Date(nowMs).toISOString()).run();
+  }
+  return ids.length;
+}
 // JPEG (FF D8 FF) או WebP (RIFF....WEBP) לפי בתים ראשונים. הכותרת Content-Type לא סומכים עליה.
 function sniffImage(u8) {
   if (!u8 || u8.length < 12) return null;
@@ -255,6 +267,7 @@ async function checkRate(db, hash, now = new Date()) {
 }
 async function savePublicFrame(db, f) {
   await ensurePublicTables(db);
+  await purgeExpiredPublic(db);
   const id = `${f.session}:${f.name}`;
   const u8 = new Uint8Array(f.body);
   const chunked = u8.byteLength > INLINE_MAX_BYTES;
@@ -304,6 +317,7 @@ async function handlePublicAdmin(req, env, url, db, uploadKeys) {
   if (adm !== 'ok') return jsonRes({ ok: false, error: 'Forbidden' }, 403);
   if (!db) return jsonRes({ ok: false, code: 'NO_D1' }, 503);
   await ensurePublicTables(db);
+  await purgeExpiredPublic(db);
   const p = url.pathname;
   if (p === '/api/public/list' && req.method === 'GET') {
     const st = ['pending', 'approved', 'rejected'].includes(url.searchParams.get('status')) ? url.searchParams.get('status') : 'pending';
@@ -352,6 +366,172 @@ async function handlePublicAdmin(req, env, url, db, uploadKeys) {
   }
   return jsonRes({ ok: false, code: 'NOT_FOUND' }, 404);
 }
+// מסך ביקורת להסגר של הסורק הציבורי. מוגש מהוורקר ב-GET /review (אותו מקור, ולכן X-Admin-Key עובר בלי לפתוח CORS).
+// המפתח נשמר רק ב-sessionStorage של הלשונית, לא נשלח לשום מקום חוץ מ-/api/public/*.
+const REVIEW_HEADERS = {
+  'Content-Type': 'text/html; charset=utf-8',
+  'Cache-Control': 'no-store',
+  'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Robots-Tag': 'noindex, nofollow'
+};
+
+const REVIEW_HTML = `<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>הסגר הסורק – ביקורת</title>
+<style>
+  body { direction: rtl; text-align: right; margin: 0; font: 15px/1.5 system-ui, "Segoe UI", Arial, sans-serif; background: #0f1115; color: #e8e8e8; }
+  header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 14px; background: #171a21; border-bottom: 1px solid #2a2f3a; }
+  header h1 { font-size: 17px; margin: 0 0 0 auto; }
+  input, select, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #3a4150; background: #0f1115; color: inherit; }
+  button { cursor: pointer; background: #222838; }
+  button.ok { background: #14532d; border-color: #1f7a43; }
+  button.no { background: #5b1a1a; border-color: #8a2a2a; }
+  button:disabled { opacity: .45; cursor: default; }
+  main { display: grid; grid-template-columns: minmax(220px, 320px) 1fr; min-height: calc(100vh - 56px); }
+  #list { border-left: 1px solid #2a2f3a; overflow: auto; max-height: calc(100vh - 56px); }
+  .row { padding: 8px 12px; border-bottom: 1px solid #20242d; cursor: pointer; }
+  .row.sel { background: #1d2433; }
+  .row small { color: #9aa3b2; display: block; }
+  #view { padding: 14px; }
+  #img { max-width: 100%; max-height: 70vh; display: block; background: #000; border-radius: 6px; }
+  .meta { color: #b9c1cf; margin: 8px 0; }
+  .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  #msg { margin-inline-start: 10px; color: #facc15; }
+  .empty { color: #8b93a1; padding: 20px; }
+  @media (max-width: 700px) { main { grid-template-columns: 1fr; } #list { max-height: 35vh; border-left: 0; border-bottom: 1px solid #2a2f3a; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>הסגר הסורק הציבורי</h1>
+  <input id="key" type="password" autocomplete="off" placeholder="מפתח מנהל" aria-label="מפתח מנהל">
+  <select id="status" aria-label="סטטוס">
+    <option value="pending">ממתינים</option>
+    <option value="approved">אושרו</option>
+    <option value="rejected">נדחו</option>
+  </select>
+  <button id="load">טען</button>
+  <span id="msg" role="status"></span>
+</header>
+<main>
+  <nav id="list"><div class="empty">הזן מפתח מנהל ולחץ "טען".</div></nav>
+  <section id="view"><div class="empty">בחר צילום מהרשימה.</div></section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var KEY_SS = 'esh27-review-key';
+  var $ = function (id) { return document.getElementById(id); };
+  var frames = [], cur = -1, curUrl = null;
+  try { $('key').value = sessionStorage.getItem(KEY_SS) || ''; } catch (_) {}
+
+  function msg(t) { $('msg').textContent = t || ''; }
+  function hdr() { return { 'X-Admin-Key': $('key').value.trim() }; }
+  function api(path, opt) {
+    opt = opt || {};
+    opt.headers = Object.assign(hdr(), opt.headers || {});
+    opt.cache = 'no-store';
+    return fetch(path, opt).then(function (r) {
+      if (r.status === 403) throw new Error('מפתח שגוי');
+      if (r.status === 503) return r.json().then(function (j) { throw new Error(j.code === 'ADMIN_NOT_CONFIGURED' ? 'אין מפתח מנהל מוגדר בשרת' : (j.code || 'שגיאת שרת')); });
+      return r;
+    });
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function when(iso) { try { return new Date(iso).toLocaleString('he-IL'); } catch (_) { return iso; } }
+
+  function load() {
+    try { sessionStorage.setItem(KEY_SS, $('key').value.trim()); } catch (_) {}
+    msg('טוען…');
+    api('/api/public/list?limit=200&status=' + encodeURIComponent($('status').value))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        frames = (j && j.frames) || [];
+        msg('נמצאו ' + frames.length);
+        renderList();
+        if (frames.length) pick(0); else $('view').innerHTML = '<div class="empty">אין צילומים בסטטוס הזה.</div>';
+      })
+      .catch(function (e) { msg(e.message); });
+  }
+
+  function renderList() {
+    $('list').innerHTML = frames.length ? frames.map(function (f, i) {
+      return '<div class="row' + (i === cur ? ' sel' : '') + '" data-i="' + i + '">' + esc(f.name) +
+        '<small>' + esc(when(f.created_at)) + ' · ' + Math.round((f.byte_size || 0) / 1024) + 'KB' + (f.needs_blur ? ' · דורש בדיקת טשטוש' : '') + '</small></div>';
+    }).join('') : '<div class="empty">ריק.</div>';
+  }
+  $('list').addEventListener('click', function (e) {
+    var row = e.target.closest('.row'); if (row) pick(Number(row.dataset.i));
+  });
+
+  function pick(i) {
+    cur = i; renderList();
+    var f = frames[i]; if (!f) return;
+    if (curUrl) { URL.revokeObjectURL(curUrl); curUrl = null; }
+    var pending = f.status === 'pending';
+    var geo = (f.lat != null && f.lon != null) ? (Number(f.lat).toFixed(6) + ', ' + Number(f.lon).toFixed(6)) : 'אין מיקום';
+    $('view').innerHTML =
+      '<img id="img" alt="צילום מההסגר">' +
+      '<div class="meta">' + esc(f.session) + ' / ' + esc(f.name) + '<br>מיקום: ' + esc(geo) +
+        (f.heading_deg != null ? ' · כיוון ' + Math.round(f.heading_deg) + '°' : '') + '<br>הועלה: ' + esc(when(f.created_at)) +
+        (f.reviewed_at ? ' · נבדק: ' + esc(when(f.reviewed_at)) : '') + '</div>' +
+      (pending ?
+        '<div class="actions">' +
+          '<label><input type="checkbox" id="blurOk"> בדקתי: אין פנים או לוחיות רישוי מזוהים (או שהם מטושטשים)</label>' +
+          '<button class="ok" id="approve" disabled>אשר (A)</button>' +
+          '<button class="no" id="reject">דחה ומחק (R)</button>' +
+        '</div>' : '<div class="meta">סטטוס: ' + esc(f.status) + '</div>');
+    if (pending) {
+      $('blurOk').addEventListener('change', function () { $('approve').disabled = !this.checked; });
+      $('approve').addEventListener('click', function () { review('approve'); });
+      $('reject').addEventListener('click', function () { review('reject'); });
+      api('/api/public/frame?id=' + encodeURIComponent(f.id))
+        .then(function (r) { if (!r.ok) throw new Error('התמונה לא זמינה (' + r.status + ')'); return r.blob(); })
+        .then(function (b) { if (cur !== i) return; curUrl = URL.createObjectURL(b); $('img').src = curUrl; })
+        .catch(function (e) { msg(e.message); });
+    } else {
+      $('img').replaceWith(Object.assign(document.createElement('div'), { className: 'empty', textContent: 'אחרי ביקורת התמונה לא מוצגת כאן (אושרה: עברה לסריקות; נדחתה: נמחקה).' }));
+    }
+  }
+
+  function review(action) {
+    var f = frames[cur]; if (!f) return;
+    if (action === 'approve' && !($('blurOk') && $('blurOk').checked)) { msg('צריך לסמן שבדקת טשטוש'); return; }
+    if (action === 'reject' && !confirm('לדחות ולמחוק את התמונה? אי אפשר לבטל.')) return;
+    msg('שולח…');
+    api('/api/public/review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: f.id, action: action, confirmBlurred: action === 'approve' }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j.ok) throw new Error(j.code || 'נכשל');
+        msg(action === 'approve' ? 'אושר' : 'נדחה ונמחק');
+        frames.splice(cur, 1);
+        if (curUrl) { URL.revokeObjectURL(curUrl); curUrl = null; }
+        if (frames.length) pick(Math.min(cur, frames.length - 1)); else { cur = -1; renderList(); $('view').innerHTML = '<div class="empty">סיימת את הרשימה.</div>'; }
+      })
+      .catch(function (e) { msg(e.message); });
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'checkbox') return;
+    if (e.key === 'a' || e.key === 'A' || e.key === 'ש') review('approve');
+    else if (e.key === 'r' || e.key === 'R' || e.key === 'ר') review('reject');
+    else if (e.key === 'ArrowDown' && cur < frames.length - 1) pick(cur + 1);
+    else if (e.key === 'ArrowUp' && cur > 0) pick(cur - 1);
+  });
+  $('load').addEventListener('click', load);
+  $('key').addEventListener('keydown', function (e) { if (e.key === 'Enter') load(); });
+})();
+</script>
+</body>
+</html>`;
+
+export { REVIEW_HTML, REVIEW_HEADERS, purgeExpiredPublic, PUBLIC_PENDING_TTL_DAYS };
 export { sniffImage, ipHash, checkRate, PUBLIC_MAX_BYTES, PUBLIC_PER_HOUR, PUBLIC_PER_DAY };
 export default {
 async fetch(req, env = {}) {
@@ -386,6 +566,7 @@ for (const [who, k] of Object.entries(users)) if (typeof k === 'string' && k.len
 }
 const authed = !expectedKey || !!uploader;
 const anon = !authed && !givenKey && env.PUBLIC_UPLOADS === '1'; // אנונימי: רק כשהסוד PUBLIC_UPLOADS=1 וגם בלי שום מפתח (מפתח שגוי = 401)
+if (p === '/review' && isGet) return new Response(req.method === 'HEAD' ? null : REVIEW_HTML, { status: 200, headers: REVIEW_HEADERS });
 if (p.startsWith('/api/public/')) return handlePublicAdmin(req, env, url, findD1(env), uploadKeys);
 if ((p === '/api/upload' || p === '/upload') && req.method === 'POST') {
 if (!authed && anon) return handlePublicUpload(req, env, url, findD1(env));

@@ -198,15 +198,19 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
 
 <div id="publicConsent" hidden role="dialog" aria-modal="true" aria-labelledby="pcTitle">
   <div class="box">
-    <h2 id="pcTitle">עוזרים לבנות את התאום התלת-ממדי של העיר</h2>
-    <p>סורק השטח של אש 27 מצלם סביבה כדי לבנות מודל תלת-ממדי ציבורי של העיר. לפני שמתחילים, הנה מה שיקרה:</p>
+    <h2 id="pcTitle">עוזרים לבנות את התאום התלת-ממדי של אשדוד</h2>
+    <p>הסורק של אש 27 אוסף תמונות רחוב כדי לבנות מודל תלת-ממדי ציבורי של העיר. לפני שמתחילים, כך זה עובד:</p>
     <ul>
-      <li><b>מה נאסף:</b> תמונה, מיקום GPS, כיוון המצלמה והשעה. לא שם, לא טלפון ולא כתובת IP.</li>
-      <li><b>למה:</b> בניית התאום הציבורי של העיר.</li>
-      <li><b>ביקורת ידנית:</b> כל תמונה נבדקת בידי אדם לפני שמשתמשים בה. עד אז היא שמורה בנפרד ואינה מפורסמת.</li>
-      <li><b>פרטיות:</b> פנים ולוחיות רישוי מטושטשות לפני הפרסום. רצוי לא לצלם אנשים מקרוב.</li>
-      <li><b>הגבלה:</b> צילום רק ממקומות שמותר לצלם בהם. אין לצלם מתקנים ביטחוניים.</li>
-      <li><b>יצירת קשר ובקשת מחיקה:</b> 050-252-5066</li>
+      <li><b>מה נשמר:</b> התמונה, מיקום ה-GPS, כיוון המצלמה והשעה. לא נשמרים שם, טלפון או כתובת IP. כדי למנוע הצפה נשמר קוד מוצפן שנגזר מהחיבור ומתחלף כל יום, ואי אפשר לשחזר ממנו את הכתובת.</li>
+      <li><b>למה:</b> כדי לבנות ולעדכן את התאום הדיגיטלי הציבורי של העיר (world.esh27.com).</li>
+      <li><b>בדיקה לפני שימוש:</b> כל תמונה נשמרת בנפרד, ואדם בודק אותה לפני שמשתמשים בה. תמונה שלא מתאימה נמחקת.</li>
+      <li><b>פרטיות:</b> לפני שימוש מטשטשים פנים ולוחיות רישוי. לוחיות צהובות מטושטשות כבר בטלפון, ופנים מטשטש הבודק. בבקשה לא לצלם אנשים מקרוב, ילדים, חצרות פרטיות או לתוך חלונות.</li>
+      <li><b>איפה מותר לצלם:</b> רק ממקום ציבורי שמותר לצלם בו. לא מצלמים מתקנים ביטחוניים, בסיסים, נמל או תחנות כוח.</li>
+      <li><b>זכויות:</b> התמונה נשארת שלך. בלחיצה על "מסכים/ה" נותנים לאש 27 רשות להשתמש בה בתאום הציבורי ובמוצרים שנבנים ממנו, בלי תשלום. זה כולל עיבוד, חיתוך ושילוב במודל.</li>
+      <li><b>כמה זמן:</b> תמונה שנדחתה נמחקת מיד. תמונה שממתינה לבדיקה יותר מ-30 יום נמחקת. תמונה שאושרה נשמרת כל עוד היא משמשת את התאום.</li>
+      <li><b>מחיקה ושאלות:</b> 050-252-5066 (וואטסאפ או שיחה). אפשר לבקש מחיקה לפי תאריך, שעה ומקום הצילום.</li>
+      <li><b>גיל:</b> מגיל 18, או עם אישור של הורה.</li>
+      <li><b>בעל המאגר:</b> אש 27 (ESH27), אשדוד.</li>
     </ul>
     <button id="pcOk" type="button">אני מסכים/ה, אפשר להתחיל</button>
     <a class="btn" id="pcNo" href="https://esh27.com">לא עכשיו</a>
@@ -531,7 +535,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   // מצב ציבורי: בלי מפתח, באתר החי. מסך הסכמה חד-פעמי, הקטנה, וסימון needsBlur כדי שהשרת ישאיר בהסגר.
   // טשטוש פנים בדפדפן: אין גלאי קל בלי CDN (FaceDetector מקורי חסר ברוב המכשירים, וספרייה מצריכה הורדה ובדיקת רישיון),
   // לכן נשאר טשטוש לוחיות צהובות (blurYellowPlatesOnCanvas) והתמונה מסומנת needsBlur=1: ביקורת ידנית בשרת.
-  var PUBLIC_CONSENT_KEY = 'esh27_scan_public_consent_v1';
+  var PUBLIC_CONSENT_KEY = 'esh27_scan_public_consent_v2';
   var PUBLIC_MAX_EDGE = 1600;
   var PUBLIC_JPEG_Q = 0.8;
   function parseScanHint(search) {
@@ -2066,8 +2070,9 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       room: S.room && S.room.active ? { kind: S.room.kind, id: S.room.id, step: S.room.step, index: S.room.roomIndex || 0, tag: S.room.tag || null } : null,
       scanMode: PROFILE,
       profile: { id: eff.id, version: eff.version, source: eff.source, constraints: cons },
-      privacy_verified: true,
-      privacy: { totalRedacted: 0 }
+      // privacy_verified: אמת רק כשאדם אישר את הצילום. כאן אין אישור כזה – הטשטוש האוטומטי הוא היוריסטיקת צבע ללוחיות צהובות בלבד, לא פנים (תוקן 02.12.2026; עד אז נכתב true תמיד)
+      privacy_verified: false,
+      privacy: { totalRedacted: 0, method: S.privacyBlurPlates ? 'yellow-plate-color-heuristic' : 'none', blurEnabled: !!S.privacyBlurPlates, faces: 'not-handled' }
     };
     if (eff.localOverride) meta.profile.localOverride = eff.localOverride;
     if (opt.burst) meta.burst = opt.burst;
@@ -2093,7 +2098,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
         camera_height_m: Number($('camHeightInput').value) || 1.45,
         sigma_pos_m: S.gps && S.gps.acc ? +S.gps.acc.toFixed(1) : 3.0,
         time: nowIso,
-        privacy_verified: true
+        privacy_verified: false
       });
     }
 
@@ -2117,14 +2122,16 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     var srcH = job.preCanvas ? job.preCanvas.height : (live ? vid.videoHeight : simC.height);
     if (!srcW || !srcH) { srcW = 640; srcH = 360; }
     var old = path === 'legacy' || path === 'sim';
-    var maxDim = old ? (job.qDepth >= 6 ? 1280 : 1920) : 8192;
+    // בטא 02.12.2026: בנסיעה בלי פרופיל מרוחק – 2560 פיקס' ואיכות 0.88. 4K באיכות 0.92 כל 10 מ' ממלא את מסד D1 החינמי (500MB) בכ-10–20 דק' נסיעה (משוער)
+    var carCap = !old && S.effectiveMode === 'car' && job.eff.source === 'builtin';
+    var maxDim = old ? (job.qDepth >= 6 ? 1280 : 1920) : (carCap ? 2560 : 8192);
     var scale = Math.min(1, maxDim / Math.max(srcW, srcH));
     var outW = Math.max(320, Math.round(srcW * scale));
     var outH = Math.max(240, Math.round(srcH * scale));
     captureCanvas.width = outW;
     captureCanvas.height = outH;
     captureCtx.drawImage(srcEl, 0, 0, outW, outH);
-    finishFrame(job, { path: path, w: outW, h: outH, srcW: srcW, srcH: srcH, q: old ? (job.qDepth >= 6 ? 0.78 : 0.85) : job.eff.capture.jpegQuality });
+    finishFrame(job, { path: path, w: outW, h: outH, srcW: srcW, srcH: srcH, q: old ? (job.qDepth >= 6 ? 0.78 : 0.85) : (carCap ? Math.min(0.88, job.eff.capture.jpegQuality) : job.eff.capture.jpegQuality), carCap: carCap || undefined });
   }
 
   function takePhotoInto(job) {
@@ -2164,7 +2171,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   // מכאן הכול משותף: טשטוש לוחיות על הקנבס (גם לסטילס – שום תמונה לא עוקפת אותו), קידוד, גבול גודל, תור.
   function finishFrame(job, info) {
     var meta = job.meta, w = info.w, h = info.h, q = info.q;
-    meta.privacy = { totalRedacted: blurYellowPlatesOnCanvas(captureCtx, w, h) };
+    meta.privacy = Object.assign({}, meta.privacy, { totalRedacted: blurYellowPlatesOnCanvas(captureCtx, w, h) });
     if (PUBLIC_MODE) {
       // הקטנה לפני יציאה מהמכשיר: הפרטים הקטנים (פנים/לוחיות מרחוק) הולכים לאיבוד, והקובץ קטן מגבול 3MB של השרת
       var pd = publicDims(w, h, PUBLIC_MAX_EDGE);
