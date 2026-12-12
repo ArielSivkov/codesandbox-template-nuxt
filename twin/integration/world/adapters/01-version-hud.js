@@ -3,20 +3,20 @@
 
   var DEFAULT_VERSION_INFO = Object.freeze({
     product: 'עולם 27',
-    semver: '0.6.0',
-    build_number: 35,
-    commit: 'c0dec4f',
+    semver: '0.7.0',
+    build_number: 37,
+    commit: '88f9ac1',
     branch: 'twin-world',
-    released_at: '2026-11-30',
+    released_at: '2026-12-12',
     environment: 'production',
     budgets: Object.freeze({
       scene_max_triangles: 250000,
       scene_max_draw_calls: 120
     }),
     highlights: Object.freeze([
-      'איחוד מלא: v0.4.7 + מרתון SpaceX/Starlink (HR-01..09) + A27 בינה בונה שעה 83',
-      '1,584 לווייני Starlink LEO, כיפת RF, נחיתת G-FOLD (1.24 ס"מ) ורשת חירום 12 צמתים',
-      'גשר HR-109 (+58 מ׳ / שלוחת 96 מ׳), מנהרת MUT 1,240 מ׳ ו-204 מכלולי STEP/GLB ב-<=85 DC'
+      'מצב הצגה נקי (?pres=1) שפותח ישר ברחוב הארז',
+      'טעינה בטוחה: הודעה ברורה במקום "טוען…" כשאין תלת־ממד או שהרשת איטית',
+      'פנסי רחוב על המדרכה ולא על הכביש, ו-20 רכיבים מוקשחים נגד קריסה ודליפת זיכרון'
     ])
   });
 

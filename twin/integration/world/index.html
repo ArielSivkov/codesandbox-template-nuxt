@@ -115,6 +115,27 @@ body.desk #joy,body.desk #acts .ab{display:none}
   <div id="lerr"></div>
   <p style="font-size:11px">© תורמי OpenStreetMap (ODbL) · דמות ואנימציות: Quaternius (CC0) · מנוע: three.js</p>
 </div>
+<script>
+/* שומר טעינה: אף תקלה לא תיראה כמו "טוען…" אינסופי */
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var ready = function () { var g = $('go'), l = $('load'); return !l || l.style.display === 'none' || (g && !g.classList.contains('hidden')); };
+  var shown = false;
+  function fail(text) {
+    if (shown || ready()) return; shown = true;
+    var m = $('lmsg'), e = $('lerr');
+    if (m) m.textContent = 'הטעינה נעצרה';
+    if (e) { e.textContent = text + ' '; var b = document.createElement('button'); b.className = 'btn'; b.textContent = '↻ טען מחדש'; b.onclick = function () { location.reload(); }; e.appendChild(b); }
+  }
+  try {
+    var c = document.createElement('canvas');
+    if (!(c.getContext('webgl2') || c.getContext('webgl'))) fail('המכשיר או הדפדפן לא מפעילים תלת־ממד (WebGL). נסה דפדפן אחר (Chrome/Edge) או הפעל האצת חומרה בהגדרות הדפדפן.');
+  } catch (_) {}
+  // שגיאה שלא נתפסה מדווחת רק אם הטעינה לא התחילה בכלל (הטקסט עדיין "טוען…" אחרי 5 שניות)
+  window.addEventListener('error', function (ev) { var msg = (ev && ev.message) || 'לא ידועה'; setTimeout(function () { var m = $('lmsg'); if (m && m.textContent === 'טוען…') fail('שגיאה בטעינת העולם: ' + msg); }, 5000); });
+  setTimeout(function () { fail('העולם לא נטען אחרי 45 שניות. ייתכן שהרשת איטית.'); }, 45000);
+})();
+</script>
 <script src="vendor/three.min.js"></script>
 <script src="adapters/00-pres.js"></script>
 <script src="js/sim.js"></script>

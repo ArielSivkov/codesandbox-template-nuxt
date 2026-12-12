@@ -24,7 +24,10 @@ const fetching = new Set();
 const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 const hash32 = s => { s = s == null ? '' : String(s); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 async function fetchBuf(url) {
-  const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url);
+  // מגבלת זמן: בקשה תקועה ברשת סלולרית לא תעצור את הטעינה לנצח (אריח שנכשל נכנס לניסיון חוזר)
+  const ac = typeof AbortController === 'function' ? new AbortController() : null, tm = ac && setTimeout(() => ac.abort(), 20000);
+  let r; try { r = await fetch(url, ac ? { signal: ac.signal } : undefined); } catch (e) { throw new Error((e && e.name === 'AbortError' ? 'timeout ' : '') + url); } finally { if (tm) clearTimeout(tm); }
+  if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url);
   let buf = await r.arrayBuffer();
   if (buf.byteLength >= 2) {
     const u = new Uint8Array(buf, 0, 2);
