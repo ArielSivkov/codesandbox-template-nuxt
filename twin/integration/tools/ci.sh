@@ -41,6 +41,7 @@ unit() {
   run "שמע (צעדים רגועים, מנועים, אווירה; העותקים בעולם זהים למקור)" bash -c 'cd audio && node --test test/audio.test.mjs && for f in audio.js audio-core.js; do cmp -s $f ../integration/world/mods/audio/$f && cmp -s $f ../preview/world/mods/audio/$f || { echo "‼ עותק שמע שונה: $f"; exit 1; }; done'
   run "שפיות העולם: פנסים לא על הכביש, רוחב לכל סוג דרך (בקשת אריאל 02.12)" node integration/tools/test-sanity.js
   run "שחזור תלת־ממד, שלב 2 על CPU (מצלמות, PSNR, PLY, תשאול קגל עם נסיגה, ניקוי תהליכים; torch/pycolmap – רק אם מותקנים)" python3 -m pytest recon/tests -q -rs -p no:cacheprovider
+  run "מצב אזורי: פענוח YZR1, נתוני האזור (אריחים, ספירות, תוויות, ים), אשדוד לא השתנתה" node integration/tools/test-regional.js
   run "שרתי בדיקת הדפדפן נסגרים (בלי תקיעה בצינור)" servers_selftest
 }
 
@@ -82,6 +83,7 @@ browser() {
   run "כפתורי המסך לא מכוסים בטלפון (360×800 ו-412×915; תווית SpaceX לא על מצב התנועה/⋯/☰; ממצא השומר)" node integration/tools/test-hud-overlap.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "עמדת השחמט (לשבת, מהלך, תשובת מנוע, מנטור, לקום – העולם חוזר בדיוק)" node integration/tools/test-chess-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "מצב השוואה למציאות (מצלמה, GPS ומצפן מדומים: שני חצאים חיים, העולם עוקב אחרי המצפן, זוג נשמר עם מטא־דאטה, טבעת כיסוי, יציאה מחזירה הכול)" node integration/tools/test-compare-world.js "http://localhost:$I/world/index.html?nat=0"
+  run "מצב אזורי בדפדפן (כפתור, 47 אלף בניינים בקריאה אחת, לעיר, כדור, ?region=0/1)" node integration/tools/test-regional-browser.js "http://localhost:$I/world/index.html"
   run "שבירה מכוונת בדפדפן: עולם שמפסיק לצייר אחרי כשל תוסף נתפס" fault_canary
 }
 
