@@ -1,4 +1,4 @@
-const WORKER_VERSION = '3.2.0-beta1';
+const WORKER_VERSION = '3.2.0-beta1+public';
 const D1_ROW_LIMIT_BYTES = 2000000;
 const INLINE_MAX_BYTES = 1800000; // עד כאן: שורה אחת ב-scan_frames, כמו תמיד
 const CHUNK_BYTES = 1800000; // מעל זה: חתיכות בגודל הזה ב-scan_frame_chunks
@@ -204,6 +204,155 @@ return mem[kind];
 }
 throw new Error(`Failed to fetch pinned ${kind}`);
 }
+
+// ---------- העלאה ציבורית אנונימית (PUBLIC_UPLOADS === '1') ----------
+// תמונות אנונימיות לא נכנסות ל-scan_frames: הן יושבות ב-public_frames (הסגר) עד אישור ידני של מנהל.
+// IP גולמי לא נשמר: רק SHA-256 של (מלח | תאריך | IP), והמלח מתחלף בכל יום.
+const PUBLIC_MAX_BYTES = 3000000;
+const PUBLIC_PER_HOUR = 60;
+const PUBLIC_PER_DAY = 300;
+const PUBLIC_DDL = [
+  'CREATE TABLE IF NOT EXISTS public_frames (id TEXT PRIMARY KEY, session TEXT, name TEXT, created_at TEXT, content_type TEXT, byte_size INTEGER, lat REAL, lon REAL, heading_deg REAL, mode TEXT, meta_json TEXT, image_blob BLOB, status TEXT NOT NULL DEFAULT \'pending\', needs_blur INTEGER NOT NULL DEFAULT 1, ip_hash TEXT, reviewed_at TEXT)',
+  'CREATE INDEX IF NOT EXISTS public_frames_status ON public_frames (status, created_at)',
+  'CREATE TABLE IF NOT EXISTS public_rate (k TEXT PRIMARY KEY, n INTEGER NOT NULL, exp TEXT NOT NULL)'
+];
+let publicReady = false;
+async function ensurePublicTables(db) {
+  if (publicReady) return;
+  await ensureTables(db);
+  for (const q of PUBLIC_DDL) await db.prepare(q).run();
+  publicReady = true;
+}
+// JPEG (FF D8 FF) או WebP (RIFF....WEBP) לפי בתים ראשונים. הכותרת Content-Type לא סומכים עליה.
+function sniffImage(u8) {
+  if (!u8 || u8.length < 12) return null;
+  if (u8[0] === 0xff && u8[1] === 0xd8 && u8[2] === 0xff) return 'image/jpeg';
+  if (u8[0] === 0x52 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x46 && u8[8] === 0x57 && u8[9] === 0x45 && u8[10] === 0x42 && u8[11] === 0x50) return 'image/webp';
+  return null;
+}
+async function ipHash(req, env, now = new Date()) {
+  const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
+  const salt = typeof env.PUBLIC_SALT === 'string' && env.PUBLIC_SALT ? env.PUBLIC_SALT : 'esh27-scan-public';
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}|${now.toISOString().slice(0, 10)}|${ip}`));
+  return Array.from(new Uint8Array(buf)).slice(0, 16).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+// מונה לפי שעה ולפי יום, ב-D1. מחזיר { ok } או { ok:false, retryAfterSec, scope }. סופר רק צילום שעבר את כל הבדיקות האחרות.
+async function checkRate(db, hash, now = new Date()) {
+  await ensurePublicTables(db);
+  const iso = now.toISOString();
+  const hk = `h:${hash}:${iso.slice(0, 13)}`;
+  const dk = `d:${hash}:${iso.slice(0, 10)}`;
+  const get = async (k) => { const r = await db.prepare('SELECT n FROM public_rate WHERE k = ?1').bind(k).first(); return r ? Number(r.n) : 0; };
+  const [h, d] = [await get(hk), await get(dk)];
+  const nextHour = Math.ceil((3600 - (now.getUTCMinutes() * 60 + now.getUTCSeconds())) || 1);
+  if (h >= PUBLIC_PER_HOUR) return { ok: false, scope: 'hour', retryAfterSec: nextHour };
+  if (d >= PUBLIC_PER_DAY) return { ok: false, scope: 'day', retryAfterSec: Math.max(60, 86400 - (now.getUTCHours() * 3600 + now.getUTCMinutes() * 60 + now.getUTCSeconds())) };
+  const up = 'INSERT INTO public_rate (k, n, exp) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = n + 1';
+  await db.prepare(up).bind(hk, new Date(now.getTime() + 2 * 3600e3).toISOString()).run();
+  await db.prepare(up).bind(dk, new Date(now.getTime() + 2 * 86400e3).toISOString()).run();
+  if (Math.random() < 0.02) await db.prepare('DELETE FROM public_rate WHERE exp < ?1').bind(iso).run();
+  return { ok: true, hour: h + 1, day: d + 1 };
+}
+async function savePublicFrame(db, f) {
+  await ensurePublicTables(db);
+  const id = `${f.session}:${f.name}`;
+  const u8 = new Uint8Array(f.body);
+  const chunked = u8.byteLength > INLINE_MAX_BYTES;
+  const n = chunked ? Math.ceil(u8.byteLength / CHUNK_BYTES) : 0;
+  for (let i = 0; i < n; i++) {
+    // חתיכות מאוחסנות עם קידומת pub: כך שהקריאה הרגילה של scan_frames לא רואה אותן עד האישור
+    await db.prepare('INSERT OR REPLACE INTO scan_frame_chunks (frame_id, idx, data) VALUES (?1,?2,?3)').bind('pub:' + id, i, u8.slice(i * CHUNK_BYTES, (i + 1) * CHUNK_BYTES)).run();
+  }
+  const meta = { ...f.meta };
+  delete meta.storage;
+  if (chunked) meta.storage = { chunked: true, chunks: n, chunkBytes: CHUNK_BYTES, table: 'scan_frame_chunks' };
+  await db.prepare('INSERT OR REPLACE INTO public_frames (id, session, name, created_at, content_type, byte_size, lat, lon, heading_deg, mode, meta_json, image_blob, status, needs_blur, ip_hash) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,\'pending\',?13,?14)')
+    .bind(id, f.session, f.name, f.now, f.ct, u8.byteLength, meta.gps?.lat ?? null, meta.gps?.lon ?? null, meta.headingDeg ?? null, String(meta.mode || 'unknown'), JSON.stringify(meta), chunked ? null : f.body, f.needsBlur ? 1 : 0, f.ipHash).run();
+  return { chunked, chunks: n, id };
+}
+async function handlePublicUpload(req, env, url, db) {
+  const cl = Number(req.headers.get('Content-Length') || '0');
+  const tooBig = () => jsonRes({ ok: false, code: 'FRAME_TOO_LARGE', maxFrameBytes: PUBLIC_MAX_BYTES, keepInClientIdb: true }, 413);
+  if (cl > PUBLIC_MAX_BYTES) return tooBig();
+  if (!db) return jsonRes({ ok: false, code: 'NO_D1', keepInClientIdb: true, retryAfterSec: 300 }, 503, { 'Retry-After': '300' });
+  const body = await req.arrayBuffer();
+  if (body.byteLength > PUBLIC_MAX_BYTES) return tooBig();
+  const sniffed = sniffImage(new Uint8Array(body, 0, Math.min(16, body.byteLength)));
+  if (!sniffed) return jsonRes({ ok: false, code: 'UNSUPPORTED_MEDIA', allowed: ['image/jpeg', 'image/webp'] }, 415);
+  const hash = await ipHash(req, env);
+  const rate = await checkRate(db, hash);
+  if (!rate.ok) return jsonRes({ ok: false, code: 'RATE_LIMITED', scope: rate.scope, retryAfterSec: rate.retryAfterSec }, 429, { 'Retry-After': String(rate.retryAfterSec) });
+  const session = ('pub-' + hash.slice(0, 8) + '-' + cleanSeg(url.searchParams.get('session'), 'default_session')).slice(0, 128);
+  const name = cleanSeg(url.searchParams.get('name'), `${Date.now()}.jpg`);
+  const meta = parseMeta(req.headers.get('X-Meta') || '');
+  const claim = meta.public && typeof meta.public === 'object' ? meta.public : {};
+  meta.uploader = 'public';
+  meta.public = { pending: true, consent: claim.consent === true || typeof claim.consent === 'string', clientNeedsBlur: claim.needsBlur !== 0 && claim.needsBlur !== false };
+  const needsBlur = 1; // השרת לא סומך על הטלפון: ההסגר תמיד דורש ביקורת טשטוש לפני אישור
+  const now = new Date().toISOString();
+  try {
+    const saved = await savePublicFrame(db, { session, name, now, ct: sniffed, body, meta, needsBlur, ipHash: hash });
+    return jsonRes({ ok: true, storage: 'public-quarantine', pending: true, chunks: saved.chunks, session, name, byteSize: body.byteLength, kvWrites: 0 });
+  } catch (e) {
+    return jsonRes({ ok: false, code: 'D1_WRITE_FAILED', d1Error: String(e && e.message ? e.message : e).slice(0, 200), keepInClientIdb: true, retryAfterSec: 300 }, 503, { 'Retry-After': '300' });
+  }
+}
+// ממשק מנהל להסגר. אותו שער כמו /api/profile POST ו-/api/frame: X-Admin-Key (PROFILE_ADMIN_KEY).
+async function handlePublicAdmin(req, env, url, db, uploadKeys) {
+  const adm = adminState(req, env, uploadKeys);
+  if (adm === 'unconfigured') return jsonRes({ ok: false, code: 'ADMIN_NOT_CONFIGURED' }, 503);
+  if (adm !== 'ok') return jsonRes({ ok: false, error: 'Forbidden' }, 403);
+  if (!db) return jsonRes({ ok: false, code: 'NO_D1' }, 503);
+  await ensurePublicTables(db);
+  const p = url.pathname;
+  if (p === '/api/public/list' && req.method === 'GET') {
+    const st = ['pending', 'approved', 'rejected'].includes(url.searchParams.get('status')) ? url.searchParams.get('status') : 'pending';
+    const lim = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
+    const r = await db.prepare('SELECT id, session, name, created_at, content_type, byte_size, lat, lon, heading_deg, needs_blur, status, reviewed_at FROM public_frames WHERE status = ?1 ORDER BY created_at LIMIT ?2').bind(st, lim).all();
+    return jsonRes({ ok: true, status: st, frames: r.results || [] });
+  }
+  if (p === '/api/public/frame' && req.method === 'GET') {
+    const id = String(url.searchParams.get('id') || '');
+    const row = await db.prepare('SELECT content_type, byte_size, image_blob FROM public_frames WHERE id = ?1').bind(id).first();
+    if (!row) return jsonRes({ ok: false, code: 'NOT_FOUND' }, 404);
+    let bytes;
+    if (row.image_blob !== null && row.image_blob !== undefined) bytes = toU8(row.image_blob);
+    else {
+      const r = await db.prepare('SELECT idx, data FROM scan_frame_chunks WHERE frame_id = ?1 ORDER BY idx').bind('pub:' + id).all();
+      const parts = (r.results || []).map((x) => toU8(x.data));
+      bytes = new Uint8Array(parts.reduce((a, q) => a + q.byteLength, 0));
+      let o = 0;
+      for (const q of parts) { bytes.set(q, o); o += q.byteLength; }
+    }
+    if (bytes.byteLength !== row.byte_size) return jsonRes({ ok: false, code: 'FRAME_UNAVAILABLE' }, 410);
+    return new Response(bytes, { status: 200, headers: { 'Content-Type': row.content_type || 'image/jpeg', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+  }
+  if (p === '/api/public/review' && req.method === 'POST') {
+    let b = null;
+    try { b = JSON.parse(await req.text()); } catch (_) { return jsonRes({ ok: false, code: 'BAD_JSON' }, 400); }
+    const id = b && typeof b.id === 'string' ? b.id : '';
+    const row = await db.prepare('SELECT id, status, needs_blur FROM public_frames WHERE id = ?1').bind(id).first();
+    if (!row) return jsonRes({ ok: false, code: 'NOT_FOUND' }, 404);
+    if (row.status !== 'pending') return jsonRes({ ok: false, code: 'ALREADY_REVIEWED', status: row.status }, 409);
+    const now = new Date().toISOString();
+    if (b.action === 'approve') {
+      // needs_blur=1: אישור רק עם הצהרה מפורשת שהתמונה נבדקה/טושטשה (confirmBlurred:true)
+      if (row.needs_blur && b.confirmBlurred !== true) return jsonRes({ ok: false, code: 'NEEDS_BLUR', hint: 'send confirmBlurred:true after reviewing faces and plates' }, 409);
+      await db.prepare('INSERT OR REPLACE INTO scan_frames (id, session, name, created_at, content_type, byte_size, lat, lon, heading_deg, mode, meta_json, image_blob) SELECT id, session, name, created_at, content_type, byte_size, lat, lon, heading_deg, mode, meta_json, image_blob FROM public_frames WHERE id = ?1').bind(id).run();
+      await db.prepare('UPDATE scan_frame_chunks SET frame_id = ?2 WHERE frame_id = ?1').bind('pub:' + id, id).run();
+      await db.prepare('UPDATE public_frames SET status = \'approved\', image_blob = NULL, reviewed_at = ?2 WHERE id = ?1').bind(id, now).run();
+      return jsonRes({ ok: true, id, status: 'approved' });
+    }
+    if (b.action === 'reject') {
+      await db.prepare('DELETE FROM scan_frame_chunks WHERE frame_id = ?1').bind('pub:' + id).run();
+      await db.prepare('UPDATE public_frames SET status = \'rejected\', image_blob = NULL, reviewed_at = ?2 WHERE id = ?1').bind(id, now).run();
+      return jsonRes({ ok: true, id, status: 'rejected' });
+    }
+    return jsonRes({ ok: false, code: 'BAD_ACTION' }, 400);
+  }
+  return jsonRes({ ok: false, code: 'NOT_FOUND' }, 404);
+}
+export { sniffImage, ipHash, checkRate, PUBLIC_MAX_BYTES, PUBLIC_PER_HOUR, PUBLIC_PER_DAY };
 export default {
 async fetch(req, env = {}) {
 try {
@@ -221,7 +370,7 @@ return new Response(req.method === 'HEAD' ? null : js, { status: 200, headers: S
 }
 if (p === '/favicon.ico') return new Response(null, { status: 204 });
 if (p === '/api/health' || p === '/health') {
-return jsonRes({ ok: true, service: 'esh27-scan', version: WORKER_VERSION, commit: SCAN_COMMIT, sw: true, tiers: { r2: !!findR2(env), d1: !!findD1(env), kv: !!findKv(env) } });
+return jsonRes({ ok: true, service: 'esh27-scan', version: WORKER_VERSION, commit: SCAN_COMMIT, sw: true, publicUploads: env.PUBLIC_UPLOADS === '1', tiers: { r2: !!findR2(env), d1: !!findD1(env), kv: !!findKv(env) } });
 }
 const expectedKey = env.SCAN_KEY || env.KEY || env.AUTH_KEY || env.API_KEY || env.UPLOAD_KEY || env.TOKEN;
 const givenKey = req.headers.get('X-Key') || url.searchParams.get('k') || '';
@@ -236,7 +385,10 @@ else if (givenKey) {
 for (const [who, k] of Object.entries(users)) if (typeof k === 'string' && k.length >= 12 && eqConst(givenKey, k)) { uploader = cleanSeg(who, 'user'); break; }
 }
 const authed = !expectedKey || !!uploader;
+const anon = !authed && !givenKey && env.PUBLIC_UPLOADS === '1'; // אנונימי: רק כשהסוד PUBLIC_UPLOADS=1 וגם בלי שום מפתח (מפתח שגוי = 401)
+if (p.startsWith('/api/public/')) return handlePublicAdmin(req, env, url, findD1(env), uploadKeys);
 if ((p === '/api/upload' || p === '/upload') && req.method === 'POST') {
+if (!authed && anon) return handlePublicUpload(req, env, url, findD1(env));
 if (!authed) return jsonRes({ ok: false, error: 'Unauthorized' }, 401);
 const session = cleanSeg(url.searchParams.get('session'), 'default_session');
 const name = cleanSeg(url.searchParams.get('name'), `${Date.now()}.jpg`);
@@ -279,7 +431,7 @@ return jsonRes({ ok: false, code: q ? 'KV_QUOTA_EXCEEDED' : 'STORAGE_UNAVAILABLE
 return jsonRes({ ok: false, code: d1Error ? 'D1_WRITE_FAILED' : 'NO_STORAGE_BINDING', d1Error, keepInClientIdb: true, retryAfterSec: 300 }, 503, { 'Retry-After': '300' });
 }
 if (p === '/api/profile' && isGet) {
-if (!authed) return jsonRes({ ok: false, error: 'Unauthorized' }, 401);
+if (!authed && !anon) return jsonRes({ ok: false, error: 'Unauthorized' }, 401);
 const db = findD1(env);
 if (!db) return jsonRes({ ok: true, active: false, reason: 'no-d1', limits: LIMITS });
 await ensureTables(db);
