@@ -81,7 +81,8 @@ function findChrome() {
 (async () => {
   const rootDir = path.resolve(__dirname, '..');
   const { server, port } = await startServer(rootDir);
-  const url = `http://127.0.0.1:${port}/world/index.html?auto&tier=low`;
+  // PC_URL = בדיקה מול שרת חי (למשל התצוגה המקדימה): PC_URL=https://…/index.html?auto&tier=low
+  const url = process.env.PC_URL || `http://127.0.0.1:${port}/world/index.html?auto&tier=low`;
   let browser;
   let fails = 0;
   const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; };
