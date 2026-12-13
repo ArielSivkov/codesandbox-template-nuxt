@@ -570,7 +570,10 @@ function renderSheet() {
   } else if (sheetTab === 'perf') {
     h += `<div id="yzDiag">${esc(diagText())}</div><div class="row"><button class="yzBtn" id="yzCount">ספירת משולשים לפי מודול</button><button class="yzBtn" id="yzFps">מונה FPS</button></div><div id="yzCnt" class="mut"></div>`;
   }
-  el.innerHTML = h;
+  // רינדור חוזר "רך" (מודול שנדלק, החלפת מצב) שלא משנה כלום לא מחליף את הכפתורים: אחרת לחיצה שנוחתת באמצע הולכת לאיבוד
+  // (כפתור שהוחלף לא מקבל את ה-click; נמדד בבדיקת מצב ההשוואה: "Element is not attached to the DOM")
+  if (el.__yzH === h && el.firstChild) return;
+  el.innerHTML = h; el.__yzH = h;
   el.querySelector('#yzX').onclick = closeSheet;
   el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { sheetTab = b.dataset.tab; renderSheet(); });
   el.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { if (setMode(b.dataset.mode)) closeSheet(); });
