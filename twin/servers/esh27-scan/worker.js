@@ -1,12 +1,12 @@
-const WORKER_VERSION = '3.2.0-beta1+public';
+const WORKER_VERSION = '3.3.0-public-off';
 const D1_ROW_LIMIT_BYTES = 2000000;
 const INLINE_MAX_BYTES = 1800000; // עד כאן: שורה אחת ב-scan_frames, כמו תמיד
 const CHUNK_BYTES = 1800000; // מעל זה: חתיכות בגודל הזה ב-scan_frame_chunks
 const MAX_FRAME_BYTES = 24000000; // 14 חתיכות + 3 שאילתות ≤ 50 שאילתות לקריאה בתוכנית החינמית
 const ADMIN_KEY_MIN_LEN = 24;
-const SCAN_COMMIT = '984e87b290a841bc0e15dff7541af768b60d99e2';
-const HTML_SHA256_16 = '120a2a2cb0e5a655';
-const SW_SHA256_16 = '86c5c9800d741673';
+const SCAN_COMMIT = '13c03741c109b1b7166d2632435ef76344e870ac';
+const HTML_SHA256_16 = 'd4120d5cb99218c4';
+const SW_SHA256_16 = '59ba7ccabfdb568a';
 const REPO = 'ArielSivkov/codesandbox-template-nuxt';
 const PINS = {
   html: { path: 'twin/scan/scan_esh27_v3.html', sha16: HTML_SHA256_16, test: '__TEST_HTML' },
