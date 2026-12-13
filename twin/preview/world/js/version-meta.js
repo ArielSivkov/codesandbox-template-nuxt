@@ -5,7 +5,7 @@
   "product": "עולם 27 – העולם התאום ולוח היזם",
   "semver": "0.7.7",
   "build_number": 44,
-  "commit": "b77f10e",
+  "commit": "439db76",
   "branch": "claude/world-077-heights",
   "released_at": "2026-12-13",
   "commit_source": "git-head",
