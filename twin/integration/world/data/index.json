@@ -16,5 +16,22 @@
    "manifest": "cities/ashdod/manifest.json"
   }
  },
- "updated_at": "2026-11-22T22:00:24Z"
+ "updated_at": "2026-11-22T22:00:24Z",
+ "regions": {
+  "south-coast": {
+   "name_he": "חוף הדרום: אשדוד – אשקלון – קריית גת",
+   "kind": "region",
+   "frame": "sample",
+   "bbox_itm": [
+    153492,
+    607242,
+    181492,
+    639242
+   ],
+   "tiles": 753,
+   "buildings": 47547,
+   "built_at": "2026-12-12T19:35:03Z",
+   "manifest": "regions/south-coast/manifest.json"
+  }
+ }
 }

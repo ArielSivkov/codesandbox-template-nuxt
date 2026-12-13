@@ -46,6 +46,8 @@ unit() {
   run "סורק וידאו קצר וחופף (Q13: חדות, חפיפה, בחירת פריימים)" node scan/test-video-clip.js --unit
   run "שער סשן סריקה ווידאו (Q13)" python3 recon/session_gate.py
   run "תג גרסה אמיתי + שער תקציב 250k/120 (משימה 6)" node integration/tools/test-version-budget.js
+  run "מצב אזורי: פענוח YZR1, נתוני האזור (אריחים, ספירות, תוויות, ים), אשדוד לא השתנתה" node integration/tools/test-regional.js
+  run "מודיעין עירוני: נתוני אשדוד (מקורות, מיקומים בתוך העיר, צוות אדום), אבטחת HTML" node integration/tools/test-intel.js
   run "שרתי בדיקת הדפדפן נסגרים (בלי תקיעה בצינור)" servers_selftest
 }
 
@@ -94,6 +96,7 @@ browser() {
   run "באג משחק: מצלמה לא נכנסת לבניינים (רכב ורחפן, שלושת המבטים, צמוד לקיר)" node integration/tools/test-camera-walls-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "באג משחק: רכב מוצב על הכביש הקרוב · שורות HUD מקופלות לא נחתכות" node integration/tools/test-playtest-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "תג גרסה + שער תקציב בדפדפן (<=250k משולשים / <=120 קריאות ציור + קנרית חריגה)" node integration/tools/test-budget-gate.js "http://localhost:$I/world/index.html?auto&nat=0&nointro&tier=low" --canary
+  run "מצב אזורי בדפדפן (כפתור, 47 אלף בניינים בקריאה אחת, לעיר, כדור, ?region=0/1)" node integration/tools/test-regional-browser.js "http://localhost:$I/world/index.html"
   run "שבירה מכוונת בדפדפן: עולם שמפסיק לצייר אחרי כשל תוסף נתפס" fault_canary
 }
 
