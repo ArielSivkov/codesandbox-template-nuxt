@@ -134,6 +134,18 @@ function parseArgs(argv) {
     const probe = await page.evaluate(async () => {
       const W = YZW.world;
       const samples = [];
+      // "5 פריימים מיוצבים": מחכים שהסצנה תתייצב (10 פריימים רצופים בתוך ±1% משולשים, עד 240 פריימים).
+      // בטעינה יש פריים מעבר שבו אריחי הבניינים הגולמיים עדיין מלאים לפני שתוסף הבניינים מחליף אותם (נמדד: עד ~258k) —
+      // הוא מדווח כמידע (warmupPeak) ולא נבלע.
+      let warmupPeak = 0, stableRun = 0, prevT = -1, warmFrames = 0;
+      for (; warmFrames < 240 && stableRun < 10; warmFrames++) {
+        await new Promise(r => requestAnimationFrame(() => r()));
+        const ri0 = W.renderer && W.renderer.info && W.renderer.info.render;
+        const t0 = (W.stats && W.stats.tris > 0) ? W.stats.tris : (ri0 ? ri0.triangles : 0);
+        warmupPeak = Math.max(warmupPeak, t0);
+        stableRun = (prevT > 0 && Math.abs(t0 - prevT) <= prevT * 0.01) ? stableRun + 1 : 0;
+        prevT = t0;
+      }
       for (let i = 0; i < 5; i++) {
         await new Promise(r => requestAnimationFrame(() => r()));
         const ri = W.renderer && W.renderer.info && W.renderer.info.render;
@@ -177,7 +189,7 @@ function parseArgs(argv) {
 
       return {
         tier: W.quality.tier,
-        samples,
+        samples, warmupPeak, warmFrames, stable: stableRun >= 10,
         badge: badge ? {
           text: badge.textContent,
           commitAttr: badge.getAttribute('data-commit'),
@@ -207,6 +219,7 @@ function parseArgs(argv) {
       `תג <meta name="w27-ver"> מעודכן בקומיט האמיתי (${probe.metaVer})`);
 
     // 2. אימות שער התקציב החי (250k משולשים / 120 קריאות ציור)
+    console.log(`מידע: פריימי התייצבות ${probe.warmFrames} (${probe.stable ? 'יציב' : 'לא התייצב – נמדד בכל זאת'}) · שיא משולשים בזמן הטעינה ${probe.warmupPeak.toLocaleString('en-US')}`);
     const medTris = Math.round(median(probe.samples.map(s => s.tris)));
     const medCalls = Math.round(median(probe.samples.map(s => s.calls)));
     const maxTrisSeen = Math.max(...probe.samples.map(s => s.tris));
