@@ -43,7 +43,8 @@ const metaB64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const KEY = 'SCANKEY_abcdef123456';
 const mkEnv = (extra = {}) => { const d = makeD1(); return { d, env: { SCAN_KEY: KEY, PROFILE_ADMIN_KEY: ADMIN, DB: d.DB, ...extra } }; };
 const req = (w, env, p, o = {}) => w.default.fetch(new Request('https://scan.esh27.com' + p, o), env);
-const up = (body, h = {}) => ({ method: 'POST', body, headers: { 'CF-Connecting-IP': IP, 'Content-Type': 'image/jpeg', ...h } });
+const AGE_META = () => metaB64({ public: { age: '18+', consent: true } });
+const up = (body, h = {}) => ({ method: 'POST', body, headers: { 'CF-Connecting-IP': IP, 'Content-Type': 'image/jpeg', 'X-Meta': AGE_META(), ...h } });
 {
   const w = await load();
   // כבוי כברירת מחדל
@@ -52,7 +53,7 @@ const up = (body, h = {}) => ({ method: 'POST', body, headers: { 'CF-Connecting-
   check(r.status === 401, 'בלי PUBLIC_UPLOADS: אנונימי → 401');
   // פעיל
   ({ d, env } = mkEnv({ PUBLIC_UPLOADS: '1' }));
-  r = await req(w, env, '/api/upload?session=s&name=a.jpg', up(jpeg(5000), { 'X-Meta': metaB64({ gps: { lat: 31.8, lon: 34.65 }, headingDeg: 90, uploader: 'ariel', public: { needsBlur: 1, consent: '2026-12-12' } }) }));
+  r = await req(w, env, '/api/upload?session=s&name=a.jpg', up(jpeg(5000), { 'X-Meta': metaB64({ gps: { lat: 31.8, lon: 34.65 }, headingDeg: 90, uploader: 'ariel', public: { needsBlur: 1, consent: '2026-12-12', age: '18+' } }) }));
   let j = await r.json();
   check(r.status === 200 && j.pending === true && j.storage === 'public-quarantine', 'אנונימי → הסגר');
   const pf = d.raw.prepare('SELECT * FROM public_frames').all();

@@ -191,6 +191,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
 #publicConsent li{margin:6px 0}
 #publicConsent button,#publicConsent a.btn{display:block;width:100%;margin-top:12px;padding:14px;border-radius:12px;border:0;font-size:17px;font-weight:700;text-align:center;text-decoration:none;cursor:pointer}
 #publicConsent #pcOk{background:#fb923c;color:#1a1208}
+#publicConsent #pcOk:disabled{opacity:.45}
 #publicConsent a.btn{background:#1a1f23;color:#9aa7b0;border:1px solid #2a3238;font-weight:400;font-size:15px}
 </style>
 </head>
@@ -212,7 +213,8 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
       <li><b>גיל:</b> מגיל 18, או עם אישור של הורה.</li>
       <li><b>בעל המאגר:</b> אש 27 (ESH27), אשדוד.</li>
     </ul>
-    <button id="pcOk" type="button">אני מסכים/ה, אפשר להתחיל</button>
+    <label style="display:block;margin:10px 0"><input type="checkbox" id="pcAge"> אני בן/בת 18 ומעלה, או שיש לי אישור של הורה</label>
+    <button id="pcOk" type="button" disabled>אני מסכים/ה, אפשר להתחיל</button>
     <a class="btn" id="pcNo" href="https://esh27.com">לא עכשיו</a>
   </div>
 </div>
@@ -576,7 +578,9 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     var box = $('publicConsent');
     if (!box || !PUBLIC_MODE || hasPublicConsent(localStorage)) return;
     box.hidden = false;
+    $('pcAge').addEventListener('change', function () { $('pcOk').disabled = !this.checked; });
     $('pcOk').addEventListener('click', function () {
+      if (!$('pcAge').checked) return;
       givePublicConsent(localStorage, new Date().toISOString());
       box.hidden = true;
     });
@@ -2080,7 +2084,7 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
     if (SCAN_HINT) meta.hint = SCAN_HINT;
     if (PUBLIC_MODE) {
       var consentAt = ''; try { consentAt = localStorage.getItem(PUBLIC_CONSENT_KEY) || ''; } catch (_) {}
-      meta.public = { consent: consentAt || true, needsBlur: 1, faceBlur: 'none', plateBlur: 'yellow-heuristic' };
+      meta.public = { consent: consentAt || true, age: '18+', needsBlur: 1, faceBlur: 'none', plateBlur: 'yellow-heuristic' };
     }
 
     if (itm) {

@@ -42,5 +42,48 @@ ok(REVIEW_HTML.includes('X-Admin-Key'), 'שולח X-Admin-Key (אותו מקור
   ok(nw.status === 'pending' && nw.image_blob !== null, 'ממתין חדש נשאר');
   ok(ap.status === 'approved', 'מאושר ישן לא נוגעים בו');
 }
+// בלמים (פסק סנהדרין 011): הצהרת גיל, תקרה יומית כוללת, הסגר מלא, הסרת צילום מאושר
+{
+  const fs = await import('node:fs');
+  let seq = 0;
+  const fresh = () => import('data:text/javascript;base64,' + Buffer.from(fs.readFileSync(new URL('./worker.js', import.meta.url), 'utf8') + '\n//g' + (++seq)).toString('base64'));
+  const ADM = 'ADMIN_review_test_key_123456789';
+  const jpg = (n) => { const u = new Uint8Array(n); u.set([0xff, 0xd8, 0xff, 0xe0]); return u; };
+  const meta = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const AGE = meta({ public: { age: '18+', consent: true } });
+  const mk = (extra) => ({ PUBLIC_UPLOADS: '1', PROFILE_ADMIN_KEY: ADM, SCAN_KEY: 'SCANKEY_abcdef123456', DB: makeD1().DB, ...extra });
+  const upl = (w, env, name, m = AGE, ip = '10.0.0.1') => w.default.fetch(new Request('https://scan.esh27.com/api/upload?session=g&name=' + name, { method: 'POST', body: jpg(4000), headers: { 'CF-Connecting-IP': ip, 'Content-Type': 'image/jpeg', 'X-Meta': m } }), env);
+  {
+    const w = await fresh(); const env = mk();
+    const r = await upl(w, env, 'noage.jpg', meta({ public: { consent: true } }));
+    ok(r.status === 400 && (await r.json()).code === 'AGE_REQUIRED', 'בלי הצהרת גיל → 400 AGE_REQUIRED');
+  }
+  {
+    const w = await fresh(); const env = mk({ PUBLIC_DAILY_FRAMES: '2' });
+    const a = await upl(w, env, '1.jpg'), b = await upl(w, env, '2.jpg', AGE, '10.0.0.2'), c = await upl(w, env, '3.jpg', AGE, '10.0.0.3');
+    const cj = await c.json();
+    ok(a.status === 200 && b.status === 200 && c.status === 503 && cj.code === 'PUBLIC_DAILY_CAP' && cj.keepInClientIdb === true, 'תקרה יומית כוללת: השלישי נעצר (503, נשמר בטלפון)');
+  }
+  {
+    const w = await fresh(); const env = mk({ PUBLIC_PENDING_MAX: '1' });
+    const a = await upl(w, env, '1.jpg'), b = await upl(w, env, '2.jpg', AGE, '10.0.0.9');
+    ok(a.status === 200 && b.status === 503 && (await b.json()).code === 'PUBLIC_QUARANTINE_FULL', 'הסגר מלא → ההעלאה נעצרת עד בדיקה');
+  }
+  {
+    const w = await fresh(); const env = mk();
+    await upl(w, env, 'x.jpg');
+    const adm = (p, o = {}) => w.default.fetch(new Request('https://scan.esh27.com' + p, { ...o, headers: { 'X-Admin-Key': ADM, 'Content-Type': 'application/json', ...(o.headers || {}) } }), env);
+    const list = await (await adm('/api/public/list')).json();
+    const id = list.frames[0].id;
+    const ap = await (await adm('/api/public/review', { method: 'POST', body: JSON.stringify({ id, action: 'approve', confirmBlurred: true }) })).json();
+    const inMain = await env.DB.prepare('SELECT COUNT(*) AS c FROM scan_frames WHERE id = ?1').bind(id).first();
+    const rm = await (await adm('/api/public/review', { method: 'POST', body: JSON.stringify({ id, action: 'remove' }) })).json();
+    const after = await env.DB.prepare('SELECT COUNT(*) AS c FROM scan_frames WHERE id = ?1').bind(id).first();
+    const st = await env.DB.prepare('SELECT status FROM public_frames WHERE id = ?1').bind(id).first();
+    ok(ap.ok && inMain.c === 1 && rm.ok && after.c === 0 && st.status === 'removed', 'צילום מאושר: הסרה מוחקת מ-scan_frames ומסמנת removed');
+    const again = await adm('/api/public/review', { method: 'POST', body: JSON.stringify({ id, action: 'remove' }) });
+    ok(again.status === 409, 'הסרה חוזרת → 409');
+  }
+}
 console.log(`\n${pass} עברו, ${fail} נכשלו`);
 process.exit(fail ? 1 : 0);

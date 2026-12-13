@@ -283,6 +283,20 @@ async function savePublicFrame(db, f) {
     .bind(id, f.session, f.name, f.now, f.ct, u8.byteLength, meta.gps?.lat ?? null, meta.gps?.lon ?? null, meta.headingDeg ?? null, String(meta.mode || 'unknown'), JSON.stringify(meta), chunked ? null : f.body, f.needsBlur ? 1 : 0, f.ipHash).run();
   return { chunked, chunks: n, id };
 }
+// בלמים כוללים (פסק סנהדרין 011): תקרה יומית לכל המעלים יחד, וכיבוי אוטומטי כשההסגר מתמלא. ניתנים לכוונון ב-env.
+const PUBLIC_DAILY_FRAMES = 150;            // צילומים ציבוריים ליום, כל המעלים יחד
+const PUBLIC_DAILY_BYTES = 60 * 1024 * 1024; // בייטים ליום, כל המעלים יחד (D1 החינמי 500MB, כבר תפוס חלקית)
+const PUBLIC_PENDING_MAX = 200;             // ממתינים לבדיקה: מעל זה ההעלאה נעצרת עד שאדם בודק
+const PUBLIC_PENDING_BYTES = 150 * 1024 * 1024;
+function envNum(env, k, d) { const v = Number(env && env[k]); return Number.isFinite(v) && v > 0 ? v : d; }
+async function publicGuard(db, env, incomingBytes, now = new Date()) {
+  const day = now.toISOString().slice(0, 10);
+  const t = await db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(byte_size), 0) AS b FROM public_frames WHERE substr(created_at, 1, 10) = ?1').bind(day).first();
+  if (t.n + 1 > envNum(env, 'PUBLIC_DAILY_FRAMES', PUBLIC_DAILY_FRAMES) || t.b + incomingBytes > envNum(env, 'PUBLIC_DAILY_BYTES', PUBLIC_DAILY_BYTES)) return { ok: false, code: 'PUBLIC_DAILY_CAP', retryAfterSec: 3600 };
+  const q = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(byte_size), 0) AS b FROM public_frames WHERE status = 'pending'").first();
+  if (q.n + 1 > envNum(env, 'PUBLIC_PENDING_MAX', PUBLIC_PENDING_MAX) || q.b + incomingBytes > envNum(env, 'PUBLIC_PENDING_BYTES', PUBLIC_PENDING_BYTES)) return { ok: false, code: 'PUBLIC_QUARANTINE_FULL', retryAfterSec: 21600 };
+  return { ok: true, today: t.n, pending: q.n };
+}
 async function handlePublicUpload(req, env, url, db) {
   const cl = Number(req.headers.get('Content-Length') || '0');
   const tooBig = () => jsonRes({ ok: false, code: 'FRAME_TOO_LARGE', maxFrameBytes: PUBLIC_MAX_BYTES, keepInClientIdb: true }, 413);
@@ -295,12 +309,16 @@ async function handlePublicUpload(req, env, url, db) {
   const hash = await ipHash(req, env);
   const rate = await checkRate(db, hash);
   if (!rate.ok) return jsonRes({ ok: false, code: 'RATE_LIMITED', scope: rate.scope, retryAfterSec: rate.retryAfterSec }, 429, { 'Retry-After': String(rate.retryAfterSec) });
+  await purgeExpiredPublic(db);
+  const g = await publicGuard(db, env, body.byteLength);
+  if (!g.ok) return jsonRes({ ok: false, code: g.code, paused: true, keepInClientIdb: true, retryAfterSec: g.retryAfterSec }, 503, { 'Retry-After': String(g.retryAfterSec) });
   const session = ('pub-' + hash.slice(0, 8) + '-' + cleanSeg(url.searchParams.get('session'), 'default_session')).slice(0, 128);
   const name = cleanSeg(url.searchParams.get('name'), `${Date.now()}.jpg`);
   const meta = parseMeta(req.headers.get('X-Meta') || '');
   const claim = meta.public && typeof meta.public === 'object' ? meta.public : {};
+  if (claim.age !== '18+') return jsonRes({ ok: false, code: 'AGE_REQUIRED', hint: 'consent screen age declaration missing' }, 400);
   meta.uploader = 'public';
-  meta.public = { pending: true, consent: claim.consent === true || typeof claim.consent === 'string', clientNeedsBlur: claim.needsBlur !== 0 && claim.needsBlur !== false };
+  meta.public = { pending: true, consent: claim.consent === true || typeof claim.consent === 'string', clientNeedsBlur: claim.needsBlur !== 0 && claim.needsBlur !== false, age: '18+' };
   const needsBlur = 1; // השרת לא סומך על הטלפון: ההסגר תמיד דורש ביקורת טשטוש לפני אישור
   const now = new Date().toISOString();
   try {
@@ -347,7 +365,7 @@ async function handlePublicAdmin(req, env, url, db, uploadKeys) {
     const id = b && typeof b.id === 'string' ? b.id : '';
     const row = await db.prepare('SELECT id, status, needs_blur FROM public_frames WHERE id = ?1').bind(id).first();
     if (!row) return jsonRes({ ok: false, code: 'NOT_FOUND' }, 404);
-    if (row.status !== 'pending') return jsonRes({ ok: false, code: 'ALREADY_REVIEWED', status: row.status }, 409);
+    if (row.status !== 'pending' && b.action !== 'remove') return jsonRes({ ok: false, code: 'ALREADY_REVIEWED', status: row.status }, 409);
     const now = new Date().toISOString();
     if (b.action === 'approve') {
       // needs_blur=1: אישור רק עם הצהרה מפורשת שהתמונה נבדקה/טושטשה (confirmBlurred:true)
@@ -361,6 +379,14 @@ async function handlePublicAdmin(req, env, url, db, uploadKeys) {
       await db.prepare('DELETE FROM scan_frame_chunks WHERE frame_id = ?1').bind('pub:' + id).run();
       await db.prepare('UPDATE public_frames SET status = \'rejected\', image_blob = NULL, reviewed_at = ?2 WHERE id = ?1').bind(id, now).run();
       return jsonRes({ ok: true, id, status: 'rejected' });
+    }
+    // הסרה של צילום שכבר אושר (בקשת מחיקה של אדם שמופיע בו, או של הצלם): מוחק מ-scan_frames ומהחתיכות
+    if (b.action === 'remove') {
+      if (row.status !== 'approved') return jsonRes({ ok: false, code: 'NOT_APPROVED', status: row.status }, 409);
+      await db.prepare('DELETE FROM scan_frame_chunks WHERE frame_id = ?1').bind(id).run();
+      await db.prepare('DELETE FROM scan_frames WHERE id = ?1').bind(id).run();
+      await db.prepare("UPDATE public_frames SET status = 'removed', image_blob = NULL, reviewed_at = ?2 WHERE id = ?1").bind(id, now).run();
+      return jsonRes({ ok: true, id, status: 'removed' });
     }
     return jsonRes({ ok: false, code: 'BAD_ACTION' }, 400);
   }
@@ -477,13 +503,13 @@ const REVIEW_HTML = `<!DOCTYPE html>
     var pending = f.status === 'pending';
     var geo = (f.lat != null && f.lon != null) ? (Number(f.lat).toFixed(6) + ', ' + Number(f.lon).toFixed(6)) : 'אין מיקום';
     $('view').innerHTML =
-      '<img id="img" alt="צילום מההסגר">' +
+      '<img id="img" alt="צילום מההסגר" title="לחיצה: גודל מלא" style="cursor:zoom-in">' +
       '<div class="meta">' + esc(f.session) + ' / ' + esc(f.name) + '<br>מיקום: ' + esc(geo) +
         (f.heading_deg != null ? ' · כיוון ' + Math.round(f.heading_deg) + '°' : '') + '<br>הועלה: ' + esc(when(f.created_at)) +
         (f.reviewed_at ? ' · נבדק: ' + esc(when(f.reviewed_at)) : '') + '</div>' +
       (pending ?
         '<div class="actions">' +
-          '<label><input type="checkbox" id="blurOk"> בדקתי: אין פנים או לוחיות רישוי מזוהים (או שהם מטושטשים)</label>' +
+          '<label><input type="checkbox" id="blurOk"> עברתי על כל הצילום בגודל מלא: אין פנים, לוחיות, חלונות או פרט מזהה (בכל ספק: לדחות)</label>' +
           '<button class="ok" id="approve" disabled>אשר (A)</button>' +
           '<button class="no" id="reject">דחה ומחק (R)</button>' +
         '</div>' : '<div class="meta">סטטוס: ' + esc(f.status) + '</div>');
@@ -493,10 +519,11 @@ const REVIEW_HTML = `<!DOCTYPE html>
       $('reject').addEventListener('click', function () { review('reject'); });
       api('/api/public/frame?id=' + encodeURIComponent(f.id))
         .then(function (r) { if (!r.ok) throw new Error('התמונה לא זמינה (' + r.status + ')'); return r.blob(); })
-        .then(function (b) { if (cur !== i) return; curUrl = URL.createObjectURL(b); $('img').src = curUrl; })
+        .then(function (b) { if (cur !== i) return; curUrl = URL.createObjectURL(b); $('img').src = curUrl; $('img').onclick = function () { var w = window.open(); if (w) { w.opener = null; w.location = curUrl; } }; })
         .catch(function (e) { msg(e.message); });
     } else {
       $('img').replaceWith(Object.assign(document.createElement('div'), { className: 'empty', textContent: 'אחרי ביקורת התמונה לא מוצגת כאן (אושרה: עברה לסריקות; נדחתה: נמחקה).' }));
+      if (f.status === 'approved') { var rb = Object.assign(document.createElement('button'), { className: 'no', textContent: 'הסר צילום מאושר (בקשת מחיקה)' }); rb.addEventListener('click', function () { review('remove'); }); $('view').appendChild(rb); }
     }
   }
 
@@ -504,12 +531,13 @@ const REVIEW_HTML = `<!DOCTYPE html>
     var f = frames[cur]; if (!f) return;
     if (action === 'approve' && !($('blurOk') && $('blurOk').checked)) { msg('צריך לסמן שבדקת טשטוש'); return; }
     if (action === 'reject' && !confirm('לדחות ולמחוק את התמונה? אי אפשר לבטל.')) return;
+    if (action === 'remove' && !confirm('להסיר את הצילום המאושר מהסריקות ולמחוק אותו? אי אפשר לבטל.')) return;
     msg('שולח…');
     api('/api/public/review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: f.id, action: action, confirmBlurred: action === 'approve' }) })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (!j.ok) throw new Error(j.code || 'נכשל');
-        msg(action === 'approve' ? 'אושר' : 'נדחה ונמחק');
+        msg(action === 'approve' ? 'אושר' : action === 'remove' ? 'הוסר ונמחק' : 'נדחה ונמחק');
         frames.splice(cur, 1);
         if (curUrl) { URL.revokeObjectURL(curUrl); curUrl = null; }
         if (frames.length) pick(Math.min(cur, frames.length - 1)); else { cur = -1; renderList(); $('view').innerHTML = '<div class="empty">סיימת את הרשימה.</div>'; }
