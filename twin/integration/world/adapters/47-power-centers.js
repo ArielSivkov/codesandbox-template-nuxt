@@ -173,7 +173,7 @@
     const srcHtml = pt.source_url
       ? `<a class="btn" style="padding:3px 8px;min-height:26px;font-size:12px" target="_blank" rel="noopener noreferrer" href="${esc(pt.source_url)}">🔗 פתיחת מקור</a>`
       : '';
-    const verText = [pt.verified_by, pt.confidence ? `<span class="tag ${confCls}">${esc(pt.confidence)}</span>` : ''].filter(Boolean).join(' ');
+    const verText = [pt.verified_by ? esc(pt.verified_by) : '', pt.confidence ? `<span class="tag ${confCls}">${esc(pt.confidence)}</span>` : ''].filter(Boolean).join(' ');
     const locText = [pt.city, pt.district ? 'מחוז ' + pt.district : ''].filter(Boolean).join(' · ');
     const flyNote = canFly
       ? '<p class="note">הנקודה בתוך תחום האריחים הטעונים — אפשר לטוס אליה ישירות.</p>'

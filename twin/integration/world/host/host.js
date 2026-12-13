@@ -519,10 +519,10 @@ function intro(dt) {
 let sheetTab = null;
 function openSheet(tab) { sheetTab = tab; let el = $('yzSheet'); if (!el) return; ['menu', 'env', 'mine', 'card', 'npcDlg'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; }); document.body.classList.remove('yz-card-open'); safeClose(window.YZAcct && YZAcct.close); safeClose(window.YZMP && YZMP.close); safeClose(window.YZW_VersionHUD && YZW_VersionHUD.closePanel); safeClose(window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud); safeClose(window.G27NPC && G27NPC.ui && G27NPC.ui.close); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } el.style.display = 'block'; renderSheet(); }
 function closeSheet() { sheetTab = null; const el = $('yzSheet'); if (el) el.style.display = 'none'; }
-let softT = 0; function renderSheetSoft() { clearTimeout(softT); softT = setTimeout(() => { if (sheetTab && sheetTab !== 'settings') renderSheet(); }, 60); }
+let softT = 0; function renderSheetSoft() { clearTimeout(softT); softT = setTimeout(() => { if (sheetTab && sheetTab !== 'settings') renderSheet(true); }, 60); }
 const seg = (name, opts, curV) => `<div class="seg" data-seg="${name}">${opts.map(o => Array.isArray(o) ? o : [o, String(o)]).map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(curV) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 const hhmm = min => String(min / 60 | 0).padStart(2, '0') + ':' + String(min % 60 | 0).padStart(2, '0');
-function renderSheet() {
+function renderSheet(soft) {
   const el = $('yzSheet'); if (!el || !sheetTab) return;
   const tabs = [['modes', '🎮 מצבים'], ['settings', '⚙ הגדרות'], ['modules', '🧩 מודולים'], ['perf', '📊 ביצועים']];
   let h = `<div class="hd"><h2>לוח היזם · עולם תאום</h2><button class="yzBtn" id="yzX" aria-label="סגירה">✕</button></div><div class="tabs">${tabs.map(([k, l]) => `<button class="yzBtn ${k === sheetTab ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>`;
@@ -572,7 +572,7 @@ function renderSheet() {
   }
   // רינדור חוזר "רך" (מודול שנדלק, החלפת מצב) שלא משנה כלום לא מחליף את הכפתורים: אחרת לחיצה שנוחתת באמצע הולכת לאיבוד
   // (כפתור שהוחלף לא מקבל את ה-click; נמדד בבדיקת מצב ההשוואה: "Element is not attached to the DOM")
-  if (el.__yzH === h && el.firstChild) return;
+  if (soft === true && el.__yzH === h && el.firstChild) return;
   el.innerHTML = h; el.__yzH = h;
   el.querySelector('#yzX').onclick = closeSheet;
   el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { sheetTab = b.dataset.tab; renderSheet(); });

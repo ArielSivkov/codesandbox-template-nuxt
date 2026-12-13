@@ -499,6 +499,7 @@
     if (!n || !n.isInstancedMesh || n.frustumCulled !== false) return false;
     if (typeof n.name === 'string' && /^veg-far/.test(n.name)) return false;
     if (!n.geometry || !n.material || !n.instanceMatrix) return false;
+    if ((n.children && n.children.length) || n.customDepthMaterial || n.customDistanceMaterial) return false;
     var ud = n.userData || {};
     if (ud.noCull || ud.dynamic) return false;
     var mats = Array.isArray(n.material) ? n.material : [n.material];
@@ -514,8 +515,9 @@
 
   function instancedLocalSphere(THREE, n) {
     var c = n.__yzw14Cull;
-    var ver = n.instanceMatrix.version, cnt = n.count, gid = n.geometry.id;
-    if (c && c.ver === ver && c.cnt === cnt && c.gid === gid) return c.sphere;
+    var ver = n.instanceMatrix.version, cnt = n.count, gid = n.geometry.id, pa = n.geometry.attributes && n.geometry.attributes.position, pv = pa ? pa.version : -1;
+    if (c && c.ver === ver && c.cnt === cnt && c.gid === gid && c.pv === pv) return c.sphere;
+    if (pa && c && c.pv !== pv && n.geometry.boundingSphere) n.geometry.boundingSphere = null;
     var g = n.geometry;
     if (!g.boundingSphere && typeof g.computeBoundingSphere === 'function') g.computeBoundingSphere();
     if (!g.boundingSphere || !Number.isFinite(g.boundingSphere.radius)) return null;
@@ -530,7 +532,7 @@
       if (first) { sphere.copy(tmp); first = false; } else sphere.union(tmp);
     }
     if (first) return null;
-    n.__yzw14Cull = { ver: ver, cnt: cnt, gid: gid, sphere: sphere };
+    n.__yzw14Cull = { ver: ver, cnt: cnt, gid: gid, pv: pv, sphere: sphere };
     return sphere;
   }
 
@@ -561,6 +563,9 @@
     for (var l = 0; l < st.lights.length; l++) {
       var L = st.lights[l];
       if (!L.visible || !L.castShadow) continue;
+      // צל קפוא (autoUpdate=false, 40-dev): לא חותכים מטילי צל — המפה עלולה להיאפות בלעדיהם
+      if (L.shadow.autoUpdate === false) { shadowFr = null; break; }
+      if (typeof L.shadow.updateMatrices === 'function') { try { L.updateMatrixWorld(); if (L.target) L.target.updateMatrixWorld(); L.shadow.updateMatrices(L); } catch (_) {} }
       var sc = L.shadow.camera;
       var f2 = new THREE.Frustum();
       f2.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(sc.projectionMatrix, sc.matrixWorldInverse));
@@ -578,6 +583,7 @@
       if (fr.intersectsSphere(ws)) continue;
       var castsIn = false;
       if (n.castShadow) {
+        if (!shadowFr) continue;
         for (var s = 0; s < shadowFr.length; s++) if (shadowFr[s].intersectsSphere(ws)) { castsIn = true; break; }
       }
       if (castsIn) continue;
@@ -596,36 +602,47 @@
   // של העולם עטוף ע"י host לפני שהמתאם הזה נטען, ולכן עטיפת ה-prototype לא רואה את ציור הסצנה הראשית.
   // three קורא ל-onBeforeRender לפני בניית רשימת הציור ולצל, ול-onAfterRender בסוף — ההסתרה חיה רק בתוך render אחד.
   function installSceneCullHook(THREE, scene) {
-    if (!THREE || !scene || !scene.isScene || scene.__yzw14CullHook || Object.isFrozen(scene)) return false;
+    if (!THREE || !scene || !scene.isScene || Object.isFrozen(scene)) return false;
+    var ex = scene.__yzw14CullHook;
+    if (ex) {
+      // hook שכובה אבל עדיין בשרשרת (מישהו עטף אחריו) — מפעילים אותו מחדש במקום להתקין שני
+      if (ex.active) return false;
+      ex.active = true; return true;
+    }
     var prevBefore = scene.onBeforeRender, prevAfter = scene.onAfterRender;
     var pending = [];
+    var ctl = { active: true };
     var hook = {
       before: function (renderer, sc, camera) {
         if (pending.length) restoreCulled(pending);   // render קודם נזרק לפני onAfterRender
         // קודם ה-hook הקודם (למשל sync של facades.js שמעדכן מטריצות מופעים), ורק אז חיתוך — בלי פיגור של פריים
         var ret;
         if (typeof prevBefore === 'function') ret = prevBefore.apply(this, arguments);
-        try {
-          var h = cullOffscreenInstanced(THREE, sc, camera);
-          for (var i = 0; i < h.length; i++) pending.push(h[i]);
-        } catch (_) { restoreCulled(pending); }
+        if (ctl.active) {
+          try {
+            var h = cullOffscreenInstanced(THREE, sc, camera);
+            for (var i = 0; i < h.length; i++) pending.push(h[i]);
+          } catch (_) { restoreCulled(pending); }
+        }
         return ret;
       },
       after: function () {
-        if (pending.length) restoreCulled(pending);
+        if (pending.length) restoreCulled(pending);   // תמיד, גם כשכובה
         if (typeof prevAfter === 'function') return prevAfter.apply(this, arguments);
       }
     };
     scene.onBeforeRender = hook.before;
     scene.onAfterRender = hook.after;
-    scene.__yzw14CullHook = {
-      uninstall: function () {
-        restoreCulled(pending);
-        if (scene.onBeforeRender === hook.before) scene.onBeforeRender = prevBefore;
-        if (scene.onAfterRender === hook.after) scene.onAfterRender = prevAfter;
-        try { delete scene.__yzw14CullHook; delete scene.__yzw14CullState; } catch (_) {}
-      }
+    ctl.uninstall = function () {
+      ctl.active = false;
+      restoreCulled(pending);
+      var unwound = true;
+      if (scene.onBeforeRender === hook.before) scene.onBeforeRender = prevBefore; else unwound = false;
+      if (scene.onAfterRender === hook.after) scene.onAfterRender = prevAfter; else unwound = false;
+      // אם מישהו (facades.js) עטף אחרינו — ה-hook נשאר בשרשרת כ"מעביר" בלבד, והסימון נשמר כדי שלא יותקן שני
+      if (unwound) { try { delete scene.__yzw14CullHook; delete scene.__yzw14CullState; } catch (_) {} }
     };
+    scene.__yzw14CullHook = ctl;
     return true;
   }
 

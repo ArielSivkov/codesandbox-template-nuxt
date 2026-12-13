@@ -69,5 +69,41 @@ ok(off.visible, 'render שנזרק לא משאיר רשת מוסתרת');
 scene.__yzw14CullHook.uninstall();
 ok(!scene.__yzw14CullHook, 'הסרה מנקה את הסימון');
 
+// צוות אדום 0.7.4 #1: עטיפה אחרי ה-hook (facades) ואז dispose — אסור שרשת תישאר מוסתרת או ש-hook שני יותקן
+{
+  const sc2 = new THREE.Scene(); const far2 = inst('props-far2', 5000); sc2.add(far2); sc2.updateMatrixWorld(true);
+  ok(C.installSceneCullHook(THREE, sc2), 'hook על סצנה 2');
+  const pb = sc2.onBeforeRender, pa = sc2.onAfterRender;
+  sc2.onBeforeRender = function () { return pb.apply(this, arguments); };
+  sc2.onAfterRender = function () { return pa.apply(this, arguments); };
+  sc2.__yzw14CullHook.uninstall();
+  ok(!!sc2.__yzw14CullHook, 'כשעטוף — הסימון נשמר (אין התקנה כפולה)');
+  sc2.onBeforeRender(null, sc2, cam);
+  ok(far2.visible, 'אחרי dispose ה-hook העטוף לא חותך');
+  sc2.onAfterRender(null, sc2, cam);
+  ok(far2.visible, 'נראות מחוץ ל-render אחרי dispose');
+  ok(C.installSceneCullHook(THREE, sc2) === true, 'init חוזר מפעיל מחדש את אותו hook');
+  sc2.onBeforeRender(null, sc2, cam);
+  ok(!far2.visible, 'אחרי הפעלה מחדש חותך שוב');
+  sc2.onAfterRender(null, sc2, cam);
+  ok(far2.visible, 'ומחזיר אחרי render');
+}
+// #2: צל קפוא — מטילי צל לא נחתכים
+{
+  const sc3 = new THREE.Scene(); const L = new THREE.DirectionalLight(); L.castShadow = true; L.shadow.autoUpdate = false; sc3.add(L);
+  const caster = inst('caster', 5000); caster.castShadow = true; sc3.add(caster); sc3.updateMatrixWorld(true);
+  const h3 = C.cullOffscreenInstanced(THREE, sc3, cam);
+  ok(h3.indexOf(caster) < 0, 'מטיל צל לא נחתך כשמפת הצל קפואה');
+  L.shadow.autoUpdate = true; caster.castShadow = false;
+  ok(C.cullOffscreenInstanced(THREE, sc3, cam).indexOf(caster) >= 0, 'בלי צל — נחתך');
+}
+// #3: ילדים / customDepthMaterial
+{
+  const p = inst('parent', 5000); p.add(new THREE.Object3D());
+  ok(!C.isCullableInstanced(p), 'InstancedMesh עם ילדים לא נחתך');
+  const d = inst('depth', 5000); d.customDepthMaterial = new THREE.MeshDepthMaterial();
+  ok(!C.isCullableInstanced(d), 'customDepthMaterial לא נחתך');
+}
+
 console.log(fail ? `✗ ${fail} נכשלו, ${pass} עברו` : `✓ חיתוך InstancedMesh: ${pass} בדיקות עברו`);
 process.exit(fail ? 1 : 0);
