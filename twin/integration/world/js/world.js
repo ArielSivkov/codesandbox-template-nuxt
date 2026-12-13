@@ -309,13 +309,24 @@ function solarMesh(arr) {
 
 // ---------- כבישים
 const RW = [0, 5.0, 7.0, 8.5, 10.0, 10.5];   // סוג 5 (הדרכים הראשיות) – עד 02.12 חסר כאן ונפל ל-5 מ', הצר ביותר
+// כפילות באותו נתיב ובאותו סוג = שני סרטים באותו גובה (Z-fighting). מסננים בטעינה, כי data/tiles נעול (test-regional). ≥80% מהאורך (דגימה כל 2 מ') בתוך 1 מ' מכביש ארוך/שווה מאותו סוג, אורך ≥ 10 מ'
+function dedupeRoads(rs) {
+  const L = r => { let l = 0; for (let i = 2; i < r.p.length; i += 2) l += Math.hypot(r.p[i] - r.p[i - 2], r.p[i + 1] - r.p[i - 1]); return l; };
+  const len = rs.map(L), drop = new Set();
+  const sd = (x, z, p) => { let b = 1e9; for (let i = 0; i < p.length - 3; i += 2) { const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, l2 = dx * dx + dz * dz || 1e-9; let s = ((x - ax) * dx + (z - az) * dz) / l2; s = s < 0 ? 0 : s > 1 ? 1 : s; b = Math.min(b, Math.hypot(ax + dx * s - x, az + dz * s - z)); } return b; };
+  for (let a = 0; a < rs.length; a++) { if (len[a] < 10 || drop.has(a)) continue; const pa = rs[a].p;
+    for (let b = 0; b < rs.length; b++) { if (b === a || drop.has(b) || rs[b].c !== rs[a].c || len[b] < 0.5 * len[a] || (len[b] < len[a] || (len[b] === len[a] && b > a))) continue;
+      let n = 0, ok = 0; for (let i = 0; i < pa.length - 3; i += 2) { const ax = pa[i], az = pa[i + 1], dx = pa[i + 2] - ax, dz = pa[i + 3] - az, k = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 2)); for (let s = 0; s < k; s++) { n++; if (sd(ax + dx * s / k, az + dz * s / k, rs[b].p) <= 1) ok++; } }
+      if (n && ok / n >= 0.8) { drop.add(a); break; } } }
+  return drop.size ? rs.filter((_, i) => !drop.has(i)) : rs;
+}
 function decodeRoads(t, v) {
   if (!v || !Array.isArray(v.rd) || !Array.isArray(v.o)) return [];
   const ox = v.o[0], oy = v.o[1], out = [];
   for (const r of v.rd) { const en = decodeRingEN(r.r, ox, oy), n = en.length / 2; if (n < 2) continue;
     const p = new Float32Array(n * 2); for (let i = 0; i < n; i++) { p[i * 2] = en[i * 2] - W.OX; p[i * 2 + 1] = -(en[i * 2 + 1] - W.OY); }
     out.push({ c: r.c, name: r.n || '', p, w: RW[r.c] || 5 }); }
-  return out;
+  return dedupeRoads(out);
 }
 function ribbon(t, road, width, lift, P, U, N, vScale) {
   // דגימה מחדש כל ~8 מ' כדי שהסרט יעקוב אחרי הקרקע
