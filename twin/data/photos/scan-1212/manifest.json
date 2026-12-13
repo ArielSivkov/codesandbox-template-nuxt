@@ -1,0 +1,190 @@
+{
+ "_": "12.12.2026 field media for the photoloop: 4 scanner frames (night, Nordau/HaErez) + 14 phone frames (day, Ashdod beach by the port). Originals stay off-repo. Analysis per photo: ANALYSIS-*.json.",
+ "count": 18,
+ "items": [
+  {
+   "file": "phone_IMG_20261212_160914_blur.jpg",
+   "source": "phone camera",
+   "lat": 31.81525,
+   "lon": 34.640592,
+   "heading_deg": null,
+   "time_local": "2026-12-12 16:09",
+   "pose": "gps only (EXIF/MP4 ±10 m), no heading",
+   "privacy": "downscaled to 1080; checked by hand, no identifiable faces or plates"
+  },
+  {
+   "file": "phone_IMG_20261212_160917_blur.jpg",
+   "source": "phone camera",
+   "lat": 31.81525,
+   "lon": 34.640592,
+   "heading_deg": null,
+   "time_local": "2026-12-12 16:09",
+   "pose": "gps only (EXIF/MP4 ±10 m), no heading",
+   "privacy": "downscaled to 1080; checked by hand, no identifiable faces or plates"
+  },
+  {
+   "file": "phone_VID_20261212_162937_f01_blur.jpg",
+   "source": "phone video frame (1 per 3 s)",
+   "lat": 31.8136,
+   "lon": 34.6403,
+   "heading_deg": null,
+   "time_local": "2026-12-12 16:29",
+   "pose": "gps only (EXIF/MP4 ±10 m), no heading",
+   "privacy": "downscaled to 1080; checked by hand, no identifiable faces or plates"
+  },
+  {
+   "file": "phone_VID_20261212_162937_f02_blur.jpg",
+   "source": "phone video frame (1 per 3 s)",
+   "lat": 31.8136,
+   "lon": 34.6403,
+   "heading_deg": null,
+   "time_local": "2026-12-12 16:29",
+   "pose": "gps only (EXIF/MP4 ±10 m), no heading",
+   "privacy": "downscaled to 1080; checked by hand, no identifiable faces or plates"
+  },
+  {
+   "file": "phone_VID_20261212_162937_f04_blur.jpg",
+   "source": "phone video frame (1 per 3 s)",
+   "lat": 31.8136,
+   "lon": 34.6403,
+   "heading_deg": null,
+   "time_local": "2026-12-12 16:29",
+   "pose": "gps only (EXIF/MP4 ±10 m), no heading",
+   "privacy": "downscaled to 1080; checked by hand, no identifiable faces or plates"
+  },
+  {
+   "file": "phone_VID_20261212_162937_f05_blur.jpg",
+   "source": "phone video frame (1 per 3 s)",
+   "lat": 31.8136,
+   "lon": 34.6403,
+   "heading_deg": null,
+   "time_local": "2026-12-12 16:29",
+   "pose": "gps only (EXIF/MP4 ±10 m), no heading",
+   "privacy": "downscaled to 1080; checked by hand, no identifiable faces or plates"
+  },
+  {
+   "file": "phone_VID_20261212_162937_f06_blur.jpg",
+   "source": "phone video frame (1 per 3 s)",
+   "lat": 31.8136,
+   "lon": 34.6403,
+   "heading_deg": null,
+   "time_local": "2026-12-12 16:29",
+   "pose": "gps only (EXIF/MP4 ±10 m), no heading",
+   "privacy": "downscaled to 1080; checked by hand, no identifiable faces or plates"
+  },
+  {
+   "file": "phone_VID_20261212_163426_f02_blur.jpg",
+   "source": "phone video frame (1 per 3 s)",
+   "lat": 31.8116,
+   "lon": 34.6391,
+   "heading_deg": null,
+   "time_local": "2026-12-12 16:34",
+   "pose": "gps only (EXIF/MP4 ±10 m), no heading",
+   "privacy": "downscaled to 1080; checked by hand, no identifiable faces or plates"
+  },
+  {
+   "file": "phone_VID_20261212_163426_f03_blur.jpg",
+   "source": "phone video frame (1 per 3 s)",
+   "lat": 31.8116,
+   "lon": 34.6391,
+   "heading_deg": null,
+   "time_local": "2026-12-12 16:34",
+   "pose": "gps only (EXIF/MP4 ±10 m), no heading",
+   "privacy": "downscaled to 1080; checked by hand, no identifiable faces or plates"
+  },
+  {
+   "file": "phone_VID_20261212_163440_f03_blur.jpg",
+   "source": "phone video frame (1 per 3 s)",
+   "lat": 31.8116,
+   "lon": 34.6391,
+   "heading_deg": null,
+   "time_local": "2026-12-12 16:34",
+   "pose": "gps only (EXIF/MP4 ±10 m), no heading",
+   "privacy": "downscaled to 1080; checked by hand, no identifiable faces or plates"
+  },
+  {
+   "file": "phone_VID_20261212_163440_f04_blur.jpg",
+   "source": "phone video frame (1 per 3 s)",
+   "lat": 31.8116,
+   "lon": 34.6391,
+   "heading_deg": null,
+   "time_local": "2026-12-12 16:34",
+   "pose": "gps only (EXIF/MP4 ±10 m), no heading",
+   "privacy": "downscaled to 1080; checked by hand, no identifiable faces or plates"
+  },
+  {
+   "file": "phone_VID_20261212_163512_f02_blur.jpg",
+   "source": "phone video frame (1 per 3 s)",
+   "lat": 31.8129,
+   "lon": 34.642,
+   "heading_deg": null,
+   "time_local": "2026-12-12 16:35",
+   "pose": "gps only (EXIF/MP4 ±10 m), no heading",
+   "privacy": "downscaled to 1080; checked by hand, no identifiable faces or plates"
+  },
+  {
+   "file": "phone_VID_20261212_163512_f03_blur.jpg",
+   "source": "phone video frame (1 per 3 s)",
+   "lat": 31.8129,
+   "lon": 34.642,
+   "heading_deg": null,
+   "time_local": "2026-12-12 16:35",
+   "pose": "gps only (EXIF/MP4 ±10 m), no heading",
+   "privacy": "downscaled to 1080; checked by hand, no identifiable faces or plates"
+  },
+  {
+   "file": "phone_VID_20261212_163512_f04_blur.jpg",
+   "source": "phone video frame (1 per 3 s)",
+   "lat": 31.8129,
+   "lon": 34.642,
+   "heading_deg": null,
+   "time_local": "2026-12-12 16:35",
+   "pose": "gps only (EXIF/MP4 ±10 m), no heading",
+   "privacy": "downscaled to 1080; checked by hand, no identifiable faces or plates"
+  },
+  {
+   "file": "scan_2026-12-12T19-53-42_frame_0001_blur.jpg",
+   "source": "scanner",
+   "frame_id": "2026-12-12T19-53-42:frame_0001.jpg",
+   "lat": 31.805933,
+   "lon": 34.642871,
+   "heading_deg": 255.58,
+   "time_local": "2026-12-12 night",
+   "pose": "gps+compass from scanner",
+   "privacy": "cars blurred by hand; no faces"
+  },
+  {
+   "file": "scan_2026-12-12T20-03-08_frame_0001_blur.jpg",
+   "source": "scanner",
+   "frame_id": "2026-12-12T20-03-08:frame_0001.jpg",
+   "lat": 31.80633,
+   "lon": 34.643706,
+   "heading_deg": 269.85,
+   "time_local": "2026-12-12 night",
+   "pose": "gps+compass from scanner",
+   "privacy": "cars blurred by hand; no faces"
+  },
+  {
+   "file": "scan_2026-12-12T20-03-08_frame_0002_blur.jpg",
+   "source": "scanner",
+   "frame_id": "2026-12-12T20-03-08:frame_0002.jpg",
+   "lat": 31.806394,
+   "lon": 34.643634,
+   "heading_deg": 265,
+   "time_local": "2026-12-12 night",
+   "pose": "gps+compass from scanner",
+   "privacy": "cars blurred by hand; no faces"
+  },
+  {
+   "file": "scan_2026-12-12T20-03-08_frame_0003_blur.jpg",
+   "source": "scanner",
+   "frame_id": "2026-12-12T20-03-08:frame_0003.jpg",
+   "lat": 31.806482,
+   "lon": 34.643729,
+   "heading_deg": 316.86,
+   "time_local": "2026-12-12 night",
+   "pose": "gps+compass from scanner",
+   "privacy": "cars blurred by hand; no faces"
+  }
+ ]
+}

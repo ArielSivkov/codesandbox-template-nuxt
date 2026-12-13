@@ -94,7 +94,7 @@ def main():
             r = json.loads(ln); e = validate(r.get('result', r))
             if e: bad += 1; print(r.get('id'), e)
         print('invalid', bad); sys.exit(1 if bad else 0)
-    out = a[a.index('--out') + 1] if '--out' in a else '/home/claude/swarm/photomatch-out'; size = a[a.index('--size') + 1] if '--size' in a else '360x800'
+    out = a[a.index('--out') + 1] if '--out' in a else os.environ.get('PM_OUT') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'out'); size = a[a.index('--size') + 1] if '--size' in a else '360x800'
     judge = DummyJudge()
     cdir = os.path.join(out, 'compare', size); vdir = os.path.join(out, 'vlm', size); os.makedirs(vdir, exist_ok=True)
     tasks = open(os.path.join(out, 'vlm', f'tasks-{size}.jsonl'), 'w', encoding='utf-8'); n = 0

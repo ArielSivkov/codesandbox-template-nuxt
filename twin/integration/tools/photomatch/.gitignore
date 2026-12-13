@@ -1,0 +1,7 @@
+out/*
+!out/REPORT.md
+!out/report_img/
+!out/gapfill/
+out/gapfill/*.png
+!out/smoke.json
+!out/photoloop-summary.json

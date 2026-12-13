@@ -9,7 +9,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url)), TWIN = path.resolve(H
 globalThis.ITM = require(path.join(TWIN, 'integration/world/js/itm.js'));
 const OFF = [1507.82, 757.76], D2R = Math.PI / 180;
 const A = process.argv.slice(2), opt = k => { const i = A.indexOf('--' + k); return i >= 0 ? A[i + 1] : null; };
-const OUT = opt('out') || '/home/claude/swarm/photomatch-out', SIZE = opt('size') || '360x800', RANGE = +(opt('range') || 3000);
+const OUT = opt('out') || process.env.PM_OUT || path.join(HERE, 'out'), SIZE = opt('size') || '360x800', RANGE = +(opt('range') || 3000);
 const TILES = path.join(TWIN, 'integration/world/data/tiles/v');
 const cache = new Map();
 function tile(key) { if (cache.has(key)) return cache.get(key); const f = path.join(TILES, key + '.json.gz'); const t = fs.existsSync(f) ? JSON.parse(zlib.gunzipSync(fs.readFileSync(f))) : null; cache.set(key, t); return t; }
@@ -38,12 +38,13 @@ function skylineByBuildings(tiles, cam, hfov, step = 0.25) {
            bins_1deg: cands.map((m, s) => ({ rel_from: +(-half + s).toFixed(2), rel_to: +Math.min(half, -half + s + 1).toFixed(2), buildings: [...m.values()].sort((a, b) => a.dist - b.dist).slice(0, 30) })) };
 }
 
-const J = JSON.parse(fs.readFileSync(path.join(OUT, 'jobs.json'), 'utf8'));
+const jparse = t => JSON.parse(String(t).replace(/(?<=[:\[,]\s*)(NaN|-?Infinity)(?=\s*[,\]}])/g, 'null'));   // compare.py כותב NaN
+const J = jparse(fs.readFileSync(path.join(OUT, 'jobs.json'), 'utf8'));
 fs.mkdirSync(path.join(OUT, 'frustum', SIZE), { recursive: true });
 for (const job of J.jobs) {
   const mp = path.join(OUT, 'renders', SIZE, job.id + '.json'); if (!fs.existsSync(mp)) continue;
-  const meta = JSON.parse(fs.readFileSync(mp, 'utf8')), c = meta.camera;
-  const cmpP = path.join(OUT, 'compare', SIZE, job.id + '.json'); const win = fs.existsSync(cmpP) ? JSON.parse(fs.readFileSync(cmpP, 'utf8')).window : null;
+  const meta = jparse(fs.readFileSync(mp, 'utf8')), c = meta.camera;
+  const cmpP = path.join(OUT, 'compare', SIZE, job.id + '.json'); const win = fs.existsSync(cmpP) ? jparse(fs.readFileSync(cmpP, 'utf8')).window : null;
   const hfov = win ? win.fov_h_deg : 2 * Math.atan(Math.tan(c.fov_v_deg * D2R / 2) * c.aspect) / D2R;
   const cam = { E: c.itm_real.E - OFF[0], N: c.itm_real.N - OFF[1], heading: c.grid_az_deg, hfov, Y: c.y };
   const tiles = tilesAround(cam.E, cam.N, RANGE);

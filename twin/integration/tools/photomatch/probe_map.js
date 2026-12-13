@@ -6,7 +6,7 @@ const { openWorld } = require('./lib/world_page');
 async function main() {
   const E = +process.argv[2], N = +process.argv[3];
   const R = +(process.argv[4] || 400);
-  const out = process.argv[5] || path.join(os.tmpdir(), 'photomatch-out', 'probe.json');
+  const out = process.argv[5] || path.join(process.env.PM_OUT || path.join(__dirname, 'out'), 'probe.json');
   if (!Number.isFinite(E) || !Number.isFinite(N) || !Number.isFinite(R) || R <= 0) {
     console.error('usage: node probe_map.js <E_real> <N_real> [radius>0] [out.json]'); process.exit(2);
   }

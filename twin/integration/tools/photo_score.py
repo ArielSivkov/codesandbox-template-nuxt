@@ -7,12 +7,15 @@
   bright    הפרש שבר הפיקסלים הבהירים מאוד (L>0.85) ×10                    משקל 0.5
   edges     הפרש צפיפות קצוות (Canny)  ×4                                    משקל 0.3
   layout    הפרש בהירות ממוצעת ברשת 3×4 (תלוי בדיוק התנוחה – משקל נמוך)       משקל 0.3
-השוואות צד-לצד (תמונה | רינדור) נכתבות מחוץ לריפו: /home/claude/swarm/fieldphotos_compare/<round>/ — מכילות תמונות שטח, לא לדחוף.
+השוואות צד-לצד (תמונה | רינדור) נכתבות ל-<ROUNDS>/compare/<round>/ (ברירת מחדל tools/photomatch/out/rounds, מחוץ לגיט) — מכילות תמונות שטח, לא לדחוף.
+נתיבים: FIELDPHOTOS (תמונות <id>_*.jpg; ברירת מחדל twin/fieldphotos) · PR_OUT (ברירת מחדל tools/photomatch/out/rounds, כמו photo_round.js).
 """
 import sys, os, json, glob
 import numpy as np, cv2
 
-PHOTOS = '/home/claude/swarm/fieldphotos/'
+_HERE = os.path.dirname(os.path.abspath(__file__))
+PHOTOS = os.environ.get('FIELDPHOTOS') or os.path.join(_HERE, '..', '..', 'fieldphotos') + '/'
+ROUNDS = os.environ.get('PR_OUT') or os.path.join(_HERE, 'photomatch', 'out', 'rounds')
 W = {'L_w1': 1.0, 'ab': 0.6, 'hue_hi': 0.4, 'bright': 0.5, 'edges': 0.3, 'layout': 0.3}
 
 def load(path, size):
@@ -40,8 +43,8 @@ def score(ph, rd):
 
 def main():
     tag, rnd = sys.argv[1], sys.argv[2]
-    rdir = f'/home/claude/swarm/integration/rounds/renders/{tag}/'
-    cmp_dir = f'/home/claude/swarm/fieldphotos_compare/{rnd}/'; os.makedirs(cmp_dir, exist_ok=True)
+    rdir = os.path.join(ROUNDS, 'renders', tag) + '/'
+    cmp_dir = os.path.join(ROUNDS, 'compare', rnd) + '/'; os.makedirs(cmp_dir, exist_ok=True)
     out = {'round': rnd, 'tag': tag, 'pairs': {}, 'weights': W}
     for rp in sorted(glob.glob(rdir + '*.png')):
         pid = os.path.basename(rp)[:3]; ph = glob.glob(PHOTOS + pid + '_*.jpg')
@@ -51,8 +54,8 @@ def main():
         out['pairs'][pid] = score(p, r)
         side = np.concatenate([p, r], axis=1); cv2.imwrite(cmp_dir + pid + '.jpg', side, [cv2.IMWRITE_JPEG_QUALITY, 82])
     tot = [v['total'] for v in out['pairs'].values()]; out['mean_total'] = float(np.mean(tot)) if tot else None
-    os.makedirs('/home/claude/swarm/integration/rounds', exist_ok=True)
-    json.dump(out, open(f'/home/claude/swarm/integration/rounds/{rnd}.json', 'w'), ensure_ascii=False, indent=1)
+    os.makedirs(ROUNDS, exist_ok=True)
+    json.dump(out, open(os.path.join(ROUNDS, f'{rnd}.json'), 'w'), ensure_ascii=False, indent=1)
     print(json.dumps({k: round(v['total'], 4) for k, v in out['pairs'].items()}), 'mean', round(out['mean_total'], 4) if tot else None)
 
 main()
