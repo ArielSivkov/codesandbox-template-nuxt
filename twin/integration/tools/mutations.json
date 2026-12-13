@@ -1,0 +1,15 @@
+[
+ {"id":"half-w","file":"mods/procgen/js/procgen.js","find":"Object.freeze({ 1: 2.5, 2: 3.5","replace":"Object.freeze({ 1: 0.5, 2: 0.5","why":"HALF_W קטן: פנסים על הכביש"},
+ {"id":"itm-fe","file":"js/itm.js","find":"FE = 219529.584","replace":"FE = 219539.584","why":"ITM מוזז 10 מ' במזרח"},
+ {"id":"itm-k0","file":"js/itm.js","find":"k0 = 1.0000067","replace":"k0 = 1.0000167","why":"גורם קנה מידה ITM שגוי"},
+ {"id":"host-tie","file":"adapters/64-mp-p2p.js","find":"(p.j === best.j && p.id < best.id)","replace":"(p.j === best.j && p.id > best.id)","why":"שוויון זמן: מארח כפול/שגוי"},
+ {"id":"host-oldest","file":"adapters/64-mp-p2p.js","find":"p.j < best.j ||","replace":"p.j > best.j ||","why":"נבחר החדש במקום הוותיק"},
+ {"id":"room-key","file":"adapters/64-mp-p2p.js","find":"String(room == null ? '' : room).normalize('NFC')","replace":"''","why":"כל החדרים באותו מפתח"},
+ {"id":"room-nfc","file":"adapters/64-mp-p2p.js","find":".normalize('NFC')","replace":"","why":"נרמול NFC חסר"},
+ {"id":"nick-bidi","file":"adapters/65-multiplayer.js","find":"\\u2028-\\u202e","replace":"\\u2028-\\u2027","why":"תווי כיוון (RLO) עוברים בכינוי"},
+ {"id":"nick-len","file":"adapters/65-multiplayer.js","find":".slice(0, 24).join('')","replace":".slice(0, 240).join('')","why":"כינוי ארוך עובר"},
+ {"id":"pc-bounds","file":"adapters/47-power-centers.js","find":"return x >= minx && x <= maxx && z >= minz && z <= maxz;","replace":"return x >= minx - 1e9 && x <= maxx && z >= minz && z <= maxz;","why":"מוקד כוח מחוץ לגבול האריח"},
+ {"id":"pc-lat","file":"adapters/47-power-centers.js","find":"Math.abs(lat) > 90","replace":"Math.abs(lat) > 9000","why":"קו רוחב לא תקין מתקבל"},
+ {"id":"ver-stale","file":"js/version-meta.js","find":"\"commit\": \"81a4853\"","replace":"\"commit\": \"c0dec4f\"","why":"קומיט placeholder ישן בתג",  "sync":false},
+ {"id":"trk-open","file":"adapters/64-mp-p2p.js","find":"C.TRACKERS.includes(u) ||","replace":"true ||","why":"ממסר זר מותר"}
+]
