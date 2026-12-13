@@ -18,6 +18,7 @@ unit() {
   run "קנה מידה מדף A4 לשחזור (זיהוי, שילוש, כיול σ, מוסכמות pycolmap; סינתטי, ~2 דק')" python3 recon/test_scale_a4.py
   run "שמיים: dist עדכני מול src" node sky/tools/build.mjs --check
   run "שמיים (ירח וכוכבי לכת מול Skyfield, זמני היום, לוח עברי, תוסף)" bash -c 'cd sky && node --test test/*.test.mjs'
+  run "סקריפטי .sh נשמרים עם LF (CRLF שובר bash בלינוקס)" node integration/tools/test-sh-lf.js
   run "סנכרון עותקים (0 הבדלים)" node integration/tools/sync-copies.js --check
   run "גבהי שון מול המקור המדוד" node integration/tools/test-sean-heights.js
   run "עקיפת גובה נושאת σ, קומות ומקור משלה (כרטיס הבניין)" node integration/tools/test-override-sigma.js

@@ -179,6 +179,27 @@ async function check(name, fn) {
     assert.strictEqual(bothH.warnings.length, 2);
   });
 
+  // 9. סבב 2 (RECURSIVE-100): הקומיט נחשף ל-DOM כ-<meta name="w27-ver"> (הטלמטריה קוראת משם; לפני התיקון ver היה ריק תמיד)
+  await check('stampIdentity כותב meta w27-ver עם הקומיט ומעדכן אותו במקום ליצור כפילות', async () => {
+    const metas = [];
+    const mk = () => { const m = { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } }; return m; };
+    const prev = global.document;
+    global.document = {
+      head: { appendChild: m => metas.push(m) },
+      createElement: mk,
+      querySelector: sel => (/w27-ver/.test(sel) ? (metas[0] || null) : null)
+    };
+    try {
+      hudMod.stampIdentity({ semver: '0.7.0', build_number: 37, commit: 'ea8d63b' });
+      assert.strictEqual(metas.length, 1);
+      assert.strictEqual(metas[0].attrs.name, 'w27-ver');
+      assert.ok(/ea8d63b/.test(metas[0].attrs.content));
+      hudMod.stampIdentity({ semver: '0.7.0', build_number: 37, commit: '1234567' });
+      assert.strictEqual(metas.length, 1);
+      assert.ok(/1234567/.test(metas[0].attrs.content));
+    } finally { global.document = prev; }
+  });
+
   // 8. הקומיט מכותרת ה-Worker גובר על version-meta המפגר (v0.7.0 הציג 81a4853 במקום ea8d63b)
   await check('parseVersionHeader + refreshCommitFromServerHeader מעדכנים קומיט מכותרת x-esh27-version', async () => {
     assert.strictEqual(hudMod.parseVersionHeader('v0.7.0 · #37 ea8d63b'), 'ea8d63b');
