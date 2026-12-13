@@ -27,7 +27,7 @@ def pair(text, pat):
 
 def test_js_source_of_truth_matches_python():
     for rel in ('integration/world/js/itm.js', 'preview/world/js/itm.js', 'game/js/itm.js'):
-        assert pair(rd(rel), r'SAMPLE_OFFSET:\s*\{\s*dE:\s*' + NUM + r',\s*dN:\s*' + NUM) == (DE, DN), rel
+        assert pair(rd(rel), r'SAMPLE_OFFSET:\s*(?:Object\.freeze\()?\{\s*dE:\s*' + NUM + r',\s*dN:\s*' + NUM) == (DE, DN), rel
 
 
 def test_every_consumer_uses_the_same_offset():
@@ -37,8 +37,8 @@ def test_every_consumer_uses_the_same_offset():
         'integration/adapters/45-maritime.js': r'SHIFT = \{ dE: ' + NUM + r', dN: ' + NUM,
         'maritime/demo.js': r'SAMPLE_SHIFT = \{ dE: ' + NUM + r', dN: ' + NUM,
         'procgen/js/capture.js': r'SAMPLE_TO_ITM = \[' + NUM + r', ' + NUM,
-        'buildings/src/landmarks.js': r'GEOREF = \{ dx: ' + NUM + r', dy: ' + NUM,
-        'integration/world/mods/buildings/src/landmarks.js': r'GEOREF = \{ dx: ' + NUM + r', dy: ' + NUM,
+        'buildings/src/landmarks.js': r'GEOREF = (?:Object\.freeze\()?\{ dx: ' + NUM + r', dy: ' + NUM,
+        'integration/world/mods/buildings/src/landmarks.js': r'GEOREF = (?:Object\.freeze\()?\{ dx: ' + NUM + r', dy: ' + NUM,
         'integration/host/host.js': r'SAMPLE_OFFSET : \{ dE: ' + NUM + r', dN: ' + NUM,
         'integration/world/host/host.js': r'SAMPLE_OFFSET : \{ dE: ' + NUM + r', dN: ' + NUM,
     }

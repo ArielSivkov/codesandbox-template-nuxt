@@ -1,1 +1,8 @@
+# 0.7.1: קובצי טקסט תמיד LF (ב-0.7.0 ci.sh ו-28 קבצים הגיעו עם CRLF ו-ci.sh לא רץ)
 *.sh text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.py text eol=lf
+*.yml text eol=lf

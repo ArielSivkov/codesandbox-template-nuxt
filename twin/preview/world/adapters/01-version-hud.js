@@ -3,20 +3,20 @@
 
   var DEFAULT_VERSION_INFO = Object.freeze({
     product: 'עולם 27',
-    semver: '0.7.0',
-    build_number: 37,
+    semver: '0.7.3',
+    build_number: 40,
     commit: '88f9ac1',
     branch: 'twin-world',
-    released_at: '2026-12-12',
+    released_at: '2026-12-13',
     environment: 'production',
     budgets: Object.freeze({
       scene_max_triangles: 250000,
       scene_max_draw_calls: 120
     }),
     highlights: Object.freeze([
-      'מצב הצגה נקי (?pres=1) שפותח ישר ברחוב הארז',
-      'טעינה בטוחה: הודעה ברורה במקום "טוען…" כשאין תלת־ממד או שהרשת איטית',
-      'פנסי רחוב על המדרכה ולא על הכביש, ו-20 רכיבים מוקשחים נגד קריסה ודליפת זיכרון'
+      '🗺 מצב אזורי: חוף הדרום – אשדוד, אשקלון, קריית מלאכי וקריית גת',
+      '🔎 מודיעין עירוני אשדוד: בנייה, תכנון, קרקעות, התחדשות, פרסומי עירייה – מקור לכל פריט, "לא אומת" מסומן',
+      '📍 100 מוקדי הכוח במדינה · 👥 מרובה משתתפים חינמי בלי שרת (?mpnet=p2p)'
     ])
   });
 
@@ -252,6 +252,16 @@
     if (S.panelEl) S.panelEl.style.display = 'none';
   }
 
+  function syncMetaTag(info) {
+    try {
+      if (typeof document === 'undefined' || !document.head) return;
+      var m = document.querySelector('meta[name="w27-ver"]');
+      if (!m) { m = document.createElement('meta'); m.setAttribute('name', 'w27-ver'); document.head.appendChild(m); }
+      m.setAttribute('content', 'v' + (info.semver || DEFAULT_VERSION_INFO.semver) + (info.build_number ? '#' + info.build_number : '') +
+        (info.commit ? '@' + String(info.commit).slice(0, 7) : '') + (info.branch ? '[' + info.branch + ']' : ''));
+    } catch (_) {}
+  }
+
   function createDomHud(info) {
     if (typeof document === 'undefined' || !document.body) return;
     ['yzw-version-badge', 'yzw-version-panel'].forEach(function (id) {
@@ -284,6 +294,9 @@
       'user-select:none'
     ].join(';');
     badge.textContent = '🟢 ' + formatBadgeLabel(info);
+    // 0.7.1: הוחזר מ-ag/q6-version-budget (נפל במיזוג 0.7.0): קומיט/ענף/מקור כמאפיינים + <meta name="w27-ver">
+    badge.setAttribute('data-commit', String(info.commit || '')); badge.setAttribute('data-branch', String(info.branch || '')); badge.setAttribute('data-source', String(info.commit_source || ''));
+    syncMetaTag(info);
 
     // תג הגרסה לא מכסה את ☰ בטלפון צר (עד 411px): נחתך בנקודות (ag/q4-offset, לולאת באגים סבב 6)
     try { if (!document.getElementById('yzw-version-narrow')) { var narrow = document.createElement('style'); narrow.id = 'yzw-version-narrow';
@@ -402,7 +415,8 @@
           window.YZW_VersionHUD = {
             getVersionInfo: function () { return Object.assign({}, S.info, { budgets: Object.assign({}, S.info.budgets), highlights: S.info.highlights.slice() }); },
             formatBadgeLabel: function () { return formatBadgeLabel(S.info); },
-            closePanel: closePanel
+            closePanel: closePanel,
+            evaluateTelemetryHealth: function (m) { return evaluateTelemetryHealth(m || {}, S.info.budgets); }   // 0.7.1: הוחזר מ-q6 (test-budget-gate)
           };
         } catch (_) {}
       }

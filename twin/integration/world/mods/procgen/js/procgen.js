@@ -8,6 +8,7 @@
   const PROV = 'נגזר מסגנון השכונה';
   const Q = 10;
   const HALF_W = Object.freeze({ 1: 2.5, 2: 3.5, 3: 4.25, 4: 5.0, 5: 5.25 });   // חצי רוחב הכביש המצויר לפי סוג (world.js), כדי שפנסים יעמדו על המדרכה ולא על האספלט
+  const EDGE_M = 5.25 + 1.0;   // חצי הכביש הרחב ביותר (HALF_W[5]) + מטר מדרכה
   const KINDS = Object.freeze(['lamp_curved_led', 'lamp_led_white', 'lamp_ornate_red_double', 'tree_ficus', 'tree_young', 'palm_date', 'fence', 'street_sign', 'curb_paint',
                  'crosswalk', 'tactile', 'ac_unit', 'balcony', 'shopfront', 'shop_sign']);
   // בסיס לכל סוג – כולם "נגזר מסגנון השכונה"; כאן פירוט מה מאחורי הכלל (כנות: מה נצפה ומה הנחה)
@@ -108,7 +109,6 @@
     const onAsphalt = (x, y) => { const L = agrid.get(Math.floor(x / AG) + ',' + Math.floor(y / AG)); if (!L) return false;
       for (const [ax, ay, bx, by, hw] of L) { const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-9; let t = ((x - ax) * dx + (y - ay) * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; const qx = ax + dx * t - x, qy = ay + dy * t - y; if (qx * qx + qy * qy < (hw + 0.1) * (hw + 0.1)) return true; }
       return false; };
-    const EDGE_M = 5.35, nearEdge = (x, y) => x < EDGE_M || y < EDGE_M || x > 1000 - EDGE_M || y > 1000 - EDGE_M;
     const isJ = (x, y) => J.has(Math.round(x * 2) + ',' + Math.round(y * 2));
     const out = { key, origin: [ox, oy], prov: PROV, roads: [], kinds: {} };
     const buf = {}; KINDS.forEach(k => buf[k] = []);
@@ -144,8 +144,9 @@
           if (P.lamp_side.v === 'median' && r.c >= 3) q = [pt[0], pt[1]];
           else if (P.lamp_side.v === 'both') q = side(pt, (k % 2 ? 1 : -1) * (hw + 0.8));
           else q = side(pt, -(hw + 0.8));
-          // nearEdge: האריח לא רואה את כבישי האריח השכן, ולכן ברצועת הקצה (חצי הרוחב המרבי + 0.1) פנס עלול ליפול על אספלט של השכן (3 פנסים ב-v0.7.0)
-          if (onAsphalt(q[0], q[1]) || nearEdge(q[0], q[1])) { const alt = [side(pt, -(hw + 0.8)), side(pt, hw + 0.8)].find(c => !onAsphalt(c[0], c[1]) && !nearEdge(c[0], c[1])); if (!alt) continue; q = alt; }
+          if (onAsphalt(q[0], q[1])) { const alt = [side(pt, -(hw + 0.8)), side(pt, hw + 0.8)].find(c => !onAsphalt(c[0], c[1])); if (!alt) continue; q = alt; }
+          // 0.7.1: ליד גבול האריח אין לנו את כבישי האריח השכן (פנסים נפלו על שושנה דמארי/שד' הרצל בגבול 164/165/170) – לא מציבים ברצועת חצי-כביש מהגבול
+          if (q[0] < EDGE_M || q[1] < EDGE_M || q[0] > 1000 - EDGE_M || q[1] > 1000 - EDGE_M) continue;
           if (occ(q[0], q[1])) continue;
           push(P.lamp_kind, q[0], q[1], pt[2], (Number(P.lamp_h_m.v) || 8) / 8, ri);
         }
