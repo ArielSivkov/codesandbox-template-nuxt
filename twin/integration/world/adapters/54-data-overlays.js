@@ -5,14 +5,16 @@
  *  2. עקיפות photoloop (data/overrides/photoloop-v1.json, נכתב רק ע"י tools/photomatch/apply_safe.py): גובה/קומות/טיפוס
  *     דרך YZ_BOVR, וחומר חזית (m) דרך world.providers.buildingHints. בניין עם גובה מדוד (src M/O/Q, שכבה 13, 17 המגדלים)
  *     לא מקבל עקיפה – הכלי מסנן, וכאן נבדק שוב.
+ *  3. גבהים אזוריים משוערים (data/overrides/area-heights-v1.json.gz, נכתב ע"י tools/area-heights.py, 13.12): רק לבניינים
+ *     עם src R, בעדיפות הנמוכה ביותר – לא דורס שום עקיפה קיימת (photoloop, רחוב חי, מועדון השחמט). כיבוי: ?areah=0.
  * כיבוי: ?gapfill=0 · ?photoloop=0. בדיקת מועמד (tools/photoloop.mjs): ?plfile=<שם>.json – קובץ אחר מאותה תיקייה data/overrides.
  * תקלה בטעינה = העולם ממשיך בלי השכבה (אזהרה בלבד).
  */
 (function () {
   'use strict';
   const WIN = window, qs = new URLSearchParams(location.search);
-  const ON_FILL = qs.get('gapfill') !== '0', ON_PL = qs.get('photoloop') !== '0';
-  const S = WIN.YZ_DATA_OVERLAYS = { fill: { on: ON_FILL, tiles: 0, added: 0, errors: 0 }, photoloop: { on: ON_PL, entries: 0, applied: 0, skipped: [] }, ready: null };
+  const ON_FILL = qs.get('gapfill') !== '0', ON_PL = qs.get('photoloop') !== '0', ON_AH = qs.get('areah') !== '0';
+  const S = WIN.YZ_DATA_OVERLAYS = { fill: { on: ON_FILL, tiles: 0, added: 0, errors: 0 }, photoloop: { on: ON_PL, entries: 0, applied: 0, skipped: [] }, areah: { on: ON_AH, entries: 0, applied: 0 }, ready: null };
   const baseFetch = WIN.fetch && WIN.fetch.bind(WIN);
   if (!baseFetch) return;
   const here = (p) => new URL(p, document.baseURI).href;
@@ -29,7 +31,7 @@
   const pFill = ON_FILL ? getJSON(here('data/gapfill/ashdod-fill-v1.json.gz')).catch(e => { console.warn('gapfill', e.message); return null; }) : Promise.resolve(null);
   const PLF = /^[\w.-]+\.json$/.test(qs.get('plfile') || '') ? qs.get('plfile') : 'photoloop-v1.json';
   const pPL = ON_PL ? getJSON(here('data/overrides/' + PLF)).catch(() => null) : Promise.resolve(null);
-  S.ready = Promise.all([pFill, pPL]);
+  const pAH = ON_AH ? getJSON(here('data/overrides/area-heights-v1.json.gz')).catch(() => null) : Promise.resolve(null);
 
   // עקיפות photoloop → YZ_BOVR (לפני פענוח האריחים: בקשות האריחים ממתינות ל-S.ready)
   pPL.then(d => {
@@ -51,6 +53,28 @@
       if (!hook()) { let n = 0; const iv = setInterval(() => { if (hook() || ++n > 200) clearInterval(iv); }, 100); }
     }
   });
+
+  // גבהים אזוריים: אחרי photoloop (ה-then שלו נרשם קודם) ואחרי כל סקריפטי ה-defer (DOMContentLoaded) – lab/19-sean-heights
+  // נטען אחרינו ונותן עדיפות לרשומות קיימות, אז בלי ההמתנה גובה משוער היה יכול לגבור על גובה מדוד (מרוץ טעינה).
+  // רק איפה שאין עקיפה. בניין מדוד (O/M) נמוך (עד 10.5 מ') בשכונת וילות: מקבל רק טיפוס (וילה/גג שטוח), הגובה המדוד לא משתנה.
+  const domReady = document.readyState === 'loading' ? new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true })) : Promise.resolve();
+  const pAHdone = Promise.all([pPL, pAH, domReady]).then(([, d]) => {
+    if (!d || !Array.isArray(d.buildings)) return; const ov = bovr(); if (!ov) return; S.areah.entries = d.buildings.length; S.areah.typed = 0;
+    const hints = S.areah.hints = new Map();   // לתוסף הבניינים (adapters/54b-area-typology.js): טיפוס + גג בלבד, בלי גובה
+    for (const e of d.buildings) {
+      if (!e || !e.id || !(e.h > 0) || e.h > 80) continue;
+      const cur0 = Object.prototype.hasOwnProperty.call(ov, e.id) ? ov[e.id] : null;
+      if (e.k === 'villa' && (!cur0 || (/^[MO]$/.test(cur0.src || '') && cur0.h > 0 && cur0.h <= 10.5))) hints.set(e.id, { ty: 'villa', rs: e.ty === 'villa' ? 'hip' : 'flat' });
+      if (Object.prototype.hasOwnProperty.call(ov, e.id)) {
+        const cur = ov[e.id];
+        if (e.k === 'villa' && cur && !cur.ty && /^[MO]$/.test(cur.src || '') && cur.h > 0 && cur.h <= 10.5) {
+          ov[e.id] = Object.freeze(Object.assign({}, cur, { ty: e.ty, note: (cur.note ? cur.note + ' · ' : '') + 'טיפוס (וילה/גג) לפי השכונה – הערכה' })); S.areah.typed++; }
+        continue;
+      }
+      ov[e.id] = { h: e.h, f: e.f, ty: e.ty, note: 'הערכה אזורית לפי צורת הבניין והשכונה (13.12) – לא מדידה' }; S.areah.applied++;
+    }
+  }).catch(() => null);
+  S.ready = Promise.all([pFill, pPL, pAHdone]);
 
   const RX = /\/tiles\/v\/(\d+_\d+)\.json\.gz(\?|$)/;
   WIN.fetch = function (input, init) {
