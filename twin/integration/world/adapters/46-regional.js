@@ -321,7 +321,7 @@ body[data-yz-mode=region] #yzRegZ{display:flex}#yzRegZ .btn{width:42px;height:42
     label();
   }
   /** הכפתור יושב משמאל לכפתור הכדור, באותה שורה (לא מתחת – שם תג הגרסה) */
-  function placeBtn() { const g = $('yzGlobeB'), b = S.ui.btn; if (!g || !b) return; const r = g.getBoundingClientRect(); if (r.width > 0 && r.height > 0) { b.style.left = Math.round(r.right + 6) + 'px'; b.style.top = Math.round(r.top) + 'px'; } }
+  function placeBtn() { const g = $('yzGlobeB'), b = S.ui.btn; if (!g || !b) return; const r = g.getBoundingClientRect(); if (r.width > 0 && r.height > 0) { const L = Math.round(r.right + 6), T = Math.round(r.top), k = L + ',' + T; if (k !== S.btnPos) { S.btnPos = k; b.style.left = L + 'px'; b.style.top = T + 'px'; } } }   // כתיבה רק כשהמיקום השתנה
   function label() { if (S.ui.btn) S.ui.btn.textContent = S.on ? '🏙 לעיר' : '🗺 אזורי'; }
   function setInfo(html) { const i = S.ui.info; if (!i) return; i.innerHTML = html; i.classList.toggle('load', !S.on && !!html); if (!S.on && html) S.tos.push(setTimeout(() => { if (!S.on && S.ui.info) S.ui.info.classList.remove('load'); }, 4000)); }
   let infoT = 0;

@@ -189,7 +189,9 @@ function enable(id, on, temp) {
   renderSheetSoft();
 }
 // שגיאות אסינכרוניות שנזרקו מקובץ של מודול (setTimeout / promise) – משויכות לפי שם הקובץ
-addEventListener('error', e => { const f = e.filename || ''; const m = f.match(/\/(?:mods|adapters)\/([\w-]+)/); if (!m) return; const k = m[1].replace(/^\d+-/, ''); for (const r of P.values()) if (r.id === k || (r.def.dept && r.def.dept === k)) { fault(r, 'שגיאה', e.error || e.message); e.preventDefault(); return; } });
+addEventListener('error', e => { const f = e.filename || ''; const lab = f.match(/\/adapters\/lab\/(?:\d+-)?([\w-]+)\.js/);   // תוסף מעבדה: לפי שם הקובץ (lab-<שם>), לא "lab" לכולם
+  if (lab) { for (const r of P.values()) if (/^lab-/.test(r.id) && (r.id === 'lab-' + lab[1] || lab[1].endsWith(r.id.slice(4)))) { fault(r, 'שגיאה', e.error || e.message); e.preventDefault(); return; } return; }
+  const m = f.match(/\/(?:mods|adapters)\/([\w-]+)/); if (!m) return; const k = m[1].replace(/^\d+-/, ''); for (const r of P.values()) if (r.id === k || (r.def.dept && r.def.dept === k)) { fault(r, 'שגיאה', e.error || e.message); e.preventDefault(); return; } });
 
 // ---------------------------------------------------------------- העולם המשותף
 // תקציב לפי swarm/assets/BUDGET-mobile.txt (גרסה 1): נמוכה 100 קריאות/150 אלף, בינונית (רדמי) 150/250 אלף, גבוהה 300/500 אלף

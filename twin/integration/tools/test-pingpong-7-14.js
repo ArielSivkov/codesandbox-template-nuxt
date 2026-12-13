@@ -40,5 +40,22 @@ t('#14 nearSeam: 10 מ׳ מהתפר כן, מרכז האריח לא', () => {
   assert.strictEqual(ns(500, -1, 15), true);
   assert.strictEqual(ns(NaN, 0, 15), false);
 });
+
+// סבבים 22–24 (Antigravity, אומתו בדפדפן 13.12)
+const hostSrc = fs.readFileSync(path.join(W, 'host', 'host.js'), 'utf8');
+t('#22 שגיאה בקובץ adapters/lab/NN-x.js מבודדת את תוסף lab-x (ולא מחפשת "lab")', () => {
+  const re = /\/adapters\/lab\/(?:\d+-)?([\w-]+)\.js/;
+  assert.ok(hostSrc.includes(String(re)), 'הענף של lab קיים ב-host.js');
+  const m = 'https://x/world/adapters/lab/72-givat-yona-water-towers.js'.match(re);
+  assert.strictEqual(m[1], 'givat-yona-water-towers');
+  assert.ok(m[1].endsWith('lab-water-towers'.slice(4)));
+});
+t('#23 mapi-bridge נרשם גם כשנטען לפני host.js (DOMContentLoaded)', () => {
+  const ms = fs.readFileSync(path.join(W, 'js', 'mapi-bridge.js'), 'utf8');
+  assert.ok(/addEventListener\('DOMContentLoaded', regMapi\)/.test(ms));
+  const html = fs.readFileSync(path.join(W, 'index.html'), 'utf8');
+  assert.ok(html.indexOf('js/mapi-bridge.js') < html.indexOf('host/host.js'), 'הסדר עדיין מוקדם – לכן הדחייה נחוצה');
+});
+t('#24 placeBtn כותב מיקום רק כשהשתנה', () => assert.ok(/k !== S\.btnPos/.test(fs.readFileSync(path.join(W, 'adapters', '46-regional.js'), 'utf8'))));
 if (fail) { console.log('נכשלו ' + fail); process.exit(1); }
-console.log('עבר: #7 ו-#14');
+console.log('עבר: #7, #14 וסבבים 22–24');

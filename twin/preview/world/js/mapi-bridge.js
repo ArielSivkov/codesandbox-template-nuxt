@@ -16,7 +16,8 @@
   } else if (root && typeof root === 'object') {
     var api = factory();
     try { root.ESHMapiBridge = api; } catch (_) {}
-    if (root.YZW && typeof root.YZW.register === 'function') {
+    // נטען לפני host/host.js (שם נוצר YZW), ולכן הרישום נדחה עד שהוא קיים – לפני כן התוסף פשוט לא נרשם
+    var regDone = false, regMapi = function () { if (regDone || !(root.YZW && typeof root.YZW.register === 'function')) return; regDone = true;
       var lastWorld = null;
       try { root.YZW.register({
         id: 'mapi-itm-dem-bridge',
@@ -60,7 +61,8 @@
           }
         }
       }); } catch (_) {}
-    }
+    };
+    regMapi(); if (!regDone) { try { if (typeof root.addEventListener === 'function') root.addEventListener('DOMContentLoaded', regMapi); } catch (_) {} }
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   var DEG2RAD = Math.PI / 180;
