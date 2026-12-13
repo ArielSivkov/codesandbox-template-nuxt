@@ -497,6 +497,7 @@
 
   function isCullableInstanced(n) {
     if (!n || !n.isInstancedMesh || n.frustumCulled !== false) return false;
+    if (typeof n.name === 'string' && /^veg-far/.test(n.name)) return false;
     if (!n.geometry || !n.material || !n.instanceMatrix) return false;
     var ud = n.userData || {};
     if (ud.noCull || ud.dynamic) return false;
@@ -504,6 +505,8 @@
     for (var i = 0; i < mats.length; i++) {
       // שיידר מותאם יכול להזיז קודקודים (גלים, שובל) — הגבולות לא אמינים
       if (!mats[i] || mats[i].isShaderMaterial || mats[i].isRawShaderMaterial) return false;
+      // onBeforeCompile (למשל עצי veg-far: billboard שנבנה בשיידר) — הגאומטריה לא מייצגת את מה שמצויר
+      if (Object.prototype.hasOwnProperty.call(mats[i], 'onBeforeCompile')) return false;
     }
     var cnt = safeNum(n.count, 0);
     return cnt > 0 && cnt <= CULL_MAX_INSTANCES;
@@ -599,11 +602,14 @@
     var hook = {
       before: function (renderer, sc, camera) {
         if (pending.length) restoreCulled(pending);   // render קודם נזרק לפני onAfterRender
+        // קודם ה-hook הקודם (למשל sync של facades.js שמעדכן מטריצות מופעים), ורק אז חיתוך — בלי פיגור של פריים
+        var ret;
+        if (typeof prevBefore === 'function') ret = prevBefore.apply(this, arguments);
         try {
           var h = cullOffscreenInstanced(THREE, sc, camera);
           for (var i = 0; i < h.length; i++) pending.push(h[i]);
         } catch (_) { restoreCulled(pending); }
-        if (typeof prevBefore === 'function') return prevBefore.apply(this, arguments);
+        return ret;
       },
       after: function () {
         if (pending.length) restoreCulled(pending);
