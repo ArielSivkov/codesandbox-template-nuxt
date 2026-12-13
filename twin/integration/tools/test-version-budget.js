@@ -179,6 +179,33 @@ async function check(name, fn) {
     assert.strictEqual(bothH.warnings.length, 2);
   });
 
+  // 8. הקומיט מכותרת ה-Worker גובר על version-meta המפגר (v0.7.0 הציג 81a4853 במקום ea8d63b)
+  await check('parseVersionHeader + refreshCommitFromServerHeader מעדכנים קומיט מכותרת x-esh27-version', async () => {
+    assert.strictEqual(hudMod.parseVersionHeader('v0.7.0 · #37 ea8d63b'), 'ea8d63b');
+    assert.strictEqual(hudMod.parseVersionHeader('v0.7.0 · #37'), null);
+    assert.strictEqual(hudMod.parseVersionHeader(null), null);
+    assert.strictEqual(hudMod.parseVersionHeader('x'.repeat(300) + ' ea8d63b'), null);
+    const info = { commit: '81a4853', commit_source: 'version-meta' };
+    const fakeFetch = (u, o) => {
+      assert.strictEqual(o.method, 'HEAD');
+      return Promise.resolve({ ok: true, headers: { get: k => (k === 'x-esh27-version' ? 'v0.7.0 · #37 ea8d63b' : null) } });
+    };
+    let called = 0;
+    await hudMod.refreshCommitFromServerHeader(info, fakeFetch, () => { called++; });
+    assert.strictEqual(info.commit, 'ea8d63b');
+    assert.strictEqual(info.commit_source, 'server-header');
+    assert.strictEqual(called, 1);
+    assert.ok(/\(ea8d63b\)/.test(hudMod.formatBadgeLabel(Object.assign({ semver: '0.7.0', build_number: 37 }, info))));
+    const keep = { commit: '81a4853' };
+    await hudMod.refreshCommitFromServerHeader(keep, () => Promise.resolve({ ok: true, headers: { get: () => null } }));
+    assert.strictEqual(keep.commit, '81a4853');
+    await hudMod.refreshCommitFromServerHeader(keep, () => Promise.reject(new Error('net')));
+    assert.strictEqual(keep.commit, '81a4853');
+    const pinned = { commit: 'aaaaaaa', git_host: { isSha: true } };
+    await hudMod.refreshCommitFromServerHeader(pinned, fakeFetch);
+    assert.strictEqual(pinned.commit, 'aaaaaaa');
+  });
+
   console.log(`תג גרסה + שער תקציב: ${passed}/${passed} בדיקות יחידה עברו.`);
 })().catch(e => {
   console.error('FAIL', e && e.stack ? e.stack : e);

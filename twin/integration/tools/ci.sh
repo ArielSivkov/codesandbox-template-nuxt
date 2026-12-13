@@ -45,6 +45,7 @@ unit() {
   run "שחזור תלת־ממד, שלב 2 על CPU (מצלמות, PSNR, PLY, תשאול קגל עם נסיגה, ניקוי תהליכים; torch/pycolmap – רק אם מותקנים)" python3 -m pytest recon/tests -q -rs -p no:cacheprovider
   run "סורק וידאו קצר וחופף (Q13: חדות, חפיפה, בחירת פריימים)" node scan/test-video-clip.js --unit
   run "שער סשן סריקה ווידאו (Q13)" python3 recon/session_gate.py
+  run "100 מוקדי הכוח: נתונים, צבעים, כרטיס, מצב עיר, בלי אתרים ביטחוניים" node integration/tools/test-power-centers.js
   run "תג גרסה אמיתי + שער תקציב 250k/120 (משימה 6)" node integration/tools/test-version-budget.js
   run "מצב אזורי: פענוח YZR1, נתוני האזור (אריחים, ספירות, תוויות, ים), אשדוד לא השתנתה" node integration/tools/test-regional.js
   run "מודיעין עירוני: נתוני אשדוד (מקורות, מיקומים בתוך העיר, צוות אדום), אבטחת HTML" node integration/tools/test-intel.js

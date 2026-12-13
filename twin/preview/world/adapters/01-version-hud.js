@@ -127,6 +127,34 @@
     }
   }
 
+  // התג בתצוגה המקדימה הציג קומיט ישן: version-meta.js מוטבע לפני הקומיט, ולכן תמיד מפגר בקומיט אחד.
+  // ה-Worker מגיש כל קובץ עם כותרת x-esh27-version ("v0.7.0 · #37 ea8d63b") לפי ה-COMMIT שהוא מושך מ-GitHub.
+  function parseVersionHeader(h) {
+    if (typeof h !== 'string' || h.length > 200) return null;
+    var m = h.match(/(?:^|\s)([0-9a-f]{7,40})\s*$/i);
+    return m ? m[1].toLowerCase() : null;
+  }
+
+  function refreshCommitFromServerHeader(info, fetchFn, onUpdate) {
+    if (!info || typeof fetchFn !== 'function' || (info.git_host && info.git_host.isSha)) return Promise.resolve(info);
+    try {
+      return Promise.resolve(fetchFn('js/version-meta.js', { method: 'HEAD', cache: 'no-store' })).then(function (res) {
+        var h = res && res.ok && res.headers && typeof res.headers.get === 'function' ? res.headers.get('x-esh27-version') : null;
+        var sha = parseVersionHeader(h);
+        if (sha) {
+          info.commit = sha.slice(0, 7);
+          if (sha.length > 7) info.commit_full = sha;
+          info.commit_source = 'server-header';
+          info.commit_stale_branch = false;
+          if (typeof onUpdate === 'function') onUpdate(info);
+        }
+        return info;
+      }).catch(function () { return info; });
+    } catch (_) {
+      return Promise.resolve(info);
+    }
+  }
+
   function formatBadgeLabel(info) {
     var v = (info && typeof info.semver === 'string' && info.semver.trim()) ? info.semver.trim() : DEFAULT_VERSION_INFO.semver;
     var bn = (info && (typeof info.build_number === 'number' || typeof info.build_number === 'string') && Number.isFinite(Number(info.build_number)) && Number(info.build_number) > 0) ? Number(info.build_number) : 0;
@@ -355,6 +383,12 @@
       if (!S.info.budgets || typeof S.info.budgets !== 'object' || Array.isArray(S.info.budgets)) S.info.budgets = DEFAULT_VERSION_INFO.budgets;
       if (!Array.isArray(S.info.highlights)) S.info.highlights = DEFAULT_VERSION_INFO.highlights;
       createDomHud(S.info);
+      if (typeof fetch === 'function' && typeof location !== 'undefined' && /^https?:$/.test(location.protocol || '')) {
+        refreshCommitFromServerHeader(S.info, function (u, o) { return fetch(u, o); }, function () {
+          if (myGen !== S.gen || !S.badgeEl) return;
+          try { S.badgeEl.textContent = formatBadgeLabel(S.info); } catch (_) {}
+        });
+      }
       if (api && typeof api.on === 'function') api.on('mode', function () { if (myGen !== S.gen) return; closePanel(); });
       if (typeof window !== 'undefined') {
         S.keyFn = function (e) { if (e && (e.code === 'Escape' || e.key === 'Escape') && S.panelOpen) { closePanel(); e._yzHandled = true; if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation(); } };
@@ -428,6 +462,8 @@
       parseGitHostRef: parseGitHostRef,
       resolveRuntimeVersion: resolveRuntimeVersion,
       refreshLiveCommitFromGitHub: refreshLiveCommitFromGitHub,
+      parseVersionHeader: parseVersionHeader,
+      refreshCommitFromServerHeader: refreshCommitFromServerHeader,
       formatBadgeLabel: formatBadgeLabel,
       formatVersionBadge: formatBadgeLabel,
       evaluateTelemetryHealth: evaluateTelemetryHealth
