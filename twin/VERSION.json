@@ -1,12 +1,12 @@
 {
   "product": "עולם 27 – העולם התאום ולוח היזם",
-  "semver": "0.7.5",
-  "next_rc": "0.7.5-rc.1",
-  "build_number": 42,
-  "rc_build_number": 42,
-  "commit": "8119d4e",
-  "branch_head_commit": "8119d4e",
-  "branch": "claude/world-074",
+  "semver": "0.7.6",
+  "next_rc": "0.7.6-rc.1",
+  "build_number": 43,
+  "rc_build_number": 43,
+  "commit": "2083f3d",
+  "branch_head_commit": "2083f3d",
+  "branch": "claude/world-076",
   "hud_branch_commit": "3b3f4dab",
   "released_at": "2026-12-13",
   "environment": "candidate",
@@ -85,6 +85,13 @@
     }
   ],
   "history": [
+    {
+      "version": "0.7.6",
+      "build": 43,
+      "date": "2026-12-13",
+      "owner": "Claude",
+      "summary": "0.7.5 + מרווח תקציב בטלפון חלש (החלטת הסנהדרין): ים דליל ב-tier=low (29k→7.5k משולשים, בלי שינוי נראה), LOD/חיתוך מוקדם לרכבים. במצב יציב 215.5k/250k (86%) במקום 237k (95%)."
+    },
     {
       "version": "0.7.5",
       "build": 42,
