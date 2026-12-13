@@ -1,12 +1,12 @@
 {
   "product": "עולם 27 – העולם התאום ולוח היזם",
-  "semver": "0.7.3",
-  "next_rc": "0.7.3-rc.1",
-  "build_number": 40,
-  "rc_build_number": 40,
-  "commit": "753dd81",
-  "branch_head_commit": "753dd81",
-  "branch": "claude/world-073",
+  "semver": "0.7.4",
+  "next_rc": "0.7.4-rc.1",
+  "build_number": 41,
+  "rc_build_number": 41,
+  "commit": "6cd8163",
+  "branch_head_commit": "6cd8163",
+  "branch": "claude/world-074",
   "hud_branch_commit": "3b3f4dab",
   "released_at": "2026-12-13",
   "environment": "candidate",
@@ -85,6 +85,13 @@
     }
   ],
   "history": [
+    {
+      "version": "0.7.4",
+      "build": 41,
+      "date": "2026-12-13",
+      "owner": "Claude",
+      "summary": "0.7.3 + תיקוני נחיל: קיפאון במצב אזורי/כדור (רקורסיית PMREM בזמן השהיה), שער תקציב tier=low ירוק (141→94 קריאות ציור בחיתוך פרוסטום), צילום אוטומטי בהשוואה, סיכות מוקדי הכוח מוסתרות באזורי, לוח מודיעין מוקטן עם 'טוס לשם'."
+    },
     {
       "version": "0.7.3",
       "build": 40,
