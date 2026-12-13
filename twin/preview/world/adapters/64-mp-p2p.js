@@ -12,7 +12,7 @@
 (function (root) {
   'use strict';
   const C = {
-    V: 1, MAX: 24, MAX_MSG: 512, MIN_GAP_MS: 120, OFFERS: 4, ANNOUNCE_S: 30, OFFER_TTL_S: 55, ICE_WAIT_MS: 2500, ITER: 60000,
+    V: 1, HB_S: 2, DEAD_S: 8, DISC_MS: 4000, MAX: 24, MAX_MSG: 512, MIN_GAP_MS: 120, OFFERS: 4, ANNOUNCE_S: 30, OFFER_TTL_S: 55, ICE_WAIT_MS: 2500, ITER: 60000,
     TRACKERS: ['wss://tracker.openwebtorrent.com', 'wss://tracker.webtorrent.dev'],   // נבדקו 13.12.2026 (btorrent.xyz לא ענה)
     ICE: [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }],
     // ממסר מותר: הציבוריים שברשימה (wss) או המחשב הזה (בדיקות). ממסר זר היה לומד מי נמצא בחדר.
@@ -54,9 +54,12 @@
     const pool = new Map();     // offer_id → {pc, dc, t}
     const tws = new Map();      // כתובת ממסר → WebSocket
     const last = new Map();     // מזהה → המצב האחרון (למצטרפים חדשים)
-    let key = null, ih = '', timer = 0, closed = false;
+    let key = null, ih = '', timer = 0, hbT = 0, closed = false;
+    const onHide = () => shut(1001);
     const emit = o => { if (closed) return; const cb = S.onmessage; if (typeof cb === 'function') { try { cb({ data: JSON.stringify(o) }); } catch (e) { /* */ } } };
-    const openPeers = () => [...S.peers.values()].filter(p => p.open && Number.isFinite(p.j));
+    // שחקן "חי" = ערוץ פתוח, אמר hello, ושמענו ממנו ב-DEAD_S השניות האחרונות (דופק כל HB_S). בלי זה מארח שסגר את הדף
+    // נשאר "disconnected/open" כ-30 ש' (עד שהדפדפן מוותר), כולם ממשיכים לשלוח אליו, ומצטרף חדש בוחר מארח אחר – שני מארחים.
+    const openPeers = () => [...S.peers.values()].filter(p => p.open && Number.isFinite(p.j) && !p.dead);
     const tx = (p, o) => { if (!p || !p.dc || p.dc.readyState !== 'open') return false; try { p.dc.send(typeof o === 'string' ? o : JSON.stringify(o)); return true; } catch (e) { return false; } };
     function elect() {
       const h = C.pickHost([{ id: self, j: joined }].concat(openPeers().map(p => ({ id: p.id, j: p.j }))));
@@ -68,13 +71,17 @@
       const dc = p.dc;
       dc.onopen = () => { p.open = true; tx(p, { t: 'hello', v: C.V, j: joined, n: myNick }); };
       dc.onclose = () => gone(p);
-      dc.onmessage = ev => onPeer(p, ev.data);
-      p.pc.onconnectionstatechange = () => { const s = p.pc.connectionState; if (s === 'failed' || s === 'closed') gone(p); };
+      dc.onmessage = ev => { p.rx = Date.now(); onPeer(p, ev.data); };
+      p.pc.onconnectionstatechange = () => {
+        const s = p.pc.connectionState;
+        if (s === 'failed' || s === 'closed') gone(p);
+        else if (s === 'disconnected') { clearTimeout(p.discT); p.discT = setTimeout(() => { if (p.pc.connectionState !== 'connected') gone(p); }, C.DISC_MS); }
+      };
     }
     function adopt(peerId, pc, dc) {   // חיבור חדש לשחקן. כפילות (שני הצדדים ענו בו-זמנית) → נשאר החיבור שבו ההצעה של המזהה הקטן
       const ex = S.peers.get(peerId);
       if (ex && !ex.dead) { try { pc.close(); } catch (e) { /* */ } return null; }
-      const p = { id: peerId, pc, dc, open: false, j: NaN, nick: '', gapT: 0 };
+      const p = { id: peerId, pc, dc, open: false, j: NaN, nick: '', gapT: 0, rx: Date.now() };
       S.peers.set(peerId, p); if (dc) wire(p); return p;
     }
     function gone(p) {
@@ -99,6 +106,8 @@
         return;
       }
       if (!Number.isFinite(p.j)) return;   // לפני hello – לא מקבלים כלום
+      if (o.t === 'hb') return;
+      if (o.t === 'leave') { gone(p); return; }
       if (o.t === 'full') { if (p.id === S.host) shut(4001); return; }
       if (o.t === 'bye') { if (p.id === S.host && typeof o.id === 'string' && o.id !== self && !S.peers.has(o.id)) { last.delete(o.id); emit({ t: 'bye', id: o.id }); } return; }
       if (o.t !== 's') return;
@@ -171,7 +180,9 @@
       w.onclose = () => { if (tws.get(w.url) === w || tws.get(url) === w) tws.delete(url); if (!closed && S.readyState === 0 && ![...tws.values()].some(x => x.readyState <= 1)) shut(1006); };
     }
     function shut(code) {
-      if (closed) return; closed = true; clearInterval(timer); S.readyState = 3;
+      if (closed) return; closed = true; clearInterval(timer); clearInterval(hbT); S.readyState = 3;
+      try { root.removeEventListener('pagehide', onHide); } catch (e) { /* */ }
+      for (const p of S.peers.values()) tx(p, '{"t":"leave"}');   // יציאה מסודרת: המארח הבא נבחר מיד, לא אחרי DEAD_S
       for (const w of tws.values()) { try { w.close(); } catch (e) { /* */ } } tws.clear();
       for (const o of pool.values()) { try { o.pc.close(); } catch (e) { /* */ } } pool.clear();
       for (const p of [...S.peers.values()]) { p.dead = true; try { p.pc.close(); } catch (e) { /* */ } } S.peers.clear();
@@ -188,13 +199,15 @@
       else { const h = S.peers.get(S.host); if (!tx(h, o)) for (const q of openPeers()) tx(q, o); }   // מארח לא זמין לרגע – לכולם ישירות
     };
     S.close = code => shut(code || 1000);
-    S.info = () => ({ id: self, role: S.role, host: S.host, peers: openPeers().map(p => ({ id: p.id, nick: p.nick, j: p.j })), trackers: [...tws.entries()].map(([u, w]) => u + ':' + w.readyState), stats: Object.assign({}, S.stats) });
+    S.info = () => ({ id: self, role: S.role, host: S.host, peers: openPeers().map(p => ({ id: p.id, nick: p.nick, j: p.j })), links: [...S.peers.values()].map(p => p.nick + ':' + (p.pc && p.pc.connectionState) + '/' + (p.dc ? p.dc.readyState : '-')), trackers: [...tws.entries()].map(([u, w]) => u + ':' + w.readyState), stats: Object.assign({}, S.stats) });
     (async () => {
       try { key = await C.key(room); ih = await C.infoHash(room); } catch (e) { shut(1011); return; }
       if (!trackers.length) { shut(1008); return; }
       if (closed) return;   // נסגר בזמן גזירת המפתח
       for (const u of trackers) dial(u);
       timer = setInterval(() => { for (const u of trackers) dial(u); announce(); }, C.ANNOUNCE_S * 1000);
+      hbT = setInterval(() => { const t = Date.now(); for (const p of [...S.peers.values()]) { if (!p.open) continue; if (t - p.rx > C.DEAD_S * 1000) gone(p); else tx(p, '{"t":"hb"}'); } }, C.HB_S * 1000);
+      try { root.addEventListener('pagehide', onHide); } catch (e) { /* */ }
     })();
     return S;
   }

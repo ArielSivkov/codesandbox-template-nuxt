@@ -34,9 +34,25 @@ pre{background:#0a111b;padding:8px;border-radius:8px;font-size:12px;direction:lt
     s.onclose = ev => { LAB.closed = ev.code; st.textContent = 'נסגר ' + ev.code; };
   }
   open();
+  // משחק תופסת: ?chase=1 – רודף אחרי השחקן הקרוב (5 מ'/ש'). ?wp=dx,dy;dx,dy… – הולך בין נקודות (6 מ'/ש'); LAB.setWp([[dx,dy],…]) מחליף בזמן ריצה.
+  const CHASE = qs.get('chase') === '1'; let wp = (qs.get('wp') || '').split(';').map(t => t.split(',').map(Number)).filter(a => a.length === 2 && a.every(Number.isFinite)), wi = 0;
+  LAB.tags = 0; LAB.setWp = a => { wp = a; wi = 0; };
+  let pos = null, lastT = performance.now(), tagCool = 0;
+  function step() {
+    const t = performance.now(), dt = Math.min((t - lastT) / 1000, 1.2); lastT = t;   // לשונית ברקע מקבלת טיימר פעם בשנייה – לא להאט את השחקן שלה
+    if (!pos) { const a0 = phase; pos = { E: E0 + Math.cos(a0) * 60, N: N0 + Math.sin(a0) * 60 }; }
+    const toward = (tx, ty, sp) => { const dx = tx - pos.E, dy = ty - pos.N, d = Math.hypot(dx, dy); if (d > 0.01) { const k = Math.min(1, sp * dt / d); pos.E += dx * k; pos.N += dy * k; } return d; };
+    if (CHASE) {
+      let best = null, bd = 1e9; for (const p of peers.values()) { const d = Math.hypot(p.E - pos.E, p.N - pos.N); if (d < bd) { bd = d; best = p; } }
+      if (best) { toward(best.E, best.N, 5); if (bd < 8 && t > tagCool) { LAB.tags++; tagCool = t + 3000; LAB.lastTag = best.nm; } }
+    } else if (wp.length) { const w = wp[wi % wp.length]; if (toward(E0 + w[0], N0 + w[1], 6) < 1) wi++; }
+    else { const a = phase + t / 2000; pos = { E: E0 + Math.cos(a) * 80, N: N0 + Math.sin(a) * 80 }; }
+    pos.E = Math.max(E0 - 100, Math.min(E0 + 100, pos.E)); pos.N = Math.max(N0 - 100, Math.min(N0 + 100, pos.N));
+    return pos;
+  }
   setInterval(() => {   // 5 פעמים בשנייה, כמו העולם
     const s = LAB.sock; if (!s || s.readyState !== 1) return;
-    const a = phase + performance.now() / 2000; LAB.me = { E: E0 + Math.cos(a) * 80, N: N0 + Math.sin(a) * 80 };
+    const p = step(), a = Math.atan2(p.N - N0, p.E - E0); LAB.me = { E: p.E, N: p.N };
     s.send(JSON.stringify({ t: 's', E: +LAB.me.E.toFixed(1), N: +LAB.me.N.toFixed(1), y: 2, h: a, m: 'walk', v: 3 })); LAB.sent++;
   }, 200);
   const px = (E, N) => [210 + (E - E0) * 2, 210 - (N - N0) * 2];
@@ -45,7 +61,7 @@ pre{background:#0a111b;padding:8px;border-radius:8px;font-size:12px;direction:lt
     const s = LAB.sock, info = s && s.info ? s.info() : null;
     for (const [id, p] of peers) { const [x, y] = px(p.E, p.N); g.fillStyle = '#e6b84d'; g.beginPath(); g.arc(x, y, 8, 0, 6.29); g.fill(); g.fillStyle = '#eef3f8'; g.fillText((info && info.host === id ? '👑 ' : '') + p.nm, x, y - 12); }
     if (LAB.me) { const [x, y] = px(LAB.me.E, LAB.me.N); g.fillStyle = '#5fd38d'; g.beginPath(); g.arc(x, y, 8, 0, 6.29); g.fill(); g.fillStyle = '#eef3f8'; g.fillText((info && info.role === 'host' ? '👑 ' : '') + 'אני', x, y - 12); }
-    if (info) st.textContent = JSON.stringify({ role: info.role, peers: info.peers.map(p => p.nick), trackers: info.trackers, stats: info.stats, sent: LAB.sent, recv: LAB.recv }, null, 1);
+    if (info) st.textContent = JSON.stringify({ tags: LAB.tags, role: info.role, peers: info.peers.map(p => p.nick), trackers: info.trackers, stats: info.stats, sent: LAB.sent, recv: LAB.recv }, null, 1);
     requestAnimationFrame(draw);
   })();
 })();
