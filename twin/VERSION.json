@@ -1,11 +1,11 @@
 {
   "product": "עולם 27 – העולם התאום ולוח היזם",
-  "semver": "0.7.4",
-  "next_rc": "0.7.4-rc.1",
-  "build_number": 41,
-  "rc_build_number": 41,
-  "commit": "6cd8163",
-  "branch_head_commit": "6cd8163",
+  "semver": "0.7.5",
+  "next_rc": "0.7.5-rc.1",
+  "build_number": 42,
+  "rc_build_number": 42,
+  "commit": "8119d4e",
+  "branch_head_commit": "8119d4e",
   "branch": "claude/world-074",
   "hud_branch_commit": "3b3f4dab",
   "released_at": "2026-12-13",
@@ -85,6 +85,13 @@
     }
   ],
   "history": [
+    {
+      "version": "0.7.5",
+      "build": 42,
+      "date": "2026-12-13",
+      "owner": "Claude",
+      "summary": "איחוד שני הענפים שמוספרו 0.7.3 #40: 0.7.4 (אזורי, מודיעין, 100 מוקדי הכוח, P2P, תיקוני קיפאון ותקציב) + חוף הנמל לפי צילומי 12.12 (claude/world-coast: חול, מדף כורכר, חומת הנמל, טיילת)."
+    },
     {
       "version": "0.7.4",
       "build": 41,
