@@ -1,32 +1,46 @@
 {
  "size": "360x800",
  "apply": true,
- "score_before": 77.502,
- "score_after": 77.502,
+ "score_before": 62.66,
+ "score_after": 62.66,
  "noise": {
-  "raw": 0.010000000000005116,
-  "thr": 0.25
+  "raw": 1.3100000000000023,
+  "thr": 2.6200000000000045
  },
  "nofill": {
-  "without": 77.788,
-  "with": 77.78852263486039
+  "without": 62.658,
+  "with": 62.659499999999944
  },
  "accepted": [],
- "trials": [
-  {
-   "id": "w551029938",
-   "before": 85.73,
-   "after": 85.64,
-   "kept": false,
-   "why": "שיפור -0.09 ≤ סף 0.25"
+ "variants": {
+  "mapillary": {
+   "best": "C",
+   "rows": {
+    "A": {
+     "n": 4,
+     "score": 37.615,
+     "vsRef": -17.002499999999998
+    },
+    "B": {
+     "n": 40,
+     "score": 58.804500000000004,
+     "vsRef": null
+    },
+    "C": {
+     "n": 40,
+     "score": 62.659499999999994,
+     "vsRef": 3.8549999999999995
+    },
+    "D": {
+     "n": 40,
+     "score": 62.50450000000001,
+     "vsRef": 3.6999999999999984
+    }
+   }
   }
- ],
- "unsafe": 11,
+ },
+ "trials": [],
+ "unsafe": 12,
  "proposals": 7,
- "synthetic": {
-  "mean": 77.295,
-  "min": 74.31,
-  "psnr_db": 22.648333333333337,
-  "psnr_below_db": 33.42666666666666
- }
+ "synthetic": null
 }
