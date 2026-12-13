@@ -180,7 +180,6 @@ function decodeBuildings(t, v) {
     for (let i = 0; i < n; i++) { const x = p[i * 2], z = p[i * 2 + 1]; minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); cx += x; cz += z;
       const j = (i + 1) % n; per += Math.hypot(p[j * 2] - x, p[j * 2 + 1] - z); }
     const _ov = (b.i != null && window.YZ_BOVR && Object.prototype.hasOwnProperty.call(window.YZ_BOVR, b.i)) ? window.YZ_BOVR[b.i] : null, base = b.z / 10, h = _ov && _ov.h ? _ov.h : Math.max(3, b.h / 10);
-    const ind = /industrial|warehouse|manufacture|cowshed/.test(b.t) || (b.a > 2500 && b.f <= 3);
     if (_ov && _ov.hide) { (window.YZ_BOVR_HIDDEN = window.YZ_BOVR_HIDDEN || {})[b.i] = { x: cx / n, z: cz / n, note: _ov.note }; continue; }   // רחוב חי: בניין כללי שבתמונות הוא צמחייה
     // עקיפה עם σ משלה (גבהי שון: {h, f, s, src, c}) – ה-σ, טווח הקומות, המקור והביטחון שייכים לגובה המוצג, לא לגובה האריח
     // שהוחלף (אחרת כרטיס הבניין הראה גובה מדוד עם ±6 מ' ו"משוער, לא נמדד"). טווח הקומות לפי heights.py m_to_floors ולפי השימוש (למטה).
@@ -194,6 +193,8 @@ function decodeBuildings(t, v) {
     const _g = /^(house|detached|semidetached_house|bungalow|roof|garages?|shed|kiosk|hut|greenhouse|cowshed|carport|apartments|residential|dormitory|terrace)$/.test(_ty) ? 'r'
       : /^(commercial|retail|school|kindergarten|university|college|public|civic|synagogue|townhall|hospital|office|train_station|transportation|church|mosque|sports_hall|sports_centre|hotel)$/.test(_ty) ? 'p'
       : /^(industrial|warehouse|manufacture|hangar)$/.test(_ty) ? 'i' : 'u';
+    // #14: שטח גדול ונמוך = תעשייה רק כשהשימוש לא ציבורי/מסחרי (קניון, בית ספר, אולם ספורט בני 3 קומות ו-2500+ מ"ר אינם מפעל)
+    const ind = /industrial|warehouse|manufacture|cowshed/.test(b.t) || (_g !== 'p' && b.a > 2500 && b.f <= 3);
     const _lo = Math.max(2.5, h - _os), _hi = h + _os;
     const _sfl = _g === 'r' ? _m2f(_lo) : _sf(_lo, _g === 'i' ? 5.0 : 4.0), _sfh = _g === 'p' ? _sf(_hi, 4.0) : _g === 'i' ? _sf(_hi, 5.0) : _m2f(_hi);
     out.push({ id: b.i, name: b.n || '', type: b.t || '', area: b.a, base, h, top: base + h, sigma: _os || b.s / 10, floors: _fo, ty: _ov ? _ov.ty : undefined, ovr: _ov ? _ov.note : undefined,
@@ -463,7 +464,7 @@ W.updateTrees = function (px, pz, scene) {
   if (!TREES) { if (!TREE_GEO) return; const fm = floraMat(); TREES = new T.InstancedMesh(TREE_GEO, fm || MAT.palm, 180); if (fm) TREES.customDepthMaterial = MAT.floraDepth; TREES.castShadow = true; TREES.frustumCulled = false; scene.add(TREES); }
   const cand = []; for (const t of W.tiles.values()) { const P = t.treeXZ; if (!P || !t.furn || !t.furn.visible) continue; for (let i = 0; i < P.length; i += 2) { const d = (P[i] - px) ** 2 + (P[i + 1] - pz) ** 2; if (d < 220 * 220) cand.push([d, P[i], P[i + 1], t]); } }
   cand.sort((a, b) => a[0] - b[0]); const m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), s = new T.Vector3(); let k = 0;
-  for (const [, x, z, t] of cand) { if (k >= 180) break; const hs = hash32(x.toFixed(1) + z.toFixed(1)), sc = 0.75 + (hs % 50) / 100; e.set(0, (hs % 628) / 100, 0); q.setFromEuler(e); s.set(sc, sc * (0.9 + (hs >> 5) % 20 / 100), sc);
+  for (const [, x, z, t] of cand) { if (k >= 180) break; if (W.nearSeam(x, z, 15) && !W.roadClear(x, z, 0.8)) continue; const hs = hash32(x.toFixed(1) + z.toFixed(1)), sc = 0.75 + (hs % 50) / 100; e.set(0, (hs % 628) / 100, 0); q.setFromEuler(e); s.set(sc, sc * (0.9 + (hs >> 5) % 20 / 100), sc);
     m.compose(new T.Vector3(x, tileH(t, x + W.OX, W.OY - z) - 0.1, z), q, s); const tn = 0.88 + (hs >> 9) % 25 / 100, hu = ((hs >> 13) % 21 - 10) / 100; TREES.setColorAt(k, _tc.setRGB(tn * (1 + hu), tn, tn * (1 - hu))); TREES.setMatrixAt(k++, m); }   // גוון ובהירות לכל עץ
   TREES.count = k; TREES.instanceMatrix.needsUpdate = true; if (TREES.instanceColor) TREES.instanceColor.needsUpdate = true;
 };
@@ -480,7 +481,7 @@ W.updateStreet = function (px, pz, scene) {
     for (const p of t.sigPoles || []) { const d = (p.x - px) ** 2 + (p.z - pz) ** 2; if (d < 250 * 250) cp.push([d, p]); }
     const Z = t.zebra || []; for (let i = 0; i < Z.length; i += 7) { const d = (Z[i] - px) ** 2 + (Z[i + 1] - pz) ** 2; if (d < 250 * 250) cz.push(i, Z); } }
   cp.sort((a, b) => a[0] - b[0]); const m = new T.Matrix4(), lp = new T.Matrix4(), q = new T.Quaternion(), one = new T.Vector3(1, 1, 1), up = new T.Vector3(0, 1, 0), off = new T.Vector3(); let k = 0; STREET.poles = [];
-  for (const [, p] of cp) { if (k >= 64) break; q.setFromAxisAngle(up, p.yaw); const base = new T.Vector3(p.x, p.y, p.z); m.compose(base, q, one); STREET.pm.setMatrixAt(k, m);
+  for (const [, p] of cp) { if (k >= 64) break; if (W.nearSeam(p.x, p.z, 15) && !W.roadClear(p.x, p.z, 0.3)) continue; q.setFromAxisAngle(up, p.yaw); const base = new T.Vector3(p.x, p.y, p.z); m.compose(base, q, one); STREET.pm.setMatrixAt(k, m);
     for (let j = 0; j < 3; j++) { off.set(0, 3.57 - j * 0.32, 0); lp.compose(off.applyQuaternion(q).add(base), q, one); STREET.lm.setMatrixAt(k * 3 + j, lp); } STREET.poles.push(p); k++; }
   STREET.pm.count = k; STREET.lm.count = k * 3; STREET.pm.instanceMatrix.needsUpdate = STREET.lm.instanceMatrix.needsUpdate = true; sigT = -1;
   const n = cz.length / 2, P = new Float32Array(n * 18);
@@ -649,6 +650,12 @@ W.roadClear = function (x, z, m) {
     for (const r of t.roads) { const p = r.p, hw = r.w / 2 + mm; for (let k = 0; k < p.length / 2 - 1; k++) { const ax = p[k * 2], az = p[k * 2 + 1], dx = p[k * 2 + 2] - ax, dz = p[k * 2 + 3] - az, l2 = dx * dx + dz * dz || 1e-9;
       let s = ((x - ax) * dx + (z - az) * dz) / l2; s = s < 0 ? 0 : s > 1 ? 1 : s; const qx = ax + dx * s - x, qz = az + dz * s - z; if (qx * qx + qz * qz < hw * hw) return false; } } }
   return true;
+};
+/** #14: קרוב (≤ m מ') לתפר אריח – שם ההצבה בבניית האריח לא ראתה את כבישי השכן שעוד לא נטען, ולכן בודקים שוב בזמן ההצגה */
+W.nearSeam = function (x, z, m) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+  const mm = Number.isFinite(m) ? m : 15, e = ((x + W.OX) % TILE + TILE) % TILE, n = ((W.OY - z) % TILE + TILE) % TILE;
+  return e < mm || n < mm || e > TILE - mm || n > TILE - mm;
 };
 /** האם על כביש (לפיזיקת רכב) */
 W.onRoad = function (x, z) {

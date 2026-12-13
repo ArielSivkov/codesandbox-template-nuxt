@@ -273,9 +273,30 @@
     lastTileCount: -1
   };
 
+  // #7 (הרחבת תיקון הקונוס #3): משואה במרחק ≤120 מ' אופקית ופחות מ-40 מ' מתחת למצלמה מוסתרת – ברחוב (view=eye, הליכה)
+  // היא עמוד בגובה אדם שמכסה את המבט. מלמעלה (רחפן, עין גדולה) היא נשארת סימון.
+  var NEAR_HIDE_M = 120, NEAR_HIDE_DY = 40;
+  function beaconHiddenNear(cam, x, y, z) {
+    if (!cam || !Number.isFinite(cam.x) || !Number.isFinite(cam.z) || !Number.isFinite(x) || !Number.isFinite(z)) return false;
+    var dy = (Number.isFinite(cam.y) ? cam.y : 0) - (Number.isFinite(y) ? y : 0);
+    return Math.hypot(cam.x - x, cam.z - z) < NEAR_HIDE_M && dy < NEAR_HIDE_DY;
+  }
+
+  function writeBeaconMatrices(THREE) {
+    if (!S.beaconsMesh || !S.localPos) return;
+    var dummy = new THREE.Object3D();
+    for (var i = 0; i < S.localPos.length; i++) {
+      var q = S.localPos[i];
+      dummy.position.set(q.x, q.y, q.z);
+      dummy.scale.setScalar(S.hiddenMask && S.hiddenMask[i] ? 0 : 1);
+      dummy.updateMatrix();
+      S.beaconsMesh.setMatrixAt(i, dummy.matrix);
+    }
+    S.beaconsMesh.instanceMatrix.needsUpdate = true;
+  }
+
   function placeMissionBeacons(THREE, world, originE, originN) {
     if (!S.beaconsMesh || !S.group) return;
-    var dummy = new THREE.Object3D();
     var baseY = S.group.position.y || 0;
     var hasH = !!(world && world.data && typeof world.data.H === 'function');
     for (var i = 0; i < ASHDOD_YAZAM_MISSIONS.length; i++) {
@@ -291,11 +312,9 @@
           if (Number.isFinite(gy) && gy > 0) ly = gy - baseY;
         } catch (_) {}
       }
-      dummy.position.set(lx, ly, lz);
-      dummy.updateMatrix();
-      S.beaconsMesh.setMatrixAt(i, dummy.matrix);
+      (S.localPos = S.localPos || [])[i] = { x: lx, y: ly, z: lz };
     }
-    S.beaconsMesh.instanceMatrix.needsUpdate = true;
+    writeBeaconMatrices(THREE);
     S.lastBaseY = baseY;
     S.lastTileCount = (world && world.data && world.data.tiles) ? world.data.tiles.size : 0;
   }
@@ -303,6 +322,7 @@
   var ADAPTER_SPEC = Object.freeze({
     id: 'missions-and-avatar-style',
     order: 60,
+    late: true,   // #7: אחרי מצב המצלמה – אחרת ההסתרה מקרוב נמדדת מול מצלמת הפריים הקודם (במצב dev: מצלמת ההולך)
     init: function (world) {
       ADAPTER_SPEC.dispose(S.worldRef || world);
       var THREE = (world && world.THREE) || (typeof window !== 'undefined' ? window.THREE : null);
@@ -376,6 +396,12 @@
       if (S.threeRef && (S.lastBaseY !== S.group.position.y || S.lastTileCount !== tc)) {
         try { placeMissionBeacons(S.threeRef, w, ASHDOD_YAZAM_MISSIONS[0].e, ASHDOD_YAZAM_MISSIONS[0].n); } catch (_) {}
       }
+      var cam = w && w.camera && w.camera.position;
+      if (cam && S.localPos && S.threeRef) {
+        var gp = S.group.position, mask = '', hm = [];
+        for (var k = 0; k < S.localPos.length; k++) { var lp = S.localPos[k], hd = beaconHiddenNear(cam, gp.x + lp.x, gp.y + lp.y, gp.z + lp.z); hm.push(hd); mask += hd ? '1' : '0'; }
+        if (mask !== S.hiddenKey) { S.hiddenKey = mask; S.hiddenMask = hm; try { writeBeaconMatrices(S.threeRef); } catch (_) {} }
+      }
       var safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 0.016;
       S.clockSec += safeDt;
       if (S.beaconsMesh && S.beaconsMesh.material) {
@@ -396,6 +422,7 @@
       S.threeRef = null;
       S.lastBaseY = null;
       S.lastTileCount = -1;
+      S.localPos = null; S.hiddenMask = null; S.hiddenKey = '';
       if (typeof window !== 'undefined' && window.ESH27_MissionB) { try { window.ESH27_MissionB = null; } catch (_) {} }
       if (!S.group) return;
       if (targetWorld && targetWorld.scene && typeof targetWorld.scene.remove === 'function') { try { targetWorld.scene.remove(S.group); } catch (_) {} }
@@ -438,6 +465,7 @@
         return true;
       },
       getActiveStyle: function () { return S.activeStyle; },
+      beaconStats: function () { return { placed: S.localPos ? S.localPos.length : 0, hiddenKey: S.hiddenKey || '' }; },
       evaluateMissionStep: evaluateMissionStep,
       estimateHeightFromReference: estimateHeightFromReference,
       countObjectTriangles: countObjectTriangles
@@ -456,7 +484,8 @@
       buildProceduralStyleAvatar: buildProceduralStyleAvatar,
       evaluateMissionStep: evaluateMissionStep,
       estimateHeightFromReference: estimateHeightFromReference,
-      countObjectTriangles: countObjectTriangles
+      countObjectTriangles: countObjectTriangles,
+      beaconHiddenNear: beaconHiddenNear
     });
   }
 })();

@@ -28,6 +28,7 @@
     id: 'step-ecosystem-bridge',
     name: 'גשר עולם היזמים ו-204 מכלולי STEP/GLB (A27 Rev 8.3)',
     order: 68,
+    late: true,   // #3/#7: ההסתרה מקרוב נמדדת מול המצלמה של הפריים הנוכחי (אחרי מצב המצלמה)
     init: function (world) {
       var T = window.THREE;
       if (!T || typeof T.Group !== 'function' || typeof T.CylinderGeometry !== 'function' || typeof T.MeshStandardMaterial !== 'function' || typeof T.InstancedMesh !== 'function' || typeof T.Object3D !== 'function' || typeof T.Color !== 'function') return;
