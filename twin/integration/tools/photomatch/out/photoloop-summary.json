@@ -1,0 +1,46 @@
+{
+ "size": "360x800",
+ "apply": true,
+ "score_before": 62.66,
+ "score_after": 62.66,
+ "noise": {
+  "raw": 1.3100000000000023,
+  "thr": 2.6200000000000045
+ },
+ "nofill": {
+  "without": 62.658,
+  "with": 62.659499999999944
+ },
+ "accepted": [],
+ "variants": {
+  "mapillary": {
+   "best": "C",
+   "rows": {
+    "A": {
+     "n": 4,
+     "score": 37.615,
+     "vsRef": -17.002499999999998
+    },
+    "B": {
+     "n": 40,
+     "score": 58.804500000000004,
+     "vsRef": null
+    },
+    "C": {
+     "n": 40,
+     "score": 62.659499999999994,
+     "vsRef": 3.8549999999999995
+    },
+    "D": {
+     "n": 40,
+     "score": 62.50450000000001,
+     "vsRef": 3.6999999999999984
+    }
+   }
+  }
+ },
+ "trials": [],
+ "unsafe": 12,
+ "proposals": 7,
+ "synthetic": null
+}

@@ -97,7 +97,7 @@ def solve_moon(mm, f35):
     s_ = least_squares(resid, [m['az'], 0.0]); return float(s_.x[0] % 360), float(s_.x[1])
 
 def main():
-    out = sys.argv[sys.argv.index('--out') + 1] if '--out' in sys.argv else '/home/claude/swarm/photomatch-out'
+    out = sys.argv[sys.argv.index('--out') + 1] if '--out' in sys.argv else os.environ.get('PM_OUT') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out')
     os.makedirs(os.path.join(out, 'calib'), exist_ok=True)
     notes = json.load(open(NOTES, encoding='utf-8')); C = notes['calibration']; wm = C['watermark_boxes']
     res = {'method': __doc__.strip().splitlines()[0], 'selftest': selftest(), 'pairs': {}, 'anchors': {}, 'photos': {}}

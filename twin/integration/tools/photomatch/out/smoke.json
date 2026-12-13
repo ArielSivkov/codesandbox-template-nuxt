@@ -1,0 +1,133 @@
+{
+ "base": "http://127.0.0.1:8944/integration/world/index.html",
+ "runs": {
+  "default": {
+   "ready_s": 3.197,
+   "console_errors": [],
+   "warnings": [],
+   "overlays": {
+    "fill": {
+     "on": true,
+     "tiles": 14,
+     "added": 1004,
+     "errors": 0
+    },
+    "photoloop": {
+     "on": true,
+     "entries": 0,
+     "applied": 0,
+     "skipped": 0
+    }
+   },
+   "tiles_loaded": 3,
+   "buildings_loaded": 718,
+   "fill_loaded": 163,
+   "fill_src": {
+    "N": 160,
+    "V": 3
+   },
+   "faults": 0,
+   "card": {
+    "id": "ovt:3aaca4bdccd14fae",
+    "shows_estimated": true,
+    "shows_source_note": true,
+    "shows_overture": true
+   }
+  },
+  "gapfill_off": {
+   "ready_s": 2.784,
+   "console_errors": [],
+   "warnings": [],
+   "overlays": {
+    "fill": {
+     "on": false,
+     "tiles": 0,
+     "added": 0,
+     "errors": 0
+    },
+    "photoloop": {
+     "on": false,
+     "entries": 0,
+     "applied": 0,
+     "skipped": 0
+    }
+   },
+   "tiles_loaded": 2,
+   "buildings_loaded": 555,
+   "fill_loaded": 0,
+   "fill_src": {},
+   "faults": 0,
+   "card": null
+  }
+ },
+ "shots": [
+  {
+   "spot": "1404,5325",
+   "fill_in_cell": 29,
+   "tag": "before",
+   "png": "/home/user/codesandbox-template-nuxt/twin/integration/tools/photomatch/out/gapfill/spot-1404_5325-before.png",
+   "cam_sample": {
+    "E": 168476,
+    "N": 638996
+   },
+   "errors": [
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)",
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)",
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)",
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)",
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)",
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)"
+   ]
+  },
+  {
+   "spot": "1404,5325",
+   "fill_in_cell": 29,
+   "tag": "after",
+   "png": "/home/user/codesandbox-template-nuxt/twin/integration/tools/photomatch/out/gapfill/spot-1404_5325-after.png",
+   "cam_sample": {
+    "E": 168476,
+    "N": 638996
+   },
+   "errors": [
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)",
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)",
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)",
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)",
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)",
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)"
+   ]
+  },
+  {
+   "spot": "1419,5275",
+   "fill_in_cell": 29,
+   "tag": "before",
+   "png": "/home/user/codesandbox-template-nuxt/twin/integration/tools/photomatch/out/gapfill/spot-1419_5275-before.png",
+   "cam_sample": {
+    "E": 170276,
+    "N": 632996
+   },
+   "errors": [
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)",
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)",
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)",
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)"
+   ]
+  },
+  {
+   "spot": "1419,5275",
+   "fill_in_cell": 29,
+   "tag": "after",
+   "png": "/home/user/codesandbox-template-nuxt/twin/integration/tools/photomatch/out/gapfill/spot-1419_5275-after.png",
+   "cam_sample": {
+    "E": 170276,
+    "N": 632996
+   },
+   "errors": [
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)",
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)",
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)",
+    "console: Failed to load resource: the server responded with a status of 404 (File not found)"
+   ]
+  }
+ ]
+}

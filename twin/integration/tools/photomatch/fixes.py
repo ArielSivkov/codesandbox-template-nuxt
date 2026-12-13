@@ -37,7 +37,7 @@ def line_of(path, needle):
 def rel(p): return os.path.relpath(p, os.path.join(TWIN, '..'))
 
 def main():
-    a = sys.argv; out = a[a.index('--out') + 1] if '--out' in a else '/home/claude/swarm/photomatch-out'; size = a[a.index('--size') + 1] if '--size' in a else '360x800'
+    a = sys.argv; out = a[a.index('--out') + 1] if '--out' in a else os.environ.get('PM_OUT') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out'); size = a[a.index('--size') + 1] if '--size' in a else '360x800'
     J = {j['id']: j for j in json.load(open(os.path.join(out, 'jobs.json'), encoding='utf-8'))['jobs']}
     M = json.load(open(os.path.join(out, 'compare', 'metrics.json'), encoding='utf-8'))
     ids = [i for i in sorted(M) if size in M[i]]
