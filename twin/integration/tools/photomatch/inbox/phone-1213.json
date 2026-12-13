@@ -2,10 +2,14 @@
  "v": 1,
  "source": "9 תמונות טלפון של אריאל, 13.12.2026 13:21–13:23, מקומה גבוהה מול אסותא. עותקים מוקטנים בלי EXIF: twin/data/photos/scan-1213/",
  "zone": "ashdod-ne-assuta",
- "pose": {"kind": "estimated_from_content", "eye_m": 55, "accuracy": "coarse (privacy)", "gps": false},
+ "pose": {
+  "kind": "estimated_from_content",
+  "eye_m": 55,
+  "accuracy": "coarse (privacy)",
+  "gps": false
+ },
  "why_not_auto": "אין GPS/כיוון, אין poses ל-photoloop. גבהים משוערים חזותית בלבד והתאמת מזהה לבניין לא אומתה – לא נכנס ל-overrides/photoloop-v1.json בלי אישור הבעלים.",
- "candidates": [
-  {"ids": ["w547646787","w547646786","w547646785","w547646784","w547646779","w547648251","w547757177","w547757180"], "now": "8 ק' (R, 25 מ')", "photo": "מגדלים 20–22 ק' / גושים 11–12 ק'"}
- ],
- "analysis_ref": "twin/data/photos/scan-1213/REPORT.md"
+ "candidates": [],
+ "analysis_ref": "twin/data/photos/scan-1213/REPORT.md",
+ "note_1213b": "בוטל: המזהים שהוצעו (w547646787 וכו') מדודים בשכבה 13 (למשל 35.9 מ'). הפער שנמצא הוא טיפוס (וילות), תוקן ב-0.7.7 בענף claude/world-077-heights."
 }
