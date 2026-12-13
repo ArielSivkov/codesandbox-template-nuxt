@@ -338,6 +338,23 @@
     document.body.appendChild(panel);
     S.badgeEl = badge;
     S.panelEl = panel;
+    stampIdentity(info);
+  }
+
+  // הקומיט חשוף ל-DOM: data-commit על התג ו-<meta name="w27-ver"> (62-telemetry קורא ממנו; בלעדיו ver ריק תמיד).
+  function stampIdentity(info) {
+    if (typeof document === 'undefined' || !info) return;
+    var commit = typeof info.commit === 'string' ? info.commit : '';
+    try {
+      if (S.badgeEl) {
+        S.badgeEl.setAttribute('data-commit', commit);
+        S.badgeEl.setAttribute('data-source', String(info.commit_source || ''));
+      }
+      var head = document.head || document.documentElement;
+      var m = document.querySelector('meta[name="w27-ver"]');
+      if (!m && head) { m = document.createElement('meta'); m.setAttribute('name', 'w27-ver'); head.appendChild(m); }
+      if (m) m.setAttribute('content', formatBadgeLabel(info));
+    } catch (_) {}
   }
 
   function renderPanelHtml(info, metrics, health) {
@@ -388,6 +405,7 @@
         refreshCommitFromServerHeader(S.info, function (u, o) { return fetch(u, o); }, function () {
           if (myGen !== S.gen || !S.badgeEl) return;
           try { S.badgeEl.textContent = formatBadgeLabel(S.info); } catch (_) {}
+          stampIdentity(S.info);
         });
       }
       if (api && typeof api.on === 'function') api.on('mode', function () { if (myGen !== S.gen) return; closePanel(); });
@@ -465,6 +483,7 @@
       refreshLiveCommitFromGitHub: refreshLiveCommitFromGitHub,
       parseVersionHeader: parseVersionHeader,
       refreshCommitFromServerHeader: refreshCommitFromServerHeader,
+      stampIdentity: stampIdentity,
       formatBadgeLabel: formatBadgeLabel,
       formatVersionBadge: formatBadgeLabel,
       evaluateTelemetryHealth: evaluateTelemetryHealth
