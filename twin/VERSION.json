@@ -1,12 +1,12 @@
 {
   "product": "עולם 27 – העולם התאום ולוח היזם",
-  "semver": "0.7.2",
-  "next_rc": "0.7.2-rc.1",
-  "build_number": 39,
-  "rc_build_number": 39,
-  "commit": "d96d910",
-  "branch_head_commit": "d96d910",
-  "branch": "claude/world-072",
+  "semver": "0.7.3",
+  "next_rc": "0.7.3-rc.1",
+  "build_number": 40,
+  "rc_build_number": 40,
+  "commit": "a62472f",
+  "branch_head_commit": "a62472f",
+  "branch": "claude/world-073",
   "hud_branch_commit": "3b3f4dab",
   "released_at": "2026-12-13",
   "environment": "candidate",
@@ -85,6 +85,13 @@
     }
   ],
   "history": [
+    {
+      "version": "0.7.3",
+      "build": 40,
+      "date": "2026-12-13",
+      "owner": "Claude",
+      "summary": "0.7.2 + 100 מוקדי הכוח (מצב המדינה, claude/power-centers) + מרובה משתתפים חינמי P2P (?mpnet=p2p, claude/mp-free). תג הגרסה מתעדכן מכותרת ה-Worker."
+    },
     {
       "version": "0.7.2",
       "build": 39,
