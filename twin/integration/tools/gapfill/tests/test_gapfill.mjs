@@ -15,4 +15,12 @@ t('fill file invariants', () => {
     for (const r of recs) { k++; assert(/^(ovt|proc):/.test(r.i)); assert(!ids.has(r.i)); assert(['V', 'N', 'R'].includes(r.src), r.src); assert.strictEqual(r.c, 3); assert(r.h >= 30 && r.h <= 2000); assert(Array.isArray(r.r[0]) && r.r[0].length >= 6); assert(/משוער/.test(r.note)); } }
   assert.strictEqual(k, F.stats.filled + F.stats.procgen);
 });
+// 12.12 (צילומי החוף ליד הנמל): בנייני מילוי ברצועת החוף – קומה אחת לכל היותר
+t('beach band: fill buildings within 180 m of sea are ≤ 4 m', () => {
+  const F = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(WORLD, 'data/gapfill/ashdod-fill-v1.json.gz'))));
+  const want = ['ovt:a3cd1928bf6942b5', 'ovt:c14ad5c1ad494668']; const got = {};
+  for (const rs of Object.values(F.tiles)) for (const r of rs) { if (want.includes(r.i)) got[r.i] = r.h; if (/מבנה חוף/.test(r.note)) assert(r.h <= 40 && r.f === 1, r.i); }
+  for (const i of want) assert(got[i] <= 40, i + ' ' + got[i]);
+  assert(F.stats.beach_capped > 0);
+});
 console.log(n, 'passed');

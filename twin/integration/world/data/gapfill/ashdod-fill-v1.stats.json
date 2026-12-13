@@ -8,6 +8,7 @@
  },
  "matched_osm_id": 7391,
  "matched_overlap": 33,
+ "beach_capped": 93,
  "missing": 8536,
  "rejected": {
   "outside_tiles": 2203,

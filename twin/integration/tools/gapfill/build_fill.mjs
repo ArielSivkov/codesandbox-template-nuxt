@@ -18,6 +18,7 @@ const ITM = require(path.join(WORLD, 'js/itm.js'));
 const A = process.argv.slice(2), opt = (k, d) => { const i = A.indexOf('--' + k); return i >= 0 ? A[i + 1] : d; };
 const OUT = opt('out', path.join(WORLD, 'data/gapfill/ashdod-fill-v1.json.gz'));
 const PROCGEN = opt('procgen', '1') !== '0';
+const BEACH_M = +opt('beach-m', '180'), BEACH_H = 4;   // רצועת החוף (מ' מתא ים) ותקרת גובה למבני מילוי עליה
 const OFF = ITM.SAMPLE_OFFSET; const SEA = -32768, OUT_V = -32767, NT = 41, STEP = 25, TILE = 1000;
 
 // ---------------------------------------------------------------- גאומטריה
@@ -76,8 +77,12 @@ export function build() {
 
   const OV = JSON.parse(fs.readFileSync(path.join(HERE, 'cache/overture_ashdod.json'), 'utf8'));
   const tileOf = (E, N) => Math.floor(E / TILE) + '_' + Math.floor(N / TILE);
+  // מרחק מהים (תאי SEA ברשת הקרקע של האריחים, 25 מ'): על החוף מבני Overture הם קיוסקים/מבני שירות – לא 13 מ' של השכנים מהעיר
+  // (צילומי 12.12 ליד הנמל: רצועת חול 80–120 מ' בלי מבנים גבוהים; לפני התיקון עמדו שני בנייני מילוי 6/13 מ' על החול)
+  const gSea = new Grid(64); for (const t of tiles.values()) for (let r = 0; r < NT; r++) for (let k = 0; k < NT; k++) if (t.z[r * NT + k] === SEA) { const q = [t.ox + k * STEP, t.oy + TILE - r * STEP]; gSea.add(q, [q[0], q[1], q[0], q[1]]); }
+  const seaDist = (E, N) => { let best = 1e9; for (const q of gSea.near([E, N, E, N], BEACH_M + 30)) best = Math.min(best, Math.hypot(q[0] - E, q[1] - N)); return best; };
   const stats = { overture_total: OV.buildings.length, tiles_buildings: ex.length, layer13_frame: fReal >= fSample ? 'real ITM' : 'sample', layer13_in_buildings_frac: { real: +fReal.toFixed(3), sample: +fSample.toFixed(3) },
-    matched_osm_id: 0, matched_overlap: 0, missing: 0, rejected: { outside_tiles: 0, sea: 0, tiny: 0, huge: 0, protected_point: 0, overlaps_fill: 0 }, filled: 0, filled_by_source: {}, filled_height_src: {}, procgen: 0, filled_area_m2: 0, procgen_area_m2: 0, per_tile: {} };
+    matched_osm_id: 0, matched_overlap: 0, beach_capped: 0, missing: 0, rejected: { outside_tiles: 0, sea: 0, tiny: 0, huge: 0, protected_point: 0, overlaps_fill: 0 }, filled: 0, filled_by_source: {}, filled_height_src: {}, procgen: 0, filled_area_m2: 0, procgen_area_m2: 0, per_tile: {} };
   const fill = [], gFill = new Grid();
   for (const o of OV.buildings) {
     const rec = String(o.rec || ''), m = /^([wr])(\d+)/.exec(rec);
@@ -105,7 +110,9 @@ export function build() {
       h = pool.length ? median(pool) : (a < 200 ? 4 : 10); if (a < 60) h = Math.min(h, 4);   // מחסן/מבנה עזר קטן
       const q = pool.length >= 4 ? [...pool].sort((x, y) => x - y) : null; s = q ? Math.max(3, (q[Math.floor(q.length * 0.75)] - q[Math.floor(q.length * 0.25)]) / 1.35) : 6; hs = pool.length ? `חציון ${pool.length} שכנים` : 'ברירת מחדל'; src = 'N';
     }
-    h = Math.max(3, Math.min(h, 80)); const f = Math.max(1, Math.round((h - 1) / 3));
+    h = Math.max(3, Math.min(h, 80));
+    const beach = seaDist(cx, cy) < BEACH_M; if (beach && h > BEACH_H) { h = BEACH_H; s = 1.5; hs += ` → מבנה חוף (עד ${BEACH_M} מ' מהים): קומה אחת`; stats.beach_capped++; }
+    const f = Math.max(1, Math.round((h - 1) / 3));
     const z = tz != null && tz !== SEA && tz !== OUT_V ? tz : (gEx.near([cx - 60, cy - 60, cx + 60, cy + 60])[0] || {}).z ?? 30;
     const id = 'ovt:' + String(o.id).replace(/-/g, '').slice(0, 16);
     const r = { i: id, t: o.class || '', n: o.name || '', a: +a.toFixed(1), z, r: [encodeRing(p, t.ox, t.oy)], h: Math.round(h * 10), s: Math.round(s * 10), f, fl: Math.max(1, Math.round((h - s - 1) / 3)), fh: Math.max(1, Math.round((h + s - 1) / 3)), src, c: 3, u: src, x: '',
