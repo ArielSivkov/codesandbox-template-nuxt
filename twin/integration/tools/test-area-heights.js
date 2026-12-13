@@ -15,7 +15,7 @@ ok(d.buildings.every(e => src[e.id] === 'R'), 'כל הרשומות על בניי
 const villas = d.buildings.filter(e => e.k === 'villa'), tile = villas.filter(e => e.ty === 'villa').length / villas.length;
 ok(tile > 0.45 && tile < 0.65, 'וילות: רעפים ' + Math.round(tile * 100) + '%');
 const s54_ = fs.readFileSync(path.join(W, 'adapters/54-data-overlays.js'), 'utf8');
-ok(/s: 1\.5, src: 'N'/.test(s54_) && /YZ_LIVESTREET/.test(s54_), '54: הערכה עם σ ומקור "בניינים שכנים"; רחוב חי גובר');
+ok(/s: 3\.0, src: 'N'/.test(s54_) && /YZ_LIVESTREET/.test(s54_), '54: הערכה עם σ ומקור "בניינים שכנים"; רחוב חי גובר');
 ok(/basis: 'shape'/.test(fs.readFileSync(path.join(W, 'adapters/54b-area-typology.js'), 'utf8')) && /hint\.basis === 'shape'/.test(fs.readFileSync(path.join(W, 'mods/plugins/buildings/plugin.js'), 'utf8')), 'כרטיס: רמז משוער מוצג "נגזר מהצורה", לא "נתון"');
 const s54 = fs.readFileSync(path.join(W, 'adapters/54-data-overlays.js'), 'utf8');
 ok(/domReady/.test(s54) && /hasOwnProperty\.call\(ov, e\.id\)/.test(s54) && /h <= 10\.5/.test(s54), '54: ממתין לסקריפטי defer, לא דורס עקיפה, טיפוס רק למדוד נמוך');

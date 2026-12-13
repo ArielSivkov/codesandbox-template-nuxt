@@ -73,8 +73,8 @@
           ov[e.id] = Object.freeze(Object.assign({}, cur, { ty: 'villa', note: (cur.note ? cur.note + ' · ' : '') + 'טיפוס (וילה/גג) לפי השכונה – הערכה' })); S.areah.typed++; }
         continue;
       }
-      // σ 1.5 מ' (חציון מדוד בווילות 7.8 מול 7.2), מקור N = "בניינים שכנים" → בכרטיס "משוער, לא נמדד"
-      ov[e.id] = { h: e.h, f: e.f, s: 1.5, src: 'N', c: 3, ty: TYON ? 'villa' : undefined, note: 'הערכה לפי צורת הבניין והשכונה (שכונת וילות, 13.12) – לא מדידה' }; S.areah.applied++;
+      // σ 3 מ' (צוות אדום: מול 1,736 מדודים ±1.5 כיסה רק 52%; 9% מהווילות לפי צורה גבוהות מ-10.5 מ'), מקור N = "בניינים שכנים" → בכרטיס "משוער, לא נמדד"
+      ov[e.id] = { h: e.h, f: e.f, s: 3.0, src: 'N', c: 3, ty: TYON ? 'villa' : undefined, note: 'הערכה לפי צורת הבניין והשכונה (שכונת וילות, 13.12) – לא מדידה' }; S.areah.applied++;
     }
   }).catch(() => null);
   S.ready = Promise.all([pFill, pPL, pAHdone]);
