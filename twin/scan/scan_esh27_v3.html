@@ -574,7 +574,17 @@ html.theme-pink #modeGrid button.sel{border-color:#f472b6;background:rgba(244,11
   })();
   // ציבורי = אין מפתח, ורק בדומיין החי (מקומית ובבדיקות הכול כמו קודם)
   var PUBLIC_MODE = !AUTH_KEY && isLiveScannerOrigin();
+  // השרת מחליט אם ההעלאה הציבורית פתוחה (PUBLIC_UPLOADS). כבוי או לא ידוע → בלי מצב ציבורי ובלי מסך הסכמה, כמו לפני הגרסה הזו.
   function initPublicConsent() {
+    if (!PUBLIC_MODE) return;
+    PUBLIC_MODE = false;
+    fetch('/api/health', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j || j.publicUploads !== true) return;
+      PUBLIC_MODE = true;
+      showPublicConsent();
+    }).catch(function () {});
+  }
+  function showPublicConsent() {
     var box = $('publicConsent');
     if (!box || !PUBLIC_MODE || hasPublicConsent(localStorage)) return;
     box.hidden = false;
