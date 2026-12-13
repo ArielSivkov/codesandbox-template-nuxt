@@ -441,7 +441,7 @@ function showCard(b) {
     row('חזיתות ברוטו', `${fmt(q.gross)} מ"ר <span class="tag">טווח ${fmt(q.lo)}–${fmt(q.hi)}</span>`) + row(`חזיתות נטו (בניכוי ${OPEN * 100}% פתחים)`, fmt(q.net) + ' מ"ר') + row('גג', fmt(q.roof) + ' מ"ר') + '</table>' +
     `<div class="acts"><button class="btn ${own ? '' : 'pri'}" id="cMine">${own ? '✖ בטל סימון נכס' : '⭐ סמן כנכס שלי'}</button><a class="btn pri" id="cQuote" href="${preLink(b)}" target="_blank" rel="noopener">🧾 פתח הצעה בלוח היזם</a>` +
     (biz ? `<button class="btn" id="cBiz">🚪 היכנס לעסק</button>` : own ? `<button class="btn" id="cIn">🚪 היכנס לנכס</button>` : '') + `</div>` +
-    `<div class="acts"><button class="btn" id="cSun">☀️ שעות שמש בחזיתות</button></div><div id="cSunOut"></div>` +
+    `<div class="acts"><button class="btn" id="cSun">☀️ שעות שמש בחזיתות</button><button class="btn" id="cPres">🎬 הדמיית פרויקט וצל</button></div><div id="cSunOut"></div>` +
     `<p class="note">הגובה והקומות הם הערכה (${esc(srcLabel)}). מודדים בשטח לפני שליחה ללקוח. נתוני מפה © תורמי OpenStreetMap.</p>`;
   $('card').style.display = 'block';
   document.body.classList.add('yz-card-open');
@@ -450,6 +450,7 @@ function showCard(b) {
   if ($('cBiz')) $('cBiz').onclick = () => { closeCard(); enterInterior('biz', b); };
   if ($('cIn')) $('cIn').onclick = () => { closeCard(); enterInterior('own', b); };
   $('cSun').onclick = () => sunCard(b);
+  if ($('cPres')) $('cPres').onclick = () => { if (window.YZW && YZW.world && YZW.world.player) YZW.world.player.selected = b; closeCard(); if (window.YZW && typeof YZW.setMode === 'function') YZW.setMode('present'); };
 }
 /** שעות שמש ישירה בחזיתות (21.12 / 21.6) עם טווח מאי־ודאות גובה השכנים (±σ). מקורב – ראו SIM.sunHours */
 function sunCard(b) {
