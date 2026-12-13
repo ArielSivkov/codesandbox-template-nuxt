@@ -90,10 +90,13 @@ ok(!scene.__yzw14CullHook, 'הסרה מנקה את הסימון');
 }
 // #2: צל קפוא — מטילי צל לא נחתכים
 {
-  const sc3 = new THREE.Scene(); const L = new THREE.DirectionalLight(); L.castShadow = true; L.shadow.autoUpdate = false; sc3.add(L);
+  const sc3 = new THREE.Scene(); const L = new THREE.DirectionalLight(); L.castShadow = true; L.shadow.autoUpdate = false; L.shadow.needsUpdate = true; sc3.add(L);
   const caster = inst('caster', 5000); caster.castShadow = true; sc3.add(caster); sc3.updateMatrixWorld(true);
   const h3 = C.cullOffscreenInstanced(THREE, sc3, cam);
-  ok(h3.indexOf(caster) < 0, 'מטיל צל לא נחתך כשמפת הצל קפואה');
+  ok(h3.indexOf(caster) < 0, 'מטיל צל לא נחתך כשמפת הצל הקפואה נאפית');
+  L.shadow.needsUpdate = false;
+  ok(C.cullOffscreenInstanced(THREE, sc3, cam).indexOf(caster) >= 0, 'צל קפוא בלי אפייה — נחתך (מעבר הצל לא רץ)');
+  caster.visible = true;
   L.shadow.autoUpdate = true; caster.castShadow = false;
   ok(C.cullOffscreenInstanced(THREE, sc3, cam).indexOf(caster) >= 0, 'בלי צל — נחתך');
 }

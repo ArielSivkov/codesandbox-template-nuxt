@@ -563,8 +563,9 @@
     for (var l = 0; l < st.lights.length; l++) {
       var L = st.lights[l];
       if (!L.visible || !L.castShadow) continue;
-      // צל קפוא (autoUpdate=false, 40-dev): לא חותכים מטילי צל — המפה עלולה להיאפות בלעדיהם
-      if (L.shadow.autoUpdate === false) { shadowFr = null; break; }
+      // צל קפוא (autoUpdate=false, 40-dev) שנאפה עכשיו (needsUpdate): לא חותכים מטילי צל — אחרת המפה נאפית בלעדיהם ונשארת כך.
+      // קפוא בלי אפייה: מעבר הצל לא רץ בכלל, אז החיתוך לא משפיע עליו.
+      if (L.shadow.autoUpdate === false) { if (L.shadow.needsUpdate) { shadowFr = null; break; } continue; }
       if (typeof L.shadow.updateMatrices === 'function') { try { L.updateMatrixWorld(); if (L.target) L.target.updateMatrixWorld(); L.shadow.updateMatrices(L); } catch (_) {} }
       var sc = L.shadow.camera;
       var f2 = new THREE.Frustum();
