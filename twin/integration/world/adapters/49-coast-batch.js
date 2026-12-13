@@ -51,6 +51,7 @@
         if (!m.isInstancedMesh || m.userData.__coastBatch || !m.geometry || !m.material || Array.isArray(m.material)) continue;
         const mat = m.material, geo = m.geometry;
         const rough = Number(mat.roughness) || 0, metal = Number(mat.metalness) || 0;
+        // ברק ממוצע בתוך הדלי (0.6–0.95 → ~0.85): הבדל חזותי זניח מול 6 קריאות ציור (צוות אדום 13.12, נמוך)
         const key = [geo.type, JSON.stringify(geo.parameters || {}), m.castShadow ? 1 : 0, rough < 0.3 ? 's' : 'r', metal > 0.2 ? 'm' : 'd'].join('|');
         let b = buckets.get(key);
         if (!b) { b = { geo, cast: m.castShadow, rough: [], metal, items: [] }; buckets.set(key, b); }

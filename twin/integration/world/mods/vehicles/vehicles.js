@@ -335,8 +335,7 @@ metalnessFactor = vMat.z;
       o = (o && typeof o === 'object') ? o : {};
       this.o = Object.assign({ max: 160, lod: [28, 110], cull: 650, shadows: S.tier !== 'low', glow: true, blobs: true, maxVerts: 0, maxIdx: 0 }, o);
       this.o.max = Number.isFinite(this.o.max) ? Math.max(1, Math.min(4096, Math.floor(this.o.max))) : 160;
-      // טלפון חלש: LOD מוקדם יותר וחיתוך מרחק 450 מ' (רכב שם קטן מפיקסל ב-360px) — מרווח לשער 250k (0.7.6)
-      if (S.tier === 'low') { this.o.lod = [12, 60]; if (!(o && o.cull)) this.o.cull = 450; }
+      if (S.tier === 'low') this.o.lod = [16, 80];
       this.object = new T.Group(); this.object.name = 'esh-vehicles-fleet';
       this.items = []; this.free = []; this.geoIds = new Map(); this.kitsUsed = new Set();
       let mv = this.o.maxVerts, mi = this.o.maxIdx;
