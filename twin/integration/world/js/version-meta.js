@@ -3,13 +3,13 @@
   'use strict';
   var meta = Object.freeze({
   "product": "עולם 27 – העולם התאום ולוח היזם",
-  "semver": "0.7.1",
-  "build_number": 38,
-  "commit": "9b15aa0",
-  "branch": "claude/world-071",
-  "released_at": "2026-12-12",
+  "semver": "0.7.2",
+  "build_number": 39,
+  "commit": "ebae21d",
+  "branch": "claude/world-072",
+  "released_at": "2026-12-13",
   "commit_source": "git-head",
-  "environment": "production-ready",
+  "environment": "candidate",
   "budgets": {
     "scene_max_triangles": 250000,
     "scene_max_draw_calls": 120

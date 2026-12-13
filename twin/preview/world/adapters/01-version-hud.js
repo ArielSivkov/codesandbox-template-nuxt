@@ -3,20 +3,20 @@
 
   var DEFAULT_VERSION_INFO = Object.freeze({
     product: 'עולם 27',
-    semver: '0.7.1',
-    build_number: 38,
+    semver: '0.7.2',
+    build_number: 39,
     commit: '88f9ac1',
     branch: 'twin-world',
-    released_at: '2026-12-12',
+    released_at: '2026-12-13',
     environment: 'production',
     budgets: Object.freeze({
       scene_max_triangles: 250000,
       scene_max_draw_calls: 120
     }),
     highlights: Object.freeze([
-      'פנסי רחוב לא נופלים על כביש באריח השכן (גבולות אריחים)',
-      'תג הגרסה מציג קומיט אמיתי + <meta name="w27-ver">, עמדת השחמט חזרה ל-3 קריאות ציור',
-      'מצב הצגה נקי (?pres=1), טעינה בטוחה, ו-20 רכיבים מוקשחים נגד קריסה ודליפת זיכרון'
+      '🗺 מצב אזורי: חוף הדרום – אשדוד, אשקלון, קריית מלאכי וקריית גת (47 אלף בניינים, קריאת ציור אחת)',
+      '🔎 מודיעין עירוני אשדוד: ספוטים, אתרי בנייה, תכנון, קרקעות, התחדשות ופרסומי עירייה – מקור לכל פריט',
+      'מה שלא אומת מסומן "לא אומת"; מיקום משוער מסומן ≈ ושקוף'
     ])
   });
 
