@@ -60,18 +60,21 @@
   const domReady = document.readyState === 'loading' ? new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true })) : Promise.resolve();
   const pAHdone = Promise.all([pPL, pAH, domReady]).then(([, d]) => {
     if (!d || !Array.isArray(d.buildings)) return; const ov = bovr(); if (!ov) return; S.areah.entries = d.buildings.length; S.areah.typed = 0;
-    const hints = S.areah.hints = new Map();   // לתוסף הבניינים (adapters/54b-area-typology.js): טיפוס + גג בלבד, בלי גובה
+    const hints = S.areah.hints = new Map();
+    const LS = WIN.YZ_LIVESTREET && WIN.YZ_LIVESTREET.buildings && typeof WIN.YZ_LIVESTREET.buildings === 'object' ? WIN.YZ_LIVESTREET.buildings : null, TYON = qs.get('areaty') !== '0';   // לתוסף הבניינים (adapters/54b-area-typology.js): טיפוס + גג בלבד, בלי גובה
     for (const e of d.buildings) {
       if (!e || !e.id || !(e.h > 0) || e.h > 80) continue;
+      if (LS && Object.prototype.hasOwnProperty.call(LS, e.id)) continue;   // רחוב חי (תצפית שטח) גובר
       const cur0 = Object.prototype.hasOwnProperty.call(ov, e.id) ? ov[e.id] : null;
       if (e.k === 'villa' && (!cur0 || (/^[MO]$/.test(cur0.src || '') && cur0.h > 0 && cur0.h <= 10.5))) hints.set(e.id, { ty: 'villa', rs: e.ty === 'villa' ? 'hip' : 'flat' });
       if (Object.prototype.hasOwnProperty.call(ov, e.id)) {
         const cur = ov[e.id];
-        if (e.k === 'villa' && cur && !cur.ty && /^[MO]$/.test(cur.src || '') && cur.h > 0 && cur.h <= 10.5) {
-          ov[e.id] = Object.freeze(Object.assign({}, cur, { ty: e.ty, note: (cur.note ? cur.note + ' · ' : '') + 'טיפוס (וילה/גג) לפי השכונה – הערכה' })); S.areah.typed++; }
+        if (TYON && e.k === 'villa' && cur && !cur.ty && /^[MO]$/.test(cur.src || '') && cur.h > 0 && cur.h <= 10.5) {
+          ov[e.id] = Object.freeze(Object.assign({}, cur, { ty: 'villa', note: (cur.note ? cur.note + ' · ' : '') + 'טיפוס (וילה/גג) לפי השכונה – הערכה' })); S.areah.typed++; }
         continue;
       }
-      ov[e.id] = { h: e.h, f: e.f, ty: e.ty, note: 'הערכה אזורית לפי צורת הבניין והשכונה (13.12) – לא מדידה' }; S.areah.applied++;
+      // σ 1.5 מ' (חציון מדוד בווילות 7.8 מול 7.2), מקור N = "בניינים שכנים" → בכרטיס "משוער, לא נמדד"
+      ov[e.id] = { h: e.h, f: e.f, s: 1.5, src: 'N', c: 3, ty: TYON ? 'villa' : undefined, note: 'הערכה לפי צורת הבניין והשכונה (שכונת וילות, 13.12) – לא מדידה' }; S.areah.applied++;
     }
   }).catch(() => null);
   S.ready = Promise.all([pFill, pPL, pAHdone]);

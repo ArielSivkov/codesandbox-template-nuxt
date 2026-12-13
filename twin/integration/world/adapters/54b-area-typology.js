@@ -5,12 +5,14 @@
  * 55% גג רעפים, 45% גג שטוח מודרני (לפי hash). בלי h/floors – גובה מדוד לא משתנה. עדיפות נמוכה: רמז קיים (רחוב חי, photoloop) גובר.
  * צבע הרעפים: מרקם הרעפים כהה (ממוצע sRGB 104,49,33) מול הטרקוטה בתמונות 13.12 – מכפיל צבע לחומר buildings.roofTile
  * (YZMAT, בלי לגעת בתוסף הבניינים). ?roofwarm=0 מכבה.
- * כיבוי: ?areah=0 (כל השכבה) · ?areaty=0 (רק הטיפוס).
+ * כיבוי: ?areah=0 (כל השכבה) · ?areaty=0 (רק הטיפוס; גוון הרעפים נשאר) · ?roofwarm=0 (רק הגוון).
+ * הרמז נושא basis:'shape' → בכרטיס "נגזר מהצורה" / "גג hip (משוער)", לא "נתון" (תיקון בתוסף הבניינים).
  */
 (function () {
   'use strict';
   const WIN = window, YZW = WIN.YZW; if (!YZW || typeof YZW.register !== 'function') return;
-  const qs = new URLSearchParams(location.search); if (qs.get('areaty') === '0' || qs.get('areah') === '0') return;
+  const qs = new URLSearchParams(location.search); if (qs.get('areah') === '0') return;
+  const ON_TY = qs.get('areaty') !== '0';
   const S = WIN.YZAreaTypology = { hooked: false, hits: 0, err: null };
   function hook(world, api) {
     const O = WIN.YZ_DATA_OVERLAYS, H = O && O.areah && O.areah.hints;
@@ -21,7 +23,7 @@
       let base = null; try { base = look(id, b, tk); } catch (_) { base = null; }
       const m = H.get(id); if (!m) return base;
       if (base && (base.ty != null || base.typology != null)) return base;
-      S.hits++; return Object.assign({}, base || {}, { ty: m.ty, rs: base && base.rs ? base.rs : m.rs, src: (base && base.src) || 'שכונת וילות (הערכה)' });
+      S.hits++; return Object.assign({}, base || {}, { ty: m.ty, rs: base && base.rs ? base.rs : m.rs, basis: 'shape', src: (base && base.src) || 'שכונת וילות' });
     };
     S.hooked = true;
     try { if (api && typeof api.emit === 'function') api.emit('buildingHints', { src: 'area-typology' }); } catch (_) {}
@@ -39,6 +41,7 @@
     init(world, api) {
       const O = WIN.YZ_DATA_OVERLAYS;
       const go = () => { try { hook(world, api); } catch (e) { S.err = String(e && e.message || e); } };
+      if (!ON_TY) return;
       if (O && O.ready && typeof O.ready.then === 'function') O.ready.then(go, go); else go();
     },
     update() { const now = performance.now(); if (ON_WARM && now - lastT > 1500) { lastT = now; try { warmRoof(); } catch (e) { S.err = String(e && e.message || e); } } },

@@ -236,7 +236,9 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
     const hTy = hint ? (typeof rawTy === 'number' ? rawTy : TY_NAME[_strH(rawTy).toLowerCase()]) : undefined;
     // וילה / בית פרטי: ≤2 קומות או טביעה קטנה (כלל המשימה) — מגורים בלבד
     const resid = !b.ind && ![T.COMMERCIAL, T.PUBLIC, T.INDUSTRIAL, T.ANNEX].includes(cls.code);
-    if (hTy != null && hTy >= 0 && hTy <= 10) cls = { code: hTy, he: TY.T_HE[hTy], basis: 'data', why: 'רמז ממחלקת הנתונים האמיתיים' + (hint.src ? ' (' + _strH(hint.src) + ')' : '') };
+    if (hTy != null && hTy >= 0 && hTy <= 10) cls = hint.basis === 'shape'   // רמז משוער (54b: שכונת וילות) – לא "נתון"
+      ? { code: hTy, he: TY.T_HE[hTy], basis: 'shape', why: 'משוער לפי צורת הבניין והשכונה' + (hint.src ? ' (' + _strH(hint.src) + ')' : '') }
+      : { code: hTy, he: TY.T_HE[hTy], basis: 'data', why: 'רמז ממחלקת הנתונים האמיתיים' + (hint.src ? ' (' + _strH(hint.src) + ')' : '') };
     else if (cls.code !== T.VILLA && resid && b.area >= 40 && ((floors <= 2 && b.area < 400) || (b.area < 150 && floors <= 3))) { cls = { code: T.VILLA, he: TY.T_HE[T.VILLA], basis: 'shape', why: floors + ' קומות, ' + Math.round(b.area) + ' מ"ר (כלל: ≤2 קומות או טביעה קטנה)' }; }
     let lm = LM.landmarkOf(b.id), tgt = LM.targetHeight(lm);
     if (!lm && !D && LM.BY_POINT && !(hint && (_numH(hint.h) > 0 || _numH(hint.height_m) > 0 || _numH(hint.floors) > 0))) {   // מגדלים לפי נקודה (משוער)
@@ -271,7 +273,7 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
     const villa = cls.code === T.VILLA;
     const rs = hint ? _strH(hint.rs || hint.roof).toLowerCase() : '';
     const pitched = rs ? /gabl|hip|pyram|tile|pitch|mansard|gambrel/.test(rs) && o.wid >= 3 : villa && o.wid >= 4 && o.wid <= 22 && o.len <= 40;
-    if (rs && pitched) cls.why += ' · גג ' + rs + ' (נתון)';
+    if (rs && pitched) cls.why += ' · גג ' + rs + (hint && hint.basis === 'shape' ? ' (משוער)' : ' (נתון)');
     const fh = lm && tgt ? tgt.h / Math.max(1, floors) : clamp((b.h - (floors >= 3 ? 1 : 0.3)) / Math.max(1, floors), 2.6, 4.5);
     const info = { code: cls.code, he: cls.he, basis: cls.basis, why: cls.why, floors, fh, flags, seed, o, lm, villa, pitched, inferred: flagsInf, hint: !!hint,
       hip: rs ? /hip|pyram/.test(rs) : TY.rnd(seed, 31) < 0.62, packed: TY.pack(cls.code, floors, flags) };
