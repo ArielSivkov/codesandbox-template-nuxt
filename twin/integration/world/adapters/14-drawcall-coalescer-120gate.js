@@ -482,6 +482,147 @@
     };
   }
 
+
+  // ── 0.7.4: חיתוך פרוסטום ל-InstancedMesh סטטיים שסומנו frustumCulled=false ─────────────────
+  // מתאמי lab (הארז, גבעת יונה, טיילת) ו-yzw_instanced_* מכבים frustumCulled כי ב-three ישן גבולות
+  // ה-InstancedMesh חושבו מהגאומטריה בלבד. התוצאה: כל רהיט רחוב בעיר נשלח לציור בכל פריים, גם מאחורי
+  // המצלמה או 3 ק"מ ממנה (141 קריאות ציור ב-tier=low מול תקרה 120). כאן מחשבים את גבולות כל המופעים
+  // (מחושב מחדש רק כש-instanceMatrix/count משתנים), ובכל render מסתירים *זמנית* — רק לאותה קריאת render
+  // ורק למצלמה הזו — מופעים שהכדור החוסם שלהם (עם מרווח) כולו מחוץ לפרוסטום *וגם* מחוץ לפרוסטום הצל של
+  // אור מטיל־צל. זה בדיוק מה ש-three עושה ל-Mesh רגיל, ולכן לא משנה אף פיקסל. visible מוחזר מיד אחרי הציור.
+  var CULL_MAX_INSTANCES = 4096;
+  var CULL_PAD_ABS = 3;      // מטרים — תנודת רוח/אנימציה קלה
+  var CULL_PAD_REL = 0.1;
+  var CULL_REFRESH_RENDERS = 30;
+
+  function isCullableInstanced(n) {
+    if (!n || !n.isInstancedMesh || n.frustumCulled !== false) return false;
+    if (!n.geometry || !n.material || !n.instanceMatrix) return false;
+    var ud = n.userData || {};
+    if (ud.noCull || ud.dynamic) return false;
+    var mats = Array.isArray(n.material) ? n.material : [n.material];
+    for (var i = 0; i < mats.length; i++) {
+      // שיידר מותאם יכול להזיז קודקודים (גלים, שובל) — הגבולות לא אמינים
+      if (!mats[i] || mats[i].isShaderMaterial || mats[i].isRawShaderMaterial) return false;
+    }
+    var cnt = safeNum(n.count, 0);
+    return cnt > 0 && cnt <= CULL_MAX_INSTANCES;
+  }
+
+  function instancedLocalSphere(THREE, n) {
+    var c = n.__yzw14Cull;
+    var ver = n.instanceMatrix.version, cnt = n.count, gid = n.geometry.id;
+    if (c && c.ver === ver && c.cnt === cnt && c.gid === gid) return c.sphere;
+    var g = n.geometry;
+    if (!g.boundingSphere && typeof g.computeBoundingSphere === 'function') g.computeBoundingSphere();
+    if (!g.boundingSphere || !Number.isFinite(g.boundingSphere.radius)) return null;
+    var sphere = new THREE.Sphere();
+    var tmp = new THREE.Sphere();
+    var m = new THREE.Matrix4();
+    var first = true;
+    for (var i = 0; i < cnt; i++) {
+      n.getMatrixAt(i, m);
+      tmp.copy(g.boundingSphere).applyMatrix4(m);
+      if (!Number.isFinite(tmp.radius) || !Number.isFinite(tmp.center.x)) return null;
+      if (first) { sphere.copy(tmp); first = false; } else sphere.union(tmp);
+    }
+    if (first) return null;
+    n.__yzw14Cull = { ver: ver, cnt: cnt, gid: gid, sphere: sphere };
+    return sphere;
+  }
+
+  function collectCullState(scene) {
+    var st = scene.__yzw14CullState;
+    if (st && st.renders++ < CULL_REFRESH_RENDERS) return st;
+    st = { renders: 0, nodes: [], lights: [] };
+    scene.traverse(function (n) {
+      if (isCullableInstanced(n)) st.nodes.push(n);
+      else if (n && n.isLight && n.castShadow && n.shadow && n.shadow.camera) st.lights.push(n);
+    });
+    if (!Object.isFrozen(scene)) scene.__yzw14CullState = st;
+    return st;
+  }
+
+  // מחזיר רשימת צמתים שהוסתרו (להחזרה אחרי render). לא נוגע בשום דבר אחר.
+  function cullOffscreenInstanced(THREE, scene, camera) {
+    var hidden = [];
+    if (!THREE || !THREE.Frustum || !scene || !scene.isScene || !camera || !camera.isPerspectiveCamera) return hidden;
+    var st = collectCullState(scene);
+    if (!st.nodes.length) return hidden;
+    var tmpM = st.tmpM || (st.tmpM = new THREE.Matrix4());
+    var fr = st.fr || (st.fr = new THREE.Frustum());
+    camera.updateMatrixWorld();
+    tmpM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    fr.setFromProjectionMatrix(tmpM);
+    var shadowFr = [];
+    for (var l = 0; l < st.lights.length; l++) {
+      var L = st.lights[l];
+      if (!L.visible || !L.castShadow) continue;
+      var sc = L.shadow.camera;
+      var f2 = new THREE.Frustum();
+      f2.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(sc.projectionMatrix, sc.matrixWorldInverse));
+      shadowFr.push(f2);
+    }
+    var ws = st.ws || (st.ws = new THREE.Sphere());
+    for (var i = 0; i < st.nodes.length; i++) {
+      var n = st.nodes[i];
+      if (!n.visible || !n.parent || !isCullableInstanced(n)) continue;
+      var ls = instancedLocalSphere(THREE, n);
+      if (!ls) continue;
+      n.updateWorldMatrix(true, false);
+      ws.copy(ls).applyMatrix4(n.matrixWorld);
+      ws.radius = ws.radius * (1 + CULL_PAD_REL) + CULL_PAD_ABS;
+      if (fr.intersectsSphere(ws)) continue;
+      var castsIn = false;
+      if (n.castShadow) {
+        for (var s = 0; s < shadowFr.length; s++) if (shadowFr[s].intersectsSphere(ws)) { castsIn = true; break; }
+      }
+      if (castsIn) continue;
+      n.visible = false;
+      hidden.push(n);
+    }
+    return hidden;
+  }
+
+  function restoreCulled(hidden) {
+    for (var i = 0; i < hidden.length; i++) hidden[i].visible = true;
+    hidden.length = 0;
+  }
+
+  // מותקן על הסצנה (scene.onBeforeRender / onAfterRender — שרשור כמו ב-facades.js), כי renderer.render
+  // של העולם עטוף ע"י host לפני שהמתאם הזה נטען, ולכן עטיפת ה-prototype לא רואה את ציור הסצנה הראשית.
+  // three קורא ל-onBeforeRender לפני בניית רשימת הציור ולצל, ול-onAfterRender בסוף — ההסתרה חיה רק בתוך render אחד.
+  function installSceneCullHook(THREE, scene) {
+    if (!THREE || !scene || !scene.isScene || scene.__yzw14CullHook || Object.isFrozen(scene)) return false;
+    var prevBefore = scene.onBeforeRender, prevAfter = scene.onAfterRender;
+    var pending = [];
+    var hook = {
+      before: function (renderer, sc, camera) {
+        if (pending.length) restoreCulled(pending);   // render קודם נזרק לפני onAfterRender
+        try {
+          var h = cullOffscreenInstanced(THREE, sc, camera);
+          for (var i = 0; i < h.length; i++) pending.push(h[i]);
+        } catch (_) { restoreCulled(pending); }
+        if (typeof prevBefore === 'function') return prevBefore.apply(this, arguments);
+      },
+      after: function () {
+        if (pending.length) restoreCulled(pending);
+        if (typeof prevAfter === 'function') return prevAfter.apply(this, arguments);
+      }
+    };
+    scene.onBeforeRender = hook.before;
+    scene.onAfterRender = hook.after;
+    scene.__yzw14CullHook = {
+      uninstall: function () {
+        restoreCulled(pending);
+        if (scene.onBeforeRender === hook.before) scene.onBeforeRender = prevBefore;
+        if (scene.onAfterRender === hook.after) scene.onAfterRender = prevAfter;
+        try { delete scene.__yzw14CullHook; delete scene.__yzw14CullState; } catch (_) {}
+      }
+    };
+    return true;
+  }
+
   var activeHandles = [];
   var hookInstalled = false;
   var hookedProto = null;
@@ -540,6 +681,7 @@
       var T = (typeof window !== 'undefined' && window.THREE) || (world && world.THREE);
       if (T) installRendererAutoCoalesceHook(T);
       if (T && world && world.scene) {
+        try { installSceneCullHook(T, world.scene); } catch (_) {}
         var h = coalesceIntegrationScene(T, world.scene);
         if (h.coalescedSourceMeshes > 0 && activeHandles.length < 200) activeHandles.push(h);
       }
@@ -555,8 +697,12 @@
         if (h.coalescedSourceMeshes > 0 && activeHandles.length < 200) activeHandles.push(h);
       }
     },
-    dispose: function () {
+    dispose: function (world) {
       tickAcc = 0;
+      try {
+        var sc = (world && world.scene) || (typeof window !== 'undefined' && window.YZW && window.YZW.world && window.YZW.world.scene);
+        if (sc && sc.__yzw14CullHook) sc.__yzw14CullHook.uninstall();
+      } catch (_) {}
       while (activeHandles.length > 0) {
         var h = activeHandles.pop();
         if (h && typeof h.dispose === 'function') { try { h.dispose(); } catch (_) {} }
@@ -581,6 +727,9 @@
     resolveCoalescedHit: resolveCoalescedHit,
     countActiveDrawCalls: countActiveDrawCalls,
     coalesceIntegrationScene: coalesceIntegrationScene,
-    installRendererAutoCoalesceHook: installRendererAutoCoalesceHook
+    installRendererAutoCoalesceHook: installRendererAutoCoalesceHook,
+    isCullableInstanced: isCullableInstanced,
+    cullOffscreenInstanced: cullOffscreenInstanced,
+    installSceneCullHook: installSceneCullHook
   });
 });
