@@ -42,7 +42,8 @@
         var pinGeo = new T.CylinderGeometry(1.1, 0.25, 4.2, 12);
         S.disposables.push(pinGeo);
         pinGeo.translate(0, 2.1, 0);
-        var pinMat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.45 });
+        // Basic ולא Standard: המתכתי יצא קונוס שחור בלילה (GAME27_PINGPONG #3, 13.12). צבע המופע נשמר גם בלי תאורה
+        var pinMat = typeof T.MeshBasicMaterial === 'function' ? new T.MeshBasicMaterial({ color: 0xffffff }) : new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.45 });
         S.disposables.push(pinMat);
 
         var inst = new T.InstancedMesh(pinGeo, pinMat, ECOSYSTEM_NODES.length);
@@ -52,6 +53,7 @@
         var dummy = new T.Object3D();
         var col = new T.Color();
         var W = (world.data && world.data.W) || window.W27;
+        S.lowPts = [];
 
         for (var i = 0; i < ECOSYSTEM_NODES.length; i++) {
           var n = ECOSYSTEM_NODES[i];
@@ -68,6 +70,7 @@
             } catch (_) { /* keep fallback ITM offset */ }
           }
           dummy.position.set(px, py + n.h + 3.0, pz);
+          if (n.h < 10) S.lowPts.push({ x: px, y: py + n.h + 3.0, z: pz });
           dummy.updateMatrix();
           inst.setMatrixAt(i, dummy.matrix);
           if (typeof inst.setColorAt === 'function') {
@@ -93,6 +96,13 @@
       if (S.beacons.position && !Object.isFrozen(S.beacons.position)) {
         try { S.beacons.position.y = Math.sin(S.time * 2.2) * 0.45; } catch (_) {}
       }
+      // ברמת הרחוב הסיכה הנמוכה (E27-BOT, מעל משואת המשימה M01 בהארז 4) עמדה כקונוס באמצע הרחוב: מסתירים כשהמצלמה קרובה ונמוכה
+      try {
+        var cam = S.world && S.world.camera, near = false;
+        if (cam && cam.position && S.lowPts) for (var k = 0; k < S.lowPts.length; k++) { var q = S.lowPts[k];
+          if (Math.hypot(cam.position.x - q.x, cam.position.z - q.z) < 120 && cam.position.y - q.y < 40) { near = true; break; } }
+        S.beacons.visible = !near;
+      } catch (_) {}
     },
     dispose: function (world) {
       world = world || S.world;
