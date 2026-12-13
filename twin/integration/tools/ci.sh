@@ -25,6 +25,7 @@ unit() {
   run "כניסת הצגה (?pres=1)" node integration/tools/test-pres.js
   run "מרובה משתתפים: לוגיקת הלקוח + שרת החדר עם שקעים מדומים (החלקה, ניקוי, קצב, הצפה, התחזות, חדר מלא)" node integration/tools/test-mp.js
   run "מרובה משתתפים: WebSocket אמיתי מול worker.js דרך הממסר המקומי (לחיצת יד, מגבלות, ניתוקים, שגיאת מיקום)" node integration/tools/test-mp-relay.js
+  run "מרובה משתתפים בלי שרת (P2P): בחירת מארח, הצפנה מהשם, ממסר איתות מקומי" node integration/tools/test-mp-p2p.js
   run "אורות לילה: בלי גבול חד (דעיכת פנסים בקצה, קרקע 70→90 מ')" node integration/tools/test-night-fade.js
   run "אורות לילה: בלי ספירה כפולה (פנס בשיידר → כתם מוחלש, דעיכה בקצה K)" node integration/tools/test-night-double.js
   run "אורות לילה: זוהר ראש הפנס מול צילומי אריאל (ΔE ≤ 3)" node integration/tools/test-night-color.js
