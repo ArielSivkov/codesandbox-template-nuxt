@@ -38,7 +38,10 @@
             created.push(mesh); mesh.name = name;
             list.forEach((b, i) => { m.makeRotationY((b[7] || 0) * Math.PI / 180); m.multiply(ms.makeScale(b[3], b[4], b[5])); m.setPosition(b[0], b[1], b[2]); mesh.setMatrixAt(i, m); if (mesh.setColorAt) mesh.setColorAt(i, c.setHex(b[6])); });
             if (mesh.instanceMatrix) mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-            mesh.castShadow = kind !== 'flat'; mesh.receiveShadow = true; mesh.frustumCulled = false; g.add(mesh);
+            mesh.castShadow = kind !== 'flat'; mesh.receiveShadow = true;
+            // חיתוך לפי שדה ראייה: כדור תוחם של כל המופעים (three ≥ r151); בלי זה – תמיד מצויר (נמדד: +10 קריאות ציור בהארז, רחוק מהחוף)
+            if (typeof mesh.computeBoundingSphere === 'function') { mesh.computeBoundingSphere(); mesh.frustumCulled = true; } else mesh.frustumCulled = false;
+            g.add(mesh);
           }
           if (placeFn) placeFn(g, E, N); else world.scene.add(g);
         } catch (_) { free(g); g = null; for (const x of created) { try { x.dispose(); } catch (_2) {} } }
