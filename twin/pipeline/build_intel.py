@@ -59,7 +59,7 @@ def load_city(tdir):
     for n, segs in streets.items():
         pts = np.vstack(segs); c = pts.mean(axis=0)
         p = pts[np.argmin(((pts - c) ** 2).sum(1))]  # נקודת הרחוב הקרובה למרכזו – תמיד על הרחוב
-        st[n] = (float(p[0]), float(p[1]))
+        st[n] = (float(p[0]), float(p[1]), float(np.sqrt(((pts - p) ** 2).sum(1)).max()))  # x, y, מרחק לקצה הרחוק
     return blds, st, bb
 
 
@@ -85,6 +85,9 @@ def match_street(addr, name, cat, snames):
     return best[1] if best else None
 
 
+MAX_STREET_EXT = 450.0   # מ': סיכה על רחוב רק אם כל הרחוב בטווח הזה מהנקודה
+ID_RE = re.compile(r"[a-z]+-\d{3}")
+APPROX_SRC = re.compile(r"מקורב|משוער|קירוב|בערך")
 COORD_WORDS = re.compile(r"קואורדינ|lat|lon|נקוד|מיקום|דיוק|ביבשה|עגול")
 
 
@@ -103,26 +106,23 @@ def main(argv=None):
         variants.setdefault(street_key(full), []).append(full)
     snames = sorted(variants, key=len, reverse=True)
 
-    drop, red_by, dup_of = set(), {}, {}
+    drop, red_by, dup_groups, general = set(), {}, [], []
     for r in raw.get("red", []):
         drop |= set(r.get("drop_ids", []))
         for f in r.get("findings", []):
-            red_by.setdefault(f["item_id"], []).append({k: f.get(k) for k in ("severity", "problem", "fix")})
+            ids = ID_RE.findall(f.get("item_id") or "")   # גם "spot-002 / spot-003"
+            for iid in dict.fromkeys(ids):
+                red_by.setdefault(iid, []).append({k: f.get(k) for k in ("severity", "problem", "fix")})
+            if not ids:
+                general.append({k: f.get(k) for k in ("item_id", "severity", "problem", "fix")})
         for g in r.get("duplicates", []):
-            g = [x for x in g if x not in drop]
-            for x in g[1:]:
-                dup_of.setdefault(x, g[0]) if g else None
+            dup_groups.append([x for x in g if x not in drop])
 
     items, byid, stats = [], {}, {"loc": {}, "kind": {}, "dropped": 0, "merged": 0, "red_coord": 0}
-    present = {it["id"] for bt in raw["battalions"] for it in bt["items"] if it["id"] not in drop}
-    dup_of = {k: v for k, v in dup_of.items() if v in present and k != v}
-    later = []
     for bt in raw["battalions"]:
         for it in bt["items"]:
             iid = it["id"]
             if iid in drop: stats["dropped"] += 1; continue
-            if iid in dup_of:
-                later.append((bt["key"], it)); continue
             o = {"id": iid, "k": bt["key"], "n": it["name_he"], "cat": it.get("category"), "nb": it.get("neighborhood"),
                  "addr": it.get("address"), "st": it.get("status"), "dev": it.get("developer"), "units": it.get("units"),
                  "date": it.get("date"), "note": it.get("note", ""), "src": [it["source_url"]] + it.get("extra_sources", []),
@@ -133,12 +133,14 @@ def main(argv=None):
                     E, N = to_itm(it["lon"], it["lat"]); x, y = E - OFF[0], N - OFF[1]
                     if bb[0] <= x <= bb[2] and bb[1] <= y <= bb[3]:
                         loc, xy = "src", (x, y)
+                        if APPROX_SRC.search(it.get("coord_source") or ""):
+                            loc = "approx"   # המקור עצמו אומר שהנקודה מקורבת
                         bad = [f for f in red_by.get(iid, []) if COORD_WORDS.search((f.get("problem") or "") + " " + (f.get("fix") or ""))]
                         if bad:
                             stats["red_coord"] += 1
                             if any(f.get("severity") in ("קריטי", "גבוה") for f in bad):
                                 loc, xy = "none", None   # הצוות האדום פסל את הנקודה
-                            else:
+                            elif loc == "src":
                                 loc = "approx"
                         if xy is None:
                             pass
@@ -154,21 +156,55 @@ def main(argv=None):
                         vs = variants[key]
                         pick = [v for v in vs if (v != key) == boulevard] or vs   # "שד' X" → "שדרות X"; "X" → "X"
                         if len(pick) == 1 or len({streets[v] for v in pick}) == 1:
-                            loc, xy = "st", streets[pick[0]]; o["street"] = pick[0]
+                            sx, sy, ext = streets[pick[0]]
+                            if ext <= MAX_STREET_EXT:   # ברחוב ארוך אמצע הרחוב רחוק מדי מהכתובת – לא מציבים סיכה
+                                loc, xy = "st", (sx, sy); o["street"] = pick[0]
+                            else:
+                                o["street_too_long"] = pick[0]
             o["loc"] = loc
             if xy: o["x"], o["y"] = round(xy[0], 1), round(xy[1], 1)
             items.append(o); byid[iid] = o
-            stats["loc"][loc] = stats["loc"].get(loc, 0) + 1
-            stats["kind"][bt["key"]] = stats["kind"].get(bt["key"], 0) + 1
 
-    # כפילויות: מתאחדות לפריט הראשי בכל סדר (מעבר שני)
-    for k, it in later:
-        m = byid.get(dup_of[it["id"]])
-        if not m:
+    # כפילויות: איחוד טרנזיטיבי (union-find) של אותו פרויקט שמופיע בכמה רשימות (בנייה/תכנון/התחדשות...).
+    # הפריט הראשי: איכות המיקום הטובה ביותר (src > osm > approx > st > none), אחר כך פחות ממצאים, אחר כך סדר הקבוצה.
+    parent = {}
+    def find(x):
+        while parent.get(x, x) != x:
+            parent[x] = parent.get(parent[x], parent[x]); x = parent[x]
+        return x
+    order = {}
+    for g in dup_groups:
+        g = [x for x in g if x in byid]
+        for x in g:
+            order.setdefault(x, len(order))
+        for i_, x in enumerate(g):
+            for y in g[i_ + 1:]:
+                if byid[x]["k"] == byid[y]["k"]:
+                    # אותה רשימה = מקומות שונים שהצוות האדום סימן כחופפים (למשל מתחם תרבות) – לא מאחדים, רק מקשרים
+                    byid[x].setdefault("rel", []).append({"id": y, "n": byid[y]["n"]})
+                    byid[y].setdefault("rel", []).append({"id": x, "n": byid[x]["n"]})
+                    continue
+                a_, b_ = find(x), find(y)
+                if a_ != b_: parent[b_] = a_
+    comps = {}
+    for x in order:
+        comps.setdefault(find(x), []).append(x)
+    RANK = {"src": 0, "osm": 1, "approx": 2, "st": 3, "none": 4}
+    gone = set()
+    for comp in comps.values():
+        if len(comp) < 2:
             continue
-        stats["merged"] += 1
-        m["src"] = list(dict.fromkeys(m["src"] + [it["source_url"]] + it.get("extra_sources", [])))
-        m.setdefault("dups", []).append({"id": it["id"], "k": k, "status": it.get("status"), "note": it.get("note")})
+        comp.sort(key=lambda x: (RANK[byid[x]["loc"]], len(byid[x]["red"]), order[x]))
+        m = byid[comp[0]]
+        for x in comp[1:]:
+            d_ = byid[x]; gone.add(x); stats["merged"] += 1
+            m["src"] = list(dict.fromkeys(m["src"] + d_["src"]))
+            m.setdefault("dups", []).append({"id": x, "k": d_["k"], "n": d_["n"], "status": d_.get("st"), "note": d_.get("note")})
+            m["red"] = m["red"] + [r for r in d_["red"] if r not in m["red"]]
+    items = [o for o in items if o["id"] not in gone]
+    for o in items:
+        stats["loc"][o["loc"]] = stats["loc"].get(o["loc"], 0) + 1
+        stats["kind"][o["k"]] = stats["kind"].get(o["k"], 0) + 1
     # סיכות על אותה נקודה בדיוק: פיזור בטבעת קטנה כדי שכל אחת תהיה לחיצה (spread=מטרים)
     groups = {}
     for o in items:
@@ -180,6 +216,7 @@ def main(argv=None):
             o["x"], o["y"] = round(x + r * np.cos(ang), 1), round(y + r * np.sin(ang), 1); o["spread"] = round(r)
     out = {"v": 1, "city": "ashdod", "frame": "sample", "sample_offset": {"dE": OFF[0], "dN": OFF[1]},
            "kinds": KINDS, "built": a.built, "stats": stats,
+           "red_general": general,
            "red": [{"verdict": r.get("verdict"), "coherence_he": r.get("coherence_he")} for r in raw.get("red", [])],
            "summaries": {bt["key"]: bt.get("summary_he", "") for bt in raw["battalions"]},
            "gaps": {bt["key"]: bt.get("gaps", []) for bt in raw["battalions"]},

@@ -37,7 +37,19 @@ ok(D.items.find(i => i.id === 'spot-009').loc === 'none', 'spot-009 (נקודה 
 // אין שתי סיכות באותה נקודה בדיוק (כל סיכה לחיצה)
 const seen = new Set(); for (const i of D.items) if (i.x !== undefined) { const k = i.x + ',' + i.y; ok(!seen.has(k), 'סיכות חופפות ' + i.id); seen.add(k); }
 // כפילויות שהצוות האדום סימן – מאוחדות בכל סדר
-for (const r of raw.red) for (const g of r.duplicates) { const left = g.filter(x => !dropped.has(x) && D.items.some(i => i.id === x)); ok(left.length <= 1, 'כפילות לא אוחדה ' + g.join(',')); }
+for (const r of raw.red) for (const g of r.duplicates) { const left = g.filter(x => !dropped.has(x)).map(x => D.items.find(i => i.id === x)).filter(Boolean);
+  for (const a of left) for (const b of left) if (a !== b) ok(a.k === b.k && (a.rel || []).some(q => q.id === b.id), 'כפילות בין רשימות לא אוחדה / קשר חסר ' + a.id + ',' + b.id); }
+// כיסוי: כל פריט מהמחקר שלא הוצא מופיע בפלט – כפריט או ב-dups של פריט אחר (בלי איבוד שקט)
+const outIds = new Set(D.items.flatMap(i => [i.id, ...(i.dups || []).map(d => d.id)]));
+for (const id of Object.keys(rawById)) if (!dropped.has(id)) ok(outIds.has(id), 'פריט נעלם בשקט ' + id);
+// ממצאי צוות אדום עם מזהה מורכב ("spot-002 / spot-003") מוצמדים לכל פריט שבו
+for (const r of raw.red) for (const f of r.findings) for (const id of (f.item_id.match(/[a-z]+-\d{3}/g) || [])) {
+  const host = D.items.find(i => i.id === id) || D.items.find(i => (i.dups || []).some(d => d.id === id));
+  if (host) ok((host.red || []).some(x => x.problem === f.problem), 'ממצא לא הוצמד ' + id); }
+// מקור שאומר "מקורב" לא מוצג כ"מהמקור"
+for (const i of D.items) { const r = rawById[i.id]; if (r && /מקורב|משוער|קירוב|בערך/.test(r.coord_source || '')) ok(i.loc !== 'src', 'קואורדינטה מקורבת מוצגת כמקור ' + i.id); }
+// איחוד רק בין רשימות שונות
+for (const i of D.items) for (const d of i.dups || []) ok(d.k !== i.k, 'איחוד בתוך אותה רשימה ' + i.id + '←' + d.id);
 // פונקציות טהורות מהמתאם
 global.window = { location: { search: '' }, YZW: { register: () => {} } };
 eval(fs.readFileSync(path.join(W, 'adapters/47-intel.js'), 'utf8').replace(/\}\)\(typeof window[^;]*;\s*$/, '})(window);'));

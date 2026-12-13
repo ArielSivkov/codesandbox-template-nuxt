@@ -34,7 +34,7 @@
     filter: (items, k, q) => {
       const t = String(q || '').trim();
       return (items || []).filter(i => (!k || k === 'all' || i.k === k) &&
-        (!t || [i.n, i.addr, i.dev, i.st, i.nb, i.note].some(v => v && String(v).includes(t))));
+        (!t || [i.n, i.addr, i.dev, i.st, i.nb, i.note, ...(i.dups || []).map(d => d.n), ...(i.rel || []).map(d => d.n)].some(v => v && String(v).includes(t))));
     },
   };
 
@@ -118,9 +118,9 @@
     if ($('yzIntelCss')) return;
     const st = document.createElement('style'); st.id = 'yzIntelCss';
     st.textContent = `#yzIntelB{position:fixed;z-index:13;left:8px;top:calc(env(safe-area-inset-top) + 180px);font-weight:700;font-size:13px;padding:6px 10px;min-height:36px}
-body.yz-ovl #yzIntelB,body.yz-ovl #yzIntelP,body.yz-map-open #yzIntelB,body.yz-map-open #yzIntelP,body.yz-cmp #yzIntelB,body.yz-acct-open #yzIntelB,body.yz-acct-open #yzIntelP,body.yz-chess #yzIntelB,body.yz-chess #yzIntelP,body.yz-clean #yzIntelB,body.inside #yzIntelB,body[data-yz-mode=region] #yzIntelB,body[data-yz-mode=globe] #yzIntelB{display:none!important}
-#yzIntelP{position:fixed;z-index:30;left:0;right:0;bottom:0;max-height:min(62vh,calc(100vh - 280px));max-height:min(62dvh,calc(100dvh - 280px));display:none;flex-direction:column;direction:rtl;text-align:right;background:rgba(14,18,26,.96);color:#eef2f7;border-top:2px solid #f5c542;border-radius:14px 14px 0 0;font:14px/1.4 system-ui,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
-#yzIntelP.on{display:flex}#yzIntelP.min{max-height:min(36vh,calc(100vh - 300px))}#yzIntelP .hd,#yzIntelP .tabs,#yzIntelP .tools,#yzIntelP .foot{flex:none}#yzIntelP .hd{cursor:pointer}#yzIntelP .hd{display:flex;align-items:center;gap:8px;padding:8px 10px 4px}#yzIntelP .hd b{flex:1;font-size:15px}
+body.yz-ovl #yzIntelB,body.yz-ovl #yzIntelP,body.yz-map-open #yzIntelB,body.yz-map-open #yzIntelP,body.yz-cmp #yzIntelB,body.yz-acct-open #yzIntelB,body.yz-acct-open #yzIntelP,body.yz-chess #yzIntelB,body.yz-chess #yzIntelP,body.yz-clean #yzIntelB,body.yz-clean #yzIntelP,body.inside #yzIntelB,body.inside #yzIntelP,body[data-yz-mode=region] #yzIntelB,body[data-yz-mode=globe] #yzIntelB{display:none!important}
+#yzIntelP{position:fixed;z-index:30;left:0;right:0;bottom:0;max-height:max(50vh,min(62vh,calc(100vh - 280px)));max-height:max(50dvh,min(62dvh,calc(100dvh - 280px)));display:none;flex-direction:column;direction:rtl;text-align:right;background:rgba(14,18,26,.96);color:#eef2f7;border-top:2px solid #f5c542;border-radius:14px 14px 0 0;font:14px/1.4 system-ui,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+#yzIntelP.on{display:flex}#yzIntelP.min{max-height:max(34vh,min(36vh,calc(100vh - 300px)))}#yzIntelP .hd,#yzIntelP .tabs,#yzIntelP .tools,#yzIntelP .foot{flex:none}#yzIntelP .hd{cursor:pointer}#yzIntelP .hd{display:flex;align-items:center;gap:8px;padding:8px 10px 4px}#yzIntelP .hd b{flex:1;font-size:15px}
 #yzIntelP .x{background:none;border:0;color:#fff;font-size:22px;min-width:40px;min-height:40px}
 #yzIntelP .tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 10px;scrollbar-width:none}#yzIntelP .tabs button{flex:none;border:1px solid #3a4352;background:#1c2330;color:#eef2f7;border-radius:16px;padding:6px 10px;min-height:36px;font-size:13px}
 #yzIntelP .tabs button.on{background:#f5c542;color:#111;border-color:#f5c542;font-weight:700}
@@ -175,11 +175,11 @@ body.yz-ovl #yzIntelB,body.yz-ovl #yzIntelP,body.yz-map-open #yzIntelB,body.yz-m
     const kv = (k, v) => (v ? `<p><span class="k">${k}:</span> ${esc(v)}</p>` : '');
     const src = (i.src || []).map(PURE.safeUrl).filter(Boolean).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u.replace(/^https?:\/\//, '').slice(0, 70))}</a>`).join('<br>');
     const red = (i.red || []).map(r => `<div class="red">⚠ צוות אדום (${esc(r.severity)}): ${esc(r.problem)}${r.fix ? '<br><span class="k">תיקון מוצע:</span> ' + esc(r.fix) : ''}</div>`).join('');
-    const dups = (i.dups || []).map(d => `<div class="red" style="background:#141f2c;border-color:#2b4a6b">🔁 מופיע גם ב"${esc((KIND[d.k] || {}).he || d.k)}"${d.status ? ' בסטטוס "' + esc(d.status) + '"' : ''}</div>`).join('');
+    const dups = (i.dups || []).map(d => `<div class="red" style="background:#141f2c;border-color:#2b4a6b">🔁 אותו פרויקט מופיע גם ב"${esc((KIND[d.k] || {}).he || d.k)}"${d.n ? ': ' + esc(d.n) : ''}${d.status ? ' בסטטוס "' + esc(d.status) + '"' : ''}</div>`).join('');
     return `<div class="card"><h3>${K.ic} ${esc(i.n)}</h3>
 <p>${i.ver === true ? '✔ אומת' : '<span class="tag">לא אומת</span>'} <span class="k">${esc(PURE.locLabel(i.loc))}${i.street ? ' (' + esc(i.street) + ')' : ''}${i.osm_name ? ' (' + esc(i.osm_name) + ')' : ''}</span></p>
 ${kv('סוג', i.cat)}${kv('סטטוס', i.st)}${kv('יזם/גורם', i.dev)}${kv('יחידות', i.units)}${kv('תאריך', i.date)}${kv('כתובת', i.addr)}${kv('שכונה', i.nb)}
-<p>${esc(i.note)}</p>${red}${dups}
+<p>${esc(i.note)}</p>${red}${dups}${(i.rel || []).length ? '<p class="k">קשור (מקומות סמוכים או חופפים):</p>' + i.rel.map(r => `<button class="row" data-id="${esc(r.id)}">${esc(r.n)}</button>`).join('') : ''}
 <div class="act">${PURE.located(i) ? '<button data-act="fly">✈ טוס לשם</button>' : ''}<button class="sec" data-act="back">→ לרשימה</button></div>
 <p class="k">מקורות:</p><p>${src || '—'}</p>${i.lic ? `<p class="k" style="font-size:12px">${esc(i.lic)}</p>` : ''}</div>`;
   }
@@ -203,11 +203,21 @@ ${kv('סוג', i.cat)}${kv('סטטוס', i.st)}${kv('יזם/גורם', i.dev)}${
   // הקשה על סיכה: מאזינים על window בשלב capture, כי 40-dev עוצר את האירוע לפני שהוא מגיע ל-canvas במצב 'dev'.
   // לא עוצרים את האירוע בעצמנו, כדי לא להשאיר את 40-dev ו-game.js עם מצביע "תקוע".
   let L = null, down = null, placeT = 0, offMode = null;
+  // מיקום הכפתור: ליד "אזורי"/"כדור" כשהם מוצגים; אחרת המקום הפנוי הראשון בטור השמאלי (לא על השעון/תגים/כפתורים)
+  const AVOID = '#yzBadge,#yzMp,#yzw-version-badge,#yzWanted,#yzGlobeB,#yzRegB,#yzGlobeZ,#joy,#acts,.btn,button';
+  function visRect(e) { if (!e || e.id === 'yzIntelB' || e.closest('#yzIntelP')) return null; const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) return null; const q = e.getBoundingClientRect(); return q.width > 0 && q.height > 0 ? q : null; }
   function placeBtn() {
-    const U = S.ui; if (!U) return; const b = U.b;
-    const anchors = ['yzRegB', 'yzGlobeB'].map($).filter(e => { if (!e || getComputedStyle(e).display === 'none' || getComputedStyle(e).visibility === 'hidden') return false; const q = e.getBoundingClientRect(); return q.width > 0 && q.height > 0; });
-    if (anchors.length) { const r = anchors.map(e => e.getBoundingClientRect()).reduce((a, c) => (c.right > a.right ? c : a)); b.style.left = Math.round(r.right + 6) + 'px'; b.style.top = Math.round(r.top) + 'px'; }
-    else { b.style.left = ''; b.style.top = ''; }
+    const U = S.ui; if (!U) return; const b = U.b, bw = b.offsetWidth || 84, bh = b.offsetHeight || 36;
+    const anchors = ['yzRegB', 'yzGlobeB'].map($).map(e => visRect(e) && e).filter(Boolean);
+    const rects = [...document.querySelectorAll(AVOID)].map(visRect).filter(Boolean);
+    const free = (x, y) => x + bw <= innerWidth - 4 && y + bh <= innerHeight - 4 && !rects.some(q => !(q.right <= x - 2 || q.left >= x + bw + 2 || q.bottom <= y - 2 || q.top >= y + bh + 2));
+    const sat = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat')) || 0;
+    const cands = [];
+    if (anchors.length) { const r = anchors.map(e => e.getBoundingClientRect()).reduce((a, c) => (c.right > a.right ? c : a)); cands.push([Math.round(r.right + 6), Math.round(r.top)]); }
+    for (const y of [180, 224, 268, 312, 356]) cands.push([8, sat + y]);
+    for (const y of [180, 224, 268]) cands.push([100, sat + y]);
+    const c = cands.find(([x, y]) => free(x, y)) || cands[0];
+    const L = c[0] + 'px', T = c[1] + 'px'; if (b.style.left !== L) b.style.left = L; if (b.style.top !== T) b.style.top = T;
   }
   const def = {
     id: 'intel', name: 'מודיעין עירוני (אשדוד)', dept: 'integration', order: 47,
