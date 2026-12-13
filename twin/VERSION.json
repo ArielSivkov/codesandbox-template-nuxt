@@ -1,12 +1,12 @@
 {
   "product": "עולם 27 – העולם התאום ולוח היזם",
-  "semver": "0.7.3",
-  "next_rc": "0.7.2-rc.1",
-  "build_number": 40,
-  "rc_build_number": 39,
-  "commit": "edc69c2",
-  "branch_head_commit": "edc69c2",
-  "branch": "claude/world-coast",
+  "semver": "0.7.6",
+  "next_rc": "0.7.6-rc.1",
+  "build_number": 43,
+  "rc_build_number": 43,
+  "commit": "e3ec8ea",
+  "branch_head_commit": "e3ec8ea",
+  "branch": "claude/world-076",
   "hud_branch_commit": "3b3f4dab",
   "released_at": "2026-12-13",
   "environment": "candidate",
@@ -85,6 +85,27 @@
     }
   ],
   "history": [
+    {
+      "version": "0.7.6",
+      "build": 43,
+      "date": "2026-12-13",
+      "owner": "Claude",
+      "summary": "0.7.5 + מרווח תקציב בטלפון חלש (החלטת הסנהדרין): ים דליל ב-tier=low (29k→7.5k משולשים, אותו כיסוי; הטבעת הפנימית לא מסוננת → הסירה צמודה למים), איחוד רשתות חוף הנמל (פחות קריאות ציור בחוף), ייחוס Overture/Microsoft. במצב יציב 215.5k/250k (86%) במקום 237k (95%)."
+    },
+    {
+      "version": "0.7.5",
+      "build": 42,
+      "date": "2026-12-13",
+      "owner": "Claude",
+      "summary": "איחוד שני הענפים שמוספרו 0.7.3 #40: 0.7.4 (אזורי, מודיעין, 100 מוקדי הכוח, P2P, תיקוני קיפאון ותקציב) + חוף הנמל לפי צילומי 12.12 (claude/world-coast: חול, מדף כורכר, חומת הנמל, טיילת)."
+    },
+    {
+      "version": "0.7.4",
+      "build": 41,
+      "date": "2026-12-13",
+      "owner": "Claude",
+      "summary": "0.7.3 + תיקוני נחיל: קיפאון במצב אזורי/כדור (רקורסיית PMREM בזמן השהיה), שער תקציב tier=low ירוק (141→94 קריאות ציור בחיתוך פרוסטום), צילום אוטומטי בהשוואה, סיכות מוקדי הכוח מוסתרות באזורי, לוח מודיעין מוקטן עם 'טוס לשם'."
+    },
     {
       "version": "0.7.3",
       "build": 40,

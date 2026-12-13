@@ -3,8 +3,8 @@
 
   var DEFAULT_VERSION_INFO = Object.freeze({
     product: 'עולם 27',
-    semver: '0.7.3',
-    build_number: 40,
+    semver: '0.7.6',
+    build_number: 43,
     commit: '88f9ac1',
     branch: 'twin-world',
     released_at: '2026-12-13',
@@ -14,11 +14,10 @@
       scene_max_draw_calls: 120
     }),
     highlights: Object.freeze([
-      '🏖 חוף הנמל לפי צילומי 12.12: רצועת חול 120 מ\' (לא דשא), מדף כורכר ובריכות, חומת הנמל, זרקורים, סוכות, מבני טיילת (משוער)',
-      '🗺 מצב אזורי: חוף הדרום – אשדוד, אשקלון, קריית מלאכי וקריית גת (47 אלף בניינים, קריאת ציור אחת)',
-      '🔎 מודיעין עירוני אשדוד: ספוטים, אתרי בנייה, תכנון, קרקעות, התחדשות ופרסומי עירייה – מקור לכל פריט',
-      'מה שלא אומת מסומן "לא אומת"; מיקום משוער מסומן ≈ ושקוף',
-      '📍 100 מוקדי הכוח במדינה · 👥 מרובה משתתפים חינמי בלי שרת (?mpnet=p2p)'
+      '🗺 מצב אזורי: חוף הדרום – אשדוד, אשקלון, קריית מלאכי וקריית גת',
+      '🔎 מודיעין עירוני אשדוד: בנייה, תכנון, קרקעות, התחדשות, פרסומי עירייה – מקור לכל פריט, "לא אומת" מסומן',
+      '📍 100 מוקדי הכוח במדינה · 👥 מרובה משתתפים חינמי בלי שרת (?mpnet=p2p)',
+      '🏖 חוף הנמל לפי צילומי 12.12 · 🛠 בלי קיפאון, פחות קריאות ציור בטלפון חלש'
     ])
   });
 
@@ -339,23 +338,6 @@
     document.body.appendChild(panel);
     S.badgeEl = badge;
     S.panelEl = panel;
-    stampIdentity(info);
-  }
-
-  // הקומיט חשוף ל-DOM: data-commit על התג ו-<meta name="w27-ver"> (62-telemetry קורא ממנו; בלעדיו ver ריק תמיד).
-  function stampIdentity(info) {
-    if (typeof document === 'undefined' || !info) return;
-    var commit = typeof info.commit === 'string' ? info.commit : '';
-    try {
-      if (S.badgeEl) {
-        S.badgeEl.setAttribute('data-commit', commit);
-        S.badgeEl.setAttribute('data-source', String(info.commit_source || ''));
-      }
-      var head = document.head || document.documentElement;
-      var m = document.querySelector('meta[name="w27-ver"]');
-      if (!m && head) { m = document.createElement('meta'); m.setAttribute('name', 'w27-ver'); head.appendChild(m); }
-      if (m) m.setAttribute('content', formatBadgeLabel(info));
-    } catch (_) {}
   }
 
   function renderPanelHtml(info, metrics, health) {
@@ -406,7 +388,6 @@
         refreshCommitFromServerHeader(S.info, function (u, o) { return fetch(u, o); }, function () {
           if (myGen !== S.gen || !S.badgeEl) return;
           try { S.badgeEl.textContent = formatBadgeLabel(S.info); } catch (_) {}
-          stampIdentity(S.info);
         });
       }
       if (api && typeof api.on === 'function') api.on('mode', function () { if (myGen !== S.gen) return; closePanel(); });
@@ -484,7 +465,6 @@
       refreshLiveCommitFromGitHub: refreshLiveCommitFromGitHub,
       parseVersionHeader: parseVersionHeader,
       refreshCommitFromServerHeader: refreshCommitFromServerHeader,
-      stampIdentity: stampIdentity,
       formatBadgeLabel: formatBadgeLabel,
       formatVersionBadge: formatBadgeLabel,
       evaluateTelemetryHealth: evaluateTelemetryHealth

@@ -22,6 +22,7 @@ uniform sampler2D uGrid;
 uniform vec4 uGridInfo;   // x0, z0, cs, unused
 uniform ivec2 uGridN;
 uniform float uHb;
+uniform float uSnap0;   // spacing of the finest ring (2.5 default, 5 on tier=low) — it alone stays un-filtered so the boat matches
 uniform vec2 uFade;
 uniform vec3 uCoast;      // outside the grid: land if dot(p, uCoast.xy) > uCoast.z (fitted coast line)
 vec2 gridAt(vec2 p){
@@ -67,13 +68,13 @@ void main(){
     float th = w.z * dot(w.xy, base) + q.y;
     // anti-aliasing on the coarse rings only (wavelength < 2–4 vertex spacings fades out); the 2.5 m ring around the
     // camera is untouched, so the CPU sampler (boat) matches it exactly
-    float aa = snap > 2.6 ? smoothstep(2.0 * snap, 4.0 * snap, 6.2831853 / w.z) : 1.0;
+    float aa = snap > uSnap0 + 0.1 ? smoothstep(2.0 * snap, 4.0 * snap, 6.2831853 / w.z) : 1.0;
     float s = sin(th), c = cos(th), A = w.w * a * aa, wa = w.z * A;
     P.x += q.x * A * w.x * c; P.z += q.x * A * w.y * c; P.y += A * s;
     N.x -= w.x * wa * c; N.z -= w.y * wa * c; N.y -= q.x * wa * s;
     j += q.x * wa * s;
   }
-  P.y -= snap * 0.004 * step(2.5, snap);     // coarser rings sit a hair lower → the finer ring wins in overlaps
+  P.y -= snap * 0.004 * step(uSnap0 + 0.1, snap);     // coarser rings sit a hair lower → the finer ring wins in overlaps
   vW = P; vN = N; vJac = 1.0 - j; vDS = ds;
   gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0);
 }`;
@@ -221,6 +222,7 @@ export function createOcean(T, opts) {
   const C = c => new T.Color(c);
   const uniforms = {
     uCam: { value: new T.Vector3() },
+    uSnap0: { value: levels[0].s },
     uWA: { value: Array.from({ length: MAXW }, () => new T.Vector4()) },
     uWB: { value: Array.from({ length: MAXW }, () => new T.Vector2()) },
     uN: { value: 0 },

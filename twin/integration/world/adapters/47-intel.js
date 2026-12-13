@@ -120,7 +120,7 @@
     st.textContent = `#yzIntelB{position:fixed;z-index:13;left:8px;top:calc(env(safe-area-inset-top) + 180px);font-weight:700;font-size:13px;padding:6px 10px;min-height:36px}
 body.yz-ovl #yzIntelB,body.yz-ovl #yzIntelP,body.yz-map-open #yzIntelB,body.yz-map-open #yzIntelP,body.yz-cmp #yzIntelB,body.yz-acct-open #yzIntelB,body.yz-acct-open #yzIntelP,body.yz-chess #yzIntelB,body.yz-chess #yzIntelP,body.yz-clean #yzIntelB,body.yz-clean #yzIntelP,body.inside #yzIntelB,body.inside #yzIntelP,body[data-yz-mode=region] #yzIntelB,body[data-yz-mode=globe] #yzIntelB{display:none!important}
 #yzIntelP{position:fixed;z-index:30;left:0;right:0;bottom:0;max-height:max(50vh,min(62vh,calc(100vh - 280px)));max-height:max(50dvh,min(62dvh,calc(100dvh - 280px)));display:none;flex-direction:column;direction:rtl;text-align:right;background:rgba(14,18,26,.96);color:#eef2f7;border-top:2px solid #f5c542;border-radius:14px 14px 0 0;font:14px/1.4 system-ui,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
-#yzIntelP.on{display:flex}#yzIntelP.min{max-height:max(34vh,min(36vh,calc(100vh - 300px)))}#yzIntelP .hd,#yzIntelP .tabs,#yzIntelP .tools,#yzIntelP .foot{flex:none}#yzIntelP .hd{cursor:pointer}#yzIntelP .hd{display:flex;align-items:center;gap:8px;padding:8px 10px 4px}#yzIntelP .hd b{flex:1;font-size:15px}
+#yzIntelP.on{display:flex}#yzIntelP.min{max-height:max(34vh,min(36vh,calc(100vh - 300px)))}#yzIntelP.min .tools{display:none}#yzIntelP.min .foot{font-size:10px;padding:2px 10px}#yzIntelP .hd,#yzIntelP .tabs,#yzIntelP .tools,#yzIntelP .foot{flex:none}#yzIntelP .hd{cursor:pointer}#yzIntelP .hd{display:flex;align-items:center;gap:8px;padding:8px 10px 4px}#yzIntelP .hd b{flex:1;font-size:15px}
 #yzIntelP .x{background:none;border:0;color:#fff;font-size:22px;min-width:40px;min-height:40px}
 #yzIntelP .tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 10px;scrollbar-width:none}#yzIntelP .tabs button{flex:none;border:1px solid #3a4352;background:#1c2330;color:#eef2f7;border-radius:16px;padding:6px 10px;min-height:36px;font-size:13px}
 #yzIntelP .tabs button.on{background:#f5c542;color:#111;border-color:#f5c542;font-weight:700}
@@ -178,9 +178,9 @@ body.yz-ovl #yzIntelB,body.yz-ovl #yzIntelP,body.yz-map-open #yzIntelB,body.yz-m
     const dups = (i.dups || []).map(d => `<div class="red" style="background:#141f2c;border-color:#2b4a6b">🔁 אותו פרויקט מופיע גם ב"${esc((KIND[d.k] || {}).he || d.k)}"${d.n ? ': ' + esc(d.n) : ''}${d.status ? ' בסטטוס "' + esc(d.status) + '"' : ''}</div>`).join('');
     return `<div class="card"><h3>${K.ic} ${esc(i.n)}</h3>
 <p>${i.ver === true ? '✔ אומת' : '<span class="tag">לא אומת</span>'} <span class="k">${esc(PURE.locLabel(i.loc))}${i.street ? ' (' + esc(i.street) + ')' : ''}${i.osm_name ? ' (' + esc(i.osm_name) + ')' : ''}</span></p>
+<div class="act">${PURE.located(i) ? '<button data-act="fly">✈ טוס לשם</button>' : ''}<button class="sec" data-act="back">→ לרשימה</button></div>
 ${kv('סוג', i.cat)}${kv('סטטוס', i.st)}${kv('יזם/גורם', i.dev)}${kv('יחידות', i.units)}${kv('תאריך', i.date)}${kv('כתובת', i.addr)}${kv('שכונה', i.nb)}
 <p>${esc(i.note)}</p>${red}${dups}${(i.rel || []).length ? '<p class="k">קשור (מקומות סמוכים או חופפים):</p>' + i.rel.map(r => `<button class="row" data-id="${esc(r.id)}">${esc(r.n)}</button>`).join('') : ''}
-<div class="act">${PURE.located(i) ? '<button data-act="fly">✈ טוס לשם</button>' : ''}<button class="sec" data-act="back">→ לרשימה</button></div>
 <p class="k">מקורות:</p><p>${src || '—'}</p>${i.lic ? `<p class="k" style="font-size:12px">${esc(i.lic)}</p>` : ''}</div>`;
   }
   function about() {
@@ -193,8 +193,14 @@ ${kv('סוג', i.cat)}${kv('סטטוס', i.st)}${kv('יזם/גורם', i.dev)}${
   }
   const U0 = () => S.ui;
   function select(it, flyToo) { S.sel = it; S.kind = it.k; render(); buildPins(); if (flyToo && PURE.located(it) && fly(it) && S.ui) S.ui.p.classList.add('min'); }
+  // לוח אחד בכל פעם (playtest 0.7.4: ☰ נפתח מעל לוח המודיעין והם נערמו)
+  function closeOthers() {
+    try { if (root.YZW && root.YZW.closeSheet) root.YZW.closeSheet(); } catch (_) {}
+    const m = $('menu'); if (m) m.style.display = 'none';
+    const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
+  }
   function open() {
-    const U = ui(); S.on = true; U.p.classList.add('on'); U.b.textContent = '✕ מודיעין';
+    closeOthers(); const U = ui(); S.on = true; U.p.classList.add('on'); U.b.textContent = '✕ מודיעין';
     if (!S.data) U.p.querySelector('.list').innerHTML = '<p>טוען…</p>';
     return load().then(() => { if (!S.on) return; render(); buildPins(); }).catch(e => { U.p.querySelector('.list').innerHTML = '<p>שגיאה בטעינת הנתונים: ' + esc(e.message) + '</p>'; });
   }
@@ -236,12 +242,14 @@ ${kv('סוג', i.cat)}${kv('סטטוס', i.st)}${kv('יזם/גורם', i.dev)}${
       }
       const onMode = e => { const m = (e && (e.id || e.to)) || (document.body && document.body.dataset.yzMode); if (m === 'region' || m === 'globe') close(); setTimeout(placeBtn, 50); };
       try { if (root.YZW.bus && root.YZW.bus.on) offMode = root.YZW.bus.on('mode', onMode) || null; else if (plApi && plApi.on) offMode = plApi.on('mode', onMode) || null; } catch (_) {}
+      const onTop = e => { if (S.on && e.target && e.target.closest && e.target.closest('#bMenu,#yzMoreB,#mode')) close(); };
+      document.addEventListener('click', onTop, true); L = L || {}; L.onTop = onTop;
       placeT = setInterval(placeBtn, 1000); placeBtn();
       if (/[?&]intel=1\b/.test(_search)) setTimeout(() => { if (g === S.gen) open(); }, 1500);
     },
     dispose() {
       S.gen++; close(); clearInterval(placeT);
-      if (L) { root.removeEventListener('pointerdown', L.onDown, true); root.removeEventListener('pointerup', L.onUp, true); L = null; }
+      if (L) { if (L.onDown) { root.removeEventListener('pointerdown', L.onDown, true); root.removeEventListener('pointerup', L.onUp, true); } if (L.onTop) document.removeEventListener('click', L.onTop, true); L = null; }
       if (typeof offMode === 'function') { try { offMode(); } catch (_) {} } offMode = null;
       if (S.ui) { try { S.ui.b.remove(); S.ui.p.remove(); } catch (_) {} S.ui = null; }
       const c = $('yzIntelCss'); if (c) c.remove();

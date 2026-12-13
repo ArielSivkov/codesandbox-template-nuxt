@@ -102,7 +102,7 @@ export function createMaritime(T, o) {
     if (!Number.isFinite(fx) || !Number.isFinite(fz) || fx < 0 || fz < 0 || fx > grid.nx - 1 || fz > grid.nz - 1) return outsideLand(x, z) ? 0 : 1;
     sampleGrid(grid, x, z, sGrid); return sGrid.shelter * smoothstep(0, st.hb, sGrid.depth);
   };
-  const ocean = createOcean(T, { grid });
+  const ocean = createOcean(T, { grid, levels: Array.isArray(o.oceanLevels) ? o.oceanLevels : undefined });   // tier=low: רשת ים דלילה (0.7.6)
   { const c = tileFrame.toITM(0, 0); ocean.uniforms.uCoast.value.set(1, coastB, coastA + coastB * c.N - c.E + 300); }
   scene.add(ocean.mesh);
 

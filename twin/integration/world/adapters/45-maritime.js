@@ -36,6 +36,8 @@
       const tileFrame = { toITM: (x, z) => WW.toITM(x, z), toScene: (E, N) => WW.toScene(E, N) };
       X.root = api.group();
       X.M = X.mod.createMaritime(THREE, { scene: X.root, toScene: (E, N) => WW.toScene(E - SHIFT.dE, N - SHIFT.dN), tileFrame, bboxITM: WW.manifest.bbox_itm, features: fx.features,
+        // טלפון חלש: אותו כיסוי (80/320/960/3840/15360 מ'), תאים כפולים → ~רבע מהמשולשים (שער התקציב, 0.7.6)
+        oceanLevels: (world.quality && world.quality.tier === 'low') ? [{ s: 5, n: 32 }, { s: 20, n: 32 }, { s: 80, n: 24 }, { s: 320, n: 24 }, { s: 1280, n: 24 }] : undefined,
         classify: (x, z) => { const h = W.H(x, z); return { land: h > 0.3, h }; }, isBuilding: (x, z, pad) => !!W.buildingAt(x, z, pad || 0) });
       if (WW.sea) { X.seaWas = WW.sea.visible; WW.sea.visible = false; }
       api.on('env', () => { if (myGen !== X.gen) return; sky(world); }); sky(world);

@@ -16,8 +16,9 @@
   const baseFetch = WIN.fetch && WIN.fetch.bind(WIN);
   if (!baseFetch) return;
   const here = (p) => new URL(p, document.baseURI).href;
-  async function getJSON(url) {
-    const r = await baseFetch(url, { cache: 'no-cache' }); if (!r.ok) return null;
+  async function getJSON(url, init) {
+    // אריחים: אותה מדיניות מטמון/ביטול כמו הבקשה המקורית (init.signal); קבצי ה-overlay עצמם: מטמון רגיל של הדפדפן (לא no-cache)
+    const r = await baseFetch(url, init && typeof init === 'object' ? init : undefined); if (!r.ok) return null;
     let buf = await r.arrayBuffer(); const u = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
     if (u[0] === 0x1f && u[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     return JSON.parse(new TextDecoder().decode(buf));
@@ -59,7 +60,7 @@
     return S.ready.then(([fill]) => {
       const add = fill && fill.tiles && fill.tiles[m[1]];
       if (!add || !add.length) return baseFetch(input, init);
-      return getJSON(url).then(v => {
+      return getJSON(url, init).then(v => {
         if (!v || !Array.isArray(v.b)) return baseFetch(input, init);
         const ov = bovr(), have = new Set(v.b.map(b => b.i));
         for (const r0 of add) { if (have.has(r0.i)) continue; const r = Object.assign({}, r0); const note = r.note; delete r.note; v.b.push(r);
