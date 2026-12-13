@@ -66,9 +66,9 @@ cols = [0x8d806a, 0x7e7462, 0x968a72, 0x6f6a5a, 0x857a63, 0x5f6b4e]   # כורכ
 for i in range(70):
     x = rnd.uniform(-58, 58); z = rnd.uniform(-28, 28)
     slabs.append([r2(x), r2(rnd.uniform(-0.15, 0.15)), r2(z), r2(rnd.uniform(2.5, 9)), r2(rnd.uniform(0.25, 0.6)), r2(rnd.uniform(2, 7)), rnd.choice(cols), r2(rnd.uniform(0, 180))])
-for i in range(18):
-    x = rnd.uniform(-55, 50); z = rnd.uniform(-25, 25)
-    pools.append([r2(x), 0.06, r2(z), r2(rnd.uniform(2, 7)), 0.04, r2(rnd.uniform(1.5, 5)), rnd.choice([0x9fb2bb, 0xa9b9c0, 0x8ea2ac]), r2(rnd.uniform(0, 180))])   # מים רדודים משקפים שמיים
+for i in range(34):   # איטרציה 2: מדף רטוב – יותר בריכות וגדולות יותר (צילום 160914: מים בין כל הלוחות)
+    x = rnd.uniform(-58, 55); z = rnd.uniform(-27, 27)
+    pools.append([r2(x), 0.06, r2(z), r2(rnd.uniform(4, 12)), 0.04, r2(rnd.uniform(3, 8)), rnd.choice([0x9fb2bb, 0xa9b9c0, 0x8ea2ac]), r2(rnd.uniform(0, 180))])   # מים רדודים משקפים שמיים
 for i in range(16):
     x = rnd.uniform(-50, 55); z = rnd.uniform(-25, 25); d = rnd.uniform(0.8, 2.2)
     rocks.append([r2(x), r2(d * 0.25), r2(z), r2(d * 1.4), r2(d * 0.7), r2(d), rnd.choice([0x8a7f6c, 0x9a8f78, 0x77705f]), r2(rnd.uniform(0, 180))])
@@ -110,7 +110,7 @@ emit('113-boardwalk-pergolas.js', 113, 'lab-boardwalk-pergolas', 'סוכות צ�
      D, [['pergola-wood', 'box', 0.85, wood], ['pergola-roof', 'box', 0.8, roof], ['access-path', 'flat', 0.9, path]])
 # ---------------- 104: מבנה שירותים לבן, מבנה כתום-אדום בטיילת, מגדל מציל ממתכת ----------------
 E0 = (164417.7, 634808.8)
-bl = [[-6, 1.8, -14, 10, 3.6, 6, 0xf1f0ea, 0], [-6, 3.75, -14, 10.6, 0.3, 6.6, 0xd8d2c4, 0], [-1, 1.1, -10.9, 1.2, 2.2, 0.05, 0x4a6a8c, 0],
+bl = [[-6, 1.8, -26, 10, 3.6, 6, 0xf1f0ea, 0], [-6, 3.75, -26, 10.6, 0.3, 6.6, 0xd8d2c4, 0], [-1, 1.1, -22.9, 1.2, 2.2, 0.05, 0x4a6a8c, 0],   # איטרציה 2: 25 מ' מהמצלמה, לא 15
       [8, 3.5, -72, 22, 7.0, 12, 0xd2552f, 0], [8, 7.2, -72, 22.8, 0.4, 12.8, 0xb8452a, 0], [-3.3, 1.6, -72, 0.06, 2.4, 9, 0x2e3a40, 0],
       [-92, 1.5, -10, 0.2, 3.0, 0.2, 0x9fa6aa, 0], [-89, 1.5, -10, 0.2, 3.0, 0.2, 0x9fa6aa, 0], [-92, 1.5, -7, 0.2, 3.0, 0.2, 0x9fa6aa, 0], [-89, 1.5, -7, 0.2, 3.0, 0.2, 0x9fa6aa, 0],
       [-90.5, 4.1, -8.5, 3.4, 2.2, 3.4, 0xb9c1c6, 0], [-90.5, 5.35, -8.5, 4.0, 0.25, 4.0, 0x6f7a80, 0]]
