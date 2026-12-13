@@ -167,6 +167,7 @@
     return placed.length;
   }
 
+  // בלי class="ltr" בכרטיס: 05-safety מזהה כרטיס בניין לפי .ltr + .acts ומוסיף "🏪 זה העסק שלי" עם הקואורדינטות כמזהה בניין (playtest 0.7.4)
   function buildCardHtml(pt, canFly) {
     const confCls = pt.confidence === 'גבוה' ? 'ok' : pt.confidence === 'בינוני' ? 'mid' : 'low';
     const srcHtml = pt.source_url
@@ -184,7 +185,7 @@
       + (locText ? `<tr><td>מיקום</td><td>${esc(locText)}</td></tr>` : '')
       + `<tr><td>למה מוקד כוח</td><td>${esc(pt.why_he || '—')}</td></tr>`
       + `<tr><td>מקור ואימות</td><td>${verText || '—'}${srcHtml ? ' <div style="margin-top:4px">' + srcHtml + '</div>' : ''}</td></tr>`
-      + `<tr><td>קואורדינטות (ITM)</td><td class="ltr">${pt.itm_e}, ${pt.itm_n}</td></tr>`
+      + `<tr><td>קואורדינטות (ITM)</td><td dir="ltr" style="unicode-bidi:embed;font-family:ui-monospace,monospace;font-size:12px">${pt.itm_e}, ${pt.itm_n}</td></tr>`
       + `</table>`
       + flyNote
       + (flyBtn ? `<div class="acts">${flyBtn}</div>` : '');
@@ -365,10 +366,10 @@
 #yzPcLayer .pc-lbl{background:rgba(8,14,26,.78);border:1px solid rgba(255,255,255,.16);border-radius:9px;padding:1px 6px;text-shadow:0 1px 2px #000;display:none}
 #yzPcLayer .pc-pin.lbl .pc-lbl,#yzPcLayer .pc-pin:hover .pc-lbl,#yzPcLayer .pc-pin:focus-visible .pc-lbl,#yzPcLayer .pc-pin.sel .pc-lbl{display:inline-block}
 #yzPcLegend{position:fixed;z-index:12;top:calc(env(safe-area-inset-top) + 56px);right:8px;max-width:min(280px,calc(100vw - 16px));background:rgba(10,16,28,.86);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:5px 8px;color:#eef3f8;font-size:11px;direction:rtl;display:none;backdrop-filter:blur(4px)}
-#yzPcLegend .hdr{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:700}
+#yzPcLegend .hdr{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;min-height:30px}
 #yzPcLegend .cats{display:none;flex-wrap:wrap;gap:4px;margin-top:6px}
 #yzPcLegend.open .cats{display:flex}
-#yzPcLegend .cat{display:inline-flex;align-items:center;gap:4px;font:inherit;font-size:11px;color:#eef3f8;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:2px 7px;cursor:pointer}
+#yzPcLegend .cat{display:inline-flex;align-items:center;gap:4px;font:inherit;font-size:11px;color:#eef3f8;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:2px 7px;min-height:30px;cursor:pointer}
 #yzPcLegend .cat.on{border-color:#f2b84b;background:rgba(242,184,75,.2)}
 #yzPcLegend .sw{width:8px;height:8px;border-radius:50%;display:inline-block}`;
     document.head.appendChild(st);
@@ -484,6 +485,13 @@
     const D = getDev();
     const F = getFar();
     const globeActive = !!(G && G.on && G.built && G.cam && !G.busy);
+    // מצב אזורי (46-regional) מצייר על קנבס משלו והעולם מושהה: סיכות העיר/העין יוטלו במקום שגוי מעל המפה האזורית.
+    // וגם בזמן מעבר לכדור (G.on לפני build / busy) לא מציגים את שכבת העיר.
+    const regionOn = !!(root.YZRegion && root.YZRegion.S && root.YZRegion.S.on);
+    if (regionOn || (G && G.on && !globeActive)) {
+      hideAll();
+      return;
+    }
     const eyeActive = !globeActive && isBigEyeActive(D, F);
     const mode = pickMode(globeActive, eyeActive, S.cityOn);
     if (!mode) {

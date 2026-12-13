@@ -631,7 +631,9 @@ function attach() {
   const G = window.G27; world.G27 = G; world.THREE = window.THREE; world.scene = G.scene; world.camera = G.camera; world.renderer = G.renderer;
   const r = G.renderer, orig = r.render.bind(r);
   let inPR = false;
-  r.render = function (sc, cam) { if (inPR) return orig(sc, cam); if (paused) { pre(sc, cam); return; } if (sc !== G.scene) { world.player.inside = G.S.inside; orig(sc, cam); return; } pre(sc, cam);
+  // במצב מושהה (overlay: אזורי/כדור) רק הסצנה הראשית מריצה את התוספים; ציורים פנימיים (PMREM של vehicles/look-pro) מצוירים כרגיל —
+  // אחרת makeEnv → fromScene → render → pre → runPlugins → makeEnv ... רקורסיה בלי סוף והדף קופא (playtest 0.7.4).
+  r.render = function (sc, cam) { if (inPR) return orig(sc, cam); if (paused) { if (sc === G.scene) pre(sc, cam); else orig(sc, cam); return; } if (sc !== G.scene) { world.player.inside = G.S.inside; orig(sc, cam); return; } pre(sc, cam);
     let done = false; for (const rr of P.values()) if (rr.state === 'on' && rr.def.render) { inPR = true; try { rr.def.render(world, orig); done = true; } catch (e) { inPR = false; fault(rr, 'ציור', e); } inPR = false; break; }
     if (!done) orig(sc, cam); post(); };
   // UI
