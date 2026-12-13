@@ -359,7 +359,7 @@
     const st = document.createElement('style');
     st.id = 'yzPcStyle';
     st.textContent = `#yzPcLayer{position:fixed;inset:0;z-index:11;pointer-events:none;overflow:hidden;display:none}
-#yzPcLayer .pc-pin{position:absolute;left:0;top:0;transform:translate(-50%,-50%);pointer-events:auto;display:inline-flex;align-items:center;gap:4px;background:transparent;border:0;padding:3px;margin:0;cursor:pointer;color:#eef3f8;font:700 11px/1.15 system-ui,-apple-system,"Segoe UI","Noto Sans Hebrew",Arial,sans-serif;direction:rtl;white-space:nowrap}
+#yzPcLayer .pc-pin{position:absolute;left:0;top:0;transform:translate(-50%,-50%);pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:24px;min-height:24px;background:transparent;border:0;padding:3px;margin:0;cursor:pointer;color:#eef3f8;font:700 11px/1.15 system-ui,-apple-system,"Segoe UI","Noto Sans Hebrew",Arial,sans-serif;direction:rtl;white-space:nowrap}
 #yzPcLayer .pc-dot{width:9px;height:9px;border-radius:50%;border:1.5px solid rgba(5,10,18,.88);box-shadow:0 0 6px rgba(0,0,0,.75);flex:0 0 auto;transition:transform .12s ease}
 #yzPcLayer .pc-pin:hover .pc-dot,#yzPcLayer .pc-pin.sel .pc-dot{transform:scale(1.45);border-color:#fff}
 #yzPcLayer .pc-lbl{background:rgba(8,14,26,.78);border:1px solid rgba(255,255,255,.16);border-radius:9px;padding:1px 6px;text-shadow:0 1px 2px #000;display:none}

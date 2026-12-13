@@ -38,9 +38,38 @@
     const bh = bar ? Math.ceil(bar.getBoundingClientRect().height) : 48;
     el.style.bottom = `calc(env(safe-area-inset-bottom) + ${Math.max(60, bh + 14)}px)`;
   }
+  function measuredStats() {
+    let tot = 0, meas = 0;
+    try {
+      if (WLD && WLD.data && WLD.data.tiles) {
+        for (const t of WLD.data.tiles.values()) {
+          for (const b of (t && t.blds) || []) {
+            tot++;
+            if (b && (b.src === 'O' || b.conf === 0)) meas++;
+          }
+        }
+      }
+    } catch (_) {}
+    let ovN = 0;
+    try {
+      if (typeof window !== 'undefined' && window.YZ_BOVR && typeof window.YZ_BOVR === 'object') {
+        ovN = Object.keys(window.YZ_BOVR).length;
+      }
+    } catch (_) {}
+    return { tot, meas, ovN };
+  }
   function legend() { const el = $('yzLeg'); if (!el) return; el.style.display = D.layer === 'none' || !D.on ? 'none' : 'block';
-    el.innerHTML = D.layer === 'height' ? '<b>גובה בניין</b><div class="lg" style="background:linear-gradient(90deg,#2e6bd9,#33bf99,#fad44d,#ed5c40)"></div><span>0</span><span style="float:left">60+ מ׳</span>'
-      : '<b>ודאות הגובה</b><div>🟩 נמדד · 🟨 מקור חיצוני · 🟥 משוער, לא נמדד (כלל אצבע)</div><div style="color:#ffb39a">כרגע כל הגבהים בנתונים משוערים — אין עדיין עוגני מדידה</div>';
+    if (D.layer === 'height') {
+      el.innerHTML = '<b>גובה בניין</b><div class="lg" style="background:linear-gradient(90deg,#2e6bd9,#33bf99,#fad44d,#ed5c40)"></div><span>0</span><span style="float:left">60+ מ׳</span>';
+    } else {
+      const st = measuredStats();
+      const note = st.meas > 0
+        ? `<div style="color:#8ee8b3">באזור הטעון: ${fmt(st.meas)} מתוך ${fmt(st.tot)} בניינים (${Math.round((st.meas / Math.max(1, st.tot)) * 100)}%) מגובה מדוד (GIS שכבה 13, ±0.55 מ׳; השאר משוער)</div>`
+        : st.ovN > 0
+          ? `<div style="color:#8ee8b3">זמינים ${fmt(st.ovN)} בניינים מדודים (GIS שכבה 13, ±0.55 מ׳; באזור הטעון כרגע משוער)</div>`
+          : '<div style="color:#ffb39a">באזור הטעון כרגע כל הגבהים משוערים — אין עדיין עוגני מדידה</div>';
+      el.innerHTML = '<b>ודאות הגובה</b><div>🟩 נמדד · 🟨 מקור חיצוני · 🟥 משוער (כלל אצבע)</div>' + note;
+    }
     syncLegPos(); }
 
   // ---------- שרטוט מגרש
@@ -150,7 +179,7 @@
     el.innerHTML = `<div class="seg"><button data-l="none" class="${D.layer === 'none' ? 'on' : ''}">רגיל</button><button data-l="height" class="${D.layer === 'height' ? 'on' : ''}">גובה</button><button data-l="conf" class="${D.layer === 'conf' ? 'on' : ''}">ודאות</button></div>
       <button class="btn ${D.draw ? 'on' : ''}" id="yzDraw">✏ ${D.draw ? 'שרטוט פעיל · ' + D.pts.length : 'שרטוט מגרש'}</button>
       ${D.draw ? `<button class="btn pri" id="yzDrawOk" ${D.pts.length < 3 ? 'disabled' : ''}>✔ סיום</button><button class="btn" id="yzDrawUndo">↶</button><button class="btn" id="yzDrawX">✕</button>` : ''}
-      <button class="btn" id="yzSrchB">🔍</button><button class="btn" id="yzLink">🔗</button><button class="btn" id="yzPres">🎬 מצגת</button><button class="btn" id="yzPlay">🎮 למשחק</button>
+      <button class="btn" id="yzSrchB">🔍</button><button class="btn" id="yzLink">🔗</button><button class="btn" id="yzPres">🎬 מצגת</button><button class="btn" id="yzPlay">${(typeof window !== 'undefined' && window.YZ_PRES) ? '🚶 לרחוב' : '🎮 למשחק'}</button>
       <div id="yzSrch" style="display:${D.srchOpen ? 'block' : 'none'};width:100%"><input id="yzQ" placeholder="רחוב או בניין…" value="${esc(D.search)}" style="font:inherit;width:100%;padding:8px;border-radius:10px;border:1px solid #ffffff33;background:#0a111b;color:#eef3f8;user-select:text"><div id="yzRes"></div></div>`;
     el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => setLayer(b.dataset.l));
     const bDraw = $('yzDraw'); if (bDraw) bDraw.onclick = () => { D.draw = !D.draw; if (D.draw) { D.pts = []; drawPlot(); YZW.notice('✏ הקישו על הקרקע להוספת פינות; גרירה מסובבת מצלמה', { kind: 'info', ms: 2600 }); } renderBar(); };
@@ -336,7 +365,8 @@
       document.body.appendChild(bar); D.ui = bar;
       const lg = document.createElement('div'); lg.id = 'yzLeg'; lg.style.cssText = 'position:fixed;z-index:11;left:8px;bottom:calc(env(safe-area-inset-bottom) + 64px);width:170px;background:rgba(12,20,32,.85);border:1px solid #ffffff26;border-radius:10px;padding:6px 8px;font-size:11px;color:#eef3f8;display:none;direction:rtl';
       document.body.appendChild(lg); const st = document.createElement('style'); st.textContent = '#yzLeg .lg{height:8px;border-radius:4px;margin:4px 0}body[data-yz-mode=dev] #joy,body[data-yz-mode=dev] #acts,body[data-yz-mode=dev] #hud{display:none!important}#yzDevBar .seg{display:flex;border:1px solid #ffffff33;border-radius:12px;overflow:hidden;background:rgba(12,20,32,.85)}#yzDevBar .seg button{font:inherit;font-size:13px;background:transparent;color:#eef3f8;border:0;padding:8px 10px;min-height:38px}#yzDevBar .seg button.on{background:#f2b84b;color:#1b1300;font-weight:700}'; document.head.appendChild(st); D.style = st;
-      api.eachTile((t, kind) => { if (myGen !== D.gen) return; if (kind === 'remove') { const m = D.ov.get(t.key); if (m) { if (D.grp) D.grp.remove(m); m.geometry.dispose(); m.material.dispose(); D.ov.delete(t.key); } } else if (kind === 'add' && D.on) addTileOv(t); });
+      api.eachTile((t, kind) => { if (myGen !== D.gen) return; if (kind === 'remove') { const m = D.ov.get(t.key); if (m) { if (D.grp) D.grp.remove(m); m.geometry.dispose(); m.material.dispose(); D.ov.delete(t.key); } } else if (kind === 'add' && D.on) { addTileOv(t); D.shDirty = true; if (D.layer === 'conf') legend(); } });
+      api.on('env', () => { if (myGen !== D.gen) return; D.shDirty = true; D.still = 0; });
       // מחוות: מאזינים בשלב הלכידה על window — במצב העין הגדולה הם עוצרים את האירוע לפני שהמשחק (סיבוב מצלמה/הקשה על בניין) רואה אותו
       D.h = { down: onDown, move: onMove, up: onUp, cancel: onCancel };
       addEventListener('pointerdown', onDown, true); addEventListener('pointermove', onMove, true); addEventListener('pointerup', onUp, true); addEventListener('pointercancel', onCancel, true);
@@ -413,7 +443,7 @@
     modes: [{
       id: 'dev', name: 'העין הגדולה', icon: '👁', sub: 'מפה וכלים',
       enter(world, from, pos) {
-        const G = world.G27, W = world.data; D.on = true; D.tx = pos.x; D.tz = pos.z; D.fly = null; kill(); GS.ptr.clear();
+        const G = world.G27, W = world.data; D.on = true; D.shDirty = true; D.still = 0; D.tx = pos.x; D.tz = pos.z; D.fly = null; kill(); GS.ptr.clear();
         D.dist = from === 'heli' || from === 'jet' || from === 'spaceship' ? Math.max(220, (pos.y || 0) * 1.6) : 260;
         D.phi = 0.95;
         let qd = null; try { qd = new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('at'); } catch (_) { qd = null; }
@@ -482,10 +512,25 @@
         D.hcap = alt < 250 ? null : alt < 900 ? 320 : 0;
         W.root.visible = alt < 9000; aerialHide(world, alt, dt);
         if (window.YZFar) window.YZFar.view = { tx: D.tx, tz: D.tz, dist: D.dist, alt };
-        if (world.sunLight && world.sky) { const sd = world.sky.material.uniforms.sun.value, L = world.sunLight; L.target.position.set(D.tx, ty, D.tz); L.position.set(D.tx + sd.x * 600, ty + sd.y * 600, D.tz + sd.z * 600);
-          const r = Math.min(600, Math.max(85, D.dist * 0.8)), sc = L.shadow.camera; if (Math.abs(sc.right - r) > 5) { sc.left = sc.bottom = -r; sc.right = sc.top = r; sc.far = 2000; sc.updateProjectionMatrix(); }
-          // מבט אווירי (perfci): מעל 120 מ' — בלי עדכון מפת צל (בלי קומפילציה מחדש של חומרים); מצלמה עומדת — עדכון אחד ואז קפוא
-          L.shadow.autoUpdate = alt < 120 && moving; if (alt < 120 && !moving && D.still < 0.1) L.shadow.needsUpdate = true; }
+        if (world.sunLight && world.sky) {
+          const sd = world.sky.material.uniforms.sun.value, L = world.sunLight;
+          const r = Math.min(600, Math.max(85, D.dist * 0.8)), sc = L.shadow.camera;
+          const smW = (L.shadow.mapSize && Number.isFinite(L.shadow.mapSize.width) && L.shadow.mapSize.width > 0) ? L.shadow.mapSize.width : 1024;
+          const texel = (2 * r) / smW;
+          const sx = Number.isFinite(texel) && texel > 0 ? Math.round(D.tx / texel) * texel : D.tx;
+          const sz = Number.isFinite(texel) && texel > 0 ? Math.round(D.tz / texel) * texel : D.tz;
+          L.target.position.set(sx, ty, sz);
+          if (typeof L.target.updateMatrixWorld === 'function') L.target.updateMatrixWorld();
+          L.position.set(sx + sd.x * 600, ty + sd.y * 600, sz + sd.z * 600);
+          let frustumChanged = false;
+          if (Math.abs(sc.right - r) > 5) { sc.left = sc.bottom = -r; sc.right = sc.top = r; sc.far = 2000; sc.updateProjectionMatrix(); frustumChanged = true; }
+          // מבט עיר אווירי (עד 900 מ'): מרעננים מפת צל בעצירה, בשינוי שעה (env), בטעינת אריח או בשינוי פירמידת הצל; מעל 900 מ' כבוי לביצועים
+          L.shadow.autoUpdate = alt < 120 && moving;
+          if (alt < 900 && (D.shDirty || frustumChanged || (!moving && D.still < 0.1))) {
+            L.shadow.needsUpdate = true;
+            D.shDirty = false;
+          }
+        }
         // רזולוציה נמוכה בזמן תנועה, חדה כשעוצרים (עידון הדרגתי)
         if (D.pr0) { const want = moving && D.still === 0 && alt > 60; if (want && !D.prLow) { D.prLow = true; D.prT = 0; world.renderer.setPixelRatio(Math.max(0.75, D.pr0 * 0.8)); }
           else if (!moving && D.prLow) { D.prT = (D.prT || 0) + dt; if (D.prT > 0.25) { D.prLow = false; world.renderer.setPixelRatio(D.pr0); } } }

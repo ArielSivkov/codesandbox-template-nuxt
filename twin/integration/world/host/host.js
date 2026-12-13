@@ -62,7 +62,8 @@ let OFF = new Set(lsArr('off'));
 const DEFER_BOOT = new Set([
   'npc', 'buildings', 'aviation', 'maritime', 'assets', 'procgen', 'audio',
   'compare', 'present', 'vegetation', 'lab-agents', 'lab-kav', 'studio-version-hud',
-  'multiplayer', 'chess-station', 'iriya-scan-cloud', 'sean-orbital', 'ariel-car',
+  'multiplayer', 'lab-chess-station', 'lab-iriya-scan-cloud', '83-sean-orbital-datacenter',
+  'bina-bonah-assets', 'spacex-a27-world-orchestrator', 'ariel-car',
   'missions-avatar', 'livestreet',
 ]);
 const MODE_PLUGIN_HINT = { plane: 'aviation', jet: 'aviation', spaceship: 'aviation', heli: 'aviation', drone: 'physics', boat: 'maritime' };
@@ -524,7 +525,7 @@ const seg = (name, opts, curV) => `<div class="seg" data-seg="${name}">${opts.ma
 const hhmm = min => String(min / 60 | 0).padStart(2, '0') + ':' + String(min % 60 | 0).padStart(2, '0');
 function renderSheet() {
   const el = $('yzSheet'); if (!el || !sheetTab) return;
-  const tabs = [['modes', '🎮 מצבים'], ['settings', '⚙ הגדרות'], ['modules', '🧩 מודולים'], ['perf', '📊 ביצועים']];
+  const tabs = [['modes', window.YZ_PRES ? '🧭 תצוגות' : '🎮 מצבים'], ['settings', '⚙ הגדרות'], ['modules', '🧩 מודולים'], ['perf', '📊 ביצועים']];
   let h = `<div class="hd"><h2>לוח היזם · עולם תאום</h2><button class="yzBtn" id="yzX" aria-label="סגירה">✕</button></div><div class="tabs">${tabs.map(([k, l]) => `<button class="yzBtn ${k === sheetTab ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>`;
   if (sheetTab === 'modes') {
     const btn = m => `<button class="yzM ${m.id === curId ? 'on' : ''}" data-mode="${m.id}" ${m.available ? '' : 'disabled'} title="${esc(m.why || '')}"><span class="i">${m.icon}</span><b>${esc(m.name)}</b>${m.available ? '' : `<span class="s">${esc(m.why)}</span>`}</button>`;
