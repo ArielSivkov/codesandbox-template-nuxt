@@ -12,8 +12,13 @@
   try { qs = new URLSearchParams(typeof location.search === 'string' ? location.search : ''); } catch (_e) { return; }
   if (!qs.has('pres') || qs.get('pres') === '0') return;
   try { if (Object.isExtensible(window)) window.__yzPresBooted = true; } catch (_e) {}
-  // מתאמי מעבדה שלא שייכים להצגה: סוכני המעבדה (59), קַו (60, פונה לשרת חיצוני), מתזמר SpaceX/A27 (80)
-  var off = { agents: '0', kav: '0', 'spacex-a27-world-orchestrator': '0', nointro: '' };
+  // מתאמי מעבדה ומשחק שלא שייכים להצגה מקצועית: סוכנים (59), קַו (60), מתזמר SpaceX/A27 (80), משואות משימה (60), גשר רובוטיקה (68), מבוקש (66), חשבון דמות (60)
+  var off = {
+    agents: '0', kav: '0', 'spacex-a27-world-orchestrator': '0',
+    'missions-and-avatar-style': '0', 'step-ecosystem-bridge': '0',
+    'bina-bonah-assets': '0', wanted: '0', '83-sean-orbital-datacenter': '0',
+    account: '0', nointro: ''
+  };
   var changed = false;
   for (var k in off) if (Object.prototype.hasOwnProperty.call(off, k) && !qs.has(k)) { qs.set(k, off[k]); changed = true; }
   if (!qs.has('view')) { qs.set('view', 'eye'); changed = true; }
@@ -30,7 +35,7 @@
     var css = document.createElement('style');
     css.id = 'yzPresCss';
     css.textContent = [
-      '#yzw-spacex-a27-pill,#yzw-spacex-a27-drawer,#yzw-version-badge,#yzw-version-panel,#fps{display:none!important}',
+      '#yzw-spacex-a27-pill,#yzw-spacex-a27-drawer,#yzw-version-badge,#yzw-version-panel,#fps,#fuelW,#fuelSep,#mBiz,#yzGatesRow,#yzAcct,#yzMods{display:none!important}',
       '#load h1{font-size:30px;margin-bottom:4px}',
       '#load .yzPresSub{font-size:15px;color:var(--fg);max-width:520px;margin:0 auto 10px;line-height:1.55}',
       '#load ul.yzPresPts{list-style:none;padding:0;margin:0 auto 14px;max-width:460px;text-align:right;font-size:13.5px;color:var(--mut);line-height:1.6}',

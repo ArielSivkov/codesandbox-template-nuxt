@@ -23,7 +23,7 @@
     // בצילום השמיים עוד בהירים (L* 50.6) – ברינדור כבר לילה (L* 29.7, ΔE2000 20.6). לילה מלא רק ב-‎−14°; צבעים = חציון הצילומים
     // (מערב: למעלה #6e7b95 / אופק #c1ada6 · מזרח: #515d78 / #8f8c97). ?twilight=0 מכבה להשוואה.
     twilight: { on: true, top: 0x5d6a86, horSun: 0xc1ada6, horAway: 0x8f8c97, exposure: 1.34, glow: 0.8, glowColor: 0xd9a58a },
-    day: { on: true, only: false, top: 0x2c6cc4, hor: 0x9ec6ee, fog: 0xbcd3ea, clearCloud: 0.25, exposure: 1.55, road: [1.45, 1.41, 1.32], walk: [1.0, 0.80, 0.70], hemi: 0.9, sun: 1.1 },   // walk: גוון מרצפות אדומות (055/062/064: ~190,150,135 sRGB)
+    day: { on: true, only: false, top: 0x2c6cc4, hor: 0xb8cce0, fog: 0xc6d2e0, ground: 0xb5a388, clearCloud: 0.25, exposure: 1.32, road: [1.45, 1.41, 1.32], walk: [1.0, 0.80, 0.70], hemi: 0.9, sun: 1.1 },   // כיול צילום 044: חשיפת 1.32 למניעת שריפת טיח באוויר, אובך חופי מתון והחזר חול חמים
   }, WIN.YZBeauty || {});
   try { WIN.YZBeauty = B; } catch (_) { /* frozen window */ }
   try {
@@ -69,7 +69,7 @@ void main(){
     const EX = (B.exposure && typeof B.exposure === 'object') ? B.exposure : { day: 1.0, golden: 1.16, night: 1.32 };
     const GO = (B.golden && typeof B.golden === 'object') ? B.golden : { sun: 0.9, sky: 0.55 };
     const TW = (B.twilight && typeof B.twilight === 'object') ? B.twilight : { on: false, top: 0x5d6a86, horSun: 0xc1ada6, horAway: 0x8f8c97, exposure: 1.34, glow: 0.8 };
-    const D = (B.day && typeof B.day === 'object') ? B.day : { on: false, only: false, top: 0x2c6cc4, hor: 0x9ec6ee, fog: 0xbcd3ea, clearCloud: 0.25, exposure: 1.55, road: [1, 1, 1], walk: [1, 1, 1], hemi: 1, sun: 1 };
+    const D = (B.day && typeof B.day === 'object') ? B.day : { on: false, only: false, top: 0x2c6cc4, hor: 0xb8cce0, fog: 0xc6d2e0, ground: 0xb5a388, clearCloud: 0.25, exposure: 1.32, road: [1, 1, 1], walk: [1, 1, 1], hemi: 1, sun: 1 };
     const domeOK = !(world.quality && world.quality.tier === 'low') || CL.domeLow;
     if (Z.dome) Z.dome.visible = domeOK;
     const el = world.sun && Number.isFinite(world.sun.elevation) ? world.sun.elevation : 30;
@@ -91,7 +91,14 @@ void main(){
       if (world.scene.fog && world.scene.fog.color && world.scene.fog.color.lerp) world.scene.fog.color.lerp(new THREE.Color(D.fog), dk * 0.8 * clr);
       if (world.scene.background && world.scene.background.lerp) world.scene.background.lerp(new THREE.Color(D.hor), dk * clr);
       if (world.sunLight) world.sunLight.intensity *= 1 + (D.sun - 1) * dk;
-      if (world.hemi) world.hemi.intensity *= 1 + (D.hemi - 1) * dk;
+      if (world.hemi) {
+        world.hemi.intensity *= 1 + (D.hemi - 1) * dk;
+        if (world.hemi.groundColor && typeof world.hemi.groundColor.lerp === 'function') {
+          if (!Z.hemiGround0 && typeof world.hemi.groundColor.clone === 'function') Z.hemiGround0 = world.hemi.groundColor.clone();
+          if (Z.hemiGround0 && typeof world.hemi.groundColor.copy === 'function') world.hemi.groundColor.copy(Z.hemiGround0);
+          world.hemi.groundColor.lerp(new THREE.Color(D.ground != null ? D.ground : 0xb5a388), dk * 0.7);
+        }
+      }
       if (Z.mat) Z.mat.uniforms.uClear.value = clr; if (Z.dome && clr > 0.85) Z.dome.visible = false; }   // יום בהיר: בלי מעבר כיפת העננים (חוסך מעבר מסך מלא)
     else if (Z.mat) Z.mat.uniforms.uClear.value = 0;
     roadTone(world, dk);
@@ -207,11 +214,12 @@ void main(){
       if (Z.mat) { try { if (typeof Z.mat.dispose === 'function') Z.mat.dispose(); } catch (_) {} Z.mat = null; }
       if (Z.root && Z.root.parent && typeof Z.root.parent.remove === 'function') { try { Z.root.parent.remove(Z.root); } catch (_) {} }
       Z.root = null;
-      if (!world) { Z.road0 = null; Z.walk0 = null; return; }
+      if (!world) { Z.road0 = null; Z.walk0 = null; Z.hemiGround0 = null; return; }
       try { const r = world.renderer; if (r) r.toneMappingExposure = 1.05; } catch (_) {}
       try { if (Z.road0 && world.data && world.data.MAT && world.data.MAT.road && world.data.MAT.road.color) world.data.MAT.road.color.copy(Z.road0); } catch (_) {}
       try { if (Z.walk0 && world.data && world.data.MAT && world.data.MAT.walk && world.data.MAT.walk.color) world.data.MAT.walk.color.copy(Z.walk0); } catch (_) {}
-      Z.road0 = null; Z.walk0 = null;
+      try { if (Z.hemiGround0 && world.hemi && world.hemi.groundColor && typeof world.hemi.groundColor.copy === 'function') world.hemi.groundColor.copy(Z.hemiGround0); } catch (_) {}
+      Z.road0 = null; Z.walk0 = null; Z.hemiGround0 = null;
       try { const u = world.sky && world.sky.material && world.sky.material.uniforms; if (u && u.cloud && world.weather) u.cloud.value = clamp(world.weather.cloud, 0, 1); } catch (_) {}
       try { const L = world.sunLight; if (L && L.shadow && L.shadow.camera) { const sc = L.shadow.camera; sc.left = sc.bottom = -85; sc.right = sc.top = 85; if (typeof sc.updateProjectionMatrix === 'function') sc.updateProjectionMatrix(); } } catch (_) {}
     },

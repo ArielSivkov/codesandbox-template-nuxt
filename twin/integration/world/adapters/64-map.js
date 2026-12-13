@@ -150,8 +150,10 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
     const inIL = s && s.trueE > IL.E0 && s.trueE < IL.E1 && s.trueN > IL.N0 && s.trueN < IL.N1;
     const sc = inIL && W && W.coords && W.coords.toScene ? W.coords.toScene(s.E, s.N) : null, B = W && W.G27 && W.G27.W && W.G27.W.bounds;
     const inWorld = !!(sc && B && sc.x >= B.minx && sc.x <= B.maxx && sc.z >= B.minz && sc.z <= B.maxz);   // אותה בדיקה כמו GPS (game.js spawnAtLatLon)
+    const gmUrl = s && inIL && window.ITM && typeof window.ITM.govmapUrl === 'function' ? window.ITM.govmapUrl(s.trueE, s.trueN) : null;
     pk.innerHTML = `<div class="c">${M.pick.lat.toFixed(5)}, ${M.pick.lon.toFixed(5)}${s && inIL ? ` · ITM ${Math.round(s.trueE)}/${Math.round(s.trueN)}` : ''}</div>
       <div class="r"><button class="btn pri" id="yzMapGo">🚶 ללכת לכאן</button><button class="btn" id="yzMapEye">👁 מבט מלמעלה</button>
+      ${gmUrl ? `<a class="btn" target="_blank" rel="noopener" href="${gmUrl}" style="text-decoration:none;display:inline-flex;align-items:center">🗺 GovMap</a>` : ''}
       <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${M.pick.lat.toFixed(6)},${M.pick.lon.toFixed(6)}" style="text-decoration:none;display:inline-flex;align-items:center">🧭 גוגל מפות</a><button class="btn" id="yzMapPkX">✕</button></div>
       ${inWorld ? '' : `<div class="n">🌍 ${inIL ? 'כאן עוד לא נטען עולם תלת־ממד (מחוץ לאזור הנתונים)' : 'כאן עוד אין עולם תלת־ממד – יגיע עם המנוע הגלובלי'}. המפה עצמה מכסה את כל העולם.</div>`}`;
     pk.style.display = 'block';

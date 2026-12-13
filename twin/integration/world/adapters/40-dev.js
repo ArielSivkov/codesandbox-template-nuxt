@@ -102,7 +102,11 @@
     return { area, per, nb, foot, avgF: foot ? ff / foot : 0 };
   }
   function showPlotCard() {
-    const s = plotStats(), card = $('card'); if (!card) return; const it = D.pts.map(q => WLD.coords.toITM(q.x, q.z));
+    const s = plotStats(), card = $('card'); if (!card) return;
+    const toReal = (q) => (WLD && WLD.coords && typeof WLD.coords.toRealITM === 'function' ? WLD.coords.toRealITM(q.x, q.z) : (WLD && WLD.coords && typeof WLD.coords.toITM === 'function' ? WLD.coords.toITM(q.x, q.z) : null));
+    const it = D.pts.map(toReal).filter(Boolean);
+    const gmUrl = it[0] && window.ITM && typeof window.ITM.govmapUrl === 'function' ? window.ITM.govmapUrl(it[0].E, it[0].N) : null;
+    const hdUrl = window.ITM && typeof window.ITM.ashdodHandasaUrl === 'function' ? window.ITM.ashdodHandasaUrl() : 'https://ashdod-kiosk.complot.co.il/SitePages/gush2.aspx';
     if (window.YZW && YZW.closeSheet) YZW.closeSheet();
     if (window.YZAcct && YZAcct.close) YZAcct.close();
     if (window.YZMP && YZMP.close) YZMP.close();
@@ -118,9 +122,10 @@
       <tr><td>סוג</td><td>פוליגון ששורטט ידנית — <b>לא</b> חלקה רשומה</td></tr>
       <tr><td>שטח</td><td><b>${fmt(s.area)}</b> מ״ר (${fmt(s.area / 1000, 2)} דונם)</td></tr><tr><td>היקף</td><td>${fmt(s.per)} מ׳ · ${D.pts.length} פינות</td></tr>
       <tr><td>מבנים בתוך המגרש</td><td>${s.nb} · טביעה ${fmt(s.foot)} מ״ר${s.nb ? ' · ממוצע ' + s.avgF.toFixed(1) + ' קומות' : ''}</td></tr>
-      <tr><td>פינה ראשונה (ITM, מסגרת הדגימה)</td><td class="ltr">${it[0] ? Math.round(it[0].E) + ', ' + Math.round(it[0].N) : ''}</td></tr></table>
-      <p class="note">שטח בנוסחת השרוך ברשת ישראל, בדיוק השרטוט על המסך.</p>
-      <div class="acts"><a class="btn pri" target="_blank" rel="noopener" href="https://yazam.esh27.com/#pre=${encodeURIComponent(JSON.stringify(pre))}">💬 הצעה בלוח היזם</a><button class="btn" id="yzPlPres">🎬 מצגת על המגרש</button></div>`;
+      <tr><td>פינה ראשונה (ITM, EPSG:2039)</td><td class="ltr">${it[0] ? Math.round(it[0].E) + ', ' + Math.round(it[0].N) : ''}</td></tr></table>
+      <p class="note">שטח בנוסחת השרוך ברשת ישראל החדשה, בדיוק השרטוט על המסך.</p>
+      <div class="acts"><a class="btn pri" target="_blank" rel="noopener" href="https://yazam.esh27.com/#pre=${encodeURIComponent(JSON.stringify(pre))}">💬 הצעה בלוח היזם</a><button class="btn" id="yzPlPres">🎬 מצגת על המגרש</button></div>
+      <div class="acts">${gmUrl ? `<a class="btn" target="_blank" rel="noopener" href="${esc(gmUrl)}">🗺 גוש/חלקה ב-GovMap</a>` : ''}<a class="btn" target="_blank" rel="noopener" href="${esc(hdUrl)}">🏛 פורטל הנדסה אשדוד</a></div>`;
     card.style.display = 'block'; document.body.classList.add('yz-card-open');
     $('yzPlX').onclick = () => { card.style.display = 'none'; document.body.classList.remove('yz-card-open'); };
     $('yzPlPres').onclick = () => YZW.setMode('present');
@@ -172,16 +177,45 @@
     return out.slice(0, 12);
   }
   function flyTo(x, z, dist) { if (!Number.isFinite(x) || !Number.isFinite(z)) return; const d = (Number.isFinite(dist) && dist > 0) ? clampD(dist) : 220; D.fly = { a: { x: D.tx, z: D.tz, d: clampD(D.dist) }, b: { x, z, d }, t: 0 }; }
+  const TOUR_STATIONS = Object.freeze([
+    Object.freeze({ id: 'metropol', name: 'מטרופול ורכבת', E: 168150, N: 631650, dist: 520 }),
+    Object.freeze({ id: 'north-ind', name: 'אזור התעשייה הצפוני', E: 168390, N: 637927, dist: 650 }),
+    Object.freeze({ id: 'port', name: 'נמל אשדוד', E: 166737, N: 637469, dist: 700 }),
+    Object.freeze({ id: 'city', name: 'קריית העירייה והסיטי', E: 166040, N: 633590, dist: 380 }),
+    Object.freeze({ id: 'hub', name: 'האב חדשנות / מרינה', E: 164807, N: 633807, dist: 420 }),
+  ]);
+  D.tourStations = TOUR_STATIONS;
+  function flyToRealITM(E, N, dist) {
+    if (!WLD || !WLD.coords) return;
+    let p = null;
+    if (typeof WLD.coords.fromRealITM === 'function') p = WLD.coords.fromRealITM(E, N);
+    else if (typeof WLD.coords.toScene === 'function') {
+      const off = (window.ITM && window.ITM.SAMPLE_OFFSET) || { dE: 1507.82, dN: 757.76 };
+      p = WLD.coords.toScene(E - off.dE, N - off.dN);
+    }
+    if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) { flyTo(p.x, p.z, dist); D.shDirty = true; D.still = 0; }
+  }
+  function resetNorth() {
+    if (WLD && WLD.G27 && WLD.G27.S && WLD.G27.S.cam) WLD.G27.S.cam.yaw = 0;
+    D.phi = 0.95; D.shDirty = true; D.still = 0; kill(); if (D.on && WLD) placeCam();
+  }
+  D.flyToRealITM = flyToRealITM; D.resetNorth = resetNorth;
 
   // ---------- סרגל כלים
   function renderBar() {
     const el = D.ui; if (!el) return; el.style.display = D.on ? 'flex' : 'none'; if (!D.on) return;
-    el.innerHTML = `<div class="seg"><button data-l="none" class="${D.layer === 'none' ? 'on' : ''}">רגיל</button><button data-l="height" class="${D.layer === 'height' ? 'on' : ''}">גובה</button><button data-l="conf" class="${D.layer === 'conf' ? 'on' : ''}">ודאות</button></div>
+    const isPres = !!(typeof window !== 'undefined' && window.YZ_PRES);
+    const tourHtml = isPres
+      ? `<div id="yzTourBar" class="tour">${TOUR_STATIONS.map((s, i) => `<button class="btn" data-tour="${i}" style="min-height:38px;white-space:nowrap">${esc(s.name)}</button>`).join('')}<button class="btn" id="yzNorth" style="min-height:38px;white-space:nowrap">🧭 צפון</button></div>`
+      : '';
+    el.innerHTML = `${tourHtml}<div class="seg"><button data-l="none" class="${D.layer === 'none' ? 'on' : ''}">רגיל</button><button data-l="height" class="${D.layer === 'height' ? 'on' : ''}">גובה</button><button data-l="conf" class="${D.layer === 'conf' ? 'on' : ''}">ודאות</button></div>
       <button class="btn ${D.draw ? 'on' : ''}" id="yzDraw">✏ ${D.draw ? 'שרטוט פעיל · ' + D.pts.length : 'שרטוט מגרש'}</button>
       ${D.draw ? `<button class="btn pri" id="yzDrawOk" ${D.pts.length < 3 ? 'disabled' : ''}>✔ סיום</button><button class="btn" id="yzDrawUndo">↶</button><button class="btn" id="yzDrawX">✕</button>` : ''}
-      <button class="btn" id="yzSrchB">🔍</button><button class="btn" id="yzLink">🔗</button><button class="btn" id="yzPres">🎬 מצגת</button><button class="btn" id="yzPlay">${(typeof window !== 'undefined' && window.YZ_PRES) ? '🚶 לרחוב' : '🎮 למשחק'}</button>
+      <button class="btn" id="yzSrchB">🔍</button><button class="btn" id="yzLink">🔗</button><button class="btn" id="yzPres">🎬 מצגת</button><button class="btn" id="yzPlay">${isPres ? '🚶 לרחוב' : '🎮 למשחק'}</button>
       <div id="yzSrch" style="display:${D.srchOpen ? 'block' : 'none'};width:100%"><input id="yzQ" placeholder="רחוב או בניין…" value="${esc(D.search)}" style="font:inherit;width:100%;padding:8px;border-radius:10px;border:1px solid #ffffff33;background:#0a111b;color:#eef3f8;user-select:text"><div id="yzRes"></div></div>`;
     el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => setLayer(b.dataset.l));
+    el.querySelectorAll('[data-tour]').forEach(b => b.onclick = () => { const st = TOUR_STATIONS[+b.dataset.tour]; if (st) { flyToRealITM(st.E, st.N, st.dist); if (window.YZW && YZW.notice) YZW.notice('📍 ' + st.name, { kind: 'info', ms: 1800 }); } });
+    const bNorth = $('yzNorth'); if (bNorth) bNorth.onclick = () => { resetNorth(); if (window.YZW && YZW.notice) YZW.notice('🧭 יישור לצפון', { kind: 'info', ms: 1400 }); };
     const bDraw = $('yzDraw'); if (bDraw) bDraw.onclick = () => { D.draw = !D.draw; if (D.draw) { D.pts = []; drawPlot(); YZW.notice('✏ הקישו על הקרקע להוספת פינות; גרירה מסובבת מצלמה', { kind: 'info', ms: 2600 }); } renderBar(); };
     if (D.draw) { const bOk = $('yzDrawOk'), bUndo = $('yzDrawUndo'), bX = $('yzDrawX'); if (bOk) bOk.onclick = finishPlot; if (bUndo) bUndo.onclick = () => { D.pts.pop(); drawPlot(); renderBar(); }; if (bX) bX.onclick = () => { D.draw = false; D.pts = []; drawPlot(); renderBar(); }; }
     const bSrch = $('yzSrchB'); if (bSrch) bSrch.onclick = () => { D.srchOpen = !D.srchOpen; renderBar(); if (D.srchOpen && $('yzQ')) $('yzQ').focus(); };
@@ -193,7 +227,8 @@
       if (D.srchOpen && q.value.trim().length >= 2) fillRes();
     }
     const bLink = $('yzLink'); if (bLink) bLink.onclick = () => { const it = WLD.coords.toITM(D.tx, D.tz), sel = WLD.player.selected;
-      const u = location.origin + location.pathname + `?mode=dev&at=${Math.round(it.E)},${Math.round(it.N)},${Math.round(D.dist)}` + (sel ? '&b=' + encodeURIComponent(sel.id) : '');
+      const presPart = (typeof window !== 'undefined' && window.YZ_PRES) ? 'pres=1&view=eye&' : '';
+      const u = location.origin + location.pathname + `?${presPart}mode=dev&at=${Math.round(it.E)},${Math.round(it.N)},${Math.round(D.dist)}` + (sel ? '&b=' + encodeURIComponent(sel.id) : '');
       history.replaceState(null, '', u); (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => YZW.notice('🔗 הקישור הועתק', { kind: 'info', ms: 1500 }), () => YZW.notice(u, { kind: 'info', ms: 6000 })); };
     const bPres = $('yzPres'); if (bPres) bPres.onclick = () => YZW.setMode('present');
     const bPlay = $('yzPlay'); if (bPlay) bPlay.onclick = () => YZW.setMode('walk');
@@ -238,7 +273,7 @@
   function aerialHide(world, alt, dt) {
     AH.t -= dt; const band = alt > 2500 ? 3 : alt > 1200 ? 2 : alt > 700 ? 1 : 0; if (AH.t > 0 && band === AH.band) return; AH.t = 0.4; AH.band = band;
     const W = world.data.W, keep = new Set([W.root, world.sky, W.sea, D.grp, window.YZFar && window.YZFar.grp]);
-    for (const o of world.scene.children) { if (o.isLight || keep.has(o) || (o.name === 'yz:buildings') || (o.name === 'yz:maritime' && band < 3)) continue;
+    for (const o of world.scene.children) { if (o.isLight || keep.has(o) || (o.name === 'yz:buildings') || (o.name === 'yz:maritime' && band < 3) || (o.name === 'yz:vegetation' && band < 2)) continue;
       const hide = band >= 1 && !(o.isObject3D && o.type === 'Object3D' && !o.children.length);
       if (hide && o.visible) { o.visible = false; AH.hidden.add(o); } else if (!hide && AH.hidden.has(o)) { o.visible = true; AH.hidden.delete(o); } }
     for (const t of W.tiles.values()) if (t.roadGrp) for (const m of t.roadGrp.children) if (m.material === W.MAT.walk) m.visible = band < 2;
@@ -349,7 +384,7 @@
 
   if (typeof window === 'undefined' || typeof YZW === 'undefined') return;
   try {
-    window.YZDev = { D, GS, drop: (x, y) => dropHere(x, y), addPoint: (...a) => addPoint(...a), finish: () => finishPlot(), stats: () => plotStats(), validate: (p, c) => validate(p, c), setLayer: l => setLayer(l), startDraw: () => { D.draw = true; D.pts = []; drawPlot(); renderBar(); },
+    window.YZDev = { D, GS, drop: (x, y) => dropHere(x, y), addPoint: (...a) => addPoint(...a), finish: () => finishPlot(), showPlotCard: () => showPlotCard(), stats: () => plotStats(), validate: (p, c) => validate(p, c), setLayer: l => setLayer(l), startDraw: () => { D.draw = true; D.pts = []; drawPlot(); renderBar(); },
       set(o) { if (!o || typeof o !== 'object') return; const nd = o.dist != null ? safeNum(o.dist) : NaN, nt = o.tilt != null ? safeNum(o.tilt) : NaN, ny = o.yaw != null ? safeNum(o.yaw) : NaN; if (Number.isFinite(nd)) D.dist = clampD(nd); if (Number.isFinite(nt)) D.phi = Math.max(phiMin(D.dist), Math.min(PHI_MAX, nt * Math.PI / 180)); if (Number.isFinite(ny) && WLD && WLD.G27 && WLD.G27.S && WLD.G27.S.cam) WLD.G27.S.cam.yaw = ny * Math.PI / 180; kill(); if (D.on && WLD) placeCam(); },
       get() { const yaw = (WLD && WLD.G27 && WLD.G27.S && WLD.G27.S.cam && Number.isFinite(WLD.G27.S.cam.yaw)) ? WLD.G27.S.cam.yaw * 180 / Math.PI : 0; const camY = (WLD && WLD.camera && WLD.camera.position && Number.isFinite(WLD.camera.position.y)) ? WLD.camera.position.y : 0; return { dist: D.dist, tilt: D.phi * 180 / Math.PI, yaw, tx: D.tx, tz: D.tz, camY }; }, place: () => placeCam(), phiMin, pick: (x, y) => pickBuilding(x, y) };
   } catch (_) {}
@@ -364,7 +399,7 @@
       bar.style.cssText = 'position:fixed;z-index:12;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);display:none;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center;direction:rtl;pointer-events:auto';
       document.body.appendChild(bar); D.ui = bar;
       const lg = document.createElement('div'); lg.id = 'yzLeg'; lg.style.cssText = 'position:fixed;z-index:11;left:8px;bottom:calc(env(safe-area-inset-bottom) + 64px);width:170px;background:rgba(12,20,32,.85);border:1px solid #ffffff26;border-radius:10px;padding:6px 8px;font-size:11px;color:#eef3f8;display:none;direction:rtl';
-      document.body.appendChild(lg); const st = document.createElement('style'); st.textContent = '#yzLeg .lg{height:8px;border-radius:4px;margin:4px 0}body[data-yz-mode=dev] #joy,body[data-yz-mode=dev] #acts,body[data-yz-mode=dev] #hud{display:none!important}#yzDevBar .seg{display:flex;border:1px solid #ffffff33;border-radius:12px;overflow:hidden;background:rgba(12,20,32,.85)}#yzDevBar .seg button{font:inherit;font-size:13px;background:transparent;color:#eef3f8;border:0;padding:8px 10px;min-height:38px}#yzDevBar .seg button.on{background:#f2b84b;color:#1b1300;font-weight:700}'; document.head.appendChild(st); D.style = st;
+      document.body.appendChild(lg); const st = document.createElement('style'); st.textContent = '#yzLeg .lg{height:8px;border-radius:4px;margin:4px 0}body[data-yz-mode=dev] #joy,body[data-yz-mode=dev] #acts,body[data-yz-mode=dev] #hud{display:none!important}#yzDevBar .seg{display:flex;border:1px solid #ffffff33;border-radius:12px;overflow:hidden;background:rgba(12,20,32,.85)}#yzDevBar .seg button{font:inherit;font-size:13px;background:transparent;color:#eef3f8;border:0;padding:8px 10px;min-height:38px}#yzDevBar .seg button.on{background:#f2b84b;color:#1b1300;font-weight:700}#yzDevBar .tour{display:flex;gap:6px;width:100%;overflow-x:auto;padding-bottom:2px;justify-content:flex-start;-webkit-overflow-scrolling:touch}'; document.head.appendChild(st); D.style = st;
       api.eachTile((t, kind) => { if (myGen !== D.gen) return; if (kind === 'remove') { const m = D.ov.get(t.key); if (m) { if (D.grp) D.grp.remove(m); m.geometry.dispose(); m.material.dispose(); D.ov.delete(t.key); } } else if (kind === 'add' && D.on) { addTileOv(t); D.shDirty = true; if (D.layer === 'conf') legend(); } });
       api.on('env', () => { if (myGen !== D.gen) return; D.shDirty = true; D.still = 0; });
       // מחוות: מאזינים בשלב הלכידה על window — במצב העין הגדולה הם עוצרים את האירוע לפני שהמשחק (סיבוב מצלמה/הקשה על בניין) רואה אותו
@@ -509,7 +544,7 @@
         else { if (f) { f.near = 1e12; f.far = 2e12; } cam.near = Math.max(1000, alt * 0.2); cam.far = D.dist + RE * 2.2; }
         cam.updateProjectionMatrix();
         D.rcap = alt < 400 ? 1600 : alt < 1500 ? 2000 : alt < 6000 ? 3000 : alt < 20000 ? 2200 : 600;
-        D.hcap = alt < 250 ? null : alt < 900 ? 320 : 0;
+        D.hcap = alt < 400 ? null : alt < 900 ? 600 : 0;
         W.root.visible = alt < 9000; aerialHide(world, alt, dt);
         if (window.YZFar) window.YZFar.view = { tx: D.tx, tz: D.tz, dist: D.dist, alt };
         if (world.sunLight && world.sky) {

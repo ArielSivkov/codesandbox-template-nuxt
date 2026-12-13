@@ -529,7 +529,8 @@ function renderSheet() {
   let h = `<div class="hd"><h2>לוח היזם · עולם תאום</h2><button class="yzBtn" id="yzX" aria-label="סגירה">✕</button></div><div class="tabs">${tabs.map(([k, l]) => `<button class="yzBtn ${k === sheetTab ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>`;
   if (sheetTab === 'modes') {
     const btn = m => `<button class="yzM ${m.id === curId ? 'on' : ''}" data-mode="${m.id}" ${m.available ? '' : 'disabled'} title="${esc(m.why || '')}"><span class="i">${m.icon}</span><b>${esc(m.name)}</b>${m.available ? '' : `<span class="s">${esc(m.why)}</span>`}</button>`;
-    const list = ORDER.map(id => MODES.get(id)).filter(Boolean).concat([...MODES.values()].filter(m => !ORDER.includes(m.id)));
+    const hidePres = window.YZ_PRES ? new Set(['jetpack', 'spaceship', 'jet']) : null;
+    const list = ORDER.map(id => MODES.get(id)).filter(Boolean).concat([...MODES.values()].filter(m => !ORDER.includes(m.id))).filter(m => !hidePres || !hidePres.has(m.id));
     h += `<h3>👁 העין הגדולה — מפה, שכבות, חיפוש, כרטיס בניין, שרטוט מגרש</h3><div class="grid">${list.filter(m => m.group === 'dev').map(btn).join('')}</div>`;
     h += `<h3>🧍 הדמות — אותו עולם, אותו מקום</h3><div class="grid">${list.filter(m => m.group !== 'dev').map(btn).join('')}</div>`;
     h += `<p class="mut">המעבר בין מצבים שומר מיקום, זמן, מזג אוויר ובניין נבחר.</p>`;

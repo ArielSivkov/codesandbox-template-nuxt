@@ -73,6 +73,38 @@
     },
     sampleToItm(E, N) { return { E: clampCoord(E) + ITM.SAMPLE_OFFSET.dE, N: clampCoord(N) + ITM.SAMPLE_OFFSET.dN }; },
     itmToSample(E, N) { return { E: clampCoord(E) - ITM.SAMPLE_OFFSET.dE, N: clampCoord(N) - ITM.SAMPLE_OFFSET.dN }; },
+    isInIsrael(E, N) { return Number.isFinite(E) && Number.isFinite(N) && E >= 100000 && E <= 300000 && N >= 350000 && N <= 820000; },
+    govmapUrl(E, N, opts) {
+      if (!ITM.isInIsrael(E, N)) return null;
+      const o = opts && typeof opts === 'object' ? opts : {};
+      const z = Number.isFinite(o.z) ? Math.max(0, Math.min(12, Math.round(o.z))) : 10;
+      const lay = typeof o.lay === 'string' && o.lay.trim() ? o.lay.trim() : 'SUB_GUSH_ALL,PARCEL_ALL';
+      return 'https://www.govmap.gov.il/?c=' + Math.round(E) + ',' + Math.round(N) + '&z=' + z + '&lay=' + lay;
+    },
+    xplanQueryUrl(E, N) {
+      if (!ITM.isInIsrael(E, N)) return null;
+      return 'https://ags.iplan.gov.il/arcgisiplan/rest/services/PlanningPublic/Xplan/MapServer/1/query'
+        + '?geometry=' + Math.round(E) + ',' + Math.round(N)
+        + '&geometryType=esriGeometryPoint&inSR=2039&spatialRel=esriSpatialRelIntersects'
+        + '&outFields=pl_number,pl_name,station_desc,pl_landuse_string,pl_url&returnGeometry=false&f=json';
+    },
+    ashdodHandasaUrl(gush, parcel) {
+      const base = 'https://ashdod-kiosk.complot.co.il/SitePages/gush2.aspx';
+      const g = Number(gush), p = Number(parcel);
+      if (Number.isInteger(g) && g > 0 && Number.isInteger(p) && p > 0) return base + '#gush/' + g + '/' + p;
+      return base;
+    },
+    safeMavatUrl(rawUrl) {
+      if (typeof rawUrl !== 'string') return null;
+      const s = rawUrl.trim(); if (!s) return null;
+      try {
+        const u = new URL(s);
+        if (u.protocol !== 'https:') return null;
+        const h = (u.hostname || '').toLowerCase();
+        if (h === 'iplan.gov.il' || h.endsWith('.iplan.gov.il') || h === 'gov.il' || h.endsWith('.gov.il')) return u.href;
+      } catch (_) {}
+      return null;
+    },
   });
   if (G) try { G.ITM = ITM; } catch (_) {}
   if (typeof module !== 'undefined' && module && module.exports) module.exports = ITM;

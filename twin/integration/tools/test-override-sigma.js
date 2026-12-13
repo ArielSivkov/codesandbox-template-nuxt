@@ -15,8 +15,24 @@ function decode(search, tileKey) {
   return { out: ctx.decodeBuildings({ key: tileKey }, v), raw: new Map(v.b.map(b => [b.i, b])), D: window.YZ_BOVR };
 }
 // heights.py m_to_floors(h, 'res') – ערכים מחושבים בפייתון (pipeline/yazam/heights.py, 30.11.2026)
-// מקור שון הגולמי (כדי לספור רשומות שנדחו כ'לא הוכרע')
-const SEAN = JSON.parse(sean.match(/var D = (\{.*?\});/s)[1]);
+// מקור שון הגולמי (כדי לספור רשומות שנדחו כ'לא הוכרע' — תומך גם בפורמט הדחוס var P)
+const SEAN = (() => {
+  const mD = sean.match(/var D = (\{.*?\});/s);
+  if (mD) return JSON.parse(mD[1]);
+  const mP = sean.match(/var P = ("[^"]+");/);
+  assert.ok(mP, '19-sean-heights: missing var D or var P');
+  const out = {};
+  for (const grp of JSON.parse(mP[1]).split('|')) {
+    const ci = grp.indexOf(':'); if (ci < 1) continue;
+    const pref = grp.slice(0, ci); let acc = 0;
+    for (const rec of grp.slice(ci + 1).split(';')) {
+      const [ds, hs, fs] = rec.split(',');
+      acc += parseInt(ds, 36);
+      out[pref + acc] = [parseInt(hs, 36) / 100, parseInt(fs, 36)];
+    }
+  }
+  return out;
+})();
 const M2F = [[2.5, 1], [3.9, 1], [9.36, 3], [10.5, 3], [46, 13], [47, 13], [48, 14], [52.4, 15], [160, 46]];
 const cases = []; let nOv = 0, nPlain = 0, sigOld = [], fewer = 0, clash = 0;
 const m2f = x => Math.max(1, Math.round((x - 1.0) / ((x - 1.0) / 3.0 >= 15 ? 3.45 : 3.0)));   // heights.py m_to_floors('res')

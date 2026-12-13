@@ -75,11 +75,19 @@
       throw e;
     }
   }
+  function hasBuildingsLighthouse(world) {
+    try {
+      if (world && world.scene && typeof world.scene.getObjectByName === 'function' && world.scene.getObjectByName('yz-landmarks-standalone')) return true;
+      if (typeof window !== 'undefined' && window.ESHBuildings && window.ESHBuildings.landmarks && Array.isArray(window.ESHBuildings.landmarks.STANDALONE) && window.ESHBuildings.landmarks.STANDALONE.some(s => s && s.key === 'light')) return true;
+    } catch (_) {}
+    return false;
+  }
   try {
     YZW.register({ id: 'lab-lighthouse', order: 70,
       init(world) {
         free(S.group); S.group = null;
         if (!world || !world.scene || typeof THREE === 'undefined') return;
+        if (hasBuildingsLighthouse(world)) return;   // מחלקת הבניינים כבר בונה את מגדלור גבעת יונה – מונע כפילות חופפת במרחק 5.5 מ'
         const placeFn = getPlaceFn();
         const hasAdd = typeof world.scene.add === 'function';
         if (!hasThree(THREE) || (!placeFn && !hasAdd)) return;

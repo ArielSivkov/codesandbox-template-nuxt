@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const SHIFT = { dE: 1507.82, dN: 757.76 };
-  const X = { M: null, root: null, boat: null, mod: null, seaWas: true, gen: 0, world: null };
+  const X = { M: null, root: null, boat: null, mod: null, seaWas: true, gen: 0, world: null, skySig: '' };
   const angDiff = (a, b) => { if (!Number.isFinite(a) || !Number.isFinite(b)) return 0; const tau = 2 * Math.PI; return ((b - a + Math.PI) % tau + tau) % tau - Math.PI; };
   function disposeBoatMesh(b) {
     if (!b || !b.mesh) return;
@@ -14,9 +14,22 @@
     try { if (b.mesh.geometry && typeof b.mesh.geometry.dispose === 'function') b.mesh.geometry.dispose(); } catch (_) {}
     try { if (b.mesh.material && typeof b.mesh.material.dispose === 'function') b.mesh.material.dispose(); } catch (_) {}
   }
+  function skySig(world) {
+    try {
+      const u = world && world.sky && world.sky.material && world.sky.material.uniforms;
+      const f = world && world.scene && world.scene.fog;
+      const th = u && u.top && u.top.value && typeof u.top.value.getHex === 'function' ? u.top.value.getHex() : -1;
+      const hh = u && u.hor && u.hor.value && typeof u.hor.value.getHex === 'function' ? u.hor.value.getHex() : -1;
+      const fh = f && f.color && typeof f.color.getHex === 'function' ? f.color.getHex() : -1;
+      const fn = f && Number.isFinite(f.near) ? Math.round(f.near) : -1;
+      const ff = f && Number.isFinite(f.far) ? Math.round(f.far) : -1;
+      return th + '|' + hh + '|' + fh + '|' + fn + '|' + ff;
+    } catch (_) { return ''; }
+  }
   function sky(world) { const M = X.M; if (!M || !world) return; const u = world.sky && world.sky.material && world.sky.material.uniforms, f = world.scene && world.scene.fog;
     if (world.weather) M.setWind(world.weather.wind); if (world.sun) M.setSun(world.sun.dir);
-    M.setSky({ top: u && u.top && u.top.value, hor: u && u.hor && u.hor.value, fogColor: f && f.color, fogNear: f && f.near, fogFar: f && f.far }); }
+    M.setSky({ top: u && u.top && u.top.value, hor: u && u.hor && u.hor.value, fogColor: f && f.color, fogNear: f && f.near, fogFar: f && f.far });
+    X.skySig = skySig(world); }
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
   const spec = {
     id: 'maritime', name: 'ים, נמל, מרינה, אוניות, סירה', dept: 'maritime', order: 45, provides: ['boat'], timeoutMs: 40000,
@@ -41,6 +54,7 @@
       api.on('env', () => { if (myGen !== X.gen) return; sky(world); }); sky(world);
     },
     update(dt, world) { if (!X.M || !world) return; const safeDt = Number.isFinite(dt) && dt >= 0 ? dt : 0; if (world.data && world.data.W && world.data.W.sea) try { world.data.W.sea.visible = false; } catch (_) {} const cam = world.camera; if (cam && cam.far < 4500) { try { cam.far = 4500; if (typeof cam.updateProjectionMatrix === 'function') cam.updateProjectionMatrix(); } catch (_) {} }   // ים עד האופק (המשחק חותך ב-fog+600)
+      try { const sig = skySig(world); if (sig && sig !== X.skySig) sky(world); } catch (_) {}
       try { X.M.update(safeDt, cam, { boats: X.boat ? [X.boat] : [] }); } catch (_) {} },
     dispose(world) {
       X.gen++;
@@ -53,7 +67,7 @@
       if (X.boat) { disposeBoatMesh(X.boat); X.boat = null; }
       try { if (X.M && typeof X.M.dispose === 'function') X.M.dispose(); } catch (_) {}
       try { if (X.root && X.root.parent && X.root.parent.remove) X.root.parent.remove(X.root); } catch (_) {}
-      X.root = null; X.M = null;
+      X.root = null; X.M = null; X.skySig = '';
     },
     modes: [{
       id: 'boat', name: 'סירה', icon: '🚤', sub: 'מהמרינה',
