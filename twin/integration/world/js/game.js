@@ -403,7 +403,7 @@ function qty(b) {
 function preLink(b) {
   const q = qty(b), st = W.nearestStreet(b.cx, b.cz, 250);
   const srcName = hasOwn(SRC_HE, b.src) ? SRC_HE[b.src] : b.src;
-  const basis = `מעטפת בניין מתוך המשחק 27wrld (מפת לוח היזם): היקף ${fmt(q.P)} מ', גובה ${fmt(q.Hb, 1)} מ' (${b.floors} קומות, ${b.conf >= 2 ? 'משוער' : 'מקור: ' + srcName}), חזיתות ${fmt(q.gross)} מ"ר ברוטו / ${fmt(q.net)} מ"ר נטו, גג ${fmt(q.roof)} מ"ר. כמויות משוערות – לאימות במדידה. מזהה OSM ${b.id}.`;
+  const basis = `מעטפת בניין מתוך המשחק 27wrld (מפת לוח היזם): היקף ${fmt(q.P)} מ', גובה ${fmt(q.Hb, 1)} מ' (${b.floors} קומות, ${b.conf >= 2 ? 'משוער' : 'מקור: ' + srcName}), חזיתות ${fmt(q.gross)} מ"ר ברוטו / ${fmt(q.net)} מ"ר נטו, גג ${fmt(q.roof)} מ"ר. כמויות משוערות – לאימות במדידה. ${/^ovt:/.test(String(b.id)) ? 'מזהה מקור (Overture/Microsoft, ODbL)' : 'מזהה OSM'} ${b.id}.`;
   const pre = { lines: [{ id: 'P001', qty: 1 }, { id: 'P002', qty: Math.round(q.gross) }, { id: 'P037', qty: Math.round(q.net) }, { id: 'P031', qty: Math.round(q.roof) }, { id: 'P035', qty: 1 }, { id: 'P088', qty: 1 }], basis, hint: st };
   return YAZAM + encodeURIComponent(JSON.stringify(pre));
 }
@@ -431,7 +431,7 @@ function showCard(b) {
       : '<span class="tag ' + cf[1] + '">משוער · ביטחון ' + cf[0] + '</span>');
   $('card').innerHTML = `<h2>${biz ? '🏪 ' + esc(BIZ.name) : own ? '⭐ הנכס שלי' : '🏢 בניין'}${b.name && !biz ? ' · ' + esc(b.name) : ''}<button class="btn x" id="cClose" aria-label="סגירה">✕</button></h2><table>` +
     row('כתובת', st ? esc(st) + ' <span class="tag">רחוב קרוב, משוער</span>' : 'לא ידוע') +
-    row('מזהה OSM', `<span class="ltr">${esc(b.id)}</span>`) + row('סוג', esc(typeLabel) + (b.ty && b.ty !== 'ind' ? ' <span class="tag">' + ({ villa: 'וילה / בית פרטי', block: 'בלוק מגורים', tower: 'מגדל' }[b.ty] || '') + ' · נגזר מצורה</span>' : '')) +
+    row(/^ovt:/.test(String(b.id)) ? 'מזהה מקור (Overture)' : 'מזהה OSM', `<span class="ltr">${esc(b.id)}</span>`) + row('סוג', esc(typeLabel) + (b.ty && b.ty !== 'ind' ? ' <span class="tag">' + ({ villa: 'וילה / בית פרטי', block: 'בלוק מגורים', tower: 'מגדל' }[b.ty] || '') + ' · נגזר מצורה</span>' : '')) +
     row('קומות', `${b.floors} <span class="tag">טווח ${b.fl}–${b.fh}</span>`) +
     row('גובה', `${fmt(b.h, 1)} מ' ± ${fmt(b.sigma, 1)} ${hTag}`) +
     row('מקור הגובה', esc(srcLabel)) +
@@ -442,7 +442,7 @@ function showCard(b) {
     `<div class="acts"><button class="btn ${own ? '' : 'pri'}" id="cMine">${own ? '✖ בטל סימון נכס' : '⭐ סמן כנכס שלי'}</button><a class="btn pri" id="cQuote" href="${preLink(b)}" target="_blank" rel="noopener">🧾 פתח הצעה בלוח היזם</a>` +
     (biz ? `<button class="btn" id="cBiz">🚪 היכנס לעסק</button>` : own ? `<button class="btn" id="cIn">🚪 היכנס לנכס</button>` : '') + `</div>` +
     `<div class="acts"><button class="btn" id="cSun">☀️ שעות שמש בחזיתות</button></div><div id="cSunOut"></div>` +
-    `<p class="note">הגובה והקומות הם הערכה (${esc(srcLabel)}). מודדים בשטח לפני שליחה ללקוח. נתוני מפה © תורמי OpenStreetMap.</p>`;
+    `<p class="note">הגובה והקומות הם הערכה (${esc(srcLabel)}). מודדים בשטח לפני שליחה ללקוח. נתוני מפה © תורמי OpenStreetMap${/^ovt:/.test(String(b.id)) ? ' · מעטפת הבניין: Overture Maps Foundation / Microsoft (ODbL)' : ''}.</p>`;
   $('card').style.display = 'block';
   document.body.classList.add('yz-card-open');
   $('cClose').onclick = closeCard;
