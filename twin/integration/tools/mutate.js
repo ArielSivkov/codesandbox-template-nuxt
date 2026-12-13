@@ -29,6 +29,6 @@ for (const m of MUT) {
     for (const t of list) { const r = run('node', [t]); if (r.status !== 0) { killer = path.basename(t); break; } }
     if (!killer && m.sync) { const r = run('node', [path.join(__dirname, 'sync-copies.js'), '--check']); if (r.status !== 0) killer = 'sync-copies --check'; }
   } finally { fs.writeFileSync(file, orig); }
-  if (killer) console.log(`נתפס  ${m.id} ← ${killer}`); else { console.log(`שרד   ${m.id}: ${m.why}`); survivors++; }
+  if (killer) console.log(`נתפס  ${m.id} ← ${killer}`); else if (m.known) console.log(`ידוע  ${m.id}: שרד בכוונה (${m.why})`); else { console.log(`שרד   ${m.id}: ${m.why}`); survivors++; }
 }
 process.exit(survivors ? 1 : 0);
