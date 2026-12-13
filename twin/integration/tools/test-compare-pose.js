@@ -59,4 +59,11 @@ const hNear = (a, b, tol) => Math.abs(P.angDiff(a, b)) <= (tol == null ? 1e-6 : 
   ok(near(a.v, 58.715, 0.01) && near(a.h, 90, 1e-6), `חלון באותו יחס: אנכי ${a.v.toFixed(2)}°, אופקי ${a.h.toFixed(2)}°`);
   ok(near(b.v, 45.18, 0.05) && near(b.h, 41.05, 0.05) && c.w === 720 && c.h === 800 && c.y === 240, `לאורך 360×400 מתוך 720×1280: אנכי ${b.v.toFixed(2)}°, אופקי ${b.h.toFixed(2)}°, חיתוך ${c.w}×${c.h} מ-y=${c.y}`);
   ok(pp.portrait && pp.cam.y === 0 && pp.cam.h === 400 && pp.world.y === 400 && pp.world.h === 400 && !pl.portrait && pl.cam.w === 400 && pl.world.x === 400, 'חלוקת המסך: לאורך מצלמה למעלה/עולם למטה; לרוחב מצלמה משמאל/עולם מימין'); }
+// באג משחק 02.12: חלון ריבועי במחשב → למעלה/למטה (גובה ≥ 0.9 × רוחב), לרוחב מובהק → שמאל/ימין; תג בניין לא מעל שורת "✕ חזרה"
+{ const sq = P.panes(900, 900), sq2 = P.panes(1000, 920), wide = P.panes(1280, 800);
+  ok(sq.portrait && sq2.portrait && sq2.cam.h === 460 && sq2.world.y === 460 && sq2.world.w === 1000, 'חלון ריבועי / כמעט ריבועי (1000×920) → מצלמה למעלה, עולם למטה');
+  ok(!wide.portrait && wide.world.x === 640, 'חלון רחב (1280×800) → שמאל/ימין');
+  const pane = { x: 640, y: 0, w: 640, h: 800 };
+  ok(typeof P.badgeTop === 'function' && P.badgeTop(0, pane, 44) >= 44 + 14 && P.badgeTop(400, pane, 44) === 400 && P.badgeTop(5000, pane, 44) === 680, 'תג בניין: מתחת לשורת הכפתורים העליונה, בתוך החלון');
+  ok(P.badgeTop(0, { x: 0, y: 460, w: 1000, h: 460 }, 44) === 14, 'חלון העולם למטה: השורה העליונה לא משפיעה'); }
 console.log(fail ? `${fail} נכשלו` : 'הכול עבר'); process.exit(fail ? 1 : 0);

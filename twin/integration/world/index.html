@@ -115,6 +115,27 @@ body.desk #joy,body.desk #acts .ab{display:none}
   <div id="lerr"></div>
   <p style="font-size:11px">© תורמי OpenStreetMap (ODbL) · דמות ואנימציות: Quaternius (CC0) · מנוע: three.js</p>
 </div>
+<script>
+/* שומר טעינה: אף תקלה לא תיראה כמו "טוען…" אינסופי */
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var ready = function () { var g = $('go'), l = $('load'); return !l || l.style.display === 'none' || (g && !g.classList.contains('hidden')); };
+  var shown = false;
+  function fail(text) {
+    if (shown || ready()) return; shown = true;
+    var m = $('lmsg'), e = $('lerr');
+    if (m) m.textContent = 'הטעינה נעצרה';
+    if (e) { e.textContent = text + ' '; var b = document.createElement('button'); b.className = 'btn'; b.textContent = '↻ טען מחדש'; b.onclick = function () { location.reload(); }; e.appendChild(b); }
+  }
+  try {
+    var c = document.createElement('canvas');
+    if (!(c.getContext('webgl2') || c.getContext('webgl'))) fail('המכשיר או הדפדפן לא מפעילים תלת־ממד (WebGL). נסה דפדפן אחר (Chrome/Edge) או הפעל האצת חומרה בהגדרות הדפדפן.');
+  } catch (_) {}
+  // שגיאה שלא נתפסה מדווחת רק אם הטעינה לא התחילה בכלל (הטקסט עדיין "טוען…" אחרי 5 שניות)
+  window.addEventListener('error', function (ev) { var msg = (ev && ev.message) || 'לא ידועה'; setTimeout(function () { var m = $('lmsg'); if (m && m.textContent === 'טוען…') fail('שגיאה בטעינת העולם: ' + msg); }, 5000); });
+  setTimeout(function () { fail('העולם לא נטען אחרי 45 שניות. ייתכן שהרשת איטית.'); }, 45000);
+})();
+</script>
 <script src="vendor/three.min.js"></script>
 <script src="adapters/00-pres.js"></script>
 <script src="js/sim.js"></script>
@@ -135,11 +156,16 @@ body.desk #joy,body.desk #acts .ab{display:none}
 <script defer src="adapters/35-camera.js"></script>
 <script defer src="adapters/40-dev.js"></script>
 <script defer src="adapters/41-far.js"></script>
+<script defer src="adapters/46-regional.js"></script>
+<script defer src="adapters/47-intel.js"></script>
 <script defer src="adapters/45-maritime.js"></script>
+<script defer src="adapters/47-power-centers.js"></script>
+<script defer src="adapters/47-beach-sand.js"></script>
 <script defer src="adapters/48-vegetation.js"></script>
 <script defer src="adapters/50-life-lite.js"></script>
 <script defer src="adapters/52-procgen.js"></script>
 <script defer src="adapters/53-materials-hd.js"></script>
+<script defer src="adapters/54-data-overlays.js"></script>
 <script defer src="adapters/55-aviation.js"></script>
 <script defer src="adapters/56-assets.js"></script>
 <script defer src="adapters/57-ariel-car.js"></script>
@@ -148,6 +174,8 @@ body.desk #joy,body.desk #acts .ab{display:none}
 <script defer src="adapters/lab/70-lighthouse.js"></script>
 <script defer src="adapters/lab/71-givat-yona-pergola.js"></script>
 <script defer src="adapters/lab/72-givat-yona-water-towers.js"></script>
+<script defer src="adapters/lab/73-givat-yona-wood-stairs.js"></script>
+<script defer src="adapters/lab/74-givat-yona-path-fence.js"></script>
 <script defer src="adapters/lab/75-promenade-bollards.js"></script>
 <script defer src="adapters/lab/76-givat-yona-benches.js"></script>
 <script defer src="adapters/lab/77-givat-yona-graffiti-wall.js"></script>
@@ -162,6 +190,8 @@ body.desk #joy,body.desk #acts .ab{display:none}
 <script defer src="adapters/lab/87-haerez-white-fence.js"></script>
 <script defer src="adapters/lab/88-haerez-pergola-led.js"></script>
 <script defer src="adapters/lab/89-haerez-planters.js"></script>
+<script defer src="adapters/lab/90-haerez-concrete-wall.js"></script>
+<script defer src="adapters/lab/91-haerez-parked-cars.js"></script>
 <script defer src="adapters/lab/92-haerez-gate-pillars.js"></script>
 <script defer src="adapters/lab/93-haerez-electric-cabinet.js"></script>
 <script defer src="adapters/lab/94-haerez-mailboxes.js"></script>
@@ -169,6 +199,14 @@ body.desk #joy,body.desk #acts .ab{display:none}
 <script defer src="adapters/lab/96-haerez-bike-rack.js"></script>
 <script defer src="adapters/lab/97-haerez-tree-guards.js"></script>
 <script defer src="adapters/lab/98-haerez-water-meters.js"></script>
+<script defer src="adapters/lab/99-haerez-street-trees.js"></script>
+<script defer src="adapters/lab/110-port-kurkar-shelf.js"></script>
+<script defer src="adapters/lab/111-port-south-wall.js"></script>
+<script defer src="adapters/lab/112-beach-floodlights.js"></script>
+<script defer src="adapters/lab/113-boardwalk-pergolas.js"></script>
+<script defer src="adapters/lab/114-boardwalk-buildings.js"></script>
+<script defer src="adapters/lab/100-givat-yona-trees.js"></script>
+<script defer src="adapters/lab/101-givat-yona-path.js"></script>
 <script defer src="adapters/lab/93-chess-station.js"></script>
 <script defer src="adapters/lab/93-iriya-scan-cloud.js"></script>
 <script defer src="adapters/58-npc.js"></script>
@@ -181,6 +219,7 @@ body.desk #joy,body.desk #acts .ab{display:none}
 <script defer src="adapters/63-hud-clean.js"></script>
 <script defer src="adapters/64-map.js"></script>
 <script defer src="adapters/68-map-layers.js"></script>
+<script defer src="adapters/64-mp-p2p.js"></script>
 <script defer src="adapters/65-multiplayer.js"></script>
 <script defer src="adapters/66-wanted.js"></script>
 <script defer src="adapters/67-globe.js"></script>
@@ -194,6 +233,7 @@ body.desk #joy,body.desk #acts .ab{display:none}
 <script defer src="mods/plugins/_common/mathooks.js"></script>
 <script defer src="mods/plugins/buildings/plugin.js"></script>
 <script defer src="adapters/90-pending.js"></script>
+  <script defer src="js/version-meta.js"></script>
   <script defer src="adapters/01-version-hud.js"></script>
   <script defer src="adapters/02-security-and-unhang-fixes.js"></script>
   <script defer src="adapters/05-mapi-itm-and-dem-bridge-v2.js"></script>

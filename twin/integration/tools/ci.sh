@@ -21,14 +21,18 @@ unit() {
   run "סנכרון עותקים (0 הבדלים)" node integration/tools/sync-copies.js --check
   run "גבהי שון מול המקור המדוד" node integration/tools/test-sean-heights.js
   run "עקיפת גובה נושאת σ, קומות ומקור משלה (כרטיס הבניין)" node integration/tools/test-override-sigma.js
+  run "17 מגדלי אשדוד באריחי integration מול הטבלה (AGL, σ, מקור, עקביות 4 עותקים)" node integration/tools/test-ashdod-17-towers.js
   run "כניסת הצגה (?pres=1)" node integration/tools/test-pres.js
   run "מרובה משתתפים: לוגיקת הלקוח + שרת החדר עם שקעים מדומים (החלקה, ניקוי, קצב, הצפה, התחזות, חדר מלא)" node integration/tools/test-mp.js
   run "מרובה משתתפים: WebSocket אמיתי מול worker.js דרך הממסר המקומי (לחיצת יד, מגבלות, ניתוקים, שגיאת מיקום)" node integration/tools/test-mp-relay.js
+  run "מרובה משתתפים בלי שרת (P2P): בחירת מארח, הצפנה מהשם, ממסר איתות מקומי" node integration/tools/test-mp-p2p.js
   run "אורות לילה: בלי גבול חד (דעיכת פנסים בקצה, קרקע 70→90 מ')" node integration/tools/test-night-fade.js
   run "אורות לילה: בלי ספירה כפולה (פנס בשיידר → כתם מוחלש, דעיכה בקצה K)" node integration/tools/test-night-double.js
   run "אורות לילה: זוהר ראש הפנס מול צילומי אריאל (ΔE ≤ 3)" node integration/tools/test-night-color.js
+  run "מראה שכונת הארז ומועדון השחמט מול צילומי אריאל (חבילה 033)" node integration/tools/test-haerez-look.js
   run "lab 84–99: dispose משחרר הכול (בדיקת ענן מתוקנת)" node integration/tools/test-lab-dispose.js
   run "lab 84–99: לכל היותר 4 רשתות לאדפטר (בדיקת ענן)" node integration/tools/test-lab-drawcalls.js
+  run "חיתוך פרוסטום ל-InstancedMesh (veg-far, onBeforeCompile, noCull, סדר hook)" node integration/tools/test-instanced-cull.js
   run "lab: גבולות הארז, מזהים, InstancedMesh מלא, בלי גלובלים, placeITM, תגי script (6 בדיקות ענן מאוחדות)" node integration/tools/test-lab-checks.js
   run "נעילת GPS בכניסה: קריאה גסה/ישנה לא נכנסת, לא ננעלים על קריאה אחת, הדיוק המוצג = הקריאה הטובה" node integration/tools/test-gpslock.js
   run "שערי כניסה (ירושלים): מזהים, כינויים, קישור, כיוון מבט, יציאה מבניין, בתוך הכיסוי הארצי" node integration/tools/test-gates.js
@@ -41,6 +45,12 @@ unit() {
   run "שמע (צעדים רגועים, מנועים, אווירה; העותקים בעולם זהים למקור)" bash -c 'cd audio && node --test test/audio.test.mjs && for f in audio.js audio-core.js; do cmp -s $f ../integration/world/mods/audio/$f && cmp -s $f ../preview/world/mods/audio/$f || { echo "‼ עותק שמע שונה: $f"; exit 1; }; done'
   run "שפיות העולם: פנסים לא על הכביש, רוחב לכל סוג דרך (בקשת אריאל 02.12)" node integration/tools/test-sanity.js
   run "שחזור תלת־ממד, שלב 2 על CPU (מצלמות, PSNR, PLY, תשאול קגל עם נסיגה, ניקוי תהליכים; torch/pycolmap – רק אם מותקנים)" python3 -m pytest recon/tests -q -rs -p no:cacheprovider
+  run "סורק וידאו קצר וחופף (Q13: חדות, חפיפה, בחירת פריימים)" node scan/test-video-clip.js --unit
+  run "שער סשן סריקה ווידאו (Q13)" python3 recon/session_gate.py
+  run "100 מוקדי הכוח: נתונים, צבעים, כרטיס, מצב עיר, בלי אתרים ביטחוניים" node integration/tools/test-power-centers.js
+  run "תג גרסה אמיתי + שער תקציב 250k/120 (משימה 6)" node integration/tools/test-version-budget.js
+  run "מצב אזורי: פענוח YZR1, נתוני האזור (אריחים, ספירות, תוויות, ים), אשדוד לא השתנתה" node integration/tools/test-regional.js
+  run "מודיעין עירוני: נתוני אשדוד (מקורות, מיקומים בתוך העיר, צוות אדום), אבטחת HTML" node integration/tools/test-intel.js
   run "שרתי בדיקת הדפדפן נסגרים (בלי תקיעה בצינור)" servers_selftest
 }
 
@@ -80,8 +90,16 @@ browser() {
   run "נעילת GPS בעולם החי (GPS מדומה: ננעל ונכנס במיקום, מחוץ לאזור, בלי הרשאה)" node integration/tools/test-gps-world.js "http://localhost:$I/world/index.html?nat=0"
   run "שפיות העולם בדפדפן: בלי צמחים/רמזורים על הכביש, עצי חצר לא בבית, רכב לא בתוך רכב/בניין" node integration/tools/test-sanity-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "כפתורי המסך לא מכוסים בטלפון (360×800 ו-412×915; תווית SpaceX לא על מצב התנועה/⋯/☰; ממצא השומר)" node integration/tools/test-hud-overlap.js "http://localhost:$I/world/index.html?auto&nat=0"
+  run "תווית הגובה ב-HUD אומרת אמת בכל מצב (מעל הקרקע/הים מול המספר; רחפן וסילון הציגו גובה מעל הקרקע כ\"מעל הים\")" node integration/tools/test-hud-alt.js "http://localhost:$I/world/index.html?auto&nat=0"
+  run "נגישות בסיסית (בלי מזהים כפולים, לכל כפתור/שדה שם נגיש, במסך ובכל הגיליונות)" node integration/tools/test-a11y.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "עמדת השחמט (לשבת, מהלך, תשובת מנוע, מנטור, לקום – העולם חוזר בדיוק)" node integration/tools/test-chess-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "מצב השוואה למציאות (מצלמה, GPS ומצפן מדומים: שני חצאים חיים, העולם עוקב אחרי המצפן, זוג נשמר עם מטא־דאטה, טבעת כיסוי, יציאה מחזירה הכול)" node integration/tools/test-compare-world.js "http://localhost:$I/world/index.html?nat=0"
+  run "באג משחק: שער יפו כשאריחי היעד לא נטענים → חוזרים למקום עם הודעה, לא עולם ריק" node integration/tools/test-gates-fail-browser.js "http://localhost:$I/world/index.html?auto"
+  run "באג משחק: שולחן השחמט – משחק גמור מהשמירה → משחק חדש; משחק באמצע → להמשיך/חדש" node integration/tools/test-chess-resume-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
+  run "באג משחק: מצלמה לא נכנסת לבניינים (רכב ורחפן, שלושת המבטים, צמוד לקיר)" node integration/tools/test-camera-walls-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
+  run "באג משחק: רכב מוצב על הכביש הקרוב · שורות HUD מקופלות לא נחתכות" node integration/tools/test-playtest-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
+  run "תג גרסה + שער תקציב בדפדפן (<=250k משולשים / <=120 קריאות ציור + קנרית חריגה)" node integration/tools/test-budget-gate.js "http://localhost:$I/world/index.html?auto&nat=0&nointro&tier=low" --canary
+  run "מצב אזורי בדפדפן (כפתור, 47 אלף בניינים בקריאה אחת, לעיר, כדור, ?region=0/1)" node integration/tools/test-regional-browser.js "http://localhost:$I/world/index.html"
   run "שבירה מכוונת בדפדפן: עולם שמפסיק לצייר אחרי כשל תוסף נתפס" fault_canary
 }
 
@@ -109,7 +127,7 @@ fault_canary() {
 
 canary() {
   # עובד על עותק זמני של הקבצים – לא משנה את הענף
-  local T; T=$(mktemp -d); cp -r game integration preview physics aviation weather sky vegetation "$T"/ 2>/dev/null; cd "$T"
+  local T; T=$(mktemp -d); cp -r VERSION.json game integration preview physics aviation weather sky vegetation "$T"/ 2>/dev/null; cd "$T"
   local caught=0
   # בקרה: בעותק הזמני, לפני השבירה, הכול חייב לעבור (אחרת "נתפס" היה שקר – למשל קובץ חסר)
   if ! node game/tools/test-sim.js >/dev/null 2>&1 || ! node integration/tools/sync-copies.js --check >/dev/null 2>&1 || ! node sky/tools/build.mjs --check >/dev/null 2>&1; then
@@ -139,8 +157,17 @@ canary() {
     if cmp -s integration/world/js/comparecov.js "$OLDPWD/integration/world/js/comparecov.js"; then echo "‼ השבירה המכוונת בכיסוי לא הוחלה (comparecov.js השתנה?)";
     elif node integration/tools/test-compare-cov.js >/dev/null 2>&1; then echo "‼ השער לא תפס חזית מוסתרת שנספרת"; else echo "✓ חזית מוסתרת שנספרת נתפסה (test-compare-cov נכשל כמצופה)"; caught=$((caught+1)); fi
   fi
+  # 7–8) משימה 6: תג גרסה עם קומיט ישן (c0dec4f) והרחבת תקציב מעל 250k → test-version-budget חייב להיכשל
+  if ! node integration/tools/test-version-budget.js >/dev/null 2>&1; then echo "‼ בקרה נכשלה: test-version-budget לא עובר לפני השבירה"; else
+    cp integration/world/js/version-meta.js "$T/version-meta.bak"
+    sed -i 's#"commit": "[^"]*"#"commit": "c0dec4f"#' integration/world/js/version-meta.js
+    if node integration/tools/test-version-budget.js >/dev/null 2>&1; then echo "‼ השער לא תפס חזרה לקומיט ישן c0dec4f"; else echo "✓ חזרה לקומיט ישן c0dec4f נתפסה (test-version-budget נכשל כמצופה)"; caught=$((caught+1)); fi
+    mv "$T/version-meta.bak" integration/world/js/version-meta.js
+    sed -i 's#"scene_max_triangles": 250000#"scene_max_triangles": 300000#' VERSION.json
+    if node integration/tools/test-version-budget.js >/dev/null 2>&1; then echo "‼ השער לא תפס פריצת תקרת 250k משולשים"; else echo "✓ פריצת תקרת 250k משולשים נתפסה (test-version-budget נכשל כמצופה)"; caught=$((caught+1)); fi
+  fi
   cd - >/dev/null; rm -rf "$T"
-  [ $caught -eq 6 ] || FAIL=1
+  [ $caught -eq 8 ] || FAIL=1
 }
 
 case "${1:-unit}" in

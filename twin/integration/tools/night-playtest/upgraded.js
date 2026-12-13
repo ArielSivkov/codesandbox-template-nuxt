@@ -1482,6 +1482,36 @@ async function runCitiesSweep(browser, twinRoot) {
       { name: 'מודיעין שכונת הנחלים / שדרת המכבים-נחל אביב-נחל ברק', slug: 'modiin_makabim_201_643', lat: 31.89145, lon: 35.03139, inLocalNat: true },
       { name: 'ראשון לציון מערב-מתחם האלף / אבא אבן-היעדים-ההזנק-שד׳ העתיד', slug: 'rishon_abaeban_175_653', lat: 31.98210, lon: 34.75922, inLocalNat: true },
     ],
+    block203: [
+      { name: 'אודים-אבן יהודה מערב / היסמין-שולמית-הדליות', slug: 'evenyehuda_yasmin_183_685', lat: 32.27072, lon: 34.83943, inLocalNat: true },
+      { name: 'תל מונד מזרח-עין ורד / דרך ההרחבה-המחרשה-ההתיישבות', slug: 'telmond_harchava_192_682', lat: 32.24564, lon: 34.93224, inLocalNat: true },
+      { name: 'קדרון-גדרה / טיילת נחל תמנה-החיטה-האבות', slug: 'kidron_timna_181_632', lat: 31.79404, lon: 34.81980, inLocalNat: true },
+      { name: 'רחובות מערב / בן גוריון-יונתן נתניהו-פקיעין', slug: 'rehovot_bengurion_177_644', lat: 31.89837, lon: 34.77252, inLocalNat: true },
+    ],
+    block204: [
+      { name: 'נתניה אזור תעשייה פולג / המלאכה-היצירה-גיבורי ישראל', slug: 'netanya_poleg_ind_185_686', lat: 32.28009, lon: 34.85488, inLocalNat: true },
+      { name: 'יהוד-סביון מערב / צאלון-הזית-אטד', slug: 'yehud_tzalon_185_659', lat: 32.03165, lon: 34.85817, inLocalNat: true },
+      { name: 'קדימה-צורן דרום / הרדוף-תמנע-ארבל', slug: 'kadima_harduf_189_684', lat: 32.26211, lon: 34.89861, inLocalNat: true },
+      { name: 'גמזו-כפר דניאל / נתיב המטעים-התירוש', slug: 'gimzo_mataim_191_643', lat: 31.88773, lon: 34.92072, inLocalNat: true },
+    ],
+    block205: [
+      { name: 'קריית עקרון-מזכרת בתיה מערב / שכונה דרומית', slug: 'ekron_west_179_640', lat: 31.86513, lon: 34.79697, inLocalNat: true },
+      { name: 'הוד השרון מרכז / החרש-דרך רמתיים-אלעזר', slug: 'hodhasharon_ramatayim_189_670', lat: 32.13638, lon: 34.89881, inLocalNat: true },
+      { name: 'רמלה דרום-ישרש / אבני החושן-התמר-התאנה', slug: 'ramla_choshen_184_643', lat: 31.89237, lon: 34.84678, inLocalNat: true },
+      { name: 'געש-שפיים / דרך תל-אביב', slug: 'gaash_tlvroad_182_679', lat: 32.21600, lon: 34.82493, inLocalNat: true },
+    ],
+    block206: [
+      { name: 'רמת השרון מערב-גלילות / מאיר עמית-דרך תל-אביב', slug: 'ramathasharon_glilot_180_671', lat: 32.14152, lon: 34.80320, inLocalNat: true },
+      { name: 'גדרה מזרח / התמר-הזית-הגפן', slug: 'gedera_tamar_180_632', lat: 31.79305, lon: 34.81020, inLocalNat: true },
+      { name: 'יהוד-מונוסון מזרח / זאב וינהויז-המעפילים-נורדאו', slug: 'yehud_nordau_188_658', lat: 32.02793, lon: 34.89509, inLocalNat: true },
+      { name: 'נתניה דרום-גשר השלום / פרץ-הארי טרומן', slug: 'netanya_truman_185_687', lat: 32.28460, lon: 34.85703, inLocalNat: true },
+    ],
+    block207: [
+      { name: 'שוהם-בית עריף / הארז-השקד-דרך החורש', slug: 'shoham_haerez_194_656', lat: 32.00454, lon: 34.95157, inLocalNat: true },
+      { name: 'מודיעין שכונת הכרמים / שלדג-צוקית-שדרות החשמונאים', slug: 'modiin_shaldag_198_643', lat: 31.88767, lon: 35.00267, inLocalNat: true },
+      { name: 'הרצליה מערב / שדרות אלי לנדאו-מודיעין-זבולון', slug: 'herzliya_landau_179_674', lat: 32.16626, lon: 34.79939, inLocalNat: true },
+      { name: 'נס ציונה מזרח / תרמ"ג-התאנה-מרגנית', slug: 'nesziona_tarmag_179_646', lat: 31.91707, lon: 34.79423, inLocalNat: true },
+    ],
   };
   const cities = citySets[citySet] || citySets.default;
   try {

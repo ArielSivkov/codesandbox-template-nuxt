@@ -258,11 +258,10 @@ def test_convention_against_pycolmap():
     try:
         import pycolmap
     except ImportError:
-        try:
+        if os.environ.get("PYTEST_CURRENT_TEST"):                         # pytest.skip הוא BaseException – לא בהרצה כסקריפט (ci.sh)
             import pytest
             pytest.skip("pycolmap לא מותקן")
-        except ImportError:
-            return "skip"
+        return "skip"
     rng = np.random.default_rng(3)
     worst = 0.0
     for model, params in (("SIMPLE_PINHOLE", [900, 640, 480]), ("PINHOLE", [900, 950, 640, 480]),

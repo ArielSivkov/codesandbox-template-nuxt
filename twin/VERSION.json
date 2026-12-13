@@ -1,15 +1,15 @@
 {
   "product": "עולם 27 – העולם התאום ולוח היזם",
-  "semver": "0.5.0",
-  "next_rc": "0.5.1-rc.1",
-  "build_number": 32,
-  "rc_build_number": 33,
-  "commit": "c0dec4f",
-  "branch_head_commit": "c0dec4f",
-  "branch": "twin-world",
+  "semver": "0.7.5",
+  "next_rc": "0.7.5-rc.1",
+  "build_number": 42,
+  "rc_build_number": 42,
+  "commit": "8119d4e",
+  "branch_head_commit": "8119d4e",
+  "branch": "claude/world-074",
   "hud_branch_commit": "3b3f4dab",
-  "released_at": "2026-11-25T15:00:00+02:00",
-  "environment": "production-ready",
+  "released_at": "2026-12-13",
+  "environment": "candidate",
   "sanhedrin_freeze_until": "2026-11-30",
   "protected_hud_files_untouched": [
     "57-ariel-car.js",
@@ -28,9 +28,9 @@
     "js_heap_max_mb": 65,
     "css_backdrop_filter_allowed": false,
     "building_extrusion_datum": "AGL",
-    "stage1_max_sigma_pos_m": 2.0,
-    "stage1_max_sigma_floors": 1.0,
-    "stage1_max_sigma_ground_m": 2.0,
+    "stage1_max_sigma_pos_m": 2,
+    "stage1_max_sigma_floors": 1,
+    "stage1_max_sigma_ground_m": 2,
     "stage1_min_independent_sources": 2
   },
   "candidates": [
@@ -85,6 +85,41 @@
     }
   ],
   "history": [
+    {
+      "version": "0.7.5",
+      "build": 42,
+      "date": "2026-12-13",
+      "owner": "Claude",
+      "summary": "איחוד שני הענפים שמוספרו 0.7.3 #40: 0.7.4 (אזורי, מודיעין, 100 מוקדי הכוח, P2P, תיקוני קיפאון ותקציב) + חוף הנמל לפי צילומי 12.12 (claude/world-coast: חול, מדף כורכר, חומת הנמל, טיילת)."
+    },
+    {
+      "version": "0.7.4",
+      "build": 41,
+      "date": "2026-12-13",
+      "owner": "Claude",
+      "summary": "0.7.3 + תיקוני נחיל: קיפאון במצב אזורי/כדור (רקורסיית PMREM בזמן השהיה), שער תקציב tier=low ירוק (141→94 קריאות ציור בחיתוך פרוסטום), צילום אוטומטי בהשוואה, סיכות מוקדי הכוח מוסתרות באזורי, לוח מודיעין מוקטן עם 'טוס לשם'."
+    },
+    {
+      "version": "0.7.3",
+      "build": 40,
+      "date": "2026-12-13",
+      "owner": "Claude",
+      "summary": "0.7.2 + 100 מוקדי הכוח (מצב המדינה, claude/power-centers) + מרובה משתתפים חינמי P2P (?mpnet=p2p, claude/mp-free). תג הגרסה מתעדכן מכותרת ה-Worker."
+    },
+    {
+      "version": "0.7.2",
+      "build": 39,
+      "date": "2026-12-13",
+      "owner": "Claude",
+      "summary": "מצב אזורי (🗺 חוף הדרום: אשדוד–אשקלון–קריית גת, 47,547 בניינים) + שכבת מודיעין עירוני אשדוד (🔎 151 פריטים: ספוטים, בבנייה, בתכנון, קרקעות, התחדשות, עירייה, GIS — מקור לכל פריט, 'לא אומת', מיקום ממקור/OSM/רחוב בלבד; 3 סבבי צוות אדום)"
+    },
+    {
+      "version": "0.6.0",
+      "build": 35,
+      "commit": "0370cbb",
+      "date": "2026-11-30",
+      "summary": "Release v0.6.0 Build #35: twin-hud, agents & Kav, style core, security fixes, Sean heights (4,868 buildings), live commit version badge & 250k/120 budget gate"
+    },
     {
       "version": "0.5.0",
       "build": 32,

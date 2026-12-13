@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>מעבדה – מרובה משתתפים בלי שרת (P2P)</title>
+<style>
+body{direction:rtl;text-align:right;font:14px system-ui,sans-serif;background:#0c1420;color:#eef3f8;margin:0;padding:12px}
+canvas{background:#13202f;border-radius:10px;display:block;max-width:100%}
+pre{background:#0a111b;padding:8px;border-radius:8px;font-size:12px;direction:ltr;text-align:left;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h3>מעבדת P2P · חדר <span id="rm"></span></h3>
+<p>הנקודה שלי מסתובבת לבד. נקודות של שחקנים אחרים באותו חדר מופיעות עם הכינוי שלהם. המארח מסומן בכתר.</p>
+<canvas id="cv" width="420" height="420"></canvas>
+<pre id="st">מתחבר…</pre>
+<script src="../adapters/64-mp-p2p.js"></script>
+<script>
+(function () {
+  'use strict';
+  const qs = new URLSearchParams(location.search), room = qs.get('room') || 'מעבדה', nick = qs.get('nick') || '', trk = qs.get('trk');
+  document.getElementById('rm').textContent = room;
+  const peers = new Map(), cv = document.getElementById('cv'), g = cv.getContext('2d'), st = document.getElementById('st');
+  const LAB = window.LAB = { room, peers, me: null, sock: null, hi: null, recv: 0, sent: 0, log: [] };
+  const phase = Math.random() * 6.28, E0 = 164700, N0 = 634100;
+  function open() {
+    const s = LAB.sock = YZP2P.socket(room, nick, trk ? { trackers: [trk] } : null);
+    s.onmessage = ev => { const o = JSON.parse(ev.data); LAB.recv++;
+      if (o.t === 'hi') LAB.hi = o;
+      else if (o.t === 's') peers.set(o.id, { E: o.E, N: o.N, nm: o.nm, t: performance.now() });
+      else if (o.t === 'bye') peers.delete(o.id);
+      LAB.log.push(o.t); if (LAB.log.length > 40) LAB.log.shift(); };
+    s.onclose = ev => { LAB.closed = ev.code; st.textContent = 'נסגר ' + ev.code; };
+  }
+  open();
+  setInterval(() => {   // 5 פעמים בשנייה, כמו העולם
+    const s = LAB.sock; if (!s || s.readyState !== 1) return;
+    const a = phase + performance.now() / 2000; LAB.me = { E: E0 + Math.cos(a) * 80, N: N0 + Math.sin(a) * 80 };
+    s.send(JSON.stringify({ t: 's', E: +LAB.me.E.toFixed(1), N: +LAB.me.N.toFixed(1), y: 2, h: a, m: 'walk', v: 3 })); LAB.sent++;
+  }, 200);
+  const px = (E, N) => [210 + (E - E0) * 2, 210 - (N - N0) * 2];
+  (function draw() {
+    g.clearRect(0, 0, 420, 420); g.font = '13px system-ui'; g.textAlign = 'center';
+    const s = LAB.sock, info = s && s.info ? s.info() : null;
+    for (const [id, p] of peers) { const [x, y] = px(p.E, p.N); g.fillStyle = '#e6b84d'; g.beginPath(); g.arc(x, y, 8, 0, 6.29); g.fill(); g.fillStyle = '#eef3f8'; g.fillText((info && info.host === id ? '👑 ' : '') + p.nm, x, y - 12); }
+    if (LAB.me) { const [x, y] = px(LAB.me.E, LAB.me.N); g.fillStyle = '#5fd38d'; g.beginPath(); g.arc(x, y, 8, 0, 6.29); g.fill(); g.fillStyle = '#eef3f8'; g.fillText((info && info.role === 'host' ? '👑 ' : '') + 'אני', x, y - 12); }
+    if (info) st.textContent = JSON.stringify({ role: info.role, peers: info.peers.map(p => p.nick), trackers: info.trackers, stats: info.stats, sent: LAB.sent, recv: LAB.recv }, null, 1);
+    requestAnimationFrame(draw);
+  })();
+})();
+</script>
+</body>
+</html>

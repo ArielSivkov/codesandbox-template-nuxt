@@ -1,0 +1,51 @@
+{
+ "_note": "מצב אזורי, אזור ראשון: מסדרון אשדוד–אשקלון + קריית מלאכי וקריית גת. bbox ב-ITM אמיתי (EPSG:2039, מטרים); הבנייה ממירה למסגרת הדגימה של העולם (ITM אמיתי פחות SAMPLE_OFFSET). build_region.py --region south-coast",
+ "slug": "south-coast",
+ "name_he": "חוף הדרום: אשדוד – אשקלון – קריית גת",
+ "bbox_itm_true": [
+  155000,
+  608000,
+  183000,
+  640000
+ ],
+ "city_slugs": [
+  "ashdod",
+  "ashkelon",
+  "kiryat-malakhi",
+  "kiryat-gat"
+ ],
+ "label_geojson": [
+  "data/regions/ashkelon_backlog102.geojson",
+  "data/regions/backlog_104_tlv_ashdod_corridor.geojson"
+ ],
+ "corridor_geojson": [
+  "data/regions/corridor_ashdod_ashkelon_backlog102.geojson"
+ ],
+ "lod": {
+  "road_min_class_tiles": 1,
+  "road_min_class_overview": 1,
+  "road_simplify_m": 6,
+  "overview_grid_m": 100,
+  "min_building_m2": 12
+ },
+ "road_class_map": {
+  "_note": "אריחי הדגימה של אשדוד מסווגים כבישים 1–5; הסט הארצי 0–3 (3 ראשי, 2 משני, 1 מגורים, 0 שירות). מיפוי לפי שמות/רוחב: 5 מהיר, 4 ראשי, 3 משני, 2 מגורים, 1 שירות",
+  "ashdod": {
+   "1": 0,
+   "2": 1,
+   "3": 2,
+   "4": 3,
+   "5": 3
+  }
+ },
+ "coast_mask": {
+  "_note": "קו חוף OSM בתא 100 מ' (G = יבשה) – אותו נכס שהעין הגדולה (41-far) משתמשת בו; פינה צפון-מערבית ב-ITM אמיתי",
+  "png": "integration/world/assets/far/far_ov.png",
+  "nw_itm_true": [
+   66000,
+   735000
+  ],
+  "size_m": 201000,
+  "channel": 1
+ }
+}

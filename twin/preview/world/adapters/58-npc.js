@@ -24,8 +24,15 @@
           mode: m === 'car' ? 'car' : m === 'walk' || m === 'jetpack' ? 'foot' : 'air' }; };
       const root = api.group();
       N.root = root;
-      const created = await NPC.create({ scene: root, camera: world.camera, renderer: world.renderer, W: world.data && world.data.W, assets: 'assets/', vendor: 'vendor/', data: 'mods/npc/data/dialogues.json',
-        player: posOf, clock: () => world.clock && world.clock.date, weather: () => ({ rain: (world.weather && world.weather.rain) || 0 }) });
+      let created;
+      try {
+        created = await NPC.create({ scene: root, camera: world.camera, renderer: world.renderer, W: world.data && world.data.W, assets: 'assets/', vendor: 'vendor/', data: 'mods/npc/data/dialogues.json',
+          player: posOf, clock: () => world.clock && world.clock.date, weather: () => ({ rain: (world.weather && world.weather.rain) || 0 }) });
+      } catch (err) {
+        try { if (root && root.parent && root.parent.remove) root.parent.remove(root); } catch (_) {}
+        if (N.root === root) N.root = null;
+        throw err;
+      }
       if (gen !== N.gen || !created) {
         try { created && created.ui && created.ui.close && created.ui.close(); } catch (e) { /* */ }
         try { created && created.dispose && created.dispose(); } catch (e) { /* */ }
@@ -59,8 +66,9 @@
       if (typeof window !== 'undefined') try { window.G27NPC = N.npc; } catch (_) {}
     },
     update(dt, world) {
-      if (!N.npc || !world || !world.player) return;
-      if (world.player.inside) { try { if (N.npc.talking && N.npc.ui && typeof N.npc.ui.close === 'function') N.npc.ui.close(); } catch (er) { /* */ } return; }
+      let inside = false;
+      try { if (!N.npc || !world || !world.player) return; inside = !!world.player.inside; } catch (_) { return; }
+      if (inside) { try { if (N.npc.talking && N.npc.ui && typeof N.npc.ui.close === 'function') N.npc.ui.close(); } catch (er) { /* */ } return; }
       const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(0.05, dt) : 0;
       try { N.npc.update(safeDt); } catch (_) {}
     },
@@ -82,12 +90,12 @@
       N.pd = null; N.pu = null;
       try { N.npc && N.npc.ui && N.npc.ui.close && N.npc.ui.close(); } catch (_) {}
       world = world || N.world; N.world = null;
-      if (world && world.providers) { try { world.providers.pedestrians = null; world.providers.density = null; } catch (_) {} }
+      try { if (world && world.providers) { world.providers.pedestrians = null; world.providers.density = null; } } catch (_) {}
       try { N.npc && N.npc.dispose && N.npc.dispose(); } catch (e) { /* */ }
       try { if (N.root && N.root.parent && N.root.parent.remove) N.root.parent.remove(N.root); } catch (_) {}
       N.root = null; N.npc = null;
       if (typeof window !== 'undefined') try { window.G27NPC = null; } catch (_) {}
     },
   };
-  YZW.register(spec);
+  try { YZW.register(spec); } catch (_) {}
 })();

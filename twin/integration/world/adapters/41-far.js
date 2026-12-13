@@ -195,9 +195,11 @@ uniform sampler2D uOv, uReg, uMask; uniform vec2 uMask0, uOrg; uniform vec3 uSea
       api.on('tile', ev => { if (myGen !== F.gen) return; if (ev && ev.tile) fixSeaBorderSpikes(ev.tile); });
     },
     update(dt, world) {
-      if (!world || !world.player || !world.data || !world.data.W) return;
+      let pl = null, dw = null;
+      try { pl = world && world.player; dw = world && world.data && world.data.W; } catch (_) { return; }
+      if (!pl || !dw) return;
       if (!Number.isFinite(dt) || dt < 0) dt = 0;
-      const v = F.view, on = !!(v && Number.isFinite(v.alt) && Number.isFinite(v.tx) && Number.isFinite(v.tz) && world.player.mode === 'dev' && v.alt > 90);
+      const v = F.view, on = !!(v && Number.isFinite(v.alt) && Number.isFinite(v.tx) && Number.isFinite(v.tz) && pl.mode === 'dev' && v.alt > 90);
       if (!on) { if (F.on) { if (F.grp) F.grp.visible = false; F.on = false; if (F.oceanHidden && F.ocean) { F.ocean.visible = true; F.oceanHidden = false; } hideFlat(world, false); if (world.sky) world.sky.visible = true; if (F.bg !== undefined && world.scene) { world.scene.background = F.bg; F.bg = undefined; } } return; }
       if (!F.ready) { if (!F.loading && !F.err) load(world); return; }
       F.on = true; F.grp.visible = true;
@@ -221,9 +223,9 @@ uniform sampler2D uOv, uReg, uMask; uniform vec2 uMask0, uOrg; uniform vec3 uSea
     dispose(world) {
       F.gen++; world = world || F.world;
       if (F.oceanHidden && F.ocean) { try { F.ocean.visible = true; } catch (_) {} F.oceanHidden = false; }
-      if (F.on && world && world.data && world.data.W) try { hideFlat(world, false); } catch (_) {}
-      if (world && world.sky) try { world.sky.visible = true; } catch (_) {}
-      if (F.bg !== undefined && world && world.scene) try { world.scene.background = F.bg; } catch (_) {}
+      if (F.on) try { if (world && world.data && world.data.W) hideFlat(world, false); } catch (_) {}
+      try { if (world && world.sky) world.sky.visible = true; } catch (_) {}
+      if (F.bg !== undefined) try { if (world && world.scene) world.scene.background = F.bg; } catch (_) {}
       F.bg = undefined;
       if (F.cap) {
         try { if (F.cap.parent && F.cap.parent.remove) F.cap.parent.remove(F.cap); } catch (_) {}
@@ -249,5 +251,5 @@ uniform sampler2D uOv, uReg, uMask; uniform vec2 uMask0, uOrg; uniform vec3 uSea
       F.grp = null; F.ocean = null; F.world = null; F.rootVis = undefined; F.maskT = 0;
     },
   };
-  YZW.register(spec);
+  try { YZW.register(spec); } catch (_) {}
 })();

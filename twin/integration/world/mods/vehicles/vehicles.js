@@ -96,7 +96,7 @@
       try { sphereGeo.dispose(); } catch (_) {}
     }
   }
-  function envFor(n) { const want = n > 0.5 ? 1 : 0; if (S.envNight !== want || !S.env) { const old = S.env; S.env = makeEnv(want); S.envNight = want; for (const m of allMats()) if (m.userData.env) { m.envMap = S.env; m.needsUpdate = true; } if (old && old !== S.env) old.dispose(); } return S.env; }
+  function envFor(n) { const want = n > 0.5 ? 1 : 0; if (S.envBuilding) return S.env; if (S.envNight !== want || !S.env) { const old = S.env; S.envBuilding = true; try { S.env = makeEnv(want); } finally { S.envBuilding = false; } S.envNight = want; for (const m of allMats()) if (m.userData.env) { m.envMap = S.env; m.needsUpdate = true; } if (old && old !== S.env) old.dispose(); } return S.env; }
 
   // ---------------------------------------------------------------- material (one shader for everything: per-vertex PBR + paint mask + lamps + wheel spin)
   function material(mode, o = {}) {   // mode: 'single' | 'inst' | 'batch'

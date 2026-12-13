@@ -6,7 +6,8 @@
 (function () {
   'use strict';
   if (typeof window === 'undefined' || typeof document === 'undefined' || typeof location === 'undefined') return;
-  if (typeof URLSearchParams !== 'function' || window.__yzPresBooted) return;
+  if (typeof URLSearchParams !== 'function') return;
+  try { if (window.__yzPresBooted) return; } catch (_e) {}
   var qs;
   try { qs = new URLSearchParams(typeof location.search === 'string' ? location.search : ''); } catch (_e) { return; }
   if (!qs.has('pres') || qs.get('pres') === '0') return;
@@ -24,7 +25,8 @@
   }
   try { if (Object.isExtensible(window)) window.YZ_PRES = true; } catch (_e) {}
 
-  if (document.head && typeof document.createElement === 'function' && !document.getElementById('yzPresCss')) {
+  var headEl = null; try { headEl = document.head; } catch (_e) { headEl = null; }
+  if (headEl && typeof document.createElement === 'function' && !document.getElementById('yzPresCss')) {
     var css = document.createElement('style');
     css.id = 'yzPresCss';
     css.textContent = [
@@ -36,7 +38,7 @@
       '#load ul.yzPresPts li:before{content:"";position:absolute;right:2px;top:.62em;width:7px;height:7px;border-radius:50%;background:var(--acc)}',
       '#load .yzPresCred{font-size:11px;color:var(--mut);max-width:520px;margin:10px auto 0;line-height:1.5}'
     ].join('\n');
-    try { document.head.appendChild(css); } catch (_e) {}
+    try { headEl.appendChild(css); } catch (_e) {}
   }
 
   function splash() {
@@ -94,6 +96,7 @@
     if (dclHooked && typeof document.removeEventListener === 'function') { try { document.removeEventListener('DOMContentLoaded', boot); } catch (_e) {} dclHooked = false; }
     try { if (Object.isExtensible(window)) window.__yzPresBooted = false; } catch (_e) {}
   }
-  if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', cleanupPres, { once: true });
-  if (document.readyState === 'loading' && typeof document.addEventListener === 'function') { dclHooked = true; document.addEventListener('DOMContentLoaded', boot); } else boot();
+  if (typeof window.addEventListener === 'function') { try { window.addEventListener('pagehide', cleanupPres, { once: true }); } catch (_e) {} }
+  var rs = ''; try { rs = document.readyState; } catch (_e) {}
+  if (rs === 'loading' && typeof document.addEventListener === 'function') { try { dclHooked = true; document.addEventListener('DOMContentLoaded', boot); } catch (_e) { dclHooked = false; boot(); } } else boot();
 })();

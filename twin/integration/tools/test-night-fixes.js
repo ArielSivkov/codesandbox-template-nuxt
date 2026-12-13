@@ -11701,7 +11701,7 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
       const pLs63 = path.join(WORLD, 'adapters/63-livestreet.data.js');
       delete require.cache[require.resolve(pLs63)];
       const lsMod109 = require(pLs63);
-      ok(lsMod109 && lsMod109.version === '2026-11-24a' && Object.keys(lsMod109.buildings).length === 4,
+      ok(lsMod109 && lsMod109.version === '2026-12-02-haerez-look' && Object.keys(lsMod109.buildings).length === 6,
         'סבב 109 / F474 (ג): adapters/63-livestreet.data.js מייצא גם ב-CommonJS עם סכמה שלמה');
 
       // ---- סבב 110 (F475-F478) ----
@@ -15236,7 +15236,7 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
             return { NS: win.ESH27Chess, getRev: () => rev };
           };
           const u1 = loadUi(function () { this.postMessage = () => { throw new Error('pm'); }; this.terminate = () => {}; }).NS.UI.create({ store: { get: (k, d) => k === 'game' ? { moves: ['e2e4'], level: 1, color: 0, records: [], over: '' } : d, set() {} } });
-          u1.open(); f684b = u1.view.thinking === false && !!u1.view.fb; u1.destroy();
+          u1.open(); if (u1.view.resume && typeof u1.resume === 'function') u1.resume(false); f684b = u1.view.thinking === false && !!u1.view.fb; u1.destroy();
           const l2 = loadUi(function () { this.postMessage = () => {}; this.terminate = () => { throw new Error('tm'); }; });
           const u2 = l2.NS.UI.create({}); u2.open(); u2.el.remove = () => { throw new Error('rm'); }; u2.destroy();
           f684c = l2.getRev() === 1 && u2.el === null;
@@ -17726,6 +17726,351 @@ print(json.dumps({"a": gA.get("ok") is False, "b": gB1.get("ok") is False and gB
         ok(f822a, 'סבב 196 / F822 (א): 68-map-layers.js בולם זריקה ב-YZW.register');
         ok(f822b, 'סבב 196 / F822 (ב): 68-map-layers.js מבודד world.data זורק בתוך layer');
         ok(f822c, 'סבב 196 / F822 (ג): 68-map-layers.js מבודד world.data זורק בתוך onTap ומסונכרן ל-preview');
+
+        // --- R197 (F823-F826) ---
+        let f823a = false, f823b = false, f823c = false;
+        try {
+          const s15Src = fs.readFileSync(path.join(WORLD, '../../sky/plugin/15-sky.js'), 'utf8');
+          const s15Int = rdAd('15-sky.js'), s15Prev = rdAdP('15-sky.js');
+          const s15Adp = fs.readFileSync(path.join(WORLD, '../adapters/15-sky.js'), 'utf8');
+          new Function('YZW', 'window', s15Src)({ register() { throw new Error('r'); } }, {}); f823a = true;
+          let d15 = null, c15 = 0, dp15 = 0, p15 = 0;
+          const mk15 = function () { c15++; return { dispose() { dp15++; } }; };
+          const T15 = { AdditiveBlending: 2, Matrix4: function () { return { set() {}, setPosition() {} }; }, Vector3: function () { return { set() {} }; }, ShaderMaterial: mk15, BufferGeometry: function () { const o = mk15(); o.setAttribute = () => {}; return o; }, BufferAttribute: function (a) { return { array: a }; }, SphereGeometry: mk15, Points: function (g, m) { if (++p15 === 2) throw new Error('mw'); return { geometry: g, material: m }; }, Mesh: function (g, m) { return { geometry: g, material: m }; } };
+          const sk15 = { itmConvergenceDeg: () => -0.29, createSkyState: () => ({ stars: { n: 2, eq: new Float32Array([1, 0, 0, 0, 1, 0]), bv: [0.5, 0.5], mag: [1, 2] }, update() {}, bodies: { Moon: { phase: 0.5, altApparent: 10 }, Sun: { altApparent: -20 } } }), milkyWay: () => [{ v: [1, 0, 0], w: 1 }] };
+          new Function('YZW', 'window', s15Src)({ register(d) { d15 = d; } }, { THREE: T15, ESH27Sky: sk15 });
+          try { d15.init({ clock: { date: new Date() }, providers: {} }, { group: () => ({ add() {} }), on() {} }); } catch (_) {}
+          f823b = c15 >= 4 && c15 === dp15;
+          let d15u = null; new Function('YZW', 'window', s15Src.replace('const K = {', 'const K = globalThis.__tK15 = {'))({ register(d) { d15u = d; } }, {});
+          globalThis.__tK15.st = { bodies: { Moon: { phase: 0.5, altApparent: 10 } } }; globalThis.__tK15.S = {}; globalThis.__tK15.m4 = {}; globalThis.__tK15.stars = {}; globalThis.__tK15.mw = {}; globalThis.__tK15.moon = {}; globalThis.__tK15.planets = {};
+          d15u.update(0.016, { get clock() { throw new Error('c'); } });
+          d15u.hudPanels[0].render(Object.freeze({ textContent: '', innerHTML: '' }), { get clock() { throw new Error('c'); } });
+          d15u.dispose({ get providers() { throw new Error('p'); } });
+          delete globalThis.__tK15;
+          f823c = s15Src === s15Int && s15Src === s15Prev && s15Src === s15Adp;
+        } catch (_) { delete globalThis.__tK15; }
+        ok(f823a, 'סבב 197 / F823 (א): 15-sky.js בולם זריקה ב-YZW.register');
+        ok(f823b, 'סבב 197 / F823 (ב): 15-sky.js משחרר את כל משאבי ה-GPU בכשל בניית שביל החלב');
+        ok(f823c, 'סבב 197 / F823 (ג): 15-sky.js מבודד גטרים זורקים ו-HUD קפוא ומסונכרן ב-4 עותקים');
+
+        let f824a = false, f824b = false, f824c = false;
+        try {
+          const s33 = rdAd('33-lookpro.js'), s33P = rdAdP('33-lookpro.js');
+          const w33a = {}; Object.defineProperty(w33a, 'YZW', { get() { throw new Error('y'); } });
+          new Function('window', s33)(w33a); f824a = true;
+          let d33 = null, lpD33 = 0, atmo33 = true;
+          const y33 = { register(d) { d33 = d; }, plugins: () => [{ id: 'atmosphere', state: atmo33 ? 'on' : 'off' }], enable(id, on) { if (id === 'atmosphere') atmo33 = !!on; } };
+          new Function('window', s33)({ YZW: y33, LookPro: { plugin: () => ({ async init() {}, update() {}, render() {}, get settings() { throw new Error('s'); }, dispose() { lpD33++; } }) } });
+          try { await d33.init({}, {}); } catch (_) {}
+          f824b = lpD33 === 1 && atmo33 === true;
+          let d33c = null, c33 = 0;
+          const y33c = { register(d) { d33c = d; }, plugins: () => [{ id: 'atmosphere', state: 'on' }], enable() {} };
+          new Function('window', 'setTimeout', s33)({ YZW: y33c, LookPro: { plugin: () => ({ async init() {}, dispose() { c33++; if (c33 < 5) d33c.dispose({}); } }) } }, () => { throw new Error('st'); });
+          await d33c.init({}, {}); d33c.dispose({});
+          f824c = c33 === 1 && s33 === s33P;
+        } catch (_) {}
+        ok(f824a, 'סבב 197 / F824 (א): 33-lookpro.js בולם גטר window.YZW זורק בטעינה');
+        ok(f824b, 'סבב 197 / F824 (ב): 33-lookpro.js משחרר def ומשחזר אווירה כש-def.settings זורק');
+        ok(f824c, 'סבב 197 / F824 (ג): 33-lookpro.js מונע רקורסיית dispose ומבודד setTimeout ומסונכרן ל-preview');
+
+        let f825a = false, f825b = false, f825c = false;
+        try {
+          const s40 = rdAd('40-dev.js'), s40P = rdAdP('40-dev.js');
+          new Function('YZW', 'window', 'document', s40)({ register() { throw new Error('r'); } }, {}, { getElementById: () => null }); f825a = true;
+          let d40 = null, uiR40 = 0, ovD40 = 0;
+          new Function('YZW', 'window', 'document', s40.replace('const D = {', 'const D = globalThis.__tD40 = {'))({ register(d) { d40 = d; } }, {}, { getElementById: () => null });
+          globalThis.__tD40.on = true; globalThis.__tD40.ui = { remove() { uiR40++; } };
+          globalThis.__tD40.ov.set('k', { geometry: { dispose() { ovD40++; } }, material: { dispose() {} } });
+          d40.dispose({ get data() { throw new Error('d'); } });
+          f825b = uiR40 === 1 && ovD40 === 1 && globalThis.__tD40.on === false;
+          delete globalThis.__tD40;
+          const r40 = d40.modes[0].update(0.016, { get G27() { throw new Error('g'); } }, {});
+          d40.modes[0].exit({ get sunLight() { throw new Error('s'); }, get data() { throw new Error('d'); } });
+          f825c = r40 === null && s40 === s40P;
+        } catch (_) { delete globalThis.__tD40; }
+        ok(f825a, 'סבב 197 / F825 (א): 40-dev.js בולם זריקה ב-YZW.register');
+        ok(f825b, 'סבב 197 / F825 (ב): 40-dev.js מנקה שכבות ו-UI גם כש-world.data זורק ב-dispose');
+        ok(f825c, 'סבב 197 / F825 (ג): 40-dev.js מבודד גטרים זורקים ב-update וב-exit ומסונכרן ל-preview');
+
+        let f826a = false, f826b = false, f826c = false;
+        try {
+          const s53 = rdAd('53-materials-hd.js'), s53P = rdAdP('53-materials-hd.js');
+          const T53 = { Vector2: function () { return { set() {} }; }, Vector3: function () { return { set() {}, lengthSq() { return 1; }, normalize() {} }; }, Color: function () { return { setRGB() {}, setScalar() { return this; } }; } };
+          new Function('THREE', 'YZW', 'window', s53)(T53, { register() { throw new Error('r'); } }, {}); f826a = true;
+          let d53 = null; const w53 = {};
+          new Function('THREE', 'YZW', 'window', s53.replace('const S = {', 'const S = globalThis.__tS53 = {'))(T53, { register(d) { d53 = d; } }, w53);
+          d53.update(0.016, { get stats() { throw new Error('s'); } });
+          globalThis.__tS53.started = true; d53.update(0.016, { get camera() { throw new Error('c'); } });
+          globalThis.__tS53.world = { get quality() { throw new Error('q'); } }; w53.YZHd.reload();
+          f826b = true;
+          globalThis.__tS53.tex = { bad: {} };
+          const st53 = w53.YZHd.stats();
+          delete globalThis.__tS53; f826c = !!(st53 && st53.gpuMB === 0 && s53 === s53P);
+        } catch (_) { delete globalThis.__tS53; }
+        ok(f826a, 'סבב 197 / F826 (א): 53-materials-hd.js בולם זריקה ב-YZW.register');
+        ok(f826b, 'סבב 197 / F826 (ב): 53-materials-hd.js מבודד stats/camera/quality זורקים ב-update וב-reload');
+        ok(f826c, 'סבב 197 / F826 (ג): 53-materials-hd.js מבודד טקסטורה בלי userData ב-stats ומסונכרן ל-preview');
+
+        // --- R198 (F827-F830) ---
+        let f827a = false, f827b = false, f827c = false;
+        try {
+          const s57 = rdAd('57-ariel-car.js'), s57P = rdAdP('57-ariel-car.js');
+          new Function('YZW', 'module', s57)({ register() { throw new Error('r'); } }, undefined); f827a = true;
+          let d57 = null, rm57 = 0, dp57 = 0; const oc57 = { visible: true }, ow57 = ['w0'];
+          const fc57 = { isGroup: true, children: [oc57], userData: { wheels: ow57 }, add(o) { if (this.children.length >= 2) throw new Error('b'); this.children.push(o); }, remove(o) { rm57++; const i = this.children.indexOf(o); if (i >= 0) this.children.splice(i, 1); } };
+          globalThis.__tM57 = { userData: { ownWheels: ['w1'], mats: { paint: { dispose() { dp57++; } } } }, traverse(fn) { fn({ geometry: { dispose() { dp57++; } }, material: { dispose() { dp57++; } } }); }, position: { y: 0 } };
+          globalThis.__tD57 = 0;
+          const s57i = s57.replace('const m = build({ roofBlack: qp(\'ariel-roof\') === \'black\' });', 'const m = globalThis.__tM57;').replace('ST.beam = makeBeam();', 'ST.beam = { geometry: { dispose() { globalThis.__tD57++; } }, material: { dispose() { globalThis.__tD57++; } } };');
+          new Function('YZW', 'module', s57i)({ register(d) { d57 = d; } }, undefined);
+          try { d57.init({ scene: { traverse(fn) { fn(fc57); } } }, {}); } catch (_) {}
+          f827b = rm57 >= 1 && dp57 >= 3 && globalThis.__tD57 >= 2 && oc57.visible === true && fc57.userData.wheels === ow57;
+          delete globalThis.__tM57; delete globalThis.__tD57;
+          let d57u = null; new Function('YZW', 'module', s57.replace('const ST = {', 'const ST = globalThis.__tST57 = {'))({ register(d) { d57u = d; } }, undefined);
+          globalThis.__tST57.car = { children: [] }; globalThis.__tST57.model = { visible: true, userData: {} };
+          d57u.update(0.016, { get sun() { throw new Error('s'); }, get player() { throw new Error('p'); }, get G27() { throw new Error('g'); }, get data() { throw new Error('d'); } });
+          delete globalThis.__tST57; f827c = s57 === s57P;
+        } catch (_) { delete globalThis.__tM57; delete globalThis.__tD57; delete globalThis.__tST57; }
+        ok(f827a, 'סבב 198 / F827 (א): 57-ariel-car.js בולם זריקה ב-YZW.register');
+        ok(f827b, 'סבב 198 / F827 (ב): 57-ariel-car.js משחרר ומשחזר רכב וגלגלים בכשל אמצע init');
+        ok(f827c, 'סבב 198 / F827 (ג): 57-ariel-car.js מבודד גטרים זורקים ב-update ומסונכרן ל-preview');
+
+        let f828a = false, f828b = false, f828c = false;
+        try {
+          const s58 = rdAd('58-npc.js'), s58P = rdAdP('58-npc.js');
+          new Function('YZW', 'window', s58)({ register() { throw new Error('r'); } }, {}); f828a = true;
+          let d58 = null, rr58 = 0;
+          const fn58 = { create: async () => { throw new Error('c'); } };
+          new Function('YZW', 'window', 'NPC', s58)({ register(d) { d58 = d; } }, { NPC: fn58 }, fn58);
+          try { await d58.init({ G27: { S: {} } }, { group: () => ({ parent: { remove() { rr58++; } } }), on() {} }); } catch (_) {}
+          f828b = rr58 === 1;
+          let d58u = null, nd58 = 0; new Function('YZW', 'window', s58.replace('const N = {', 'const N = globalThis.__tN58 = {'))({ register(d) { d58u = d; } }, {});
+          globalThis.__tN58.npc = { dispose() { nd58++; }, update() {} };
+          d58u.update(0.016, { get player() { throw new Error('p'); } });
+          d58u.dispose({ get providers() { throw new Error('p'); } });
+          delete globalThis.__tN58; f828c = nd58 === 1 && s58 === s58P;
+        } catch (_) { delete globalThis.__tN58; }
+        ok(f828a, 'סבב 198 / F828 (א): 58-npc.js בולם זריקה ב-YZW.register');
+        ok(f828b, 'סבב 198 / F828 (ב): 58-npc.js מסיר N.root מההורה כש-NPC.create נדחה');
+        ok(f828c, 'סבב 198 / F828 (ג): 58-npc.js מבודד player/providers זורקים ומסונכרן ל-preview');
+
+        let f829a = false, f829b = false, f829c = false;
+        try {
+          const s60 = rdAd('60-account.js'), s60P = rdAdP('60-account.js');
+          new Function('YZW', 'window', 'document', 'location', s60)({ register() { throw new Error('r'); } }, {}, {}, { search: '', hostname: 'localhost' }); f829a = true;
+          let d60 = null;
+          const doc60 = { head: null, body: null, getElementById: () => null, createElement: () => ({ style: {}, classList: { add() {}, remove() {} }, addEventListener() {}, setAttribute() {}, querySelector: () => null, remove() {} }) };
+          new Function('YZW', 'window', 'document', 'location', 'localStorage', s60)({ register(d) { d60 = d; } }, {}, doc60, { search: '', hostname: 'localhost' }, { getItem: () => '{}', setItem() {} });
+          d60.init({}, {}); d60.dispose(); f829b = true;
+          const w60 = { get G27() { throw new Error('g'); } };
+          new Function('YZW', 'window', 'document', 'location', 'localStorage', s60.replace('A.close = closePanel;', 'A.close = closePanel; A._apply = apply; A._render = render;'))({ register() {} }, w60, doc60, { search: '', hostname: 'localhost' }, { getItem: () => '{}', setItem() {} });
+          w60.YZAcct.el = { hidden: false, querySelector: () => Object.freeze({ innerHTML: '' }) };
+          w60.YZAcct._apply(); w60.YZAcct._render(); f829c = s60 === s60P;
+        } catch (_) {}
+        ok(f829a, 'סבב 198 / F829 (א): 60-account.js בולם זריקה ב-YZW.register');
+        ok(f829b, 'סבב 198 / F829 (ב): 60-account.js עמיד ל-document.head ו-body ריקים ב-init');
+        ok(f829c, 'סבב 198 / F829 (ג): 60-account.js מבודד G27 זורק ותיבה קפואה ומסונכרן ל-preview');
+
+        let f830a = false, f830b = false, f830c = false;
+        try {
+          const s62t = rdAd('62-telemetry.js'), s62tP = rdAdP('62-telemetry.js');
+          const ivs62 = [];
+          const d62a = { hidden: false, body: { appendChild() {} }, addEventListener() {}, removeEventListener() {}, getElementById: () => null, createElement: () => ({ style: {} }) };
+          new Function('window', 'document', 'location', 'setInterval', 'clearInterval', s62t)({ addEventListener() {}, removeEventListener() {}, get G27() { throw new Error('g'); } }, d62a, { search: '?p=t', hostname: 'localhost' }, (fn) => { ivs62.push(fn); return ivs62.length; }, () => {});
+          ivs62[0](); f830a = true;
+          let vh62 = null;
+          const d62b = { body: { appendChild() {} }, addEventListener(e, fn) { if (e === 'visibilitychange') vh62 = fn; }, removeEventListener() {}, getElementById: () => null, createElement: () => ({ style: {} }), get hidden() { throw new Error('h'); } };
+          new Function('window', 'document', 'location', 'setInterval', 'clearInterval', s62t)({ addEventListener() {}, removeEventListener() {} }, d62b, { search: '?p=t', hostname: 'localhost' }, () => 1, () => {});
+          vh62(); f830b = true;
+          new Function('window', 'document', 'location', 'setInterval', 'clearInterval', 'addEventListener', s62t)({ addEventListener() {}, removeEventListener() {} }, { hidden: false, body: null, addEventListener() {}, removeEventListener() {}, getElementById: () => null, createElement: () => ({ style: {} }) }, { search: '?p=t', hostname: 'localhost' }, () => 1, () => {}, undefined);
+          f830c = s62t === s62tP;
+        } catch (_) {}
+        ok(f830a, 'סבב 198 / F830 (א): 62-telemetry.js מבודד גטר window.G27 זורק ב-sample');
+        ok(f830b, 'סבב 198 / F830 (ב): 62-telemetry.js מבודד גטר document.hidden זורק ב-onVis');
+        ok(f830c, 'סבב 198 / F830 (ג): 62-telemetry.js עמיד ל-body ריק בלי addEventListener גלובלי ומסונכרן ל-preview');
+
+        // --- R199 (F831-F834) ---
+        let f831a = false, f831b = false, f831c = false;
+        try {
+          const s63h = rdAd('63-hud-clean.js'), s63hP = rdAdP('63-hud-clean.js');
+          const w63a = {}; Object.defineProperty(w63a, '__yzHudClean', { get() { throw new Error('h'); } });
+          new Function('window', 'document', 'location', 'setInterval', 'setTimeout', 'clearInterval', 'clearTimeout', 'addEventListener', s63h)(w63a, { head: null, body: null, getElementById: () => null }, { search: '' }, () => 1, () => 2, () => {}, () => {}, () => {}); f831a = true;
+          new Function('window', 'document', 'location', 'setInterval', 'setTimeout', 'clearInterval', 'clearTimeout', 'addEventListener', s63h)({}, { head: { appendChild() { throw new Error('a'); } }, body: null, getElementById: () => null, createElement: () => ({ id: '', textContent: '' }) }, { search: '' }, () => 1, () => 2, () => {}, () => {}, () => {}); f831b = true;
+          new Function('window', 'document', 'location', 'setInterval', 'setTimeout', 'clearInterval', 'clearTimeout', 'addEventListener', s63h)({}, { head: null, body: null, getElementById: () => null }, { search: '' }, () => 1, () => 2, () => {}, () => {}, () => { throw new Error('e'); });
+          f831c = s63h === s63hP;
+        } catch (_) {}
+        ok(f831a, 'סבב 199 / F831 (א): 63-hud-clean.js מבודד גטר __yzHudClean זורק');
+        ok(f831b, 'סבב 199 / F831 (ב): 63-hud-clean.js מבודד זריקה ב-document.head.appendChild');
+        ok(f831c, 'סבב 199 / F831 (ג): 63-hud-clean.js מבודד addEventListener(pagehide) זורק ומסונכרן ל-preview');
+
+        let f832a = false, f832b = false, f832c = false;
+        try {
+          const s64 = rdAd('64-map.js'), s64P = rdAdP('64-map.js');
+          new Function('YZW', 'window', 'document', 'location', s64)({ register() {} }, {}, { head: { appendChild() { throw new Error('h'); } }, body: null, getElementById: () => null, createElement: () => ({ id: '', textContent: '' }) }, { search: '' }); f832a = true;
+          let d64 = null; const w64 = {}, pk64 = { style: {} };
+          const doc64 = { head: null, body: { appendChild() {}, classList: { add() {}, remove() {} } }, getElementById: () => null, createElement: () => ({ id: '', style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, querySelector: (sel) => sel === '.pk' ? pk64 : null, remove() {} }), addEventListener() {}, removeEventListener() {} };
+          new Function('YZW', 'window', 'document', 'location', s64)({ register(d) { d64 = d; } }, w64, doc64, { search: '' });
+          d64.init({ coords: { itmToWgs84() {} }, get player() { throw new Error('p'); } }); w64.YZMap.openMap(); f832b = true;
+          let d64c = null, er64 = 0;
+          const fe64 = { id: 'yzMap', style: {}, classList: { add() {}, remove() { throw new Error('c'); } }, setAttribute() {}, querySelector: () => null, remove() { er64++; } };
+          const doc64c = { head: null, body: { appendChild() {}, classList: { add() {}, remove() {} } }, getElementById: () => null, createElement: (tag) => tag === 'style' ? ({ id: '', textContent: '', isConnected: false, remove() {} }) : fe64, addEventListener() {}, removeEventListener() {} };
+          new Function('YZW', 'window', 'document', 'location', s64)({ register(d) { d64c = d; } }, {}, doc64c, { search: '' });
+          d64c.init({}); d64c.dispose(); f832c = er64 === 1 && s64 === s64P;
+        } catch (_) {}
+        ok(f832a, 'סבב 199 / F832 (א): 64-map.js מבודד זריקה ב-document.head.appendChild');
+        ok(f832b, 'סבב 199 / F832 (ב): 64-map.js מבודד גטר W.player זורק בתוך open');
+        ok(f832c, 'סבב 199 / F832 (ג): 64-map.js מסיר אלמנט מפה גם כש-close זורק ב-dispose ומסונכרן ל-preview');
+
+        let f833a = false, f833b = false, f833c = false;
+        try {
+          const s65 = rdAd('65-multiplayer.js'), s65P = rdAdP('65-multiplayer.js');
+          const loc65 = { search: '?mp=r199', hostname: 'localhost' };
+          new Function('window', 'location', 'document', s65)({ YZW: { register() { throw new Error('r'); } }, location: loc65 }, loc65, { getElementById: () => null }); f833a = true;
+          let d65 = null;
+          new Function('window', 'location', 'document', s65)({ YZW: { register(d) { d65 = d; } }, location: loc65, YZMP_CORE: { label: () => 'ok' } }, loc65, { getElementById: () => null });
+          d65.update(0.016, { get coords() { throw new Error('c'); } }); f833b = true;
+          d65.hudPanels[0].render(Object.freeze({ innerHTML: '' })); f833c = s65 === s65P;
+        } catch (_) {}
+        ok(f833a, 'סבב 199 / F833 (א): 65-multiplayer.js בולם זריקה ב-YZW.register');
+        ok(f833b, 'סבב 199 / F833 (ב): 65-multiplayer.js מבודד world.coords זורק ב-update');
+        ok(f833c, 'סבב 199 / F833 (ג): 65-multiplayer.js מבודד HUD קפוא ומסונכרן ל-preview');
+
+        let f834a = false, f834b = false, f834c = false;
+        try {
+          const s90 = rdAd('90-pending.js'), s90P = rdAdP('90-pending.js');
+          const y90a = {}; Object.defineProperty(y90a, 'register', { get() { throw new Error('r'); } });
+          new Function('YZW', s90)(y90a); f834a = true;
+          const y90b = { register() {} }; Object.defineProperty(y90b, '__yzPendingRegistered', { get() { throw new Error('f'); } });
+          new Function('YZW', s90)(y90b); f834b = true;
+          new Function('YZW', s90)(new Proxy({ register() {} }, { isExtensible() { throw new Error('p'); } }));
+          f834c = s90 === s90P;
+        } catch (_) {}
+        ok(f834a, 'סבב 199 / F834 (א): 90-pending.js מבודד גטר YZW.register זורק');
+        ok(f834b, 'סבב 199 / F834 (ב): 90-pending.js מבודד גטר __yzPendingRegistered זורק');
+        ok(f834c, 'סבב 199 / F834 (ג): 90-pending.js עמיד לפרוקסי isFrozen זורק ומסונכרן ל-preview');
+
+        // --- R200 (F835-F838) ---
+        let f835a = false, f835b = false, f835c = false;
+        try {
+          const s00 = rdAd('00-pres.js');
+          const w00 = {}; Object.defineProperty(w00, '__yzPresBooted', { get() { throw new Error('b'); } });
+          new Function('window', 'document', 'location', s00)(w00, { readyState: 'complete', getElementById: () => null }, { search: '?pres=1' }); f835a = true;
+          new Function('window', 'document', 'location', 'setInterval', 'clearInterval', s00)({}, { readyState: 'complete', get head() { throw new Error('h'); }, getElementById: () => null }, { search: '?pres=1' }, () => 1, () => {}); f835b = true;
+          new Function('window', 'document', 'location', 'setInterval', 'clearInterval', s00)({ addEventListener() { throw new Error('a'); } }, { readyState: 'complete', head: null, getElementById: () => null }, { search: '?pres=1' }, () => 1, () => {}); f835c = true;
+        } catch (_) {}
+        ok(f835a, 'סבב 200 / F835 (א): 00-pres.js מבודד גטר __yzPresBooted זורק');
+        ok(f835b, 'סבב 200 / F835 (ב): 00-pres.js מבודד גטר document.head זורק');
+        ok(f835c, 'סבב 200 / F835 (ג): 00-pres.js מבודד window.addEventListener(pagehide) זורק');
+
+        let f836a = false, f836b = false, f836c = false;
+        try {
+          const s01 = rdAd('01-version-hud.js');
+          new Function('window', 'module', s01)({ YZW: { register() { throw new Error('r'); } } }, undefined); f836a = true;
+          let d01 = null;
+          new Function('window', 'module', s01.replace('var S = {', 'var S = globalThis.__tS01 = {'))({ YZW: { register(d) { d01 = d; } } }, undefined);
+          globalThis.__tS01.accSec = 0.6; globalThis.__tS01.badgeEl = Object.freeze({ textContent: '' }); globalThis.__tS01.panelEl = Object.freeze({ innerHTML: '', style: {} }); globalThis.__tS01.panelOpen = true;
+          d01.update(0.016, { get renderer() { throw new Error('r'); } }); delete globalThis.__tS01; f836b = true;
+          let d01c = null; const w01c = { YZW: { register(d) { d01c = d; } } };
+          Object.defineProperty(w01c, 'YZW_VersionHUD', { get() { throw new Error('v'); }, set() {} });
+          new Function('window', 'module', s01)(w01c, undefined); d01c.dispose(); f836c = true;
+        } catch (_) { delete globalThis.__tS01; }
+        ok(f836a, 'סבב 200 / F836 (א): 01-version-hud.js בולם זריקה ב-YZW.register');
+        ok(f836b, 'סבב 200 / F836 (ב): 01-version-hud.js מבודד renderer זורק ואלמנטים קפואים ב-update');
+        ok(f836c, 'סבב 200 / F836 (ג): 01-version-hud.js מבודד גטר YZW_VersionHUD זורק ב-dispose');
+
+        let f837a = false, f837b = false, f837c = false;
+        try {
+          const s02 = rdAd('02-security-and-unhang-fixes.js');
+          new Function('window', 'module', s02)({ YZW: { register() { throw new Error('r'); } } }, undefined); f837a = true;
+          new Function('window', 'module', s02)(new Proxy({}, { isExtensible() { throw new Error('p'); } }), undefined); f837b = true;
+          const m02 = { exports: {} }; new Function('window', 'module', s02)(undefined, m02);
+          const out02 = m02.exports.formatBuildingPopupSafe({ get fl() { throw new Error('f'); }, get f() { throw new Error('f'); } });
+          f837c = typeof out02 === 'string' && out02.includes('מבנה');
+        } catch (_) {}
+        ok(f837a, 'סבב 200 / F837 (א): 02-security-and-unhang-fixes.js בולם זריקה ב-YZW.register');
+        ok(f837b, 'סבב 200 / F837 (ב): 02-security-and-unhang-fixes.js עמיד לפרוקסי isFrozen זורק');
+        ok(f837c, 'סבב 200 / F837 (ג): 02-security-and-unhang-fixes.js מבודד גטרים זורקים ב-formatBuildingPopupSafe');
+
+        let f838a = false, f838b = false, f838c = false;
+        try {
+          const s41 = rdAd('41-far.js');
+          new Function('YZW', 'window', s41)({ register() { throw new Error('r'); } }, {}); f838a = true;
+          let d41 = null, dp41 = 0; const mk41 = () => ({ dispose() { dp41++; } });
+          new Function('YZW', 'window', s41.replace('const F = {', 'const F = globalThis.__tF41 = {'))({ register(d) { d41 = d; } }, {});
+          globalThis.__tF41.on = true; globalThis.__tF41.cap = { geometry: mk41(), material: mk41() };
+          globalThis.__tF41.globe = { geometry: mk41(), material: { map: mk41(), dispose() { dp41++; } } }; globalThis.__tF41.mask = mk41();
+          d41.dispose({ get data() { throw new Error('d'); }, get sky() { throw new Error('s'); }, get scene() { throw new Error('s'); } });
+          delete globalThis.__tF41; f838b = dp41 === 6;
+          d41.update(0.016, { get player() { throw new Error('p'); } }); f838c = true;
+        } catch (_) { delete globalThis.__tF41; }
+        ok(f838a, 'סבב 200 / F838 (א): 41-far.js בולם זריקה ב-YZW.register');
+        ok(f838b, 'סבב 200 / F838 (ב): 41-far.js משחרר את כל משאבי ה-GPU גם כש-world.data/sky/scene זורקים ב-dispose');
+        ok(f838c, 'סבב 200 / F838 (ג): 41-far.js מבודד גטר world.player זורק ב-update');
+
+        // --- R201 (F839-F842) ---
+        let f839a = false, f839b = false, f839c = false;
+        try {
+          const s62b = rdAd('62-beautyday.js');
+          new Function('YZW', 'window', 'location', s62b)({ register() { throw new Error('r'); } }, {}, { search: '' }); f839a = true;
+          let d62b = null; new Function('YZW', 'window', 'location', s62b)({ register(d) { d62b = d; } }, { YZMAT: { get: () => null } }, { search: '' });
+          d62b.update(3, { get sun() { throw new Error('s'); } }); f839b = true;
+          let d62c = null; const tos62 = []; globalThis.__tMD62 = 0; globalThis.__tGD62 = 0;
+          new Function('YZW', 'window', 'location', 'setTimeout', 'clearTimeout', s62b.replace('S.club = buildClub(b);', 'S.mats.push({ dispose() { globalThis.__tMD62++; } }); S.club = { traverse(fn) { fn({ geometry: { dispose() { globalThis.__tGD62++; } } }); } };'))({ register(d) { d62c = d; } }, {}, { search: '' }, (fn) => { tos62.push(fn); return tos62.length; }, () => {});
+          d62c.init({ data: { buildingById: () => ({ id: 'w381373284' }) } }, { group: () => ({ add() { throw new Error('a'); }, remove() {} }) });
+          for (const fn of tos62) fn();
+          f839c = globalThis.__tMD62 === 1 && globalThis.__tGD62 === 1;
+          delete globalThis.__tMD62; delete globalThis.__tGD62;
+        } catch (_) { delete globalThis.__tMD62; delete globalThis.__tGD62; }
+        ok(f839a, 'סבב 201 / F839 (א): 62-beautyday.js בולם זריקה ב-YZW.register');
+        ok(f839b, 'סבב 201 / F839 (ב): 62-beautyday.js מבודד גטר world.sun זורק ב-update');
+        ok(f839c, 'סבב 201 / F839 (ג): 62-beautyday.js משחרר GPU דרך freeClub בכשל S.root.add');
+
+        let f840a = false, f840b = false, f840c = false;
+        try {
+          const s63l = rdAd('63-livestreet.js');
+          new Function('YZW', 'window', 'location', s63l)({ register() { throw new Error('r'); } }, {}, { search: '' }); f840a = true;
+          let d63l = null;
+          new Function('YZW', 'window', 'location', s63l.replace('const S = {', 'const S = globalThis.__tS63l = {'))({ register(d) { d63l = d; } }, { YZVeg: { veg: {} } }, { search: '' });
+          globalThis.__tS63l.dayGroup = { visible: true }; globalThis.__tS63l.built = true;
+          d63l.update(2, { get sun() { throw new Error('s'); }, get data() { throw new Error('d'); } }); f840b = true;
+          let gd63 = 0; globalThis.__tS63l.mats.push({ get map() { throw new Error('m'); }, dispose() {} }); globalThis.__tS63l.geos.push({ dispose() { gd63++; } });
+          d63l.dispose(); delete globalThis.__tS63l; f840c = gd63 === 1;
+        } catch (_) { delete globalThis.__tS63l; }
+        ok(f840a, 'סבב 201 / F840 (א): 63-livestreet.js בולם זריקה ב-YZW.register');
+        ok(f840b, 'סבב 201 / F840 (ב): 63-livestreet.js מבודד world.sun ו-world.data זורקים ב-update');
+        ok(f840c, 'סבב 201 / F840 (ג): 63-livestreet.js משחרר גאומטריות ב-dispose גם כש-m.map זורק');
+
+        let f841a = false, f841b = false, f841c = false;
+        try {
+          const s68s = rdAd('68-step-ecosystem-bridge.js');
+          new Function('window', s68s)({ YZW: { register() { throw new Error('r'); } } }); f841a = true;
+          let d68s = null, c68 = 0, dp68 = 0; const mk68 = function () { c68++; return { translate() {}, dispose() { dp68++; } }; };
+          const T68 = { Group: function () { return { add() {}, userData: {} }; }, CylinderGeometry: mk68, MeshStandardMaterial: mk68, InstancedMesh: function () { throw new Error('i'); }, Object3D: function () { return {}; }, Color: function () { return {}; } };
+          new Function('window', s68s)({ THREE: T68, YZW: { register(d) { d68s = d; } } });
+          d68s.init({ scene: { add() {} } }); f841b = c68 === 2 && dp68 === 2;
+          let d68d = null, dp68d = 0;
+          new Function('window', s68s.replace('var S = {', 'var S = globalThis.__tS68s = {'))({ YZW: { register(d) { d68d = d; } } });
+          globalThis.__tS68s.group = { userData: {} }; globalThis.__tS68s.beacons = { dispose() { dp68d++; } }; globalThis.__tS68s.disposables = [{ dispose() { dp68d++; } }, { dispose() { dp68d++; } }];
+          d68d.dispose({ get scene() { throw new Error('s'); } }); delete globalThis.__tS68s; f841c = dp68d === 3;
+        } catch (_) { delete globalThis.__tS68s; }
+        ok(f841a, 'סבב 201 / F841 (א): 68-step-ecosystem-bridge.js בולם זריקה ב-YZW.register');
+        ok(f841b, 'סבב 201 / F841 (ב): 68-step-ecosystem-bridge.js משחרר pinGeo/pinMat בכשל InstancedMesh');
+        ok(f841c, 'סבב 201 / F841 (ג): 68-step-ecosystem-bridge.js משחרר GPU גם כש-world.scene זורק ב-dispose');
+
+        let f842a = false, f842b = false, f842c = false;
+        try {
+          const s69 = rdAd('69-gates.js');
+          new Function('window', 'module', s69)({ document: {}, location: { search: '' }, YZW: { register() { throw new Error('r'); } } }, undefined); f842a = true;
+          let d69b = null;
+          const doc69b = { getElementById: (id) => id === 'menu' ? { querySelector: () => null, insertBefore() {} } : null, createElement: () => ({ addEventListener() {} }) };
+          new Function('window', 'document', 'MutationObserver', 'module', s69)({ document: doc69b, location: { search: '' }, YZW: { register(d) { d69b = d; } } }, doc69b, undefined, undefined);
+          d69b.init({}, {}); d69b.dispose(); f842b = true;
+          let d69c = null; const ivs69 = []; const doc69c = { getElementById: () => null };
+          new Function('window', 'document', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'module', s69)({ document: doc69c, location: { search: '?gate=kotel' }, YZW: { register(d) { d69c = d; } } }, doc69c, (fn) => { ivs69.push(fn); return ivs69.length; }, () => {}, () => 1, () => {}, undefined);
+          d69c.init({ get stats() { throw new Error('s'); } }, {}); for (const fn of ivs69) fn(); d69c.dispose(); f842c = true;
+        } catch (_) {}
+        ok(f842a, 'סבב 201 / F842 (א): 69-gates.js בולם זריקה ב-YZW.register');
+        ok(f842b, 'סבב 201 / F842 (ב): 69-gates.js עמיד לחוסר MutationObserver ב-hookMenu');
+        ok(f842c, 'סבב 201 / F842 (ג): 69-gates.js מבודד W.stats זורק בלולאת דגימת השער');
       }
     }
   }

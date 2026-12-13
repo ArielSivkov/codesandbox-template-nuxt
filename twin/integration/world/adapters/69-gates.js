@@ -57,10 +57,14 @@
     inBounds(sc, B) { return !!(sc && B && Number.isFinite(sc.x) && Number.isFinite(sc.z) && Number.isFinite(B.minx) && Number.isFinite(B.maxx) && Number.isFinite(B.minz) && Number.isFinite(B.maxz) && sc.x >= B.minx && sc.x <= B.maxx && sc.z >= B.minz && sc.z <= B.maxz); },
     /** נקודה בתוך בניין → PUSH_M מעבר לנקודה הקרובה על הקיר (e = { px, pz }) */
     pushOut(x, z, e) { x = Number.isFinite(x) ? x : 0; z = Number.isFinite(z) ? z : 0; if (!e || !Number.isFinite(e.px) || !Number.isFinite(e.pz)) return { x, z }; const dx = e.px - x, dz = e.pz - z, l = Math.hypot(dx, dz) || 1; return { x: e.px + dx / l * core.PUSH_M, z: e.pz + dz / l * core.PUSH_M }; },
+    /** מפתח האריח (1 ק"מ, מסגרת הדגימה) שמכיל את הנקודה */
+    tileKey(E, N) { if (!Number.isFinite(E) || !Number.isFinite(N)) return ''; return Math.floor(E / 1000) + '_' + Math.floor(N / 1000); },
+    /** האם לאריח היעד יש נתונים אמיתיים (קרקע מהכיסוי). אריח שנכשל/ריק/שטוח-בלי-נתונים = עולם ריק → לא נוחתים שם (באג משחק 02.12: "שער יפו" → עולם אפור שטוח) */
+    tileReal(t) { return !!(t && t.hgt && !t.empty && !t.failed); },
     label(g) { if (!g || typeof g !== 'object') return ''; const nm = typeof g.name === 'string' ? g.name : ''; return (g.city === 'jerusalem' ? 'ירושלים · ' : '') + nm; },
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
-  if (!root || !root.YZW || typeof root.YZW.register !== 'function' || !root.document) return;
+  try { if (!root || !root.YZW || typeof root.YZW.register !== 'function' || !root.document) return; } catch (_) { return; }
   let bootSearch = '';
   try { bootSearch = (root.location && root.location.search) || ''; } catch (_) { return; }
   if (/[?&]gates=0\b/.test(bootSearch)) return;
@@ -77,6 +81,8 @@
   async function go(idOrGate) {
     const g = typeof idOrGate === 'string' ? core.find(idOrGate) : idOrGate;
     if (!g) { notice('🚪 אין שער בשם הזה', { kind: 'info', ms: 2500 }); return done({ ok: false, why: 'unknown-gate' }); }
+    let natOff = false; try { natOff = /[?&]nat=0/.test(String(root.location && root.location.search || '')); } catch (_) {}
+    if (natOff) { notice('🚪 שערי הערים זמינים רק במצב ארצי', { kind: 'info', ms: 3500 }); return done({ ok: false, why: 'nat-off', gate: g.id }); }   // בלי הכיסוי הארצי אין לאן להגיע (ag/q4-offset)
     if (!Number.isFinite(g.lat) || !Number.isFinite(g.lon) || Math.abs(g.lat) > 90 || Math.abs(g.lon) > 180) {
       notice('🚪 קואורדינטות שער לא תקינות', { kind: 'warn', ms: 3000 });
       return done({ ok: false, why: 'bad-coords', gate: g.id });
@@ -94,6 +100,7 @@
     busy = true; aborted = false;
     try {
       const yaw = core.yaw(g.face), t0 = performance.now(), S = G.S;
+      let fromMode = 'walk', prev = null, prevYaw = 0; try { const fp = W.player && W.player.pos ? W.player.pos : S.p; fromMode = YZW.mode(); prevYaw = Number.isFinite(S.heading) ? S.heading : 0; prev = (fp && typeof GW.toITM === 'function') ? GW.toITM(fp.x, fp.z) : null; } catch (_) { prev = null; }   // לחזרה אם האזור לא נטען (ag/q4-offset)
       if (YZW.intro) { YZW.intro.on = false; YZW.intro.arc = null; }
       try { if (root.YZMap && root.YZMap.open && root.YZMap.close) root.YZMap.close(); } catch (_) { /* */ }
       try { if (YZW.closeSheet) YZW.closeSheet(); } catch (_) { /* */ }
@@ -121,6 +128,11 @@
         if (loaded || dt > core.WAIT_MS) res(); else timers.tos.push(setTimeout(tick, 80)); }; tick(); });
       if (!active) return done({ ok: false, why: 'disabled', gate: g.id });
       if (aborted || YZW.mode() !== 'walk') return done({ ok: false, why: 'aborted', gate: g.id });
+      if (typeof core.tileReal === 'function' && GW.tiles && typeof GW.tiles.get === 'function' && !core.tileReal(GW.tiles.get(core.tileKey(s.E, s.N)))) {   // האזור לא נטען → חוזרים, לא משאירים עולם ריק (ag/q4-offset)
+        try { if (prev && Number.isFinite(prev.E) && Number.isFinite(prev.N)) { YZW.placeAt(prev.E, prev.N, prevYaw); if (fromMode !== 'walk') YZW.setMode(fromMode, true); } } catch (_) {}
+        notice('🚪 ' + core.label(g) + ' – לא הצלחנו לטעון את האזור (אין חיבור לנתוני הכיסוי הארצי). נשארת במקום; נסה שוב מאוחר יותר.', { kind: 'warn', ms: 5000 });
+        return done({ ok: false, why: 'area-not-loaded', gate: g.id, waitMs: Math.round(performance.now() - t0) });
+      }
       let x = sc.x, z = sc.z; const inB = GW.buildingAt ? GW.buildingAt(x, z) : null;   // ② הצבה סופית על הקרקע האמיתית
       if (inB && GW.edgeDist) { const p = core.pushOut(x, z, GW.edgeDist(inB, x, z)); x = p.x; z = p.z; }
       const it = typeof GW.toITM === 'function' ? GW.toITM(x, z) : null;
@@ -147,10 +159,10 @@
     row.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-gate]'); if (!b) return; m.style.display = 'none'; go(b.dataset.gate); });
     m.insertBefore(row, m.querySelector('#stats'));
   }
-  function hookMenu() { const m = document.getElementById('menu'); if (!m) return false; menuRow(); if (obs) { try { obs.disconnect(); } catch (_) {} } obs = new MutationObserver(menuRow); obs.observe(m, { childList: true }); return true; }
+  function hookMenu() { const m = document.getElementById('menu'); if (!m) return false; menuRow(); if (obs) { try { obs.disconnect(); } catch (_) {} obs = null; } if (typeof MutationObserver === 'function') { try { obs = new MutationObserver(menuRow); obs.observe(m, { childList: true }); } catch (_) { obs = null; } } return true; }
 
   try { root.YZGates = api; } catch (_) {}
-  root.YZW.register({
+  try { root.YZW.register({
     id: 'gates', name: 'שערי כניסה לערים (ירושלים)', dept: 'integration', order: 69,
     init(world, plApi) {
       clearTimers();
@@ -165,7 +177,7 @@
       const want = core.parse(search); if (!want) return;
       urlHandled = true;
       const delay = /[?&](auto|nointro)/.test(search) ? 400 : 3600;   // אחרי מעוף הפתיחה
-      const t = setInterval(() => { if (!active) { clearInterval(t); return; } if (!W || !W.stats || !W.stats.startMs) return; clearInterval(t);
+      const t = setInterval(() => { if (!active) { clearInterval(t); return; } let started = false; try { started = !!(W && W.stats && W.stats.startMs); } catch (_) { started = false; } if (!started) return; clearInterval(t);
         timers.tos.push(setTimeout(() => { if (!active) return; if (want.gate) go(want.gate); else notice('🚪 שער לא מוכר: ' + want.value, { kind: 'info', ms: 3500 }); }, delay)); }, 200);
       timers.ivs.push(t);
     },
@@ -177,5 +189,5 @@
       try { const row = document.getElementById('yzGatesRow'); if (row) row.remove(); } catch (_) {}
       W = null;
     },
-  });
+  }); } catch (_) {}
 })(typeof window !== 'undefined' ? window : globalThis);

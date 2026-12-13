@@ -7,6 +7,7 @@
 // שבירות מכוונות שנתפסות (נבדקו ידנית 01.12.2026, ראו LOG.md): סימן הכיוון במצלמת העולם הפוך · camStop לא עוצר את המסלול · היציאה לא מחזירה את גודל הקנבס
 //   · הצילום לא ממתין לפריים (תמונת עולם ריקה) · הטבעת לא מתעדכנת אחרי צילום.
 // לא בודקים מהירות – רינדור תוכנה איטי.
+// yz-toast-open לא נכלל בהשוואת המחלקות: זו הודעת הפתיחה של המשחק ("ג׳ויסטיק משמאל…"), שבזמן משחק איטי (רינדור תוכנה) עדיין פתוחה בצילום ה"לפני" ונסגרת לבד – לא קשור למצב.
 'use strict';
 const { chromium } = (() => { try { return require('playwright'); } catch (e) { return require('/tmp/pw/node_modules/playwright'); } })();
 const fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process');
@@ -29,7 +30,7 @@ const ITM = require('../world/js/itm.js'), POSE = require('../world/js/comparepo
   const sleep = ms => p.waitForTimeout(ms), st = () => p.evaluate(() => YZCompare.state());
   const until = async (fn, arg, ms) => { try { await p.waitForFunction(fn, arg, { timeout: ms || 60000, polling: 200 }); return true; } catch (e) { return false; } };
   const camDir = () => p.evaluate(() => { const d = YZW.world.camera.getWorldDirection(new THREE.Vector3()), c = YZW.world.camera; return { h: ((Math.atan2(d.x, -d.z) * 180 / Math.PI) + 360) % 360, pitch: Math.asin(d.y) * 180 / Math.PI, x: c.position.x, y: c.position.y, z: c.position.z, fov: c.fov, aspect: c.aspect }; });
-  const snap = () => p.evaluate(() => { const cv = YZW.world.renderer.domElement, c = YZW.world.camera, r = cv.getBoundingClientRect(); return { w: cv.width, h: cv.height, css: cv.style.cssText, rect: [r.left, r.top, r.width, r.height].map(Math.round).join(), fov: c.fov, aspect: +c.aspect.toFixed(4), near: c.near, order: c.rotation.order, mode: YZW.mode(), paused: YZW.paused, cls: document.body.className, top: getComputedStyle(document.getElementById('top')).display }; });
+  const snap = () => p.evaluate(() => { const cv = YZW.world.renderer.domElement, c = YZW.world.camera, r = cv.getBoundingClientRect(); return { w: cv.width, h: cv.height, css: cv.style.cssText, rect: [r.left, r.top, r.width, r.height].map(Math.round).join(), fov: c.fov, aspect: +c.aspect.toFixed(4), near: c.near, order: c.rotation.order, mode: YZW.mode(), paused: YZW.paused, cls: [...document.body.classList].filter(c => c !== 'yz-toast-open').join(' '), top: getComputedStyle(document.getElementById('top')).display }; });
   const aDiff = (a, c) => Math.abs(POSE.angDiff(a, c));
 
   await p.goto(base + '&auto&gps=1', { timeout: 120000 }); await p.waitForFunction(() => window.YZW && YZW.world.stats.startMs && window.YZCompare, null, { timeout: 180000 });

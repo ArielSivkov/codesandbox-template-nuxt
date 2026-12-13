@@ -4,12 +4,16 @@
  */
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || !window.YZW || typeof window.YZW.register !== 'function') return;
+  if (typeof window === 'undefined') return;
+  let yzwObj = null;
+  try { yzwObj = window.YZW; } catch (_) { return; }
+  if (!yzwObj || typeof yzwObj.register !== 'function') return;
   try { window.LOOKPRO_MANUAL = true; } catch (_) { /* frozen window */ }
   const safeEnableAtmo = on => {
-    if (window.YZW && typeof window.YZW.enable === 'function') {
-      try { window.YZW.enable('atmosphere', on, true); return true; } catch (_) { /* */ }
-    }
+    try {
+      const y = window.YZW;
+      if (y && typeof y.enable === 'function') { y.enable('atmosphere', on, true); return true; }
+    } catch (_) { /* */ }
     return false;
   };
   const getLP = () => {
@@ -51,25 +55,36 @@
         if (self._atmoWasOn && !self._dispose) { self._atmoWasOn = false; safeEnableAtmo(true); }
         return;
       }
-      self.update = def.update; self.render = def.render; self.settings = def.settings; self._dispose = def.dispose;
+      try {
+        self.update = def.update; self.render = def.render; self.settings = def.settings; self._dispose = def.dispose;
+      } catch (e) {
+        self.update = null; self.render = null; self.settings = null; self._dispose = null;
+        try { if (def.dispose) def.dispose(world); } catch (_) { /* */ }
+        if (self._atmoWasOn && self._gen === myGen) { self._atmoWasOn = false; safeEnableAtmo(true); }
+        throw e;
+      }
       return res;
     },
     dispose(world) {
       const dispGen = ++self._gen;
       const targetWorld = world || self._world;
       self._world = null;
-      if (self._dispose) try { self._dispose(targetWorld); } catch (e) { /* */ }
+      const prev = self._dispose;
       self.update = null; self.render = null; self.settings = null; self._dispose = null;
+      if (prev) try { prev(targetWorld); } catch (e) { /* */ }
       if (self._restoreT) { try { clearTimeout(self._restoreT); } catch (_) {} self._restoreT = 0; }
       if (self._atmoWasOn) {
         self._atmoWasOn = false;
+        let scheduled = false;
         if (typeof setTimeout === 'function') {
-          self._restoreT = setTimeout(() => { self._restoreT = 0; if (dispGen === self._gen && !self._dispose) safeEnableAtmo(true); }, 0);
-        } else {
-          safeEnableAtmo(true);
+          try {
+            self._restoreT = setTimeout(() => { self._restoreT = 0; if (dispGen === self._gen && !self._dispose) safeEnableAtmo(true); }, 0);
+            scheduled = true;
+          } catch (_) { self._restoreT = 0; }
         }
+        if (!scheduled) safeEnableAtmo(true);
       }
     },
   };
-  try { window.YZW.register(self); } catch (_) { /* */ }
+  try { yzwObj.register(self); } catch (_) { /* */ }
 })();

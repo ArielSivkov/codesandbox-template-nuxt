@@ -1,0 +1,416 @@
+{
+  "night_photo_pairs": {
+    "photo4_club_school_night": {
+      "photo_file": "night-2026-11-30-4.jpg",
+      "before": {
+        "deltaE_median": 1.7,
+        "deltaE_mean": 7.24,
+        "deltaE_chroma": 1.94,
+        "L_wasserstein": 8.95,
+        "grid_L_diff": 12.97,
+        "brightness_dY": 0.0417,
+        "bright_frac_diff": 0.0034,
+        "photo": {
+          "med_lab": [
+            24.18,
+            1.14,
+            7.47
+          ],
+          "mean_lab": [
+            30.0,
+            1.72,
+            8.95
+          ],
+          "mean_Y": 0.0908,
+          "med_Y": 0.0416,
+          "hi_frac": 0.014
+        },
+        "render": {
+          "med_lab": [
+            22.7,
+            1.91,
+            7.79
+          ],
+          "mean_lab": [
+            23.02,
+            1.76,
+            7.01
+          ],
+          "mean_Y": 0.0491,
+          "med_Y": 0.0371,
+          "hi_frac": 0.0174
+        }
+      },
+      "after": {
+        "deltaE_median": 4.14,
+        "deltaE_mean": 3.06,
+        "deltaE_chroma": 1.62,
+        "L_wasserstein": 3.27,
+        "grid_L_diff": 8.47,
+        "brightness_dY": 0.0072,
+        "bright_frac_diff": 0.0072,
+        "photo": {
+          "med_lab": [
+            24.18,
+            1.14,
+            7.47
+          ],
+          "mean_lab": [
+            30.0,
+            1.72,
+            8.95
+          ],
+          "mean_Y": 0.0908,
+          "med_Y": 0.0416,
+          "hi_frac": 0.014
+        },
+        "render": {
+          "med_lab": [
+            24.6,
+            2.68,
+            11.29
+          ],
+          "mean_lab": [
+            32.59,
+            2.96,
+            10.0
+          ],
+          "mean_Y": 0.098,
+          "med_Y": 0.0429,
+          "hi_frac": 0.0068
+        }
+      },
+      "deltaE_mean_change": -4.18,
+      "deltaE_chroma_change": -0.32,
+      "L_wasserstein_change": -5.68,
+      "brightness_dY_change": -0.0345
+    },
+    "photo2_opposite_night": {
+      "photo_file": "night-2026-11-30-2.jpg",
+      "before": {
+        "deltaE_median": 10.16,
+        "deltaE_mean": 10.36,
+        "deltaE_chroma": 6.09,
+        "L_wasserstein": 8.96,
+        "grid_L_diff": 8.96,
+        "brightness_dY": 0.0312,
+        "bright_frac_diff": 0.016,
+        "photo": {
+          "med_lab": [
+            25.84,
+            -0.42,
+            2.53
+          ],
+          "mean_lab": [
+            27.56,
+            -0.44,
+            2.16
+          ],
+          "mean_Y": 0.0846,
+          "med_Y": 0.0469,
+          "hi_frac": 0.0286
+        },
+        "render": {
+          "med_lab": [
+            18.23,
+            0.31,
+            9.22
+          ],
+          "mean_lab": [
+            19.18,
+            0.32,
+            8.2
+          ],
+          "mean_Y": 0.0534,
+          "med_Y": 0.0257,
+          "hi_frac": 0.0446
+        }
+      },
+      "after": {
+        "deltaE_median": 8.33,
+        "deltaE_mean": 11.2,
+        "deltaE_chroma": 5.93,
+        "L_wasserstein": 9.51,
+        "grid_L_diff": 9.89,
+        "brightness_dY": 0.0446,
+        "bright_frac_diff": 0.006,
+        "photo": {
+          "med_lab": [
+            25.84,
+            -0.42,
+            2.53
+          ],
+          "mean_lab": [
+            27.56,
+            -0.44,
+            2.16
+          ],
+          "mean_Y": 0.0846,
+          "med_Y": 0.0469,
+          "hi_frac": 0.0286
+        },
+        "render": {
+          "med_lab": [
+            20.07,
+            1.54,
+            8.21
+          ],
+          "mean_lab": [
+            18.06,
+            1.31,
+            7.83
+          ],
+          "mean_Y": 0.04,
+          "med_Y": 0.0301,
+          "hi_frac": 0.0226
+        }
+      },
+      "deltaE_mean_change": 0.84,
+      "deltaE_chroma_change": -0.16,
+      "L_wasserstein_change": 0.55,
+      "brightness_dY_change": 0.0134
+    },
+    "photo3_haerez_villa_night": {
+      "photo_file": "night-2026-11-30-3.jpg",
+      "before": {
+        "deltaE_median": 14.89,
+        "deltaE_mean": 15.4,
+        "deltaE_chroma": 0.55,
+        "L_wasserstein": 15.39,
+        "grid_L_diff": 22.05,
+        "brightness_dY": 0.1038,
+        "bright_frac_diff": 0.0779,
+        "photo": {
+          "med_lab": [
+            35.39,
+            0.97,
+            6.93
+          ],
+          "mean_lab": [
+            37.03,
+            0.98,
+            6.8
+          ],
+          "mean_Y": 0.1592,
+          "med_Y": 0.087,
+          "hi_frac": 0.0993
+        },
+        "render": {
+          "med_lab": [
+            20.54,
+            1.84,
+            7.49
+          ],
+          "mean_lab": [
+            21.64,
+            1.44,
+            7.1
+          ],
+          "mean_Y": 0.0554,
+          "med_Y": 0.0313,
+          "hi_frac": 0.0214
+        }
+      },
+      "after": {
+        "deltaE_median": 17.59,
+        "deltaE_mean": 17.04,
+        "deltaE_chroma": 0.6,
+        "L_wasserstein": 17.02,
+        "grid_L_diff": 22.36,
+        "brightness_dY": 0.1097,
+        "bright_frac_diff": 0.0859,
+        "photo": {
+          "med_lab": [
+            35.39,
+            0.97,
+            6.93
+          ],
+          "mean_lab": [
+            37.03,
+            0.98,
+            6.8
+          ],
+          "mean_Y": 0.1592,
+          "med_Y": 0.087,
+          "hi_frac": 0.0993
+        },
+        "render": {
+          "med_lab": [
+            17.85,
+            1.86,
+            5.98
+          ],
+          "mean_lab": [
+            20.0,
+            1.57,
+            6.7
+          ],
+          "mean_Y": 0.0495,
+          "med_Y": 0.0249,
+          "hi_frac": 0.0134
+        }
+      },
+      "deltaE_mean_change": 1.64,
+      "deltaE_chroma_change": 0.05,
+      "L_wasserstein_change": 1.63,
+      "brightness_dY_change": 0.0059
+    }
+  },
+  "day_views": {
+    "chess_table_day": {
+      "before": {
+        "med_lab": [
+          60.56,
+          -1.19,
+          7.56
+        ],
+        "mean_lab": [
+          57.56,
+          -3.9,
+          3.33
+        ],
+        "mean_Y": 0.3061,
+        "med_Y": 0.2875,
+        "hi_frac": 0.1935
+      },
+      "after": {
+        "med_lab": [
+          48.92,
+          0.2,
+          5.73
+        ],
+        "mean_lab": [
+          53.5,
+          0.63,
+          2.92
+        ],
+        "mean_Y": 0.2638,
+        "med_Y": 0.1753,
+        "hi_frac": 0.2093
+      },
+      "before_vs_after_dE": 6.1
+    },
+    "haerez_street_day": {
+      "before": {
+        "med_lab": [
+          58.68,
+          -0.52,
+          2.09
+        ],
+        "mean_lab": [
+          55.96,
+          -1.26,
+          2.88
+        ],
+        "mean_Y": 0.2857,
+        "med_Y": 0.2668,
+        "hi_frac": 0.2273
+      },
+      "after": {
+        "med_lab": [
+          49.67,
+          -0.37,
+          1.0
+        ],
+        "mean_lab": [
+          51.14,
+          -0.19,
+          3.13
+        ],
+        "mean_Y": 0.245,
+        "med_Y": 0.1815,
+        "hi_frac": 0.1991
+      },
+      "before_vs_after_dE": 4.94
+    },
+    "haerez_overview_day": {
+      "before": {
+        "med_lab": [
+          60.51,
+          -0.81,
+          1.21
+        ],
+        "mean_lab": [
+          57.82,
+          -1.43,
+          2.59
+        ],
+        "mean_Y": 0.3116,
+        "med_Y": 0.2869,
+        "hi_frac": 0.2921
+      },
+      "after": {
+        "med_lab": [
+          58.42,
+          -0.56,
+          0.0
+        ],
+        "mean_lab": [
+          55.71,
+          -1.13,
+          2.54
+        ],
+        "mean_Y": 0.2964,
+        "med_Y": 0.2641,
+        "hi_frac": 0.2925
+      },
+      "before_vs_after_dE": 2.13
+    }
+  },
+  "budget": {
+    "photo4_club_school_night": {
+      "calls_before": 96,
+      "calls_after": 95,
+      "calls_delta": -1,
+      "tris_before": 217347,
+      "tris_after": 180759,
+      "tris_delta": -36588,
+      "faults_after": 0
+    },
+    "photo2_opposite_night": {
+      "calls_before": 152,
+      "calls_after": 156,
+      "calls_delta": 4,
+      "tris_before": 300207,
+      "tris_after": 309202,
+      "tris_delta": 8995,
+      "faults_after": 0
+    },
+    "photo3_haerez_villa_night": {
+      "calls_before": 121,
+      "calls_after": 124,
+      "calls_delta": 3,
+      "tris_before": 306797,
+      "tris_after": 314608,
+      "tris_delta": 7811,
+      "faults_after": 0
+    },
+    "chess_table_day": {
+      "calls_before": 167,
+      "calls_after": 169,
+      "calls_delta": 2,
+      "tris_before": 391558,
+      "tris_after": 381172,
+      "tris_delta": -10386,
+      "faults_after": 0
+    },
+    "haerez_street_day": {
+      "calls_before": 184,
+      "calls_after": 187,
+      "calls_delta": 3,
+      "tris_before": 395904,
+      "tris_after": 464919,
+      "tris_delta": 69015,
+      "faults_after": 0
+    },
+    "haerez_overview_day": {
+      "calls_before": 180,
+      "calls_after": 181,
+      "calls_delta": 1,
+      "tris_before": 394640,
+      "tris_after": 393634,
+      "tris_delta": -1006,
+      "faults_after": 0
+    }
+  }
+}

@@ -65,7 +65,7 @@
   const clamp = (x, a, b) => (!Number.isFinite(x) ? a : x < a ? a : x > b ? b : x);
   const tierOf = t => (typeof t === 'string' && Object.prototype.hasOwnProperty.call(TIERS, t) ? t : 'medium');
   const pushErr = msg => { S.errors.push(String(msg)); if (S.errors.length > 50) S.errors.splice(0, S.errors.length - 50); };
-  if (typeof THREE === 'undefined' || !THREE || typeof THREE.Vector2 !== 'function' || typeof THREE.Vector3 !== 'function' || typeof THREE.Color !== 'function' || typeof YZW === 'undefined' || !YZW.register) return;
+  if (typeof THREE === 'undefined' || !THREE || typeof THREE.Vector2 !== 'function' || typeof THREE.Vector3 !== 'function' || typeof THREE.Color !== 'function' || typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
 
   // ------------------------------------------------------------------ uniforms משותפים (עדכון אחד לכל החומרים)
   const KMAX = 12;
@@ -482,21 +482,21 @@ float eshRough = 0.95;`;
   H.poolSplit = poolSplit;
   const LW = new Array(KMAX).fill(1), POOLT = [];
   function nightK(world) {
-    const A = window.YZAtmoLite, now = performance.now();
-    if (now > atmoOnT) { atmoOnT = now + 2000; atmoOn = !!(window.YZW && YZW.plugins && YZW.plugins().some(p => p.id === 'atmo-lite' && p.state === 'on')); }
+    let A = null; try { A = WIN && WIN.YZAtmoLite; } catch (_) { A = null; }
+    const now = performance.now();
+    if (now > atmoOnT) { atmoOnT = now + 2000; try { atmoOn = !!(WIN && WIN.YZW && WIN.YZW.plugins && WIN.YZW.plugins().some(p => p && p.id === 'atmo-lite' && p.state === 'on')); } catch (_) { atmoOn = false; } }
     if (A && typeof A.night === 'number' && Number.isFinite(A.night) && atmoOn) return A.night;
-    if (!world || !world.sun) return 0;
-    return clamp((2 - world.sun.elevation) / 8, 0, 1);
+    try { if (!world || !world.sun) return 0; return clamp((2 - world.sun.elevation) / 8, 0, 1); } catch (_) { return 0; }
   }
   function updateLamps(world, K) {
-    if (!world || !world.camera || !world.camera.position) return;
+    try { if (!world || !world.camera || !world.camera.position) return; } catch (_) { return; }
     const night = nightK(world); SH.uEshLampI.value = (Number.isFinite(P.lampI) ? P.lampI : 380) * night;
     SH.uEshLampR.value = Number.isFinite(P.lampR) && P.lampR > 0 ? P.lampR : 42;
     const lc = Array.isArray(P.lampC) && P.lampC.length >= 3 ? P.lampC : [1.0, 0.76, 0.54];
     SH.uEshLampC.value.setRGB(lc[0], lc[1], lc[2]);
     if (P.k != null) K = Math.min(K, P.k);
     SH.uEshAmbK.value = K > 0 && P.lamps ? 1 - night * (1 - (Number.isFinite(P.ambNight) ? P.ambNight : 0.3)) : 1;   // בלי פנסים בשיידר (חסכונית) – האיזון הישן נשאר
-    if (night < 0.02 || !K || !P.lamps) { SH.uEshLampN.value = 0; S.lampsUsed = 0; if (POOLT.length) poolSplit(window.YZAtmoLite, BI, LW, 0, POOLT); return; }
+    if (night < 0.02 || !K || !P.lamps) { SH.uEshLampN.value = 0; S.lampsUsed = 0; if (POOLT.length) { try { poolSplit(WIN && WIN.YZAtmoLite, BI, LW, 0, POOLT); } catch (_) {} } return; }
     const K1 = K + 1;
     const cam = world.camera.position;
     try { world.camera.getWorldDirection(_f); } catch (_) { _f.set(0, 0, -1); }
@@ -520,12 +520,12 @@ float eshRough = 0.95;`;
   // ------------------------------------------------------------------ מדדים לדוח
   H.stats = () => {
     let bytes = 0; const list = [];
-    for (const [k, t] of Object.entries(S.tex)) { if (!t || !t.userData.px) continue; const [w, h] = t.userData.px; const b = w * h * 4 * 4 / 3; bytes += b; list.push({ k, w, h, mb: +(b / 1048576).toFixed(2) }); }
+    for (const [k, t] of Object.entries(S.tex)) { if (!t || !t.userData || !Array.isArray(t.userData.px) || t.userData.px.length < 2) continue; const [w, h] = t.userData.px; const b = w * h * 4 * 4 / 3; bytes += b; list.push({ k, w, h, mb: +(b / 1048576).toFixed(2) }); }
     return { tier: S.tier, want: S.want, groups: Object.assign({}, S.groups), gpuMB: +(bytes / 1048576).toFixed(1), textures: list, lamps: S.lampsUsed, patchedGround: S.patched.size, errors: S.errors.slice(-5), timings: S.timings, started: S.started };
   };
-  H.reload = () => { if (S.world) { S.started = true; loadTier(S.world.quality && S.world.quality.tier).catch(e => pushErr(e)); } };
+  H.reload = () => { if (S.world) { S.started = true; let qt = null; try { qt = S.world.quality && S.world.quality.tier; } catch (_) { qt = null; } loadTier(qt).catch(e => pushErr(e)); } };
 
-  YZW.register({
+  try { YZW.register({
     id: 'hd', name: 'חומרים חדים: כביש, סימונים, מדרכות, אבני שפה, קרקע, חזיתות (גדוד טקסטורות)', dept: 'textures', order: 53,
     init(world, api) {
       restoreAll();
@@ -539,22 +539,24 @@ float eshRough = 0.95;`;
     update(dt, world) {
       if (!world) return;
       const safeDt = typeof dt === 'number' && Number.isFinite(dt) && dt > 0 ? Math.min(dt, 1) : 0;
-      if (!S.started) { if (!world.stats || !world.stats.startMs) return; if (!S.startAt) S.startAt = performance.now() + 1200; if (performance.now() < S.startAt) return;
-        S.started = true; S.t0 = performance.now(); loadTier(world.quality && world.quality.tier).catch(e => pushErr(e)); return; }
+      let stats = null, qual = null, camObj = null;
+      try { stats = world.stats; qual = world.quality; camObj = world.camera; } catch (_) { return; }
+      if (!S.started) { if (!stats || !stats.startMs) return; if (!S.startAt) S.startAt = performance.now() + 1200; if (performance.now() < S.startAt) return;
+        S.started = true; S.t0 = performance.now(); loadTier(qual && qual.tier).catch(e => pushErr(e)); return; }
       uploadStep();
-      if (S.qT > 0) { S.qT -= safeDt; if (S.qT <= 0 && tierOf(world.quality && world.quality.tier) !== S.want) loadTier(world.quality && world.quality.tier).catch(e => pushErr(e)); }
+      if (S.qT > 0) { S.qT -= safeDt; if (S.qT <= 0 && tierOf(qual && qual.tier) !== S.want) loadTier(qual && qual.tier).catch(e => pushErr(e)); }
       const tc = S.tier ? TIERS[tierOf(S.tier)] : null;
-      if (!world.camera || !world.camera.position) return;
-      const cam = world.camera.position; if (!Number.isFinite(cam.x) || !Number.isFinite(cam.z)) return; SH.uEshOrigin.value.set(Math.round(cam.x / 64) * 64, Math.round(-cam.z / 64) * 64);
+      if (!camObj || !camObj.position) return;
+      const cam = camObj.position; if (!Number.isFinite(cam.x) || !Number.isFinite(cam.z)) return; SH.uEshOrigin.value.set(Math.round(cam.x / 64) * 64, Math.round(-cam.z / 64) * 64);
       SH.uEshSpecK.value = P.specK; const cn = Array.isArray(P.cone) && P.cone.length >= 2 ? P.cone : [0.42, 0.78]; SH.uEshCone.value.set(cn[0], cn[1]); SH.uEshEmisK.value = P.emisK; SH.uEshNrmK.value = P.nrmK; { const pn = Array.isArray(P.poolNear) && P.poolNear.length >= 2 ? P.poolNear : (tc ? tc.pool : [0, 0]); PU.uEshPoolNear.value.set(pn[0], pn[1]); } GU.uEshGroundK.value = P.groundK;
       if (S.mat.road) { const a = Array.isArray(P.roadK) && P.roadK.length >= 3 ? P.roadK : [1, 1, 1], b = Array.isArray(P.walkK) && P.walkK.length >= 3 ? P.walkK : [1, 1, 1], c = Array.isArray(P.paint) && P.paint.length >= 3 ? P.paint : [0.62, 0.62, 0.6]; S.mat.road.userData.uniforms.uEshK.value.set(a[0], a[1], a[2]); S.mat.walk.userData.uniforms.uEshK.value.set(b[0], b[1], b[2]); S.mat.road.userData.uniforms.uEshPaint.value.set(c[0], c[1], c[2]); }
       if (!tc) return;
-      S.lampT -= safeDt; if (S.lampT <= 0) { S.lampT = 0.25; const c = world.camera.position, L = S.lastL;   // מחשבים מחדש רק אם המצלמה זזה 3 מ' / הסתובבה, או כל 2 ש'
-        try { world.camera.getWorldDirection(_f); } catch (_) { _f.set(0, 0, -1); }
+      S.lampT -= safeDt; if (S.lampT <= 0) { S.lampT = 0.25; const c = camObj.position, L = S.lastL;   // מחשבים מחדש רק אם המצלמה זזה 3 מ' / הסתובבה, או כל 2 ש'
+        try { camObj.getWorldDirection(_f); } catch (_) { _f.set(0, 0, -1); }
         const moved = !L || (c.x - L.x) ** 2 + (c.z - L.z) ** 2 > 9 || _f.x * L.fx + _f.z * L.fz < 0.995 || performance.now() - L.t > 2000;
         if (moved) { S.lastL = { x: c.x, z: c.z, fx: _f.x, fz: _f.z, t: performance.now() }; updateLamps(world, tc.k); } }
       S.scanT -= safeDt; if (S.scanT <= 0) { S.scanT = 1.5; if (S.mat.road && (tc.k > 0 || S.tex.ground)) { scanGround(); if (tc.k > 0) patchPools(); } if (S.groups.facade === 'waiting' || S.groups.facade === 'on') S.groups.facade = facadeApply() ? 'on' : 'waiting'; }
     },
     dispose() { restoreAll(); },
-  });
+  }); } catch (_) {}
 })();

@@ -1,14 +1,17 @@
 // סבב שימור-שיפור: מרנדר את העולם מאותן נקודות מבט של תמונות השטח (לילה 23.11.2026) → rounds/renders/<tag>/<id>.png
 // node tools/photo_round.js <tag> [url-extra]
 // התנוחות מ-swarm/procgen/data/camera_poses.json (מסגרת הדגימה; גובה עיניים 1.5 מ'); pitch לפי התמונה (מוערך בעין, מתועד כאן).
-const { chromium } = require('/tmp/pw/node_modules/playwright');
-const fs = require('fs');
-const POSES = JSON.parse(fs.readFileSync('/home/claude/swarm/procgen/data/camera_poses.json', 'utf8')).poses;
+// נתיבים: Playwright המותקן מראש (או PW_MODULE), תנוחות מ-twin/procgen/data, פלט ל-PR_OUT או tools/photomatch/out/rounds (לא בריפו), שרת PR_BASE.
+const { PW, CHROME } = require('./photomatch/lib/world_page'); const { chromium } = PW;
+const fs = require('fs'), path = require('path');
+const POSES = JSON.parse(fs.readFileSync(path.join(__dirname, '../../procgen/data/camera_poses.json'), 'utf8')).poses;
+const ROUNDS = process.env.PR_OUT || path.join(__dirname, 'photomatch', 'out', 'rounds');
+const BASE_URL = process.env.PR_BASE || 'http://127.0.0.1:8944/integration/world/index.html';
 const PICK = { '006': { pitch: 24, time: '01:00' }, '008': { pitch: 22, time: '01:00' }, '015': { pitch: 2, time: '01:06' }, '032': { pitch: 9, time: '01:21' } };
 (async () => {
   const tag = process.argv[2] || 'test', extra = process.argv[3] || '';
-  const OUT = `/home/claude/swarm/integration/rounds/renders/${tag}/`; fs.mkdirSync(OUT, { recursive: true });
-  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const OUT = path.join(ROUNDS, 'renders', tag) + '/'; fs.mkdirSync(OUT, { recursive: true });
+  const b = await chromium.launch({ executablePath: CHROME, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const res = {};
   for (const portrait of [true, false]) {
     const ids = Object.keys(PICK).filter(id => (POSES.find(p => p.id === id).orientation === 'לאורך') === portrait); if (!ids.length) continue;
@@ -20,7 +23,7 @@ const PICK = { '006': { pitch: 24, time: '01:00' }, '008': { pitch: 22, time: '0
         modes: [{ id: 'photo', name: 'צילום', icon: '📷', enter() {}, update(dt, w) { const P = window.__pose; if (!P) return null; const c = w.camera; c.position.set(P.x, P.y, P.z);
           c.lookAt(P.x + Math.sin(P.h) * Math.cos(P.p) * 10, P.y + Math.sin(P.p) * 10, P.z - Math.cos(P.h) * Math.cos(P.p) * 10); c.fov = P.fovV; c.near = 0.2; c.updateProjectionMatrix();
           if (w.sky) w.sky.position.copy(c.position); return { x: P.x, y: P.y - 1.5, z: P.z, speed: 0 }; } }] }); }, 5); });
-    await p.goto('http://localhost:8940/world/index.html?auto&nointro&clean=1&d=2026-11-23&t=01:00' + extra);
+    await p.goto(BASE_URL + '?auto&nointro&clean=1&d=2026-11-23&t=01:00' + extra);
     await p.waitForFunction(() => window.YZW && YZW.world.stats.startMs, null, { timeout: 240000 });
     await p.waitForFunction(() => YZW.plugins().every(x => x.state !== 'loading' && x.state !== 'registered'), null, { timeout: 180000 }).catch(() => {});
     for (const id of ids) {

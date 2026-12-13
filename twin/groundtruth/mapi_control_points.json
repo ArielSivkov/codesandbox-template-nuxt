@@ -1,0 +1,428 @@
+{
+  "version": 1,
+  "task": "QUEUE #4 — Independent verification of Ashdod sample-to-ITM offset (1507.82, 757.76) against MAPI / Survey of Israel EPSG:2039 control data",
+  "captured_at": "2026-12-02",
+  "crs_native": "EPSG:2039",
+  "sources": [
+    {
+      "id": "mapi_govmap_wfs_parcel_all",
+      "authority": "המרכז למיפוי ישראל (מפ\"י — Survey of Israel) / GovMap OpenData WFS",
+      "url": "https://www.govmap.gov.il/api/data/mapi?service=WFS&version=2.0.0&request=GetFeature&typeNames=parcel_all",
+      "capabilities_url": "https://open.govmap.gov.il/geoserver/opendata/wfs?service=WFS&version=2.0.0&request=GetCapabilities",
+      "license_access": "GovMap WFS OWS Fees=NONE, AccessConstraints=NONE (public open government cadastre)",
+      "crs_served": "EPSG:3857 (converted to EPSG:2039 via twin/integration/world/js/itm.js EPSG:9676)"
+    },
+    {
+      "id": "ashdod_gis_cadastre_2039",
+      "authority": "עיריית אשדוד — מערכת GIS עירונית (גושים וחלקות, רשת מפ\"י מקורית)",
+      "url": "https://gis.ashdod.muni.il/arcgis/rest/services/%D7%92%D7%95%D7%A9%D7%99%D7%9D_%D7%95%D7%97%D7%9C%D7%A7%D7%95%D7%AA/MapServer/1",
+      "license_access": "Public municipal ArcGIS REST service",
+      "crs_served": "EPSG:2039 (native ITM, xyTolerance=0.001 m)"
+    },
+    {
+      "id": "ashdod_gis_photogrammetry_layer31",
+      "authority": "עיריית אשדוד — מיפוי פוטוגרמטרי מבנים פוליגונליים (mapt_reka Layer 31)",
+      "url": "https://gis.ashdod.muni.il/arcgis/rest/services/mapt_reka/MapServer/31",
+      "license_access": "Public municipal ArcGIS REST service",
+      "crs_served": "EPSG:2039 (native ITM, xyTolerance=0.001 m)"
+    },
+    {
+      "id": "ashdod_gis_roundabouts_layer23",
+      "authority": "עיריית אשדוד — שכבת כיכרות (mapt_reka Layer 23)",
+      "url": "https://gis.ashdod.muni.il/arcgis/rest/services/mapt_reka/MapServer/23",
+      "license_access": "Public municipal ArcGIS REST service",
+      "crs_served": "EPSG:2039 (native ITM)"
+    },
+    {
+      "id": "mapi_govmap_search_service",
+      "authority": "המרכז למיפוי ישראל (מפ\"י) / GovMap Search Service (POI_BLDG & ADDR)",
+      "url": "https://www.govmap.gov.il/api/search-service/autocomplete",
+      "license_access": "Public GovMap web search API",
+      "crs_served": "EPSG:3857"
+    }
+  ],
+  "datum_bridge_mapi_wfs_vs_native_2039": {
+    "description": "Exact vertex-for-vertex comparison between MAPI GovMap WFS parcel_all (EPSG:3857 -> WGS84 -> itm.js EPSG:9676) and Ashdod Municipal GIS cadastre (native EPSG:2039) across 4 regulated urban blocks spanning 4.5 km N-S and 2.5 km E-W.",
+    "de_m": 0.3157,
+    "dn_m": 0.2902,
+    "radial_m": 0.4289,
+    "mad_m": 0.0,
+    "total_vertices": 296,
+    "interpretation": "Constant sub-meter datum offset between MAPI GovMap IG05/12 (EPSG:6991) realization and 7-parameter Helmert EPSG:9676 (Israel 1993 -> WGS84 (2)) used by itm.js / PROJ. Proves Ashdod GIS native EPSG:2039 is locked 1:1 to MAPI cadastre to 0.0000 m MAD.",
+    "parcels": [
+      {
+        "region": "North-West (Ha'Erez / Rova A)",
+        "gush": 2077,
+        "helka": 106,
+        "vertices": 15,
+        "med_de_m": 0.3156,
+        "mad_de_m": 0.0,
+        "med_dn_m": 0.2903,
+        "mad_dn_m": 0.0,
+        "radial_m": 0.4288
+      },
+      {
+        "region": "Center (City / Monart)",
+        "gush": 2072,
+        "helka": 120,
+        "vertices": 268,
+        "med_de_m": 0.3157,
+        "mad_de_m": 0.0,
+        "med_dn_m": 0.2902,
+        "mad_dn_m": 0.0,
+        "radial_m": 0.4289
+      },
+      {
+        "region": "East (Rova 9 / Assuta)",
+        "gush": 2074,
+        "helka": 147,
+        "vertices": 8,
+        "med_de_m": 0.3159,
+        "mad_de_m": 0.0,
+        "med_dn_m": 0.2903,
+        "mad_dn_m": 0.0001,
+        "radial_m": 0.429
+      },
+      {
+        "region": "South (Rova 17)",
+        "gush": 2680,
+        "helka": 14,
+        "vertices": 5,
+        "med_de_m": 0.316,
+        "mad_de_m": 0.0,
+        "med_dn_m": 0.2901,
+        "mad_dn_m": 0.0,
+        "radial_m": 0.429
+      }
+    ]
+  },
+  "primary_control_points": [
+    {
+      "cp_id": "MAPI-ASH-01",
+      "quadrant": "N_Industrial",
+      "name": "מנרב סנטר (אזור התעשייה הצפוני)",
+      "osm_way_id": "w120799565",
+      "mapi_2039_e": 168129.688,
+      "mapi_2039_n": 636273.59,
+      "gis_area_m2": 10942.1,
+      "footprint_iou": 0.9371,
+      "gis_layer31_oids": [
+        28434,
+        44692
+      ],
+      "match_mode": "merged_roof_union",
+      "mapi_wfs_gush": 2452,
+      "mapi_wfs_helka": 67,
+      "source_primary": "https://gis.ashdod.muni.il/arcgis/rest/services/mapt_reka/MapServer/31",
+      "source_cadastre": "https://www.govmap.gov.il/api/data/mapi?service=WFS&version=2.0.0&request=GetFeature&typeNames=parcel_all",
+      "captured_at": "2026-12-02"
+    },
+    {
+      "cp_id": "MAPI-ASH-02",
+      "quadrant": "N_Industrial",
+      "name": "ביג שופ (צפון-מזרח)",
+      "osm_way_id": "w238567299",
+      "mapi_2039_e": 167859.647,
+      "mapi_2039_n": 635961.934,
+      "gis_area_m2": 4509.2,
+      "footprint_iou": 0.9236,
+      "gis_layer31_oids": [
+        44679,
+        46442,
+        46443
+      ],
+      "match_mode": "merged_roof_union",
+      "mapi_wfs_gush": 2452,
+      "mapi_wfs_helka": 93,
+      "source_primary": "https://gis.ashdod.muni.il/arcgis/rest/services/mapt_reka/MapServer/31",
+      "source_cadastre": "https://www.govmap.gov.il/api/data/mapi?service=WFS&version=2.0.0&request=GetFeature&typeNames=parcel_all",
+      "captured_at": "2026-12-02"
+    },
+    {
+      "cp_id": "MAPI-ASH-03",
+      "quadrant": "NW_RovaA_HaErez",
+      "name": "מגדל דקל 1 (רובע א' / אזור הארז)",
+      "osm_way_id": "w1013192689",
+      "mapi_2039_e": 166018.448,
+      "mapi_2039_n": 634917.52,
+      "gis_area_m2": 1005.0,
+      "footprint_iou": 0.8071,
+      "gis_layer31_oids": [
+        22497
+      ],
+      "match_mode": "merged_roof_union",
+      "mapi_wfs_gush": 2088,
+      "mapi_wfs_helka": 146,
+      "source_primary": "https://gis.ashdod.muni.il/arcgis/rest/services/mapt_reka/MapServer/31",
+      "source_cadastre": "https://www.govmap.gov.il/api/data/mapi?service=WFS&version=2.0.0&request=GetFeature&typeNames=parcel_all",
+      "captured_at": "2026-12-02"
+    },
+    {
+      "cp_id": "MAPI-ASH-04",
+      "quadrant": "NE_RovaB_G",
+      "name": "מרפאת כללית (רובע ג')",
+      "osm_way_id": "w239159334",
+      "mapi_2039_e": 167928.271,
+      "mapi_2039_n": 634625.776,
+      "gis_area_m2": 454.8,
+      "footprint_iou": 0.8952,
+      "gis_layer31_oids": [
+        23937,
+        44225
+      ],
+      "match_mode": "merged_roof_union",
+      "mapi_wfs_gush": null,
+      "mapi_wfs_helka": null,
+      "source_primary": "https://gis.ashdod.muni.il/arcgis/rest/services/mapt_reka/MapServer/31",
+      "source_cadastre": "https://www.govmap.gov.il/api/data/mapi?service=WFS&version=2.0.0&request=GetFeature&typeNames=parcel_all",
+      "captured_at": "2026-12-02"
+    },
+    {
+      "cp_id": "MAPI-ASH-05",
+      "quadrant": "W_Marina_Coast",
+      "name": "מבנה רובע ד' מערב (קו החוף)",
+      "osm_way_id": "w1282102904",
+      "mapi_2039_e": 165291.533,
+      "mapi_2039_n": 633616.933,
+      "gis_area_m2": 384.6,
+      "footprint_iou": 0.8702,
+      "gis_layer31_oids": [
+        11781
+      ],
+      "match_mode": "merged_roof_union",
+      "mapi_wfs_gush": 2791,
+      "mapi_wfs_helka": 36,
+      "source_primary": "https://gis.ashdod.muni.il/arcgis/rest/services/mapt_reka/MapServer/31",
+      "source_cadastre": "https://www.govmap.gov.il/api/data/mapi?service=WFS&version=2.0.0&request=GetFeature&typeNames=parcel_all",
+      "captured_at": "2026-12-02"
+    },
+    {
+      "cp_id": "MAPI-ASH-06",
+      "quadrant": "C_City_Monart",
+      "name": "בית יד לבנים (רובע הסיטי / מרכז)",
+      "osm_way_id": "w189733742",
+      "mapi_2039_e": 165739.636,
+      "mapi_2039_n": 633457.319,
+      "gis_area_m2": 1848.3,
+      "footprint_iou": 0.86,
+      "gis_layer31_oids": [
+        6646
+      ],
+      "match_mode": "merged_roof_union",
+      "mapi_wfs_gush": 2072,
+      "mapi_wfs_helka": 112,
+      "source_primary": "https://gis.ashdod.muni.il/arcgis/rest/services/mapt_reka/MapServer/31",
+      "source_cadastre": "https://www.govmap.gov.il/api/data/mapi?service=WFS&version=2.0.0&request=GetFeature&typeNames=parcel_all",
+      "captured_at": "2026-12-02"
+    },
+    {
+      "cp_id": "MAPI-ASH-07",
+      "quadrant": "C_City_Monart",
+      "name": "מבנה רובע הקריה (הסיטי)",
+      "osm_way_id": "w189731596",
+      "mapi_2039_e": 165895.106,
+      "mapi_2039_n": 633671.113,
+      "gis_area_m2": 1021.1,
+      "footprint_iou": 0.8377,
+      "gis_layer31_oids": [
+        6781,
+        7012
+      ],
+      "match_mode": "merged_roof_union",
+      "mapi_wfs_gush": null,
+      "mapi_wfs_helka": null,
+      "source_primary": "https://gis.ashdod.muni.il/arcgis/rest/services/mapt_reka/MapServer/31",
+      "source_cadastre": "https://www.govmap.gov.il/api/data/mapi?service=WFS&version=2.0.0&request=GetFeature&typeNames=parcel_all",
+      "captured_at": "2026-12-02"
+    },
+    {
+      "cp_id": "MAPI-ASH-08",
+      "quadrant": "E_Rova9_Assuta",
+      "name": "המרכז הרפואי אסותא אשדוד (בניין ראשי)",
+      "osm_way_id": "w532920578",
+      "mapi_2039_e": 167557.457,
+      "mapi_2039_n": 632005.195,
+      "gis_area_m2": 9728.3,
+      "footprint_iou": 0.8531,
+      "gis_layer31_oids": [
+        102
+      ],
+      "match_mode": "single_oid",
+      "mapi_wfs_gush": 2022,
+      "mapi_wfs_helka": 18,
+      "source_primary": "https://gis.ashdod.muni.il/arcgis/rest/services/mapt_reka/MapServer/31",
+      "source_cadastre": "https://www.govmap.gov.il/api/data/mapi?service=WFS&version=2.0.0&request=GetFeature&typeNames=parcel_all",
+      "captured_at": "2026-12-02"
+    },
+    {
+      "cp_id": "MAPI-ASH-09",
+      "quadrant": "E_Rova9_Assuta",
+      "name": "בית כנסת משכן מאיר (רובע ט')",
+      "osm_way_id": "w445103988",
+      "mapi_2039_e": 167184.238,
+      "mapi_2039_n": 632292.757,
+      "gis_area_m2": 357.3,
+      "footprint_iou": 0.8727,
+      "gis_layer31_oids": [
+        5013
+      ],
+      "match_mode": "merged_roof_union",
+      "mapi_wfs_gush": 2398,
+      "mapi_wfs_helka": 156,
+      "source_primary": "https://gis.ashdod.muni.il/arcgis/rest/services/mapt_reka/MapServer/31",
+      "source_cadastre": "https://www.govmap.gov.il/api/data/mapi?service=WFS&version=2.0.0&request=GetFeature&typeNames=parcel_all",
+      "captured_at": "2026-12-02"
+    },
+    {
+      "cp_id": "MAPI-ASH-10",
+      "quadrant": "E_Rova9_Assuta",
+      "name": "מרכז מסחרי כלניות (רובע ח'/ט')",
+      "osm_way_id": "w119760065",
+      "mapi_2039_e": 167296.27,
+      "mapi_2039_n": 632457.218,
+      "gis_area_m2": 8652.8,
+      "footprint_iou": 0.8737,
+      "gis_layer31_oids": [
+        11083,
+        11379,
+        11380
+      ],
+      "match_mode": "merged_roof_union",
+      "mapi_wfs_gush": 2074,
+      "mapi_wfs_helka": 189,
+      "source_primary": "https://gis.ashdod.muni.il/arcgis/rest/services/mapt_reka/MapServer/31",
+      "source_cadastre": "https://www.govmap.gov.il/api/data/mapi?service=WFS&version=2.0.0&request=GetFeature&typeNames=parcel_all",
+      "captured_at": "2026-12-02"
+    },
+    {
+      "cp_id": "MAPI-ASH-11",
+      "quadrant": "SW_Rova15_17",
+      "name": "מבנה מגורים (רובע ט\"ו–י\"ז, דרום-מערב)",
+      "osm_way_id": "w239196718",
+      "mapi_2039_e": 165055.589,
+      "mapi_2039_n": 630774.083,
+      "gis_area_m2": 547.4,
+      "footprint_iou": 0.8896,
+      "gis_layer31_oids": [
+        247
+      ],
+      "match_mode": "merged_roof_union",
+      "mapi_wfs_gush": 2648,
+      "mapi_wfs_helka": 59,
+      "source_primary": "https://gis.ashdod.muni.il/arcgis/rest/services/mapt_reka/MapServer/31",
+      "source_cadastre": "https://www.govmap.gov.il/api/data/mapi?service=WFS&version=2.0.0&request=GetFeature&typeNames=parcel_all",
+      "captured_at": "2026-12-02"
+    },
+    {
+      "cp_id": "MAPI-ASH-12",
+      "quadrant": "SE_Rova12_13",
+      "name": "מבנה ציבור/מגורים (רובע י\"ב–י\"ג, דרום-מזרח)",
+      "osm_way_id": "w484198630",
+      "mapi_2039_e": 166329.508,
+      "mapi_2039_n": 631117.642,
+      "gis_area_m2": 1731.3,
+      "footprint_iou": 0.9155,
+      "gis_layer31_oids": [
+        2798
+      ],
+      "match_mode": "merged_roof_union",
+      "mapi_wfs_gush": 2393,
+      "mapi_wfs_helka": 27,
+      "source_primary": "https://gis.ashdod.muni.il/arcgis/rest/services/mapt_reka/MapServer/31",
+      "source_cadastre": "https://www.govmap.gov.il/api/data/mapi?service=WFS&version=2.0.0&request=GetFeature&typeNames=parcel_all",
+      "captured_at": "2026-12-02"
+    }
+  ],
+  "citywide_unbiased_audit": {
+    "photogrammetry_8_zones_iou_ge_080": {
+      "n_buildings": 48,
+      "zones_covered": 8,
+      "median_de_2039_m": 1508.23,
+      "median_dn_2039_m": 758.009,
+      "bias_vs_frame_2039_m": [
+        0.41,
+        0.249
+      ],
+      "bias_radial_2039_m": 0.48,
+      "bias_vs_frame_wfs_aligned_m": [
+        0.094,
+        -0.041
+      ],
+      "bias_radial_wfs_aligned_m": 0.103,
+      "mad_e_m": 0.907,
+      "mad_n_m": 1.09,
+      "median_radial_m": 1.776,
+      "p75_radial_m": 2.365,
+      "p90_radial_m": 3.141,
+      "within_2m_count": 27,
+      "within_2m_pct": 56.2,
+      "affine_slopes_m_per_km": {
+        "dE_dx": -0.1453,
+        "dE_dy": 0.2473,
+        "dN_dx": 0.1355,
+        "dN_dy": 0.2452
+      },
+      "note": "Unbiased sample selected solely by IoU >= 0.80 across 8 spatial windows spanning 5.5x3.5 km before inspecting residuals. Individual building scatter (MAD ~1.0 m) reflects OSM digitization variance, not a systematic offset error."
+    },
+    "roundabouts_layer23_circle_fit": {
+      "n_matched": 26,
+      "median_de_2039_m": 1509.76,
+      "median_dn_2039_m": 757.802,
+      "median_radial_m": 2.395,
+      "within_2m_count": 11,
+      "best_matches_m": [
+        {
+          "name": "כיכר הדייגים",
+          "oid": 360,
+          "rad_m": 0.76
+        },
+        {
+          "name": "כיכר הקשתות",
+          "oid": 368,
+          "rad_m": 0.8
+        },
+        {
+          "name": "כיכר ליונס",
+          "oid": 1169,
+          "rad_m": 0.8
+        },
+        {
+          "name": "אשת חייל",
+          "oid": 1541,
+          "rad_m": 1.12
+        },
+        {
+          "name": "כיכר ז'ילבר דוקאן",
+          "oid": 1539,
+          "rad_m": 1.21
+        }
+      ],
+      "note": "Layer 23 stores cartographic multipoint markers (not always geometric road-ring center), explaining larger E spread (+1.94 m median, up to 6.0 m)."
+    },
+    "govmap_search_poi_containment": {
+      "n_checked": 8,
+      "inside_footprint_with_1507_82": 8,
+      "note": "All 8 matched MAPI GovMap POI_BLDG/ADDR points (Heichal HaTarbut, Ashdod Museum, Kanyon HaCity, Neve Yehonatan, Yad LaBanim, Alumim, Ha'Erez 4, Tzahal 5 Dimri) fall strictly inside (d_poly=0.00 m) their sample footprints under (1507.82, 757.76)."
+    },
+    "repo_gis_layer13_bulk": {
+      "n_matched": 1075,
+      "median_de_2039_m": 1508.84,
+      "median_dn_2039_m": 758.902,
+      "bias_vs_frame_2039_m": [
+        1.02,
+        1.142
+      ],
+      "affine_slopes_m_per_km": {
+        "dE_dx": 0.1308,
+        "dE_dy": -0.0893,
+        "dN_dx": 0.2755,
+        "dN_dy": -0.1177
+      },
+      "note": "Bulk check against repo data/ashdod_gis_layer13_fused_v051_b33.json also confirms zero rotation (~0.1-0.2 m/km); ~0.6-0.9 m shift relative to live Layer 31 reflects rooftop-centroid / older photogrammetric epoch."
+    },
+    "gated_endpoints_documented": [
+      "https://www.govmap.gov.il/api/layers-catalog/entitiesByPoint (add_control_points BENGAL layer): HTTP 400 {\"error\":\"access denied\"} without authenticated GovMap session token",
+      "https://www.mapi.gov.il/ProfessionalInfo/Documents/dataGov/GPS_STATION.xml: HTTP 403 Forbidden"
+    ]
+  }
+}

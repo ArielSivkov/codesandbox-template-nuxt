@@ -22,16 +22,18 @@
   const safeNum = v => { if (typeof v === 'symbol') return 0; const n = Number(v); return Number.isFinite(n) ? n : 0; };
   const r1 = v => Number.isFinite(v) ? Math.round(v * 10) / 10 : 0;
   function sample() {
-    if (document.hidden) return;
-    const G = window.G27; if (!G || !G.S) return; const S = G.S, yzw = window.YZW;
-    let m = S.mode;
-    try { if (yzw && typeof yzw.mode === 'function') m = yzw.mode() || S.mode; } catch (_) {}
-    const wp = yzw && yzw.world && yzw.world.player;
-    const p = ((wp && wp.pos && m !== 'walk' && m !== 'foot' && m !== 'car' && m !== 'heli') ? wp.pos : (m === 'car' ? S.car : (m === 'heli' ? S.heli : S.p))) || { x: 0, y: 0, z: 0 };
-    if (m !== T.lastMode) { push('mode', { m, from: T.lastMode }); T.lastMode = m; }
-    let fps = null; try { const f = G.fps(); fps = Number.isFinite(f) ? Math.round(f) : null; } catch (e) { }
-    const spd = (wp && m !== 'walk' && m !== 'foot' && m !== 'car' && m !== 'heli') ? wp.speed : (m === 'car' ? (S.car && S.car.v) : (m === 'heli' ? (S.heli && S.heli.v) : S.speed));
-    push('s', { m, x: r1(safeNum(p.x)), y: r1(safeNum(p.y)), z: r1(safeNum(p.z)), v: r1(Math.abs(safeNum(spd))), fps, in: S.inside ? 1 : 0 });
+    try {
+      if (document.hidden) return;
+      const G = window.G27; if (!G || !G.S) return; const S = G.S, yzw = window.YZW;
+      let m = S.mode;
+      try { if (yzw && typeof yzw.mode === 'function') m = yzw.mode() || S.mode; } catch (_) {}
+      const wp = yzw && yzw.world && yzw.world.player;
+      const p = ((wp && wp.pos && m !== 'walk' && m !== 'foot' && m !== 'car' && m !== 'heli') ? wp.pos : (m === 'car' ? S.car : (m === 'heli' ? S.heli : S.p))) || { x: 0, y: 0, z: 0 };
+      if (m !== T.lastMode) { push('mode', { m, from: T.lastMode }); T.lastMode = m; }
+      let fps = null; try { const f = G.fps(); fps = Number.isFinite(f) ? Math.round(f) : null; } catch (e) { }
+      const spd = (wp && m !== 'walk' && m !== 'foot' && m !== 'car' && m !== 'heli') ? wp.speed : (m === 'car' ? (S.car && S.car.v) : (m === 'heli' ? (S.heli && S.heli.v) : S.speed));
+      push('s', { m, x: r1(safeNum(p.x)), y: r1(safeNum(p.y)), z: r1(safeNum(p.z)), v: r1(Math.abs(safeNum(spd))), fps, in: S.inside ? 1 : 0 });
+    } catch (_) {}
   }
   function flush(beacon) {
     if (!T.ev.length) return;
@@ -43,22 +45,24 @@
   }
   const onErr = e => { if (!e) return; let msg = '', src = '', line; try { msg = safeStr(e.message).slice(0, 200); } catch (_) {} try { src = safeStr(e.filename).split('/').pop(); } catch (_) {} try { line = e.lineno; } catch (_) {} push('err', { msg, src, line }); };
   const onRej = e => { if (!e) return; let msg = ''; try { const r = e.reason; msg = safeStr((r && r.message) || r).slice(0, 200); } catch (_) {} push('err', { msg }); };
-  const onVis = () => { push(document.hidden ? 'hide' : 'show'); if (document.hidden) flush(true); };
-  window.addEventListener('error', onErr);
-  window.addEventListener('unhandledrejection', onRej);
-  document.addEventListener('visibilitychange', onVis);
-  const sampleIv = setInterval(sample, 2000), flushIv = setInterval(() => { if (!document.hidden) flush(false); }, 15000);
-  window.addEventListener('pagehide', () => {
-    try { clearInterval(sampleIv); } catch (_) {}
-    try { clearInterval(flushIv); } catch (_) {}
-    try { window.removeEventListener('error', onErr); } catch (_) {}
-    try { window.removeEventListener('unhandledrejection', onRej); } catch (_) {}
-    try { document.removeEventListener('visibilitychange', onVis); } catch (_) {}
-    flush(true);
-    try { window.__w27tel = null; } catch (_) {}
-  });
+  const onVis = () => { let hid = false; try { hid = !!document.hidden; } catch (_) { return; } push(hid ? 'hide' : 'show'); if (hid) flush(true); };
+  try { window.addEventListener('error', onErr); } catch (_) {}
+  try { window.addEventListener('unhandledrejection', onRej); } catch (_) {}
+  try { document.addEventListener('visibilitychange', onVis); } catch (_) {}
+  const sampleIv = setInterval(sample, 2000), flushIv = setInterval(() => { let hid = false; try { hid = !!document.hidden; } catch (_) {} if (!hid) flush(false); }, 15000);
+  try {
+    window.addEventListener('pagehide', () => {
+      try { clearInterval(sampleIv); } catch (_) {}
+      try { clearInterval(flushIv); } catch (_) {}
+      try { window.removeEventListener('error', onErr); } catch (_) {}
+      try { window.removeEventListener('unhandledrejection', onRej); } catch (_) {}
+      try { document.removeEventListener('visibilitychange', onVis); } catch (_) {}
+      flush(true);
+      try { window.__w27tel = null; } catch (_) {}
+    });
+  } catch (_) {}
   push('start', { w: typeof innerWidth === 'number' ? innerWidth : 0, h: typeof innerHeight === 'number' ? innerHeight : 0, dpr: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, touch: 'ontouchstart' in window ? 1 : 0 });
-  const tag = () => { if (document.getElementById('w27tel')) return; const d = document.createElement('div'); d.id = 'w27tel'; d.textContent = '🧪 בדיקה: ' + name;
-    d.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:9999;font:12px sans-serif;background:#0008;color:#fff;padding:2px 6px;border-radius:8px;pointer-events:none'; document.body.appendChild(d); };
-  if (document.body) tag(); else addEventListener('DOMContentLoaded', tag);
+  const tag = () => { try { if (!document.body || document.getElementById('w27tel')) return; const d = document.createElement('div'); d.id = 'w27tel'; d.textContent = '🧪 בדיקה: ' + name;
+    d.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:9999;font:12px sans-serif;background:#0008;color:#fff;padding:2px 6px;border-radius:8px;pointer-events:none'; document.body.appendChild(d); } catch (_) {} };
+  if (document.body) tag(); else { try { if (typeof window.addEventListener === 'function') window.addEventListener('DOMContentLoaded', tag); else if (typeof addEventListener === 'function') addEventListener('DOMContentLoaded', tag); } catch (_) {} }
 })();

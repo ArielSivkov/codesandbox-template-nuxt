@@ -39,7 +39,7 @@
     out.height = Number.isFinite(h) ? Math.min(2.05, Math.max(1.45, h)) : DEF.height;
     return out;
   }
-  function apply() { const G = window.G27; if (G && G.applyAvatar) G.applyAvatar(avatar()); }
+  function apply() { try { const G = window.G27; if (G && typeof G.applyAvatar === 'function') G.applyAvatar(avatar()); } catch (_) {} }
   function devSecret() { const s = store.get(); if (s.dev && /^[0-9a-f]{64}$/.test(s.dev)) return s.dev;
     const arr = new Uint8Array(32);
     if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') crypto.getRandomValues(arr);
@@ -73,7 +73,7 @@
       '<div class="ac-cols">' + col('skin', 'עור') + col('hair', 'שיער') + col('top', 'חולצה') + col('bottom', 'מכנסיים') + col('shoes', 'נעליים') + '</div>' +
       '<label class="ac-h">גובה <b>' + v.height.toFixed(2) + ' מ\'</b><input type="range" min="1.45" max="2.05" step="0.01" data-k="height" value="' + v.height + '"></label>' +
       '<button data-a="save" class="main">💾 שמור</button><div class="ac-m" id="acS"></div></div>';
-    const box = el.querySelector('.ac-in'); if (box) box.innerHTML = h;
+    try { const box = el.querySelector('.ac-in'); if (box) box.innerHTML = h; } catch (_) {}
   }
   function msg(id, t) { const e = document.getElementById(id); if (e) e.textContent = t; }
   function closePanel() {
@@ -111,10 +111,10 @@
         '.ac-in button{background:#2b343a;color:#fff;border:0;border-radius:10px;padding:9px 12px;font-size:14px;font-weight:700}.ac-in button.on,.ac-in button.main{background:#ff8a3d;color:#1b0d03}.ac-in button.ghost{background:transparent;border:1px solid #39444b}' +
         '.ac-row,.ac-seg,.ac-pl{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.ac-cols{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px}.ac-cols label{font-size:12px;color:#a9b4bc;text-align:center}' +
         '.ac-cols input{width:100%;height:38px;border:0;background:none;padding:0}.ac-h{display:block;font-size:13px;color:#a9b4bc;margin-bottom:10px}.ac-h input{width:100%}.ac-m{font-size:13px;color:#a9b4bc;margin-top:6px}.ac-x{background:none!important}';
-      document.head.appendChild(css);
+      if (document.head) try { document.head.appendChild(css); } catch (_) {}
     }
-    const oldEl = document.getElementById('yzAcctP'); if (oldEl) oldEl.remove();
-    const el = document.createElement('div'); el.id = 'yzAcctP'; el.hidden = true; el.innerHTML = '<div class="ac-in"></div>'; document.body.appendChild(el); A.el = el;
+    const oldEl = document.getElementById('yzAcctP'); if (oldEl) try { oldEl.remove(); } catch (_) {}
+    const el = document.createElement('div'); el.id = 'yzAcctP'; el.hidden = true; el.innerHTML = '<div class="ac-in"></div>'; if (document.body) try { document.body.appendChild(el); } catch (_) {} A.el = el;
     el.addEventListener('click', e => { if (e.target === el) { act('close'); return; } const b = e.target.closest('[data-a]'); if (b) act(b.dataset.a, b.dataset); });
     el.addEventListener('input', e => { const k = e.target && e.target.dataset && e.target.dataset.k; if (!k || !ALLOWED_KEYS.has(k)) return;
       const val = k === 'height' ? +e.target.value : e.target.value;
@@ -161,6 +161,6 @@
       try { const c = document.getElementById('yzAcctCss'); if (c) c.remove(); } catch (_) {}
       try { const b = document.getElementById('yzAcct'); if (b) b.remove(); } catch (_) {}
     } };
-  YZW.register(spec);
+  try { YZW.register(spec); } catch (_) {}
   try { window.YZAcct = A; } catch (_) {}
 })();

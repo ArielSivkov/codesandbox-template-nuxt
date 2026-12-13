@@ -37,7 +37,7 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
 #yzMap .pk .c{font:11px ui-monospace,monospace;direction:ltr;text-align:right;color:#a3b3c5;margin-bottom:6px}
 #yzMap .pk .r{display:flex;gap:6px;flex-wrap:wrap}
 #yzMap .pk .n{font-size:11px;color:#f6cf7f;margin-top:4px}
-`; if (document.head) document.head.appendChild(css);
+`; try { if (document.head) document.head.appendChild(css); } catch (_) {}
 
   const M = { lat: 31.80, lon: 34.65, z: 15, open: false, pick: null, tiles: new Map(), ptrs: new Map(), drag: null, pinch: null, dirty: true, layers: [], onTap: null };
   try { window.YZMap = M; } catch (_) { /* frozen window */ }
@@ -174,10 +174,11 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
     if (document.body && document.body.classList) document.body.classList.remove('yz-card-open');
     const mr = document.getElementById('yzMore'), mb = document.getElementById('yzMoreB');
     if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); }
-    const me = W.player && W.player.pos ? sceneToLL(W.player.pos.x, W.player.pos.z) : null; if (me) { M.lat = clampLat(me.lat); M.lon = me.lon; }
-    M.open = true; el.classList.add('open'); if (document.body && document.body.classList) document.body.classList.add('yz-map-open'); pk.style.display = M.pick ? 'block' : 'none'; M.dirty = true; startLoop();
+    let me = null; try { me = W.player && W.player.pos ? sceneToLL(W.player.pos.x, W.player.pos.z) : null; } catch (_) { me = null; }
+    if (me) { M.lat = clampLat(me.lat); M.lon = me.lon; }
+    M.open = true; try { el.classList.add('open'); } catch (_) {} try { if (document.body && document.body.classList) document.body.classList.add('yz-map-open'); } catch (_) {} try { pk.style.display = M.pick ? 'block' : 'none'; } catch (_) {} M.dirty = true; try { startLoop(); } catch (_) {}
   }
-  function close() { M.open = false; if (el) el.classList.remove('open'); if (document.body) document.body.classList.remove('yz-map-open'); M.ptrs.clear(); M.drag = M.pinch = null; }
+  function close() { M.open = false; try { if (el && el.classList) el.classList.remove('open'); } catch (_) {} try { if (document.body && document.body.classList) document.body.classList.remove('yz-map-open'); } catch (_) {} M.ptrs.clear(); M.drag = M.pinch = null; }
   M.openMap = open; M.close = close; M.choose = choose; M.sceneToLL = sceneToLL; M.llToSample = llToSample; M.pxToLL = pxToLL; M.zoomAt = zoomAt;
 
   function ui() {
@@ -247,7 +248,7 @@ body.yz-map-open #yzw-version-badge,body.yz-map-open #yzw-version-panel,body.yz-
       }
       M._onResize = null; M._onKey = null; M._onBlur = null;
       if (M._onVis) { const vf = M._onVis; M._onVis = null; try { document.removeEventListener('visibilitychange', vf); } catch (_) {} }
-      close(); M.pick = null; M.looping = false; M.acc = 0; M.tiles.clear();
+      try { close(); } catch (_) {} M.pick = null; M.looping = false; M.acc = 0; M.tiles.clear();
       if (el) { const cur = el; el = null; M.el = null; cv = null; cx = null; pk = null; try { cur.remove(); } catch (_) {} }
       try { if (css.isConnected) css.remove(); } catch (_) {}
       W = null;

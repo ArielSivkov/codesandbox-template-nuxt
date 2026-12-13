@@ -519,10 +519,10 @@ function intro(dt) {
 let sheetTab = null;
 function openSheet(tab) { sheetTab = tab; let el = $('yzSheet'); if (!el) return; ['menu', 'env', 'mine', 'card', 'npcDlg'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; }); document.body.classList.remove('yz-card-open'); safeClose(window.YZAcct && YZAcct.close); safeClose(window.YZMP && YZMP.close); safeClose(window.YZW_VersionHUD && YZW_VersionHUD.closePanel); safeClose(window.ESH27UnifiedSuite && ESH27UnifiedSuite.closeHud); safeClose(window.G27NPC && G27NPC.ui && G27NPC.ui.close); const mr = $('yzMore'), mb = $('yzMoreB'); if (mr) mr.classList.remove('open'); if (mb) { mb.classList.remove('on'); mb.setAttribute('aria-expanded', 'false'); } el.style.display = 'block'; renderSheet(); }
 function closeSheet() { sheetTab = null; const el = $('yzSheet'); if (el) el.style.display = 'none'; }
-let softT = 0; function renderSheetSoft() { clearTimeout(softT); softT = setTimeout(() => { if (sheetTab && sheetTab !== 'settings') renderSheet(); }, 60); }
+let softT = 0; function renderSheetSoft() { clearTimeout(softT); softT = setTimeout(() => { if (sheetTab && sheetTab !== 'settings') renderSheet(true); }, 60); }
 const seg = (name, opts, curV) => `<div class="seg" data-seg="${name}">${opts.map(o => Array.isArray(o) ? o : [o, String(o)]).map(([v, l]) => `<button data-v="${v}" class="${String(v) === String(curV) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 const hhmm = min => String(min / 60 | 0).padStart(2, '0') + ':' + String(min % 60 | 0).padStart(2, '0');
-function renderSheet() {
+function renderSheet(soft) {
   const el = $('yzSheet'); if (!el || !sheetTab) return;
   const tabs = [['modes', '🎮 מצבים'], ['settings', '⚙ הגדרות'], ['modules', '🧩 מודולים'], ['perf', '📊 ביצועים']];
   let h = `<div class="hd"><h2>לוח היזם · עולם תאום</h2><button class="yzBtn" id="yzX" aria-label="סגירה">✕</button></div><div class="tabs">${tabs.map(([k, l]) => `<button class="yzBtn ${k === sheetTab ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>`;
@@ -538,7 +538,7 @@ function renderSheet() {
     h += `<h3>איכות גרפיקה</h3>${seg('tier', [['auto', 'אוטומטי'], ['low', 'חסכונית'], ['medium', 'בינונית'], ['high', 'גבוהה']], q.setting)}<div class="mut">כעת: ${TIER_HE[q.tier]} · ${esc(q.reason)}</div>`;
     h += `<h3>☀ זמן · <span id="yzHH">${hhmm(p.min)}</span> <span class="mut">שעון ישראל · שמש ${world.sun.elevation.toFixed(1)}°</span></h3>
       <div class="row"><button class="yzBtn" data-time="now">עכשיו</button><button class="yzBtn" data-time="golden">🌅 שעת זהב</button><button class="yzBtn" data-time="noon">☀ צהריים</button><button class="yzBtn" data-time="night">🌙 לילה</button></div>
-      <div class="row"><input type="date" id="yzDate" value="${ds}"></div>
+      <div class="row"><input type="date" id="yzDate" value="${ds}" aria-label="תאריך"></div>
       <div class="row"><button class="yzBtn" id="yzSunMore" onclick="window.__yzGameEnv && window.__yzGameEnv()">🌅 זריחה, שקיעה ושעות שמש כאן</button></div>
       <label>שעה <input type="range" id="yzMin" min="0" max="1439" step="5" value="${p.min}"></label>
       <div class="row"><span class="mut">קצב הזמן</span>${seg('rate', [['0', 'עצור'], ['1', '×1'], ['60', '×60'], ['600', '×600']], c.real ? '1' : String(c.rate))}</div>`;
@@ -570,7 +570,10 @@ function renderSheet() {
   } else if (sheetTab === 'perf') {
     h += `<div id="yzDiag">${esc(diagText())}</div><div class="row"><button class="yzBtn" id="yzCount">ספירת משולשים לפי מודול</button><button class="yzBtn" id="yzFps">מונה FPS</button></div><div id="yzCnt" class="mut"></div>`;
   }
-  el.innerHTML = h;
+  // רינדור חוזר "רך" (מודול שנדלק, החלפת מצב) שלא משנה כלום לא מחליף את הכפתורים: אחרת לחיצה שנוחתת באמצע הולכת לאיבוד
+  // (כפתור שהוחלף לא מקבל את ה-click; נמדד בבדיקת מצב ההשוואה: "Element is not attached to the DOM")
+  if (soft === true && el.__yzH === h && el.firstChild) return;
+  el.innerHTML = h; el.__yzH = h;
   el.querySelector('#yzX').onclick = closeSheet;
   el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { sheetTab = b.dataset.tab; renderSheet(); });
   el.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { if (setMode(b.dataset.mode)) closeSheet(); });
@@ -631,7 +634,9 @@ function attach() {
   const G = window.G27; world.G27 = G; world.THREE = window.THREE; world.scene = G.scene; world.camera = G.camera; world.renderer = G.renderer;
   const r = G.renderer, orig = r.render.bind(r);
   let inPR = false;
-  r.render = function (sc, cam) { if (inPR) return orig(sc, cam); if (paused) { pre(sc, cam); return; } if (sc !== G.scene) { world.player.inside = G.S.inside; orig(sc, cam); return; } pre(sc, cam);
+  // במצב מושהה (overlay: אזורי/כדור) רק הסצנה הראשית מריצה את התוספים; ציורים פנימיים (PMREM של vehicles/look-pro) מצוירים כרגיל —
+  // אחרת makeEnv → fromScene → render → pre → runPlugins → makeEnv ... רקורסיה בלי סוף והדף קופא (playtest 0.7.4).
+  r.render = function (sc, cam) { if (inPR) return orig(sc, cam); if (paused) { if (sc === G.scene) pre(sc, cam); else orig(sc, cam); return; } if (sc !== G.scene) { world.player.inside = G.S.inside; orig(sc, cam); return; } pre(sc, cam);
     let done = false; for (const rr of P.values()) if (rr.state === 'on' && rr.def.render) { inPR = true; try { rr.def.render(world, orig); done = true; } catch (e) { inPR = false; fault(rr, 'ציור', e); } inPR = false; break; }
     if (!done) orig(sc, cam); post(); };
   // UI
