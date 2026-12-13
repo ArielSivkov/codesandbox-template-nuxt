@@ -1,12 +1,12 @@
 {
   "product": "עולם 27 – העולם התאום ולוח היזם",
-  "semver": "0.7.6",
-  "next_rc": "0.7.6-rc.1",
-  "build_number": 43,
-  "rc_build_number": 43,
+  "semver": "0.7.7",
+  "next_rc": "0.7.7-rc.1",
+  "build_number": 44,
+  "rc_build_number": 44,
   "commit": "e3ec8ea",
   "branch_head_commit": "e3ec8ea",
-  "branch": "claude/world-076",
+  "branch": "claude/world-077-heights",
   "hud_branch_commit": "3b3f4dab",
   "released_at": "2026-12-13",
   "environment": "candidate",
@@ -85,6 +85,13 @@
     }
   ],
   "history": [
+    {
+      "version": "0.7.7",
+      "build": 44,
+      "date": "2026-12-13",
+      "owner": "Claude",
+      "summary": "העיר נראית כמו התמונות של אריאל (13.12, מול אסותא): שכונות וילות מזוהות לפי צורת הבניין והשכנים (2,700 בתים) – וילות עם חצר, 55% גג רעפים בגוון טרקוטה ו-45% גג שטוח מודרני (Mapillary). 1,472 בניינים בלי מדידה מקבלים גובה אזורי משוער (מגדלים 14–22, גושים 9–12). גובה מדוד (שכבה 13) לא משתנה. ?areah=0 מכבה."
+    },
     {
       "version": "0.7.6",
       "build": 43,
