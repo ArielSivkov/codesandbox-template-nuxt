@@ -378,7 +378,7 @@
 #yzPcLayer .pc-pin:hover .pc-dot,#yzPcLayer .pc-pin.sel .pc-dot{transform:scale(1.45);border-color:#fff}
 #yzPcLayer .pc-lbl{background:rgba(8,14,26,.78);border:1px solid rgba(255,255,255,.16);border-radius:9px;padding:1px 6px;text-shadow:0 1px 2px #000;display:none}
 #yzPcLayer .pc-pin.lbl .pc-lbl,#yzPcLayer .pc-pin:hover .pc-lbl,#yzPcLayer .pc-pin:focus-visible .pc-lbl,#yzPcLayer .pc-pin.sel .pc-lbl{display:inline-block}
-#yzPcLegend{position:fixed;z-index:12;top:calc(env(safe-area-inset-top) + 56px);right:8px;max-width:min(280px,calc(100vw - 16px));background:rgba(10,16,28,.86);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:5px 8px;color:#eef3f8;font-size:11px;direction:rtl;display:none;backdrop-filter:blur(4px)}
+#yzPcLegend{position:fixed;z-index:12;top:calc(env(safe-area-inset-top) + 56px);right:8px;max-width:min(280px,calc(100vw - 16px));background:rgba(10,16,28,.90);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:5px 8px;color:#eef3f8;font-size:11px;direction:rtl;display:none}
 #yzPcLegend .hdr{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:700}
 #yzPcLegend .cats{display:none;flex-wrap:wrap;gap:4px;margin-top:6px}
 #yzPcLegend.open .cats{display:flex}

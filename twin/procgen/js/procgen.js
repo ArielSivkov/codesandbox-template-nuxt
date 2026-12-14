@@ -108,6 +108,7 @@
     const onAsphalt = (x, y) => { const L = agrid.get(Math.floor(x / AG) + ',' + Math.floor(y / AG)); if (!L) return false;
       for (const [ax, ay, bx, by, hw] of L) { const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-9; let t = ((x - ax) * dx + (y - ay) * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; const qx = ax + dx * t - x, qy = ay + dy * t - y; if (qx * qx + qy * qy < (hw + 0.1) * (hw + 0.1)) return true; }
       return false; };
+    const EDGE_M = 5.35, nearEdge = (x, y) => x < EDGE_M || y < EDGE_M || x > 1000 - EDGE_M || y > 1000 - EDGE_M;
     const isJ = (x, y) => J.has(Math.round(x * 2) + ',' + Math.round(y * 2));
     const out = { key, origin: [ox, oy], prov: PROV, roads: [], kinds: {} };
     const buf = {}; KINDS.forEach(k => buf[k] = []);
@@ -143,7 +144,8 @@
           if (P.lamp_side.v === 'median' && r.c >= 3) q = [pt[0], pt[1]];
           else if (P.lamp_side.v === 'both') q = side(pt, (k % 2 ? 1 : -1) * (hw + 0.8));
           else q = side(pt, -(hw + 0.8));
-          if (onAsphalt(q[0], q[1])) { const alt = [side(pt, -(hw + 0.8)), side(pt, hw + 0.8)].find(c => !onAsphalt(c[0], c[1])); if (!alt) continue; q = alt; }
+          // nearEdge: האריח לא רואה את כבישי האריח השכן, ולכן ברצועת הקצה (חצי הרוחב המרבי + 0.1) פנס עלול ליפול על אספלט של השכן (3 פנסים ב-v0.7.0)
+          if (onAsphalt(q[0], q[1]) || nearEdge(q[0], q[1])) { const alt = [side(pt, -(hw + 0.8)), side(pt, hw + 0.8)].find(c => !onAsphalt(c[0], c[1]) && !nearEdge(c[0], c[1])); if (!alt) continue; q = alt; }
           if (occ(q[0], q[1])) continue;
           push(P.lamp_kind, q[0], q[1], pt[2], (Number(P.lamp_h_m.v) || 8) / 8, ri);
         }
