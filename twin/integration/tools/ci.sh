@@ -53,6 +53,8 @@ unit() {
   run "לוח פינג-פונג: #7 משואות מוסתרות מקרוב, #14 תעשייה ותפרי אריחים" node integration/tools/test-pingpong-7-14.js
   run "תג גרסה אמיתי + שער תקציב 250k/120 (משימה 6)" node integration/tools/test-version-budget.js
   run "מצב אזורי: פענוח YZR1, נתוני האזור (אריחים, ספירות, תוויות, ים), אשדוד לא השתנתה" node integration/tools/test-regional.js
+  run "קוהרנטיות כבישים (עיר/אזור/עוגני ITM)" node integration/tools/roads-coherence/check.js --strict
+  run "כבישים: סינון כפילויות בטעינה (164_632)" node integration/tools/roads-coherence/test-dedupe.js
   run "מודיעין עירוני: נתוני אשדוד (מקורות, מיקומים בתוך העיר, צוות אדום), אבטחת HTML" node integration/tools/test-intel.js
   run "שרתי בדיקת הדפדפן נסגרים (בלי תקיעה בצינור)" servers_selftest
 }
