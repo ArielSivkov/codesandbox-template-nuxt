@@ -178,6 +178,16 @@
       ? '<p class="note">הנקודה בתוך תחום האריחים הטעונים — אפשר לטוס אליה ישירות.</p>'
       : '<p class="note">מחוץ לתחום האריחים הטעונים כרגע — כרטיס מידע בלבד.</p>';
     const flyBtn = canFly ? '<button class="btn pri" id="yzPcFly">✈ טוס למוקד</button>' : '';
+    let gmUrl = null;
+    if (Number.isFinite(pt.itm_e) && Number.isFinite(pt.itm_n)) {
+      if (root && root.ITM && typeof root.ITM.govmapUrl === 'function') {
+        gmUrl = root.ITM.govmapUrl(pt.itm_e, pt.itm_n);
+      } else if (pt.itm_e >= 100000 && pt.itm_e <= 300000 && pt.itm_n >= 350000 && pt.itm_n <= 820000) {
+        gmUrl = `https://www.govmap.gov.il/?c=${Math.round(pt.itm_e)},${Math.round(pt.itm_n)}&z=10&lay=SUB_GUSH_ALL,PARCEL_ALL`;
+      }
+    }
+    const gmBtn = gmUrl ? `<a class="btn" style="padding:4px 9px;min-height:28px;font-size:12px" target="_blank" rel="noopener noreferrer" href="${esc(gmUrl)}">🗺 גוש/חלקה ב-GovMap</a>` : '';
+    const actsHtml = (flyBtn || gmBtn) ? `<div class="acts">${flyBtn}${gmBtn}</div>` : '';
     return `<h2><span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${esc(pt.color)};flex:0 0 auto"></span>${esc(pt.name_he)}<button class="btn x" id="yzPcX" aria-label="סגירה">✕</button></h2>`
       + `<table>`
       + `<tr><td>קטגוריה</td><td><span class="tag" style="background:${esc(pt.color)}33;color:${esc(pt.color)};margin:0">${esc(pt.category)}</span></td></tr>`
@@ -187,7 +197,7 @@
       + `<tr><td>קואורדינטות (ITM)</td><td class="ltr">${pt.itm_e}, ${pt.itm_n}</td></tr>`
       + `</table>`
       + flyNote
-      + (flyBtn ? `<div class="acts">${flyBtn}</div>` : '');
+      + actsHtml;
   }
 
   const core = Object.freeze({
@@ -236,6 +246,10 @@
     visibleMode: null,
     visibleCount: 0,
     labelCount: 0,
+    legSig: '',
+    scopeCats: null,
+    scopeTotal: 0,
+    scopeIsLocal: false,
     ui: { style: null, layer: null, legend: null },
     nodes: [],
     keyFn: null,
@@ -368,7 +382,7 @@
 #yzPcLegend .hdr{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:700}
 #yzPcLegend .cats{display:none;flex-wrap:wrap;gap:4px;margin-top:6px}
 #yzPcLegend.open .cats{display:flex}
-#yzPcLegend .cat{display:inline-flex;align-items:center;gap:4px;font:inherit;font-size:11px;color:#eef3f8;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:2px 7px;cursor:pointer}
+#yzPcLegend .cat{display:inline-flex;align-items:center;gap:4px;font:inherit;font-size:11px;color:#eef3f8;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:3px 8px;min-height:28px;cursor:pointer}
 #yzPcLegend .cat.on{border-color:#f2b84b;background:rgba(242,184,75,.2)}
 #yzPcLegend .sw{width:8px;height:8px;border-radius:50%;display:inline-block}`;
     document.head.appendChild(st);
@@ -389,17 +403,22 @@
   function renderLegend() {
     const el = S.ui.legend;
     if (!el) return;
+    const useLocal = !!S.scopeIsLocal && S.scopeCats;
+    const catMap = useLocal ? S.scopeCats : S.categories;
     const cats = Object.keys(S.categories);
-    const total = S.features.length;
+    const total = useLocal ? S.scopeTotal : S.features.length;
+    const title = useLocal ? `📍 מוקדי כוח באזור · ${total}` : `📍 מוקדי כוח · ${total}`;
+    const shownCats = useLocal ? cats.filter(c => (catMap[c] || 0) > 0 || S.activeCat === c) : cats;
     const chips = [`<button class="cat ${S.activeCat === null ? 'on' : ''}" data-cat="">הכל (${total})</button>`]
-      .concat(cats.map(c => `<button class="cat ${S.activeCat === c ? 'on' : ''}" data-cat="${esc(c)}"><span class="sw" style="background:${esc(categoryColor(c))}"></span>${esc(c)} (${S.categories[c]})</button>`));
-    el.innerHTML = `<div class="hdr" id="yzPcLegHdr"><span>📍 מוקדי כוח · ${total}</span><span style="margin-inline-start:auto;opacity:.75">${el.classList.contains('open') ? '▴' : '▾'}</span></div><div class="cats">${chips.join('')}</div>`;
+      .concat(shownCats.map(c => `<button class="cat ${S.activeCat === c ? 'on' : ''}" data-cat="${esc(c)}"><span class="sw" style="background:${esc(categoryColor(c))}"></span>${esc(c)} (${catMap[c] || 0})</button>`));
+    el.innerHTML = `<div class="hdr" id="yzPcLegHdr"><span>${title}</span><span style="margin-inline-start:auto;opacity:.75">${el.classList.contains('open') ? '▴' : '▾'}</span></div><div class="cats">${chips.join('')}</div>`;
     const hdr = $('yzPcLegHdr');
     if (hdr) hdr.onclick = () => { el.classList.toggle('open'); renderLegend(); };
     el.querySelectorAll('.cat').forEach(btn => {
       btn.onclick = () => {
         const c = btn.dataset.cat || null;
         S.activeCat = (S.activeCat === c) ? null : c;
+        S.legSig = '';
         renderLegend();
         refresh();
       };
@@ -506,11 +525,21 @@
     const tz = D ? (num(D.tz) || 0) : 0;
 
     const visibleItems = [];
+    const localCats = mode === 'city' ? {} : null;
+    let localTotal = 0;
     for (let i = 0; i < S.nodes.length; i++) {
       const node = S.nodes[i];
       const pt = node.pt;
       node.visible = false;
       node.showLabel = false;
+      let scCity = null;
+      if (mode === 'city') {
+        scCity = node.sc || (node.sc = toScenePoint(pt));
+        if (scCity && cityPinVisible(scCity, S.W.data && S.W.data.bounds, cam.position, CITY_MAX_DIST_M)) {
+          localTotal++;
+          localCats[pt.category] = (localCats[pt.category] || 0) + 1;
+        }
+      }
       if (S.activeCat && pt.category !== S.activeCat) {
         node.el.style.display = 'none';
         continue;
@@ -526,7 +555,7 @@
         if (!vis) { node.el.style.display = 'none'; continue; }
         tmpV.set(v3[0], v3[1], v3[2]).project(cam);
       } else if (mode === 'city') {
-        const sc = node.sc || (node.sc = toScenePoint(pt));
+        const sc = scCity;
         if (!sc || !cityPinVisible(sc, S.W.data && S.W.data.bounds, cam.position, CITY_MAX_DIST_M)) { node.el.style.display = 'none'; continue; }
         const gy = (S.W.data && typeof S.W.data.H === 'function') ? Math.max(0, S.W.data.H(sc.x, sc.z)) : 0;
         tmpV.set(sc.x, gy + CITY_PIN_H_M, sc.z).project(cam);
@@ -572,7 +601,23 @@
     }
     S.visibleCount = visibleItems.length;
     S.labelCount = labelCount;
-    if (mode === 'city' && !visibleItems.length) hideAll();
+    const isLocal = mode === 'city';
+    const legSig = isLocal ? ('city:' + localTotal + ':' + (S.activeCat || '')) : ('nat:' + S.features.length + ':' + (S.activeCat || ''));
+    if (legSig !== S.legSig) {
+      S.scopeIsLocal = isLocal;
+      S.scopeTotal = isLocal ? localTotal : S.features.length;
+      S.scopeCats = isLocal ? localCats : S.categories;
+      S.legSig = legSig;
+      renderLegend();
+    }
+    if (mode === 'city' && !visibleItems.length) {
+      if (S.activeCat) {
+        S.ui.layer.style.display = 'none';
+        if (S.ui.legend) S.ui.legend.style.display = 'block';
+      } else {
+        hideAll();
+      }
+    }
   }
 
   const api = {
@@ -594,6 +639,7 @@
       error: S.error,
     }),
     setCity: v => { S.cityOn = !!v; refresh(); return S.cityOn; },
+    setCategory: c => { S.activeCat = c ? String(c) : null; S.legSig = ''; renderLegend(); refresh(); return S.activeCat; },
     openCard,
     selectById,
     flyToPoint,

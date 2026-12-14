@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  const D = { on: false, gen: 0, tx: 0, tz: 0, dist: 260, layer: 'none', draw: false, pts: [], ov: new Map(), grp: null, plotObj: null, pinch: null, ui: null, search: '' };
+  const D = { on: false, gen: 0, tx: 0, tz: 0, dist: 260, layer: 'none', ovOpacity: 0.78, draw: false, pts: [], ov: new Map(), grp: null, plotObj: null, pinch: null, ui: null, search: '' };
   const safeNum = v => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
   const fmt = (n, d = 0) => { const v = typeof n === 'symbol' ? 0 : Number(n); return (Number.isFinite(v) ? v : 0).toLocaleString('he-IL', { maximumFractionDigits: d, minimumFractionDigits: d }); };
   const esc = s => (s == null || typeof s === 'symbol') ? '' : String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -26,8 +26,18 @@
     }
     if (!pos.length) return null;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.88, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: D.ovOpacity, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4 }));
     m.renderOrder = 2; return m;
+  }
+  function setLayerOpacity(v) {
+    const n = safeNum(v);
+    if (Number.isFinite(n)) D.ovOpacity = Math.max(0.25, Math.min(0.95, n));
+    for (const m of D.ov.values()) {
+      if (m && m.material) { m.material.opacity = D.ovOpacity; m.material.needsUpdate = true; }
+    }
+    const valEl = $('yzLegOpVal');
+    if (valEl) valEl.textContent = Math.round(D.ovOpacity * 100) + '%';
+    return D.ovOpacity;
   }
   function clearOverlay() { for (const m of D.ov.values()) { try { if (D.grp && D.grp.remove) D.grp.remove(m); } catch (_) {} try { if (m && m.geometry && m.geometry.dispose) m.geometry.dispose(); } catch (_) {} try { if (m && m.material && m.material.dispose) m.material.dispose(); } catch (_) {} } D.ov.clear(); }
   function setLayer(l) { if (l !== 'none' && l !== 'height' && l !== 'conf') return; D.layer = l; clearOverlay(); if (l !== 'none' && WLD && WLD.data && WLD.data.tiles) for (const t of WLD.data.tiles.values()) addTileOv(t); renderBar(); legend(); }
@@ -59,8 +69,10 @@
     return { tot, meas, ovN };
   }
   function legend() { const el = $('yzLeg'); if (!el) return; el.style.display = D.layer === 'none' || !D.on ? 'none' : 'block';
+    const opPct = Math.round(D.ovOpacity * 100);
+    const opCtrl = `<label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11px"><span>שקיפות</span><input id="yzLegOp" type="range" min="0.25" max="0.95" step="0.05" value="${D.ovOpacity.toFixed(2)}" aria-label="שקיפות שכבה" style="flex:1;accent-color:#f2b84b;min-height:24px"><span id="yzLegOpVal">${opPct}%</span></label>`;
     if (D.layer === 'height') {
-      el.innerHTML = '<b>גובה בניין</b><div class="lg" style="background:linear-gradient(90deg,#2e6bd9,#33bf99,#fad44d,#ed5c40)"></div><span>0</span><span style="float:left">60+ מ׳</span>';
+      el.innerHTML = '<b>גובה בניין</b><div class="lg" style="background:linear-gradient(90deg,#2e6bd9,#33bf99,#fad44d,#ed5c40)"></div><span>0</span><span style="float:left">60+ מ׳</span>' + opCtrl;
     } else {
       const st = measuredStats();
       const note = st.meas > 0
@@ -68,8 +80,13 @@
         : st.ovN > 0
           ? `<div style="color:#8ee8b3">זמינים ${fmt(st.ovN)} בניינים מדודים (GIS שכבה 13, ±0.55 מ׳; באזור הטעון כרגע משוער)</div>`
           : '<div style="color:#ffb39a">באזור הטעון כרגע כל הגבהים משוערים — אין עדיין עוגני מדידה</div>';
-      el.innerHTML = '<b>ודאות הגובה</b><div>🟩 נמדד · 🟨 מקור חיצוני · 🟥 משוער (כלל אצבע)</div>' + note;
+      const sw = (hex, lbl) => `<span style="display:inline-flex;align-items:center;gap:3px;margin-inline-end:5px"><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${hex}"></i>${lbl}</span>`;
+      el.innerHTML = '<b>ודאות הגובה</b><div style="display:flex;flex-wrap:wrap;gap:2px;margin:3px 0">'
+        + sw('#33bf73', 'נמדד') + sw('#73cc66', 'גבוה') + sw('#facc4d', 'מקור חיצוני') + sw('#ed5c40', 'משוער')
+        + '</div>' + note + opCtrl;
     }
+    const opIn = $('yzLegOp');
+    if (opIn) opIn.oninput = () => setLayerOpacity(opIn.value);
     syncLegPos(); }
 
   // ---------- שרטוט מגרש
@@ -273,7 +290,7 @@
   function aerialHide(world, alt, dt) {
     AH.t -= dt; const band = alt > 2500 ? 3 : alt > 1200 ? 2 : alt > 700 ? 1 : 0; if (AH.t > 0 && band === AH.band) return; AH.t = 0.4; AH.band = band;
     const W = world.data.W, keep = new Set([W.root, world.sky, W.sea, D.grp, window.YZFar && window.YZFar.grp]);
-    for (const o of world.scene.children) { if (o.isLight || keep.has(o) || (o.name === 'yz:buildings') || (o.name === 'yz:maritime' && band < 3) || (o.name === 'yz:vegetation' && band < 2)) continue;
+    for (const o of world.scene.children) { if (o.isLight || keep.has(o) || (o.name === 'yz:buildings') || (o.name === 'yz:maritime' && band < 3) || (o.name === 'yz:vegetation' && band < 3)) continue;
       const hide = band >= 1 && !(o.isObject3D && o.type === 'Object3D' && !o.children.length);
       if (hide && o.visible) { o.visible = false; AH.hidden.add(o); } else if (!hide && AH.hidden.has(o)) { o.visible = true; AH.hidden.delete(o); } }
     for (const t of W.tiles.values()) if (t.roadGrp) for (const m of t.roadGrp.children) if (m.material === W.MAT.walk) m.visible = band < 2;
@@ -384,7 +401,7 @@
 
   if (typeof window === 'undefined' || typeof YZW === 'undefined') return;
   try {
-    window.YZDev = { D, GS, drop: (x, y) => dropHere(x, y), addPoint: (...a) => addPoint(...a), finish: () => finishPlot(), showPlotCard: () => showPlotCard(), stats: () => plotStats(), validate: (p, c) => validate(p, c), setLayer: l => setLayer(l), startDraw: () => { D.draw = true; D.pts = []; drawPlot(); renderBar(); },
+    window.YZDev = { D, GS, drop: (x, y) => dropHere(x, y), addPoint: (...a) => addPoint(...a), finish: () => finishPlot(), showPlotCard: () => showPlotCard(), stats: () => plotStats(), validate: (p, c) => validate(p, c), setLayer: l => setLayer(l), setLayerOpacity: v => setLayerOpacity(v), startDraw: () => { D.draw = true; D.pts = []; drawPlot(); renderBar(); },
       set(o) { if (!o || typeof o !== 'object') return; const nd = o.dist != null ? safeNum(o.dist) : NaN, nt = o.tilt != null ? safeNum(o.tilt) : NaN, ny = o.yaw != null ? safeNum(o.yaw) : NaN; if (Number.isFinite(nd)) D.dist = clampD(nd); if (Number.isFinite(nt)) D.phi = Math.max(phiMin(D.dist), Math.min(PHI_MAX, nt * Math.PI / 180)); if (Number.isFinite(ny) && WLD && WLD.G27 && WLD.G27.S && WLD.G27.S.cam) WLD.G27.S.cam.yaw = ny * Math.PI / 180; kill(); if (D.on && WLD) placeCam(); },
       get() { const yaw = (WLD && WLD.G27 && WLD.G27.S && WLD.G27.S.cam && Number.isFinite(WLD.G27.S.cam.yaw)) ? WLD.G27.S.cam.yaw * 180 / Math.PI : 0; const camY = (WLD && WLD.camera && WLD.camera.position && Number.isFinite(WLD.camera.position.y)) ? WLD.camera.position.y : 0; return { dist: D.dist, tilt: D.phi * 180 / Math.PI, yaw, tx: D.tx, tz: D.tz, camY }; }, place: () => placeCam(), phiMin, pick: (x, y) => pickBuilding(x, y) };
   } catch (_) {}
@@ -544,7 +561,7 @@
         else { if (f) { f.near = 1e12; f.far = 2e12; } cam.near = Math.max(1000, alt * 0.2); cam.far = D.dist + RE * 2.2; }
         cam.updateProjectionMatrix();
         D.rcap = alt < 400 ? 1600 : alt < 1500 ? 2000 : alt < 6000 ? 3000 : alt < 20000 ? 2200 : 600;
-        D.hcap = alt < 400 ? null : alt < 900 ? 600 : 0;
+        D.hcap = alt < 450 ? null : alt < 950 ? 650 : alt < 1500 ? 420 : 0;
         W.root.visible = alt < 9000; aerialHide(world, alt, dt);
         if (window.YZFar) window.YZFar.view = { tx: D.tx, tz: D.tz, dist: D.dist, alt };
         if (world.sunLight && world.sky) {

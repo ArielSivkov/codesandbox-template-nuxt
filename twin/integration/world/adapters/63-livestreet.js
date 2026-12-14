@@ -239,13 +239,13 @@
           const mx = o.cx + o.ux * am + fx * dm, mz = o.cz + o.uz * am + fz * dm;
           // להשאיר חלון נקי מתחת לרחבת השחמט כדי ששיפוע הקרקע לא יחתוך את הריצוף
           if (Math.hypot(mx - chP.x, mz - chP.z) < 2.2) continue;
-          quad(A_prop, ptL(aa0, dd0, 0.035), ptL(aa1, dd0, 0.035), ptL(aa1, dd1, 0.035), ptL(aa0, dd1, 0.035), LOT_C);
+          quad(A_prop, ptL(aa0, dd0, 0.09), ptL(aa1, dd0, 0.09), ptL(aa1, dd1, 0.09), ptL(aa0, dd1, 0.09), LOT_C);
         }
         // קווי תאי חניה ניצבים לבנים שחוקים (061/063)
         for (let k = 0; k <= 7; k++) {
           const a = -o.L / 2 + 0.8 + k * 2.75; if (a > o.L / 2 - 0.5) break;
           const dd0 = o.D / 2 + 2.0, dd1 = o.D / 2 + 6.9;
-          quad(A_prop, ptL(a - 0.05, dd0, 0.055), ptL(a + 0.05, dd0, 0.055), ptL(a + 0.05, dd1, 0.055), ptL(a - 0.05, dd1, 0.055), LINEW);
+          quad(A_prop, ptL(a - 0.05, dd0, 0.105), ptL(a + 0.05, dd0, 0.105), ptL(a + 0.05, dd1, 0.105), ptL(a - 0.05, dd1, 0.105), LINEW);
         }
       }
       // 2) גדר ושער כחול־טורקיז של בית ספר גאולים + שלטים + מעקה חסימה אדום־חום + שני דגלי ישראל (night-2026-11-30-4.jpg + 003)

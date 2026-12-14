@@ -67,7 +67,9 @@
     /ocean/i,
     /yzw_adapter14/i,
     /yzw_coalesced/i,
-    /yzw_instanced/i
+    /yzw_instanced/i,
+    /beautyday/i,
+    /livestreet/i
   ]);
 
   function safeStr(v, fb) {
@@ -101,6 +103,15 @@
   function canUseVertexColorBucket(mat) {
     if (!mat || Array.isArray(mat)) return false;
     if (mat.isShaderMaterial || mat.isRawShaderMaterial) return false;
+    if (mat.userData && (mat.userData.uClubLamp || mat.userData.uLsLamp || mat.userData.noCoalesce)) return false;
+    if (typeof mat.onBeforeCompile === 'function') {
+      var proto = Object.getPrototypeOf(mat);
+      var defaultHook = (typeof THREE !== 'undefined' && THREE && THREE.Material && THREE.Material.prototype && THREE.Material.prototype.onBeforeCompile)
+        || (proto && proto !== Object.prototype ? proto.onBeforeCompile : null);
+      if (Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile') && mat.onBeforeCompile !== defaultHook) {
+        return false;
+      }
+    }
     if (mat.map || mat.normalMap || mat.roughnessMap || mat.metalnessMap || mat.alphaMap || mat.emissiveMap) return false;
     if (mat.transparent && safeNum(mat.opacity !== undefined ? mat.opacity : 1, 1) < 0.99) return false;
     if (mat.wireframe) return false;
