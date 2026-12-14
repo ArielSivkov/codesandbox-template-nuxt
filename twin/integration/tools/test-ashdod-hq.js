@@ -15,6 +15,10 @@ const P = M.PURE;
 ok(M && M.ACTIVE === false, 'בלי ?scene=ashdod-hq המתאם לא פעיל (ACTIVE=false)');
 ok(/adapters\/49-ashdod-hq\.js/.test(fs.readFileSync(path.join(WORLD, 'index.html'), 'utf8')), 'index.html טוען את 49-ashdod-hq.js');
 
+// 1א) השכבה נראית גם מלמעלה: 40-dev מסתיר כל אובייקט בסצנה מעל 700 מ', חוץ ממה שמסומן aerialKeep
+ok(/userData\.aerialKeep/.test(fs.readFileSync(path.join(WORLD, 'adapters', '40-dev.js'), 'utf8')), '40-dev.js משאיר גלויים במבט אווירי אובייקטים עם userData.aerialKeep');
+ok(/grp\.userData\.aerialKeep = true/.test(fs.readFileSync(path.join(WORLD, 'adapters', '49-ashdod-hq.js'), 'utf8')), 'קבוצת מטה אשדוד מסומנת aerialKeep');
+
 // 2) הנתונים: מקור iPlan, ליבת מטרופול, שלוש קטגוריות
 ok(/ags\.iplan\.gov\.il\/.*Xplan\/MapServer\/1/.test(D.source), 'מקור הנתונים הוא שירות Xplan של iPlan');
 const core = D.plans.filter(p => p.core);

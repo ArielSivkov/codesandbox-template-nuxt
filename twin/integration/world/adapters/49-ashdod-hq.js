@@ -83,7 +83,7 @@
   function build() {
     clearScene();
     const W = S.W, THREE = (W && W.THREE) || root.THREE; if (!W || !THREE || !W.scene || !S.data) return;
-    const grp = new THREE.Group(); grp.name = 'yz-ashdod-hq'; grp.renderOrder = 990;
+    const grp = new THREE.Group(); grp.name = 'yz-ashdod-hq'; grp.renderOrder = 990; grp.userData.aerialKeep = true;   // שכבת תכנון: צריך לראות אותה דווקא מלמעלה (40-dev מסתיר מעל 700 מ')
     const fills = {}, lines = {}, walls = {};
     for (const k of CAT_ORDER) {
       fills[k] = new THREE.MeshBasicMaterial({ color: CAT[k].fill, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
