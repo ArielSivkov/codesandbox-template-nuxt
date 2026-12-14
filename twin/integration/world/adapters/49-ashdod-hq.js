@@ -197,6 +197,7 @@
     return `<h3>${CAT[k].ic} ${esc(p.n)}</h3>
 <p><span class="tag ok">מקור: iPlan</span> <span class="k">${esc(p.num)} · ${esc(p.st)}</span></p>
 <p><span class="k">שטח התוכנית:</span> ${PURE.fmtInt(p.dunam)} דונם${p.core ? ' · <b>ליבת רובע החדשנות "מטרופול"</b>' : ''}</p>
+${p.core && S.data.metropol_facts ? `<div class="box"><span class="k">רובע מטרופול בכלל (לא רק התוכנית הזו):</span><br>${S.data.metropol_facts.lines.map(esc).join('<br>')}<br><span class="k" style="font-size:12px">מקור: <a href="${esc(PURE.safeUrl(S.data.metropol_facts.src))}" target="_blank" rel="noopener noreferrer">${esc(S.data.metropol_facts.src_he)}</a></span></div>` : ''}
 ${p.goal ? `<div class="box"><span class="k">מטרות התוכנית (מתוך iPlan):</span><br>${esc(p.goal)}</div>` : ''}
 ${q.length ? `<div class="box"><span class="k">שינוי בזכויות לפי iPlan:</span><br>${q.map(esc).join('<br>')}</div>` : `<p class="k">אין כמויות בנתוני iPlan לתוכנית הזו${p.core ? ' (שלב הודעה 77/78), ולכן לא מוצגות מסות "קיים מול מתוכנן"' : ''}.</p>`}
 ${p.ren ? `<p>♻ מקושר למתחם <b>${esc(p.ren)}</b> בשכבת המודיעין <span class="k">(${esc(p.renWhy)})</span></p>` : ''}
