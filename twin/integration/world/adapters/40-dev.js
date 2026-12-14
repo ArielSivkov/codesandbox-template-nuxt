@@ -37,6 +37,8 @@
     }
     const valEl = $('yzLegOpVal');
     if (valEl) valEl.textContent = Math.round(D.ovOpacity * 100) + '%';
+    const opEl = $('yzLegOp');
+    if (opEl) opEl.value = D.ovOpacity.toFixed(2);
     return D.ovOpacity;
   }
   function clearOverlay() { for (const m of D.ov.values()) { try { if (D.grp && D.grp.remove) D.grp.remove(m); } catch (_) {} try { if (m && m.geometry && m.geometry.dispose) m.geometry.dispose(); } catch (_) {} try { if (m && m.material && m.material.dispose) m.material.dispose(); } catch (_) {} } D.ov.clear(); }

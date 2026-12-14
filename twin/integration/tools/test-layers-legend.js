@@ -261,8 +261,12 @@ ok(
     const clampedHigh = ctx2.YZDev.setLayerOpacity(2.5);
     ok(Math.abs(clampedHigh - 0.95) < 1e-6 && Math.abs(ovMesh.material.opacity - 0.95) < 1e-6, `חסימת מקסימום שקיפות ל-0.95 ועדכון D.ov (בפועל: ${clampedHigh})`);
 
+    const opInput = doc2._reg('yzLegOp', makeEl('input', 'yzLegOp'));
+    opInput.value = '0.80';
+
     const mid = ctx2.YZDev.setLayerOpacity(0.55);
     ok(Math.abs(mid - 0.55) < 1e-6 && Math.abs(ovMesh.material.opacity - 0.55) < 1e-6, `עדכון שקיפות ל-0.55 מעדכן את חומר השכבה`);
+    ok(opInput.value === '0.55', `קריאה תכנותית אל setLayerOpacity מסנכרנת את ערך המחוון #yzLegOp (בפועל: ${opInput.value})`);
 
     const nanKeep = ctx2.YZDev.setLayerOpacity(NaN);
     ok(Math.abs(nanKeep - 0.55) < 1e-6, 'קלט NaN שומר על השקיפות הקיימת בלי קריסה');
