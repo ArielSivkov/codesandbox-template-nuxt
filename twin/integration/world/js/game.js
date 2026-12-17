@@ -158,6 +158,15 @@ function clothes(mesh) {
   else if (h < 0.83 && (s < 0.13 || (h > 0.6 && s < 0.27))) diffuseColor.rgb = uTop * n; }`); };
   m.customProgramCacheKey = () => 'w27_clothes'; return m;
 }
+let streetModelsLoaded = false;
+function ensureStreetModels() {
+  if (streetModelsLoaded) return;
+  streetModelsLoaded = true;
+  loadCharacter(); loadCarModel();
+}
+function isEyeBoot() {
+  try { return !!(window.YZ_PRES || /[?&]view=eye/.test(location.search || '')); } catch (_) { return false; }
+}
 /** דגם רכב CC0 (assets/pack: car_sedan.glb, 440 משולשים, 11KB) במקום קופסה. הלוגיקה (תנועה, התנגשות) לא משתנה. */
 async function loadCarModel() {
   try {
@@ -288,6 +297,7 @@ function setMode(m) {
   if (prev === 'drone') { /* הטייס עמד במקום כל הזמן */ }
   if (m === 'foot' || m === 'jet') S.vy = 0;
   S.mode = m;
+  if (S.started && (m === 'foot' || m === 'car' || m === 'heli' || m === 'jet' || m === 'drone')) ensureStreetModels();
   car.visible = m === 'car' || (car.visible && m !== 'car'); heli.visible = m === 'heli' || (heli.visible && m !== 'heli');
   // רכב/מסוק נשארים חונים במקום כשיוצאים – אפשר לחזור אליהם
   player.visible = m === 'foot' || m === 'jet' || m === 'drone'; jetpack.visible = m === 'jet'; drone.visible = m === 'drone' || (drone.visible && S.drone.landed);
@@ -403,7 +413,7 @@ function qty(b) {
 function preLink(b) {
   const q = qty(b), st = W.nearestStreet(b.cx, b.cz, 250);
   const srcName = hasOwn(SRC_HE, b.src) ? SRC_HE[b.src] : b.src;
-  const basis = `מעטפת בניין מתוך המשחק 27wrld (מפת לוח היזם): היקף ${fmt(q.P)} מ', גובה ${fmt(q.Hb, 1)} מ' (${b.floors} קומות, ${b.conf >= 2 ? 'משוער' : 'מקור: ' + srcName}), חזיתות ${fmt(q.gross)} מ"ר ברוטו / ${fmt(q.net)} מ"ר נטו, גג ${fmt(q.roof)} מ"ר. כמויות משוערות – לאימות במדידה. ${/^ovt:/.test(String(b.id)) ? 'מזהה מקור (Overture/Microsoft, ODbL)' : 'מזהה OSM'} ${b.id}.`;
+  const basis = `מעטפת בניין מתוך התאום הדיגיטלי עולם 27 (מפת לוח היזם): היקף ${fmt(q.P)} מ', גובה ${fmt(q.Hb, 1)} מ' (${b.floors} קומות, ${b.conf >= 2 ? 'משוער' : 'מקור: ' + srcName}), חזיתות ${fmt(q.gross)} מ"ר ברוטו / ${fmt(q.net)} מ"ר נטו, גג ${fmt(q.roof)} מ"ר. כמויות משוערות – לאימות במדידה. ${/^ovt:/.test(String(b.id)) ? 'מזהה מקור (Overture/Microsoft, ODbL)' : 'מזהה OSM'} ${b.id}.`;
   const pre = { lines: [{ id: 'P001', qty: 1 }, { id: 'P002', qty: Math.round(q.gross) }, { id: 'P037', qty: Math.round(q.net) }, { id: 'P031', qty: Math.round(q.roof) }, { id: 'P035', qty: 1 }, { id: 'P088', qty: 1 }], basis, hint: st };
   return YAZAM + encodeURIComponent(JSON.stringify(pre));
 }
@@ -429,8 +439,18 @@ function showCard(b) {
     : (b.src === 'R' || b.src === 'N' || b.src === 'B'
       ? '<span class="tag low">משוער, לא נמדד</span>'
       : '<span class="tag ' + cf[1] + '">משוער · ביטחון ' + cf[0] + '</span>');
+  const smpItm = W.toITM ? W.toITM(b.cx, b.cz) : null;
+  const realItm = smpItm && window.ITM && typeof window.ITM.sampleToItm === 'function' ? window.ITM.sampleToItm(smpItm.E, smpItm.N) : smpItm;
+  const gmUrl = realItm && window.ITM && typeof window.ITM.govmapUrl === 'function' ? window.ITM.govmapUrl(realItm.E, realItm.N) : null;
+  const xpUrl = realItm && window.ITM && typeof window.ITM.xplanQueryUrl === 'function' ? window.ITM.xplanQueryUrl(realItm.E, realItm.N) : null;
+  const hdUrl = window.ITM && typeof window.ITM.ashdodHandasaUrl === 'function' ? window.ITM.ashdodHandasaUrl() : 'https://ashdod-kiosk.complot.co.il/SitePages/gush2.aspx';
+  const ovtNote = /^ovt:/.test(String(b.id)) ? ' · מעטפת הבניין: Overture Maps Foundation / Microsoft (ODbL)' : '';
+  const footNote = isMeasured
+    ? `הגובה נמדד (${esc(srcLabel)}, ±${fmt(b.sigma, 2)} מ׳, מקור אחד). מאמתים בשטח לפני הגשה. נתוני מפה © תורמי OpenStreetMap${ovtNote}.`
+    : `הגובה והקומות הם הערכה (${esc(srcLabel)}). מודדים בשטח לפני שליחה ללקוח. נתוני מפה © תורמי OpenStreetMap${ovtNote}.`;
   $('card').innerHTML = `<h2>${biz ? '🏪 ' + esc(BIZ.name) : own ? '⭐ הנכס שלי' : '🏢 בניין'}${b.name && !biz ? ' · ' + esc(b.name) : ''}<button class="btn x" id="cClose" aria-label="סגירה">✕</button></h2><table>` +
     row('כתובת', st ? esc(st) + ' <span class="tag">רחוב קרוב, משוער</span>' : 'לא ידוע') +
+    (realItm ? row('קואורדינטות ITM', `<span class="ltr">${Math.round(realItm.E)}, ${Math.round(realItm.N)}</span>`) : '') +
     row(/^ovt:/.test(String(b.id)) ? 'מזהה מקור (Overture)' : 'מזהה OSM', `<span class="ltr">${esc(b.id)}</span>`) + row('סוג', esc(typeLabel) + (b.ty && b.ty !== 'ind' ? ' <span class="tag">' + ({ villa: 'וילה / בית פרטי', block: 'בלוק מגורים', tower: 'מגדל' }[b.ty] || '') + ' · נגזר מצורה</span>' : '')) +
     row('קומות', `${b.floors} <span class="tag">טווח ${b.fl}–${b.fh}</span>`) +
     row('גובה', `${fmt(b.h, 1)} מ' ± ${fmt(b.sigma, 1)} ${hTag}`) +
@@ -441,8 +461,9 @@ function showCard(b) {
     row('חזיתות ברוטו', `${fmt(q.gross)} מ"ר <span class="tag">טווח ${fmt(q.lo)}–${fmt(q.hi)}</span>`) + row(`חזיתות נטו (בניכוי ${OPEN * 100}% פתחים)`, fmt(q.net) + ' מ"ר') + row('גג', fmt(q.roof) + ' מ"ר') + '</table>' +
     `<div class="acts"><button class="btn ${own ? '' : 'pri'}" id="cMine">${own ? '✖ בטל סימון נכס' : '⭐ סמן כנכס שלי'}</button><a class="btn pri" id="cQuote" href="${preLink(b)}" target="_blank" rel="noopener">🧾 פתח הצעה בלוח היזם</a>` +
     (biz ? `<button class="btn" id="cBiz">🚪 היכנס לעסק</button>` : own ? `<button class="btn" id="cIn">🚪 היכנס לנכס</button>` : '') + `</div>` +
-    `<div class="acts"><button class="btn" id="cSun">☀️ שעות שמש בחזיתות</button></div><div id="cSunOut"></div>` +
-    `<p class="note">הגובה והקומות הם הערכה (${esc(srcLabel)}). מודדים בשטח לפני שליחה ללקוח. נתוני מפה © תורמי OpenStreetMap${/^ovt:/.test(String(b.id)) ? ' · מעטפת הבניין: Overture Maps Foundation / Microsoft (ODbL)' : ''}.</p>`;
+    `<div class="acts"><button class="btn" id="cSun">☀️ שעות שמש בחזיתות</button><button class="btn" id="cPres">🎬 הדמיית פרויקט וצל</button></div>` +
+    `<div class="acts">${gmUrl ? `<a class="btn" target="_blank" rel="noopener" href="${esc(gmUrl)}">🗺 GovMap</a>` : ''}${xpUrl ? `<button class="btn" id="cXplan">📋 תב״ע וחלקה</button>` : ''}<a class="btn" target="_blank" rel="noopener" href="${esc(hdUrl)}">🏛 הנדסה אשדוד</a></div><div id="cXplanOut"></div><div id="cSunOut"></div>` +
+    `<p class="note">${footNote}</p>`;
   $('card').style.display = 'block';
   document.body.classList.add('yz-card-open');
   $('cClose').onclick = closeCard;
@@ -450,6 +471,32 @@ function showCard(b) {
   if ($('cBiz')) $('cBiz').onclick = () => { closeCard(); enterInterior('biz', b); };
   if ($('cIn')) $('cIn').onclick = () => { closeCard(); enterInterior('own', b); };
   $('cSun').onclick = () => sunCard(b);
+  if ($('cPres')) $('cPres').onclick = () => { if (window.YZW && YZW.world && YZW.world.player) YZW.world.player.selected = b; closeCard(); if (window.YZW && typeof YZW.setMode === 'function') YZW.setMode('present'); };
+  if ($('cXplan') && xpUrl) $('cXplan').onclick = async () => {
+    const out = $('cXplanOut'); if (!out) return;
+    out.innerHTML = '<p class="note">שולף תב״ע ממינהל התכנון (XPLAN)…</p>';
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const tm = ac ? setTimeout(() => ac.abort(), 4000) : null;
+    try {
+      const res = await fetch(xpUrl, ac ? { signal: ac.signal } : undefined);
+      if (tm) clearTimeout(tm);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      const feats = Array.isArray(data && data.features) ? data.features.slice(0, 5) : [];
+      if (!feats.length) { out.innerHTML = '<p class="note">לא נמצאו תכניות מקוונות (XPLAN) בנקודה זו — פתחו ב-GovMap או בפורטל ההנדסה.</p>'; return; }
+      const rowsHtml = feats.map(f => {
+        const a = (f && f.attributes) || {};
+        const safeUrl = window.ITM && typeof window.ITM.safeMavatUrl === 'function' ? window.ITM.safeMavatUrl(a.pl_url) : null;
+        const num = esc(a.pl_number || '—');
+        const link = safeUrl ? `<a target="_blank" rel="noopener" href="${esc(safeUrl)}">${num}</a>` : num;
+        return `<tr><td class="ltr">${link}</td><td>${esc(a.pl_name || '')}${a.station_desc ? ' <span class="tag">' + esc(a.station_desc) + '</span>' : ''}</td></tr>`;
+      }).join('');
+      out.innerHTML = `<h3>📋 תכניות בניין עיר (XPLAN)</h3><table>${rowsHtml}</table>`;
+    } catch (_) {
+      if (tm) clearTimeout(tm);
+      out.innerHTML = `<p class="note">שליפה ישירה מ-XPLAN אינה זמינה בדפדפן זה — עברו ל-${gmUrl ? `<a target="_blank" rel="noopener" href="${esc(gmUrl)}">GovMap</a> או ` : ''}<a target="_blank" rel="noopener" href="${esc(hdUrl)}">פורטל ההנדסה העירוני</a>.</p>`;
+    }
+  };
 }
 /** שעות שמש ישירה בחזיתות (21.12 / 21.6) עם טווח מאי־ודאות גובה השכנים (±σ). מקורב – ראו SIM.sunHours */
 function sunCard(b) {
@@ -1025,7 +1072,7 @@ async function boot() {
     })();
     const sp = W.toScene(bootAt.E, bootAt.N); S.p.set(sp.x, 30, sp.z);
     camera.position.set(sp.x - 40, 60, sp.z + 40); camera.lookAt(sp.x, 0, sp.z);
-    loadCharacter(); loadCarModel();
+    if (!isEyeBoot()) ensureStreetModels();
     // מחכים לאריח הראשי + מינימום אריחים קרובים — שאר האריחים ממשיכים להגיע ברקע
     const primaryKey = Math.floor(bootAt.E / 1000) + '_' + Math.floor(bootAt.N / 1000);
     const t0 = performance.now();
@@ -1078,7 +1125,7 @@ async function spawnAtLatLon(lat, lon, acc, how) {
   if (W.isSea(c.x, c.z) && S.p.y < -1.4) S.p.y = -1.4; S.vy = 0; S.grounded = true; S.cam.yaw = S.heading;
   toast(`📍 התחלת במיקום שלך (±${Math.round(acc || 0)} מ' לפי הטלפון${how ? ' · ' + how : ''})`, 5); G27gps = { lat, lon, acc, how: how || null }; return true;
 }
-function start() { $('load').style.display = 'none'; S.started = true; S.t = 0; last = performance.now(); if (gpsOn() && !gpsAtBoot) setTimeout(gpsSpawn, 1200); if (!TOUCH) toast('WASD לתנועה · F להחלפת מצב · הקשה על בניין לפרטים', 4); else toast('ג׳ויסטיק משמאל · גרירה למצלמה · הקשה על בניין', 4); }
+function start() { $('load').style.display = 'none'; S.started = true; S.t = 0; last = performance.now(); if (!isEyeBoot()) ensureStreetModels(); if (gpsOn() && !gpsAtBoot) setTimeout(gpsSpawn, 1200); if (!window.YZ_PRES) { if (!TOUCH) toast('WASD לתנועה · F להחלפת מצב · הקשה על בניין לפרטים', 4); else toast('ג׳ויסטיק משמאל · גרירה למצלמה · הקשה על בניין', 4); } }
 requestAnimationFrame(frame); boot();
 
 // ---------- ממשק לבדיקות אוטומטיות

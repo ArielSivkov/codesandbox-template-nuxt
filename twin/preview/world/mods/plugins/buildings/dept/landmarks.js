@@ -27,6 +27,9 @@ const ON_TILE = [
   { id: 'w98483037', he: 'היכל התרבות אשדוד', conf: 'label', src: ['OSM: name=היכל התרבות אשדוד'], note: 'מרכז אמנויות הבמה (חיים דותן, 2012) נמצא באותו אזור לפי ויקיפדיה; זהות הטביעה לא אומתה – תווית בלבד' },
   { id: 'w238281900', he: 'מלון לאונרדו פלאזה', floors: 13, conf: 'medium', src: ['https://www.gadish.co.il/en/project/%D7%9E%D7%9C%D7%95%D7%9F-%D7%9C%D7%90%D7%95%D7%A0%D7%A8%D7%93%D7%95-%D7%A4%D7%9C%D7%90%D7%96%D7%94-%D7%90%D7%A9%D7%93%D7%95%D7%93/'], note: '10 קומות מלון + 3 מסחר; גובה במטרים לא פורסם – קומות × 3.3 (proc)' },
   { id: 'w321354658', he: 'מלון ווסט', floors: 9, conf: 'medium', src: ['https://www.timeout.com/israel/hotels/west-boutique-hotel-ashdod'], note: '"בניין בן 9 קומות מול הים"; גובה: קומות × 3.3 (proc)' },
+  { id: 'w532920578', he: 'בית החולים הציבורי אסותא אשדוד', h: 38, floors: 9, year: 2017, conf: 'high',
+    src: ['https://he.wikipedia.org/wiki/%D7%91%D7%99%D7%AA_%D7%94%D7%97%D7%95%D7%9C%D7%99%D7%9D_%D7%94%D7%A6%D7%99%D7%91%D7%95%D7%A8%D7%99_%D7%90%D7%A1%D7%95%D7%AA%D7%90_%D7%90%D7%A9%D7%93%D7%95%D7%93', 'twin/groundtruth/ashdod_reference.json'],
+    note: 'שטח טביעה 10,386 מ"ר, 9 קומות, גובה 38 מ\' (מאומת בקובץ הייחוס של אשדוד)' },
 ];
 
 // מודלים עצמאיים (אין טביעה באריח או שהיא לא מתאימה)

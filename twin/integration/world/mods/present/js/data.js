@@ -23,10 +23,29 @@
   const fetchJSON = async url => JSON.parse(td.decode(await fetchBuf(url)));
   function decodeRing(r, ox, oy) { if (!Array.isArray(r) || r.length < 2) return []; const a = []; let x = Number.isFinite(ox) ? ox : 0, y = Number.isFinite(oy) ? oy : 0; for (let i = 0; i + 1 < r.length; i += 2) { x += r[i] / 10; y += r[i + 1] / 10; a.push([x, y]); } return a; }
   const CONF = ['מאומת', 'גבוה', 'בינוני', 'נמוך'];
+  const _m2f = x => Math.max(1, Math.round((x - 1.0) / ((x - 1.0) / 3.0 >= 15 ? 3.45 : 3.0)));
+  const _sf = (x, st) => Math.max(1, Math.round((x - 1.0) / st));
+  const _RES_TY = /^(house|detached|semidetached_house|bungalow|roof|garages?|shed|kiosk|hut|greenhouse|cowshed|carport|apartments|residential|dormitory|terrace)$/;
+  const _PUB_TY = /^(commercial|retail|school|kindergarten|university|college|public|civic|synagogue|townhall|hospital|office|train_station|transportation|church|mosque|sports_hall|sports_centre|hotel)$/;
+  const _IND_TY = /^(industrial|warehouse|manufacture|hangar)$/;
+  function resolveOverrides(opts) {
+    if (opts && opts.overrides !== undefined) {
+      return (opts.overrides && typeof opts.overrides === 'object' && !Array.isArray(opts.overrides)) ? opts.overrides : null;
+    }
+    try {
+      if (root && root.YZ_BOVR && typeof root.YZ_BOVR === 'object' && !Array.isArray(root.YZ_BOVR)) return root.YZ_BOVR;
+    } catch (_) {}
+    try {
+      const par = root && root.parent;
+      if (par && par !== root && par.YZ_BOVR && typeof par.YZ_BOVR === 'object' && !Array.isArray(par.YZ_BOVR)) return par.YZ_BOVR;
+    } catch (_) {}
+    return null;
+  }
 
-  /** opts: { base:'data/', city:'ashdod', center:{E,N} | siteId, radius_m (ברירת מחדל 1100) } */
+  /** opts: { base:'data/', city:'ashdod', center:{E,N} | siteId, radius_m (ברירת מחדל 1100), overrides } */
   async function loadWorld(opts) {
     opts = (opts && typeof opts === 'object') ? opts : {};
+    const overrides = resolveOverrides(opts);
     const G = root && root.PGEO;
     if (!G || typeof G.centroid !== 'function' || typeof G.dedupe !== 'function') throw new Error('PGEO unavailable');
     const base = typeof opts.base === 'string' && opts.base ? opts.base : 'data/';
@@ -56,11 +75,35 @@
         const ox = Array.isArray(v.o) ? v.o[0] : 0, oy = Array.isArray(v.o) ? v.o[1] : 0;
         for (const b of Array.isArray(v.b) ? v.b : []) {
           if (!b || b.i == null || world.byId.has(b.i) || !Array.isArray(b.r) || !Array.isArray(b.r[0])) continue;
+          const ov = (overrides && Object.prototype.hasOwnProperty.call(overrides, b.i) && overrides[b.i] && typeof overrides[b.i] === 'object') ? overrides[b.i] : null;
+          if (ov && ov.hide) continue;
           const ring = G.dedupe(decodeRing(b.r[0], ox, oy).map(p => [p[0] - O.E, p[1] - O.N])); if (ring.length < 3) continue;
           const c = G.centroid(ring);
-          const confLbl = (Number.isInteger(b.c) && b.c >= 0 && b.c < CONF.length) ? CONF[b.c] : '?';
-          const B = { id: b.i, ring: G.ccw(ring), base: (Number(b.z) || 0) / 10, height: (Number(b.h) || 0) / 10, sigma: (Number(b.s) || 0) / 10, floors: b.f, floorsRange: [b.fl, b.fh], conf: confLbl, confIdx: b.c, src: b.src,
-            type: b.t, name: b.n, area: b.a || G.area(ring), cx: c[0], cy: c[1], tile: k };
+          const hasOvH = !!(ov && Number.isFinite(ov.h) && ov.h > 0);
+          const height = hasOvH ? ov.h : (Number(b.h) || 0) / 10;
+          const os = (hasOvH && Number.isFinite(ov.s) && ov.s > 0) ? ov.s : 0;
+          const hasOvF = !!(ov && Number.isFinite(ov.f) && ov.f > 0);
+          const floors = hasOvF ? ov.f : b.f;
+          const sigma = os || ((Number(b.s) || 0) / 10);
+          let floorsRange;
+          if (os) {
+            const ty = typeof b.t === 'string' ? b.t : '';
+            const g = _RES_TY.test(ty) ? 'r' : _PUB_TY.test(ty) ? 'p' : _IND_TY.test(ty) ? 'i' : 'u';
+            const lo = Math.max(2.5, height - os), hi = height + os;
+            const sfl = g === 'r' ? _m2f(lo) : _sf(lo, g === 'i' ? 5.0 : 4.0);
+            const sfh = g === 'p' ? _sf(hi, 4.0) : g === 'i' ? _sf(hi, 5.0) : _m2f(hi);
+            const foNum = Number.isFinite(floors) ? floors : sfl;
+            floorsRange = [Math.min(foNum, sfl), Math.max(foNum, sfh)];
+          } else if (hasOvF) {
+            floorsRange = [Math.min(floors, Number.isFinite(b.fl) ? b.fl : floors), Math.max(floors, Number.isFinite(b.fh) ? b.fh : floors)];
+          } else {
+            floorsRange = [b.fl, b.fh];
+          }
+          const confIdx = (os && Number.isInteger(ov.c) && ov.c >= 0 && ov.c < CONF.length) ? ov.c : b.c;
+          const confLbl = (Number.isInteger(confIdx) && confIdx >= 0 && confIdx < CONF.length) ? CONF[confIdx] : '?';
+          const src = (os && typeof ov.src === 'string' && ov.src) ? ov.src : b.src;
+          const B = { id: b.i, ring: G.ccw(ring), base: (Number(b.z) || 0) / 10, height, sigma, floors, floorsRange, conf: confLbl, confIdx, src,
+            type: b.t, name: b.n, area: b.a || G.area(ring), cx: c[0], cy: c[1], tile: k, ovr: (ov && typeof ov.note === 'string') ? ov.note : undefined };
           B.bb = G.bbox(B.ring); world.buildings.push(B); world.byId.set(B.id, B);
         }
         for (const poly of Array.isArray(v.sea) ? v.sea : []) if (Array.isArray(poly)) world.sea.push(poly.map(r => decodeRing(r, ox, oy).map(p => [p[0] - O.E, p[1] - O.N])));

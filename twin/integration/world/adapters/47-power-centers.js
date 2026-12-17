@@ -167,28 +167,37 @@
     return placed.length;
   }
 
-  // בלי class="ltr" בכרטיס: 05-safety מזהה כרטיס בניין לפי .ltr + .acts ומוסיף "🏪 זה העסק שלי" עם הקואורדינטות כמזהה בניין (playtest 0.7.4)
   function buildCardHtml(pt, canFly) {
     const confCls = pt.confidence === 'גבוה' ? 'ok' : pt.confidence === 'בינוני' ? 'mid' : 'low';
     const srcHtml = pt.source_url
       ? `<a class="btn" style="padding:3px 8px;min-height:26px;font-size:12px" target="_blank" rel="noopener noreferrer" href="${esc(pt.source_url)}">🔗 פתיחת מקור</a>`
       : '';
-    const verText = [pt.verified_by ? esc(pt.verified_by) : '', pt.confidence ? `<span class="tag ${confCls}">${esc(pt.confidence)}</span>` : ''].filter(Boolean).join(' ');
+    const verText = [pt.verified_by, pt.confidence ? `<span class="tag ${confCls}">${esc(pt.confidence)}</span>` : ''].filter(Boolean).join(' ');
     const locText = [pt.city, pt.district ? 'מחוז ' + pt.district : ''].filter(Boolean).join(' · ');
     const flyNote = canFly
       ? '<p class="note">הנקודה בתוך תחום האריחים הטעונים — אפשר לטוס אליה ישירות.</p>'
       : '<p class="note">מחוץ לתחום האריחים הטעונים כרגע — כרטיס מידע בלבד.</p>';
     const flyBtn = canFly ? '<button class="btn pri" id="yzPcFly">✈ טוס למוקד</button>' : '';
+    let gmUrl = null;
+    if (Number.isFinite(pt.itm_e) && Number.isFinite(pt.itm_n)) {
+      if (root && root.ITM && typeof root.ITM.govmapUrl === 'function') {
+        gmUrl = root.ITM.govmapUrl(pt.itm_e, pt.itm_n);
+      } else if (pt.itm_e >= 100000 && pt.itm_e <= 300000 && pt.itm_n >= 350000 && pt.itm_n <= 820000) {
+        gmUrl = `https://www.govmap.gov.il/?c=${Math.round(pt.itm_e)},${Math.round(pt.itm_n)}&z=10&lay=SUB_GUSH_ALL,PARCEL_ALL`;
+      }
+    }
+    const gmBtn = gmUrl ? `<a class="btn" style="padding:4px 9px;min-height:28px;font-size:12px" target="_blank" rel="noopener noreferrer" href="${esc(gmUrl)}">🗺 גוש/חלקה ב-GovMap</a>` : '';
+    const actsHtml = (flyBtn || gmBtn) ? `<div class="acts">${flyBtn}${gmBtn}</div>` : '';
     return `<h2><span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${esc(pt.color)};flex:0 0 auto"></span>${esc(pt.name_he)}<button class="btn x" id="yzPcX" aria-label="סגירה">✕</button></h2>`
       + `<table>`
       + `<tr><td>קטגוריה</td><td><span class="tag" style="background:${esc(pt.color)}33;color:${esc(pt.color)};margin:0">${esc(pt.category)}</span></td></tr>`
       + (locText ? `<tr><td>מיקום</td><td>${esc(locText)}</td></tr>` : '')
       + `<tr><td>למה מוקד כוח</td><td>${esc(pt.why_he || '—')}</td></tr>`
       + `<tr><td>מקור ואימות</td><td>${verText || '—'}${srcHtml ? ' <div style="margin-top:4px">' + srcHtml + '</div>' : ''}</td></tr>`
-      + `<tr><td>קואורדינטות (ITM)</td><td dir="ltr" style="unicode-bidi:embed;font-family:ui-monospace,monospace;font-size:12px">${pt.itm_e}, ${pt.itm_n}</td></tr>`
+      + `<tr><td>קואורדינטות (ITM)</td><td class="ltr">${pt.itm_e}, ${pt.itm_n}</td></tr>`
       + `</table>`
       + flyNote
-      + (flyBtn ? `<div class="acts">${flyBtn}</div>` : '');
+      + actsHtml;
   }
 
   const core = Object.freeze({
@@ -237,6 +246,10 @@
     visibleMode: null,
     visibleCount: 0,
     labelCount: 0,
+    legSig: '',
+    scopeCats: null,
+    scopeTotal: 0,
+    scopeIsLocal: false,
     ui: { style: null, layer: null, legend: null },
     nodes: [],
     keyFn: null,
@@ -360,16 +373,16 @@
     const st = document.createElement('style');
     st.id = 'yzPcStyle';
     st.textContent = `#yzPcLayer{position:fixed;inset:0;z-index:11;pointer-events:none;overflow:hidden;display:none}
-#yzPcLayer .pc-pin{position:absolute;left:0;top:0;transform:translate(-50%,-50%);pointer-events:auto;display:inline-flex;align-items:center;gap:4px;background:transparent;border:0;padding:3px;margin:0;cursor:pointer;color:#eef3f8;font:700 11px/1.15 system-ui,-apple-system,"Segoe UI","Noto Sans Hebrew",Arial,sans-serif;direction:rtl;white-space:nowrap}
+#yzPcLayer .pc-pin{position:absolute;left:0;top:0;transform:translate(-50%,-50%);pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:24px;min-height:24px;background:transparent;border:0;padding:3px;margin:0;cursor:pointer;color:#eef3f8;font:700 11px/1.15 system-ui,-apple-system,"Segoe UI","Noto Sans Hebrew",Arial,sans-serif;direction:rtl;white-space:nowrap}
 #yzPcLayer .pc-dot{width:9px;height:9px;border-radius:50%;border:1.5px solid rgba(5,10,18,.88);box-shadow:0 0 6px rgba(0,0,0,.75);flex:0 0 auto;transition:transform .12s ease}
 #yzPcLayer .pc-pin:hover .pc-dot,#yzPcLayer .pc-pin.sel .pc-dot{transform:scale(1.45);border-color:#fff}
 #yzPcLayer .pc-lbl{background:rgba(8,14,26,.78);border:1px solid rgba(255,255,255,.16);border-radius:9px;padding:1px 6px;text-shadow:0 1px 2px #000;display:none}
 #yzPcLayer .pc-pin.lbl .pc-lbl,#yzPcLayer .pc-pin:hover .pc-lbl,#yzPcLayer .pc-pin:focus-visible .pc-lbl,#yzPcLayer .pc-pin.sel .pc-lbl{display:inline-block}
-#yzPcLegend{position:fixed;z-index:12;top:calc(env(safe-area-inset-top) + 56px);right:8px;max-width:min(280px,calc(100vw - 16px));background:rgba(10,16,28,.86);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:5px 8px;color:#eef3f8;font-size:11px;direction:rtl;display:none}
-#yzPcLegend .hdr{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;min-height:30px}
+#yzPcLegend{position:fixed;z-index:12;top:calc(env(safe-area-inset-top) + 56px);right:8px;max-width:min(280px,calc(100vw - 16px));background:rgba(10,16,28,.90);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:5px 8px;color:#eef3f8;font-size:11px;direction:rtl;display:none}
+#yzPcLegend .hdr{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:700}
 #yzPcLegend .cats{display:none;flex-wrap:wrap;gap:4px;margin-top:6px}
 #yzPcLegend.open .cats{display:flex}
-#yzPcLegend .cat{display:inline-flex;align-items:center;gap:4px;font:inherit;font-size:11px;color:#eef3f8;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:2px 7px;min-height:30px;cursor:pointer}
+#yzPcLegend .cat{display:inline-flex;align-items:center;gap:4px;font:inherit;font-size:11px;color:#eef3f8;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:3px 8px;min-height:28px;cursor:pointer}
 #yzPcLegend .cat.on{border-color:#f2b84b;background:rgba(242,184,75,.2)}
 #yzPcLegend .sw{width:8px;height:8px;border-radius:50%;display:inline-block}`;
     document.head.appendChild(st);
@@ -390,17 +403,22 @@
   function renderLegend() {
     const el = S.ui.legend;
     if (!el) return;
+    const useLocal = !!S.scopeIsLocal && S.scopeCats;
+    const catMap = useLocal ? S.scopeCats : S.categories;
     const cats = Object.keys(S.categories);
-    const total = S.features.length;
+    const total = useLocal ? S.scopeTotal : S.features.length;
+    const title = useLocal ? `📍 מוקדי כוח באזור · ${total}` : `📍 מוקדי כוח · ${total}`;
+    const shownCats = useLocal ? cats.filter(c => (catMap[c] || 0) > 0 || S.activeCat === c) : cats;
     const chips = [`<button class="cat ${S.activeCat === null ? 'on' : ''}" data-cat="">הכל (${total})</button>`]
-      .concat(cats.map(c => `<button class="cat ${S.activeCat === c ? 'on' : ''}" data-cat="${esc(c)}"><span class="sw" style="background:${esc(categoryColor(c))}"></span>${esc(c)} (${S.categories[c]})</button>`));
-    el.innerHTML = `<div class="hdr" id="yzPcLegHdr"><span>📍 מוקדי כוח · ${total}</span><span style="margin-inline-start:auto;opacity:.75">${el.classList.contains('open') ? '▴' : '▾'}</span></div><div class="cats">${chips.join('')}</div>`;
+      .concat(shownCats.map(c => `<button class="cat ${S.activeCat === c ? 'on' : ''}" data-cat="${esc(c)}"><span class="sw" style="background:${esc(categoryColor(c))}"></span>${esc(c)} (${catMap[c] || 0})</button>`));
+    el.innerHTML = `<div class="hdr" id="yzPcLegHdr"><span>${title}</span><span style="margin-inline-start:auto;opacity:.75">${el.classList.contains('open') ? '▴' : '▾'}</span></div><div class="cats">${chips.join('')}</div>`;
     const hdr = $('yzPcLegHdr');
     if (hdr) hdr.onclick = () => { el.classList.toggle('open'); renderLegend(); };
     el.querySelectorAll('.cat').forEach(btn => {
       btn.onclick = () => {
         const c = btn.dataset.cat || null;
         S.activeCat = (S.activeCat === c) ? null : c;
+        S.legSig = '';
         renderLegend();
         refresh();
       };
@@ -485,13 +503,6 @@
     const D = getDev();
     const F = getFar();
     const globeActive = !!(G && G.on && G.built && G.cam && !G.busy);
-    // מצב אזורי (46-regional) מצייר על קנבס משלו והעולם מושהה: סיכות העיר/העין יוטלו במקום שגוי מעל המפה האזורית.
-    // וגם בזמן מעבר לכדור (G.on לפני build / busy) לא מציגים את שכבת העיר.
-    const regionOn = !!(root.YZRegion && root.YZRegion.S && root.YZRegion.S.on);
-    if (regionOn || (G && G.on && !globeActive)) {
-      hideAll();
-      return;
-    }
     const eyeActive = !globeActive && isBigEyeActive(D, F);
     const mode = pickMode(globeActive, eyeActive, S.cityOn);
     if (!mode) {
@@ -514,11 +525,21 @@
     const tz = D ? (num(D.tz) || 0) : 0;
 
     const visibleItems = [];
+    const localCats = mode === 'city' ? {} : null;
+    let localTotal = 0;
     for (let i = 0; i < S.nodes.length; i++) {
       const node = S.nodes[i];
       const pt = node.pt;
       node.visible = false;
       node.showLabel = false;
+      let scCity = null;
+      if (mode === 'city') {
+        scCity = node.sc || (node.sc = toScenePoint(pt));
+        if (scCity && cityPinVisible(scCity, S.W.data && S.W.data.bounds, cam.position, CITY_MAX_DIST_M)) {
+          localTotal++;
+          localCats[pt.category] = (localCats[pt.category] || 0) + 1;
+        }
+      }
       if (S.activeCat && pt.category !== S.activeCat) {
         node.el.style.display = 'none';
         continue;
@@ -534,7 +555,7 @@
         if (!vis) { node.el.style.display = 'none'; continue; }
         tmpV.set(v3[0], v3[1], v3[2]).project(cam);
       } else if (mode === 'city') {
-        const sc = node.sc || (node.sc = toScenePoint(pt));
+        const sc = scCity;
         if (!sc || !cityPinVisible(sc, S.W.data && S.W.data.bounds, cam.position, CITY_MAX_DIST_M)) { node.el.style.display = 'none'; continue; }
         const gy = (S.W.data && typeof S.W.data.H === 'function') ? Math.max(0, S.W.data.H(sc.x, sc.z)) : 0;
         tmpV.set(sc.x, gy + CITY_PIN_H_M, sc.z).project(cam);
@@ -580,7 +601,23 @@
     }
     S.visibleCount = visibleItems.length;
     S.labelCount = labelCount;
-    if (mode === 'city' && !visibleItems.length) hideAll();
+    const isLocal = mode === 'city';
+    const legSig = isLocal ? ('city:' + localTotal + ':' + (S.activeCat || '')) : ('nat:' + S.features.length + ':' + (S.activeCat || ''));
+    if (legSig !== S.legSig) {
+      S.scopeIsLocal = isLocal;
+      S.scopeTotal = isLocal ? localTotal : S.features.length;
+      S.scopeCats = isLocal ? localCats : S.categories;
+      S.legSig = legSig;
+      renderLegend();
+    }
+    if (mode === 'city' && !visibleItems.length) {
+      if (S.activeCat) {
+        S.ui.layer.style.display = 'none';
+        if (S.ui.legend) S.ui.legend.style.display = 'block';
+      } else {
+        hideAll();
+      }
+    }
   }
 
   const api = {
@@ -602,6 +639,7 @@
       error: S.error,
     }),
     setCity: v => { S.cityOn = !!v; refresh(); return S.cityOn; },
+    setCategory: c => { S.activeCat = c ? String(c) : null; S.legSig = ''; renderLegend(); refresh(); return S.activeCat; },
     openCard,
     selectById,
     flyToPoint,

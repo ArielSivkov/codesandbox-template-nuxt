@@ -105,7 +105,26 @@
     if (k === 'gltf') { toast('טוען מודל glTF…'); await P.setProposal({ type: 'gltf', url: 'models/tower.gltf', rotation: Number.isFinite(+$('iRotG').value) ? +$('iRotG').value : 0 }); }
     else await P.setProposal({ type: 'massing', footprint: 'site', floors: +$('iFl').value || DEF.floors, floorHeight: +$('iFh').value || DEF.floorHeight, groundFloorHeight: +$('iGf').value || DEF.groundFloorHeight, setbacks: +$('iSbI').value > 0 ? [{ fromFloor: +$('iSbF').value, inset: +$('iSbI').value }] : [], rotation: +$('iRot').value || 0 }); });
 
-  function siteInfo() { const b = P.world.byId.get(P.state.site); if (!b) return; $('siteInfo').innerHTML = `מזהה OSM <span class="ltr">${esc(b.id)}</span> · תכסית ${fmt(b.area)} מ"ר · כ-${b.floors} קומות (${b.floorsRange[0]}–${b.floorsRange[1]}) · גובה ~${f1(b.height)} מ' ±${f1(b.sigma)} <span class="tag">${esc(b.conf)}</span>`; }
+  function measuredCount() {
+    const arr = (P && P.world && Array.isArray(P.world.buildings)) ? P.world.buildings : [];
+    let n = 0; for (let i = 0; i < arr.length; i++) if (arr[i] && arr[i].src === 'O') n++;
+    return { meas: n, total: arr.length };
+  }
+  function updateAttribution() {
+    const { meas, total } = measuredCount();
+    const attrEl = $('attr');
+    const srcEl = document.querySelector('#story .src');
+    if (meas > 0) {
+      if (attrEl) attrEl.textContent = `© תורמי OSM (ODbL) · SRTM · גבהים: GIS עיריית אשדוד שכבה 13 (${fmt(meas)}/${fmt(total)} מדודים ±0.55 מ', השאר הערכה)`;
+      if (srcEl) srcEl.textContent = `© תורמי OpenStreetMap (ODbL) · SRTM · גבהים: GIS עיריית אשדוד שכבה 13 (${fmt(meas)} מדודים ±0.55 מ', השאר הערכה) · קו החוף בנתוני הדוגמה – משוער`;
+    }
+  }
+  function siteInfo() {
+    const b = P.world.byId.get(P.state.site); if (!b) return;
+    const hLbl = b.src === 'O' ? `גובה מדוד ${f1(b.height)} מ' ±${f1(b.sigma)} (GIS שכבה 13)` : `גובה ~${f1(b.height)} מ' ±${f1(b.sigma)}`;
+    $('siteInfo').innerHTML = `מזהה OSM <span class="ltr">${esc(b.id)}</span> · תכסית ${fmt(b.area)} מ"ר · כ-${b.floors} קומות (${b.floorsRange[0]}–${b.floorsRange[1]}) · ${hLbl} <span class="tag">${esc(b.conf)}</span>`;
+  }
+  updateAttribution();
   P.on('site', siteInfo); siteInfo();
 
   // תווית מעל הפרויקט
@@ -123,8 +142,10 @@
       (m.added ? `<div class="note" style="grid-column:1/-1">תוספת בטווח ${fmt(m.added.range[0])}–${fmt(m.added.range[1])} מ"ר, לפי טווח הקומות המוערך של הקיים (${m.existing.floorsRange[0]}–${m.existing.floorsRange[1]}). ברוטו גאומטרי – לא "שטח עיקרי" לפי תקנות.</div>` : '<div class="note" style="grid-column:1/-1">למודל glTF בלי נתוני קומות/שטח – השטח לא מחושב (לא מנחשים).</div>');
     const mx = Math.max(1, m.proposal.height, m.neighbors.maxH || 0, m.existing.height + m.existing.sigma) * 1.05;
     const bar = (lbl, h, cls, sig) => `<div class="bar"><span>${lbl}</span><i class="${cls || ''}" style="width:${(Math.max(0, h) / mx * 62).toFixed(1)}%">${sig && h > 0 ? `<em style="right:${(Math.max(0, h - sig) / h * 100).toFixed(1)}%;left:-${(sig / h * 100).toFixed(1)}%"></em>` : ''}</i><b>${f1(h)} מ'${sig ? ' ±' + f1(sig) : ''}</b></div>`;
+    const { meas } = measuredCount();
+    const hNote = meas > 0 ? `שכבה 13 מדודה (±0.55 מ') ל-${fmt(meas)} בניינים, השאר הערכה` : 'הערכה לפי כלל';
     $('bars').innerHTML = bar('המוצע', m.proposal.height, 'p') + bar('הקיים', m.existing.height, '', m.existing.sigma) + (m.neighbors.medianH != null ? bar('חציון שכנים', m.neighbors.medianH, '', m.neighbors.sigmaTypical) + bar('הגבוה בסביבה', m.neighbors.maxH, '', m.neighbors.sigmaTypical) : '') +
-      `<p class="note">${m.neighbors.count} בניינים ברדיוס ${m.neighbors.radius} מ'. גובהי הקיים – הערכה לפי כלל (רמת ביטחון "${m.existing.conf}").</p>`;
+      `<p class="note">${m.neighbors.count} בניינים ברדיוס ${m.neighbors.radius} מ'. גובהי הקיים – ${hNote} (רמת ביטחון "${m.existing.conf}").</p>`;
   }
   const HEATC = ['#e7e2d9', '#f9db73', '#f39e4d', '#db4d40'];
   const heatIdx = h => h <= 0.001 ? 0 : h <= 1 ? 1 : h <= 2 ? 2 : 3;
@@ -133,11 +154,15 @@
     setTimeout(() => {
       const a = P.analyzeShadows({ date: P.state.date }); if (!a) return;
       const rows = a.per.filter(p => p.lostMaxH > 0 || p.roofLostH > 0).slice(0, 8);
+      const { meas } = measuredCount();
+      const shWarn = meas > 0
+        ? `גבהי ${fmt(meas)} בניינים נלקחו מ-GIS עיריית אשדוד שכבה 13 (±0.55 מ', לא אומתו בשטח) והשאר הערכה (±6 מ'). למסמך הצללה רשמי יש להזין מדידה מאושרת.`
+        : 'גובהי השכנים הם הערכה (±6 מ\') – התוצאה רגישה לכך. למסמך הצללה רשמי יש להזין גבהים מדודים.';
       $('shRes').innerHTML = `<div class="kpis"><div class="kpi"><b>${a.affected1h}</b><span>בניינים עם ≥1 שעת צל נוספת</span></div><div class="kpi"><b>${a.affectedAny}</b><span>בניינים עם צל נוסף כלשהו</span></div><div class="kpi"><b>${a.roofAffected}</b><span>גגות עם צל נוסף</span></div></div>
         <div class="legend"><span><i style="background:${HEATC[1]}"></i>עד שעה</span><span><i style="background:${HEATC[2]}"></i>1–2 שעות</span><span><i style="background:${HEATC[3]}"></i>מעל 2</span></div>
         <ul class="list">${rows.map(p => `<li data-id="${esc(p.id)}"><i class="sw" style="background:${HEATC[heatIdx(Math.max(p.lostMaxH, p.roofLostH))]}"></i><span class="t">${p.dist} מ' מהפרויקט · חזית: עד ${f1(p.lostMaxH)} ש' (ממוצע ${f1(p.lostMeanH)}) · גג: ${f1(p.roofLostH)} ש'</span></li>`).join('') || '<li>אין בניינים שמאבדים שמש בטווח</li>'}</ul>
         <p class="note">${a.receivers} בניינים ברדיוס ${a.radius} מ', דגימה כל 4 מ' בחזית וכל 3 מ' בגובה, כל 30 דק'. שיטה: ${a.method}. "צל נוסף" = שעות שבהן הנקודה הייתה בשמש היום ותהיה בצל אחרי (כולל הסרת הבניין הקיים). ${a.ms} מ"ש.</p>
-        <div class="warn">גובהי השכנים הם הערכה (±6 מ') – התוצאה רגישה לכך. למסמך הצללה רשמי יש להזין גבהים מדודים.</div>`;
+        <div class="warn">${shWarn}</div>`;
       $('cHeat').checked = true; P.setHeat(true); fillWinSelect();
     }, 30);
   }

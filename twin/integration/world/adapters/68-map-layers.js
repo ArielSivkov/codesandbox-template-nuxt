@@ -178,10 +178,13 @@
     S.sel = b; S.street = null; const g = G(), own = g && g.mine && g.mine.has(b.id), hgt = b.h != null ? b.h : b.top - b.base;
     const st = W.data.nearestStreet ? W.data.nearestStreet(b.cx, b.cz, 250) : '', est = b.conf == null || b.conf >= 2 || /[RNB]/.test(b.src || '');
     const typeLbl = Object.prototype.hasOwnProperty.call(TYPE_HE, b.type) ? TYPE_HE[b.type] : '';
+    const realItm = (W && W.coords && typeof W.coords.toRealITM === 'function') ? W.coords.toRealITM(b.cx, b.cz) : null;
+    const gmUrl = realItm && window.ITM && typeof window.ITM.govmapUrl === 'function' ? window.ITM.govmapUrl(realItm.E, realItm.N) : null;
+    const gmBtn = gmUrl ? `<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(gmUrl)}">🗺 GovMap</a>` : '';
     show('card', `<div class="yzH">🏢 ${esc(b.name || typeLbl || 'בניין')}</div>
       <div class="yzK">${b.floors || '?'} קומות · גובה <b>${fmt(hgt, 0)}</b>${b.sigma ? ' ± ' + fmt(b.sigma, 0) : ''} מ' · טביעה ${fmt(b.area || 0)} מ"ר${est ? ' <span class="yzTag">משוער</span>' : ''}</div>
       ${st ? `<div class="yzK">ליד רחוב ${esc(st)}</div>` : ''}
-      <div class="r"><button class="btn ${own ? 'on' : 'pri'}" id="yzLMine">${own ? '★ שלי ✓' : '⭐ סמן כשלי'}</button><button class="btn" id="yzL3d">👁 בתלת־ממד</button><button class="btn" id="yzLPt" aria-label="נקודה רגילה">📍</button><button class="btn" id="yzLX" aria-label="סגירה">✕</button></div>`);
+      <div class="r"><button class="btn ${own ? 'on' : 'pri'}" id="yzLMine">${own ? '★ שלי ✓' : '⭐ סמן כשלי'}</button><button class="btn" id="yzL3d">👁 בתלת־ממד</button>${gmBtn}<button class="btn" id="yzLPt" aria-label="נקודה רגילה">📍</button><button class="btn" id="yzLX" aria-label="סגירה">✕</button></div>`);
     $('yzLX').onclick = hideCard;
     $('yzLPt').onclick = () => { hideCard(); M.choose(ll); };
     $('yzLMine').onclick = () => { if (g && g.toggleMine) { g.toggleMine(b); buildingCard(b, ll); } };

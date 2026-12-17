@@ -92,8 +92,8 @@ button{font:inherit;color:inherit}
 #dots{display:flex;gap:3px;flex:1;min-width:0;justify-content:center;direction:rtl;flex-wrap:wrap}
 #story .src{font-size:9.5px;color:#8597ab;margin-top:3px}
 body.story #attr{display:none}
-#dots i{flex:none;width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.28);cursor:pointer}
-#dots i.on{background:var(--acc2);width:12px;border-radius:4px}
+#dots i{flex:none;width:24px;height:24px;box-sizing:border-box;padding:9px;margin:-6px -4px;border-radius:50%;background:rgba(255,255,255,.32);background-clip:content-box;cursor:pointer}
+#dots i.on{background:var(--acc2);background-clip:content-box;width:30px;border-radius:12px}
 #attr{position:fixed;z-index:3;left:calc(var(--safe-l) + 6px);bottom:calc(var(--safe-b) + 3px);font-size:10px;color:rgba(21,34,50,.7);background:rgba(255,255,255,.55);padding:1px 6px;border-radius:6px;direction:rtl}
 #busy{position:fixed;z-index:30;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);color:#fff;font-size:15px;flex-direction:column;gap:10px}
 #busy i{width:34px;height:34px;border:3px solid rgba(255,255,255,.2);border-top-color:var(--acc2);border-radius:50%;animation:sp 1s linear infinite}

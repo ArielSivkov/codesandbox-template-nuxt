@@ -214,17 +214,33 @@ function findChrome() {
       const st = YZPowerCenters.stats();
       const pin1 = document.querySelector('#yzPcLayer .pc-pin[data-id="1"]');
       const pin1Visible = !!(pin1 && pin1.style.display !== 'none');
+      const Wd = YZW.world;
+      const f1 = YZPowerCenters.features.find(f => f.id === 1);
+      const sc1 = f1 && Wd && Wd.coords && Wd.coords.fromRealITM ? Wd.coords.fromRealITM(f1.itm_e, f1.itm_n) : null;
+      const pin1InBounds = YZPowerCenters.core.inTileBounds(sc1, Wd && Wd.data && Wd.data.bounds);
       if (pin1) pin1.click();
       await sleep(150);
       const card = document.getElementById('card');
       const cardText = card ? card.textContent : '';
-      const globeLanding = !!(YZGlobe.S && YZGlobe.S.target);
+      const pin1Landing = !!(YZGlobe.S && YZGlobe.S.target);
+      let globeLanding = pin1Landing;
+      let landingTargetId = 1;
+      if (!pin1InBounds) {
+        // בארגז חול ללא כיסוי ארצי (il/nat.json) גבולות האריחים באשדוד בלבד — בודקים נחיתה אמיתית על עיריית אשדוד (id=76)
+        const pin76 = document.querySelector('#yzPcLayer .pc-pin[data-id="76"]');
+        if (pin76 && pin76.style.display !== 'none') pin76.click();
+        else YZPowerCenters.selectById(76);
+        await sleep(150);
+        globeLanding = !!(YZGlobe.S && YZGlobe.S.target);
+        landingTargetId = 76;
+      }
       const faults = YZW.faults.slice();
-      return { st, pin1Visible, cardText, globeLanding, faults };
+      return { st, pin1Visible, pin1InBounds, pin1Landing, cardText, globeLanding, landingTargetId, faults };
     });
     ok(globeRes.st.visibleMode === 'globe' && globeRes.st.visibleCount >= 50, `במבט כדור/ישראל מוצגים מוקדי הכוח (${globeRes.st.visibleCount} נקודות, ${globeRes.st.labelCount} תוויות)`);
     ok(globeRes.pin1Visible && globeRes.cardText.includes('הכנסת'), 'לחיצה על "הכנסת" במבט כדור פותחת כרטיס תקין');
-    ok(globeRes.globeLanding, 'לחיצה על מוקד בתוך התחום במבט כדור מפעילה טיסה ונחיתה אליו');
+    ok(globeRes.pin1Landing === globeRes.pin1InBounds, `הכנסת במבט כדור תואמת לגבולות האריחים (בתחום: ${globeRes.pin1InBounds}, נחיתה: ${globeRes.pin1Landing})`);
+    ok(globeRes.globeLanding, `לחיצה על מוקד בתוך התחום במבט כדור (id=${globeRes.landingTargetId}) מפעילה טיסה ונחיתה אליו`);
     ok(globeRes.faults.length === 0, `אפס תקלות תוספים (${globeRes.faults.length})`);
     ok(pageErrors.length === 0, `אפס שגיאות pageerror (${pageErrors.length})`);
     ok(consoleErrors.length === 0, `אפס שגיאות קונסול (${consoleErrors.length})`);

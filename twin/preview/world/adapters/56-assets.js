@@ -26,6 +26,16 @@
     async init(world, api) {
       if (!world || !api) return;
       spec.dispose();
+      // מונע הורדה כפולה של vendor/loaders.js ו-car_sedan.glb כשכבר הותקן דגם רכב או רכב אריאל
+      try {
+        if (world.arielCar) return;
+        let already = false;
+        const scPre = world.scene;
+        if (scPre && typeof scPre.traverse === 'function') {
+          scPre.traverse(o => { if (!already && o && o.userData && o.userData.wheels && o.isGroup && (o.userData.model || (Array.isArray(o.children) && o.children.some(c => c && c.name === 'ariel-a1')))) already = true; });
+        }
+        if (already) return;
+      } catch (_) {}
       const myGen = ++S.gen;
       let G = null;
       try { G = window.ESH_GLTF; } catch (_) { G = null; }
