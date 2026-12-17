@@ -292,11 +292,7 @@
   function aerialHide(world, alt, dt) {
     AH.t -= dt; const band = alt > 2500 ? 3 : alt > 1200 ? 2 : alt > 700 ? 1 : 0; if (AH.t > 0 && band === AH.band) return; AH.t = 0.4; AH.band = band;
     const W = world.data.W, keep = new Set([W.root, world.sky, W.sea, D.grp, window.YZFar && window.YZFar.grp]);
-<<<<<<< HEAD
-    for (const o of world.scene.children) { if (o.isLight || keep.has(o) || (o.userData && o.userData.aerialKeep) || (o.name === 'yz:buildings') || (o.name === 'yz:maritime' && band < 3)) continue;
-=======
-    for (const o of world.scene.children) { if (o.isLight || keep.has(o) || (o.name === 'yz:buildings') || (o.name === 'yz:maritime' && band < 3) || (o.name === 'yz:vegetation' && band < 3)) continue;
->>>>>>> ag/world-polish
+    for (const o of world.scene.children) { if (o.isLight || keep.has(o) || (o.userData && o.userData.aerialKeep) || (o.name === 'yz:buildings') || (o.name === 'yz:maritime' && band < 3) || (o.name === 'yz:vegetation' && band < 3)) continue;
       const hide = band >= 1 && !(o.isObject3D && o.type === 'Object3D' && !o.children.length);
       if (hide && o.visible) { o.visible = false; AH.hidden.add(o); } else if (!hide && AH.hidden.has(o)) { o.visible = true; AH.hidden.delete(o); } }
     for (const t of W.tiles.values()) if (t.roadGrp) for (const m of t.roadGrp.children) if (m.material === W.MAT.walk) m.visible = band < 2;
