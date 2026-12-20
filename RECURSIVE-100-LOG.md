@@ -114,7 +114,7 @@ After round 58: `ci.sh browser` **18/18 green** (first time on this branch tip).
 
 **Rounds done:** 23–100 (78 rounds) in about 2 h 5 min (00:26 → ~02:31 UTC), in a cloud container (4 CPU / 15 GB). Branch `claude/world-recursive-100` only; nothing merged, deployed or sent.
 
-**State at the end:** `ci.sh unit` green; `ci.sh browser` **19/19 green** (it was **red at the start**: 144/120 draw calls, gate canary crash, chess + compare tests). Mutation harness: **68 mutations → 66 caught + 2 known/equivalent** (gis-cell; nothing else survives). The laptop's 2 "known" survivors (asphalt-clamp, flora-fade) are now caught.
+**State at the end:** `ci.sh unit` green; `ci.sh browser` **19/19 green** (it was **red at the start**: 144/120 draw calls, gate canary crash, chess + compare tests). Mutation harness: **68 mutations → 67 caught + 1 known** (gis-cell, an equivalent mutant; nothing else survives). The laptop's 2 "known" survivors (asphalt-clamp, flora-fade) are now caught.
 
 **What improved**
 - Draw calls at the start view, tier=low: **144 → 88–91** (studio gate 120). Two real changes:
