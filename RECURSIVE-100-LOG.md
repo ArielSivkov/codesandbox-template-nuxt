@@ -84,20 +84,20 @@ After round 58: `ci.sh browser` **18/18 green** (first time on this branch tip).
 | 74 | check (browser) | tier=high / tier=medium draw calls | high 167 calls / 342–456k tris (tier budget 300/500k: ok); **medium 160 > its own 150 budget**; 120-call studio gate only exercised at tier=low | → round 90 |
 | 75 | mutation | map-mpp (map metres-per-pixel ×½) | caught | test-map2d.js |
 | 76 | mutation | map-bucket (height bucket rounded) | caught | test-night-fixes.js |
-| 77 | mutation | phys-g (foot gravity back to 22) | caught | test-night-fixes.js |
-| 78 | mutation | phys-accum (fixed-step accumulator uncapped) | caught | test-night-fixes.js |
-| 79 | mutation | gis-off (MAPI north offset sign) | caught | test-night-fixes.js |
-| 80 | mutation | gis-cell (height grid cell rounded) | caught | test-night-fixes.js |
-| 81 | mutation | sea-budget (sea governor budget 980) | caught | test-night-fixes.js |
+| 77 | mutation | phys-g (foot gravity back to 22) | ~~caught~~ **survived** (corrected in round 97) | test-guards-r7.js |
+| 78 | mutation | phys-accum (fixed-step accumulator uncapped) | ~~caught~~ **survived** (corrected in round 97) | test-guards-r7.js |
+| 79 | mutation | gis-off (MAPI north offset sign) | ~~caught~~ **survived** (corrected in round 97) | test-guards-r7.js |
+| 80 | mutation | gis-cell (height grid cell rounded) | ~~caught~~ **survived** (corrected in round 97) | equivalent mutant → `known` |
+| 81 | mutation | sea-budget (sea governor budget 980) | ~~caught~~ **survived** (corrected in round 97) | test-guards-r7.js |
 | 82 | mutation | itm-inv (ITM→sample inverse sign) | caught | test-night-fixes.js |
-| 83 | mutation | skirt-idw (terrain skirt IDW power 1) | caught | test-night-fixes.js |
-| 84 | mutation | ekf-dt (GNSS EKF accepts 25 s step) | caught | test-night-fixes.js |
+| 83 | mutation | skirt-idw (terrain skirt IDW power 1) | ~~caught~~ **survived** (corrected in round 97) | test-guards-r7.js |
+| 84 | mutation | ekf-dt (GNSS EKF accepts 25 s step) | ~~caught~~ **survived** (corrected in round 97) | test-guards-r7.js |
 | 85 | mutation | globe-lat (globe latitude unclamped) | caught | test-night-fixes.js |
 | 86 | mutation | car-y (Ariel's car window line under belt line) | caught | test-night-fixes.js |
 | 87 | mutation | mp-rate (multiplayer sends every frame (no 5 Hz)) | caught | test-mp-relay.js |
 | 88 | mutation | mp-stale (vanished player never removed) | caught | test-night-fixes.js |
 | 89 | mutation | pg-lampspc (main-road lamps 4× denser) | caught | test-night-fixes.js |
-| 75–89 note | | 15/15 caught; 12 only by test-night-fixes.js (round 29 put it in the harness) | | |
+| 75–89 note | | First reported 15/15 caught. **Wrong for 7**: I edited `vegetation/vegetation.js` (round 90) while this batch ran, and test-night-fixes checks the copies are in sync, so it failed for that reason, not because of the mutation. The clean full run (round 97) shows 8 real catches, 7 survivors | | |
 | 90 | improvement (browser) | vegetation far impostors: one InstancedMesh per species (up to 16 calls) | `vegetation/vegetation.js`: ONE far InstancedMesh for all species; per-instance `aSp` (species index) + `uSp[]` uniform (size, aspect, centre); atlas cell from index; synced to both worlds | tier=low **103–106 → 87–88 calls**; tier=medium **160 → 148** (now inside its 150 budget); eye mode 158 → 139; same 277 far trees, screenshot diff 0.11 % px; module "worst view" 32 → 17 calls, same tris |
 | 91 | wiring | vegetation module test (`vegetation/test/vegetation.test.mjs`) was not in `ci.sh` | added to `ci.sh unit` + new case "one far mesh for all species" (passes on new code, fails on old) | 10/10 |
 | 92 | check (static) | `texture_max_px: 1024` (VERSION.json) | 54 images in integration/world; over 1024: `tex-hd/2048/asphalt_{c,n}.jpg` (loaded **only at tier=high** by 53-materials-hd), `far/far_ov.png` (2048 mask, data not colour), earth_day/night 2k (globe/far view); the rest are lab review screenshots. The budget is not enforced by any test | finding only (decide: exempt high tier/globe in VERSION.json, or downscale) |
@@ -105,3 +105,36 @@ After round 58: `ci.sh browser` **18/18 green** (first time on this branch tip).
 | 94 | check (browser) | leak: 3 full mode cycles | 31.6 → 32.1 → 32.2 MB (levels off), 184 geometries / 76 textures | no leak |
 | 95 | check | `lab_prop_max_triangles 20000`, `vehicle_max_triangles 6000` | biggest lab prop 2,304 (promenade bollards); Ariel's car 4,316 | ok |
 | 96 | check (browser) | "peak" triangles (gate saw 261k peak at the tip) | not a one-frame spike: with a still camera, triangles **drift 199k → 245–250k within ~60 frames** as world tiles refine (`tile_164_633` +19k, `tile_165_634` +15k, `tile_165_633` +15k; buildings kit −6k). Draw calls stay 88–91. The gate samples at ~3.5 s and passes; a later sample sits at the 250k cap; host.js's own low-tier budget is 150k | **top next step**: tile LOD/refinement budget at tier=low |
+| 97 | harness (full) | `mutate.js` over all 68 mutations, clean tree | 61 caught, **7 survived** (phys-g, phys-accum, gis-off, gis-cell, sea-budget, skirt-idw, ekf-dt → round 75–89 rows corrected); laptop's 2 "known" survivors **asphalt-clamp and flora-fade are now caught** (test-night-fixes, since round 29) → `known` removed | `test-guards-r7.js` (10 checks) kills 6; gis-cell marked `known` = equivalent (queryNearest scans ±ceil(r/32) cells, half-cell shift never loses a record). Re-run of the 9: 8 caught + 1 known |
+| 98 | wiring (browser) | tier=medium had no gate | `drawcall-survey.js --max-calls N` (+ fails on JS errors); new `ci.sh browser` step: tier=medium ≤ 172 calls (host.js medium budget 150 × its 1.15 alert factor). Finding: medium **triangles** 325–364k vs host medium budget 250k (+45 %, the host's own `budget` event fires) – not gated, next step | — |
+| 99 | check (full CI) | `ci.sh unit` + `ci.sh browser` on the final tree | **unit EXIT 0; browser 19/19 EXIT 0** – budget gate tier=low 91/120 calls, 220,854/250,000 tris; tier=medium 140 ≤ 172 | — |
+| 100 | wrap-up | summary + `CLOUD-RUN-STATUS.md` | see below | — |
+
+## Cloud run 20.12 summary
+
+**Rounds done:** 23–100 (78 rounds) in about 2 h 5 min (00:26 → ~02:31 UTC), in a cloud container (4 CPU / 15 GB). Branch `claude/world-recursive-100` only; nothing merged, deployed or sent.
+
+**State at the end:** `ci.sh unit` green; `ci.sh browser` **19/19 green** (it was **red at the start**: 144/120 draw calls, gate canary crash, chess + compare tests). Mutation harness: **68 mutations → 66 caught + 2 known/equivalent** (gis-cell; nothing else survives). The laptop's 2 "known" survivors (asphalt-clamp, flora-fade) are now caught.
+
+**What improved**
+- Draw calls at the start view, tier=low: **144 → 88–91** (studio gate 120). Two real changes:
+  - round 54: the draw-call coalescer (adapters/14) now bakes small, static, plain-colour `lab-*` InstancedMesh props into its vertex-colour batches (−40 calls; screenshot unchanged);
+  - round 90: vegetation far impostors are now one InstancedMesh for all species instead of one per species (−15 calls; medium tier 160 → 140–148, now inside host.js's medium budget of 150).
+- Bug fixed: compare-mode auto-capture saved pairs only ~5° apart while turning (round 57).
+- Release-gate fix: `backdrop-filter` removed from 47-power-centers (round 24).
+- procgen department copy had missed the round-21 lamp fix; procgen is now in sync-copies (round 25).
+- Tests that never ran, or always failed, now run in CI: test-night-fixes (2,412 checks; 8 had always failed on Linux), vegetation module test (10 cases). Stale tests fixed: pipeline frame-offset regex, haerez scorecard, chess footprint, compare click/toast.
+- New guards: test-guards-r5 (22 checks), r6 (19, real three.min.js), r7 (10). New tool: `tools/drawcall-survey.js` (FCP/LCP, draw calls by group, `--max-calls`), plus a tier=medium step in `ci.sh browser`.
+- Measured and OK: heap 22 → 32 MB after 3 mode cycles, levelling off (budget 65, no leak); car 4,316 tris (budget 6k); biggest lab prop 2,304 (budget 20k); FCP ≈ 120–180 ms; startMs ≈ 1.5–2.6 s (SwiftShader).
+
+**What failed / honest notes**
+- My first report for rounds 77–84 was wrong (7 mutations marked caught). I edited vegetation.js while that batch ran, so the sync check failed, not the mutation. The clean full run in round 97 found this; the rows are corrected and the 6 real survivors are now killed.
+- One browser CI run ended in a bogus bash syntax error because I edited `ci.sh` while it ran; all steps had passed. Lesson noted above.
+- Round 76 was folded into the 15-mutation batch (75–89), one mutation per round, same as 31–50.
+
+**Next steps (for HQ / Ariel)**
+1. **Triangles at tier=low drift 199k → 245–250k** within ~60 frames, as tiles switch buildings to detailed LOD (round 96). It's at the 250k cap, and host.js's own low budget is 150k. Decide on a hi-LOD tile budget for tier=low before the gate starts flaking.
+2. tier=medium triangles are 325–364k vs host medium budget 250k (round 98); only calls are gated.
+3. `texture_max_px: 1024` isn't enforced; 2048 asphalt (tier=high only) and the 2k earth textures exceed it (round 92). Exempt them in VERSION.json or downscale.
+4. The version badge still shows `81a4853 · claude/world-upgrade-1412` from build metadata; restamp it when this branch is merged (not done here: no deploy).
+5. Remaining per-adapter draw calls at the start view: world tiles ~25, maritime ~16, buildings kit ~8–12 (drawcall-survey shows them).

@@ -26,6 +26,7 @@ unit() {
   run "שומרי סבב 5 בענן (קרקע רחוקה, שקלול GPS, FSPL, מקור צף, מאחד קריאות ציור, לידו)" node integration/tools/test-guards-r5.js
   run "שומרי סבב 6 בענן (מאחד הציור אופה אביזרי lab סטטיים; three.min.js אמיתי)" node integration/tools/test-guards-r6.js
   run "מודול הצמחייה (פנולוגיה, תקציב טלפון, כרטיס רחוק אחד לכל המינים; לא היה ב-CI עד סבב 78 בענן)" bash -c 'cd vegetation && node --test test/vegetation.test.mjs'
+  run "שומרי סבב 7 בענן (כבידה וצובר זמן, היסט MAPI, תקציב מושל הים, IDW, צעד EKF)" node integration/tools/test-guards-r7.js
   run "סנכרון עותקים (0 הבדלים)" node integration/tools/sync-copies.js --check
   run "גבהי שון מול המקור המדוד" node integration/tools/test-sean-heights.js
   run "עקיפת גובה נושאת σ, קומות ומקור משלה (כרטיס הבניין)" node integration/tools/test-override-sigma.js
@@ -104,6 +105,7 @@ browser() {
   run "באג משחק: מצלמה לא נכנסת לבניינים (רכב ורחפן, שלושת המבטים, צמוד לקיר)" node integration/tools/test-camera-walls-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "באג משחק: רכב מוצב על הכביש הקרוב · שורות HUD מקופלות לא נחתכות" node integration/tools/test-playtest-browser.js "http://localhost:$I/world/index.html?auto&nat=0"
   run "תג גרסה + שער תקציב בדפדפן (<=250k משולשים / <=120 קריאות ציור + קנרית חריגה)" node integration/tools/test-budget-gate.js "http://localhost:$I/world/index.html?auto&nat=0&nointro&tier=low" --canary
+  run "tier=medium: קריאות ציור ≤172 (תקציב medium של host.js 150 × סף ההתראה 1.15; סבב 98 בענן – היה 160 לפני סבב 90)" node integration/tools/drawcall-survey.js "auto&nat=0&nointro&tier=medium" --max-calls 172
   run "שבירה מכוונת בדפדפן: עולם שמפסיק לצייר אחרי כשל תוסף נתפס" fault_canary
 }
 

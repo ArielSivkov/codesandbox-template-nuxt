@@ -2,7 +2,7 @@
 /* drawcall-survey.js — סקר קריאות ציור וצביעה (ריצת הענן 20.12.2026, סבבים 51+).
  * מריץ את integration/world בדפדפן 360×800, ומדפיס: זמני צביעה (FCP/LCP), זמן עד startMs, חציון קריאות ציור/משולשים,
  * ופירוט לכל רשת שמצוירת (שם, שרשרת הורים עליונה, סוג, מספר חומרים, משולשים) – ממוין לפי קריאות.
- *   node twin/integration/tools/drawcall-survey.js [query] [--json out.json]
+ *   node twin/integration/tools/drawcall-survey.js [query] [--json out.json] [--max-calls N]
  * query ברירת מחדל: auto&nat=0&nointro&tier=low (זהה לשער התקציב ב-ci.sh). */
 'use strict';
 const path = require('path'), http = require('http'), fs = require('fs');
@@ -10,8 +10,9 @@ const { chromium } = require('playwright');
 const ROOT = path.resolve(__dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'application/javascript', '.mjs': 'application/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.gz': 'application/gzip', '.webp': 'image/webp', '.ktx2': 'application/octet-stream', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream' };
 const args = process.argv.slice(2);
-const q = args.find(a => !a.startsWith('--') && args[args.indexOf(a) - 1] !== '--json') || 'auto&nat=0&nointro&tier=low';
+const q = args.find((a, i) => !a.startsWith('--') && !['--json', '--max-calls'].includes(args[i - 1])) || 'auto&nat=0&nointro&tier=low';
 const jsonOut = args.includes('--json') ? args[args.indexOf('--json') + 1] : null;
+const maxCalls = args.includes('--max-calls') ? +args[args.indexOf('--max-calls') + 1] : null;   // סבב 98: סף (קוד יציאה 1 מעליו)
 
 const srv = http.createServer((req, res) => {
   const u = decodeURIComponent(req.url.split('?')[0]);
@@ -70,6 +71,8 @@ srv.listen(0, '127.0.0.1', async () => {
     const tops = Object.entries(r.byTop).sort((a, b) => b[1].calls - a[1].calls);
     console.log('לפי קבוצה (בתוך שדה הראייה):'); for (const [k, v] of tops.slice(0, 25)) console.log(`  ${String(v.calls).padStart(4)} קריאות ${String(v.tris).padStart(8)} מש׳  ${String(v.n).padStart(3)} רשתות  ${k}`);
     if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify(r, null, 1));
+    if (errs.length) { console.log('FAIL שגיאות JS: ' + errs.slice(0, 3).join(' | ')); rc = 1; }
+    if (Number.isFinite(maxCalls)) { const okC = r.calls <= maxCalls; console.log(`${okC ? 'ok  ' : 'FAIL'} קריאות ציור ${r.calls} ≤ ${maxCalls}`); if (!okC) rc = 1; }
   } catch (e) { console.error('נכשל:', e.message); rc = 1; }
   await b.close(); srv.close(); process.exit(rc);
 });

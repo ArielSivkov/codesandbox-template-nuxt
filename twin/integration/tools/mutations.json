@@ -110,8 +110,7 @@
   "file": "mods/procgen/js/procgen.js",
   "find": "t = t < 0 ? 0 : t > 1 ? 1 : t; const qx",
   "replace": "t = t < 0 ? 0 : t; const qx",
-  "why": "בדיקת אספלט בלי חיתוך קצה הקטע (שקול חלקית: רק מסיר פנסים, לא נתפס בלי בדיקת כיסוי)",
-  "known": true
+  "why": "בדיקת אספלט בלי חיתוך קצה הקטע (היה 'ידוע'; מאז סבב 29 בענן נתפס ע\"י test-night-fixes)"
  },
  {
   "id": "lamp-edge",
@@ -125,8 +124,7 @@
   "file": "js/flora.js",
   "find": "(Math.sqrt(l[0]) - 45) / 40",
   "replace": "(Math.sqrt(l[0]) - 450) / 40",
-  "why": "פנסי עצים לא דועכים בקצה (flora.js דורש THREE/דפדפן: לאמת)",
-  "known": true
+  "why": "פנסי עצים לא דועכים בקצה (היה 'ידוע'; מאז סבב 29 בענן נתפס ע\"י test-night-fixes)"
  },
  {
   "id": "room-re",
@@ -413,7 +411,8 @@
   "file": "adapters/19-ashdod-gis-layer13-heights.js",
   "find": "var gx = Math.floor(r[0] / CELL_SIZE_M);",
   "replace": "var gx = Math.round(r[0] / CELL_SIZE_M);",
-  "why": "תא רשת גבהים מעוגל במקום רצפה"
+  "why": "תא רשת גבהים מעוגל במקום רצפה (שקול: queryNearest סורק ±ceil(r/32) תאים, וחצי תא לא מאבד רשומה – סבב 97)",
+  "known": true
  },
  {
   "id": "sea-budget",
