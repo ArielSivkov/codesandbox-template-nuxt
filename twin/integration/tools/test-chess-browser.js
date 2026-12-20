@@ -104,8 +104,9 @@ const { chromium } = (() => { try { return require('playwright'); } catch (e) { 
   await hit('#yzChess [data-tab="game"]'); await p.waitForTimeout(300);
   ok(await p.evaluate(() => YZChess.ui.fen().startsWith('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w')), 'חזרה ללשונית המשחק מחזירה את עמדת המשחק (לא את התרגיל)');
   // --- מדידה: טביעת הרגל של השולחן (ספירה ישירה מהגאומטריה) – לפני שקמים
+  // סבב 55 בענן: c9d8ae2 (haerez-look, חבילה 033) הוסיף רחבה מרוצפת = רשת רביעית במכוון; כלל lab הוא ≤4 רשתות למתאם (test-lab-drawcalls)
   const foot = await p.evaluate(() => { let calls = 0, tris = 0; YZChess.group.traverse(m => { if (!m.isMesh) return; calls++; const g = m.geometry, c = g.index ? g.index.count : g.attributes.position.count; tris += c / 3 * (m.isInstancedMesh ? m.count : 1); }); return { calls, tris, men: YZChess.ui.pieces().length }; });
-  ok(foot.calls === 3 && foot.tris <= 2500 && men0 === 32, `טביעת רגל: ${foot.calls} קריאות ציור, ${foot.tris} משולשים (תקרה 2500)`);
+  ok(foot.calls <= 4 && foot.tris <= 2500 && men0 === 32, `טביעת רגל: ${foot.calls} קריאות ציור, ${foot.tris} משולשים (תקרה 2500)`);
   // --- קמים: הכול חוזר
   await hit('#yzChessClose');
   await p.waitForFunction(() => !YZChess.seated, null, { timeout: 10000 });

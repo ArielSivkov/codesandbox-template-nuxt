@@ -63,7 +63,7 @@
     /moon/i,
     /star/i,
     /sea/i,
-    /water/i,
+    /water(?![-_ ]?(towers?|meters?))/i,   // סבב 53 בענן: מגדלי מים ומוני מים סטטיים ננעלו בטעות
     /ocean/i,
     /yzw_adapter14/i,
     /yzw_coalesced/i,
@@ -333,6 +333,49 @@
     return calls;
   }
 
+  // סבב 54 בענן (20.12.2026): אביזרי lab-* (ספסלים, פחים, שערים…) הם InstancedMesh קטנים וסטטיים בצבע אחיד – 2–4 קריאות ציור לכל מתאם,
+  // ~57 קריאות על 13.7k משולשים בנקודת הפתיחה. מכאן: מפרקים אותם לפרוקסי (אחד לכל מופע) ונכנסים לדלי צבע-קודקוד הקיים.
+  // לא נוגעים ב: instanceColor, DynamicDrawUsage, שחמט/סוכנים (מתעדכנים), חומר עם מפה/זוהר/שקיפות, או מעל 20k קודקודים למתאם.
+  var LAB_EXPAND_SKIP = /chess|agent/i;
+  function labTopName(n, scene) {
+    var cur = n, top = null, hops = 0;
+    while (cur && cur !== scene && hops++ < 256) { top = cur; if (cur.visible === false) return null; cur = cur.parent; }
+    if (cur !== scene || !top) return null;
+    var nm = String(top.name || '');
+    return /^lab-/.test(nm) ? nm : null;
+  }
+  function expandableLabInstanced(n, scene) {
+    if (!n || !n.isInstancedMesh || !n.visible || !n.geometry || !n.material || Array.isArray(n.material)) return false;
+    if (n.instanceColor || n.morphTexture || n.isSkinnedMesh) return false;
+    var top = labTopName(n, scene);
+    if (!top || LAB_EXPAND_SKIP.test(top) || LAB_EXPAND_SKIP.test(String(n.name || ''))) return false;
+    var ud = n.userData || {};
+    if (ud.dynamic || ud.noCoalesce || ud.isPromotedInstanced || ud.velocity || ud.speed) return false;
+    if (n.instanceMatrix && n.instanceMatrix.usage === 35048) return false;   // THREE.DynamicDrawUsage
+    if (!canUseVertexColorBucket(n.material)) return false;
+    var pos = n.geometry.attributes && n.geometry.attributes.position;
+    var cnt = Math.floor(safeNum(n.count, 0));
+    if (!pos || cnt < 1 || cnt > 256 || cnt * pos.count > 20000) return false;
+    return true;
+  }
+  function labInstancedProxies(THREE, n) {
+    var out = [], im = new THREE.Matrix4();
+    n.updateMatrixWorld(true);
+    for (var j = 0; j < n.count; j++) {
+      n.getMatrixAt(j, im);
+      var px = new THREE.Mesh(n.geometry, n.material);
+      px.name = n.name || 'lab-instanced';
+      px.matrixAutoUpdate = false;
+      px.matrix.multiplyMatrices(n.matrixWorld, im);
+      px.matrixWorld.copy(px.matrix);
+      px.castShadow = n.castShadow; px.receiveShadow = n.receiveShadow;
+      px.userData = { labInstancedOwner: true, instanceId: j };
+      px.__yzw14Owner = n;
+      out.push(px);
+    }
+    return out;
+  }
+
   function coalesceIntegrationScene(THREE, scene, options) {
     options = options || {};
     if (!THREE || !scene || typeof scene.traverse !== 'function' || typeof THREE.Group !== 'function') {
@@ -381,6 +424,7 @@
     }
     var createdObjects = [];
     var hiddenOriginals = [];
+    var expandedOwners = [];
     var remainingForMerge = [];
 
     geomMatGroups.forEach(function (group) {
@@ -414,6 +458,15 @@
       }
     });
 
+    var labOwners = [];
+    if (options.expandLabInstanced !== false) {
+      scene.traverse(function (n) { if (expandableLabInstanced(n, scene)) labOwners.push(n); });
+      for (var lo = 0; lo < labOwners.length; lo++) {
+        var pxs = labInstancedProxies(THREE, labOwners[lo]);
+        for (var pq = 0; pq < pxs.length; pq++) remainingForMerge.push(pxs[pq]);
+      }
+    }
+
     var matBuckets = new Map();
     for (var k = 0; k < remainingForMerge.length; k++) {
       var m2 = remainingForMerge[k];
@@ -428,14 +481,22 @@
       var res = mergeStaticMeshBucket(THREE, bucket, bucket[0].material, bakeVCol);
       if (res && res.mergedMesh) {
         for (var c = 0; c < res.consumedMeshes.length; c++) {
-          res.consumedMeshes[c].visible = false;
-          hiddenOriginals.push(res.consumedMeshes[c]);
+          var cm = res.consumedMeshes[c];
+          if (cm && cm.__yzw14Owner) { var ow = cm.__yzw14Owner; ow.__yzw14Consumed = (ow.__yzw14Consumed || 0) + 1; continue; }
+          cm.visible = false;
+          hiddenOriginals.push(cm);
         }
         batchRoot.add(res.mergedMesh);
         createdObjects.push(res.mergedMesh);
       }
     });
 
+    for (var lq = 0; lq < labOwners.length; lq++) {
+      var own = labOwners[lq];
+      // מוסתר רק אם כל המופעים שלו נאפו; חלקי (תקרת 500k קודקודים) → נשאר גלוי (כפילות זהה, לא חסר)
+      if (own.__yzw14Consumed === own.count) { own.visible = false; hiddenOriginals.push(own); expandedOwners.push(own); }
+      try { delete own.__yzw14Consumed; } catch (_) {}
+    }
     var afterCalls = countActiveDrawCalls(scene);
     var disposed = false;
 
@@ -447,6 +508,8 @@
       within120Gate: afterCalls <= maxDrawCallBudget,
       batchesCreated: createdObjects.length,
       coalescedSourceMeshes: hiddenOriginals.length,
+      expandedLabOwners: expandedOwners.length,
+      ownersDetached: function () { for (var q = 0; q < expandedOwners.length; q++) { var o = expandedOwners[q], c = o, h = 0; while (c && c.parent && h++ < 256) c = c.parent; if (c !== scene) return true; } return false; },
       dispose: function () {
         if (disposed) return;
         disposed = true;
@@ -549,6 +612,10 @@
       tickAcc += safeDt;
       if (tickAcc < 0.5) return;
       tickAcc = 0;
+      for (var hh = activeHandles.length - 1; hh >= 0; hh--) {
+        var hd = activeHandles[hh];
+        if (hd && typeof hd.ownersDetached === 'function' && hd.ownersDetached()) { try { hd.dispose(); } catch (_) {} activeHandles.splice(hh, 1); }
+      }
       var T = (typeof window !== 'undefined' && window.THREE) || (world && world.THREE);
       if (T && world && world.scene && countActiveDrawCalls(world.scene) > 92) {
         var h = coalesceIntegrationScene(T, world.scene);

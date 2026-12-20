@@ -29,7 +29,7 @@ const ITM = require('../world/js/itm.js'), POSE = require('../world/js/comparepo
   const sleep = ms => p.waitForTimeout(ms), st = () => p.evaluate(() => YZCompare.state());
   const until = async (fn, arg, ms) => { try { await p.waitForFunction(fn, arg, { timeout: ms || 60000, polling: 200 }); return true; } catch (e) { return false; } };
   const camDir = () => p.evaluate(() => { const d = YZW.world.camera.getWorldDirection(new THREE.Vector3()), c = YZW.world.camera; return { h: ((Math.atan2(d.x, -d.z) * 180 / Math.PI) + 360) % 360, pitch: Math.asin(d.y) * 180 / Math.PI, x: c.position.x, y: c.position.y, z: c.position.z, fov: c.fov, aspect: c.aspect }; });
-  const snap = () => p.evaluate(() => { const cv = YZW.world.renderer.domElement, c = YZW.world.camera, r = cv.getBoundingClientRect(); return { w: cv.width, h: cv.height, css: cv.style.cssText, rect: [r.left, r.top, r.width, r.height].map(Math.round).join(), fov: c.fov, aspect: +c.aspect.toFixed(4), near: c.near, order: c.rotation.order, mode: YZW.mode(), paused: YZW.paused, cls: document.body.className, top: getComputedStyle(document.getElementById('top')).display }; });
+  const snap = () => p.evaluate(() => { const cv = YZW.world.renderer.domElement, c = YZW.world.camera, r = cv.getBoundingClientRect(); return { w: cv.width, h: cv.height, css: cv.style.cssText, rect: [r.left, r.top, r.width, r.height].map(Math.round).join(), fov: c.fov, aspect: +c.aspect.toFixed(4), near: c.near, order: c.rotation.order, mode: YZW.mode(), paused: YZW.paused, cls: document.body.className.split(/\s+/).filter(c => c && c !== 'yz-toast-open').sort().join(' '),   /* סבב 58 בענן: הודעה חולפת (yz-toast-open) ברגע הצילום אינה חלק מהמצב */ top: getComputedStyle(document.getElementById('top')).display }; });
   const aDiff = (a, c) => Math.abs(POSE.angDiff(a, c));
 
   await p.goto(base + '&auto&gps=1', { timeout: 120000 }); await p.waitForFunction(() => window.YZW && YZW.world.stats.startMs && window.YZCompare, null, { timeout: 180000 });
@@ -41,8 +41,10 @@ const ITM = require('../world/js/itm.js'), POSE = require('../world/js/comparepo
 
   // ① כניסה מהתפריט
   await p.evaluate(() => YZW.openSheet('modes')); await sleep(300);
-  const btn = await p.$('#yzSheet [data-mode="compare"]:not([disabled])'); ok(!!btn, 'בתפריט המצבים יש כפתור "השוואה למציאות" זמין');
-  inMode = true; if (btn) await btn.click(); else await p.evaluate(() => YZW.setMode('compare'));
+  const SEL = '#yzSheet [data-mode="compare"]:not([disabled])';
+  const btn = await p.$(SEL); ok(!!btn, 'בתפריט המצבים יש כפתור "השוואה למציאות" זמין');
+  // סבב 56 בענן: הגיליון מצויר מחדש בזמן שה-HUD מתעדכן → ה-handle מתנתק ("Element is not attached"); לוחצים לפי בורר, שמאתר מחדש
+  inMode = true; if (btn) await p.click(SEL, { timeout: 10000 }); else await p.evaluate(() => YZW.setMode('compare'));
   const live = await until(() => { const s = YZCompare.state(); return s.on && s.live && s.source === 'absolute' && s.gps && s.gps.source === 'gps'; }, null, 60000);
   let s = await st(); ok(live, `המצב נפתח: מצלמה חיה (${s.video && s.video.w}×${s.video && s.video.h}), מצפן ${s.source}, GPS ${s.gps && s.gps.source}${s.camErr ? ' · ' + s.camErr : ''}`);
   const lay = await p.evaluate(async () => { const r = e => { const q = e.getBoundingClientRect(); return [q.left, q.top, q.width, q.height].map(Math.round).join(); }, v = document.getElementById('yzCmpV'), cv = YZW.world.renderer.domElement, t0 = v.currentTime;

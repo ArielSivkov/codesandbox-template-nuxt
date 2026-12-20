@@ -24,6 +24,7 @@ unit() {
   run "שומרי סבב 4ב (מארח מקומי, פנסים ברצועת תפר האריחים)" node integration/tools/test-guards-r4b.js
   run "תיקוני לילה (2,412 בדיקות; לא היה ב-CI – 8 נכשלו בלינוקס עד סבב 26 בענן)" node integration/tools/test-night-fixes.js
   run "שומרי סבב 5 בענן (קרקע רחוקה, שקלול GPS, FSPL, מקור צף, מאחד קריאות ציור, לידו)" node integration/tools/test-guards-r5.js
+  run "שומרי סבב 6 בענן (מאחד הציור אופה אביזרי lab סטטיים; three.min.js אמיתי)" node integration/tools/test-guards-r6.js
   run "סנכרון עותקים (0 הבדלים)" node integration/tools/sync-copies.js --check
   run "גבהי שון מול המקור המדוד" node integration/tools/test-sean-heights.js
   run "עקיפת גובה נושאת σ, קומות ומקור משלה (כרטיס הבניין)" node integration/tools/test-override-sigma.js

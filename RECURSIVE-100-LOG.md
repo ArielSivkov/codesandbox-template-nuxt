@@ -55,3 +55,14 @@ lacked shapely/pyproj/scipy (installed; not a repo bug).
 
 Rounds 31–50 total: 20 mutations, 10 caught by existing tests (2 only because round 29 put test-night-fixes in the harness), 10 survived →
 all 10 killed by new `test-guards-r5.js` (22 checks, wired into `ci.sh unit`). Re-check: `mutate.js --only <10 ids>` → 10/10 caught (26 s).
+| 51 | check→fix | `ci.sh browser` at branch tip | **red**: budget gate 144/120 draw calls, peak 261k/250k triangles; gate canary crashed (`YZW_VersionHUD.evaluateTelemetryHealth is not a function` – only the node export had it); chess + compare tests red | `evaluateTelemetryHealth` added to `window.YZW_VersionHUD` (+ preview copy via sync-copies) |
+| 52 | check (browser) | new `tools/drawcall-survey.js` (360×800, tier=low, FCP/LCP, per-group draw calls in frustum) | FCP ≈150 ms, startMs ≈1.5–2.0 s, **140–144 calls**; by group: lab-* 57 calls / 13.7k tris, world tiles 25, vegetation 25 (one InstancedMesh per species×LOD), maritime 16, buildings 12 | measurement tool kept in repo |
+| 53 | check→fix | coalescer name filter `/water/` | locks static `lab-water-towers` / `lab-haerez-water-meters` (false positive) | `/water(?![-_ ]?(towers?|meters?))/`; guard in r5. Effect at start view: 0 calls (towers off-screen) |
+| 54 | improvement (browser) | coalescer skips every InstancedMesh → lab props never merged | 14-coalescer now expands small static plain-colour `lab-*` InstancedMesh (no instanceColor / DynamicDrawUsage / chess / agents / emissive / map / transparency, ≤256 inst, ≤20k verts) into its vertex-colour buckets; handle drops itself if a lab adapter leaves the scene | **144 → 103–106 draw calls** (3 runs each); screenshot diff 0.56 % px (wind arrow, joystick, badge 🔴→🟡); `test-guards-r6.js` (17 checks, real three.min.js) |
+| 55 | check→fix | chess footprint check `calls === 3` | c9d8ae2 (haerez-look, packet 033) deliberately added a 4th mesh (plaza) | test now `≤ 4` (lab rule, same as test-lab-drawcalls) |
+| 56 | check→fix | compare test: `elementHandle.click: Element is not attached` | sheet re-renders between `$()` and `click()` | click by selector |
+| 57 | check→**bug fix** | compare auto-capture spacing (≥15°) | saved pairs at 125° and 130°: `C.last.heading` was taken at the trigger, the saved frame's heading one rAF later – during a turn they differ | `C.last` updated with the heading/position actually saved (69-compare.js) |
+| 58 | check→fix | compare exit check | only diff was a transient `yz-toast-open` body class at the "before" snapshot | snapshot ignores that class; test-compare-world all pass |
+
+After round 58: `ci.sh browser` **18/18 green** (first time on this branch tip). Budget gate: 103/120 draw calls, 199,950/250,000 triangles (median of 5 frames, tier=low).
+(Lesson: don't edit `ci.sh` while it runs — bash reads the script incrementally; the run reported a bogus syntax error at the end. All 18 steps had already passed; `bash -n` is clean.)

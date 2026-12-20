@@ -256,6 +256,8 @@ body.yz-cmp>*:not(#cv):not(#yzCmp):not(#yzNotices):not(script):not(style):not(li
         const sa = small(a, 0, 0, ow, oh), sb = small(b, 0, 0, ow, oh), diff = V.diffGrid(sa, sb, 48, 48);
         let lum = 0, lmin = 255, lmax = 0; for (let i = 0; i < sb.length; i += 4) { const l = (sb[i] + sb[i + 1] + sb[i + 2]) / 3; lum += l; if (l < lmin) lmin = l; if (l > lmax) lmax = l; }
         const wh = worldHeading(), gi = gpsInfo(), cs = P.compassState(C.raw), ll = toLatLon(C.pos.x, C.pos.z) || {}, smp = W0.coords.toITM(C.pos.x, C.pos.z), so = screen.orientation || {}, t = new Date();
+        // סבב 57 בענן: הסף של הצילום האוטומטי (≥15°) נמדד מול C.last – שיהיה הכיוון שנשמר בזוג בפועל (פריים אחד אחרי ההחלטה), לא הכיוון ברגע ההחלטה; אחרת בסיבוב נשמרו זוגות 5° זה מזה
+        if (C.last && Number.isFinite(wh)) { C.last.heading = wh; C.last.x = C.pos.x; C.last.z = C.pos.z; }
         const vis = V.visible({ x: C.pos.x, z: C.pos.z, heading: wh, hfov: C.hfov }, nearBlds(V.PART_M + 30));
         const [ba, bb] = await Promise.all([blob(a, 0.85), blob(b, 0.85)]); if (!ba || !bb) throw new Error('כישלון קידוד JPEG');
         const [ua, ub] = await Promise.all([ba.arrayBuffer(), bb.arrayBuffer()]);

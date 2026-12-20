@@ -402,7 +402,8 @@
           window.YZW_VersionHUD = {
             getVersionInfo: function () { return Object.assign({}, S.info, { budgets: Object.assign({}, S.info.budgets), highlights: S.info.highlights.slice() }); },
             formatBadgeLabel: function () { return formatBadgeLabel(S.info); },
-            closePanel: closePanel
+            closePanel: closePanel,
+            evaluateTelemetryHealth: evaluateTelemetryHealth   // סבב 51 בענן: קנרית שער התקציב בדפדפן קראה לזה ונפלה (היה רק בייצוא node)
           };
         } catch (_) {}
       }

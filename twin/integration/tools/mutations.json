@@ -274,5 +274,103 @@
   "find": "gov.SCENE_DRAW_CALL_BUDGET = UNIFIED_STUDIO_BUDGETS.STUDIO_RELEASE_GATE_CAP;",
   "replace": "gov.SCENE_DRAW_CALL_BUDGET = 999;",
   "why": "תקציב קריאות ציור של מושל הים נפתח ל-999"
+ },
+ {
+  "id": "dc-labskip",
+  "file": "adapters/14-drawcall-coalescer-120gate.js",
+  "find": "var LAB_EXPAND_SKIP = /chess|agent/i;",
+  "replace": "var LAB_EXPAND_SKIP = /^$/;",
+  "why": "שחמט/סוכנים (מתעדכנים) נאפים לבאצ' סטטי"
+ },
+ {
+  "id": "dc-labcolor",
+  "file": "adapters/14-drawcall-coalescer-120gate.js",
+  "find": "if (n.instanceColor || n.morphTexture || n.isSkinnedMesh) return false;",
+  "replace": "if (n.isSkinnedMesh) return false;",
+  "why": "InstancedMesh עם instanceColor נאפה ומאבד צבע למופע"
+ },
+ {
+  "id": "dc-labpartial",
+  "file": "adapters/14-drawcall-coalescer-120gate.js",
+  "find": "if (own.__yzw14Consumed === own.count)",
+  "replace": "if (true)",
+  "why": "אביזר lab שלא נאפה מוסתר בכל זאת (נעלם)"
+ },
+ {
+  "id": "dc-labdetach",
+  "file": "adapters/14-drawcall-coalescer-120gate.js",
+  "find": "if (hd && typeof hd.ownersDetached === 'function' && hd.ownersDetached())",
+  "replace": "if (false)",
+  "why": "באצ' רפאים נשאר אחרי dispose של מתאם lab"
+ },
+ {
+  "id": "dc-labdyn",
+  "file": "adapters/14-drawcall-coalescer-120gate.js",
+  "find": "if (n.instanceMatrix && n.instanceMatrix.usage === 35048) return false;",
+  "replace": "",
+  "why": "InstancedMesh דינמי נאפה (קופא)"
+ },
+ {
+  "id": "dc-labvis",
+  "file": "adapters/14-drawcall-coalescer-120gate.js",
+  "find": "while (cur && cur !== scene && hops++ < 256) { top = cur; if (cur.visible === false) return null; cur = cur.parent; }",
+  "replace": "while (cur && cur !== scene && hops++ < 256) { top = cur; cur = cur.parent; }",
+  "why": "אביזר בקבוצה מוסתרת נאפה ומופיע"
+ },
+ {
+  "id": "pose-short",
+  "file": "js/comparepose.js",
+  "find": "const d = angDiff(p0, target), ad = Math.abs(d);",
+  "replace": "const d = target - p0, ad = Math.abs(d);",
+  "why": "החלקת כיוון בדרך הארוכה (359→1 דרך 180)"
+ },
+ {
+  "id": "pose-tau",
+  "file": "js/comparepose.js",
+  "find": "const tau = ad >= 15 ? 0.05 :",
+  "replace": "const tau = ad >= 15 ? 0.5 :",
+  "why": "סיבוב גדול מוחלק לאט פי 10"
+ },
+ {
+  "id": "cov-mins",
+  "file": "js/comparecov.js",
+  "find": "cur.t - last.t < core.AUTO_MIN_S) return null;",
+  "replace": "cur.t - last.t < 0) return null;",
+  "why": "צילום אוטומטי בלי מרווח שנייה"
+ },
+ {
+  "id": "geo-area",
+  "file": "mods/present/js/geo.js",
+  "find": "a += q[0] * r[1] - r[0] * q[1]; } return a / 2; }",
+  "replace": "a += q[0] * r[1] - r[0] * q[1]; } return a; }",
+  "why": "שטח מצולע כפול"
+ },
+ {
+  "id": "geo-rot",
+  "file": "mods/present/js/geo.js",
+  "find": "cy + (q[0] - cx) * s + (q[1] - cy) * c]);",
+  "replace": "cy - (q[0] - cx) * s + (q[1] - cy) * c]);",
+  "why": "סיבוב מצולע מעוות"
+ },
+ {
+  "id": "geo-pip",
+  "file": "mods/present/js/geo.js",
+  "find": "if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) ins = !ins;",
+  "replace": "if ((yi > y) !== (yj > y) && x > (xj - xi) * (y - yi) / (yj - yi) + xi) ins = !ins;",
+  "why": "נקודה במצולע הפוכה"
+ },
+ {
+  "id": "gate-yaw",
+  "file": "adapters/69-gates.js",
+  "find": "return Math.atan2(Math.sin(b), -Math.cos(b)); }",
+  "replace": "return Math.atan2(Math.sin(b), Math.cos(b)); }",
+  "why": "כיוון מבט בשער הפוך צפון/דרום"
+ },
+ {
+  "id": "hud-health",
+  "file": "adapters/01-version-hud.js",
+  "find": "            evaluateTelemetryHealth: evaluateTelemetryHealth   //",
+  "replace": "            _evaluateTelemetryHealth: evaluateTelemetryHealth   //",
+  "why": "הקנרית בדפדפן מאבדת את evaluateTelemetryHealth (סבב 51)"
  }
 ]

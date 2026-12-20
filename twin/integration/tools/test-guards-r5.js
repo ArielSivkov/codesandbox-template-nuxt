@@ -67,6 +67,8 @@ const FAR = A('41-far.js');
     ok(DC.isNodeLockedOrDynamic({ [k]: true, name: 'x' }) === true, `dc: ${k} לא מאוחד`);
   ok(DC.isNodeLockedOrDynamic({ name: 'ariel-car-body' }) && DC.isNodeLockedOrDynamic({ name: 'x', parent: { name: 'ariel_car' } }), 'dc: הרכב של אריאל (וילדיו) לא מאוחד');
   ok(!DC.isNodeLockedOrDynamic({ name: 'bench_42' }), 'dc: ספסל סטטי כן מאוחד');
+  ok(!DC.isNodeLockedOrDynamic({ name: 'x', parent: { name: 'lab-water-towers' } }) && !DC.isNodeLockedOrDynamic({ name: 'lab-haerez-water-meters' }), 'dc: מגדלי מים / מוני מים סטטיים כן מאוחדים (סבב 53)');
+  ok(DC.isNodeLockedOrDynamic({ name: 'water' }) && DC.isNodeLockedOrDynamic({ name: 'sea-water-plane' }), 'dc: משטח מים חי לא מאוחד');
   const col = { r: 0.5, g: 0.5, b: 0.5 };
   ok(DC.canUseVertexColorBucket({ color: col }) === true, 'dc: חומר אטום פשוט → דלי צבע קודקוד');
   ok(DC.canUseVertexColorBucket({ color: col, emissive: { getHex: () => 0xffcc66 }, emissiveIntensity: 1 }) === false, 'dc: חומר זוהר (פנס) לא נאפה לצבע קודקוד');
