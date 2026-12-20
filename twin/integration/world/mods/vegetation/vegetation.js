@@ -402,26 +402,33 @@ export function createVegetation(THREE, opts) {
   const CELL = B.atlasCell, COLS = 8, ROWS = Math.ceil(SP.length / COLS);
   const atlas = renderer ? new THREE.WebGLRenderTarget(CELL * COLS, CELL * ROWS, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }) : null;
   const farGeo = new THREE.PlaneGeometry(1, 1);
+  // סבב 77 בענן (20.12.2026): כל כרטיסי העצים הרחוקים = InstancedMesh אחד (לפני: אחד לכל מין → ~13 קריאות ציור בנקודת הפתיחה).
+  // הפרמטרים לכל מין (גודל, יחס רוחב, מרכז, תא באטלס) במערך uniform; לכל מופע מאפיין aSp = אינדקס המין.
+  const farShared = { uTilt: { value: 0 }, uLight: { value: new THREE.Color(1, 1, 1) } };
+  const spParams = [];
   for (let i = 0; i < SP.length; i++) {
     const m = models[i], size = Math.max(m.box.w, m.box.h) * 1.04;
     const aspect = Math.min(1, Math.max(0.25, m.box.w * 1.2 / size));   // החלק הרוחבי של התא שהעץ תופס באפייה (מסובב 0.5 ראד)
-    const fu = { uSize: { value: size }, uAspect: { value: aspect }, uCy: { value: m.box.cy }, uTilt: { value: 0 }, uLight: { value: new THREE.Color(1, 1, 1) } };
-    farUni.push(fu);
-    const cx = i % COLS, cy = Math.floor(i / COLS);
-    const mat = new THREE.MeshBasicMaterial({ map: atlas ? atlas.texture : null, alphaTest: 0.45, side: THREE.DoubleSide });
-    mat.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, fu, { uCell: { value: new THREE.Vector4(cx / COLS, cy / ROWS, 1 / COLS, 1 / ROWS) } });
-      sh.vertexShader = 'uniform float uSize, uAspect, uCy, uTilt; uniform vec4 uCell;\n' + sh.vertexShader
-        .replace('#include <project_vertex>', FAR_PROJECT)
-        .replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = uCell.xy + vec2( 0.5 + ( uv.x - 0.5 ) * uAspect, uv.y ) * uCell.zw;\n#endif');
-      sh.fragmentShader = 'uniform vec3 uLight;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + (FL ? FAR_FLORA_FRAG : 'diffuseColor.rgb *= uLight;'));
-      if (FL) sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', FL.ABOOST || '#include <alphatest_fragment>');
-    };
-    mat.customProgramCacheKey = () => 'veg27far' + (FL ? 'f' : '');
-    const far = new THREE.InstancedMesh(farGeo, mat, SP[i].kind === 'tree' || SP[i].kind === 'palm' ? 64 : 16);
-    far.count = 0; far.frustumCulled = false; far.castShadow = false; far.receiveShadow = false; far.name = 'veg-far-' + SP[i].code;
-    farMeshes.push(far); root.add(far);
+    farUni.push({ uSize: { value: size }, uAspect: { value: aspect }, uCy: { value: m.box.cy }, uTilt: farShared.uTilt, uLight: farShared.uLight });
+    spParams.push(new THREE.Vector4(size, aspect, m.box.cy, 0));
   }
+  const NSP = Math.max(1, SP.length);
+  const farMat = new THREE.MeshBasicMaterial({ map: atlas ? atlas.texture : null, alphaTest: 0.45, side: THREE.DoubleSide });
+  farMat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, farShared, { uSp: { value: spParams }, uGrid: { value: new THREE.Vector2(COLS, ROWS) } });
+    sh.vertexShader = 'uniform float uTilt; uniform vec4 uSp[' + NSP + ']; uniform vec2 uGrid; attribute float aSp;\n' + sh.vertexShader
+      .replace('#include <project_vertex>', 'int iSp = int(aSp + 0.5); float uSize = uSp[iSp].x, uAspect = uSp[iSp].y, uCy = uSp[iSp].z;\n' + FAR_PROJECT)
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\n{ float sc = mod(aSp, uGrid.x), sr = floor(aSp / uGrid.x + 0.001); vec4 uCell = vec4(sc / uGrid.x, sr / uGrid.y, 1.0 / uGrid.x, 1.0 / uGrid.y);\nvMapUv = uCell.xy + vec2( 0.5 + ( uv.x - 0.5 ) * uSp[int(aSp + 0.5)].y, uv.y ) * uCell.zw; }\n#endif');
+    sh.fragmentShader = 'uniform vec3 uLight;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + (FL ? FAR_FLORA_FRAG : 'diffuseColor.rgb *= uLight;'));
+    if (FL) sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', FL.ABOOST || '#include <alphatest_fragment>');
+  };
+  farMat.customProgramCacheKey = () => 'veg27farAll' + NSP + (FL ? 'f' : '');
+  const FAR_CAP0 = 256;
+  farGeo.setAttribute('aSp', new THREE.InstancedBufferAttribute(new Float32Array(FAR_CAP0), 1));
+  let farAll = new THREE.InstancedMesh(farGeo, farMat, FAR_CAP0);
+  farAll.count = 0; farAll.frustumCulled = false; farAll.castShadow = false; farAll.receiveShadow = false; farAll.name = 'veg-far-all';
+  root.add(farAll);
+  for (let i = 0; i < SP.length; i++) farMeshes.push(farAll);   // תאימות: farMeshes[si] מצביע על אותה רשת
   function bakeAtlas() {
     if (!renderer || !atlas) return;
     const bs = new THREE.Scene();
@@ -573,6 +580,7 @@ export function createVegetation(THREE, opts) {
     nm.count = 0; nm.frustumCulled = false; nm.castShadow = mesh.castShadow; nm.receiveShadow = mesh.receiveShadow; nm.name = mesh.name;
     nm.customDepthMaterial = mesh.customDepthMaterial;
     if (!isFar) nm.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
+    if (isFar) { const a0 = mesh.geometry.getAttribute('aSp'), a1 = new Float32Array(cap); if (a0) a1.set(a0.array.subarray(0, Math.min(a0.array.length, cap))); mesh.geometry.setAttribute('aSp', new THREE.InstancedBufferAttribute(a1, 1)); }
     root.remove(mesh); mesh.dispose(); root.add(nm); return nm;
   }
   function select(camera) {
@@ -619,8 +627,10 @@ export function createVegetation(THREE, opts) {
       else if (kd !== 'dwarf' && farN < B.farMax) { pick[c] = 2; farN++; farCount[si]++; }
     }
     for (let si = 0; si < SP.length; si++) {
-      nearMeshes[si] = ensure(nearMeshes[si], nearCount[si], false); farMeshes[si] = ensure(farMeshes[si], farCount[si], true);
+      nearMeshes[si] = ensure(nearMeshes[si], nearCount[si], false);
     }
+    farAll = ensure(farAll, farN, true); for (let si = 0; si < SP.length; si++) farMeshes[si] = farAll;
+    const aSp = farAll.geometry.getAttribute('aSp').array; let fAll = 0;
     const nf = new Int32Array(SP.length), ff = new Int32Array(SP.length);
     for (let b = 0; b < NB; b++) for (let c = bucketHead[b]; c !== -1; c = next[c]) {   // מהקרוב לרחוק (עומק מוקדם לכרטיסי העלים)
       if (!pick[c]) continue;
@@ -632,7 +642,7 @@ export function createVegetation(THREE, opts) {
         const ca = mesh.instanceColor.array, q = nf[si] * 3, tt = T.TINT[i], hu = T.HUE ? T.HUE[i] : 0; ca[q] = tt * (1 + 0.07 * hu); ca[q + 1] = tt * (0.97 + (tt - 1) * 0.3); ca[q + 2] = tt * 0.95 * (1 - 0.1 * hu);   // גודל, סיבוב, בהירות וגוון לכל עץ
         nf[si]++;
       } else {
-        const mesh = farMeshes[si], a = mesh.instanceMatrix.array, o = ff[si] * 16;
+        const a = farAll.instanceMatrix.array, o = fAll * 16; aSp[fAll] = si; fAll++;
         a[o] = s; a[o + 1] = 0; a[o + 2] = 0; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = s; a[o + 6] = 0; a[o + 7] = 0;
         a[o + 8] = 0; a[o + 9] = 0; a[o + 10] = s; a[o + 11] = 0; a[o + 12] = T.X[i]; a[o + 13] = T.Y[i]; a[o + 14] = T.Z[i]; a[o + 15] = 1;
         ff[si]++;
@@ -640,13 +650,15 @@ export function createVegetation(THREE, opts) {
     }
     let dc = 0, tris = 0;
     for (let si = 0; si < SP.length; si++) {
-      const nm = nearMeshes[si], fm = farMeshes[si];
-      nm.count = nf[si]; fm.count = ff[si];
-      nm.visible = nf[si] > 0; fm.visible = ff[si] > 0;
+      const nm = nearMeshes[si];
+      nm.count = nf[si];
+      nm.visible = nf[si] > 0;
       if (nf[si]) { nm.instanceMatrix.clearUpdateRanges(); nm.instanceMatrix.addUpdateRange(0, nf[si] * 16); nm.instanceMatrix.needsUpdate = true;
         nm.instanceColor.clearUpdateRanges(); nm.instanceColor.addUpdateRange(0, nf[si] * 3); nm.instanceColor.needsUpdate = true; dc += nm.castShadow ? 2 : 1; tris += nf[si] * models[si].tris; }
-      if (ff[si]) { fm.instanceMatrix.clearUpdateRanges(); fm.instanceMatrix.addUpdateRange(0, ff[si] * 16); fm.instanceMatrix.needsUpdate = true; dc++; tris += ff[si] * 2; }
+      tris += ff[si] * 2;
     }
+    farAll.count = fAll; farAll.visible = fAll > 0;
+    if (fAll) { const ia = farAll.instanceMatrix, sa = farAll.geometry.getAttribute('aSp'); ia.clearUpdateRanges(); ia.addUpdateRange(0, fAll * 16); ia.needsUpdate = true; sa.clearUpdateRanges(); sa.addUpdateRange(0, fAll); sa.needsUpdate = true; dc++; }
     let plants = 0; for (const T of tiles.values()) plants += T.n;
     Object.assign(st, { drawCalls: dc, tris, near: nf.reduce((a, b) => a + b, 0), far: ff.reduce((a, b) => a + b, 0), plants, tiles: tiles.size, considered: nc,
       ms: +((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0).toFixed(2) });
@@ -659,19 +671,19 @@ export function createVegetation(THREE, opts) {
     camera.getWorldDirection(camDir);
     // impostor tilt: world-up cards when looking level, camera-facing when looking down (helicopter / drone)
     const tilt = Math.min(1, Math.max(0, (-camDir.y - 0.35) / 0.45));
-    for (const f of farUni) f.uTilt.value = tilt;
+    farShared.uTilt.value = tilt;
     const moved = camera.position.distanceToSquared(lastPos), turned = 1 - camDir.dot(lastDir);
     if (dirty || moved > 16 || turned > 0.002 || since > 0.5) { select(camera); lastPos.copy(camera.position); lastDir.copy(camDir); dirty = false; since = 0; }
   }
   function setWind(v, gust) { if (v) wind.value.set(Number.isFinite(v.x) ? v.x : 0, 0, Number.isFinite(v.z) ? v.z : 0); }
-  function setLight(k) { if (!Number.isFinite(k)) return; const kk = Math.max(0, k); for (const f of farUni) f.uLight.value.setScalar(kk); }
+  function setLight(k) { if (!Number.isFinite(k)) return; const kk = Math.max(0, k); farShared.uLight.value.setScalar(kk); }
   function dispose() {
     if (disposed) return;
     disposed = true;
     const _sd = o => { try { if (o && typeof o.dispose === 'function') o.dispose(); } catch (_) {} };
     for (const T of [...tiles.keys()]) { try { removeTile(T); } catch (_) {} }
     for (const m of nearMeshes) { if (!m) continue; _sd(m.geometry); _sd(m.material); _sd(m.customDepthMaterial); _sd(m); }
-    for (const m of farMeshes) { if (!m) continue; _sd(m.material); _sd(m); }
+    _sd(farMat); _sd(farAll);
     _sd(farGeo);
     if (atlas) _sd(atlas);
     if (gtex) { try { Object.values(gtex).forEach(t => _sd(t)); } catch (_) {} }

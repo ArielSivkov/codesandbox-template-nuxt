@@ -66,3 +66,42 @@ all 10 killed by new `test-guards-r5.js` (22 checks, wired into `ci.sh unit`). R
 
 After round 58: `ci.sh browser` **18/18 green** (first time on this branch tip). Budget gate: 103/120 draw calls, 199,950/250,000 triangles (median of 5 frames, tier=low).
 (Lesson: don't edit `ci.sh` while it runs — bash reads the script incrementally; the run reported a bogus syntax error at the end. All 18 steps had already passed; `bash -n` is clean.)
+| 59 | mutation | dc-labskip (chess/agents baked) | caught | test-guards-r6.js |
+| 60 | mutation | dc-labcolor (instanceColor baked) | caught | test-guards-r6.js |
+| 61 | mutation | dc-labpartial (un-baked owner hidden anyway) | caught | test-guards-r6.js (new case: lone prop with unique material must stay visible) |
+| 62 | mutation | dc-labdetach (ghost batch after lab adapter dispose) | caught | test-guards-r6.js (new case: `tick` after removing the adapter group) |
+| 63 | mutation | dc-labdyn (DynamicDrawUsage baked) | caught | test-guards-r6.js |
+| 64 | mutation | dc-labvis (prop under hidden group baked) | caught | test-guards-r6.js |
+| 65 | mutation | pose-short (compass smoothing the long way round) | caught | test-compare-pose.js |
+| 66 | mutation | pose-tau (big turn smoothed 10× slower) | caught | test-compare-pose.js |
+| 67 | mutation | cov-mins (auto-capture without 1 s gap) | caught | test-compare-cov.js |
+| 68 | mutation | geo-area (present/geo polygon area ×2) | caught | test-night-fixes.js |
+| 69 | mutation | geo-rot (polygon rotation skewed) | caught | test-night-fixes.js |
+| 70 | mutation | geo-pip (point-in-polygon inverted) | caught | test-night-fixes.js |
+| 71 | mutation | gate-yaw (gate view faces N/S flipped) | caught | test-gates.js |
+| 72 | mutation | hud-health (browser HUD loses evaluateTelemetryHealth, round 51) | **survived** (only the browser test saw it) | static check added to test-guards-r6.js → caught |
+| 73 | check (browser) | start view blocked by a huge trunk | raycast: `veg-near-BRAC` 9 m ahead = *Brachychiton rupestris* (Queensland bottle tree, trunk 1.5–2.5 m) – botanically right, **not a bug** | none |
+| 74 | check (browser) | tier=high / tier=medium draw calls | high 167 calls / 342–456k tris (tier budget 300/500k: ok); **medium 160 > its own 150 budget**; 120-call studio gate only exercised at tier=low | → round 90 |
+| 75 | mutation | map-mpp (map metres-per-pixel ×½) | caught | test-map2d.js |
+| 76 | mutation | map-bucket (height bucket rounded) | caught | test-night-fixes.js |
+| 77 | mutation | phys-g (foot gravity back to 22) | caught | test-night-fixes.js |
+| 78 | mutation | phys-accum (fixed-step accumulator uncapped) | caught | test-night-fixes.js |
+| 79 | mutation | gis-off (MAPI north offset sign) | caught | test-night-fixes.js |
+| 80 | mutation | gis-cell (height grid cell rounded) | caught | test-night-fixes.js |
+| 81 | mutation | sea-budget (sea governor budget 980) | caught | test-night-fixes.js |
+| 82 | mutation | itm-inv (ITM→sample inverse sign) | caught | test-night-fixes.js |
+| 83 | mutation | skirt-idw (terrain skirt IDW power 1) | caught | test-night-fixes.js |
+| 84 | mutation | ekf-dt (GNSS EKF accepts 25 s step) | caught | test-night-fixes.js |
+| 85 | mutation | globe-lat (globe latitude unclamped) | caught | test-night-fixes.js |
+| 86 | mutation | car-y (Ariel's car window line under belt line) | caught | test-night-fixes.js |
+| 87 | mutation | mp-rate (multiplayer sends every frame (no 5 Hz)) | caught | test-mp-relay.js |
+| 88 | mutation | mp-stale (vanished player never removed) | caught | test-night-fixes.js |
+| 89 | mutation | pg-lampspc (main-road lamps 4× denser) | caught | test-night-fixes.js |
+| 75–89 note | | 15/15 caught; 12 only by test-night-fixes.js (round 29 put it in the harness) | | |
+| 90 | improvement (browser) | vegetation far impostors: one InstancedMesh per species (up to 16 calls) | `vegetation/vegetation.js`: ONE far InstancedMesh for all species; per-instance `aSp` (species index) + `uSp[]` uniform (size, aspect, centre); atlas cell from index; synced to both worlds | tier=low **103–106 → 87–88 calls**; tier=medium **160 → 148** (now inside its 150 budget); eye mode 158 → 139; same 277 far trees, screenshot diff 0.11 % px; module "worst view" 32 → 17 calls, same tris |
+| 91 | wiring | vegetation module test (`vegetation/test/vegetation.test.mjs`) was not in `ci.sh` | added to `ci.sh unit` + new case "one far mesh for all species" (passes on new code, fails on old) | 10/10 |
+| 92 | check (static) | `texture_max_px: 1024` (VERSION.json) | 54 images in integration/world; over 1024: `tex-hd/2048/asphalt_{c,n}.jpg` (loaded **only at tier=high** by 53-materials-hd), `far/far_ov.png` (2048 mask, data not colour), earth_day/night 2k (globe/far view); the rest are lab review screenshots. The budget is not enforced by any test | finding only (decide: exempt high tier/globe in VERSION.json, or downscale) |
+| 93 | check (browser) | `js_heap_max_mb: 65` | heap after GC: 21.6 MB at start, 31.4 MB after walk→car→eye→walk→drone→walk | ok (48 % of budget) |
+| 94 | check (browser) | leak: 3 full mode cycles | 31.6 → 32.1 → 32.2 MB (levels off), 184 geometries / 76 textures | no leak |
+| 95 | check | `lab_prop_max_triangles 20000`, `vehicle_max_triangles 6000` | biggest lab prop 2,304 (promenade bollards); Ariel's car 4,316 | ok |
+| 96 | check (browser) | "peak" triangles (gate saw 261k peak at the tip) | not a one-frame spike: with a still camera, triangles **drift 199k → 245–250k within ~60 frames** as world tiles refine (`tile_164_633` +19k, `tile_165_634` +15k, `tile_165_633` +15k; buildings kit −6k). Draw calls stay 88–91. The gate samples at ~3.5 s and passes; a later sample sits at the 250k cap; host.js's own low-tier budget is 150k | **top next step**: tile LOD/refinement budget at tier=low |

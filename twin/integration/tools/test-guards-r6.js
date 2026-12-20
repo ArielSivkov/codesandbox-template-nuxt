@@ -88,5 +88,11 @@ function build() {
   ok(ghost === 0, `tick: אחרי הסרת המתאם אין באצ' רפאים של הספסלים (${ghost})`);
   DC.ADAPTER_SPEC.dispose();
 }
+{
+  // סבב 51: ה-API בדפדפן (window.YZW_VersionHUD) חושף evaluateTelemetryHealth – קנרית שער התקציב ב-ci browser קוראת לו
+  const src = fs.readFileSync(path.join(WD, 'adapters', '01-version-hud.js'), 'utf8');
+  const blk = (src.match(/window\.YZW_VersionHUD = \{([\s\S]*?)\n\s*\};/) || [])[1] || '';
+  ok(/\bevaluateTelemetryHealth\s*:\s*evaluateTelemetryHealth\b/.test(blk), 'window.YZW_VersionHUD חושף evaluateTelemetryHealth (קנרית הדפדפן)');
+}
 console.log(fails ? `נכשלו ${fails}` : 'כל בדיקות סבב 6 (ענן) עברו');
 process.exit(fails ? 1 : 0);

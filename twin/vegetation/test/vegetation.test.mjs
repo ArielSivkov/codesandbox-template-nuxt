@@ -99,6 +99,25 @@ test('phone budget: ≤ 30k vegetation triangles and ≤ 3 draw calls per specie
   console.log(`  worst view: ${worst.tris} tris, ${worst.drawCalls} calls, near ${worst.near}, far ${worst.far}; LOD pass CPU median ${times[30]} ms, p95 ${times[57]} ms (Node)`);
 });
 
+test('far impostors: one InstancedMesh for every species (aSp = species index), same far count, ≤1 far draw call', () => {
+  // סבב 77 בענן (20.12.2026): לפני כן כרטיס רחוק לכל מין (עד ~16 קריאות ציור רק לכרטיסים)
+  const v = makeVeg(); const N = V.SPECIES_DB.species.length;
+  let seed = 11; const R = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  let sawFar = 0;
+  for (let i = 0; i < 25; i++) {
+    const x = 164500 - OX + (R() - 0.5) * 1800, z = -(634500 - OY) + (R() - 0.5) * 1800;
+    v.update(cam(x, 120 + R() * 200, z, R() * 6.28, -0.5 - R() * 0.6), 1); const s = v.stats();
+    const fars = v.root.children.filter(m => /^veg-far/.test(m.name));
+    assert.equal(fars.length, 1, `view ${i}: ${fars.length} far meshes`);
+    const f = fars[0], a = f.geometry.getAttribute('aSp');
+    assert.equal(f.count, s.far, `view ${i}: far count ${f.count} vs stats ${s.far}`);
+    assert.ok(a && a.array.length >= f.count, 'aSp sized to capacity');
+    for (let k = 0; k < f.count; k++) assert.ok(Number.isInteger(a.array[k]) && a.array[k] >= 0 && a.array[k] < N, `aSp[${k}] = ${a.array[k]}`);
+    if (f.count) { sawFar++; const sc = f.instanceMatrix.array[0]; assert.ok(sc > 0, 'far instance scale > 0'); }
+  }
+  assert.ok(sawFar >= 10, `far impostors used in ${sawFar}/25 aerial views`);
+});
+
 test('determinism: same input and camera -> identical instance buffers', () => {
   const a = makeVeg(), b = makeVeg(), c = cam(164400 - OX, 1.7, -(634300 - OY), 0.5, 0);
   a.update(c, 1); b.update(c, 1);

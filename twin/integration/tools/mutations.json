@@ -372,5 +372,110 @@
   "find": "            evaluateTelemetryHealth: evaluateTelemetryHealth   //",
   "replace": "            _evaluateTelemetryHealth: evaluateTelemetryHealth   //",
   "why": "הקנרית בדפדפן מאבדת את evaluateTelemetryHealth (סבב 51)"
+ },
+ {
+  "id": "map-mpp",
+  "file": "adapters/68-map-layers.js",
+  "find": "return 156543.03392 * Math.cos(la * Math.PI / 180) / 2 ** zz; };",
+  "replace": "return 156543.03392 * Math.cos(la * Math.PI / 180) / 2 ** (zz + 1); };",
+  "why": "מטר-לפיקסל במפה פי 2 קטן"
+ },
+ {
+  "id": "map-bucket",
+  "file": "adapters/68-map-layers.js",
+  "find": "Math.floor(v / HMAX * NB)",
+  "replace": "Math.round(v / HMAX * NB)",
+  "why": "דלי גובה במפה מעוגל"
+ },
+ {
+  "id": "phys-g",
+  "file": "adapters/12-phys2-core-fixes.js",
+  "find": "const G_FOOT = 9.81;",
+  "replace": "const G_FOOT = 22.0;",
+  "why": "כבידת דמות 22 (הישנה)"
+ },
+ {
+  "id": "phys-accum",
+  "file": "adapters/12-phys2-core-fixes.js",
+  "find": "clamp(isFiniteNum(frameDt) ? frameDt : FIXED_DT, 0, MAX_ACCUM_DT)",
+  "replace": "clamp(isFiniteNum(frameDt) ? frameDt : FIXED_DT, 0, 5)",
+  "why": "ספירלת מוות: צבירת זמן בלי תקרה"
+ },
+ {
+  "id": "gis-off",
+  "file": "adapters/19-ashdod-gis-layer13-heights.js",
+  "find": "return { e: e + MAPI_OFFSET_E, n: n + MAPI_OFFSET_N };",
+  "replace": "return { e: e + MAPI_OFFSET_E, n: n - MAPI_OFFSET_N };",
+  "why": "היסט MAPI בצפון בסימן הפוך"
+ },
+ {
+  "id": "gis-cell",
+  "file": "adapters/19-ashdod-gis-layer13-heights.js",
+  "find": "var gx = Math.floor(r[0] / CELL_SIZE_M);",
+  "replace": "var gx = Math.round(r[0] / CELL_SIZE_M);",
+  "why": "תא רשת גבהים מעוגל במקום רצפה"
+ },
+ {
+  "id": "sea-budget",
+  "file": "adapters/15-sea-lod-governor.js",
+  "find": "const SCENE_DRAW_CALL_BUDGET = 98;",
+  "replace": "const SCENE_DRAW_CALL_BUDGET = 980;",
+  "why": "מושל הים: תקציב קריאות 980"
+ },
+ {
+  "id": "itm-inv",
+  "file": "js/itm.js",
+  "find": "itmToSample(E, N) { return { E: clampCoord(E) - ITM.SAMPLE_OFFSET.dE,",
+  "replace": "itmToSample(E, N) { return { E: clampCoord(E) + ITM.SAMPLE_OFFSET.dE,",
+  "why": "המרה הפוכה ITM→דגימה בסימן שגוי"
+ },
+ {
+  "id": "skirt-idw",
+  "file": "adapters/18-carmel-judea-terrain-skirts.js",
+  "find": "Math.min(16.0, demConfig.idwPower) : 2.0;",
+  "replace": "Math.min(16.0, demConfig.idwPower) : 1.0;",
+  "why": "חזקת IDW ברירת מחדל 1"
+ },
+ {
+  "id": "ekf-dt",
+  "file": "adapters/73-gnss-leo-ekf.js",
+  "find": "Math.max(0.001, Math.min(0.25, dtSec)) : 0.016;",
+  "replace": "Math.max(0.001, Math.min(25, dtSec)) : 0.016;",
+  "why": "EKF מקבל צעד זמן של 25 ש'"
+ },
+ {
+  "id": "globe-lat",
+  "file": "adapters/67-globe.js",
+  "find": "S.C.lat = Math.max(-80, Math.min(80,",
+  "replace": "S.C.lat = Math.max(-800, Math.min(800,",
+  "why": "גלובוס: קו רוחב בלי גבול"
+ },
+ {
+  "id": "car-y",
+  "file": "adapters/57-ariel-car.js",
+  "find": "yS = Math.max(yS, yL + 0.06);",
+  "replace": "yS = Math.max(yS, yL - 0.06);",
+  "why": "רכב: קו החלון מתחת לקו החגורה"
+ },
+ {
+  "id": "mp-rate",
+  "file": "adapters/65-multiplayer.js",
+  "find": "if (since < 1 / core.RATE_HZ - 1e-3) return false;",
+  "replace": "if (since < 0) return false;",
+  "why": "מרובה משתתפים: שליחה בכל פריים (בלי קצב 5Hz)"
+ },
+ {
+  "id": "mp-stale",
+  "file": "adapters/65-multiplayer.js",
+  "find": "if (t - p.seen > core.STALE) { removePeer(p.id); continue; }",
+  "replace": "",
+  "why": "שחקן שנעלם לא מוסר לעולם"
+ },
+ {
+  "id": "pg-lampspc",
+  "file": "mods/procgen/js/procgen.js",
+  "find": "Number(P.lamp_spacing_m.v) : 28) * (r.c === 1 ? 1.3 : 1)));",
+  "replace": "Number(P.lamp_spacing_m.v) : 28) * (r.c === 1 ? 0.3 : 1)));",
+  "why": "פנסים בדרך ראשית צפופים פי 4"
  }
 ]
