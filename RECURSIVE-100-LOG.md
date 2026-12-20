@@ -32,3 +32,26 @@ lacked shapely/pyproj/scipy (installed; not a repo bug).
 | 28 | check→fix | `test_haerez_scorecard::saved_is_current` | haerez-look merge added 2 livestreet overrides (w101969909, w543568901) without regenerating the scorecard | regenerated `groundtruth/haerez_scorecard.json` (+2 ids only); pytest 114 pass |
 | 29 | wiring | CI + mutate harness | test-night-fixes now in `ci.sh unit` and in mutate.js TOOLS (more killing power for adapters 14/15/20/41/72/77/81 that had no node test in the harness) | `ci.sh unit` EXIT 0 |
 | 30 | check→fix | `git status` after tests | tracked `__pycache__/*.pyc` rewritten on every run | `PYTHONDONTWRITEBYTECODE=1` in ci.sh, `-B` for the `-I` python calls in test-night-fixes |
+| 31 | mutation | wanted-ceil (66-wanted levelOf floor) | caught | test-mp.js |
+| 32 | mutation | wanted-chain (no ×1.5 repeat-offense) | caught | test-mp.js |
+| 33 | mutation | wanted-cool (decay counts cooldown) | caught | test-mp.js |
+| 34 | mutation | wanted-foot (no ×2 decay on foot) | caught | test-mp.js |
+| 35 | mutation | wanted-cap (heat above 5 stars) | caught | test-mp.js |
+| 36 | mutation | far-sea (41-far: land ≤2 m treated as sea) | **survived** | test-guards-r5.js |
+| 37 | mutation | far-box (visible sea box size 0) | **survived** | test-guards-r5.js |
+| 38 | mutation | wx-clear (20-weather: 15 km+ visibility keeps fog) | caught | test-night-fixes.js (in harness since r29) |
+| 39 | mutation | wx-restore (fog never restored) | caught | test-night-fixes.js |
+| 40 | mutation | gps-maxacc (>50 m fixes accepted) | caught | test-gpslock.js |
+| 41 | mutation | gps-weight (no 1/σ² weighting) | **survived** | test-guards-r5.js |
+| 42 | mutation | gps-cut (far-from-best fixes not filtered) | caught | test-gpslock.js |
+| 43 | mutation | rf-fspl (72: 10·log instead of 20·log) | **survived** | test-guards-r5.js (Friis 168.84 dB @ 550 km/12 GHz) |
+| 44 | mutation | fo-rebase (77: floating origin never rebases) | **survived** | test-guards-r5.js |
+| 45 | mutation | dc-dyn (14: InstancedMesh/Points/Line merged) | **survived** | test-guards-r5.js |
+| 46 | mutation | dc-name (14: Ariel's car merged into static batch) | **survived** | test-guards-r5.js |
+| 47 | mutation | dc-emis (14: glowing lamp material baked to vertex colour) | **survived** | test-guards-r5.js |
+| 48 | mutation | dc-transp (14: transparent material merged as opaque) | **survived** | test-guards-r5.js |
+| 49 | mutation | lido-itm (81: railing 100 m west) | **survived** | test-guards-r5.js |
+| 50 | mutation | lido-cap (81: sea governor draw budget 999) | caught | test-night-fixes.js |
+
+Rounds 31–50 total: 20 mutations, 10 caught by existing tests (2 only because round 29 put test-night-fixes in the harness), 10 survived →
+all 10 killed by new `test-guards-r5.js` (22 checks, wired into `ci.sh unit`). Re-check: `mutate.js --only <10 ids>` → 10/10 caught (26 s).

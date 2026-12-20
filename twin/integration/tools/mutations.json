@@ -134,5 +134,145 @@
   "find": "ROOM_RE: /^[\\p{L}\\p{N}_-]{1,32}$/u",
   "replace": "ROOM_RE: /^[\\p{L}\\p{N}_-]{1,320}$/u",
   "why": "שם חדר ארוך מתקבל"
+ },
+ {
+  "id": "wanted-ceil",
+  "file": "adapters/66-wanted.js",
+  "find": "Math.ceil(h / core.PER_STAR - 1e-9)",
+  "replace": "Math.floor(h / core.PER_STAR)",
+  "why": "כוכבי מבוקש מעוגלים למטה: תאונה קטנה לא נראית"
+ },
+ {
+  "id": "wanted-chain",
+  "file": "adapters/66-wanted.js",
+  "find": "if (w.t - w.lastOff < core.CHAIN_WIN) amt *= core.CHAIN_MULT;",
+  "replace": "",
+  "why": "עבירה חוזרת בלי מכפיל שרשרת"
+ },
+ {
+  "id": "wanted-cool",
+  "file": "adapters/66-wanted.js",
+  "find": "const e = Math.min(dt, w.since - core.COOLDOWN);",
+  "replace": "const e = dt;",
+  "why": "דעיכה סופרת גם את זמן ההמתנה"
+ },
+ {
+  "id": "wanted-foot",
+  "file": "adapters/66-wanted.js",
+  "find": "(onFoot ? core.FOOT_MULT : 1)",
+  "replace": "1",
+  "why": "ברגל לא דועך מהר יותר"
+ },
+ {
+  "id": "wanted-cap",
+  "file": "adapters/66-wanted.js",
+  "find": "Math.min(w.heat + amt, core.PER_STAR * core.MAX)",
+  "replace": "(w.heat + amt)",
+  "why": "חום בלי תקרה (5 כוכבים)"
+ },
+ {
+  "id": "far-sea",
+  "file": "adapters/41-far.js",
+  "find": "Number.isFinite(v) && v <= -2.0;",
+  "replace": "Number.isFinite(v) && v <= 2.0;",
+  "why": "תיקון קוצי גבול הים מזהה יבשה כים"
+ },
+ {
+  "id": "far-box",
+  "file": "adapters/41-far.js",
+  "find": "if (sea && sea.visible) return [sx, sz, 7990];",
+  "replace": "if (sea && sea.visible) return [sx, sz, 0];",
+  "why": "תיבת הים בגודל 0 כשהים גלוי"
+ },
+ {
+  "id": "wx-clear",
+  "file": "adapters/20-weather.js",
+  "find": "v >= 15000) { restoreFog",
+  "replace": "v >= 1500000) { restoreFog",
+  "why": "ראות 15+ ק\"מ לא מחזירה ערפל"
+ },
+ {
+  "id": "wx-restore",
+  "file": "adapters/20-weather.js",
+  "find": "if (far >= savedFog.far) { restoreFog(world); return; }",
+  "replace": "",
+  "why": "ערפל לא חוזר כשהראות משתפרת"
+ },
+ {
+  "id": "gps-maxacc",
+  "file": "js/gpslock.js",
+  "find": "now - f.t > core.WINDOW_S || f.acc > core.MAX_ACC) continue;",
+  "replace": "now - f.t > core.WINDOW_S) continue;",
+  "why": "קריאת GPS גסה (>50 מ') נכנסת לשקלול"
+ },
+ {
+  "id": "gps-weight",
+  "file": "js/gpslock.js",
+  "find": "k = 1 / (a * a);",
+  "replace": "k = 1;",
+  "why": "שקלול GPS בלי משקל דיוק"
+ },
+ {
+  "id": "gps-cut",
+  "file": "js/gpslock.js",
+  "find": "used = w.filter(f => f.acc <= cut);",
+  "replace": "used = w;",
+  "why": "קריאות רחוקות מהטובה לא מסוננות"
+ },
+ {
+  "id": "rf-fspl",
+  "file": "adapters/72-rf-link-budget.js",
+  "find": "return 20.0 * Math.log10(fourPiDFOverC);",
+  "replace": "return 10.0 * Math.log10(fourPiDFOverC);",
+  "why": "FSPL ב-10log במקום 20log"
+ },
+ {
+  "id": "fo-rebase",
+  "file": "adapters/77-floating-origin-lod.js",
+  "find": "if (this.floatingOriginEnabled && anchorDist > this.rebaseThresholdM) {",
+  "replace": "if (this.floatingOriginEnabled && anchorDist > this.rebaseThresholdM * 100) {",
+  "why": "מקור צף לא מתבסס מחדש אחרי 512 מ'"
+ },
+ {
+  "id": "dc-dyn",
+  "file": "adapters/14-drawcall-coalescer-120gate.js",
+  "find": "if (node.isInstancedMesh || node.isSkinnedMesh || node.isPoints || node.isLine || node.isSprite) return true;",
+  "replace": "if (node.isSkinnedMesh) return true;",
+  "why": "מאחד קריאות ציור ממזג InstancedMesh/Points/Line"
+ },
+ {
+  "id": "dc-name",
+  "file": "adapters/14-drawcall-coalescer-120gate.js",
+  "find": "    /ariel[-_]?car/i,\n",
+  "replace": "",
+  "why": "הרכב של אריאל נכנס לאיחוד הסטטי (קופא במקום)"
+ },
+ {
+  "id": "dc-emis",
+  "file": "adapters/14-drawcall-coalescer-120gate.js",
+  "find": "mat.emissive.getHex() > 0x111111",
+  "replace": "mat.emissive.getHex() > 0xffffff",
+  "why": "חומר זוהר (פנסים) מאוחד לצבע קודקוד ומאבד זוהר"
+ },
+ {
+  "id": "dc-transp",
+  "file": "adapters/14-drawcall-coalescer-120gate.js",
+  "find": "if (mat.transparent && safeNum(mat.opacity !== undefined ? mat.opacity : 1, 1) < 0.99) return false;",
+  "replace": "",
+  "why": "חומר שקוף מאוחד לאטום"
+ },
+ {
+  "id": "lido-itm",
+  "file": "adapters/81-lido-railing-itm-fix.js",
+  "find": "itmE: 165695.0,",
+  "replace": "itmE: 165595.0,",
+  "why": "מעקה הלידו מוזז 100 מ' מערבה"
+ },
+ {
+  "id": "lido-cap",
+  "file": "adapters/81-lido-railing-itm-fix.js",
+  "find": "gov.SCENE_DRAW_CALL_BUDGET = UNIFIED_STUDIO_BUDGETS.STUDIO_RELEASE_GATE_CAP;",
+  "replace": "gov.SCENE_DRAW_CALL_BUDGET = 999;",
+  "why": "תקציב קריאות ציור של מושל הים נפתח ל-999"
  }
 ]
