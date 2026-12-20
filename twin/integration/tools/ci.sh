@@ -7,6 +7,7 @@
 set -u
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 cd "$(dirname "$0")/../.."   # twin/
+export PYTHONDONTWRITEBYTECODE=1   # סבב 30 בענן: קבצי __pycache__ במאגר השתנו בכל הרצה ולכלכו את git status
 FAIL=0
 run() { local name="$1"; shift; echo "::group::$name"; "$@"; local rc=$?; echo "::endgroup::"; if [ $rc -ne 0 ]; then echo "נכשל: $name (קוד $rc)"; FAIL=1; else echo "עבר: $name"; fi; }
 
@@ -21,6 +22,7 @@ unit() {
   run "סקריפטי .sh נשמרים עם LF (CRLF שובר bash בלינוקס)" node integration/tools/test-sh-lf.js
   run "שומרי סבב 4 (ITM זהב, NFC לחדר, גבולות מוקדי כוח, קו רוחב)" node integration/tools/test-guards-r4.js
   run "שומרי סבב 4ב (מארח מקומי, פנסים ברצועת תפר האריחים)" node integration/tools/test-guards-r4b.js
+  run "תיקוני לילה (2,412 בדיקות; לא היה ב-CI – 8 נכשלו בלינוקס עד סבב 26 בענן)" node integration/tools/test-night-fixes.js
   run "סנכרון עותקים (0 הבדלים)" node integration/tools/sync-copies.js --check
   run "גבהי שון מול המקור המדוד" node integration/tools/test-sean-heights.js
   run "עקיפת גובה נושאת σ, קומות ומקור משלה (כרטיס הבניין)" node integration/tools/test-override-sigma.js

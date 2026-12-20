@@ -9,6 +9,8 @@ const { pathToFileURL } = require('url');
 const WORLD = path.join(__dirname, '..', 'world');
 let fails = 0;
 const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; };
+// סבב 26 בענן (20.12.2026): 'py' קיים רק בחלונות; בלינוקס/CI – python3 (8 בדיקות F779/F780 נכשלו תמיד בלינוקס)
+const PY = (() => { for (const c of ['py', 'python3', 'python']) { try { if (require('child_process').spawnSync(c, ['-c', 'import sys'], { stdio: 'ignore' }).status === 0) return c; } catch (_) {} } return 'py'; })();
 
 (async () => {
   // 1) ממצא 10: host.js מעדכן #hAltU ל-"מ׳ מעל הקרקע" במצבי תוסף אוויריים (drone / jet / spaceship)
@@ -17082,7 +17084,7 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fails++; 
         let f779a = false, f779b = false, f779c = false;
         try {
           const shP = path.join(TWIN126, 'pipeline/yazam/shadow.py').replace(/\\/g, '/');
-          const out779 = JSON.parse(execSync182('py', ['-I', '-X', 'utf8', '-c', `
+          const out779 = JSON.parse(execSync182(PY, ['-I', '-B', '-X', 'utf8', '-c', `
 import importlib.util, json, math
 from datetime import datetime, timezone
 spec = importlib.util.spec_from_file_location("sh", "${shP}")
@@ -17111,7 +17113,7 @@ print(json.dumps({"a": a1 and a2, "b": b1 and b2, "c": c1 and math.isfinite(h["h
         let f780a = false, f780b = false, f780c = false;
         try {
           const sgP = path.join(TWIN126, 'recon/session_gate.py').replace(/\\/g, '/');
-          const out780 = JSON.parse(execSync182('py', ['-I', '-X', 'utf8', '-c', `
+          const out780 = JSON.parse(execSync182(PY, ['-I', '-B', '-X', 'utf8', '-c', `
 import importlib.util, json
 spec = importlib.util.spec_from_file_location("sg", "${sgP}")
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)

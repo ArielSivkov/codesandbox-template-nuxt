@@ -9,7 +9,7 @@
 const fs = require('fs'), path = require('path'), { spawnSync } = require('child_process');
 const T = path.resolve(__dirname, '..');            // twin/integration
 const W = p => path.join(T, 'world', p);
-const TOOLS = fs.readdirSync(__dirname).filter(f => /^test-.*\.js$/.test(f) && !/browser|e2e|playtest|a11y|budget-gate|-world\.js|hud-alt|hud-overlap|night-fixes|^test-mutation/.test(f));
+const TOOLS = fs.readdirSync(__dirname).filter(f => /^test-.*\.js$/.test(f) && !/browser|e2e|playtest|a11y|budget-gate|-world\.js|hud-alt|hud-overlap|^test-mutation/.test(f));
 const MUT = require('./mutations.json');
 const args = process.argv.slice(2);
 if (args.includes('--list')) { MUT.forEach(m => console.log(m.id, '-', m.why)); process.exit(0); }

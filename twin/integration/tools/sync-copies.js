@@ -20,6 +20,8 @@ function manifest() {
       for (const w of WORLDS) pairs.push([mod + '/' + f, w + '/mods/' + mod + '/' + f]);
   }
   for (const w of WORLDS) pairs.push(['weather/weather.js', w + '/mods/weather/weather.js']);
+  // procgen (20.12.2026, סבב 25 בענן): תיקון lamp-edge (סבב 21) נכנס רק לעולמות והמחלקה נשארה ישנה – עכשיו המחלקה היא המקור לשני העולמות
+  for (const w of WORLDS) pairs.push(['procgen/js/procgen.js', w + '/mods/procgen/js/procgen.js']);
   // מחלקת השמיים (ירח, כוכבי לכת, 300 כוכבים, זמני היום): dist נבנה מ-sky/src (sky/tools/build.mjs --check מוודא שהוא עדכני),
   // והתוסף sky/plugin/15-sky.js הוא המקור לשלושת עותקי adapters (עד 24.11.2026 העותק במחלקה היה ישן – צופה במסגרת האריחים, 1.69 ק"מ מהשחקן)
   for (const w of WORLDS) pairs.push(['sky/dist/esh27-sky.js', w + '/mods/sky/esh27-sky.js']);
