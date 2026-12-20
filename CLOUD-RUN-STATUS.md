@@ -1,0 +1,1 @@
+Last round 100 · last commit c04a749 (+ this status file) · DONE: rounds 23–100 complete on claude/world-recursive-100, ci unit green + ci browser 19/19 green, 66/68 mutations caught (1 equivalent + gis-cell known) — see RECURSIVE-100-LOG.md "## Cloud run 20.12 summary"
