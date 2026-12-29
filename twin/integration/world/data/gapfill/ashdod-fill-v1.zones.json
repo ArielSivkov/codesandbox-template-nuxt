@@ -1,0 +1,42 @@
+{
+ "coast": {
+  "he": "רצועת החוף",
+  "osm": 803,
+  "added_ml": 252,
+  "added_osm_newer": 25,
+  "added_proc": 4,
+  "area_before_m2": 280542,
+  "area_added_m2": 30730,
+  "added_pct": 35.0
+ },
+ "industry": {
+  "he": "אזור התעשייה (צפון)",
+  "osm": 680,
+  "added_ml": 457,
+  "added_osm_newer": 0,
+  "added_proc": 0,
+  "area_before_m2": 1003675,
+  "area_added_m2": 65534,
+  "added_pct": 67.2
+ },
+ "alef": {
+  "he": "רובע א'",
+  "osm": 640,
+  "added_ml": 125,
+  "added_osm_newer": 16,
+  "added_proc": 0,
+  "area_before_m2": 276180,
+  "area_added_m2": 17970,
+  "added_pct": 22.0
+ },
+ "city": {
+  "he": "הסיטי (מע\"ר, רובע הקריה, המרינה)",
+  "osm": 457,
+  "added_ml": 107,
+  "added_osm_newer": 7,
+  "added_proc": 0,
+  "area_before_m2": 330302,
+  "area_added_m2": 16916,
+  "added_pct": 24.9
+ }
+}

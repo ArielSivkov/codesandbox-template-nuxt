@@ -1,0 +1,5 @@
+{
+ "v": 1,
+ "about": "עקיפות בטוחות (נתונים בלבד) שהוחלו ע\"י tools/photoloop.mjs --apply-safe: רק אם הציון מול הצילומים השתפר. נטען ב-adapters/54-data-overlays.js. אין לערוך ידנית – להריץ את הלולאה.",
+ "buildings": []
+}

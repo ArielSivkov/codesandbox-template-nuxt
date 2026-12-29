@@ -1,0 +1,646 @@
+{
+ "v": 1,
+ "crs": "EPSG:2039",
+ "kind": "maritime-fixture",
+ "label_he": "שכבה ימית לדוגמה – לא נתוני OSM. רציפים ונחל לכיש שורטטו מנתוני הגובה של הדגימה (SRTM, ±50 מ'); שוברי גלים, אגן, מרינה, מעגן, נתיב ומצופים – סכמטיים משוערים בלבד.",
+ "src_codes": {
+  "traced-srtm": "שורטט ידנית מרשת הגובה/ים של הדגימה (SRTM 2000), דיוק ±50 מ'",
+  "schematic": "פריסה סכמטית משוערת – לא מדידה, לא OSM"
+ },
+ "frame_note": "coords are REAL ITM = sample frame + (1507.82, 757.76) (twin/pipeline/frame.py)",
+ "sample_to_itm": [
+  1507.82,
+  757.76
+ ],
+ "features": [
+  {
+   "id": "fx-breakwater-0",
+   "kind": "breakwater",
+   "geom": "line",
+   "coords": [
+    [
+     165977.82,
+     636177.76
+    ],
+    [
+     165757.82,
+     636457.76
+    ],
+    [
+     165607.82,
+     636957.76
+    ],
+    [
+     165607.82,
+     637557.76
+    ],
+    [
+     165757.82,
+     638057.76
+    ],
+    [
+     166007.82,
+     638457.76
+    ],
+    [
+     166257.82,
+     638757.76
+    ]
+   ],
+   "src": "schematic",
+   "width": 26,
+   "crest": 5.5,
+   "tags": {
+    "man_made": "breakwater"
+   },
+   "name": "שובר הגלים הראשי (סכמטי)"
+  },
+  {
+   "id": "fx-breakwater-1",
+   "kind": "breakwater",
+   "geom": "line",
+   "coords": [
+    [
+     167157.82,
+     638657.76
+    ],
+    [
+     166857.82,
+     638757.76
+    ],
+    [
+     166557.82,
+     638807.76
+    ]
+   ],
+   "src": "schematic",
+   "width": 22,
+   "crest": 5.0,
+   "tags": {
+    "man_made": "breakwater"
+   },
+   "name": "שובר הגלים המשני (סכמטי)"
+  },
+  {
+   "id": "fx-basin-2",
+   "kind": "basin",
+   "geom": "area",
+   "coords": [
+    [
+     165977.82,
+     636177.76
+    ],
+    [
+     165757.82,
+     636457.76
+    ],
+    [
+     165607.82,
+     636957.76
+    ],
+    [
+     165607.82,
+     637557.76
+    ],
+    [
+     165757.82,
+     638057.76
+    ],
+    [
+     166007.82,
+     638457.76
+    ],
+    [
+     166257.82,
+     638757.76
+    ],
+    [
+     166557.82,
+     638807.76
+    ],
+    [
+     166857.82,
+     638757.76
+    ],
+    [
+     167157.82,
+     638657.76
+    ],
+    [
+     167107.82,
+     638157.76
+    ],
+    [
+     166907.82,
+     637757.76
+    ],
+    [
+     166707.82,
+     637707.76
+    ],
+    [
+     166207.82,
+     637657.76
+    ],
+    [
+     166157.82,
+     636757.76
+    ],
+    [
+     166067.82,
+     636257.76
+    ]
+   ],
+   "src": "schematic",
+   "depth": 15.0,
+   "shelter": 0.12,
+   "tags": {
+    "harbour": "yes"
+   },
+   "name": "אגן הנמל (עומק משוער 15 מ')"
+  },
+  {
+   "id": "fx-port_area-3",
+   "kind": "port_area",
+   "geom": "area",
+   "coords": [
+    [
+     166067.82,
+     636277.76
+    ],
+    [
+     166757.82,
+     636317.76
+    ],
+    [
+     166807.82,
+     636757.76
+    ],
+    [
+     166757.82,
+     637707.76
+    ],
+    [
+     166207.82,
+     637707.76
+    ],
+    [
+     166157.82,
+     637257.76
+    ],
+    [
+     166167.82,
+     636757.76
+    ]
+   ],
+   "src": "traced-srtm",
+   "tags": {
+    "landuse": "port"
+   },
+   "name": "נמל אשדוד – שטח רציפים (שורטט מה-SRTM)"
+  },
+  {
+   "id": "fx-port_area-4",
+   "kind": "port_area",
+   "geom": "area",
+   "coords": [
+    [
+     166927.82,
+     637807.76
+    ],
+    [
+     167127.82,
+     638157.76
+    ],
+    [
+     167207.82,
+     638607.76
+    ],
+    [
+     167067.82,
+     638577.76
+    ],
+    [
+     166907.82,
+     638057.76
+    ]
+   ],
+   "src": "traced-srtm",
+   "tags": {
+    "landuse": "port"
+   },
+   "name": "רציפים צפוניים (שורטט מה-SRTM)"
+  },
+  {
+   "id": "fx-light-5",
+   "kind": "light",
+   "geom": "point",
+   "coords": [
+    166257.82,
+    638757.76
+   ],
+   "src": "schematic",
+   "tags": {
+    "seamark:type": "light_minor",
+    "seamark:light:colour": "green"
+   }
+  },
+  {
+   "id": "fx-light-6",
+   "kind": "light",
+   "geom": "point",
+   "coords": [
+    166557.82,
+    638807.76
+   ],
+   "src": "schematic",
+   "tags": {
+    "seamark:type": "light_minor",
+    "seamark:light:colour": "red"
+   }
+  },
+  {
+   "id": "fx-buoy-7",
+   "kind": "buoy",
+   "geom": "point",
+   "coords": [
+    166267.82,
+    639107.76
+   ],
+   "src": "schematic",
+   "tags": {
+    "seamark:type": "buoy_lateral",
+    "seamark:buoy_lateral:colour": "green"
+   }
+  },
+  {
+   "id": "fx-buoy-8",
+   "kind": "buoy",
+   "geom": "point",
+   "coords": [
+    166567.82,
+    639137.76
+   ],
+   "src": "schematic",
+   "tags": {
+    "seamark:type": "buoy_lateral",
+    "seamark:buoy_lateral:colour": "red"
+   }
+  },
+  {
+   "id": "fx-buoy-9",
+   "kind": "buoy",
+   "geom": "point",
+   "coords": [
+    166207.82,
+    639507.76
+   ],
+   "src": "schematic",
+   "tags": {
+    "seamark:type": "buoy_lateral",
+    "seamark:buoy_lateral:colour": "green"
+   }
+  },
+  {
+   "id": "fx-buoy-10",
+   "kind": "buoy",
+   "geom": "point",
+   "coords": [
+    166507.82,
+    639537.76
+   ],
+   "src": "schematic",
+   "tags": {
+    "seamark:type": "buoy_lateral",
+    "seamark:buoy_lateral:colour": "red"
+   }
+  },
+  {
+   "id": "fx-anchorage-11",
+   "kind": "anchorage",
+   "geom": "area",
+   "coords": [
+    [
+     162307.82,
+     637357.76
+    ],
+    [
+     164107.82,
+     637357.76
+    ],
+    [
+     164107.82,
+     639357.76
+    ],
+    [
+     162307.82,
+     639357.76
+    ]
+   ],
+   "src": "schematic",
+   "tags": {
+    "seamark:type": "anchorage"
+   },
+   "name": "מעגן המתנה (סכמטי)"
+  },
+  {
+   "id": "fx-fairway-12",
+   "kind": "fairway",
+   "geom": "line",
+   "coords": [
+    [
+     163407.82,
+     638357.76
+    ],
+    [
+     165107.82,
+     639357.76
+    ],
+    [
+     166407.82,
+     639357.76
+    ],
+    [
+     166407.82,
+     638807.76
+    ],
+    [
+     166107.82,
+     638157.76
+    ],
+    [
+     165927.82,
+     637507.76
+    ]
+   ],
+   "src": "schematic",
+   "tags": {
+    "seamark:type": "fairway"
+   },
+   "name": "נתיב כניסה (סכמטי)"
+  },
+  {
+   "id": "fx-river-13",
+   "kind": "river",
+   "geom": "line",
+   "coords": [
+    [
+     165947.82,
+     635982.76
+    ],
+    [
+     166207.82,
+     636047.76
+    ],
+    [
+     166507.82,
+     636147.76
+    ],
+    [
+     166807.82,
+     636227.76
+    ],
+    [
+     166987.82,
+     636277.76
+    ],
+    [
+     167157.82,
+     636457.76
+    ],
+    [
+     167357.82,
+     636637.76
+    ],
+    [
+     167557.82,
+     636757.76
+    ],
+    [
+     167807.82,
+     636907.76
+    ],
+    [
+     168107.82,
+     637057.76
+    ]
+   ],
+   "src": "traced-srtm",
+   "width": 28,
+   "tags": {
+    "waterway": "river",
+    "name": "נחל לכיש"
+   },
+   "name": "נחל לכיש (מסלול משוער מהעמק ב-SRTM)"
+  },
+  {
+   "id": "fx-breakwater-14",
+   "kind": "breakwater",
+   "geom": "line",
+   "coords": [
+    [
+     164637.82,
+     632957.76
+    ],
+    [
+     164387.82,
+     633047.76
+    ],
+    [
+     164337.82,
+     633307.76
+    ],
+    [
+     164407.82,
+     633457.76
+    ]
+   ],
+   "src": "schematic",
+   "width": 16,
+   "crest": 4.0,
+   "tags": {
+    "man_made": "breakwater"
+   },
+   "name": "שובר גלים מרינה (סכמטי)"
+  },
+  {
+   "id": "fx-breakwater-15",
+   "kind": "breakwater",
+   "geom": "line",
+   "coords": [
+    [
+     164777.82,
+     633517.76
+    ],
+    [
+     164557.82,
+     633527.76
+    ]
+   ],
+   "src": "schematic",
+   "width": 14,
+   "crest": 3.5,
+   "tags": {
+    "man_made": "breakwater"
+   }
+  },
+  {
+   "id": "fx-marina-16",
+   "kind": "marina",
+   "geom": "area",
+   "coords": [
+    [
+     164637.82,
+     632957.76
+    ],
+    [
+     164387.82,
+     633047.76
+    ],
+    [
+     164337.82,
+     633307.76
+    ],
+    [
+     164407.82,
+     633457.76
+    ],
+    [
+     164557.82,
+     633527.76
+    ],
+    [
+     164777.82,
+     633517.76
+    ],
+    [
+     164707.82,
+     632957.76
+    ]
+   ],
+   "src": "schematic",
+   "depth": 4.0,
+   "shelter": 0.08,
+   "tags": {
+    "leisure": "marina"
+   },
+   "name": "מרינה אשדוד (מיקום וצורה משוערים)"
+  },
+  {
+   "id": "fx-pier-17",
+   "kind": "pier",
+   "geom": "line",
+   "coords": [
+    [
+     164657.82,
+     633107.76
+    ],
+    [
+     164457.82,
+     633107.76
+    ]
+   ],
+   "src": "schematic",
+   "width": 2.6,
+   "floating": true,
+   "tags": {
+    "man_made": "pier",
+    "floating": "yes"
+   }
+  },
+  {
+   "id": "fx-pier-18",
+   "kind": "pier",
+   "geom": "line",
+   "coords": [
+    [
+     164657.82,
+     633207.76
+    ],
+    [
+     164457.82,
+     633207.76
+    ]
+   ],
+   "src": "schematic",
+   "width": 2.6,
+   "floating": true,
+   "tags": {
+    "man_made": "pier",
+    "floating": "yes"
+   }
+  },
+  {
+   "id": "fx-pier-19",
+   "kind": "pier",
+   "geom": "line",
+   "coords": [
+    [
+     164657.82,
+     633307.76
+    ],
+    [
+     164457.82,
+     633307.76
+    ]
+   ],
+   "src": "schematic",
+   "width": 2.6,
+   "floating": true,
+   "tags": {
+    "man_made": "pier",
+    "floating": "yes"
+   }
+  },
+  {
+   "id": "fx-pier-20",
+   "kind": "pier",
+   "geom": "line",
+   "coords": [
+    [
+     164657.82,
+     633407.76
+    ],
+    [
+     164457.82,
+     633407.76
+    ]
+   ],
+   "src": "schematic",
+   "width": 2.6,
+   "floating": true,
+   "tags": {
+    "man_made": "pier",
+    "floating": "yes"
+   }
+  },
+  {
+   "id": "fx-light-21",
+   "kind": "light",
+   "geom": "point",
+   "coords": [
+    164407.82,
+    633457.76
+   ],
+   "src": "schematic",
+   "tags": {
+    "seamark:type": "light_minor",
+    "seamark:light:colour": "green"
+   }
+  },
+  {
+   "id": "fx-light-22",
+   "kind": "light",
+   "geom": "point",
+   "coords": [
+    164557.82,
+    633527.76
+   ],
+   "src": "schematic",
+   "tags": {
+    "seamark:type": "light_minor",
+    "seamark:light:colour": "red"
+   }
+  }
+ ]
+}
