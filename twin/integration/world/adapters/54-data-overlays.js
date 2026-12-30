@@ -7,14 +7,18 @@
  *     לא מקבל עקיפה – הכלי מסנן, וכאן נבדק שוב.
  *  3. גבהים אזוריים משוערים (data/overrides/area-heights-v1.json.gz, נכתב ע"י tools/area-heights.py, 13.12): רק לבניינים
  *     עם src R, בעדיפות הנמוכה ביותר – לא דורס שום עקיפה קיימת (photoloop, רחוב חי, מועדון השחמט). כיבוי: ?areah=0.
+ *  4. קומות וגבהים שמופו ב-OpenStreetMap (data/overrides/levels-osm-v1.json, נכתב ע"י tools/levels-osm.js מהמטמון המקומי של
+ *     Overture, ODbL, 29.12): גובה = גובה ממופה (src H) או קומות × 3.1 מ' (src L). גובר על כלל האצבע ועל ההערכה האזורית; לא גובר על
+ *     עקיפה ידנית (photoloop, רחוב חי, מועדון השחמט) ולא על גובה מדוד – חוץ ממקרה אחד: המפה גבוהה מהמדידה (2015 בערך) ב-3 קומות
+ *     ומעלה = מגדל שנבנה אחרי המדידה, ואז המפה גוברת. כיבוי: ?levels=0 · בלי החריג: ?levels=safe.
  * כיבוי: ?gapfill=0 · ?photoloop=0. בדיקת מועמד (tools/photoloop.mjs): ?plfile=<שם>.json – קובץ אחר מאותה תיקייה data/overrides.
  * תקלה בטעינה = העולם ממשיך בלי השכבה (אזהרה בלבד).
  */
 (function () {
   'use strict';
   const WIN = window, qs = new URLSearchParams(location.search);
-  const ON_FILL = qs.get('gapfill') !== '0', ON_PL = qs.get('photoloop') !== '0', ON_AH = qs.get('areah') !== '0';
-  const S = WIN.YZ_DATA_OVERLAYS = { fill: { on: ON_FILL, tiles: 0, added: 0, errors: 0 }, photoloop: { on: ON_PL, entries: 0, applied: 0, skipped: [] }, areah: { on: ON_AH, entries: 0, applied: 0 }, ready: null };
+  const ON_FILL = qs.get('gapfill') !== '0', ON_PL = qs.get('photoloop') !== '0', ON_AH = qs.get('areah') !== '0', LVQ = qs.get('levels'), ON_LV = LVQ !== '0';
+  const S = WIN.YZ_DATA_OVERLAYS = { fill: { on: ON_FILL, tiles: 0, added: 0, errors: 0 }, photoloop: { on: ON_PL, entries: 0, applied: 0, skipped: [] }, areah: { on: ON_AH, entries: 0, applied: 0 }, levels: { on: ON_LV, entries: 0, applied: 0, overMeasured: 0, keptMeasured: 0, keptManual: 0 }, ready: null };
   const baseFetch = WIN.fetch && WIN.fetch.bind(WIN);
   if (!baseFetch) return;
   const here = (p) => new URL(p, document.baseURI).href;
@@ -31,6 +35,7 @@
   const pFill = ON_FILL ? getJSON(here('data/gapfill/ashdod-fill-v1.json.gz')).catch(e => { console.warn('gapfill', e.message); return null; }) : Promise.resolve(null);
   const PLF = /^[\w.-]+\.json$/.test(qs.get('plfile') || '') ? qs.get('plfile') : 'photoloop-v1.json';
   const pPL = ON_PL ? getJSON(here('data/overrides/' + PLF)).catch(() => null) : Promise.resolve(null);
+  const pLV = ON_LV ? getJSON(here('data/overrides/levels-osm-v1.json')).catch(() => null) : Promise.resolve(null);
   const pAH = ON_AH ? getJSON(here('data/overrides/area-heights-v1.json.gz')).catch(() => null) : Promise.resolve(null);
 
   // עקיפות photoloop → YZ_BOVR (לפני פענוח האריחים: בקשות האריחים ממתינות ל-S.ready)
@@ -58,7 +63,29 @@
   // נטען אחרינו ונותן עדיפות לרשומות קיימות, אז בלי ההמתנה גובה משוער היה יכול לגבור על גובה מדוד (מרוץ טעינה).
   // רק איפה שאין עקיפה. בניין מדוד (O/M) נמוך (עד 10.5 מ') בשכונת וילות: מקבל רק טיפוס (וילה/גג שטוח), הגובה המדוד לא משתנה.
   const domReady = document.readyState === 'loading' ? new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true })) : Promise.resolve();
-  const pAHdone = Promise.all([pPL, pAH, domReady]).then(([, d]) => {
+  // קומות ממופות (OSM): אותה המתנה (אחרי photoloop, הרחוב החי, מועדון השחמט והגבהים המדודים), ולפני ההערכה האזורית.
+  const NEWER_M = 9.3;   // 3 קומות: מפה גבוהה מהמדידה בפער כזה = נבנה אחרי המדידה
+  const applyLevels = (d) => {
+    if (!d || !Array.isArray(d.buildings)) return; const ov = bovr(); if (!ov) return; const L = S.levels; L.entries = d.buildings.length;
+    const LS = WIN.YZ_LIVESTREET && WIN.YZ_LIVESTREET.buildings && typeof WIN.YZ_LIVESTREET.buildings === 'object' ? WIN.YZ_LIVESTREET.buildings : null;
+    for (const e of d.buildings) {
+      if (!e || !e.id || !(e.h >= 3 && e.h <= 200) || !(e.f >= 1)) continue;
+      if (LS && Object.prototype.hasOwnProperty.call(LS, e.id)) { L.keptManual++; continue; }
+      const cur = Object.prototype.hasOwnProperty.call(ov, e.id) ? ov[e.id] : null; let over = false;
+      if (cur && (cur.hide || cur.h > 0)) {
+        if (cur.hide || !MEASURED.test(cur.src || '')) { L.keptManual++; continue; }
+        if (LVQ === 'safe' || !(e.h - cur.h >= NEWER_M)) { L.keptMeasured++; continue; }
+        over = true; L.overMeasured++;
+      }
+      const src = e.src === 'H' ? 'H' : 'L';
+      ov[e.id] = Object.freeze({ h: e.h, f: e.f, s: e.s > 0 ? e.s : 2, src, c: 2, ty: cur && !over ? cur.ty : undefined,
+        note: (cur && cur.note && !over ? cur.note + ' · ' : '') + (src === 'H' ? 'גובה וקומות ממופים ב-OpenStreetMap' : 'קומות ממופות ב-OpenStreetMap × 3.1 מ\'') + ' (ODbL, דרך Overture) – לא מדידה'
+          + (over ? '; המדידה הישנה (' + cur.h + ' מ\') נמוכה ב-3 קומות ומעלה – הבניין נבנה אחריה' : '') });
+      L.applied++;
+    }
+  };
+  const pAHdone = Promise.all([pPL, pAH, domReady, pLV]).then(([, d, , lv]) => {
+    try { applyLevels(lv); } catch (e) { console.warn('levels', e && e.message); }
     if (!d || !Array.isArray(d.buildings)) return; const ov = bovr(); if (!ov) return; S.areah.entries = d.buildings.length; S.areah.typed = 0;
     const hints = S.areah.hints = new Map();
     const LS = WIN.YZ_LIVESTREET && WIN.YZ_LIVESTREET.buildings && typeof WIN.YZ_LIVESTREET.buildings === 'object' ? WIN.YZ_LIVESTREET.buildings : null, TYON = qs.get('areaty') !== '0';   // לתוסף הבניינים (adapters/54b-area-typology.js): טיפוס + גג בלבד, בלי גובה
@@ -66,10 +93,10 @@
       if (!e || !e.id || !(e.h > 0) || e.h > 80) continue;
       if (LS && Object.prototype.hasOwnProperty.call(LS, e.id)) continue;   // רחוב חי (תצפית שטח) גובר
       const cur0 = Object.prototype.hasOwnProperty.call(ov, e.id) ? ov[e.id] : null;
-      if (e.k === 'villa' && (!cur0 || (/^[MO]$/.test(cur0.src || '') && cur0.h > 0 && cur0.h <= 10.5))) hints.set(e.id, { ty: 'villa', rs: e.ty === 'villa' ? 'hip' : 'flat' });
+      if (e.k === 'villa' && (!cur0 || (/^[MOHL]$/.test(cur0.src || '') && cur0.h > 0 && cur0.h <= 10.5))) hints.set(e.id, { ty: 'villa', rs: e.ty === 'villa' ? 'hip' : 'flat' });
       if (Object.prototype.hasOwnProperty.call(ov, e.id)) {
         const cur = ov[e.id];
-        if (TYON && e.k === 'villa' && cur && !cur.ty && /^[MO]$/.test(cur.src || '') && cur.h > 0 && cur.h <= 10.5) {
+        if (TYON && e.k === 'villa' && cur && !cur.ty && /^[MOHL]$/.test(cur.src || '') && cur.h > 0 && cur.h <= 10.5) {
           ov[e.id] = Object.freeze(Object.assign({}, cur, { ty: 'villa', note: (cur.note ? cur.note + ' · ' : '') + 'טיפוס (וילה/גג) לפי השכונה – הערכה' })); S.areah.typed++; }
         continue;
       }

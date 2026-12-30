@@ -3,8 +3,8 @@
 
   var DEFAULT_VERSION_INFO = Object.freeze({
     product: 'עולם 27',
-    semver: '0.8.0',
-    build_number: 44,
+    semver: '0.8.1',
+    build_number: 45,
     commit: '88f9ac1',
     branch: 'twin-world',
     released_at: '2026-12-13',

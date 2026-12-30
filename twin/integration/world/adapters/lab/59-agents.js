@@ -2,13 +2,15 @@
 // הנתונים: mods/agents/run.json, ריצה של esh27-core/lab/world/sim.py. כל סוכן גר בבניין אמיתי, הולך בגרף הרחובות
 // האמיתי של אשדוד (1.4 מ'/ש'), ועושה עבודות בדיקה דרך חוזה העולם. רק הבודק משלם CRD, והפנקס שרשרת hash.
 // צבע: אפור = 0 CRD, זהב = הכי הרבה. המסלול חוזר כל שעה לפי שעון העולם.
+// דמויות (28.12.2026): בגובה הרחוב כל סוכן הוא דמות הולכת של מחלקת הדמויות (אותו המון, אותן קריאות ציור), מוסטת מציר הכביש למדרכה הימנית
+// (חצי רוחב הכביש + 1.4 מ'), עם צל רך מתחתיה. מלמעלה (מצלמה מעל 45 מ') נשארים הסמנים הצבעוניים. לכיבוי הדמויות וחזרה לגלילים: ?agentsfig=0
 (function () {
   'use strict';
   if (typeof YZW === 'undefined' || !YZW || typeof YZW.register !== 'function') return;
-  let agentsOff = false;
+  let agentsOff = false, figOff = false;
   try {
     const qs = new URLSearchParams(typeof location !== 'undefined' && location ? (location.search || '') : '');
-    agentsOff = qs.get('agents') === '0';
+    agentsOff = qs.get('agents') === '0'; figOff = qs.get('agentsfig') === '0';
   } catch (_) {}
   if (agentsOff) return;
   const S = { run: null, mesh: null, n: 0, ticks: 0, tickS: 10, cols: null, ready: false, gen: 0 };
@@ -20,6 +22,50 @@
   function hasThree(T) { return !!(T && typeof T.CylinderGeometry === 'function' && typeof T.MeshStandardMaterial === 'function' && typeof T.InstancedMesh === 'function' && typeof T.Color === 'function' && typeof T.Matrix4 === 'function'); }
   function setGlobal(val) { try { if (typeof window !== 'undefined' && window) { if (val === null) { if (window.YZW_AGENTS === S) window.YZW_AGENTS = null; } else window.YZW_AGENTS = val; } } catch (_) {} }
   let M = safeMatrix4();
+
+  // ---- דמויות: פריטים להמון של מחלקת הדמויות (window.YZCrowdExtra, נקרא מ-58-npc.js בכל פריים)
+  const FIG = { R: 130, side: 1.4, lift: 0.075 /* המדרכה של העולם מצוירת 6 ס"מ מעל הקרקע: בלי זה הצל הרך נקבר מתחתיה */, items: [], st: [], out: [], on: false, reg: null, near: 0 };
+  S.fig = FIG;
+  const hash = id => { let h = 2166136261; const t = String(id); for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+  function crowdUp() { try { return !figOff && typeof window !== 'undefined' && !!(window.G27NPC && window.G27NPC.crowd && window.G27NPC.sim); } catch (_) { return false; } }
+  function figReg(on) {
+    try {
+      if (typeof window === 'undefined' || !window) return;
+      if (on) { if (FIG.reg) return; FIG.reg = () => (FIG.on ? FIG.out : null); if (!Array.isArray(window.YZCrowdExtra)) window.YZCrowdExtra = []; window.YZCrowdExtra.push(FIG.reg); }
+      else if (FIG.reg) { const a = window.YZCrowdExtra, i = Array.isArray(a) ? a.indexOf(FIG.reg) : -1; if (i >= 0) a.splice(i, 1); FIG.reg = null; FIG.out.length = 0; FIG.items.length = 0; FIG.st.length = 0; FIG.on = false; }
+    } catch (_) {}
+  }
+  /** קטע המסלול שבו הסוכן נמצא: [ax, ay, bx, by] במטרים מקומיים, או null כשהוא עומד */
+  function segAt(track, tick) {
+    if (!Array.isArray(track)) return null;
+    for (let i = 1; i < track.length; i++) { const a = track[i - 1], b = track[i]; if (!Array.isArray(a) || !Array.isArray(b)) continue;
+      if (tick <= b[0]) { if (tick < a[0]) return null; const dx = b[1] - a[1], dy = b[2] - a[2]; return (Number.isFinite(dx) && Number.isFinite(dy) && dx * dx + dy * dy > 0.25) ? [a[1], a[2], b[1], b[2], (b[0] - a[0])] : null; } }
+    return null;
+  }
+  /** סוכן i בנקודה s (ציר הכביש): פריט להמון, מוסט למדרכה. dt בשניות אמת */
+  function figure(i, tr, tick, s, W, o, dt, rate) {
+    let st = FIG.st[i]; if (!st) st = FIG.st[i] = { ox: 0, oz: 0, hw: 3.5, t: 0, h: 0, init: false };
+    let it = FIG.items[i]; if (!it) { const seed = hash(tr.id != null ? tr.id : i); it = FIG.items[i] = { x: 0, y: 0, z: 0, heading: 0, anim: 'idle', speed: 0, seed, agent: tr.id, look: null };
+      // מראה אקראי מהזרע, בלי חולצה בצבע עור (הגוף הבסיסי שרירי, וחולצה בהירה נראית כמו גוף חשוף) ועם מכנסיים ארוכים
+      try { const C = window.NPCCrowd, L = C && typeof C.randomLook === 'function' ? C.randomLook(seed) : null; if (L) { const t = L.top || [0, 0, 0]; if (t[0] > 0.8 && t[1] > 0.6 && t[2] < 0.8 && !L.vest) L.top = [[0.2, 0.35, 0.62], [0.22, 0.45, 0.3], [0.55, 0.12, 0.15], [0.3, 0.55, 0.65]][seed % 4]; L.longBottom = true; L.umbrella = false; it.look = L; } } catch (_) {} }
+    const sg = segAt(tr.t, tick); let moving = false, tx = st.ox, tz = st.oz;
+    if (sg) {
+      let a = null, b = null; try { a = W.toScene(o[0] + sg[0], o[1] + sg[1]); b = W.toScene(o[0] + sg[2], o[1] + sg[3]); } catch (_) {}
+      if (a && b) { const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
+        if (L > 0.5) { moving = true; st.t -= dt; if (st.t <= 0) { st.t = 0.7 + (i % 7) * 0.05; let r = null; try { r = typeof W.onRoad === 'function' ? W.onRoad(s.x, s.z) : null; } catch (_) {} if (r && Number.isFinite(r.w)) st.hw = Math.max(1, Math.min(14, r.w / 2));
+            // הצד: ימין לכיוון ההליכה, אלא אם מעבר לו יש עוד מסלול (אי תנועה בשדרה) והצד השמאלי פנוי
+            try { if (typeof W.roadClear === 'function') { const f = st.hw + 8, R = W.roadClear(s.x - dz / L * f, s.z + dx / L * f, 0.5), Lf = W.roadClear(s.x + dz / L * f, s.z - dx / L * f, 0.5); st.sd = (!R && Lf) ? -1 : 1; } } catch (_) {} }
+          const d = (st.hw + FIG.side) * (st.sd || 1); tx = -dz / L * d; tz = dx / L * d; st.h = Math.atan2(dx, dz); it.speed = Math.min(3, L / Math.max(1e-3, sg[4] * S.tickS) * Math.max(0, rate)); } }
+    }
+    if (!st.init) { st.ox = tx; st.oz = tz; st.init = true; } else { const k = Math.min(1, dt * 2.2); st.ox += (tx - st.ox) * k; st.oz += (tz - st.oz) * k; }
+    let x = s.x + st.ox, z = s.z + st.oz;
+    try { if (typeof W.buildingAt === 'function' && W.buildingAt(x, z)) { const d = Math.hypot(st.ox, st.oz) || 1, q = (st.hw + 0.5) / d; x = s.x + st.ox * q; z = s.z + st.oz * q; } } catch (_) {}
+    let y = 0; try { y = typeof W.H === 'function' ? W.H(x, z) : 0; } catch (_) { y = 0; }
+    it.x = x; it.z = z; it.y = (Number.isFinite(y) ? Math.max(y, 0) : 0) + FIG.lift;
+    const walk = moving && it.speed > 0.2; it.anim = walk ? 'walk' : 'idle'; if (!walk) it.speed = 0;
+    let dh = st.h - it.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); it.heading += dh * Math.min(1, dt * 5);
+    return it;
+  }
 
   function posAt(track, tick) {
     // track: [[tick, x, y], ...] ascending; local metres from run.o (twin tile frame)
@@ -85,7 +131,7 @@
           }
           cleanup(); return;
         }
-        S.ready = true; setGlobal(S);
+        S.ready = true; setGlobal(S); if (!figOff) figReg(true);
       },
       update(dt, world) {
         if (!M && typeof THREE !== 'undefined' && THREE && typeof THREE.Matrix4 === 'function') M = new THREE.Matrix4();
@@ -102,18 +148,24 @@
         const cam = world.camera;
         // seen from above, agents grow into markers (1x at street level, up to 12x from the Big Eye)
         const k = (cam && cam.position && Number.isFinite(cam.position.y)) ? Math.min(12, Math.max(1, (cam.position.y - 20) / 25)) : 1;
+        // בגובה הרחוב: דמויות (אם ההמון של מחלקת הדמויות חי). מלמעלה, או בלי ההמון: הסמנים
+        const fig = k <= 1 && !!FIG.reg && crowdUp(); FIG.on = fig; FIG.out.length = 0; S.mesh.visible = !fig; S.figures = fig;
+        const fdt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 0.016, rate = (world.clock && Number.isFinite(world.clock.rate)) ? world.clock.rate : 1;
+        const cx = fig ? cam.position.x : 0, cz = fig ? cam.position.z : 0;
         for (let i = 0; i < S.n; i++) {
           const tr = S.run.agents_tracks[i]; if (!tr || !Array.isArray(tr.t)) continue;
           const p = posAt(tr.t, tick); if (!p) continue;
           let s = null;
           try { s = W.toScene(o[0] + p[1], o[1] + p[2]); } catch (_) { continue; }
           if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.z)) continue;
+          if (fig) { const ddx = s.x - cx, ddz = s.z - cz; if (ddx * ddx + ddz * ddz < FIG.R * FIG.R) { try { const it = figure(i, tr, tick, s, W, o, fdt, rate); if (it) FIG.out.push(it); } catch (_) {} } else if (FIG.st[i]) FIG.st[i].init = false; continue; }
           let hVal = 0;
           try { hVal = typeof W.H === 'function' ? W.H(s.x, s.z) : 0; } catch (_) { hVal = 0; }
           const y = Number.isFinite(hVal) ? Math.max(hVal, 0) : 0;
           M.makeScale(k, k, k).setPosition(s.x, y, s.z); S.mesh.setMatrixAt(i, M);
         }
-        if (S.mesh.instanceMatrix) S.mesh.instanceMatrix.needsUpdate = true;
+        FIG.near = FIG.out.length;
+        if (!fig && S.mesh.instanceMatrix) S.mesh.instanceMatrix.needsUpdate = true;
       },
       hudPanels: [{ id: 'agents', render(el) {
         if (!el) return;
@@ -128,7 +180,7 @@
     });
   } catch (_) {}
   function cleanup() {
-    S.gen++;
+    S.gen++; figReg(false);
     if (S.mesh) {
       try { if (S.mesh.parent && typeof S.mesh.parent.remove === 'function') S.mesh.parent.remove(S.mesh); } catch (_) {}
       try { if (S.mesh.geometry && typeof S.mesh.geometry.dispose === 'function') S.mesh.geometry.dispose(); } catch (_) {}

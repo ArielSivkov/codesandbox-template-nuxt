@@ -851,7 +851,7 @@ function renderMenu() {
   <div class="row"><button class="btn ${gpsOn() ? 'on' : ''}" id="mGps">🛰 להתחיל במיקום שלי (GPS)${gpsOn() ? ' ✓' : ''}</button></div>
   <div id="whereOut" class="mut" style="font-size:12px"></div>
   <div id="stats"></div>
-  <p style="font-size:11px;color:var(--mut)">נתוני מפה © תורמי OpenStreetMap (ODbL) · גבהים משוערים (גדוד 5) · דמות Quaternius (CC0). זה אב־טיפוס: אין שמירה בשרת, אין משחק מרובה משתתפים.</p>
+  <p style="font-size:11px;color:var(--mut)">נתוני מפה © תורמי OpenStreetMap (ODbL), חלקם דרך Overture Maps · קומות ממופות (OSM) · גבהים משוערים (גדוד 5) · דמות Quaternius (CC0). זה אב־טיפוס: אין שמירה בשרת, אין משחק מרובה משתתפים.</p>
   <div class="row"><button class="btn" id="menuX">סגירה</button></div>`;
   el.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { Q.auto = false; setQuality(+b.dataset.q); renderMenu(); });
   $('qAuto').onclick = () => { Q.auto = !Q.auto; renderMenu(); };

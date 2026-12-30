@@ -23,6 +23,8 @@ const V3 = T.Vector3;
 let _search = ''; try { if (typeof location !== 'undefined' && location && typeof location.search === 'string') _search = location.search; } catch (_) {}
 const qs = new URLSearchParams(_search);
 const LOOK2 = qs.get('groundlook') !== '0';   // מראה 48b (משוער): חצאית דקל קצרה ואפורה, ירוק עלים מעט פחות רווי. ?groundlook=0 = כמו קודם
+const PALM2 = qs.get('palm') !== '0';   // דקל דור 2 (29.12.2026, משוער): פרופורציות, גזע אפור-חום, כתר מלא, חצאית, זוהר לילה נמוך. ?palm=0 = כמו קודם
+F.palm2 = PALM2;
 let _mm = null; try { if (typeof matchMedia === 'function') _mm = matchMedia('(pointer: coarse)'); } catch (_) {}
 let TOUCH = !!(_mm && _mm.matches); try { if (!TOUCH && typeof window !== 'undefined' && 'ontouchstart' in window) TOUCH = true; } catch (_) {}
 
@@ -173,7 +175,7 @@ function paintAtlas(S) {
     const [y0, bh] = BARK[kind], W = 1024;
     const wrapY = (fn) => { for (const dy of [-bh, 0, bh]) fn(dy); };
     cx.save(); hx.save(); cx.beginPath(); cx.rect(0, y0, W, bh); cx.clip(); hx.beginPath(); hx.rect(0, y0, W, bh); hx.clip();
-    const base = { smooth: [204, 202, 194], fissured: [196, 182, 164], wash: [200, 194, 182], phoe: [188, 168, 136] }[kind];
+    const base = { smooth: [204, 202, 194], fissured: [196, 182, 164], wash: PALM2 ? [186, 182, 174] : [200, 194, 182], phoe: PALM2 ? [176, 168, 156] : [188, 168, 136] }[kind];
     cx.fillStyle = rgb(...base); cx.fillRect(0, y0, W, bh); hx.fillStyle = grey(150); hx.fillRect(0, y0, W, bh);
     if (kind === 'smooth') {
       for (let i = 0; i < 260; i++) { const x = R() * W, y = y0 + R() * bh, l = 20 + R() * 70, t = 4 + R() * 12, d = R() < 0.5; wrapY(dy => { for (const ox of [-W, 0, W]) { cx.fillStyle = d ? 'rgba(60,55,50,0.07)' : 'rgba(255,255,250,0.10)'; cx.beginPath(); cx.ellipse(x + ox, y + dy, l, t, 0, 0, 7); cx.fill(); } }); }
@@ -190,9 +192,9 @@ function paintAtlas(S) {
         cx.strokeStyle = c; cx.lineWidth = lw; cx.beginPath(); cx.moveTo(x, y0 - 2); cx.lineTo(x + (R() - 0.5) * 3, y0 + bh + 2); cx.stroke();
         hx.strokeStyle = grey(60); hx.lineWidth = lw + 0.6; hx.beginPath(); hx.moveTo(x, y0 - 2); hx.lineTo(x, y0 + bh + 2); hx.stroke(); }
     } else {   // phoe: בסיסי כפות (מגפיים) מדורגים
-      cx.fillStyle = 'rgb(120,98,72)'; cx.fillRect(0, y0, W, bh);
+      cx.fillStyle = PALM2 ? 'rgb(104,96,86)' : 'rgb(120,98,72)'; cx.fillRect(0, y0, W, bh);
       for (let r = 0, x = 0; x < W; r++, x += 32) for (let j = -1; j < 4; j++) { const y = y0 + (j + (r % 2) * 0.5) * (bh / 3), cxp = x + 16;
-        wrapY(dy => { const yy = y + dy, c = vary([200, 176, 140], 18);
+        wrapY(dy => { const yy = y + dy, c = vary(PALM2 ? [188, 178, 162] : [200, 176, 140], 18);
           for (const [cc, f] of [[cx, rgb(...c)], [hx, null]]) { cc.beginPath(); cc.moveTo(cxp - 17, yy); cc.lineTo(cxp, yy - 11); cc.lineTo(cxp + 17, yy); cc.lineTo(cxp, yy + 11); cc.closePath();
             if (f) { cc.fillStyle = f; cc.fill(); cc.strokeStyle = 'rgba(70,55,40,0.55)'; cc.lineWidth = 1.4; cc.stroke(); }
             else { const g = cc.createRadialGradient(cxp - 3, yy, 1, cxp, yy, 16); g.addColorStop(0, grey(235)); g.addColorStop(1, grey(80)); cc.fillStyle = g; cc.fill(); } }
@@ -515,6 +517,78 @@ function washingtonia(b, R, o) {
     for (let k = 0; k < arc; k++) b.I.push(ci, ring[k], ring[k + 1]);
   }
 }
+// ------------------------------------------------------------------ דקלים, דור 2 (?palm=0 מכבה). משוער: מידות לפי צילומי רחוב, לא מדידה.
+// הגזע נבנה עד trunkH; מחלקת הצמחייה מותחת רק אותו (aStretch) ומזיזה את הכתר, כך שגובה הדקל לא משנה את גודל הכתר ואת עובי הגזע.
+// dense = רמת הכתר הצפופה לדקלים הקרובים בלבד; שלוש וריאציות זרע לכל מין.
+function trunk2(b, T0, rb, rt, bulge, bark, lean, segs, sides, wood) {
+  const pts = [], rads = [];
+  for (let i = 0; i <= segs; i++) { const f = i / segs; pts.push(new V3(lean * f * f, f * T0, lean * 0.3 * f * f)); rads.push((rb + (rt - rb) * f) * (i === 0 ? 1.3 : 1) * (i === segs ? bulge : 1)); }
+  tube(b, pts, rads, sides, bark, 0, (p) => { const ao = (0.6 + 0.4 * Math.min(1, p.y / 2.2)) * (1 - 0.38 * clamp((p.y - (T0 - 2.4)) / 2.4, 0, 1)); return wood ? wood.map(c => c * ao) : ao; });   // כהה ליד הקרקע ובצל הכתר
+  b.trunkH = T0; return pts[segs];
+}
+function phoenix2(b, R, o) {
+  const H = o.H, L = o.CW * 0.5, dense = !!o.dense, detail = o.detail ? 1 : 0, cols = o.cols, T0 = H - 0.6 * L;
+  const top = trunk2(b, T0, 0.31, 0.26, 1.45, 'phoe', (R() - 0.5) * 0.7, dense ? 6 : 5, dense ? 8 : 7, cols ? cols.wood : null).clone().add(new V3(0, 0.1, 0));
+  const nF = dense ? (detail ? 44 : 36) : (detail ? 26 : 20), nD = dense ? 5 : 3, nG = nF - nD, fs = dense ? 5 : 4, sc = L / 3.5;
+  const [u0, v0, u1, v1] = cellUV('frond', 1), vm = (v0 + v1) / 2;
+  for (let i = 0; i < nF; i++) {
+    const dry = i >= nG, t = dry ? 1 : i / (nG - 1), az = i * 2.39996 + R() * 0.35;
+    const el = dry ? -0.95 - R() * 0.35 : 1.32 - 1.95 * t + (R() - 0.5) * 0.22;                       // צעירות זקופות במרכז → זקנות שמוטות
+    const dir = new V3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)), roll = (R() - 0.5) * 0.9;
+    const side = new V3(-Math.sin(az), 0, Math.cos(az)).multiplyScalar(Math.cos(roll)).add(new V3(0, Math.sin(roll), 0));
+    const len = L * (dry ? 0.8 : 0.72 + 0.38 * Math.sin(Math.PI * clamp(0.12 + 0.8 * t, 0, 1))) * (0.92 + R() * 0.16), droop = sc * (dry ? 0.5 : 0.45 + 1.7 * t + R() * 0.5);
+    const part = dry ? 3 : 1, mask = 0.15 + 0.85 * R(), col = cols ? (dry ? cols.dry : cols.leaf) : null, shade = dry ? 0.62 : 1 - 0.42 * t;
+    const path = []; for (let s = 0; s <= fs; s++) { const f = s / fs; path.push(top.clone().addScaledVector(dir, len * f).add(new V3(0, -droop * f * f, 0))); }
+    for (const [sd, hv] of [[1, 1], [-1, 0]]) {
+      const idx = [];
+      for (let s = 0; s <= fs; s++) { const f = s / fs, p = path[s], tg = (s < fs ? path[s + 1].clone().sub(p) : p.clone().sub(path[s - 1])).normalize();
+        const sdv = side.clone().addScaledVector(tg, -side.dot(tg)).normalize(), upv = tg.clone().cross(sdv).normalize(); if (upv.y < 0) upv.negate();
+        const wd = 0.54 * sc * (1 - 0.3 * f) * (dry ? 0.75 : 1), u = u0 + (u1 - u0) * f;
+        const n = upv.clone().multiplyScalar(0.7).add(p.clone().sub(top).normalize().multiplyScalar(0.3)).normalize();
+        const ao = (0.5 + 0.5 * f) * shade, cc = col ? col.map(c => c * ao) : ao;
+        const e = p.clone().addScaledVector(sdv, sd * wd * 0.9).addScaledVector(upv, wd * 0.42);
+        idx.push([vtx(b, p, n, u, vm, cc, part, top, mask), vtx(b, e, n, u, hv ? v1 : v0, cc, part, top, mask)]); }
+      for (let s = 0; s < fs; s++) { const [a, c] = idx[s], [d, e] = idx[s + 1]; b.I.push(a, d, c, c, d, e); }
+    }
+  }
+  for (let i = 0; i < 3; i++) { const az = i / 3 * Math.PI * 2 + 0.5, c = top.clone().add(new V3(Math.cos(az) * 0.7, -0.85, Math.sin(az) * 0.7));
+    card(b, { c, n: new V3(Math.cos(az), 0.1, Math.sin(az)), w: 0.75, h: 1.0, twist: Math.PI, cell: 'dates', C: top, rad: new V3(1, 1, 1), part: 2, mask: 0.5, sph: 0.3, col: cols ? cols.fruit : null }); }
+}
+function washingtonia2(b, R, o) {
+  const H = o.H, k = o.CW / 4.8, dense = !!o.dense, detail = o.detail ? 1 : 0, cols = o.cols, T0 = H - 2.0 * k;
+  const rt = 0.24, top = trunk2(b, T0, 0.33, rt, 1.0, 'wash', (R() - 0.5) * 0.5, dense ? 6 : 5, dense ? 8 : 7, cols ? cols.wood : null);
+  const dryC = cols ? cols.dry : null, dc = f => dryC ? dryC.map(c => c * f) : [0.62 * f, 0.74 * f, 1.18 * f];   // אפור-חום (uDry הוא חום-צהוב)
+  // חצאית כפות יבשות מתחת לכתר: שכבה ארוכה צמודה לגזע, ובצפוף עוד שכבה קצרה ורחבה מעליה
+  const [su0, sv0, su1, sv1] = cellUV('skirt', 1);
+  for (const [len, ra, rb, n, rot, sh] of (dense ? [[2.7, rt + 0.14, rt + 0.42, 12, 0, 0.9], [1.5, rt + 0.3, rt + 0.85, 10, 0.3, 1]] : [[2.4, rt + 0.16, rt + 0.55, 10, 0, 1]])) {
+    const rr = []; for (let j = 0; j <= n; j++) { const a = j / n * Math.PI * 2 + rot, dx = Math.cos(a), dz = Math.sin(a), nn = new V3(dx, 0.15, dz).normalize(), u = su0 + (su1 - su0) * j / n;
+      rr.push([vtx(b, new V3(top.x + dx * ra * k, top.y + 0.15, top.z + dz * ra * k), nn, u, sv1, dc(0.55 * sh), 3, top, 0), vtx(b, new V3(top.x + dx * rb * k, top.y - len * k, top.z + dz * rb * k), nn, u, sv0, dc(0.74 * sh), 3, top, 0)]); }
+    for (let j = 0; j < n; j++) { const [a, c] = rr[j], [d, e] = rr[j + 1]; b.I.push(a, d, c, c, d, e); } }
+  const nL = dense ? (detail ? 48 : 40) : (detail ? 30 : 24), nD = Math.round(nL * 0.2), nG = nL - nD, arc = dense ? 6 : 4;
+  const [fu0, fv0, fu1, fv1] = cellUV('fan', 0), [pu0, pv0, pu1, pv1] = cellUV('frond', 1), pvm = (pv0 + pv1) / 2, pdv = 3 / 1024;
+  const fanUV = a => [fu0 + (FAN.c[0] + Math.cos(a) * FAN.r) / 256 * (fu1 - fu0), fv1 - (FAN.c[1] + Math.sin(a) * FAN.r) / 256 * (fv1 - fv0)];
+  const cUV = [fu0 + FAN.c[0] / 256 * (fu1 - fu0), fv1 - FAN.c[1] / 256 * (fv1 - fv0)], base = top.clone().add(new V3(0, 0.3 * k, 0));
+  for (let i = 0; i < nL; i++) {
+    const dry = i >= nG, t = dry ? 1 : i / (nG - 1), az = i * 2.39996 + R() * 0.35;
+    const el = dry ? -1.0 - R() * 0.4 : 1.36 - 1.85 * Math.pow(t, 0.9) + (R() - 0.5) * 0.2;            // זקופות במרכז → אופקיות → תלויות
+    const dir = new V3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
+    const pl = k * (dry ? 0.75 + R() * 0.4 : 0.95 + 0.55 * t + R() * 0.35), tip = base.clone().addScaledVector(dir, pl);
+    const part = dry ? 3 : 1, mask = 0.15 + 0.85 * R(), col = cols ? (dry ? cols.dry : cols.leaf) : null, shade = dry ? 0.7 : 1 - 0.45 * t;
+    const cc = f => { const g = f * shade; return col ? col.map(c => c * g) : dry ? dc(g) : g; };
+    { const sdv = new V3(-Math.sin(az), 0, Math.cos(az)).multiplyScalar(0.05 * k), n = new V3(0, 1, 0);   // פטוטרת
+      const a = vtx(b, base.clone().sub(sdv), n, pu0, pvm - pdv, cc(0.6), part, base, mask), c = vtx(b, base.clone().add(sdv), n, pu0, pvm + pdv, cc(0.6), part, base, mask);
+      const d = vtx(b, tip.clone().sub(sdv), n, pu0 + 0.18, pvm - pdv, cc(0.8), part, base, mask), e = vtx(b, tip.clone().add(sdv), n, pu0 + 0.18, pvm + pdv, cc(0.8), part, base, mask);
+      b.I.push(a, d, c, c, d, e); }
+    const sideH = new V3(-Math.sin(az), 0, Math.cos(az)), tw = (R() - 0.5) * 1.3, rtv = sideH.clone().multiplyScalar(Math.cos(tw)).add(new V3(0, Math.sin(tw), 0)).normalize();
+    const upv = dir.clone().add(new V3(0, -(dry ? 1.6 : 0.75 * t * t), 0)).normalize(), fn = rtv.clone().cross(upv).normalize(); if (fn.y < 0) fn.negate();   // להב המניפות התחתונות שמוט
+    const Rw = k * (dry ? 0.78 : 0.98 + R() * 0.3), fold = dry ? 0.55 : 1;
+    const ctr = tip.clone().addScaledVector(upv, -0.05), ci = vtx(b, ctr, fn, cUV[0], cUV[1], cc(0.6), part, tip, mask), ring = [];
+    for (let q = 0; q <= arc; q++) { const a = FAN.a0 + (FAN.a1 - FAN.a0) * q / arc, ca = Math.cos(a), sa = -Math.sin(a);
+      const p = ctr.clone().addScaledVector(rtv, ca * Rw * fold).addScaledVector(upv, sa * Rw).addScaledVector(fn, 0.26 * Rw * Math.abs(ca) - 0.12 * Rw).add(new V3(0, -0.4 * Rw * Math.max(0, sa), 0));
+      const uv = fanUV(a), n = fn.clone().addScaledVector(p.clone().sub(top).normalize(), 0.35).normalize(); ring.push(vtx(b, p, n, uv[0], uv[1], cc(1), part, tip, mask)); }
+    for (let q = 0; q < arc; q++) b.I.push(ci, ring[q], ring[q + 1]);
+  }
+}
 /** שיח / בן-שיח / רתם / עשב — גרסה זולה: כיפת אשכולות או כרטיסים מצטלבים */
 function shrub(b, R, o) {
   const H = o.H, CW = o.CW, detail = o.detail ? 1 : 0, col = o.cols ? o.cols.leaf : null;
@@ -539,15 +613,17 @@ function column(b, R, o) {
 }
 function buildModel(o) {
   const b = Builder(), R = rng(hash32(o.seed || o.code || o.arch));
-  if (o.arch === 'palm_feather') phoenix(b, R, o);
+  if (o.arch === 'palm_feather2') phoenix2(b, R, o);
+  else if (o.arch === 'palm_fan2') washingtonia2(b, R, o);
+  else if (o.arch === 'palm_feather') phoenix(b, R, o);
   else if (o.arch === 'palm_fan') washingtonia(b, R, o);
   else if (o.arch === 'shrub' || o.arch === 'dwarf' || o.arch === 'broom' || o.arch === 'tussock') shrub(b, R, o);
   else if (o.arch === 'column') column(b, R, o);
   else broadleaf(b, R, o);
-  return toGeometry(b);
+  const g = toGeometry(b); g.trunkH = b.trunkH || 0; return g;
 }
 /** מודל למין של מחלקת הצמחייה (אותו חוזה כמו buildSpeciesGeometry: geo/tris/H/box + aPart/aCenter/aMask/aBend). צבע קודקוד = AO אפור; הגוון מה-uniforms של המין */
-F.speciesModel = function (sp, detail) {
+F.speciesModel = function (sp, detail, opt) {
   if (!sp || typeof sp !== 'object' || !Array.isArray(sp.h) || !Array.isArray(sp.crown)) return null;
   if (!F.ok) F.init();
   const look = (typeof sp.code === 'string' && Object.prototype.hasOwnProperty.call(LOOK, sp.code)) ? LOOK[sp.code] : [sp.arch === 'pine' ? 'needle' : sp.arch === 'olive' ? 'narrow' : 'broad', sp.arch === 'eucalyptus' ? 'smooth' : 'fissured'];
@@ -555,6 +631,12 @@ F.speciesModel = function (sp, detail) {
   const h0 = num(sp.h[0], 4), h1 = num(sp.h[1], 6);
   const cw0 = num(sp.crown[0], 2), cw1 = num(sp.crown[1], 3);
   const H = clamp((h0 + h1) / 2, 0.5, 100), CW = clamp((cw0 + cw1) / 2, 0.5, 100);
+  const p2 = PALM2 && (sp.arch === 'palm_fan' || sp.arch === 'palm_feather') && sp.palm2 && typeof sp.palm2 === 'object' && Array.isArray(sp.palm2.h) && Array.isArray(sp.palm2.crown) ? sp.palm2 : null;
+  if (p2) {   // opt: { dense, variant } — רמת הכתר הצפופה ושלוש וריאציות זרע
+    const o2 = (opt && typeof opt === 'object') ? opt : {}, vr = Number.isFinite(o2.variant) ? (o2.variant | 0) : 0;
+    const H2 = clamp((num(p2.h[0], h0) + num(p2.h[1], h1)) / 2, 4, 40), C2 = clamp((num(p2.crown[0], cw0) + num(p2.crown[1], cw1)) / 2, 2, 12);
+    return buildModel({ arch: sp.arch + '2', code: sp.code, seed: sp.code + '#' + vr, H: H2, CW: C2, detail: !!detail, dense: !!o2.dense });
+  }
   return buildModel({ arch: sp.arch, code: sp.code, H, CW, leaf: look[0], bark: look[1], detail: !!detail });
 };
 /** מודלים ל-world.js (כשמחלקת הצמחייה כבויה): צבעים אפויים בקודקודים */
@@ -568,7 +650,7 @@ F.worldModel = function (kind, lo) {
 // ------------------------------------------------------------------ עדכון לכל פריים: לילה, פנסים, צל, רוח
 const LAMP_C = { sodium: new T.Color(1.0, 0.56, 0.22), led: new T.Color(0.8, 0.88, 1.0) };
 let lastLamp = 0, lastFrame = -1, bake = null; const _lamps = [];
-F.cfg = { lampI: 6, lampR: 6.5, lampH: 7.2, night: 0.15, shadowR: { low: 0, medium: 45, high: 70 } };   // עוצמת פנס, רדיוס (מ'), גובה ראש, הרמת לילה, רדיוס צל לפי שכבה
+F.cfg = { lampI: PALM2 ? 4.2 : 6, lampR: 6.5, lampH: 7.2, night: PALM2 ? 0.06 : 0.15, shadowR: { low: 0, medium: 45, high: 70 } };   // עוצמת פנס, רדיוס (מ'), גובה ראש, הרמת לילה, רדיוס צל לפי שכבה
 F.update = function (world) {
   world = world || (_root && _root.YZW && _root.YZW.world); if (!world || !world.camera || !world.camera.position) return;
   const fr = (world.renderer && world.renderer.info && world.renderer.info.render) ? world.renderer.info.render.frame : null;

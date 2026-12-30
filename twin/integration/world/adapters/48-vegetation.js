@@ -2,6 +2,7 @@
  * עונות לפי תאריך העולם, נדנוד ברוח מהמקור האחד, LOD רשת→כרטיס. אריחים: mods/vegetation/data/tiles/g/<key>.json.gz לפי האריחים של המשחק.
  * כנות: כל הצמחייה באשדוד כרגע משוערת (אין עצי OSM בדגימה) — התווית מוצגת ב-HUD ובלוח המודולים.
  * גדוד הצמחייה (24.11.2026): עם js/flora.js (?flora=0 מכבה) — עצים מכרטיסי עלים עם טקסטורות, גזע מעוגל עם קליפה, לילה ופנסים, צל רק לקרובים.
+ * דקל דור 2 (29.12.2026, משוער): גובה ריאלי, כתר וגזע שלא נמתחים עם הגובה, כתר צפוף לדקלים הקרובים. ?palm=0 מחזיר את הקודם, ?palmhero=0 מכבה רק את הכתר הצפוף.
  * מחלקת הצמחייה מציירת עכשיו את *כל* העצים: עצי הרחוב והדקלים של world.js נמסרים לה כמשבצות (בלי כפילות ברדיוס 6 מ'),
  * ו-world.js מפסיק לצייר אותם (W.setTreesExternal). אריחי הכיסוי הארצי (בלי שכבת צמחייה) מקבלים אריח ריק + המשבצות.
  */
@@ -66,7 +67,8 @@
         V.F = qs.get('flora') !== '0' && window.ESHFlora && ESHFlora.init ? ESHFlora : null;
         V.world = world;
         V.root = api.group();
-        V.veg = mod.createVegetation(THREE, { renderer: world.renderer, scene: V.root, origin: { OX: W.OX, OY: W.OY }, heightAt: (x, z) => Math.max(0, typeof world.data.H === 'function' ? world.data.H(x, z) : 0), budget: isHigh ? 'desktop' : 'phone', flora: V.F, floraNormal: isHigh });   // מפת נורמל לעלים רק בשכבה הגבוהה: בטלפון היא ~חצי מעלות הציור של העצים הקרובים (נמדד)
+        V.veg = mod.createVegetation(THREE, { renderer: world.renderer, scene: V.root, origin: { OX: W.OX, OY: W.OY }, heightAt: (x, z) => Math.max(0, typeof world.data.H === 'function' ? world.data.H(x, z) : 0), budget: isHigh ? 'desktop' : 'phone', flora: V.F, floraNormal: isHigh,
+          palm2: !!(V.F && V.F.palm2), palmHero: qs.get('palmhero') !== '0', budgetOverride: world.quality && world.quality.tier === 'low' ? { heroMax: 6, heroNear: 24 } : undefined });   // דקל דור 2: ?palm=0 מכבה הכול, ?palmhero=0 רק את הכתר הצפוף לקרובים   // מפת נורמל לעלים רק בשכבה הגבוהה: בטלפון היא ~חצי מעלות הציור של העצים הקרובים (נמדד)
         if (owns(W) && qs.get('worldtrees') !== '1') W.setTreesExternal(true);   // ?worldtrees=1 — להשוואה: גם העצים של world.js (כפילויות)
         const sync = () => { if (V.gen !== gen || !V.veg) return; if (world.weather && world.weather.wind) V.veg.setWind(world.weather.wind); if (world.clock && world.clock.date) V.veg.setDate(world.clock.date); }; if (api.on) api.on('env', sync); sync();
         if (api.eachTile) api.eachTile((t, kind) => { if (V.gen !== gen || !V.veg || !t) return; if (kind === 'remove') { V.fed.delete(t.key); if (V.keys.delete(t.key)) V.veg.removeTile(t.key); } else if (kind === 'add') add(world, t); else if (kind === 'lod') feed(world, t); });

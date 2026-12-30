@@ -187,6 +187,8 @@ C.bake = function (body, anims, VW) {
 };
 
 // ---------- חומר VAT (Lambert + הזרקה, כך שתאורה וערפל זהים לעולם)
+// הצל הרך שמתחת לדמות: סף רעש לכל פיקסל (בלי תבנית נקודות נראית בטלפון). ?blobdither=old מחזיר את תבנית 4x4 הקודמת
+const BLOB_OLD = (() => { try { return /[?&]blobdither=old(&|$)/.test(_root.location.search); } catch (_) { return false; } })();
 function vatMaterial(b) {
   const m = new T.MeshLambertMaterial({ color: 0xffffff });
   m.userData.u = { uPos: { value: b.posTex }, uNrm: { value: b.nrmTex }, uTime: { value: 0 } };
@@ -237,10 +239,11 @@ if (pa > 0 && ((pm >> pa) & 1) == 0) vatP = vec3(0.0);`)
       .replace('#include <common>', '#include <common>\nvarying vec3 vCrowd; varying vec3 vBlob;')
       .replace('#include <color_fragment>', `diffuseColor.rgb *= vCrowd;
 if (vBlob.x > 0.5) { float r2 = dot(vBlob.yz, vBlob.yz); float a = 0.42 * (1.0 - r2);
-  vec2 q = mod(floor(gl_FragCoord.xy), 4.0); float th = (mod(q.x * 2.0 + q.y * 3.0, 4.0) * 4.0 + mod(q.x + q.y * 2.0, 4.0)) / 16.0 + 0.03;
+  ${BLOB_OLD ? 'vec2 q = mod(floor(gl_FragCoord.xy), 4.0); float th = (mod(q.x * 2.0 + q.y * 3.0, 4.0) * 4.0 + mod(q.x + q.y * 2.0, 4.0)) / 16.0 + 0.03;'
+    : 'float th = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) * 0.94 + 0.03;'}
   if (a < th) discard; }`); } catch (_) {}
   };
-  m.customProgramCacheKey = () => 'npc-vat-2-' + b.VW + '-' + b.RPF;
+  m.customProgramCacheKey = () => 'npc-vat-3-' + (BLOB_OLD ? 'o-' : '') + b.VW + '-' + b.RPF;
   return m;
 }
 

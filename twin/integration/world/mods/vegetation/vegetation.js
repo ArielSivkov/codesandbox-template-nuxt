@@ -28,8 +28,9 @@ export const BUDGETS = Object.freeze({
 });
 // עם flora (כרטיסי עלים): מרחק הרשת הקרובה קצר יותר — הכרטיס הרחוק נאפה מאותו מודל ונראה כמעט אותו דבר, והחיסכון הולך לפרטים מקרוב
 export const FLORA_BUDGETS = Object.freeze({
-  phone: Object.freeze({ nearTris: 26000, near: 120, palmNear: 70, shrubNear: 55, dwarfNear: 40 }),
-  desktop: Object.freeze({ nearTris: 60000, near: 170, palmNear: 95, shrubNear: 90, dwarfNear: 60, atlasCell: 256 }),
+  phone: Object.freeze({ nearTris: 26000, near: 120, palmNear: 70, shrubNear: 55, dwarfNear: 40, heroMax: 8, heroNear: 28 }),
+  desktop: Object.freeze({ nearTris: 60000, near: 170, palmNear: 95, shrubNear: 90, dwarfNear: 60, atlasCell: 256, heroMax: 14, heroNear: 42 }),
+  // heroMax/heroNear (דקל דור 2): כמה דקלים קרובים מקבלים את רמת הכתר הצפופה, ועד איזה מרחק. המשולשים שלהם נספרים בתוך nearTris.
 });
 export { SPECIES_DB };
 
@@ -307,16 +308,24 @@ const VEG_COLOR = `#include <color_vertex>
   vec3 base = aPart < 0.5 ? uTrunk : (aPart < 1.5 ? leafC * 1.18 : (aPart < 2.5 ? uFruit : uDry));
   vColor.rgb *= base; }`;
 
-function patchVeg(mat, uni, withColor, FL) {
+// דקל דור 2: aStretch (מ', לכל מופע) מותח רק את הגזע (aPart 0) ומרים את הכתר, החצאית והפרי — גובה הדקל לא משנה את הכתר ואת עובי הגזע
+const PALM_HEAD = 'attribute float aStretch; uniform float uTrunkH;\n';
+const PALM_BEGIN = `#include <begin_vertex>
+vec3 vegC = aCenter + vec3(0.0, aStretch, 0.0);
+if (aPart < 0.5) transformed.y *= 1.0 + aStretch / max(1.0, uTrunkH); else transformed.y += aStretch;
+{ float crownS = mix(0.22, 1.0, clamp(max(uLeafAmt, uFlowerAmt * uFlowerCov), 0.0, 1.0));
+  if (aPart > 0.5 && aPart < 1.5) transformed = mix(vegC, transformed, crownS);
+  else if (aPart > 1.5 && aPart < 2.5) transformed = mix(vegC, transformed, clamp(uFlowerAmt * 1.2, 0.0, 1.0)); }`;
+function patchVeg(mat, uni, withColor, FL, palm) {
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, uni);
-    sh.vertexShader = VEG_HEAD + sh.vertexShader
-      .replace('#include <begin_vertex>', VEG_BEGIN)
+    sh.vertexShader = VEG_HEAD + (palm ? PALM_HEAD : '') + sh.vertexShader
+      .replace('#include <begin_vertex>', palm ? PALM_BEGIN : VEG_BEGIN)
       .replace('#include <project_vertex>', VEG_PROJECT);
     if (withColor) sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', VEG_COLOR);
     if (FL) FL.patch(sh, { depth: !withColor });   // flora: עלים דו-צדדיים, לילה ופנסים, אלפא במרחק, צל רק לקרובים
   };
-  mat.customProgramCacheKey = () => 'veg27' + (withColor ? 'c' : 'd') + (FL ? 'f' : '');
+  mat.customProgramCacheKey = () => 'veg27' + (withColor ? 'c' : 'd') + (FL ? 'f' : '') + (palm ? 'p' : '');
   return mat;
 }
 const FAR_PROJECT = `
@@ -380,24 +389,39 @@ export function createVegetation(THREE, opts) {
   const time = { value: 0 }, wind = { value: new THREE.Vector3(3, 0, 0) };
   let date = opts.date ? new Date(opts.date) : new Date();
   const models = [], nearMeshes = [], farMeshes = [], uniforms = [], farUni = [];
+  // דקל דור 2 (29.12.2026, משוער): opts.palm2 (ברירת מחדל: לפי flora, ?palm=0 מכבה) · opts.palmHero === false מכבה רק את רמת הכתר הצפופה (?palmhero=0)
+  const PALM2 = !!FL && (opts.palm2 !== undefined ? !!opts.palm2 : !!FL.palm2);
+  const p2of = SP.map((s, i) => PALM2 && isPalm[i] && s.palm2 && Array.isArray(s.palm2.h) && Array.isArray(s.palm2.crown) ? s.palm2 : null);
+  const HERO = PALM2 && opts.palmHero !== false && B.heroMax > 0, NVAR = 3, heroModels = SP.map(() => null), heroMeshes = SP.map(() => null);
+  const stretchAttr = (geo, cap) => geo.setAttribute('aStretch', new THREE.InstancedBufferAttribute(new Float32Array(cap), 1));
+  /** גובה צמח מהאריח/מהמשבצת → גובה בפועל: לדקל דור 2 הטווח הישן ממופה ליניארית לטווח palm2.h */
+  const hRange = si => p2of[si] ? p2of[si].h : SP[si].h;
+  const remapH = (si, h) => { const p = p2of[si]; if (!p) return h; const a = SP[si].h, f = Math.min(1, Math.max(0, (h - a[0]) / Math.max(0.1, a[1] - a[0]))); return p.h[0] + f * (p.h[1] - p.h[0]); };
   const col = c => new THREE.Color(c);
 
   // ---- per-species meshes
   for (let i = 0; i < SP.length; i++) {
-    const sp = SP[i], m = FL ? FL.speciesModel(sp, bk === 'desktop') : buildSpeciesGeometry(THREE, sp); models.push(m);
+    const sp = SP[i], p2 = p2of[i], m = FL ? FL.speciesModel(sp, bk === 'desktop', { variant: 0 }) : buildSpeciesGeometry(THREE, sp); models.push(m);
     const u = { uTime: time, uWind: wind, uLeafAmt: { value: 1 }, uFlowerAmt: { value: 0 }, uFlowerCov: { value: sp.fcov || 0 },
       uAutumnAmt: { value: 0 }, uFlex: { value: sp.flex || 1 }, uH: { value: m.H },
-      uTrunk: { value: col(sp.trunk_c) }, uLeaf: { value: col(sp.leaf_c) }, uFlower: { value: col(sp.flower_c) },
+      uTrunk: { value: p2 && p2.trunk_c ? col(p2.trunk_c).multiplyScalar(1.8 / (FL.gain || 1.3)) : col(sp.trunk_c) }, uTrunkH: { value: (p2 && m.trunkH) || 1 }, uLeaf: { value: col(p2 && p2.leaf_c ? p2.leaf_c : sp.leaf_c) }, uFlower: { value: col(sp.flower_c) },
       uAutumn: { value: col(sp.autumn_c || sp.leaf_c) }, uDry: { value: col('#8d7a55') }, uFruit: { value: col(sp.flower_c) } };
     uniforms.push(u);
-    const mat = patchVeg(FL ? new THREE.MeshLambertMaterial({ vertexColors: true, map: FL.tex.map, normalMap: opts.floraNormal === false ? null : FL.tex.normal, normalScale: new THREE.Vector2(0.9, 0.9), alphaTest: 0.5, side: THREE.DoubleSide, color: new THREE.Color().setScalar(FL.gain || 1.3) })
-      : new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.FrontSide }), u, true, FL);
-    const near = new THREE.InstancedMesh(m.geo, mat, 16); near.count = 0; near.frustumCulled = false;
-    near.castShadow = !!B.shadows && kinds[i] !== 'dwarf'; near.receiveShadow = true; near.name = 'veg-near-' + sp.code;
-    near.customDepthMaterial = patchVeg(new THREE.MeshDepthMaterial(FL ? { depthPacking: THREE.RGBADepthPacking, map: FL.tex.map, alphaTest: 0.5 } : { depthPacking: THREE.RGBADepthPacking }), u, false, FL);
-    near.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(16 * 3).fill(1), 3);
-    nearMeshes.push(near); root.add(near);
+    const ns = p2 ? 0.4 : 0.9;   // דקל דור 2: מפת נורמל חלשה יותר (הגזע היה "גלי" מדי)
+    const mat = patchVeg(FL ? new THREE.MeshLambertMaterial({ vertexColors: true, map: FL.tex.map, normalMap: opts.floraNormal === false ? null : FL.tex.normal, normalScale: new THREE.Vector2(ns, ns), alphaTest: 0.5, side: THREE.DoubleSide, color: new THREE.Color().setScalar(FL.gain || 1.3) })
+      : new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.FrontSide }), u, true, FL, !!p2);
+    const depth = patchVeg(new THREE.MeshDepthMaterial(FL ? { depthPacking: THREE.RGBADepthPacking, map: FL.tex.map, alphaTest: 0.5 } : { depthPacking: THREE.RGBADepthPacking }), u, false, FL, !!p2);
+    const mk = (geo, name) => { const near = new THREE.InstancedMesh(geo, mat, 16); near.count = 0; near.frustumCulled = false;
+      near.castShadow = !!B.shadows && kinds[i] !== 'dwarf'; near.receiveShadow = true; near.name = name; near.customDepthMaterial = depth;
+      near.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(16 * 3).fill(1), 3); if (p2) stretchAttr(geo, 16); root.add(near); return near; };
+    nearMeshes.push(mk(m.geo, 'veg-near-' + sp.code));
+    if (p2 && HERO) {   // רמת הכתר הצפופה: שלוש וריאציות זרע, רק לדקלים הקרובים ביותר (אותו חומר → אותה תוכנית שיידר)
+      heroModels[i] = []; heroMeshes[i] = [];
+      for (let v = 0; v < NVAR; v++) { const hm = FL.speciesModel(sp, bk === 'desktop', { dense: true, variant: v + 1 }); heroModels[i].push(hm); const h = mk(hm.geo, 'veg-hero-' + sp.code + '-' + v); h.visible = false; heroMeshes[i].push(h); }
+    }
   }
+  // אפיית הכרטיס הרחוק: אותה גאומטריה בלי aStretch (מאפיין חסר = 0 → הדקל בגובה המודל)
+  const bakeGeo = geo => { if (!geo.getAttribute('aStretch')) return geo; const g = new THREE.BufferGeometry(); for (const k of Object.keys(geo.attributes)) if (k !== 'aStretch') g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); return g; };
   // ---- impostor atlas (baked from the same models at runtime, re-baked when the season changes)
   const CELL = B.atlasCell, COLS = 8, ROWS = Math.ceil(SP.length / COLS);
   const atlas = renderer ? new THREE.WebGLRenderTarget(CELL * COLS, CELL * ROWS, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }) : null;
@@ -442,7 +466,7 @@ export function createVegetation(THREE, opts) {
       const m = models[i], size = farUni[i].uSize.value, cx = i % COLS, cy = Math.floor(i / COLS);
       const cam = new THREE.OrthographicCamera(-size / 2, size / 2, size / 2, -size / 2, 0.1, 200);
       cam.position.set(0, m.box.cy, 60); cam.lookAt(0, m.box.cy, 0); cam.updateMatrixWorld();
-      const mesh = new THREE.Mesh(m.geo, nearMeshes[i].material); mesh.rotation.y = 0.5; bs.add(mesh);
+      const mesh = new THREE.Mesh(bakeGeo(m.geo), nearMeshes[i].material); mesh.rotation.y = 0.5; bs.add(mesh);
       // render-target viewport/scissor are in RT pixels; row 0 = bottom of the texture (GL)
       atlas.viewport.set(cx * CELL, cy * CELL, CELL, CELL); atlas.scissor.set(cx * CELL, cy * CELL, CELL, CELL); atlas.scissorTest = true;
       renderer.setRenderTarget(atlas); renderer.render(bs, cam); bs.remove(mesh);
@@ -526,7 +550,7 @@ export function createVegetation(THREE, opts) {
       const code = d.codes[d.sp[i]], si = IDX.get(code); if (si === undefined) continue;
       const x = d.E[i] - OX, z = -(d.N[i] - OY);
       if (keep && !keep(x, z)) continue;
-      X[k] = x; Z[k] = z; Y[k] = heightAt(x, z) - 0.15; S[k] = Math.max(0.35, d.h[i] / models[si].H); SPI[k] = si;
+      X[k] = x; Z[k] = z; Y[k] = heightAt(x, z) - 0.15; S[k] = Math.max(0.35, remapH(si, d.h[i]) / models[si].H); SPI[k] = si;
       ROT[k] = hashXY(d.E[i] * 10, d.N[i] * 10, 9) * 6.2832; TINT[k] = 0.86 + hashXY(d.E[i] * 7, d.N[i] * 3, 11) * 0.28; HUE[k] = hashXY(d.E[i] * 5, d.N[i] * 9, 13) * 2 - 1; k++;
     }
     const T = { key, ox: d.ox, oy: d.oy, n: k, X, Y, Z, S, SPI, ROT, TINT, HUE, lc: d.lc, src: d.src, splat: d.lc ? splatTexture(d.lc) : null, groundMeshes: [], extra: [],
@@ -538,8 +562,8 @@ export function createVegetation(THREE, opts) {
   function fillSlots(key, slots, opts) {
     const T = tiles.get(key); if (!T || !Array.isArray(slots) || !slots.length) return 0;
     const add = [], dd = opts && opts.dedupe ? opts.dedupe : 0, d2 = dd * dd;
-    const taken = (x, z) => {
-      for (const a of add) if ((a[0] - x) ** 2 + (a[2] - z) ** 2 < d2) return true;
+    const taken = (x, z, grp) => {   // grp: חברי אותה קבוצת שתילה (דקלים 2–4 יחד) לא מדלגים זה על זה
+      for (const a of add) if ((grp == null || a[8] !== grp) && (a[0] - x) ** 2 + (a[2] - z) ** 2 < d2) return true;
       const c = Math.min(9, Math.max(0, ((x - T.x0) / 100) | 0)), r = Math.min(9, Math.max(0, ((z - T.z0) / 100) | 0));
       for (let rr = Math.max(0, r - 1); rr <= Math.min(9, r + 1); rr++) for (let cc = Math.max(0, c - 1); cc <= Math.min(9, c + 1); cc++) {
         const cell = rr * 10 + cc; for (let q = T.cellStart[cell]; q < T.cellStart[cell + 1]; q++) { const i = T.cellIdx[q]; if (kinds[T.SPI[i]] === 'tree' && (T.X[i] - x) ** 2 + (T.Z[i] - z) ** 2 < d2) return true; } }
@@ -549,10 +573,10 @@ export function createVegetation(THREE, opts) {
       const E = s.E !== undefined ? s.E : s.x + OX, N = s.N !== undefined ? s.N : OY - s.z;
       if (!Number.isFinite(E) || !Number.isFinite(N)) continue;
       const code = s.species || slotSpecies({ E, N, cls: s.cls, street: s.street }), si = IDX.get(code); if (si === undefined) continue;
-      const sp = SP[si], u = hashXY(E * 3, N * 3, 5), h = sp.h[0] + (sp.h[1] - sp.h[0]) * (0.15 + 0.85 * u) ** 0.9;
+      const sp = SP[si], hr = hRange(si), u = hashXY(E * 3, N * 3, 5), h = p2of[si] ? hr[0] + (hr[1] - hr[0]) * u : sp.h[0] + (sp.h[1] - sp.h[0]) * (0.15 + 0.85 * u) ** 0.9;
       let sc = h / models[si].H; if (s.maxCrown) sc = Math.min(sc, s.maxCrown / Math.max(1, models[si].box.w));
-      const x = E - OX, z = -(N - OY); if (dd && taken(x, z)) continue;
-      add.push([x, heightAt(x, z) - 0.15, z, sc, si, hashXY(E * 10, N * 10, 9) * 6.2832, 0.86 + u * 0.28, hashXY(E * 5, N * 9, 13) * 2 - 1]);
+      const x = E - OX, z = -(N - OY), grp = s.grp == null ? null : s.grp; if (dd && taken(x, z, grp)) continue;
+      add.push([x, heightAt(x, z) - 0.15, z, sc, si, hashXY(E * 10, N * 10, 9) * 6.2832, 0.86 + u * 0.28, hashXY(E * 5, N * 9, 13) * 2 - 1, grp]);
     }
     if (!add.length) return 0;
     const n = T.n + add.length, grow = a => { const b = new a.constructor(n); b.set(a.subarray(0, T.n)); return b; };
@@ -570,7 +594,7 @@ export function createVegetation(THREE, opts) {
   let dirty = true, lastPos = new THREE.Vector3(1e9, 0, 0), lastDir = new THREE.Vector3(), since = 0;
   const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), sphere = new THREE.Sphere(), cellBox = new THREE.Box3();
   const nearCount = new Int32Array(SP.length), farCount = new Int32Array(SP.length);
-  const st = { drawCalls: 0, tris: 0, near: 0, far: 0, plants: 0, tiles: 0, considered: 0, ms: 0 };
+  const st = { drawCalls: 0, tris: 0, hero: 0, heroTris: 0, heroCalls: 0, near: 0, far: 0, plants: 0, tiles: 0, considered: 0, ms: 0 };
   const BUCKET = 8, NB = Math.ceil(B.far / BUCKET) + 1;
   let bucketHead = new Int32Array(NB), next = new Int32Array(1024), candT = new Int32Array(1024), candI = new Int32Array(1024), candD = new Float32Array(1024);
   function ensure(mesh, need, isFar) {
@@ -579,7 +603,7 @@ export function createVegetation(THREE, opts) {
     const nm = new THREE.InstancedMesh(mesh.geometry, mesh.material, cap);
     nm.count = 0; nm.frustumCulled = false; nm.castShadow = mesh.castShadow; nm.receiveShadow = mesh.receiveShadow; nm.name = mesh.name;
     nm.customDepthMaterial = mesh.customDepthMaterial;
-    if (!isFar) nm.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
+    if (!isFar) { nm.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3); if (mesh.geometry.getAttribute('aStretch')) stretchAttr(mesh.geometry, cap); nm.visible = mesh.visible; }
     if (isFar) { const a0 = mesh.geometry.getAttribute('aSp'), a1 = new Float32Array(cap); if (a0) a1.set(a0.array.subarray(0, Math.min(a0.array.length, cap))); mesh.geometry.setAttribute('aSp', new THREE.InstancedBufferAttribute(a1, 1)); }
     root.remove(mesh); mesh.dispose(); root.add(nm); return nm;
   }
@@ -615,7 +639,7 @@ export function createVegetation(THREE, opts) {
       }
     }
     nearCount.fill(0); farCount.fill(0);
-    let nearTris = 0, farN = 0;
+    let nearTris = 0, farN = 0, heroN = 0; const hc = HERO ? SP.map((_, si) => heroMeshes[si] ? [0, 0, 0] : null) : null;
     // pass 1: count -> capacities
     const pick = new Uint8Array(nc);   // 0 none 1 near 2 far
     for (let b = 0; b < NB; b++) for (let c = bucketHead[b]; c !== -1; c = next[c]) {
@@ -623,24 +647,33 @@ export function createVegetation(THREE, opts) {
       const palm = isPalm[si], lim = kd === 'tree' ? (palm && B.palmNear ? B.palmNear : B.near) : kd === 'shrub' ? B.shrubNear : B.dwarfNear;
       // big trees keep the mesh further away (screen size ~ height / distance); דקל: צללית דקה — הכרטיס הרחוק מספיק מוקדם יותר (מילוי)
       const big = kd === 'tree' ? Math.min(palm && B.palmNear ? 1.15 : 1.6, Math.max(0.7, T.S[i] * models[si].H / 10)) : 1;
+      if (hc && hc[si] && heroN < B.heroMax && d < B.heroNear) { const v = ((T.ROT[i] * 477.7) | 0) % NVAR, ht = heroModels[si][v].tris;
+        if (nearTris + ht <= B.nearTris) { pick[c] = 3 + v; nearTris += ht; heroN++; hc[si][v]++; continue; } }
       if (d < lim * big && nearTris + models[si].tris <= B.nearTris) { pick[c] = 1; nearTris += models[si].tris; nearCount[si]++; }
       else if (kd !== 'dwarf' && farN < B.farMax) { pick[c] = 2; farN++; farCount[si]++; }
     }
     for (let si = 0; si < SP.length; si++) {
       nearMeshes[si] = ensure(nearMeshes[si], nearCount[si], false);
+      if (hc && hc[si]) for (let v = 0; v < NVAR; v++) heroMeshes[si][v] = ensure(heroMeshes[si][v], hc[si][v], false);
     }
+    const hf = hc ? hc.map(a => a ? [0, 0, 0] : null) : null;
     farAll = ensure(farAll, farN, true); for (let si = 0; si < SP.length; si++) farMeshes[si] = farAll;
     const aSp = farAll.geometry.getAttribute('aSp').array; let fAll = 0;
     const nf = new Int32Array(SP.length), ff = new Int32Array(SP.length);
     for (let b = 0; b < NB; b++) for (let c = bucketHead[b]; c !== -1; c = next[c]) {   // מהקרוב לרחוק (עומק מוקדם לכרטיסי העלים)
       if (!pick[c]) continue;
       const T = Tl[candT[c]], i = candI[c], si = T.SPI[i], s = T.S[i];
-      if (pick[c] === 1) {
-        const mesh = nearMeshes[si], a = mesh.instanceMatrix.array, o = nf[si] * 16, r = T.ROT[i], co = Math.cos(r) * s, sn = Math.sin(r) * s;
-        a[o] = co; a[o + 1] = 0; a[o + 2] = -sn; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = s; a[o + 6] = 0; a[o + 7] = 0;
+      if (pick[c] !== 2) {
+        const hv = pick[c] - 3, mesh = hv >= 0 ? heroMeshes[si][hv] : nearMeshes[si], k = hv >= 0 ? hf[si][hv]++ : nf[si]++;
+        const a = mesh.instanceMatrix.array, o = k * 16, r = T.ROT[i]; let sc = s, lx = 0, lz = 0;
+        if (p2of[si]) {   // דקל דור 2: כתר ועובי גזע בגודל אמיתי (±6%), הגובה מהמתיחה של הגזע; נטייה קלה (עד ~4%) לכל דקל
+          const H = models[si].H; sc = 0.94 + 0.12 * (0.5 + 0.5 * Math.sin(r * 13.7));
+          mesh.geometry.getAttribute('aStretch').array[k] = Math.max(2.5 - models[si].trunkH, s * H / sc - H);
+          lx = 0.04 * Math.sin(r * 7.3) * sc; lz = 0.04 * Math.cos(r * 5.1) * sc; }
+        const co = Math.cos(r) * sc, sn = Math.sin(r) * sc;
+        a[o] = co; a[o + 1] = 0; a[o + 2] = -sn; a[o + 3] = 0; a[o + 4] = lx; a[o + 5] = sc; a[o + 6] = lz; a[o + 7] = 0;
         a[o + 8] = sn; a[o + 9] = 0; a[o + 10] = co; a[o + 11] = 0; a[o + 12] = T.X[i]; a[o + 13] = T.Y[i]; a[o + 14] = T.Z[i]; a[o + 15] = 1;
-        const ca = mesh.instanceColor.array, q = nf[si] * 3, tt = T.TINT[i], hu = T.HUE ? T.HUE[i] : 0; ca[q] = tt * (1 + 0.07 * hu); ca[q + 1] = tt * (0.97 + (tt - 1) * 0.3); ca[q + 2] = tt * 0.95 * (1 - 0.1 * hu);   // גודל, סיבוב, בהירות וגוון לכל עץ
-        nf[si]++;
+        const ca = mesh.instanceColor.array, q = k * 3, tt = T.TINT[i], hu = T.HUE ? T.HUE[i] : 0; ca[q] = tt * (1 + 0.07 * hu); ca[q + 1] = tt * (0.97 + (tt - 1) * 0.3); ca[q + 2] = tt * 0.95 * (1 - 0.1 * hu);   // גודל, סיבוב, בהירות וגוון לכל עץ
       } else {
         const a = farAll.instanceMatrix.array, o = fAll * 16; aSp[fAll] = si; fAll++;
         a[o] = s; a[o + 1] = 0; a[o + 2] = 0; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = s; a[o + 6] = 0; a[o + 7] = 0;
@@ -648,19 +681,21 @@ export function createVegetation(THREE, opts) {
         ff[si]++;
       }
     }
-    let dc = 0, tris = 0;
+    let dc = 0, tris = 0, heroTris = 0, heroDc = 0;
+    const flush = (nm, n, mt) => { nm.count = n; nm.visible = n > 0; if (!n) return 0;
+      nm.instanceMatrix.clearUpdateRanges(); nm.instanceMatrix.addUpdateRange(0, n * 16); nm.instanceMatrix.needsUpdate = true;
+      nm.instanceColor.clearUpdateRanges(); nm.instanceColor.addUpdateRange(0, n * 3); nm.instanceColor.needsUpdate = true;
+      const sa = nm.geometry.getAttribute('aStretch'); if (sa) { sa.clearUpdateRanges(); sa.addUpdateRange(0, n); sa.needsUpdate = true; }
+      tris += n * mt; return nm.castShadow ? 2 : 1; };
     for (let si = 0; si < SP.length; si++) {
-      const nm = nearMeshes[si];
-      nm.count = nf[si];
-      nm.visible = nf[si] > 0;
-      if (nf[si]) { nm.instanceMatrix.clearUpdateRanges(); nm.instanceMatrix.addUpdateRange(0, nf[si] * 16); nm.instanceMatrix.needsUpdate = true;
-        nm.instanceColor.clearUpdateRanges(); nm.instanceColor.addUpdateRange(0, nf[si] * 3); nm.instanceColor.needsUpdate = true; dc += nm.castShadow ? 2 : 1; tris += nf[si] * models[si].tris; }
+      dc += flush(nearMeshes[si], nf[si], models[si].tris);
+      if (hf && hf[si]) for (let v = 0; v < NVAR; v++) { const t0h = tris, c = flush(heroMeshes[si][v], hf[si][v], heroModels[si][v].tris); dc += c; heroDc += c; heroTris += tris - t0h; }
       tris += ff[si] * 2;
     }
     farAll.count = fAll; farAll.visible = fAll > 0;
     if (fAll) { const ia = farAll.instanceMatrix, sa = farAll.geometry.getAttribute('aSp'); ia.clearUpdateRanges(); ia.addUpdateRange(0, fAll * 16); ia.needsUpdate = true; sa.clearUpdateRanges(); sa.addUpdateRange(0, fAll); sa.needsUpdate = true; dc++; }
     let plants = 0; for (const T of tiles.values()) plants += T.n;
-    Object.assign(st, { drawCalls: dc, tris, near: nf.reduce((a, b) => a + b, 0), far: ff.reduce((a, b) => a + b, 0), plants, tiles: tiles.size, considered: nc,
+    Object.assign(st, { drawCalls: dc, tris, hero: heroN, heroTris, heroCalls: heroDc, near: heroN + nf.reduce((a, b) => a + b, 0), far: ff.reduce((a, b) => a + b, 0), plants, tiles: tiles.size, considered: nc,
       ms: +((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0).toFixed(2) });
   }
   const camDir = new THREE.Vector3();
@@ -683,6 +718,7 @@ export function createVegetation(THREE, opts) {
     const _sd = o => { try { if (o && typeof o.dispose === 'function') o.dispose(); } catch (_) {} };
     for (const T of [...tiles.keys()]) { try { removeTile(T); } catch (_) {} }
     for (const m of nearMeshes) { if (!m) continue; _sd(m.geometry); _sd(m.material); _sd(m.customDepthMaterial); _sd(m); }
+    for (const l of heroMeshes) if (l) for (const m of l) { _sd(m.geometry); _sd(m); }
     _sd(farMat); _sd(farAll);
     _sd(farGeo);
     if (atlas) _sd(atlas);
@@ -695,7 +731,7 @@ export function createVegetation(THREE, opts) {
   }
   return {
     root, addTile, removeTile, fillSlots, applyGroundCover, setDate, setWind, setLight, update, dispose,
-    get date() { return date; }, get atlas() { return atlas; }, models, species: SP, budget: B, flora: !!FL,
+    get date() { return date; }, get atlas() { return atlas; }, models, species: SP, budget: B, flora: !!FL, palm2: PALM2, heroModels,
     stats: () => ({ ...st }),
     /** צמחים ברדיוס r סביב (x,z) בצירי הסצנה — לבדיקות ולכרטיסי ממשק: [{code, x, z, h}] */
     plantsNear(x, z, r) { if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(r) || r <= 0) return []; const out = []; for (const T of tiles.values()) for (let i = 0; i < T.n; i++) { const d2 = (T.X[i] - x) ** 2 + (T.Z[i] - z) ** 2; if (d2 < r * r) out.push({ code: SP[T.SPI[i]].code, x: T.X[i], z: T.Z[i], h: +(T.S[i] * models[T.SPI[i]].H).toFixed(1) }); } return out; },

@@ -5,7 +5,7 @@
  */
 (function () {
   'use strict';
-  const N = { npc: null, root: null, world: null, cv: null, gen: 0 };
+  const N = { npc: null, root: null, world: null, cv: null, gen: 0, extra: [], cap: null, max0: null };
   if (typeof YZW === 'undefined' || typeof YZW.register !== 'function') return;
   const spec = {
     id: 'npc', name: 'דמויות: אנשים, שגרות, שבת, שיח', dept: 'npc', order: 58, timeoutMs: 90000,
@@ -24,10 +24,13 @@
           mode: m === 'car' ? 'car' : m === 'walk' || m === 'jetpack' ? 'foot' : 'air' }; };
       const root = api.group();
       N.root = root;
+      // שכבות אחרות (סוכני העיר, מעבדת הדמויות) מציירות דרך אותו המון: window.YZCrowdExtra = רשימת פונקציות שמחזירות פריטים ל-crowd.push
+      const extra = () => { const out = N.extra; out.length = 0; const reg = (typeof window !== 'undefined' && Array.isArray(window.YZCrowdExtra)) ? window.YZCrowdExtra : null; if (!reg) return out;
+        for (const f of reg) { if (typeof f !== 'function') continue; try { const a = f(world); if (Array.isArray(a)) for (const it of a) if (it) out.push(it); } catch (_) {} } return out; };
       let created;
       try {
         created = await NPC.create({ scene: root, camera: world.camera, renderer: world.renderer, W: world.data && world.data.W, assets: 'assets/', vendor: 'vendor/', data: 'mods/npc/data/dialogues.json',
-          player: posOf, clock: () => world.clock && world.clock.date, weather: () => ({ rain: (world.weather && world.weather.rain) || 0 }),
+          extra, player: posOf, clock: () => world.clock && world.clock.date, weather: () => ({ rain: (world.weather && world.weather.rain) || 0 }),
           // כניסת ההצגה (?pres=1): רק השיח המקומי, בלי שאלה חופשית שנשלחת לשרת. השדה בא אחרון, ולכן גובר גם על כתובת מודל שהשרת מוסיף בתחילת האובייקט.
           ...(typeof window !== 'undefined' && window.YZ_PRES ? { llm: {} } : null) });
       } catch (err) {
@@ -43,6 +46,14 @@
         return;
       }
       N.npc = created;
+      // תקרת גופים מלאים לפי איכות (טלפון: כ-20 קרובים, השאר דמות שטוחה). ?crowdnear=80 מחזיר את ההתנהגות הקודמת
+      let capQ = NaN; try { capQ = parseInt(new URLSearchParams(location.search).get('crowdnear'), 10); } catch (_) {}
+      const touch = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+      N.cap = () => { try { const cr = N.npc && N.npc.crowd; if (!cr || !cr.opts) return; if (N.max0 == null) N.max0 = cr.opts.maxNear;
+        const t = world.quality && world.quality.tier, min = (typeof window !== 'undefined' && window.YZCrowdNearMin) | 0;   // מעבדת הדמויות מבקשת מינימום כשהיא פתוחה (באי אין המון אחר)
+        const n = Number.isFinite(capQ) && capQ > 0 ? capQ : Math.max(min, t === 'low' ? 20 : t === 'medium' ? (touch ? 20 : 48) : N.max0);
+        cr.opts.maxNear = Math.max(1, Math.min(N.max0, n)); } catch (_) {} };
+      N.cap();
       const p = posOf(); try { N.npc.spawnAround(p.x, p.z); N.npc.warmup(30, 5); } catch (_) {}
       if (world.providers) { try { world.providers.pedestrians = 'npc'; world.providers.density = () => N.npc ? N.npc.density() : 1; } catch (_) {} }
       N.cv = world.renderer && world.renderer.domElement; let down = null;
@@ -72,6 +83,7 @@
       try { if (!N.npc || !world || !world.player) return; inside = !!world.player.inside; } catch (_) { return; }
       if (inside) { try { if (N.npc.talking && N.npc.ui && typeof N.npc.ui.close === 'function') N.npc.ui.close(); } catch (er) { /* */ } return; }
       const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(0.05, dt) : 0;
+      if (N.cap) N.cap();
       try { N.npc.update(safeDt); } catch (_) {}
     },
     dispose(world) {
@@ -95,7 +107,7 @@
       try { if (world && world.providers) { world.providers.pedestrians = null; world.providers.density = null; } } catch (_) {}
       try { N.npc && N.npc.dispose && N.npc.dispose(); } catch (e) { /* */ }
       try { if (N.root && N.root.parent && N.root.parent.remove) N.root.parent.remove(N.root); } catch (_) {}
-      N.root = null; N.npc = null;
+      N.root = null; N.npc = null; N.cap = null; N.max0 = null; N.extra.length = 0;
       if (typeof window !== 'undefined') try { window.G27NPC = null; } catch (_) {}
     },
   };

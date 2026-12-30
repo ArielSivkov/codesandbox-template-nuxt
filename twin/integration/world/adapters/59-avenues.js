@@ -27,6 +27,20 @@
   const HALF = { min: 5, max: 17, step: 8, share: 0.5, anti: -0.9 };   // מרחק בין צירי המחציות (מ'), צעד דגימה, חלק האורך שחייב שותף
   const STRIP = { min: 1.5, brick: 2.5, max: 9, h: 0.15, kerb: 0.22, minLen: 4, end: 5, nose: 1.2 };   // רוחב פנוי מזערי, גבול ריצוף/אדמה, גובה, אבן שפה, ריצוף בקצה
   const ROW = 1.3, PALM = 16;                        // מרחק בין צמחים נמוכים, ובין דקלים (±1 מ')
+  // דקלים בקבוצות (29.12.2026, משוער לפי צילומי רחוב): 2–4 דקלים במרחק 3.6–5 מ' זה מזה, ואחריהם רווח, במקום דקל בודד כל 16 מ'. ?palm=0 = כמו קודם
+  let PALM2 = true; try { const l = WIN.location; if (l && typeof l.search === 'string' && /[?&]palm=0(&|$)/.test(l.search)) PALM2 = false; } catch (_) {}
+  const GROUP = { cycle: 34, lead: [2, 6], step: [3.6, 5], n: [2, 4] };
+  /** מקומות הדקלים לאורך הציר בין v0 ל-v1: [{v, u, g}] — g = מזהה הקבוצה (חברי קבוצה לא מדלגים זה על זה בשתילה) */
+  function palmSpots(hx, hz, v0, v1) {
+    const L = [];
+    if (!PALM2) { for (let m = floor((v0 - 1) / PALM); (m + 0.5) * PALM - 1 < v1; m++) { const v = (m + 0.5) * PALM + rnd(hx, hz, m) * 2 - 1; if (v >= v0 && v < v1) L.push({ v, u: 0, g: null }); } return L; }
+    for (let m = floor(v0 / GROUP.cycle) - 1; m * GROUP.cycle < v1; m++) {
+      const n = GROUP.n[0] + floor(rnd(hx, hz, m * 3 + 1) * (GROUP.n[1] - GROUP.n[0] + 0.999)), st = GROUP.step[0] + rnd(hx, hz, m * 3 + 2) * (GROUP.step[1] - GROUP.step[0]);
+      const s0 = m * GROUP.cycle + GROUP.lead[0] + rnd(hx, hz, m * 3) * (GROUP.lead[1] - GROUP.lead[0]), g = ((Math.imul(hx, 73856093) ^ Math.imul(hz, 19349663) ^ Math.imul(m, 83492791)) >>> 0) + 1;
+      for (let j = 0; j < n; j++) { const v = s0 + j * st + (rnd(hx + j, hz, m + 7) - 0.5) * 0.5; if (v >= v0 && v < v1) L.push({ v, u: (rnd(hx, hz + j, m + 9) - 0.5) * 0.5, g }); }
+    }
+    return L;
+  }
   const LIFT = c => 0.10 + c * 0.015;                // גובה הסרט של הכביש מעל הקרקע – כמו ribbon() ב-js/world.js
   /** רשת מקטעים של כבישים: מחפשים מקטעים ליד נקודה בלי לעבור על כל העיר */
   function segIndex(roads, ok) {
@@ -234,11 +248,12 @@
     }
     if (p && p.w > 0.05) { const z = run.pts.length - 1; quad(M, p.E0, p.E1, p.F1, p.F0, [run.pts[z].ex - run.pts[z - 1].ex, 0, run.pts[z].ez - run.pts[z - 1].ez], [0, 0], [0, 0], [0, p.w], [0, p.w], 0); }
   }
-  /** צמחים נמוכים בשורות ודקל כל 14–18 מ' בין שני חתכים. המקום נקבע מתחילת קטע הכביש, ולכן לא זז בבנייה מחדש */
+  /** צמחים נמוכים בשורות ודקלים (קבוצות של 2–4 עם רווחים; עם ?palm=0 דקל כל 14–18 מ') בין שני חתכים. המקום נקבע מתחילת קטע הכביש, ולכן לא זז בבנייה מחדש */
   function plant(out, p, c, v0, v1, f, n) {
-    const hx = Math.round(p.r.p[0]), hz = Math.round(p.r.p[1]), pos = (v, u) => { const k = (v - v0) / (v1 - v0 || 1), o = 0.5 + u / f; return mix3(mix3(p.E1, p.F1, o), mix3(c.E1, c.F1, o), k); }; let palm = null;
-    for (let m = floor((v0 - 1) / PALM); (m + 0.5) * PALM - 1 < v1; m++) { const v = (m + 0.5) * PALM + rnd(hx, hz, m) * 2 - 1; if (v >= v0 && v < v1) { palm = v; const q = pos(v, 0); out.palms.push({ x: q[0], z: q[2] }); } }
-    for (let k = Math.ceil(v0 / ROW - 0.5); (k + 0.5) * ROW < v1; k++) for (let j = 0; j < n; j++) { const h = rnd(hx + k, hz, j + 50); if (h < 0.08) continue; const v = (k + 0.5) * ROW, u = (j + 0.5 - n / 2) * ROW; if (palm !== null && Math.abs(v - palm) < 0.9 && Math.abs(u) < 0.8) continue;
+    const hx = Math.round(p.r.p[0]), hz = Math.round(p.r.p[1]), pos = (v, u) => { const k = (v - v0) / (v1 - v0 || 1), o = 0.5 + u / f; return mix3(mix3(p.E1, p.F1, o), mix3(c.E1, c.F1, o), k); };
+    const spots = palmSpots(hx, hz, v0, v1), near = (v, u) => { for (const s of spots) if (Math.abs(v - s.v) < 0.9 && Math.abs(u - s.u) < 0.8) return true; return false; };
+    for (const s of spots) { const q = pos(s.v, s.u), e = { x: q[0], z: q[2] }; if (s.g !== null) e.g = s.g; out.palms.push(e); }
+    for (let k = Math.ceil(v0 / ROW - 0.5); (k + 0.5) * ROW < v1; k++) for (let j = 0; j < n; j++) { const h = rnd(hx + k, hz, j + 50); if (h < 0.08) continue; const v = (k + 0.5) * ROW, u = (j + 0.5 - n / 2) * ROW; if (near(v, u)) continue;
       const q = pos(v, u); out.plants.push(q[0], q[1], q[2], h); }
   }
 
@@ -320,7 +335,7 @@
     if (env.plant) for (const u of [0, 1.6, -1.6]) if (env.plant(x + dx * u, z + dz * u, b + 0.55)) return true;
     return false;
   }
-  const core = { HALF, STRIP, PARK, ROW, PALM, LIFT, ARROW, rnd, segIndex, eachNear, segDist, mate, findHalves, chains, ribbonPoints, strips, solid, stripAt, ringOf, arms, stops, laneArrows, laneOffsets, arrows, linesOf, build, nodes, pointGrid, parkSlots, touches };
+  const core = { HALF, STRIP, PARK, ROW, PALM, GROUP, palmSpots, palm2: PALM2, LIFT, ARROW, rnd, segIndex, eachNear, segDist, mate, findHalves, chains, ribbonPoints, strips, solid, stripAt, ringOf, arms, stops, laneArrows, laneOffsets, arrows, linesOf, build, nodes, pointGrid, parkSlots, touches };
   const A = { core, stats: () => ({}) };
   try { if (!Object.isFrozen(WIN)) WIN.YZAvenues = A; } catch (_) {}
 
@@ -428,8 +443,8 @@ vec3 avAlb() {   // צבעים ליניאריים: היחס לאספלט נמד�
   function palms(world) {
     const V = WIN.YZVeg, veg = V && V.veg; if (!veg || typeof veg.fillSlots !== 'function' || !V.fed) return; if (veg !== S.veg) { S.veg = veg; S.done.clear(); }
     const W = world.data.W, by = new Map(), lamp = gridOf(lampsOf(world), 32);
-    for (const q of S.palms) { const E = q.x + W.OX, n = W.OY - q.z, key = floor(E / 1000) + '_' + floor(n / 1000); if (!V.fed.has(key)) continue; let D = S.done.get(key); if (!D) S.done.set(key, D = new Set()); const c = Math.round(q.x / 4) + ',' + Math.round(q.z / 4); if (D.has(c)) continue; D.add(c);
-      if (lamp(q.x, q.z, 2.2)) continue; const b = (Math.imul(floor(E / 250), 73856093) ^ Math.imul(floor(n / 250), 19349663)) >>> 0; let l = by.get(key); if (!l) by.set(key, l = []); l.push({ x: q.x, z: q.z, species: b % 100 < 55 ? 'PHOE' : 'WASH' }); }   // אותו כלל מין כמו הדקלים של העולם (48-vegetation)
+    for (const q of S.palms) { const E = q.x + W.OX, n = W.OY - q.z, key = floor(E / 1000) + '_' + floor(n / 1000); if (!V.fed.has(key)) continue; let D = S.done.get(key); if (!D) S.done.set(key, D = new Set()); const c = q.g != null ? Math.round(q.x * 2) + ',' + Math.round(q.z * 2) : Math.round(q.x / 4) + ',' + Math.round(q.z / 4); if (D.has(c)) continue; D.add(c);
+      if (lamp(q.x, q.z, 2.2)) continue; const b = (Math.imul(floor(E / 250), 73856093) ^ Math.imul(floor(n / 250), 19349663)) >>> 0; let l = by.get(key); if (!l) by.set(key, l = []); const sl = { x: q.x, z: q.z, species: b % 100 < 55 ? 'PHOE' : 'WASH' }; if (q.g != null) sl.grp = q.g; l.push(sl); }   // אותו כלל מין כמו הדקלים של העולם (48-vegetation)
     for (const [key, l] of by) { try { S.stats.palmsPlanted = (S.stats.palmsPlanted || 0) + (veg.fillSlots(key, l, { dedupe: 7 }) || 0); } catch (e) { console.warn('[avenues] palms', e); } }
   }
   YZW.register({

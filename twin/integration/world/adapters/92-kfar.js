@@ -1,7 +1,8 @@
 /* 92-kfar.js: כפר אש, גרסה 2. אי דמיוני בים הפתוח, ובו סוכני המחשב שמוסיפים לעולם. לא קיים באשדוד.
  * One button in the street. Before the press: nothing in the scene, no request. What stands in the village is DATA (data/yomi/kfar.json, field "things"),
  * so a resident can add or change something without a new release. Contract: tools/yomi_kfar.contract.json, written only by tools/yomi_kfar.py.
- * Address: ?kfar2=0 or ?kfar=0 off | ?kfar=1 opens the village | ?pres=1 nothing at all.
+ * Address: ?kfar2=0 or ?kfar=0 off | ?kfar=1 opens the village | ?pres=1 nothing at all | ?dofek=0 the village without its pulse (no heart, no beam, no ring, residents stand still).
+ * The pulse never flashes: old work is a dim heart alone, and the warm beat is one soft wave a second that is weaker near the board (shine()).
  * The old village (432-kfar-island.js, put in by the Worker) is switched off when both are on the page. With ?kfar2=0 it is left alone.
  * Part 1 knows no window and no three.js: the tools count and check with the same functions in node.
  */
@@ -33,16 +34,17 @@
   const num = v => typeof v === 'number' && Number.isFinite(v), isDay = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d);
   const day = d => d.split('-').reverse().map(Number).join('.'), dm = d => day(d).split('.').slice(0, 2).join('.');
 
-  /** The lines of the board. d null = the file did not come. */
-  function board(d) {
-    if (!d) return [T.noData]; const out = [], P = d.place, g = d.did && d.did.guard;
-    if (d.sample) out.push(T.sample);
-    out.push(d.night ? 'הלילה האחרון: ' + day(d.night) : d.began ? 'עוד לא נוסף מקום' : 'הלילה הראשון עוד לפנינו');
-    if (d.night) out.push(P ? (P.night === d.night ? 'נוסף: ' + P.name : 'נוסף לאחרונה: ' + P.name + ' (' + dm(P.night) + ')') : g && g.place === 'NO' ? 'המקום שנבנה לא עבר בדיקה ולא נוסף' : 'עוד לא נוסף מקום');
-    if (!d.night && !d.places) out.push(T.aim);
-    if (d.places) out.push(d.places === 1 ? 'מקום אחד בעולם עד עכשיו' : d.places + ' מקומות בעולם עד עכשיו');
-    if (d.next) out.push('הבא בתור: ' + d.next); return out;
+  /** The lines of the board, each with its kind: [kind, text]. d null = the file did not come. */
+  function rows(d) {
+    if (!d) return [['none', T.noData]]; const out = [], P = d.place, g = d.did && d.did.guard;
+    if (d.sample) out.push(['sample', T.sample]);
+    out.push(['night', d.night ? 'הלילה האחרון: ' + day(d.night) : d.began ? 'עוד לא נוסף מקום' : 'הלילה הראשון עוד לפנינו']);
+    if (d.night) out.push(['what', P ? (P.night === d.night ? 'נוסף: ' + P.name : 'נוסף לאחרונה: ' + P.name + ' (' + dm(P.night) + ')') : g && g.place === 'NO' ? 'המקום שנבנה לא עבר בדיקה ולא נוסף' : 'עוד לא נוסף מקום']);
+    if (!d.night && !d.places) out.push(['aim', T.aim]);
+    if (d.places) out.push(['count', d.places === 1 ? 'מקום אחד בעולם עד עכשיו' : d.places + ' מקומות בעולם עד עכשיו']);
+    if (d.next) out.push(['next', 'הבא בתור: ' + d.next]); return out;
   }
+  const board = d => rows(d).map(r => r[1]);
   /** What a resident did in the night that is told: { head, line, small }. Only what the file proves. */
   function deed(d, w) {
     if (!w.key) return { line: T.apart }; if (!d) return { line: T.noData };
@@ -63,6 +65,62 @@
   const sign = t => TOWER[t.m] + ': ' + t.now + ' מתוך ' + t.goal;
   const lit = t => Math.max(0, Math.min(t.floors, Math.floor(t.now / t.goal * t.floors)));
   const towerCard = t => ['היעד: ' + t.goal + '. עכשיו: ' + t.now + '.', t.now >= t.goal ? 'היעד הושג.' : t.goal === t.floors ? 'קומה מוארת לכל אחד.' : 'קומה מוארת לכל ' + t.goal / t.floors + '.'];
+
+  // ---- the pulse: when the residents last worked, by the file and by the visitor's clock. Nothing is invented: no file or no work = no light, old work = a faint glow
+  const PULSE = { head: 'דופק · ', last: 'עבדו לאחרונה: ', never: 'עוד לא עבדו כאן', began: 'העבודה התחילה, ועוד אין מה להראות', days: ['היום', 'אתמול', 'שלשום'], tonight: 'הלילה', of: 'בעדכון של ', untold: ['מה יצא מהעבודה של ', ' עוד לא כתוב כאן.'], go: 'נבנה מקום ונוסף לעולם.', no: 'נבנה מקום ולא עבר בדיקה.', none: 'לא היה מקום חדש בלילה הזה.', badge: 'הלב על החזה: עבודה בעדכון של ' };
+  const AT = /^(20\d\d-\d\d-\d\d)T(\d\d):(\d\d)([+-])(\d\d):(\d\d)$/, part = h => (h < 3 || h > 21 ? 'בלילה' : h < 6 ? 'לפנות בוקר' : h < 12 ? 'בבוקר' : h < 17 ? 'בצהריים' : 'בערב');
+  /** The date of now where the residents work. off = minutes from UTC as the file wrote them; without it, the date in Israel. */
+  function today(now, off) {
+    if (num(off)) return new Date(now + off * 6e4).toISOString().slice(0, 10);
+    try { const s = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now)); if (isDay(s)) return s; } catch (_) {}
+    return new Date(now + 72e5).toISOString().slice(0, 10);
+  }
+  /** The last work that the file proves: { day, ms, hour, off } from worked_at, else { day } of the night that is told, else null. */
+  function lastWork(d) {
+    if (!d || !d.began) return null; const m = typeof d.worked_at === 'string' && AT.exec(d.worked_at), ms = m ? Date.parse(d.worked_at) : NaN;
+    if (m && num(ms) && (!d.night || m[1] >= d.night)) return { day: m[1], ms, hour: +m[2], off: (m[4] === '-' ? -1 : 1) * (+m[5] * 60 + +m[6]) };
+    return isDay(d.night) ? { day: d.night } : null;
+  }
+  /** The strength of the light of the village: 2 = worked in the last day (30 hours; without an hour in the file: today), 1 = up to three days, 0 = longer ago, or the time is not known, -1 = no file or never worked: no light.
+   *  crew = the same for the night that is told: the small hearts follow it, also when worked_at is newer. head, untold and came are the sentences of the board.
+   *  A clock of the visitor that stands before the work (odd) proves nothing: the faint glow and the date alone, without "today". */
+  function pulse(d, now) {
+    if (!d) return { level: -1, crew: -1, head: '', untold: '', came: '' }; const w = lastWork(d), g = d.did && d.did.guard, P = d.place;
+    if (!w) return { level: d.began ? 0 : -1, crew: -1, head: d.began ? PULSE.began : PULSE.never, untold: '', came: '' };
+    const t0 = Date.parse(today(now, w.off)), ago = x => Math.round((t0 - Date.parse(x)) / 864e5), byDay = n => (n < 0 ? 0 : n === 0 ? 2 : n <= 3 ? 1 : 0), hours = num(w.ms) ? (now - w.ms) / 36e5 : null, odd = hours !== null ? hours < -1 : ago(w.day) < 0, dd = Math.max(0, ago(w.day));
+    const level = odd ? 0 : hours !== null ? (hours <= 30 ? 2 : hours <= 78 ? 1 : 0) : byDay(dd), told = isDay(d.night), crew = !told ? -1 : odd ? 0 : w.day === d.night ? level : byDay(ago(d.night));
+    const hr = num(w.hour) ? part(w.hour) : '', am = num(w.off) && new Date(now + w.off * 6e4).getUTCHours() < 12;   // "tonight" is said only until noon of that day, by the clock of the residents; after it the night is over: "today"
+    const head = PULSE.last + (odd ? dm(w.day) : (dd < 3 ? (dd === 0 && hr === 'בלילה' ? (am ? PULSE.tonight : PULSE.days[0]) : PULSE.days[dd] + (hr ? ' ' + hr : '')) : 'לפני ' + dd + ' ימים') + ' (' + dm(w.day) + ')');
+    const what = !told || !g ? '' : P && P.night === d.night ? 'נוסף לעולם: ' + P.name : g.place === 'GO' ? PULSE.go : g.place === 'NO' ? PULSE.no : PULSE.none, newer = w.day !== d.night;
+    return { level, crew, day: w.day, head, untold: newer ? PULSE.untold[0] + dm(w.day) + PULSE.untold[1] : '', came: what && newer ? PULSE.of + dm(d.night) + ': ' + what : what };
+  }
+  /** The board with its pulse: the first lines say when the residents last worked and what came of it, and the lines of board() that would say it twice are left out.
+   *  max = the lines that fit on the board in the square: the count of places goes first, then an older place. The pulse, what came of it and the place that is next always stay. */
+  function luach(d, now, max) {
+    if (!d) return board(d); const p = pulse(d, now), P = d.place, old = !!(P && P.night !== d.night), r = rows(d).filter(([k]) => !p.day || (k !== 'night' && (k !== 'what' || old))), at = r.length && r[0][0] === 'sample' ? 1 : 0;
+    r.splice(at, 0, ['pulse', PULSE.head + p.head], ...(p.untold ? [['untold', p.untold]] : []), ...(p.came ? [['came', p.came]] : []));
+    for (const k of ['count', 'what', 'aim']) if (max && r.length > max) { const i = r.findIndex(q => q[0] === k); if (i >= 0) r.splice(i, 1); }
+    return (max ? r.slice(0, max) : r).map(q => q[1]);
+  }
+  // ---- how the pulse looks. Numbers only, so that node can check them: old work must be clearly fainter than amber, and nothing may flash
+  const BEAT = [{ c: '#8f93a3', k: 0.14, T: 7 }, { c: '#f09a4c', k: 0.62, T: 2 }, { c: '#ff4a32', k: 1, T: 1 }], PALE = '#ffe3d6', NEAR = { close: 10, far: 20 }, peak = x => (x < 0 ? 0 : Math.min(1, x / 0.035) * Math.exp(-x * 6));
+  /** The beat at second t for a level: 0 to 1. Level 2 = one soft wave in a second (never a jump), 1 = one beat in two seconds, 0 = a slow rise and fall. */
+  const beatAt = (lv, t) => { if (lv < 0) return 0; const T = BEAT[lv].T, ph = (((t % T) + T) % T) / T; return lv === 2 ? 0.5 - 0.5 * Math.cos(ph * 2 * Math.PI) : lv === 1 ? 0.8 * peak(ph) : 0.5 + 0.5 * Math.sin(ph * 2 * Math.PI); };
+  /** How near the eye is to the square: 0 from the entrance, 1 within ten metres of the middle. */
+  const nearOf = dist => Math.max(0, Math.min(1, (NEAR.far - dist) / (NEAR.far - NEAR.close)));
+  /** The colour of the light that lies on the paving, 0 to 1 as written: at the warm level it is pale, a large red area would glare. */
+  const tint = lv => mix(hex(BEAT[Math.max(0, lv)].c), hex(PALE), lv === 2 ? 0.6 : 0);
+  /** The strength of every light of the pulse for level lv, beat b (0 to 1) and near (0 to 1), written into o:
+   *  [0] the heart itself, [1] the glow around it, [2] the light on the square, [3] the ring on the paving, [4] the beam, [5] the ring in the sky, [6] how much the heart swells.
+   *  Level 0 (old work, or a clock that proves nothing): a dim heart and nothing in the sky. The light on the square never follows the whole beat, and near the board it is weaker still. */
+  function shine(lv, b, near, o) {
+    o = o || [0, 0, 0, 0, 0, 0, 0]; if (lv < 0) { for (let i = 0; i < 7; i++) o[i] = 0; return o; } const k = BEAT[lv].k, s = 1 - 0.6 * Math.max(0, Math.min(1, near || 0));
+    o[0] = k * (0.28 + 0.85 * b);
+    if (lv === 0) { o[1] = k * (0.3 + 0.5 * b); o[2] = k * 0.12; o[3] = o[4] = o[5] = 0; o[6] = 0.03 * b; return o; }
+    o[1] = k * (lv === 2 ? (0.3 + 0.6 * b) * (0.6 + 0.4 * s) : 0.3 + 1.3 * b); o[2] = k * (0.12 + (lv === 2 ? 0.14 : 0.25) * b) * s; o[3] = k * (lv === 2 ? 0.3 : 0.7) * s; o[4] = k * (0.32 + 0.9 * b); o[5] = k * 0.9; o[6] = (lv === 2 ? 0.2 : 0.14) * b; return o;
+  }
+  /** Did this resident work in the night that is told? The same rule as deed(). */
+  const workedIn = (d, w) => !!(d && d.began && d.night && w.key && d.did && (d.did[w.key] || (w.key === 'build' && d.did.guard && d.did.guard.place === 'NO')));
 
   // ---- shapes. A bag holds flat triangles: pos, nor, col (0 to 1, as written in #rrggbb; the browser turns them into light)
   const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255), mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), WHITE = [1, 1, 1];
@@ -154,7 +212,7 @@
       if (U - Math.abs(u) < V - Math.abs(v)) u = u < 0 ? -U : U; else v = v < 0 ? -V : V; x = s.x + u * c + v * n; z = s.z - u * n + v * c;
     } return { x, z };
   }
-  if (NODE) { module.exports = { PLACE, ARRIVE, WHO, T, TOWER, board, deed, sign, lit, towerCard, tris, usable, solids, pushOut, thing, Bag, count }; return; }
+  if (NODE) { module.exports = { PLACE, ARRIVE, WHO, T, TOWER, PULSE, BEAT, NEAR, beatAt, nearOf, tint, shine, board, deed, pulse, luach, lastWork, workedIn, sign, lit, towerCard, tris, usable, solids, pushOut, thing, Bag, count }; return; }
 
   // ------------------------------------------------ part 2: in the browser
   if (!root.YZW || typeof root.YZW.register !== 'function') return;
@@ -171,8 +229,8 @@
   const note = e => { if (S.errors.length < 20) S.errors.push(String((e && e.stack) || e).slice(0, 300)); };
   const quiet = f => (...a) => { try { return f(...a); } catch (e) { note(e); } };
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }, $ = id => document.getElementById(id);
-  const calm = () => { try { return root.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } }, wait = ms => new Promise(ok => setTimeout(ok, ms));
-  const inUrl = () => /[?&]kfar=1(&|$)/.test(root.location.search);
+  let MQ = null; const calm = () => { try { return (MQ || (MQ = root.matchMedia('(prefers-reduced-motion: reduce)'))).matches; } catch (_) { return false; } }, wait = ms => new Promise(ok => setTimeout(ok, ms));
+  const inUrl = () => /[?&]kfar=1(&|$)/.test(root.location.search), DOFEK = Q.get('dofek') !== '0';
   /** The address. Going in adds one step to the history, so that the back button of the phone leads to the city and not out of the site. */
   const url = on => { try {
     const u = new URL(root.location.href), H = root.history; if (on === inUrl()) { if (!on) S.own = false; return; } if (on) { u.searchParams.set('kfar', '1'); H.pushState(null, '', u.toString()); S.own = true; return; }
@@ -255,14 +313,15 @@ ${hide('#yzKf2B')}${hide('#yzKf2P')}`;
     const pos = new Float32Array(n * 18), uv = new Float32Array(n * 12), nor = new Float32Array(n * 18).map((_, i) => (i % 3 === 2 ? 1 : 0)), q = (i, a) => pos.set(a, i * 18), U = (i, x, y, w, h) => { const u0 = x / 1024, u1 = (x + w) / 1024, v1 = 1 - y / 1280, v0 = 1 - (y + h) / 1280; uv.set([u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1], i * 12); };
     const flat = (i, x, y, z, w, h) => q(i, [x - w / 2, y, z, x + w / 2, y, z, x + w / 2, y + h, z, x - w / 2, y, z, x + w / 2, y + h, z, x - w / 2, y + h, z]);
     const wide = WHO.map((w, i) => { const x = (i % 2) * 512 + 256, y = Math.floor(i / 2) * 128; F(700, 74); const text = w.icon + ' ' + w.name, m = Math.min(500, g.measureText(text).width + 56); pill(x - m / 2, y + 8, m, 112, w.c); g.fillStyle = '#fff'; g.fillText(text, x, y + 68, 460); U(i, x - m / 2 - 4, y + 2, m + 8, 124); return (m + 8) / 512; });
-    const d = S.data, B = WHO.length; g.fillStyle = '#21303b'; g.fillRect(0, 512, 1024, 512); g.strokeStyle = '#ffb35c'; g.lineWidth = 10; g.strokeRect(10, 522, 1004, 492); g.fillStyle = '#ffd27a'; F(700, 74); g.fillText(T.title, 512, 582, 960); const lines = board(d); g.fillStyle = '#fff'; const big = lines.length < 3; F(400, big ? 72 : 58); lines.slice(0, 4).forEach((t, i) => g.fillText(t, 512, (big ? 700 : 674) + i * (big ? 100 : 74), 960)); g.fillStyle = '#9fd8ff'; F(400, 50); g.fillText(T.foot, 512, 972, 960);
+    const d = S.data, B = WHO.length; g.fillStyle = '#21303b'; g.fillRect(0, 512, 1024, 512); g.strokeStyle = '#ffb35c'; g.lineWidth = 10; g.strokeRect(10, 522, 1004, 492); g.fillStyle = '#ffd27a'; F(700, 74); g.fillText(T.title, 512, 582, 960); const lines = DOFEK ? luach(d, Date.now(), 5) : board(d).slice(0, 4), big = lines.length < 3, five = lines.length > 4, size = big ? 72 : five ? 50 : 58, step = big ? 100 : five ? 61 : 74, top = big ? 700 : five ? 664 : 674, beat = DOFEK && d ? lines.findIndex(t => t.startsWith(PULSE.head)) : -1;
+    lines.forEach((t, i) => { F(i === beat ? 700 : 400, size); g.fillStyle = i === beat ? '#ffb199' : '#fff'; g.fillText(t, 512, top + i * step, 960); }); g.fillStyle = '#9fd8ff'; F(400, 50); g.fillText(T.foot, 512, 972, 960);
     U(B, 0, 512, 1024, 512); flat(B, 0, PLACE.Y + 1.5, -2.92, 5.8, 2.9);
     const small = (i, k, text, c) => { const x = (k % 2) * 512, y = 1024 + Math.floor(k / 2) * 85; pill(x + 6, y + 6, 500, 73, c); g.fillStyle = '#fff'; F(700, 44); g.fillText(text, x + 256, y + 45, 470); U(i, x + 1, y + 1, 510, 83); };
     towers.forEach((t, i) => { small(B + 1 + i, i, sign(t), t.c); flat(B + 1 + i, t.x, PLACE.Y + (t.y || 0) + 2.2 + t.floors * 1.15, t.z, 11, 1.79); }); small(n - 2, 4, T.post + ' ⬅', '#ffb35c'); flat(n - 2, 13, PLACE.Y + 1.7, 30, 3.2, 0.52);
     U(n - 1, 0, 512, 1024, 140); q(n - 1, [2.9, PLACE.Y + 2.7, -3.16, -2.9, PLACE.Y + 2.7, -3.16, -2.9, PLACE.Y + 3.49, -3.16, 2.9, PLACE.Y + 2.7, -3.16, -2.9, PLACE.Y + 3.49, -3.16, 2.9, PLACE.Y + 3.49, -3.16]); for (let i = (n - 1) * 18 + 2; i < n * 18; i += 3) nor[i] = -1;   // the title on the back of the board
     const map = new X.CanvasTexture(cv); map.colorSpace = X.SRGBColorSpace; map.anisotropy = 4; const geo = new X.BufferGeometry(); geo.setAttribute('position', new X.BufferAttribute(pos, 3)); geo.setAttribute('uv', new X.BufferAttribute(uv, 2)); geo.setAttribute('normal', new X.BufferAttribute(nor, 3));
     const m = new X.Mesh(geo, new X.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.35, roughness: 1, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.4 })); m.frustumCulled = false; m.renderOrder = 2;
-    return { m, towers, turn() { const p = S.w.camera.position; WHO.forEach((w, i) => { const a = Math.atan2(p.x - C.x - w.x, p.z - C.z - w.z), k = i > 5 ? 1.35 : 1, h = wide[i] * 0.9 * k, u = Math.cos(a) * h, v = -Math.sin(a) * h, y = PLACE.Y + nameY(i), t = y + 0.45 * k; q(i, [w.x - u, y, w.z - v, w.x + u, y, w.z + v, w.x + u, t, w.z + v, w.x - u, y, w.z - v, w.x + u, t, w.z + v, w.x - u, t, w.z - v]); }); geo.attributes.position.needsUpdate = true; } };
+    return { m, towers, turn() { const p = S.w.camera.position; for (let i = 0; i < WHO.length; i++) { const w = WHO[i], a = Math.atan2(p.x - C.x - w.x, p.z - C.z - w.z), k = i > 5 ? 1.35 : 1, h = wide[i] * 0.9 * k, u = Math.cos(a) * h, v = -Math.sin(a) * h, y = PLACE.Y + nameY(i), t = y + 0.45 * k, o = i * 18; pos[o] = pos[o + 9] = pos[o + 15] = w.x - u; pos[o + 2] = pos[o + 11] = pos[o + 17] = w.z - v; pos[o + 3] = pos[o + 6] = pos[o + 12] = w.x + u; pos[o + 5] = pos[o + 8] = pos[o + 14] = w.z + v; pos[o + 1] = pos[o + 4] = pos[o + 10] = y; pos[o + 7] = pos[o + 13] = pos[o + 16] = t; } geo.attributes.position.needsUpdate = true; } };
   }
 
   function build() {
@@ -276,9 +335,71 @@ ${hide('#yzKf2B')}${hide('#yzKf2P')}`;
     const own = (m, v) => { m.onBeforeCompile = q => { q.uniforms.kfGlow = v; q.fragmentShader = 'uniform float kfGlow;\n' + q.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * kfGlow;'); }; m.customProgramCacheKey = () => 'kfar2-glow'; return m; };   // a face shines in its own colours: the eyes stay visible at night
     const tex = paint(list), mG = mesh(G, std({ map: tex.day, emissive: 0xffffff, emissiveMap: tex.night, emissiveIntensity: 0 })), uv = []; for (let i = 0; i < G.pos.length; i += 3) uv.push((G.pos[i] + 75) / 150, 1 - (G.pos[i + 2] + 75) / 150); mG.geometry.setAttribute('uv', new X.Float32BufferAttribute(uv, 2));
     const mP = mesh(P, soft(std())), mL = mesh(L.pos.length ? L : (tri(L, [0, 0, 0], [0.01, 0, 0], [0, 0, 0.01], WHITE), L), std({ emissive: 0xffb65c, emissiveIntensity: 0.1 })), f = figure(), body = mesh(f.B, soft(std({ roughness: 0.55 })), WHO.length), glow = { value: 0.4 }, face = mesh(f.F, own(std(), glow), WHO.length);
-    const M = new X.Matrix4(); WHO.forEach((w, i) => { w.a = Math.atan2(-w.x, 32 - w.z); M.makeRotationY(w.a).setPosition(w.x, PLACE.Y, w.z); body.setMatrixAt(i, M); face.setMatrixAt(i, M); body.setColorAt(i, new X.Color(w.c)); }); body.computeBoundingSphere(); face.computeBoundingSphere();
+    const M = new X.Matrix4(); WHO.forEach((w, i) => { w.a = w.a0 = Math.atan2(-w.x, 32 - w.z); M.makeRotationY(w.a).setPosition(w.x, PLACE.Y, w.z); body.setMatrixAt(i, M); face.setMatrixAt(i, M); body.setColorAt(i, new X.Color(w.c)); }); body.computeBoundingSphere(); face.computeBoundingSphere();
     mG.receiveShadow = mP.receiveShadow = mP.castShadow = body.castShadow = true; const sg = signs(list), g = new X.Group(); g.name = 'kfar2'; g.userData.noCoalesce = true; g.position.set(C.x, 0, C.z); [mG, mP, mL, body, face, sg.m].forEach((m, i) => { m.name = 'kfar2:' + ['ground', 'things', 'light', 'bodies', 'faces', 'signs'][i]; m.userData.noCoalesce = true; m.userData.prov = 'invented place'; g.add(m); });
-    S.w.scene.add(g); S.g = { g, mG, mP, mL, body, face, sg, list, dusk, glow, solids: solids(list), tex, sun: null }; sg.turn(); light();
+    S.w.scene.add(g); S.g = { g, mG, mP, mL, body, face, sg, list, dusk, glow, solids: solids(list), tex, sun: null, life: null }; if (DOFEK) { S.g.life = alive(g, mesh, std, face); life(); } sg.turn(); light();
+  }
+
+  // ---- the pulse in the scene. One mesh of hearts: a heart under the board, and a small one on the chest of each resident who worked in the night that is told.
+  // One mesh of soft light: around the heart, on the square, a ring on the paving, and far behind the tower of the nights of work a beam with a ring that opens in the sky.
+  // The beam stands behind every sign (seen from the street), so it covers no word. Two draw calls, no light source, no timer
+  // How strong and how fast: BEAT, beatAt and shine() of part 1. Old work (level 0) has the heart and a little glow only: no beam, no ring
+  const HEART = { x: 0, y: 0.72, z: -2.5, s: 0.9 }, BEAM = { x: 0, z: -33.5, w: 1.7, h: 27, ring: 15.5 };
+  function heart() {   // a pillow in the shape of a heart, about 1 m high, 44 triangles
+    const B = Bag(), n = 22, p = i => { const t = i / n * 2 * Math.PI, s = Math.sin(t); return [16 * s * s * s / 30, (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t) + 2.5) / 30, 0]; };
+    for (let i = 0; i < n; i++) { tri(B, [0, 0, 0.17], p(i + 1), p(i), WHITE); tri(B, [0, 0, -0.17], p(i), p(i + 1), WHITE); } return B;
+  }
+  function alive(g, mesh, std, face) {
+    const X = S.w.THREE, d = S.data, p = pulse(d, Date.now()), who = WHO.map((w, i) => (workedIn(d, w) ? i : -1)).filter(i => i >= 0), on = p.level >= 0, st = BEAT[Math.max(0, p.level)], cst = BEAT[Math.max(0, p.crew)], grey = '#6b6f78', col = new X.Color(on ? st.c : grey), ccol = new X.Color(p.crew >= 0 ? cst.c : grey), tn = tint(p.level), floor = new X.Color().setRGB(tn[0], tn[1], tn[2], X.SRGBColorSpace), hv = { value: new X.Vector2(0, 0) };
+    // the big heart shines by hv.x and the small ones by hv.y: the shader knows a small heart by its size
+    const mat = std({ roughness: 0.45 }); mat.onBeforeCompile = q => { q.uniforms.kfGlow2 = hv; q.vertexShader = 'varying float kfBig;\n' + q.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n kfBig = step(0.5, length(instanceMatrix[0].xyz));'); q.fragmentShader = 'uniform vec2 kfGlow2;\nvarying float kfBig;\n' + q.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * mix(kfGlow2.y, kfGlow2.x, kfBig);'); }; mat.customProgramCacheKey = () => 'kfar2-heart';
+    const hearts = mesh(heart(), mat, 1 + who.length); hearts.setColorAt(0, col); for (let i = 1; i <= who.length; i++) hearts.setColorAt(i, ccol); hearts.name = 'kfar2:hearts'; hearts.frustumCulled = false;
+    for (let i = 0; i < WHO.length; i++) face.setColorAt(i, new X.Color(1, 1, 1));   // the screen of a face can blink
+    const slot = WHO.map((_, i) => who.indexOf(i)), o = { p, who, slot, st, cst, col, ccol, floor, sh: [0, 0, 0, 0, 0, 0, 0], hv, hearts, soft: null, shut: WHO.map(() => false), text: d ? luach(d, Date.now(), 5).join('|') : '', next: performance.now() + 60000, b: 0, b2: 0, H: new X.Matrix4(), V: new X.Vector3(), K: new X.Color() }; hearts.userData.noCoalesce = true; hearts.userData.prov = 'invented place'; g.add(hearts);
+    if (on) {   // soft light. One small picture: a glow, a ring, a beam
+      const n = 5 + who.length, cv = canvas(192, 64), c = cv.getContext('2d'), grad = (x, stops) => { const q = c.createRadialGradient(x, 32, 0, x, 32, 32); stops.forEach(([a, v]) => q.addColorStop(a, `rgb(${v},${v},${v})`)); c.fillStyle = q; c.fillRect(x - 32, 0, 64, 64); };
+      c.fillStyle = '#000'; c.fillRect(0, 0, 192, 64); grad(32, [[0, 255], [0.25, 120], [0.6, 30], [1, 0]]); grad(96, [[0, 0], [0.55, 0], [0.74, 230], [0.86, 90], [1, 0]]);
+      const across = c.createLinearGradient(130, 0, 190, 0); [[0, 0], [0.25, 120], [0.5, 255], [0.75, 120], [1, 0]].forEach(([a, v]) => across.addColorStop(a, `rgb(${v},${v},${v})`)); c.fillStyle = across; c.fillRect(130, 0, 60, 64);
+      const up = c.createLinearGradient(0, 0, 0, 64); [[0, 0], [0.3, 170], [0.65, 255], [1, 255]].forEach(([a, v]) => up.addColorStop(a, `rgb(${v},${v},${v})`)); c.globalCompositeOperation = 'multiply'; c.fillStyle = up; c.fillRect(128, 0, 64, 64); c.globalCompositeOperation = 'source-over';   // the beam fades towards the sky
+      const map = new X.CanvasTexture(cv); map.colorSpace = X.SRGBColorSpace; const geo = new X.BufferGeometry(), pos = new Float32Array(n * 18), rgb = new Float32Array(n * 18), uv = new Float32Array(n * 12);
+      for (let i = 0; i < n; i++) { const u = (i === 2 || i === 4 ? 1 : i === 3 ? 2 : 0) / 3, w = u + 1 / 3; uv.set([u, 0, w, 0, w, 1, u, 0, w, 1, u, 1], i * 12); }
+      geo.setAttribute('position', new X.BufferAttribute(pos, 3)); geo.setAttribute('color', new X.BufferAttribute(rgb, 3)); geo.setAttribute('uv', new X.BufferAttribute(uv, 2));
+      const m = new X.Mesh(geo, new X.MeshBasicMaterial({ map, vertexColors: true, transparent: true, blending: X.AdditiveBlending, depthWrite: false, fog: false }));   // only its own light, in the colour of each corner: the cheapest shader there is
+      m.name = 'kfar2:pulse'; m.frustumCulled = false; m.renderOrder = 3; m.userData.noCoalesce = true; m.userData.prov = 'invented place'; g.add(m); o.soft = { m, pos, rgb, n };
+    }
+    return o;
+  }
+  /** One quad of soft light: middle (x, y, z), half sides A and B, colour c times k. Writes into the two arrays, makes nothing new. */
+  function put4(q, i, x, y, z, ax, ay, az, bx, by, bz, c, k) {
+    const p = q.pos, o = i * 18, r = c.r * k, g = c.g * k, b = c.b * k;
+    p[o] = p[o + 9] = x - ax - bx; p[o + 1] = p[o + 10] = y - ay - by; p[o + 2] = p[o + 11] = z - az - bz; p[o + 3] = x + ax - bx; p[o + 4] = y + ay - by; p[o + 5] = z + az - bz;
+    p[o + 6] = p[o + 12] = x + ax + bx; p[o + 7] = p[o + 13] = y + ay + by; p[o + 8] = p[o + 14] = z + az + bz; p[o + 15] = x - ax + bx; p[o + 16] = y - ay + by; p[o + 17] = z - az + bz;
+    for (let j = o; j < o + 18; j += 3) { q.rgb[j] = r; q.rgb[j + 1] = g; q.rgb[j + 2] = b; }
+  }
+  /** One step of life: the beat of the heart, the breath and the blink of the residents. The rhythm is the one that the file earned. Nothing new is made in a frame. */
+  function life(x, z) {
+    const o = S.g, L = o.life, now = performance.now(), still = calm(), t = num(S.clock) ? S.clock : now / 1000, st = L.st, lv = L.p.level, cl = L.p.crew, on = lv >= 0, M = S.M || (S.M = new S.w.THREE.Matrix4()), V = L.V, H = L.H, fix = num(S.fix);
+    if (now > L.next) { L.next = now + 60000; const d = S.data, p = d && pulse(d, Date.now()); if (d && (luach(d, Date.now(), 5).join('|') !== L.text || p.level !== lv || p.crew !== cl)) { build(); return; } }   // a new day: the words and the rhythm follow
+    const b = fix ? (on ? S.fix : 0) : still ? (on ? 0.5 : 0) : beatAt(lv, t), b2 = cl < 0 ? 0 : cl === lv ? b : fix ? S.fix : still ? 0.5 : beatAt(cl, t); L.b = b; L.b2 = b2;
+    const e = S.w.camera.matrixWorld.elements, sh = shine(lv, b, nearOf(Math.hypot(e[12] - C.x, e[14] - C.z)), L.sh);   // the eye near the square: the light on it is weaker
+    L.hv.value.set(sh[0], cl >= 0 ? L.cst.k * (0.28 + 0.85 * b2) : 0); const hs = HEART.s * (1 + sh[6]); H.makeRotationY(still ? 0 : 0.35 * Math.sin(t * 0.5)).scale(V.set(hs, hs, hs)).setPosition(HEART.x, PLACE.Y + HEART.y, HEART.z); L.hearts.setMatrixAt(0, H);
+    const sp = [0.45, 0.7, 1][Math.max(0, lv)], far = !num(x); let col = false;
+    for (let i = 0; i < WHO.length; i++) {
+      const w = WHO[i];
+      if (!far) { const near = Math.hypot(x - w.x, z - w.z) <= 8, a = near ? Math.atan2(x - w.x, z - w.z) : still ? w.a : w.a0 + 0.3 * Math.sin(t * 0.23 * sp + i * 2.1), d = Math.atan2(Math.sin(a - w.a), Math.cos(a - w.a)); if (Math.abs(d) >= 0.004) w.a += d * (near ? 0.15 : 0.05); }
+      const br = still ? 0 : Math.sin(t * 1.9 * sp + i * 1.7); M.makeRotationY(w.a).scale(V.set(1 + 0.008 * br, 1 + 0.022 * br, 1 + 0.008 * br)).setPosition(w.x, PLACE.Y, w.z); o.body.setMatrixAt(i, M); o.face.setMatrixAt(i, M);
+      const k = L.slot[i]; if (k >= 0) { const s = 0.2 * (1 + 0.3 * b2); H.makeScale(s, s, s).setPosition(0, 0.5, 0.375).premultiply(M); L.hearts.setMatrixAt(1 + k, H); }
+      const shut = !still && (t * sp + i * 1.37) % (3.1 + (i % 3) * 0.9) < 0.14; if (shut !== L.shut[i]) { L.shut[i] = shut; const v = shut ? 0.1 : 1; o.face.setColorAt(i, L.K.setRGB(v, v, v)); col = true; }
+    }
+    o.body.instanceMatrix.needsUpdate = o.face.instanceMatrix.needsUpdate = L.hearts.instanceMatrix.needsUpdate = true; if (col) o.face.instanceColor.needsUpdate = true;
+    const q = L.soft; if (!q) return; const c = L.col, y0 = PLACE.Y, T = st.T, ph = (t % T) / T, slow = still || lv === 0 || fix, wave = slow ? 0.45 : ph, out = slow ? 0.6 * b : (1 - wave) * (1 - wave);
+    let r = 0.7 + 0.3 * b; put4(q, 0, HEART.x + e[8] * 0.3, y0 + HEART.y + e[9] * 0.3, HEART.z + e[10] * 0.3, e[0] * r, e[1] * r, e[2] * r, e[4] * r, e[5] * r, e[6] * r, c, sh[1]);   // around the heart, towards the eye
+    put4(q, 1, 0, y0 + 0.1, 0, 9, 0, 0, 0, 0, -9, L.floor, sh[2]); r = 2.5 + 7 * wave; put4(q, 2, 0, y0 + 0.11, 0, r, 0, 0, 0, 0, -r, L.floor, sh[3] * out);   // the square, and the ring that runs out on it: pale and low, never a flash
+    const hx = Math.hypot(e[0], e[2]) || 1, rx = e[0] / hx, rz = e[2] / hx, seen = Math.max(0, Math.min(1, (e[14] - C.z + 28) / 6)), w = BEAM.w * (1 + 0.25 * b);   // from behind the towers the beam would stand before the back of the board: there it is not drawn
+    put4(q, 3, BEAM.x, y0 + BEAM.h / 2, BEAM.z, rx * w, 0, rz * w, 0, BEAM.h / 2, 0, c, seen * sh[4]); r = 1.2 + 3.6 * wave; put4(q, 4, BEAM.x, y0 + BEAM.ring, BEAM.z, rx * r, 0, rz * r, 0, r, 0, c, seen * sh[5] * out);   // upright, turned to the eye around its own axis
+    const cc = L.ccol, ck = L.cst.k * (0.25 + 0.6 * b2); r = 0.34 + 0.1 * b2;
+    for (let j = 0; j < L.who.length; j++) { const w2 = WHO[L.who[j]], px = w2.x + Math.sin(w2.a) * 0.4 + e[8] * 0.3, py = y0 + 0.5 + e[9] * 0.3, pz = w2.z + Math.cos(w2.a) * 0.4 + e[10] * 0.3; put4(q, 5 + j, px, py, pz, e[0] * r, e[1] * r, e[2] * r, e[4] * r, e[5] * r, e[6] * r, cc, ck); }
+    q.m.geometry.attributes.position.needsUpdate = q.m.geometry.attributes.color.needsUpdate = true;
   }
   function tear() { const o = S.g; S.g = null; if (!o) return; o.g.removeFromParent(); o.g.traverse(m => { if (m.geometry) m.geometry.dispose(); if (m.isInstancedMesh) m.dispose(); if (m.material) { if (m.material.map) m.material.map.dispose(); if (m.material.emissiveMap) m.material.emissiveMap.dispose(); m.material.dispose(); } }); }
   function light() { const e = S.w.sun && num(S.w.sun.elevation) ? S.w.sun.elevation : 30, k = Math.max(0, Math.min(1, (5 - e) / 9)); if (S.g.sun === k) return; S.g.sun = k; S.g.dusk.value = 0.2 * k; S.g.mG.material.emissiveIntensity = 1.3 * k; S.g.mL.material.emissiveIntensity = 0.1 + 2 * k; S.g.glow.value = 0.4 + 0.6 * k; S.g.sg.m.material.emissiveIntensity = 0.4 + 0.2 * k; }
@@ -331,8 +452,8 @@ ${hide('#yzKf2B')}${hide('#yzKf2P')}`;
   function card(o) {
     const p = S.ui && S.ui.p; if (!p) return; if (!o) { p.classList.remove('on'); return; } const d = S.data, hd = el('div', 'hd'), x = el('button', 'x', '✕'); x.setAttribute('aria-label', T.close); x.onclick = () => card(null);
     const go = () => { const b = el('button', 'go', T.go); b.onclick = quiet(() => visit()); return b; }, can = d && d.place && root.YZYomi && root.YZYomi.fly, out = []; let title = '';
-    if (o.who) { const w = o.who, q = deed(d, w); title = w.icon + ' ' + w.name + ' · ' + w.role; out.push(el('small', '', T.agent), el('p', '', w.about)); if (q.head) out.push(el('small', '', q.head)); out.push(el('p', '', q.line)); if (q.small) out.push(el('small', '', q.small)); if (w.key === 'build' && d && d.place) { out.push(el('p', '', d.place.name + ': ' + d.place.text + ' (' + (STATUS[d.place.status] || STATUS.source) + ')')); if (can) out.push(go()); } }
-    else if (o.board) { title = T.title; for (const l of board(d)) out.push(el('p', '', l)); if (d && d.place) out.push(el('small', '', d.place.text + ' (' + (STATUS[d.place.status] || STATUS.source) + ')')); if (can) out.push(go()); if (d && d.next && d.next_at && root.YZYomi && root.YZYomi.fly) { const b = el('button', 'go', T.nextGo); b.onclick = quiet(visitNext); out.push(b); } if (root.YZYomi && root.YZYomi.open && $('yzYomiB')) { const b = el('button', 'go', T.list); b.onclick = quiet(() => { card(null); root.YZYomi.open(); }); out.push(b); } const g = el('div', 'who'); for (const w of WHO) { const b = el('button', '', w.icon + ' ' + w.name); b.onclick = quiet(() => card({ who: w })); g.append(b); } out.push(g, el('small', '', T.foot)); }
+    if (o.who) { const w = o.who, q = deed(d, w); title = w.icon + ' ' + w.name + ' · ' + w.role; out.push(el('small', '', T.agent), el('p', '', w.about)); if (q.head) out.push(el('small', '', q.head)); out.push(el('p', '', q.line)); if (q.small) out.push(el('small', '', q.small)); if (DOFEK && workedIn(d, w)) out.push(el('small', '', PULSE.badge + dm(d.night) + '.')); if (w.key === 'build' && d && d.place) { out.push(el('p', '', d.place.name + ': ' + d.place.text + ' (' + (STATUS[d.place.status] || STATUS.source) + ')')); if (can) out.push(go()); } }
+    else if (o.board) { title = T.title; for (const l of DOFEK ? luach(d, Date.now()) : board(d)) out.push(el('p', '', l)); if (d && d.place) out.push(el('small', '', d.place.text + ' (' + (STATUS[d.place.status] || STATUS.source) + ')')); if (can) out.push(go()); if (d && d.next && d.next_at && root.YZYomi && root.YZYomi.fly) { const b = el('button', 'go', T.nextGo); b.onclick = quiet(visitNext); out.push(b); } if (root.YZYomi && root.YZYomi.open && $('yzYomiB')) { const b = el('button', 'go', T.list); b.onclick = quiet(() => { card(null); root.YZYomi.open(); }); out.push(b); } const g = el('div', 'who'); for (const w of WHO) { const b = el('button', '', w.icon + ' ' + w.name); b.onclick = quiet(() => card({ who: w })); g.append(b); } out.push(g, el('small', '', T.foot)); }
     else { const t = o.thing, by = WHO.find(w => w.key && w.key === t.by); if (t.t === 'tower') { title = 'מגדל חזון · ' + TOWER[t.m]; for (const l of towerCard(t)) out.push(el('p', '', l)); } else title = t.name; out.push(el('p', '', by && isDay(t.since) ? 'בנייה: ' + by.name + ', ' + day(t.since) : 'עמד כאן מיום הפתיחה.'), el('small', '', 'חלק מאי דמיוני. לא קיים באשדוד.')); }
     if (d && d.sample) out.unshift(el('small', '', T.sample)); hd.append(el('b', '', title), x); p.setAttribute('aria-label', title); p.style.setProperty('--c', o.who ? o.who.c : (o.thing && o.thing.c) || '#ffb35c'); p.replaceChildren(hd, ...out); p.scrollTop = 0; p.classList.add('on');
   }
@@ -360,10 +481,10 @@ ${hide('#yzKf2B')}${hide('#yzKf2P')}`;
       const home = !!(YZW.intro && YZW.intro.on && Math.hypot(s.car.x - S.back.car.x, s.car.z - S.back.car.z) > 1), run = ++S.run; clear(); if (home) { S.busy = true; fade(true); settle(true).catch(note).finally(() => { if (run === S.run) { S.busy = false; fade(false); } }); } else settle(false).catch(note); return;
     }
     if (YZW.mode() !== 'walk') return; if (s.p.y < PLACE.Y + 2.5) { const q = pushOut(x, z, S.g.solids); if (q.x !== x || q.z !== z) { s.p.x = C.x + q.x; s.p.z = C.z + q.z; } }
-    S.g.sg.turn(); light(); let moved = false; const M = S.M || (S.M = new S.w.THREE.Matrix4()); WHO.forEach((w, i) => { if (Math.hypot(x - w.x, z - w.z) > 6) return; const a = Math.atan2(x - w.x, z - w.z), d = Math.atan2(Math.sin(a - w.a), Math.cos(a - w.a)); if (Math.abs(d) < 0.02) return; w.a += d * 0.15; M.makeRotationY(w.a).setPosition(w.x, PLACE.Y, w.z); S.g.body.setMatrixAt(i, M); S.g.face.setMatrixAt(i, M); moved = true; }); if (moved) S.g.body.instanceMatrix.needsUpdate = S.g.face.instanceMatrix.needsUpdate = true;
+    S.g.sg.turn(); light(); if (S.g.life) { life(x, z); return; } let moved = false; const M = S.M || (S.M = new S.w.THREE.Matrix4()); WHO.forEach((w, i) => { if (Math.hypot(x - w.x, z - w.z) > 6) return; const a = Math.atan2(x - w.x, z - w.z), d = Math.atan2(Math.sin(a - w.a), Math.cos(a - w.a)); if (Math.abs(d) < 0.02) return; w.a += d * 0.15; M.makeRotationY(w.a).setPosition(w.x, PLACE.Y, w.z); S.g.body.setMatrixAt(i, M); S.g.face.setMatrixAt(i, M); moved = true; }); if (moved) S.g.body.instanceMatrix.needsUpdate = S.g.face.instanceMatrix.needsUpdate = true;
   }
 
-  root.YZKfar2 = { enter: () => (S.in ? Promise.resolve() : enter()), leave: () => (S.in ? leave() : Promise.resolve()), pick: quiet(pick), card: quiet(card), WHO, get errors() { return S.errors.slice(); }, get inside() { return S.in; }, get state() { return S; }, centre: C };
+  root.YZKfar2 = { enter: () => (S.in ? Promise.resolve() : enter()), leave: () => (S.in ? leave() : Promise.resolve()), pick: quiet(pick), card: quiet(card), WHO, get errors() { return S.errors.slice(); }, get inside() { return S.in; }, get state() { return S; }, centre: C, beat: v => { S.fix = num(v) ? v : null; }, clock: t => { S.clock = num(t) ? t : null; } };   // beat and clock hold the pulse still for a picture or a test; a visitor never calls them
   YZW.register({
     id: 'kfar2', name: 'כפר אש', dept: 'integration', order: 92, deferBoot: true,
     init(world, api) { old(); S.w = world; S.api = api; const p = world.G27.W.toScene(PLACE.E, PLACE.N); C.x = p.x; C.z = p.z; button(); root.addEventListener('popstate', onPop); root.addEventListener('keydown', onKey, true); root.addEventListener('pointerdown', onDown, true); root.addEventListener('pointerup', onUp, true); api.on('mode', onMode); S.ask = Q.get('kfar') === '1'; },
