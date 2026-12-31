@@ -1,15 +1,15 @@
 {
  "v": 1,
- "built": "2026-12-30",
+ "built": "2026-12-31",
  "began": true,
- "night": "2026-12-30",
- "worked_at": "2026-12-30T04:26+02:00",
- "places": 1,
- "place": {"id":"gan-elisheva","name":"גן אלישבע ונורדאו 13","night":"2026-12-30","text":"נוספו שישה שבילי הליכה בגן, כ-630 מטר, לפי קווי המפה הפתוחה. הרוחב והצבע הם הערכה. עצים, ספסלים, האנדרטה ושאר הגן לא נבדקו ולא נבנו.","status":"estimate"},
- "next": "כיכר התרבות",
- "next_at": {"E":165683,"N":633492,"r":75},
- "did": {"city":{"n":6,"src":4},"place":{"n":8,"src":10},"check":{"n":14,"ok":0},"build":{"n":6},"guard":{"place":"GO","pairs":4},"diary":{"rows":2}},
- "nights": {"city":3,"place":3,"check":3,"build":3,"guard":3,"diary":3},
+ "night": "2026-12-31",
+ "worked_at": "2026-12-31T04:26+02:00",
+ "places": 2,
+ "place": {"id":"kikar-tarbut","name":"כיכר התרבות","night":"2026-12-31","text":"נוספו ריצוף הרחבה, קטע שביל, עץ אחד ושלוש ערוגות, לפי המפה הפתוחה. הצבעים, הגבהים ורוחב השביל הם הערכה. ספסלים, פנסים ושאר הרחבה לא נבדקו ולא נבנו.","status":"estimate"},
+ "next": "ביג פאשן",
+ "next_at": {"E":168293,"N":631620,"r":100},
+ "did": {"city":{"n":5,"src":3},"place":{"n":8,"src":7},"check":{"n":13,"ok":0},"build":{"n":6},"guard":{"place":"GO","pairs":2},"diary":{"rows":1}},
+ "nights": {"city":4,"place":4,"check":4,"build":4,"guard":4,"diary":4},
  "things": [
   {"t":"house","id":"bait-1","x":-8.4,"z":17,"w":5,"d":5,"h":2.7,"rot":270,"roof":"gable","c":"#f1e4cc","c2":"#4a90c2"},
   {"t":"house","id":"bait-2","x":8.4,"z":15.5,"w":5,"d":5,"h":2.7,"rot":90,"roof":"cone","c":"#f1e4cc","c2":"#2f9e8f"},
@@ -19,8 +19,8 @@
   {"t":"house","id":"bait-6","x":12.5,"z":-3.5,"w":5,"d":5,"h":2.7,"rot":90,"roof":"gable","c":"#f1e4cc","c2":"#d9b53a"},
   {"t":"house","id":"bait-7","x":-6.4,"z":-14.5,"w":5,"d":5,"h":2.7,"rot":0,"roof":"dome","c":"#f1e4cc","c2":"#5d9c4a"},
   {"t":"house","id":"bait-8","x":6.4,"z":-14.5,"w":5,"d":5,"h":2.7,"rot":0,"roof":"two","c":"#f1e4cc","c2":"#c98fb0"},
-  {"t":"tower","id":"hazon-places","x":-8.5,"z":-26,"w":3.4,"c":"#3ecf8e","m":"places","goal":10,"floors":10,"now":1},
-  {"t":"tower","id":"hazon-nights","x":0,"z":-30,"w":3.4,"c":"#ffc46b","m":"nights","goal":12,"floors":6,"now":3},
+  {"t":"tower","id":"hazon-places","x":-8.5,"z":-26,"w":3.4,"c":"#3ecf8e","m":"places","goal":10,"floors":10,"now":2},
+  {"t":"tower","id":"hazon-nights","x":0,"z":-30,"w":3.4,"c":"#ffc46b","m":"nights","goal":12,"floors":6,"now":4},
   {"t":"tower","id":"hazon-checked","x":8.5,"z":-26,"w":3.4,"c":"#6fb7ff","m":"checked","goal":100,"floors":10,"now":0},
   {"t":"tree","id":"etz-1","x":10.9,"z":27.6,"kind":"cypress","h":5,"c":"#5f8f45"},
   {"t":"tree","id":"etz-2","x":27.2,"z":30.3,"kind":"round","h":4.6,"c":"#74a14f"},
@@ -76,6 +76,8 @@
   {"t":"path","id":"shvil-2","x":0,"z":-9,"x2":0,"z2":-27,"w":1.6,"c":"#d8c8a2"},
   {"t":"path","id":"shvil-gan","name":"שביל הגן","x":-14,"z":9,"x2":-24,"z2":14,"w":1.4,"c":"#b8ab96","by":"build","since":"2026-12-30"},
   {"t":"bench","id":"safsal-gan","name":"ספסל ליד השביל","x":-17.5,"z":8.9,"rot":207,"by":"build","since":"2026-12-30"},
-  {"t":"tree","id":"etz-gan","name":"עץ צל","x":-25.5,"z":16.5,"kind":"round","h":4.6,"c":"#74a14f","by":"build","since":"2026-12-30"}
+  {"t":"tree","id":"etz-gan","name":"עץ צל","x":-25.5,"z":16.5,"kind":"round","h":4.6,"c":"#74a14f","by":"build","since":"2026-12-30"},
+  {"t":"box","id":"bama","name":"במה קטנה","x":28,"z":11,"y":0,"w":4,"h":0.4,"d":3,"rot":0,"c":"#b08a5a","by":"build","since":"2026-12-31"},
+  {"t":"lamp","id":"panas-bama","name":"פנס הבמה","x":31,"z":11,"h":2.6,"by":"build","since":"2026-12-31"}
  ]
 }
