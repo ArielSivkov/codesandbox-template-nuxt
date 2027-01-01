@@ -698,7 +698,7 @@ vec3 yzPal(float pc) { vec3 c = uYzPal[7]; for (int i = 7; i >= 0; i--) { if (pc
       let extra = '';
       if (I.lm && S.dekelById && (S.dekelById.has(b.id) || b.yzSynthetic)) extra = `<tr class="yzTypo"><td>מגדלי הדקל</td><td>${S.dekel.floors} קומות · ${S.dekel.units} יח"ד ב-5 מגדלים (מקור: <span class="ltr">mako 20.8.2023, yad2 18100</span>) · גובה ~${S.dekel.h_min}–${S.dekel.h_max} מ׳ <span class="tag low">משוער</span> · ${b.yzSynthetic ? 'מיקום וטביעה משוערים (קו מקווקו לבן)' : 'טביעת OSM — התאמה משוערת (קו מקווקו כתום)'}</td></tr>`;
       else if (I.lm) extra = `<tr class="yzTypo"><td>ציון דרך</td><td>${esc(I.lm.he)}${I.lm.h ? ' · ' + I.lm.h + ' מ׳' : ''} <span class="tag ok">מצוטט</span></td></tr>`;
-      tb.insertAdjacentHTML('beforeend', `<tr class="yzTypo"><td>טיפוס (מחלקת הבניינים)</td><td>${parts.join(' ')}<div class="note">${esc(I.why)}</div></td></tr>` + extra);
+      tb.insertAdjacentHTML('beforeend', `<tr class="yzTypo"><td>טיפוס מבנה (הערכה שלנו)</td><td>${parts.join(' ')}<div class="note">${esc(I.why)}</div></td></tr>` + extra);
     });
     S.cardObs.observe(card, { childList: true });
   }

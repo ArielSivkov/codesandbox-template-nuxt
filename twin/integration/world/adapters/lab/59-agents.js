@@ -174,7 +174,9 @@
         try { crdTot = (typeof S.run.crd_total === 'number' && Number.isFinite(S.run.crd_total)) ? S.run.crd_total : 0; } catch (_) {}
         try { brain = typeof S.run.brain === 'string' ? (S.run.brain || 'מקומי') : 'מקומי'; } catch (_) {}
         try { ledgerOk = !!S.run.ledger_ok; } catch (_) {}
-        el.textContent = `🤖 ${S.n} סוכנים · ${crdTot} CRD · פנקס ${ledgerOk ? '✓' : '✗'} · מוח: ${brain}`;
+        // ניסוח כן (1.1.2027): זו הקלטה של ריצת סימולציה, לא סוכנים חיים ולא מטבע; ה-✓ שיקף שדה בקובץ (ledger_ok) ולא בדיקה בדפדפן.
+        // הערכים עדיין נקראים למעלה (crdTot, brain, ledgerOk) ורק לא מוצגים. הטקסט הקודם: `🤖 ${S.n} סוכנים · ${crdTot} CRD · פנקס ${ledgerOk ? '✓' : '✗'} · מוח: ${brain}`
+        el.textContent = `🤖 ${S.n} דמויות · הקלטה של סימולציה`;
       } }],
       dispose() { cleanup(); },
     });

@@ -437,7 +437,7 @@ function showCard(b) {
     row('מקור הגובה', esc(srcLabel)) +
     (ovr && ovr.note ? row('פירוט מקור', esc(ovr.note)) : '') +
     row('שטח טביעה (גג)', fmt(b.area) + ' מ"ר') + row('היקף', fmt(q.P) + " מ'") + '</table>' +
-    `<h3>שיפוץ מעטפת · כמויות <span class="tag">משוער</span></h3><table>` +
+    `<h3 class="yzEnvQ">שיפוץ מעטפת · כמויות <span class="tag">משוער</span></h3><table class="yzEnvQ">` +
     row('חזיתות ברוטו', `${fmt(q.gross)} מ"ר <span class="tag">טווח ${fmt(q.lo)}–${fmt(q.hi)}</span>`) + row(`חזיתות נטו (בניכוי ${OPEN * 100}% פתחים)`, fmt(q.net) + ' מ"ר') + row('גג', fmt(q.roof) + ' מ"ר') + '</table>' +
     `<div class="acts"><button class="btn ${own ? '' : 'pri'}" id="cMine">${own ? '✖ בטל סימון נכס' : '⭐ סמן כנכס שלי'}</button><a class="btn pri" id="cQuote" href="${preLink(b)}" target="_blank" rel="noopener">🧾 פתח הצעה בלוח היזם</a>` +
     (biz ? `<button class="btn" id="cBiz">🚪 היכנס לעסק</button>` : own ? `<button class="btn" id="cIn">🚪 היכנס לנכס</button>` : '') + `</div>` +

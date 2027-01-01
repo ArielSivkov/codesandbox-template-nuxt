@@ -38,7 +38,9 @@ button{font:inherit;color:inherit}
 #swipe{position:fixed;z-index:5;top:0;bottom:0;width:0;left:50%;pointer-events:none}
 #swipe .ln{position:absolute;top:0;bottom:0;left:-1px;width:2px;background:#fff;box-shadow:0 0 0 1px rgba(15,26,40,.25)}
 #swipe .kn{position:absolute;top:50%;left:-22px;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.3);pointer-events:auto;touch-action:none;cursor:ew-resize;display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--ink);font-weight:800;direction:ltr}
-.sw-tag{position:fixed;z-index:5;top:calc(var(--safe-t) + 54px);background:rgba(15,26,40,.82);color:#fff;font-size:12px;font-weight:700;padding:3px 10px;border-radius:9px;pointer-events:none}
+.sw-tag{position:fixed;z-index:5;top:calc(var(--safe-t) + 80px);background:rgba(15,26,40,.82);color:#fff;font-size:12px;font-weight:700;padding:3px 10px;border-radius:9px;pointer-events:none}
+/* כיתוב הדגמה קבוע: מתחת לכותרת, לא חוסם הקשות */
+#demo{position:fixed;z-index:11;top:calc(var(--safe-t) + 50px);left:calc(var(--safe-l) + 8px);max-width:calc(100vw - 16px);background:#fff6e0;border:1px solid #f2d79b;color:#6a4a00;font-size:12px;font-weight:700;padding:3px 10px;border-radius:9px;pointer-events:none;white-space:nowrap;box-shadow:0 2px 10px rgba(10,20,35,.18)}
 #tagB{right:calc(var(--safe-r) + 10px)}#tagA{left:calc(var(--safe-l) + 10px);background:var(--acc2);color:#1b1300}
 /* לוח */
 #panel{position:fixed;z-index:8;background:var(--panel);box-shadow:0 -6px 30px rgba(10,20,35,.22);display:flex;flex-direction:column;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
@@ -119,7 +121,7 @@ body.story #attr{display:none}
 @media (orientation:landscape) and (max-height:430px){
   #story{padding:6px 12px 6px}#story p{font-size:13px;min-height:0;margin:2px 0 4px}#story h3{font-size:13.5px}
   #story .ctl button{min-height:30px}
-  .sw-tag{top:calc(var(--safe-t) + 50px)}
+  .sw-tag{top:calc(var(--safe-t) + 78px)}
 }
 @media (max-width:420px){ .seg button{padding:4px 7px} #brand{padding:4px 8px} }
 body.story #panel,body.story #card{display:none}
@@ -138,6 +140,8 @@ body.story #panel,body.story #card{display:none}
   <span class="sp"></span>
   <button class="btn acc" id="bStory" aria-label="הפעל מצגת">▶ מצגת</button>
 </div>
+
+<div id="demo" role="note">הדגמה · הגבהים משוערים, לא מדודים</div>
 
 <div id="swipe" class="hidden"><div class="ln"></div><div class="kn" aria-label="פס השוואה">‹ ›</div></div>
 <div class="sw-tag hidden" id="tagB">לפני · היום</div><div class="sw-tag hidden" id="tagA">אחרי · מוצע</div>

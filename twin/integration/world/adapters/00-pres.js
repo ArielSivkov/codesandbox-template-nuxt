@@ -1,7 +1,9 @@
 /* כניסת הצגה (?pres=1) – לקישור שנשלח לגורם מקצועי (עירייה, יזם) ולא לשחקן.
  * רץ ראשון (לפני host.js והמתאמים), ולכן יכול לכבות דרך הכתובת מתאמי מעבדה שקוראים את location.search בזמן הטעינה.
  * מה משתנה: מסך פתיחה מקצועי (מבט על העיר קודם, רחוב שני, קרדיט לכל מקור נתונים), בלי תגי מעבדה (SpaceX/A27, גרסה וקומיט),
- * בלי סוכני המעבדה וקַו, ופתיחה בשעה האמיתית בישראל. העולם עצמו, הנתונים והבדיקות – זהים. בלי ?pres – אין שום שינוי.
+ * בלי סוכני המעבדה וקַו, ופתיחה בשעה האמיתית בישראל. העולם עצמו, הנתונים והבדיקות – זהים.
+ * מ-1.1.2027 (לקראת פגישת 14.1): כתובת בלי ?pres מציגה את כניסת ההצגה. המצב המלא (משחק, סוכנים, חשבון): ?pres=0.
+ * שני דגלים, שורה אחת כל אחד, מחזירים את ההתנהגות הקודמת: PRES_DEFAULT ו-PRES_HIDE_SALES (למטה).
  */
 (function () {
   'use strict';
@@ -10,7 +12,11 @@
   try { if (window.__yzPresBooted) return; } catch (_e) {}
   var qs;
   try { qs = new URLSearchParams(typeof location.search === 'string' ? location.search : ''); } catch (_e) { return; }
-  if (!qs.has('pres') || qs.get('pres') === '0') return;
+  var PRES_DEFAULT = true;      // true: כתובת בלי ?pres = כניסת ההצגה. false: ההתנהגות הקודמת (בלי ?pres = המשחק המלא)
+  var PRES_HIDE_SALES = true;   // true: בהצגה בלבד מוסתרים פרק "שיפוץ מעטפת · כמויות" בכרטיס הבניין והכפתור "מודיעין" (?intel=1 מחזיר את הכפתור). false: מוצגים כמו קודם
+  if (qs.get('pres') === '0') return;            // המצב המלא, במפורש
+  var changed = false;
+  if (!qs.has('pres')) { if (!PRES_DEFAULT) return; qs.set('pres', '1'); changed = true; }   // נכתב לכתובת, כי מתאמים אחרים קוראים את pres מ-location.search
   try { if (Object.isExtensible(window)) window.__yzPresBooted = true; } catch (_e) {}
   // מתאמי מעבדה שלא שייכים להצגה: סוכני המעבדה (59), קַו (60, פונה לשרת חיצוני), מתזמר SpaceX/A27 (80)
   // account (60): יוצר חשבון מכשיר אנונימי בשרת חיצוני וכפתור 👤 – שייך למשחק, לא להצגה. ?account=1 מחזיר.
@@ -18,7 +24,7 @@
   // בסצנת "מטה אשדוד" הלוח של המטה הוא התוכן המוצג (כל פריט עם מקור). לוח המודיעין (47-intel: רשימות מחקר, חלקן לא אומתו) ושכבת
   // "100 מוקדי הכוח" (47-power-centers) מציגים אותם מקומות בניסוח אחר ומכסים את הלוח – כבויים. ?intel=1 / ?powercenters=1 מחזירים.
   if (/^ashdod-hq$/.test(qs.get('scene') || '')) { off.intel = '0'; off.powercenters = '0'; }
-  var changed = false;
+  if (PRES_HIDE_SALES) off.intel = '0';
   for (var k in off) if (Object.prototype.hasOwnProperty.call(off, k) && !qs.has(k)) { qs.set(k, off[k]); changed = true; }
   if (!qs.has('view')) { qs.set('view', 'eye'); changed = true; }
   if (changed && typeof history !== 'undefined' && history && typeof history.replaceState === 'function') {
@@ -41,6 +47,7 @@
       '#card #cMine,#card #cQuote,#card #yzBiz,#card #cBiz,#card #cIn,#card #yzPlPres,#card .acts a[href*="yazam.esh27.com"]{display:none!important}',
       // פסי המשחק ברמת הרחוב (מהירות, רוח "לדוגמה", דלק, תאריך עברי וירח): מוסתרים; הכפתור ℹ "פסי מידע" (בתפריט ⋯) מחזיר אותם
       'body:not(.yz-info) #hud,body:not(.yz-info) #yzHUDp{display:none!important}',
+      PRES_HIDE_SALES ? '#card .yzEnvQ{display:none!important}' : '',
       '#load h1{font-size:30px;margin-bottom:4px}',
       '#load .yzPresSub{font-size:15px;color:var(--fg);max-width:520px;margin:0 auto 10px;line-height:1.55}',
       '#load ul.yzPresPts{list-style:none;padding:0;margin:0 auto 14px;max-width:460px;text-align:right;font-size:13.5px;color:var(--mut);line-height:1.6}',
@@ -62,7 +69,7 @@
         var ul = document.createElement('ul'); ul.className = 'yzPresPts';
         ul.innerHTML = '<li>כ־7,400 בניינים עם גובה, טווח שגיאה (±) ומקור בכרטיס של כל בניין</li>' +
           '<li>שמש וצל לפי תאריך ושעה, ושעות שמש בכל חזית</li>' +
-          '<li>אומדן כמויות למעטפת בניין, ושרטוט מגרש על המפה</li>' +
+          (PRES_HIDE_SALES ? '<li>שרטוט מגרש על המפה</li>' : '<li>אומדן כמויות למעטפת בניין, ושרטוט מגרש על המפה</li>') +
           '<li>מה שמשוער – מסומן "משוער" על המסך</li>';
         if (typeof p.after === 'function') p.after(ul);
         else if (p.parentNode && typeof p.parentNode.insertBefore === 'function') p.parentNode.insertBefore(ul, p.nextSibling || null);
